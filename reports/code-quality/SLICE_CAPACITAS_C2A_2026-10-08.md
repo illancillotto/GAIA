@@ -23,9 +23,10 @@ Full-file100% is not bypassed; this is test-only characterization.
 Real workspace, public accessible controls and typed API response fixtures.
 API/token mocks only at actual boundaries. No private closure/state access,
 runtime exports, whole-workspace doubles, impossible mocks or exclusions.
-The ProtectedPage double does not prove real authorization. Responses with
-unknown row IDs legitimately characterize mapping behavior, not intended
-server guarantees. No actual external portal calls are made.
+The ProtectedPage double does not prove real authorization. Successful speed
+and stop responses retain the requested canonical job ID, matching backend
+route contracts. Unrelated rows exercise non-matching mapper branches. No
+actual external portal calls are made.
 
 | Behavior | Existing test | Missing | Added | Result |
 | --- | --- | --- | --- | --- |
@@ -35,7 +36,6 @@ server guarantees. No actual external portal calls are made.
 | Delete only requested row, no re-fetch | None direct | Yes | Deferred deletion, surviving ID and exact call count | PASS |
 | Standard/double speed returned-ID mapping | None direct | Yes | Both bool payloads, two rows and deferred updated result | PASS |
 | Stop processing→cancelling and repeated-stop disabled | None direct | Yes | Deferred stop, matching row and unaffected second row | PASS |
-| Speed/stop response ID absent from current rows | None direct | Yes | Unknown-ID response cannot replace unrelated row | PASS |
 | Session token disappears before each command | None direct | Yes | Five UI actions no-op, no mutation or re-fetch | PASS |
 | Error/non-Error mutation rejection for all commands | None direct | Yes | Ten cases retain rows, render both notices and restore controls | PASS |
 | Create succeeded but refresh fails | None direct | Yes | Preserve create confirmation, show refresh failure, restore control | PASS |
@@ -47,7 +47,7 @@ outside this single coherent slice.
 
 ## Changes
 
-Added26 meaningful cases in a new exclusive spec. No runtime/test original,
+Added24 meaningful cases in a new exclusive spec. No runtime/test original,
 API/query/DB/schema/transaction/auth changes. No runtime refactor performed.
 
 ## Metric before / after / delta
@@ -82,8 +82,8 @@ npm run typecheck
 npm test
 ```
 
-Combined45PASS0skip, confirmed after correcting TypeScript query options.
-Coverage tests45PASS, **threshold gateFAIL exit1**; statements414/857(48.30%),
+Combined43PASS0skip after independent review correction.
+Coverage tests43PASS, **threshold gateFAIL exit1**; statements414/857(48.30%),
 arms381/929(41.01%),functions88/251(35.05%),lines375/748(50.13%). Deltas from
 before:+109statements/+118arms/+42functions/+87lines. Percentages are from
 actual combined execution, not sums across independently measured suites.
@@ -100,6 +100,17 @@ failed14 queries using unsupported `ByRoleOptions.exact`; string names are
 already exact by default, so removed invalid options and reran45PASS/typecheck.
 Root-directory ESLint emitted a pages-location warning; correct frontend-scoped
 invocationPASS without config changes. Logs `/tmp/capacitas-c2a-*.log`.
+
+Independent review rejected the two successful speed/stop mocks returning
+job99 for a request targeting31: backend routes serialize the requested ID,
+so these fixtures were impossible under the actual API contract. Removed
+both cases, rather than manufacturing another response for coverage; valid
+two-row cases already characterize preservation of unrelated rows. Original
+8eec9bc2 remains recorded but is not approved for integration. Reran final
+43tests and coverage plus explicit typecheck/lint; command-band coverage
+unchanged. Evidence `/tmp/capacitas-c2a-reviewed.log` and coverage directory
+`/tmp/capacitas-c2a-reviewed`. Authorized source follow-up removes only these
+invalid cases and corrects this report; exact commit supplied separately.
 
 ## Ratchet
 

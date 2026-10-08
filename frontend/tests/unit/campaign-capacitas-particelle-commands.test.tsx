@@ -239,18 +239,6 @@ describe("Capacitas Particelle command characterization", () => {
     expect(mocks.particelle).toHaveBeenCalledTimes(1);
   });
 
-  test.each(["speed", "stop"] as const)("%s with a response for an absent ID cannot replace an unrelated row", async (command) => {
-    await mount([job(31, { status: "processing", result_json: result() }), job(32)]);
-    mocks[command].mockResolvedValue(job(99, { status: "processing", result_json: result({ current_label: "Absent response" }) }));
-    fireEvent.click(within(card(31)).getByRole("button", { name: command === "speed" ? "Standard" : "Stop" }));
-    await waitFor(() => expect(mocks[command]).toHaveBeenCalledOnce());
-    await waitFor(() => expect(within(card(31)).getByRole("button", { name: "Stop" })).toBeEnabled());
-    expect(screen.queryByText("Job #99")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Absent response/)).not.toBeInTheDocument();
-    expect(within(card(31)).getByText(/Record corrente/)).toBeVisible();
-    expect(screen.getByText("Job #32")).toBeVisible();
-  });
-
   const commands = [
     { command: "create", label: "Avvia sync progressiva", fallback: "Errore avvio job particelle" },
     { command: "rerun", label: "Rilancia", fallback: "Errore rerun job particelle" },
