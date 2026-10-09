@@ -1,5 +1,58 @@
 # Progress - GAIA Code Complexity Program
 
+## 2026-10-09 — R17 original CF wizard independently characterized
+
+- Author and independent reviewer reproduce34focused/150unionPASS, zero
+  failure/skip. Real original page, public CF loading/drafts/apply flows,
+  literal request/results, pending edits and ordering; no private handler or
+  runtime replacement. Existing P4 warning retained, no ignore/skip added.
+- Full actual page coverage remains FAIL100:449/643statements69.82%,
+  342/645branches53.02%,125/194functions64.43%,416/595lines69.91%, zero skipped
+  counters. Missing194statements303arms69functions179lines enumerated exactly.
+  This test-only acceptance does NOT authorize runtime: BLOCKED_COVERAGE.
+- Independent project/spec types, lint, fresh original AST and immutable55a
+  actualMake ratchetPASS0;3546reviewer/3541author protected paths exact.
+  Explained private log-parser SyntaxError corrected only after Coordinator
+  allocation; no gate rerun/input/source/config/tooling changes.
+- Classification NO_CHANGE — ORIGINAL_CHARACTERIZED: principal390cognitive,
+  342cyclomatic2109LOC and every metric object unchanged. Global runtime debt
+  and extreme-tail strategic objectives remain unmet, not hidden by test gains.
+- Coordinator sequential publication: author35a1d1f5→2e33f0b9 and independent
+  review1d4bf80d→14ef9962, each actual root immutable55a ratchetPASS0.
+  Report: INTEGRATION_R17_CATASTO_CF_CHARACTERIZATION_2026-10-09.md.
+- GIS failure already fixed/test-only in286a82cc: previous certified focused10,
+  GIS5 and fullE2E54PASS7existingSKIP; not rerun here. Capacitas original100%
+  is certified, while R16 candidate matching remains separately BLOCKED.
+- No main edits, baseline inflation, threshold/exclusion changes or runtime
+  architecture cleanup in this slice. Platform-docs Graphify PASS, chunk1/1done,
+  no semantic failure,647nodes876edges105communities; graphs ignored.
+  Closure's actual postcommit gate is retained in private Coordinator evidence
+  `20261009-r17-coordinator/postcommit-ratchet.log`, not inferred from earlier gates.
+  Global campaign ACTIVE/INCOMPLETE; no other wizard automatically allocated.
+
+## 2026-10-09 — Independent R16 ORIGINAL accepted; R17 static CF preparation
+
+- Independent reviewer terminal:13focused/505union22suites0failure/skip,
+  actual complete workspace718s778b249f625lines and policy9/6/6/8 all100%,
+  raw counters positive and runtime paths inside reviewer tree. Project/new-
+  spec type, lint maxwarnings0, immutable55a ORIGINAL Make ratchet PASS0;
+  3536protected paths/main/deps/baseline/source/spec/CHAR exact.
+- Review267ae498 accepts original public-UI deferred/current-state/full literal
+  payload assertions only, not candidate equivalence. Candidate34af remains
+  BLOCKED pending actual user matching decision, no diagnosis/source permission.
+- Coordinator publishes/imports reviewed original d7c9→e071be2d then independent
+  review c1b7704a, with sequential main55a gates. No runtime change, debt delta0;
+  test-only characterization is not IMPROVED or global strategic completion.
+- New R17 ownership precedes /root/r17_catasto_cf_original activation. Existing
+  clean P4tree aligned with exact certified ca203378 in3b120c3e; all tracked
+  content exact, original Catasto page855e unchanged, deps linked read-only.
+  Only new CF wizard spec/report writable; STATIC ONLY while root/R16 closure
+  owns heavy. No Comune/Particella/ADE expansion or runtime/full-page100% claim.
+  Full-file coverage gaps will be measured honestly after explicit transfer.
+- Previous complete backend/worker checkpoint remains attributed; current
+  turn adds independent original evidence, not rerun full global suites.
+  Global campaign ACTIVE/INCOMPLETE, extreme-tail/source reductions still due.
+
 ## 2026-10-09 — Complete backend/worker checkpoint; invocation recovery
 
 - Complete backend on certified34c13604:6714PASS449SKIP0failure/error,
