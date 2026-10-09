@@ -30,8 +30,16 @@ import type {
   PresenzeAccessContext,
   PresenzeCollaborator,
   PresenzeDailyRecord,
+  PresenzeDailyRecordManualUpdateInput,
   PresenzeSyncJob,
 } from "@/types/api";
+import { collaboratorProfileFilterKey, selectMonthlyCollaboratorRows } from "./collaborator-rows";
+import type { DayFocusFilter, ProfileFilterKey } from "./collaborator-rows";
+import { buildMonthlyRecordInsights } from "./monthly-record-insights";
+import { dailyCellIndicators, kmInputPresentation } from "./daily-cell-model";
+import type { DayOperationalSummary, MonthlyRecordFacts } from "./monthly-record-insights";
+import { anomalyPanelComparisons, anomalyPanelCounts as countAnomalyPanelRecords, buildAnomalyDayGroups, buildAnomalyCollaboratorGroups } from "./anomaly-panel-model";
+import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup } from "./anomaly-panel-model";
 
 type DailyEditForm = {
   kmValue: string;
@@ -44,6 +52,28 @@ type DailyEditForm = {
   validationNote: string;
 };
 
+type DailyRecordMutation = {
+  token: string;
+  request: () => Promise<PresenzeDailyRecord>;
+  success: (updated: PresenzeDailyRecord) => void;
+  finish: () => void;
+  errorMessage: string;
+};
+
+function buildDailyRecordEditorUpdate(editor: DailyEditForm, canValidate: boolean): PresenzeDailyRecordManualUpdateInput {
+  return {
+    km_value: editor.kmValue.trim() ? Number(editor.kmValue) : null,
+    trasferta_minutes: parseMinutesInput(editor.trasfertaMinutes),
+    trasferta_montano: editor.trasfertaMontano,
+    reperibilita_unit: editor.reperibilitaGiornaliera ? "days" : "none",
+    reperibilita_quantity: editor.reperibilitaGiornaliera ? 1 : null,
+    override_straordinario_minutes: parseMinutesInput(editor.overrideStraordinario),
+    override_mpe_minutes: parseMinutesInput(editor.overrideMpe),
+    manual_note: editor.manualNote.trim() || null,
+    ...(canValidate ? { validation_note: editor.validationNote.trim() || null } : {}),
+  };
+}
+
 type DayColumn = {
   iso: string;
   day: number;
@@ -53,60 +83,14 @@ type DayColumn = {
 };
 
 type CellKind = "anomaly" | "analysis" | "special" | "ferie" | "permesso" | "malattia" | "absence" | "worked" | "rest";
-type DayOperationalSummary = {
-  extra: number;
-  km: number;
-  trasferta: number;
-  anomalies: number;
-  requests: number;
-};
 type DisplayedPunchRow = { time: string | null; direction: string | null; terminal_label: string | null };
-type CollaboratorMonthTotals = {
-  ordinary: number;
-  extra: number;
-  km: number;
-  trasferta: number;
-  anomalies: number;
-  straordinario: number;
-  reperibilita: number;
-  absencesByCause: Map<string, number>;
-  saturdayEntries: Array<{ ordinal: number; label: string }>;
-};
-type DayFocusFilter = {
-  iso: string;
-  kind: "anomalies" | "requests";
-} | null;
-type ProfileFilterKey =
-  | "impiegati"
-  | "operai_agrario"
-  | "operai_catasto_magazzino"
-  | "operai_da_classificare"
-  | "non_impostato";
 type ContractProfileEditorState = {
   contractKind: NonNullable<PresenzeCollaborator["contract_kind"]> | "";
   operaiGroup: NonNullable<PresenzeCollaborator["operai_group"]> | "";
   standardDailyMinutes: string;
 };
-type MonthAnomalyRecord = {
-  record: PresenzeDailyRecord;
-  kind: Extract<CellKind, "anomaly" | "analysis">;
-  reason: string;
-};
 type AnomalyPanelFilter = "all" | "anomaly" | "analysis";
-type AnomalyPanelDayGroup = {
-  iso: string;
-  items: MonthAnomalyRecord[];
-  anomalyCount: number;
-  analysisCount: number;
-};
 type AnomalyPanelGrouping = "day" | "collaborator";
-type AnomalyPanelCollaboratorGroup = {
-  collaboratorId: string;
-  collaboratorName: string;
-  items: MonthAnomalyRecord[];
-  anomalyCount: number;
-  analysisCount: number;
-};
 
 const WEEKDAY_LABELS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
 const INITIAL_VISIBLE_ROWS = 36;
@@ -197,16 +181,6 @@ function operaiGroupBadgeVariant(value: PresenzeCollaborator["operai_group"] | n
   return "neutral";
 }
 
-function collaboratorProfileFilterKey(collaborator: PresenzeCollaborator): ProfileFilterKey {
-  if (collaborator.contract_kind === "impiegato") return "impiegati";
-  if (collaborator.contract_kind === "operaio") {
-    if (collaborator.operai_group === "agrario") return "operai_agrario";
-    if (collaborator.operai_group === "catasto_magazzino") return "operai_catasto_magazzino";
-    return "operai_da_classificare";
-  }
-  return "non_impostato";
-}
-
 function defaultContractProfileEditorState(collaborator: PresenzeCollaborator): ContractProfileEditorState {
   return {
     contractKind: collaborator.contract_kind ?? "",
@@ -245,10 +219,72 @@ function anomalyCardTone(kind: MonthAnomalyRecord["kind"]): string {
     : "border-amber-200 bg-white hover:border-amber-300";
 }
 
-function anomalyPriorityScore(item: MonthAnomalyRecord): number {
-  const base = item.kind === "anomaly" ? 0 : 1;
-  const missingMinutes = item.record.operational_missing_minutes;
-  return base * 100000 - missingMinutes;
+function AnomalyCardBadges({ record, profile, scheduleCode }: {
+  record: PresenzeDailyRecord;
+  profile: string | null;
+  scheduleCode: string | undefined;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+      {profile ? <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">{profile}</span> : null}
+      {scheduleCode ? <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-medium text-indigo-700">Orario {scheduleCode}</span> : null}
+      {record.operational_missing_minutes && record.operational_missing_minutes > 0 ? (
+        <span className="rounded-full bg-red-50 px-2.5 py-1 font-medium text-red-700">
+          Mancano {formatHours(record.operational_missing_minutes)}
+        </span>
+      ) : null}
+      {record.detail_requests.length > 0 || record.request_description ? (
+        <span className="rounded-full bg-sky-50 px-2.5 py-1 font-medium text-sky-700">Richiesta presente</span>
+      ) : null}
+    </div>
+  );
+}
+
+function MonthlyAnomalyCard({
+  item: { record, kind, reason },
+  collaborator,
+  schedule,
+  grouping,
+  onOpen,
+}: {
+  item: MonthAnomalyRecord;
+  collaborator: PresenzeCollaborator | undefined;
+  schedule: { code: string; label: string } | undefined;
+  grouping: AnomalyPanelGrouping;
+  onOpen: () => void;
+}) {
+  const profile = collaborator ? collaboratorProfileBadgeLabel(collaborator) : null;
+  const dateLabel = `${record.work_date} · ${formatWeekdayLabel(record.work_date)}`;
+  const heading = grouping === "day" ? collaborator?.name ?? record.collaborator_id : dateLabel;
+  const subheading = grouping === "day" ? dateLabel : schedule?.code ? `Orario ${schedule.code}` : "Orario non disponibile";
+  const ruleHint = operationalRuleHint(record);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`rounded-3xl border px-4 py-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${anomalyCardTone(kind)}`}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-base font-semibold text-slate-950">{heading}</p>
+          <p className="mt-1 text-xs font-medium text-slate-500">{subheading}</p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${kind === "anomaly" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
+            {anomalyCardBadgeLabel(kind)}
+          </span>
+          <span className="text-[11px] font-semibold text-slate-400">Apri</span>
+        </div>
+      </div>
+      <p className="mt-3 text-sm font-medium text-slate-800">{reason}</p>
+      <p className="mt-1 text-xs text-slate-500">{record.detail_status ?? record.stato ?? "Stato INAZ non disponibile"}</p>
+      <AnomalyCardBadges record={record} profile={profile} scheduleCode={grouping === "day" ? schedule?.code : undefined} />
+      {ruleHint ? <p className="mt-2 text-[11px] font-medium text-slate-500">{ruleHint}</p> : null}
+      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+        {kind === "anomaly" ? "Da correggere subito" : "Da verificare prima di chiudere"}
+      </p>
+    </button>
+  );
 }
 
 function buildMonthDays(monthValue: string): DayColumn[] {
@@ -405,38 +441,69 @@ const MODAL_ROW_TONE: Record<CellKind, string> = {
   rest: "bg-gray-50 text-gray-500 ring-1 ring-inset ring-gray-100 hover:bg-gray-100",
 };
 
+const ABSENCE_PRIMARY_LABELS = new Map<string | null, string>([
+  ["ferie", "Fer"], ["permesso", "Perm"], ["malattia", "Mal"],
+]);
+const STATUS_PRIMARY_LABELS: ReadonlyArray<readonly [string, string]> = [
+  ["perm", "Perm"], ["fer", "Fer"], ["anom", "Anom"], ["malatt", "Mal"], ["rich", "Rich"],
+];
+const WORKED_CELL_KINDS = new Set<CellKind>(["worked", "special"]);
+const ABSENCE_CELL_KINDS = new Set<CellKind>(["ferie", "permesso", "malattia", "absence"]);
+const CRITICAL_CELL_KINDS = new Set<CellKind>(["analysis", "anomaly"]);
+const DETAIL_BADGE_VARIANTS: Record<CellKind, "danger" | "warning" | "success" | "neutral"> = {
+  anomaly: "danger", analysis: "warning", special: "warning", ferie: "warning",
+  permesso: "warning", malattia: "warning", absence: "neutral", worked: "success", rest: "neutral",
+};
+const DEFAULT_FORMULA_BADGE = { variant: "success", label: "Quadrata" } as const;
+const FORMULA_BADGES = new Map<PresenzeDailyRecord["operational_status"], { variant: "danger" | "warning"; label: string }>([
+  ["blocking", { variant: "danger", label: "Da sistemare" }],
+  ["in_analysis", { variant: "warning", label: "In analisi" }],
+]);
+
+function formulaBadge(status: PresenzeDailyRecord["operational_status"]) {
+  return FORMULA_BADGES.get(status) ?? DEFAULT_FORMULA_BADGE;
+}
+
+function analysisCellPrimaryLabel(record: PresenzeDailyRecord): string {
+  return ABSENCE_PRIMARY_LABELS.get(record.resolved_absence_cause)
+    ?? (record.detail_requests.length > 0 || record.request_description ? "Rich" : "Anom");
+}
+
+function statusCellPrimaryLabel(record: PresenzeDailyRecord, kind: CellKind): string {
+  const status = (record.detail_status ?? record.stato ?? "").trim().toLowerCase();
+  const label = STATUS_PRIMARY_LABELS.find(([fragment]) => status.includes(fragment))?.[1];
+  if (label) return label;
+  if (status && !status.includes("gior") && !status.includes("regol")) return status.slice(0, 4);
+  return kind === "anomaly" ? "Anom" : formatHoursCompact(record.absence_minutes);
+}
+
 function cellPrimaryLabel(record: PresenzeDailyRecord, kind: CellKind): string {
   if (kind === "special" && isUnworkedHolidayRecord(record)) {
     return "Fest";
   }
-  if (kind === "worked" || kind === "special") {
+  if (WORKED_CELL_KINDS.has(kind)) {
     const ordinaryMinutes = effectiveOrdinaryMinutes(record);
     return formatHoursCompact(ordinaryMinutes || record.teo_minutes);
   }
-  if (kind === "ferie") return "Fer";
-  if (kind === "permesso") return "Perm";
-  if (kind === "malattia") return "Mal";
-  if (kind === "analysis") {
-    if (record.resolved_absence_cause === "permesso") return "Perm";
-    if (record.resolved_absence_cause === "ferie") return "Fer";
-    if (record.resolved_absence_cause === "malattia") return "Mal";
-    if (record.detail_requests.length > 0 || record.request_description) return "Rich";
-    return "Anom";
-  }
-  if (kind === "absence" || kind === "anomaly") {
-    const status = (record.detail_status ?? record.stato ?? "").trim().toLowerCase();
-    if (status.includes("perm")) return "Perm";
-    if (status.includes("fer")) return "Fer";
-    if (status.includes("anom")) return "Anom";
-    if (status.includes("malatt")) return "Mal";
-    if (status.includes("rich")) return "Rich";
-    if (status && !status.includes("gior") && !status.includes("regol")) {
-      return status.length > 4 ? status.slice(0, 4) : status;
-    }
-    if (kind === "anomaly") return "Anom";
-    return formatHoursCompact(record.absence_minutes);
-  }
+  const absenceLabel = ABSENCE_PRIMARY_LABELS.get(kind);
+  if (absenceLabel) return absenceLabel;
+  if (kind === "analysis") return analysisCellPrimaryLabel(record);
+  if (kind === "absence" || kind === "anomaly") return statusCellPrimaryLabel(record, kind);
   return "·";
+}
+
+function workedCellSecondaryLabel(record: PresenzeDailyRecord, extra: number): string | null {
+  if (authorizedPunchLabel(record)) return "Valid.";
+  if (extra > 0) return `+${formatHoursCompact(extra)}h`;
+  if ((record.trasferta_minutes ?? 0) > 0) return `T ${formatHoursCompact(record.trasferta_minutes)}h`;
+  if ((record.km_value ?? 0) > 0) return `KM ${record.km_value}`;
+  return record.detail_requests.length > 0 ? "Rich." : null;
+}
+
+function criticalCellSecondaryLabel(record: PresenzeDailyRecord, absence: number, missing: number): string | null {
+  if (missing > 0) return `-${formatHoursCompact(missing)}h`;
+  if (absence > 0) return `${formatHoursCompact(absence)}h`;
+  return record.detail_requests.length > 0 ? "Rich." : null;
 }
 
 function cellSecondaryLabel(record: PresenzeDailyRecord, kind: CellKind): string | null {
@@ -447,33 +514,18 @@ function cellSecondaryLabel(record: PresenzeDailyRecord, kind: CellKind): string
   if (kind === "special" && isUnworkedHolidayRecord(record)) {
     return null;
   }
-  if (kind === "worked" || kind === "special") {
-    if (authorizedPunchLabel(record)) return "Valid.";
-    if (extra > 0) return `+${formatHoursCompact(extra)}h`;
-    if ((record.trasferta_minutes ?? 0) > 0) return `T ${formatHoursCompact(record.trasferta_minutes)}h`;
-    if ((record.km_value ?? 0) > 0) return `KM ${record.km_value}`;
-    return record.detail_requests.length > 0 ? "Rich." : null;
-  }
-  if (kind === "ferie" || kind === "permesso" || kind === "malattia" || kind === "absence") {
+  if (WORKED_CELL_KINDS.has(kind)) return workedCellSecondaryLabel(record, extra);
+  if (ABSENCE_CELL_KINDS.has(kind)) {
     return absence > 0 ? `${formatHoursCompact(absence)}h` : null;
   }
-  if (kind === "analysis" || kind === "anomaly") {
-    if (missing > 0) return `-${formatHoursCompact(missing)}h`;
-    if (absence > 0) return `${formatHoursCompact(absence)}h`;
-    return record.detail_requests.length > 0 ? "Rich." : null;
-  }
+  if (CRITICAL_CELL_KINDS.has(kind)) return criticalCellSecondaryLabel(record, absence, missing);
   return null;
 }
 
 function detailBadgeVariant(record: PresenzeDailyRecord): "danger" | "warning" | "success" | "neutral" {
   const status = (record.detail_status ?? record.stato ?? "").toLowerCase();
   if (status.includes("regolare")) return "success";
-  const kind = classifyCell(record);
-  if (kind === "anomaly") return "danger";
-  if (kind === "analysis") return "warning";
-  if (kind === "special" || kind === "ferie" || kind === "permesso" || kind === "malattia") return "warning";
-  if (kind === "worked") return "success";
-  return "neutral";
+  return DETAIL_BADGE_VARIANTS[classifyCell(record)];
 }
 
 function cellTooltipLabel(record: PresenzeDailyRecord): string {
@@ -594,6 +646,18 @@ function saturdayEntryLabel(record: PresenzeDailyRecord): string | null {
   if (record.operational_status === "blocking") return "anom";
   if ((record.request_status ?? "").toUpperCase() === "ACC") return "valid";
   return null;
+}
+
+function readMonthlyRecordFacts(record: PresenzeDailyRecord): MonthlyRecordFacts {
+  const extra = effectiveExtraMinutes(record);
+  const ordinary = effectiveOrdinaryMinutes(record);
+  const absence = absenceSummaryEntry(record);
+  const saturdayLabel = saturdayEntryLabel(record);
+  const saturday = saturdayLabel ? { ordinal: saturdayOrdinalInMonth(record.work_date), label: saturdayLabel } : null;
+  const kind = classifyCell(record);
+  const code = recordScheduleCode(record);
+  const schedule = code ? { code, label: recordScheduleLabel(record) } : null;
+  return { extra, ordinary, absence, saturday, kind, schedule };
 }
 
 function requestBadgeLabel(record: PresenzeDailyRecord): string | null {
@@ -900,115 +964,7 @@ export default function PresenzeGiornalierePage() {
   }, [records]);
 
   const recordInsights = useMemo(() => {
-    const monthTotals = new Map<string, CollaboratorMonthTotals>();
-    const dayTotals = new Map<string, DayOperationalSummary>();
-    const dayAnomalyCollaboratorIds = new Map<string, Set<string>>();
-    const dayRequestCollaboratorIds = new Map<string, Set<string>>();
-    const presentIds = new Set<string>();
-    const scheduleCounts = new Map<string, Map<string, number>>();
-    const scheduleLabels = new Map<string, string>();
-    let anomalies = 0;
-    let km = 0;
-    let extra = 0;
-    let trasferta = 0;
-
-    for (const record of records) {
-      presentIds.add(record.collaborator_id);
-
-      const currentTotals = monthTotals.get(record.collaborator_id) ?? {
-        ordinary: 0,
-        extra: 0,
-        km: 0,
-        trasferta: 0,
-        anomalies: 0,
-        straordinario: 0,
-        reperibilita: 0,
-        absencesByCause: new Map<string, number>(),
-        saturdayEntries: [],
-      };
-      const currentDayTotals = dayTotals.get(record.work_date) ?? { extra: 0, km: 0, trasferta: 0, anomalies: 0, requests: 0 };
-      const recordExtra = effectiveExtraMinutes(record);
-      const recordOrdinary = effectiveOrdinaryMinutes(record);
-      const absenceEntry = absenceSummaryEntry(record);
-      currentTotals.ordinary += recordOrdinary;
-      currentTotals.extra += recordExtra;
-      currentTotals.km += record.km_value ?? 0;
-      currentTotals.trasferta += record.trasferta_minutes ?? 0;
-      currentTotals.straordinario += record.effective_straordinario_minutes ?? record.straordinario_minutes ?? 0;
-      currentTotals.reperibilita += record.reperibilita_unit !== "none" ? record.reperibilita_quantity ?? 1 : 0;
-      const saturdayLabel = saturdayEntryLabel(record);
-      if (saturdayLabel) {
-        currentTotals.saturdayEntries.push({
-          ordinal: saturdayOrdinalInMonth(record.work_date),
-          label: saturdayLabel,
-        });
-      }
-      if (absenceEntry) {
-        currentTotals.absencesByCause.set(
-          absenceEntry.cause,
-          (currentTotals.absencesByCause.get(absenceEntry.cause) ?? 0) + absenceEntry.minutes,
-        );
-      }
-      currentDayTotals.extra += recordExtra;
-      currentDayTotals.km += record.km_value ?? 0;
-      currentDayTotals.trasferta += record.trasferta_minutes ?? 0;
-      if (record.detail_requests.length > 0 || record.request_description) {
-        currentDayTotals.requests += 1;
-        const requestIds = dayRequestCollaboratorIds.get(record.work_date) ?? new Set<string>();
-        requestIds.add(record.collaborator_id);
-        dayRequestCollaboratorIds.set(record.work_date, requestIds);
-      }
-      const cellKind = classifyCell(record);
-      if (cellKind === "anomaly" || cellKind === "analysis") {
-        currentDayTotals.anomalies += 1;
-        const anomalyIds = dayAnomalyCollaboratorIds.get(record.work_date) ?? new Set<string>();
-        anomalyIds.add(record.collaborator_id);
-        dayAnomalyCollaboratorIds.set(record.work_date, anomalyIds);
-      }
-      if (cellKind === "anomaly") {
-        currentTotals.anomalies += 1;
-        anomalies += 1;
-      }
-      monthTotals.set(record.collaborator_id, currentTotals);
-      dayTotals.set(record.work_date, currentDayTotals);
-
-      km += record.km_value ?? 0;
-      extra += recordExtra;
-      trasferta += record.trasferta_minutes ?? 0;
-
-      const code = recordScheduleCode(record);
-      if (!code) continue;
-      const perCollab = scheduleCounts.get(record.collaborator_id) ?? new Map<string, number>();
-      perCollab.set(code, (perCollab.get(code) ?? 0) + 1);
-      scheduleCounts.set(record.collaborator_id, perCollab);
-      if (!scheduleLabels.has(code)) {
-        const label = recordScheduleLabel(record);
-        if (label) scheduleLabels.set(code, label);
-      }
-    }
-
-    const collaboratorSchedule = new Map<string, { code: string; label: string }>();
-    for (const [collabId, perCollab] of scheduleCounts) {
-      let bestCode = "";
-      let best = -1;
-      for (const [code, occurrences] of perCollab) {
-        if (occurrences > best) {
-          best = occurrences;
-          bestCode = code;
-        }
-      }
-      collaboratorSchedule.set(collabId, { code: bestCode, label: scheduleLabels.get(bestCode) ?? bestCode });
-    }
-
-    return {
-      collaboratorSchedule,
-      dayAnomalyCollaboratorIds,
-      dayRequestCollaboratorIds,
-      dayTotals,
-      monthTotals,
-      presentIds,
-      summary: { anomalies, km, extra, trasferta },
-    };
+    return buildMonthlyRecordInsights(records, readMonthlyRecordFacts);
   }, [records]);
 
   const collaboratorSchedule = recordInsights.collaboratorSchedule;
@@ -1031,15 +987,7 @@ export default function PresenzeGiornalierePage() {
           };
         })
         .filter((item): item is MonthAnomalyRecord => item !== null)
-        .sort((a, b) => {
-          const priorityOrder = anomalyPriorityScore(a) - anomalyPriorityScore(b);
-          if (priorityOrder !== 0) return priorityOrder;
-          const dateOrder = a.record.work_date.localeCompare(b.record.work_date);
-          if (dateOrder !== 0) return dateOrder;
-          const firstCollaborator = collaboratorMap.get(a.record.collaborator_id)?.name ?? "";
-          const secondCollaborator = collaboratorMap.get(b.record.collaborator_id)?.name ?? "";
-          return firstCollaborator.localeCompare(secondCollaborator);
-        }),
+        .sort(anomalyPanelComparisons(collaboratorMap).month),
     [collaboratorMap, records],
   );
 
@@ -1060,10 +1008,7 @@ export default function PresenzeGiornalierePage() {
     [anomalyPanelRecords],
   );
   const anomalyPanelCounts = useMemo(
-    () => ({
-      anomaly: monthAnomalyRecords.filter((item) => item.kind === "anomaly").length,
-      analysis: monthAnomalyRecords.filter((item) => item.kind === "analysis").length,
-    }),
+    () => countAnomalyPanelRecords(monthAnomalyRecords),
     [monthAnomalyRecords],
   );
   const firstAnomalyPanelRecord = useMemo(
@@ -1071,56 +1016,11 @@ export default function PresenzeGiornalierePage() {
     [anomalyPanelRecords],
   );
   const anomalyPanelDayGroups = useMemo<AnomalyPanelDayGroup[]>(
-    () => {
-      const groups = new Map<string, MonthAnomalyRecord[]>();
-      for (const item of anomalyPanelRecords) {
-        const current = groups.get(item.record.work_date) ?? [];
-        current.push(item);
-        groups.set(item.record.work_date, current);
-      }
-      return Array.from(groups.entries())
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([iso, items]) => ({
-          iso,
-          items: [...items].sort((a, b) => {
-            const priorityOrder = anomalyPriorityScore(a) - anomalyPriorityScore(b);
-            if (priorityOrder !== 0) return priorityOrder;
-            const firstCollaborator = collaboratorMap.get(a.record.collaborator_id)?.name ?? "";
-            const secondCollaborator = collaboratorMap.get(b.record.collaborator_id)?.name ?? "";
-            return firstCollaborator.localeCompare(secondCollaborator);
-          }),
-          anomalyCount: items.filter((item) => item.kind === "anomaly").length,
-          analysisCount: items.filter((item) => item.kind === "analysis").length,
-        }));
-    },
+    () => buildAnomalyDayGroups(anomalyPanelRecords, collaboratorMap),
     [anomalyPanelRecords, collaboratorMap],
   );
   const anomalyPanelCollaboratorGroups = useMemo<AnomalyPanelCollaboratorGroup[]>(
-    () => {
-      const groups = new Map<string, MonthAnomalyRecord[]>();
-      for (const item of anomalyPanelRecords) {
-        const current = groups.get(item.record.collaborator_id) ?? [];
-        current.push(item);
-        groups.set(item.record.collaborator_id, current);
-      }
-      return Array.from(groups.entries())
-        .map(([collaboratorId, items]) => ({
-          collaboratorId,
-          collaboratorName: collaboratorMap.get(collaboratorId)?.name ?? collaboratorId,
-          items: [...items].sort((a, b) => {
-            const priorityOrder = anomalyPriorityScore(a) - anomalyPriorityScore(b);
-            if (priorityOrder !== 0) return priorityOrder;
-            return a.record.work_date.localeCompare(b.record.work_date);
-          }),
-          anomalyCount: items.filter((item) => item.kind === "anomaly").length,
-          analysisCount: items.filter((item) => item.kind === "analysis").length,
-        }))
-        .sort((a, b) => {
-          if (b.anomalyCount !== a.anomalyCount) return b.anomalyCount - a.anomalyCount;
-          if (b.items.length !== a.items.length) return b.items.length - a.items.length;
-          return a.collaboratorName.localeCompare(b.collaboratorName);
-        });
-    },
+    () => buildAnomalyCollaboratorGroups(anomalyPanelRecords, collaboratorMap),
     [anomalyPanelRecords, collaboratorMap],
   );
 
@@ -1148,38 +1048,26 @@ export default function PresenzeGiornalierePage() {
   }, [collaborators, recordInsights.presentIds]);
 
   const collaboratorRows = useMemo(() => {
-    const normalizedSearch = deferredSearch.trim().toLowerCase();
-    return collaborators
-      .filter((collaborator) => recordInsights.presentIds.has(collaborator.id))
-      .filter((collaborator) => !scheduleFilter || collaboratorSchedule.get(collaborator.id)?.code === scheduleFilter)
-      .filter((collaborator) => !profileFilter || collaboratorProfileFilterKey(collaborator) === profileFilter)
-      .filter((collaborator) => !filterAnomalies || anomalyCollaboratorIds.has(collaborator.id))
-      .filter((collaborator) => {
-        if (!dayFocusFilter) return true;
-        const source =
-          dayFocusFilter.kind === "anomalies"
-            ? dayAnomalyCollaboratorIds.get(dayFocusFilter.iso)
-            : dayRequestCollaboratorIds.get(dayFocusFilter.iso);
-        return source?.has(collaborator.id) ?? false;
-      })
-      .filter((collaborator) => {
-        const totals = monthTotals.get(collaborator.id)!;
-        if (filterKm && totals.km <= 0) return false;
-        if (filterTrasferta && totals.trasferta <= 0) return false;
-        if (filterStraordinari && totals.straordinario <= 0) return false;
-        if (filterReperibilita && totals.reperibilita <= 0) return false;
-        return true;
-      })
-      .filter((collaborator) => {
-        const company = getPresenzeCompanyLabel(collaborator.company_label, collaborator.company_code, "");
-        return (
-          !normalizedSearch ||
-          [collaborator.name, collaborator.employee_code, company].some((value) =>
-            value.toLowerCase().includes(normalizedSearch),
-          )
-        );
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
+    return selectMonthlyCollaboratorRows({
+      collaborators,
+      presentIds: recordInsights.presentIds,
+      collaboratorSchedule,
+      anomalyCollaboratorIds,
+      dayAnomalyCollaboratorIds,
+      dayRequestCollaboratorIds,
+      monthTotals,
+      filters: {
+        search: deferredSearch,
+        schedule: scheduleFilter,
+        profile: profileFilter,
+        anomalies: filterAnomalies,
+        dayFocus: dayFocusFilter,
+        km: filterKm,
+        trasferta: filterTrasferta,
+        straordinario: filterStraordinari,
+        reperibilita: filterReperibilita,
+      },
+    });
   }, [collaborators, dayAnomalyCollaboratorIds, dayFocusFilter, dayRequestCollaboratorIds, deferredSearch, scheduleFilter, profileFilter, collaboratorSchedule, recordInsights.presentIds, monthTotals, filterKm, filterTrasferta, filterStraordinari, filterReperibilita, filterAnomalies, anomalyCollaboratorIds]);
 
   const visibleCollaboratorRows = useMemo(
@@ -1536,95 +1424,102 @@ export default function PresenzeGiornalierePage() {
     }
   }
 
-  async function persistKm(record: PresenzeDailyRecord, rawValue: string) {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    const trimmed = rawValue.trim();
-    const nextValue = trimmed ? Math.max(0, Math.round(Number(trimmed))) : null;
-    if (trimmed && !Number.isFinite(Number(trimmed))) return;
-    if (nextValue === (record.km_value ?? null)) return;
-    setSavingRecordId(record.id);
-    setError(null);
-    try {
-      const updated = await updatePresenzeDailyRecord(token, record.id, { km_value: nextValue });
-      evictMonthCache(token, updated.work_date);
-      applyUpdatedRecord(updated);
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore salvataggio KM");
-    } finally {
-      setSavingRecordId(null);
-    }
+  function ignoreInlineDailyRecordSuccess() {}
+
+  function finishInlineDailyRecordMutation() {
+    setSavingRecordId(null);
   }
 
-  async function persistReperibilita(record: PresenzeDailyRecord, enabled: boolean) {
+  function finishEditorDailyRecordMutation() {
+    setIsSaving(false);
+  }
+
+  function createDailyRecordMutationHandler<Arguments extends unknown[]>(prepare: (...args: Arguments) => DailyRecordMutation | null) {
+    return async function executeDailyRecordMutation(...args: Arguments) {
+      const mutation = prepare(...args);
+      if (!mutation) return;
+      try {
+        const updated = await mutation.request();
+        evictMonthCache(mutation.token, updated.work_date);
+        applyUpdatedRecord(updated);
+        mutation.success(updated);
+      } catch (saveError) {
+        setError(saveError instanceof Error ? saveError.message : mutation.errorMessage);
+      } finally {
+        mutation.finish();
+      }
+    };
+  }
+
+  const persistKm = createDailyRecordMutationHandler((record: PresenzeDailyRecord, rawValue: string) => {
     const token = getStoredAccessToken();
-    if (!token || !canEditRecordOperationalData(record) || isFerieRecord(record)) return;
+    if (!token) return null;
+    const trimmed = rawValue.trim();
+    const nextValue = trimmed ? Math.max(0, Math.round(Number(trimmed))) : null;
+    if (trimmed && !Number.isFinite(Number(trimmed))) return null;
+    if (nextValue === (record.km_value ?? null)) return null;
+    setSavingRecordId(record.id);
+    setError(null);
+    return {
+      token,
+      request: () => updatePresenzeDailyRecord(token, record.id, { km_value: nextValue }),
+      success: ignoreInlineDailyRecordSuccess,
+      finish: finishInlineDailyRecordMutation,
+      errorMessage: "Errore salvataggio KM",
+    };
+  });
+
+  const persistReperibilita = createDailyRecordMutationHandler((record: PresenzeDailyRecord, enabled: boolean) => {
+    const token = getStoredAccessToken();
+    if (!token || !canEditRecordOperationalData(record) || isFerieRecord(record)) return null;
     const nextUnit = enabled ? "days" : "none";
     const nextQuantity = enabled ? 1 : null;
     setSavingRecordId(record.id);
     setError(null);
-    try {
-      const updated = await updatePresenzeDailyRecord(token, record.id, {
+    return {
+      token,
+      request: () => updatePresenzeDailyRecord(token, record.id, {
         reperibilita_unit: nextUnit,
         reperibilita_quantity: nextQuantity,
-      });
-      evictMonthCache(token, updated.work_date);
-      applyUpdatedRecord(updated);
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore salvataggio reperibilita");
-    } finally {
-      setSavingRecordId(null);
-    }
-  }
+      }),
+      success: ignoreInlineDailyRecordSuccess,
+      finish: finishInlineDailyRecordMutation,
+      errorMessage: "Errore salvataggio reperibilita",
+    };
+  });
 
-  async function handleSaveEditor() {
+  const handleSaveEditor = createDailyRecordMutationHandler(() => {
     const token = getStoredAccessToken();
-    if (!token || !selectedRecord || !editor) return;
+    if (!token || !selectedRecord || !editor) return null;
     setIsSaving(true);
     setError(null);
     setSuccess(null);
-    try {
-      const updated = await updatePresenzeDailyRecord(token, selectedRecord.id, {
-        km_value: editor.kmValue.trim() ? Number(editor.kmValue) : null,
-        trasferta_minutes: parseMinutesInput(editor.trasfertaMinutes),
-        trasferta_montano: editor.trasfertaMontano,
-        reperibilita_unit: editor.reperibilitaGiornaliera ? "days" : "none",
-        reperibilita_quantity: editor.reperibilitaGiornaliera ? 1 : null,
-        override_straordinario_minutes: parseMinutesInput(editor.overrideStraordinario),
-        override_mpe_minutes: parseMinutesInput(editor.overrideMpe),
-        manual_note: editor.manualNote.trim() || null,
-        ...(canValidate ? { validation_note: editor.validationNote.trim() || null } : {}),
-      });
-      evictMonthCache(token, updated.work_date);
-      applyUpdatedRecord(updated);
-      setSuccess(`Giornata ${updated.work_date} aggiornata.`);
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore salvataggio giornaliera");
-    } finally {
-      setIsSaving(false);
-    }
-  }
+    return {
+      token,
+      request: () => updatePresenzeDailyRecord(token, selectedRecord.id, buildDailyRecordEditorUpdate(editor, canValidate)),
+      success: (updated: PresenzeDailyRecord) => setSuccess(`Giornata ${updated.work_date} aggiornata.`),
+      finish: finishEditorDailyRecordMutation,
+      errorMessage: "Errore salvataggio giornaliera",
+    };
+  });
 
-  async function handleValidation(status: "pending" | "validated") {
+  const handleValidation = createDailyRecordMutationHandler((status: "pending" | "validated") => {
     const token = getStoredAccessToken();
-    if (!token || !selectedRecord || !editor || !canValidate) return;
+    if (!token || !selectedRecord || !editor || !canValidate) return null;
     setIsSaving(true);
     setError(null);
     setSuccess(null);
-    try {
-      const updated = await updatePresenzeDailyRecord(token, selectedRecord.id, {
+    return {
+      token,
+      request: () => updatePresenzeDailyRecord(token, selectedRecord.id, {
         validation_status: status,
         validation_note: editor.validationNote.trim() || null,
-      });
-      evictMonthCache(token, updated.work_date);
-      applyUpdatedRecord(updated);
-      setSuccess(status === "validated" ? `Giornata ${updated.work_date} validata.` : `Validazione rimossa per ${updated.work_date}.`);
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore validazione giornaliera");
-    } finally {
-      setIsSaving(false);
-    }
-  }
+      }),
+      success: (updated: PresenzeDailyRecord) => setSuccess(status === "validated" ? `Giornata ${updated.work_date} validata.` : `Validazione rimossa per ${updated.work_date}.`),
+      finish: finishEditorDailyRecordMutation,
+      errorMessage: "Errore validazione giornaliera",
+    };
+  });
 
   async function handleSaveCollaboratorContractProfile(collaborator: PresenzeCollaborator) {
     const token = getStoredAccessToken();
@@ -2016,61 +1911,19 @@ export default function PresenzeGiornalierePage() {
                         </div>
 
                         <div className="mt-3 grid gap-3 xl:grid-cols-2">
-                          {group.items.map(({ record, kind, reason }) => {
-                            const collaborator = collaboratorMap.get(record.collaborator_id);
-                            const schedule = collaboratorSchedule.get(record.collaborator_id);
-                            const profile = collaborator ? collaboratorProfileBadgeLabel(collaborator) : null;
-                            return (
-                              <button
-                                key={record.id}
-                                type="button"
-                                onClick={() => {
-                                  setReturnToCollaboratorModalId("");
-                                  setSelectedRecordId(record.id);
-                                }}
-                                className={`rounded-3xl border px-4 py-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${anomalyCardTone(kind)}`}
-                              >
-                                <div className="flex items-start justify-between gap-4">
-                                  <div className="min-w-0">
-                                    <p className="text-base font-semibold text-slate-950">{collaborator?.name ?? record.collaborator_id}</p>
-                                    <p className="mt-1 text-xs font-medium text-slate-500">
-                                      {record.work_date} · {formatWeekdayLabel(record.work_date)}
-                                    </p>
-                                  </div>
-                                  <div className="flex shrink-0 flex-col items-end gap-2">
-                                    <span
-                                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
-                                        kind === "anomaly" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"
-                                      }`}
-                                    >
-                                      {anomalyCardBadgeLabel(kind)}
-                                    </span>
-                                    <span className="text-[11px] font-semibold text-slate-400">Apri</span>
-                                  </div>
-                                </div>
-                                <p className="mt-3 text-sm font-medium text-slate-800">{reason}</p>
-                                <p className="mt-1 text-xs text-slate-500">{record.detail_status ?? record.stato ?? "Stato INAZ non disponibile"}</p>
-                                <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
-                                  {profile ? <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">{profile}</span> : null}
-                                  {schedule?.code ? <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-medium text-indigo-700">Orario {schedule.code}</span> : null}
-                                  {record.operational_missing_minutes && record.operational_missing_minutes > 0 ? (
-                                    <span className="rounded-full bg-red-50 px-2.5 py-1 font-medium text-red-700">
-                                      Mancano {formatHours(record.operational_missing_minutes)}
-                                    </span>
-                                  ) : null}
-                                  {record.detail_requests.length > 0 || record.request_description ? (
-                                    <span className="rounded-full bg-sky-50 px-2.5 py-1 font-medium text-sky-700">Richiesta presente</span>
-                                  ) : null}
-                                </div>
-                                {operationalRuleHint(record) ? (
-                                  <p className="mt-2 text-[11px] font-medium text-slate-500">{operationalRuleHint(record)}</p>
-                                ) : null}
-                                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
-                                  {kind === "anomaly" ? "Da correggere subito" : "Da verificare prima di chiudere"}
-                                </p>
-                              </button>
-                            );
-                          })}
+                          {group.items.map((item) => (
+                            <MonthlyAnomalyCard
+                              key={item.record.id}
+                              item={item}
+                              collaborator={collaboratorMap.get(item.record.collaborator_id)}
+                              schedule={collaboratorSchedule.get(item.record.collaborator_id)}
+                              grouping={anomalyPanelGrouping}
+                              onOpen={() => {
+                                setReturnToCollaboratorModalId("");
+                                setSelectedRecordId(item.record.id);
+                              }}
+                            />
+                          ))}
                         </div>
                       </section>
                     )) : anomalyPanelCollaboratorGroups.map((group) => (
@@ -2100,58 +1953,19 @@ export default function PresenzeGiornalierePage() {
                         </div>
 
                         <div className="mt-3 grid gap-3 xl:grid-cols-2">
-                          {group.items.map(({ record, kind, reason }) => {
-                            const collaborator = collaboratorMap.get(record.collaborator_id);
-                            const schedule = collaboratorSchedule.get(record.collaborator_id);
-                            const profile = collaborator ? collaboratorProfileBadgeLabel(collaborator) : null;
-                            return (
-                              <button
-                                key={record.id}
-                                type="button"
-                                onClick={() => {
-                                  setReturnToCollaboratorModalId("");
-                                  setSelectedRecordId(record.id);
-                                }}
-                                className={`rounded-3xl border px-4 py-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${anomalyCardTone(kind)}`}
-                              >
-                                <div className="flex items-start justify-between gap-4">
-                                  <div className="min-w-0">
-                                    <p className="text-base font-semibold text-slate-950">{record.work_date} · {formatWeekdayLabel(record.work_date)}</p>
-                                    <p className="mt-1 text-xs font-medium text-slate-500">{schedule?.code ? `Orario ${schedule.code}` : "Orario non disponibile"}</p>
-                                  </div>
-                                  <div className="flex shrink-0 flex-col items-end gap-2">
-                                    <span
-                                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
-                                        kind === "anomaly" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"
-                                      }`}
-                                    >
-                                      {anomalyCardBadgeLabel(kind)}
-                                    </span>
-                                    <span className="text-[11px] font-semibold text-slate-400">Apri</span>
-                                  </div>
-                                </div>
-                                <p className="mt-3 text-sm font-medium text-slate-800">{reason}</p>
-                                <p className="mt-1 text-xs text-slate-500">{record.detail_status ?? record.stato ?? "Stato INAZ non disponibile"}</p>
-                                <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
-                                  {profile ? <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">{profile}</span> : null}
-                                  {record.operational_missing_minutes && record.operational_missing_minutes > 0 ? (
-                                    <span className="rounded-full bg-red-50 px-2.5 py-1 font-medium text-red-700">
-                                      Mancano {formatHours(record.operational_missing_minutes)}
-                                    </span>
-                                  ) : null}
-                                  {record.detail_requests.length > 0 || record.request_description ? (
-                                    <span className="rounded-full bg-sky-50 px-2.5 py-1 font-medium text-sky-700">Richiesta presente</span>
-                                  ) : null}
-                                </div>
-                                {operationalRuleHint(record) ? (
-                                  <p className="mt-2 text-[11px] font-medium text-slate-500">{operationalRuleHint(record)}</p>
-                                ) : null}
-                                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
-                                  {kind === "anomaly" ? "Da correggere subito" : "Da verificare prima di chiudere"}
-                                </p>
-                              </button>
-                            );
-                          })}
+                          {group.items.map((item) => (
+                            <MonthlyAnomalyCard
+                              key={item.record.id}
+                              item={item}
+                              collaborator={collaboratorMap.get(item.record.collaborator_id)}
+                              schedule={collaboratorSchedule.get(item.record.collaborator_id)}
+                              grouping={anomalyPanelGrouping}
+                              onOpen={() => {
+                                setReturnToCollaboratorModalId("");
+                                setSelectedRecordId(item.record.id);
+                              }}
+                            />
+                          ))}
                         </div>
                       </section>
                     ))}
@@ -2359,8 +2173,7 @@ export default function PresenzeGiornalierePage() {
                             <td key={column.iso} className={`border-b border-slate-100 px-1.5 py-2 ${column.isWeekend ? "bg-slate-100/50" : ""}`}>
                               <input
                                 inputMode="numeric"
-                                disabled={!canEdit || savingRecordId === record.id}
-                                defaultValue={kmDrafts[record.id] ?? (record.km_value != null ? String(record.km_value) : "")}
+                                {...kmInputPresentation(record.km_value, kmDrafts[record.id], canEdit, savingRecordId === record.id)}
                                 onChange={(event) => setKmDrafts((current) => ({ ...current, [record.id]: event.target.value }))}
                                 onBlur={(event) => void persistKm(record, event.target.value)}
                                 placeholder="km"
@@ -2387,11 +2200,9 @@ export default function PresenzeGiornalierePage() {
                                 {cellSecondaryLabel(record, kind) ?? " "}
                               </span>
                               <span className="mt-1 flex min-h-[12px] items-center gap-1 text-[10px] font-normal leading-none">
-                                {extra > 0 ? <span className="text-emerald-600">▲</span> : null}
-                                {record.km_value != null ? <span>🚗</span> : null}
-                                {(record.trasferta_minutes ?? 0) > 0 || record.trasferta_montano ? <span className="text-sky-600">T</span> : null}
-                                {record.reperibilita_unit !== "none" ? <span className="text-amber-700">R</span> : null}
-                                {authorizedPunchLabel(record) ? <span className="text-emerald-700">✅</span> : record.detail_requests.length > 0 ? <span className="text-sky-600">✉</span> : null}
+                                {dailyCellIndicators(record, extra, authorizedPunchLabel(record)).map((indicator) => (
+                                  <span key={indicator.label} className={indicator.className}>{indicator.label}</span>
+                                ))}
                               </span>
                             </button>
                           </td>
@@ -2582,8 +2393,8 @@ export default function PresenzeGiornalierePage() {
                           <p className="text-[11px] uppercase tracking-[0.16em] text-amber-600">Formula GAIA</p>
                           <p className="mt-1 text-sm font-semibold text-amber-950">{selectedRecord.operational_formula_code}</p>
                         </div>
-                        <Badge variant={selectedRecord.operational_status === "blocking" ? "danger" : selectedRecord.operational_status === "in_analysis" ? "warning" : "success"}>
-                          {selectedRecord.operational_status === "blocking" ? "Da sistemare" : selectedRecord.operational_status === "in_analysis" ? "In analisi" : "Quadrata"}
+                        <Badge variant={formulaBadge(selectedRecord.operational_status).variant}>
+                          {formulaBadge(selectedRecord.operational_status).label}
                         </Badge>
                       </div>
                       <div className="mt-2 grid gap-2 text-sm text-amber-950 sm:grid-cols-2">
@@ -3151,8 +2962,7 @@ export default function PresenzeGiornalierePage() {
                           <input
                             aria-label={`KM ${record.work_date}`}
                             className="h-8 w-16 rounded-lg border border-amber-200 bg-white/80 px-2 text-right text-xs font-semibold text-amber-700 outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-                            defaultValue={kmDrafts[record.id] ?? (record.km_value != null ? String(record.km_value) : "")}
-                            disabled={!rowCanEdit || savingRecordId === record.id}
+                            {...kmInputPresentation(record.km_value, kmDrafts[record.id], rowCanEdit, savingRecordId === record.id)}
                             inputMode="numeric"
                             placeholder="KM"
                             onChange={(event) => setKmDrafts((current) => ({ ...current, [record.id]: event.target.value }))}

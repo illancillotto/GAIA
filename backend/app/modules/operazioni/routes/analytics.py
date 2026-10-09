@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
-from typing import Annotated
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, TypedDict
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -15,8 +15,8 @@ from app.api.deps import require_active_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.operazioni.models.activities import ActivityCatalog, OperatorActivity
-from app.modules.operazioni.models.organizational import Team, TeamMembership
 from app.modules.operazioni.models.fuel_cards import FuelCard, FuelCardAssignmentHistory
+from app.modules.operazioni.models.organizational import Team
 from app.modules.operazioni.models.vehicles import (
     Vehicle,
     VehicleAssignment,
@@ -25,6 +25,15 @@ from app.modules.operazioni.models.vehicles import (
     WCRefuelEvent,
 )
 from app.modules.operazioni.models.wc_operator import WCOperator
+from app.modules.operazioni.routes._fuel_vehicle_metrics import (
+    _judgement_from_coeff,
+    vehicle_fuel_consumption,
+)
+from app.modules.operazioni.routes._orphan_session_operators import (
+    index_orphan_operator_names,
+    normalize_orphan_session_name,
+    orphan_operator_identity,
+)
 from app.schemas.operazioni_analytics import (
     AnalyticsSummary,
     AnomaliesResponse,
@@ -72,6 +81,23 @@ def _user_display_name(user: ApplicationUser | None) -> str:
     return full or user.username or str(user.id)
 
 
+class FuelAverageFields(TypedDict):
+    avg_price_per_liter: float | None
+    avg_refuel_cost: float | None
+    avg_liters_per_refuel: float | None
+
+
+def _fuel_average_fields(
+    averages: tuple[float | None, float | None, float | None],
+) -> FuelAverageFields:
+    price, refuel_cost, liters = averages
+    return FuelAverageFields(
+        avg_price_per_liter=round(price, 4) if price is not None else None,
+        avg_refuel_cost=round(refuel_cost, 2) if refuel_cost is not None else None,
+        avg_liters_per_refuel=round(liters, 2) if liters is not None else None,
+    )
+
+
 @dataclass
 class SessionAttribution:
     key: int | str | None
@@ -104,8 +130,6 @@ def _build_session_attribution_context(db: Session, sessions: list[VehicleUsageS
     wc_operators_by_username: dict[str, list[WCOperator]] = {}
     if operator_names:
         for wc_operator in db.scalars(select(WCOperator).where(WCOperator.username.in_(operator_names))).all():
-            if wc_operator.username is None:
-                continue
             wc_operators_by_username.setdefault(wc_operator.username, []).append(wc_operator)
 
     return SessionAttributionContext(
@@ -149,8 +173,6 @@ def available_periods(
     db: Annotated[Session, Depends(get_db)],
 ):
     """Return years, quarters, and months that have at least one data record."""
-    from sqlalchemy import func
-
     # Collect all timestamps with data across the three main sources
     fuel_dates = db.scalars(select(VehicleFuelLog.fueled_at)).all()
     session_dates = db.scalars(select(VehicleUsageSession.started_at)).all()
@@ -232,7 +254,7 @@ def analytics_summary(
     d_to = _parse_date(to_date, today)
     dt_from = datetime.combine(d_from, datetime.min.time())
     dt_to = datetime.combine(d_to, datetime.max.time())
-    period_label = f"{d_from.strftime('%d/%m/%Y')} – {d_to.strftime('%d/%m/%Y')}"
+    period_label = f"{d_from.strftime('%d/%m/%Y')} \u2013 {d_to.strftime('%d/%m/%Y')}"
 
     # Km from closed sessions
     sessions = db.scalars(
@@ -304,7 +326,7 @@ def analytics_summary(
             WCRefuelEvent.fueled_at <= dt_to,
         )
     ) or 0
-    orphan_cutoff = datetime.now(tz=timezone.utc) - timedelta(hours=24)
+    orphan_cutoff = datetime.now(tz=UTC) - timedelta(hours=24)
     orphan_sessions = db.scalar(
         select(
             __import__("sqlalchemy", fromlist=["func"]).func.count(VehicleUsageSession.id)
@@ -375,9 +397,9 @@ def fuel_analytics(
         return sum(values) / len(values)
 
     def _metrics_for_logs(items: list[VehicleFuelLog]) -> tuple[float | None, float | None, float | None]:
-        positive = [l for l in items if _safe_float(l.liters) > 0]
-        pos_liters = [_safe_float(l.liters) for l in positive if _safe_float(l.liters) > 0]
-        pos_costs = [_safe_float(l.total_cost) for l in positive if l.total_cost is not None]
+        positive = [log for log in items if _safe_float(log.liters) > 0]
+        pos_liters = [_safe_float(log.liters) for log in positive if _safe_float(log.liters) > 0]
+        pos_costs = [_safe_float(log.total_cost) for log in positive if log.total_cost is not None]
 
         total_l = sum(pos_liters)
         total_c = sum(pos_costs)
@@ -387,11 +409,26 @@ def fuel_analytics(
         avg_liters = _avg(pos_liters)
         return avg_price, avg_refuel_cost, avg_liters
 
+    def _related_usage_item(
+        entity_id: str,
+        label: str,
+        items: list[VehicleFuelLog],
+        averages: tuple[float | None, float | None, float | None],
+    ) -> FuelRelatedUsageItem:
+        return FuelRelatedUsageItem(
+            id=entity_id,
+            label=label,
+            refuel_count=len(items),
+            total_liters=round(sum(_safe_float(log.liters) for log in items), 2),
+            total_cost=round(sum(_safe_float(log.total_cost) for log in items), 2),
+            **_fuel_average_fields(averages),
+        )
+
     def _top_stations_for_logs(items: list[VehicleFuelLog], limit: int = 5) -> list[FuelStationUsageItem]:
         grouped: dict[str, list[VehicleFuelLog]] = defaultdict(list)
-        for l in items:
-            name = (l.station_name or "").strip() or "Non specificata"
-            grouped[name].append(l)
+        for log in items:
+            name = (log.station_name or "").strip() or "Non specificata"
+            grouped[name].append(log)
 
         def _score(st: str) -> tuple[float, int]:
             ls = grouped[st]
@@ -419,8 +456,7 @@ def fuel_analytics(
 
     km_by_vehicle_from_sessions: dict = defaultdict(float)
     for s in sessions:
-        if s.vehicle_id:
-            km_by_vehicle_from_sessions[s.vehicle_id] += _session_km(s)
+        km_by_vehicle_from_sessions[s.vehicle_id] += _session_km(s)
 
     # km per GAIA user (actual_driver_user_id) and per session operator_name (legacy fallback)
     km_by_gaia_user: dict[int, float] = defaultdict(float)
@@ -429,8 +465,6 @@ def fuel_analytics(
     km_by_op_name_vehicle: dict[str, dict] = defaultdict(lambda: defaultdict(float))
     for s in sessions:
         km = _session_km(s)
-        if not s.vehicle_id:
-            continue
         if s.actual_driver_user_id:
             km_by_gaia_user[s.actual_driver_user_id] += km
             km_by_gaia_user_vehicle[s.actual_driver_user_id][s.vehicle_id] += km
@@ -457,15 +491,6 @@ def fuel_analytics(
         if any(k in vt for k in ["trattore", "trattor", "escavat", "terna"]):
             return 15.0
         return None
-
-    def _judgement_from_coeff(coeff: float | None) -> str | None:
-        if coeff is None:
-            return None
-        if coeff <= 1.10:
-            return "OK"
-        if coeff <= 1.30:
-            return "Alto"
-        return "Molto alto"
 
     # Time series
     liters_by_period: dict[str, float] = defaultdict(float)
@@ -497,15 +522,23 @@ def fuel_analytics(
     count_by_vehicle: dict = defaultdict(int)
     logs_by_vehicle: dict = defaultdict(list)
     for log in logs:
-        if log.vehicle_id:
-            liters_by_vehicle[log.vehicle_id] += _safe_float(log.liters)
-            cost_by_vehicle[log.vehicle_id] += _safe_float(log.total_cost)
-            count_by_vehicle[log.vehicle_id] += 1
-            logs_by_vehicle[log.vehicle_id].append(log)
+        liters_by_vehicle[log.vehicle_id] += _safe_float(log.liters)
+        cost_by_vehicle[log.vehicle_id] += _safe_float(log.total_cost)
+        count_by_vehicle[log.vehicle_id] += 1
+        logs_by_vehicle[log.vehicle_id].append(log)
 
     top_vehicles = sorted(liters_by_vehicle, key=liters_by_vehicle.__getitem__, reverse=True)
-    top_vehicles_out = [
-        FuelTopItem(
+    top_vehicles_out = []
+    for vid in top_vehicles:
+        vehicle_logs = logs_by_vehicle[vid]
+        positive_liters = sum(max(0.0, _safe_float(log.liters)) for log in vehicle_logs)
+        consumption = vehicle_fuel_consumption(
+            positive_liters,
+            km_by_vehicle_from_sessions.get(vid),
+            _target_consumption_l_per_100km(vehicles_map.get(vid)),
+        )
+        averages = _metrics_for_logs(vehicle_logs)
+        top_vehicles_out.append(FuelTopItem(
             id=str(vid),
             label=getattr(vehicles_map.get(vid), "plate_number", None)
                   or getattr(vehicles_map.get(vid), "name", None)
@@ -514,58 +547,13 @@ def fuel_analytics(
             total_cost=round(cost_by_vehicle[vid], 2),
             refuel_count=count_by_vehicle[vid],
             total_km=round(km_by_vehicle_from_sessions[vid], 1) if vid in km_by_vehicle_from_sessions else None,
-            avg_consumption_l_per_100km=(
-                round(
-                    (
-                        sum(max(0.0, _safe_float(l.liters)) for l in logs_by_vehicle[vid])
-                        / km_by_vehicle_from_sessions[vid]
-                        * 100
-                    ),
-                    2,
-                )
-                if km_by_vehicle_from_sessions.get(vid, 0.0) > 0
-                and sum(max(0.0, _safe_float(l.liters)) for l in logs_by_vehicle[vid]) > 0
-                else None
-            ),
-            consumption_coefficient=(
-                (
-                    (
-                        (
-                            (
-                                sum(max(0.0, _safe_float(l.liters)) for l in logs_by_vehicle[vid])
-                                / km_by_vehicle_from_sessions[vid]
-                                * 100
-                            )
-                            / _target_consumption_l_per_100km(vehicles_map.get(vid))
-                        )
-                    )
-                    if km_by_vehicle_from_sessions.get(vid, 0.0) > 0
-                    and _target_consumption_l_per_100km(vehicles_map.get(vid)) is not None
-                    and sum(max(0.0, _safe_float(l.liters)) for l in logs_by_vehicle[vid]) > 0
-                    else None
-                )
-            ),
-            consumption_judgement=None,
-            avg_price_per_liter=(
-                (lambda m: round(m, 4) if m is not None else None)(_metrics_for_logs(logs_by_vehicle[vid])[0])
-            ),
-            avg_refuel_cost=(
-                (lambda m: round(m, 2) if m is not None else None)(_metrics_for_logs(logs_by_vehicle[vid])[1])
-            ),
-            avg_liters_per_refuel=(
-                (lambda m: round(m, 2) if m is not None else None)(_metrics_for_logs(logs_by_vehicle[vid])[2])
-            ),
-            top_stations=_top_stations_for_logs(logs_by_vehicle[vid], limit=5),
+            avg_consumption_l_per_100km=consumption.consumption,
+            consumption_coefficient=consumption.coefficient,
+            consumption_judgement=consumption.judgement,
+            **_fuel_average_fields(averages),
+            top_stations=_top_stations_for_logs(vehicle_logs, limit=5),
             related=[],
-        )
-        for vid in top_vehicles
-    ]
-
-    # fill judgement (needs coefficient computed)
-    for item in top_vehicles_out:
-        item.consumption_judgement = _judgement_from_coeff(item.consumption_coefficient)
-        if item.consumption_coefficient is not None:
-            item.consumption_coefficient = round(float(item.consumption_coefficient), 3)
+        ))
 
     # Top operators — primary key is wc_operator_id (UUID); falls back to
     # operator_name string for logs not yet associated to a WCOperator.
@@ -603,8 +591,6 @@ def fuel_analytics(
     # appears only once in the top-10.
     _name_to_uuid: dict[str, _uuid.UUID] = {}
     for _uid, _wco in wc_ops_map.items():
-        if _uid not in liters_by_key:
-            continue
         for _variant in [
             f"{_wco.first_name or ''} {_wco.last_name or ''}".strip(),
             f"{_wco.last_name or ''} {_wco.first_name or ''}".strip(),
@@ -638,37 +624,34 @@ def fuel_analytics(
 
     def _op_km(fkey) -> tuple[float, dict]:
         """Returns (total_km, {vehicle_id: km}) for an operator key."""
-        if isinstance(fkey, _uuid.UUID):
-            wco = wc_ops_map.get(fkey)
-            if wco and wco.gaia_user_id:
-                gid = int(wco.gaia_user_id)
-                km = km_by_gaia_user.get(gid, 0.0)
-                if km > 0:
-                    return km, dict(km_by_gaia_user_vehicle.get(gid, {}))
-            # WC-synced sessions store operator_name text rather than actual_driver_user_id.
-            # Try matching WCOperator display name variants against session operator_name strings.
-            if wco:
-                for name_variant in [
-                    f"{wco.first_name or ''} {wco.last_name or ''}".strip(),
-                    f"{wco.last_name or ''} {wco.first_name or ''}".strip(),
-                    wco.username or "",
-                ]:
-                    if name_variant and name_variant in km_by_op_name:
-                        return km_by_op_name[name_variant], dict(km_by_op_name_vehicle[name_variant])
-        # Legacy string key: match by session operator_name
-        if isinstance(fkey, str) and fkey != _NO_OPERATOR:
-            return km_by_op_name.get(fkey, 0.0), dict(km_by_op_name_vehicle.get(fkey, {}))
+        wco = wc_ops_map.get(fkey) if isinstance(fkey, _uuid.UUID) else None
+        if not wco:
+            if isinstance(fkey, str) and fkey != _NO_OPERATOR:
+                return km_by_op_name.get(fkey, 0.0), dict(km_by_op_name_vehicle.get(fkey, {}))
+            return 0.0, {}
+        if wco.gaia_user_id:
+            gid = int(wco.gaia_user_id)
+            km = km_by_gaia_user.get(gid, 0.0)
+            if km > 0:
+                return km, dict(km_by_gaia_user_vehicle.get(gid, {}))
+        for name_variant in [
+            f"{wco.first_name or ''} {wco.last_name or ''}".strip(),
+            f"{wco.last_name or ''} {wco.first_name or ''}".strip(),
+            wco.username or "",
+        ]:
+            if name_variant and name_variant in km_by_op_name:
+                return km_by_op_name[name_variant], dict(km_by_op_name_vehicle[name_variant])
         return 0.0, {}
 
     top_fuel_keys = sorted(liters_by_key, key=liters_by_key.__getitem__, reverse=True)
     top_operators_out = []
     for fkey in top_fuel_keys:
         fid, flabel = _op_display(fkey)
-        avg_price, avg_refuel_cost, avg_liters = _metrics_for_logs(logs_by_key[fkey])
+        averages = _metrics_for_logs(logs_by_key[fkey])
 
         op_km, op_km_by_vehicle = _op_km(fkey)
         has_km = op_km > 0
-        op_liters = sum(max(0.0, _safe_float(l.liters)) for l in logs_by_key[fkey])
+        op_liters = sum(max(0.0, _safe_float(log.liters)) for log in logs_by_key[fkey])
         op_consumption = round(op_liters / op_km * 100, 2) if has_km and op_liters > 0 else None
 
         # Weighted consumption target across vehicles used (km-weighted)
@@ -693,35 +676,28 @@ def fuel_analytics(
 
         # Related vehicles: top vehicles refuelled by this operator
         rel_by_vehicle: dict[str, list[VehicleFuelLog]] = defaultdict(list)
-        for l in logs_by_key[fkey]:
-            if l.vehicle_id:
-                rel_by_vehicle[str(l.vehicle_id)].append(l)
+        for log in logs_by_key[fkey]:
+            rel_by_vehicle[str(log.vehicle_id)].append(log)
 
         related_items: list[FuelRelatedUsageItem] = []
-        if rel_by_vehicle:
-            rel_vids = {_uuid.UUID(k) for k in rel_by_vehicle if k}
-            rel_vmap: dict[str, Vehicle] = {}
-            if rel_vids:
-                for v in db.scalars(select(Vehicle).where(Vehicle.id.in_(rel_vids))).all():
-                    rel_vmap[str(v.id)] = v
+        rel_vids = {_uuid.UUID(k) for k in rel_by_vehicle if k}
+        rel_vmap: dict[str, Vehicle] = {}
+        for v in db.scalars(select(Vehicle).where(Vehicle.id.in_(rel_vids))).all():
+            rel_vmap[str(v.id)] = v
 
-            def _rel_score(vid: str) -> float:
-                return sum(_safe_float(x.liters) for x in rel_by_vehicle[vid])
+        def _rel_score(vid: str, logs_by_related_vehicle=rel_by_vehicle) -> float:
+            return sum(_safe_float(log.liters) for log in logs_by_related_vehicle[vid])
 
-            for vid in sorted(rel_by_vehicle.keys(), key=_rel_score, reverse=True)[:5]:
-                ls = rel_by_vehicle[vid]
-                rp, rc, rl = _metrics_for_logs(ls)
-                v = rel_vmap.get(vid)
-                related_items.append(FuelRelatedUsageItem(
-                    id=vid,
-                    label=getattr(v, "plate_number", None) or getattr(v, "name", None) or vid,
-                    refuel_count=len(ls),
-                    total_liters=round(sum(_safe_float(x.liters) for x in ls), 2),
-                    total_cost=round(sum(_safe_float(x.total_cost) for x in ls), 2),
-                    avg_price_per_liter=round(rp, 4) if rp is not None else None,
-                    avg_refuel_cost=round(rc, 2) if rc is not None else None,
-                    avg_liters_per_refuel=round(rl, 2) if rl is not None else None,
-                ))
+        for vid in sorted(rel_by_vehicle.keys(), key=_rel_score, reverse=True)[:5]:
+            ls = rel_by_vehicle[vid]
+            related_averages = _metrics_for_logs(ls)
+            v = rel_vmap.get(vid)
+            related_items.append(_related_usage_item(
+                vid,
+                getattr(v, "plate_number", None) or getattr(v, "name", None) or vid,
+                ls,
+                related_averages,
+            ))
 
         top_operators_out.append(FuelTopItem(
             id=fid,
@@ -733,62 +709,51 @@ def fuel_analytics(
             avg_consumption_l_per_100km=op_consumption,
             consumption_coefficient=round(op_coeff, 3) if op_coeff is not None else None,
             consumption_judgement=op_judge,
-            avg_price_per_liter=round(avg_price, 4) if avg_price is not None else None,
-            avg_refuel_cost=round(avg_refuel_cost, 2) if avg_refuel_cost is not None else None,
-            avg_liters_per_refuel=round(avg_liters, 2) if avg_liters is not None else None,
+            **_fuel_average_fields(averages),
             top_stations=_top_stations_for_logs(logs_by_key[fkey], limit=5),
             related=related_items,
         ))
 
     # related for vehicles: top operators for that vehicle (by liters)
     for item in top_vehicles_out:
-        try:
-            vid = _uuid.UUID(item.id)
-        except Exception:
-            continue
-        vlogs = logs_by_vehicle.get(vid, [])
-        if not vlogs:
-            continue
+        vid = _uuid.UUID(item.id)
+        vlogs = logs_by_vehicle[vid]
         rel_by_op: dict = defaultdict(list)
-        for l in vlogs:
-            if l.wc_operator_id is not None:
-                rkey = l.wc_operator_id
-            elif l.operator_name:
-                rkey = l.operator_name
+        for log in vlogs:
+            if log.wc_operator_id is not None:
+                rkey = log.wc_operator_id
+            elif log.operator_name:
+                rkey = log.operator_name
             else:
                 rkey = _NO_OPERATOR
-            rel_by_op[rkey].append(l)
+            rel_by_op[rkey].append(log)
 
-        def _rel_score_op(k) -> float:
-            return sum(_safe_float(x.liters) for x in rel_by_op[k])
+        def _rel_score_op(operator_key, logs_by_related_operator=rel_by_op) -> float:
+            return sum(_safe_float(log.liters) for log in logs_by_related_operator[operator_key])
 
         related_ops: list[FuelRelatedUsageItem] = []
         for k in sorted(rel_by_op.keys(), key=_rel_score_op, reverse=True)[:5]:
             ls = rel_by_op[k]
-            rp, rc, rl = _metrics_for_logs(ls)
+            related_averages = _metrics_for_logs(ls)
             rid, rlabel = _op_display(k)
-            related_ops.append(FuelRelatedUsageItem(
-                id=rid,
-                label=rlabel,
-                refuel_count=len(ls),
-                total_liters=round(sum(_safe_float(x.liters) for x in ls), 2),
-                total_cost=round(sum(_safe_float(x.total_cost) for x in ls), 2),
-                avg_price_per_liter=round(rp, 4) if rp is not None else None,
-                avg_refuel_cost=round(rc, 2) if rc is not None else None,
-                avg_liters_per_refuel=round(rl, 2) if rl is not None else None,
+            related_ops.append(_related_usage_item(
+                rid,
+                rlabel,
+                ls,
+                related_averages,
             ))
         item.related = related_ops
 
-    positive_logs = [l for l in logs if (l.liters or 0) > 0]
-    storno_logs = [l for l in logs if (l.liters or 0) < 0]
+    positive_logs = [log for log in logs if (log.liters or 0) > 0]
+    storno_logs = [log for log in logs if (log.liters or 0) < 0]
 
-    total_liters = sum(float(l.liters or 0) for l in logs)
-    total_cost = sum(float(l.total_cost or 0) for l in logs)
-    avg_per_refuel = round(sum(float(l.liters or 0) for l in positive_logs) / len(positive_logs), 2) if positive_logs else 0
+    total_liters = sum(float(log.liters or 0) for log in logs)
+    total_cost = sum(float(log.total_cost or 0) for log in logs)
+    avg_per_refuel = round(sum(float(log.liters or 0) for log in positive_logs) / len(positive_logs), 2) if positive_logs else 0
 
     storno_count = len(storno_logs)
-    storno_liters = sum(float(l.liters or 0) for l in storno_logs)
-    storno_cost = sum(float(l.total_cost or 0) for l in storno_logs)
+    storno_liters = sum(float(log.liters or 0) for log in storno_logs)
+    storno_cost = sum(float(log.total_cost or 0) for log in storno_logs)
 
     return FuelAnalytics(
         time_series=time_series,
@@ -857,9 +822,8 @@ def km_analytics(
     km_by_vehicle: dict = defaultdict(float)
     count_by_vehicle: dict = defaultdict(int)
     for s in sessions:
-        if s.vehicle_id:
-            km_by_vehicle[s.vehicle_id] += _session_km(s)
-            count_by_vehicle[s.vehicle_id] += 1
+        km_by_vehicle[s.vehicle_id] += _session_km(s)
+        count_by_vehicle[s.vehicle_id] += 1
 
     top_v = sorted(km_by_vehicle, key=km_by_vehicle.__getitem__, reverse=True)[:10]
     top_vehicles_out = [
@@ -928,7 +892,7 @@ def km_analytics(
             return None
         if delta < 0:
             return None
-        return int(round(delta / 60))
+        return round(delta / 60)
 
     duration_candidates = [
         (s, _duration_minutes(s))
@@ -1116,7 +1080,7 @@ def anomalies_analytics(
 
     # 1. Orphan sessions: open for > 24h
     if not anomaly_type or anomaly_type == "orphan_session":
-        now_utc = datetime.now(tz=timezone.utc)
+        now_utc = datetime.now(tz=UTC)
         cutoff = now_utc - timedelta(hours=24)
         orphan_sessions = db.scalars(
             select(VehicleUsageSession).where(
@@ -1137,43 +1101,27 @@ def anomalies_analytics(
             for s in orphan_sessions
             if s.actual_driver_user_id is not None
         }
-        wc_operator_by_gaia: dict[int, WCOperator] = {}
+        wc_operator_by_gaia: dict[int | None, WCOperator] = {}
         if gaia_user_ids:
-            for op in db.scalars(select(WCOperator).where(WCOperator.gaia_user_id.in_(gaia_user_ids))).all():
-                if op.gaia_user_id is not None:
-                    wc_operator_by_gaia[op.gaia_user_id] = op
+            wc_operator_by_gaia = {
+                op.gaia_user_id: op
+                for op in db.scalars(select(WCOperator).where(WCOperator.gaia_user_id.in_(gaia_user_ids))).all()
+            }
 
         orphan_operator_names = {
-            " ".join(part for part in [s.operator_name] if part).strip().lower()
+            normalize_orphan_session_name(s.operator_name)
             for s in orphan_sessions
-            if s.operator_name and s.operator_name.strip()
-        }
+        } - {""}
         wc_operator_by_name: dict[str, WCOperator] = {}
         if orphan_operator_names:
             candidate_ops = db.scalars(select(WCOperator).where(WCOperator.last_name.is_not(None))).all()
-            for op in candidate_ops:
-                full_name = " ".join(part for part in [op.first_name, op.last_name] if part).strip().lower()
-                reverse_name = " ".join(part for part in [op.last_name, op.first_name] if part).strip().lower()
-                if full_name in orphan_operator_names and full_name not in wc_operator_by_name:
-                    wc_operator_by_name[full_name] = op
-                if reverse_name in orphan_operator_names and reverse_name not in wc_operator_by_name:
-                    wc_operator_by_name[reverse_name] = op
+            wc_operator_by_name = index_orphan_operator_names(candidate_ops, orphan_operator_names)
 
         for s in orphan_sessions:
             v = vehicles_map.get(s.vehicle_id)
-            started = s.started_at if s.started_at.tzinfo else s.started_at.replace(tzinfo=timezone.utc)
+            started = s.started_at if s.started_at.tzinfo else s.started_at.replace(tzinfo=UTC)
             hours_open = (now_utc - started).total_seconds() / 3600
-            wc_operator = None
-            if s.actual_driver_user_id is not None:
-                wc_operator = wc_operator_by_gaia.get(s.actual_driver_user_id)
-            normalized_operator_name = s.operator_name.strip().lower() if s.operator_name else None
-            if wc_operator is None and normalized_operator_name:
-                wc_operator = wc_operator_by_name.get(normalized_operator_name)
-            operator_name = (
-                " ".join(part for part in [wc_operator.first_name, wc_operator.last_name] if part).strip()
-                if wc_operator is not None
-                else (s.operator_name or None)
-            )
+            operator_identity = orphan_operator_identity(s, wc_operator_by_gaia, wc_operator_by_name)
             anomalies.append(AnomalyItem(
                 id=f"orphan_{s.id}",
                 type="orphan_session",
@@ -1186,8 +1134,8 @@ def anomalies_analytics(
                     "hours_open": round(hours_open, 1),
                     "vehicle_id": str(s.vehicle_id),
                     "wc_id": s.wc_id,
-                    "operator_name": operator_name,
-                    "operator_id": str(wc_operator.id) if wc_operator is not None else None,
+                    "operator_name": operator_identity.name,
+                    "operator_id": operator_identity.operator_id,
                 },
             ))
 
@@ -1243,7 +1191,7 @@ def anomalies_analytics(
                     id=f"mismatch_{s.id}",
                     type="driver_mismatch",
                     severity="high",
-                    description=f"Guidatore effettivo non coincide con operatore assegnato al mezzo",
+                    description="Guidatore effettivo non coincide con operatore assegnato al mezzo",
                     entity_id=str(s.id),
                     entity_label=getattr(v, "plate_number", None) or str(s.vehicle_id),
                     detected_at=s.started_at.isoformat(),
@@ -1264,7 +1212,7 @@ def anomalies_analytics(
             )
         ).all()
 
-        vids = {l.vehicle_id for l in excess_logs if l.vehicle_id}
+        vids = {log.vehicle_id for log in excess_logs if log.vehicle_id}
         vmap: dict = {}
         if vids:
             for v in db.scalars(select(Vehicle).where(Vehicle.id.in_(vids))).all():
@@ -1303,7 +1251,7 @@ def anomalies_analytics(
                 severity="low",
                 description="Evento rifornimento WC non abbinato a nessun log interno",
                 entity_id=str(ev.id),
-                entity_label=ev.vehicle_code or ev.operator_name or "–",
+                entity_label=ev.vehicle_code or ev.operator_name or "\u2013",
                 detected_at=ev.fueled_at.isoformat(),
                 details={"wc_id": ev.wc_id, "operator": ev.operator_name},
             ))
@@ -1372,7 +1320,7 @@ def anomalies_analytics(
                 )
             ).all()
 
-            all_vids = {l.vehicle_id for l in bad_logs} | {s.vehicle_id for s in bad_sessions}
+            all_vids = {log.vehicle_id for log in bad_logs} | {s.vehicle_id for s in bad_sessions}
             vmap_inactive: dict = {}
             for v in db.scalars(select(Vehicle).where(Vehicle.id.in_(all_vids))).all():
                 vmap_inactive[v.id] = v
@@ -1425,12 +1373,12 @@ def anomalies_analytics(
                 )
             ).all()
 
-            all_uids = {l.recorded_by_user_id for l in op_logs} | {s.actual_driver_user_id for s in op_sessions}
+            all_uids = {log.recorded_by_user_id for log in op_logs} | {s.actual_driver_user_id for s in op_sessions}
             umap_inactive: dict = {}
             for u in db.scalars(select(ApplicationUser).where(ApplicationUser.id.in_(all_uids))).all():
                 umap_inactive[u.id] = u
 
-            vids_op = {l.vehicle_id for l in op_logs} | {s.vehicle_id for s in op_sessions}
+            vids_op = {log.vehicle_id for log in op_logs} | {s.vehicle_id for s in op_sessions}
             vmap_op: dict = {}
             if vids_op:
                 for v in db.scalars(select(Vehicle).where(Vehicle.id.in_(vids_op))).all():

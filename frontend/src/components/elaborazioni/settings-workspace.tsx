@@ -9,18 +9,22 @@ import {
   useOpenSection,
 } from "@/components/elaborazioni/elaborazioni-credential-tabs";
 import { SisterCredentialPool } from "@/components/elaborazioni/sister-credential-pool";
+import { SettingsProviderPoolMonitor, summarizeProviderPool } from "@/components/elaborazioni/settings-provider-pool";
 import {
-  AlertTriangleIcon,
+  capacitasProbeCompletion,
+  capacitasProbeFailure,
+  providerCommandError,
+  providerSaveMessage,
+  saveBonificaCredentialForm,
+  saveCapacitasCredentialForm,
+} from "@/components/elaborazioni/settings-provider-commands";
+import {
   LockIcon,
   RefreshIcon,
-  SearchIcon,
   ServerIcon,
   UsersIcon,
 } from "@/components/ui/icons";
 import {
-  ApiError,
-  createBonificaOristaneseCredential,
-  createCapacitasCredential,
   createElaborazioneCredentialTestWebSocket,
   deleteBonificaOristaneseCredential,
   deleteElaborazioneCredential,
@@ -36,12 +40,10 @@ import {
   testCapacitasCredential,
   testElaborazioneCredentials,
   startElaborazioneBatch,
-  updateBonificaOristaneseCredential,
-  updateCapacitasCredential,
   updateElaborazioneCredential,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { buildBonificaDiagnosis, buildCapacitasDiagnosis } from "@/lib/elaborazioni-credential-diagnostics";
+import { buildCapacitasDiagnosis } from "@/lib/elaborazioni-credential-diagnostics";
 import { formatDateTime } from "@/lib/presentation";
 import { shouldRefreshSisterCredentialAfterTest } from "@/lib/sister-credential-tests";
 import type {
@@ -345,6 +347,29 @@ export function CapacitasTestDialog({
       </div>
     </div>
   );
+}
+
+function applySisterVerification(
+  current: ElaborazioneCredentialStatus | null,
+  result: ElaborazioneCredentialTestResult,
+): ElaborazioneCredentialStatus | null {
+  if (!current) return current;
+
+  function verifiedAlias(credential: ElaborazioneCredential | null): ElaborazioneCredential | null {
+    if (!credential || credential.id !== (result.credential_id ?? credential.id)) return credential;
+    return { ...credential, verified_at: result.verified_at };
+  }
+
+  return {
+    ...current,
+    credentials: current.credentials.map((credential) =>
+      credential.id === (result.credential_id ?? current.default_credential?.id)
+        ? { ...credential, verified_at: result.verified_at }
+        : credential,
+    ),
+    default_credential: verifiedAlias(current.default_credential),
+    credential: verifiedAlias(current.credential),
+  };
 }
 
 export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?: boolean }) {
@@ -718,30 +743,13 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
 
     setBonificaBusy(true);
     try {
-      if (bonificaForm.id == null) {
-        await createBonificaOristaneseCredential(token, {
-          label: bonificaForm.label.trim(),
-          login_identifier: bonificaForm.login_identifier.trim(),
-          password: bonificaForm.password,
-          remember_me: bonificaForm.remember_me,
-          active: bonificaForm.active,
-        });
-        setBonificaStatusMessage("Credenziale Bonifica creata.");
-      } else {
-        await updateBonificaOristaneseCredential(token, bonificaForm.id, {
-          label: bonificaForm.label.trim(),
-          login_identifier: bonificaForm.login_identifier.trim(),
-          password: bonificaForm.password.trim().length > 0 ? bonificaForm.password : undefined,
-          remember_me: bonificaForm.remember_me,
-          active: bonificaForm.active,
-        });
-        setBonificaStatusMessage("Credenziale Bonifica aggiornata.");
-      }
+      await saveBonificaCredentialForm(token, bonificaForm);
+      setBonificaStatusMessage(providerSaveMessage("Bonifica", bonificaForm.id != null));
       await loadBonificaCredentials();
       resetBonificaForm();
       setBonificaError(null);
     } catch (saveError) {
-      setBonificaError(saveError instanceof Error ? saveError.message : "Errore salvataggio credenziale Bonifica");
+      setBonificaError(providerCommandError(saveError, "Errore salvataggio credenziale Bonifica"));
       setBonificaStatusMessage(null);
     } finally {
       setBonificaBusy(false);
@@ -762,7 +770,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setBonificaStatusMessage("Credenziale Bonifica rimossa.");
       setBonificaError(null);
     } catch (deleteError) {
-      setBonificaError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione credenziale Bonifica");
+      setBonificaError(providerCommandError(deleteError, "Errore eliminazione credenziale Bonifica"));
       setBonificaStatusMessage(null);
     } finally {
       setBonificaBusy(false);
@@ -787,11 +795,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
         setBonificaStatusMessage(null);
       }
     } catch (testError) {
-      let message = testError instanceof Error ? testError.message : "Errore test credenziale Bonifica";
-      if (testError instanceof ApiError && testError.status === 502) {
-        message = testError.message;
-      }
-      setBonificaError(message);
+      setBonificaError(providerCommandError(testError, "Errore test credenziale Bonifica"));
       setBonificaStatusMessage(null);
     } finally {
       setBonificaTestingId(null);
@@ -804,32 +808,13 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
 
     setCapacitasBusy(true);
     try {
-      if (capacitasForm.id == null) {
-        await createCapacitasCredential(token, {
-          label: capacitasForm.label.trim(),
-          username: capacitasForm.username.trim(),
-          password: capacitasForm.password,
-          active: capacitasForm.active,
-          allowed_hours_start: capacitasForm.allowed_hours_start,
-          allowed_hours_end: capacitasForm.allowed_hours_end,
-        });
-        setCapacitasStatusMessage("Credenziale Capacitas creata.");
-      } else {
-        await updateCapacitasCredential(token, capacitasForm.id, {
-          label: capacitasForm.label.trim(),
-          username: capacitasForm.username.trim(),
-          password: capacitasForm.password.trim().length > 0 ? capacitasForm.password : undefined,
-          active: capacitasForm.active,
-          allowed_hours_start: capacitasForm.allowed_hours_start,
-          allowed_hours_end: capacitasForm.allowed_hours_end,
-        });
-        setCapacitasStatusMessage("Credenziale Capacitas aggiornata.");
-      }
+      await saveCapacitasCredentialForm(token, capacitasForm);
+      setCapacitasStatusMessage(providerSaveMessage("Capacitas", capacitasForm.id != null));
       await loadCapacitasCredentials();
       resetCapacitasForm();
       setCapacitasError(null);
     } catch (saveError) {
-      setCapacitasError(saveError instanceof Error ? saveError.message : "Errore salvataggio credenziale Capacitas");
+      setCapacitasError(providerCommandError(saveError, "Errore salvataggio credenziale Capacitas"));
       setCapacitasStatusMessage(null);
     } finally {
       setCapacitasBusy(false);
@@ -850,7 +835,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setCapacitasStatusMessage("Credenziale Capacitas rimossa.");
       setCapacitasError(null);
     } catch (deleteError) {
-      setCapacitasError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione credenziale Capacitas");
+      setCapacitasError(providerCommandError(deleteError, "Errore eliminazione credenziale Capacitas"));
       setCapacitasStatusMessage(null);
     } finally {
       setCapacitasBusy(false);
@@ -880,46 +865,23 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
     try {
       const result = await testCapacitasCredential(token, credentialId);
       await loadCapacitasCredentials();
-      if (result.ok) {
+      const success = result.ok;
+      if (success) {
         setCapacitasStatusMessage(`Connessione Capacitas confermata${result.token ? ` · token ${result.token}` : ""}.`);
         setCapacitasError(null);
-        setCapacitasTestDialog((current) => ({
-          ...current,
-          phase: "success",
-          finishedAt: new Date().toISOString(),
-          statusCode: 200,
-          title: "Test Capacitas completato",
-          summary: "Autenticazione completata con successo e sessione rilevata dal backend.",
-          backendDetail: result.error ?? "Login completato senza errori.",
-          tokenPreview: result.token,
-          diagnosis: "Il backend ha ottenuto una sessione valida. Puoi usare questa credenziale per ricerca e diagnostica inVOLTURE.",
-        }));
       } else {
         setCapacitasError(result.error ?? "Test Capacitas fallito");
         setCapacitasStatusMessage(null);
-        setCapacitasTestDialog((current) => ({
-          ...current,
-          phase: "error",
-          finishedAt: new Date().toISOString(),
-          statusCode: 200,
-          title: "Test Capacitas fallito",
-          summary: "Il backend ha risposto, ma il test non ha restituito una sessione valida.",
-          backendDetail: result.error ?? null,
-          tokenPreview: result.token,
-          diagnosis: buildCapacitasDiagnosis(result.error ?? null, 200),
-        }));
       }
+      setCapacitasTestDialog((current) => ({
+        ...current,
+        finishedAt: new Date().toISOString(),
+        statusCode: 200,
+        tokenPreview: result.token,
+        ...capacitasProbeCompletion(result, success),
+      }));
     } catch (testError) {
-      const message = testError instanceof Error ? testError.message : "Errore test credenziale Capacitas";
-      const statusCode = testError instanceof ApiError ? testError.status ?? null : null;
-      const backendDetail =
-        testError instanceof ApiError
-          ? typeof testError.detailData === "string"
-            ? testError.detailData
-            : testError.detailData != null
-              ? JSON.stringify(testError.detailData, null, 2)
-              : message
-          : message;
+      const { message, statusCode, backendDetail } = capacitasProbeFailure(testError);
 
       setCapacitasError(message);
       setCapacitasStatusMessage(null);
@@ -946,26 +908,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setTestBusy(["pending", "processing"].includes(result.status));
       setError(null);
       if (result.verified_at) {
-        setCredentialStatus((current) =>
-          current
-            ? {
-                ...current,
-                credentials: current.credentials.map((credential) =>
-                  credential.id === (result.credential_id ?? current.default_credential?.id)
-                    ? { ...credential, verified_at: result.verified_at }
-                    : credential,
-                ),
-                default_credential:
-                  current.default_credential && current.default_credential.id === (result.credential_id ?? current.default_credential.id)
-                    ? { ...current.default_credential, verified_at: result.verified_at }
-                    : current.default_credential,
-                credential:
-                  current.credential && current.credential.id === (result.credential_id ?? current.credential.id)
-                    ? { ...current.credential, verified_at: result.verified_at }
-                    : current.credential,
-              }
-            : current,
-        );
+        setCredentialStatus((current) => applySisterVerification(current, result));
       }
       if (!["pending", "processing"].includes(result.status)) {
         void loadCredentials();
@@ -998,26 +941,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
         setTestBusy(["pending", "processing"].includes(nextResult.status));
         setError(null);
         if (nextResult.verified_at) {
-          setCredentialStatus((current) =>
-            current
-              ? {
-                  ...current,
-                  credentials: current.credentials.map((credential) =>
-                    credential.id === (nextResult.credential_id ?? current.default_credential?.id)
-                      ? { ...credential, verified_at: nextResult.verified_at }
-                      : credential,
-                  ),
-                  default_credential:
-                    current.default_credential && current.default_credential.id === (nextResult.credential_id ?? current.default_credential.id)
-                      ? { ...current.default_credential, verified_at: nextResult.verified_at }
-                      : current.default_credential,
-                  credential:
-                    current.credential && current.credential.id === (nextResult.credential_id ?? current.credential.id)
-                      ? { ...current.credential, verified_at: nextResult.verified_at }
-                      : current.credential,
-                }
-              : current,
-          );
+          setCredentialStatus((current) => applySisterVerification(current, nextResult));
         }
         if (!["pending", "processing"].includes(nextResult.status)) {
           void loadCredentials();
@@ -1080,23 +1004,13 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
     null;
   const hasSisterCredentials = Boolean(credentialStatus?.configured);
   const activeSisterCount = sisterCredentials.filter((credential) => credential.active).length;
-  const activeBonificaCount = bonificaCredentials.filter((credential) => credential.active).length;
-  const bonificaWarningCount = bonificaCredentials.filter((credential) => Boolean(credential.last_error)).length;
-  const latestBonificaUsage = bonificaCredentials
-    .map((credential) => credential.last_used_at)
-    .filter((value): value is string => Boolean(value))
-    .sort()
-    .at(-1);
+  const bonificaPool = summarizeProviderPool(bonificaCredentials);
+  const { active: activeBonificaCount, latestUsage: latestBonificaUsage } = bonificaPool;
   const selectedBonificaCredential =
     (bonificaForm.id ? bonificaCredentials.find((credential) => credential.id === bonificaForm.id) : null) ?? null;
   const latestBonificaIssue = bonificaCredentials.find((credential) => Boolean(credential.last_error))?.last_error ?? null;
-  const activeCapacitasCount = capacitasCredentials.filter((credential) => credential.active).length;
-  const capacitasWarningCount = capacitasCredentials.filter((credential) => Boolean(credential.last_error)).length;
-  const latestCapacitasUsage = capacitasCredentials
-    .map((credential) => credential.last_used_at)
-    .filter((value): value is string => Boolean(value))
-    .sort()
-    .at(-1);
+  const capacitasPool = summarizeProviderPool(capacitasCredentials);
+  const { active: activeCapacitasCount, latestUsage: latestCapacitasUsage } = capacitasPool;
   const sisterStateLabel = hasSisterCredentials ? "Operativo" : "Non configurato";
   const sisterStateDescription = hasSisterCredentials
     ? `${activeSisterCount}/${sisterCredentials.length} attive · default ${credentialStatus?.default_credential?.label ?? "non impostato"}`
@@ -1147,23 +1061,15 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
                 compact={embedded}
                 eyebrow="Pool Bonifica"
                 value={`${activeBonificaCount}/${bonificaCredentials.length}`}
-                description={
-                  bonificaCredentials.length > 0
-                    ? `${bonificaWarningCount} warning recenti${latestBonificaUsage ? ` · ultimo uso ${formatDateTime(latestBonificaUsage)}` : ""}`
-                    : "Nessun account ancora configurato"
-                }
-                tone={bonificaWarningCount > 0 ? "warning" : activeBonificaCount > 0 ? "success" : "default"}
+                description={bonificaPool.description}
+                tone={bonificaPool.tone}
               />
               <StatCard
                 compact={embedded}
                 eyebrow="Pool Capacitas"
                 value={`${activeCapacitasCount}/${capacitasCredentials.length}`}
-                description={
-                  capacitasCredentials.length > 0
-                    ? `${capacitasWarningCount} warning recenti${latestCapacitasUsage ? ` · ultimo uso ${formatDateTime(latestCapacitasUsage)}` : ""}`
-                    : "Nessun account ancora configurato"
-                }
-                tone={capacitasWarningCount > 0 ? "warning" : activeCapacitasCount > 0 ? "success" : "default"}
+                description={capacitasPool.description}
+                tone={capacitasPool.tone}
               />
               {!embedded ? (
                 <StatCard
@@ -1552,58 +1458,12 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
                 </div>
               </article>
 
-              <article className={`rounded-[28px] border border-[#d9dfd6] bg-white shadow-panel ${embedded ? "p-5" : "p-6"}`}>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-400">Monitor operativo</p>
-                <div className={`grid gap-3 ${embedded ? "mt-3 md:grid-cols-3" : "mt-4"}`}>
-                  <div className={`rounded-2xl border border-[#dfe7dd] bg-[#f8faf8] ${embedded ? "p-3" : "p-4"}`}>
-                    <div className="flex items-start gap-3">
-                      <div className="rounded-xl bg-white p-2 text-[#1D4E35]">
-                        <UsersIcon className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-900">Distribuzione account</p>
-                        <p className={`mt-1 text-sm text-gray-600 ${embedded ? "leading-5" : "leading-6"}`}>
-                          {bonificaCredentials.length > 0
-                            ? `${activeBonificaCount} account attivi, ${bonificaCredentials.length - activeBonificaCount} disattivi.`
-                            : "Nessun account disponibile nel pool."}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={`rounded-2xl border border-[#f1e0af] bg-[#fff9e8] ${embedded ? "p-3" : "p-4"}`}>
-                    <div className="flex items-start gap-3">
-                      <div className="rounded-xl bg-white p-2 text-[#a36900]">
-                        <AlertTriangleIcon className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-900">Warning recenti</p>
-                        <p className={`mt-1 text-sm text-gray-600 ${embedded ? "leading-5" : "leading-6"}`}>
-                          {bonificaWarningCount > 0
-                            ? `${bonificaWarningCount} account richiedono controllo o nuovo test.`
-                            : "Nessun errore recente registrato sul provider."}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={`rounded-2xl border border-[#e4e9f6] bg-[#f6f8ff] ${embedded ? "p-3" : "p-4"}`}>
-                    <div className="flex items-start gap-3">
-                      <div className="rounded-xl bg-white p-2 text-[#3056d3]">
-                        <RefreshIcon className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-900">Diagnosi corrente</p>
-                        <p className={`mt-1 text-sm text-gray-600 ${embedded ? "leading-5" : "leading-6"}`}>
-                          {latestBonificaIssue
-                            ? buildBonificaDiagnosis(latestBonificaIssue, null) ?? latestBonificaIssue
-                            : "Nessuna anomalia aperta sul flusso di login Laravel."}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </article>
+              <SettingsProviderPoolMonitor
+                provider="bonifica"
+                summary={bonificaPool}
+                latestIssue={latestBonificaIssue}
+                embedded={embedded}
+              />
             </section>
 
             <article className="overflow-hidden rounded-[28px] border border-[#d9dfd6] bg-white p-0 shadow-panel">
@@ -1825,58 +1685,12 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
                 </div>
               </article>
 
-              <article className={`rounded-[28px] border border-[#d9dfd6] bg-white shadow-panel ${embedded ? "p-5" : "p-6"}`}>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-400">Monitor operativo</p>
-                <div className={`grid gap-3 ${embedded ? "mt-3 md:grid-cols-3" : "mt-4"}`}>
-                  <div className={`rounded-2xl border border-[#e4e9f6] bg-[#f6f8ff] ${embedded ? "p-3" : "p-4"}`}>
-                    <div className="flex items-start gap-3">
-                      <div className="rounded-xl bg-white p-2 text-[#3056d3]">
-                        <UsersIcon className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-900">Distribuzione account</p>
-                        <p className={`mt-1 text-sm text-gray-600 ${embedded ? "leading-5" : "leading-6"}`}>
-                          {capacitasCredentials.length > 0
-                            ? `${activeCapacitasCount} account attivi, ${capacitasCredentials.length - activeCapacitasCount} disattivi.`
-                            : "Nessun account disponibile nel pool."}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={`rounded-2xl border border-[#f1e0af] bg-[#fff9e8] ${embedded ? "p-3" : "p-4"}`}>
-                    <div className="flex items-start gap-3">
-                      <div className="rounded-xl bg-white p-2 text-[#a36900]">
-                        <AlertTriangleIcon className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-900">Warning recenti</p>
-                        <p className={`mt-1 text-sm text-gray-600 ${embedded ? "leading-5" : "leading-6"}`}>
-                          {capacitasWarningCount > 0
-                            ? `${capacitasWarningCount} account richiedono controllo o nuovo test di connessione.`
-                            : "Nessun errore recente registrato sul pool."}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={`rounded-2xl border border-[#dfe7dd] bg-[#f8faf8] ${embedded ? "p-3" : "p-4"}`}>
-                    <div className="flex items-start gap-3">
-                      <div className="rounded-xl bg-white p-2 text-[#1D4E35]">
-                        <SearchIcon className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-900">Ultimo utilizzo</p>
-                        <p className={`mt-1 text-sm text-gray-600 ${embedded ? "leading-5" : "leading-6"}`}>
-                          {latestCapacitasUsage
-                            ? `Pool utilizzato l'ultima volta ${formatDateTime(latestCapacitasUsage)}.`
-                            : "Nessun utilizzo registrato finora."}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </article>
+              <SettingsProviderPoolMonitor
+                provider="capacitas"
+                summary={capacitasPool}
+                latestIssue={null}
+                embedded={embedded}
+              />
             </section>
 
             <article className="overflow-hidden rounded-[28px] border border-[#d9dfd6] bg-white p-0 shadow-panel">

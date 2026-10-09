@@ -3,6 +3,8 @@
 import * as XLSX from "xlsx";
 import { useEffect, useRef, useState } from "react";
 
+import { transitionFractionResolution } from "@/components/elaborazioni/capacitas-fraction-resolution";
+import type { FractionResolutionState } from "@/components/elaborazioni/capacitas-fraction-resolution";
 import { ProtectedPage } from "@/components/app/protected-page";
 import {
   ElaborazioneHero,
@@ -65,6 +67,181 @@ import type {
   CapacitasTerreniBatchResult,
   CapacitasTerreniJob,
 } from "@/types/api";
+
+
+type CapacitasMonitorFamily = "terreni" | "particelle" | "history" | "incass";
+
+interface CapacitasMonitoredJob {
+  id: number;
+  status: string;
+}
+
+interface CapacitasJobMonitor<Job extends CapacitasMonitoredJob> {
+  family: CapacitasMonitorFamily;
+  list: (token: string) => Promise<Job[]>;
+  apply: (jobs: Job[], silent: boolean) => void;
+  setSessionExpired: (expired: boolean) => void;
+  setLoading: (loading: boolean) => void;
+  setError: (error: string | null) => void;
+  setStatusMessage: (message: string) => void;
+}
+
+const MONITOR_MESSAGES = {
+  terreni: {
+    expired: "Sessione GAIA scaduta: il monitor Terreni si ferma, ma i job backend gia avviati possono continuare.",
+    resume: "Rientra in GAIA per riprendere il polling del monitor Terreni.",
+    loadError: "Errore caricamento job Terreni",
+  },
+  particelle: {
+    expired: "Sessione GAIA scaduta: il monitor particelle si ferma, ma i job backend gia avviati possono continuare.",
+    resume: "Rientra in GAIA per riprendere il polling della sync progressiva particelle.",
+    loadError: "Errore caricamento job particelle",
+  },
+  history: {
+    expired: "Sessione GAIA scaduta: il monitor storico si ferma, ma i job backend gia avviati possono continuare.",
+    resume: "Rientra in GAIA per riprendere il polling del monitor storico anagrafico.",
+    loadError: "Errore caricamento job storico anagrafico",
+  },
+  incass: {
+    expired: "Sessione GAIA scaduta: il monitor avvisi si ferma, ma i job backend gia avviati possono continuare.",
+    resume: "Rientra in GAIA per riprendere il polling del monitor avvisi.",
+    loadError: "Errore caricamento job avvisi",
+  },
+};
+
+const TERMINAL_STATUSES = new Set(["succeeded", "completed_with_errors", "failed"]);
+
+function expireCapacitasJobMonitor<Job extends CapacitasMonitoredJob>(monitor: CapacitasJobMonitor<Job>): void {
+  monitor.setSessionExpired(true);
+  monitor.setError(MONITOR_MESSAGES[monitor.family].expired);
+  monitor.setStatusMessage(MONITOR_MESSAGES[monitor.family].resume);
+}
+
+async function refreshCapacitasJobMonitor<Job extends CapacitasMonitoredJob>(
+  monitor: CapacitasJobMonitor<Job>,
+  silent: boolean,
+): Promise<void> {
+  const token = getStoredAccessToken();
+  if (!token) {
+    expireCapacitasJobMonitor(monitor);
+    return;
+  }
+  if (!silent) {
+    monitor.setLoading(true);
+  }
+  try {
+    const nextJobs = await monitor.list(token);
+    monitor.setSessionExpired(false);
+    monitor.apply(nextJobs, silent);
+    if (!silent) {
+      monitor.setError(null);
+    }
+  } catch (loadError) {
+    if (isAuthError(loadError)) {
+      expireCapacitasJobMonitor(monitor);
+      return;
+    }
+    if (!silent) {
+      monitor.setError(loadError instanceof Error ? loadError.message : MONITOR_MESSAGES[monitor.family].loadError);
+    }
+  } finally {
+    if (!silent) {
+      monitor.setLoading(false);
+    }
+  }
+}
+
+function getCapacitasInFlightJobIds(jobs: readonly CapacitasMonitoredJob[]): Set<number> {
+  return new Set(
+    jobs.filter((job) => job.status === "pending" || job.status === "processing" || job.status === "queued_resume").map((job) => job.id),
+  );
+}
+
+function findCapacitasCompletedJob<Job extends CapacitasMonitoredJob>(
+  jobs: readonly Job[],
+  previous: ReadonlySet<number>,
+): Job | undefined {
+  return jobs.find((job) => previous.has(job.id) && TERMINAL_STATUSES.has(job.status));
+}
+
+function hasCapacitasCompletedJob(jobs: readonly CapacitasMonitoredJob[], previous: ReadonlySet<number>): boolean {
+  return jobs.some((job) => previous.has(job.id) && TERMINAL_STATUSES.has(job.status));
+}
+
+
+interface CapacitasJobCommandPorts {
+  family: CapacitasMonitorFamily;
+  setBusyId: (jobId: number | null) => void;
+  setError: (message: string | null) => void;
+  setStatusMessage: (message: string) => void;
+}
+
+type CapacitasJobCommand<Job extends { id: number }> = CapacitasJobCommandPorts & (
+  | { action: "rerun"; setSessionExpired: (expired: boolean) => void; reload: () => Promise<void> }
+  | { action: "delete"; setJobs: (update: (current: Job[]) => Job[]) => void }
+);
+
+const JOB_COMMAND_LABELS = {
+  terreni: { label: "Job", error: "Terreni" },
+  particelle: { label: "Job particelle", error: "particelle" },
+  history: { label: "Job storico", error: "storico anagrafico" },
+  incass: { label: "Job avvisi", error: "avvisi" },
+};
+
+async function runCapacitasJobCommand<Job extends { id: number }>(
+  jobId: number,
+  run: (token: string, jobId: number) => Promise<unknown>,
+  command: CapacitasJobCommand<Job>,
+): Promise<void> {
+  const token = getStoredAccessToken();
+  if (!token) return;
+  command.setBusyId(jobId);
+  try {
+    await run(token, jobId);
+    if (command.action === "rerun") command.setSessionExpired(false);
+    command.setStatusMessage(`${JOB_COMMAND_LABELS[command.family].label} #${jobId} ${command.action === "rerun" ? "rilanciato" : "eliminato"}.`);
+    command.setError(null);
+    if (command.action === "rerun") {
+      await command.reload();
+    } else {
+      command.setJobs((current) => current.filter((job) => job.id !== jobId));
+    }
+  } catch (commandError) {
+    command.setError(commandError instanceof Error ? commandError.message : `Errore ${command.action === "rerun" ? "rerun" : "eliminazione"} job ${JOB_COMMAND_LABELS[command.family].error}`);
+  } finally {
+    command.setBusyId(null);
+  }
+}
+
+interface CapacitasExecutionToggleProps {
+  kind: "speed" | "parallel";
+  active: boolean;
+  descriptions: [string, string];
+  onClick: () => void;
+}
+
+const EXECUTION_LABELS = {
+  speed: ["Doppia velocita", "Doppia velocita attiva"],
+  parallel: ["Parallelo x2", "Parallelo x2 attivo"],
+};
+
+function CapacitasExecutionToggle(props: CapacitasExecutionToggleProps) {
+  const selection = props.active ? 1 : 0;
+  return (
+    <button
+      className={
+        props.active
+          ? "rounded-lg border border-[#1D4E35] bg-[#eef7ef] px-4 py-3 text-left text-sm font-semibold text-[#1D4E35]"
+          : "rounded-lg border border-gray-100 bg-gray-50 px-4 py-3 text-left text-sm font-semibold text-gray-700 transition hover:border-[#1D4E35]/30 hover:bg-[#f5faf5]"
+      }
+      onClick={props.onClick}
+      type="button"
+    >
+      <span className="block">{EXECUTION_LABELS[props.kind][selection]}</span>
+      <span className="mt-1 block text-xs font-normal text-gray-500">{props.descriptions[selection]}</span>
+    </button>
+  );
+}
 
 const JOB_POLL_INTERVAL_MS = 15000;
 // Gli avvisi inCASS restano "in coda" per ore quando si lancia un harvest massivo
@@ -254,8 +431,8 @@ function triggerDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
 }
 
-function normalizeImportHeader(value: unknown): string {
-  return String(value ?? "")
+function normalizeImportHeader(value: string): string {
+  return String(value)
     .trim()
     .toLowerCase()
     .replace(/\s+/g, "_")
@@ -278,7 +455,7 @@ function stringifyImportCell(value: unknown): string {
 async function readTerreniBatchFile(
   file: File,
 ): Promise<{ items: CapacitasTerreniBatchItemInput[]; skipped: number }> {
-  const ext = file.name.toLowerCase().split(".").pop() ?? "";
+  const ext = file.name.toLowerCase().split(".").pop()!;
   const workbook =
     ext === "csv" ? XLSX.read(await file.text(), { type: "string" }) : XLSX.read(await file.arrayBuffer(), { type: "array" });
   const firstSheetName = workbook.SheetNames[0];
@@ -288,9 +465,9 @@ async function readTerreniBatchFile(
   const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { defval: null, raw: false });
   if (data.length === 0) return { items: [], skipped: 0 };
 
-  const headers = Object.keys(data[0] ?? {}).map(normalizeImportHeader);
+  const headers = Object.keys(data[0]).map(normalizeImportHeader);
   const headerMap = new Map<string, string>();
-  for (const rawKey of Object.keys(data[0] ?? {})) {
+  for (const rawKey of Object.keys(data[0])) {
     headerMap.set(normalizeImportHeader(rawKey), rawKey);
   }
 
@@ -310,12 +487,12 @@ async function readTerreniBatchFile(
   const items: CapacitasTerreniBatchItemInput[] = [];
 
   for (let index = 0; index < data.length; index += 1) {
-    const record = data[index] ?? {};
-    const comune = stringifyImportCell(record[headerMap.get(comuneKey) ?? comuneKey]);
-    const foglio = stringifyImportCell(record[headerMap.get(foglioKey) ?? foglioKey]);
-    const particella = stringifyImportCell(record[headerMap.get(particellaKey) ?? particellaKey]);
-    const sezione = sezioneKey ? stringifyImportCell(record[headerMap.get(sezioneKey) ?? sezioneKey]) : "";
-    const sub = subKey ? stringifyImportCell(record[headerMap.get(subKey) ?? subKey]) : "";
+    const record = data[index];
+    const comune = stringifyImportCell(record[headerMap.get(comuneKey)!]);
+    const foglio = stringifyImportCell(record[headerMap.get(foglioKey)!]);
+    const particella = stringifyImportCell(record[headerMap.get(particellaKey)!]);
+    const sezione = sezioneKey ? stringifyImportCell(record[headerMap.get(sezioneKey)!]) : "";
+    const sub = subKey ? stringifyImportCell(record[headerMap.get(subKey)!]) : "";
 
     if (!comune && !foglio && !particella && !sub) {
       skipped += 1;
@@ -375,7 +552,7 @@ function downloadTerreniTemplate(format: "csv" | "xlsx"): void {
 async function readAnagraficaHistoryBatchFile(
   file: File,
 ): Promise<{ items: CapacitasAnagraficaHistoryImportItemInput[]; skipped: number }> {
-  const ext = file.name.toLowerCase().split(".").pop() ?? "";
+  const ext = file.name.toLowerCase().split(".").pop()!;
   const workbook =
     ext === "csv" ? XLSX.read(await file.text(), { type: "string" }) : XLSX.read(await file.arrayBuffer(), { type: "array" });
   const firstSheetName = workbook.SheetNames[0];
@@ -385,9 +562,9 @@ async function readAnagraficaHistoryBatchFile(
   const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { defval: null, raw: false });
   if (data.length === 0) return { items: [], skipped: 0 };
 
-  const headers = Object.keys(data[0] ?? {}).map(normalizeImportHeader);
+  const headers = Object.keys(data[0]).map(normalizeImportHeader);
   const headerMap = new Map<string, string>();
-  for (const rawKey of Object.keys(data[0] ?? {})) {
+  for (const rawKey of Object.keys(data[0])) {
     headerMap.set(normalizeImportHeader(rawKey), rawKey);
   }
 
@@ -400,9 +577,9 @@ async function readAnagraficaHistoryBatchFile(
   let skipped = 0;
   const items: CapacitasAnagraficaHistoryImportItemInput[] = [];
   for (let index = 0; index < data.length; index += 1) {
-    const record = data[index] ?? {};
-    const subject_id = subjectIdKey ? stringifyImportCell(record[headerMap.get(subjectIdKey) ?? subjectIdKey]) : "";
-    const idxana = idxanaKey ? stringifyImportCell(record[headerMap.get(idxanaKey) ?? idxanaKey]) : "";
+    const record = data[index];
+    const subject_id = subjectIdKey ? stringifyImportCell(record[headerMap.get(subjectIdKey)!]) : "";
+    const idxana = idxanaKey ? stringifyImportCell(record[headerMap.get(idxanaKey)!]) : "";
     if (!subject_id && !idxana) {
       skipped += 1;
       continue;
@@ -649,13 +826,7 @@ export function ElaborazioniCapacitasWorkspace({
   const [anomalie, setAnomalie] = useState<CapacitasParticellaAnomalia[]>([]);
   const [anomalieBusy, setAnomalieBusy] = useState(false);
   const [anomalieError, setAnomalieError] = useState<string | null>(null);
-  const [resolveModal, setResolveModal] = useState<{
-    particella: CapacitasParticellaAnomalia;
-    selectedFrazioneId: string;
-    busy: boolean;
-    error: string | null;
-    success: boolean;
-  } | null>(null);
+  const [resolveModal, setResolveModal] = useState<FractionResolutionState | null>(null);
 
   const activeCredentialsCount = credentials.filter((credential) => credential.active).length;
   const jobsInFlight =
@@ -751,233 +922,119 @@ export function ElaborazioniCapacitasWorkspace({
     }
   }
 
-  async function loadTerreniJobs(silent = false): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      setTerreniMonitorSessionExpired(true);
-      setTerreniError("Sessione GAIA scaduta: il monitor Terreni si ferma, ma i job backend gia avviati possono continuare.");
-      setTerreniStatusMessage("Rientra in GAIA per riprendere il polling del monitor Terreni.");
-      return;
-    }
+  function loadTerreniJobs(silent = false): Promise<void> {
+    return refreshCapacitasJobMonitor({
+      family: "terreni",
+      list: listCapacitasTerreniJobs,
+      apply: (nextJobs: CapacitasTerreniJob[], silent: boolean) => {
+        const prevInFlight = inFlightJobIds.current;
 
-    if (!silent) {
-      setTerreniJobsLoading(true);
-    }
-    try {
-      const nextJobs = await listCapacitasTerreniJobs(token);
-      setTerreniMonitorSessionExpired(false);
-      const prevInFlight = inFlightJobIds.current;
-      const terminalStatuses = new Set(["succeeded", "completed_with_errors", "failed"]);
-
-      if (silent && prevInFlight.size > 0) {
-        const justCompleted = nextJobs.find(
-          (j) => prevInFlight.has(j.id) && terminalStatuses.has(j.status),
-        );
-        if (justCompleted) {
-          setTerreniCompletedJobModal(justCompleted);
+        if (silent && prevInFlight.size > 0) {
+          const justCompleted = findCapacitasCompletedJob(nextJobs, prevInFlight);
+          if (justCompleted) {
+            setTerreniCompletedJobModal(justCompleted);
+          }
         }
-      }
 
-      inFlightJobIds.current = new Set(
-        nextJobs.filter((j) => j.status === "pending" || j.status === "processing" || j.status === "queued_resume").map((j) => j.id),
-      );
+        inFlightJobIds.current = getCapacitasInFlightJobIds(nextJobs);
 
-      setTerreniJobs(nextJobs);
-      if (!silent) {
-        setTerreniError(null);
-      }
-    } catch (loadError) {
-      if (isAuthError(loadError)) {
-        setTerreniMonitorSessionExpired(true);
-        setTerreniError("Sessione GAIA scaduta: il monitor Terreni si ferma, ma i job backend gia avviati possono continuare.");
-        setTerreniStatusMessage("Rientra in GAIA per riprendere il polling del monitor Terreni.");
-        return;
-      }
-      if (!silent) {
-        setTerreniError(loadError instanceof Error ? loadError.message : "Errore caricamento job Terreni");
-      }
-    } finally {
-      if (!silent) {
-        setTerreniJobsLoading(false);
-      }
-    }
+        setTerreniJobs(nextJobs);
+      },
+      setSessionExpired: setTerreniMonitorSessionExpired,
+      setLoading: setTerreniJobsLoading,
+      setError: setTerreniError,
+      setStatusMessage: setTerreniStatusMessage,
+    }, silent);
   }
 
-  async function loadParticelleJobs(silent = false): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      setParticelleMonitorSessionExpired(true);
-      setParticelleError("Sessione GAIA scaduta: il monitor particelle si ferma, ma i job backend gia avviati possono continuare.");
-      setParticelleStatusMessage("Rientra in GAIA per riprendere il polling della sync progressiva particelle.");
-      return;
-    }
+  function loadParticelleJobs(silent = false): Promise<void> {
+    return refreshCapacitasJobMonitor({
+      family: "particelle",
+      list: listCapacitasParticelleSyncJobs,
+      apply: (nextJobs: CapacitasParticelleSyncJob[], silent: boolean) => {
+        const prevInFlight = particelleInFlightJobIds.current;
 
-    if (!silent) {
-      setParticelleJobsLoading(true);
-    }
-    try {
-      const nextJobs = await listCapacitasParticelleSyncJobs(token);
-      setParticelleMonitorSessionExpired(false);
-      const prevInFlight = particelleInFlightJobIds.current;
-      const terminalStatuses = new Set(["succeeded", "completed_with_errors", "failed"]);
+        particelleInFlightJobIds.current = getCapacitasInFlightJobIds(nextJobs);
 
-      particelleInFlightJobIds.current = new Set(
-        nextJobs.filter((job) => job.status === "pending" || job.status === "processing" || job.status === "queued_resume").map((job) => job.id),
-      );
-
-      setParticelleJobs(nextJobs);
-      if (!silent && prevInFlight.size > 0 && nextJobs.some((job) => prevInFlight.has(job.id) && terminalStatuses.has(job.status))) {
-        setParticelleStatusMessage("Sync progressiva particelle aggiornata.");
-      }
-      if (!silent) {
-        setParticelleError(null);
-      }
-    } catch (loadError) {
-      if (isAuthError(loadError)) {
-        setParticelleMonitorSessionExpired(true);
-        setParticelleError("Sessione GAIA scaduta: il monitor particelle si ferma, ma i job backend gia avviati possono continuare.");
-        setParticelleStatusMessage("Rientra in GAIA per riprendere il polling della sync progressiva particelle.");
-        return;
-      }
-      if (!silent) {
-        setParticelleError(loadError instanceof Error ? loadError.message : "Errore caricamento job particelle");
-      }
-    } finally {
-      if (!silent) {
-        setParticelleJobsLoading(false);
-      }
-    }
+        setParticelleJobs(nextJobs);
+        if (!silent && prevInFlight.size > 0 && hasCapacitasCompletedJob(nextJobs, prevInFlight)) {
+          setParticelleStatusMessage("Sync progressiva particelle aggiornata.");
+        }
+      },
+      setSessionExpired: setParticelleMonitorSessionExpired,
+      setLoading: setParticelleJobsLoading,
+      setError: setParticelleError,
+      setStatusMessage: setParticelleStatusMessage,
+    }, silent);
   }
 
-  async function loadHistoryJobs(silent = false): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      setHistoryMonitorSessionExpired(true);
-      setHistoryError("Sessione GAIA scaduta: il monitor storico si ferma, ma i job backend gia avviati possono continuare.");
-      setHistoryStatusMessage("Rientra in GAIA per riprendere il polling del monitor storico anagrafico.");
-      return;
-    }
+  function loadHistoryJobs(silent = false): Promise<void> {
+    return refreshCapacitasJobMonitor({
+      family: "history",
+      list: listCapacitasAnagraficaHistoryJobs,
+      apply: (nextJobs: CapacitasAnagraficaHistoryImportJob[], silent: boolean) => {
+        const prevInFlight = historyInFlightJobIds.current;
 
-    if (!silent) {
-      setHistoryJobsLoading(true);
-    }
-    try {
-      const nextJobs = await listCapacitasAnagraficaHistoryJobs(token);
-      setHistoryMonitorSessionExpired(false);
-      const prevInFlight = historyInFlightJobIds.current;
-      const terminalStatuses = new Set(["succeeded", "completed_with_errors", "failed"]);
+        historyInFlightJobIds.current = getCapacitasInFlightJobIds(nextJobs);
+        setHistoryJobs(nextJobs);
 
-      historyInFlightJobIds.current = new Set(
-        nextJobs.filter((job) => job.status === "pending" || job.status === "processing" || job.status === "queued_resume").map((job) => job.id),
-      );
-      setHistoryJobs(nextJobs);
+        const latestCompleted = nextJobs.find((job) => TERMINAL_STATUSES.has(job.status) && isHistoryImportJobResult(job.result_json));
+        if (latestCompleted && isHistoryImportJobResult(latestCompleted.result_json)) {
+          setHistoryResult(latestCompleted.result_json);
+        }
 
-      const latestCompleted = nextJobs.find((job) => terminalStatuses.has(job.status) && isHistoryImportJobResult(job.result_json));
-      if (latestCompleted && isHistoryImportJobResult(latestCompleted.result_json)) {
-        setHistoryResult(latestCompleted.result_json);
-      }
-
-      if (!silent && prevInFlight.size > 0 && nextJobs.some((job) => prevInFlight.has(job.id) && terminalStatuses.has(job.status))) {
-        setHistoryStatusMessage("Storico anagrafico aggiornato.");
-      }
-      if (!silent) {
-        setHistoryError(null);
-      }
-    } catch (loadError) {
-      if (isAuthError(loadError)) {
-        setHistoryMonitorSessionExpired(true);
-        setHistoryError("Sessione GAIA scaduta: il monitor storico si ferma, ma i job backend gia avviati possono continuare.");
-        setHistoryStatusMessage("Rientra in GAIA per riprendere il polling del monitor storico anagrafico.");
-        return;
-      }
-      if (!silent) {
-        setHistoryError(loadError instanceof Error ? loadError.message : "Errore caricamento job storico anagrafico");
-      }
-    } finally {
-      if (!silent) {
-        setHistoryJobsLoading(false);
-      }
-    }
+        if (!silent && prevInFlight.size > 0 && hasCapacitasCompletedJob(nextJobs, prevInFlight)) {
+          setHistoryStatusMessage("Storico anagrafico aggiornato.");
+        }
+      },
+      setSessionExpired: setHistoryMonitorSessionExpired,
+      setLoading: setHistoryJobsLoading,
+      setError: setHistoryError,
+      setStatusMessage: setHistoryStatusMessage,
+    }, silent);
   }
 
-  async function loadIncassJobs(silent = false): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      setIncassMonitorSessionExpired(true);
-      setIncassError("Sessione GAIA scaduta: il monitor avvisi si ferma, ma i job backend gia avviati possono continuare.");
-      setIncassStatusMessage("Rientra in GAIA per riprendere il polling del monitor avvisi.");
-      return;
-    }
+  function loadIncassJobs(silent = false): Promise<void> {
+    return refreshCapacitasJobMonitor({
+      family: "incass",
+      list: (token) => listCapacitasInCassSyncJobs(token, { limit: 300 }),
+      apply: (nextJobs: CapacitasInCassSyncJobListItem[], silent: boolean) => {
+        const prevInFlight = incassInFlightJobIds.current;
 
-    if (!silent) {
-      setIncassJobsLoading(true);
-    }
-    try {
-      const nextJobs = await listCapacitasInCassSyncJobs(token, { limit: 300 });
-      setIncassMonitorSessionExpired(false);
-      const prevInFlight = incassInFlightJobIds.current;
-      const terminalStatuses = new Set(["succeeded", "completed_with_errors", "failed"]);
-
-      incassInFlightJobIds.current = new Set(
-        nextJobs.filter((job) => job.status === "pending" || job.status === "processing" || job.status === "queued_resume").map((job) => job.id),
-      );
-      setIncassJobs(nextJobs);
-      if (!silent && prevInFlight.size > 0 && nextJobs.some((job) => prevInFlight.has(job.id) && terminalStatuses.has(job.status))) {
-        setIncassStatusMessage("Sync avvisi aggiornata.");
-      }
-      if (!silent) {
-        setIncassError(null);
-      }
-    } catch (loadError) {
-      if (isAuthError(loadError)) {
-        setIncassMonitorSessionExpired(true);
-        setIncassError("Sessione GAIA scaduta: il monitor avvisi si ferma, ma i job backend gia avviati possono continuare.");
-        setIncassStatusMessage("Rientra in GAIA per riprendere il polling del monitor avvisi.");
-        return;
-      }
-      if (!silent) {
-        setIncassError(loadError instanceof Error ? loadError.message : "Errore caricamento job avvisi");
-      }
-    } finally {
-      if (!silent) {
-        setIncassJobsLoading(false);
-      }
-    }
+        incassInFlightJobIds.current = getCapacitasInFlightJobIds(nextJobs);
+        setIncassJobs(nextJobs);
+        if (!silent && prevInFlight.size > 0 && hasCapacitasCompletedJob(nextJobs, prevInFlight)) {
+          setIncassStatusMessage("Sync avvisi aggiornata.");
+        }
+      },
+      setSessionExpired: setIncassMonitorSessionExpired,
+      setLoading: setIncassJobsLoading,
+      setError: setIncassError,
+      setStatusMessage: setIncassStatusMessage,
+    }, silent);
   }
 
-  async function handleRerunJob(jobId: number): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) return;
-
-    setTerreniJobBusyId(jobId);
-    try {
-      await rerunCapacitasTerreniJob(token, jobId);
-      setTerreniMonitorSessionExpired(false);
-      setTerreniStatusMessage(`Job #${jobId} rilanciato.`);
-      setTerreniError(null);
-      await loadTerreniJobs();
-    } catch (rerunError) {
-      setTerreniError(rerunError instanceof Error ? rerunError.message : "Errore rerun job Terreni");
-    } finally {
-      setTerreniJobBusyId(null);
-    }
+  function handleRerunJob(jobId: number): Promise<void> {
+    return runCapacitasJobCommand(jobId, rerunCapacitasTerreniJob, {
+      family: "terreni",
+      action: "rerun",
+      setBusyId: setTerreniJobBusyId,
+      setError: setTerreniError,
+      setStatusMessage: setTerreniStatusMessage,
+      setSessionExpired: setTerreniMonitorSessionExpired,
+      reload: loadTerreniJobs,
+    });
   }
 
-  async function handleDeleteJob(jobId: number): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) return;
-
-    setTerreniDeletingJobId(jobId);
-    try {
-      await deleteCapacitasTerreniJob(token, jobId);
-      setTerreniStatusMessage(`Job #${jobId} eliminato.`);
-      setTerreniError(null);
-      setTerreniJobs((current) => current.filter((job) => job.id !== jobId));
-    } catch (deleteError) {
-      setTerreniError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione job Terreni");
-    } finally {
-      setTerreniDeletingJobId(null);
-    }
+  function handleDeleteJob(jobId: number): Promise<void> {
+    return runCapacitasJobCommand(jobId, deleteCapacitasTerreniJob, {
+      family: "terreni",
+      action: "delete",
+      setBusyId: setTerreniDeletingJobId,
+      setError: setTerreniError,
+      setStatusMessage: setTerreniStatusMessage,
+      setJobs: setTerreniJobs,
+    });
   }
 
   async function handleCreateParticelleSyncJob(): Promise<void> {
@@ -1008,39 +1065,27 @@ export function ElaborazioniCapacitasWorkspace({
     }
   }
 
-  async function handleRerunParticelleJob(jobId: number): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) return;
-
-    setParticelleJobBusyId(jobId);
-    try {
-      await rerunCapacitasParticelleSyncJob(token, jobId);
-      setParticelleMonitorSessionExpired(false);
-      setParticelleStatusMessage(`Job particelle #${jobId} rilanciato.`);
-      setParticelleError(null);
-      await loadParticelleJobs();
-    } catch (rerunError) {
-      setParticelleError(rerunError instanceof Error ? rerunError.message : "Errore rerun job particelle");
-    } finally {
-      setParticelleJobBusyId(null);
-    }
+  function handleRerunParticelleJob(jobId: number): Promise<void> {
+    return runCapacitasJobCommand(jobId, rerunCapacitasParticelleSyncJob, {
+      family: "particelle",
+      action: "rerun",
+      setBusyId: setParticelleJobBusyId,
+      setError: setParticelleError,
+      setStatusMessage: setParticelleStatusMessage,
+      setSessionExpired: setParticelleMonitorSessionExpired,
+      reload: loadParticelleJobs,
+    });
   }
 
-  async function handleDeleteParticelleJob(jobId: number): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) return;
-
-    setParticelleDeletingJobId(jobId);
-    try {
-      await deleteCapacitasParticelleSyncJob(token, jobId);
-      setParticelleStatusMessage(`Job particelle #${jobId} eliminato.`);
-      setParticelleError(null);
-      setParticelleJobs((current) => current.filter((job) => job.id !== jobId));
-    } catch (deleteError) {
-      setParticelleError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione job particelle");
-    } finally {
-      setParticelleDeletingJobId(null);
-    }
+  function handleDeleteParticelleJob(jobId: number): Promise<void> {
+    return runCapacitasJobCommand(jobId, deleteCapacitasParticelleSyncJob, {
+      family: "particelle",
+      action: "delete",
+      setBusyId: setParticelleDeletingJobId,
+      setError: setParticelleError,
+      setStatusMessage: setParticelleStatusMessage,
+      setJobs: setParticelleJobs,
+    });
   }
 
   async function handlePatchParticelleSpeed(jobId: number, doubleSpeed: boolean): Promise<void> {
@@ -1182,37 +1227,27 @@ export function ElaborazioniCapacitasWorkspace({
     }
   }
 
-  async function handleRerunHistoryJob(jobId: number): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    setHistoryJobBusyId(jobId);
-    try {
-      await rerunCapacitasAnagraficaHistoryJob(token, jobId);
-      setHistoryMonitorSessionExpired(false);
-      setHistoryStatusMessage(`Job storico #${jobId} rilanciato.`);
-      setHistoryError(null);
-      await loadHistoryJobs();
-    } catch (rerunError) {
-      setHistoryError(rerunError instanceof Error ? rerunError.message : "Errore rerun job storico anagrafico");
-    } finally {
-      setHistoryJobBusyId(null);
-    }
+  function handleRerunHistoryJob(jobId: number): Promise<void> {
+    return runCapacitasJobCommand(jobId, rerunCapacitasAnagraficaHistoryJob, {
+      family: "history",
+      action: "rerun",
+      setBusyId: setHistoryJobBusyId,
+      setError: setHistoryError,
+      setStatusMessage: setHistoryStatusMessage,
+      setSessionExpired: setHistoryMonitorSessionExpired,
+      reload: loadHistoryJobs,
+    });
   }
 
-  async function handleDeleteHistoryJob(jobId: number): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    setHistoryDeletingJobId(jobId);
-    try {
-      await deleteCapacitasAnagraficaHistoryJob(token, jobId);
-      setHistoryStatusMessage(`Job storico #${jobId} eliminato.`);
-      setHistoryError(null);
-      setHistoryJobs((current) => current.filter((job) => job.id !== jobId));
-    } catch (deleteError) {
-      setHistoryError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione job storico anagrafico");
-    } finally {
-      setHistoryDeletingJobId(null);
-    }
+  function handleDeleteHistoryJob(jobId: number): Promise<void> {
+    return runCapacitasJobCommand(jobId, deleteCapacitasAnagraficaHistoryJob, {
+      family: "history",
+      action: "delete",
+      setBusyId: setHistoryDeletingJobId,
+      setError: setHistoryError,
+      setStatusMessage: setHistoryStatusMessage,
+      setJobs: setHistoryJobs,
+    });
   }
 
   async function handleCreateIncassJob(): Promise<void> {
@@ -1260,37 +1295,27 @@ export function ElaborazioniCapacitasWorkspace({
     }
   }
 
-  async function handleRerunIncassJob(jobId: number): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    setIncassJobBusyId(jobId);
-    try {
-      await rerunCapacitasInCassSyncJob(token, jobId);
-      setIncassMonitorSessionExpired(false);
-      setIncassStatusMessage(`Job avvisi #${jobId} rilanciato.`);
-      setIncassError(null);
-      await loadIncassJobs();
-    } catch (rerunError) {
-      setIncassError(rerunError instanceof Error ? rerunError.message : "Errore rerun job avvisi");
-    } finally {
-      setIncassJobBusyId(null);
-    }
+  function handleRerunIncassJob(jobId: number): Promise<void> {
+    return runCapacitasJobCommand(jobId, rerunCapacitasInCassSyncJob, {
+      family: "incass",
+      action: "rerun",
+      setBusyId: setIncassJobBusyId,
+      setError: setIncassError,
+      setStatusMessage: setIncassStatusMessage,
+      setSessionExpired: setIncassMonitorSessionExpired,
+      reload: loadIncassJobs,
+    });
   }
 
-  async function handleDeleteIncassJob(jobId: number): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    setIncassDeletingJobId(jobId);
-    try {
-      await deleteCapacitasInCassSyncJob(token, jobId);
-      setIncassStatusMessage(`Job avvisi #${jobId} eliminato.`);
-      setIncassError(null);
-      setIncassJobs((current) => current.filter((job) => job.id !== jobId));
-    } catch (deleteError) {
-      setIncassError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione job avvisi");
-    } finally {
-      setIncassDeletingJobId(null);
-    }
+  function handleDeleteIncassJob(jobId: number): Promise<void> {
+    return runCapacitasJobCommand(jobId, deleteCapacitasInCassSyncJob, {
+      family: "incass",
+      action: "delete",
+      setBusyId: setIncassDeletingJobId,
+      setError: setIncassError,
+      setStatusMessage: setIncassStatusMessage,
+      setJobs: setIncassJobs,
+    });
   }
 
   const content = (
@@ -1428,39 +1453,23 @@ export function ElaborazioniCapacitasWorkspace({
                 />
                 <span className="text-sm text-gray-700">Scarica dettagli</span>
               </label>
-              <button
-                className={
-                  particelleSyncForm.double_speed
-                    ? "rounded-lg border border-[#1D4E35] bg-[#eef7ef] px-4 py-3 text-left text-sm font-semibold text-[#1D4E35]"
-                    : "rounded-lg border border-gray-100 bg-gray-50 px-4 py-3 text-left text-sm font-semibold text-gray-700 transition hover:border-[#1D4E35]/30 hover:bg-[#f5faf5]"
-                }
+              <CapacitasExecutionToggle
+                kind="speed"
+                active={particelleSyncForm.double_speed}
+                descriptions={["Porta la pausa diurna da 900ms a 450ms.", "Pausa dimezzata per questo job."]}
                 onClick={() => setParticelleSyncForm((current) => ({ ...current, double_speed: !current.double_speed }))}
-                type="button"
-              >
-                <span className="block">{particelleSyncForm.double_speed ? "Doppia velocita attiva" : "Doppia velocita"}</span>
-                <span className="mt-1 block text-xs font-normal text-gray-500">
-                  {particelleSyncForm.double_speed ? "Pausa dimezzata per questo job." : "Porta la pausa diurna da 900ms a 450ms."}
-                </span>
-              </button>
-              <button
-                className={
-                  particelleSyncForm.parallel_workers > 1
-                    ? "rounded-lg border border-[#1D4E35] bg-[#eef7ef] px-4 py-3 text-left text-sm font-semibold text-[#1D4E35]"
-                    : "rounded-lg border border-gray-100 bg-gray-50 px-4 py-3 text-left text-sm font-semibold text-gray-700 transition hover:border-[#1D4E35]/30 hover:bg-[#f5faf5]"
-                }
+              />
+              <CapacitasExecutionToggle
+                kind="parallel"
+                active={particelleSyncForm.parallel_workers > 1}
+                descriptions={["Divide il job su 2 worker.", "Usa 2 sessioni Capacitas dedicate."]}
                 onClick={() =>
                   setParticelleSyncForm((current) => ({
                     ...current,
                     parallel_workers: current.parallel_workers > 1 ? 1 : 2,
                   }))
                 }
-                type="button"
-              >
-                <span className="block">{particelleSyncForm.parallel_workers > 1 ? "Parallelo x2 attivo" : "Parallelo x2"}</span>
-                <span className="mt-1 block text-xs font-normal text-gray-500">
-                  {particelleSyncForm.parallel_workers > 1 ? "Usa 2 sessioni Capacitas dedicate." : "Divide il job su 2 worker."}
-                </span>
-              </button>
+              />
             </div>
 
             {particelleError ? (
@@ -2053,7 +2062,7 @@ export function ElaborazioniCapacitasWorkspace({
                 const tone = renderJobStatus(job.status);
                 const result = isHistoryImportJobResult(job.result_json) ? job.result_json : null;
                 const payloadItems = Array.isArray((job.payload_json as { items?: unknown[] } | null)?.items)
-                  ? ((job.payload_json as { items?: unknown[] }).items?.length ?? 0)
+                  ? (job.payload_json as { items: unknown[] }).items.length
                   : 0;
                 const totalItems = payloadItems > 0 ? payloadItems : result ? Math.max(result.processed, 1) : 1;
                 const progress = typeof (job.result_json as { progress_percent?: unknown } | null)?.progress_percent === "number"
@@ -2363,39 +2372,23 @@ export function ElaborazioniCapacitasWorkspace({
               </div>
 
             <div className="grid gap-4 xl:grid-cols-4">
-              <button
-                className={
-                  terreniExecutionForm.double_speed
-                    ? "rounded-lg border border-[#1D4E35] bg-[#eef7ef] px-4 py-3 text-left text-sm font-semibold text-[#1D4E35]"
-                    : "rounded-lg border border-gray-100 bg-gray-50 px-4 py-3 text-left text-sm font-semibold text-gray-700 transition hover:border-[#1D4E35]/30 hover:bg-[#f5faf5]"
-                }
+              <CapacitasExecutionToggle
+                kind="speed"
+                active={terreniExecutionForm.double_speed}
+                descriptions={["Usa una pausa piu aggressiva tra richieste e righe.", "Riduce la pausa automatica del job Terreni."]}
                 onClick={() => setTerreniExecutionForm((current) => ({ ...current, double_speed: !current.double_speed }))}
-                type="button"
-              >
-                <span className="block">{terreniExecutionForm.double_speed ? "Doppia velocita attiva" : "Doppia velocita"}</span>
-                <span className="mt-1 block text-xs font-normal text-gray-500">
-                  {terreniExecutionForm.double_speed ? "Riduce la pausa automatica del job Terreni." : "Usa una pausa piu aggressiva tra richieste e righe."}
-                </span>
-              </button>
-              <button
-                className={
-                  terreniExecutionForm.parallel_workers > 1
-                    ? "rounded-lg border border-[#1D4E35] bg-[#eef7ef] px-4 py-3 text-left text-sm font-semibold text-[#1D4E35]"
-                    : "rounded-lg border border-gray-100 bg-gray-50 px-4 py-3 text-left text-sm font-semibold text-gray-700 transition hover:border-[#1D4E35]/30 hover:bg-[#f5faf5]"
-                }
+              />
+              <CapacitasExecutionToggle
+                kind="parallel"
+                active={terreniExecutionForm.parallel_workers > 1}
+                descriptions={["Divide il batch su due worker concorrenti.", "Apre 2 sessioni Capacitas dedicate per il job."]}
                 onClick={() =>
                   setTerreniExecutionForm((current) => ({
                     ...current,
                     parallel_workers: current.parallel_workers > 1 ? 1 : 2,
                   }))
                 }
-                type="button"
-              >
-                <span className="block">{terreniExecutionForm.parallel_workers > 1 ? "Parallelo x2 attivo" : "Parallelo x2"}</span>
-                <span className="mt-1 block text-xs font-normal text-gray-500">
-                  {terreniExecutionForm.parallel_workers > 1 ? "Apre 2 sessioni Capacitas dedicate per il job." : "Divide il batch su due worker concorrenti."}
-                </span>
-              </button>
+              />
               <label className="space-y-2 rounded-lg border border-gray-100 bg-gray-50 px-4 py-3">
                 <span className="label-caption">Pausa richieste (ms)</span>
                 <input
@@ -2479,9 +2472,9 @@ export function ElaborazioniCapacitasWorkspace({
                     </thead>
                     <tbody>
                       {terreniBatchItems.slice(0, PREVIEW_ROWS_LIMIT).map((item, index) => (
-                        <tr key={`${item.comune ?? ""}-${item.foglio}-${item.particella}-${item.sub ?? ""}-${index}`}>
-                          <td className="font-medium text-gray-900">{item.label ?? "—"}</td>
-                          <td>{item.comune ?? "—"}</td>
+                        <tr key={`${item.comune}-${item.foglio}-${item.particella}-${item.sub}-${index}`}>
+                          <td className="font-medium text-gray-900">{item.label}</td>
+                          <td>{item.comune}</td>
                           <td>{item.sezione || "—"}</td>
                           <td>{item.foglio}</td>
                           <td>{item.particella}</td>
@@ -3163,7 +3156,7 @@ export function ElaborazioniCapacitasWorkspace({
                     value={c.frazione_id}
                     checked={resolveModal.selectedFrazioneId === c.frazione_id}
                     onChange={() =>
-                      setResolveModal((prev) => prev ? { ...prev, selectedFrazioneId: c.frazione_id } : null)
+                      setResolveModal((prev) => transitionFractionResolution(prev, "selected", c))
                     }
                     className="mt-0.5"
                   />
@@ -3203,7 +3196,7 @@ export function ElaborazioniCapacitasWorkspace({
                     void (async () => {
                       const token = getStoredAccessToken();
                       if (!token) return;
-                      setResolveModal((prev) => prev ? { ...prev, busy: true, error: null } : null);
+                      setResolveModal((prev) => transitionFractionResolution(prev, "started", undefined));
                       try {
                         const result = await resolveCapacitasParticellaFrazione(
                           token,
@@ -3211,13 +3204,13 @@ export function ElaborazioniCapacitasWorkspace({
                           { frazione_id: resolveModal.selectedFrazioneId, fetch_certificati: true },
                         );
                         if (result.ok) {
-                          setResolveModal((prev) => prev ? { ...prev, busy: false, success: true } : null);
+                          setResolveModal((prev) => transitionFractionResolution(prev, "synchronized", undefined));
                           setAnomalie((prev) => prev.filter((a) => a.id !== resolveModal.particella.id));
                         } else {
-                          setResolveModal((prev) => prev ? { ...prev, busy: false, error: result.error ?? "Errore sync" } : null);
+                          setResolveModal((prev) => transitionFractionResolution(prev, "unsuccessful", result));
                         }
                       } catch (err) {
-                        setResolveModal((prev) => prev ? { ...prev, busy: false, error: err instanceof Error ? err.message : "Errore" } : null);
+                        setResolveModal((prev) => transitionFractionResolution(prev, "rejected", err));
                       }
                     })();
                   }}

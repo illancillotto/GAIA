@@ -549,6 +549,33 @@ describe("Presenze giornaliere workspace", () => {
     await screen.findByText("Rettifiche operative");
   }
 
+  test.each(["Giorno", "Collaboratore"])("preserves anomaly card content and navigation when grouped by %s", async (grouping) => {
+    await renderMayMatrix([matrixRecord({
+      operational_status: "blocking",
+      operational_missing_minutes: 60,
+      detail_anomalies: [{ anomaliagiornata: "Campaign missing hour" }],
+      request_description: "Campaign request",
+    })]);
+    fireEvent.click(screen.getByRole("button", { name: "Vedi anomalie mese (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: grouping, exact: true }));
+    const card = screen.getByText("Campaign missing hour").closest("button")!;
+    const content = within(card);
+    expect(content.getByText("2026-05-18 · lunedì")).toBeInTheDocument();
+    expect(content.getByText("Bloccante")).toBeInTheDocument();
+    expect(content.getByText("Operaio agrario")).toBeInTheDocument();
+    expect(content.getByText("Orario OPESAB")).toBeInTheDocument();
+    expect(content.getByText("Mancano 1.00 h")).toBeInTheDocument();
+    expect(content.getByText("Richiesta presente")).toBeInTheDocument();
+    expect(content.getByText("Da correggere subito")).toBeInTheDocument();
+    if (grouping === "Giorno") expect(content.getByText("AMADU SALVATORE")).toBeInTheDocument();
+    else expect(content.queryByText("AMADU SALVATORE")).not.toBeInTheDocument();
+    fireEvent.click(card);
+    await screen.findByText("Rettifiche operative");
+    expect(mocks.getPresenzeDailyRecord).toHaveBeenCalledWith(expect.any(String), "record-1");
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi ✕" }));
+    expect(screen.queryByRole("heading", { name: "AMADU SALVATORE" })).not.toBeInTheDocument();
+  });
+
   test("changes months across year boundaries and requests their actual date bounds", async () => {
     await renderMayMatrix();
     fireEvent.change(screen.getByLabelText("Mese operativo"), { target: { value: "2026-01" } });
@@ -1608,6 +1635,30 @@ describe("Presenze giornaliere workspace", () => {
   });
 
   test.each([
+    ["KM carburanti", "km_value"],
+    ["Trasferte", "trasferta_minutes"],
+    ["Straordinari", "effective_straordinario_minutes"],
+    ["Reperibilita", "reperibilita_quantity"],
+  ] as const)("excludes zero and negative totals from %s without changing row order", async (filter, field) => {
+    const common = { reperibilita_unit: "days" as const };
+    await renderMayMatrix([
+      matrixRecord({ id: "zedda", collaborator_id: "collab-3", ...common, [field]: -1 }),
+      matrixRecord({ id: "podda", collaborator_id: "collab-2", ...common, [field]: 0 }),
+      matrixRecord({ ...common, [field]: 1 }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: filter, exact: true }));
+    await expectMatrixCollaborators(["AMADU SALVATORE"]);
+    fireEvent.click(screen.getByRole("button", { name: filter, exact: true }));
+    await expectMatrixCollaborators(["AMADU SALVATORE", "PODDA RAIMONDO", "ZEDDA MARIO"]);
+    const names = within(screen.getByRole("table")).getAllByRole("button", {
+      name: /^(AMADU SALVATORE|PODDA RAIMONDO|ZEDDA MARIO)$/,
+    });
+    expect(names.map((button) => button.textContent)).toEqual([
+      "AMADU SALVATORE", "PODDA RAIMONDO", "ZEDDA MARIO",
+    ]);
+  });
+
+  test.each([
     ["  aMaDu  ", ["AMADU SALVATORE"]],
     ["1855", ["PODDA RAIMONDO"]],
     ["cbo", ["AMADU SALVATORE", "PODDA RAIMONDO", "ZEDDA MARIO"]],
@@ -1693,6 +1744,60 @@ describe("Presenze giornaliere workspace", () => {
     const summary = screen.getByText("Riepilogo operativo mese").parentElement!;
     expect(within(summary).getByText("2.3h")).toBeInTheDocument();
     expect(within(summary).getByText("1.5h")).toBeInTheDocument();
+  });
+
+  test("retains the first nonempty global schedule label and the first code in a frequency tie", async () => {
+    await renderMayMatrix([
+      matrixRecord({ schedule_code: "FIRST", detail_programmed_schedule: "" }),
+      matrixRecord({ id: "other", work_date: "2026-05-19", schedule_code: "SECOND", detail_programmed_schedule: "SECOND - Different" }),
+      matrixRecord({ id: "podda", collaborator_id: "collab-2", schedule_code: "FIRST", detail_programmed_schedule: "FIRST - Shared label" }),
+      matrixRecord({ id: "zedda", collaborator_id: "collab-3", schedule_code: "FIRST", detail_programmed_schedule: "FIRST - Later label" }),
+    ]);
+    expect(screen.getByRole("button", { name: "FIRST (3)" })).toHaveAttribute("title", "FIRST - Shared label");
+    expect(screen.queryByRole("button", { name: "SECOND (1)" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "FIRST (3)" }));
+    await expectMatrixCollaborators(["AMADU SALVATORE", "PODDA RAIMONDO", "ZEDDA MARIO"]);
+  });
+
+  test("counts daily attention per record but filters distinct collaborators and counts only blocking monthly anomalies", async () => {
+    await renderMayMatrix([
+      matrixRecord({ operational_status: "in_analysis", request_description: "Permesso" }),
+      matrixRecord({ id: "duplicate", operational_status: "blocking", operational_missing_minutes: 60, detail_requests: [{ Descrizione: "Richiesta" }] }),
+      matrixRecord({ id: "podda", collaborator_id: "collab-2", operational_status: "in_analysis" }),
+    ]);
+    expect(screen.getByText("1 anomalie")).toBeInTheDocument();
+    const anomalyFocus = screen.getByTitle("2026-05-18 · 3 anomalie");
+    const requestFocus = screen.getByTitle("2026-05-18 · 2 richieste");
+    fireEvent.click(anomalyFocus);
+    await expectMatrixCollaborators(["AMADU SALVATORE", "PODDA RAIMONDO"]);
+    fireEvent.click(requestFocus);
+    await expectMatrixCollaborators(["AMADU SALVATORE"]);
+  });
+
+  test("preserves nullish and signed arithmetic and leaves frozen source records untouched", async () => {
+    const items = [
+      matrixRecord({ km_value: null, trasferta_minutes: null, effective_extra_minutes: 0, effective_straordinario_minutes: 0, straordinario_minutes: 120, reperibilita_unit: "days", reperibilita_quantity: 0 }),
+      matrixRecord({ id: "signed", work_date: "2026-05-19", km_value: -5, trasferta_minutes: -60, effective_extra_minutes: null, effective_straordinario_minutes: null, straordinario_minutes: -30, effective_mpe_minutes: null, mpe_minutes: -30 }),
+    ];
+    const original = structuredClone(items);
+    items.forEach(Object.freeze);
+    Object.freeze(items);
+    await renderMayMatrix(items);
+    expect(screen.getByText("-5 KM")).toBeInTheDocument();
+    expect(screen.getByText("Extra -1.00 h")).toBeInTheDocument();
+    expect(screen.getByText("Trasferta -1.00 h")).toBeInTheDocument();
+    expect(items).toEqual(original);
+    expect(Object.isFrozen(items)).toBe(true);
+  });
+
+  test("retains NaN in month arithmetic instead of replacing it with zero", async () => {
+    await renderMayMatrix([
+      matrixRecord({ km_value: Number.NaN, trasferta_minutes: Number.NaN, effective_extra_minutes: Number.NaN }),
+      matrixRecord({ id: "later", work_date: "2026-05-19", km_value: 5, trasferta_minutes: 60, effective_extra_minutes: 60 }),
+    ]);
+    expect(screen.getByText("NaN KM")).toBeInTheDocument();
+    expect(screen.getByText("Extra NaN h")).toBeInTheDocument();
+    expect(screen.getByText("Trasferta NaN h")).toBeInTheDocument();
   });
 
   test("sorts monthly Saturdays chronologically and retains each absence cause", async () => {

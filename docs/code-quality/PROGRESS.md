@@ -1,7 +1,1336 @@
 # Progress - GAIA Code Complexity Program
 
+## 2026-10-09 — Complete backend/worker checkpoint; invocation recovery
+
+- Complete backend on certified34c13604:6714PASS449SKIP0failure/error,
+  19warnings,7163rawJUnit cases. Skips447PostgreSQL+1OSGeo+1pyproj remain
+  unverified; no backend repository-wide coverage collected or inferred.
+- Complete existing worker Make attempt4 terminal exit0:778PASS1SKIP,
+  all52sortedfiles, per-file process isolation and coverage unchanged.
+  PostgreSQL recovery-migration case skipped, not PASS. Worker full corpus
+  6072/6077statements1624/1630branches,99.8572726093%combined, not100%.
+  Missing5lines/6branches in unchanged sister_credential_pool and
+  sister_retry_metadata do not waive changed-runtime full-file100% policy.
+- Three earlier attempts remain FAIL:ENOSPC/coverage persistence(116PASS),
+  synthetic HOME omission(188PASS1FAIL), long Chromium TMPDIR socket path
+  (357PASS4FAIL). Separate Coordinator-owned invocation recoveries only;
+  no source/test/config/gate/baseline edits, exclusions or weakened assertions.
+- Previously authorized backend-basetemp cleanup removed845/911original
+  frozenmanifest entries after1283entry inventory;66remaining entries exact.
+  Original report0f924612/manifest9ccfc858 unchanged. Lost disposable fixture
+  evidence explicitly disclosed, not reconstructed or claimed retained.
+- Original/recovery/short-temp reports preserve all attempts, exact terminal
+  identities, skips, coverage limits and source/main/dependency integrity.
+  Current integration differs from suite snapshot only in governance docs;
+  no runtime improvement claimed by this verification-only checkpoint.
+  R16 matching decision/replay and extreme-tail reduction remain due.
+  Global campaign ACTIVE/INCOMPLETE; no full final-suite certification.
+- Coordinator fresh fullMakeAST report matches every R14 callable/file/
+  violation/engine/scope/error/summary object exactly:1672files20316calls,
+  1926error2740warning4666findings, zero metric delta. Actual precommit
+  main55a complexity-ratchet PASS0; baseline38e6 unchanged. Root evidence:
+  ~/.cache/gaia-campaign/20261009-suites-coordinator/.
+
+## 2026-10-09 — R16 ORIGINAL passes; exterior matching BLOCKED
+
+- Original task01a12214 terminal/released:13new/505union22suites0skip/failure,
+  fullworkspace/fractionpolicy100%all dimensions, project/new-spec/candidate type,
+  scopedlint and actual ORIGINAL immutable55a Make ratchetPASS0.3534protected
+  paths exact; source8111/21oldspecs/config/baseline untouched. Specb019/CHARe280
+  frozen, ONLY passing tests/report published in dedicated author branch.
+- Exterior full-context comparator passes ORIGINAL but candidate returns
+  ambiguous_identity Program<anonymous>,87candidates, exit1. Candidate NEVER
+  applied; no source improvement/equivalence claim or baseline/matcher change.
+  Separate issue from historical30; repository stop condition honored.
+- User decision requested: dedicated read-only matching/diff-input diagnosis
+  without tooling/baseline edits, or reject candidate while keeping tests. No
+  R16 source/spec integrated, independent original replay still required.
+- Raw /tmp evidence archived unchanged in durable cache, both paths retained.
+  R14 c6caf13a clean actualPOSTCOMMIT ratchetPASS0, graphs updated, global current
+  1672/20316/1926error2740warning4666findings and tail unchanged. Campaign remains
+  ACTIVE/INCOMPLETE; no full global-suite or strategic-completion assertion.
+
+## 2026-10-09 — R14 certified sequential integration and root audit
+
+- Distinctfinalb771 accepted IMPROVED:204PASS0skip/fullanalytics661s288b100%,
+  helper27s10b100%, Ruff/format/style13/actual immutable55aratchet0. Source1ab2,
+  op54→33cognitive/4→2nesting, uniqueweighted23→21, file1255LOC unchanged.
+  All3532protected paths exact;13gateprocesses terminal, no resources created.
+- Sequential publications integrated ad8e3939/f645ee06/8799e1af/e7566896/
+  28a12572 and R15docs bebbcad1/b748c06a, actual immutable55aratchetPASS0 EACH.
+  Root fresh full AST ALLmodels exact certificate; all30globalcheckfinding
+  objects exact historical, expectedMakeFAIL2/scanner1 retained, baseline38e6.
+- Current1672files20316calls1926error2740warning4666findings; officialinitial
+  delta-30error/-18warning/-48findings, tail5>300/17>200/55>100 unchanged.
+  Full domain/top30/coverage/risks in INTEGRATION_R14, no strategic success.
+- R15 bounded NO_CHANGE independently accepted c611, no runtime/tests/gate.
+  R16 readiness07d9/reviewb43c accepted ONLY for new original characterization;
+  projection/source8111/21oldspecs frozen. Registry precedes new TUI author
+  task01a12214, ONLY new spec+CHAR, static drafting until root closure gate green.
+- Domain Operazioni documentation updated; Coordinator dedicated code/domain/
+  platform Graphify and final actualPOSTCOMMIT ratchet recorded separately.
+  Global ACTIVE/INCOMPLETE, fresh finalbackend/worker/provider suites still due.
+
+## 2026-10-09 — R14 runtime review live; R15 rejected; R16 static readiness
+
+- R14 author terminal source1ab2/SLICE768c published3881427a, fresh204PASS/
+  fullanalytics661s288b100%, helper100%, Ruff/style/main55aratchet/Graphify0;
+  op54→33cognitive,4→2nesting, distinctweighted23→21, file1255LOC unchanged.
+  Independent SAME reviewer live task01a121e9, exclusive heavy, final distinct
+  verifier still due. No source integrated to root or final success inferred.
+- R15 terminal NO_CHANGE reportaec8,28artifact manifest127bc: three exterior
+  designs increase existing LOC; async wrapper delays busy release36/41cases.
+  No runtime/test/config edits or heavy gates. Published995e/imported9bbb;
+  independent static-only rejection reviewer active after registry711f.
+- New R16 registry allocates ONLY read-only credential-default selection in
+  loadCredentials for four forms, private design/new readiness report. Dedicated
+  author/review trees from8ccaf548 include R13, source8111/all21specs frozen.
+  No source permission or heavy window while R14 reviewer runs. Global objective
+  ACTIVE/INCOMPLETE; no unsafe R15 broadening, no baseline/scope changes.
+
+## 2026-10-09 — R14 independent original accepted; bounded source allocation
+
+- Independent reviewer terminal b852f676:56focused/204union0skip/fullanalytics
+  661statements290branches100%, helper27/10full100%; scopedRuff/format/style and
+  actual immutable55a ratchet0, protected2139 entries exact. First Babel exit2
+  retained and explained by missing worktree resolution, NODE_PATH only corrected.
+- Reviewer heavy RELEASED; report published cf4f36dd/imported author7f7ae0a7.
+  Registry allocates exact frozen1ab2 nested _op_km candidate only, conditional
+  on Coordinator live root pre-runtime gate. Seven specs/config/baseline frozen.
+  Actual-source implementation/test/measurement still due, no improvement claim.
+- User GIS FAIL already independently resolved: fiscal repeat10/GIS5/fullE2E
+  54PASS7historicalSKIP0retry; separate VERIFICATION_GIS_E2E_FIX certificate.
+  Capacitas priority preserved with R15 static design, not unsafe runtime edits.
+  Global campaign ACTIVE/INCOMPLETE; extreme tail and final full suites remain.
+
+## 2026-10-09 — R14 original characterization frozen, independent replay allocated
+
+- Author terminal new56PASS/sevenunion204PASS0skip/fullanalytics661s290b100%,
+  helper27s10b100%. Initial16ORMFAIL40nestedPASS fixture hydration error retained,
+  only new fixture complete refresh before observer corrected. Synthetic nested
+  ASTfilename excludes clones from runtime denominator. Oldtests/source exact.
+- Spec210b958a/CHAR06b2d29e frozen; Ruff/format0/style13files0/actual immutable55a
+  ratchet0, protected2136paths/40readinessartifacts exact. Heavy RELEASED.
+- Registry grants distinct native original reviewer SAME existing reviewworktree,
+  ONLY new REVIEW_CHARACTERIZATION_R14 after Coordinator spec+CHAR publication.
+  Fresh original tests/coverage/invariants needed before runtime permission.
+- R15 static author may query existing integration corpus with dedicated Make
+  query after its own missing-graph diagnostic; no refresh/test/fullscan while
+  R14 reviewer heavy. Domain source8111/all21tests/policy remain frozen.
+
+## 2026-10-09 — R14 original validation live; R15 bounded Capacitas readiness
+
+- Previous goal turn PROGRESS: R13 certified integration/closure68996649clean,
+  actual final-clean main55a ratchetPASS0. Global objective ACTIVE/INCOMPLETE,
+  extreme tail5>300 remains; main concurrent9f85diff0d54status unchanged.
+- R14 original new-spec attempt1 16ORMFAIL/40nestedPASS on newly authored partially
+  loaded vars snapshot. Fixture refresh before SQL observer corrected only new
+  test, exact5SELECT/fullresponse/no-write preserved; attempt2 56PASS. Defensive
+  actual-source nested AST uses synthetic filename, cannot inflate runtimecov.
+  Fresh sevenunion/fullanalyticscoverage LIVE native session12055/PID1942975;
+  do not restart for timeout or compete with its exclusive heavy window.
+- R15 new exclusive registry/clean dedicated author+review branches/worktrees
+  from68996649, before agent creation. Four coherent create-job lifecycles ONLY,
+  static/test-reading/exterior design now; rendered tests/fullscan/type/coverage
+  wait explicit heavy transfer. No runtime/test/config edits authorized. Frozen
+  source8111/all21specs/policy and existing command/monitor/execution helpers.
+
+## 2026-10-09 — R13 certified source sequentially integrated
+
+- Final181dac58 accepted IMPROVED; fresh492/21full2file100%, wholefrontend4671/
+  307zero skip, type/lint/smoke/buildPASS. Native BOTH orders44trusted Enter/
+  Space activations/focus/DOM/all8payloadconfigs/pendingcapture/persistencePASS.
+  FullE2E54PASS7historicalSKIP0retry/flaky; external harness failures retained.
+- Sequential commits bebeaf5a(original),965b6601(originalreview),9e9e5421(source),
+  63ea4ead(review),03c25ac9(certificate), actual immutable main55a ratchet0 EACH.
+  Root fresh full AST objects equal distinct certificate, not aggregates only.
+- Principal347, combined861cognitive752decisions3126fileLOC; global1672files/
+  20316callables1926error2741warning4667findings. Tail5>300/17>200/55>100 persists.
+  Baseline38e6/main9f85diff0d54status exact; global30complete objects historical.
+- All37verifierprocesses terminal, ownNext/internalnetwork/containers/credentials
+  removed, ports13044/18134free, shared43containers/network/volumes preserved.
+  Coordinator owns closure docs/Graphify/post-doc gate. Runtime authors released.
+- R14 original56case draft not executed; heavy transfer follows green closure,
+  then fresh original characterization and independent replay before runtime.
+  Global ACTIVE/INCOMPLETE, no strategic success or backend/worker closure claim.
+- Root full AST objects and all30complete globalcheck finding objects independently
+  equal certificate. Coordinator collector initial trailing-Make JSON parsing
+  failure retained, corrected external boundary only, same actual gate result.
+  Dedicated integrated force/pruning Graphify6051nodes12651edges235communities,
+  domain101nodes106edges/platform598nodes801edges, each chunk1/1done/no semantic
+  failure. Closure post-commit ratchet is next, then explicit R14heavy transfer.
+
+## 2026-10-09 — R13 independent runtime accepted, distinct final allocation
+
+- Runtime review9fae887f frozen ACCEPTED/IMPROVED; fresh492/21/full2file100%,
+  type/lint/fullnestedmetrics and actual immutable55a ratchet0, all3519tracked
+  paths/frozen21tests/config/baseline exact. Genuine source14→4/440→430,
+  principal359→347 and combined871→861 independently confirmed.
+- Reviewer heavy explicitly RELEASED. Distinct final worktree/branch already
+  created from source3a22f966, review imported before activation. Registry
+  grants ONLY VERIFICATION_R13, fresh fullfrontend/build/AST/ratchet/global30
+  reconciliation/native keyboard+DOM+payload/fullavailableE2E/cleanup evidence.
+- No integration yet, no global completion. R14 authored original56case draft
+  stays queued behind final Capacitas exclusive heavy window. Main untouched.
+
+## 2026-10-09 — R13 source frozen and independent runtime review allocated
+
+- Exact8111 applied by author via apply_patch, SLICEac55ce2a frozen. Actual
+  principal359→347cognitive336→324cyclomatic2487→2455LOC; combined871→861
+  cognitive762→752decisions3131→3126fileLOC. Genuine14→4distinct decisions,
+  combinedwhole440→430. Helper2cognitive3cyclomatic17LOC under all thresholds.
+- Fresh492/21/zero skip/full2file100%727statements784branches255functions633lines;
+  type/lint0, full immutable55a ratchet0/report0/Graphify frontend0. Protected3517
+  untouched paths/all21specs exact. Author heavy explicitly RELEASED.
+- Scanner regex31useState versus actual AST70 (39generic calls omitted), both
+  unchanged; separate tooling limitation visible, no scanner/baseline edits.
+- Existing independent reviewer now allocated ONLY new REVIEW_R13 and exclusive
+  actual-source gates after source publication. Native final certification and
+  sequential integration remain due; source not yet certified or integrated.
+
+## 2026-10-09 — R13 exact runtime allocation after independent original green
+
+- Independent original review3ca6ee26 frozen: fresh16focused/492union21specs,
+  zero skip, full2file100%724statements804branches254functions630lines. Project
+  and explicitnewtest type/all21lint/integrity and actual immutable55a ratchet0.
+  All3515paths/old20tests exact. Own external symlink diagnostic retained,
+  only newly created root link removed; no source/config/test fix or waiver.
+- Exclusive heavy window released by reviewer, now assigned to existing R13
+  native author for ONLY exact inline8111 workspace+newSLICE. All21tests frozen;
+  real source metrics/full100%/ratchet/Graphify required before runtime review.
+- No source improvement or global completion claimed in advance. Distinct final
+  native keyboard/DOM/payload certification remains mandatory. R14 original
+  characterization authored56static cases, execution queued behind Capacitas.
+
+## 2026-10-09 — R13 independent original replay; R14 persistent characterization
+
+- R13 native original characterization terminal492PASS/21spec/zero skip and
+  complete workspace+policy100%724statements804branches254functions630lines.
+  Fresh project/explicitnewtest type and all21lint0, actual immutable55a ratchet0,
+  all3515protected paths/old20specs exact. Frozen spec7154256e/CHAR6d28e1e.
+- Coordinator published ONLY spec+CHAR1af8571b and transferred exact commit to
+  existing review branch47699624. Frozen readiness files untracked/preserved.
+  Idle TUI reviewer replaced by native independent original reviewer, registry
+  updated before creation; exclusive heavy window transferred, no runtime yet.
+- R14 independent bounded readiness reportd2c3aedd terminal: all31actual AST
+  functions versus28scanner records explicit, unchanged29others, selected
+  local guard design recommended. Omitted three control-flow-nested records
+  are separate tooling limitation, not a scanner/baseline fix in this slice.
+- Existing R14 author assigned ONLY new persistent original spec/report,
+  eight meaningful gap families. May author, no heavy execution while R13
+  reviewer window active. Allruntime/oldtests/config/candidates remain frozen.
+- Main55a concurrent binary/status hashes remain9f85e574/0d54d4eb; global campaign
+  ACTIVE/INCOMPLETE, selected GIS failure already certified, baseline untouched.
+
+## 2026-10-09 — R14 terminal readiness; R13 native characterization execution
+
+- R14 readiness2048764d frozen, candidate1ab2e68e. Original148PASS/full661s290b100%,
+  actual make main55a ratchet0/runtimeRuff/stylePASS, full-context comparator0 and
+  all protected2136runtime/test/config paths exact. All author processes terminal,
+  heavy slot explicitly released; proposed54→33cognitive/nesting4→2 with unchanged
+  LOC remains external design, not achieved runtime improvement.
+- Fresh R14 independent reviewer registry/worktree created BEFORE activation;
+  ONLY REVIEW_READINESS_R14 writable, bounded source/ORM/order/copy/oracle review,
+  no pytest/coverage/fullscan. Formal prior failed variants/diagnostic Ruff remain.
+- Native R13 successor now exclusively holds new ORIGINAL spec/report and heavy
+  test/type/lint/fullscan window, current registry transfer explicit. Same existing
+  author worktree/branch, no reset/readiness redo or old-test edits. Formal R13
+  readinessb920/review1778/candidate8111 and runtimeb69 frozen. All states/branches
+  are original public UI; native keyboard remains later browser responsibility.
+- Source implementation still NOT allocated in either domain. Goal globalACTIVE/
+  INCOMPLETE; no baseline/threshold/scope/ignore change, main work intact.
+
+## 2026-10-09 — infrastructure recovery without restarting live work
+
+- Original R13 author characterization turn failed terminal upstream stream/
+  bridge cooling-down, resumed same allocation once then terminal503before tool
+  execution. Authoritative TUI systemError confirmed; new spec/CHAR absent and
+  no live process. Not a test/source failure, no retry represented as PASS.
+- Assign native successor to SAME author worktree/branch, registry updated before
+  task creation; prior TUI ownership released. Sole new original spec/CHAR remain
+  assigned, frozen readinessb920/candidate8111/all20existing tests/runtimeb69
+  preserved. No repeated restart of broken bridge or branch recreation.
+- R14 all actual original and external full-context gates terminalPASS0; integrity
+  freeze/report pending at this instant. Heavy window remains R14 until explicit
+  terminal release; successor can author only. Coordinator can continue safe
+  work despite transient tool service failure, no global blocked/complete claim.
+
+## 2026-10-09 — R13 safe design frozen; R14 original tests freshly green
+
+- R13 formal author readinessb920736b and selected external8111 frozen; final
+  independent inline design approved. Principal359→347projected, combined871→861
+  cognitive/762→752decisions/3131→3126LOC, distinct original14ternaries→4.
+  Full-context main55a comparator0/type/lint/protected/markup-updater proofs;
+  rejected+3/+4LOC variants retained, no matcher/baseline/source workaround.
+- Actual source staysb69NO_CHANGE. New R13 author permission ONLY original
+  public execution-controls characterization spec+report, frozen all20oldspecs/
+  policy/config/readiness. Sixteen meaningful gaps selected; native keyboard
+  requires later actual browser. Authoring may proceed but NO execution while
+  R14 owns heavy slot; independent original replay follows test publication.
+- R14 fresh original six-suite148PASS/0skip, full analytics661statement290branch
+  and existing helper27/10 all100%. Frozen runtimeRuff and main style ratchetPASS;
+  wider read-only test-Ruff diagnosticFAIL2 provably preexisting, no test fix.
+  Local missing-operator guard projects54→33cognitive/nesting4→2/20LOC unchanged,
+  enclosingfuel282→261; complete response/query-order differential7ORM cases and
+  pure202cases+4traces PASS, explicit mutation rejected. Full-context comparison
+  still live at this checkpoint, not yet PASS. Runtime/tests remain unchanged.
+- Two domains progress without overlap; no multiple heavy tests or main edits.
+  Goal remains complete global campaign ACTIVE/INCOMPLETE; thresholds/baseline
+  untouched. Source implementation and integration require later phase gates.
+
+## 2026-10-09 — independent backend R14 readiness, no source overlap
+
+- Broad global objective retained: while R13 UI readiness evaluates four execution
+  controls, separate backend agent analyzes ONLY fuel_analytics._op_km54cognitive/
+  24cyclomatic/20LOC/nesting4; outerfuel282 remains an extreme backend hotspot.
+  Initial ownership registry created BEFORE agent/worktree activation; new clean
+  dedicated worktree froma956, sourcecbe829 equals accepted R5 and main path clean.
+- R14 source/tests/config read-only; sole new READINESS_R14 report/external design
+  writable. Local ordered km attribution/guard-clause responsibility, no anomalies,
+  query/identity/response or neighboring helper edit. No source implementation yet.
+- R13 author holds heavy original-test slot. R14 bounded static/oracle work only,
+  no pytest/coverage/full scan until explicit transfer; no file overlap or shared
+  writer. Prior R5 full-file100% evidence is guidance, not a fresh gate claim.
+- R13 first external button design rejected: combined3134LOC>3131 and immutable
+  comparatorstatus1/four anonymous identity metric regressions despite14→5distinct
+  ternaries. Variant/attempts retained; no matcher/baseline workaround or source
+  write. Independent review rejects it; author may evaluate a distinct safe design.
+- Two overlong task-delivery prompts were rejected without activation; shorter
+  800/779byte prompts delivered successfully, actual handles revalidated. Main,
+  baseline/scope/thresholds intact; campaign ACTIVE/INCOMPLETE, not blocked solely
+  because an external design is unsuitable.
+
+## 2026-10-09 — R13 execution controls readiness started
+
+- Previous goal turn PROGRESS: R12 closed cleana9569119, actual post-commit
+  main55a ratchetPASS0. Global goal remains ACTIVE/INCOMPLETE and unchanged.
+- Current measured principal359/336/2487 and combined871cognitive762decisions/
+  3131fileLOC; extreme tail5>300/17>200/55>100 remains. User Capacitas priority
+  retained, not repeated GIS work or baseline repair.
+- Ownership registry created BEFORE activating reused idle author/reviewer;
+  NEW independent clean branches/worktrees froma956, all old reports preserved.
+  Scope exactly four Terreni/Particelle speed/parallel option buttons: repeated
+  styles/labels/description decisions, functional updates and original payloads.
+- ANALYZE/CHARACTERIZE/DESIGN ONLY: runtime/all20spec/config/policy/baseline
+  read-only. Author owns only READINESS_R13 report/external prototype and fresh
+  original heavy-test window; reviewer only new independent readiness report,
+  bounded static work. No final verifier active or source implementation yet.
+- Require genuine distinct branch deduplication, all nested aggregates and
+  parent+newmodule+policy combinedLOC<=3131, fresh original476/full100%,
+  actual-config type/lint/main55acomparator0, exact DOM/text/state/payload proof.
+  Neither pure JSX relocation nor inclusive-only metric reduction is IMPROVED.
+  Native class/grid/keyboard semantics and family-specific wording preserved.
+- Main concurrent binary diff/status hashes unchanged; no overlap/shared writes,
+  commit/merge/pick delegated. Candidate/review/coverage evidence pending, not
+  inferred from R12. New source/test permissions require separate phase decision.
+
+## 2026-10-09 — R12 certified and sequentially integrated
+
+- Source3b511b6d→673026e7, independent review8da06a90→29f29497, distinct
+  certificatebfe0b2d7→b7e3ff2c integrated one by one, actualmain55aratchetPASS0
+  after EACH pick. Frozen workspaceb69/SLICE7329/REVIEW1308/VERIFICATION8e898848
+  exact. Original characterization commits remaincf2a95b8/ecb4fe51.
+- IMPROVED: principal391→359cognitive/360→336cyclomatic/2527→2487callableLOC;
+  combined926→871cognitive/803→762decisions/1062→1016rawcyclomatic,
+  fileLOC3131unchanged, callables259→254. Sharedhelper9/8/24 below thresholds;
+  owned17error16warning unchanged. No finding elimination or debt transfer claimed.
+- Distinct fresh final80/476/20/full-file100%,4655wholefrontend/306files,
+  type/lint/smoke18/buildPASS; full lint35exact old warnings. Native56+login,
+  32overlaps, actual API/request/auth/current-row/old-race assertions. Browser
+  virtual-clock disclosure retained. E2E4pertinent and54fullPASS/7exact historical
+  SKIP/0retry/flaky. Provider/PostGIS/optionalGIS skips not certified as PASS.
+- Coordinator fresh full AST equals certificate;1672files20315callables,
+  1926error2741warning4667finding. GlobalcheckFAIL30make2, all complete objects
+  match provenance/certificate, no baseline inflation. Compared official8October:
+  error−30(−1.53%),warning−17(−0.62%),findings−47(−1.00%). Findings overlap.
+- All27verifier processes/resources terminal, source/dependency integrity exact
+  except disclosed normal Vitest timing cache; source/tests/config/baseline frozen.
+  Main55a concurrent hashes unchanged. Domain command contract/ownership updated;
+  closure report records actual metrics and dedicated Graphify updates.
+- Global campaign ACTIVE/INCOMPLETE:5callables>300/17>200/55>100 remain; no fresh
+  full backend/worker certification. GIS request already separately closed,
+  synchronization tests run unchanged in fresh full E2E. No new hotspot started.
+
+## 2026-10-09 — R12 runtime reviewed; distinct final certification active
+
+- Exact runtimeb69 + SLICE73292251 published3b511b6d in author branch, NOT
+  integrated into campaign yet. Principal391→359cognitive/360→336cyclomatic/
+  2527→2487LOC; combined926→871cognitive/803→762decisions,3131fileLOC unchanged.
+  Global1926error2741warning4667finding unchanged: no eliminated findings claimed.
+- Author fresh80/476/20full100%, type/lint/integrity/actualmainratchet and
+  Graphify frontendforce/pruning PASS. Independent source reviewer imported
+  exact3b as8348da68; fresh80/476/20full100%, all raw counters positive,
+  type/lint/integrity/actualmainratchet PASS0 and64source traces. Final review
+  frozen1308bb10, report-only commit8da06a90 published by Coordinator.
+- Source write ownership released. Dedicated distinct final worktree80499603
+  contains ONLY source3b+report-only8da imports above clean435b4d31; verifier
+  owns only new VERIFICATION_R12 report and exclusive heavy test window.
+  Fullfrontend/build/native commands/E2E/provenance/integrity certification
+  pending; author/reviewer unit evidence does not substitute for these gates.
+- Domain command lifecycle contract records original busy, auth, token and
+  current-row/late-resurrection races. Twenty specs/config/policy/baseline frozen;
+  concurrent main55a hashes unchanged. GIS fix remains separately certified.
+  Global goal ACTIVE/INCOMPLETE; source/certificate integration awaits final PASS.
+
+## 2026-10-09 — R12 original review accepted; exact runtime slice authorized
+
+- Independent original replay PASS:80 focused and476/20 complete, zero skips;
+  workspace789/818/253/684 and fraction-policy9/6/6/8 counters fully covered.
+  Project and explicit-test typecheck, owned lint, protected hashes and actual
+  main55a ratchet PASS0. Frozen review SHA2561a9eebed9e14be9ced7dd0418bed1b1bccaf5e84c3b8ba6d63a9b40266a41cf2.
+- Exact test-only author commitc11503 integrated ascf2a95b8. The old pending
+  characterization phase below is historical, not the current status.
+- Registry grants author exclusive workspace runtime plus new SLICE_R12 report,
+  exact frozen b69 candidate via apply_patch. Twenty specs/policy/config/baseline
+  remain immutable; fresh actual-source gates and Graphify are required.
+  Reviewer released original heavy window; author holds it during implementation.
+- GIS failure is already separately fixed and independently certified; no GIS
+  runtime change or weakening is authorized. Concurrent main work is preserved.
+  Global campaign remains ACTIVE/INCOMPLETE; projected metrics are not results.
+
+## 2026-10-09 — R12 original command characterization published; replay active
+
+- Concrete test-only progress:80new public-UI cases cover four-family deferred
+  rerun/refetch, token changes/loss, command-vs-refresh auth errors, different-ID
+  rerun/delete order and delete/manual/real-poll current-row/late resurrection.
+  Actual original sourcea232 untouched, all19oldspecs unchanged. Spec6ca51280
+  and CHARafdf frozen, exact two-file commitc11503ea published in author branch
+  by terminal Coordinator git custody; READINESSc56 remains untracked/unstaged.
+- Author fresh final80/1spec PASS,476/20union PASS0skip; both complete runtime
+  files100% statements/branches/functions/lines. Project type0, explicit final
+  attempt3 type0 and owned20spec lint0. Initial external TS2688 and two new-spec
+  ByRole exact-option TS2769 failures retained; only scaffold/new spec corrected,
+  exact string role matching/assertions unchanged, final spec/full coverage rerun.
+- Author actualTUIidle/terminal; all3506protected paths and source/baseline/
+  configs/old19specs exact. Independent reviewer imports ONLYc11503 and owns new
+  REVIEW_CHARACTERIZATION_R12 report with exclusive original heavy replay window.
+  Readiness review6273 frozen. Fresh independent80/476/full100%/type/lint/protected/
+  main55a ratchet gates pending, not inferred from author or source oracles.
+- Root latest governance5a2853df actualmainratchetPASS0, semantic platformdocs
+  chunk1/1done/no failures; phase registry updated before replay. No runtime
+  implementation/integration permission; selectedb69 projected391→359 remains
+  design evidence only. GlobalcampaignACTIVE/INCOMPLETE, baseline/soglie intact,
+  main concurrent hashes unchanged. Next action requires independent replay.
+
+## 2026-10-09 — R12 selected design approved; original UI characterization active
+
+- Fresh author ORIGINAL396tests/19spec/full-file100% confirmed independently
+  from raw maps/JUnit; sourcea232/policy/baseline unchanged. Formal readiness
+  c56aab28 and selectedb69 frozen; independent final review627332b0 accepts only
+  this third variant. No actual runtime implementation or candidate UI gate yet.
+- Initial candidate main55a comparatorPASS0 but parentLOC+8: REJECTED, no legacy
+  file-growth waiver. Paired alternative status2 ambiguous unchanged fraction
+  callback identity: REJECTED, no baseline/matcher/renaming/padding workaround.
+  Third variant separates actual API dependency into an explicit third argument,
+  avoiding repeated config fields/method receiver. Parent3096/combined3131LOC
+  unchanged; all nested combined926→871cognitive/803→762decisions, principal
+  391→359 projected. Main55a full-context comparator0, type/lint0,36functions/
+  200arrows protected; no debt transfer, added module/framework/hook/state/effect.
+- Independent196source12microtick traces and author final2664scenarios/97872
+  comparisons supplement actual original coverage. Preliminary oracle used a
+  separate ApiError class: discarded, corrected actual engine-class identity
+  and asserted expiry/guidance. Harness correction does not change application,
+  coverage, baseline or tests; all attempts retained, not passing fake evidence.
+- Author new ownership only campaign-capacitas-command-lifecycle-r12.test.tsx
+  and CHARACTERIZATION_R12 report, after formal hashes sent BEFORE test writes.
+  Protect public deferred refetch/auth/token and different-ID command/delete/
+  manual/polling overlaps; preserve old early busy clearing and late resurrection.
+  All runtime/all19oldspecs/config read-only; author retains heavy window.
+  New-spec/full20union/full100% and explicittest/type/lint/hashes are pending,
+  not PASS. Reviewer final report frozen, original heavy replay not yet granted.
+- Registry/phase approvals govern this same coherent hotspot. Integration
+  planningd5bf2436 mainratchetPASS0; concurrent main hashes unchanged. Global
+  campaign ACTIVE/INCOMPLETE, all strategic/extreme/global suite requirements
+  still apply; no baseline generation/repair or source integration permission.
+
+## 2026-10-09 — R12 Capacitas rerun/delete lifecycle, original readiness active
+
+- Previous goal turn is PROGRESS: R11 reviewed source/certificate/docs integrated
+  at cleanf0b6e00e and fresh post-commit main55a ratchetPASS0. Full global goal
+  remains ACTIVE/INCOMPLETE; no narrower completion definition was substituted.
+- User-confirmed Capacitas priority selects its highest residual391cognitive/
+  360cyclomatic/2527LOC callable. One coherent responsibility: eight rerun/delete
+  handlers duplicate token/busy/API/error/finally phases; refresh and functional
+  row filtering remain distinct. No create/import/render/polling or race fix.
+- Registered exclusive ownership before task activation in
+  MULTI_AGENT_OWNERSHIP_R12_CAPACITAS_COMMANDS_2026-10-09.md. All102worktree handles
+  inspected: no dirty owned runtime path,15missing historical handles preserved.
+  Reused clean author/reviewer worktrees on separate NEW R12branches atf0;
+  no uncommitted concurrent main work copied or reset/stashed.
+- Author owns only READINESS_R12 report and external prototypes; independent
+  reviewer owns only REVIEW_READINESS_R12. Runtime, all19specs, fraction policy,
+  configs/tooling/baseline read-only. Original fresh396/19/full-file100% acquisition
+  and complete nested candidate accounting pending, not inferred from R11.
+- Author initial heavy-test window; reviewer bounded independent original/order/
+  microtask analysis. Candidate must genuinely reduce combined cognitive and
+  decisions with full-context main55a ratchet0/no new lint warning; an extra
+  await/success wrapper altering busy-release order is not accepted as equivalent.
+- Missing token no-op, API/IDs/messages, expiry reset only rerun success, lazy
+  Error.message/nonError fallback, reload swallowing, delete functional updater
+  and original races require a behavior/test matrix before any new test/runtime
+  permission. No commit/pick/merge/next hotspot in the initial agent phase.
+- Main55a binary diff9f85e574...114664b/status0d54d4eb...735e87 unchanged. Baseline,
+  thresholds/scope/exceptions/scanner/packages unchanged; global30historical
+  divergence provenance remains separate and visible. No baseline generation
+  or repair. Dedicated platform docs graph refresh belongs to Coordinator.
+
+## 2026-10-09 — R11 Capacitas monitor lifecycle, certified and integrated
+
+- Distinct final verifier is terminal, certificate SHA256
+  `2898c999f450840268f6ef18a8ffc0ec60598500c10a43e19f0ab87ca9645d34`.
+  Actual reviewed workspacea232 source55827bde integrated01a9ada4; certificate
+  5981be8d integrated81be6d41. Both actual post-pick main55a ratchets exit0/
+  findings[], frozen blobs exact. INTEGRATION_R11 records scope and provenance.
+- Fresh396focused/19spec and4575full-unit/305files PASS, zero unit skips.
+  Entire workspace789s818b253f684l and fraction policy9s6b6f8l100%, no missing
+  counters. Project/explicit new-test typecheck, owned lint0, smoke18/build PASS;
+  full lint35unchanged warnings disclosed. No test/config/policy weakening.
+- 24native monitor cases plus2real logins,4pertinent E2E PASS; full E2E54PASS/
+  7historicalSKIP/0retry/flaky. Browser clock is virtual, callbacks real; no
+  wall-clock/PostGIS/provider certification. Original races explicitly retained.
+  First broad coverage FAIL and startup502browser attempt retained, not PASS.
+- Combined cognitive1022→926,decisions872→803,LOC3140→3131; principal455→391/
+  404→360/2625→2527. All nested callbacks counted, two additional callables
+  disclosed,31states/2effects unchanged. ClassificationIMPROVED, not strategic
+  hotspot completion or debt transfer. Prior hook warning design rejected.
+- Certified complete AST1672files20320callables1926error2741warning4667findings.
+  Official8October delta−30error/−17warning/−47finding; application effectiveLOC
+  318975. Unaffected1671files/20067callables exactR10; all30complete historical
+  finding objects exactR10, Coordinator independently compared them. Global
+  check FAIL30 remains separate15runtime/15test provenance; baseline unchanged.
+- All verifier25processes terminal, own ports/containers/network/credentials
+  removed, source hashes exact, ordinary Vitest timing-cache update disclosed.
+  Main55a concurrent work diff/status hashes unchanged; no reset/stash/merge.
+- Global campaign ACTIVE/INCOMPLETE; top-tail5>300/17>200/55>100 and final broad
+  backend/worker suites remain open. No next hotspot before green checkpoint.
+  Dedicated Graphify code/domain/platform maintenance completed, code force-
+  pruning and query PASS, domain/platform semantic chunk1/1done/no failures.
+  No generated graphs versioned. Older sections retain historical phase states.
+- Coordinator fresh full AST exactcertificate, main55a ratchet exit0/findings[],
+  globalcheck makeexit2/exact30objects and terminal closureauditPASS. One audit
+  attempted consumption before the live gate emitted JSON: retained administrative
+  failure, not a restarted gate or application regression. Frozen source/tests/
+  certificate and protected config/baseline/tooling remain exact. All tasks
+  terminal; integration git window released and R11ownership markedMERGED.
+
+## 2026-10-09 — R11 monitor lifecycle reviewed; final certification active
+
+- User confirms Capacitas priority, dedicated campaign branch and unchanged
+  full-file100% policy. GIS incident remains separately fixed/certified;
+  main55a concurrent dirty diff/status hashes unchanged, no reset/stash/main merge.
+- Original58new rendered race/auth/order cases independently reviewed/replayed:
+  396PASS19spec0skip, both full files100%. Test/CHARb5d82b2a integrated2b06a885;
+  original reviews8a3cd89b→d384b912; design/source reviews959ccff4→2e68bc61.
+  Each integration actual mainratchetPASS0, accepted blobs exact.
+- Actual first2a lifecycle design396/full100%/ratchet0 introduced a NEW hook
+  dependency warning: REJECTED, not waived or called legacy. Inline exact
+  family snapshot callbacks and synchronous inCASS adapter preserve stable
+  capture/ordering without effect changes, memoization or async wrapper.
+  Independent8248original state/order/microtask comparisons/type/lint0/
+  full55acomparator/protectedPASS; one generated EOF blank explicitly corrected.
+- Reviewed actuala232 source published55827bde, clean, source reviewe1bc7e1d
+  APPROVED/IMPROVED. Final author396/19/full100%, ownedlint0/type/diff/
+  actualfullreport/mainratchet0/GraphifypruningPASS. Combined1022→926cognitive,
+  872→803decisions,3140→3131LOC; principal455→391/404→360/2625→2527.
+  Fiveerror/threewarning findings removed; allnested ancestry counted, no
+  transfer. State31/effect2 unchanged, substantial extreme debt remains.
+- Distinct finalverifier01a120f5 active in dedicated source55827bde worktree;
+  runtime/tests/config frozen, report-only, fresh fullfrontend/build/native/
+  E2E/ratchet/global30provenance/cleanup gates pending. Runtime55827bde NOT
+  integrated yet. No finalsuite PASS or globalcompletion inferred. Baseline,
+  thresholds, exclusions, tooling and package configuration unchanged.
+- Global goal ACTIVE/INCOMPLETE; author measured1672files20320callables1926error/
+  2741warning4667findings remains candidate until finalcertification/integration.
+  Original top-tail targets/backend-worker finalglobal suites remain open.
+
+## 2026-10-09 — R10 Capacitas, independently certified and integrated
+
+- Exact source `be384788` independently APPROVED/IMPROVED and certified on
+  verifier cherry-pick `47e5a853`, integrated `b12780e2`; four frozen blobs
+  retained. Source ratchet/mainPASS0. Report-only certificate `43408282`
+  integrated `4c91af1d`; Coordinator clarifies project/test typecheck scopes
+  and optional GIS SKIP rather than claiming a fresh GIS smoke. Main55a dirty
+  concurrent diff/status hashes unchanged; no main merge or baseline inflation.
+- Fresh338focused/18spec and4517fullunit/304files PASS, zero skip; both runtime
+  full-file100%: workspace857s873b251f748l, policy9s6b6f8l. Project typecheck,
+  owned lint, full lint35legacywarnings, smoke18 and clean build PASS.
+  Coordinator explicit new-spec/runtime compilation independently PASS without
+  production config edits. Native production UI6PASS with genuineTab/Enter,
+  pertinentE2E4PASS, fullE2E54PASS7historicalSKIP,0retry/flaky/default motion.
+- Real five-event typed policy removes duplicated nullable decisions while
+  retaining UNKNOWN/reachable null defenses and lazy payload reads. Exact
+  twenty-one reader/preview fallback removals have construction/SheetJS proof;
+  reader options, alias precedence, captured request/current modal semantics,
+  old races and functional updater scheduling preserved, not corrected.
+- Combined cognitive1099→1022(-77), decisions923→872(-51), rawcyclomatic
+  1174→1129(-45). Principal472→455/416→404/2631→2625; error24→22,warning20→19.
+  Newpolicy35LOC/6below-thresholdcallables/0findings; parentLOC3109→3105,
+  combinedLOC3140(+31), callableLOC4789(+7) explicitly reviewed. No laundering.
+- Current full AST1672files20318callables1931error2744warning4675findings;
+  all unaffected complete runtime objects exactR9. GlobalcheckFAIL30 complete
+  finding objects exactR9, zeroR10attribution. Policy/scanner/config unchanged.
+  Full source3490trackedhash audit and real stack cleanup PASS; installed
+  dependencies unchanged, one generatedVitesttimingcache update disclosed,
+  never restored into shared concurrent dependency storage.
+- Domain graph45nodes48edges10groups, chunks1/2+2/2done/0semanticfailure;
+  integration frontend force/pruning and final closure checks recorded in
+  INTEGRATION_R10_CAPACITAS_2026-10-09.md. Agents terminal/ownershipMERGED.
+  Global goal ACTIVE/INCOMPLETE: five>300,17>200,55>100 remain; principal455,
+  state31/effect2 unchanged. This is not drastic hotspot/global completion.
+
+## 2026-10-09 — R10 Capacitas, original characterization accepted
+
+- GIS failure already resolved/certified in the dedicated campaign; no new GIS
+  change or main merge. User confirms Capacitas priority and unchanged100%
+  full-file policy. Main55a concurrent modifications remain untouched.
+- Author exact two-file characterization `fd26c395` integrated `888395b7`;
+  independent reviewer original replay324PASS/17spec, original runtime frozen,
+  sixteen prior specs/new spec hashes and raw branch maps preserved. Type/lint,
+  real SheetJS56fixture oracle and lazy state/timing differential PASS.
+- Original906/929branches97.52%FAIL100 is retained, not waived; other file
+  dimensions100%. Authoritative integration ratchet/mainPASS0. No baseline,
+  thresholds, exclusions or tooling changed.
+- Registry explicitly authorizes only measured adjacent five-event fraction
+  resolution policy plus twenty-one exact proven construction/library fallback
+  simplifications. Null UNKNOWN/reachable race defenses, updater scheduling,
+  captured request/current modal semantics and lazy field reads must remain.
+  Both runtime files require actual100%, debt accounting and ratchet0 before
+  independent actual-source review. Implementation/coverage acceptance pending;
+  no candidate prototype metric is represented as an implementation result.
+- Global objective ACTIVE/INCOMPLETE: highest callable472 and five>300 hotspots
+  remain in the integrated runtime. A bounded slice is not campaign completion.
+
+## 2026-10-09 — R10 highest residual hotspot, original characterization
+
+- Fresh author and independent reviewer original312tests/16specs PASS; all
+  23missing arms coincide, branch906/92997.52%FAIL retained, statements857/
+  functions251/lines748100%. Independent real SheetJS56fixtures and modal60
+  state/timing comparisons PASS; original/candidate protected source unchanged.
+- Inline prototype rejected on parentLOC+28/ambiguous anonymous matching. Typed
+  adjacent domain prototype parent3109→3105LOC,newpolicy35LOC/6smallcallables,
+  combinedcognitive1099→1022/decisions923→872/rawcyclomatic1174→1129,
+  overallLOC+31 disclosed; external comparatorPASS0 is not actual source gate.
+- User confirms branch dedicated/full-file100% unchanged. Readiness accepted
+  conditionally for original characterization only: author may add the exclusive
+  rendered resolution-state-r10 test and update readiness report. Runtime,
+  existing tests/config/baseline unchanged; no commit/runtime implementation yet.
+  Approval CHARACTERIZATION_APPROVAL.md; reviewer readiness task terminal,
+  future independent original replay follows actual author test completion.
+
+- R9 terminal integration10784e76clean: reviewed/certified sourcec51b6038,
+  verifierreport8df92f9d, complete AST current1933error/2745warning/4678findings,
+  focused/fullfrontend/build/browser/fullfile100%/ratchetPASS0. Original global
+  goal ACTIVE/INCOMPLETE; no completion or arbitrary strategic-target reset.
+- Fresh ranking selects untouched ElaborazioniCapacitasWorkspace472/416/
+  2631callableLOC, highest residual cognitive. New ownership registry precedes
+  dedicated author/reviewer worktrees at10784e76. Eighty-one present worktrees
+  inspected, no dirty owned runtime path; fifteen missing handles left intact.
+- Initial author/reviewer ANALYZE/CHARACTERIZE DESIGN completed before the
+  original test phase above; each fresh312test union and per-arm provenance
+  independently recorded. Historical coverage is not reused as a fresh PASS.
+- Candidate scope: real domain-specific nullable fraction-resolution policy
+  plus exact proven redundant reader defenses, not a generic null wrapper,
+  removed UNKNOWN defenses or fake SheetJS/private-state coverage. No runtime,
+  config, baseline or source commit authorized yet. Runtime approval only
+  after original behavior characterization, all-callback aggregate metrics and
+  independent proof; final changed runtime must be full-file100% and ratchet0.
+  Old interrupted closure worktree preserved/superseded, not copied/restarted.
+
+## 2026-10-09 — R9 independently certified and integrated
+
+- Previous GIS-only goal turn revalidated existing evidence, without new
+  complexity progress. The next safe action now changes authoritative state:
+  reviewed91f4c50d integratedc51b6038; independent verifier report-only0fa78703
+  integrated8df92f9d. Exact approved source blobs and protected config/runtime
+  checked; main55a concurrent dirty work untouched. Ratchet/mainPASS0 after
+  each separate integration, no duplicate source or baseline inflation.
+- Fresh independent focused472PASS/fullpage1035s1139b306f847l100%, wholefrontend
+  4491PASS/302files/0skip, type/lint/smoke18/buildPASS, pertinentE2E7PASS,
+  fullE2E54PASS7existingSKIP/0flaky/retry/default motion. Verifier cleanup and
+  whole3480trackedhash auditPASS. Seven skips are not PASS; backend/worker
+  are not rerun for this frontend-only responsibility.
+- Actual R9 aggregate cognitive1109→1093, principal399→385, decisions934→923;
+  rawcyclomatic+1/fileLOC+24/callableLOC+45 explicitly compensated/reviewed.
+  One warning removed. Complete current candidate AST matches approved source,
+  all unaffected runtime AST objects exactR8. GlobalcheckFAIL30 complete
+  historical finding objects exactR8; zeroR9attribution, baseline immutable.
+- Source and verifier tasks terminal, ownership registryMERGED (campaign only).
+  Dedicated integration frontendforce6029nodes12622edges248communities;
+  Presenze docs gpt-reservechunk1/1done,0semanticfailure,82nodes86edges15groups.
+  Detailed closure: INTEGRATION_R9_PRESENZE_MUTATIONS_2026-10-09.md. This is a
+  bounded IMPROVED checkpoint, not the global definition of done: five>300
+  callables, reported Capacitascoverage97.52%, historical30 and strategic
+  error/warning targets remain open. Original full objectiveACTIVE/INCOMPLETE.
+
+## 2026-10-09 — R9 Presenze mutations, design gate
+
+- R9 original characterization8833a587 integrated4e903a83,19new rendered tests;
+  independent original reviewer472PASS/fullpage1033s1143b294f100%. Initial
+  wrapper A and simple-factory prototypes rejected on actual aggregate metrics,
+  neither applied. Refined local lifecycle+purepayload design selected after
+  frozen101case/64overlap/73timing365microtick/2352payload proofs, not easiest
+  fallback or artificial split.
+- Actual source independently APPROVED/IMPROVED by dedicated reviewer task
+  `01a12041-d4a7-7431-a864-0c3fd0b21c5b`, report-only38c27eff integrated85e56512,
+  review-integration ratchetPASS0. Source committed91f4c50d in dedicated branch,
+  not yet integrated; runtimeSHAd362df3199fbf65dc4566b56d4029fe72135c910f3e39e691b3e3535516fa940.
+  Pagecognitive1109→1093, principal399→385/352→341/2020→2023LOC; decisions
+  934→923. Rawcyclomatic1230→1231, callable296→308, fileLOC+24/callableLOC+45
+  explicitly compensated by genuine orchestration deduplication and pure mapping.
+  One warning removed,0new finding, unchanged53legacyanonymous entries.
+- Initial returned anonymous executor triggered five ratchet legacy matches;
+  newly introduced shared function explicitly named executeDailyRecordMutation,
+  no old symbol renamed. Current actualmainratchetPASS0. Original v1 null/error
+  harness bug and Coordinator VM-realm comparison mistake explained/retained;
+  immutable currentoriginal-v2 oracle matches all actual events/state/timing.
+  No baseline/scope/config/tooling/threshold/exclusion change.
+- Source/runtime full-file coverage1035s1139b306f847l100%; independent reviewer
+  reproduces472PASS/typecheck/lint3unchangedwarnings/ratchet0/protectedAST.
+  Coordinator fullfrontend4491PASS/302files/185.71s,0failure/skip. All other
+  complete AST runtime objects identical to R8. GlobalcheckFAIL30Makeexit2:
+  all30completefindingobjects identicalR8,0attribution; not ignored or repaired.
+- Source Graphify dedicatedfrontendforce649sources/6029nodes12619edges247groups;
+  domain docsgpt-reservechunk1/2and2/2done/0semanticfailure/41nodes45edges13groups.
+  Exact source91f4c50d clean; verifier worktree/branch created before task.
+  Final verifier `01a1204c-bef4-7420-b031-5747a913af8a` ACTIVE, already independent
+  focused472PASS/fullpage100%, fullfrontend suite live. Build/browser/final
+  certification/integration still pending. Main55adirty untouched; global goal
+  ACTIVE/INCOMPLETE, extreme principal385 and remaining campaign targets open.
+- Ripresa dopo la conferma del fix GIS già integrato: il checkout main
+  concorrente resta intatto. Autorizzata caratterizzazione originale dei
+  quattro comandi, prima di qualsiasi modifica runtime. Author e reviewer
+  riprendono nei worktree registrati; nessun nuovo owner sullo stesso file.
+- Il Coordinator misura il prototipo esterno A con lo scanner invariato:
+  cognitive aggregata 1109→1136 (+27), cyclomatic 1230→1271 (+41), callable
+  296→313 e LOC file 2788→2806. Il principal scende 399→391, ma questo non
+  giustifica il peggioramento complessivo. Design classificato REGRESSED e
+  non applicato; stime precedenti superate dalle misure reali. Evidenze
+  `~/.cache/gaia-campaign/20261009-r9-presenze/coordinator/prototype-metrics.json`
+  e `DESIGN_MEASURED_REJECTION.md`. Nessun debito spostato o baseline aggiornata.
+- Si valuta una variante locale che costruisce direttamente i quattro
+  handler async, eliminando il livello duplicato di wrapper/preparazione,
+  senza cambiare token, guard, payload, catch/finally, microtask o lifecycle.
+  Ancora solo design: implementazione richiede equivalenza indipendente,
+  test originali verdi, coverage full-file e riduzione aggregata misurata.
+- PreviousturnPROGRESS: R8 actualaggregate-63cog/-19cyc/-5finding, source79bc9969
+  reviewed/integratedecdcc93c, review687a4a49/reportd7e2fd72; verifierreport8ab91f55
+  integratedccc038d9. Allfullfrontend4472PASS/buildPASS/E2E54PASS7oldSKIP,
+  fullpage100%/ratchetmain0, cleanupactual. Finalgraph452/529/84chunk1/1no failures,
+  integrationa6e5fb7cclean/main55adirtyintatto. GoalglobaleinvariatoACTIVE/INCOMPLETE.
+- NewR9registrybeforeagents/worktrees. Analyze/designonly: fourdailyrecordmutations
+  persistKm/reperibilita/editor/validation, real persistence lifecycleduplication,
+  notrelocation/megaContext/newfeature. Principal399cog352cyc2020LOC; page1109/1230.
+  All78existingworktrees ownedpageclean,15historic/tmpmissingnotcleaned/pruned.
+  Graphifyfrontendimpactquery; currentR8source noactiveowner. Baseline/soglie/
+  scope/configunchanged. Authorreviewer design first, originalasyncordering/
+  payload/errorboundary/permissions/race characterization before runtime approval.
+  Coverage100%fullfiles, metricsaggregates/ratchet/review and finalgates mandatory.
+  INAZ/profile/mealvoucher/lifecycle/API/identitymapping outofscope; no mainmerge.
+
+## 2026-10-09 — R8 Presenze presentation, design gate
+
+- Ultimo turno ricontrolla GIS gia corretto:2browser/17unitPASS, evidenzeE2E
+ 54PASS7skip confermate; nessun nuovo runtime. Ripresa concreta: R7report-only
+ e57120c5 integrato c77d9317 dopo review, cleanup verificato, registry chiuso,
+ governancec9216c5a, postreportratchetmainPASS0. Graphplatformfinale exit0,
+ chunk1/1done/zero semanticfailure/432nodes502edges81communities. Goal globale
+ invariato ACTIVE/INCOMPLETE; main55adirty mai input o modificato.
+- Nuova ownership preventiva R8registrata6a005f1a; author/reviewer in worktree
+ dedicate clean allo stessoSHA. Assignmentdesignonly: responsabilita condivisa
+ di presentazione record giornaliero, eliminare branchingduplicato non muovere
+ megaJSX. Principal403cog356cyc2020LOC; direzione desiderata below300 con reale
+ riduzione aggregata, non metrictricks. Runtime non autorizzato prima di design
+ esplicito e characterization sulloriginale. Verifier solo dopo sourcefreeze.
+- Coverage100%completefiles, tutte lifecycle/deps/auth/API/DOM/commandsemantics
+ immutabili, ratchetmain0, review e integration gates obbligatori. Nessuna
+ baselineinflation/soglia/esclusione/ignore/configedit. CapacitascoverageFAIL e
+30storiche restano separate; fullgoal non ridotto a questo checkpoint.
+- Design author/reviewer letto: coherent primary/secondary/detailbadge policy
+  piu FormulaGAIA variant/text pair, localtables/smallhelpers, no nuovi modelli
+  inutili. Targethelpers53/29+40/22+13/11; expectedaggregate40-60cog/principal8,
+  non below300. Technicalabsence/header/classify/tooltip/hooks/DOM esclusi.
+  Approvata soltanto characterization originalrendered, runtimependingbaseline
+  full-file100%+nuovitestPASS. RevieweroriginalAST2800fixture frozen; keyinheritance
+  e nullish/NaN/orderedsubstring/holiday/authprecedence esplicitamente protetti.
+- Originalauthor/reviewer424focusedPASS/fullpage1048s1189b100%,44nuoviUItest
+  PASSprimaedit. RootbeforeASTinteri identicalR7 e originalruntimeSHA06d0bec0.
+  Wrongsmokecommand e whitespacequeryFAIL spiegati/preservati, test corrected
+  exacttextContent, no runtimeworkaround. Approvato whitelist runtime local
+  labelpolicy+FormulaGAIApair soltanto; altrihelpers/hooks/DOM/API invariati.
+  Candidate/fullcoverage/metrics/ratchet/review/finalgates ancora da eseguire.
+- Candidate boundedlocalpageimplementato, focused468PASS/fullpage1033s1143b100%
+  verificato rawcounters; original44characterization preservata. Reviewer pure
+  differential84020outputs/protectedAST68helper75hook107statementPASScandidate
+  provvisoria. Metrics/ratchet/typecheck/finalreview pendenti, no sourcecommit.
+  Verifierworktreec518727e creato, assignmentpreparatoryread-only prima di freeze;
+  nessuna suite/build finale autorizzata ancora, nessun integrationruntime.
+- Root candidateactualdiff/AST/fullcoverage verificati: page1172→1109cognitive
+ (-63),1249→1230cyclomatic(-19),finding38→33(-4error-1warning),fileLOC+10,
+ principal403→399/356→352/2020LOCinvariati. Finitepolicydeduplicata, helperzero
+ warning/error, non laundering. AuthorratchetmainPASS0/typecheck/lintPASSlegacy3.
+ Reviewer autorizzato exactsnapshot/afterfullcoverage e gate indipendenti;
+ runtime/testfreeze durante review. Sourcecommit/integration/verifierfullgate
+ ancora non autorizzati. Principal399rimane estremo, no globalclosure.
+- Exactauthorsource79bc9969 e finalreview-only687a4a49 APPROVED/IMPROVED, tutti
+  quattroblobs verificati; integratedecdcc93c/reviewd7e2fd72, reviewerduplicate
+ 1f29b917nonintegrata. Author/reviewerterminalcleansource, ownershipMERGEDcampaign.
+  Verifierreadyc518727e autorizzato frozenexactsource/focused/fullfrontend/build/
+  browser con nuovaVERIFY_APPROVAL; suitepending, nessunPASSdedotto. Rootintegration
+  report/ratchet83919 e forcedfrontendgraph93926 live da osservare, nonrestart.
+- Rootintegrationreport/ratchetterminalPASS0, fullASTexactauthorafter; current
+ 1671files20300callables1933error2746warning4679finding/cog81183cyc83289fileLOC
+332334callableLOC327719. GlobalcheckFAIL30Makeexit2 fullobjectsidenticalR7,
+  attribution0/baselineintatta. Top30ranking e domainresults aggiornati current,
+  audit30rowsPASS dopo correggere soloindex/tableselectionscriptesterno.
+  Forcedfrontendgraph6027nodes12618edges224communities,Presenzedocs76/78/13
+  chunk1/1done/zero semanticfailure. Verifier468focusedPASS/fullpage1033s1143b100%;
+  fullfrontend/build/browser ancora pendenti, nessun nuovo runtimehotspot.
+- Independentfullfrontendunit terminal4472PASS301files0failure/error/skip,
+  rootJUnitactual4472 verified. Typecheck/ownedlint/fullnpmrunlint/smoke18exit0,
+  freshbuild:cleanPASS59,521s; pertinentPresenzeE2E7PASS0skip. FullE2E livePID
+ 658117, noPASSdedotto; sourcea0c145b6 frozenexactauthor. Rootrequestedfinalreport
+  su/tmpretaineddurableexit0/fullASTexactintegrated; finalratchetmainPASS0,
+  finalglobalFAIL30Makeexit2 entireobjectsunchanged. Verifierreport/cleanupfinal
+  pending; goalglobalINCOMPLETE. Platformcheckpoint446nodes518edges84communities,
+  chunk1/1done/no semanticfailures; finalrefresh dopo ultimeclosure note richiesto.
+- Browserterminal54PASS7oldSKIP0unexpected/flaky/retries,69,565sraw/70,128srunner;
+  Presenze7PASS0skip9,707sraw. RootJSON/exits e fullASTindependentverifierexact
+  finalroot confermati. VerifierratchetmainPASS0/globalFAIL30Makeexit2finding
+  objectsidenticalR7/attribution0/baselineSHAunchanged. CleanupJSON e liveDocker/
+  portsinspected: ownstack/networkassenti,13012/18092libere,credentialsdeleted,
+  frontendexit0. Verifierreport-only da completare, no globalclosure yet.
+- Terminalclosure: verifierreport-only8ab91f55 reviewedaccepted/integrated,
+  duplicate sourcea0c145b6nonintegrata. Allsuite/gatesterminal con fullpage100%,
+  4472fullfrontendPASS/freshbuildPASS/E2E54PASS7oldSKIP, actualobjects/exits
+  rootverificati; ownresources/credentialsassenti. RegistrytuttiMERGED solo
+  campaign/nooverlap, mainintatto. Postreport ratchet/finalplatformgraph dopo
+  questeultimeclosuredocs richiesti, esiti solo nei logrealinonintenzione.
+  R8IMPROVEDcog-63/cyc-19/finding-5, principal399rimane estremo; globalgoal
+  ACTIVE/INCOMPLETE, nessun target50%/below250 o coperturatotale dichiarato.
+
+## 2026-10-09 — R7 Presenze anomaly ordering/grouping
+
+- Turno precedente PROGRESS: R6 implementato/review/integrato/certificato,
+ 413focused/full-file100%,4417fullfrontendPASS/buildPASS/E2E54PASS7skip.
+  Goalglobale riletto invariato, ACTIVE/INCOMPLETE. Integrationef322424clean,
+  main55adirty preservato; nessun vecchio owner/processo runtime attivo.
+- Registry preventivo `MULTI_AGENT_OWNERSHIP_R7_PRESENZE_ANOMALY_2026-10-09.md`;
+  author/reviewerworktree separate ef322424/merge-base55a. Percorsi frontend
+  main/R3/R6/altrePresenze puliti, backend concorrente outofscope.
+  Graphifyfrontendquery prima del design; source principale420cog371cyc2076LOC
+  da riconfermare. Una responsabilità: grouping/counting/order del pannello
+  anomalie, no JSXmove/lifecycle/API/auth/state/editor/classification changes.
+- Design e characterization indipendenti prima di runtime. Invariantecritico:
+  priorityOrderNaN viene restituito da `!==0`, non cade su date/name; niente
+  `||` che normalizzi il comportamento. Source aggregati devono migliorare
+  realmente, tutti completefile100%,ratchetmain0/review. Targetiniziale50% e
+  coda5>300 ancora non risolti. Baseline/threshold/scope/ignore non modificabili.
+- Authorbefore413PASS/page1094s1217b302f100%; reviewer indipendente identico.
+  Nuovi4UIcharacterizationPASSsulloriginaleprimaedit. Designcollector/count e
+  comparatorlazytyped approvato esplicitamente dal Coordinator dopo questi
+  gate. Oracleindipendente180fixture2917entriesoriginalAST congelato, inclusi
+  NaN/tie/reference. Dependencyarray/JSX/effects/classification/API immutabili;
+  runtimeallowed soltanto callbacksordermonth/twogroupbuilders/types.
+- Candidateafter417focusedPASS6file, full-page/model100%1087statement1205branch;
+  principal420→403, page+newmodel1222→1192cognitive1309→1284cyclomatic,
+  aggregatefileLOC2855→2879(+24). Helperzeroabove-warning; metriche aggregate
+  devono essere confermate reviewindipendente. Nessuna integrazione ancora.
+- Authorfinal424PASS/page1048s1189b/model39s16b100%, principal403cog,
+  aggregatecog-30/cyc-25/fileLOC+24/callableLOC-66/finding38invariati.
+  Typecheck/lintPASS3oldwarning/ratchetmainPASS0. Reviewer180fixtures/
+ 2917entries59593comparatorpairs720filteredgroups3NaNtrapsPASS, protected
+ 71helpers75hookorder/deps107statements464JSXnodesexact. Graphdocs/commitfreeze
+  ancora pendenti, reviewerfinaltest/verifiernoniniziati, no integrationyet.
+- ReviewerfinalAPPROVED source d879d268/report-onlya7341048, allprocess terminal;
+  independent424PASS/fullfiles100%/ratchetmain0/typecheck/lintold3warning,
+  oracleexact/protectedASTexact. Sourceesatta5fileintegrata bee3fd53,
+  report1699e790, duplicatasource7307d091nonintegrata. Verifier autorizzato
+  exactfrozen source/fullfrontend/build/browser; gateancorapending.
+- RootintegrationratchetPASS0/reportexit0:1671files20294callable1937error
+ 2747warning4684findings/cognitive81246/cyclomatic83308/fileLOC332324.
+  Interadirectorygiornaliere1289→1259cog1383→1358cyc/fileLOC3065→3089.
+  Verifierfocused424PASS/page1048s1189b/model39s16b100%, fullfrontendunitLIVE
+ 502102/session89959started08:59:01UTC, no restart/buildbrowserPASSdedotto.
+  Graphifyrootforcedfrontend6014nodes12596edges239communities; Presenzedocs
+ 68nodes70edges13communities/chunk1/1done/no semanticfailure. Configimmutable.
+- GlobalcheckrootFAIL30Makeexit2exactR6findingobjects, nessunR7attribution.
+  Verifierfullfrontendunit terminal4428PASS300files0error/failure/skip,exit0;
+  rootJUnit4428countverified/top30rankingallrowsASTexact. Freshbuild/browser
+  ancora pending, non dedottiPASS; requestedrootfinalreport/ratchet/checkrunning.
+- Rootfinalreport richiesto/tmp conservatodurabileexit0/ASTobjectsinteramente
+  identici integrated, finalratchetmainPASS0/globalcheckFAIL30Makeexit2exact
+  historicalfindingobjects. VerifierfreshbuildPASS56,546s/ownfrozenproduction,
+  pertinentPresenzeE2E7PASS0skip; fullE2E522231/session82077LIVE, noPASSdedotto.
+- FullE2Eterminal54PASS7existingSKIP0failure/flaky/retriesexit0/70,871s,
+  rootactualJSON/exits verified; fullnpmrunlint anchePASSconlegacywarnings,
+  smoke18PASS0skip. Verifier serial finalreportPID530027/session75213LIVE,
+  mainratchet/globalcheck/cleanup/report-onlycommit successivi, nofinalPASSdedotto.
+- Terminalclosure R7: verifierreport-onlye57120c5 reviewed/accepted; duplicate
+  sourcebe4bc395nonintegrata. Tutti gate seriali terminali,424focusedPASS con
+  page1048s1189b/model39s16b100%,4428fullunitPASS300files, lint/typecheck/smoke18/
+  buildPASS; pertinentE2E7PASS/fullE2E54PASS7existingSKIP0failure/flaky/retry.
+  Root e verifier ASTinteri identici, ratchetmainPASS0/globalcheckFAIL30exact
+  historicalfindingobjects/baselineimmutable. CleanupJSON verificato: risorse
+  ownedassenti,13011/18091libere,credenzialieliminate. RegistrytuttiMERGED solo
+  campaign; main dirty intatto. Supera note pending, non chiude obiettivo globale.
+  Refreshplatformdocs e ratchet postreport richiesti dopo queste note; nessun
+  esito dedotto dall'intenzione. Principal403/5UI>300/17callable>200 restano.
+
+## 2026-10-09 — R6 Presenze daily presentation, bounded slice
+
+- Goal globale riletto, invariato e ACTIVE/INCOMPLETE. Ultimo turno ha
+  ricontrollato il fix GIS già integrato, senza avanzamento runtime; ripresa
+  concreta sulla coda frontend estrema, non su un backend più facile.
+- Preflight integrationafebd615/main55a, main dirty preservato. Nuovo report
+  AST identico alla freeze R5:1669file20286callable1938error2749warning;
+  cinque callable>300. Presenze437cognitive385cyclomatic2080LOC, file2858LOC,
+  aggregata1273cognitive1350cyclomatic,21useState13useEffect.
+- Registry preventivo `MULTI_AGENT_OWNERSHIP_R6_PRESENZE_DAILY_2026-10-09.md`;
+  author/reviewer in worktree dedicate, verifier dopo freeze. Percorsi frontend
+  posseduti puliti nei checkout Presenze/main rilevanti; backend concorrente
+  escluso. Graphify frontend query PASS; corpus backend Presenze assente.
+- Author e reviewer riproducono indipendentemente388PASS/full-page100%:
+ 1093/1093statement1245/1245branch301/301function. Design approvato per un
+  modello visuale ordered indicator e default/disabled KM deduplicati soltanto.
+  DOM, input uncontrolled, permission globale vs row, lifecycle, API e
+  precedenza autorizzazione/richiesta invariati. Characterization prima di edit,
+  metriche aggregate realmente migliorate e ratchetmainPASS0 obbligatori.
+- Non è certificato il target iniziale Presenze50% né la chiusura della coda
+  estrema; niente relocation mega JSX, baseline repair, soglie/ignore/waiver.
+  CoverageCapacitasFAIL e30divergenze storiche restano attività separate.
+  Evidenze durabili `~/.cache/gaia-campaign/20261009-r6-presenze/`.
+- Nuovi15testUI di characterizationPASSprima del runtime, dopo413focusedPASS;
+  page+modello100%full-file1102statement1231branch305function. Candidate
+ 437→420cognitive385→371cyclomatic2080→2076LOC; aggregataaffected
+ 1273→1230cognitive1350→1319cyclomatic. FileLOC+19/callableLOC+12 dichiarati,
+  finding41→38, nessunhelperfinding. RatchetmainPASS0/typecheckPASS;
+  trewarningESLint preesistenti invariati. Review/freeze finali ancora pendenti.
+  Verifier indipendente preparato in worktree separata, nessuna source applicata
+  né suite completa dichiarataPASS. Non si integra prima della review esatta.
+- Source56c46570APPROVED da reviewc1475bb2:413focusedPASS/full-file100%,
+  replay15UIoriginalePASS/differenziale24192indicator288KMcasesPASS,
+ 72helpers75hook AST invariati. Sourcetutti5file esatti integraticdfb8f96,
+  reviewreport-onlyfb3e8b08; sourcereviewer duplicata non integrata.
+  Verifier autorizzato frozen-source/fullfrontend/build/browser, gate ancora
+  pendenti; stack synthetic isolato con backend readonly healthyHTTP200,
+  non è prova delle suite. Ratchet/report/globalcheckintegration in corso.
+- RootintegrationratchetPASS0/reportexit0, globale1670file20290callable
+ 1937error2747warning4684finding,cognitive81276/cyclomatic83333/fileLOC332300.
+  GlobalcheckFAIL30Makeexit2 esattamente stessi findingobjectsR5/provenance,
+  nessuna attribuzione o repair. Intera directorygiornaliere1332→1289cognitive,
+ 1414→1383cyclomatic,fileLOC3046→3065; due modelli precedenti invariati.
+- Verifierfullfrontendunit terminale4417PASS299file0skip0failure/exit0,
+  focused413PASS/page1094s1217b/model8s14b100%. Build/browser pending, nonPASS.
+  Graphifyrootforcedfrontend6003nodes12570edges237communities; Presenze docs
+ 56nodes56edges12communities,chunk1/2and2/2done/zero semanticfailure.
+  Tutti output durabili, nessun artefattoGraphify versionato.
+- Verifierfreshbuild:cleanPASS52,807s/exit0, produzione R6 proprio13010 e
+  gateway18090; pertinentPresenze7PASS0skip, fullE2E54PASS7existingSKIP0failure/
+ 0flaky/exit0,retries0/defaultmotion/timeoutsinvariati. RootleggeJSON/exits,
+  non deduce successo dal solo log. FullunitJUnit4417zeroerror/failure confermato.
+  Certificazione finale/report/cleanupstack ancora pendenti; goalglobale aperto.
+- Terminalclosure: verifierreport-only3486b24eAPPROVED integrato3b565a50;
+  sourceverifierc03ee32f duplicata non integrata. Tutte suite/processi terminali,
+  stackowned rimosso/credenzialieliminate/porte18090e13010libere; cleanupJSON
+  riverificato. Rootfinalreport richiesto su/tmp conservatodurabile, ASTcompleti
+  identici alla freeze; finalratchetmainPASS0 e finalglobalcheckFAIL30Makeexit2
+  findingobjects esatti. RegistrytuttiMERGED solo campaignbranch, nessunmainmerge.
+  IMPROVEDcognitive-43/cyclomatic-31, LOCgrowth dichiarata. Goalglobale ancora
+  ACTIVE/INCOMPLETE;5UI>300/17callable>200/CapacitascoverageFAIL restano aperti.
+  Ultimorootratchet dopo integrazione report e Graphifyplatform finale richiesti
+  dopo queste note; esiti nei logfinali, non dedotti da questa intenzione.
+
+## 2026-10-09 — R5 anomalies, una responsabilità di identità orphan
+
+- Turno precedente PROGRESS: R4 chiuso e integrato b4cfd5cd, fullbackend6620PASS/
+  449skip espliciti,100%full-file/ratchetPASS0/provenance30identica. Goalglobale
+  letto e invariato; nessuna riduzione di scope o dichiarazione di completamento.
+- Preflight main55a dirty preservato, integrationb4cfd5cd clean. Analytics pulito,
+  nessun owner attivo R4. Orientamento GraphifyOperazioni prima del codice;
+  ranking corrente anomalies361cognitive/159cyclomatic/387LOC, quinto globale.
+- Registry preventivo `MULTI_AGENT_OWNERSHIP_R5_ORPHAN_OPERATORS_2026-10-09.md`:
+  singola responsabilità operator lookup/annotazione orphan-session, non tutte
+  le otto fasi anomalies. Design da approvare prima delle modifiche runtime.
+  Query/parametri/ordine e semantica matching invariati; test persistenti prima,
+  coverage100%full-file, aggregati reali e ratchet55aPASS0 obbligatori.
+- Capacitas97,52%FAIL100 e trenta divergenze restano aperte e separate. Nessun
+  cleanup di guard, modifica baseline/soglie/esclusioni o copia di main dirty.
+- Author/reviewer attivi in worktree separate e source e96277c2. Reviewdesign
+  indipendente CONDITIONALLYSAFE: jointruthy/strip senza collassare spazi interni,
+  indice orderedforward/reverse first-wins,GAIA last-wins incluso0,precedenza
+  linkedisnotNone e fallbackraw. Coordinator approva design bounded soltanto
+  dopo characterizationPASSprima di edit; nessuna altra fase da estrarre.
+  Reviewer before110PASS/analytics673s302b100% confermati da artifact durabili.
+- Author characterizationprima38PASS/focused148PASS0skip/full-file673s302b100%.
+  Reviewer oracle indipendente20casi persistenti (81sessioni/12operatori) PASS
+  risposta/SQL/binds/ordine/read-only; widerprima36PASS14skipPostgreSQL.
+  Prima candidate361→301, aggregata943→899(-44),helpersmall16cog,zero nuove
+  violation. Followupbounded approvato root+reviewer: normalizzazione nullable
+  nome sessione pura riusata in indice/resolver, senza cambiare labelraw o fasi.
+  Non ampliare scope per arrivare<300; gate finali ancora pendenti.
+- Source finale frozen `cd4b1145`,worktreeauthorclean:anomalies361→298cog,
+ 159→137cyc,387→372LOC; aggregataaffected943→897cog/578→572cyc,
+  fileLOC1265→1298(+33esplicito). Quattrohelpersbelowwarning/zero findings.
+  Author148PASSprima/dopo,analytics661s290b100%,helper27s10b100%,
+  wider236PASS14existingPostgreSQLSKIP,ratchet/style/format/invariantsPASS.
+  RootJUnit/coverage/exitsverified. Source applicato SOLO review912dc846 e
+  verificationfba9c2cc, nonintegration; approvazionereview e certificazione
+  indipendente pendenti. Nessun altrohotspot aperto,nessunwaivercoverage.
+- Review indipendente8730228fAPPROVED/IMPROVED:148focusedPASS/100%bothfiles,
+  236PASS14existingPGSKIP,20persistedoracle+35semanticassertionsPASS,
+  38characterizationscontrooriginalASTPASS,query25/otherphase7/fingerprints27
+  exact. Sourcecd4b1145 integratof507a656,report7d8397d8,tutti5fileidentici.
+  RootintegrationratchetPASS0/reportexit0,completeASTidentical verifier,
+  globale1669file20286callable1938error2749warning4687finding,
+  cognitive81319/cyclomatic83364/fileLOC332281,coda>300cinque/>200diciassette.
+  Verifier148PASSfullfile100%,wide236PASS14PGSKIP,oracle20/35PASS,
+  provenance30exact; fullbackendPID259095LIVE,nessunrestart/terminalPASSdedotto.
+  Graphifycode530nodi1524edge26communityexit0,domain-docschunk1/1done,
+  27nodi39edge4community0semanticfailure. Closure finale aspetta suitecompleta.
+- Verifier terminale sourcec5979141 accettato/report-only350f5ed1:backend completo
+ 6658PASS449SKIP0failure/error2272warning,exit0/1210,23s. Processo259095unico
+  concluso07:54:20UTC senza restart; JUnit7107cases/exits riverificati root.
+  Skip447PostgreSQL/1OSGeo/1pyproj nonPASS,IDs/cause documentati. Questa voce
+  superaLIVEprecedente. Wholefileanalytics661s290b/helper27s10b100% riconfermati,
+  oracle20casi/35assertionsPASS. Sourcefrozen esatto, nessun file shared/gate
+  modificato. Closurefinaleroot/grafo dopo ultime notedocs, niente altra slice.
+- Gatefinaliroot:ratchetmain55aPASS0/exit0, report richiesto
+  `/tmp/gaia-complexity-final.json`/`.md`exit0 copiato durabile `coordinator/final.*`,
+  ASToggetti completi identici freeze; globalcheckFAIL30Makeexit2 esattamente
+  findingobjectsR4/provenance, nessun baselineupdate. RegistryR5tuttiMERGED
+  solo campaignbranch. Graphifyplatformdocs finale dopo queste note; esito
+  effettivo nel report/log, non inferito dalla presente intenzione. Goalglobale
+  ACTIVE/INCOMPLETE,altregrandiUI/coda>200/coverageCapacitas ancora aperti.
+
+## 2026-10-09 — R4 fuel response mapping, singola slice autorizzata
+
+- Goal globale riattivato dall'utente; turno precedente classificato PROGRESS:
+  FAIL GIS corretto e verificato, non completamento della campagna.
+- Preflight integration09d5646c clean/main55a; main dirty preservato. Il file
+  analytics è pulito nei checkout operativi e non ha ownership concorrente.
+  Ranking corrente: fuel cognitive322/cyclomatic183/LOC348, ancora estremo;
+  R3 aveva analytics full-file100% statement/branch con98test, da riverificare.
+- Registry `MULTI_AGENT_OWNERSHIP_R4_FUEL_RELATED_2026-10-09.md`: author e
+  reviewer in worktree dedicate; final verifier dopo congelamento source.
+  Responsabilità unica: eliminare duplicazione del mapping related usage e
+  della normalizzazione medie, preservando query, ordinamento e precisione.
+- Design da approvare prima del runtime. Nuovi test prima del refactor,
+  coverage100% full-file, riduzione aggregata reale e ratchetmainPASS0 richiesti.
+  Nessun intervento anomalies, baseline, soglie, esclusioni, config o altri
+  hotspot; Capacitas97,52%FAIL100 e divergenze30 restano separati e aperti.
+- Source6b1bec8d integrato5d0529db dopo review indipendenteafcb2146,
+  report integrato4e0e94fd. Author110PASSprima/dopo; reviewer110PASS,analytics
+ 673/673statement302/302branch100%,40fixture persistenti equivalenti per
+  risposta/SQL/bind/ordine/immutabilità. Ruff/ratchetPASS0, nuove esenzioni0.
+- IMPROVED cognitive322→282, aggregataanalytics978→943; cyclomatic183→169,
+  aggregata585→578. LOCcallable348→350/file1250→1265 esplicitamente dichiarate;
+  finding globali invariati1938error2749warning4687. Coda>300 da7a6.
+- Due failure terminali upstream dell'author prima di documentare/committare:
+  Coordinator assume closure report/doc/commit senza toccare runtime validato;
+  reviewer/verifier distinti. Trasferimentoownership esplicito nel registro.
+- Verifier indipendente110PASS/full-file100%,Operazioni198PASS14skip esistenti
+  per TEST_DATABASE_URL PostgreSQL assente. Suite backend completa attiva,
+  PID155612 e artifact `verifier/backend-full.*` nel percorso durabile R4;
+  non ancora PASS. Nessuna nuova slice o wave avviata prima di checkpoint.
+- Ripresa dopo conferma GIS: full-backend PID155612 verificato LIVE, nessun
+  riavvio. Confronto globale root30/30 tuple identici alla tabella provenance,
+  finding objects identici al checkpoint GIS; nessuna attribuzione o repair.
+  Summary audit JSON assente nell'integration: usata la tabella versionata,
+  non ricreata una baseline. Cumulativo cognitive81365(-566da clean55a),
+  cyclomatic83370(-296),fileLOC332248(+67),coda>300 sei/>200diciassette.
+  Rapporti aggiornati con top30corrente; coverageCapacitasFAIL100 resta aperto.
+  Graphify platform dopointegrazione chunk1/1done/0semanticfailure,
+  378nodi403edge81community; refreshfinale richiesto dopo queste note docs.
+- Verifier concluso senza restart: full-backend6620PASS449SKIP0failure/error,
+  exit0/1184,72s; JUnit7069test e coverage673/673s302/302b riverificati dal root.
+  Skip447PostgreSQL/1OSGeo/1pyproj espliciti, non PASS;2272warning conservate.
+  Report716a53db integrato report-onlydc1f3b82, source duplicato non integrato.
+  Rimisurato snapshot clean iniziale in worktree baseline49a2b3a1 equivalente55a,
+  1662file20257callable1956error2758warning,cognitive81931/cyclomatic83666:
+  somme originali confermate, engine/include/exclude invariati, nessun baseline
+  update. Artifact `coordinator/initial-clean.json`/`cumulative-audit.json`.
+  Questa voce supera il LIVE precedente: gate suite backend terminale verde.
+  Gate root finali conclusi dopo integrazione report:ratchetmain55aPASS0,
+  reportexit0; AST completi identical allafreeze e globalcheckFAIL30identico,
+  Makeexit2 non riclassificatoPASS. Artifact `coordinator/final.json`/`.md`
+  conservano output del comando richiesto su `/tmp/gaia-complexity-final.*`.
+  Coordinator chiude questa singola responsabilità, nessun altrohotspot
+  assegnato. Ultimo refresh Graphifyplatformdocs eseguito dopo queste note;
+  l'esito effettivo va letto dal report/logfinale, non da questa intenzione.
+  Missione globale resta ACTIVE/INCOMPLETE, senza shrink o waivercoverage.
+
+## 2026-10-09 — fix GIS E2E verificato e integrato
+
+- L'utente identifica il FAIL GIS come target, non il coverage Capacitas o le
+  trenta divergenze globali. Slice Capacitas provvisoria fermata senza edit.
+- Ownership esclusiva in `MULTI_AGENT_OWNERSHIP_GIS_FIX_2026-10-09.md`;
+  author, integration reviewer e final browser verifier separati. Main dirty
+  e sviluppo concorrente preservati; nessuna wave runtime avviata.
+- Fix test-only: osservare il focus magenta nel centro del canvas prima del
+  clic nativo, mantenendo ricerca, richiesta popup e verifiche del panel.
+  Readiness del target, non prova di camera idle; animazioni consentite,
+  nessun aumento dei budget, retry, baseline o soglie.
+- Riavvio host alle 07:57:04 ha terminato lo stack e rimosso gli artifact
+  `/tmp`. Sorgenti e grafi persistono. Verifiche accettate rieseguite
+  con evidenze persistenti in `/home/cbo/.cache/gaia-campaign/20261009-gis/`;
+  nessun PASS finale dedotto dai soli log della sessione precedente.
+- Source `13b6a8f2` integrato esatto come `286a82cc`, review `e35d6c44`.
+  Author post-riavvio: GIS20PASS, unit17PASS, smoke18PASS; controlli nativi
+  vecchio click2/2miss contro readiness2/2panel; CPU4 quattro scenari PASS.
+  Reviewer indipendente GIS15PASS, TypeScript/lint e ratchetPASS0.
+- Final verifier su source congelato: fiscal-search10/10PASS, GIS5/5PASS,
+  E2E completa54PASS/7skip preesistenti/0failure/0flaky,61scenari,exit0.
+  Default motion e zero retry confermati dai JSON; tutti gli artifact e gli
+  exit code persistono in `verifier/`, con elenco skip nel report dedicato.
+- Runtime/protetti byte-identici al checkpoint precedente, nessuna riduzione
+  complexity attribuita al fix. Report completo1668file20280callable,
+  1938error2749warning4687finding; cognitive81400/cyclomatic83377 invariati.
+  Ratchet main55aPASS0; globalcheckFAIL30, confronto esatto30/30 con provenance.
+  Graphify dominio aggiornato: gpt-reserve,chunk1/1done,0semanticfailure,
+  59nodi70edge9community; evidenza `coordinator/graph-catasto-final.log`.
+- Stack proprio fermato e rimosso; porte18089/13009libere, env sintetico
+  eliminato. Tracce/log conservati; `author/cleanup.log` exit0. Nessuna risorsa
+  produzione o volume persistente toccato.
+- Coverage Capacitas 97,52%/FAIL100 e global check FAIL30 restano questioni
+  separate. Missione globale ACTIVE/INCOMPLETE, nessuna riduzione runtime
+  attribuita alla sincronizzazione E2E. Solo il checkpoint del FAIL GIS è verde;
+  nessuna dichiarazione di completamento globale o avvio della prossima wave.
+
+## 2026-10-08 — continuazione: prove causali reali, runtime invariato
+
+- Verifica C12 indipendente conclusa, source9ea8f4fe accettato:312PASS/16spec
+  0skip,906/929arms97,52%FAIL100,23residui0lost; ratchetmain55aPASS0,
+  globalcheck30objects identiciR3, runtime/AST/protetti invariati. Types/lint
+  PASS, raw-browserV8audit6witnesses9nullexecutionsPASS. Root4392PASS/298spec
+  e18smoke restano prove eseguite dal Coordinator, non rerun indipendente.
+  Tutti gli agenti di questa continuazione terminati, nessun overlap attivo.
+  Coverage full-file e missione globale restano aperte; domande runtime nonGIS
+  e cleanup separato attendono decisione esplicita, nessun consenso dal silenzio.
+
+- C12 source53e9405b integratoacdc9515 dopo review indipendente; report
+  Integration6f8c4f670.6nuovi/312unionPASS16spec0skip,906/929arms97,52%,
+  gate100%FAIL. Tre nullarms reali coperti,23residui/22linee0unlocated0lost:
+  21conditionalcandidate e2modalUNKNOWN. Runtime/AST/protetti invariati.
+  Source frozenacdc9515/frontendtree14de55bb. Nuova suite frontend completa
+  Coordinator4392PASS/298spec,exit0/187,69s; smoke18PASS0skip,log
+  `/tmp/gaia-capacitas-c12-final-unit.log` e `...-smoke.log`. C12 verifier
+  indipendente attivo. Nessuna riduzione complexity attribuita ai test.
+
+- GIS report source `febc7bfb`, integrato `46c6f872`: confronto applicativo
+  clean55a vs70ae035d con gli stessi dependency/browser/fixture. Entrambi:
+  2/2 gesture anticipate interrompono camera e non producono popup/panel;
+  2/2 controlli dopo moveend mostrano il panel. Callback originale PASS su
+  entrambi dopo readiness. Prima auth502 baseline registrata separatamente,
+  fits0; causa storica R3 resta UNKNOWN per telemetria assente. Entrambe build
+  PASS, risorse proprie pulite. Coordinator raw-matrix verifier PASS.
+- Modal report source `1d8c8411`, integrato `b0a4ac2a`: keyboard nativa
+  raggiunge Risolvi sullo sfondo durante request, sostituisce modal busy,
+  poi close e risposta tardiva con state null. Sei casi browser normal/StrictMode
+  PASS; precise V8 prova9 esecuzioni null a3214/3217/3220. Tre guard NECESSARI,
+  non candidati cleanup. Solo3166/3206 UNKNOWN. Source e coverage ufficiale
+  invariati. C12 test-only assegnata, Integration6 indipendente prima306PASS/
+  903/929armsFAIL100. Nessuna falsa coverage da probe browser.
+- «Continua» interpretato come progresso, non accettazione del rischio o
+  deroga coverage. Domande aggiornate all'utente su ripresa nonGIS/cleanup
+  separato; nessuna risposta ancora registrata. Missione ACTIVE/INCOMPLETE.
+
+## 2026-10-08 — Capacitas test-only checkpoint, missione aperta
+
+- Verifica finale indipendente source7f0c6f0a accettata:306 PASS/15 spec,
+ 903/929branch97,20%, gate100% FAIL; ratchet PASS0, globalcheck30 storici
+ esattamente identici a R3, AST/protetti invariati. Ledger26 completo:
+ 21 candidati condizionali,5 modal UNKNOWN,nessuna esenzione autorizzata.
+ Coordinator: suite frontend completa4386 PASS/297 spec,exit0/192,73s;
+ smoke18 PASS/zero skip. Artifact `/tmp/gaia-capacitas-characterization-final-unit.log`
+ e `/tmp/gaia-capacitas-characterization-final-smoke.log`; source frozen df86527b.
+ Backend/worker/build/E2E non rilanciati in questo segmento test-only: prove
+ R3 mantenute come precedenti, runtime byte-identico. Missione INCOMPLETE;
+ decisioni utente GIS e cleanup difese pendenti, nessuna wave runtime.
+ I riferimenti a suite in esecuzione e verifier attivo più avanti sono storici.
+
+- Stato più recente Integration5 `7c7dcc0c`: C10 `ffeafafd` e C11 `df86527b`
+  integrate dopo review indipendente;306 PASS/15 spec/zero skip, ratchet0
+  dopo ciascuna. Coverage857/857s903/929arms251/251f748/748lines:branch97,20%,
+  gate100% FAIL. Tutti13 arms raggiungibili assegnati chiusi, nessun arm perso;
+  ledger26arms/25linee/zero senza posizione. Runtime/AST/protetti invariati.
+  Frozen frontend tree1ddc7041; Final Characterization Verifier indipendente
+  attivo in worktree dedicata, suite frontend completa in esecuzione.
+  Nessuna nuova riduzione: NO_CHANGE — CHARACTERIZATION_ONLY.
+  Decisioni GIS e pulizia difese ridondanti richieste, non accettate implicitamente.
+  Missione ACTIVE/INCOMPLETE; Integration4 e paragrafi seguenti storici.
+
+- Checkpoint autorevole Integration4 `ae440459`: C5b `a79b36d1` e C9
+  `8a12533a` integrate dopo review indipendente; 294 test PASS/13 spec/zero skip.
+  Coverage combinata857/857s890/929arms251/251f748/748lines, branch95,80%,
+  gate full-file100% FAIL. Residui39:21 candidati condizionalmente impossibili,
+  5 modal arms UNKNOWN,13 raggiungibili assegnati a C10/C11 test-only.
+  Runtime immutato, cognitive472; nessuna nuova runtime wave autorizzata.
+  Registry Integration5 `bcf46233`; missione ACTIVE/INCOMPLETE.
+  I checkpoint Integration2/3 sottostanti restano storia, non stato corrente.
+
+- Integration3 interimC5a6e6313ba/C2b67fce218:210testsPASS0skip, eachratchet0,
+  actualcoverage795/857s720/929arms227/251f700/748linesFAIL100; awaitingC4.
+  Fresh globalreport1938error2749warning4687finding1668file20280callables;
+  file/callable AST objects exactly equal R3. GlobalcheckFAIL30 identical
+  findingobjectsR3, makeexit2/scanner1. Protectedconfigdiff empty. No reduction
+  attributed to characterization; no unresolved finding hidden or absorbed.
+
+- Integration2 report99baa6c0: C8b994dcf1/C18862d20d/C2aedba523c/
+  C3cfc5025f accepted after independentreview.155testsPASS0skip, ratchet0
+  aftereach, explicit4specTypeScript/scopedlintPASS. Fullfile678/857s,
+  640/929arms,172/251f,609/748lines: gate100FAIL, principal472 unchanged.
+  Two impossible responseID fixtures rejected; corrected atomic finaltree
+  accepted, no invalid intermediate integration. Source report preserves failure.
+- Defensivebranchprovenance report2563f60f: nine construction-impossible
+  arms plus six installedSheetJS0.20.3 contract-impossible arms, no exemptions.
+  Five modalrace nullarms remainUNKNOWN. Reader guards unchanged; no runtime
+  cleanup authorized by provenance. Graphifyplatformdocs last run313nodes/
+  315edges71communities, chunk1/1done/no semanticfailure; later docs refresh due.
+
+- Independent review/integrationC6/C7/C0 report`e6f659dd`: source7bc9ec17/
+  bc312caf/14615c27 integrateda7e21e9e/c8ba3972/b52ab0af.67testPASS0skip,
+  ratchet0 aftereach, scopedlint and explicit new-specTypeScriptPASS.
+- Genuine cumulative workspace coverage305→401/857statements,
+  263→371/929arms,46→89/251functions,288→365/748lines. Gate100%FAIL exit1,
+  runtime identical/cognitive472 unchanged; NO_CHANGE CHARACTERIZATION_ONLY.
+- Root GIS diagnosis`GIS_BROWSER_CAUSALITY_2026-10-08.md`: offline real
+  MapLibre6.9.0 experiment demonstrates native gesture stopping camera early,
+  two controls hit and four80msinterventions miss, zeroexternalrequests.
+  Original trace camera state uncaptured: attributionUNKNOWN, not fixed.
+  Earlier failed experiments retained; user risk decision still pending.
+- Safe next characterization ownershipC1Terreni/C8templates/C2acommands/C3
+  Storicoinput uses isolated worktrees, runtime read-only. No next runtimewave
+  implicitly approved. C2a source8eec9bc2 has26new/45combinedPASS, commandband
+  59/59statements30/30arms11/11functions; fullfile414/857and381/929FAIL100.
+- Goal ACTIVE/INCOMPLETE. R3 complete suite evidence remains valid for frozen
+  runtime, but new tests need their own cumulative execution. No baseline,
+  threshold, scope, tooling or exclusions change; main dirty preserved.
+
+## 2026-10-08 — campagna multi-agent autorizzata, checkpoint locale
+
+- Snapshot autorevole `55a1b1d35911451e018b662c2acc450bf5994ea2`, non i numeri
+  del 7 ottobre. Branch isolata `refactor/complexity-campaign-20261008`;
+  main e lavoro concorrente Presenze/Ruolo/Elaborazioni non integrati né alterati.
+- Ownership preventiva in `MULTI_AGENT_OWNERSHIP_2026-10-08.md`; ogni slice
+  sviluppata in worktree/branch esclusiva e revisionata prima dell'integrazione.
+- Provenance delle 30 divergenze globali completata: 15 regressioni runtime
+  storiche e 15 divergenze test, nessuna attribuita alla campagna. Nessuna
+  modifica di baseline, soglie, scope, esclusioni, ignore o tooling.
+- Slice P1 `IMPROVED`: card anomalie duplicate consolidate; cognitive principale
+  550→525, aggregata 1530→1472. Coverage full-file 100% statement/branch.
+  Il target iniziale -50%/<250 non è raggiunto e resta esplicitamente aperto.
+- Slice P6 `IMPROVED`: mapping credenziali SISTER HTTP/WebSocket consolidato;
+  cognitive principale 402→366, aggregata 718→621. Coverage full-file 100%.
+  Nessuna modifica a lifecycle, stato, dipendenze degli hook o fallback.
+- Slice B4 `IMPROVED`: normalizzazione bytes statistiche Network deduplicata;
+  cognitive principale 209→181, aggregata 322→297; 95 test PASS,
+  coverage 276/276 statement e 92/92 branch, zero esclusioni.
+- Slice B5 `IMPROVED`: guard sugli eventi status e ranking dimensioni
+  deduplicato; refresh cognitive 188→178/nesting 7→6, ranking 50→23.
+  Cognitive file 312→275, cyclomatic 145→136; 107 test PASS e full-file
+  265/265 statement, 102/102 branch. Query e transazioni preservate.
+- Slice C2 `IMPROVED`, dopo readiness GIS: alias delle righe Excel consolidati
+  con precedenza/nullish/falsy invariati. CatastoGisPage334→317; aggregata
+  pagina+helper621→574 cognitive e712→663 cyclomatic. 37 test PASS, full-file
+  pagina587/587 statement613/613 branch, helper9/9 statement4/4 branch.
+  LOC aggregata +16 dichiarata; nessuna nuova violation/helper sopra soglia.
+- Readiness ADE WFS bloccata:8test PostGIS skipped, statement20,15%/branch0%.
+  Readiness worker cinque hotspot full-file100% verificata, ma runtime invariato;
+  gli altri domini Wave4 restano NOT_MEASURED. Nessun refactor portali avviato.
+- Verifica finale sul runtime congelato: error1956→1944, warning2758→2751,
+  finding4714→4695; cognitive aggregata-264, cyclomatic-174. Ratchet PASS0;
+  complexity-check conserva30divergenze storiche, baseline byte-identica.
+- Suite finale backend6560PASS449skip, frontend4059PASS/281file, worker778PASS
+  1skip, tooling169PASS; clean build PASS, browser seriale52PASS7skip.
+  Tentativi iniziali falliti e cause restano documentati, non contati PASS.
+- Cinque slice revisionabili consegnate, tutti i sei file runtime toccati con
+  full-file100%; obiettivo strategico/P1-50% non raggiunto. Non estendere il
+  claim alle dipendenze live, agli skip o all'intera coverage repository.
+- P2/P3/P4/P5: caratterizzazione test-only integrata; runtime invariato e
+  `BLOCKED_COVERAGE`. Capacitas Terreni e Bonifica non autorizzati al runtime
+  per coverage insufficiente; Ruolo tributi bloccato dal lavoro concorrente.
+- Ogni integrazione runtime ha ratchet PASS/0 contro main55a, review di
+  aggregati anti-laundering e Graphify del corpus dedicato aggiornato.
+- Report slice, provenance e checkpoint in `reports/code-quality/`;
+  verifica finale e delta aggregato nel report conclusivo della stessa data.
+  Le wave successive dipendono dai gate finali, non dal semplice numero finding.
+
 Questo file e la fonte di verita persistente. Hermes deve aggiornarlo dopo ogni
 blocco verificato e prima di chiudere un goal.
+
+### Campagna globale — Round 2 attivo (2026-10-08)
+
+- BackendR3 congelato0b1a0d37 concluso:6608PASS449skip2272warnings,
+  exit0/1554,96s, log`/tmp/gaia-r3-backend-full-tests.log`; session30021
+  completata. Runtime invariato. StatoRUNNING nei paragrafi seguenti storico.
+  Nextwave runtime resta sospesa in attesa decisione sul rischioGISUNKNOWN,
+  non per failurebackend e non per le30divergenze globali storiche.
+
+- Round3 integrato e review indipendenteGREEN: Presenze`fbd4172d`,
+  Settings`b0dd9228`, fuel`0b1a0d37`, report`c7d79229`.617testPASS,
+  sei runtime full-file100%, ratchet0 dopo ogni integrazione.
+  Cognitive aggregata−166/cyclomatic−60/error−5/warning0/LOC+27.
+- Scansione globale R3:1668file20280callable1938error2749warning4687finding,
+  cognitive81400/cyclomatic83377. Cumulativo clean55a−531cognitive/−289cyc,
+  −18error/−9warning. Coda7>300/17>200/55>100; goal ACTIVE/INCOMPLETE.
+  Principal Presenze437, Settings296, fuel322; no laundering/baseline inflation.
+- Suite frontend R3 completa4099PASS/283file, buildcleanPASS, worker778PASS
+  1skip/52file; primo worker tentativoFAIL per JWT test mancante documentato,
+  secondo run con chiave sintetica e PYTHONPATH rootPASS. Non produzione.
+  BackendR3fullsuite in corso/session30021, browser/verifierR3 in corso.
+  R4 solo planning; nessun nuovo runtime prima checkpoint completoGREEN.
+- BrowserR3 report`aee8a737`: primo fullFAIL51PASS7skip1GISfailure,
+  diagnostic invariato1PASS, secondo fullPASS52PASS7skip. RootcauseUNKNOWN;
+  nessun test/timeout/retry modificato, risorseR3 rimosse, porte8080/13000free.
+  Coordinator richiede decisione sul rischio residuo prima della prossima
+  wave runtime; non certifica un first-runPASS né dichiara chiuso il goal.
+- VerifierR3 report`0f7ab9d8`: ratchet0, globalcheck30identicoR2,
+  protetti byte-identici, sei runtimeR3full-file100%; tooling169PASS.
+  Graphifyplatformdocs282nodes275edges68communities/chunk1/1done,
+  nessun semanticfailure. BackendR3fullsuite rimaneRUNNING/session30021.
+
+- Suite backend congelata Round2 conclusa:6589PASS449skip2272warnings,
+  exit0/1502,26s sul runtime `bf4c9a26`, log
+  `/tmp/gaia-r2-backend-full-tests.log`. Freeze rilasciato dal Coordinator:
+  R3 analytics richiede review e nuovi gate, non eredita questo PASS.
+
+- R1 e un checkpoint storico, non il completamento della missione originale:
+  restano 1944 error, 2751 warning, 8 callable cognitive>300 e 17>200.
+  Il goal globale rimane ACTIVE; audit dei requisiti in
+  `CAMPAIGN_GLOBAL_GOAL_2026-10-08.md`.
+- Tre ownership indipendenti assegnate preventivamente: modello derivato
+  Presenze, riepilogo configurazione provider Settings, characterization
+  full-file prima della prima fase fuel analytics. Worktree R2 dedicate da
+  `5a56f05c`; merge-base autorevole `55a1b1d3`, main dirty preservata.
+- Nessun PASS R1 vale automaticamente per il runtime R2. Ogni integrazione
+  richiede review indipendente, metriche aggregate, coverage full-file100%,
+  ratchet PASS e Graphify del corpus corretto. Baseline/soglie/esclusioni
+  immutate; le 30 divergenze storiche restano problema separato.
+- P1/P6 integrate dopo review indipendente: `87efd9bb` e `3f9863fb`.
+  Principal Presenze525→506, Settings366→335; cognitive aggregata-58,
+  cyclomatic-42, LOC+70 dichiarate. 494 test pertinenti e quattro runtime
+  full-file100%; ratchet PASS0 dopo ciascuna integrazione. Report integration
+  `INTEGRATION_ROUND2_2026-10-08.md`, commit `59fa4e42`.
+- Suite frontend completa R2:4074PASS/282file; clean build PASS sul frontend
+  `3f9863fb`. E2E reale isolato in corso, non ancora PASS. P3 resta fuori
+  integrazione finché characterization, prerequisito invarianti e stile
+  full-file non superano tutti i gate. Nessuna certificazione globale nuova.
+- Readiness coda estrema in `ROUND2_EXTREME_READINESS_2026-10-08.md`:
+  95testPASS, gate coverageFAIL. Export0/0 per ignore whole-file e MapContainer
+  mapping terminato prima di887 non sono prova full-file100%. Nessuna nuova
+  exclusion o rimozione opportunistica per mascherare questo limite.
+- P3 prerequisito integrato `bf4c9a26`, report indipendente `65097ce2`:
+  79 test PASS/full-file669statement310branch100%, lint-backend PASS,
+  ratchet PASS0; cognitive file1034→991, fuel366→332. Guardie rimosse solo
+  dopo prova SQL/schema/gruppi, stile full-file chiuso senza ignore.
+- Round2 integrato:1943error2749warning4692finding; cognitive81566,
+  cyclomatic83437. Cumulativo da clean55a:-365cognitive/-229cyclomatic,
+  -13error/-9warning/-22finding; coda estrema ancora8>300/17>200/55>100.
+  Backend completo in corso sul runtime congelato `bf4c9a26`, non ancora PASS.
+- Round3 assegnato in worktree nuove indipendenti da `65097ce2`: modello
+  mensile Presenze, commands provider Settings e prima computazione veicoli
+  fuel. Proposta/characterization prima runtime, una unità per owner; nessuna
+  nuova integrazione backend durante la suite sul checkpoint Round2.
 
 ### Capacitas inCass — query lista job (2026-10-06)
 
