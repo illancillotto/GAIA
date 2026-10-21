@@ -1084,18 +1084,27 @@ Fino alla chiusura completa del piano:
 
 ## Eccezioni temporanee aperte
 
-- `2026-10-16` - frontend `src/app/utenze/[id]/page.tsx` (R132)
-  Motivo: dopo la rimozione autorizzata delle guardie ridondanti restano tre
-  guardie difensive contro closure stale, dimostrate irraggiungibili dalla UI e
-  mantenute di proposito: `getSubjectVisuraRequestState` con `!subject`
-  (righe 377-379), `handleSave` con `!subject` (468-470) e
-  `handleDeleteDocument` con `!deleteDocumentTarget?.id` (639-642). Ogni
-  chiamante e renderizzato solo dopo la guardia `!subject` della pagina, oppure
-  solo per documenti con id, e cattura un valore non nullo. Le 12 suite della
-  pagina misurano `565/569` statement, `578/581` branch, `176/176` funzioni e
-  `526/530` linee: la coverage non va riportata come 100%.
-  Rientro atteso: rimuovere le tre guardie con decisione esplicita oppure
-  coprirle quando un nuovo chiamante le renda raggiungibili.
+- `2026-10-16` - frontend `src/app/utenze/[id]/page.tsx` (R132) - chiusa il `2026-10-21`
+  (R158, decisione utente D-UT1). Le tre guardie contro closure stale
+  (`getSubjectVisuraRequestState` e `handleSave` con `!subject`,
+  `handleDeleteDocument` con `!deleteDocumentTarget?.id`) sono state rimosse
+  perche irraggiungibili, con review indipendente: ogni chiamante esiste solo in
+  render successivi alla guardia `!subject` della pagina o per documenti con id.
+  Dopo R158/R165/R166 le suite della pagina misurano `100%` statement, branch,
+  funzioni e linee. Non resta alcuna eccezione coverage per la pagina.
+
+- `2026-10-21` - frontend `src/components/elaborazioni/bonifica-sync-workspace.tsx` (R173)
+  Motivo: decisione utente D-EL2 (rimozione con prova o eccezione). Dieci punti
+  irraggiungibili sono stati rimossi con prova; restano otto hint `v8 ignore`
+  motivati in linea su sei casi dimostrati irraggiungibili anche simulando ruolo
+  e stato (review indipendente): guardie admin di rerun/delete e guardia della
+  credenziale attiva (difesa lato client mantenuta), narrowing di `jobId` e del
+  ref dell'input data, ternario `latestBonificaIssue`, due fallback dell'etichetta
+  entity. Con gli hint la suite misura `100%`; senza, `399/405` statement e
+  `504/512` branch: la coverage va riportata come "100% con 8 hint v8 motivati".
+  Gli hint non alterano le metriche di complessita.
+  Rientro atteso: la slice A06-S3b (`entityLabel`) assorbe i due fallback
+  dell'etichetta; le altre guardie restano finche la UI le rende irraggiungibili.
 
 - `2026-07-06` - frontend `src/app/presenze/collaboratori/[id]/page.tsx`
   Motivo: la pagina resta monolitica; la suite `presenze-collaboratore-detail` copre helper, tab `Cartellino`, tab `Riepilogo eventi`, rettifiche e flussi admin principali, ma il gate mirato Vitest misura ancora `98.21%` statement / `81.19%` branch / `100%` functions / `98.26%` lines.

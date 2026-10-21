@@ -13520,3 +13520,48 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   goal, R125, coverage legacy, matcher R147, eccezione R132 ed E2E saltati.
   Questa consegna non certifica nuove suite backend/frontend/build/E2E e
   non dichiara completata la campagna.
+
+## 2026-10-21 - Swarm per modulo: ondate 1-3 (R149-R180, F02-F04b)
+
+- Coordinatore Claude Code; registro, audit, prove e review in
+  `/home/cbo/.codex/gaia-recovery-20261015-mount/swarm-20261021/` (REGISTRY.md,
+  DECISIONS.md, audit/A01-A11.md, slices/<ID>/evidence/{RESULT,REVIEW}.md).
+  Base `53049ae9`, merge-base `a51a48dc`. Ogni slice in clone indipendente con
+  dipendenze private; integrazione seriale nel clone privato `slices/INT`, poi
+  diff combinato verificato file per file applicato al worktree campagna, non
+  committato (commit non autorizzati).
+- Ondata 1: 11 audit read-only, uno per modulo (Ruolo NO_SAFE_CHANGE per freeze:
+  divergenza main TD896). Decisioni utente registrate in DECISIONS.md.
+- Integrate con review indipendente e due ratchet (merge-base e `--base-ref HEAD`)
+  a zero finding: R149 Settings fallback (280->256), R150 e R167 CatastoAnomalie
+  (374->295), R151 Wiki status update (93->2), R152 worker Posta scrape (73->3),
+  R153 Catasto bulk cells (93->61), R154 e R160 Operazioni analytics (189->165,
+  fuel 192->170), R155 Utenze LOCAL_UPLOAD morto rimosso (import_service 100%),
+  R156/R157 Network tracking caratterizzato e rami morti rimossi (100%, nessuna
+  eccezione), R158 guardie R132 rimosse (eccezione chiusa), R165/R166 DetailContent
+  (382->254), R164 Riordino validatori (Error file 4->0), R168/R174/R179/R180
+  PresenzeGiornalierePage (345->297), R169/R170 caratterizzazioni Me e Operazioni,
+  R171/R177 parametri Wiki morti, R173 BonificaSync (100% con 8 hint v8 motivati,
+  registrati in TEST_COVERAGE_100_PLAN.md), R175 dashboard Operazioni (144->84),
+  R176 fetch Me in modulo, R178 filtri Wiki (166->113), test-only R162.
+  Funzionali separate: F02 dialog anteprima Utenze e `.eml`, F03 rimozione route
+  mockup organigramma, F04b guardia di cancellazione del load Me (D-CO1).
+- Respinte/non integrate: R163 (trasferimento debito ed elusione LOC del ratchet),
+  R162 runtime (+24 LOC reali vs baseline di branch), R161 NO_SAFE_CHANGE (+1 LOC
+  inevitabile), unita editor di R179 (REORGANIZED). Bloccate in attesa di decisione:
+  R159/F01 (conflitto I001 vs baseline LOC su import_distretti_excel.py).
+- Regola aggiunta: oltre al ratchet contro il merge-base, ogni slice deve passare
+  `complexity.py ratchet --base-ref HEAD`; il margine del merge-base su file gia
+  ridotti nel branch e fittizio (emerso in review R162; R161 ritirata).
+- Gate sul risultato combinato (clone INT): backend 7784 passed / 449 skipped /
+  0 failed; frontend 361 file / 5984 test; smoke 18/18; tsc, eslint, next build,
+  quality-test 351, complexity-check PASS; due ratchet zero finding. lint-backend
+  FAIL solo per I001/F401 preesistenti in ruolo/repositories.py (corretti sul main,
+  non committati, D-RU2). Worker completo PASS dopo R152 (56 file, residuo storico
+  sister_credential_pool.py:523); nessuna slice successiva tocca il worker.
+- Metriche (stesso motore e scope, HEAD 53049ae9 -> integrazione): Error
+  1887->1849, Warning 2738->2723, violation 4625->4572, cognitive >300 3->0,
+  >200 12->12, >100 50->49, somma cognitive 79569->78281. Goal globale NON
+  raggiunto (target Error <=978, Warning <=2068, >200 a zero).
+- Tooling aperto: il matcher da `ambiguous_identity` su arrow/useEffect anonimi
+  adiacenti modificati (R175, R179). Baseline non sincronizzata in questa ondata.
