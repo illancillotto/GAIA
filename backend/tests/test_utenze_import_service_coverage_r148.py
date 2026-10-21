@@ -8,6 +8,7 @@ persisted rows.
 
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -990,3 +991,123 @@ def test_reset_anagrafica_data_clears_nested_local_storage(
     assert list(storage.iterdir()) == []
     subject = db_session.scalars(select(AnagraficaSubject)).one()
     assert (subject.nas_folder_path, subject.nas_folder_letter) == (None, None)
+
+
+# --- NAS-link document persistence (R155) -----------------------------------
+
+
+def test_registry_import_relinks_local_documents_as_nas_links(db_session: Session) -> None:
+    """Every import path persists documents as NAS links without local copies."""
+    user = create_user(db_session)
+    subject, folder = _person_with_folder(db_session, "Atzori", "Mario", "TZRMRA80A01H501Z")
+    uploaded_at = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    db_session.add(
+        AnagraficaDocument(
+            subject_id=subject.id,
+            doc_type="altro",
+            filename="old.pdf",
+            nas_path=f"{folder}/a.pdf",
+            classification_source="manual",
+            storage_type="local_upload",
+            local_path="/storage/old.pdf",
+            uploaded_at=uploaded_at,
+        )
+    )
+    db_session.commit()
+    connector = FakeNasConnector({files_cmd(folder): f"{folder}/a.pdf\n{folder}/b.pdf"})
+
+    result = import_existing_registry_subjects(
+        db_session, user, service=AnagraficaImportPreviewService(connector, archive_root=ROOT)
+    )
+
+    assert (result.created_documents, result.updated_documents) == (1, 1)
+    documents = {doc.nas_path: doc for doc in db_session.scalars(select(AnagraficaDocument)).all()}
+    relinked = documents[f"{folder}/a.pdf"]
+    assert (relinked.filename, relinked.storage_type, relinked.local_path) == (
+        "a.pdf",
+        "nas_link",
+        None,
+    )
+    assert relinked.uploaded_at.replace(tzinfo=None) == uploaded_at.replace(tzinfo=None)
+    created = documents[f"{folder}/b.pdf"]
+    assert (created.storage_type, created.local_path, created.uploaded_at) == (
+        "nas_link",
+        None,
+        None,
+    )
+
+
+# --- concurrent deletion and defensive guards (R155) -------------------------
+
+
+def test_import_existing_registry_subjects_fails_when_job_vanishes_after_creation(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = create_user(db_session)
+    _person_with_folder(db_session, "Atzori", "Mario", "TZRMRA80A01H501Z")
+    real_start = import_service.start_registry_bulk_import_job
+
+    def start_then_delete_concurrently(db: Session, current_user: ApplicationUser) -> uuid.UUID:
+        job_id = real_start(db, current_user)
+        db.delete(db.get(AnagraficaImportJob, job_id))
+        db.commit()
+        return job_id
+
+    monkeypatch.setattr(
+        import_service, "start_registry_bulk_import_job", start_then_delete_concurrently
+    )
+    connector = FakeNasConnector()
+
+    with pytest.raises(ValueError, match="Registry import job not found after creation"):
+        import_existing_registry_subjects(
+            db_session, user, service=AnagraficaImportPreviewService(connector, archive_root=ROOT)
+        )
+
+    assert db_session.scalars(select(AnagraficaImportJob)).all() == []
+    assert db_session.scalars(select(AnagraficaImportJobItem)).all() == []
+    assert db_session.scalars(select(AnagraficaDocument)).all() == []
+    assert db_session.scalars(select(AnagraficaAuditLog)).all() == []
+    assert connector.closed == 0
+
+
+def test_finalize_stuck_registry_job_skips_refresh_when_job_vanishes(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = add_registry_job(db_session, requested_by_user_id=None, status="running")
+    stuck = add_item(db_session, job, "processing", folder_name="stuck")
+    real_get = db_session.get
+    calls: list[object] = []
+
+    def get_until_concurrent_delete(entity: object, ident: object, **kwargs: object) -> object:
+        calls.append(ident)
+        if len(calls) == 1:
+            return real_get(entity, ident, **kwargs)
+        return None
+
+    monkeypatch.setattr(db_session, "get", get_until_concurrent_delete)
+
+    assert finalize_stuck_registry_import_job(db_session, job.id, message="stop") is None
+
+    assert calls == [job.id, job.id, job.id]
+    monkeypatch.undo()
+    db_session.expire_all()
+    persisted = db_session.get(AnagraficaImportJob, job.id)
+    assert (persisted.status, persisted.imported_ok, persisted.imported_errors) == (
+        "running",
+        0,
+        0,
+    )
+    assert persisted.completed_at is None
+    assert persisted.log_json is None
+    db_session.refresh(stuck)
+    assert (stuck.status, stuck.last_error) == ("failed", "stop")
+
+
+def test_store_document_on_nas_rejects_subject_without_nas_folder(db_session: Session) -> None:
+    subject = add_subject(db_session, "Rossi")
+    connector = UploadConnector(existing_paths=set())
+
+    with pytest.raises(ValueError, match="Subject NAS folder path is not configured"):
+        import_service._store_document_on_nas(connector, subject, "a.pdf", b"a")
+
+    assert (connector.ensured, connector.checked, connector.uploads) == ([], [], {})
