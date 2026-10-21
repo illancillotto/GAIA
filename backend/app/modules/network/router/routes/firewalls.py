@@ -8,6 +8,10 @@ from app.api.deps import require_active_user, require_role
 from app.core.database import get_db
 from app.core.datetime_compat import UTC
 from app.models.application_user import ApplicationUser
+from app.modules.network.alert_visibility import (
+    ensure_alert_update_allowed,
+    visible_alerts_for_user,
+)
 from app.modules.network.models import (
     NetworkFirewall,
 )
@@ -62,7 +66,7 @@ def get_alerts(
     severity: str | None = Query(default=None),
 ) -> list[NetworkAlertResponse]:
     _require_network_module(current_user)
-    return [_serialize_alert(item) for item in list_network_alerts(db, status_filter, severity)]
+    return [_serialize_alert(item) for item in visible_alerts_for_user(list_network_alerts(db, status_filter, severity), current_user)]
 
 
 @router.get("/firewalls", response_model=list[NetworkFirewallResponse])
@@ -180,16 +184,12 @@ def patch_alert(
     db: Annotated[Session, Depends(get_db)],
 ) -> NetworkAlertResponse:
     _require_network_module(current_user)
-    assigned_to_user_id = payload.assigned_to_user_id
-    if assigned_to_user_id is not None:
-        assigned_user = db.get(ApplicationUser, assigned_to_user_id)
-        if assigned_user is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assigned user not found")
+    ensure_alert_update_allowed(db, alert_id, payload.assigned_to_user_id, current_user)
     alert = update_network_alert(
         db,
         alert_id,
         status=payload.status,
-        assigned_to_user_id=assigned_to_user_id,
+        assigned_to_user_id=payload.assigned_to_user_id,
         verification_status=payload.verification_status,
         verification_notes=payload.verification_notes,
     )

@@ -7,8 +7,8 @@ import { AppShellProvider } from "@/components/layout/app-shell-context";
 import type { CurrentUser, NetworkAlert, NetworkAssignedUserSummary } from "@/types/api";
 
 // Caratterizzazione della pagina Alert del modulo rete (R-F06dpre): KPI casi bypass,
-// filtri, liste attive/archiviate e gestione caso. Il ruolo e controllabile per i
-// casi per ruolo aggiunti in seguito.
+// filtri, liste attive/archiviate e gestione caso. F06d: i KPI dei casi VPN / proxy
+// bypass e ARP sono resi solo ad admin e super_admin.
 
 const mocks = vi.hoisted(() => ({
   role: "admin" as string,
@@ -428,4 +428,35 @@ describe("NetworkAlertsPage KPI and filters", () => {
     fireEvent.change(search, { target: { value: "nessun risultato" } });
     expect(screen.getByText("Nessun alert in corso")).toBeInTheDocument();
   });
+});
+
+describe("NetworkAlertsPage role access to bypass KPIs (F06d)", () => {
+  const VISIBLE_ALERTS = [
+    makeAlert({ id: 6, alert_type: "NEW_DEVICE", title: "Device nuovo", severity: "info" }),
+    makeAlert({ id: 7, alert_type: "MISSING_DEVICE", title: "Device assente", status: "resolved" }),
+  ];
+
+  test.each(["admin", "super_admin"])("%s sees the bypass KPI cards", async (role) => {
+    mocks.role = role;
+    await renderPage([...VISIBLE_ALERTS, makeAlert({ id: 1, alert_type: "VPN_BYPASS_SUSPECTED", title: "Bypass" })]);
+
+    expect(kpiValue("Da assegnare")).toBe("1");
+    expect(screen.getByText("Casi bypass ancora senza owner operativo.")).toBeInTheDocument();
+  });
+
+  test.each(["viewer", "operator", "reviewer", "hr_manager"])(
+    "%s sees no bypass KPI and the page makes only the usual calls",
+    async (role) => {
+      mocks.role = role;
+      await renderPage(VISIBLE_ALERTS);
+
+      expect(screen.queryByText("Da assegnare")).not.toBeInTheDocument();
+      expect(screen.queryByText("Casi bypass ancora senza owner operativo.")).not.toBeInTheDocument();
+      expect(screen.getByText("Device nuovo")).toBeInTheDocument();
+      expect(screen.getByText("Device assente")).toBeInTheDocument();
+      expect(mocks.getAlerts).toHaveBeenCalledTimes(1);
+      expect(mocks.listAssignees).toHaveBeenCalledTimes(1);
+      expect(mocks.updateAlert).not.toHaveBeenCalled();
+    },
+  );
 });

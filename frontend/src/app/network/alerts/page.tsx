@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+import { useAppShellContext } from "@/components/layout/app-shell-context";
 import { NetworkModulePage } from "@/components/network/network-module-page";
 import { NetworkStatusBadge } from "@/components/network/network-status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon } from "@/components/ui/icons";
 import { getNetworkAlerts, listNetworkDeviceAssignees, updateNetworkAlert } from "@/lib/api";
+import { canAccessNetworkTracking } from "@/lib/network-tracking-access";
 import type { NetworkAlert, NetworkAssignedUserSummary } from "@/types/api";
 
 type AlertVerificationStatus =
@@ -170,7 +172,14 @@ function AlertCardList({
 
 type KpiTarget = "unassigned" | "investigating" | "confirmed" | "false_positive";
 
+// Gli alert VPN / proxy bypass e ARP sono riservati ad admin e super_admin (decisione B2):
+// per gli altri ruoli il backend non li restituisce e i KPI dedicati non vengono resi.
 function VpnBypassCaseKpis({ alerts, onSelect }: { alerts: NetworkAlert[]; onSelect: (target: KpiTarget) => void }) {
+  const { currentUser } = useAppShellContext();
+  if (!canAccessNetworkTracking(currentUser)) {
+    return null;
+  }
+
   const vpnBypassAlerts = alerts.filter(
     (alert) =>
       alert.alert_type === "VPN_BYPASS_SUSPECTED"

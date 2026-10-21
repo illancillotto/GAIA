@@ -2003,3 +2003,305 @@ def test_sophos_syslog_response_hides_tracking_ids_from_other_roles(role: str) -
     assert payload["dst_ip"] == "8.8.8.8"
     assert _tracking_ids(payload)
     assert all(value is None for value in _tracking_ids(payload))
+
+
+# F06d (decisione B2): gli alert VPN_BYPASS_* e ARP_* e la loro gestione sono riservati ad admin e super_admin.
+RESTRICTED_ALERT_TYPES = [
+    "VPN_BYPASS_SUSPECTED",
+    "VPN_BYPASS_TRANSIENT_DEVICE",
+    "ARP_EPHEMERAL_DEVICE",
+    "ARP_MAC_CHANGE_SUSPECTED",
+    "ARP_IP_ROTATION_SUSPECTED",
+]
+NON_ADMIN_NETWORK_ROLES = [
+    ApplicationUserRole.VIEWER.value,
+    ApplicationUserRole.OPERATOR.value,
+    ApplicationUserRole.REVIEWER.value,
+    ApplicationUserRole.HR_MANAGER.value,
+]
+
+
+def _seed_restricted_alerts() -> list[int]:
+    db = TestingSessionLocal()
+    alerts = [
+        NetworkAlert(
+            device_id=1,
+            alert_type=alert_type,
+            severity="warning",
+            status="open",
+            title=f"Alert {alert_type}",
+            message="segnale riservato",
+        )
+        for alert_type in RESTRICTED_ALERT_TYPES
+    ]
+    db.add_all(alerts)
+    db.commit()
+    ids = [alert.id for alert in alerts]
+    db.close()
+    return ids
+
+
+def _alert_types(headers: dict[str, str]) -> set[str]:
+    response = client.get("/network/alerts", headers=headers)
+    assert response.status_code == 200
+    return {item["alert_type"] for item in response.json()}
+
+
+@pytest.mark.parametrize("role", NON_ADMIN_NETWORK_ROLES)
+def test_restricted_alerts_are_hidden_from_non_admin_roles(role: str) -> None:
+    _create_network_user(f"alert-{role}", role, module_rete=True)
+    restricted_ids = _seed_restricted_alerts()
+    headers = _headers_for(f"alert-{role}")
+
+    assert _alert_types(headers) == {"MISSING_DEVICE"}
+    assert client.get("/network/dashboard", headers=headers).json()["open_alerts"] == 1
+    assert (
+        client.get("/network/statistics?window_hours=24", headers=headers).json()["open_alerts"]
+        == 1
+    )
+    for alert_id in restricted_ids:
+        response = client.patch(
+            f"/network/alerts/{alert_id}", headers=headers, json={"status": "resolved"}
+        )
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Alert not found"
+    allowed = client.patch("/network/alerts/1", headers=headers, json={"status": "resolved"})
+    assert allowed.status_code == 200
+    assert allowed.json()["status"] == "resolved"
+    assert client.get("/network/dashboard", headers=headers).json()["open_alerts"] == 0
+    admin_alerts = client.get("/network/alerts?status=open", headers=auth_headers()).json()
+    assert {item["alert_type"] for item in admin_alerts} == set(RESTRICTED_ALERT_TYPES)
+
+
+@pytest.mark.parametrize("username", ["network-admin", "alert-super-admin"])
+def test_restricted_alerts_are_visible_and_manageable_by_admins(username: str) -> None:
+    _create_network_user(
+        "alert-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    restricted_ids = _seed_restricted_alerts()
+    headers = _headers_for(username)
+
+    assert _alert_types(headers) == {"MISSING_DEVICE", *RESTRICTED_ALERT_TYPES}
+    assert client.get("/network/dashboard", headers=headers).json()["open_alerts"] == 6
+    assert (
+        client.get("/network/statistics?window_hours=24", headers=headers).json()["open_alerts"]
+        == 6
+    )
+    response = client.patch(
+        f"/network/alerts/{restricted_ids[0]}",
+        headers=headers,
+        json={"assigned_to_user_id": 1, "verification_status": "investigating"},
+    )
+    assert response.status_code == 200
+    assert response.json()["verification_status"] == "investigating"
+    assert response.json()["assigned_to_user_id"] == 1
+
+
+def test_missing_alert_still_returns_not_found_for_non_admin() -> None:
+    response = client.patch(
+        "/network/alerts/999", headers=_headers_for("operatore.ced"), json={"status": "resolved"}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Alert not found"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("get", "/network/alerts", None),
+        ("patch", "/network/alerts/1", {"status": "resolved"}),
+        ("get", "/network/dashboard", None),
+        ("get", "/network/statistics", None),
+    ],
+)
+def test_alert_surfaces_keep_network_module_check_for_admin(
+    method: str, path: str, body: dict | None
+) -> None:
+    _create_network_user(
+        "alert-admin-senza-rete", ApplicationUserRole.ADMIN.value, module_rete=False
+    )
+
+    response = _call(method, path, body, _headers_for("alert-admin-senza-rete"))
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Network module not enabled"
+
+
+def test_statistics_rollup_counts_only_visible_alerts_for_non_admin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.network.router.routes import overview
+    from app.modules.network.schemas import NetworkStatisticsSummary
+
+    _seed_restricted_alerts()
+    summary = NetworkStatisticsSummary(
+        generated_at=datetime.now(UTC),
+        total_devices=0,
+        active_devices=0,
+        retired_devices=0,
+        online_devices=0,
+        offline_devices=0,
+        known_devices=0,
+        unknown_devices=0,
+        monitored_devices=0,
+        assigned_devices=0,
+        unassigned_devices=0,
+        placeholder_profiles=0,
+        devices_with_traffic=0,
+        firewall_count=0,
+        open_alerts=6,
+    )
+    monkeypatch.setattr(
+        overview, "build_network_statistics_summary_from_rollups", lambda *_args, **_kwargs: summary
+    )
+
+    assert (
+        client.get("/network/statistics", headers=_headers_for("operatore.ced")).json()[
+            "open_alerts"
+        ]
+        == 1
+    )
+    assert client.get("/network/statistics", headers=auth_headers()).json()["open_alerts"] == 6
+
+
+def _user_id(username: str) -> int:
+    db = TestingSessionLocal()
+    user_id = db.query(ApplicationUser).filter(ApplicationUser.username == username).one().id
+    db.close()
+    return user_id
+
+
+def _fake_scan_creating_alerts(alert_types: list[str], alerts_created: int):
+    def fake_run_network_scan(
+        db: Session, initiated_by=None, network_range=None, scan_type="incremental"
+    ):
+        new_scan = NetworkScan(
+            network_range=network_range or "192.168.1.0/24",
+            scan_type=scan_type,
+            status="completed",
+            hosts_scanned=1,
+            active_hosts=1,
+            discovered_devices=1,
+            initiated_by=initiated_by,
+            started_at=datetime.now(UTC),
+            completed_at=datetime.now(UTC),
+        )
+        db.add(new_scan)
+        db.flush()
+        for alert_type in alert_types:
+            db.add(
+                NetworkAlert(
+                    device_id=1,
+                    scan_id=new_scan.id,
+                    alert_type=alert_type,
+                    severity="warning",
+                    status="open",
+                    title=alert_type,
+                    message="creato dalla scansione",
+                )
+            )
+        db.commit()
+        db.refresh(new_scan)
+        return SimpleNamespace(scan=new_scan, devices_upserted=1, alerts_created=alerts_created)
+
+    return fake_run_network_scan
+
+
+SCAN_ALERT_TYPES = ["UNKNOWN_DEVICE", "ARP_EPHEMERAL_DEVICE", "ARP_MAC_CHANGE_SUSPECTED"]
+
+
+@pytest.mark.parametrize("role", NON_ADMIN_NETWORK_ROLES)
+def test_scan_alerts_created_excludes_restricted_types_for_non_admin(
+    role: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create_network_user(f"scan-{role}", role, module_rete=True)
+    monkeypatch.setattr(
+        "app.modules.network.router.run_network_scan",
+        _fake_scan_creating_alerts(SCAN_ALERT_TYPES, 3),
+    )
+
+    response = client.post("/network/scans", headers=_headers_for(f"scan-{role}"))
+
+    assert response.status_code == 201
+    assert response.json()["alerts_created"] == 1
+
+
+@pytest.mark.parametrize("username", ["network-admin", "scan-super-admin"])
+def test_scan_alerts_created_counts_every_type_for_admins(
+    username: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create_network_user(
+        "scan-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    monkeypatch.setattr(
+        "app.modules.network.router.run_network_scan",
+        _fake_scan_creating_alerts(SCAN_ALERT_TYPES, 3),
+    )
+
+    response = client.post("/network/scans", headers=_headers_for(username))
+
+    assert response.status_code == 201
+    assert response.json()["alerts_created"] == 3
+
+
+def test_scan_alerts_created_never_goes_below_zero_for_non_admin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.modules.network.router.run_network_scan",
+        _fake_scan_creating_alerts(["ARP_EPHEMERAL_DEVICE"], 0),
+    )
+
+    response = client.post("/network/scans", headers=_headers_for("operatore.ced"))
+
+    assert response.json()["alerts_created"] == 0
+
+
+@pytest.mark.parametrize("username", ["network-admin", "assign-super-admin"])
+def test_restricted_alert_cannot_be_assigned_to_non_admin(username: str) -> None:
+    _create_network_user(
+        "assign-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    restricted_id = _seed_restricted_alerts()[0]
+    viewer_id = _user_id("operatore.ced")
+    headers = _headers_for(username)
+
+    rejected = client.patch(
+        f"/network/alerts/{restricted_id}", headers=headers, json={"assigned_to_user_id": viewer_id}
+    )
+    unassigned = client.patch(
+        f"/network/alerts/{restricted_id}", headers=headers, json={"assigned_to_user_id": None}
+    )
+
+    assert rejected.status_code == 422
+    assert (
+        rejected.json()["detail"]
+        == "Restricted network alerts can only be assigned to admin or super_admin users"
+    )
+    assert unassigned.status_code == 200
+    assert unassigned.json()["assigned_to_user_id"] is None
+
+
+def test_regular_alert_can_still_be_assigned_to_non_admin() -> None:
+    viewer_id = _user_id("operatore.ced")
+
+    response = client.patch(
+        "/network/alerts/1", headers=auth_headers(), json={"assigned_to_user_id": viewer_id}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["assigned_to_user_id"] == viewer_id
+
+
+def test_alert_update_with_unknown_assignee_returns_not_found_first() -> None:
+    restricted_id = _seed_restricted_alerts()[0]
+
+    response = client.patch(
+        f"/network/alerts/{restricted_id}",
+        headers=_headers_for("operatore.ced"),
+        json={"assigned_to_user_id": 9999},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Assigned user not found"
