@@ -284,89 +284,64 @@ class PostaOnlineBrowserClient:
             logger.info("Poste Online login start: URL dopo click home=%s", page.url)
 
     async def scrape_registered_mails(self, *, resume_payload: dict[str, Any] | None = None, progress_callback=None) -> dict[str, Any]:
-        checkpoint = resume_payload if isinstance(resume_payload, dict) else {}
-        details: list[dict[str, Any]] = [item for item in checkpoint.get("details") or [] if isinstance(item, dict)]
-        contacts: list[dict[str, Any]] = [item for item in checkpoint.get("contacts") or [] if isinstance(item, dict)]
-        errors: list[dict[str, str]] = [item for item in checkpoint.get("errors") or [] if isinstance(item, dict)]
-        id_invii: list[str] = [str(item) for item in checkpoint.get("archive_ids") or [] if str(item).strip()]
-        if self.config.shipment_ids is not None:
-            if id_invii and id_invii != self.config.shipment_ids:
-                raise ValueError("Gli ID del checkpoint Poste non coincidono con quelli richiesti")
-            id_invii = list(self.config.shipment_ids)
-        completed_scopes = {str(item) for item in checkpoint.get("completed_scopes") or []}
+        state = _ScrapeState.from_checkpoint(resume_payload, self.config.shipment_ids)
 
         if self.config.include_contacts:
-            if contacts or "contacts" in completed_scopes:
-                completed_scopes.add("contacts")
-            else:
-                with _suppress_scrape_error(errors, "contacts", self.config.continue_on_error):
-                    contacts = await self.fetch_contacts()
-                    completed_scopes.add("contacts")
-                await _emit_scrape_progress(
-                    progress_callback,
-                    details=details,
-                    contacts=contacts,
-                    errors=errors,
-                    archive_ids=id_invii,
-                    completed_scopes=completed_scopes,
-                )
+            await self._scrape_contacts_phase(state, progress_callback)
 
-        if not id_invii:
-            id_invii = await self.discover_archive_invii()
-            completed_scopes.add("archive")
-            await _emit_scrape_progress(
-                progress_callback,
-                details=details,
-                contacts=contacts,
-                errors=errors,
-                archive_ids=id_invii,
-                completed_scopes=completed_scopes,
-            )
+        if not state.archive_ids:
+            state.archive_ids = await self.discover_archive_invii()
+            state.completed_scopes.add("archive")
+            await _emit_scrape_progress(progress_callback, state)
 
         if self.config.include_details:
-            detail_ids = id_invii if self.config.max_details is None else id_invii[: self.config.max_details]
-            fetched_detail_ids = {str(item.get("idInvio") or item.get("id_invio")) for item in details if isinstance(item, dict)}
-            consecutive_transient_errors = 0
-            for id_invio in detail_ids:
-                scope = f"detail:{id_invio}"
-                if id_invio in fetched_detail_ids or scope in completed_scopes:
-                    continue
-                try:
-                    html = await self.fetch_detail_html(id_invio)
-                    details.append({"idInvio": id_invio, "html": html})
-                    fetched_detail_ids.add(id_invio)
-                    completed_scopes.add(scope)
-                    errors[:] = [item for item in errors if item.get("scope") != scope]
-                    consecutive_transient_errors = 0
-                except Exception as exc:
-                    errors.append({"scope": f"detail:{id_invio}", "error": str(exc)})
-                    if not self.config.continue_on_error:
-                        raise
-                    if isinstance(exc, PostaOnlineTransientError):
-                        consecutive_transient_errors += 1
-                        self.throttle.min_delay_ms = min(30000, int(self.throttle.min_delay_ms * 1.5))
-                        self.throttle.max_delay_ms = min(45000, int(self.throttle.max_delay_ms * 1.5))
-                    else:
-                        consecutive_transient_errors = 0
-                await _emit_scrape_progress(
-                    progress_callback,
-                    details=details,
-                    contacts=contacts,
-                    errors=errors,
-                    archive_ids=id_invii,
-                    completed_scopes=completed_scopes,
-                )
-                if consecutive_transient_errors >= 2:
-                    raise PostaOnlineCircuitOpen("Poste Online indisponibile dopo due dettagli consecutivi")
+            await self._scrape_details_phase(state, progress_callback)
 
-        return {
-            "source": "posta_online_worker",
-            "details": details,
-            "contacts": contacts,
-            "errors": errors,
-            "archive_ids": id_invii,
-            "completed_scopes": sorted(completed_scopes),
-        }
+        return state.result()
+
+    async def _scrape_contacts_phase(self, state: _ScrapeState, progress_callback) -> None:
+        if state.contacts or "contacts" in state.completed_scopes:
+            state.completed_scopes.add("contacts")
+            return
+        with _suppress_scrape_error(state.errors, "contacts", self.config.continue_on_error):
+            state.contacts = await self.fetch_contacts()
+            state.completed_scopes.add("contacts")
+        await _emit_scrape_progress(progress_callback, state)
+
+    async def _scrape_details_phase(self, state: _ScrapeState, progress_callback) -> None:
+        detail_ids = state.archive_ids if self.config.max_details is None else state.archive_ids[: self.config.max_details]
+        fetched_detail_ids = state.fetched_detail_ids()
+        consecutive_transient_errors = 0
+        for id_invio in detail_ids:
+            scope = f"detail:{id_invio}"
+            if id_invio in fetched_detail_ids or scope in state.completed_scopes:
+                continue
+            if await self._scrape_one_detail(state, id_invio, fetched_detail_ids):
+                consecutive_transient_errors += 1
+            else:
+                consecutive_transient_errors = 0
+            await _emit_scrape_progress(progress_callback, state)
+            if consecutive_transient_errors >= 2:
+                raise PostaOnlineCircuitOpen("Poste Online indisponibile dopo due dettagli consecutivi")
+
+    async def _scrape_one_detail(self, state: _ScrapeState, id_invio: str, fetched_detail_ids: set[str]) -> bool:
+        """Fetch one detail; return True only when it failed with a transient error."""
+        scope = f"detail:{id_invio}"
+        try:
+            html = await self.fetch_detail_html(id_invio)
+            state.details.append({"idInvio": id_invio, "html": html})
+            fetched_detail_ids.add(id_invio)
+            state.completed_scopes.add(scope)
+            state.errors[:] = [item for item in state.errors if item.get("scope") != scope]
+        except Exception as exc:
+            state.errors.append({"scope": scope, "error": str(exc)})
+            if not self.config.continue_on_error:
+                raise
+            if isinstance(exc, PostaOnlineTransientError):
+                self.throttle.min_delay_ms = min(30000, int(self.throttle.min_delay_ms * 1.5))
+                self.throttle.max_delay_ms = min(45000, int(self.throttle.max_delay_ms * 1.5))
+                return True
+        return False
 
     async def fetch_contacts(self) -> list[dict[str, Any]]:
         await self.throttle.wait("contacts")
@@ -600,27 +575,65 @@ def _extract_invio_ids(html: str) -> list[str]:
     return ids
 
 
-async def _emit_scrape_progress(
-    progress_callback,
-    *,
-    details: list[dict[str, Any]],
-    contacts: list[dict[str, Any]],
-    errors: list[dict[str, str]],
-    archive_ids: list[str],
-    completed_scopes: set[str],
-) -> None:
+@dataclass(slots=True)
+class _ScrapeState:
+    details: list[dict[str, Any]]
+    contacts: list[dict[str, Any]]
+    errors: list[dict[str, str]]
+    archive_ids: list[str]
+    completed_scopes: set[str]
+
+    @classmethod
+    def from_checkpoint(cls, resume_payload: dict[str, Any] | None, shipment_ids: list[str] | None) -> _ScrapeState:
+        checkpoint = resume_payload if isinstance(resume_payload, dict) else {}
+        details = _checkpoint_dicts(checkpoint, "details")
+        contacts = _checkpoint_dicts(checkpoint, "contacts")
+        errors = _checkpoint_dicts(checkpoint, "errors")
+        archive_ids = _checkpoint_archive_ids(checkpoint, shipment_ids)
+        completed_scopes = {str(item) for item in checkpoint.get("completed_scopes") or []}
+        return cls(details, contacts, errors, archive_ids, completed_scopes)
+
+    def fetched_detail_ids(self) -> set[str]:
+        return {str(item.get("idInvio") or item.get("id_invio")) for item in self.details if isinstance(item, dict)}
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "source": "posta_online_worker",
+            "details": list(self.details),
+            "contacts": list(self.contacts),
+            "errors": list(self.errors),
+            "archive_ids": list(self.archive_ids),
+            "completed_scopes": sorted(self.completed_scopes),
+        }
+
+    def result(self) -> dict[str, Any]:
+        return {
+            "source": "posta_online_worker",
+            "details": self.details,
+            "contacts": self.contacts,
+            "errors": self.errors,
+            "archive_ids": self.archive_ids,
+            "completed_scopes": sorted(self.completed_scopes),
+        }
+
+
+def _checkpoint_dicts(checkpoint: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    return [item for item in checkpoint.get(key) or [] if isinstance(item, dict)]
+
+
+def _checkpoint_archive_ids(checkpoint: dict[str, Any], shipment_ids: list[str] | None) -> list[str]:
+    archive_ids = [str(item) for item in checkpoint.get("archive_ids") or [] if str(item).strip()]
+    if shipment_ids is not None:
+        if archive_ids and archive_ids != shipment_ids:
+            raise ValueError("Gli ID del checkpoint Poste non coincidono con quelli richiesti")
+        archive_ids = list(shipment_ids)
+    return archive_ids
+
+
+async def _emit_scrape_progress(progress_callback, state: _ScrapeState) -> None:
     if progress_callback is None:
         return
-    await progress_callback(
-        {
-            "source": "posta_online_worker",
-            "details": list(details),
-            "contacts": list(contacts),
-            "errors": list(errors),
-            "archive_ids": list(archive_ids),
-            "completed_scopes": sorted(completed_scopes),
-        }
-    )
+    await progress_callback(state.snapshot())
 
 
 async def _response_text(response) -> str:
