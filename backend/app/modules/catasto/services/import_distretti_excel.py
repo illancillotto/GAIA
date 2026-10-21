@@ -2,21 +2,26 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.catasto_phase1 import CatComune, CatDistretto, CatImportBatch, CatParticella, CatParticellaHistory
-
+from app.models.catasto_phase1 import (
+    CatComune,
+    CatDistretto,
+    CatImportBatch,
+    CatParticella,
+    CatParticellaHistory,
+)
 
 REQUIRED_COLUMNS = {"ANNO", "N_DISTRETTO", "DISTRETTO", "COMUNE", "FOGLIO", "PARTIC"}
 IMPORT_STORAGE_DIR = Path(os.getenv("CATASTO_IMPORT_STORAGE_PATH", "/data/catasto/imports"))
@@ -27,7 +32,8 @@ COMUNE_ALIAS_WITH_SECTION: dict[str, tuple[str, str | None]] = {
     "MASSAMA*ORISTANO": ("ORISTANO", "C"),
     "NURAXINIEDDU*ORISTANO": ("ORISTANO", "D"),
     "SILI'*ORISTANO": ("ORISTANO", "E"),
-    "SILI’*ORISTANO": ("ORISTANO", "E"),
+    # Apostrofo tipografico voluto: alias del valore COMUNE come arriva dall'Excel.
+    "SILI’*ORISTANO": ("ORISTANO", "E"),  # noqa: RUF001
     "CABRAS": ("CABRAS", "A"),
     "SOLANAS*CABRAS": ("CABRAS", "B"),
     "OLLASTRA SIMAXIS": ("OLLASTRA", None),
@@ -170,6 +176,36 @@ def _resolve_comune(
     return ResolvedComuneRef(comune=comune)
 
 
+def _load_current_particelle_by_key(
+    db: Session,
+    involved_comuni_ids: set[uuid.UUID],
+) -> dict[tuple[uuid.UUID | None, str | None, str, str], list[CatParticella]]:
+    current_particelle = (
+        db.execute(
+            select(CatParticella).where(
+                CatParticella.is_current.is_(True),
+                CatParticella.comune_id.in_(involved_comuni_ids),
+            )
+        )
+        .scalars()
+        .all()
+        if involved_comuni_ids
+        else []
+    )
+    particelle_by_key: dict[tuple[uuid.UUID | None, str | None, str, str], list[CatParticella]] = {}
+    for particella_record in current_particelle:
+        key = (
+            particella_record.comune_id,
+            _normalize_name(particella_record.sezione_catastale),
+            _normalize_lookup_token(particella_record.foglio),
+            _normalize_lookup_token(particella_record.particella),
+        )
+        if key[2] is None or key[3] is None:
+            continue
+        particelle_by_key.setdefault(key, []).append(particella_record)
+    return particelle_by_key
+
+
 def analyze_distretti_excel_file(db: Session, file_bytes: bytes) -> tuple[dict[str, Any], list[DistrettoExcelAnalysisItem]]:
     dataframe = _load_dataframe(file_bytes)
     comuni = db.execute(select(CatComune)).scalars().all()
@@ -287,29 +323,7 @@ def analyze_distretti_excel_file(db: Session, file_bytes: bytes) -> tuple[dict[s
         row_candidates[key] = candidate
         involved_comuni_ids.add(comune.id)
 
-    current_particelle = (
-        db.execute(
-            select(CatParticella).where(
-                CatParticella.is_current.is_(True),
-                CatParticella.comune_id.in_(involved_comuni_ids),
-            )
-        ).scalars().all()
-        if involved_comuni_ids
-        else []
-    )
-    particelle_by_key: dict[tuple[uuid.UUID, str | None, str, str], list[CatParticella]] = {}
-    for particella_record in current_particelle:
-        if particella_record.comune_id is None:
-            continue
-        key = (
-            particella_record.comune_id,
-            _normalize_name(particella_record.sezione_catastale),
-            _normalize_lookup_token(particella_record.foglio),
-            _normalize_lookup_token(particella_record.particella),
-        )
-        if key[2] is None or key[3] is None:
-            continue
-        particelle_by_key.setdefault(key, []).append(particella_record)
+    particelle_by_key = _load_current_particelle_by_key(db, involved_comuni_ids)
 
     matched = 0
     aligned = 0
@@ -427,7 +441,7 @@ def import_distretti_excel(
     batch_id: uuid.UUID | None = None,
     log_callback: Callable[[str], None] | None = None,
 ) -> CatImportBatch:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     today = date.today()
     dataframe = _load_dataframe(file_bytes)
 
@@ -546,31 +560,7 @@ def import_distretti_excel(
     if log_callback:
         log_callback(f"Righe Excel lette: {len(dataframe):,}; chiavi univoche particella: {len(unique_rows):,}")
 
-    current_particelle = (
-        db.execute(
-            select(CatParticella).where(
-                CatParticella.is_current.is_(True),
-                CatParticella.comune_id.in_(involved_comuni_ids),
-            )
-        )
-        .scalars()
-        .all()
-        if involved_comuni_ids
-        else []
-    )
-    particelle_by_key: dict[tuple[uuid.UUID, str | None, str, str], list[CatParticella]] = {}
-    for particella_record in current_particelle:
-        if particella_record.comune_id is None:
-            continue
-        key = (
-            particella_record.comune_id,
-            _normalize_name(particella_record.sezione_catastale),
-            _normalize_lookup_token(particella_record.foglio),
-            _normalize_lookup_token(particella_record.particella),
-        )
-        if key[2] is None or key[3] is None:
-            continue
-        particelle_by_key.setdefault(key, []).append(particella_record)
+    particelle_by_key = _load_current_particelle_by_key(db, involved_comuni_ids)
 
     distretti_by_num = {item.num_distretto: item for item in db.execute(select(CatDistretto)).scalars().all()}
     matched_rows = 0

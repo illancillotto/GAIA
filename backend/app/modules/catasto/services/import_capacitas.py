@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from io import BytesIO
 from typing import Any
@@ -12,8 +12,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.catasto_phase1 import (
-    CatAnomalia,
     CatAliquota,
+    CatAnomalia,
     CatComune,
     CatDistretto,
     CatDistrettoCoefficiente,
@@ -21,12 +21,6 @@ from app.models.catasto_phase1 import (
     CatParticella,
     CatSchemaContributo,
     CatUtenzaIrrigua,
-)
-from app.schemas.catasto_phase1 import (
-    CatCapacitasImportPreviewDiffItemResponse,
-    CatCapacitasImportPreviewDiffSummaryResponse,
-    CatCapacitasImportPreviewResponse,
-    CatImportBatchResponse,
 )
 from app.modules.catasto.services.dashboard_queries import active_capacitas_batch_id
 from app.modules.catasto.services.validation import (
@@ -37,7 +31,12 @@ from app.modules.catasto.services.validation import (
     validate_importo_0985,
     validate_superficie,
 )
-
+from app.schemas.catasto_phase1 import (
+    CatCapacitasImportPreviewDiffItemResponse,
+    CatCapacitasImportPreviewDiffSummaryResponse,
+    CatCapacitasImportPreviewResponse,
+    CatImportBatchResponse,
+)
 
 COLUMN_MAPPING = {
     "ANNO": "anno_campagna",
@@ -365,7 +364,7 @@ def import_capacitas_excel(
     force: bool = False,
     batch_id: uuid.UUID | None = None,
 ) -> CatImportBatch:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     dataframe, anno, file_hash = _load_capacitas_dataframe(file_bytes)
     existing_batch = _find_duplicate_capacitas_batch(db, file_hash)
     if existing_batch and not force:
@@ -434,7 +433,9 @@ def import_capacitas_excel(
         anomalie_mappings.clear()
 
     for row_index, row in dataframe.iterrows():
-        row_get = lambda key: None if key not in dataframe.columns or pd.isna(row.get(key)) else row.get(key)
+        def row_get(key: str, row: pd.Series = row) -> Any:
+            return None if key not in dataframe.columns or pd.isna(row.get(key)) else row.get(key)
+
         cf_raw = _clean_optional_string(row_get("codice_fiscale"))
         cf_result = validate_codice_fiscale(cf_raw)
         cf_normalizzato = cf_result["cf_normalizzato"]
@@ -550,13 +551,10 @@ def import_capacitas_excel(
             if distretto is None:
                 continue
             chosen: float
-            if values:
-                counts: dict[float, int] = {}
-                for v in values:
-                    counts[v] = counts.get(v, 0) + 1
-                chosen = sorted(counts.items(), key=lambda x: (-x[1], -x[0]))[0][0]
-            else:
-                continue
+            counts: dict[float, int] = {}
+            for v in values:
+                counts[v] = counts.get(v, 0) + 1
+            chosen = sorted(counts.items(), key=lambda x: (-x[1], -x[0]))[0][0]
 
             coefficiente = db.execute(
                 select(CatDistrettoCoefficiente).where(
@@ -583,7 +581,7 @@ def import_capacitas_excel(
         schema = schemi.get(schema_codice)
         if schema is None:
             continue
-        aliquota_value = list(values)[0]
+        aliquota_value = next(iter(values))
         existing = db.execute(
             select(CatAliquota).where(CatAliquota.schema_id == schema.id, CatAliquota.anno == aliq_anno)
         ).scalar_one_or_none()
