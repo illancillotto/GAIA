@@ -40,6 +40,7 @@ import { dailyCellIndicators, kmInputPresentation } from "./daily-cell-model";
 import type { CollaboratorMonthTotals, MonthlyRecordFacts } from "./monthly-record-insights";
 import { anomalyPanelComparisons, anomalyPanelCounts as countAnomalyPanelRecords, buildAnomalyDayGroups, buildAnomalyCollaboratorGroups } from "./anomaly-panel-model";
 import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup } from "./anomaly-panel-model";
+import { detailAnomalyAttributes, detailAnomalyTitle, hasDetectedCause, hasInazTechnicalAbsence, recordStatusLabel, REFRESH_MESSAGE_TONE_CLASSES, syncJobBadgeVariant } from "./selected-day-detail-model";
 
 type DailyEditForm = {
   kmValue: string;
@@ -2306,7 +2307,7 @@ export default function PresenzeGiornalierePage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={detailBadgeVariant(selectedRecord)}>
-                  {selectedRecord.detail_status ?? selectedRecord.stato ?? "n/d"}
+                  {recordStatusLabel(selectedRecord, "n/d")}
                 </Badge>
                 {selectedRecord.operational_status === "in_analysis" ? <Badge variant="warning">GAIA in analisi</Badge> : null}
                 {selectedRecord.operational_status === "blocking" ? <Badge variant="danger">GAIA bloccante</Badge> : null}
@@ -2314,7 +2315,7 @@ export default function PresenzeGiornalierePage() {
                 {requestBadgeLabel(selectedRecord) ? <Badge variant="warning">{requestBadgeLabel(selectedRecord)}</Badge> : null}
                 {selectedRecord.effective_extra_minutes ? <Badge variant="success">extra {formatHours(selectedRecord.effective_extra_minutes)}</Badge> : null}
                 {refreshSyncJob ? (
-                  <Badge variant={refreshSyncJob.status === "completed" ? "success" : refreshSyncJob.status === "failed" ? "danger" : "warning"}>
+                  <Badge variant={syncJobBadgeVariant(refreshSyncJob.status)}>
                     Sync INAZ {refreshSyncJob.status}
                   </Badge>
                 ) : null}
@@ -2353,13 +2354,7 @@ export default function PresenzeGiornalierePage() {
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
               {refreshModalMessage ? (
                 <div
-                  className={`mb-4 rounded-2xl border px-4 py-3 text-sm shadow-sm ${
-                    refreshModalMessage.tone === "success"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : refreshModalMessage.tone === "info"
-                        ? "border-sky-200 bg-sky-50 text-sky-800"
-                        : "border-red-200 bg-red-50 text-red-800"
-                  }`}
+                  className={`mb-4 rounded-2xl border px-4 py-3 text-sm shadow-sm ${REFRESH_MESSAGE_TONE_CLASSES[refreshModalMessage.tone]}`}
                 >
                   {refreshModalMessage.text}
                 </div>
@@ -2408,7 +2403,7 @@ export default function PresenzeGiornalierePage() {
                       <p>Causale: <span className="text-base font-semibold text-sky-700">{requestSummaryLabel(selectedRecord)}</span></p>
                     ) : null}
                   </div>
-                  {(selectedRecord.ordinary_minutes ?? 0) > 0 && (selectedRecord.absence_minutes ?? 0) > 0 ? (
+                  {hasInazTechnicalAbsence(selectedRecord) ? (
                     <div className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-2">
                       <p className="text-[11px] uppercase tracking-[0.16em] text-gray-500">Valore tecnico Inaz</p>
                       <p className="mt-1 text-sm text-gray-700">
@@ -2448,7 +2443,7 @@ export default function PresenzeGiornalierePage() {
                       ) : null}
                     </div>
                   ) : null}
-                  {((selectedRecord.ordinary_minutes ?? 0) > 0 && (selectedRecord.absence_minutes ?? 0) > 0) || requestBadgeLabel(selectedRecord) ? (
+                  {hasInazTechnicalAbsence(selectedRecord) || requestBadgeLabel(selectedRecord) ? (
                     <p className="mt-3 text-xs text-gray-500">
                       Se ordinarie e assenza coesistono, l&apos;assenza mostrata qui e un dato tecnico del portale Inaz: puo dipendere da una giornata non ancora validata dal direttore, anche quando una timbratura risulta gia autorizzata dal capo settore.
                     </p>
@@ -2568,7 +2563,7 @@ export default function PresenzeGiornalierePage() {
                 </div>
               </div>
 
-              {(selectedRecord.request_description || selectedRecord.resolved_absence_cause || selectedRecord.request_status) ? (
+              {hasDetectedCause(selectedRecord) ? (
                 <div className="mt-4 rounded-2xl border border-sky-200 bg-sky-50 p-4">
                   <p className="text-xs uppercase tracking-[0.16em] text-sky-600">Causale rilevata</p>
                   <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -2609,16 +2604,14 @@ export default function PresenzeGiornalierePage() {
                     {selectedRecord.detail_anomalies.map((anomaly, index) => (
                       <div key={selectedRecord.id + "-anomaly-" + index} className="rounded-xl border border-red-100 bg-white px-3 py-3 text-sm text-red-950 shadow-sm">
                         <p className="font-semibold">
-                          {anomaly.anomaliagiornata ?? anomaly["Anomalia giornata"] ?? anomaly.col_1 ?? "Anomalia " + (index + 1)}
+                          {detailAnomalyTitle(anomaly, index)}
                         </p>
                         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-red-700">
-                          {Object.entries(anomaly)
-                            .filter(([label]) => !["anomaliagiornata", "Anomalia giornata", "col_1"].includes(label))
-                            .map(([label, value]) => (
-                              <span key={label} className="rounded-full border border-red-100 bg-red-50 px-2 py-0.5">
-                                <span className="font-medium">{label}</span>: {value || "—"}
-                              </span>
-                            ))}
+                          {detailAnomalyAttributes(anomaly).map(([label, value]) => (
+                            <span key={label} className="rounded-full border border-red-100 bg-red-50 px-2 py-0.5">
+                              <span className="font-medium">{label}</span>: {value}
+                            </span>
+                          ))}
                         </div>
                       </div>
                     ))}
@@ -2929,7 +2922,7 @@ export default function PresenzeGiornalierePage() {
                           <span className={`h-2.5 w-2.5 rounded-full ${CELL_TONE[kind].split(" ").find((token) => token.startsWith("bg-")) !}`} />
                           <span className="font-medium">{record.work_date}</span>
                           <span className="text-xs capitalize opacity-60">{formatWeekdayLabel(record.work_date)}</span>
-                          <span className="truncate opacity-75">{record.detail_status ?? record.stato ?? "—"}</span>
+                          <span className="truncate opacity-75">{recordStatusLabel(record, "—")}</span>
                         </button>
                         <div className="flex items-center justify-end gap-2 text-xs">
                           {isUnworkedHolidayRecord(record) ? <span className="w-14 text-right opacity-80">Fest</span> : <span className="w-14 text-right opacity-80">Ord {formatHoursCompact(effectiveOrdinaryMinutes(record))}h</span>}
