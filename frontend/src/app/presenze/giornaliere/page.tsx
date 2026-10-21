@@ -42,6 +42,7 @@ import { ANOMALY_PANEL_FILTER_ACTIVE_CLASSES, ANOMALY_PANEL_FILTER_DESCRIPTIONS,
 import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup, AnomalyPanelFilter, AnomalyPanelGrouping } from "./anomaly-panel-model";
 import { defaultContractProfileEditorState, normalizeContractProfileForKind } from "./contract-profile-editor-model";
 import type { ContractProfileEditorState } from "./contract-profile-editor-model";
+import { pollInazRefreshJob, TERMINAL_SYNC_JOB_STATUSES } from "./inaz-refresh-polling";
 import { detailAnomalyAttributes, detailAnomalyTitle, hasDetectedCause, hasInazTechnicalAbsence, recordStatusLabel, REFRESH_MESSAGE_TONE_CLASSES, syncJobBadgeVariant } from "./selected-day-detail-model";
 
 type DailyEditForm = {
@@ -99,7 +100,6 @@ const PROFILE_FILTERS: Array<{ key: ProfileFilterKey; label: string }> = [
   { key: "operai_da_classificare", label: "Operai da classificare" },
   { key: "non_impostato", label: "Profilo non impostato" },
 ];
-const TERMINAL_SYNC_JOB_STATUSES = new Set(["completed", "failed", "cancelled"]);
 
 function formatInazRefreshFailure(job: PresenzeSyncJob): string {
   const detail = job.error_detail?.trim();
@@ -1369,32 +1369,22 @@ export default function PresenzeGiornalierePage() {
     if (!token || !refreshSyncJob || TERMINAL_SYNC_JOB_STATUSES.has(refreshSyncJob.status) || !selectedRecordId) return;
 
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const job = await getPresenzeSyncJob(token, refreshSyncJob.id);
-        if (cancelled) return;
-        setRefreshSyncJob(job);
-        if (!TERMINAL_SYNC_JOB_STATUSES.has(job.status)) return;
-        setIsRefreshingFromInaz(false);
-        if (job.status === "completed") {
-          const updated = await getPresenzeDailyRecord(token, selectedRecordId);
-          if (cancelled) return;
+    const timer = window.setTimeout(() => {
+      void pollInazRefreshJob({
+        fetchJob: () => getPresenzeSyncJob(token, refreshSyncJob.id),
+        fetchRecord: () => getPresenzeDailyRecord(token, selectedRecordId),
+        isCancelled: () => cancelled,
+        describeFailure: formatInazRefreshFailure,
+        onJob: setRefreshSyncJob,
+        onSettled: () => setIsRefreshingFromInaz(false),
+        onRecordRefreshed: (updated, successText) => {
           evictMonthCache(token, updated.work_date);
           applyUpdatedRecord(updated);
           setError(null);
-          setSuccess(`Dati INAZ recuperati per ${updated.work_date}.`);
-          setRefreshModalMessage({ tone: "success", text: `Dati INAZ recuperati per ${updated.work_date}.` });
-          return;
-        }
-        setRefreshModalMessage({ tone: "error", text: formatInazRefreshFailure(job) });
-      } catch (pollError) {
-        if (cancelled) return;
-        setIsRefreshingFromInaz(false);
-        setRefreshModalMessage({
-          tone: "error",
-          text: pollError instanceof Error ? pollError.message : "Errore monitoraggio recupero dati da INAZ",
-        });
-      }
+          setSuccess(successText);
+        },
+        onMessage: setRefreshModalMessage,
+      });
     }, 2000);
 
     return () => {
