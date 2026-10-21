@@ -14,16 +14,17 @@ from app.models.application_user import ApplicationUser
 from app.modules.wiki.models import WikiRequest, WikiRequestEvent, WikiToolAuditLog
 from app.modules.wiki.schemas import (
     WikiSupportAnalyticsCountRead,
+    WikiSupportAnalyticsSeriesPointRead,
+    WikiSupportAnalyticsSeriesResponse,
+    WikiSupportAnalyticsSummaryRead,
     WikiSupportClusterRead,
     WikiSupportClustersResponse,
     WikiSupportInsightRead,
     WikiSupportInsightsResponse,
-    WikiSupportAnalyticsSeriesPointRead,
-    WikiSupportAnalyticsSeriesResponse,
-    WikiSupportAnalyticsSummaryRead,
 )
 
 router = APIRouter(tags=["Wiki"])
+_TOP_COUNTS_LIMIT = 6
 _TOKEN_SPLIT_RE = re.compile(r"[^a-z0-9]+")
 _STOPWORDS = {
     "a", "ad", "al", "alla", "allo", "anche", "che", "con", "come", "da", "dei", "del", "della", "delle",
@@ -250,7 +251,8 @@ def _build_support_insights(
                 insight_type="wiki_coverage_gap",
                 severity="critical" if no_match_rate >= 0.35 else "warning",
                 title="Gap di copertura documentale del Wiki",
-                description="Una quota rilevante delle richieste nasce dopo un no-match del Wiki, segnale che l’assistente non trova contesto utile.",
+                # Testo UI esistente: l'apostrofo tipografico e voluto e non va alterato.
+                description="Una quota rilevante delle richieste nasce dopo un no-match del Wiki, segnale che l’assistente non trova contesto utile.",  # noqa: RUF001
                 metric_value=f"{round(no_match_rate * 100)}%",
                 action_hint="Rivedi le aree top per modulo e pagina; priorità a documentazione o tool live mancanti.",
             )
@@ -366,7 +368,6 @@ def _count_rows(
     *,
     start_date: date,
     column,
-    limit: int = 6,
     include_null_label: str | None = None,
     delivery_status: str | None = None,
     ticket_linked: bool | None = None,
@@ -383,7 +384,7 @@ def _count_rows(
         _apply_request_filters(query, delivery_status=delivery_status, ticket_linked=ticket_linked)
         .group_by(key_expr)
         .order_by(func.count(WikiRequest.id).desc(), key_expr.asc())
-        .limit(limit)
+        .limit(_TOP_COUNTS_LIMIT)
         .all()
     )
     return [WikiSupportAnalyticsCountRead(key=str(row.key), count=int(row.count)) for row in rows if row.key]
