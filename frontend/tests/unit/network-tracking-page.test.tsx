@@ -675,6 +675,21 @@ describe("TrackingContent subject cards", () => {
     expect(within(subjectCard("Dominio x")).queryByText("Snapshot dispositivo")).not.toBeInTheDocument();
   });
 
+  test("formats byte totals at exactly 100 KB without decimals and just below with one decimal", async () => {
+    await renderUnlocked([
+      makeSubject({
+        id: 14,
+        resolved_label: "Soglia byte",
+        activity_summary: makeSummary({ bytes_in: 100 * 1024, bytes_out: 99.5 * 1024 }),
+      }),
+    ]);
+
+    const view = within(subjectCard("Soglia byte"));
+    expect(view.getByText("100 KB")).toBeInTheDocument();
+    expect(view.queryByText("100.0 KB")).not.toBeInTheDocument();
+    expect(view.getByText("99.5 KB")).toBeInTheDocument();
+  });
+
   test("renders recent event cards with labels, tones, endpoints and wiki questions", async () => {
     const events = [
       makeEvent({

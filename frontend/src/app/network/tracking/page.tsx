@@ -1269,11 +1269,11 @@ function TrackingContent({ token, currentUser }: { token: string; currentUser: C
                       </div>
 
                       <div className="rounded-[24px] border border-[#E7EFE9] bg-[#F8FBF8] p-4">
-                        {(subject.activity_summary?.top_detection_tags?.length ?? 0) > 0 ? (
+                        {subject.activity_summary?.top_detection_tags?.length ? (
                           <div className="mb-4 rounded-[22px] border border-rose-200 bg-rose-50/70 px-4 py-4">
                             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-rose-800">Segnali di bypass rilevati</p>
                             <div className="mt-3 flex flex-wrap gap-2">
-                              {(subject.activity_summary?.top_detection_tags ?? []).map((tag) => (
+                              {subject.activity_summary.top_detection_tags.map((tag) => (
                                 <span key={`${subject.id}-${tag}`} className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${detectionTagTone(tag)}`}>
                                   {detectionTagLabel(tag)}
                                 </span>
@@ -1381,10 +1381,6 @@ function TrackingAccessGate({
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
     const params = new URLSearchParams(window.location.search);
     const unlockCode = params.get(TRACKING_UNLOCK_QUERY_KEY)?.trim();
     const storedValue = window.localStorage.getItem(TRACKING_UNLOCK_STORAGE_KEY);
