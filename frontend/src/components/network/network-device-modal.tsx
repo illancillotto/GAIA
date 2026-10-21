@@ -1,19 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { NetworkTrackToggle } from "@/components/network/network-track-toggle";
 import { NetworkStatusBadge } from "@/components/network/network-status-badge";
+import { useNetworkTrackedSubjects } from "@/components/network/use-network-tracked-subjects";
 import { Badge } from "@/components/ui/badge";
 import { ChevronRightIcon } from "@/components/ui/icons";
-import {
-  createNetworkTrackedSubject,
-  getNetworkDevice,
-  listNetworkDeviceAssignees,
-  listNetworkTrackedSubjects,
-  updateNetworkDevice,
-} from "@/lib/api";
+import { getNetworkDevice, listNetworkDeviceAssignees, updateNetworkDevice } from "@/lib/api";
 import {
   buildDeviceTrackingKey,
   buildNetworkTrackingKey,
@@ -21,7 +16,7 @@ import {
   getNetworkDeviceAdminUrl,
   isPrivateNetworkIp,
 } from "@/lib/network-device-utils";
-import type { NetworkAssignedUserSummary, NetworkDevice, NetworkTrackedSubject } from "@/types/api";
+import type { NetworkAssignedUserSummary, NetworkDevice } from "@/types/api";
 
 type NetworkDeviceModalProps = {
   token: string;
@@ -73,7 +68,6 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
   const [selectedDevice, setSelectedDevice] = useState<NetworkDevice | null>(null);
   const [applicationUsers, setApplicationUsers] = useState<NetworkAssignedUserSummary[]>([]);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [trackingError, setTrackingError] = useState<string | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [lifecycleState, setLifecycleState] = useState<"active" | "retired">("active");
@@ -83,20 +77,15 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
   const [notes, setNotes] = useState("");
   const [isKnownDevice, setIsKnownDevice] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [trackedSubjects, setTrackedSubjects] = useState<NetworkTrackedSubject[]>([]);
-  const [trackingBusyKey, setTrackingBusyKey] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const adminUrl = selectedDevice ? getNetworkDeviceAdminUrl(selectedDevice) : null;
-  const trackedSubjectMap = useMemo(
-    () =>
-      new Map<string, NetworkTrackedSubject>(
-        trackedSubjects
-          .filter((subject) => subject.is_active)
-          .map((subject) => [`${subject.entity_type}:${subject.normalized_value}`, subject] as const),
-      ),
-    [trackedSubjects],
-  );
+  const {
+    trackedSubjectMap,
+    trackingBusyKey,
+    trackingError,
+    handleTrack: handleTrackSubject,
+  } = useNetworkTrackedSubjects(token, 168, open);
 
   function formatBytes(value: number) {
     if (!Number.isFinite(value) || value <= 0) {
@@ -110,14 +99,6 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
       unitIndex += 1;
     }
     return `${size >= 100 || unitIndex === 0 ? size.toFixed(0) : size.toFixed(1)} ${units[unitIndex]}`;
-  }
-
-  function upsertTrackedSubject(subject: NetworkTrackedSubject) {
-    setTrackedSubjects((current) => {
-      const next = current.filter((item) => item.id !== subject.id);
-      next.unshift(subject);
-      return next;
-    });
   }
 
   useEffect(() => {
@@ -169,36 +150,14 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
     void loadUsers();
   }, [open, token]);
 
-  useEffect(() => {
-    async function loadTrackedSubjects() {
-      if (!open) {
-        setTrackedSubjects([]);
-        setTrackingError(null);
-        return;
-      }
-      try {
-        const subjects = await listNetworkTrackedSubjects(token, { windowHours: 168 });
-        setTrackedSubjects(subjects);
-        setTrackingError(null);
-      } catch (error) {
-        setTrackingError(error instanceof Error ? error.message : "Errore caricamento tracking");
-      }
-    }
-
-    void loadTrackedSubjects();
-  }, [open, token]);
-
   async function handleSave() {
-    if (!selectedDevice) {
-      return;
-    }
-
     setIsSaving(true);
     setSaveError(null);
     setSaveMessage(null);
 
     try {
-      const updated = await updateNetworkDevice(token, selectedDevice.id, {
+      // Invariante: il bottone Salva esiste solo nel ramo `selectedDevice ? (...)` e la closure cattura quel valore non nullo.
+      const updated = await updateNetworkDevice(token, selectedDevice!.id, {
         display_name: displayName || null,
         lifecycle_state: lifecycleState,
         assigned_user_id: lifecycleState === "retired" ? null : assignedUserId ? Number(assignedUserId) : null,
@@ -219,24 +178,6 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
       setSaveError(error instanceof Error ? error.message : "Errore salvataggio dispositivo");
     } finally {
       setIsSaving(false);
-    }
-  }
-
-  async function handleTrackSubject(
-    key: string,
-    payload:
-      | { entity_type: "device"; device_id: number; label?: string | null; notes?: string | null }
-      | { entity_type: "ip" | "domain" | "url"; value: string; label?: string | null; notes?: string | null },
-  ) {
-    setTrackingBusyKey(key);
-    setTrackingError(null);
-    try {
-      const subject = await createNetworkTrackedSubject(token, payload);
-      upsertTrackedSubject(subject);
-    } catch (error) {
-      setTrackingError(error instanceof Error ? error.message : "Errore durante l'attivazione del tracking");
-    } finally {
-      setTrackingBusyKey(null);
     }
   }
 

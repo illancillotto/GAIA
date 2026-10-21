@@ -6,15 +6,14 @@ import { FilterPillGroup } from "@/components/network/filter-pill-group";
 import { NetworkModulePage } from "@/components/network/network-module-page";
 import { NetworkStatusBadge } from "@/components/network/network-status-badge";
 import { NetworkTrackToggle } from "@/components/network/network-track-toggle";
+import { useNetworkTrackedSubjects } from "@/components/network/use-network-tracked-subjects";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RefreshIcon, ServerIcon } from "@/components/ui/icons";
 import {
-  createNetworkTrackedSubject,
   getNetworkFirewalls,
   getNetworkFirewallEvents,
   getNetworkFirewallLogCoverage,
   getNetworkFirewallMetrics,
-  listNetworkTrackedSubjects,
   pollNetworkFirewallMetrics,
 } from "@/lib/api";
 import { buildNetworkTrackingKey } from "@/lib/network-device-utils";
@@ -23,7 +22,6 @@ import type {
   NetworkFirewallEvent,
   NetworkFirewallLogCoverageSummary,
   NetworkFirewallMetric,
-  NetworkTrackedSubject,
 } from "@/types/api";
 
 const SEVERITY_FILTER_OPTIONS = [
@@ -138,13 +136,11 @@ function FirewallsContent({ token }: { token: string }) {
   const [events, setEvents] = useState<NetworkFirewallEvent[]>([]);
   const [metrics, setMetrics] = useState<NetworkFirewallMetric[]>([]);
   const [logCoverage, setLogCoverage] = useState<NetworkFirewallLogCoverageSummary | null>(null);
-  const [trackedSubjects, setTrackedSubjects] = useState<NetworkTrackedSubject[]>([]);
   const [severityFilter, setSeverityFilter] = useState("");
   const [eventSearch, setEventSearch] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [trackingError, setTrackingError] = useState<string | null>(null);
   const [isPolling, setIsPolling] = useState(false);
-  const [trackingBusyKey, setTrackingBusyKey] = useState<string | null>(null);
+  const { trackedSubjectMap, trackingBusyKey, trackingError, handleTrack } = useNetworkTrackedSubjects(token, 168);
 
   const loadFirewalls = useCallback(async () => {
     try {
@@ -179,20 +175,6 @@ function FirewallsContent({ token }: { token: string }) {
   }, [loadFirewalls]);
 
   useEffect(() => {
-    async function loadTracking() {
-      try {
-        const subjects = await listNetworkTrackedSubjects(token, { windowHours: 168 });
-        setTrackedSubjects(subjects);
-        setTrackingError(null);
-      } catch (error) {
-        setTrackingError(error instanceof Error ? error.message : "Errore caricamento tracking");
-      }
-    }
-
-    void loadTracking();
-  }, [token]);
-
-  useEffect(() => {
     if (selectedFirewallId === null) {
       setEvents([]);
       setMetrics([]);
@@ -218,15 +200,6 @@ function FirewallsContent({ token }: { token: string }) {
   }
 
   const selectedFirewall = firewalls.find((item) => item.id === selectedFirewallId) ?? null;
-  const trackedSubjectMap = useMemo(
-    () =>
-      new Map<string, NetworkTrackedSubject>(
-        trackedSubjects
-          .filter((subject) => subject.is_active)
-          .map((subject) => [`${subject.entity_type}:${subject.normalized_value}`, subject] as const),
-      ),
-    [trackedSubjects],
-  );
   const latestMetricByKey = useMemo(() => {
     const map = new Map<string, NetworkFirewallMetric>();
     for (const metric of metrics) {
@@ -267,23 +240,6 @@ function FirewallsContent({ token }: { token: string }) {
       return haystack.includes(normalizedSearch);
     });
   }, [eventSearch, events]);
-
-  async function handleTrack(
-    key: string,
-    payload:
-      | { entity_type: "ip" | "domain" | "url"; value: string; label?: string | null; notes?: string | null },
-  ) {
-    setTrackingBusyKey(key);
-    setTrackingError(null);
-    try {
-      const subject = await createNetworkTrackedSubject(token, payload);
-      setTrackedSubjects((current) => [subject, ...current.filter((item) => item.id !== subject.id)]);
-    } catch (error) {
-      setTrackingError(error instanceof Error ? error.message : "Errore durante l'attivazione del tracking");
-    } finally {
-      setTrackingBusyKey(null);
-    }
-  }
 
   return (
     <div className="page-stack">

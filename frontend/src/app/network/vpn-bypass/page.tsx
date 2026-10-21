@@ -896,7 +896,8 @@ function VpnBypassContent({ token }: { token: string }) {
                       {(trackingModalSubject.activity_summary?.recent_events ?? []).length === 0 ? (
                         <EmptyState icon={ShieldIcon} title="Nessun evento recente" description="Non ci sono eventi recenti disponibili per questo soggetto." />
                       ) : (
-                        (trackingModalSubject.activity_summary?.recent_events ?? []).map((event) => {
+                        // Invariante: questo ramo esiste solo se recent_events e non vuoto, quindi activity_summary e valorizzato.
+                        trackingModalSubject.activity_summary!.recent_events.map((event) => {
                           const parts = formatEventTypeParts(event.event_type);
                           const destination = describeDestination(event);
                           return (
@@ -945,7 +946,8 @@ function VpnBypassContent({ token }: { token: string }) {
                       {(trackingModalSubject.activity_summary?.top_detection_tags ?? []).length === 0 ? (
                         <p className="text-sm text-gray-500">Nessun tag disponibile.</p>
                       ) : (
-                        (trackingModalSubject.activity_summary?.top_detection_tags ?? []).map((tag) => (
+                        // Invariante: questo ramo esiste solo se top_detection_tags e non vuoto, quindi activity_summary e valorizzato.
+                        trackingModalSubject.activity_summary!.top_detection_tags.map((tag) => (
                           <Badge key={`top-${trackingModalSubject.id}-${tag}`} variant={tagTone(tag)}>{tagLabel(tag)}</Badge>
                         ))
                       )}

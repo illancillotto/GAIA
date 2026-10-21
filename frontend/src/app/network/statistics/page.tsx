@@ -12,10 +12,11 @@ import {
 import { FilterPillGroup } from "@/components/network/filter-pill-group";
 import { NetworkModulePage } from "@/components/network/network-module-page";
 import { NetworkTrackToggle } from "@/components/network/network-track-toggle";
+import { useNetworkTrackedSubjects } from "@/components/network/use-network-tracked-subjects";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { AlertTriangleIcon, CalendarIcon, GridIcon, ServerIcon } from "@/components/ui/icons";
-import { createNetworkTrackedSubject, getNetworkStatistics, listNetworkTrackedSubjects } from "@/lib/api";
+import { AlertTriangleIcon, CalendarIcon, GridIcon } from "@/components/ui/icons";
+import { getNetworkStatistics } from "@/lib/api";
 import { buildDeviceTrackingKey, buildNetworkTrackingKey } from "@/lib/network-device-utils";
 import type {
   NetworkStatisticsCountItem,
@@ -41,10 +42,7 @@ function formatBytes(value: number) {
   return `${size >= 100 || unitIndex === 0 ? size.toFixed(0) : size.toFixed(1)} ${units[unitIndex]}`;
 }
 
-function formatIpWithLabel(ipAddress: string | null, label: string) {
-  if (!ipAddress) {
-    return null;
-  }
+function formatIpWithLabel(ipAddress: string, label: string) {
   if (label && label !== ipAddress) {
     return `${ipAddress} · ${label}`;
   }
@@ -220,10 +218,8 @@ function StatisticsContent({ token }: { token: string }) {
   });
   const [stats, setStats] = useState<NetworkStatisticsSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [trackingError, setTrackingError] = useState<string | null>(null);
-  const [trackedSubjects, setTrackedSubjects] = useState<NetworkTrackedSubject[]>([]);
-  const [trackingBusyKey, setTrackingBusyKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const { trackedSubjectMap, trackingBusyKey, trackingError, handleTrack } = useNetworkTrackedSubjects(token, windowHours);
 
   useEffect(() => {
     async function loadStats() {
@@ -243,20 +239,6 @@ function StatisticsContent({ token }: { token: string }) {
   }, [token, windowHours]);
 
   useEffect(() => {
-    async function loadTracking() {
-      try {
-        const subjects = await listNetworkTrackedSubjects(token, { windowHours });
-        setTrackedSubjects(subjects);
-        setTrackingError(null);
-      } catch (error) {
-        setTrackingError(error instanceof Error ? error.message : "Errore caricamento tracking");
-      }
-    }
-
-    void loadTracking();
-  }, [token, windowHours]);
-
-  useEffect(() => {
     const params = new URLSearchParams(searchParams.toString());
     if (windowHours !== 24) {
       params.set("window", String(windowHours));
@@ -273,34 +255,6 @@ function StatisticsContent({ token }: { token: string }) {
     }
     return `${stats.total_events} eventi Sophos, ${stats.unique_domains} domini e ${stats.unique_external_peers} peer esterni nella finestra selezionata.`;
   }, [stats]);
-
-  const trackedSubjectMap = useMemo(
-    () =>
-      new Map<string, NetworkTrackedSubject>(
-        trackedSubjects
-          .filter((subject) => subject.is_active)
-          .map((subject) => [`${subject.entity_type}:${subject.normalized_value}`, subject] as const),
-      ),
-    [trackedSubjects],
-  );
-
-  async function handleTrack(
-    key: string,
-    payload:
-      | { entity_type: "device"; device_id: number; label?: string | null }
-      | { entity_type: "ip" | "domain" | "url"; value: string; label?: string | null },
-  ) {
-    setTrackingBusyKey(key);
-    setTrackingError(null);
-    try {
-      const subject = await createNetworkTrackedSubject(token, payload);
-      setTrackedSubjects((current) => [subject, ...current.filter((item) => item.id !== subject.id)]);
-    } catch (error) {
-      setTrackingError(error instanceof Error ? error.message : "Errore durante l'attivazione del tracking");
-    } finally {
-      setTrackingBusyKey(null);
-    }
-  }
 
   return (
     <div className="page-stack">
