@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from datetime import datetime, timezone
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from functools import partial
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -162,7 +164,7 @@ def request_similarity(source: WikiRequest, candidate: WikiRequest) -> tuple[flo
 
 
 def now_utc() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def append_request_event(
@@ -506,6 +508,91 @@ def update_request_feedback_fields(
     )
 
 
+@dataclass(frozen=True)
+class _TrackedField:
+    """Admin-editable request field audited with an event when its value changes."""
+
+    attr: str
+    event_type: str
+    blank_insensitive: bool = False
+    store_blank_as_none: bool = False
+    with_payload: bool = False
+
+    def stored(self, value: str) -> str | None:
+        return (value or None) if self.store_blank_as_none else value
+
+    def comparable(self, value: str | None) -> str | None:
+        return (value or None) if self.blank_insensitive else value
+
+
+# Declaration order is the audit event emission order.
+_FIELDS_BEFORE_ASSIGNEE = (
+    _TrackedField("priority", "priority_changed", with_payload=True),
+    _TrackedField("severity", "severity_changed", with_payload=True),
+)
+_FIELDS_AFTER_ASSIGNEE = (
+    _TrackedField("resolution_message", "resolution_message_updated", blank_insensitive=True),
+    _TrackedField("admin_notes", "notes_updated", blank_insensitive=True),
+    _TrackedField(
+        "external_ticket_key",
+        "external_ticket_key_updated",
+        blank_insensitive=True,
+        store_blank_as_none=True,
+        with_payload=True,
+    ),
+    _TrackedField("external_ticket_url", "external_ticket_url_updated", blank_insensitive=True, store_blank_as_none=True),
+    _TrackedField("delivery_status", "delivery_status_changed", with_payload=True),
+    _TrackedField("delivery_notes", "delivery_notes_updated", blank_insensitive=True),
+)
+
+
+def _apply_status_transition(emit: Callable[..., None], req: WikiRequest, new_status: str | None) -> None:
+    current_status = legacy_status_to_workflow(req.status)
+    if new_status is None:
+        return
+    if new_status == current_status:
+        return
+    if new_status == "duplicate" and req.canonical_request_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Per marcare una richiesta come duplicata usa il caso canonico dedicato.",
+        )
+    req.status = new_status
+    if new_status != "duplicate" and req.canonical_request_id is not None:
+        previous_canonical = req.canonical_request_id
+        req.canonical_request_id = None
+        emit(event_type="duplicate_cleared", payload={"previous_canonical_request_id": str(previous_canonical)})
+    emit(event_type="status_changed", from_status=current_status, to_status=new_status)
+
+
+def _apply_assignee(db: Session, emit: Callable[..., None], req: WikiRequest, assigned_to: str | None) -> None:
+    if assigned_to is None:
+        return
+    old_assigned_to = req.assigned_to
+    username = assigned_to.strip()
+    if username:
+        assignee = db.query(ApplicationUser).filter(ApplicationUser.username == username).first()
+        if not assignee:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Assegnatario non valido.")
+        req.assigned_to = assignee.username
+    else:
+        req.assigned_to = None
+    if req.assigned_to != old_assigned_to:
+        emit(event_type="assignee_changed", payload={"from": old_assigned_to, "to": req.assigned_to})
+
+
+def _apply_tracked_field(emit: Callable[..., None], req: WikiRequest, field: _TrackedField, value: str | None) -> None:
+    if value is None:
+        return
+    old_value = getattr(req, field.attr)
+    new_value = field.stored(value)
+    setattr(req, field.attr, new_value)
+    if field.comparable(new_value) == field.comparable(old_value):
+        return
+    payload = {"from": field.comparable(old_value), "to": new_value} if field.with_payload else None
+    emit(event_type=field.event_type, payload=payload)
+
+
 def apply_request_status_update(
     db: Session,
     *,
@@ -513,113 +600,11 @@ def apply_request_status_update(
     payload: WikiRequestStatusUpdate,
     current_user: ApplicationUser,
 ) -> None:
-    current_status = legacy_status_to_workflow(req.status)
-
-    if payload.status is not None and payload.status != current_status:
-        if payload.status == "duplicate" and req.canonical_request_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Per marcare una richiesta come duplicata usa il caso canonico dedicato.",
-            )
-        req.status = payload.status
-        if payload.status != "duplicate" and req.canonical_request_id is not None:
-            previous_canonical = req.canonical_request_id
-            req.canonical_request_id = None
-            append_request_event(
-                db,
-                request_id=req.id,
-                event_type="duplicate_cleared",
-                actor_username=current_user.username,
-                payload={"previous_canonical_request_id": str(previous_canonical)},
-            )
-        append_request_event(
-            db,
-            request_id=req.id,
-            event_type="status_changed",
-            actor_username=current_user.username,
-            from_status=current_status,
-            to_status=payload.status,
-        )
-    if payload.priority is not None:
-        old_priority = req.priority
-        req.priority = payload.priority
-        if payload.priority != old_priority:
-            append_request_event(
-                db,
-                request_id=req.id,
-                event_type="priority_changed",
-                actor_username=current_user.username,
-                payload={"from": old_priority, "to": payload.priority},
-            )
-    if payload.severity is not None:
-        old_severity = req.severity
-        req.severity = payload.severity
-        if payload.severity != old_severity:
-            append_request_event(
-                db,
-                request_id=req.id,
-                event_type="severity_changed",
-                actor_username=current_user.username,
-                payload={"from": old_severity, "to": payload.severity},
-            )
-    if payload.assigned_to is not None:
-        old_assigned_to = req.assigned_to
-        assigned_to = payload.assigned_to.strip()
-        if assigned_to:
-            assignee = db.query(ApplicationUser).filter(ApplicationUser.username == assigned_to).first()
-            if not assignee:
-                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Assegnatario non valido.")
-            req.assigned_to = assignee.username
-        else:
-            req.assigned_to = None
-        if req.assigned_to != old_assigned_to:
-            append_request_event(
-                db,
-                request_id=req.id,
-                event_type="assignee_changed",
-                actor_username=current_user.username,
-                payload={"from": old_assigned_to, "to": req.assigned_to},
-            )
-    if payload.resolution_message is not None:
-        old_resolution_message = req.resolution_message or ""
-        req.resolution_message = payload.resolution_message
-        if (payload.resolution_message or "") != old_resolution_message:
-            append_request_event(db, request_id=req.id, event_type="resolution_message_updated", actor_username=current_user.username)
-    if payload.admin_notes is not None:
-        old_notes = req.admin_notes or ""
-        req.admin_notes = payload.admin_notes
-        if (payload.admin_notes or "") != old_notes:
-            append_request_event(db, request_id=req.id, event_type="notes_updated", actor_username=current_user.username)
-    if payload.external_ticket_key is not None:
-        old_ticket_key = req.external_ticket_key or ""
-        req.external_ticket_key = payload.external_ticket_key or None
-        if (req.external_ticket_key or "") != old_ticket_key:
-            append_request_event(
-                db,
-                request_id=req.id,
-                event_type="external_ticket_key_updated",
-                actor_username=current_user.username,
-                payload={"from": old_ticket_key or None, "to": req.external_ticket_key},
-            )
-    if payload.external_ticket_url is not None:
-        old_ticket_url = req.external_ticket_url or ""
-        req.external_ticket_url = payload.external_ticket_url or None
-        if (req.external_ticket_url or "") != old_ticket_url:
-            append_request_event(db, request_id=req.id, event_type="external_ticket_url_updated", actor_username=current_user.username)
-    if payload.delivery_status is not None:
-        old_delivery_status = req.delivery_status
-        req.delivery_status = payload.delivery_status
-        if req.delivery_status != old_delivery_status:
-            append_request_event(
-                db,
-                request_id=req.id,
-                event_type="delivery_status_changed",
-                actor_username=current_user.username,
-                payload={"from": old_delivery_status, "to": req.delivery_status},
-            )
-    if payload.delivery_notes is not None:
-        old_delivery_notes = req.delivery_notes or ""
-        req.delivery_notes = payload.delivery_notes
-        if (payload.delivery_notes or "") != old_delivery_notes:
-            append_request_event(db, request_id=req.id, event_type="delivery_notes_updated", actor_username=current_user.username)
+    emit = partial(append_request_event, db, request_id=req.id, actor_username=current_user.username)
+    _apply_status_transition(emit, req, payload.status)
+    for field in _FIELDS_BEFORE_ASSIGNEE:
+        _apply_tracked_field(emit, req, field, getattr(payload, field.attr))
+    _apply_assignee(db, emit, req, payload.assigned_to)
+    for field in _FIELDS_AFTER_ASSIGNEE:
+        _apply_tracked_field(emit, req, field, getattr(payload, field.attr))
     req.last_admin_update_at = now_utc()
