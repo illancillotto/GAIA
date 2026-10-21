@@ -40,6 +40,8 @@ import { dailyCellIndicators, kmInputPresentation } from "./daily-cell-model";
 import type { CollaboratorMonthTotals, MonthlyRecordFacts } from "./monthly-record-insights";
 import { ANOMALY_PANEL_FILTER_ACTIVE_CLASSES, ANOMALY_PANEL_FILTER_DESCRIPTIONS, ANOMALY_PANEL_FILTER_LABELS, ANOMALY_PANEL_GROUPING_LABELS, anomalyPanelComparisons, anomalyPanelCounts as countAnomalyPanelRecords, anomalyPanelFilterCount, buildAnomalyDayGroups, buildAnomalyCollaboratorGroups, filterAnomalyPanelRecords, pickFirstAnomalyPanelRecord } from "./anomaly-panel-model";
 import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup, AnomalyPanelFilter, AnomalyPanelGrouping } from "./anomaly-panel-model";
+import { defaultContractProfileEditorState, normalizeContractProfileForKind } from "./contract-profile-editor-model";
+import type { ContractProfileEditorState } from "./contract-profile-editor-model";
 import { detailAnomalyAttributes, detailAnomalyTitle, hasDetectedCause, hasInazTechnicalAbsence, recordStatusLabel, REFRESH_MESSAGE_TONE_CLASSES, syncJobBadgeVariant } from "./selected-day-detail-model";
 
 type DailyEditForm = {
@@ -85,11 +87,6 @@ type DayColumn = {
 
 type CellKind = "anomaly" | "analysis" | "special" | "ferie" | "permesso" | "malattia" | "absence" | "worked" | "rest";
 type DisplayedPunchRow = { time: string | null; direction: string | null; terminal_label: string | null };
-type ContractProfileEditorState = {
-  contractKind: NonNullable<PresenzeCollaborator["contract_kind"]> | "";
-  operaiGroup: NonNullable<PresenzeCollaborator["operai_group"]> | "";
-  standardDailyMinutes: string;
-};
 
 const WEEKDAY_LABELS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
 const INITIAL_VISIBLE_ROWS = 36;
@@ -178,14 +175,6 @@ function operaiGroupBadgeVariant(value: PresenzeCollaborator["operai_group"] | n
   if (value === "agrario") return "success";
   if (value === "catasto_magazzino") return "info";
   return "neutral";
-}
-
-function defaultContractProfileEditorState(collaborator: PresenzeCollaborator): ContractProfileEditorState {
-  return {
-    contractKind: collaborator.contract_kind ?? "",
-    operaiGroup: collaborator.operai_group ?? "",
-    standardDailyMinutes: collaborator.standard_daily_minutes != null ? String(collaborator.standard_daily_minutes) : "",
-  };
 }
 
 function contractKindOptionLabel(value: ContractProfileEditorState["contractKind"]): string {
@@ -1464,31 +1453,8 @@ export default function PresenzeGiornalierePage() {
 
   useEffect(() => {
     if (!contractProfileEditor) return;
-    if (contractProfileEditor.contractKind === "operaio") {
-      setContractProfileEditor((current) => {
-        if (!current) return current;
-        return {
-          ...current,
-          standardDailyMinutes: current.standardDailyMinutes || "420",
-        };
-      });
-      return;
-    }
-    if (contractProfileEditor.contractKind === "impiegato") {
-      setContractProfileEditor((current) => {
-        if (!current) return current;
-        return {
-          ...current,
-          operaiGroup: "",
-          standardDailyMinutes: current.standardDailyMinutes || "385",
-        };
-      });
-      return;
-    }
-    setContractProfileEditor((current) => {
-      if (!current || !current.operaiGroup) return current;
-      return { ...current, operaiGroup: "" };
-    });
+    const { contractKind } = contractProfileEditor;
+    setContractProfileEditor((current) => normalizeContractProfileForKind(current, contractKind));
   }, [contractProfileEditor?.contractKind]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
