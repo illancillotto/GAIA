@@ -2183,3 +2183,186 @@ def test_modular_bootstrap_and_dashboard_disabled_paths(monkeypatch: pytest.Monk
     )
     assert dashboard.worked_days_total == 0
     assert dashboard.schedule_stats == []
+
+
+def _bank_hours_balance_fixture(*, latest_balance: int | None = 300):
+    collaborator = SimpleNamespace(
+        id=uuid.uuid4(), employee_code="1854", name="Collaboratore", company_code="53", application_user_id=None
+    )
+
+    def snapshot(label: str, start: date, end: date, balance: int | None) -> SimpleNamespace:
+        return SimpleNamespace(
+            label=label, period_start=start, period_end=end, residuo_prec_minutes=1,
+            spettante_minutes=2, fruito_minutes=3, saldo_totale_minutes=balance,
+        )
+
+    def adjustment(label: str, when: date, status: str, delta: int, kind: str = "correction") -> SimpleNamespace:
+        return SimpleNamespace(label=label, adjustment_date=when, approval_status=status, delta_minutes=delta, kind=kind)
+
+    snapshots = [
+        snapshot("S1", date(2026, 4, 1), date(2026, 4, 30), 100),
+        snapshot("S2", date(2026, 5, 1), date(2026, 5, 31), 200),
+        snapshot("S3", date(2026, 6, 1), date(2026, 6, 30), latest_balance),
+    ]
+    adjustments = [
+        adjustment("A1", date(2026, 6, 15), "approved", 30),
+        adjustment("A2", date(2026, 5, 31), "approved", -20),
+        adjustment("A3", date(2026, 5, 15), "pending", 999),
+        adjustment("A4", date(2026, 5, 1), "approved", -50, "liquidation"),
+        adjustment("A5", date(2026, 4, 10), "approved", 5),
+    ]
+    return collaborator, snapshots, adjustments
+
+
+def _patch_bank_hours_detail_dependencies(monkeypatch, snapshots_by_collaborator, adjustments_by_collaborator, *, standard_daily_minutes=420):
+    from app.modules.presenze.router.helpers import bank_hours as bank_hours_helpers
+
+    guidance_calls: list[dict] = []
+    profile = SimpleNamespace(contract_kind="operaio", standard_daily_minutes=standard_daily_minutes)
+    monkeypatch.setattr(bank_hours_helpers, "_load_latest_template_codes_by_collaborator", lambda *_args: {})
+    monkeypatch.setattr(bank_hours_helpers, "_resolve_collaborator_contract_profile", lambda *_args, **_kwargs: (profile, "explicit"))
+    monkeypatch.setattr(
+        bank_hours_helpers, "_load_bank_hours_context",
+        lambda *_args, **_kwargs: (snapshots_by_collaborator, adjustments_by_collaborator),
+    )
+    monkeypatch.setattr(bank_hours_helpers, "get_bank_hours_guidance_config", lambda _db: "guidance-config")
+    monkeypatch.setattr(bank_hours_helpers, "_build_bank_hours_compensation_summary", lambda *_args, **_kwargs: "compensation")
+    monkeypatch.setattr(bank_hours_helpers, "_serialize_collaborator", lambda _db, item: item)
+    monkeypatch.setattr(bank_hours_helpers, "_serialize_bank_hours_snapshot", lambda item: item.label)
+    monkeypatch.setattr(bank_hours_helpers, "_serialize_bank_hours_adjustments", lambda _db, items: [item.label for item in items])
+    monkeypatch.setattr(
+        bank_hours_helpers, "_build_bank_hours_liquidation_guidance",
+        lambda **kwargs: guidance_calls.append(kwargs) or "guidance",
+    )
+    monkeypatch.setattr(bank_hours_helpers, "PresenzeBankHoursCollaboratorDetailResponse", lambda **kwargs: kwargs)
+    return bank_hours_helpers, guidance_calls
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to", "expected_snapshots", "expected_adjustments", "expected_approved"),
+    [
+        (date(2026, 5, 1), date(2026, 5, 31), ["S2"], ["A2", "A3", "A4"], -65),
+        (date(2026, 5, 1), None, ["S3", "S2"], ["A1", "A2", "A3", "A4"], -35),
+        (None, date(2026, 5, 31), ["S2", "S1"], ["A2", "A3", "A4", "A5"], -65),
+        (None, None, ["S3", "S2", "S1"], ["A1", "A2", "A3", "A4", "A5"], -35),
+        (date(2026, 5, 2), date(2026, 5, 30), [], ["A3"], -45),
+        (date(2026, 7, 1), None, [], [], -35),
+    ],
+)
+def test_bank_hours_collaborator_detail_balance_follows_date_window(
+    monkeypatch: pytest.MonkeyPatch, date_from, date_to, expected_snapshots, expected_adjustments, expected_approved
+) -> None:
+    collaborator, snapshots, adjustments = _bank_hours_balance_fixture()
+    helpers, guidance_calls = _patch_bank_hours_detail_dependencies(
+        monkeypatch, {collaborator.id: snapshots}, {collaborator.id: adjustments}
+    )
+
+    detail = helpers._build_bank_hours_collaborator_detail(
+        _QueuedDb(), collaborator, date_from=date_from, date_to=date_to
+    )
+
+    expected_effective = 300 + expected_approved
+    assert detail["collaborator"] is collaborator
+    assert detail["contract_profile_source"] == "explicit"
+    assert (detail["date_from"], detail["date_to"]) == (date_from, date_to)
+    assert detail["imported_balance_minutes"] == 300
+    assert detail["approved_adjustment_minutes"] == expected_approved
+    assert detail["effective_balance_minutes"] == expected_effective
+    assert detail["available_debit_minutes"] == expected_effective
+    assert detail["available_debit_days"] == round(expected_effective / 420, 2)
+    assert detail["snapshots"] == expected_snapshots
+    assert detail["adjustments"] == expected_adjustments
+    assert detail["compensation_summary"] == "compensation"
+    assert detail["liquidation_guidance"] == "guidance"
+    assert guidance_calls == [{
+        "available_debit_minutes": expected_effective,
+        "standard_daily_minutes": 420,
+        "contract_profile_source": "explicit",
+        "compensation_summary": "compensation",
+        "guidance_config": "guidance-config",
+    }]
+
+
+@pytest.mark.parametrize(
+    ("case", "standard_daily_minutes", "expected"),
+    [
+        ("no_movements", 420, (0, 0, 0, 0, 0.0, [], [])),
+        ("null_latest_balance", 420, (0, -50, -50, 0, 0.0, ["S1"], ["A1"])),
+        ("missing_daily_minutes", None, (250, 0, 250, 250, None, ["S1"], [])),
+    ],
+)
+def test_bank_hours_collaborator_detail_balance_edge_cases(
+    monkeypatch: pytest.MonkeyPatch, case, standard_daily_minutes, expected
+) -> None:
+    collaborator, _snapshots, _adjustments = _bank_hours_balance_fixture()
+    snapshots_by_collaborator: dict = {}
+    adjustments_by_collaborator: dict = {}
+    if case == "null_latest_balance":
+        snapshots_by_collaborator[collaborator.id] = [SimpleNamespace(
+            label="S1", period_start=date(2026, 5, 1), period_end=date(2026, 5, 31), saldo_totale_minutes=None,
+        )]
+        adjustments_by_collaborator[collaborator.id] = [SimpleNamespace(
+            label="A1", adjustment_date=date(2026, 5, 10), approval_status="approved", delta_minutes=-50, kind="liquidation",
+        )]
+    elif case == "missing_daily_minutes":
+        snapshots_by_collaborator[collaborator.id] = [SimpleNamespace(
+            label="S1", period_start=date(2026, 5, 1), period_end=date(2026, 5, 31), saldo_totale_minutes=250,
+        )]
+    helpers, guidance_calls = _patch_bank_hours_detail_dependencies(
+        monkeypatch, snapshots_by_collaborator, adjustments_by_collaborator,
+        standard_daily_minutes=standard_daily_minutes,
+    )
+
+    detail = helpers._build_bank_hours_collaborator_detail(
+        _QueuedDb(), collaborator, date_from=date(2026, 5, 1), date_to=date(2026, 5, 31)
+    )
+
+    assert (
+        detail["imported_balance_minutes"], detail["approved_adjustment_minutes"],
+        detail["effective_balance_minutes"], detail["available_debit_minutes"],
+        detail["available_debit_days"], detail["snapshots"], detail["adjustments"],
+    ) == expected
+    assert guidance_calls[0]["available_debit_minutes"] == expected[3]
+    assert guidance_calls[0]["standard_daily_minutes"] == standard_daily_minutes
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to"),
+    [
+        (date(2026, 5, 1), date(2026, 5, 31)),
+        (date(2026, 5, 1), None),
+        (None, date(2026, 5, 31)),
+        (None, None),
+        (date(2026, 5, 2), date(2026, 5, 30)),
+    ],
+)
+@pytest.mark.parametrize("latest_balance", [300, None, -400])
+def test_bank_hours_dashboard_and_detail_share_balance_projection(
+    monkeypatch: pytest.MonkeyPatch, date_from, date_to, latest_balance
+) -> None:
+    collaborator, snapshots, adjustments = _bank_hours_balance_fixture(latest_balance=latest_balance)
+    helpers, _guidance_calls = _patch_bank_hours_detail_dependencies(
+        monkeypatch, {collaborator.id: snapshots}, {collaborator.id: adjustments}
+    )
+
+    dashboard = helpers._build_bank_hours_dashboard(
+        _QueuedDb([collaborator]), date_from=date_from, date_to=date_to, q=None
+    )
+    detail = helpers._build_bank_hours_collaborator_detail(
+        _QueuedDb(), collaborator, date_from=date_from, date_to=date_to
+    )
+
+    [item] = dashboard.items
+    assert (
+        item.imported_balance_minutes, item.approved_adjustment_minutes, item.effective_balance_minutes,
+        item.available_debit_minutes, item.available_debit_days,
+    ) == (
+        detail["imported_balance_minutes"], detail["approved_adjustment_minutes"],
+        detail["effective_balance_minutes"], detail["available_debit_minutes"], detail["available_debit_days"],
+    )
+    assert item.manual_adjustment_count == len(detail["adjustments"])
+    assert item.latest_snapshot_period_start == date(2026, 6, 1)
+    assert item.imported_prev_balance_minutes == 1
+    assert item.imported_accrued_minutes == 2 * len(detail["snapshots"])
+    assert item.imported_used_minutes == 3 * len(detail["snapshots"])
+    assert item.liquidation_minutes_total == 50
