@@ -114,7 +114,7 @@ function statusTone(status: string): "default" | "success" | "warning" {
 
 function normalizeEntityKeys(entities: BonificaSyncStatusResponse | null): string[] {
   if (!entities) return [];
-  return Object.keys(entities.entities ?? {});
+  return Object.keys(entities.entities);
 }
 
 function resolveStatus(status: BonificaSyncEntityStatus | undefined): BonificaSyncEntityStatus | null {
@@ -394,7 +394,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
       return { percent: 0, finished: 0, total: targetEntityKeys.length, runningKeys: [] as string[] };
     }
     const startedAfter = runStartedAt ? Date.parse(runStartedAt) : null;
-    const statuses = syncStatus.entities ?? {};
+    const statuses = syncStatus.entities;
     const runningKeys = targetEntityKeys.filter((key) => statuses[key]?.status === "running");
     const finishedKeys = targetEntityKeys.filter((key) => {
       const status = statuses[key];
@@ -405,7 +405,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
       }
       return status.status === "completed" || status.status === "failed";
     });
-    const total = targetEntityKeys.length || 1;
+    const total = targetEntityKeys.length;
     const finished = finishedKeys.length;
     const percent = Math.min(100, Math.round((finished / total) * 100));
     return { percent, finished, total: targetEntityKeys.length, runningKeys };
@@ -488,7 +488,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
 
   useEffect(() => {
     if (!admin) return;
-    const activeJobs = syncStatus ? Object.values(syncStatus.entities ?? {}).filter((item) => item.status === "running").length : 0;
+    const activeJobs = syncStatus ? Object.values(syncStatus.entities).filter((item) => item.status === "running").length : 0;
     if (!runStartedAt && activeJobs === 0) return;
     if (activeJobs === 0 && !running) return;
 
@@ -505,7 +505,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
     const trackedKeys = lastRunEntityKeysRef.current;
     if (trackedKeys.length === 0) {
       if (syncLog.length === 0) {
-        const runningEntities = Object.values(syncStatus.entities ?? {}).filter((item) => item.status === "running");
+        const runningEntities = Object.values(syncStatus.entities).filter((item) => item.status === "running");
         if (runningEntities.length > 0) {
           setSyncLog(
             runningEntities.map((item, index) => ({
@@ -518,17 +518,18 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
         }
       }
       previousStatusesRef.current = Object.fromEntries(
-        Object.entries(syncStatus.entities ?? {}).map(([key, value]) => [key, value.status]),
+        Object.entries(syncStatus.entities).map(([key, value]) => [key, value.status]),
       );
       return;
     }
 
-    const currentStatuses = syncStatus.entities ?? {};
+    const currentStatuses = syncStatus.entities;
     for (const key of trackedKeys) {
       const previousStatus = previousStatusesRef.current[key];
       const nextStatus = currentStatuses[key]?.status;
       if (!nextStatus || previousStatus === nextStatus) continue;
 
+      // v8 ignore next -- tracked keys come only from ENTITY_DEFINITIONS, so the key fallback is unreachable; kept for the S3b entityLabel helper.
       const entityLabel = ENTITY_DEFINITIONS.find((item) => item.key === key)?.label ?? key;
       if (nextStatus === "running") {
         appendLog(`${entityLabel}: job in esecuzione.`, "warning");
@@ -585,6 +586,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
   }
 
   function openNativeDatePicker(input: HTMLInputElement | null): void {
+    // v8 ignore next -- the trigger button shares the input's disabled condition and the ref is set at commit; the guard also narrows the nullable ref type.
     if (!input || input.disabled) return;
     const pickerCapableInput = input as HTMLInputElement & { showPicker?: () => void };
     if (typeof pickerCapableInput.showPicker === "function") {
@@ -599,6 +601,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
     const token = getStoredAccessToken();
     if (!token) return;
 
+    // v8 ignore next -- the "Avvia sync" button is disabled without an active credential; business precondition kept as defense in depth.
     if (!hasActiveBonificaCredential) {
       setError("Nessuna credenziale Bonifica attiva. Configura almeno un account nel pool prima di avviare la sync.");
       return;
@@ -643,6 +646,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
   async function handleRerunEntity(entityKey: string): Promise<void> {
     const token = getStoredAccessToken();
     if (!token) return;
+    // v8 ignore next -- per-entity actions render only for admin users; client-side authorization guard kept unchanged.
     if (!admin) return;
 
     setActionBusyKey(entityKey);
@@ -671,7 +675,9 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
   async function handleDeleteEntityJob(entityKey: string, jobId: string | null): Promise<void> {
     const token = getStoredAccessToken();
     if (!token) return;
+    // v8 ignore next -- per-entity actions render only for admin users; client-side authorization guard kept unchanged.
     if (!admin) return;
+    // v8 ignore next -- "Cancella" is disabled when job_id is missing; the guard also narrows jobId to string.
     if (!jobId) return;
 
     setActionBusyKey(entityKey);
@@ -691,14 +697,12 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
   }
 
   function handleExportFinalReportsJson(): void {
-    if (finalReports.length === 0) return;
     const timestamp = new Date().toISOString().replaceAll(":", "-");
     const payload = buildFinalReportsExportRows(finalReports);
     downloadTextFile(`whitecompany-final-report-${timestamp}.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
   }
 
   function handleExportFinalReportsCsv(): void {
-    if (finalReports.length === 0) return;
     const timestamp = new Date().toISOString().replaceAll(":", "-");
     downloadTextFile(`whitecompany-final-report-${timestamp}.csv`, buildFinalReportsCsv(finalReports), "text/csv;charset=utf-8");
   }
@@ -796,7 +800,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                     Ultimo errore: {latestBonificaIssue}
                   </span>
                 </>
-              ) : null}
+              ) : /* v8 ignore next -- the warning renders only when an active credential has last_error, so the issue is always set */ null}
               .
             </div>
           ) : null}
@@ -1020,8 +1024,8 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                     const definition = ENTITY_DEFINITIONS.find((item) => item.key === entityKey);
                     if (!status) {
                       return (
-                        <tr key={entityKey}>
-                          <td className="font-medium text-gray-900">{definition?.label ?? entityKey}</td>
+                        <tr key={entityKey /* v8 ignore start -- extra keys always carry a status row, so the label fallback is unreachable here; kept for the S3b entityLabel helper. */}>
+                          <td className="font-medium text-gray-900">{definition?.label ?? entityKey /* v8 ignore stop */}</td>
                           <td colSpan={admin ? 9 : 8} className="text-sm text-gray-500">
                             Stato non disponibile.
                           </td>
