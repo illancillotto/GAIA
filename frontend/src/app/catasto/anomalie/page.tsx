@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { CatastoPage } from "@/components/catasto/catasto-page";
@@ -165,6 +165,84 @@ function getPageCount(total: number, pageSize: number): number {
   return Math.ceil(total / pageSize);
 }
 
+type WizardItemsRequest = Parameters<typeof catastoGetCfWizardItems>[1];
+
+type WizardPageLoad<Item extends { anomalia_id: string }> = {
+  active: boolean;
+  fetchItems: (token: string, params: WizardItemsRequest) => Promise<{ items: Item[]; total: number }>;
+  anno: string;
+  distretto: string;
+  page: number;
+  draftFor: (item: Item) => string | undefined;
+  defaultErrorMessage: string;
+  setBusy: (busy: boolean) => void;
+  setPage: (page: number) => void;
+  setItems: (items: Item[]) => void;
+  setTotal: (total: number) => void;
+  setDrafts: Dispatch<SetStateAction<Record<string, string>>>;
+  setError: (error: string | null) => void;
+};
+
+function cfWizardDraft(item: CatAnomaliaCfWizardItem): string {
+  return item.suggested_codice_fiscale ?? item.codice_fiscale ?? "";
+}
+
+function firstCandidateDraft(item: { candidates: Array<{ id: string }> }): string | undefined {
+  return item.candidates[0]?.id;
+}
+
+function mergeWizardDrafts<Item extends { anomalia_id: string }>(
+  current: Record<string, string>,
+  items: Item[],
+  draftFor: (item: Item) => string | undefined,
+): Record<string, string> {
+  const next = { ...current };
+  for (const item of items) {
+    if (next[item.anomalia_id]) {
+      continue;
+    }
+    const draft = draftFor(item);
+    if (draft !== undefined) {
+      next[item.anomalia_id] = draft;
+    }
+  }
+  return next;
+}
+
+async function loadWizardPage<Item extends { anomalia_id: string }>(load: WizardPageLoad<Item>): Promise<void> {
+  if (!load.active) {
+    return;
+  }
+
+  const token = getStoredAccessToken();
+  if (!token) {
+    return;
+  }
+
+  load.setBusy(true);
+  try {
+    const data = await load.fetchItems(token, {
+      status: "aperta",
+      anno: load.anno ? Number(load.anno) : undefined,
+      distretto: load.distretto || undefined,
+      page: load.page,
+      pageSize: WIZARD_PAGE_SIZE,
+    });
+    if (data.items.length === 0 && data.total > 0 && load.page > 1) {
+      load.setPage(1);
+      return;
+    }
+    load.setItems(data.items);
+    load.setTotal(data.total);
+    load.setDrafts((current) => mergeWizardDrafts(current, data.items, load.draftFor));
+    load.setError(null);
+  } catch (loadError) {
+    load.setError(loadError instanceof Error ? loadError.message : load.defaultErrorMessage);
+  } finally {
+    load.setBusy(false);
+  }
+}
+
 export default function CatastoAnomaliePage() {
   return (
     <Suspense fallback={<div className="p-6 text-sm text-gray-500">Caricamento anomalie...</div>}>
@@ -317,131 +395,53 @@ function CatastoAnomaliePageContent() {
     overviewPage,
   ]);
 
-  const loadCfWizard = useCallback(async (): Promise<void> => {
-    if (wizardMode !== "cf") {
-      return;
-    }
+  const loadCfWizard = useCallback((): Promise<void> => loadWizardPage({
+    active: wizardMode === "cf",
+    fetchItems: catastoGetCfWizardItems,
+    anno: filters.anno,
+    distretto: filters.distretto,
+    page: cfPage,
+    draftFor: cfWizardDraft,
+    defaultErrorMessage: "Errore caricamento workspace CF",
+    setBusy: setCfBusy,
+    setPage: setCfPage,
+    setItems: setCfItems,
+    setTotal: setCfTotal,
+    setDrafts: setCfDrafts,
+    setError: setCfError,
+  }), [cfPage, filters.anno, filters.distretto, wizardMode]);
 
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
+  const loadComuneWizard = useCallback((): Promise<void> => loadWizardPage({
+    active: wizardMode === "comune",
+    fetchItems: catastoGetComuneWizardItems,
+    anno: filters.anno,
+    distretto: filters.distretto,
+    page: comunePage,
+    draftFor: firstCandidateDraft,
+    defaultErrorMessage: "Errore caricamento workspace comuni",
+    setBusy: setComuneBusy,
+    setPage: setComunePage,
+    setItems: setComuneItems,
+    setTotal: setComuneTotal,
+    setDrafts: setComuneDrafts,
+    setError: setComuneError,
+  }), [comunePage, filters.anno, filters.distretto, wizardMode]);
 
-    setCfBusy(true);
-    try {
-      const data = await catastoGetCfWizardItems(token, {
-        status: "aperta",
-        anno: filters.anno ? Number(filters.anno) : undefined,
-        distretto: filters.distretto || undefined,
-        page: cfPage,
-        pageSize: WIZARD_PAGE_SIZE,
-      });
-      if (data.items.length === 0 && data.total > 0 && cfPage > 1) {
-        setCfPage(1);
-        return;
-      }
-      setCfItems(data.items);
-      setCfTotal(data.total);
-      setCfDrafts((current) => {
-        const next = { ...current };
-        for (const item of data.items) {
-          if (!next[item.anomalia_id]) {
-            next[item.anomalia_id] = item.suggested_codice_fiscale ?? item.codice_fiscale ?? "";
-          }
-        }
-        return next;
-      });
-      setCfError(null);
-    } catch (loadError) {
-      setCfError(loadError instanceof Error ? loadError.message : "Errore caricamento workspace CF");
-    } finally {
-      setCfBusy(false);
-    }
-  }, [cfPage, filters.anno, filters.distretto, wizardMode]);
-
-  const loadComuneWizard = useCallback(async (): Promise<void> => {
-    if (wizardMode !== "comune") {
-      return;
-    }
-
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
-
-    setComuneBusy(true);
-    try {
-      const data = await catastoGetComuneWizardItems(token, {
-        status: "aperta",
-        anno: filters.anno ? Number(filters.anno) : undefined,
-        distretto: filters.distretto || undefined,
-        page: comunePage,
-        pageSize: WIZARD_PAGE_SIZE,
-      });
-      if (data.items.length === 0 && data.total > 0 && comunePage > 1) {
-        setComunePage(1);
-        return;
-      }
-      setComuneItems(data.items);
-      setComuneTotal(data.total);
-      setComuneDrafts((current) => {
-        const next = { ...current };
-        for (const item of data.items) {
-          if (!next[item.anomalia_id] && item.candidates[0]) {
-            next[item.anomalia_id] = item.candidates[0].id;
-          }
-        }
-        return next;
-      });
-      setComuneError(null);
-    } catch (loadError) {
-      setComuneError(loadError instanceof Error ? loadError.message : "Errore caricamento workspace comuni");
-    } finally {
-      setComuneBusy(false);
-    }
-  }, [comunePage, filters.anno, filters.distretto, wizardMode]);
-
-  const loadParticellaWizard = useCallback(async (): Promise<void> => {
-    if (wizardMode !== "particella") {
-      return;
-    }
-
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
-
-    setParticellaBusy(true);
-    try {
-      const data = await catastoGetParticellaWizardItems(token, {
-        status: "aperta",
-        anno: filters.anno ? Number(filters.anno) : undefined,
-        distretto: filters.distretto || undefined,
-        page: particellaPage,
-        pageSize: WIZARD_PAGE_SIZE,
-      });
-      if (data.items.length === 0 && data.total > 0 && particellaPage > 1) {
-        setParticellaPage(1);
-        return;
-      }
-      setParticellaItems(data.items);
-      setParticellaTotal(data.total);
-      setParticellaDrafts((current) => {
-        const next = { ...current };
-        for (const item of data.items) {
-          if (!next[item.anomalia_id] && item.candidates[0]) {
-            next[item.anomalia_id] = item.candidates[0].id;
-          }
-        }
-        return next;
-      });
-      setParticellaError(null);
-    } catch (loadError) {
-      setParticellaError(loadError instanceof Error ? loadError.message : "Errore caricamento workspace particelle");
-    } finally {
-      setParticellaBusy(false);
-    }
-  }, [filters.anno, filters.distretto, particellaPage, wizardMode]);
+  const loadParticellaWizard = useCallback((): Promise<void> => loadWizardPage({
+    active: wizardMode === "particella",
+    fetchItems: catastoGetParticellaWizardItems,
+    anno: filters.anno,
+    distretto: filters.distretto,
+    page: particellaPage,
+    draftFor: firstCandidateDraft,
+    defaultErrorMessage: "Errore caricamento workspace particelle",
+    setBusy: setParticellaBusy,
+    setPage: setParticellaPage,
+    setItems: setParticellaItems,
+    setTotal: setParticellaTotal,
+    setDrafts: setParticellaDrafts,
+    setError: setParticellaError,
+  }), [filters.anno, filters.distretto, particellaPage, wizardMode]);
 
   const loadAdeScan = useCallback(async (): Promise<void> => {
     const token = getStoredAccessToken();
