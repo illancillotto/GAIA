@@ -13586,3 +13586,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   27, R166); quattro warning nel nuovo test worker di R152. Nessuna nuova
   violation error.
 - Dopo la sync: `complexity-baseline-verify` riproducibile.
+
+## 2026-10-21 - Swarm per modulo: ondata 4 (R181-R183, F01b, F05, F07)
+
+- R182 (D-EL3, IMPROVED): helper condiviso `errorMessageOr` in
+  `lib/presentation.ts`; sostituisce i duplicati `getCapacitasOperationErrorMessage`
+  e `providerCommandError` e gli 11 ternari di BatchDetail.
+  `ElaborazioneBatchDetailWorkspace` cognitive 210 -> 187 (LOC file invariato 787).
+- R181 (IMPROVED): codice morto R159 rimosso con prova, I001 corretto e helper
+  `_load_current_particelle_by_key` condiviso fra analyze e import distretti;
+  `import_distretti_excel.py` 614 -> 607 LOC dopo F01b. F01b (D-CA1): fix
+  normalizzazione `num_distretto` con `distretti_lookup.py`; coverage 100% dei tre
+  file. Aperti Q3 (forma canonica salvata) e bonifica duplicati `cat_distretti`.
+- F07 (D-NW3b): advisory lock PostgreSQL di sessione (chiave 2200614) attorno alle
+  scansioni di rete: route 409, scheduler skip con log, no-op su SQLite; PRD e
+  runbook network aggiornati.
+- R183 (REORGANIZED_AND_CHARACTERIZED) + F05 (D-PR2): tick di polling del refresh
+  INAZ estratto in `inaz-refresh-polling.ts`; fix del ramo completed (record
+  ricaricato prima di pubblicare il job). `PresenzeGiornalierePage` 297 -> 287.
+- Gate sul risultato combinato (clone privato): backend 7875 passed / 449 skipped,
+  frontend 362 file / 6002 test, smoke 18/18, tsc, eslint, next build,
+  quality-test, complexity-check, ratchet merge-base e branch a zero finding;
+  `lint-backend` rosso solo per i 2 errori preesistenti di `ruolo/repositories.py`
+  (freeze Ruolo). Graphify: catasto-code, network-code, frontend, backend exit 0;
+  network-docs con gpt-6-luna `chunk 1/1 done`, nessun semantic chunk fallito.
+- Metriche di repository: Error 1849, Warning 2723 -> 2719, violation 4572 -> 4568,
+  callable cognitive >200 12 -> 11, somma cognitive 78281 -> 78217.
