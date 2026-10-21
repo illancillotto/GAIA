@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 
@@ -12,6 +11,7 @@ import { UtenzeSubjectVisuraCard } from "@/components/utenze/utenze-subject-visu
 import { UtenzeTerreniColtureSection } from "@/components/utenze/utenze-terreni-colture-section";
 import { UtenzeModulePage } from "@/components/utenze/utenze-module-page";
 import { useOverlayCloseButtonRef } from "@/components/utenze/use-overlay-close-button-ref";
+import { UtenzeDocumentPreviewBody, type SpreadsheetPreviewSheet } from "@/components/utenze/utenze-document-preview-body";
 import {
   createElaborazioneRichiesta,
   classifyUtenzeDocumentContent,
@@ -45,11 +45,6 @@ import type {
   ElaborazioneBatchDetail,
 } from "@/types/api";
 
-type SpreadsheetPreviewSheet = {
-  name: string;
-  rows: string[][];
-};
-
 function isMergedSubject(sourceNameRaw: string | null | undefined): boolean {
   return typeof sourceNameRaw === "string" && sourceNameRaw.includes("[MERGED->");
 }
@@ -62,6 +57,14 @@ type ManualUploadItem = {
 };
 
 type SubjectDetailTab = "scheda" | "payment_notices" | "meter_readings" | "land_crops" | "irrigation_applications";
+
+const SUBJECT_DETAIL_TABS: { value: SubjectDetailTab; label: string }[] = [
+  { value: "scheda", label: "Scheda soggetto" },
+  { value: "meter_readings", label: "Letture contatori" },
+  { value: "payment_notices", label: "Avvisi di pagamento" },
+  { value: "land_crops", label: "Terreni e colture" },
+  { value: "irrigation_applications", label: "Domande irrigue" },
+];
 
 type SubjectVisuraRequestState = {
   identifier: string;
@@ -1021,61 +1024,20 @@ function DetailContent({
       </div>
 
       <div className="flex flex-wrap gap-2 rounded-2xl border border-[#d9e8df] bg-white p-2 shadow-sm">
-        <button
-          className={
-            activeTab === "scheda"
-              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
-              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
-          }
-          type="button"
-          onClick={() => setActiveTab("scheda")}
-        >
-          Scheda soggetto
-        </button>
-        <button
-          className={
-            activeTab === "meter_readings"
-              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
-              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
-          }
-          type="button"
-          onClick={() => setActiveTab("meter_readings")}
-        >
-          Letture contatori
-        </button>
-        <button
-          className={
-            activeTab === "payment_notices"
-              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
-              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
-          }
-          type="button"
-          onClick={() => setActiveTab("payment_notices")}
-        >
-          Avvisi di pagamento
-        </button>
-        <button
-          className={
-            activeTab === "land_crops"
-              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
-              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
-          }
-          type="button"
-          onClick={() => setActiveTab("land_crops")}
-        >
-          Terreni e colture
-        </button>
-        <button
-          className={
-            activeTab === "irrigation_applications"
-              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
-              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
-          }
-          type="button"
-          onClick={() => setActiveTab("irrigation_applications")}
-        >
-          Domande irrigue
-        </button>
+        {SUBJECT_DETAIL_TABS.map((tab) => (
+          <button
+            className={
+              activeTab === tab.value
+                ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
+                : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
+            }
+            key={tab.value}
+            type="button"
+            onClick={() => setActiveTab(tab.value)}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {activeTab === "scheda" && nasImportStatus ? (
@@ -1351,84 +1313,16 @@ function DetailContent({
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-hidden px-6 py-4">
-              {isLoadingPreview ? <p className="text-sm text-gray-500">Caricamento anteprima...</p> : null}
-              {previewError ? <p className="text-sm text-red-600">{previewError}</p> : null}
-              {!isLoadingPreview && !previewError && previewUrl && previewKind === "pdf" ? (
-                <iframe className="h-full min-h-[70vh] w-full rounded-xl border border-gray-200" src={previewUrl} title={previewDocument.filename} />
-              ) : null}
-              {!isLoadingPreview && !previewError && previewUrl && previewKind === "image" ? (
-                <div className="flex h-full min-h-[70vh] items-center justify-center overflow-auto rounded-xl border border-gray-200 bg-gray-50 p-4">
-                  <Image
-                    src={previewUrl}
-                    alt={previewDocument.filename}
-                    width={1600}
-                    height={1200}
-                    unoptimized
-                    className="max-h-full max-w-full rounded-lg object-contain"
-                  />
-                </div>
-              ) : null}
-              {!isLoadingPreview && !previewError && previewKind === "docx" ? (
-                <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-6">
-                  {previewHtml ? (
-                    <div
-                      className="prose prose-sm max-w-none text-gray-700"
-                      dangerouslySetInnerHTML={{ __html: previewHtml }}
-                    />
-                  ) : (
-                    <p className="text-sm text-gray-500">Nessun contenuto leggibile disponibile per questo file DOCX.</p>
-                  )}
-                </div>
-              ) : null}
-              {!isLoadingPreview && !previewError && previewKind === "spreadsheet" ? (
-                <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-4">
-                  <div className="space-y-6">
-                    {spreadsheetPreview.length > 0 ? spreadsheetPreview.map((sheet) => (
-                      <section key={sheet.name}>
-                        <p className="mb-3 text-sm font-medium text-gray-900">{sheet.name}</p>
-                        {sheet.rows.length > 0 ? (
-                          <div className="overflow-x-auto rounded-lg border border-gray-100">
-                            <table className="min-w-full divide-y divide-gray-200 text-sm">
-                              <tbody className="divide-y divide-gray-100 bg-white">
-                                {sheet.rows.map((row, rowIndex) => (
-                                  <tr key={`${sheet.name}-${rowIndex}`}>
-                                    {row.map((cell, cellIndex) => (
-                                      <td key={`${sheet.name}-${rowIndex}-${cellIndex}`} className="px-3 py-2 align-top text-gray-700">
-                                        {cell || "—"}
-                                      </td>
-                                    ))}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : (
-                          <p className="text-sm text-gray-500">Foglio senza celle valorizzate.</p>
-                        )}
-                      </section>
-                    )) : (
-                      <p className="text-sm text-gray-500">Nessun dato tabellare leggibile disponibile per questo file.</p>
-                    )}
-                  </div>
-                </div>
-              ) : null}
-              {!isLoadingPreview && !previewError && previewKind === "text" ? (
-                <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-6">
-                  <pre className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700">{textPreview || "File di testo vuoto."}</pre>
-                </div>
-              ) : null}
-              {!isLoadingPreview && !previewError && previewUrl && previewKind === "download" ? (
-                <div className="flex h-full min-h-[70vh] items-center justify-center rounded-xl border border-dashed border-gray-200 bg-gray-50 p-6 text-center">
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">Anteprima inline non disponibile per questo formato.</p>
-                    <a className="btn-primary mt-4 inline-flex" href={previewUrl} download={previewDocument.filename}>
-                      Scarica documento
-                    </a>
-                  </div>
-                </div>
-              ) : null}
-            </div>
+            <UtenzeDocumentPreviewBody
+              error={previewError}
+              filename={previewDocument.filename}
+              html={previewHtml}
+              isLoading={isLoadingPreview}
+              kind={previewKind}
+              sheets={spreadsheetPreview}
+              text={textPreview}
+              url={previewUrl}
+            />
           </div>
         </div>
       ) : null}

@@ -428,7 +428,8 @@ test("utenze detail page keeps preview modal and delete password flow", () => {
   const apiClient = read("src/lib/api/utenze.ts");
 
   assert.match(detailPage, /Anteprima documento/);
-  assert.match(detailPage, /iframe className=/);
+  assert.match(detailPage, /<UtenzeDocumentPreviewBody/);
+  assert.match(read("src/components/utenze/utenze-document-preview-body.tsx"), /iframe className=/);
   assert.match(detailPage, /Cancellazione documento/);
   assert.match(apiClient, /X-GAIA-Delete-Password/);
   assert.match(detailPage, /cursor-pointer rounded-lg border border-gray-100/);

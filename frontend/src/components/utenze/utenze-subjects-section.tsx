@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, type MouseEvent } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -12,6 +11,7 @@ import { UtenzePaymentNoticesSection } from "@/components/utenze/utenze-payment-
 import { UtenzeCreateSubjectTrigger } from "@/components/utenze/utenze-create-subject-trigger";
 import { UtenzeSubjectDocumentsRefresh } from "@/components/utenze/utenze-subject-documents-refresh";
 import { useOverlayCloseButtonRef } from "@/components/utenze/use-overlay-close-button-ref";
+import { UtenzeDocumentPreviewBody, type SpreadsheetPreviewSheet } from "@/components/utenze/utenze-document-preview-body";
 import { downloadUtenzeDocumentBlob, downloadUtenzeExportBlob, getUtenzeSubject, getUtenzeSubjectAuditLog, getUtenzeSubjects, importUtenzeSubjectsCsv } from "@/lib/api";
 import { getDocumentPreviewKind, type DocumentPreviewKind } from "@/lib/document-preview";
 import { formatDateTime } from "@/lib/presentation";
@@ -32,8 +32,6 @@ const emptyFilters: FilterState = {
   letter: "",
   requiresReview: "",
 };
-
-type SpreadsheetPreviewSheet = { name: string; rows: string[][] };
 
 type SubjectModalTab = "scheda" | "avvisi";
 
@@ -902,81 +900,16 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
                 Chiudi
               </button>
             </div>
-            <div className="flex-1 overflow-hidden px-6 py-4">
-              {isLoadingPreview ? <p className="text-sm text-gray-500">Caricamento anteprima...</p> : null}
-              {previewError ? <p className="text-sm text-red-600">{previewError}</p> : null}
-              {!isLoadingPreview && !previewError && previewUrl && previewKind === "pdf" ? (
-                <iframe className="h-full min-h-[70vh] w-full rounded-xl border border-gray-200" src={previewUrl} title={previewDocument.filename} />
-              ) : null}
-              {!isLoadingPreview && !previewError && previewUrl && previewKind === "image" ? (
-                <div className="flex h-full min-h-[70vh] items-center justify-center overflow-auto rounded-xl border border-gray-200 bg-gray-50 p-4">
-                  <Image
-                    src={previewUrl}
-                    alt={previewDocument.filename}
-                    width={1600}
-                    height={1200}
-                    unoptimized
-                    className="max-h-full max-w-full rounded-lg object-contain"
-                  />
-                </div>
-              ) : null}
-              {!isLoadingPreview && !previewError && previewKind === "docx" ? (
-                <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-6">
-                  {previewHtml ? (
-                    <div className="prose prose-sm max-w-none text-gray-700" dangerouslySetInnerHTML={{ __html: previewHtml }} />
-                  ) : (
-                    <p className="text-sm text-gray-500">Nessun contenuto leggibile disponibile per questo file DOCX.</p>
-                  )}
-                </div>
-              ) : null}
-              {!isLoadingPreview && !previewError && previewKind === "spreadsheet" ? (
-                <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-4">
-                  <div className="space-y-6">
-                    {spreadsheetPreview.length > 0 ? spreadsheetPreview.map((sheet) => (
-                      <section key={sheet.name}>
-                        <p className="mb-3 text-sm font-medium text-gray-900">{sheet.name}</p>
-                        {sheet.rows.length > 0 ? (
-                          <div className="overflow-x-auto rounded-lg border border-gray-100">
-                            <table className="min-w-full divide-y divide-gray-200 text-sm">
-                              <tbody className="divide-y divide-gray-100 bg-white">
-                                {sheet.rows.map((row, rowIndex) => (
-                                  <tr key={`${sheet.name}-${rowIndex}`}>
-                                    {row.map((cell, cellIndex) => (
-                                      <td key={`${sheet.name}-${rowIndex}-${cellIndex}`} className="px-3 py-2 align-top text-gray-700">
-                                        {cell || "—"}
-                                      </td>
-                                    ))}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : (
-                          <p className="text-sm text-gray-500">Foglio senza celle valorizzate.</p>
-                        )}
-                      </section>
-                    )) : (
-                      <p className="text-sm text-gray-500">Nessun dato tabellare leggibile disponibile per questo file.</p>
-                    )}
-                  </div>
-                </div>
-              ) : null}
-              {!isLoadingPreview && !previewError && previewKind === "text" ? (
-                <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-6">
-                  <pre className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700">{textPreview || "File di testo vuoto."}</pre>
-                </div>
-              ) : null}
-              {!isLoadingPreview && !previewError && previewUrl && previewKind === "download" ? (
-                <div className="flex h-full min-h-[70vh] items-center justify-center rounded-xl border border-dashed border-gray-200 bg-gray-50 p-6 text-center">
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">Anteprima inline non disponibile per questo formato.</p>
-                    <a className="btn-primary mt-4 inline-flex" href={previewUrl} download={previewDocument.filename}>
-                      Scarica documento
-                    </a>
-                  </div>
-                </div>
-              ) : null}
-            </div>
+            <UtenzeDocumentPreviewBody
+              error={previewError}
+              filename={previewDocument.filename}
+              html={previewHtml}
+              isLoading={isLoadingPreview}
+              kind={previewKind}
+              sheets={spreadsheetPreview}
+              text={textPreview}
+              url={previewUrl}
+            />
           </div>
         </div>
       ) : null}
