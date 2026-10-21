@@ -148,6 +148,10 @@ def _wc_operator_display_name(wc_operator: WCOperator) -> str:
     return f"{wc_operator.first_name or ''} {wc_operator.last_name or ''}".strip() or wc_operator.username or str(wc_operator.id)
 
 
+def _vehicle_display_label(vehicle: Vehicle | None, fallback: str) -> str:
+    return getattr(vehicle, "plate_number", None) or getattr(vehicle, "name", None) or fallback
+
+
 def _build_session_attribution_context(db: Session, sessions: list[VehicleUsageSession]) -> SessionAttributionContext:
     linked_user_ids = {session.actual_driver_user_id for session in sessions if session.actual_driver_user_id}
     users_by_id: dict[int, ApplicationUser] = {}
@@ -563,9 +567,7 @@ def fuel_analytics(
         averages = _metrics_for_logs(vehicle_logs)
         top_vehicles_out.append(FuelTopItem(
             id=str(vid),
-            label=getattr(vehicles_map.get(vid), "plate_number", None)
-                  or getattr(vehicles_map.get(vid), "name", None)
-                  or str(vid),
+            label=_vehicle_display_label(vehicles_map.get(vid), str(vid)),
             total_liters=round(liters_by_vehicle[vid], 2),
             total_cost=round(cost_by_vehicle[vid], 2),
             refuel_count=count_by_vehicle[vid],
@@ -645,8 +647,7 @@ def fuel_analytics(
         if isinstance(fkey, _uuid.UUID):
             wco = wc_ops_map.get(fkey)
             if wco:
-                label = f"{wco.first_name or ''} {wco.last_name or ''}".strip() or wco.username or str(fkey)
-                return f"wc:{fkey}", label
+                return f"wc:{fkey}", _wc_operator_display_name(wco)
             return f"wc:{fkey}", str(fkey)
         return f"name:{fkey}", fkey  # legacy string key
 
@@ -709,7 +710,7 @@ def fuel_analytics(
             v = rel_vmap.get(vid)
             related_items.append(_related_usage_item(
                 vid,
-                getattr(v, "plate_number", None) or getattr(v, "name", None) or vid,
+                _vehicle_display_label(v, vid),
                 ls,
                 related_averages,
             ))
@@ -831,9 +832,7 @@ def km_analytics(
     top_vehicles_out = [
         KmTopItem(
             id=str(vid),
-            label=getattr(vehicles_map.get(vid), "plate_number", None)
-                  or getattr(vehicles_map.get(vid), "name", None)
-                  or str(vid),
+            label=_vehicle_display_label(vehicles_map.get(vid), str(vid)),
             total_km=round(km_by_vehicle[vid], 1),
             session_count=count_by_vehicle[vid],
             avg_km_per_session=(
@@ -882,8 +881,7 @@ def km_analytics(
         return _resolve_session_attribution(s, attribution_context).label
 
     def _vehicle_label_for_session(s: VehicleUsageSession) -> str:
-        v = vehicles_map.get(s.vehicle_id)
-        return getattr(v, "plate_number", None) or getattr(v, "name", None) or str(s.vehicle_id)
+        return _vehicle_display_label(vehicles_map.get(s.vehicle_id), str(s.vehicle_id))
 
     def _duration_minutes(s: VehicleUsageSession) -> int | None:
         if not s.ended_at:
