@@ -36,7 +36,7 @@ import type {
 import { collaboratorProfileFilterKey, selectMonthlyCollaboratorRows } from "./collaborator-rows";
 import type { DayFocusFilter, ProfileFilterKey } from "./collaborator-rows";
 import { buildMonthlyRecordInsights } from "./monthly-record-insights";
-import { dailyCellIndicators, kmInputPresentation } from "./daily-cell-model";
+import { dailyCellIndicators, dayCellClassName, kmInputPresentation } from "./daily-cell-model";
 import type { CollaboratorMonthTotals, MonthlyRecordFacts } from "./monthly-record-insights";
 import { ANOMALY_PANEL_FILTER_ACTIVE_CLASSES, ANOMALY_PANEL_FILTER_DESCRIPTIONS, ANOMALY_PANEL_FILTER_LABELS, ANOMALY_PANEL_GROUPING_LABELS, anomalyPanelComparisons, anomalyPanelCounts as countAnomalyPanelRecords, anomalyPanelFilterCount, buildAnomalyDayGroups, buildAnomalyCollaboratorGroups, filterAnomalyPanelRecords, pickFirstAnomalyPanelRecord } from "./anomaly-panel-model";
 import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup, AnomalyPanelFilter, AnomalyPanelGrouping } from "./anomaly-panel-model";
@@ -2139,7 +2139,7 @@ export default function PresenzeGiornalierePage() {
                         const record = recordIndex.get(`${collaborator.id}|${column.iso}`);
                         if (!record) {
                           return (
-                            <td key={column.iso} className={`border-b border-slate-100 px-1.5 py-2 ${column.isWeekend ? "bg-slate-100/50" : ""}`}>
+                            <td key={column.iso} className={dayCellClassName(column.isWeekend)}>
                               <div className="mx-auto h-[58px] w-[68px] rounded-xl bg-transparent" />
                             </td>
                           );
@@ -2150,7 +2150,7 @@ export default function PresenzeGiornalierePage() {
 
                         if (kmMode) {
                           return (
-                            <td key={column.iso} className={`border-b border-slate-100 px-1.5 py-2 ${column.isWeekend ? "bg-slate-100/50" : ""}`}>
+                            <td key={column.iso} className={dayCellClassName(column.isWeekend)}>
                               <input
                                 inputMode="numeric"
                                 {...kmInputPresentation(record.km_value, kmDrafts[record.id], canEdit, savingRecordId === record.id)}
@@ -2165,7 +2165,7 @@ export default function PresenzeGiornalierePage() {
                         }
 
                         return (
-                          <td key={column.iso} className={`border-b border-slate-100 px-1.5 py-2 ${column.isWeekend ? "bg-slate-100/50" : ""}`}>
+                          <td key={column.iso} className={dayCellClassName(column.isWeekend)}>
                             <button
                               type="button"
                               onClick={() => {

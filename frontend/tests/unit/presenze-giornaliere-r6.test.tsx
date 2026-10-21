@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import PresenzeGiornalierePage from "@/app/presenze/giornaliere/page";
-import { dailyCellIndicators, kmInputPresentation } from "@/app/presenze/giornaliere/daily-cell-model";
+import { dailyCellIndicators, dayCellClassName, kmInputPresentation } from "@/app/presenze/giornaliere/daily-cell-model";
 import type { PresenzeDailyRecord } from "@/types/api";
 
 const api = vi.hoisted(() => ({
@@ -87,6 +87,11 @@ describe("R6 operational display projections", () => {
 
   test.each([[true, true], [false, true], [false, false]] as const)("preserves canEdit=%s/saving=%s disabled OR", (canEdit, saving) => {
     expect(kmInputPresentation(0, undefined, canEdit, saving)).toEqual({ defaultValue: "0", disabled: true });
+  });
+
+  test("keeps the day cell class verbatim, including the trailing space on weekdays", () => {
+    expect(dayCellClassName(true)).toBe("border-b border-slate-100 px-1.5 py-2 bg-slate-100/50");
+    expect(dayCellClassName(false)).toBe("border-b border-slate-100 px-1.5 py-2 ");
   });
 });
 
