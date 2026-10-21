@@ -38,8 +38,8 @@ import type { DayFocusFilter, ProfileFilterKey } from "./collaborator-rows";
 import { buildMonthlyRecordInsights } from "./monthly-record-insights";
 import { dailyCellIndicators, kmInputPresentation } from "./daily-cell-model";
 import type { CollaboratorMonthTotals, MonthlyRecordFacts } from "./monthly-record-insights";
-import { anomalyPanelComparisons, anomalyPanelCounts as countAnomalyPanelRecords, buildAnomalyDayGroups, buildAnomalyCollaboratorGroups } from "./anomaly-panel-model";
-import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup } from "./anomaly-panel-model";
+import { ANOMALY_PANEL_FILTER_ACTIVE_CLASSES, ANOMALY_PANEL_FILTER_DESCRIPTIONS, ANOMALY_PANEL_FILTER_LABELS, ANOMALY_PANEL_GROUPING_LABELS, anomalyPanelComparisons, anomalyPanelCounts as countAnomalyPanelRecords, anomalyPanelFilterCount, buildAnomalyDayGroups, buildAnomalyCollaboratorGroups, filterAnomalyPanelRecords, pickFirstAnomalyPanelRecord } from "./anomaly-panel-model";
+import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup, AnomalyPanelFilter, AnomalyPanelGrouping } from "./anomaly-panel-model";
 import { detailAnomalyAttributes, detailAnomalyTitle, hasDetectedCause, hasInazTechnicalAbsence, recordStatusLabel, REFRESH_MESSAGE_TONE_CLASSES, syncJobBadgeVariant } from "./selected-day-detail-model";
 
 type DailyEditForm = {
@@ -90,8 +90,6 @@ type ContractProfileEditorState = {
   operaiGroup: NonNullable<PresenzeCollaborator["operai_group"]> | "";
   standardDailyMinutes: string;
 };
-type AnomalyPanelFilter = "all" | "anomaly" | "analysis";
-type AnomalyPanelGrouping = "day" | "collaborator";
 
 const WEEKDAY_LABELS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
 const INITIAL_VISIBLE_ROWS = 36;
@@ -202,12 +200,6 @@ function operaiGroupOptionLabel(value: ContractProfileEditorState["operaiGroup"]
   if (value === "agrario") return "Agrario";
   if (value === "catasto_magazzino") return "Catasto / magazzino";
   return "Non impostato";
-}
-
-function anomalyPanelKindLabel(value: AnomalyPanelFilter): string {
-  if (value === "anomaly") return "Correggere subito";
-  if (value === "analysis") return "Da verificare";
-  return "Tutte";
 }
 
 function anomalyCardBadgeLabel(kind: MonthAnomalyRecord["kind"]): string {
@@ -1162,7 +1154,7 @@ export default function PresenzeGiornalierePage() {
     [monthAnomalyRecords],
   );
   const anomalyPanelRecords = useMemo(
-    () => monthAnomalyRecords.filter((item) => anomalyPanelFilter === "all" || item.kind === anomalyPanelFilter),
+    () => filterAnomalyPanelRecords(monthAnomalyRecords, anomalyPanelFilter),
     [anomalyPanelFilter, monthAnomalyRecords],
   );
   const anomalyPanelCollaboratorIds = useMemo(
@@ -1178,7 +1170,7 @@ export default function PresenzeGiornalierePage() {
     [monthAnomalyRecords],
   );
   const firstAnomalyPanelRecord = useMemo(
-    () => anomalyPanelRecords.find((item) => item.kind === "anomaly") ?? anomalyPanelRecords[0] ?? null,
+    () => pickFirstAnomalyPanelRecord(anomalyPanelRecords),
     [anomalyPanelRecords],
   );
   const anomalyPanelDayGroups = useMemo<AnomalyPanelDayGroup[]>(
@@ -2001,11 +1993,7 @@ export default function PresenzeGiornalierePage() {
 
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     {(["all", "anomaly", "analysis"] as const).map((option) => {
-                      const count = option === "all"
-                        ? monthAnomalyRecords.length
-                        : option === "anomaly"
-                          ? anomalyPanelCounts.anomaly
-                          : anomalyPanelCounts.analysis;
+                      const count = anomalyPanelFilterCount(option, monthAnomalyRecords.length, anomalyPanelCounts);
                       return (
                         <button
                           key={option}
@@ -2013,24 +2001,16 @@ export default function PresenzeGiornalierePage() {
                           onClick={() => setAnomalyPanelFilter(option)}
                           className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                             anomalyPanelFilter === option
-                              ? option === "anomaly"
-                                ? "bg-red-700 text-white"
-                                : option === "analysis"
-                                  ? "bg-amber-600 text-white"
-                                  : "bg-slate-900 text-white"
+                              ? ANOMALY_PANEL_FILTER_ACTIVE_CLASSES[option]
                               : "bg-white text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-50"
                           }`}
                         >
-                          {anomalyPanelKindLabel(option)} ({count})
+                          {ANOMALY_PANEL_FILTER_LABELS[option]} ({count})
                         </button>
                       );
                     })}
                     <span className="text-xs text-slate-500">
-                      {anomalyPanelFilter === "all"
-                        ? "Vista completa"
-                        : anomalyPanelFilter === "anomaly"
-                          ? "Mostra solo le giornate bloccanti"
-                          : "Mostra solo i casi da verificare"}
+                      {ANOMALY_PANEL_FILTER_DESCRIPTIONS[anomalyPanelFilter]}
                     </span>
                   </div>
 
@@ -2047,7 +2027,7 @@ export default function PresenzeGiornalierePage() {
                             : "bg-white text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-50"
                         }`}
                       >
-                        {option === "day" ? "Giorno" : "Collaboratore"}
+                        {ANOMALY_PANEL_GROUPING_LABELS[option]}
                       </button>
                     ))}
                   </div>
