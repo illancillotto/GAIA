@@ -20,62 +20,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { TruckIcon, RefreshIcon, AlertTriangleIcon, DocumentIcon, SearchIcon } from "@/components/ui/icons";
 import { getVehicleAutodocSyncStatus, getVehicles, getActivities, getReports, getCases, queueVehicleAutodocSync, type VehicleAutodocSyncJob } from "@/features/operazioni/api/client";
-
-const vehicleStatusTone: Record<string, string> = {
-  available: "bg-emerald-50 text-emerald-700",
-  assigned: "bg-sky-50 text-sky-700",
-  in_use: "bg-amber-50 text-amber-700",
-  maintenance: "bg-rose-50 text-rose-700",
-  out_of_service: "bg-gray-100 text-gray-600",
-};
-
-const vehicleStatusLabels: Record<string, string> = {
-  available: "Disponibile",
-  assigned: "Assegnato",
-  in_use: "In utilizzo",
-  maintenance: "Manutenzione",
-  out_of_service: "Fuori servizio",
-};
-
-const activityStatusTone: Record<string, string> = {
-  draft: "bg-gray-100 text-gray-600",
-  in_progress: "bg-sky-50 text-sky-700",
-  submitted: "bg-amber-50 text-amber-700",
-  under_review: "bg-purple-50 text-purple-700",
-  approved: "bg-emerald-50 text-emerald-700",
-  rejected: "bg-rose-50 text-rose-700",
-};
-
-const activityStatusLabels: Record<string, string> = {
-  draft: "Bozza",
-  in_progress: "In corso",
-  submitted: "Inviata",
-  under_review: "In revisione",
-  approved: "Approvata",
-  rejected: "Respinta",
-};
-
-const caseStatusTone: Record<string, string> = {
-  open: "bg-sky-50 text-sky-700",
-  assigned: "bg-indigo-50 text-indigo-700",
-  acknowledged: "bg-purple-50 text-purple-700",
-  in_progress: "bg-amber-50 text-amber-700",
-  resolved: "bg-emerald-50 text-emerald-700",
-  closed: "bg-gray-100 text-gray-600",
-  cancelled: "bg-rose-50 text-rose-700",
-  reopened: "bg-orange-50 text-orange-700",
-};
-
-const caseStatusLabels: Record<string, string> = {
-  open: "Aperta",
-  assigned: "Assegnata",
-  acknowledged: "Presa in carico",
-  in_progress: "In lavorazione",
-  resolved: "Risolto",
-  closed: "Chiusa",
-  cancelled: "Annullata",
-  reopened: "Riaperta",
-};
+import { activityListItem, caseListItem, reportListItem, vehicleListItem } from "@/lib/operazioni-dashboard-list-items";
 
 type WorkspaceModalState = {
   href: string;
@@ -99,28 +44,6 @@ const EMPTY_QUICK_SEARCH_STATE: QuickSearchState = {
 
 function normalizeSearchTerm(value: string): string {
   return value.trim();
-}
-
-function truncateText(value: unknown, maxLength = 64): string {
-  if (typeof value !== "string") {
-    return "";
-  }
-  const normalized = value.trim().replace(/\s+/g, " ");
-  if (normalized.length <= maxLength) {
-    return normalized;
-  }
-  return `${normalized.slice(0, maxLength - 1)}…`;
-}
-
-function formatDateLabel(value: unknown): string {
-  if (typeof value !== "string") {
-    return "";
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return "";
-  }
-  return parsed.toLocaleDateString("it-IT");
 }
 
 function QuickSearchInput({
@@ -562,20 +485,11 @@ function DashboardContent() {
               ) : (
                 <div className="max-h-[28rem] overflow-y-auto pr-1">
                   <OperazioniList>
-                    {vehicles.map((vehicle) => (
+                    {vehicles.map(vehicleListItem).map(({ key, modal, ...row }) => (
                       <OperazioniListLink
-                        key={String(vehicle.id)}
-                        onClick={() => {
-                          setWorkspaceModal({
-                            href: `/operazioni/mezzi/${String(vehicle.id)}`,
-                            title: String(vehicle.name),
-                            description: `Scheda veicolo · ${String(vehicle.code ?? vehicle.id)}${vehicle.plate_number ? ` · ${vehicle.plate_number}` : ""}`,
-                          });
-                        }}
-                        title={String(vehicle.name)}
-                        meta={`${String(vehicle.code ?? "")}${vehicle.plate_number ? ` · ${vehicle.plate_number}` : ""}${truncateText(vehicle.notes) ? ` · ${truncateText(vehicle.notes)}` : ""}`}
-                        status={vehicleStatusLabels[String(vehicle.current_status)] || String(vehicle.current_status)}
-                        statusTone={vehicleStatusTone[String(vehicle.current_status)] || "bg-gray-100 text-gray-600"}
+                        key={key}
+                        onClick={() => setWorkspaceModal(modal)}
+                        {...row}
                       />
                     ))}
                   </OperazioniList>
@@ -607,20 +521,11 @@ function DashboardContent() {
                 </div>
                 <div className="max-h-[28rem] overflow-y-auto pr-1">
                   <OperazioniList>
-                    {vehicleSearch.items.map((vehicle) => (
+                    {vehicleSearch.items.map(vehicleListItem).map(({ key, modal, ...row }) => (
                       <OperazioniListLink
-                        key={String(vehicle.id)}
-                        onClick={() => {
-                          setWorkspaceModal({
-                            href: `/operazioni/mezzi/${String(vehicle.id)}`,
-                            title: String(vehicle.name),
-                            description: `Scheda veicolo · ${String(vehicle.code ?? vehicle.id)}${vehicle.plate_number ? ` · ${vehicle.plate_number}` : ""}`,
-                          });
-                        }}
-                        title={String(vehicle.name)}
-                        meta={`${String(vehicle.code ?? "")}${vehicle.plate_number ? ` · ${vehicle.plate_number}` : ""}${truncateText(vehicle.notes) ? ` · ${truncateText(vehicle.notes)}` : ""}`}
-                        status={vehicleStatusLabels[String(vehicle.current_status)] || String(vehicle.current_status)}
-                        statusTone={vehicleStatusTone[String(vehicle.current_status)] || "bg-gray-100 text-gray-600"}
+                        key={key}
+                        onClick={() => setWorkspaceModal(modal)}
+                        {...row}
                       />
                     ))}
                   </OperazioniList>
@@ -671,20 +576,11 @@ function DashboardContent() {
               ) : (
                 <div className="max-h-[28rem] overflow-y-auto pr-1">
                   <OperazioniList>
-                    {activities.map((activity) => (
+                    {activities.map(activityListItem).map(({ key, modal, ...row }) => (
                       <OperazioniListLink
-                        key={String(activity.id)}
-                        onClick={() => {
-                          setWorkspaceModal({
-                            href: `/operazioni/attivita/${String(activity.id)}`,
-                            title: String(activity.catalog_name ?? `Attività ${String(activity.id).substring(0, 8)}…`),
-                            description: "Dettaglio attività operatore in modale.",
-                          });
-                        }}
-                        title={String(activity.catalog_name ?? `Attività ${String(activity.id).substring(0, 8)}…`)}
-                        meta={`Operatore ID ${String(activity.operator_user_id ?? "—")}${formatDateLabel(activity.started_at) ? ` · ${formatDateLabel(activity.started_at)}` : ""}${truncateText(activity.text_note) ? ` · ${truncateText(activity.text_note)}` : ""}`}
-                        status={activityStatusLabels[String(activity.status)] || String(activity.status)}
-                        statusTone={activityStatusTone[String(activity.status)] || "bg-gray-100 text-gray-600"}
+                        key={key}
+                        onClick={() => setWorkspaceModal(modal)}
+                        {...row}
                       />
                     ))}
                   </OperazioniList>
@@ -716,20 +612,11 @@ function DashboardContent() {
                 </div>
                 <div className="max-h-[28rem] overflow-y-auto pr-1">
                   <OperazioniList>
-                    {activitySearch.items.map((activity) => (
+                    {activitySearch.items.map(activityListItem).map(({ key, modal, ...row }) => (
                       <OperazioniListLink
-                        key={String(activity.id)}
-                        onClick={() => {
-                          setWorkspaceModal({
-                            href: `/operazioni/attivita/${String(activity.id)}`,
-                            title: String(activity.catalog_name ?? `Attività ${String(activity.id).substring(0, 8)}…`),
-                            description: "Dettaglio attività operatore in modale.",
-                          });
-                        }}
-                        title={String(activity.catalog_name ?? `Attività ${String(activity.id).substring(0, 8)}…`)}
-                        meta={`Operatore ID ${String(activity.operator_user_id ?? "—")}${formatDateLabel(activity.started_at) ? ` · ${formatDateLabel(activity.started_at)}` : ""}${truncateText(activity.text_note) ? ` · ${truncateText(activity.text_note)}` : ""}`}
-                        status={activityStatusLabels[String(activity.status)] || String(activity.status)}
-                        statusTone={activityStatusTone[String(activity.status)] || "bg-gray-100 text-gray-600"}
+                        key={key}
+                        onClick={() => setWorkspaceModal(modal)}
+                        {...row}
                       />
                     ))}
                   </OperazioniList>
@@ -780,22 +667,11 @@ function DashboardContent() {
               ) : (
                 <div className="max-h-[28rem] overflow-y-auto pr-1">
                   <OperazioniList>
-                    {reports.map((report) => (
+                    {reports.map(reportListItem).map(({ key, modal, ...row }) => (
                       <OperazioniListLink
-                        key={String(report.id)}
-                        onClick={() => {
-                          setWorkspaceModal({
-                            href: `/operazioni/segnalazioni/${String(report.id)}`,
-                            title: String(report.title ?? "Segnalazione"),
-                            description: report.report_number
-                              ? `Segnalazione ${String(report.report_number)}`
-                              : "Dettaglio segnalazione in modale.",
-                          });
-                        }}
-                        title={String(report.title ?? "Senza titolo")}
-                        meta={`${String(report.report_number ?? "")}${formatDateLabel(report.created_at) ? ` · ${formatDateLabel(report.created_at)}` : ""}${truncateText(report.description) ? ` · ${truncateText(report.description)}` : ""}`}
-                        status={report.internal_case_id ? "Con pratica" : "Senza pratica"}
-                        statusTone={report.internal_case_id ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}
+                        key={key}
+                        onClick={() => setWorkspaceModal(modal)}
+                        {...row}
                       />
                     ))}
                   </OperazioniList>
@@ -827,22 +703,11 @@ function DashboardContent() {
                 </div>
                 <div className="max-h-[28rem] overflow-y-auto pr-1">
                   <OperazioniList>
-                    {reportSearch.items.map((report) => (
+                    {reportSearch.items.map(reportListItem).map(({ key, modal, ...row }) => (
                       <OperazioniListLink
-                        key={String(report.id)}
-                        onClick={() => {
-                          setWorkspaceModal({
-                            href: `/operazioni/segnalazioni/${String(report.id)}`,
-                            title: String(report.title ?? "Segnalazione"),
-                            description: report.report_number
-                              ? `Segnalazione ${String(report.report_number)}`
-                              : "Dettaglio segnalazione in modale.",
-                          });
-                        }}
-                        title={String(report.title ?? "Senza titolo")}
-                        meta={`${String(report.report_number ?? "")}${formatDateLabel(report.created_at) ? ` · ${formatDateLabel(report.created_at)}` : ""}${truncateText(report.description) ? ` · ${truncateText(report.description)}` : ""}`}
-                        status={report.internal_case_id ? "Con pratica" : "Senza pratica"}
-                        statusTone={report.internal_case_id ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}
+                        key={key}
+                        onClick={() => setWorkspaceModal(modal)}
+                        {...row}
                       />
                     ))}
                   </OperazioniList>
@@ -893,22 +758,11 @@ function DashboardContent() {
               ) : (
                 <div className="max-h-[28rem] overflow-y-auto pr-1">
                   <OperazioniList>
-                    {cases.map((caseItem) => (
+                    {cases.map(caseListItem).map(({ key, modal, ...row }) => (
                       <OperazioniListLink
-                        key={String(caseItem.id)}
-                        onClick={() => {
-                          setWorkspaceModal({
-                            href: `/operazioni/pratiche/${String(caseItem.id)}`,
-                            title: String(caseItem.title ?? "Pratica"),
-                            description: caseItem.case_number
-                              ? `Pratica ${String(caseItem.case_number)}`
-                              : "Dettaglio pratica in modale.",
-                          });
-                        }}
-                        title={String(caseItem.title ?? "Senza titolo")}
-                        meta={`${String(caseItem.case_number ?? "")}${formatDateLabel(caseItem.created_at) ? ` · ${formatDateLabel(caseItem.created_at)}` : ""}${truncateText(caseItem.description) ? ` · ${truncateText(caseItem.description)}` : ""}`}
-                        status={caseStatusLabels[String(caseItem.status)] || String(caseItem.status)}
-                        statusTone={caseStatusTone[String(caseItem.status)] || "bg-gray-100 text-gray-600"}
+                        key={key}
+                        onClick={() => setWorkspaceModal(modal)}
+                        {...row}
                       />
                     ))}
                   </OperazioniList>
@@ -940,22 +794,11 @@ function DashboardContent() {
                 </div>
                 <div className="max-h-[28rem] overflow-y-auto pr-1">
                   <OperazioniList>
-                    {caseSearch.items.map((caseItem) => (
+                    {caseSearch.items.map(caseListItem).map(({ key, modal, ...row }) => (
                       <OperazioniListLink
-                        key={String(caseItem.id)}
-                        onClick={() => {
-                          setWorkspaceModal({
-                            href: `/operazioni/pratiche/${String(caseItem.id)}`,
-                            title: String(caseItem.title ?? "Pratica"),
-                            description: caseItem.case_number
-                              ? `Pratica ${String(caseItem.case_number)}`
-                              : "Dettaglio pratica in modale.",
-                          });
-                        }}
-                        title={String(caseItem.title ?? "Senza titolo")}
-                        meta={`${String(caseItem.case_number ?? "")}${formatDateLabel(caseItem.created_at) ? ` · ${formatDateLabel(caseItem.created_at)}` : ""}${truncateText(caseItem.description) ? ` · ${truncateText(caseItem.description)}` : ""}`}
-                        status={caseStatusLabels[String(caseItem.status)] || String(caseItem.status)}
-                        statusTone={caseStatusTone[String(caseItem.status)] || "bg-gray-100 text-gray-600"}
+                        key={key}
+                        onClick={() => setWorkspaceModal(modal)}
+                        {...row}
                       />
                     ))}
                   </OperazioniList>
