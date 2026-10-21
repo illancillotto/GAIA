@@ -7,22 +7,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ProtectedPage } from "@/components/app/protected-page";
 import { Badge } from "@/components/ui/badge";
 import { MetricCard } from "@/components/ui/metric-card";
+import { loadMeDashboardSections } from "./me-dashboard-data";
 import { formatIsoDate, PresenzeMonthlyCalendar } from "./presenze-calendar";
 import {
   getMePresenzeDailyRecord,
-  getMePresenzeStatus,
-  getMePresenzeSummary,
-  getMeOperazioniSummary,
   getMeStatus,
-  getMeSummary,
   isAuthError,
-  listMeAssignedDevices,
-  listMePresenzeDailyRecords,
-  listMeOperazioniActivities,
-  listMeOperazioniCases,
-  listMeOperazioniReports,
-  listMeVehicleAssignments,
-  listMeVehicleSessions,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import type {
@@ -434,69 +424,19 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
         const statusPayload = await getMeStatus(authToken);
         setMeStatus(statusPayload);
 
-        const summaryPromise = getMeSummary(authToken, { periodStart: bounds.start, periodEnd: bounds.end });
-        const presenzeStatusPromise = statusPayload.capabilities.presenze ? getMePresenzeStatus(authToken) : Promise.resolve(null);
-        const presenzeRecordsPromise = statusPayload.capabilities.presenze
-          ? listMePresenzeDailyRecords(authToken, { dateFrom: bounds.start, dateTo: bounds.end, page: 1, pageSize: 200 })
-          : Promise.resolve(null);
-        const presenzeSummaryPromise = statusPayload.capabilities.presenze
-          ? getMePresenzeSummary(authToken, bounds.start, bounds.end)
-          : Promise.resolve(null);
-        const operazioniSummaryPromise = statusPayload.capabilities.operazioni
-          ? getMeOperazioniSummary(authToken, { periodStart: bounds.start, periodEnd: bounds.end })
-          : Promise.resolve(null);
-        const activitiesPromise = statusPayload.capabilities.operazioni
-          ? listMeOperazioniActivities(authToken, { periodStart: bounds.start, periodEnd: bounds.end, page: 1, pageSize: 50 })
-          : Promise.resolve(null);
-        const reportsPromise = statusPayload.capabilities.operazioni
-          ? listMeOperazioniReports(authToken, { periodStart: bounds.start, periodEnd: bounds.end, page: 1, pageSize: 50 })
-          : Promise.resolve(null);
-        const casesPromise = statusPayload.capabilities.operazioni
-          ? listMeOperazioniCases(authToken, { periodStart: bounds.start, periodEnd: bounds.end, page: 1, pageSize: 50 })
-          : Promise.resolve(null);
-        const vehicleSessionsPromise = statusPayload.capabilities.operazioni
-          ? listMeVehicleSessions(authToken, { periodStart: bounds.start, periodEnd: bounds.end, page: 1, pageSize: 50 })
-          : Promise.resolve(null);
-        const devicesPromise = statusPayload.capabilities.network ? listMeAssignedDevices(authToken) : Promise.resolve(null);
-        const vehicleAssignmentsPromise = statusPayload.capabilities.operazioni ? listMeVehicleAssignments(authToken) : Promise.resolve(null);
+        const sections = await loadMeDashboardSections(authToken, statusPayload, { start: bounds.start, end: bounds.end });
 
-        const [
-          summaryPayload,
-          presenzeStatusPayload,
-          presenzeRecordsPayload,
-          presenzeSummaryPayload,
-          operazioniSummaryPayload,
-          activitiesPayload,
-          reportsPayload,
-          casesPayload,
-          vehicleSessionsPayload,
-          devicesPayload,
-          vehicleAssignmentsPayload,
-        ] = await Promise.all([
-          summaryPromise,
-          presenzeStatusPromise,
-          presenzeRecordsPromise,
-          presenzeSummaryPromise,
-          operazioniSummaryPromise,
-          activitiesPromise,
-          reportsPromise,
-          casesPromise,
-          vehicleSessionsPromise,
-          devicesPromise,
-          vehicleAssignmentsPromise,
-        ]);
-
-        setSummary(summaryPayload);
-        setPresenzeStatus(presenzeStatusPayload);
-        setPresenzeRecords(presenzeRecordsPayload?.items ?? []);
-        setPresenzeSummaryRows(presenzeSummaryPayload?.items ?? []);
-        setOperazioniSummary(operazioniSummaryPayload);
-        setActivities(activitiesPayload?.items ?? []);
-        setReports(reportsPayload?.items ?? []);
-        setCases(casesPayload?.items ?? []);
-        setVehicleSessions(vehicleSessionsPayload?.items ?? []);
-        setAssignedDevices(devicesPayload?.items ?? []);
-        setVehicleAssignments(vehicleAssignmentsPayload?.items ?? []);
+        setSummary(sections.summary);
+        setPresenzeStatus(sections.presenzeStatus);
+        setPresenzeRecords(sections.presenzeRecords);
+        setPresenzeSummaryRows(sections.presenzeSummaryRows);
+        setOperazioniSummary(sections.operazioniSummary);
+        setActivities(sections.activities);
+        setReports(sections.reports);
+        setCases(sections.cases);
+        setVehicleSessions(sections.vehicleSessions);
+        setAssignedDevices(sections.assignedDevices);
+        setVehicleAssignments(sections.vehicleAssignments);
       } catch (loadError) {
         if (isAuthError(loadError)) {
           setError("Sessione non valida. Effettua nuovamente il login.");
