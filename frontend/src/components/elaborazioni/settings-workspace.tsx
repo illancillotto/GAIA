@@ -13,7 +13,6 @@ import { SettingsProviderPoolMonitor, summarizeProviderPool } from "@/components
 import {
   capacitasProbeCompletion,
   capacitasProbeFailure,
-  providerCommandError,
   providerSaveMessage,
   saveBonificaCredentialForm,
   saveCapacitasCredentialForm,
@@ -44,7 +43,7 @@ import {
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { buildCapacitasDiagnosis } from "@/lib/elaborazioni-credential-diagnostics";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import { shouldRefreshSisterCredentialAfterTest } from "@/lib/sister-credential-tests";
 import type {
   BonificaOristaneseCredential,
@@ -473,7 +472,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setError(null);
       await Promise.all([loadCredentials(), loadReleasedBatches()]);
     } catch (releaseError) {
-      setError(providerCommandError(releaseError, "Errore rilascio utenze SISTER"));
+      setError(errorMessageOr(releaseError, "Errore rilascio utenze SISTER"));
       setStatusMessage(null);
     } finally {
       setReleaseBusy(false);
@@ -497,7 +496,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setError(null);
       await loadReleasedBatches();
     } catch (resumeError) {
-      setError(providerCommandError(resumeError, "Errore ripresa batch rilasciato"));
+      setError(errorMessageOr(resumeError, "Errore ripresa batch rilasciato"));
       setStatusMessage(null);
     } finally {
       setResumeReleasedBusy(false);
@@ -514,7 +513,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setFormState((current) => refreshSisterCredentialForm(current, result));
       setError(null);
     } catch (loadError) {
-      setError(providerCommandError(loadError, "Errore caricamento credenziali"));
+      setError(errorMessageOr(loadError, "Errore caricamento credenziali"));
     }
   }
 
@@ -544,7 +543,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setCapacitasCredentials(result);
       setCapacitasError(null);
     } catch (loadError) {
-      setCapacitasError(providerCommandError(loadError, "Errore caricamento credenziali Capacitas"));
+      setCapacitasError(errorMessageOr(loadError, "Errore caricamento credenziali Capacitas"));
     } finally {
       setCapacitasLoading(false);
     }
@@ -568,7 +567,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setBonificaCredentials(result);
       setBonificaError(null);
     } catch (loadError) {
-      setBonificaError(providerCommandError(loadError, "Errore caricamento credenziali Bonifica"));
+      setBonificaError(errorMessageOr(loadError, "Errore caricamento credenziali Bonifica"));
     } finally {
       setBonificaLoading(false);
     }
@@ -592,7 +591,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setError(null);
       setTestResult(null);
     } catch (saveError) {
-      setError(providerCommandError(saveError, "Errore salvataggio credenziali"));
+      setError(errorMessageOr(saveError, "Errore salvataggio credenziali"));
       setStatusMessage(null);
     } finally {
       setBusy(false);
@@ -618,7 +617,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setError(null);
       setTestResult(null);
     } catch (deleteError) {
-      setError(providerCommandError(deleteError, "Errore eliminazione credenziali"));
+      setError(errorMessageOr(deleteError, "Errore eliminazione credenziali"));
       setStatusMessage(null);
       throw deleteError;
     } finally {
@@ -659,7 +658,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setConfirmDeleteDialog((current) => ({
         ...current,
         busy: false,
-        error: providerCommandError(deleteError, "Errore eliminazione credenziale"),
+        error: errorMessageOr(deleteError, "Errore eliminazione credenziale"),
       }));
     }
   }
@@ -688,7 +687,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
         void loadCredentials();
       }
     } catch (testError) {
-      handleCredentialTestError(providerCommandError(testError, "Errore test connessione SISTER"));
+      handleCredentialTestError(errorMessageOr(testError, "Errore test connessione SISTER"));
     }
   }
 
@@ -730,7 +729,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setStatusMessage(`Credenziale ${credential.label} impostata come predefinita.`);
       setError(null);
     } catch (updateError) {
-      setError(providerCommandError(updateError, "Errore aggiornamento credenziale"));
+      setError(errorMessageOr(updateError, "Errore aggiornamento credenziale"));
       setStatusMessage(null);
     } finally {
       setBusy(false);
@@ -749,7 +748,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       resetBonificaForm();
       setBonificaError(null);
     } catch (saveError) {
-      setBonificaError(providerCommandError(saveError, "Errore salvataggio credenziale Bonifica"));
+      setBonificaError(errorMessageOr(saveError, "Errore salvataggio credenziale Bonifica"));
       setBonificaStatusMessage(null);
     } finally {
       setBonificaBusy(false);
@@ -770,7 +769,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setBonificaStatusMessage("Credenziale Bonifica rimossa.");
       setBonificaError(null);
     } catch (deleteError) {
-      setBonificaError(providerCommandError(deleteError, "Errore eliminazione credenziale Bonifica"));
+      setBonificaError(errorMessageOr(deleteError, "Errore eliminazione credenziale Bonifica"));
       setBonificaStatusMessage(null);
     } finally {
       setBonificaBusy(false);
@@ -795,7 +794,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
         setBonificaStatusMessage(null);
       }
     } catch (testError) {
-      setBonificaError(providerCommandError(testError, "Errore test credenziale Bonifica"));
+      setBonificaError(errorMessageOr(testError, "Errore test credenziale Bonifica"));
       setBonificaStatusMessage(null);
     } finally {
       setBonificaTestingId(null);
@@ -814,7 +813,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       resetCapacitasForm();
       setCapacitasError(null);
     } catch (saveError) {
-      setCapacitasError(providerCommandError(saveError, "Errore salvataggio credenziale Capacitas"));
+      setCapacitasError(errorMessageOr(saveError, "Errore salvataggio credenziale Capacitas"));
       setCapacitasStatusMessage(null);
     } finally {
       setCapacitasBusy(false);
@@ -835,7 +834,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setCapacitasStatusMessage("Credenziale Capacitas rimossa.");
       setCapacitasError(null);
     } catch (deleteError) {
-      setCapacitasError(providerCommandError(deleteError, "Errore eliminazione credenziale Capacitas"));
+      setCapacitasError(errorMessageOr(deleteError, "Errore eliminazione credenziale Capacitas"));
       setCapacitasStatusMessage(null);
     } finally {
       setCapacitasBusy(false);
@@ -914,7 +913,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
         void loadCredentials();
       }
     } catch (refreshError) {
-      setError(providerCommandError(refreshError, "Errore refresh test connessione SISTER"));
+      setError(errorMessageOr(refreshError, "Errore refresh test connessione SISTER"));
       setTestBusy(false);
     }
   }, []);
@@ -947,7 +946,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
           void loadCredentials();
         }
       } catch (socketError) {
-        setError(providerCommandError(socketError, "Errore parsing aggiornamento realtime"));
+        setError(errorMessageOr(socketError, "Errore parsing aggiornamento realtime"));
       }
     };
 

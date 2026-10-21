@@ -52,6 +52,7 @@ import {
   INCASS_JOB_COLLAPSED_LIMIT,
   isCapacitasInCassActiveJobStatus,
 } from "@/lib/capacitas-incass-job-visibility";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   CapacitasAnagraficaHistoryImportItemInput,
   CapacitasAnagraficaHistoryImportJob,
@@ -220,8 +221,6 @@ async function runCapacitasJobCommand<Job extends { id: number }>(
     command.setBusyId(null);
   }
 }
-
-const getCapacitasOperationErrorMessage = (error: unknown, fallback: string): string => (error instanceof Error ? error.message : fallback);
 
 function withCapacitasDefaultCredential<Form extends { credential_id: string }>(
   current: Form,
@@ -976,7 +975,7 @@ export function ElaborazioniCapacitasWorkspace({
       setHistoryForm((current) => withCapacitasDefaultCredential(current, nextCredentials));
       setIncassForm((current) => withCapacitasDefaultCredential(current, nextCredentials));
     } catch (loadError) {
-      setTerreniError(getCapacitasOperationErrorMessage(loadError, "Errore caricamento credenziali Capacitas"));
+      setTerreniError(errorMessageOr(loadError, "Errore caricamento credenziali Capacitas"));
     }
   }
 
@@ -1117,7 +1116,7 @@ export function ElaborazioniCapacitasWorkspace({
       setParticelleError(null);
       await loadParticelleJobs();
     } catch (createError) {
-      setParticelleError(getCapacitasOperationErrorMessage(createError, "Errore avvio job particelle"));
+      setParticelleError(errorMessageOr(createError, "Errore avvio job particelle"));
     } finally {
       setParticelleCreatingJob(false);
     }
@@ -1154,7 +1153,7 @@ export function ElaborazioniCapacitasWorkspace({
       const updated = await patchCapacitasParticelleSyncJobSpeed(token, jobId, doubleSpeed);
       setParticelleJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
     } catch (err) {
-      setParticelleError(getCapacitasOperationErrorMessage(err, "Errore cambio velocità job"));
+      setParticelleError(errorMessageOr(err, "Errore cambio velocità job"));
     } finally {
       setParticelleSpeedBusyId(null);
     }
@@ -1168,7 +1167,7 @@ export function ElaborazioniCapacitasWorkspace({
       const updated = await stopCapacitasParticelleSyncJob(token, jobId);
       setParticelleJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
     } catch (err) {
-      setParticelleError(getCapacitasOperationErrorMessage(err, "Errore stop job"));
+      setParticelleError(errorMessageOr(err, "Errore stop job"));
     } finally {
       setParticelleStoppingJobId(null);
     }
@@ -1188,7 +1187,7 @@ export function ElaborazioniCapacitasWorkspace({
     } catch (parseError) {
       setTerreniBatchItems([]);
       setTerreniBatchSkipped(0);
-      setTerreniBatchError(getCapacitasOperationErrorMessage(parseError, "Errore parsing file Terreni"));
+      setTerreniBatchError(errorMessageOr(parseError, "Errore parsing file Terreni"));
     } finally {
       setTerreniBatchBusy(false);
     }
@@ -1218,7 +1217,7 @@ export function ElaborazioniCapacitasWorkspace({
       );
       await loadTerreniJobs();
     } catch (createError) {
-      setTerreniBatchError(getCapacitasOperationErrorMessage(createError, "Errore avvio job batch Terreni"));
+      setTerreniBatchError(errorMessageOr(createError, "Errore avvio job batch Terreni"));
     } finally {
       setTerreniBatchCreatingJob(false);
     }
@@ -1254,7 +1253,7 @@ export function ElaborazioniCapacitasWorkspace({
     } catch (parseError) {
       setHistoryBatchItems([]);
       setHistoryBatchSkipped(0);
-      setHistoryError(getCapacitasOperationErrorMessage(parseError, "Errore parsing file storico anagrafico"));
+      setHistoryError(errorMessageOr(parseError, "Errore parsing file storico anagrafico"));
     } finally {
       setHistoryBatchBusy(false);
     }
@@ -1279,7 +1278,7 @@ export function ElaborazioniCapacitasWorkspace({
       setHistoryStatusMessage(`Job storico #${job.id} creato con ${items.length} righe e avviato in background.`);
       await loadHistoryJobs();
     } catch (importError) {
-      setHistoryError(getCapacitasOperationErrorMessage(importError, "Errore import storico anagrafico"));
+      setHistoryError(errorMessageOr(importError, "Errore import storico anagrafico"));
     } finally {
       setHistoryImporting(false);
     }
@@ -1322,7 +1321,7 @@ export function ElaborazioniCapacitasWorkspace({
       setIncassError(null);
       await loadIncassJobs();
     } catch (createError) {
-      setIncassError(getCapacitasOperationErrorMessage(createError, "Errore avvio job avvisi"));
+      setIncassError(errorMessageOr(createError, "Errore avvio job avvisi"));
     } finally {
       setIncassCreatingJob(false);
     }
@@ -1347,7 +1346,7 @@ export function ElaborazioniCapacitasWorkspace({
       setIncassError(null);
       await loadIncassJobs();
     } catch (createError) {
-      setIncassError(getCapacitasOperationErrorMessage(createError, "Errore creazione job harvest inCass"));
+      setIncassError(errorMessageOr(createError, "Errore creazione job harvest inCass"));
     } finally {
       setIncassHarvestCreating(false);
     }
@@ -3032,7 +3031,7 @@ export function ElaborazioniCapacitasWorkspace({
                       if (isAuthError(err)) {
                         setRefetchError("Sessione GAIA scaduta. Rientra per riprovare.");
                       } else {
-                        setRefetchError(getCapacitasOperationErrorMessage(err, "Errore durante il re-fetch."));
+                        setRefetchError(errorMessageOr(err, "Errore durante il re-fetch."));
                       }
                     } finally {
                       setRefetchBusy(false);
@@ -3075,7 +3074,7 @@ export function ElaborazioniCapacitasWorkspace({
                         const rows = await listCapacitasParticelleAnomalie(token);
                         setAnomalie(rows);
                       } catch (err) {
-                        setAnomalieError(getCapacitasOperationErrorMessage(err, "Errore caricamento anomalie"));
+                        setAnomalieError(errorMessageOr(err, "Errore caricamento anomalie"));
                       } finally {
                         setAnomalieBusy(false);
                       }

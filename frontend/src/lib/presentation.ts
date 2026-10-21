@@ -25,3 +25,7 @@ export function getPermissionLevel(permission: Pick<EffectivePermission, "can_re
   if (permission.can_read) return "read";
   return "none";
 }
+
+export function errorMessageOr(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}

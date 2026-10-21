@@ -6,6 +6,7 @@ import {
   updateCapacitasCredential,
 } from "@/lib/api";
 import { buildCapacitasDiagnosis } from "@/lib/elaborazioni-credential-diagnostics";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   BonificaOristaneseCredential,
   CapacitasCredential,
@@ -53,16 +54,12 @@ export function providerSaveMessage(provider: "Bonifica" | "Capacitas", isEditin
   return `Credenziale ${provider} ${isEditing ? "aggiornata" : "creata"}.`;
 }
 
-export function providerCommandError(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
-}
-
 export function capacitasProbeFailure(error: unknown): {
   message: string;
   statusCode: number | null;
   backendDetail: string;
 } {
-  const message = providerCommandError(error, "Errore test credenziale Capacitas");
+  const message = errorMessageOr(error, "Errore test credenziale Capacitas");
   if (!(error instanceof ApiError)) {
     return { message, statusCode: null, backendDetail: message };
   }
