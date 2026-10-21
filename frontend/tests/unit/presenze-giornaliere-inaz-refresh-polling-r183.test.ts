@@ -59,23 +59,29 @@ describe("pollInazRefreshJob (R183 characterization of the HEAD polling tick)", 
     expect(calls).toEqual([["fetchJob"], ["onJob", status], ["onSettled"], ["onMessage", "error", "fallito:dettaglio"]]);
   });
 
-  test("publishes the completed job before reloading and then applies the refreshed record", async () => {
+  test("F05: reloads the record before publishing the completed job and then applies it", async () => {
     const { calls, deps } = harness(job("completed"));
     await pollInazRefreshJob(deps);
     expect(calls).toEqual([
       ["fetchJob"],
+      ["fetchRecord"],
       ["onJob", "completed"],
       ["onSettled"],
-      ["fetchRecord"],
       ["onRecordRefreshed", "record-1", "Dati INAZ recuperati per 2026-05-18."],
       ["onMessage", "success", "Dati INAZ recuperati per 2026-05-18."],
     ]);
   });
 
-  test("drops the refreshed record when cancelled during the reload", async () => {
+  test("F05: neither publishes the job nor applies the record when cancelled during the reload", async () => {
     const { calls, deps } = harness(job("completed"), { cancelAfter: "record" });
     await pollInazRefreshJob(deps);
-    expect(calls).toEqual([["fetchJob"], ["onJob", "completed"], ["onSettled"], ["fetchRecord"]]);
+    expect(calls).toEqual([["fetchJob"], ["fetchRecord"]]);
+  });
+
+  test("F05: stays silent when the reload fails after cancellation", async () => {
+    const { calls, deps, cancel } = harness(job("completed"), { fetchRecord: () => { cancel(); return Promise.reject(new Error("tardi")); } });
+    await pollInazRefreshJob(deps);
+    expect(calls).toEqual([["fetchJob"]]);
   });
 
   test.each([
@@ -93,9 +99,9 @@ describe("pollInazRefreshJob (R183 characterization of the HEAD polling tick)", 
     expect(calls).toEqual([]);
   });
 
-  test("reports a failed reload of the completed record", async () => {
+  test("F05: publishes the completed job and reports a failed reload of its record", async () => {
     const { calls, deps } = harness(job("completed"), { fetchRecord: () => Promise.reject(new Error("Ricarica fallita")) });
     await pollInazRefreshJob(deps);
-    expect(calls).toEqual([["fetchJob"], ["onJob", "completed"], ["onSettled"], ["onSettled"], ["onMessage", "error", "Ricarica fallita"]]);
+    expect(calls).toEqual([["fetchJob"], ["onJob", "completed"], ["onSettled"], ["onMessage", "error", "Ricarica fallita"]]);
   });
 });

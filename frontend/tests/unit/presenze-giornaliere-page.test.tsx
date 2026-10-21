@@ -850,6 +850,43 @@ describe("Presenze giornaliere workspace", () => {
     expect(screen.getByLabelText("Chilometri auto")).toHaveValue("99");
   });
 
+  test("F05: applies the completed INAZ refresh when the record arrives after the job status re-render", async () => {
+    const record = matrixRecord();
+    await renderMayMatrix([record]);
+    await openFirstMatrixDay();
+    let resolveRecord!: (value: PresenzeDailyRecord) => void;
+    mocks.getPresenzeSyncJob.mockResolvedValueOnce({ id: "sync-job-1", status: "completed" });
+    mocks.getPresenzeDailyRecord.mockImplementation(() => new Promise((resolve) => { resolveRecord = resolve; }));
+    vi.useFakeTimers();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Sincronizza da INAZ/ })));
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => resolveRecord({ ...record, km_value: 77 }));
+    expect(screen.getByText("Sync INAZ completed")).toBeInTheDocument();
+    expect(screen.getAllByText("Dati INAZ recuperati per 2026-05-18.")).toHaveLength(2);
+    expect(screen.getByLabelText("Chilometri auto")).toHaveValue("77");
+    vi.useRealTimers();
+    const mayListCalls = () => mocks.listPresenzeDailyMatrixRecords.mock.calls.filter(([, params]) => params.dateFrom === "2026-05-01").length;
+    const mayCallsBefore = mayListCalls();
+    fireEvent.change(screen.getByLabelText("Mese operativo"), { target: { value: "2026-06" } });
+    fireEvent.change(screen.getByLabelText("Mese operativo"), { target: { value: "2026-05" } });
+    await waitFor(() => expect(mayListCalls()).toBe(mayCallsBefore + 1));
+  });
+
+  test("F05: reports a failed record reload after a completed INAZ refresh with the completed job status", async () => {
+    await renderMayMatrix([matrixRecord()]);
+    await openFirstMatrixDay();
+    let rejectRecord!: (error: Error) => void;
+    mocks.getPresenzeSyncJob.mockResolvedValueOnce({ id: "sync-job-1", status: "completed" });
+    mocks.getPresenzeDailyRecord.mockImplementation(() => new Promise((_resolve, reject) => { rejectRecord = reject; }));
+    vi.useFakeTimers();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Sincronizza da INAZ/ })));
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => rejectRecord(new Error("Ricarica giornata fallita")));
+    expect(screen.getByText("Sync INAZ completed")).toBeInTheDocument();
+    expect(screen.getByText("Ricarica giornata fallita")).toBeInTheDocument();
+    expect(screen.queryByText(/Dati INAZ recuperati/)).not.toBeInTheDocument();
+  });
+
   test("cancels an in-flight INAZ poll when the day modal closes", async () => {
     await renderMayMatrix([matrixRecord()]);
     await openFirstMatrixDay();
