@@ -1064,6 +1064,11 @@ def work_hours_analytics(
 
 # ─── anomalies ─────────────────────────────────────────────────────────────────
 
+def _anomaly_type_selected(anomaly_type: str | None, kind: str) -> bool:
+    """Missing or empty ``type`` selects every anomaly section; otherwise only an exact match."""
+    return not anomaly_type or anomaly_type == kind
+
+
 @router.get("/anomalies", response_model=AnomaliesResponse)
 def anomalies_analytics(
     current_user: Annotated[ApplicationUser, Depends(require_active_user)],
@@ -1081,7 +1086,7 @@ def anomalies_analytics(
     anomalies: list[AnomalyItem] = []
 
     # 1. Orphan sessions: open for > 24h
-    if not anomaly_type or anomaly_type == "orphan_session":
+    if _anomaly_type_selected(anomaly_type, "orphan_session"):
         now_utc = datetime.now(tz=UTC)
         cutoff = now_utc - timedelta(hours=24)
         orphan_sessions = db.scalars(
@@ -1139,12 +1144,12 @@ def anomalies_analytics(
             ))
 
     # 2. Driver mismatch: actual_driver != assigned operator in the period
-    if not anomaly_type or anomaly_type == "driver_mismatch":
+    if _anomaly_type_selected(anomaly_type, "driver_mismatch"):
         driver_mismatch_inputs = load_driver_mismatch_inputs(db, dt_from, dt_to)
         anomalies.extend(driver_mismatch_anomalies(driver_mismatch_inputs, _user_display_name))
 
     # 3. Excessive fuel: > 120L in a single refuel (threshold configurable)
-    if not anomaly_type or anomaly_type == "excessive_fuel":
+    if _anomaly_type_selected(anomaly_type, "excessive_fuel"):
         LITERS_THRESHOLD = 120.0
         excess_logs = db.scalars(
             select(VehicleFuelLog).where(
@@ -1175,7 +1180,7 @@ def anomalies_analytics(
             ))
 
     # 4. Unmatched WC refuel events
-    if not anomaly_type or anomaly_type == "unmatched_refuel":
+    if _anomaly_type_selected(anomaly_type, "unmatched_refuel"):
         unmatched = db.scalars(
             select(WCRefuelEvent).where(
                 WCRefuelEvent.matched_fuel_log_id.is_(None),
@@ -1196,7 +1201,7 @@ def anomalies_analytics(
             ))
 
     # 5. Work hours discrepancy: |declared - calculated| > 60 min
-    if not anomaly_type or anomaly_type == "hours_discrepancy":
+    if _anomaly_type_selected(anomaly_type, "hours_discrepancy"):
         THRESHOLD_MIN = 60
         acts = db.scalars(
             select(OperatorActivity).where(
@@ -1232,7 +1237,7 @@ def anomalies_analytics(
             ))
 
     # 6. Fuel logs on decommissioned vehicles
-    if not anomaly_type or anomaly_type == "inactive_vehicle":
+    if _anomaly_type_selected(anomaly_type, "inactive_vehicle"):
         inactive_vids = {
             v.id for v in db.scalars(
                 select(Vehicle).where(Vehicle.is_active.is_(False))
@@ -1267,7 +1272,7 @@ def anomalies_analytics(
                 anomalies.append(inactive_vehicle_session_anomaly(s, v))
 
     # 7. Sessions / fuel logs for inactive/removed operators
-    if not anomaly_type or anomaly_type == "inactive_operator":
+    if _anomaly_type_selected(anomaly_type, "inactive_operator"):
         inactive_users = {
             u.id for u in db.scalars(
                 select(ApplicationUser).where(ApplicationUser.is_active.is_(False))
@@ -1328,7 +1333,7 @@ def anomalies_analytics(
                 ))
 
     # 8. Orphan fuel card assignments — card still open on a disabled/unmapped WC operator
-    if not anomaly_type or anomaly_type == "orphan_fuel_card":
+    if _anomaly_type_selected(anomaly_type, "orphan_fuel_card"):
         open_assignments = db.scalars(
             select(FuelCardAssignmentHistory).where(
                 FuelCardAssignmentHistory.end_at.is_(None),
