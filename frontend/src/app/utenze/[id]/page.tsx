@@ -11,6 +11,7 @@ import { UtenzePaymentNoticesSection } from "@/components/utenze/utenze-payment-
 import { UtenzeSubjectVisuraCard } from "@/components/utenze/utenze-subject-visura-card";
 import { UtenzeTerreniColtureSection } from "@/components/utenze/utenze-terreni-colture-section";
 import { UtenzeModulePage } from "@/components/utenze/utenze-module-page";
+import { useOverlayCloseButtonRef } from "@/components/utenze/use-overlay-close-button-ref";
 import {
   createElaborazioneRichiesta,
   classifyUtenzeDocumentContent,
@@ -200,6 +201,7 @@ function DetailContent({
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [spreadsheetPreview, setSpreadsheetPreview] = useState<SpreadsheetPreviewSheet[]>([]);
   const [textPreview, setTextPreview] = useState<string | null>(null);
+  const previewCloseButtonRef = useOverlayCloseButtonRef();
   const [isAuditLogExpanded, setIsAuditLogExpanded] = useState(false);
   const [isMetadataExpanded, setIsMetadataExpanded] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -1342,10 +1344,10 @@ function DetailContent({
 
       {previewDocument ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6">
-          <div className="flex h-full max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl">
+          <div aria-labelledby="utenze-detail-document-preview-title" aria-modal="true" className="flex h-full max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl" role="dialog">
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-6 py-4">
               <div className="min-w-0">
-                <p className="section-title">Anteprima documento</p>
+                <p className="section-title" id="utenze-detail-document-preview-title">Anteprima documento</p>
                 <p className="mt-1 truncate text-sm text-gray-500">{previewDocument.filename}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -1354,7 +1356,7 @@ function DetailContent({
                     Scarica
                   </a>
                 ) : null}
-                <button className="btn-secondary" type="button" onClick={closePreviewModal}>
+                <button className="btn-secondary" ref={previewCloseButtonRef} type="button" onClick={closePreviewModal}>
                   Chiudi
                 </button>
               </div>

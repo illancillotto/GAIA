@@ -13,6 +13,7 @@ import { UtenzeCreateSubjectTrigger } from "@/components/utenze/utenze-create-su
 import { UtenzeSubjectDocumentsRefresh } from "@/components/utenze/utenze-subject-documents-refresh";
 import { useOverlayCloseButtonRef } from "@/components/utenze/use-overlay-close-button-ref";
 import { downloadUtenzeDocumentBlob, downloadUtenzeExportBlob, getUtenzeSubject, getUtenzeSubjectAuditLog, getUtenzeSubjects, importUtenzeSubjectsCsv } from "@/lib/api";
+import { getDocumentPreviewKind, type DocumentPreviewKind } from "@/lib/document-preview";
 import { formatDateTime } from "@/lib/presentation";
 import type { UtenzeAuditLog, UtenzeCsvImportResult, UtenzeDocument, UtenzeSubjectDetail, UtenzeSubjectListItem } from "@/types/api";
 
@@ -32,27 +33,9 @@ const emptyFilters: FilterState = {
   requiresReview: "",
 };
 
-type DocumentPreviewKind = "pdf" | "image" | "docx" | "spreadsheet" | "text" | "download";
-
 type SpreadsheetPreviewSheet = { name: string; rows: string[][] };
 
 type SubjectModalTab = "scheda" | "avvisi";
-
-const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg"]);
-const SPREADSHEET_EXTENSIONS = new Set([".xls", ".xlsx"]);
-const TEXT_EXTENSIONS = new Set([".txt", ".csv", ".log", ".md", ".json", ".xml"]);
-
-function isPreviewableImage(extension: string | null): boolean {
-  return extension != null && IMAGE_EXTENSIONS.has(extension.toLowerCase());
-}
-
-function isPreviewableSpreadsheet(extension: string | null): boolean {
-  return extension != null && SPREADSHEET_EXTENSIONS.has(extension.toLowerCase());
-}
-
-function isPreviewableText(extension: string | null): boolean {
-  return extension != null && TEXT_EXTENSIONS.has(extension.toLowerCase());
-}
 
 export function UtenzeSubjectsSection({ token }: { token: string }) {
   const [items, setItems] = useState<UtenzeSubjectListItem[]>([]);
@@ -361,20 +344,20 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
     try {
       const blob = await downloadUtenzeDocumentBlob(token, document.id);
       const objectUrl = URL.createObjectURL(blob);
-      const extension = document.extension?.toLowerCase() ?? null;
+      const nextPreviewKind = getDocumentPreviewKind({ filename: document.filename, extension: document.extension, isPdf: document.is_pdf });
       setPreviewUrl(objectUrl);
 
-      if (document.is_pdf) {
+      if (nextPreviewKind === "pdf") {
         setPreviewKind("pdf");
         return;
       }
 
-      if (isPreviewableImage(extension)) {
+      if (nextPreviewKind === "image") {
         setPreviewKind("image");
         return;
       }
 
-      if (extension === ".docx") {
+      if (nextPreviewKind === "docx") {
         const mammoth = await import("mammoth");
         const arrayBuffer = await blob.arrayBuffer();
         const result = await mammoth.convertToHtml({ arrayBuffer });
@@ -383,7 +366,7 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
         return;
       }
 
-      if (isPreviewableSpreadsheet(extension)) {
+      if (nextPreviewKind === "spreadsheet") {
         const xlsx = await import("xlsx");
         const arrayBuffer = await blob.arrayBuffer();
         const workbook = xlsx.read(arrayBuffer, { type: "array" });
@@ -404,7 +387,7 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
         return;
       }
 
-      if (isPreviewableText(extension)) {
+      if (nextPreviewKind === "text") {
         const textContent = await blob.text();
         setTextPreview(textContent);
         setPreviewKind("text");
