@@ -169,6 +169,8 @@ L'interfaccia presenta i dispositivi rilevati su una mappa interattiva organizza
 | `POST /network/tracking` | Registra o riattiva un target tracciato (`device`, `ip`, `domain`, `url`) |
 | `PATCH /network/tracking/{id}` | Aggiorna label/note o attiva-disattiva il tracking |
 | `GET /network/tracking/{id}/activities` | Dettaglio attività correlate a un target tracciato |
+| `GET/POST /network/detection-watchlist`, `PATCH /network/detection-watchlist/{id}` | Regole watchlist per il rilevamento VPN / proxy / Tor / DNS cifrato |
+| `GET /network/vpn-bypass/summary`, `GET /network/vpn-bypass/arp-timeline` | Riepilogo segnali di bypass e timeline ARP |
 | `GET /network/ip-whois/{ip_address}` | Lookup interno RDAP/WHOIS per IP pubblici osservati nel tracking |
 | `GET /network/alerts` | Lista alert attivi e risolti |
 | `PATCH /network/alerts/{id}` | Aggiorna stato alert (risolto/ignorato) |
@@ -333,6 +335,14 @@ Formato `NETWORK_SNMP_COMMUNITY_PROFILES`:
 - per ogni IP pubblico osservato negli eventi, il frontend apre un pannello `Dettaglio IP` basato su lookup RDAP eseguito dal backend; gli IP privati/interni non eseguono lookup esterni
 - sui target di tipo `device`, il frontend espone un’azione `Analizza navigazione con Gaia Wiki` visibile solo ai ruoli `admin` e `super_admin`, che apre l’assistente con una richiesta precompilata per analizzare siti, domini e URL sospetti della navigazione recente
 - il tracking e idempotente: se l’operatore marca due volte lo stesso target, GAIA riusa il record esistente e lo riattiva se era stato disattivato
+
+#### Permessi tracking (admin-only, dal 2026-10-21)
+
+- tutte le route `/network/tracking*`, `/network/detection-watchlist*` e `/network/vpn-bypass/*` richiedono il modulo `rete` **e** il ruolo `admin` o `super_admin` (dependency `require_admin_user`); gli altri ruoli ricevono `403 Insufficient role`, un admin senza modulo `rete` riceve `403 Network module not enabled`
+- frontend: le pagine `/network/tracking` e `/network/vpn-bypass` sono visibili solo ad admin e super_admin (`NetworkTrackingModulePage`); agli altri ruoli `/network/tracking` mostra lo stato bloccato e `/network/vpn-bypass` l'avviso "Tracking rete riservato agli amministratori"
+- nelle viste operative (dettaglio dispositivo, firewall, statistiche) i toggle `Traccia` e il caricamento dei target tracciati sono attivi solo per admin e super_admin; per gli altri ruoli la pagina resta invariata e non chiama le API di tracking
+- il vecchio sblocco client-side tramite codice in query string e flag `localStorage` e stato rimosso: non proteggeva le API
+- limite noto: `GET /network/statistics`, gli eventi firewall e il dettaglio dispositivo restituiscono ancora gli id `tracked_*_subject_id` ai ruoli non admin (indicano solo se un target e tracciato, senza attivita)
 
 ### 5.2E Import censimento dispositivi
 

@@ -1656,3 +1656,149 @@ def test_vpn_summary_counts_every_detection_category(monkeypatch: pytest.MonkeyP
     assert result.proxy_subjects == 1
     assert result.tor_subjects == 1
     assert result.encrypted_dns_subjects == 1
+
+
+# F06: tracking, detection watchlist e segnali VPN/proxy sono riservati ad admin e super_admin.
+TRACKING_ENDPOINTS = [
+    ("get", "/network/tracking", None),
+    ("post", "/network/tracking", {"entity_type": "domain", "value": "example.org"}),
+    ("patch", "/network/tracking/999", {"label": "x"}),
+    ("get", "/network/tracking/999/activities", None),
+    ("get", "/network/detection-watchlist", None),
+    (
+        "post",
+        "/network/detection-watchlist",
+        {"category": "vpn", "match_type": "domain", "pattern": "vpn.test"},
+    ),
+    ("patch", "/network/detection-watchlist/999", {"is_active": False}),
+    ("get", "/network/vpn-bypass/summary", None),
+    ("get", "/network/vpn-bypass/arp-timeline", None),
+]
+
+
+def _create_network_user(username: str, role: str, *, module_rete: bool) -> None:
+    db = TestingSessionLocal()
+    db.add(
+        ApplicationUser(
+            username=username,
+            email=f"{username}@example.local",
+            password_hash=hash_password("secret123"),
+            role=role,
+            is_active=True,
+            module_rete=module_rete,
+        )
+    )
+    db.commit()
+    db.close()
+
+
+def _headers_for(username: str) -> dict[str, str]:
+    response = client.post("/auth/login", json={"username": username, "password": "secret123"})
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def _call(method: str, path: str, body: dict | None, headers: dict[str, str]):
+    if body is None:
+        return getattr(client, method)(path, headers=headers)
+    return getattr(client, method)(path, headers=headers, json=body)
+
+
+@pytest.mark.parametrize(("method", "path", "body"), TRACKING_ENDPOINTS)
+def test_tracking_endpoints_reject_viewer_with_network_module(
+    method: str, path: str, body: dict | None
+) -> None:
+    response = _call(method, path, body, _headers_for("operatore.ced"))
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Insufficient role"
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        ApplicationUserRole.OPERATOR.value,
+        ApplicationUserRole.REVIEWER.value,
+        ApplicationUserRole.HR_MANAGER.value,
+    ],
+)
+@pytest.mark.parametrize(("method", "path", "body"), TRACKING_ENDPOINTS)
+def test_tracking_endpoints_reject_other_non_admin_roles(
+    role: str, method: str, path: str, body: dict | None
+) -> None:
+    _create_network_user(f"rete-{role}", role, module_rete=True)
+
+    response = _call(method, path, body, _headers_for(f"rete-{role}"))
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Insufficient role"
+
+
+@pytest.mark.parametrize(("method", "path", "body"), TRACKING_ENDPOINTS)
+def test_tracking_endpoints_keep_network_module_check_for_admin(
+    method: str, path: str, body: dict | None
+) -> None:
+    _create_network_user("admin-senza-rete", ApplicationUserRole.ADMIN.value, module_rete=False)
+
+    response = _call(method, path, body, _headers_for("admin-senza-rete"))
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Network module not enabled"
+
+
+@pytest.mark.parametrize("username", ["network-admin", "rete-super-admin"])
+def test_tracking_endpoints_allow_admin_and_super_admin(username: str) -> None:
+    _create_network_user(
+        "rete-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    headers = _headers_for(username)
+
+    created = client.post(
+        "/network/tracking",
+        headers=headers,
+        json={"entity_type": "domain", "value": "Example.org"},
+    )
+    assert created.status_code == 201
+    subject_id = created.json()["id"]
+    assert client.get("/network/tracking", headers=headers).status_code == 200
+    assert (
+        client.patch(
+            f"/network/tracking/{subject_id}", headers=headers, json={"label": "x"}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.get(f"/network/tracking/{subject_id}/activities", headers=headers).status_code == 200
+    )
+    rule = client.post(
+        "/network/detection-watchlist",
+        headers=headers,
+        json={"category": "vpn", "match_type": "domain", "pattern": "vpn.test"},
+    )
+    assert rule.status_code == 201
+    assert client.get("/network/detection-watchlist", headers=headers).status_code == 200
+    rule_patch = client.patch(
+        f"/network/detection-watchlist/{rule.json()['id']}",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert rule_patch.status_code == 200
+    assert client.get("/network/vpn-bypass/summary", headers=headers).status_code == 200
+    assert client.get("/network/vpn-bypass/arp-timeline", headers=headers).status_code == 200
+
+
+def test_create_tracked_subject_rejects_missing_value_bypassing_schema_validation() -> None:
+    from fastapi import HTTPException
+
+    from app.modules.network.router.routes import tracking as tracking_routes
+    from app.modules.network.schemas import NetworkTrackedSubjectCreateRequest
+
+    payload = NetworkTrackedSubjectCreateRequest.model_construct(
+        entity_type="domain", value=None, device_id=None, label=None, notes=None
+    )
+    user = SimpleNamespace(module_rete=True, is_super_admin=False, id=1)
+
+    with pytest.raises(HTTPException) as excinfo:
+        tracking_routes.create_tracked_subject(payload, user, MagicMock())
+
+    assert excinfo.value.status_code == 422
+    assert excinfo.value.detail == "Missing tracking value"
