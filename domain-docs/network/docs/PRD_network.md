@@ -342,7 +342,7 @@ Formato `NETWORK_SNMP_COMMUNITY_PROFILES`:
 - frontend: le pagine `/network/tracking` e `/network/vpn-bypass` sono visibili solo ad admin e super_admin (`NetworkTrackingModulePage`); agli altri ruoli `/network/tracking` mostra lo stato bloccato e `/network/vpn-bypass` l'avviso "Tracking rete riservato agli amministratori"
 - nelle viste operative (dettaglio dispositivo, firewall, statistiche) i toggle `Traccia` e il caricamento dei target tracciati sono attivi solo per admin e super_admin; per gli altri ruoli la pagina resta invariata e non chiama le API di tracking
 - il vecchio sblocco client-side tramite codice in query string e flag `localStorage` e stato rimosso: non proteggeva le API
-- limite noto: `GET /network/statistics`, gli eventi firewall e il dettaglio dispositivo restituiscono ancora gli id `tracked_*_subject_id` ai ruoli non admin (indicano solo se un target e tracciato, senza attivita)
+- nelle viste condivise con gli altri ruoli (`GET /network/statistics`, `GET /network/firewalls/{id}/events`, `POST /network/firewalls/sophos/syslog`, `GET` e `PATCH /network/devices/{id}`) i campi `tracked_*_id` sono valorizzati solo per admin e super_admin; per gli altri ruoli valgono `null` (helper `_hide_tracking_ids_for_non_admin`), senza altre differenze nella risposta
 
 ### 5.2E Import censimento dispositivi
 

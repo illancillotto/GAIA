@@ -19,6 +19,7 @@ from app.modules.network.router.helpers.firewalls import (
     _serialize_firewall_event,
     _serialize_firewall_metric,
 )
+from app.modules.network.router.helpers.tracking_visibility import _hide_tracking_ids_for_non_admin
 from app.modules.network.schemas import (
     NetworkAlertResponse,
     NetworkAlertUpdateRequest,
@@ -112,7 +113,7 @@ def get_firewall_events(
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[NetworkFirewallEventResponse]:
     _require_network_module(current_user)
-    return [_serialize_firewall_event(item, db) for item in list_network_firewall_events(db, firewall_id=firewall_id, severity=severity, limit=limit)]
+    return _hide_tracking_ids_for_non_admin([_serialize_firewall_event(item, db) for item in list_network_firewall_events(db, firewall_id=firewall_id, severity=severity, limit=limit)], current_user)
 
 
 @router.get("/firewalls/{firewall_id}/metrics", response_model=list[NetworkFirewallMetricResponse])
@@ -168,7 +169,7 @@ def post_sophos_syslog(
         management_ip=payload.management_ip,
         observed_at=payload.observed_at,
     )
-    return _serialize_firewall_event(event, db)
+    return _hide_tracking_ids_for_non_admin(_serialize_firewall_event(event, db), current_user)
 
 
 @router.patch("/alerts/{alert_id}", response_model=NetworkAlertResponse)

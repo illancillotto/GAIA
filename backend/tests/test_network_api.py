@@ -1802,3 +1802,204 @@ def test_create_tracked_subject_rejects_missing_value_bypassing_schema_validatio
 
     assert excinfo.value.status_code == 422
     assert excinfo.value.detail == "Missing tracking value"
+
+
+# F06c: nelle viste condivise (statistiche, eventi firewall, dettaglio dispositivo) gli id
+# di tracking sono visibili solo ad admin e super_admin; per gli altri ruoli valgono None.
+def _seed_tracked_ip_and_device() -> tuple[int, int]:
+    db = TestingSessionLocal()
+    tracked_ip = NetworkTrackedSubject(
+        entity_type="ip", normalized_value="8.8.8.8", value="8.8.8.8", is_active=True
+    )
+    tracked_device = NetworkTrackedSubject(
+        entity_type="device",
+        normalized_value="1",
+        value="192.168.1.10",
+        device_id=1,
+        is_active=True,
+    )
+    db.add_all([tracked_ip, tracked_device])
+    db.commit()
+    ids = (tracked_ip.id, tracked_device.id)
+    db.close()
+    return ids
+
+
+def _tracking_ids(payload) -> list:
+    if isinstance(payload, list):
+        return [value for item in payload for value in _tracking_ids(item)]
+    if isinstance(payload, dict):
+        values = []
+        for key, value in payload.items():
+            if key.startswith("tracked_") and key.endswith("_id"):
+                values.append(value)
+            else:
+                values.extend(_tracking_ids(value))
+        return values
+    return []
+
+
+def _shared_view_payloads(headers: dict[str, str]) -> dict[str, object]:
+    statistics = client.get("/network/statistics?window_hours=24", headers=headers)
+    events = client.get("/network/firewalls/1/events", headers=headers)
+    device = client.get("/network/devices/1", headers=headers)
+    patched = client.patch("/network/devices/1", headers=headers, json={"notes": "F06c"})
+    for response in (statistics, events, device, patched):
+        assert response.status_code == 200
+    return {
+        "statistics": statistics.json(),
+        "events": events.json(),
+        "device": device.json()["traffic_summary"],
+        "patched": patched.json()["traffic_summary"],
+    }
+
+
+@pytest.mark.parametrize("username", ["network-admin", "rete-super-admin"])
+def test_shared_network_views_expose_tracking_ids_to_admins(username: str) -> None:
+    _create_network_user(
+        "rete-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    tracked_ip_id, tracked_device_id = _seed_tracked_ip_and_device()
+
+    payloads = _shared_view_payloads(_headers_for(username))
+
+    assert tracked_ip_id in _tracking_ids(payloads["statistics"])
+    assert tracked_device_id in _tracking_ids(payloads["statistics"])
+    assert payloads["events"][0]["tracked_dst_ip_subject_id"] == tracked_ip_id
+    assert tracked_ip_id in _tracking_ids(payloads["device"])
+    assert tracked_ip_id in _tracking_ids(payloads["patched"])
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        ApplicationUserRole.VIEWER.value,
+        ApplicationUserRole.OPERATOR.value,
+        ApplicationUserRole.REVIEWER.value,
+        ApplicationUserRole.HR_MANAGER.value,
+    ],
+)
+def test_shared_network_views_hide_tracking_ids_from_other_roles(role: str) -> None:
+    _create_network_user(f"rete-shared-{role}", role, module_rete=True)
+    _seed_tracked_ip_and_device()
+    admin_payloads = _shared_view_payloads(auth_headers())
+
+    payloads = _shared_view_payloads(_headers_for(f"rete-shared-{role}"))
+
+    for name, payload in payloads.items():
+        ids = _tracking_ids(payload)
+        assert ids, name
+        assert all(value is None for value in ids), name
+    assert payloads["events"][0]["dst_ip"] == admin_payloads["events"][0]["dst_ip"]
+    assert payloads["statistics"]["top_destinations"] == [
+        {**item, "tracked_subject_id": None}
+        for item in admin_payloads["statistics"]["top_destinations"]
+    ]
+    assert payloads["device"]["top_peers"] == [
+        {**item, "tracked_subject_id": None} for item in admin_payloads["device"]["top_peers"]
+    ]
+
+
+def test_statistics_rollup_hides_tracking_ids_from_non_admin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.network.router.routes import overview
+    from app.modules.network.schemas import NetworkStatisticsSummary, NetworkStatisticsTrafficItem
+
+    summary = NetworkStatisticsSummary(
+        generated_at=datetime.now(UTC),
+        total_devices=0,
+        active_devices=0,
+        retired_devices=0,
+        online_devices=0,
+        offline_devices=0,
+        known_devices=0,
+        unknown_devices=0,
+        monitored_devices=0,
+        assigned_devices=0,
+        unassigned_devices=0,
+        placeholder_profiles=0,
+        devices_with_traffic=0,
+        firewall_count=0,
+        open_alerts=0,
+        top_domains=[
+            NetworkStatisticsTrafficItem(label="vpn.test", events_count=1, tracked_subject_id=7)
+        ],
+    )
+    monkeypatch.setattr(
+        overview, "build_network_statistics_summary_from_rollups", lambda *_args, **_kwargs: summary
+    )
+
+    viewer = client.get("/network/statistics", headers=_headers_for("operatore.ced"))
+    admin = client.get("/network/statistics", headers=auth_headers())
+
+    assert viewer.json()["top_domains"][0]["tracked_subject_id"] is None
+    assert viewer.json()["top_domains"][0]["label"] == "vpn.test"
+    assert admin.json()["top_domains"][0]["tracked_subject_id"] == 7
+
+
+def test_strip_tracking_ids_keeps_non_model_values_and_nested_models() -> None:
+    from app.modules.network.router.helpers.tracking_visibility import _strip_tracking_ids
+    from app.modules.network.schemas import (
+        NetworkDeviceTrafficPeerSummary,
+        NetworkDeviceTrafficSummary,
+    )
+
+    peer = NetworkDeviceTrafficPeerSummary(
+        ip_address="8.8.8.8", events_count=1, bytes_in=0, bytes_out=0, tracked_subject_id=3
+    )
+    summary = NetworkDeviceTrafficSummary(top_peers=[peer])
+
+    stripped = _strip_tracking_ids([summary, None, "testo", {"tracked_subject_id": 5}])
+
+    assert stripped[0].top_peers[0].tracked_subject_id is None
+    assert stripped[0].top_peers[0].ip_address == "8.8.8.8"
+    assert stripped[1:] == [None, "testo", {"tracked_subject_id": 5}]
+    assert peer.tracked_subject_id == 3
+
+
+NON_ADMIN_TRACKING_ROLES = [
+    ApplicationUserRole.VIEWER.value,
+    ApplicationUserRole.OPERATOR.value,
+    ApplicationUserRole.REVIEWER.value,
+    ApplicationUserRole.HR_MANAGER.value,
+]
+SYSLOG_TRACKED_MESSAGE = (
+    'device_name="XGS87" log_type="Firewall" log_component="Firewall Rule" log_subtype="Allowed" '
+    'priority="Information" src_ip=192.168.1.10 dst_ip=8.8.8.8 message="Traffico verso IP tracciato"'
+)
+
+
+@pytest.mark.parametrize("username", ["network-admin", "rete-super-admin"])
+def test_sophos_syslog_response_exposes_tracking_ids_to_admins(username: str) -> None:
+    _create_network_user(
+        "rete-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    tracked_ip_id, _ = _seed_tracked_ip_and_device()
+
+    response = client.post(
+        "/network/firewalls/sophos/syslog",
+        headers=_headers_for(username),
+        json={"firewall_id": 1, "message": SYSLOG_TRACKED_MESSAGE},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["tracked_dst_ip_subject_id"] == tracked_ip_id
+
+
+@pytest.mark.parametrize("role", NON_ADMIN_TRACKING_ROLES)
+def test_sophos_syslog_response_hides_tracking_ids_from_other_roles(role: str) -> None:
+    _create_network_user(f"syslog-{role}", role, module_rete=True)
+    _seed_tracked_ip_and_device()
+
+    response = client.post(
+        "/network/firewalls/sophos/syslog",
+        headers=_headers_for(f"syslog-{role}"),
+        json={"firewall_id": 1, "message": SYSLOG_TRACKED_MESSAGE},
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["dst_ip"] == "8.8.8.8"
+    assert _tracking_ids(payload)
+    assert all(value is None for value in _tracking_ids(payload))

@@ -7,6 +7,7 @@ from app.api.deps import require_active_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.network.router.common import _require_network_module
+from app.modules.network.router.helpers.tracking_visibility import _hide_tracking_ids_for_non_admin
 from app.modules.network.router.helpers.traffic import _build_network_statistics_summary
 from app.modules.network.schemas import (
     NetworkDashboardSummary,
@@ -43,8 +44,8 @@ def get_statistics(
     _require_network_module(current_user)
     rollup_summary = build_network_statistics_summary_from_rollups(db, window_hours=window_hours)
     if rollup_summary is not None:
-        return rollup_summary
-    return _build_network_statistics_summary(db, window_hours=window_hours)
+        return _hide_tracking_ids_for_non_admin(rollup_summary, current_user)
+    return _hide_tracking_ids_for_non_admin(_build_network_statistics_summary(db, window_hours=window_hours), current_user)
 
 
 # fmt: on

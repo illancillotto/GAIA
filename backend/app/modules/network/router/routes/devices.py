@@ -19,6 +19,7 @@ from app.modules.network.router.helpers.devices import (
     _serialize_device,
     _summarize_ip_whois,
 )
+from app.modules.network.router.helpers.tracking_visibility import _hide_tracking_ids_for_non_admin
 from app.modules.network.router.helpers.traffic import _build_device_traffic_summary
 from app.modules.network.schemas import (
     DevicePositionResponse,
@@ -106,7 +107,7 @@ def get_device(
         device,
         positions=get_device_positions(db, device_id),
         scan_history=get_device_scan_history(db, device_id),
-        traffic_summary=_build_device_traffic_summary(db, device),
+        traffic_summary=_hide_tracking_ids_for_non_admin(_build_device_traffic_summary(db, device), current_user),
     )
 
 
@@ -153,7 +154,7 @@ def patch_device(
         device,
         positions=get_device_positions(db, device_id),
         scan_history=get_device_scan_history(db, device_id),
-        traffic_summary=_build_device_traffic_summary(db, device),
+        traffic_summary=_hide_tracking_ids_for_non_admin(_build_device_traffic_summary(db, device), current_user),
     )
 
 
