@@ -30,6 +30,12 @@ import {
 import { formatDateTime } from "@/lib/presentation";
 import { cn } from "@/lib/cn";
 import { buildPaymentNoticeSummary } from "@/lib/utenze-payment-notices-summary";
+import {
+  buildCompanyUpdatePayload,
+  buildPersonUpdatePayload,
+  getCompanyFormDetails,
+  getPersonFormDetails,
+} from "@/lib/utenze-subject-form";
 import { generateUuid } from "@/lib/uuid";
 import { getDocumentPreviewKind, getExtensionFromFilename, isPdfFilename, type DocumentPreviewKind } from "@/lib/document-preview";
 import type {
@@ -288,32 +294,12 @@ function DetailContent({
       setDisplayOne(subject.person.cognome);
       setDisplayTwo(subject.person.nome);
       setIdentifier(subject.person.codice_fiscale);
-      setPersonDetails({
-        data_nascita: subject.person.data_nascita || "",
-        comune_nascita: subject.person.comune_nascita || "",
-        indirizzo: subject.person.indirizzo || "",
-        comune_residenza: subject.person.comune_residenza || "",
-        cap: subject.person.cap || "",
-        email: subject.person.email || "",
-        telefono: subject.person.telefono || "",
-        note: subject.person.note || "",
-        stato_anpr: subject.person.stato_anpr === "deceased" ? "deceased" : "",
-        data_decesso: subject.person.data_decesso || "",
-        luogo_decesso_comune: subject.person.luogo_decesso_comune || "",
-      });
+      setPersonDetails(getPersonFormDetails(subject.person));
     } else if (subject.company) {
       setDisplayOne(subject.company.ragione_sociale);
       setDisplayTwo(subject.company.forma_giuridica || "");
       setIdentifier(subject.company.partita_iva);
-      setCompanyDetails({
-        codice_fiscale: subject.company.codice_fiscale || "",
-        sede_legale: subject.company.sede_legale || "",
-        comune_sede: subject.company.comune_sede || "",
-        cap: subject.company.cap || "",
-        email_pec: subject.company.email_pec || "",
-        telefono: subject.company.telefono || "",
-        note: subject.company.note || "",
-      });
+      setCompanyDetails(getCompanyFormDetails(subject.company));
     }
   }, [subject]);
 
@@ -478,35 +464,9 @@ function DetailContent({
     };
 
     if (subject!.person) {
-      payload.person = {
-        cognome: displayOne,
-        nome: displayTwo,
-        codice_fiscale: identifier,
-        data_nascita: personDetails.data_nascita || null,
-        comune_nascita: personDetails.comune_nascita || null,
-        indirizzo: personDetails.indirizzo || null,
-        comune_residenza: personDetails.comune_residenza || null,
-        cap: personDetails.cap || null,
-        email: personDetails.email || null,
-        telefono: personDetails.telefono || null,
-        note: personDetails.note || null,
-        stato_anpr: personDetails.stato_anpr === "deceased" ? "deceased" : null,
-        data_decesso: personDetails.stato_anpr === "deceased" ? personDetails.data_decesso || null : null,
-        luogo_decesso_comune: personDetails.stato_anpr === "deceased" ? personDetails.luogo_decesso_comune || null : null,
-      };
+      payload.person = buildPersonUpdatePayload(displayOne, displayTwo, identifier, personDetails);
     } else if (subject!.company) {
-      payload.company = {
-        ragione_sociale: displayOne,
-        forma_giuridica: displayTwo || null,
-        partita_iva: identifier,
-        codice_fiscale: companyDetails.codice_fiscale || null,
-        sede_legale: companyDetails.sede_legale || null,
-        comune_sede: companyDetails.comune_sede || null,
-        cap: companyDetails.cap || null,
-        email_pec: companyDetails.email_pec || null,
-        telefono: companyDetails.telefono || null,
-        note: companyDetails.note || null,
-      };
+      payload.company = buildCompanyUpdatePayload(displayOne, displayTwo, identifier, companyDetails);
     }
 
     try {
