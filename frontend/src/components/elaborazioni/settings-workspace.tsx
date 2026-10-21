@@ -473,7 +473,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setError(null);
       await Promise.all([loadCredentials(), loadReleasedBatches()]);
     } catch (releaseError) {
-      setError(releaseError instanceof Error ? releaseError.message : "Errore rilascio utenze SISTER");
+      setError(providerCommandError(releaseError, "Errore rilascio utenze SISTER"));
       setStatusMessage(null);
     } finally {
       setReleaseBusy(false);
@@ -497,7 +497,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setError(null);
       await loadReleasedBatches();
     } catch (resumeError) {
-      setError(resumeError instanceof Error ? resumeError.message : "Errore ripresa batch rilasciato");
+      setError(providerCommandError(resumeError, "Errore ripresa batch rilasciato"));
       setStatusMessage(null);
     } finally {
       setResumeReleasedBusy(false);
@@ -514,7 +514,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setFormState((current) => refreshSisterCredentialForm(current, result));
       setError(null);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento credenziali");
+      setError(providerCommandError(loadError, "Errore caricamento credenziali"));
     }
   }
 
@@ -544,7 +544,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setCapacitasCredentials(result);
       setCapacitasError(null);
     } catch (loadError) {
-      setCapacitasError(loadError instanceof Error ? loadError.message : "Errore caricamento credenziali Capacitas");
+      setCapacitasError(providerCommandError(loadError, "Errore caricamento credenziali Capacitas"));
     } finally {
       setCapacitasLoading(false);
     }
@@ -568,7 +568,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setBonificaCredentials(result);
       setBonificaError(null);
     } catch (loadError) {
-      setBonificaError(loadError instanceof Error ? loadError.message : "Errore caricamento credenziali Bonifica");
+      setBonificaError(providerCommandError(loadError, "Errore caricamento credenziali Bonifica"));
     } finally {
       setBonificaLoading(false);
     }
@@ -592,7 +592,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setError(null);
       setTestResult(null);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore salvataggio credenziali");
+      setError(providerCommandError(saveError, "Errore salvataggio credenziali"));
       setStatusMessage(null);
     } finally {
       setBusy(false);
@@ -618,7 +618,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setError(null);
       setTestResult(null);
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione credenziali");
+      setError(providerCommandError(deleteError, "Errore eliminazione credenziali"));
       setStatusMessage(null);
       throw deleteError;
     } finally {
@@ -659,7 +659,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setConfirmDeleteDialog((current) => ({
         ...current,
         busy: false,
-        error: deleteError instanceof Error ? deleteError.message : "Errore eliminazione credenziale",
+        error: providerCommandError(deleteError, "Errore eliminazione credenziale"),
       }));
     }
   }
@@ -688,7 +688,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
         void loadCredentials();
       }
     } catch (testError) {
-      handleCredentialTestError(testError instanceof Error ? testError.message : "Errore test connessione SISTER");
+      handleCredentialTestError(providerCommandError(testError, "Errore test connessione SISTER"));
     }
   }
 
@@ -730,7 +730,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       setStatusMessage(`Credenziale ${credential.label} impostata come predefinita.`);
       setError(null);
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Errore aggiornamento credenziale");
+      setError(providerCommandError(updateError, "Errore aggiornamento credenziale"));
       setStatusMessage(null);
     } finally {
       setBusy(false);
@@ -914,7 +914,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
         void loadCredentials();
       }
     } catch (refreshError) {
-      setError(refreshError instanceof Error ? refreshError.message : "Errore refresh test connessione SISTER");
+      setError(providerCommandError(refreshError, "Errore refresh test connessione SISTER"));
       setTestBusy(false);
     }
   }, []);
@@ -947,7 +947,7 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
           void loadCredentials();
         }
       } catch (socketError) {
-        setError(socketError instanceof Error ? socketError.message : "Errore parsing aggiornamento realtime");
+        setError(providerCommandError(socketError, "Errore parsing aggiornamento realtime"));
       }
     };
 
