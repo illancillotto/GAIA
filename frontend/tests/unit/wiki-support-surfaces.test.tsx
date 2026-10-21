@@ -5,6 +5,8 @@ import { WikiRequestsPage } from "@/features/wiki/WikiRequestsPage";
 import { WikiSupportAnalyticsPage } from "@/features/wiki/WikiSupportAnalyticsPage";
 import { WikiSupportPage } from "@/features/wiki/WikiSupportPage";
 
+import { filterCorpus } from "./wiki-request-filter-fixtures";
+
 const mocks = vi.hoisted(() => ({
   createWikiRequestWithArtifacts: vi.fn(),
   getMyWikiRequests: vi.fn(),
@@ -683,5 +685,38 @@ describe("Wiki support surfaces", () => {
         ticketLinked: true,
       });
     });
+  });
+  test("requests page filters the rendered queue through the real filter controls", async () => {
+    mocks.getWikiRequests.mockResolvedValue(filterCorpus);
+    render(<WikiRequestsPage />);
+
+    expect(await screen.findByText("7 elementi nel filtro corrente.")).toBeInTheDocument();
+
+    const statusSelect = screen.getByDisplayValue("Tutti gli stati") as HTMLSelectElement;
+    fireEvent.change(statusSelect, { target: { value: "planned" } });
+    expect(await screen.findByText("1 elementi nel filtro corrente.")).toBeInTheDocument();
+    expect(screen.getByText("Stato: Planned")).toBeInTheDocument();
+
+    fireEvent.change(statusSelect, { target: { value: "all" } });
+    const ticketSelect = screen.getByDisplayValue("Tutti i ticket") as HTMLSelectElement;
+    const deliverySelect = screen.getByDisplayValue("Tutto il delivery") as HTMLSelectElement;
+    fireEvent.change(ticketSelect, { target: { value: "unlinked" } });
+    fireEvent.change(deliverySelect, { target: { value: "missing" } });
+    expect(await screen.findByText("2 elementi nel filtro corrente.")).toBeInTheDocument();
+  });
+
+  test("requests page search is trimmed, case-insensitive and empties the queue without matches", async () => {
+    mocks.getWikiRequests.mockResolvedValue(filterCorpus);
+    render(<WikiRequestsPage supportOnly />);
+
+    expect(await screen.findByText("5 elementi nel filtro corrente.")).toBeInTheDocument();
+    const search = screen.getByPlaceholderText("Cerca per testo, autore, modulo, ticket o note");
+    fireEvent.change(search, { target: { value: "  MARIO ROSSI " } });
+    expect(await screen.findByText("1 elementi nel filtro corrente.")).toBeInTheDocument();
+    expect(screen.getByText("Ricerca: MARIO ROSSI")).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "gaia-1" } });
+    expect(await screen.findByText("Nessuna richiesta trovata")).toBeInTheDocument();
+    expect(screen.getByText("0 elementi nel filtro corrente.")).toBeInTheDocument();
   });
 });

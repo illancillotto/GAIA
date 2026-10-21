@@ -24,15 +24,18 @@ import {
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import type { WikiRequest, WikiRequestArtifact, WikiRequestAssignee, WikiRequestDuplicateCandidate, WikiRequestEvent, WikiRequestFamily } from "@/types/api";
-
-type RequestStatusFilter = "all" | "new" | "triaged" | "investigating" | "waiting_user" | "planned" | "resolved" | "duplicate" | "rejected";
-type RequestCategoryFilter = "all" | "feature_request" | "bug_report" | "question" | "support_request";
-type RequestPriorityFilter = "all" | "low" | "medium" | "high" | "urgent";
-type RequestTypeFilter = "all" | "help_request" | "bug_report" | "feature_request" | "access_issue" | "data_issue" | "other_request";
-type RequestSeverityFilter = "all" | "low" | "medium" | "high" | "critical";
-type DeliveryStatusValue = "discovery" | "planned" | "in_progress" | "released" | "wont_do";
-type RequestDeliveryFilter = "all" | DeliveryStatusValue | "missing";
-type RequestTicketFilter = "all" | "linked" | "unlinked";
+import {
+  isSupportRequest,
+  matchesWikiRequestFilters,
+  type DeliveryStatusValue,
+  type RequestCategoryFilter,
+  type RequestDeliveryFilter,
+  type RequestPriorityFilter,
+  type RequestSeverityFilter,
+  type RequestStatusFilter,
+  type RequestTicketFilter,
+  type RequestTypeFilter,
+} from "./request-filters";
 
 const statusOptions: Array<{ value: RequestStatusFilter; label: string }> = [
   { value: "all", label: "Tutti gli stati" },
@@ -135,14 +138,6 @@ function statusLabel(status: WikiRequest["status"]): string {
   if (status === "duplicate") return "Duplicate";
   if (status === "rejected") return "Rejected";
   return status;
-}
-
-function categoryLabel(category: WikiRequest["category"]): string {
-  if (category === "feature_request") return "Feature request";
-  if (category === "bug_report") return "Bug report";
-  if (category === "question") return "Question";
-  if (category === "support_request") return "Support request";
-  return category;
 }
 
 function requestTypeLabel(requestType: WikiRequest["request_type"]): string {
@@ -305,70 +300,17 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
   }, [initialRequestId]);
 
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      if (supportOnly && !["help_request", "bug_report", "access_issue", "data_issue", "other_request"].includes(item.request_type)) {
-        return false;
-      }
-      if (statusFilter !== "all" && item.status !== statusFilter) {
-        return false;
-      }
-      if (categoryFilter !== "all" && item.category !== categoryFilter) {
-        return false;
-      }
-      if (requestTypeFilter !== "all" && item.request_type !== requestTypeFilter) {
-        return false;
-      }
-      if (priorityFilter !== "all" && item.priority !== priorityFilter) {
-        return false;
-      }
-      if (severityFilter !== "all" && item.severity !== severityFilter) {
-        return false;
-      }
-      if (deliveryFilter !== "all") {
-        if (deliveryFilter === "missing") {
-          if (item.delivery_status) {
-            return false;
-          }
-        } else if (item.delivery_status !== deliveryFilter) {
-          return false;
-        }
-      }
-      if (ticketFilter !== "all") {
-        const hasExternalTicket = Boolean(item.external_ticket_key || item.external_ticket_url);
-        if (ticketFilter === "linked" && !hasExternalTicket) {
-          return false;
-        }
-        if (ticketFilter === "unlinked" && hasExternalTicket) {
-          return false;
-        }
-      }
-      if (!deferredQuery) {
-        return true;
-      }
-      const haystack = [
-        item.user_question,
-        item.agent_response ?? "",
-        item.created_by ?? "",
-        item.admin_notes ?? "",
-        item.assigned_to ?? "",
-        item.assigned_to_name ?? "",
-        item.external_ticket_key ?? "",
-        item.external_ticket_url ?? "",
-        item.delivery_status ?? "",
-        item.delivery_notes ?? "",
-        item.module_key ?? "",
-        item.request_type,
-        item.page_path ?? "",
-        item.severity,
-        item.source_channel,
-        item.category,
-        item.status,
-        item.priority,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(deferredQuery);
-    });
+    const filters = {
+      supportOnly,
+      status: statusFilter,
+      category: categoryFilter,
+      requestType: requestTypeFilter,
+      priority: priorityFilter,
+      severity: severityFilter,
+      delivery: deliveryFilter,
+      ticket: ticketFilter,
+    };
+    return items.filter((item) => matchesWikiRequestFilters(item, filters, deferredQuery));
   }, [items, supportOnly, statusFilter, categoryFilter, requestTypeFilter, priorityFilter, severityFilter, deliveryFilter, ticketFilter, deferredQuery]);
 
   const selectedRequest = useMemo(
@@ -397,7 +339,7 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
   }, [selectedRequest, filteredItems]);
 
   const scopedItems = useMemo(
-    () => (supportOnly ? items.filter((item) => ["help_request", "bug_report", "access_issue", "data_issue", "other_request"].includes(item.request_type)) : items),
+    () => (supportOnly ? items.filter((item) => isSupportRequest(item)) : items),
     [items, supportOnly],
   );
 
@@ -759,9 +701,6 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
   }
 
   function handleExportLinkedTicketsCsv() {
-    if (linkedTicketItems.length === 0) {
-      return;
-    }
     const escapeCsv = (value: string | null | undefined): string => `"${(value ?? "").replaceAll('"', '""')}"`;
     const rows = [
       ["request_id", "status", "priority", "severity", "delivery_status", "external_ticket_key", "external_ticket_url", "module_key", "page_path", "created_by", "user_question"].join(","),
