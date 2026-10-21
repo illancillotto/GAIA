@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from app.modules.wiki.schemas import WikiChatResponse, WikiChunkSource, WikiEvidence, WikiToolCallSummary
+from app.modules.wiki.schemas import (
+    WikiChatResponse,
+    WikiChunkSource,
+    WikiEvidence,
+    WikiToolCallSummary,
+)
 
 
 def _infer_payload_kind(source_key: str) -> str | None:
@@ -74,7 +79,6 @@ def build_live_data_response(
     evidence_label: str,
     source_key: str,
     excerpt: str,
-    payload_kind: str | None = None,
     payload: dict[str, object] | None = None,
 ) -> WikiChatResponse:
     return WikiChatResponse(
@@ -88,7 +92,7 @@ def build_live_data_response(
                 label=evidence_label,
                 source_key=source_key,
                 excerpt=excerpt,
-                payload_kind=payload_kind or _infer_payload_kind(source_key),
+                payload_kind=_infer_payload_kind(source_key),
                 payload=payload,
             )
         ],
@@ -103,7 +107,6 @@ def build_logic_response(
     evidence_label: str,
     source_key: str,
     excerpt: str,
-    payload_kind: str | None = None,
     payload: dict[str, object] | None = None,
 ) -> WikiChatResponse:
     return WikiChatResponse(
@@ -117,7 +120,7 @@ def build_logic_response(
                 label=evidence_label,
                 source_key=source_key,
                 excerpt=excerpt,
-                payload_kind=payload_kind or _infer_payload_kind(source_key),
+                payload_kind=_infer_payload_kind(source_key),
                 payload=payload,
             )
         ],
