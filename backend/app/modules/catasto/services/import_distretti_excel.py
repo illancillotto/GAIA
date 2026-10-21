@@ -22,6 +22,11 @@ from app.models.catasto_phase1 import (
     CatParticella,
     CatParticellaHistory,
 )
+from app.modules.catasto.services.distretti_lookup import (
+    find_distretto_by_code,
+    index_distretti_by_code,
+    load_distretti_by_code,
+)
 
 REQUIRED_COLUMNS = {"ANNO", "N_DISTRETTO", "DISTRETTO", "COMUNE", "FOGLIO", "PARTIC"}
 IMPORT_STORAGE_DIR = Path(os.getenv("CATASTO_IMPORT_STORAGE_PATH", "/data/catasto/imports"))
@@ -562,7 +567,7 @@ def import_distretti_excel(
 
     particelle_by_key = _load_current_particelle_by_key(db, involved_comuni_ids)
 
-    distretti_by_num = {item.num_distretto: item for item in db.execute(select(CatDistretto)).scalars().all()}
+    distretti_by_num = load_distretti_by_code(db)
     matched_rows = 0
     rows_without_match = 0
     particelle_aggiornate = 0
@@ -590,7 +595,7 @@ def import_distretti_excel(
                 )
         else:
             matched_rows += 1
-            distretto = distretti_by_num.get(row_data.num_distretto)
+            distretto = find_distretto_by_code(distretti_by_num, row_data.num_distretto)
             if distretto is None:
                 distretto = CatDistretto(
                     num_distretto=row_data.num_distretto,
@@ -598,7 +603,7 @@ def import_distretti_excel(
                     attivo=True,
                 )
                 db.add(distretto)
-                distretti_by_num[row_data.num_distretto] = distretto
+                distretti_by_num.update(index_distretti_by_code([distretto]))
                 distretti_creati += 1
             elif row_data.nome_distretto and distretto.nome_distretto != row_data.nome_distretto:
                 distretto.nome_distretto = row_data.nome_distretto

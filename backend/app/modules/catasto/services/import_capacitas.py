@@ -15,13 +15,13 @@ from app.models.catasto_phase1 import (
     CatAliquota,
     CatAnomalia,
     CatComune,
-    CatDistretto,
     CatDistrettoCoefficiente,
     CatImportBatch,
     CatParticella,
     CatSchemaContributo,
     CatUtenzaIrrigua,
 )
+from app.modules.catasto.services import distretti_lookup
 from app.modules.catasto.services.dashboard_queries import active_capacitas_batch_id
 from app.modules.catasto.services.validation import (
     validate_codice_fiscale,
@@ -413,7 +413,7 @@ def import_capacitas_excel(
         ((part.comune_id, part.foglio, part.particella, part.subalterno) if part.comune_id else (part.cod_comune_capacitas, part.foglio, part.particella, part.subalterno)): part.id
         for part in particelle
     }
-    distretti = {item.num_distretto: item for item in db.execute(select(CatDistretto)).scalars().all()}
+    distretti = distretti_lookup.load_distretti_by_code(db)
     schemi = {item.codice: item for item in db.execute(select(CatSchemaContributo)).scalars().all()}
 
     utenze_mappings: list[dict[str, Any]] = []
@@ -547,7 +547,7 @@ def import_capacitas_excel(
     # Upsert coefficienti distretto per anno: scegliamo il valore più frequente nel file (fallback: max)
     if anno is not None and coefficienti_values:
         for (num_distretto, coeff_anno), values in coefficienti_values.items():
-            distretto = distretti.get(num_distretto)
+            distretto = distretti_lookup.find_distretto_by_code(distretti, num_distretto)
             if distretto is None:
                 continue
             chosen: float
