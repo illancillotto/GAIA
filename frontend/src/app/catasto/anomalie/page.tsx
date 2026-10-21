@@ -243,6 +243,53 @@ async function loadWizardPage<Item extends { anomalia_id: string }>(load: Wizard
   }
 }
 
+type CandidateDraftItem = { anomalia_id: string; candidates: Array<{ id: string }> };
+
+function selectTopCandidateDrafts(current: Record<string, string>, items: CandidateDraftItem[]): Record<string, string> {
+  const next = { ...current };
+  for (const item of items) {
+    if (item.candidates[0]) {
+      next[item.anomalia_id] = item.candidates[0].id;
+    }
+  }
+  return next;
+}
+
+type WizardCandidateApplyResponse = { updated_utenze: number; closed_anomalies: number };
+
+type WizardCandidateApply<Response extends WizardCandidateApplyResponse> = {
+  applyingId: string;
+  submit: (token: string) => Promise<Response>;
+  successMessage: (response: Response) => string;
+  defaultErrorMessage: string;
+  refresh: () => Promise<unknown>;
+  setApplyingId: (anomaliaId: string | null) => void;
+  setError: (error: string | null) => void;
+  setMessage: (message: string | null) => void;
+};
+
+async function applyWizardCandidates<Response extends WizardCandidateApplyResponse>(
+  apply: WizardCandidateApply<Response>,
+): Promise<void> {
+  const token = getStoredAccessToken();
+  if (!token) {
+    return;
+  }
+
+  apply.setApplyingId(apply.applyingId);
+  apply.setError(null);
+  apply.setMessage(null);
+  try {
+    const response = await apply.submit(token);
+    apply.setMessage(apply.successMessage(response));
+    await apply.refresh();
+  } catch (applyError) {
+    apply.setError(applyError instanceof Error ? applyError.message : apply.defaultErrorMessage);
+  } finally {
+    apply.setApplyingId(null);
+  }
+}
+
 export default function CatastoAnomaliePage() {
   return (
     <Suspense fallback={<div className="p-6 text-sm text-gray-500">Caricamento anomalie...</div>}>
@@ -575,129 +622,99 @@ function CatastoAnomaliePageContent() {
   }
 
   async function handleApplyComune(anomaliaId: string, comuneId: string): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
-
-    setApplyingComuneAnomaliaId(anomaliaId);
-    setComuneError(null);
-    setComuneMessage(null);
-    try {
-      const response = await catastoApplyComuneWizard(token, [
+    await applyWizardCandidates({
+      applyingId: anomaliaId,
+      submit: (token) => catastoApplyComuneWizard(token, [
         {
           anomalia_id: anomaliaId,
           comune_id: comuneId,
           note_operatore: comuneBatchNote.trim() || "Correzione comune da console anomalie",
         },
-      ]);
-      setComuneMessage(
+      ]),
+      successMessage: (response) =>
         `Correzione applicata: ${response.updated_utenze} utenza aggiornata, ${response.closed_anomalies} anomalie comune chiuse.`,
-      );
-      await Promise.all([loadOverview(), loadCfWizard(), loadComuneWizard(), loadParticellaWizard()]);
-    } catch (applyError) {
-      setComuneError(applyError instanceof Error ? applyError.message : "Errore correzione comune");
-    } finally {
-      setApplyingComuneAnomaliaId(null);
-    }
+      defaultErrorMessage: "Errore correzione comune",
+      refresh: () => Promise.all([loadOverview(), loadCfWizard(), loadComuneWizard(), loadParticellaWizard()]),
+      setApplyingId: setApplyingComuneAnomaliaId,
+      setError: setComuneError,
+      setMessage: setComuneMessage,
+    });
   }
 
   async function handleApplyComuneBatch(): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
-
-    const selectedItems = comuneItems
-      .map((item) => ({
-        anomalia_id: item.anomalia_id,
-        comune_id: comuneDrafts[item.anomalia_id] ?? "",
-      }))
-      .filter((item) => item.comune_id);
-
-    setApplyingComuneAnomaliaId("__batch__");
-    setComuneError(null);
-    setComuneMessage(null);
-    try {
-      const response = await catastoApplyComuneWizard(
-        token,
-        selectedItems.map((item) => ({
-          ...item,
-          note_operatore: comuneBatchNote.trim() || "Correzione comune batch da console anomalie",
-        })),
-      );
-      setComuneMessage(
+    await applyWizardCandidates({
+      applyingId: "__batch__",
+      submit: (token) => {
+        const selectedItems = comuneItems
+          .map((item) => ({
+            anomalia_id: item.anomalia_id,
+            comune_id: comuneDrafts[item.anomalia_id] ?? "",
+          }))
+          .filter((item) => item.comune_id);
+        return catastoApplyComuneWizard(
+          token,
+          selectedItems.map((item) => ({
+            ...item,
+            note_operatore: comuneBatchNote.trim() || "Correzione comune batch da console anomalie",
+          })),
+        );
+      },
+      successMessage: (response) =>
         `Batch applicato: ${response.updated_utenze} utenze aggiornate, ${response.closed_anomalies} anomalie comune chiuse.`,
-      );
-      await Promise.all([loadOverview(), loadCfWizard(), loadComuneWizard(), loadParticellaWizard()]);
-    } catch (applyError) {
-      setComuneError(applyError instanceof Error ? applyError.message : "Errore batch correzione comuni");
-    } finally {
-      setApplyingComuneAnomaliaId(null);
-    }
+      defaultErrorMessage: "Errore batch correzione comuni",
+      refresh: () => Promise.all([loadOverview(), loadCfWizard(), loadComuneWizard(), loadParticellaWizard()]),
+      setApplyingId: setApplyingComuneAnomaliaId,
+      setError: setComuneError,
+      setMessage: setComuneMessage,
+    });
   }
 
   async function handleApplyParticella(anomaliaId: string, particellaId: string): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
-
-    setApplyingParticellaAnomaliaId(anomaliaId);
-    setParticellaError(null);
-    setParticellaMessage(null);
-    try {
-      const response = await catastoApplyParticellaWizard(token, [
+    await applyWizardCandidates({
+      applyingId: anomaliaId,
+      submit: (token) => catastoApplyParticellaWizard(token, [
         {
           anomalia_id: anomaliaId,
           particella_id: particellaId,
           note_operatore: particellaBatchNote.trim() || "Collegamento particella da console anomalie",
         },
-      ]);
-      setParticellaMessage(
+      ]),
+      successMessage: (response) =>
         `Collegamento applicato: ${response.updated_utenze} utenza aggiornata, ${response.closed_anomalies} anomalie particella chiuse.`,
-      );
-      await Promise.all([loadOverview(), loadCfWizard(), loadComuneWizard(), loadParticellaWizard()]);
-    } catch (applyError) {
-      setParticellaError(applyError instanceof Error ? applyError.message : "Errore collegamento particella");
-    } finally {
-      setApplyingParticellaAnomaliaId(null);
-    }
+      defaultErrorMessage: "Errore collegamento particella",
+      refresh: () => Promise.all([loadOverview(), loadCfWizard(), loadComuneWizard(), loadParticellaWizard()]),
+      setApplyingId: setApplyingParticellaAnomaliaId,
+      setError: setParticellaError,
+      setMessage: setParticellaMessage,
+    });
   }
 
   async function handleApplyParticellaBatch(): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
-
-    const selectedItems = particellaItems
-      .map((item) => ({
-        anomalia_id: item.anomalia_id,
-        particella_id: particellaDrafts[item.anomalia_id] ?? "",
-      }))
-      .filter((item) => item.particella_id);
-
-    setApplyingParticellaAnomaliaId("__batch__");
-    setParticellaError(null);
-    setParticellaMessage(null);
-    try {
-      const response = await catastoApplyParticellaWizard(
-        token,
-        selectedItems.map((item) => ({
-          ...item,
-          note_operatore: particellaBatchNote.trim() || "Collegamento particella batch da console anomalie",
-        })),
-      );
-      setParticellaMessage(
+    await applyWizardCandidates({
+      applyingId: "__batch__",
+      submit: (token) => {
+        const selectedItems = particellaItems
+          .map((item) => ({
+            anomalia_id: item.anomalia_id,
+            particella_id: particellaDrafts[item.anomalia_id] ?? "",
+          }))
+          .filter((item) => item.particella_id);
+        return catastoApplyParticellaWizard(
+          token,
+          selectedItems.map((item) => ({
+            ...item,
+            note_operatore: particellaBatchNote.trim() || "Collegamento particella batch da console anomalie",
+          })),
+        );
+      },
+      successMessage: (response) =>
         `Batch applicato: ${response.updated_utenze} utenze aggiornate, ${response.closed_anomalies} anomalie particella chiuse.`,
-      );
-      await Promise.all([loadOverview(), loadCfWizard(), loadComuneWizard(), loadParticellaWizard()]);
-    } catch (applyError) {
-      setParticellaError(applyError instanceof Error ? applyError.message : "Errore batch collegamento particelle");
-    } finally {
-      setApplyingParticellaAnomaliaId(null);
-    }
+      defaultErrorMessage: "Errore batch collegamento particelle",
+      refresh: () => Promise.all([loadOverview(), loadCfWizard(), loadComuneWizard(), loadParticellaWizard()]),
+      setApplyingId: setApplyingParticellaAnomaliaId,
+      setError: setParticellaError,
+      setMessage: setParticellaMessage,
+    });
   }
 
   async function handleRunAdeScan(): Promise<void> {
@@ -730,15 +747,7 @@ function CatastoAnomaliePageContent() {
   );
 
   function handleSelectTopComuni(): void {
-    setComuneDrafts((current) => {
-      const next = { ...current };
-      for (const item of comuneItems) {
-        if (item.candidates[0]) {
-          next[item.anomalia_id] = item.candidates[0].id;
-        }
-      }
-      return next;
-    });
+    setComuneDrafts((current) => selectTopCandidateDrafts(current, comuneItems));
   }
 
   function handleClearComuneSelections(): void {
@@ -766,15 +775,7 @@ function CatastoAnomaliePageContent() {
   );
 
   function handleSelectTopCandidates(): void {
-    setParticellaDrafts((current) => {
-      const next = { ...current };
-      for (const item of particellaItems) {
-        if (item.candidates[0]) {
-          next[item.anomalia_id] = item.candidates[0].id;
-        }
-      }
-      return next;
-    });
+    setParticellaDrafts((current) => selectTopCandidateDrafts(current, particellaItems));
   }
 
   function handleClearParticellaSelections(): void {
