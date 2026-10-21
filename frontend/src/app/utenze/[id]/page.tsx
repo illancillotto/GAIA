@@ -376,12 +376,9 @@ function DetailContent({
   }, []);
 
   function getSubjectVisuraRequestState(): SubjectVisuraRequestState {
-    if (!subject) {
-      return null;
-    }
-
-    if (subject.person) {
-      const identifierValue = subject.person.codice_fiscale.trim().toUpperCase();
+    const currentSubject = subject!;
+    if (currentSubject.person) {
+      const identifierValue = currentSubject.person.codice_fiscale.trim().toUpperCase();
       if (!identifierValue) {
         return null;
       }
@@ -389,14 +386,14 @@ function DetailContent({
       return {
         identifier: identifierValue,
         identifierLabel: "Codice fiscale",
-        intestazione: `${subject.person.cognome} ${subject.person.nome}`.trim() || subject.source_name_raw,
+        intestazione: `${currentSubject.person.cognome} ${currentSubject.person.nome}`.trim() || currentSubject.source_name_raw,
         subjectKind: "PF",
       };
     }
 
-    if (subject.company) {
-      const partitaIva = subject.company.partita_iva.trim().toUpperCase();
-      const codiceFiscale = subject.company.codice_fiscale?.trim().toUpperCase() ?? "";
+    if (currentSubject.company) {
+      const partitaIva = currentSubject.company.partita_iva.trim().toUpperCase();
+      const codiceFiscale = currentSubject.company.codice_fiscale?.trim().toUpperCase() ?? "";
       const identifierValue = partitaIva || codiceFiscale;
       if (!identifierValue) {
         return null;
@@ -405,7 +402,7 @@ function DetailContent({
       return {
         identifier: identifierValue,
         identifierLabel: partitaIva ? "Partita IVA" : "Codice fiscale",
-        intestazione: subject.company.ragione_sociale?.trim() || subject.source_name_raw,
+        intestazione: currentSubject.company.ragione_sociale?.trim() || currentSubject.source_name_raw,
         subjectKind: "PNF",
       };
     }
@@ -467,9 +464,6 @@ function DetailContent({
   }, [token, subjectId]);
 
   async function handleSave() {
-    if (!subject) {
-      return;
-    }
     setIsSaving(true);
     setSaveError(null);
     setSaveMessage(null);
@@ -480,7 +474,7 @@ function DetailContent({
       status: status as "active" | "inactive" | "duplicate",
     };
 
-    if (subject.person) {
+    if (subject!.person) {
       payload.person = {
         cognome: displayOne,
         nome: displayTwo,
@@ -497,7 +491,7 @@ function DetailContent({
         data_decesso: personDetails.stato_anpr === "deceased" ? personDetails.data_decesso || null : null,
         luogo_decesso_comune: personDetails.stato_anpr === "deceased" ? personDetails.luogo_decesso_comune || null : null,
       };
-    } else if (subject.company) {
+    } else if (subject!.company) {
       payload.company = {
         ragione_sociale: displayOne,
         forma_giuridica: displayTwo || null,
@@ -638,10 +632,6 @@ function DetailContent({
   }
 
   async function handleDeleteDocument() {
-    if (!deleteDocumentTarget?.id) {
-      setSaveError("Documento non valido per la cancellazione.");
-      return;
-    }
     const password = deletePassword.trim();
     if (!password) {
       setSaveError("Inserisci la password per cancellare il documento.");
@@ -652,7 +642,7 @@ function DetailContent({
     setSaveError(null);
     setSaveMessage(null);
     try {
-      await deleteUtenzeDocument(token, deleteDocumentTarget.id, password);
+      await deleteUtenzeDocument(token, deleteDocumentTarget!.id as string, password);
       await reloadSubject();
       await loadNasImportStatus();
       setDeleteDocumentTarget(null);
