@@ -646,20 +646,30 @@ describe("MePageContent load orchestration", () => {
     expect(screen.getByText("Errore caricamento modulo personale")).toBeInTheDocument();
   });
 
-  test("current behavior (D-CO1 will fix): a slow response for the previous period overwrites the newer period", async () => {
+  // D-CO1: the period load is guarded by a cancellation flag in the effect cleanup, so a
+  // response belonging to a superseded period never touches data, loading or error state.
+  function deferSummaryByPeriod() {
     const pending = new Map<string, ReturnType<typeof deferred<MeSummaryResponse>>>();
     api.getMeSummary.mockImplementation((_token: string, params: { periodStart: string }) => {
       const entry = deferred<MeSummaryResponse>();
       pending.set(params.periodStart, entry);
       return entry.promise;
     });
+    return pending;
+  }
 
+  async function switchToPreviousMonth(pending: Map<string, unknown>) {
     render(<MePageContent />);
     await waitFor(() => expect(pending.has("2026-08-01")).toBe(true));
-
     fireEvent.click(screen.getByRole("button", { name: "Mese precedente" }));
     await waitFor(() => expect(pending.has("2026-07-01")).toBe(true));
     expect(screen.getByText("luglio 2026 · 2026-07-01 / 2026-07-31")).toBeInTheDocument();
+  }
+
+  test("a slow response for the previous period is ignored once the newer period has loaded", async () => {
+    setCapabilities({ presenze: true, operazioni: true, network: true });
+    const pending = deferSummaryByPeriod();
+    await switchToPreviousMonth(pending);
 
     await act(async () => {
       pending.get("2026-07-01")?.resolve(summary({ ordinary_minutes: 120 }));
@@ -670,9 +680,73 @@ describe("MePageContent load orchestration", () => {
     await act(async () => {
       pending.get("2026-08-01")?.resolve(summary({ ordinary_minutes: 420 }));
     });
-    // The stale August payload wins although the selected period is still July.
+    // The stale August payload is dropped: data and label both stay on July.
     expect(screen.getByText("luglio 2026 · 2026-07-01 / 2026-07-31")).toBeInTheDocument();
-    expect(metricValue("Ore ordinarie")).toBe("7.0 h");
+    expect(metricValue("Ore ordinarie")).toBe("2.0 h");
+    expect(screen.queryByText("Caricamento")).not.toBeInTheDocument();
+  });
+
+  test("a stale response arriving first neither shows its data nor ends the current loading", async () => {
+    const pending = deferSummaryByPeriod();
+    await switchToPreviousMonth(pending);
+
+    await act(async () => {
+      pending.get("2026-08-01")?.resolve(summary({ ordinary_minutes: 420 }));
+    });
+    expect(screen.getByText("Caricamento")).toBeInTheDocument();
+    expect(metricValue("Ore ordinarie")).toBe("0.0 h");
+
+    await act(async () => {
+      pending.get("2026-07-01")?.resolve(summary({ ordinary_minutes: 120 }));
+    });
+    expect(metricValue("Ore ordinarie")).toBe("2.0 h");
+    expect(screen.queryByText("Caricamento")).not.toBeInTheDocument();
+  });
+
+  test("a stale failure neither shows its error nor ends the current loading", async () => {
+    const pending = deferSummaryByPeriod();
+    await switchToPreviousMonth(pending);
+
+    await act(async () => {
+      pending.get("2026-08-01")?.reject(new Error("agosto offline"));
+    });
+    expect(screen.queryByText("agosto offline")).not.toBeInTheDocument();
+    expect(screen.getByText("Caricamento")).toBeInTheDocument();
+
+    await act(async () => {
+      pending.get("2026-07-01")?.resolve(summary({ ordinary_minutes: 120 }));
+    });
+    expect(metricValue("Ore ordinarie")).toBe("2.0 h");
+    expect(screen.queryByText("agosto offline")).not.toBeInTheDocument();
+    expect(screen.queryByText("Caricamento")).not.toBeInTheDocument();
+  });
+
+  test("a stale status response is dropped before the parallel phase starts", async () => {
+    const statuses: Array<ReturnType<typeof deferred<MeModuleStatusResponse>>> = [];
+    api.getMeStatus.mockImplementation(() => {
+      const entry = deferred<MeModuleStatusResponse>();
+      statuses.push(entry);
+      return entry.promise;
+    });
+
+    render(<MePageContent />);
+    await waitFor(() => expect(statuses).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Mese precedente" }));
+    await waitFor(() => expect(statuses).toHaveLength(2));
+
+    await act(async () => {
+      statuses[1].resolve(meStatus({}, "utente.luglio"));
+    });
+    await waitFor(() => expect(screen.queryByText("Caricamento")).not.toBeInTheDocument());
+
+    await act(async () => {
+      statuses[0].resolve(meStatus({ presenze: true }, "utente.agosto"));
+    });
+    expect(screen.getByText("utente.luglio")).toBeInTheDocument();
+    expect(screen.queryByText("utente.agosto")).not.toBeInTheDocument();
+    expect(api.getMeSummary).toHaveBeenCalledTimes(1);
+    expect(api.getMeSummary).toHaveBeenCalledWith("token", { periodStart: "2026-07-01", periodEnd: "2026-07-31" });
+    expect(api.getMePresenzeStatus).not.toHaveBeenCalled();
   });
 });
 

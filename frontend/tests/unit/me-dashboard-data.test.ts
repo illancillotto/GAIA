@@ -162,6 +162,15 @@ describe("loadMeDashboardSections", () => {
     expect(calledInOrder()).toHaveLength(11);
   });
 
+  test("starts all 11 enabled requests before any of them settles", () => {
+    for (const [name] of expectedCalls) api[name].mockReturnValue(new Promise(() => {}));
+
+    void loadMeDashboardSections("token", status({ presenze: true, operazioni: true, network: true }), bounds);
+
+    // Synchronously after the call, with every request still pending: the phase is concurrent.
+    expect(calledInOrder()).toEqual(expectedCalls.map(([name]) => name));
+  });
+
   test("reads the capabilities only after starting the summary request", async () => {
     const malformed = {} as Pick<MeModuleStatusResponse, "capabilities">;
 

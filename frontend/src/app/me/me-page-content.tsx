@@ -416,15 +416,18 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
     const token = getStoredAccessToken();
     if (!token) return;
     const authToken = token;
+    let cancelled = false;
 
     async function load() {
       setIsLoading(true);
       setError(null);
       try {
         const statusPayload = await getMeStatus(authToken);
+        if (cancelled) return;
         setMeStatus(statusPayload);
 
         const sections = await loadMeDashboardSections(authToken, statusPayload, { start: bounds.start, end: bounds.end });
+        if (cancelled) return;
 
         setSummary(sections.summary);
         setPresenzeStatus(sections.presenzeStatus);
@@ -438,17 +441,21 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
         setAssignedDevices(sections.assignedDevices);
         setVehicleAssignments(sections.vehicleAssignments);
       } catch (loadError) {
+        if (cancelled) return;
         if (isAuthError(loadError)) {
           setError("Sessione non valida. Effettua nuovamente il login.");
         } else {
           setError(loadError instanceof Error ? loadError.message : "Errore caricamento modulo personale");
         }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
     void load();
+    return () => {
+      cancelled = true;
+    };
   }, [bounds.end, bounds.start]);
 
   const topSummaryRows = useMemo(() => presenzeSummaryRows.slice(0, 8), [presenzeSummaryRows]);
