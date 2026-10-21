@@ -616,6 +616,39 @@ def test_network_arp_scan_can_be_triggered() -> None:
     assert payload["scan"]["network_range"] == "192.168.1.0/24"
 
 
+def test_network_scan_trigger_returns_conflict_when_scan_already_running(monkeypatch) -> None:
+    import app.modules.network.scan_lock as scan_lock
+
+    scan_calls: list[str] = []
+
+    def busy_lock(db: Session):
+        raise scan_lock.NetworkScanAlreadyRunningError("Network scan already running")
+
+    monkeypatch.setattr(scan_lock, "network_scan_lock", busy_lock)
+    monkeypatch.setattr(
+        "app.modules.network.router.run_network_scan",
+        lambda *args, **kwargs: scan_calls.append("scan"),
+    )
+    db = TestingSessionLocal()
+    scans_before = db.query(NetworkScan).count()
+    db.close()
+
+    response = client.post("/network/scans", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Network scan already running"}
+    assert scan_calls == []
+    db = TestingSessionLocal()
+    assert db.query(NetworkScan).count() == scans_before
+    db.close()
+
+
+def test_network_scan_trigger_documents_conflict_in_openapi() -> None:
+    responses = app.openapi()["paths"]["/network/scans"]["post"]["responses"]
+
+    assert responses["409"]["description"] == "Network scan already running"
+
+
 def test_network_firewalls_are_listed() -> None:
     response = client.get("/network/firewalls", headers=auth_headers())
 

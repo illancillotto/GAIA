@@ -64,6 +64,7 @@ Il backend esegue scansioni periodiche della rete locale e salva i risultati com
 | RF-NET-01B | MUST | Modalita manuale `ARP discovery` per rilevare host presenti sul segmento locale anche senza porte aperte, con focus su IP, MAC e naming best-effort |
 | RF-NET-02 | MUST | Scansione schedulata configurabile (default: ogni 15 minuti) |
 | RF-NET-03 | MUST | Salvataggio snapshot con timestamp e delta rispetto alla scan precedente |
+| RF-NET-03B | MUST | Al massimo una scansione alla volta tra scheduler, scanner one-shot e trigger manuale: la scansione manuale concorrente risponde `409 Conflict`, quella schedulata viene saltata con log (vedi 5.1) |
 | RF-NET-04 | SHOULD | Lettura alternativa via tabella ARP del gateway (fallback senza privilegi root) |
 | RF-NET-05 | SHOULD | Rilevamento sistema operativo tramite OS fingerprinting nmap |
 | RF-NET-06 | SHOULD | Enrichment best-effort via SNMP, mDNS e NetBIOS per hostname, modello, vendor e sistema operativo quando disponibili |
@@ -157,7 +158,7 @@ L'interfaccia presenta i dispositivi rilevati su una mappa interattiva organizza
 | Endpoint | Descrizione |
 |----------|-------------|
 | `GET /network/scans` | Lista snapshot scansioni con paginazione |
-| `POST /network/scans` | Avvia nuova scansione manuale (`incremental` o `arp`) |
+| `POST /network/scans` | Avvia nuova scansione manuale (`incremental` o `arp`); `409 Conflict` con `detail: "Network scan already running"` se un'altra scansione e in corso |
 | `GET /network/scans/{id}` | Dettaglio snapshot con lista dispositivi |
 | `GET /network/scans/{id}/diff/{id2}` | Confronto tra due snapshot |
 | `GET /network/statistics` | Vista aggregata su rete, dispositivi e navigazione firewall |
@@ -224,6 +225,21 @@ scanner:
     - NETWORK_SNMP_COMMUNITY_PROFILES=[]
     - DATABASE_URL=${DATABASE_URL}
 ```
+
+Esclusione mutua delle scansioni:
+
+- ogni esecuzione di `run_network_scan` passa da `app/modules/network/scan_lock.py`
+  (`run_exclusive_network_scan`), che prende un advisory lock PostgreSQL non bloccante a livello di
+  sessione (`pg_try_advisory_lock`, chiave costante `NETWORK_SCAN_LOCK_KEY = 2200614`) su una connessione
+  dedicata, rilasciato a fine scansione anche in caso di errore;
+- il lock e di sessione e non transazionale perche la scansione esegue commit intermedi;
+- `POST /network/scans` con lock occupato risponde `409 Conflict` (`Network scan already running`);
+- lo scheduler (`execute_scheduled_scan`, usato anche dallo scanner `python -m app.scripts.network_scanner`
+  e da `run_network_scan_subprocess`) salta il giro con un log INFO
+  `Scheduled network scan skipped because another network scan is already running`;
+- se il rilascio del lock fallisce, l'errore viene loggato e la connessione dedicata invalidata (non torna
+  nel pool con il lock appeso), senza alterare l'esito della scansione;
+- su dialetti non PostgreSQL (SQLite dei test) il lock e un no-op.
 
 Formato `NETWORK_SNMP_COMMUNITY_PROFILES`:
 

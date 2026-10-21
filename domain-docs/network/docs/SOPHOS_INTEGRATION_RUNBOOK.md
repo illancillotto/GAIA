@@ -395,6 +395,23 @@ Risultato atteso:
 - valorizzazione di `metadata_sources.discovery=arp`
 - comparsa piu rapida dei device sconosciuti nella lista rete e nelle statistiche
 
+Scansione gia in corso:
+
+- le scansioni (manuali, schedulate, scanner one-shot) sono serializzate da un advisory lock PostgreSQL
+  di sessione con chiave `2200614` (`NETWORK_SCAN_LOCK_KEY` in `app/modules/network/scan_lock.py`)
+- `POST /network/scans` durante un'altra scansione risponde `409 Conflict` con
+  `{"detail": "Network scan already running"}`: riprovare a scansione terminata
+- lo scheduler salta il giro con log `Scheduled network scan skipped because another network scan is already running`
+- diagnosi di un lock che sembra appeso (409 o skip continui senza scansioni attive):
+
+```sql
+SELECT l.pid, a.application_name, a.state, a.query_start
+FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+WHERE l.locktype = 'advisory' AND l.objid = 2200614 AND l.objsubid = 1;
+```
+
+  terminare la sessione indicata solo dopo aver verificato che nessuna scansione sia realmente in corso
+
 ## Import censimento Excel
 
 Per popolare l’anagrafica operativa dei device dal file di censimento:

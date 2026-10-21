@@ -1,4 +1,5 @@
-from typing import Annotated
+from collections.abc import Callable
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -11,6 +12,7 @@ from app.modules.network.models import (
 )
 from app.modules.network.router.common import _require_network_module
 from app.modules.network.router.helpers.scans import _serialize_scan, _serialize_scan_device
+from app.modules.network.scan_lock import NetworkScanAlreadyRunningError, run_exclusive_network_scan
 from app.modules.network.schemas import (
     NetworkScanDetailResponse,
     NetworkScanDiffEntry,
@@ -26,6 +28,16 @@ from app.modules.network.services import (
 )
 
 router = APIRouter()
+
+
+def _run_scan_or_conflict(scan: Callable[..., Any], db: Session, **kwargs: Any) -> Any:
+    """Manual trigger semantics: answer 409 when another network scan is running."""
+    try:
+        return run_exclusive_network_scan(scan, db, **kwargs)
+    except NetworkScanAlreadyRunningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Network scan already running"
+        ) from exc
 
 
 # Keep extracted callable formatting stable for complexity-baseline matching.
@@ -85,7 +97,7 @@ def get_scan_diff_endpoint(
     )
 
 
-@router.post("/scans", response_model=NetworkScanTriggerResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/scans", response_model=NetworkScanTriggerResponse, status_code=status.HTTP_201_CREATED, responses={status.HTTP_409_CONFLICT: {"description": "Network scan already running"}})
 def create_scan(
     current_user: Annotated[ApplicationUser, Depends(require_active_user)],
     db: Annotated[Session, Depends(get_db)],
@@ -94,8 +106,8 @@ def create_scan(
     import app.modules.network.router as network_router
     _require_network_module(current_user)
     request_payload = payload or NetworkScanTriggerRequest()
-    result = network_router.run_network_scan(
-        db,
+    result = _run_scan_or_conflict(
+        network_router.run_network_scan, db,
         initiated_by=current_user.username,
         network_range=request_payload.network_range,
         scan_type=request_payload.scan_type,
