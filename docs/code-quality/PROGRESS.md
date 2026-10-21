@@ -13565,3 +13565,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   raggiunto (target Error <=978, Warning <=2068, >200 a zero).
 - Tooling aperto: il matcher da `ambiguous_identity` su arrow/useEffect anonimi
   adiacenti modificati (R175, R179). Baseline non sincronizzata in questa ondata.
+
+## 2026-10-21 - Sync baseline: debito eliminato dalle ondate swarm R149-R180
+
+- Eseguito `complexity.py baseline` (rifiuta le regressioni) su HEAD
+  `0b3b0345` in un clone privato, dopo ratchet contro il merge-base senza
+  finding; nessuna modifica runtime. Motivo: la baseline di branch era ferma a
+  `f4816734` e il matcher la abbinava per posizione a callable gia ridotti
+  (`ambiguous_identity` su R183, effetto `contractKind` gia ridotto da R179).
+- Violation totali 4625 -> 4572. File nuovi: i moduli estratti dalle slice
+  (me-dashboard-data, contract-profile-editor-model, selected-day-detail-model,
+  utenze-document-preview-body, request-filters, operazioni-dashboard-list-items,
+  utenze-subject-form) e il test worker `test_posta_online_scrape_phases.py`;
+  rimossa la route mockup organigramma (F03).
+- Voci warning registrate per la prima volta, tutte gia accettate dalle review
+  e dai due ratchet delle slice: tre `params` error -> warning dopo la
+  rimozione di parametri morti (R171/R177: `_count_rows`,
+  `build_live_data_response`, `build_logic_response`); due `cyclomatic`
+  warning in `utenze-subject-form.ts` nati dallo split di `handleSave` (error
+  27, R166); quattro warning nel nuovo test worker di R152. Nessuna nuova
+  violation error.
+- Dopo la sync: `complexity-baseline-verify` riproducibile.
