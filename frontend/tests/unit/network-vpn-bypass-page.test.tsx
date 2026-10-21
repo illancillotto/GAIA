@@ -15,7 +15,8 @@ import type {
   NetworkVpnBypassSummary,
 } from "@/types/api";
 
-// Caratterizzazione della console VPN / Proxy Bypass (R-F06pre).
+// F06a: la console VPN / Proxy Bypass e riservata ad admin e super_admin.
+// Per gli altri ruoli non deve partire alcuna chiamata alle API di tracking.
 
 const mocks = vi.hoisted(() => ({
   role: "admin" as string,
@@ -446,11 +447,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("NetworkVpnBypassPage loading", () => {
+describe("NetworkVpnBypassPage access", () => {
+  test.each(["viewer", "operator", "hr_manager"])("%s sees the admin-only notice and no API call is made", async (role) => {
+    mocks.role = role;
+    render(<NetworkVpnBypassPage />);
 
-  test("loads the console through the tracking APIs", async () => {
+    expect(screen.getByText("Tracking rete riservato agli amministratori")).toBeInTheDocument();
+    expect(screen.queryByText("Segnali operativi di tentativi di aggiramento dei blocchi.")).not.toBeInTheDocument();
+    await Promise.resolve();
+    for (const mock of allApiMocks()) {
+      expect(mock).not.toHaveBeenCalled();
+    }
+  });
+
+  test.each(["admin", "super_admin"])("%s loads the console through the tracking APIs", async (role) => {
+    mocks.role = role;
     await renderLoaded();
 
+    expect(screen.queryByText("Tracking rete riservato agli amministratori")).not.toBeInTheDocument();
     expect(mocks.getSummary).toHaveBeenCalledWith("token", { windowHours: 168 });
     expect(mocks.listSubjects).toHaveBeenCalledWith("token", { windowHours: 168, includeInactive: false, includeInferred: true });
     expect(mocks.getAlerts).toHaveBeenCalledWith("token");

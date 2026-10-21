@@ -6,7 +6,8 @@ import { AppShellProvider } from "@/components/layout/app-shell-context";
 import { NetworkDeviceModal } from "@/components/network/network-device-modal";
 import type { CurrentUser, NetworkAssignedUserSummary, NetworkDevice, NetworkTrackedSubject } from "@/types/api";
 
-// Caratterizzazione del modal dispositivo (R-F06pre): dettaglio, salvataggio e tracking.
+// F06a: il modal dispositivo carica e attiva il tracking solo per admin/super_admin;
+// per gli altri ruoli nessuna chiamata alle API di tracking e nessun toggle.
 
 const mocks = vi.hoisted(() => ({
   getDevice: vi.fn(),
@@ -363,6 +364,23 @@ describe("NetworkDeviceModal", () => {
     expect(await screen.findByText("Attivazione fallita")).toBeInTheDocument();
   });
 
+  test.each(["viewer", "hr_manager"])("%s never calls tracking APIs and sees no toggle, while the rest of the modal works", async (role) => {
+    const onUpdated = vi.fn();
+    mocks.updateDevice.mockResolvedValue(makeDevice({ display_name: "Nuovo nome" }));
+    renderModal(role, { onUpdated });
+    await waitForDetail();
+
+    expect(screen.queryByRole("button", { name: /Traccia/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Device tracciato/ })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Info IP").length).toBeGreaterThan(0);
+    expect(screen.getByText("Selezione corrente")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalled());
+    expect(await screen.findByText("Scheda dispositivo aggiornata.")).toBeInTheDocument();
+    expect(mocks.listSubjects).not.toHaveBeenCalled();
+    expect(mocks.createSubject).not.toHaveBeenCalled();
+  });
 
   test("renders full device detail, history and traffic summary", async () => {
     const { onClose } = renderModal("admin");

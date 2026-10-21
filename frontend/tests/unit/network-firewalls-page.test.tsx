@@ -11,7 +11,8 @@ import type {
   NetworkTrackedSubject,
 } from "@/types/api";
 
-// Caratterizzazione della pagina Firewall (R-F06pre): telemetria, eventi e tracking.
+// F06a: la pagina Firewall resta disponibile a tutti gli utenti del modulo rete,
+// ma lettura e attivazione del tracking sono riservate ad admin e super_admin.
 
 const mocks = vi.hoisted(() => ({
   role: "admin" as string,
@@ -268,6 +269,23 @@ describe("NetworkFirewallsPage tracking access", () => {
     );
   });
 
+  test.each(["viewer", "hr_manager"])("%s never calls tracking APIs and sees no toggles, rest of the page unchanged", async (role) => {
+    mocks.role = role;
+    render(<NetworkFirewallsPage />);
+
+    await screen.findByText("raw message");
+    expect(screen.getByText("LAN to WAN")).toBeInTheDocument();
+    expect(screen.getByText("xgs-main")).toBeInTheDocument();
+    expect(screen.queryByText("Traccia src")).not.toBeInTheDocument();
+    expect(screen.queryByText("Traccia dst")).not.toBeInTheDocument();
+    expect(screen.queryByText("Traccia")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Poll SNMP/ }));
+    await waitFor(() => expect(mocks.poll).toHaveBeenCalledWith("token", 1));
+
+    expect(mocks.listSubjects).not.toHaveBeenCalled();
+    expect(mocks.createSubject).not.toHaveBeenCalled();
+  });
 
   test("sends endpoint labels only when they differ from the IP", async () => {
     mocks.getEvents.mockResolvedValue([

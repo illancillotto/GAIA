@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import NetworkTrackingPage from "@/app/network/tracking/page";
+import { AppShellProvider } from "@/components/layout/app-shell-context";
 import type {
+  CurrentUser,
   NetworkDevice,
   NetworkIpWhois,
   NetworkTrackedSubject,
@@ -13,7 +15,8 @@ import type {
 
 // Characterization of the current behaviour of app/network/tracking/page.tsx
 // (R156, test-only). Texts, payloads and fallbacks are asserted as they are
-// today, including the client-side unlock gate, without judging them.
+// today, without judging them. F06: the client-side unlock code was removed and
+// the page is gated on the admin/super_admin role.
 
 const mocks = vi.hoisted(() => ({
   role: "admin" as string,
@@ -30,26 +33,28 @@ vi.mock("@/components/network/network-module-page", () => ({
     children,
     title,
   }: {
-    children: (context: { token: string; currentUser: unknown }) => ReactNode;
+    children: (context: { token: string; currentUser: CurrentUser; grantedSectionKeys: string[] }) => ReactNode;
     title: string;
-  }) => (
-    <main>
-      <h1>{title}</h1>
-      {children({
-        token: "token",
-        currentUser: {
-          id: 1,
-          username: "operatore",
-          email: "operatore@example.local",
-          role: mocks.role,
-          is_active: true,
-          module_ruolo: false,
-          module_presenze: false,
-          enabled_modules: ["rete"],
-        },
-      })}
-    </main>
-  ),
+  }) => {
+    const currentUser = {
+      id: 1,
+      username: "operatore",
+      email: "operatore@example.local",
+      role: mocks.role,
+      is_active: true,
+      module_ruolo: false,
+      module_presenze: false,
+      enabled_modules: ["rete"],
+    } as CurrentUser;
+    return (
+      <AppShellProvider currentUser={currentUser} grantedSectionKeys={[]}>
+        <main>
+          <h1>{title}</h1>
+          {children({ token: "token", currentUser, grantedSectionKeys: [] })}
+        </main>
+      </AppShellProvider>
+    );
+  },
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -61,8 +66,8 @@ vi.mock("@/lib/api", () => ({
   getNetworkDevices: (...args: unknown[]) => mocks.getDevices(...args),
 }));
 
-const UNLOCK_STORAGE_KEY = "gaia.network.tracking.unlocked";
-const UNLOCK_CODE = "rete-lab-2026";
+const LEGACY_UNLOCK_STORAGE_KEY = "gaia.network.tracking.unlocked";
+const LEGACY_UNLOCK_CODE = "rete-lab-2026";
 const TRACKING_WIKI_HREF =
   "/wiki?q=La%20pagina%20Tracking%20Rete%20e%20temporaneamente%20in%20costruzione.%20Aiutami%20a%20capire%20quale%20workflow%20operativo%20devo%20seguire%20nel%20frattempo%20per%20analizzare%20dispositivi%2C%20IP%2C%20domini%20o%20segnali%20VPN%2Fproxy%20nel%20modulo%20network%20di%20GAIA.";
 
@@ -207,10 +212,6 @@ function localeDate(value: string) {
   return new Date(value).toLocaleString("it-IT");
 }
 
-function unlock() {
-  window.localStorage.setItem(UNLOCK_STORAGE_KEY, "true");
-}
-
 function metricValue(scope: HTMLElement, label: string) {
   const labelElement = within(scope)
     .getAllByText(label, { selector: "p" })
@@ -253,7 +254,6 @@ function wikiQuery(href: string | null) {
 }
 
 async function renderUnlocked(subjects: NetworkTrackedSubject[]) {
-  unlock();
   mocks.listSubjects.mockResolvedValue(subjects);
   render(<NetworkTrackingPage />);
   await waitFor(() => expect(screen.queryByText("Caricamento tracking.")).not.toBeInTheDocument());
@@ -279,74 +279,48 @@ afterEach(() => {
   window.history.replaceState({}, "", "/");
 });
 
-describe("TrackingAccessGate", () => {
-  test("keeps the page locked for a non-admin without unlock code or stored flag", async () => {
-    mocks.role = "operator";
+describe("Tracking role gate", () => {
+  test.each(["operator", "viewer", "reviewer", "hr_manager"])("keeps the page locked for %s, ignoring the legacy unlock code and flag", async (role) => {
+    mocks.role = role;
+    window.localStorage.setItem(LEGACY_UNLOCK_STORAGE_KEY, "true");
+    window.history.replaceState({}, "", `/network/tracking?unlock_tracking=${LEGACY_UNLOCK_CODE}`);
+    const replaceSpy = vi.spyOn(window.history, "replaceState");
     render(<NetworkTrackingPage />);
 
     expect(await screen.findByRole("heading", { name: "Pagina temporaneamente in costruzione." })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Tracking" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Apri assistente Wiki" })).toHaveAttribute("href", TRACKING_WIKI_HREF);
-    expect(screen.getByRole("link", { name: "Vai a VPN / Proxy Bypass" })).toHaveAttribute("href", "/network/vpn-bypass");
-    expect(screen.queryByText("Accesso interno disponibile tramite codice operativo su query string.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Vai a VPN / Proxy Bypass" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/codice operativo/)).not.toBeInTheDocument();
     expect(screen.getByText("Route attiva, accesso limitato")).toBeInTheDocument();
-    expect(mocks.listSubjects).not.toHaveBeenCalled();
-  });
-
-  test.each(["admin", "super_admin"])("shows the internal access note to %s when locked", async (role) => {
-    mocks.role = role;
-    render(<NetworkTrackingPage />);
-
-    expect(await screen.findByText("Accesso interno disponibile tramite codice operativo su query string.")).toBeInTheDocument();
-  });
-
-  test("stays locked when the stored flag is not exactly 'true' and the code is wrong", async () => {
-    window.localStorage.setItem(UNLOCK_STORAGE_KEY, "1");
-    window.history.replaceState({}, "", "/network/tracking?unlock_tracking=wrong");
-    const replaceSpy = vi.spyOn(window.history, "replaceState");
-    render(<NetworkTrackingPage />);
-
-    expect(await screen.findByText("Pagina temporaneamente in costruzione.")).toBeInTheDocument();
+    expect(screen.getByText("La pagina non compare nel menu operativo ed e riservata ad admin e super admin.")).toBeInTheDocument();
+    expect(screen.queryByText("Centro di tracciamento")).not.toBeInTheDocument();
     expect(replaceSpy).not.toHaveBeenCalled();
-    expect(window.localStorage.getItem(UNLOCK_STORAGE_KEY)).toBe("1");
+    expect(mocks.listSubjects).not.toHaveBeenCalled();
+    expect(mocks.getDevices).not.toHaveBeenCalled();
   });
 
-  test("unlocks from the stored flag", async () => {
-    unlock();
+  test.each(["admin", "super_admin"])("opens the tracking view to %s without any unlock code or stored flag", async (role) => {
+    mocks.role = role;
+    const getItemSpy = vi.spyOn(Storage.prototype, "getItem");
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
     render(<NetworkTrackingPage />);
 
     expect(await screen.findByText("Centro di tracciamento")).toBeInTheDocument();
+    expect(screen.queryByText("Pagina temporaneamente in costruzione.")).not.toBeInTheDocument();
     expect(mocks.listSubjects).toHaveBeenCalledWith("token", {
       includeInactive: false,
       includeInferred: true,
       windowHours: 168,
       search: undefined,
     });
-  });
-
-  test("unlocks from the trimmed query code, stores the flag and strips only the unlock param", async () => {
-    window.history.replaceState({}, "", `/network/tracking?unlock_tracking=%20${UNLOCK_CODE}%20&foo=bar`);
-    const replaceSpy = vi.spyOn(window.history, "replaceState");
-    render(<NetworkTrackingPage />);
-
-    expect(await screen.findByText("Centro di tracciamento")).toBeInTheDocument();
-    expect(window.localStorage.getItem(UNLOCK_STORAGE_KEY)).toBe("true");
-    expect(replaceSpy).toHaveBeenCalledWith({}, "", "/network/tracking?foo=bar");
-  });
-
-  test("replaces the URL with the bare pathname when the code is the only param", async () => {
-    window.history.replaceState({}, "", `/network/tracking?unlock_tracking=${UNLOCK_CODE}`);
-    const replaceSpy = vi.spyOn(window.history, "replaceState");
-    render(<NetworkTrackingPage />);
-
-    expect(await screen.findByText("Centro di tracciamento")).toBeInTheDocument();
-    expect(replaceSpy).toHaveBeenCalledWith({}, "", "/network/tracking");
+    expect(getItemSpy).not.toHaveBeenCalledWith(LEGACY_UNLOCK_STORAGE_KEY);
+    expect(setItemSpy).not.toHaveBeenCalledWith(LEGACY_UNLOCK_STORAGE_KEY, expect.anything());
   });
 });
 
 describe("TrackingContent loading and summary", () => {
   test("shows the loading state and then the empty state", async () => {
-    unlock();
     const pending = deferred<NetworkTrackedSubject[]>();
     mocks.listSubjects.mockReturnValue(pending.promise);
     render(<NetworkTrackingPage />);
@@ -365,7 +339,6 @@ describe("TrackingContent loading and summary", () => {
     [new Error("Backend non raggiungibile"), "Backend non raggiungibile"],
     ["boom", "Errore caricamento tracking"],
   ])("shows the load error %#", async (error, message) => {
-    unlock();
     mocks.listSubjects.mockRejectedValue(error);
     render(<NetworkTrackingPage />);
 
@@ -664,10 +637,8 @@ describe("TrackingContent subject cards", () => {
     expect(within(expandedModal()).getByText("10.0.0.20", { selector: "p.font-mono" })).toBeInTheDocument();
   });
 
-  test("hides the browsing analysis for non-admin users and for non-device subjects", async () => {
-    mocks.role = "operator";
+  test("hides the browsing analysis for non-device subjects", async () => {
     await renderUnlocked([
-      makeSubject({ id: 12, entity_type: "device", value: "10.0.0.30", resolved_label: "Device operatore" }),
       makeSubject({ id: 13, entity_type: "domain", value: "x.test", resolved_label: "Dominio x" }),
     ]);
 
