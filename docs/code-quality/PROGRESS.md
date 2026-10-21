@@ -13478,3 +13478,45 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `LOCAL_UPLOAD` morto in `import_service.py`; residui del matcher R147
   (ADV4b p03/p05 preesistente, falso positivo fail-closed fpA/fpC); target
   worker senza root su `PYTHONPATH`; eccezione coverage R132 registrata.
+
+## 2026-10-21 - Tooling worker: root nel PYTHONPATH del target Make
+
+- Ripresa autorizzata dopo conferma che Claude ha finito su main. Slice su
+  `refactor/complexity-campaign-20261008`, HEAD iniziale `ee338ed8`;
+  main `cbbb8ddd` e dirt `.codex/config.toml` preservati. Nessun merge.
+- Una sola riga in `test-worker`: `backend:worker:root`, prima dei percorsi
+  ereditati. Risolve l'import reale di `scripts.sister_autosync_efficiency`,
+  fallito in collection con il precedente percorso backend/worker. Selezione,
+  flag coverage, aggregazione e cleanup invariati. Nuovo test uguale al
+  candidato v2 gia revisionato indipendentemente: cinque contratti PASS.
+- Suite worker reale senza `PYTHONPATH` esterno: `801 passed, 1 skipped`,
+  55 file, target exit 0. Skip PostgreSQL senza `GAIA_TEST_POSTGRES_URL`;
+  nessun PASS attribuito al ramo non eseguito. Report: 6091/6092 statement,
+  1629/1630 branch; residuo storico `sister_credential_pool.py:523` e arco
+  522->523, runtime non modificato. Il totale visualizzato resta 99%, non
+  100%. La sola prova migration segnala no-data-collected, senza attribuirle
+  coverage runtime. Nessuna soglia o esclusione cambiata.
+- Verifiche: tooling `351 passed`; Ruff check/format del nuovo file PASS;
+  `BASE_REF=ee338ed8 make lint-backend` PASS. Il lint globale contro main
+  resta FAIL per I001/F401 in `backend/app/modules/ruolo/repositories.py`,
+  riprodotti sui byte immutabili di HEAD, estranei alla slice e non corretti.
+  `BASE_REF=main make complexity-ratchet` PASS, zero finding, merge-base
+  `a51a48dc`. Runtime, metriche AST, scanner, baseline ed eccezioni invariati
+  prima/dopo questa slice. Non e una riduzione della complessita applicativa.
+- Venv copiata in ambiente privato; nessuna installazione o scrittura nelle
+  dipendenze collegate al main. Configurazione sintetica e report esterni.
+  Conservati i tentativi falliti: settings mancanti, poi socket Chrome troppo
+  lungo; risolti i prerequisiti con env sintetico e `TMPDIR` proprio breve,
+  senza cambiare i test. Prima riproduzione import con cwd errato scartata;
+  quella corretta dimostra il problema originale e la sonda namespace reale
+  conferma backend/root dopo il fix.
+- Aggiornati README, matrice di validazione e coverage plan. Refresh richiesto
+  con `make graphify-platform-docs GRAPHIFY_DOC_MODEL=gpt-6-luna` (modello
+  operativo corrente, senza sovrascrivere il Makefile storico col main).
+  Esito e log effettivi nel `RESULT.md` delle evidenze; nessun graphify-out
+  da versionare. Evidenze esterne:
+  `/home/cbo/.codex/gaia-recovery-20261015-mount/worker-pythonpath-integration-20261021/`.
+- Il blocco import del target e risolto; restano aperti i deficit globali del
+  goal, R125, coverage legacy, matcher R147, eccezione R132 ed E2E saltati.
+  Questa consegna non certifica nuove suite backend/frontend/build/E2E e
+  non dichiara completata la campagna.

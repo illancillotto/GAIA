@@ -86,6 +86,19 @@ Il requisito si applica a:
 
 Il gate sui file cambiati a `100%` resta attivo come protezione immediata, ma non e piu sufficiente come definizione di "done" finale per il repository.
 
+## Target worker: import riproducibili — 2026-10-21
+
+Il target `make test-worker` include ora anche la root nel `PYTHONPATH`, dopo
+backend e worker e prima dei percorsi ereditati. Risolve la collection degli
+script condivisi senza workaround del chiamante. Cinque contratti sintetici
+verificano la ricetta; non sono una misura della coverage applicativa.
+Selezione dei test, isolamento per file, opzioni branch/source/omit,
+aggregazione e soglie restano invariati. Nessun file runtime Python/TypeScript
+e modificato: non si attribuisce una percentuale Python alla ricetta Make.
+Resta richiesto il 100% full-file sui runtime modificati e sull'intero codice
+runtime come obiettivo finale; il debito worker storico non viene assorbito.
+Procedura e limiti ambientali: `docs/code-quality/VALIDATION.md`.
+
 ## Stato di partenza
 
 ### Gateway MCP HTTP/HTTPS — 2026-10-05

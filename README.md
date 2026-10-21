@@ -833,6 +833,16 @@ Nota operativa Docker:
 - la suite backend CI avvia un servizio PostgreSQL 16 dedicato e include automaticamente questi test
 - senza `GAIA_TEST_POSTGRES_URL`, l'esecuzione pytest esterna al target marca i test come skipped
 
+### Test worker
+
+- `make test-worker` include backend, worker e root del repository nel
+  `PYTHONPATH`, in questo ordine, prima degli eventuali percorsi del chiamante.
+- Non serve piu anteporre manualmente la root per importare gli script condivisi.
+  Restano necessari dipendenze worker e impostazioni di test sintetiche.
+- Interprete e report sono isolabili con `WORKER_PYTHON`,
+  `WORKER_COVERAGE_JSON` e `WORKER_COVERAGE_XML`; usare un `TMPDIR` breve per
+  i socket dei test Chrome. Contratti e limiti: `docs/code-quality/VALIDATION.md`.
+
 ### Test frontend
 
 - smoke statici:

@@ -152,6 +152,28 @@ con subprocess come sopra.
 - controllare che i test non siano stati rimossi, saltati o indeboliti;
 - controllare eventuali aggiornamenti Graphify richiesti da `AGENTS.md`.
 
+## Contratto del target worker — 2026-10-21
+
+`make test-worker` esporta `backend:worker:root` prima del `PYTHONPATH`
+ereditato, mantenendo la precedenza dei primi due percorsi. Non richiede un
+workaround esterno per `scripts.sister_autosync_efficiency`. Le impostazioni
+applicative e le dipendenze di test restano prerequisiti separati.
+
+`tests/code_quality/test_worker_make_pythonpath.py` verifica la ricetta Make
+reale su fixture sintetiche: percorso ereditato assente, vuoto o personalizzato,
+spazi nei percorsi, namespace scripts, precedenza, ordinamento dei file test,
+argomenti coverage invariati, aggregazione e cleanup dopo successo/primo errore.
+Non certifica segnali, errori di aggregazione o contenuti dei report reali.
+La suite worker reale resta una verifica distinta e obbligatoria.
+
+Per esecuzioni isolate usare un interprete privato e report esterni tramite
+`WORKER_PYTHON`, `WORKER_COVERAGE_JSON`, `WORKER_COVERAGE_XML`; configurare
+`DATABASE_URL` e `JWT_SECRET_KEY` sintetici, senza caricare dati di produzione.
+Usare un `TMPDIR` breve (es. una directory propria sotto `/tmp`) per evitare il
+limite di lunghezza dei socket Unix di Chrome. Non cambiare test o soglie per
+aggirare failure ambientali. Nessun runtime applicativo o baseline cambia con
+questa correzione del percorso di import.
+
 ## Reporting delle failure
 
 Separare sempre:
