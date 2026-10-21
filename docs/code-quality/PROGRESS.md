@@ -13612,3 +13612,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   network-docs con gpt-6-luna `chunk 1/1 done`, nessun semantic chunk fallito.
 - Metriche di repository: Error 1849, Warning 2723 -> 2719, violation 4572 -> 4568,
   callable cognitive >200 12 -> 11, somma cognitive 78281 -> 78217.
+
+## 2026-10-21 - Network: tracking e segnali VPN/ARP solo admin (F06, D-NW3)
+
+- Decisioni utente: opzione A (dati di tracking riservati ad admin/super_admin) e
+  B2 (alert `VPN_BYPASS_*`/`ARP_*` solo admin). Sei commit ordinati, con review
+  di sicurezza indipendente (tre giri):
+  R-F06pre (refactoring: hook `useNetworkTrackedSubjects`, codice morto rimosso
+  con prova, non-null assertion commentate invece di eccezioni coverage per
+  D-NW1), F06a (gate UI per ruolo, rimosso il codice di sblocco in chiaro),
+  F06b (9 route tracking/watchlist/vpn-bypass admin-only), F06c (`tracked_*_id`
+  nulli per i non-admin in statistiche, eventi firewall, dettaglio dispositivo e
+  risposta syslog), R-F06dpre (estrazione KPI casi bypass), F06d (alert riservati
+  esclusi da lista, conteggi e read model Wiki per i non-admin; PATCH 404;
+  `alerts_created` filtrato; assegnazione solo ad admin, 422).
+- Gate sul risultato combinato (clone privato): backend 7971 passed / 451 skipped,
+  frontend 368 file / 6120 test, smoke, tsc, eslint, next build, quality-test,
+  complexity-check, ratchet merge-base e branch a zero finding; `lint-backend`
+  rosso solo per `ruolo/repositories.py` (freeze). Graphify network-code,
+  frontend, backend, wiki-code exit 0; network-docs gpt-6-luna `chunk 1/1 done`.
+- Aperti: filtro voce sidebar VPN/Proxy Bypass (bloccato da `ambiguous_identity`
+  del ratchet merge-base su `navigation.ts`, dopo riallineamento baseline);
+  bonifica alert riservati gia assegnati a non-admin prima del deploy; selettore
+  assegnatario non filtrato in UI; route syslog Sophos aperta a ogni utente del
+  modulo rete (finding preesistente, decisione utente).
