@@ -136,6 +136,11 @@ def _normalize_foglio_sezione_input(foglio: str, sezione: str) -> tuple[str, str
     return (match.group("foglio") or foglio_trimmed).strip(), sezione_trimmed or extracted_sezione
 
 
+def _read_bulk_cell(record: dict[str, object], header_map: dict[str, str], key: str | None) -> str:
+    value = record.get(header_map[key]) if key else None
+    return str(value).strip() if value is not None else ""
+
+
 def _parse_bulk_upload_file(
     file_bytes: bytes,
     filename: str,
@@ -173,26 +178,19 @@ def _parse_bulk_upload_file(
     rows: list[CatAnagraficaBulkSearchRow] = []
     for index, record in enumerate(records, start=2):
         if kind == "CF_PIVA_PARTICELLE":
-            cf_raw = record.get(header_map[cf_key]) if cf_key else None
-            piva_raw = record.get(header_map[piva_key]) if piva_key else None
-            cf = str(cf_raw).strip() if cf_raw is not None else ""
-            piva = str(piva_raw).strip() if piva_raw is not None else ""
+            cf = _read_bulk_cell(record, header_map, cf_key)
+            piva = _read_bulk_cell(record, header_map, piva_key)
             if not cf and not piva:
                 skipped += 1
                 continue
             rows.append(CatAnagraficaBulkSearchRow(row_index=index, codice_fiscale=cf or None, partita_iva=piva or None))
             continue
 
-        comune_raw = record.get(header_map[comune_key]) if comune_key else None
-        sezione_raw = record.get(header_map[sezione_key]) if sezione_key else None
-        foglio_raw = record.get(header_map[foglio_key]) if foglio_key else None
-        particella_raw = record.get(header_map[particella_key]) if particella_key else None
-        sub_raw = record.get(header_map[sub_key]) if sub_key else None
-        comune = str(comune_raw).strip() if comune_raw is not None else ""
-        sezione = str(sezione_raw).strip() if sezione_raw is not None else ""
-        foglio = str(foglio_raw).strip() if foglio_raw is not None else ""
-        particella = str(particella_raw).strip() if particella_raw is not None else ""
-        sub = str(sub_raw).strip() if sub_raw is not None else ""
+        comune = _read_bulk_cell(record, header_map, comune_key)
+        sezione = _read_bulk_cell(record, header_map, sezione_key)
+        foglio = _read_bulk_cell(record, header_map, foglio_key)
+        particella = _read_bulk_cell(record, header_map, particella_key)
+        sub = _read_bulk_cell(record, header_map, sub_key)
         normalized_foglio, normalized_sezione = _normalize_foglio_sezione_input(foglio, sezione)
         if not comune and not normalized_foglio and not particella and not sub and not normalized_sezione:
             skipped += 1
