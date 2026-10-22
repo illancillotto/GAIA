@@ -30,7 +30,7 @@ import {
 } from "@/lib/api";
 import { formatDateTime } from "@/lib/presentation";
 import { cn } from "@/lib/cn";
-import { buildPaymentNoticeSummary } from "@/lib/utenze-payment-notices-summary";
+import { buildPaymentNoticeSummary, type PaymentNoticeStatus } from "@/lib/utenze-payment-notices-summary";
 import { buildSubjectDocumentListView, SUBJECT_DOCUMENTS_COLLAPSED_LIMIT } from "@/lib/utenze-subject-documents";
 import {
   buildCompanyUpdatePayload,
@@ -113,6 +113,12 @@ function documentGroupClassName(priority: number): string {
   if (priority >= 40) return "border-slate-200 bg-slate-50 text-slate-700";
   return "border-gray-200 bg-gray-50 text-gray-600";
 }
+
+const PAYMENT_SUMMARY_CARD_CLASS_NAMES: Record<PaymentNoticeStatus, string> = {
+  paid: "border-emerald-100 bg-emerald-50",
+  partial: "border-amber-100 bg-amber-50",
+  unpaid: "border-rose-100 bg-rose-50",
+};
 
 function formatEuro(value: number): string {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(value);
@@ -810,6 +816,8 @@ function DetailContent({
     : undefined;
 
   const readOnlyControlClassName = !isEditMode ? "bg-gray-50 text-gray-500" : "";
+  const isNasImportBusy = isImportingFromNas || isLoadingNasStatus;
+  const areDeathFieldsDisabled = !isEditMode || personDetails.stato_anpr !== "deceased";
   const subjectVisuraRequestState = getSubjectVisuraRequestState();
   const latestCatastoVisura = subject.catasto_documents.reduce<AnagraficaCatastoDocument | null>((latest, item) => {
     if (!latest) {
@@ -886,7 +894,7 @@ function DetailContent({
             </button>
           )}
           {(isEditMode && nasImportStatus?.can_import_from_nas) || canQuickImportFromNas ? (
-            <button className="btn-primary" type="button" onClick={() => void handleImportFromNas()} disabled={isImportingFromNas || isLoadingNasStatus}>
+            <button className="btn-primary" type="button" onClick={() => void handleImportFromNas()} disabled={isNasImportBusy}>
               {isImportingFromNas ? "Aggiornamento..." : "Aggiorna documenti"}
             </button>
           ) : null}
@@ -932,7 +940,7 @@ function DetailContent({
                 <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700">{nasImportStatus.matched_folder_name}</span>
               ) : null}
               {canQuickImportFromNas ? (
-                <button className="btn-primary !px-3 !py-2 text-xs" type="button" onClick={() => void handleImportFromNas()} disabled={isImportingFromNas || isLoadingNasStatus}>
+                <button className="btn-primary !px-3 !py-2 text-xs" type="button" onClick={() => void handleImportFromNas()} disabled={isNasImportBusy}>
                   {isImportingFromNas ? "Aggiornamento..." : `Aggiorna documenti (${nasImportStatus.pending_files_in_nas})`}
                 </button>
               ) : null}
@@ -951,14 +959,7 @@ function DetailContent({
               <p className="text-xs uppercase tracking-widest text-gray-400">Percorso rilevato</p>
               <p className="mt-2 break-all text-sm text-gray-900">{nasImportStatus.matched_folder_path || "Non disponibile"}</p>
             </div>
-            <div className={cn(
-              "rounded-xl border p-4",
-              paymentNoticeSummary.status === "paid"
-                ? "border-emerald-100 bg-emerald-50"
-                : paymentNoticeSummary.status === "partial"
-                  ? "border-amber-100 bg-amber-50"
-                  : "border-rose-100 bg-rose-50",
-            )}>
+            <div className={cn("rounded-xl border p-4", PAYMENT_SUMMARY_CARD_CLASS_NAMES[paymentNoticeSummary.status])}>
               <p className="text-xs uppercase tracking-widest text-gray-500">Stato pagamenti</p>
               <p className="mt-2 text-lg font-semibold text-gray-900">{paymentNoticeSummary.label}</p>
               <p className="mt-1 text-xs text-gray-600">
@@ -1335,9 +1336,9 @@ function DetailContent({
                         onChange={(event) =>
                           setPersonDetails((current) => ({
                             ...current,
-                            stato_anpr: event.target.checked ? "deceased" : "",
-                            data_decesso: event.target.checked ? current.data_decesso : "",
-                            luogo_decesso_comune: event.target.checked ? current.luogo_decesso_comune : "",
+                            ...(event.target.checked
+                              ? { stato_anpr: "deceased" as const }
+                              : { stato_anpr: "" as const, data_decesso: "", luogo_decesso_comune: "" }),
                           }))
                         }
                         type="checkbox"
@@ -1355,7 +1356,7 @@ function DetailContent({
                         value={personDetails.data_decesso}
                         onChange={(event) => setPersonDetails((current) => ({ ...current, data_decesso: event.target.value }))}
                         readOnly={!isEditMode}
-                        disabled={!isEditMode || personDetails.stato_anpr !== "deceased"}
+                        disabled={areDeathFieldsDisabled}
                       />
                     </label>
                     <label className="block text-sm font-medium text-gray-700">
@@ -1367,7 +1368,7 @@ function DetailContent({
                           setPersonDetails((current) => ({ ...current, luogo_decesso_comune: event.target.value }))
                         }
                         readOnly={!isEditMode}
-                        disabled={!isEditMode || personDetails.stato_anpr !== "deceased"}
+                        disabled={areDeathFieldsDisabled}
                       />
                     </label>
                   </div>
@@ -1541,8 +1542,7 @@ function DetailContent({
                       "shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold transition",
                       documentCategoryFilter === group.category
                         ? "border-[#1D4E35] bg-[#1D4E35] text-white shadow-sm"
-                        : "bg-white hover:border-[#1D4E35]/40",
-                      documentCategoryFilter === group.category ? "" : documentGroupClassName(group.priority),
+                        : ["bg-white hover:border-[#1D4E35]/40", documentGroupClassName(group.priority)],
                     )}
                     onClick={() => {
                       setDocumentCategoryFilter(group.category);
