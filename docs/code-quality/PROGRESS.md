@@ -14176,3 +14176,36 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   (matcher/parcheggiati), GIS 227, me 216 (parcheggiato), anomalie 212, utenze
   dettaglio 212, ruolo tributi 204 (freeze Ruolo), bonifica 201. Goal globale non
   raggiunto.
+
+## 2026-10-23 - Hotspot (>200) quinta tornata e sblocco AdE WFS
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - H01e catasto anomalie: `errorMessageOr` nei quattro loader/handler residui,
+    `CatastoAnomaliePageContent` 212 -> 204 (IMPROVED);
+  - H03d catasto GIS: classi di layout della mappa selezionate una volta da
+    `map-layout-classes.ts` (4 ternari su `isExpanded`), `CatastoGisPage` 227 -> 224
+    (IMPROVED; `MapContainer` non rimontato, DOM identico);
+  - H04e elaborazioni bonifica: due ternari complementari del report finale uniti,
+    `ElaborazioniBonificaSyncWorkspace` 201 -> 200, esce dai callable >200 (IMPROVED;
+    DOM identico in 12 combinazioni, nessun discendente con stato);
+  - T351 (TEST_ONLY): `ade_wfs.py` al 100% full-file (prima 44%) con sessione fake che
+    compila l'SQL in dialetto postgresql e verifica bind e assenza di bind letterali;
+  - R345 AdE WFS `execute_ade_sync_run` 58 -> 38 (IMPROVED), sbloccata da T351.
+- Bloccata: H05d utenze dettaglio (`errorMessageOr` in 12 siti, `DetailContent`
+  212 -> 188) per `ambiguous_identity` su `useEffect[0]<callback>` nel ratchet
+  merge-base: un effetto scende a 1/2 e diventa indistinguibile da altri tre. Escludere
+  il solo sito interessato servirebbe ad aggirare il matcher: serve decisione.
+- Gate sul risultato combinato (clone privato INT21): smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero
+  finding; Graphify catasto, frontend e backend exit 0. Fallimenti non correlati:
+  backend `test_elaborazioni_posta_online` (2, orario) e
+  `test_registry_claim_auto_schedules_and_reads_aware_scheduled_timestamp` (confine
+  di data UTC/Europe/Rome, suite a mezzanotte); frontend
+  `operazioni-operatori-page-r324` (2, flaky sotto carico, 23/23 in rerun isolato).
+- Metriche di repository: Error 1806 -> 1805, Warning 2711 -> 2712, violation
+  4517 -> 4517, callable cognitive >200 9 -> 8, somma cognitive 75497 -> 75458.
+  Restano sopra 200: presenze giornaliere 287, Capacitas 259, settings-workspace 246
+  (matcher/parcheggiati), GIS 224, me 216 (parcheggiato), utenze dettaglio 212 (H05d
+  bloccata), anomalie 204, ruolo tributi 204 (freeze Ruolo). Goal globale non
+  raggiunto.
