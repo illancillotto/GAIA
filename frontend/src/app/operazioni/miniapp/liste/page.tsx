@@ -58,6 +58,18 @@ const caseStatusLabels: Record<string, string> = {
   closed: "Chiusa",
 };
 
+function filterBySearch<T>(items: T[], normalizedSearch: string, fields: (keyof T)[]): T[] {
+  if (!normalizedSearch) {
+    return items;
+  }
+  return items.filter((item) =>
+    fields
+      .map((field) => item[field])
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(normalizedSearch)),
+  );
+}
+
 function ListePersonaliContent({ currentUserId }: { currentUserId: number }) {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
@@ -70,7 +82,6 @@ function ListePersonaliContent({ currentUserId }: { currentUserId: number }) {
   const [focus, setFocus] = useState("");
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const syncStatus = () => setIsOnline(window.navigator.onLine);
     syncStatus();
     window.addEventListener("online", syncStatus);
@@ -106,38 +117,9 @@ function ListePersonaliContent({ currentUserId }: { currentUserId: number }) {
 
   const normalizedSearch = search.trim().toLowerCase();
 
-  const filteredActivities = useMemo(() => {
-    if (!normalizedSearch) {
-      return activities;
-    }
-    return activities.filter((activity) =>
-      [activity.id, activity.status, activity.started_at]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(normalizedSearch)),
-    );
-  }, [activities, normalizedSearch]);
-
-  const filteredReports = useMemo(() => {
-    if (!normalizedSearch) {
-      return reports;
-    }
-    return reports.filter((report) =>
-      [report.id, report.title, report.report_number, report.status]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(normalizedSearch)),
-    );
-  }, [reports, normalizedSearch]);
-
-  const filteredCases = useMemo(() => {
-    if (!normalizedSearch) {
-      return cases;
-    }
-    return cases.filter((item) =>
-      [item.id, item.title, item.case_number, item.status]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(normalizedSearch)),
-    );
-  }, [cases, normalizedSearch]);
+  const filteredActivities = useMemo(() => filterBySearch(activities, normalizedSearch, ["id", "status", "started_at"]), [activities, normalizedSearch]);
+  const filteredReports = useMemo(() => filterBySearch(reports, normalizedSearch, ["id", "title", "report_number", "status"]), [reports, normalizedSearch]);
+  const filteredCases = useMemo(() => filterBySearch(cases, normalizedSearch, ["id", "title", "case_number", "status"]), [cases, normalizedSearch]);
 
   const showActivities = focus === "" || focus === "activities";
   const showReports = focus === "" || focus === "reports";
