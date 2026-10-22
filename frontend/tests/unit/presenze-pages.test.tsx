@@ -1785,6 +1785,36 @@ describe("Presenze pages", () => {
     expect(await screen.findByText("Errore caricamento collaboratori")).toBeInTheDocument();
   });
 
+  test("loads collaborators page data for the current month and the session role", async () => {
+    const now = new Date();
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const lastDay = String(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()).padStart(2, "0");
+    const expectedRecordsQuery = { dateFrom: `${monthPrefix}-01`, dateTo: `${monthPrefix}-${lastDay}`, page: 1, pageSize: 200 };
+
+    const { unmount } = render(<PresenzeCollaboratoriPage />);
+
+    await screen.findAllByText("AMADU SALVATORE");
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1);
+    expect(mocks.getCurrentUser).toHaveBeenCalledWith("token");
+    expect(mocks.listAllPresenzeCollaborators).toHaveBeenCalledTimes(1);
+    expect(mocks.listAllPresenzeCollaborators).toHaveBeenCalledWith("token");
+    expect(mocks.listPresenzeDailyRecords).toHaveBeenCalledTimes(1);
+    expect(mocks.listPresenzeDailyRecords).toHaveBeenCalledWith("token", expectedRecordsQuery);
+    expect(mocks.listAllApplicationUsers).toHaveBeenCalledTimes(1);
+    expect(mocks.listAllApplicationUsers).toHaveBeenCalledWith("token");
+    unmount();
+
+    vi.clearAllMocks();
+    mocks.getCurrentUser.mockResolvedValueOnce({ id: 2, username: "viewer", email: "viewer@example.local", role: "viewer", is_active: true });
+    mocks.listAllPresenzeCollaborators.mockRejectedValueOnce("boom");
+    render(<PresenzeCollaboratoriPage />);
+
+    expect(await screen.findByText("Errore caricamento collaboratori")).toBeInTheDocument();
+    expect(mocks.listPresenzeDailyRecords).toHaveBeenCalledWith("token", expectedRecordsQuery);
+    expect(mocks.listAllApplicationUsers).not.toHaveBeenCalled();
+    expect(screen.queryByText("Errore aggiornamento elenco collaboratori")).not.toBeInTheDocument();
+  });
+
   test("handles collaborator mapping validation, unchanged values and api errors", async () => {
     mocks.mapPresenzeCollaboratorApplicationUser.mockRejectedValueOnce(new Error("Errore mapping"));
     render(<PresenzeCollaboratoriPage />);

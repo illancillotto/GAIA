@@ -198,24 +198,9 @@ export default function PresenzeCollaboratoriPage() {
   }, [applyCollaboratorsPageData]);
 
   useEffect(() => {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    getCurrentUser(token)
-      .then((sessionUser) => {
-        setCurrentUser(sessionUser);
-        const { start, end } = currentMonthBounds();
-        return Promise.all([
-          listAllPresenzeCollaborators(token),
-          listPresenzeDailyRecords(token, { dateFrom: start, dateTo: end, page: 1, pageSize: 200 }),
-          sessionUser.role === "admin" || sessionUser.role === "super_admin"
-            ? listAllApplicationUsers(token)
-            : Promise.resolve([] as ApplicationUser[]),
-        ]).then(([collaboratorItems, recordResponse, userItems]) => {
-          applyCollaboratorsPageData(collaboratorItems, recordResponse.items, userItems);
-        });
-      })
+    void reloadCollaboratorsPageData()
       .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Errore caricamento collaboratori"));
-  }, [applyCollaboratorsPageData]);
+  }, [reloadCollaboratorsPageData]);
 
   useEffect(() => {
     if (!selectedCollaborator) return;
