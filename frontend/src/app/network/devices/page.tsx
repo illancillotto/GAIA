@@ -23,6 +23,13 @@ type DeviceKnowledgeFilter = "all" | "known" | "unknown" | "arp_unknown";
 type DeviceLifecycleFilter = "all" | "active" | "retired";
 type DeviceAssignmentFilter = "all" | "assigned" | "unassigned";
 
+const KNOWLEDGE_FILTER_OPTIONS: { value: DeviceKnowledgeFilter; label: string; activeClassName: string }[] = [
+  { value: "all", label: "Tutti", activeClassName: "bg-white text-gray-900 shadow-sm" },
+  { value: "known", label: "Conosciuti", activeClassName: "bg-white text-[#1D4E35] shadow-sm" },
+  { value: "unknown", label: "Sconosciuti", activeClassName: "bg-white text-amber-700 shadow-sm" },
+  { value: "arp_unknown", label: "Da ARP", activeClassName: "bg-white text-orange-700 shadow-sm" },
+];
+
 function toComparableIp(ipAddress: string): number {
   const parts = ipAddress.split(".").map((part) => Number(part));
   if (parts.length !== 4 || parts.some((part) => Number.isNaN(part) || part < 0 || part > 255)) {
@@ -39,6 +46,11 @@ function statusOrder(status: string): number {
     return 1;
   }
   return 2;
+}
+
+function sortedDistinctValues(values: (string | null)[]): string[] {
+  const presentValues = values.filter((value): value is string => Boolean(value));
+  return Array.from(new Set(presentValues)).sort((left, right) => left.localeCompare(right, "it"));
 }
 
 function getLastOnlineAt(device: NetworkDevice): string | null {
@@ -214,9 +226,6 @@ function DevicesContent({ token }: { token: string }) {
   }
 
   async function applyBulkUpdate(payload: { is_known_device?: boolean | null; location_hint?: string | null; notes_append?: string | null }) {
-    if (selectedIds.length === 0) {
-      return;
-    }
     setIsBulkSaving(true);
     setBulkMessage(null);
     setLoadError(null);
@@ -244,8 +253,8 @@ function DevicesContent({ token }: { token: string }) {
     }
   }
 
-  const availableDeviceTypes = Array.from(new Set(items.map((item) => item.device_type).filter(Boolean))).sort((left, right) => (left || "").localeCompare(right || "", "it"));
-  const availableVendors = Array.from(new Set(items.map((item) => item.vendor).filter(Boolean))).sort((left, right) => (left || "").localeCompare(right || "", "it"));
+  const availableDeviceTypes = sortedDistinctValues(items.map((item) => item.device_type));
+  const availableVendors = sortedDistinctValues(items.map((item) => item.vendor));
   const selectedDevicesCount = selectedIds.length;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -297,7 +306,7 @@ function DevicesContent({ token }: { token: string }) {
             className="btn-secondary"
             type="button"
             disabled={selectedDevicesCount === 0 || isBulkSaving}
-            onClick={() => setSelectedDeviceId(selectedIds[0] ?? null)}
+            onClick={() => setSelectedDeviceId(selectedIds[0])}
           >
             Apri primo selezionato
           </button>
@@ -339,54 +348,21 @@ function DevicesContent({ token }: { token: string }) {
       <article className="panel-card">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
-            <button
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-                knowledgeFilter === "all" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
-              }`}
-              type="button"
-              onClick={() => {
-                setKnowledgeFilter("all");
-                setPage(1);
-              }}
-            >
-              Tutti
-            </button>
-            <button
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-                knowledgeFilter === "known" ? "bg-white text-[#1D4E35] shadow-sm" : "text-gray-600 hover:text-gray-900"
-              }`}
-              type="button"
-              onClick={() => {
-                setKnowledgeFilter("known");
-                setPage(1);
-              }}
-            >
-              Conosciuti
-            </button>
-            <button
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-                knowledgeFilter === "unknown" ? "bg-white text-amber-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
-              }`}
-              type="button"
-              onClick={() => {
-                setKnowledgeFilter("unknown");
-                setPage(1);
-              }}
-            >
-              Sconosciuti
-            </button>
-            <button
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-                knowledgeFilter === "arp_unknown" ? "bg-white text-orange-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
-              }`}
-              type="button"
-              onClick={() => {
-                setKnowledgeFilter("arp_unknown");
-                setPage(1);
-              }}
-            >
-              Da ARP
-            </button>
+            {KNOWLEDGE_FILTER_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+                  knowledgeFilter === option.value ? option.activeClassName : "text-gray-600 hover:text-gray-900"
+                }`}
+                type="button"
+                onClick={() => {
+                  setKnowledgeFilter(option.value);
+                  setPage(1);
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
           <p className="text-xs text-gray-500">Filtra rapidamente l&apos;inventario tra dispositivi censiti, sconosciuti e host emersi dalla discovery ARP da censire.</p>
         </div>
@@ -430,7 +406,7 @@ function DevicesContent({ token }: { token: string }) {
           }}>
             <option value="">Tutti i tipi</option>
             {availableDeviceTypes.map((value) => (
-              <option key={value} value={value || ""}>
+              <option key={value} value={value}>
                 {value}
               </option>
             ))}
@@ -441,7 +417,7 @@ function DevicesContent({ token }: { token: string }) {
           }}>
             <option value="">Tutti i vendor</option>
             {availableVendors.map((value) => (
-              <option key={value} value={value || ""}>
+              <option key={value} value={value}>
                 {value}
               </option>
             ))}
