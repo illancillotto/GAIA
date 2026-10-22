@@ -35,7 +35,7 @@ import {
 import { createReport, getReportCategories, getReportSeverities } from "@/features/operazioni/api/client";
 import { getElaborazioneBatches, listApplicationUsers } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { ApplicationUser, ElaborazioneBatch } from "@/types/api";
 import type {
   CatAnomalia,
@@ -949,7 +949,12 @@ function CatastoAnomaliePageContent() {
     });
   }
 
-  async function handleSaveManualNote(anomalia: CatAnomalia): Promise<void> {
+  async function saveManualAnomalia(
+    anomalia: CatAnomalia,
+    payload: Parameters<typeof catastoUpdateAnomalia>[2],
+    successMessage: string,
+    defaultErrorMessage: string,
+  ): Promise<void> {
     const token = getStoredAccessToken();
     if (!token) {
       return;
@@ -958,37 +963,24 @@ function CatastoAnomaliePageContent() {
     setManualNoteBusy(true);
     setManualNoteMessage(null);
     try {
-      await catastoUpdateAnomalia(token, anomalia.id, {
-        note_operatore: manualNoteDraft.trim() || null,
-      });
-      setManualNoteMessage("Nota operatore salvata.");
+      await catastoUpdateAnomalia(token, anomalia.id, payload);
+      setManualNoteMessage(successMessage);
       await loadOverview();
     } catch (saveError) {
-      setManualNoteMessage(saveError instanceof Error ? saveError.message : "Errore salvataggio nota");
+      setManualNoteMessage(errorMessageOr(saveError, defaultErrorMessage));
     } finally {
       setManualNoteBusy(false);
     }
   }
 
-  async function handleSaveManualAssignment(anomalia: CatAnomalia): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
+  function handleSaveManualNote(anomalia: CatAnomalia): Promise<void> {
+    const payload = { note_operatore: manualNoteDraft.trim() || null };
+    return saveManualAnomalia(anomalia, payload, "Nota operatore salvata.", "Errore salvataggio nota");
+  }
 
-    setManualNoteBusy(true);
-    setManualNoteMessage(null);
-    try {
-      await catastoUpdateAnomalia(token, anomalia.id, {
-        assigned_to: manualAssignedToDraft ? Number(manualAssignedToDraft) : undefined,
-      });
-      setManualNoteMessage("Assegnazione aggiornata.");
-      await loadOverview();
-    } catch (saveError) {
-      setManualNoteMessage(saveError instanceof Error ? saveError.message : "Errore aggiornamento assegnazione");
-    } finally {
-      setManualNoteBusy(false);
-    }
+  function handleSaveManualAssignment(anomalia: CatAnomalia): Promise<void> {
+    const payload = { assigned_to: manualAssignedToDraft ? Number(manualAssignedToDraft) : undefined };
+    return saveManualAnomalia(anomalia, payload, "Assegnazione aggiornata.", "Errore aggiornamento assegnazione");
   }
 
   async function handleCreateManualReport(anomalia: CatAnomalia): Promise<void> {
