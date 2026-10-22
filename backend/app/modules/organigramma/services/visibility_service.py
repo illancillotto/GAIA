@@ -18,9 +18,9 @@ Regole (vedi specifica):
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -96,7 +96,7 @@ def ensure_aware(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
+        return dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -145,9 +145,21 @@ def _descendants(root_id: UUID, children_map: dict[UUID | None, list[UUID]]) -> 
         if current in out:
             continue
         out.add(current)
-        for child in children_map.get(current, ()):  # noqa: SIM118
+        for child in children_map.get(current, ()):
             stack.append(child)
     return out
+
+
+def _active_overrides(
+    overrides: Iterable[_OverrideLike], viewer_id: int, now: datetime
+) -> Iterator[_OverrideLike]:
+    """Override del viewer attivi e nella finestra temporale, nell'ordine originale (lazy)."""
+    for override in overrides:
+        if override.viewer_user_id != viewer_id or not override.is_active:
+            continue
+        if not _within_window(now, override.valid_from, override.valid_to):
+            continue
+        yield override
 
 
 def compute_visibility(
@@ -159,7 +171,7 @@ def compute_visibility(
     overrides: Sequence[_OverrideLike],
     now: datetime | None = None,
 ) -> EffectiveVisibility:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     children_map = _build_children_map(units)
     all_unit_ids = {unit.id for unit in units}
 
@@ -191,11 +203,7 @@ def compute_visibility(
             for descendant in _descendants(unit_id, children_map):
                 add_unit(descendant, VIA_HIERARCHY)
 
-        for override in overrides:
-            if override.viewer_user_id != viewer_id or not override.is_active:
-                continue
-            if not _within_window(now, override.valid_from, override.valid_to):
-                continue
+        for override in _active_overrides(overrides, viewer_id, now):
             if override.target_type == "org_unit" and override.target_org_unit_id is not None:
                 for descendant in _descendants(override.target_org_unit_id, children_map):
                     add_unit(descendant, VIA_OVERRIDE, override.scope)
@@ -212,11 +220,7 @@ def compute_visibility(
             result.add_person(a.user_id, via, _person_scope(via, result.unit_scope.get(a.org_unit_id)))
 
     if not is_super_admin:
-        for override in overrides:
-            if override.viewer_user_id != viewer_id or not override.is_active:
-                continue
-            if not _within_window(now, override.valid_from, override.valid_to):
-                continue
+        for override in _active_overrides(overrides, viewer_id, now):
             if override.target_type == "user" and override.target_user_id is not None:
                 result.add_person(override.target_user_id, VIA_OVERRIDE, override.scope)
 
