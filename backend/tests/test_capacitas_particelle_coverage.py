@@ -450,6 +450,130 @@ async def test_run_job_marks_failed_on_sequential_runtime_error(
     assert job.status == "failed"
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("parallel", (True, False))
+async def test_run_job_db_call_order_and_final_result(
+    monkeypatch: pytest.MonkeyPatch,
+    parallel: bool,
+) -> None:
+    job = _job(
+        payload_json={"parallel_workers": 2},
+        result_json={"throttle_ms": 500, "speed_multiplier": 3},
+    )
+    db = _db_with_get(job)
+    events: list[str] = []
+    monkeypatch.setattr(
+        service,
+        "_select_particelle_for_job",
+        lambda *_args, **_kwargs: [SimpleNamespace(), SimpleNamespace()],
+    )
+
+    def build_items(*_args):
+        events.append("build_items")
+        return [_item(), _item()]
+
+    async def run_parallel(*_args, **kwargs):
+        events.append("parallel")
+        assert len(kwargs["clients"]) == 2
+        job.result_json = {**job.result_json, "failed_items": 0}
+        return job
+
+    async def sync_item(*_args, **_kwargs):
+        events.append("sync_item")
+        return {"status": "synced", "label": "Uras 1/2"}
+
+    def apply_progress(*_args, **_kwargs):
+        events.append("apply_progress")
+        return job
+
+    monkeypatch.setattr(service, "_build_sync_items", build_items)
+    monkeypatch.setattr(service, "_run_particelle_sync_parallel", run_parallel)
+    monkeypatch.setattr(service, "_sync_particella_item", sync_item)
+    monkeypatch.setattr(service, "_apply_item_progress", apply_progress)
+    sleep = AsyncMock()
+    monkeypatch.setattr(service.asyncio, "sleep", sleep)
+
+    result = await service.run_particelle_sync_job(
+        db,
+        SimpleNamespace(),
+        job,
+        session_factory=(lambda: MagicMock()) if parallel else None,
+        clients=[SimpleNamespace(), SimpleNamespace(), SimpleNamespace()],
+    )
+
+    assert result is job
+    assert result.status == "succeeded"
+    assert result.completed_at is not None
+    assert result.result_json["current_label"] is None
+    assert result.result_json["progress_percent"] == 100
+    assert result.result_json["throttle_ms"] == 500
+    assert result.result_json["speed_multiplier"] == 3
+    assert result.result_json["parallel_workers"] == 2
+    assert "completed_at" in result.result_json
+    if parallel:
+        assert events == ["build_items", "parallel"]
+        assert [c[0] for c in db.method_calls] == ["commit", "refresh", "get", "commit", "refresh"]
+        sleep.assert_not_awaited()
+    else:
+        assert events == [
+            "build_items",
+            "sync_item",
+            "apply_progress",
+            "sync_item",
+            "apply_progress",
+        ]
+        assert [c[0] for c in db.method_calls] == [
+            "commit",
+            "refresh",
+            "get",
+            "get",
+            "commit",
+            "refresh",
+        ]
+        sleep.assert_awaited_once_with(0.5)
+    db.rollback.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_run_job_marks_failed_on_parallel_runtime_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job = _job(payload_json={"parallel_workers": 2}, result_json={})
+    db = _db_with_get(job)
+    monkeypatch.setattr(
+        service,
+        "_select_particelle_for_job",
+        lambda *_args, **_kwargs: [SimpleNamespace(), SimpleNamespace()],
+    )
+    monkeypatch.setattr(service, "_build_sync_items", lambda *_args: [_item(), _item()])
+    sync_item = AsyncMock()
+    monkeypatch.setattr(service, "_sync_particella_item", sync_item)
+    monkeypatch.setattr(
+        service, "_run_particelle_sync_parallel", AsyncMock(side_effect=RuntimeError("boom"))
+    )
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await service.run_particelle_sync_job(
+            db,
+            SimpleNamespace(),
+            job,
+            session_factory=lambda: MagicMock(),
+            clients=[SimpleNamespace(), SimpleNamespace()],
+        )
+    assert job.status == "failed"
+    assert job.error_detail == "boom"
+    assert job.completed_at is not None
+    sync_item.assert_not_awaited()
+    assert [c[0] for c in db.method_calls] == [
+        "commit",
+        "refresh",
+        "rollback",
+        "get",
+        "commit",
+        "refresh",
+    ]
+
+
 def test_parser_edge_cases() -> None:
     assert (
         parsers.parse_lookup_options("[{ID:'1',Display:'Comune+Uno'}]")[0].display == "Comune Uno"

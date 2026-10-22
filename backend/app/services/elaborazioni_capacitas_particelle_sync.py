@@ -677,8 +677,11 @@ async def run_particelle_sync_job(
     db.refresh(job)
 
     try:
+        items = _build_sync_items(db, particelle)
+        # The parallel runner owns the whole item loop; both paths share the finalization below.
+        sequential_items = items
         if parallel_workers > 1 and session_factory is not None:
-            items = _build_sync_items(db, particelle)
+            sequential_items = []
             await _run_particelle_sync_parallel(
                 db,
                 session_factory=session_factory,
@@ -689,24 +692,7 @@ async def run_particelle_sync_job(
                 items=items,
                 result_json=result_json,
             )
-            job = db.get(CapacitasParticelleSyncJob, job.id)
-            assert job is not None
-            final_result = dict(job.result_json or result_json)
-            final_result["current_label"] = None
-            final_result["completed_at"] = datetime.now(UTC).isoformat()
-            job.result_json = final_result
-            if job.status == "cancelling":
-                job.status = "cancelled"
-            else:
-                final_result["progress_percent"] = 100
-                job.status = "succeeded" if int(final_result.get("failed_items", 0)) == 0 else "completed_with_errors"
-            job.completed_at = datetime.now(UTC)
-            db.commit()
-            db.refresh(job)
-            return job
-
-        items = _build_sync_items(db, particelle)
-        for index, item in enumerate(items, start=1):
+        for index, item in enumerate(sequential_items, start=1):
             if job.status == "cancelling":
                 break
             item_result = await _sync_particella_item(
