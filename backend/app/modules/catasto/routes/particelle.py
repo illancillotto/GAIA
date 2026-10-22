@@ -16,7 +16,6 @@ from app.models.application_user import ApplicationUser
 from app.models.catasto import CatastoParcel
 from app.models.catasto_phase1 import (
     CatAnomalia,
-    CatCapacitasCertificato,
     CatComune,
     CatConsorzioUnit,
     CatParticella,
@@ -30,29 +29,37 @@ from app.modules.catasto.services.geometry_serialization import (
     geometry_to_geojson_dict,
     geometry_type_label,
 )
-from app.modules.catasto.services.indici import expand_distretto_code_variants, get_indice_metadata, list_distretti_for_indice
+from app.modules.catasto.services.indici import (
+    expand_distretto_code_variants,
+    get_indice_metadata,
+    list_distretti_for_indice,
+)
 from app.modules.catasto.services.irrigation_tariffs import build_irrigation_tariff_preview
 from app.modules.elaborazioni.capacitas.client import InVoltureClient
 from app.modules.elaborazioni.capacitas.session import CapacitasSessionManager
-from app.services.elaborazioni_capacitas import mark_credential_error, mark_credential_used, pick_credential
-from app.services.elaborazioni_capacitas_particelle_sync import sync_single_particella
+from app.modules.ruolo.models import RuoloParticella
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson, AnagraficaPersonSnapshot
+from app.modules.utenze.schemas import AnagraficaPersonResponse, AnagraficaPersonSnapshotResponse
 from app.schemas.catasto_phase1 import (
     CatAnomaliaResponse,
-    CatParticellaCapacitasSyncInput,
-    CatParticellaCapacitasSyncResponse,
-    CatParticellaSwappedCapacitasResponse,
     CatConsorzioOccupancyResponse,
     CatConsorzioUnitSummaryResponse,
-    CatParticellaDetailResponse,
+    CatParticellaCapacitasSyncInput,
+    CatParticellaCapacitasSyncResponse,
     CatParticellaConsorzioResponse,
+    CatParticellaDetailResponse,
     CatParticellaHistoryResponse,
     CatParticellaResponse,
+    CatParticellaSwappedCapacitasResponse,
     CatUtenzaIntestatarioResponse,
     CatUtenzaIrriguaResponse,
 )
-from app.modules.utenze.schemas import AnagraficaPersonResponse, AnagraficaPersonSnapshotResponse
-from app.modules.ruolo.models import RuoloParticella
+from app.services.elaborazioni_capacitas import (
+    mark_credential_error,
+    mark_credential_used,
+    pick_credential,
+)
+from app.services.elaborazioni_capacitas_particelle_sync import sync_single_particella
 
 router = APIRouter(prefix="/catasto/particelle", tags=["catasto-particelle"])
 SWAPPED_ARBOREA_TERRALBA_REASON = "swapped_arborea_terralba"
@@ -218,6 +225,11 @@ def _with_anagrafica_filter(query):
     )
 
 
+def _utenza_intestatario_exists(*conditions):
+    utenza_match = CatUtenzaIntestatario.utenza_id == CatUtenzaIrrigua.id
+    return exists(select(CatUtenzaIntestatario.id).where(utenza_match, *conditions))
+
+
 def _load_latest_ruolo_rows_by_particella_ids(db: Session, particella_ids: list[UUID]) -> dict[UUID, object]:
     if not particella_ids:
         return {}
@@ -367,66 +379,56 @@ def list_particelle(
                 )
             )
         )
-    if search or cf or intestatario or ha_anomalie is not None:
-        utenze_filters: list = [CatUtenzaIrrigua.particella_id == CatParticella.id]
+    utenze_filters: list = []
+    if search:
+        search_term = f"%{search.strip()}%"
+        utenze_filters.append(
+            or_(
+                CatUtenzaIrrigua.codice_fiscale.ilike(search_term),
+                CatUtenzaIrrigua.denominazione.ilike(search_term),
+                _utenza_intestatario_exists(
+                    or_(
+                        CatUtenzaIntestatario.codice_fiscale.ilike(search_term),
+                        CatUtenzaIntestatario.partita_iva.ilike(search_term),
+                        CatUtenzaIntestatario.denominazione.ilike(search_term),
+                    )
+                ),
+            )
+        )
+    if cf:
+        cf_norm = cf.strip().upper()
+        utenze_filters.append(
+            or_(
+                CatUtenzaIrrigua.codice_fiscale == cf_norm,
+                _utenza_intestatario_exists(
+                    or_(
+                        CatUtenzaIntestatario.codice_fiscale == cf_norm,
+                        CatUtenzaIntestatario.partita_iva == cf_norm,
+                    )
+                ),
+            )
+        )
+    if intestatario:
+        intestatario_term = f"%{intestatario.strip()}%"
+        utenze_filters.append(
+            or_(
+                CatUtenzaIrrigua.denominazione.ilike(intestatario_term),
+                _utenza_intestatario_exists(
+                    CatUtenzaIntestatario.denominazione.ilike(intestatario_term)
+                ),
+            )
+        )
+    if ha_anomalie is not None:
+        anomalia_exists = exists(
+            select(CatAnomalia.id).where(CatAnomalia.utenza_id == CatUtenzaIrrigua.id)
+        )
+        utenze_filters.append(anomalia_exists if ha_anomalie else ~anomalia_exists)
+    if utenze_filters:
+        utenze_scope: list = [CatUtenzaIrrigua.particella_id == CatParticella.id]
         if anno is not None:
-            utenze_filters.append(CatUtenzaIrrigua.anno_campagna == anno)
-        if search:
-            search_term = f"%{search.strip()}%"
-            utenze_filters.append(
-                or_(
-                    CatUtenzaIrrigua.codice_fiscale.ilike(search_term),
-                    CatUtenzaIrrigua.denominazione.ilike(search_term),
-                    exists(
-                        select(CatUtenzaIntestatario.id).where(
-                            CatUtenzaIntestatario.utenza_id == CatUtenzaIrrigua.id,
-                            or_(
-                                CatUtenzaIntestatario.codice_fiscale.ilike(search_term),
-                                CatUtenzaIntestatario.partita_iva.ilike(search_term),
-                                CatUtenzaIntestatario.denominazione.ilike(search_term),
-                            ),
-                        )
-                    ),
-                )
-            )
-        if cf:
-            cf_norm = cf.strip().upper()
-            utenze_filters.append(
-                or_(
-                    CatUtenzaIrrigua.codice_fiscale == cf_norm,
-                    exists(
-                        select(CatUtenzaIntestatario.id).where(
-                            CatUtenzaIntestatario.utenza_id == CatUtenzaIrrigua.id,
-                            or_(
-                                CatUtenzaIntestatario.codice_fiscale == cf_norm,
-                                CatUtenzaIntestatario.partita_iva == cf_norm,
-                            ),
-                        )
-                    ),
-                )
-            )
-        if intestatario:
-            intestatario_term = f"%{intestatario.strip()}%"
-            utenze_filters.append(
-                or_(
-                    CatUtenzaIrrigua.denominazione.ilike(intestatario_term),
-                    exists(
-                        select(CatUtenzaIntestatario.id).where(
-                            CatUtenzaIntestatario.utenza_id == CatUtenzaIrrigua.id,
-                            CatUtenzaIntestatario.denominazione.ilike(intestatario_term),
-                        )
-                    ),
-                )
-            )
-        if ha_anomalie is True:
-            utenze_filters.append(
-                exists(select(CatAnomalia.id).where(CatAnomalia.utenza_id == CatUtenzaIrrigua.id))
-            )
-        if ha_anomalie is False:
-            utenze_filters.append(
-                ~exists(select(CatAnomalia.id).where(CatAnomalia.utenza_id == CatUtenzaIrrigua.id))
-            )
-        query = query.where(exists(select(CatUtenzaIrrigua.id).where(*utenze_filters)))
+            utenze_scope.append(CatUtenzaIrrigua.anno_campagna == anno)
+        utenze_exists = exists(select(CatUtenzaIrrigua.id).where(*utenze_scope, *utenze_filters))
+        query = query.where(utenze_exists)
 
     def _load_items(source_query):
         if not solo_a_ruolo:
