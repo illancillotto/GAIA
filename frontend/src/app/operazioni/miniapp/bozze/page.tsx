@@ -48,8 +48,8 @@ function BozzeContent() {
   const wasOnlineRef = useRef(true);
   const autoSyncInFlightRef = useRef(false);
 
-  const purgeSyncedDrafts = useCallback(async (items?: DraftRecord[]) => {
-    const syncedDrafts = (items ?? await getAllDrafts()).filter((draft) => draft.syncStatus === "synced");
+  const purgeSyncedDrafts = useCallback(async (items: DraftRecord[]) => {
+    const syncedDrafts = items.filter((draft) => draft.syncStatus === "synced");
     for (const draft of syncedDrafts) {
       // eslint-disable-next-line no-await-in-loop
       await deleteDraft(draft.id);
@@ -57,7 +57,6 @@ function BozzeContent() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const syncStatus = () => setIsOnline(window.navigator.onLine);
     syncStatus();
     window.addEventListener("online", syncStatus);
@@ -90,11 +89,6 @@ function BozzeContent() {
   }, [loadData]);
 
   const syncDraft = useCallback(async (draft: DraftRecord, options?: { silentSuccess?: boolean }) => {
-    if (!isOnline) {
-      setError("La sincronizzazione manuale richiede una connessione attiva.");
-      return false;
-    }
-
     setSyncingIds((current) => [...current, draft.id]);
     setError(null);
     setFeedback(null);
@@ -129,19 +123,12 @@ function BozzeContent() {
     } finally {
       setSyncingIds((current) => current.filter((id) => id !== draft.id));
     }
-  }, [isOnline, loadData]);
+  }, [loadData]);
 
   const syncPendingDrafts = useCallback(async (mode: "manual" | "auto" = "manual") => {
-    if (!isOnline) {
-      setError("La sincronizzazione richiede una connessione attiva.");
-      return;
-    }
-
     const queue = drafts.filter((draft) => draft.syncStatus === "pending" || draft.syncStatus === "error");
     if (queue.length === 0) {
-      if (mode === "manual") {
-        setFeedback("Non ci sono bozze in attesa da sincronizzare.");
-      }
+      setFeedback("Non ci sono bozze in attesa da sincronizzare.");
       return;
     }
 
@@ -176,7 +163,7 @@ function BozzeContent() {
         : `${successCount} bozze sincronizzate${failureCount > 0 ? `, ${failureCount} con errore` : ""}.`,
     );
     autoSyncInFlightRef.current = false;
-  }, [drafts, isOnline, syncDraft]);
+  }, [drafts, syncDraft]);
 
   useEffect(() => {
     const wasOnline = wasOnlineRef.current;
