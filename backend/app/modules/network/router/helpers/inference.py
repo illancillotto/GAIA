@@ -122,7 +122,7 @@ def _build_inferred_tracked_subjects(
                 "id": _synthetic_subject_id(candidate_type, normalized_value),
                 "entity_type": candidate_type,
                 "normalized_value": normalized_value,
-                "value": device.ip_address if candidate_type == "device" and device is not None else candidate_value,
+                "value": candidate_value,
                 "label": None,
                 "resolved_label": resolved_label,
                 "notes": "Soggetto inferred da eventi firewall sospetti",
@@ -158,17 +158,16 @@ def _build_inferred_tracked_subjects(
             bucket["allowed_events"] += 1
         if "deny" in lowered_type or "denied" in lowered_type or "block" in lowered_type or "drop" in lowered_type:
             bucket["blocked_events"] += 1
-        if detection_tags:
-            bucket["suspicious_events"] += 1
-            bucket["detection_counter"].update(detection_tags)
-            if "vpn_suspected" in detection_tags:
-                bucket["vpn_suspected_events"] += 1
-            if "proxy_suspected" in detection_tags:
-                bucket["proxy_suspected_events"] += 1
-            if "tor_suspected" in detection_tags:
-                bucket["tor_suspected_events"] += 1
-            if "encrypted_dns" in detection_tags:
-                bucket["encrypted_dns_events"] += 1
+        bucket["suspicious_events"] += 1
+        bucket["detection_counter"].update(detection_tags)
+        for tag, counter_key in (
+            ("vpn_suspected", "vpn_suspected_events"),
+            ("proxy_suspected", "proxy_suspected_events"),
+            ("tor_suspected", "tor_suspected_events"),
+            ("encrypted_dns", "encrypted_dns_events"),
+        ):
+            if tag in detection_tags:
+                bucket[counter_key] += 1
         if len(bucket["events"]) < 10:
             src_label, dst_label = _resolve_firewall_event_endpoint_labels(
                 db,
@@ -182,7 +181,6 @@ def _build_inferred_tracked_subjects(
                 bytes_in, bytes_out, _ = _extract_event_traffic(event, device_ip=device.ip_address)
             bucket["bytes_in"] += bytes_in
             bucket["bytes_out"] += bytes_out
-            matched_on = "device" if candidate_type == "device" else candidate_type
             bucket["events"].append(
                 NetworkTrackedSubjectActivityEvent(
                     id=event.id,
@@ -199,7 +197,7 @@ def _build_inferred_tracked_subjects(
                     url=parsed.get("url") if isinstance(parsed.get("url"), str) else None,
                     bytes_in=bytes_in,
                     bytes_out=bytes_out,
-                    matched_on=matched_on,
+                    matched_on=candidate_type,
                     matched_value=candidate_value,
                     detection_tags=detection_tags,
                     observed_at=event.observed_at,
