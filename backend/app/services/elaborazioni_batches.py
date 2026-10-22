@@ -65,7 +65,6 @@ ALLOWED_TIPO_VISURA = {
     "completa": "Completa",
 }
 ALLOWED_SEARCH_MODE = {"immobile", "soggetto"}
-ALLOWED_SUBJECT_KIND = {"PF", "PNF"}
 ALLOWED_REQUEST_TYPE = {"ATTUALITA", "STORICA"}
 IMMOBILE_REQUIRED_UPLOAD_COLUMNS = {"comune", "catasto", "foglio", "particella"}
 UTC = timezone.utc  # noqa: UP017 - Shared service imported by the Python 3.10 worker.
@@ -371,8 +370,6 @@ def validate_visure_records(db: Session, records: list[dict[str, str]]) -> list[
                 row_errors.append("subject_id obbligatorio per la ricerca soggetto.")
             request_type = _normalize_request_type(clean_cell(record.get("request_type")))
             subject_kind = _normalize_subject_kind(clean_cell(record.get("subject_kind")), subject_id)
-            if subject_kind not in ALLOWED_SUBJECT_KIND:
-                row_errors.append("Tipo soggetto deve essere PF o PNF.")
 
             if row_errors:
                 errors.append({"row_index": row_index, "errors": row_errors, "values": record})
@@ -443,9 +440,9 @@ def validate_visure_records(db: Session, records: list[dict[str, str]]) -> list[
             row_errors.append("Comune non valido o non censito in catasto_comuni.")
         if catasto_value is None:
             row_errors.append("Catasto deve essere 'Terreni' o 'Terreni e Fabbricati'.")
-        if not foglio_value or not foglio_value.isdigit():
+        if not foglio_value.isdigit():
             row_errors.append("Foglio obbligatorio e numerico.")
-        if not particella_value or not particella_value.isdigit():
+        if not particella_value.isdigit():
             row_errors.append("Particella obbligatoria e numerica.")
         if subalterno_value and not subalterno_value.isdigit():
             row_errors.append("Subalterno deve essere numerico se valorizzato.")
