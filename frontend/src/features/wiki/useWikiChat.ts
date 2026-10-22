@@ -178,7 +178,8 @@ async function streamWikiChat(
 
     buffer += decoder.decode(value, { stream: true });
     const events = buffer.split(/\n\n/);
-    buffer = events.pop() ?? "";
+    // split() always returns at least one element, so pop() cannot be undefined here.
+    buffer = events.pop()!;
 
     for (const eventBlock of events) {
       const chunk = parseWikiStreamEventBlock(eventBlock);
@@ -355,25 +356,25 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
       setResponsePhase("routing");
       setTimeToFirstChunkMs(null);
 
+      const patchAssistant = (patch: Partial<WikiChatMessage> | ((message: WikiChatMessage) => WikiChatMessage)) => {
+        setMessages((prev) =>
+          prev.map((message) => {
+            if (message.id !== assistantMessageId) {
+              return message;
+            }
+            if (typeof patch === "function") {
+              return patch(message);
+            }
+            return { ...message, ...patch };
+          }),
+        );
+      };
+
       try {
         const streamController = new AbortController();
         const startedAt = performance.now();
         let firstChunkCaptured = false;
         activeStreamControllerRef.current = streamController;
-
-        const patchAssistant = (patch: Partial<WikiChatMessage> | ((message: WikiChatMessage) => WikiChatMessage)) => {
-          setMessages((prev) =>
-            prev.map((message) => {
-              if (message.id !== assistantMessageId) {
-                return message;
-              }
-              if (typeof patch === "function") {
-                return patch(message);
-              }
-              return { ...message, ...patch };
-            }),
-          );
-        };
 
         try {
           await streamWikiChat(question.trim(), contextArticle, conversationId, currentModuleKey, currentPagePath, (chunk) => {
@@ -475,17 +476,7 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
         }
         const message = err instanceof Error ? err.message : "Errore sconosciuto";
         setError(message);
-        setMessages((prev) =>
-          prev.map((chatMessage) =>
-            chatMessage.id === assistantMessageId
-              ? {
-                  ...chatMessage,
-                  content: `Si è verificato un errore: ${message}`,
-                  found: false,
-                }
-              : chatMessage,
-          ),
-        );
+        patchAssistant({ content: `Si è verificato un errore: ${message}`, found: false });
         setResponsePhase("idle");
       } finally {
         activeStreamControllerRef.current = null;
