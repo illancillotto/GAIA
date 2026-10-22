@@ -48,6 +48,13 @@ const RISK_FILTER_OPTIONS = [
   { value: "dns", label: "Encrypted DNS" },
 ] as const;
 
+const RISK_FILTER_EVENT_COUNTERS = {
+  vpn: "vpn_suspected_events",
+  proxy: "proxy_suspected_events",
+  tor: "tor_suspected_events",
+  dns: "encrypted_dns_events",
+} as const satisfies Record<string, keyof NetworkTrackedSubjectActivitySummary>;
+
 const ACTIVITY_STATUS_OPTIONS = [
   { value: "", label: "Tutti", icon: ShieldIcon },
   { value: "allowed", label: "Allowed", icon: CheckIcon },
@@ -555,16 +562,7 @@ function TrackingContent({ token }: { token: string }) {
       if (activityFilter === "blocked" && blockedEvents <= 0) {
         return false;
       }
-      if (riskFilter === "vpn" && (subject.activity_summary?.vpn_suspected_events ?? 0) <= 0) {
-        return false;
-      }
-      if (riskFilter === "proxy" && (subject.activity_summary?.proxy_suspected_events ?? 0) <= 0) {
-        return false;
-      }
-      if (riskFilter === "tor" && (subject.activity_summary?.tor_suspected_events ?? 0) <= 0) {
-        return false;
-      }
-      if (riskFilter === "dns" && (subject.activity_summary?.encrypted_dns_events ?? 0) <= 0) {
+      if (riskFilter && (subject.activity_summary?.[RISK_FILTER_EVENT_COUNTERS[riskFilter]] ?? 0) <= 0) {
         return false;
       }
       return true;

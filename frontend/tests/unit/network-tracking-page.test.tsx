@@ -498,6 +498,58 @@ describe("TrackingContent list filters", () => {
     expect(visibleLabels()).toEqual(expected);
   });
 
+  test("maps each risk signal to its own counter, requires a positive count and combines with the activity status", async () => {
+    const riskSubjects = [
+      makeSubject({ id: 11, entity_type: "ip", value: "2.2.2.1", resolved_label: "Solo vpn", activity_summary: makeSummary({ vpn_suspected_events: 2 }) }),
+      makeSubject({ id: 12, entity_type: "ip", value: "2.2.2.2", resolved_label: "Solo proxy", activity_summary: makeSummary({ proxy_suspected_events: 1 }) }),
+      makeSubject({ id: 13, entity_type: "ip", value: "2.2.2.3", resolved_label: "Solo tor", activity_summary: makeSummary({ tor_suspected_events: 1 }) }),
+      makeSubject({
+        id: 14,
+        entity_type: "ip",
+        value: "2.2.2.4",
+        resolved_label: "Solo dns allowed",
+        activity_summary: makeSummary({ encrypted_dns_events: 4, allowed_events: 1 }),
+      }),
+      makeSubject({
+        id: 15,
+        entity_type: "ip",
+        value: "2.2.2.5",
+        resolved_label: "Contatori negativi",
+        activity_summary: makeSummary({ vpn_suspected_events: -1, proxy_suspected_events: -1, tor_suspected_events: -1, encrypted_dns_events: -1 }),
+      }),
+      makeSubject({ id: 16, entity_type: "ip", value: "2.2.2.6", resolved_label: "Senza riepilogo", activity_summary: null }),
+    ];
+    const allLabels = ["Solo vpn", "Solo proxy", "Solo tor", "Solo dns allowed", "Contatori negativi", "Senza riepilogo"];
+    const riskLabels = () =>
+      screen
+        .queryAllByText(/^(Solo vpn|Solo proxy|Solo tor|Solo dns allowed|Contatori negativi|Senza riepilogo)$/, { selector: "p.text-2xl" })
+        .map((element) => element.textContent);
+    await renderUnlocked(riskSubjects);
+    const riskGroup = filterGroup("Segnali bypass");
+    const statusGroup = filterGroup("Stato eventi");
+    expect(riskLabels()).toEqual(allLabels);
+
+    fireEvent.click(riskGroup.getByRole("button", { name: "VPN sospette" }));
+    expect(riskLabels()).toEqual(["Solo vpn"]);
+    fireEvent.click(riskGroup.getByRole("button", { name: "Proxy sospetti" }));
+    expect(riskLabels()).toEqual(["Solo proxy"]);
+    fireEvent.click(riskGroup.getByRole("button", { name: "Tor sospetto" }));
+    expect(riskLabels()).toEqual(["Solo tor"]);
+    fireEvent.click(riskGroup.getByRole("button", { name: "Encrypted DNS" }));
+    expect(riskLabels()).toEqual(["Solo dns allowed"]);
+
+    fireEvent.click(statusGroup.getByRole("button", { name: "Blocked" }));
+    expect(riskLabels()).toEqual([]);
+    fireEvent.click(statusGroup.getByRole("button", { name: "Allowed" }));
+    expect(riskLabels()).toEqual(["Solo dns allowed"]);
+    fireEvent.click(riskGroup.getByRole("button", { name: "VPN sospette" }));
+    expect(riskLabels()).toEqual([]);
+
+    fireEvent.click(statusGroup.getByRole("button", { name: "Tutti" }));
+    fireEvent.click(riskGroup.getByRole("button", { name: "Tutti i segnali" }));
+    expect(riskLabels()).toEqual(allLabels);
+  });
+
   test.each([
     ["Dispositivi", "Nessun dispositivo tracciato", "Attiva il tracking dai dettagli dispositivo o dalle viste operative di rete."],
     ["Traffico esterno", "Nessun target esterno tracciato", "Usa i flag nelle viste operative oppure registra qui un IP, dominio o URL."],
