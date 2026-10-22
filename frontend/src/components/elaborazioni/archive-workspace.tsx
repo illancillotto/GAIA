@@ -96,6 +96,15 @@ function isArtifactPreviewEligible(request: ElaborazioneBatchDetail["requests"][
   );
 }
 
+// Keeps only the entries whose key is in `keys`; returns `current` unchanged when nothing is dropped.
+function pickRecordKeys<T>(current: Record<string, T>, keys: Set<string>): Record<string, T> {
+  const next = Object.fromEntries(Object.entries(current).filter(([requestId]) => keys.has(requestId)));
+  const sameKeys =
+    Object.keys(next).length === Object.keys(current).length &&
+    Object.keys(next).every((requestId) => current[requestId] === next[requestId]);
+  return sameKeys ? current : next;
+}
+
 export function ElaborazioneArchiveWorkspace({ initialView }: { initialView: ArchiveView }) {
   return <ElaborazioneArchiveWorkspaceContent initialView={initialView} embedded={false} />;
 }
@@ -212,27 +221,9 @@ export function ElaborazioneArchiveWorkspaceContent({
       });
       return changed ? next : current;
     });
-    setArtifactPreviewMimeTypes((current) => {
-      const next = Object.fromEntries(Object.entries(current).filter(([requestId]) => eligibleRequestIds.has(requestId)));
-      const sameKeys =
-        Object.keys(next).length === Object.keys(current).length &&
-        Object.keys(next).every((requestId) => current[requestId] === next[requestId]);
-      return sameKeys ? current : next;
-    });
-    setArtifactPreviewLoadingIds((current) => {
-      const next = Object.fromEntries(Object.entries(current).filter(([requestId]) => eligibleRequestIds.has(requestId)));
-      const sameKeys =
-        Object.keys(next).length === Object.keys(current).length &&
-        Object.keys(next).every((requestId) => current[requestId] === next[requestId]);
-      return sameKeys ? current : next;
-    });
-    setArtifactPreviewFailedIds((current) => {
-      const next = Object.fromEntries(Object.entries(current).filter(([requestId]) => eligibleRequestIds.has(requestId)));
-      const sameKeys =
-        Object.keys(next).length === Object.keys(current).length &&
-        Object.keys(next).every((requestId) => current[requestId] === next[requestId]);
-      return sameKeys ? current : next;
-    });
+    setArtifactPreviewMimeTypes((current) => pickRecordKeys(current, eligibleRequestIds));
+    setArtifactPreviewLoadingIds((current) => pickRecordKeys(current, eligibleRequestIds));
+    setArtifactPreviewFailedIds((current) => pickRecordKeys(current, eligibleRequestIds));
 
     eligibleRequests.forEach((request) => {
       if (artifactPreviewUrls[request.id] || artifactPreviewLoadingIds[request.id] || artifactPreviewFailedIds[request.id]) {
