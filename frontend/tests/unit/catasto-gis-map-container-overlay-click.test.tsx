@@ -590,6 +590,81 @@ describe("MapContainer overlay marker click", () => {
     expect(map.easeTo).toHaveBeenCalledTimes(3);
   });
 
+  test("maps basemap and overlay visibility flags to layout visibility values", async () => {
+    const props = { token: "token", onGeometryDrawn: vi.fn(), onSelectionCleared: vi.fn(), drawSignal: 0, clearSignal: 0, selectedIds: [], filters: {} };
+    const polygon: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: [{
+        type: "Feature",
+        properties: {},
+        geometry: { type: "Polygon", coordinates: [[[8, 39], [9, 39], [9, 40], [8, 39]]] },
+      }],
+    };
+    const overlays = [
+      { layer_key: "all-on", name: "All on", geojson: polygon },
+      { layer_key: "hidden", name: "Hidden", visible: false, geojson: polygon },
+      { layer_key: "no-fill", name: "No fill", visible: true, showFill: false, geojson: polygon },
+      { layer_key: "no-centroids", name: "No centroids", showCentroids: false, geojson: polygon },
+    ];
+    const view = render(<MapContainer {...props} basemap="osm" overlayLayers={overlays} />);
+    const map = mocks.lastMap!;
+    map.layers.add("osm-tiles");
+    map.layers.add("satellite-tiles");
+    const calls: unknown[][] = [];
+    vi.spyOn(map, "setLayoutProperty").mockImplementation((...args: unknown[]) => {
+      if (args[1] === "visibility" && /^(osm|satellite|google-satellite)-tiles$|^overlay-/.test(String(args[0]))) {
+        calls.push(args);
+      }
+    });
+    const takeCalls = () => calls.splice(0, calls.length);
+
+    await act(async () => { await map.emit("load"); });
+    expect(takeCalls()).toEqual([
+      ["osm-tiles", "visibility", "visible"],
+      ["satellite-tiles", "visibility", "none"],
+      ["overlay-all-on-fill", "visibility", "visible"],
+      ["overlay-all-on-outline", "visibility", "visible"],
+      ["overlay-all-on-centroid", "visibility", "visible"],
+      ["overlay-hidden-fill", "visibility", "none"],
+      ["overlay-hidden-outline", "visibility", "none"],
+      ["overlay-hidden-centroid", "visibility", "none"],
+      ["overlay-no-fill-fill", "visibility", "none"],
+      ["overlay-no-fill-outline", "visibility", "visible"],
+      ["overlay-no-fill-centroid", "visibility", "visible"],
+      ["overlay-no-centroids-fill", "visibility", "visible"],
+      ["overlay-no-centroids-outline", "visibility", "visible"],
+      ["overlay-no-centroids-centroid", "visibility", "none"],
+    ]);
+
+    view.rerender(<MapContainer {...props} basemap="satellite" overlayLayers={overlays} />);
+    expect(takeCalls()).toEqual([
+      ["osm-tiles", "visibility", "none"],
+      ["satellite-tiles", "visibility", "visible"],
+    ]);
+
+    view.rerender(<MapContainer {...props} basemap="google_satellite" overlayLayers={overlays} />);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(takeCalls()).toEqual([
+      ["osm-tiles", "visibility", "visible"],
+      ["satellite-tiles", "visibility", "none"],
+    ]);
+
+    map.layers.add("google-satellite-tiles");
+    view.rerender(<MapContainer {...props} basemap="satellite" overlayLayers={overlays} />);
+    expect(takeCalls()).toEqual([
+      ["osm-tiles", "visibility", "none"],
+      ["satellite-tiles", "visibility", "visible"],
+      ["google-satellite-tiles", "visibility", "none"],
+    ]);
+    view.rerender(<MapContainer {...props} basemap="google_satellite" overlayLayers={overlays} />);
+    await waitFor(() => expect(calls).toHaveLength(3));
+    expect(takeCalls()).toEqual([
+      ["osm-tiles", "visibility", "none"],
+      ["satellite-tiles", "visibility", "none"],
+      ["google-satellite-tiles", "visibility", "visible"],
+    ]);
+  });
+
   test("renders WebGL2, constructor and restored GPU failures", async () => {
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       configurable: true,

@@ -24,6 +24,7 @@ import {
 } from "@/components/catasto/gis/map-filters";
 import type { ParticelleQuickFilter } from "@/components/catasto/gis/map-filters";
 import {
+  layerVisibility,
   resolveDistrettiLayerStyle,
   resolveParticelleLayerStyle,
   resolvePointLayersVisibility,
@@ -1054,13 +1055,13 @@ export default function MapContainer({
     const selectedBasemap = basemap ?? "osm";
     const applyVisibility = (activeBasemap: GisBasemap) => {
       if (map.getLayer("osm-tiles")) {
-        map.setLayoutProperty("osm-tiles", "visibility", activeBasemap === "osm" ? "visible" : "none");
+        map.setLayoutProperty("osm-tiles", "visibility", layerVisibility(activeBasemap === "osm"));
       }
       if (map.getLayer("satellite-tiles")) {
-        map.setLayoutProperty("satellite-tiles", "visibility", activeBasemap === "satellite" ? "visible" : "none");
+        map.setLayoutProperty("satellite-tiles", "visibility", layerVisibility(activeBasemap === "satellite"));
       }
       if (map.getLayer("google-satellite-tiles")) {
-        map.setLayoutProperty("google-satellite-tiles", "visibility", activeBasemap === "google_satellite" ? "visible" : "none");
+        map.setLayoutProperty("google-satellite-tiles", "visibility", layerVisibility(activeBasemap === "google_satellite"));
       }
     };
 
@@ -1179,7 +1180,7 @@ export default function MapContainer({
 
     const highlight = mapLayers?.highlightSelected ?? true;
     if (map.getLayer("particelle-selected-outline")) {
-      map.setLayoutProperty("particelle-selected-outline", "visibility", highlight ? "visible" : "none");
+      map.setLayoutProperty("particelle-selected-outline", "visibility", layerVisibility(highlight));
       map.setFilter(
         "particelle-selected-outline",
         selectedIds.length > 0 ? ["in", ["get", "id"], ["literal", selectedIds]] : ["in", ["get", "id"], ["literal", []]],
@@ -1352,9 +1353,9 @@ export default function MapContainer({
 
       overlayMapKeysRef.current.add(layer.layer_key);
 
-      map.setLayoutProperty(ids.fillId, "visibility", isVisible && showFill ? "visible" : "none");
-      map.setLayoutProperty(ids.outlineId, "visibility", isVisible ? "visible" : "none");
-      map.setLayoutProperty(ids.centroidId, "visibility", isVisible && showCentroids ? "visible" : "none");
+      map.setLayoutProperty(ids.fillId, "visibility", layerVisibility(isVisible && showFill));
+      map.setLayoutProperty(ids.outlineId, "visibility", layerVisibility(isVisible));
+      map.setLayoutProperty(ids.centroidId, "visibility", layerVisibility(isVisible && showCentroids));
     }
   }, [overlayLayers, mapReadyVersion]);
 
