@@ -41,6 +41,24 @@ const EMPTY_FORM: AdjustmentFormState = {
   note: "",
 };
 
+type RecoveryTotalCard = {
+  key: "matured_days_total" | "used_days_total" | "manual_delta_days_total" | "balance_days_total" | "pending_validation_total" | "pending_adjustments_total" | "negative_balance_total";
+  label: string;
+  cardClassName: string;
+  labelClassName: string;
+  valueClassName: string;
+};
+
+const RECOVERY_TOTAL_CARDS: RecoveryTotalCard[] = [
+  { key: "matured_days_total", label: "Maturati", cardClassName: "rounded-2xl border border-violet-100 bg-violet-50 p-4", labelClassName: "text-xs uppercase tracking-[0.16em] text-violet-600", valueClassName: "mt-2 text-2xl font-semibold text-violet-950" },
+  { key: "used_days_total", label: "Fruiti", cardClassName: "rounded-2xl border border-fuchsia-100 bg-fuchsia-50 p-4", labelClassName: "text-xs uppercase tracking-[0.16em] text-fuchsia-600", valueClassName: "mt-2 text-2xl font-semibold text-fuchsia-950" },
+  { key: "manual_delta_days_total", label: "Rettifiche", cardClassName: "rounded-2xl border border-sky-100 bg-sky-50 p-4", labelClassName: "text-xs uppercase tracking-[0.16em] text-sky-600", valueClassName: "mt-2 text-2xl font-semibold text-sky-950" },
+  { key: "balance_days_total", label: "Saldo", cardClassName: "rounded-2xl border border-emerald-100 bg-emerald-50 p-4", labelClassName: "text-xs uppercase tracking-[0.16em] text-emerald-600", valueClassName: "mt-2 text-2xl font-semibold text-emerald-950" },
+  { key: "pending_validation_total", label: "Da validare", cardClassName: "rounded-2xl border border-amber-100 bg-amber-50 p-4", labelClassName: "text-xs uppercase tracking-[0.16em] text-amber-600", valueClassName: "mt-2 text-2xl font-semibold text-amber-950" },
+  { key: "pending_adjustments_total", label: "Rettifiche in attesa", cardClassName: "rounded-2xl border border-orange-100 bg-orange-50 p-4", labelClassName: "text-xs uppercase tracking-[0.16em] text-orange-600", valueClassName: "mt-2 text-2xl font-semibold text-orange-950" },
+  { key: "negative_balance_total", label: "Saldi negativi", cardClassName: "rounded-2xl border border-red-100 bg-red-50 p-4", labelClassName: "text-xs uppercase tracking-[0.16em] text-red-600", valueClassName: "mt-2 text-2xl font-semibold text-red-950" },
+];
+
 function currentYearBounds(): { start: string; end: string } {
   const now = new Date();
   return {
@@ -79,14 +97,12 @@ function adjustmentStatusLabel(status: PresenzeRecoveryAdjustment["approval_stat
 
 function activityLabel(record: PresenzeDailyRecord): string {
   if (record.grants_recovery_day) return `Maturato +${record.recovery_day_credit}`;
-  if (record.uses_recovery_day) return `Fruito -${record.recovery_day_debit}`;
-  return "Nessun movimento";
+  return `Fruito -${record.recovery_day_debit}`;
 }
 
 function activityTone(record: PresenzeDailyRecord): string {
   if (record.grants_recovery_day) return "border-violet-200 bg-violet-50 text-violet-900";
-  if (record.uses_recovery_day) return "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-900";
-  return "border-gray-200 bg-gray-50 text-gray-700";
+  return "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-900";
 }
 
 export default function PresenzeRecuperiPage() {
@@ -297,34 +313,12 @@ export default function PresenzeRecuperiPage() {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
-            <div className="rounded-2xl border border-violet-100 bg-violet-50 p-4">
-              <p className="text-xs uppercase tracking-[0.16em] text-violet-600">Maturati</p>
-              <p className="mt-2 text-2xl font-semibold text-violet-950">{dashboard?.matured_days_total ?? 0}</p>
-            </div>
-            <div className="rounded-2xl border border-fuchsia-100 bg-fuchsia-50 p-4">
-              <p className="text-xs uppercase tracking-[0.16em] text-fuchsia-600">Fruiti</p>
-              <p className="mt-2 text-2xl font-semibold text-fuchsia-950">{dashboard?.used_days_total ?? 0}</p>
-            </div>
-            <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4">
-              <p className="text-xs uppercase tracking-[0.16em] text-sky-600">Rettifiche</p>
-              <p className="mt-2 text-2xl font-semibold text-sky-950">{dashboard?.manual_delta_days_total ?? 0}</p>
-            </div>
-            <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
-              <p className="text-xs uppercase tracking-[0.16em] text-emerald-600">Saldo</p>
-              <p className="mt-2 text-2xl font-semibold text-emerald-950">{dashboard?.balance_days_total ?? 0}</p>
-            </div>
-            <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
-              <p className="text-xs uppercase tracking-[0.16em] text-amber-600">Da validare</p>
-              <p className="mt-2 text-2xl font-semibold text-amber-950">{dashboard?.pending_validation_total ?? 0}</p>
-            </div>
-            <div className="rounded-2xl border border-orange-100 bg-orange-50 p-4">
-              <p className="text-xs uppercase tracking-[0.16em] text-orange-600">Rettifiche in attesa</p>
-              <p className="mt-2 text-2xl font-semibold text-orange-950">{dashboard?.pending_adjustments_total ?? 0}</p>
-            </div>
-            <div className="rounded-2xl border border-red-100 bg-red-50 p-4">
-              <p className="text-xs uppercase tracking-[0.16em] text-red-600">Saldi negativi</p>
-              <p className="mt-2 text-2xl font-semibold text-red-950">{dashboard?.negative_balance_total ?? 0}</p>
-            </div>
+            {RECOVERY_TOTAL_CARDS.map((card) => (
+              <div key={card.key} className={card.cardClassName}>
+                <p className={card.labelClassName}>{card.label}</p>
+                <p className={card.valueClassName}>{dashboard?.[card.key] ?? 0}</p>
+              </div>
+            ))}
           </div>
 
           <div className="flex flex-wrap gap-2">
