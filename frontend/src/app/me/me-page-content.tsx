@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ProtectedPage } from "@/components/app/protected-page";
 import { Badge } from "@/components/ui/badge";
 import { MetricCard } from "@/components/ui/metric-card";
+import { DailyRecordCard, formatDateLabel, requestBadgeLabel } from "./daily-record-card";
 import { loadMeDashboardSections } from "./me-dashboard-data";
 import { formatDateTimeLabel, OperativitaDetailDialog, type OperativitaDetailState } from "./operativita-detail-dialog";
 import { formatIsoDate, PresenzeMonthlyCalendar } from "./presenze-calendar";
@@ -59,15 +60,6 @@ function formatHours(minutes: number): string {
   return `${(minutes / 60).toFixed(1)} h`;
 }
 
-function formatDateLabel(value: string): string {
-  return new Intl.DateTimeFormat("it-IT", {
-    weekday: "short",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(new Date(`${value}T00:00:00`));
-}
-
 function formatMonthLabel(isoDate: string): string {
   return new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric" }).format(new Date(`${isoDate}T00:00:00`));
 }
@@ -88,35 +80,6 @@ function matchesOperativitaQuery(
 ): boolean {
   if (!query) return true;
   return values.some((value) => (value ?? "").toLowerCase().includes(query));
-}
-
-function requestBadgeLabel(record: PresenzeDailyRecord): string | null {
-  if (record.resolved_absence_cause) return record.resolved_absence_cause.replaceAll("_", " ");
-  if (record.request_description) return record.request_description;
-  return null;
-}
-
-function hasWorkedTime(record: PresenzeDailyRecord): boolean {
-  if ((record.operational_worked_minutes ?? 0) > 0) return true;
-  if ((record.ordinary_minutes ?? 0) > 0) return true;
-  if ((record.effective_extra_minutes ?? 0) > 0) return true;
-  return record.punches.some((punch) => Boolean(punch.entry_time || punch.exit_time));
-}
-
-function isWeekendRecord(record: PresenzeDailyRecord): boolean {
-  const day = new Date(`${record.work_date}T00:00:00`).getDay();
-  return day === 0 || day === 6;
-}
-
-function isUnworkedWeekendRecord(record: PresenzeDailyRecord): boolean {
-  return isWeekendRecord(record) && !hasWorkedTime(record);
-}
-
-function detailTone(record: PresenzeDailyRecord): "danger" | "warning" | "success" | "info" | "neutral" {
-  if (isUnworkedWeekendRecord(record)) return "info";
-  if ((record.detail_anomalies?.length ?? 0) > 0 || record.special_day) return "warning";
-  if ((record.effective_extra_minutes ?? 0) > 0) return "success";
-  return "neutral";
 }
 
 function isoToday(): string {
@@ -688,24 +651,19 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
                     </p>
                   ) : (
                     recentRecords.map((record) => (
-                      <div key={record.id} className="rounded-2xl border border-gray-100 bg-gray-50/80 p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-semibold text-gray-900">{formatDateLabel(record.work_date)}</p>
-                            <p className="mt-1 text-xs text-gray-500">{record.detail_programmed_schedule || record.schedule_code || "Orario non disponibile"}</p>
-                          </div>
-                          <Badge variant={detailTone(record)}>{record.detail_status || record.stato || "Regolare"}</Badge>
-                        </div>
+                      <DailyRecordCard
+                        key={record.id}
+                        record={record}
+                        className="rounded-2xl border border-gray-100 bg-gray-50/80 p-4"
+                        actionLabel="Apri dettaglio giornata"
+                        onOpen={openDailyRecordDetail}
+                      >
                         <div className="mt-3 flex flex-wrap gap-2 text-xs text-gray-600">
                           <span className="rounded-full bg-white px-2.5 py-1">Ordinarie {formatHours(record.ordinary_minutes ?? 0)}</span>
                           <span className="rounded-full bg-white px-2.5 py-1">Extra {formatHours(record.effective_extra_minutes ?? 0)}</span>
                           <span className="rounded-full bg-white px-2.5 py-1">KM {record.km_value ?? 0}</span>
                         </div>
-                        <button className="mt-3 text-xs font-medium text-[#1D4E35] transition hover:text-[#173527]" type="button" onClick={() => void openDailyRecordDetail(record.id)}>
-                          Apri dettaglio giornata
-                        </button>
-                        {requestBadgeLabel(record) ? <p className="mt-3 text-xs text-gray-500">{requestBadgeLabel(record)}</p> : null}
-                      </div>
+                      </DailyRecordCard>
                     ))
                   )}
                 </div>
@@ -823,14 +781,13 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
               ) : (
                 <div className="space-y-3">
                   {presenzeRecords.map((record) => (
-                    <div key={record.id} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-gray-900">{formatDateLabel(record.work_date)}</p>
-                          <p className="mt-1 text-xs text-gray-500">{record.detail_programmed_schedule || record.schedule_code || "Orario non disponibile"}</p>
-                        </div>
-                        <Badge variant={detailTone(record)}>{record.detail_status || record.stato || "Regolare"}</Badge>
-                      </div>
+                    <DailyRecordCard
+                      key={record.id}
+                      record={record}
+                      className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm"
+                      actionLabel="Visualizza scheda completa"
+                      onOpen={openDailyRecordDetail}
+                    >
                       <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-4">
                         <div className="rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600">Ordinarie <div className="mt-1 text-sm font-semibold text-gray-900">{formatHours(record.ordinary_minutes ?? 0)}</div></div>
                         <div className="rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600">Extra <div className="mt-1 text-sm font-semibold text-gray-900">{formatHours(record.effective_extra_minutes ?? 0)}</div></div>
@@ -846,11 +803,7 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
                           ))}
                         </div>
                       ) : null}
-                      <button className="mt-3 text-xs font-medium text-[#1D4E35] transition hover:text-[#173527]" type="button" onClick={() => void openDailyRecordDetail(record.id)}>
-                        Visualizza scheda completa
-                      </button>
-                      {requestBadgeLabel(record) ? <p className="mt-3 text-xs text-gray-500">{requestBadgeLabel(record)}</p> : null}
-                    </div>
+                    </DailyRecordCard>
                   ))}
                 </div>
               )}

@@ -1943,3 +1943,150 @@ describe("MePageContent anomalie tab", () => {
     expect(within(modal("Scheda operatività")).getByRole("heading", { name: "Da seguire" })).toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Daily record cards and day-detail close (R223)
+// ---------------------------------------------------------------------------
+
+function childShape(element: Element): string[] {
+  return Array.from(element.children).map((child) => `${child.tagName.toLowerCase()}.${child.className}`);
+}
+
+const DAILY_RECORD_HEADER_CLASS = "flex flex-wrap items-start justify-between gap-3";
+const DAILY_RECORD_ACTION_CLASS = "mt-3 text-xs font-medium text-[#1D4E35] transition hover:text-[#173527]";
+const DAILY_RECORD_NOTE_CLASS = "mt-3 text-xs text-gray-500";
+
+function expectDailyRecordHeader(header: Element, dateLabel: string, scheduleLabel: string, statusLabel: string) {
+  expect(header.tagName).toBe("DIV");
+  expect(header.className).toBe(DAILY_RECORD_HEADER_CLASS);
+  expect(header.children).toHaveLength(2);
+  const [titleBlock, badge] = Array.from(header.children);
+  expect(childShape(titleBlock)).toEqual(["p.text-sm font-semibold text-gray-900", "p.mt-1 text-xs text-gray-500"]);
+  expect(titleBlock.children[0].textContent).toBe(dateLabel);
+  expect(titleBlock.children[1].textContent).toBe(scheduleLabel);
+  expect(badge.tagName).toBe("SPAN");
+  expect(badge.textContent).toBe(statusLabel);
+}
+
+describe("MePageContent daily record cards (R223)", () => {
+  test("overview card keeps header, chips, action and request note in order", async () => {
+    setCapabilities({ presenze: true });
+    api.listMePresenzeDailyRecords.mockResolvedValue({
+      ...page([
+        dailyRecord({ id: "ov-note", work_date: "2026-08-05", stato: "Base", schedule_code: "SC1", request_description: "Permesso breve", km_value: 3 }),
+        dailyRecord({ id: "ov-plain", work_date: "2026-08-04", detail_status: "Validata", detail_programmed_schedule: "P-1" }),
+      ]),
+      page_size: 200,
+    });
+
+    await renderLoaded();
+
+    const withNote = cardOf("mer 05/08/2026");
+    expect(withNote.tagName).toBe("DIV");
+    expect(withNote.className).toBe("rounded-2xl border border-gray-100 bg-gray-50/80 p-4");
+    expect(childShape(withNote)).toEqual([
+      `div.${DAILY_RECORD_HEADER_CLASS}`,
+      "div.mt-3 flex flex-wrap gap-2 text-xs text-gray-600",
+      `button.${DAILY_RECORD_ACTION_CLASS}`,
+      `p.${DAILY_RECORD_NOTE_CLASS}`,
+    ]);
+    expectDailyRecordHeader(withNote.children[0], "mer 05/08/2026", "SC1", "Base");
+    expect(Array.from(withNote.children[1].children).map((chip) => chip.textContent)).toEqual(["Ordinarie 0.0 h", "Extra 0.0 h", "KM 3"]);
+    const action = withNote.children[2] as HTMLButtonElement;
+    expect(action.type).toBe("button");
+    expect(action.textContent?.trim()).toBe("Apri dettaglio giornata");
+    expect(withNote.children[3].textContent).toBe("Permesso breve");
+
+    const plain = cardOf("mar 04/08/2026");
+    expect(childShape(plain)).toEqual([
+      `div.${DAILY_RECORD_HEADER_CLASS}`,
+      "div.mt-3 flex flex-wrap gap-2 text-xs text-gray-600",
+      `button.${DAILY_RECORD_ACTION_CLASS}`,
+    ]);
+    expectDailyRecordHeader(plain.children[0], "mar 04/08/2026", "P-1", "Validata");
+
+    fireEvent.click(within(plain).getByRole("button", { name: "Apri dettaglio giornata" }));
+    await waitFor(() => expect(api.getMePresenzeDailyRecord).toHaveBeenCalledWith("token", "ov-plain"));
+    expect(api.getMePresenzeDailyRecord).toHaveBeenCalledTimes(1);
+  });
+
+  test("agenda card keeps header, minutes, punches, action and request note in order", async () => {
+    setCapabilities({ presenze: true });
+    api.listMePresenzeDailyRecords.mockResolvedValue({
+      ...page([
+        dailyRecord({ id: "ag-full", work_date: "2026-08-05", stato: "Base", resolved_absence_cause: "FERIE_GODUTE", punches: [punch({ id: "ag-p1", entry_time: "08:00" })] }),
+        dailyRecord({ id: "ag-plain", work_date: "2026-08-04", detail_status: "Validata", detail_programmed_schedule: "P-2" }),
+      ]),
+      page_size: 200,
+    });
+
+    await renderLoaded({ initialTab: "presenze" });
+    fireEvent.click(screen.getByRole("button", { name: "Anno" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Agenda giornaliere del periodo" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Caricamento")).not.toBeInTheDocument());
+
+    const full = cardOf("mer 05/08/2026");
+    expect(full.tagName).toBe("DIV");
+    expect(full.className).toBe("rounded-2xl border border-gray-100 bg-white p-4 shadow-sm");
+    expect(childShape(full)).toEqual([
+      `div.${DAILY_RECORD_HEADER_CLASS}`,
+      "div.mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-4",
+      "div.mt-3 flex flex-wrap gap-2",
+      `button.${DAILY_RECORD_ACTION_CLASS}`,
+      `p.${DAILY_RECORD_NOTE_CLASS}`,
+    ]);
+    expectDailyRecordHeader(full.children[0], "mer 05/08/2026", "Orario non disponibile", "Base");
+    expect(full.children[2].textContent).toBe("08:00 → --:--");
+    const action = full.children[3] as HTMLButtonElement;
+    expect(action.type).toBe("button");
+    expect(action.textContent?.trim()).toBe("Visualizza scheda completa");
+    expect(full.children[4].textContent).toBe("FERIE GODUTE");
+
+    const plain = cardOf("mar 04/08/2026");
+    expect(childShape(plain)).toEqual([
+      `div.${DAILY_RECORD_HEADER_CLASS}`,
+      "div.mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-4",
+      `button.${DAILY_RECORD_ACTION_CLASS}`,
+    ]);
+    expectDailyRecordHeader(plain.children[0], "mar 04/08/2026", "P-2", "Validata");
+
+    fireEvent.click(within(full).getByRole("button", { name: "Visualizza scheda completa" }));
+    await waitFor(() => expect(api.getMePresenzeDailyRecord).toHaveBeenCalledWith("token", "ag-full"));
+    expect(api.getMePresenzeDailyRecord).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["the backdrop", "Chiudi dettaglio giornata"],
+    ["the Chiudi button", "Chiudi"],
+  ])("closing from %s while the detail is loading hides the dialog", async (_label, buttonName) => {
+    const detail = deferred<PresenzeDailyRecord>();
+    api.getMePresenzeDailyRecord.mockReturnValue(detail.promise);
+    setCapabilities({ presenze: true });
+    api.listMePresenzeDailyRecords.mockResolvedValue({ ...page([dailyRecord({ id: "rec-1", stato: "Regolare" })]), page_size: 200 });
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole("button", { name: "Apri dettaglio giornata" }));
+    expect(screen.getByText("Caricamento dettaglio in corso.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: buttonName }));
+    expect(screen.queryByText("Dettaglio giornata")).not.toBeInTheDocument();
+    expect(screen.queryByText("Caricamento dettaglio in corso.")).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["the backdrop", "Chiudi dettaglio giornata"],
+    ["the Chiudi button", "Chiudi"],
+  ])("closing from %s clears a detail error", async (_label, buttonName) => {
+    api.getMePresenzeDailyRecord.mockRejectedValue(new Error("Dettaglio non disponibile"));
+    setCapabilities({ presenze: true });
+    api.listMePresenzeDailyRecords.mockResolvedValue({ ...page([dailyRecord({ id: "rec-1", stato: "Regolare" })]), page_size: 200 });
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole("button", { name: "Apri dettaglio giornata" }));
+    await screen.findByText("Dettaglio non disponibile");
+
+    fireEvent.click(screen.getByRole("button", { name: buttonName }));
+    expect(screen.queryByText("Dettaglio giornata")).not.toBeInTheDocument();
+    expect(screen.queryByText("Dettaglio non disponibile")).not.toBeInTheDocument();
+  });
+});
