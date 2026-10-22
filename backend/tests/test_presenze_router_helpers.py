@@ -2413,3 +2413,74 @@ def test_bank_hours_dashboard_adjustment_fields_follow_date_window(
     assert dashboard.approved_adjustment_total_minutes == expected[0]
     assert dashboard.pending_adjustments_total == expected[1]
     assert dashboard.liquidation_total_minutes == expected[3]
+
+
+class _StatementRecordingDb(_QueuedDb):
+    def __init__(self, *row_sets):
+        super().__init__(*row_sets)
+        self.statements = []
+
+    def execute(self, statement):
+        compiled = statement.compile()
+        self.statements.append((str(compiled), dict(compiled.params)))
+        return super().execute(statement)
+
+
+def test_recovery_dashboard_query_shape_totals_and_ordering(monkeypatch: pytest.MonkeyPatch) -> None:
+    empty_db = _StatementRecordingDb([])
+    empty = router._build_recovery_dashboard(empty_db, date_from=date(2026, 5, 1), date_to=None, q=" x ")
+    assert len(empty_db.statements) == 1
+    assert empty_db.statements[0][1] == {"name_1": "%x%", "employee_code_1": "%x%", "company_code_1": "%x%"}
+    assert (empty.collaborators_total, empty.negative_balance_total, empty.items) == (0, 0, [])
+
+    ids = [uuid.uuid4() for _ in range(3)]
+    collaborators = [
+        SimpleNamespace(id=ids[0], employee_code="1", name="Beta", company_code="53", application_user_id=7),
+        SimpleNamespace(id=ids[1], employee_code="2", name="Alfa", company_code="53", application_user_id=None),
+        SimpleNamespace(id=ids[2], employee_code="3", name="Gamma", company_code="53", application_user_id=None),
+    ]
+    records = [
+        SimpleNamespace(id=uuid.uuid4(), collaborator_id=ids[0], work_date=date(2026, 5, 2), validation_status="validated"),
+        SimpleNamespace(id=uuid.uuid4(), collaborator_id=ids[0], work_date=date(2026, 5, 3), validation_status="pending"),
+    ]
+    adjustments = [
+        SimpleNamespace(collaborator_id=ids[1], approval_status="approved", delta_days=-3, adjustment_date=date(2026, 5, 9)),
+        SimpleNamespace(collaborator_id=ids[2], approval_status="approved", delta_days=-1, adjustment_date=date(2026, 5, 8)),
+    ]
+    monkeypatch.setattr(
+        router,
+        "_build_classification_map",
+        lambda *_args, **_kwargs: {records[0].id: SimpleNamespace(grants_recovery_day=True)},
+    )
+    monkeypatch.setattr(router, "_record_uses_recovery_day", lambda record: record is records[1])
+    db = _StatementRecordingDb(collaborators, records, adjustments)
+    result = router._build_recovery_dashboard(db, date_from=date(2026, 5, 1), date_to=date(2026, 5, 31), q=None)
+
+    assert len(db.statements) == 3
+    record_sql, record_params = db.statements[1]
+    adjustment_sql, adjustment_params = db.statements[2]
+    assert "presenze_daily_records.collaborator_id IN" in record_sql
+    assert "presenze_daily_records.work_date >= :work_date_1 AND presenze_daily_records.work_date <= :work_date_2" in record_sql
+    assert record_sql.endswith("ORDER BY presenze_daily_records.work_date ASC")
+    assert (record_params["work_date_1"], record_params["work_date_2"]) == (date(2026, 5, 1), date(2026, 5, 31))
+    assert record_params["collaborator_id_1"] == ids
+    assert "adjustment_date >= :adjustment_date_1 AND presenze_recovery_adjustments.adjustment_date <= :adjustment_date_2" in adjustment_sql
+    assert adjustment_sql.endswith("ORDER BY presenze_recovery_adjustments.adjustment_date DESC")
+    assert (adjustment_params["adjustment_date_1"], adjustment_params["adjustment_date_2"]) == (
+        date(2026, 5, 1),
+        date(2026, 5, 31),
+    )
+    assert [item.collaborator_name for item in result.items] == ["Beta", "Alfa", "Gamma"]
+    assert [item.balance_days for item in result.items] == [0, -3, -1]
+    assert (result.items[0].matured_days, result.items[0].used_days, result.items[0].pending_validation_count) == (1, 1, 1)
+    assert (result.items[0].last_matured_date, result.items[0].last_used_date) == (date(2026, 5, 2), date(2026, 5, 3))
+    assert (result.items[1].matured_days, result.items[1].last_matured_date) == (0, None)
+    assert (
+        result.collaborators_total,
+        result.matured_days_total,
+        result.used_days_total,
+        result.manual_delta_days_total,
+        result.balance_days_total,
+        result.pending_validation_total,
+        result.negative_balance_total,
+    ) == (3, 1, 1, -4, -4, 1, 2)
