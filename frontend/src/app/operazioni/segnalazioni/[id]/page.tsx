@@ -15,6 +15,10 @@ import {
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { downloadAttachment, getAttachmentPreviewData, getReport, getReportAttachments } from "@/features/operazioni/api/client";
 
+function miniappContextQuery(context: string | null): string {
+  return context === "miniapp" ? "?context=miniapp" : "";
+}
+
 function SegnalazioneDetailContent({ reportId, context }: { reportId: string; context: string | null }) {
   const [report, setReport] = useState<Record<string, unknown> | null>(null);
   const [attachments, setAttachments] = useState<Record<string, unknown>[]>([]);
@@ -131,7 +135,7 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
               label: "Pratica",
               value:
                 report.internal_case_id != null ? (
-                  <Link href={`/operazioni/pratiche/${report.internal_case_id as string}${context === "miniapp" ? "?context=miniapp" : ""}`} className="text-[#1D4E35] hover:underline">
+                  <Link href={`/operazioni/pratiche/${report.internal_case_id as string}${miniappContextQuery(context)}`} className="text-[#1D4E35] hover:underline">
                     Apri pratica collegata
                   </Link>
                 ) : (
@@ -161,7 +165,7 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
             {
               label: "Attività collegata",
               value: report.operator_activity_id ? (
-                <Link href={`/operazioni/attivita/${String(report.operator_activity_id)}${context === "miniapp" ? "?context=miniapp" : ""}`} className="text-[#1D4E35] hover:underline">
+                <Link href={`/operazioni/attivita/${String(report.operator_activity_id)}${miniappContextQuery(context)}`} className="text-[#1D4E35] hover:underline">
                   Apri attività collegata
                 </Link>
               ) : "Non collegata",
@@ -241,7 +245,7 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
       >
         <div className="flex flex-wrap gap-3">
           {report.internal_case_id != null ? (
-            <Link href={`/operazioni/pratiche/${report.internal_case_id as string}${context === "miniapp" ? "?context=miniapp" : ""}`} className="btn-primary">
+            <Link href={`/operazioni/pratiche/${report.internal_case_id as string}${miniappContextQuery(context)}`} className="btn-primary">
               Apri pratica collegata
             </Link>
           ) : null}
