@@ -13,6 +13,7 @@ import { MetricCard } from "@/components/ui/metric-card";
 import { SearchIcon } from "@/components/ui/icons";
 import { catastoGetColtureOverview, catastoListParticelle } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CatAnagraficaMatch, CatColturaBreakdownItem, CatColturaOverview, CatColturaSummary, CatParticella } from "@/types/catasto";
 
 const QUALITY_STYLES: Record<string, string> = {
@@ -20,6 +21,12 @@ const QUALITY_STYLES: Record<string, string> = {
   reale: "border-[#1d4ed8] bg-[#eff6ff] text-[#1d4ed8]",
   stimato: "border-[#b45309] bg-[#fff7ed] text-[#b45309]",
 };
+
+const BREAKDOWN_SECTIONS: { key: "distretti" | "indici" | "comuni"; title: string; emptyDescription: string }[] = [
+  { key: "distretti", title: "Incrocio distretto", emptyDescription: "Seleziona una coltura per vedere il breakdown per distretto." },
+  { key: "indici", title: "Incrocio indice", emptyDescription: "Seleziona una coltura per vedere il breakdown per indice." },
+  { key: "comuni", title: "Incrocio comune", emptyDescription: "Seleziona una coltura per vedere il breakdown per comune." },
+];
 
 function particellaToMatch(p: CatParticella): CatAnagraficaMatch {
   return {
@@ -51,8 +58,8 @@ function particellaToMatch(p: CatParticella): CatAnagraficaMatch {
   };
 }
 
-function formatInteger(value: number | null | undefined): string {
-  return new Intl.NumberFormat("it-IT").format(value ?? 0);
+function formatInteger(value: number): string {
+  return new Intl.NumberFormat("it-IT").format(value);
 }
 
 function formatDecimal(value: string | number | null | undefined, digits = 1): string {
@@ -99,7 +106,7 @@ export default function CatastoColturePage() {
         setSelectedColtura((current) => (data.items.some((item) => item.coltura === current) ? current : data.items[0]?.coltura ?? ""));
         setError(null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento colture");
+        setError(errorMessageOr(loadError, "Errore caricamento colture"));
       } finally {
         setLoadingOverview(false);
       }
@@ -141,7 +148,7 @@ export default function CatastoColturePage() {
         setParticelle(data);
         setError(null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento particelle");
+        setError(errorMessageOr(loadError, "Errore caricamento particelle"));
       } finally {
         setLoadingParticelle(false);
       }
@@ -384,18 +391,12 @@ export default function CatastoColturePage() {
         </section>
 
         <section className="grid gap-6 xl:grid-cols-3">
-          <article className="panel-card">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Incrocio distretto</p>
-            {selectedItem ? <DataTable data={topBreakdowns(selectedItem.distretti)} columns={breakdownColumns} initialPageSize={8} /> : <EmptyState icon={SearchIcon} title="Nessun dettaglio" description="Seleziona una coltura per vedere il breakdown per distretto." />}
-          </article>
-          <article className="panel-card">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Incrocio indice</p>
-            {selectedItem ? <DataTable data={topBreakdowns(selectedItem.indici)} columns={breakdownColumns} initialPageSize={8} /> : <EmptyState icon={SearchIcon} title="Nessun dettaglio" description="Seleziona una coltura per vedere il breakdown per indice." />}
-          </article>
-          <article className="panel-card">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Incrocio comune</p>
-            {selectedItem ? <DataTable data={topBreakdowns(selectedItem.comuni)} columns={breakdownColumns} initialPageSize={8} /> : <EmptyState icon={SearchIcon} title="Nessun dettaglio" description="Seleziona una coltura per vedere il breakdown per comune." />}
-          </article>
+          {BREAKDOWN_SECTIONS.map((section) => (
+            <article key={section.key} className="panel-card">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">{section.title}</p>
+              {selectedItem ? <DataTable data={topBreakdowns(selectedItem[section.key])} columns={breakdownColumns} initialPageSize={8} /> : <EmptyState icon={SearchIcon} title="Nessun dettaglio" description={section.emptyDescription} />}
+            </article>
+          ))}
         </section>
 
         <article className="panel-card">
