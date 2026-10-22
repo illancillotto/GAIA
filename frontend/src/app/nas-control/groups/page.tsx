@@ -143,6 +143,7 @@ export default function GroupsPage() {
       }
     >();
 
+    // Una voce per ogni gruppo: le card di filteredGroups (sottoinsieme di groups) usano .get()!
     for (const group of groups) {
       const userStates = new Map<number, { hasRead: boolean; hasWrite: boolean }>();
 
@@ -307,13 +308,13 @@ export default function GroupsPage() {
                   <tbody>
                     <tr className="border-t border-gray-100 text-gray-700">
                       <td className="px-3 py-2 font-medium">
-                        {permissionStatsByGroup.get(group.name)?.readOnlyUsers ?? 0}
+                        {permissionStatsByGroup.get(group.name)!.readOnlyUsers}
                       </td>
                       <td className="px-3 py-2 font-medium">
-                        {permissionStatsByGroup.get(group.name)?.writeUsers ?? 0}
+                        {permissionStatsByGroup.get(group.name)!.writeUsers}
                       </td>
                       <td className="px-3 py-2 font-medium">
-                        {permissionStatsByGroup.get(group.name)?.mixedUsers ?? 0}
+                        {permissionStatsByGroup.get(group.name)!.mixedUsers}
                       </td>
                     </tr>
                   </tbody>
