@@ -13819,3 +13819,42 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1840 -> 1834, Warning 2721 -> 2716, violation
   4561 -> 4550, callable cognitive >200 11 -> 10, somma cognitive 77681 -> 77450.
   Goal globale non raggiunto.
+
+## 2026-10-22 - Ondate 13, 14 e 15: diciassette slice con riduzione reale
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding), IMPROVED anche sull'aggregato del file salvo dove indicato:
+  - ondata 13: R239 utenze dettaglio (handler Enter/Spazio condiviso, 445 ->
+    424); R241 network VPN bypass (contatori); R242 wiki supporto (insiemi di
+    stato chiusi/riapribili a livello modulo); R243 operazioni driver mismatch
+    (regola etichetta targa riusata, quinta copia); R244 catasto import
+    (guardie dei contatori anomalie);
+  - ondata 14: R246 network modale dispositivo (catena etichetta); R247
+    presenze collaboratori (wizard contratti); R248 elaborazioni richieste
+    (azione "apri batch" condivisa); R249 network traffico dispositivi attivi;
+    R250 catasto letture (filtri tab da tabella); R251 operazioni
+    `fuel_analytics` (somma litri condivisa, applicata sopra R243); R252
+    organigramma sync WhiteCompany (upsert assignment, 189 -> 180, +2 warning
+    dichiarate sull'helper);
+  - ondata 15: R253 utenze soggetti (guardie ridondanti); R255 presenze sync
+    (artefatti); R256 utenze import (guardie morte); R257 network tracking
+    (filtro segnale bypass table-driven); R258 network rollup (derivazione
+    dominio/etichetta peer).
+- R254 wiki audit: NO_SAFE_CHANGE sul runtime, committata solo la
+  caratterizzazione dei fallback.
+- Parcheggiate fino al riallineamento baseline (D-RU3) o a un fix del matcher:
+  R240 (bottoni pagina me) e R245 (presenze configurazione, `errorMessageOr`),
+  oltre a R193, R196, R202, R226, R230 e al filtro sidebar.
+- Gate sul risultato combinato (clone privato INT11): backend exit 0, frontend
+  6600 passed / 3 failed. I failure sono instabilita da carico, non regressioni:
+  il test principale di `catasto-gis-page` (timeout noto) e due test di
+  `wiki-support-surfaces`, verdi rieseguiti da soli (13/13) con load average
+  oltre 30 durante la suite. smoke, tsc, eslint, quality-test,
+  complexity-check, next build, ratchet merge-base e branch a zero finding;
+  `lint-backend` rosso solo per `ruolo/repositories.py` (freeze). Graphify
+  utenze, network, wiki, operazioni, catasto, presenze, organigramma, frontend e
+  backend exit 0.
+- Metriche di repository: Error 1834 -> 1832, Warning 2716 -> 2719 (helper nuovi
+  sotto soglia di errore e violation scese da error a warning), violation
+  4550 -> 4551, callable cognitive >200 invariati a 10, somma cognitive
+  77450 -> 77237. Goal globale non raggiunto.
