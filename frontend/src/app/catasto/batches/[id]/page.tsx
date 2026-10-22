@@ -22,7 +22,7 @@ import {
   startElaborazioneBatch,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { ElaborazioneBatchDetail } from "@/types/api";
 
 export default function CatastoBatchDetailPage() {
@@ -48,7 +48,7 @@ export default function CatastoBatchDetailPage() {
       setBatch(result);
       setError(null);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento batch");
+      setError(errorMessageOr(loadError, "Errore caricamento batch"));
     }
   }, [batchId]);
 
@@ -111,7 +111,7 @@ export default function CatastoBatchDetailPage() {
         });
       } catch (loadError) {
         if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : "Errore caricamento immagine CAPTCHA");
+          setError(errorMessageOr(loadError, "Errore caricamento immagine CAPTCHA"));
           setCaptchaImageUrl((current) => {
             if (current) {
               URL.revokeObjectURL(current);
@@ -146,7 +146,7 @@ export default function CatastoBatchDetailPage() {
       await solveElaborazioneCaptcha(token, activeCaptchaRequest.id, value);
       await loadBatch();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Errore invio CAPTCHA");
+      setError(errorMessageOr(requestError, "Errore invio CAPTCHA"));
     } finally {
       setCaptchaBusy(false);
     }
@@ -161,7 +161,7 @@ export default function CatastoBatchDetailPage() {
       await skipElaborazioneCaptcha(token, activeCaptchaRequest.id);
       await loadBatch();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Errore skip CAPTCHA");
+      setError(errorMessageOr(requestError, "Errore skip CAPTCHA"));
     } finally {
       setCaptchaBusy(false);
     }
@@ -182,7 +182,7 @@ export default function CatastoBatchDetailPage() {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setError(null);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore download ZIP batch");
+      setError(errorMessageOr(downloadError, "Errore download ZIP batch"));
     } finally {
       setDownloadBusy(false);
     }
@@ -198,7 +198,7 @@ export default function CatastoBatchDetailPage() {
       await loadBatch();
       setError(null);
     } catch (cancelError) {
-      setError(cancelError instanceof Error ? cancelError.message : "Errore annullamento batch");
+      setError(errorMessageOr(cancelError, "Errore annullamento batch"));
     } finally {
       setCancelBusy(false);
     }
@@ -214,7 +214,7 @@ export default function CatastoBatchDetailPage() {
       await loadBatch();
       setError(null);
     } catch (retryError) {
-      setError(retryError instanceof Error ? retryError.message : "Errore retry batch");
+      setError(errorMessageOr(retryError, "Errore retry batch"));
     } finally {
       setRetryBusy(false);
     }
@@ -230,7 +230,7 @@ export default function CatastoBatchDetailPage() {
       await loadBatch();
       setError(null);
     } catch (startError) {
-      setError(startError instanceof Error ? startError.message : "Errore avvio batch");
+      setError(errorMessageOr(startError, "Errore avvio batch"));
     } finally {
       setStartBusy(false);
     }
