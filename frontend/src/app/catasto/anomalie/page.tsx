@@ -204,6 +204,10 @@ function firstCandidateDraft(item: { candidates: Array<{ id: string }> }): strin
   return item.candidates[0]?.id;
 }
 
+function formatWizardItemReference(item: Pick<CatAnomaliaCfWizardItem, "sezione_catastale" | "foglio" | "particella" | "subalterno">): string {
+  return [item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—";
+}
+
 function mergeWizardDrafts<Item extends { anomalia_id: string }>(
   current: Record<string, string>,
   items: Item[],
@@ -1620,9 +1624,7 @@ function CatastoAnomaliePageContent() {
                         <p>Errore: <span className="font-medium text-gray-900">{item.error_code || "Dato mancante"}</span></p>
                         <p>Distretto: <span className="font-medium text-gray-900">{item.num_distretto ?? "—"}</span></p>
                         <p>Comune: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span></p>
-                        <p>
-                          Riferimento: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
-                        </p>
+                        <p>Riferimento: <span className="font-medium text-gray-900">{formatWizardItemReference(item)}</span></p>
                         <p>Anno: <span className="font-medium text-gray-900">{item.anno_campagna ?? "—"}</span></p>
                         <p>Aperta il: <span className="font-medium text-gray-900">{formatDateTime(item.created_at)}</span></p>
                       </div>
@@ -1736,9 +1738,7 @@ function CatastoAnomaliePageContent() {
                       <p>Codice attuale: <span className="font-medium text-gray-900">{item.cod_comune_capacitas ?? "—"}</span></p>
                       <p>Codice sorgente: <span className="font-medium text-gray-900">{item.source_cod_comune_capacitas ?? "—"}</span></p>
                       <p>Distretto: <span className="font-medium text-gray-900">{item.num_distretto ?? "—"}</span></p>
-                      <p>
-                        Riferimento: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
-                      </p>
+                      <p>Riferimento: <span className="font-medium text-gray-900">{formatWizardItemReference(item)}</span></p>
                       <p>Anno: <span className="font-medium text-gray-900">{item.anno_campagna ?? "—"}</span></p>
                       <p>Aperta il: <span className="font-medium text-gray-900">{formatDateTime(item.created_at)}</span></p>
                 </WizardAnomalyRow>
@@ -1811,7 +1811,7 @@ function CatastoAnomaliePageContent() {
                         Comune: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span>
                       </p>
                       <p>
-                        Riferimento: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
+                        Riferimento: <span className="font-medium text-gray-900">{formatWizardItemReference(item)}</span>
                       </p>
                       <p>
                         Particella collegata: <span className="font-medium text-gray-900">assente</span>
@@ -1825,9 +1825,7 @@ function CatastoAnomaliePageContent() {
                       <p>Comune: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span></p>
                       <p>Codice comune: <span className="font-medium text-gray-900">{item.cod_comune_capacitas ?? "—"}</span></p>
                       <p>Distretto: <span className="font-medium text-gray-900">{item.num_distretto ?? "—"}</span></p>
-                      <p>
-                        Riferimento input: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
-                      </p>
+                      <p>Riferimento input: <span className="font-medium text-gray-900">{formatWizardItemReference(item)}</span></p>
                       <p>Anno: <span className="font-medium text-gray-900">{item.anno_campagna ?? "—"}</span></p>
                       <p>Aperta il: <span className="font-medium text-gray-900">{formatDateTime(item.created_at)}</span></p>
                 </WizardAnomalyRow>
