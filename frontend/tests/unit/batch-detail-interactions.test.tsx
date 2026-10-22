@@ -286,6 +286,26 @@ describe("batch detail interactions", () => {
     expect(screen.getByText("Non assegnata")).toBeInTheDocument();
   });
 
+  it("lists quick filters in order with status counts and filters every status group", async () => {
+    const statuses = ["completed", "pending", "processing", "awaiting_captcha", "failed", "skipped", "not_found", "awaiting_captcha"] as const;
+    await open({ requests: statuses.map((status, index) => request(index + 1, { status })) });
+    const filterBar = screen.getByRole("button", { name: "Tutte 8" }).parentElement as HTMLElement;
+    expect(within(filterBar).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Tutte 8", "In corso 2", "CAPTCHA 2", "Completate 1", "Fallite 2", "Non trovate 1",
+    ]);
+    expect(screen.getByRole("button", { name: "Tutte 8" })).toHaveClass("border-[#1D4E35]");
+    for (const [filter, names] of [
+      ["CAPTCHA 2", ["Comune 8", "Comune 4"]], ["In corso 2", ["Comune 3", "Comune 2"]],
+      ["Completate 1", ["Comune 1"]], ["Fallite 2", ["Comune 6", "Comune 5"]], ["Non trovate 1", ["Comune 7"]],
+      ["Tutte 8", ["Comune 8", "Comune 7", "Comune 6", "Comune 5", "Comune 4", "Comune 3", "Comune 2", "Comune 1"]],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: filter }));
+      expect(rowNames()).toEqual(names);
+      expect(screen.getByRole("button", { name: filter })).toHaveClass("border-[#1D4E35]");
+      expect(screen.getByRole("button", { name: "Non trovate 1" }).className.includes("border-[#1D4E35]")).toBe(filter === "Non trovate 1");
+    }
+  });
+
   it("renders subject and parcel references, terminal states and missing labels", async () => {
     await open({ name: null, status: "completed", requests: [
       request(1, { search_mode: "soggetto", subject_kind: "PF", subject_id: "ABC", request_type: "ATTUALITA", intestazione: "Nome", status: "not_found", current_operation: "Nessuna corrispondenza" }),

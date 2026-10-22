@@ -36,6 +36,15 @@ import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { ElaborazioneBatchDetail } from "@/types/api";
 
 type RequestQuickFilter = "all" | "active" | "completed" | "failed" | "not_found" | "awaiting_captcha";
+type RequestStatus = ElaborazioneBatchDetail["requests"][number]["status"];
+
+const REQUEST_STATUS_QUICK_FILTERS: { id: Exclude<RequestQuickFilter, "all">; label: string; statuses: RequestStatus[] }[] = [
+  { id: "active", label: "In corso", statuses: ["pending", "processing"] },
+  { id: "awaiting_captcha", label: "CAPTCHA", statuses: ["awaiting_captcha"] },
+  { id: "completed", label: "Completate", statuses: ["completed"] },
+  { id: "failed", label: "Fallite", statuses: ["failed", "skipped"] },
+  { id: "not_found", label: "Non trovate", statuses: ["not_found"] },
+];
 
 export function isReleasedBatchDetail(batch: ElaborazioneBatchDetail | null): boolean {
   return Boolean(
@@ -507,41 +516,18 @@ export function ElaborazioneBatchDetailWorkspace({
   const quickFilterItems = useMemo(
     () => [
       { id: "all" as const, label: "Tutte", count: batch?.requests.length ?? 0 },
-      {
-        id: "active" as const,
-        label: "In corso",
-        count:
-          batch?.requests.filter((request) =>
-            ["pending", "processing"].includes(request.status),
-          ).length ?? 0,
-      },
-      { id: "awaiting_captcha" as const, label: "CAPTCHA", count: batch?.requests.filter((request) => request.status === "awaiting_captcha").length ?? 0 },
-      { id: "completed" as const, label: "Completate", count: batch?.requests.filter((request) => request.status === "completed").length ?? 0 },
-      {
-        id: "failed" as const,
-        label: "Fallite",
-        count: batch?.requests.filter((request) => ["failed", "skipped"].includes(request.status)).length ?? 0,
-      },
-      { id: "not_found" as const, label: "Non trovate", count: batch?.requests.filter((request) => request.status === "not_found").length ?? 0 },
+      ...REQUEST_STATUS_QUICK_FILTERS.map(({ id, label, statuses }) => ({
+        id,
+        label,
+        count: batch?.requests.filter((request) => statuses.includes(request.status)).length ?? 0,
+      })),
     ],
     [batch?.requests],
   );
   const filteredRequests = useMemo(() => {
     const requests = latestBatchRequests(batch?.requests ?? []);
-    switch (requestQuickFilter) {
-      case "active":
-        return requests.filter((request) => ["pending", "processing"].includes(request.status));
-      case "completed":
-        return requests.filter((request) => request.status === "completed");
-      case "failed":
-        return requests.filter((request) => ["failed", "skipped"].includes(request.status));
-      case "not_found":
-        return requests.filter((request) => request.status === "not_found");
-      case "awaiting_captcha":
-        return requests.filter((request) => request.status === "awaiting_captcha");
-      default:
-        return requests;
-    }
+    const quickFilter = REQUEST_STATUS_QUICK_FILTERS.find((filterItem) => filterItem.id === requestQuickFilter);
+    return quickFilter ? requests.filter((request) => quickFilter.statuses.includes(request.status)) : requests;
   }, [batch?.requests, requestQuickFilter]);
 
   const content = (
