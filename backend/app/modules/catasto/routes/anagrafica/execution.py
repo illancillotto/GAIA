@@ -359,6 +359,89 @@ async def _build_tax_row_result(
     )
 
 
+async def _build_multiple_candidates_result(
+    db: Session,
+    context: tuple[CatAnagraficaBulkSearchRow, list[CatParticella]],
+    live_resolver: _CapacitasLiveResolver | _CapacitasAuthoritativeResolver | None,
+    *,
+    live_authoritative: bool,
+) -> CatAnagraficaBulkSearchRowResult:
+    row, items = context
+    consorzio_present_ids = _load_consorzio_presence_by_particella_ids(
+        db, {p.id for p in items if p.id is not None}
+    )
+    matches = await _build_candidate_matches(
+        db,
+        items,
+        consorzio_present_ids,
+        live_resolver,
+        live_authoritative=live_authoritative,
+    )
+    return CatAnagraficaBulkSearchRowResult(
+        row_index=row.row_index,
+        comune_input=row.comune,
+        sezione_input=row.sezione,
+        foglio_input=row.foglio,
+        particella_input=row.particella,
+        sub_input=row.sub,
+        esito="MULTIPLE_MATCHES",
+        message=f"Trovate {len(items)} particelle. Specifica meglio comune/sezione/sub.",
+        matches_count=len(items),
+        matches=matches,
+    )
+
+
+async def _build_particella_row_result(
+    db: Session,
+    row: CatAnagraficaBulkSearchRow,
+    live_resolver: _CapacitasLiveResolver | _CapacitasAuthoritativeResolver | None,
+    *,
+    live_authoritative: bool,
+) -> tuple[CatAnagraficaBulkSearchRowResult, bool]:
+    comune_norm, sezione_norm, foglio_norm = _normalize_bulk_particella_inputs(
+        row.comune, row.sezione, row.foglio
+    )
+    particella_norm = _norm_str(row.particella)
+    sub_norm = _norm_str(row.sub)
+    if not comune_norm or not foglio_norm or not particella_norm:
+        invalid = CatAnagraficaBulkSearchRowResult(
+            row_index=row.row_index,
+            comune_input=row.comune,
+            sezione_input=row.sezione,
+            foglio_input=row.foglio,
+            particella_input=row.particella,
+            sub_input=row.sub,
+            esito="INVALID_ROW",
+            message="Campi obbligatori mancanti (comune/foglio/particella).",
+        )
+        return invalid, False
+    items = _query_particelle_candidates(
+        db,
+        comune_norm=comune_norm,
+        sezione_norm=sezione_norm,
+        foglio_norm=foglio_norm,
+        particella_norm=particella_norm,
+        sub_norm=sub_norm,
+    )
+    if len(items) == 0:
+        no_candidate = await _build_no_candidate_result(
+            (db, row),
+            (comune_norm, foglio_norm, particella_norm, sub_norm),
+            live_resolver,
+            live_authoritative=live_authoritative,
+        )
+        return no_candidate, False
+    if len(items) > 1:
+        multiple = await _build_multiple_candidates_result(
+            db, (row, items), live_resolver, live_authoritative=live_authoritative
+        )
+        return multiple, True
+    single = await _build_single_candidate_result(
+        db, (row, items[0]), live_resolver, (live_authoritative, not sub_norm)
+    )
+    return single, True
+
+
 # fmt: off
 
 async def execute_bulk_search_payload(
@@ -385,77 +468,13 @@ async def execute_bulk_search_payload(
                     results.append(await _build_tax_row_result(db, row, live_resolver))
                     _commit_live_changes(db, live_resolver)
                 else:
-                    comune_norm, sezione_norm, foglio_norm = _normalize_bulk_particella_inputs(
-                        row.comune,
-                        row.sezione,
-                        row.foglio,
+                    result, commit_live = await _build_particella_row_result(
+                        db, row, live_resolver, live_authoritative=live_authoritative
                     )
-                    particella_norm = _norm_str(row.particella)
-                    sub_norm = _norm_str(row.sub)
-
-                    if not comune_norm or not foglio_norm or not particella_norm:
-                        results.append(
-                            CatAnagraficaBulkSearchRowResult(
-                                row_index=row.row_index,
-                                comune_input=row.comune,
-                                sezione_input=row.sezione,
-                                foglio_input=row.foglio,
-                                particella_input=row.particella,
-                                sub_input=row.sub,
-                                esito="INVALID_ROW",
-                                message="Campi obbligatori mancanti (comune/foglio/particella).",
-                            )
-                        )
-                    else:
-                        items = _query_particelle_candidates(
-                            db,
-                            comune_norm=comune_norm,
-                            sezione_norm=sezione_norm,
-                            foglio_norm=foglio_norm,
-                            particella_norm=particella_norm,
-                            sub_norm=sub_norm,
-                        )
-                        if len(items) == 0:
-                            results.append(await _build_no_candidate_result(
-                                (db, row),
-                                (comune_norm, foglio_norm, particella_norm, sub_norm),
-                                live_resolver,
-                                live_authoritative=live_authoritative,
-                            ))
-                        elif len(items) > 1:
-                            consorzio_present_ids = _load_consorzio_presence_by_particella_ids(
-                                db, {p.id for p in items if p.id is not None}
-                            )
-                            matches = await _build_candidate_matches(
-                                db,
-                                items,
-                                consorzio_present_ids,
-                                live_resolver,
-                                live_authoritative=live_authoritative,
-                            )
-                            results.append(
-                                CatAnagraficaBulkSearchRowResult(
-                                    row_index=row.row_index,
-                                    comune_input=row.comune,
-                                    sezione_input=row.sezione,
-                                    foglio_input=row.foglio,
-                                    particella_input=row.particella,
-                                    sub_input=row.sub,
-                                    esito="MULTIPLE_MATCHES",
-                                    message=f"Trovate {len(items)} particelle. Specifica meglio comune/sezione/sub.",
-                                    matches_count=len(items),
-                                    matches=matches,
-                                )
-                            )
-                            _commit_live_changes(db, live_resolver)
-                        else:
-                            results.append(await _build_single_candidate_result(
-                                db,
-                                (row, items[0]),
-                                live_resolver,
-                                (live_authoritative, not sub_norm),
-                            ))
-                            _commit_live_changes(db, live_resolver)
+                    results.append(result)
+                    # invalid/no-candidate rows leave pending live changes uncommitted
+                    if commit_live:
+                        _commit_live_changes(db, live_resolver)
             except Exception as exc:
                 if live_resolver is not None and live_resolver.dirty:
                     db.rollback()
