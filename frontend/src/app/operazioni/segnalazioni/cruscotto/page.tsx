@@ -144,6 +144,17 @@ function buildPageParams(state: {
   return params;
 }
 
+const SORT_VALUE_GETTERS: Record<SortKey, (item: DashboardItem) => string | number> = {
+  code: (item) => item.external_code ?? item.report_number,
+  status: (item) => item.status,
+  title: (item) => item.title,
+  area: (item) => item.area_code ?? "",
+  reporter: (item) => item.reporter_name ?? "",
+  created_at: (item) => item.created_at ?? "",
+  events_count: (item) => item.events_count,
+  completion_time_minutes: (item) => item.completion_time_minutes ?? -1,
+};
+
 function SortButton({
   active,
   label,
@@ -232,38 +243,9 @@ function SegnalazioniCruscottoContent() {
   }));
 
   const items = [...(data?.items ?? [])].sort((left, right) => {
-    const leftValue =
-      sortKey === "code"
-        ? left.external_code ?? left.report_number
-        : sortKey === "status"
-          ? left.status
-          : sortKey === "title"
-            ? left.title
-            : sortKey === "area"
-              ? left.area_code ?? ""
-              : sortKey === "reporter"
-                ? left.reporter_name ?? ""
-                : sortKey === "created_at"
-                  ? left.created_at ?? ""
-                  : sortKey === "events_count"
-                    ? left.events_count
-                    : left.completion_time_minutes ?? -1;
-    const rightValue =
-      sortKey === "code"
-        ? right.external_code ?? right.report_number
-        : sortKey === "status"
-          ? right.status
-          : sortKey === "title"
-            ? right.title
-            : sortKey === "area"
-              ? right.area_code ?? ""
-              : sortKey === "reporter"
-                ? right.reporter_name ?? ""
-                : sortKey === "created_at"
-                  ? right.created_at ?? ""
-                  : sortKey === "events_count"
-                    ? right.events_count
-                    : right.completion_time_minutes ?? -1;
+    const getSortValue = SORT_VALUE_GETTERS[sortKey];
+    const leftValue = getSortValue(left);
+    const rightValue = getSortValue(right);
 
     if (leftValue < rightValue) {
       return sortDirection === "asc" ? -1 : 1;
