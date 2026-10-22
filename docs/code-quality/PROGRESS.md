@@ -14117,3 +14117,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   (matcher), settings-workspace 246 (parcheggiato), GIS 239, anomalie 216, me 216
   (parcheggiato), utenze dettaglio 214, bonifica 206, ruolo tributi 204 (freeze
   Ruolo). Goal globale non raggiunto.
+
+## 2026-10-22 - Ondata 30: sei slice
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R339 catasto anomalie `_build_particella_candidates` 48 -> 28: chiave catastale
+    deduplicata e bonus comune semplificato (la query filtra gia su
+    `cod_comune_capacitas` quando valorizzato); forma di `num_distretto` invariata;
+  - R340 presenze `_build_recovery_dashboard` 48 -> 31: lookup e default ridondanti
+    rimossi (aggregati sempre interi); mapping GAIA-INAZ non toccato;
+  - R341 wiki `refresh_wiki_daily_metrics` 48 -> 8: `or 0` morti dopo
+    `count`/`coalesce`, colonne di dimensione unificate; SQL compilato identico su
+    sqlite e postgresql;
+  - R342 NAS sync `SyncPage` 48 -> 45;
+  - R343 catasto ricerca particelle 48 -> 40: toggle filtro condiviso; due asserzioni
+    di sorgente in `frontend/tests/smoke.test.mjs` aggiornate da `&apos;` a `'` (testo
+    reso identico);
+  - R344 riordino configurazione 47 -> 22: flusso mutazione/refresh condiviso.
+- Gate sul risultato combinato (clone privato INT19): frontend, smoke 18/18 dopo il
+  fix delle regex, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify catasto, presenze, wiki, network,
+  riordino, frontend e backend exit 0. Backend: unici fallimenti i due test
+  `test_elaborazioni_posta_online` dipendenti dall'orario (finestra 1..22, suite
+  eseguita dopo le 23), preesistenti e non correlati.
+- Metriche di repository: Error 1810 -> 1807, Warning 2712 -> 2712, violation
+  4522 -> 4519, callable cognitive >200 9 -> 9, somma cognitive 75717 -> 75585.
+  Goal globale non raggiunto.
