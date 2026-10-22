@@ -283,10 +283,9 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
       validationFilter !== "all" ||
       recordTab !== "meter",
   );
-  const tabOperationalFilters =
-    recordTab === "meter"
-      ? OPERATIONAL_FILTERS.filter((filter) => filter.id === "all" || filter.id === "unlinked" || filter.id === "lowBattery")
-      : OPERATIONAL_FILTERS.filter((filter) => filter.id === "all" || filter.id === "unlinked" || filter.id === "activities" || filter.id === "dismissed");
+  const tabOperationalFilterIds: readonly OperationalFilterId[] =
+    recordTab === "meter" ? ["all", "unlinked", "lowBattery"] : ["all", "unlinked", "activities", "dismissed"];
+  const tabOperationalFilters = OPERATIONAL_FILTERS.filter((filter) => tabOperationalFilterIds.includes(filter.id));
   const tabTitle = recordTab === "meter" ? "Registro letture contatori" : "Registro attivita e censimenti";
   const tabDescription =
     recordTab === "meter"
