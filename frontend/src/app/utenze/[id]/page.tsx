@@ -678,16 +678,6 @@ function DetailContent({
       });
       setPreviewUrl(objectUrl);
 
-      if (nextPreviewKind === "pdf") {
-        setPreviewKind("pdf");
-        return;
-      }
-
-      if (nextPreviewKind === "image") {
-        setPreviewKind("image");
-        return;
-      }
-
       if (nextPreviewKind === "docx") {
         const mammoth = await import("mammoth");
         const arrayBuffer = await blob.arrayBuffer();
@@ -725,7 +715,7 @@ function DetailContent({
         return;
       }
 
-      setPreviewKind("download");
+      setPreviewKind(nextPreviewKind);
     } catch (error) {
       setPreviewError(error instanceof Error ? error.message : "Errore caricamento anteprima documento");
     } finally {
@@ -892,12 +882,7 @@ function DetailContent({
               Modifica
             </button>
           )}
-          {isEditMode && nasImportStatus?.can_import_from_nas ? (
-            <button className="btn-primary" type="button" onClick={() => void handleImportFromNas()} disabled={isImportingFromNas || isLoadingNasStatus}>
-              {isImportingFromNas ? "Aggiornamento..." : "Aggiorna documenti"}
-            </button>
-          ) : null}
-          {!isEditMode && canQuickImportFromNas ? (
+          {(isEditMode && nasImportStatus?.can_import_from_nas) || canQuickImportFromNas ? (
             <button className="btn-primary" type="button" onClick={() => void handleImportFromNas()} disabled={isImportingFromNas || isLoadingNasStatus}>
               {isImportingFromNas ? "Aggiornamento..." : "Aggiorna documenti"}
             </button>
@@ -1392,7 +1377,7 @@ function DetailContent({
                 <label className="block text-sm font-medium text-gray-700 md:col-span-2 xl:col-span-4">
                   Note
                   <textarea
-                    className={cn("form-textarea mt-1 min-h-16", !isEditMode ? "bg-gray-50 text-gray-500" : "")}
+                    className={cn("form-textarea mt-1 min-h-16", readOnlyControlClassName)}
                     value={personDetails.note}
                     onChange={(event) => setPersonDetails((current) => ({ ...current, note: event.target.value }))}
                     readOnly={!isEditMode}
@@ -1461,7 +1446,7 @@ function DetailContent({
                 <label className="block text-sm font-medium text-gray-700 md:col-span-2 xl:col-span-4">
                   Note
                   <textarea
-                    className={cn("form-textarea mt-1 min-h-16", !isEditMode ? "bg-gray-50 text-gray-500" : "")}
+                    className={cn("form-textarea mt-1 min-h-16", readOnlyControlClassName)}
                     value={companyDetails.note}
                     onChange={(event) => setCompanyDetails((current) => ({ ...current, note: event.target.value }))}
                     readOnly={!isEditMode}
