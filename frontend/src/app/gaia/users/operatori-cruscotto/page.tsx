@@ -304,27 +304,18 @@ function OperatorCruscottoContent() {
         if (cancelled) return;
         setCurrentUser(sessionUser);
 
-        const tasks: Promise<unknown>[] = [listAllOperators()];
-        if (canAccessModule(sessionUser, "accessi")) {
-          tasks.push(listAllApplicationUsers(token));
-        }
-        if (canAccessModule(sessionUser, "presenze")) {
-          tasks.push(listAllPresenzeCollaborators(token));
-        }
-        if (canAccessModule(sessionUser, "rete")) {
-          tasks.push(listAllNetworkDevices(token));
-        }
-
-        const results = await Promise.all(tasks);
+        const [nextOperators, nextUsers, nextCollaborators, nextDevices] = await Promise.all([
+          listAllOperators(),
+          canAccessModule(sessionUser, "accessi") ? listAllApplicationUsers(token) : [],
+          canAccessModule(sessionUser, "presenze") ? listAllPresenzeCollaborators(token) : [],
+          canAccessModule(sessionUser, "rete") ? listAllNetworkDevices(token) : [],
+        ]);
         if (cancelled) return;
 
-        const nextOperators = results[0] as OperatorListItem[];
-        let index = 1;
-
         setOperators(nextOperators);
-        setUsers(canAccessModule(sessionUser, "accessi") ? (results[index++] as ApplicationUser[]) : []);
-        setCollaborators(canAccessModule(sessionUser, "presenze") ? (results[index++] as PresenzeCollaborator[]) : []);
-        setDevices(canAccessModule(sessionUser, "rete") ? (results[index++] as NetworkDevice[]) : []);
+        setUsers(nextUsers);
+        setCollaborators(nextCollaborators);
+        setDevices(nextDevices);
         setSelectedOperatorId((current) => current ?? nextOperators[0]?.id ?? null);
         setLoadError(null);
       } catch (error) {

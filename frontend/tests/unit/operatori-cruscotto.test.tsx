@@ -215,6 +215,32 @@ describe("operator dashboard characterization", () => {
     expect(mocks.devices.mock.calls.length > 0).toBe(modules.includes("rete"));
   });
 
+  test("starts base catalogs in the canonical order for full access", async () => {
+    render(<Page />);
+    await ready();
+    const order = [mocks.operators, mocks.users, mocks.collaborators, mocks.devices].map((mock) => mock.mock.invocationCallOrder[0]);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(mocks.users).toHaveBeenCalledWith("token");
+    expect(mocks.collaborators).toHaveBeenCalledWith("token");
+    expect(mocks.devices).toHaveBeenCalledWith("token", { page: 1, pageSize: 100 });
+  });
+
+  test.each([
+    { modules: ["presenze", "rete"], gaia: false, presenze: true, rete: true },
+    { modules: ["accessi", "rete"], gaia: true, presenze: false, rete: true },
+    { modules: ["accessi", "presenze"], gaia: true, presenze: true, rete: false },
+  ])("maps partial base catalogs to their own domain: $modules", async ({ modules, gaia, presenze, rete }) => {
+    mocks.current.mockResolvedValue({ role: "viewer", enabled_modules: modules });
+    render(<Page />);
+    await ready();
+    expect(screen.queryByText("Il tuo profilo non ha accesso al modulo Accessi: il riepilogo sessioni GAIA non e disponibile.") === null).toBe(gaia);
+    expect(screen.queryByText("mrossi") !== null).toBe(gaia);
+    expect(screen.queryByText("Il tuo profilo non ha accesso al modulo Giornaliere.") === null).toBe(presenze);
+    expect(screen.queryByText("Ferie") !== null).toBe(presenze);
+    expect(screen.queryByText("Il tuo profilo non ha accesso al modulo Rete.") === null).toBe(rete);
+    expect(screen.queryByText("Telefono tecnico") !== null).toBe(rete);
+  });
+
   test("handles missing session and empty operator lists", async () => {
     mocks.token.mockReturnValue(null);
     const view = render(<Page />);
