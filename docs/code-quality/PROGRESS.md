@@ -13783,3 +13783,39 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   exit 0.
 - Metriche di repository: Error 1842 -> 1840, Warning 2724 -> 2721, violation
   4566 -> 4561, somma cognitive 77825 -> 77681. Goal globale non raggiunto.
+
+## 2026-10-22 - Ondate 11 e 12: dodici slice con riduzione reale
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding), tutte IMPROVED anche sull'aggregato del file:
+  - ondata 11: R225 catasto GIS (condizioni ridondanti, 505 -> 497; contratto
+    "MapContainer non rimontato" fissato da test); R227 presenze collaboratore
+    (`findTemplateByCode`, 507 -> 496); R228 operazioni `fuel_analytics`
+    (`_safe_float` riusato nei totali, 146 -> 136, guadagno soprattutto di
+    uniformita); R229 network soggetti tracciati dedotti (guardia sempre vera,
+    contatori e ternari ridondanti, 177 -> 151); R231 catasto dialog particella
+    (10 rami irraggiungibili, 318 -> 302);
+  - ondata 12: R232 catasto anomalie (riga wizard condivisa comune/particella,
+    602 -> 554); R233 elaborazioni Capacitas (badge stato item, 701 -> 685);
+    R234 catasto `MapContainer` (`layerVisibility` riusato, netto -14); R235
+    catasto bulk (tono stato job, 435 -> 429); R236 elaborazioni batch
+    (`withoutKey`, 340 -> 325); R237 presenze recuperi (card KPI da tabella e
+    fallback irraggiungibile, 203 -> 196); R238 elaborazioni archivio
+    (`errorMessageOr`, 316 -> 282).
+- Parcheggiate fino al riallineamento baseline (D-RU3): R226 (tabella pool
+  generica in settings-workspace, -13) e R230 (wiki richieste, -26), entrambe per
+  `ambiguous_identity`/matching `Program<anonymous>` del ratchet merge-base;
+  restano parcheggiate anche R193, R196, R202 e il filtro sidebar.
+- Gate sul risultato combinato (clone privato INT10): backend 8032 passed / 449
+  skipped / 1 failed, frontend 6583 passed / 1 failed. I due failure sono
+  instabilita preesistenti, non regressioni: il test
+  `test_create_multiple_credentials_and_switch_default` (codice non toccato,
+  ordinamento per `updated_at` a risoluzione secondo, verde da solo) e un timeout
+  da 5 s del test principale di `catasto-gis-page` sotto carico (verde da solo,
+  47/47). smoke, tsc, eslint, quality-test, complexity-check, next build,
+  ratchet merge-base e branch a zero finding; `lint-backend` rosso solo per
+  `ruolo/repositories.py` (freeze). Graphify catasto, network, presenze,
+  operazioni, elaborazioni-worker, frontend e backend exit 0.
+- Metriche di repository: Error 1840 -> 1834, Warning 2721 -> 2716, violation
+  4561 -> 4550, callable cognitive >200 11 -> 10, somma cognitive 77681 -> 77450.
+  Goal globale non raggiunto.
