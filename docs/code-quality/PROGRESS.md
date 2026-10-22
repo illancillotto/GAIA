@@ -14049,6 +14049,6 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   catasto, operazioni, frontend e backend exit 0.
 - Metriche di repository: Error 1820 -> 1819, Warning 2719 -> 2718, violation
   4539 -> 4537, somma cognitive 76144 -> 76049. Callable cognitive >200 ancora 10:
-  il report di integrazione si basa sullo stato pre-hotspot per anomalie e bonifica
-  solo dopo questo commit; i successivi H03 (gis), H05 (utenze dettaglio) e H06
-  (collaboratore) sono in coda. Goal globale non raggiunto.
+  gli hotspot li abbassano (anomalie 245, bonifica 225, Capacitas 259) ma non ancora
+  sotto soglia; H03 (gis), H05 (utenze dettaglio) e H06 (collaboratore, 220 -> 200)
+  sono in coda. Goal globale non raggiunto.
