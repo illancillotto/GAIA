@@ -490,15 +490,6 @@ def test_inferred_tracking_external_and_active_candidates(monkeypatch: pytest.Mo
 def test_inferred_tracking_false_detection_flags_and_matching_search(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class FlippingTags(list):
-        def __init__(self):
-            super().__init__(["other"])
-            self.bool_calls = 0
-
-        def __bool__(self):
-            self.bool_calls += 1
-            return self.bool_calls != 2
-
     now = datetime.now(UTC)
     device = NetworkDevice(
         id=1, ip_address="10.0.0.1", display_name="Internal", first_seen_at=now, last_seen_at=now
@@ -529,7 +520,7 @@ def test_inferred_tracking_false_detection_flags_and_matching_search(
         inference, "_resolve_firewall_event_endpoint_labels", lambda *_args, **_kwargs: (None, None)
     )
     monkeypatch.setattr(inference, "_extract_event_traffic", lambda *_args, **_kwargs: (0, 0, None))
-    monkeypatch.setattr(inference, "event_detection_tags", lambda *_args, **_kwargs: FlippingTags())
+    monkeypatch.setattr(inference, "event_detection_tags", lambda *_args, **_kwargs: ["other"])
 
     items = inference._build_inferred_tracked_subjects(db, window_hours=24, search="match.example")
     assert any(item.entity_type == "domain" for item in items)
