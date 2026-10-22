@@ -13722,3 +13722,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   catasto, network, operazioni, utenze, presenze, frontend e backend exit 0.
 - Metriche di repository: Error 1845, Warning 2725, violation 4570 (invariati),
   somma cognitive 78037 -> 77965. Goal globale non raggiunto.
+
+## 2026-10-22 - Ondata 8: sette deduplicazioni reali
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding), tutte IMPROVED anche sull'aggregato del file:
+  R204 elaborazioni batch detail (tabella unica dei filtri rapidi per stato,
+  187 -> 171, file 371 -> 340); R205 catasto anagrafica bulk (handler di
+  riesportazione CSV/Excel unificati, 181 -> 174, file 466 -> 435); R206 presenze
+  export (card job condivisa fra liste recenti e storico, 150 -> 128, aggregato
+  348 -> 312); R207 utenze sezione soggetti (diff audit xlsx calcolato una volta,
+  152 -> 144, file 282 -> 266); R208 network statistiche traffico (aggiornamento
+  entry di traffico unificato, 140 -> 131, file 253 -> 245; redazione tracking
+  per i non-admin invariata); R209 catasto import Capacitas (guardia ridondante
+  sull'upsert coefficienti rimossa con prova, 141 -> 133, file 284 -> 276; forma
+  di `num_distretto` invariata, Q3); R210 wiki audit (fallback liste riusati,
+  119 -> 109, file 189 -> 179).
+- Debito emerso: `presenze/export/page.tsx` ha un `v8 ignore` di pagina
+  preesistente non registrato in TEST_COVERAGE_100_PLAN (coverage reale circa 79%
+  statement / 60% branch): va registrato come eccezione motivata o rimosso in una
+  slice dedicata.
+- Gate sul risultato combinato (clone privato INT7, ondate 7+8): backend 8016
+  passed / 449 skipped / 0 failed, frontend 6279 test, smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero
+  finding; `lint-backend` rosso solo per `ruolo/repositories.py` (freeze).
+  Graphify elaborazioni-worker, catasto, network, presenze, utenze, wiki,
+  frontend e backend exit 0.
+- Metriche di repository: Error 1845 -> 1842, Warning 2725 -> 2724, violation
+  4570 -> 4566, somma cognitive 77965 -> 77825. Goal globale non raggiunto.
