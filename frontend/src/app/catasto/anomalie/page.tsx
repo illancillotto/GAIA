@@ -8,13 +8,13 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { CatastoPage } from "@/components/catasto/catasto-page";
 import { AnomaliaStatusBadge } from "@/components/catasto/AnomaliaStatusBadge";
 import { AnomaliaStatusPill } from "@/components/catasto/AnomaliaStatusPill";
+import { WizardBatchControls, WizardWorkspacePanel } from "@/components/catasto/anomalie-wizard-workspace";
 import { CatastoAnomaliaExplainer } from "@/components/catasto/catasto-anomalia-explainer";
 import { CatastoWorkspaceModal } from "@/components/catasto/workspace-modal";
 import { ElaborazioneWorkspaceModal } from "@/components/elaborazioni/workspace-modal";
 import { ElaborazioneOperationMessage } from "@/components/elaborazioni/operation-message";
 import { ElaborazioneStatusBadge } from "@/components/elaborazioni/status-badge";
 import { DataTable } from "@/components/table/data-table";
-import { Pagination } from "@/components/table/pagination";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SearchIcon } from "@/components/ui/icons";
@@ -1596,37 +1596,22 @@ function CatastoAnomaliePageContent() {
         ) : null}
 
         {wizardMode === "cf" ? (
-        <article className="panel-card">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="section-title">Wizard codice fiscale</p>
-              <p className="section-copy mt-1">
-                Correggi `VAL-02-cf_invalido` e `VAL-03-cf_mancante` senza uscire dal flusso: inserisci il dato corretto e chiudi automaticamente le anomalie CF collegate.
-              </p>
-            </div>
-            <div className="rounded-full bg-[#eef5ef] px-3 py-1 text-sm font-medium text-[#1D4E35]">
-              {cfBusy ? "Sincronizzazione..." : `${cfItems.length} righe su ${cfTotal}`}
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-2xl border border-[#d9dfd6] bg-[#f6faf6] px-4 py-3 text-sm text-gray-700">
-            <span className="font-medium text-gray-900">Come usarlo:</span> controlla il CF attuale, usa il suggerimento se presente oppure digita il valore corretto, poi conferma con `Applica correzione`.
-          </div>
-
-          <WorkspaceFeedback error={cfError} message={cfMessage} />
-
-          {cfBusy && cfItems.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 px-4 py-5 text-sm text-gray-500">Caricamento workspace CF...</div>
-          ) : cfItems.length === 0 ? (
-            <div className="mt-4">
-              <EmptyState
-                icon={SearchIcon}
-                title="Nessuna anomalia CF aperta"
-                description="Per anno e distretto correnti non risultano righe `VAL-02` o `VAL-03` da correggere."
-              />
-            </div>
-          ) : (
-            <div className="mt-5 space-y-4">
+          <WizardWorkspacePanel
+            title="Wizard codice fiscale"
+            description="Correggi `VAL-02-cf_invalido` e `VAL-03-cf_mancante` senza uscire dal flusso: inserisci il dato corretto e chiudi automaticamente le anomalie CF collegate."
+            howTo="controlla il CF attuale, usa il suggerimento se presente oppure digita il valore corretto, poi conferma con `Applica correzione`."
+            busy={cfBusy}
+            itemCount={cfItems.length}
+            total={cfTotal}
+            feedback={<WorkspaceFeedback error={cfError} message={cfMessage} />}
+            loadingText="Caricamento workspace CF..."
+            visibleCount={cfItems.length}
+            emptyTitle="Nessuna anomalia CF aperta"
+            emptyDescription="Per anno e distretto correnti non risultano righe `VAL-02` o `VAL-03` da correggere."
+            page={cfPage}
+            pageCount={cfPageCount}
+            setPage={setCfPage}
+          >
               {cfItems.map((item) => (
                 <div key={item.anomalia_id} className="rounded-2xl border border-[#d9dfd6] bg-white p-4 shadow-sm">
                   <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
@@ -1694,83 +1679,43 @@ function CatastoAnomaliePageContent() {
                   </div>
                 </div>
               ))}
-              <Pagination
-                pageIndex={cfPage - 1}
-                pageCount={cfPageCount}
-                canPreviousPage={cfPage > 1}
-                canNextPage={cfPage < cfPageCount}
-                onPreviousPage={() => setCfPage((current) => Math.max(1, current - 1))}
-                onNextPage={() => setCfPage((current) => (current < cfPageCount ? current + 1 : current))}
-              />
-            </div>
-          )}
-        </article>
+          </WizardWorkspacePanel>
         ) : null}
 
         {wizardMode === "comune" ? (
-        <article className="panel-card">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="section-title">Wizard comune invalido</p>
-              <p className="section-copy mt-1">
-                Scegli il comune corretto tra le candidate proposte, verifica l&apos;anteprima prima/dopo e applica la correzione singola o batch.
-              </p>
-            </div>
-            <div className="rounded-full bg-[#eef5ef] px-3 py-1 text-sm font-medium text-[#1D4E35]">
-              {comuneBusy ? "Sincronizzazione..." : `${comuneItems.length} righe su ${comuneTotal}`}
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-2xl border border-[#d9dfd6] bg-[#f6faf6] px-4 py-3 text-sm text-gray-700">
-            <span className="font-medium text-gray-900">Come usarlo:</span> lascia selezionata la candidata migliore, controlla l&apos;anteprima e usa `Applica batch` solo dopo aver rivisto le righe selezionate.
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={comuneBusy || applyingComuneAnomaliaId === "__batch__" || selectedComuneCount === 0}
-              onClick={() => void handleApplyComuneBatch()}
-            >
-              {applyingComuneAnomaliaId === "__batch__" ? "Applicazione batch..." : `Applica batch (${selectedComuneCount})`}
-            </button>
-            <button className="btn-secondary" type="button" disabled={comuneBusy} onClick={handleSelectTopComuni}>
-              Seleziona top candidate
-            </button>
-            <button className="btn-secondary" type="button" disabled={comuneBusy} onClick={handleClearComuneSelections}>
-              Pulisci selezioni
-            </button>
-            <span className="text-sm text-gray-500">
-              Allinea `comune_id`, `cod_comune_capacitas` e `nome_comune` sull&apos;utenza usando il mapping dei comuni validi del dominio.
-            </span>
-          </div>
-
-          <div className="mt-4">
-            <label className="block text-sm font-medium text-gray-700">
-              Nota batch applicata alle correzioni
-              <input
-                className="form-control mt-1"
-                value={comuneBatchNote}
-                onChange={(event) => setComuneBatchNote(event.target.value)}
-                placeholder="Es. Mapping comune validato da operatore"
-              />
-            </label>
-          </div>
-
-          <WorkspaceFeedback error={comuneError} message={comuneMessage} />
-
-          {comuneBusy && comuneItems.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 px-4 py-5 text-sm text-gray-500">Caricamento workspace comuni...</div>
-          ) : comuneItems.length === 0 ? (
-            <div className="mt-4">
-              <EmptyState
-                icon={SearchIcon}
-                title="Nessuna anomalia comune aperta"
-                description="Per anno e distretto correnti non risultano righe `VAL-04` da riallineare."
-              />
-            </div>
-          ) : (
-            <div className="mt-5 space-y-4">
+          <WizardWorkspacePanel
+            title="Wizard comune invalido"
+            description="Scegli il comune corretto tra le candidate proposte, verifica l'anteprima prima/dopo e applica la correzione singola o batch."
+            howTo="lascia selezionata la candidata migliore, controlla l'anteprima e usa `Applica batch` solo dopo aver rivisto le righe selezionate."
+            busy={comuneBusy}
+            itemCount={comuneItems.length}
+            total={comuneTotal}
+            toolbar={
+              <WizardBatchControls
+                busy={comuneBusy}
+                applyingId={applyingComuneAnomaliaId}
+                selectedCount={selectedComuneCount}
+                onApplyBatch={handleApplyComuneBatch}
+                onSelectTop={handleSelectTopComuni}
+                onClear={handleClearComuneSelections}
+                note={comuneBatchNote}
+                setNote={setComuneBatchNote}
+                notePlaceholder="Es. Mapping comune validato da operatore"
+              >
+                <span className="text-sm text-gray-500">
+                  Allinea `comune_id`, `cod_comune_capacitas` e `nome_comune` sull&apos;utenza usando il mapping dei comuni validi del dominio.
+                </span>
+              </WizardBatchControls>
+            }
+            feedback={<WorkspaceFeedback error={comuneError} message={comuneMessage} />}
+            loadingText="Caricamento workspace comuni..."
+            visibleCount={comuneItems.length}
+            emptyTitle="Nessuna anomalia comune aperta"
+            emptyDescription="Per anno e distretto correnti non risultano righe `VAL-04` da riallineare."
+            page={comunePage}
+            pageCount={comunePageCount}
+            setPage={setComunePage}
+          >
               {comuneItems.map((item) => (
                 <WizardAnomalyRow
                   key={item.anomalia_id}
@@ -1806,98 +1751,58 @@ function CatastoAnomaliePageContent() {
                       <p>Aperta il: <span className="font-medium text-gray-900">{formatDateTime(item.created_at)}</span></p>
                 </WizardAnomalyRow>
               ))}
-              <Pagination
-                pageIndex={comunePage - 1}
-                pageCount={comunePageCount}
-                canPreviousPage={comunePage > 1}
-                canNextPage={comunePage < comunePageCount}
-                onPreviousPage={() => setComunePage((current) => Math.max(1, current - 1))}
-                onNextPage={() => setComunePage((current) => (current < comunePageCount ? current + 1 : current))}
-              />
-            </div>
-          )}
-        </article>
+          </WizardWorkspacePanel>
         ) : null}
 
         {wizardMode === "particella" ? (
-        <article className="panel-card">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="section-title">Wizard particella assente</p>
-              <p className="section-copy mt-1">
-                Collega rapidamente `VAL-05-particella_assente` alla particella corretta partendo dalle candidate già ordinate per affinità.
-              </p>
-            </div>
-            <div className="rounded-full bg-[#eef5ef] px-3 py-1 text-sm font-medium text-[#1D4E35]">
-              {particellaBusy ? "Sincronizzazione..." : `${particellaItems.length} righe su ${particellaTotal}`}
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-2xl border border-[#d9dfd6] bg-[#f6faf6] px-4 py-3 text-sm text-gray-700">
-            <span className="font-medium text-gray-900">Come usarlo:</span> se la prima candidata è corretta usa `Seleziona top candidate`, altrimenti filtra le righe senza match e gestiscile nel registro manuale.
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={particellaBusy || applyingParticellaAnomaliaId === "__batch__" || selectedParticellaCount === 0}
-              onClick={() => void handleApplyParticellaBatch()}
-            >
-              {applyingParticellaAnomaliaId === "__batch__" ? "Applicazione batch..." : `Applica batch (${selectedParticellaCount})`}
-            </button>
-            <button className="btn-secondary" type="button" disabled={particellaBusy} onClick={handleSelectTopCandidates}>
-              Seleziona top candidate
-            </button>
-            <button className="btn-secondary" type="button" disabled={particellaBusy} onClick={handleClearParticellaSelections}>
-              Pulisci selezioni
-            </button>
-            <label className="text-sm font-medium text-gray-700">
-              Vista
-              <select
-                className="form-control mt-1 min-w-56"
-                value={particellaFilterMode}
-                onChange={(event) => setParticellaFilterMode(event.target.value as ParticellaFilterMode)}
+          <WizardWorkspacePanel
+            title="Wizard particella assente"
+            description="Collega rapidamente `VAL-05-particella_assente` alla particella corretta partendo dalle candidate già ordinate per affinità."
+            howTo="se la prima candidata è corretta usa `Seleziona top candidate`, altrimenti filtra le righe senza match e gestiscile nel registro manuale."
+            busy={particellaBusy}
+            itemCount={particellaItems.length}
+            total={particellaTotal}
+            toolbar={
+              <WizardBatchControls
+                busy={particellaBusy}
+                applyingId={applyingParticellaAnomaliaId}
+                selectedCount={selectedParticellaCount}
+                onApplyBatch={handleApplyParticellaBatch}
+                onSelectTop={handleSelectTopCandidates}
+                onClear={handleClearParticellaSelections}
+                note={particellaBatchNote}
+                setNote={setParticellaBatchNote}
+                notePlaceholder="Es. Match particella validato da operatore"
               >
-                <option value="all">Tutte le righe</option>
-                <option value="without_candidates">Solo senza candidate</option>
-              </select>
-            </label>
-            <span className="text-sm text-gray-500">
-              {withoutCandidatesCount} righe senza match candidato. Selezione esplicita candidata e collegamento massivo sulle righe attualmente in workspace.
-            </span>
-          </div>
-
-          <div className="mt-4">
-            <label className="block text-sm font-medium text-gray-700">
-              Nota batch applicata alle correzioni
-              <input
-                className="form-control mt-1"
-                value={particellaBatchNote}
-                onChange={(event) => setParticellaBatchNote(event.target.value)}
-                placeholder="Es. Match particella validato da operatore"
-              />
-            </label>
-          </div>
-
-          <WorkspaceFeedback error={particellaError} message={particellaMessage} />
-
-          {particellaBusy && particellaItems.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 px-4 py-5 text-sm text-gray-500">Caricamento workspace particelle...</div>
-          ) : visibleParticellaItems.length === 0 ? (
-            <div className="mt-4">
-              <EmptyState
-                icon={SearchIcon}
-                title={particellaItems.length === 0 ? "Nessuna anomalia particella aperta" : "Nessuna riga nella vista corrente"}
-                description={
-                  particellaItems.length === 0
-                    ? "Per anno e distretto correnti non risultano righe `VAL-05` da riallineare."
-                    : "Il filtro workspace attuale non restituisce righe visibili."
-                }
-              />
-            </div>
-          ) : (
-            <div className="mt-5 space-y-4">
+                <label className="text-sm font-medium text-gray-700">
+                  Vista
+                  <select
+                    className="form-control mt-1 min-w-56"
+                    value={particellaFilterMode}
+                    onChange={(event) => setParticellaFilterMode(event.target.value as ParticellaFilterMode)}
+                  >
+                    <option value="all">Tutte le righe</option>
+                    <option value="without_candidates">Solo senza candidate</option>
+                  </select>
+                </label>
+                <span className="text-sm text-gray-500">
+                  {withoutCandidatesCount} righe senza match candidato. Selezione esplicita candidata e collegamento massivo sulle righe attualmente in workspace.
+                </span>
+              </WizardBatchControls>
+            }
+            feedback={<WorkspaceFeedback error={particellaError} message={particellaMessage} />}
+            loadingText="Caricamento workspace particelle..."
+            visibleCount={visibleParticellaItems.length}
+            emptyTitle={particellaItems.length === 0 ? "Nessuna anomalia particella aperta" : "Nessuna riga nella vista corrente"}
+            emptyDescription={
+              particellaItems.length === 0
+                ? "Per anno e distretto correnti non risultano righe `VAL-05` da riallineare."
+                : "Il filtro workspace attuale non restituisce righe visibili."
+            }
+            page={particellaPage}
+            pageCount={particellaPageCount}
+            setPage={setParticellaPage}
+          >
               {visibleParticellaItems.map((item) => (
                 <WizardAnomalyRow
                   key={item.anomalia_id}
@@ -1935,17 +1840,7 @@ function CatastoAnomaliePageContent() {
                       <p>Aperta il: <span className="font-medium text-gray-900">{formatDateTime(item.created_at)}</span></p>
                 </WizardAnomalyRow>
               ))}
-              <Pagination
-                pageIndex={particellaPage - 1}
-                pageCount={particellaPageCount}
-                canPreviousPage={particellaPage > 1}
-                canNextPage={particellaPage < particellaPageCount}
-                onPreviousPage={() => setParticellaPage((current) => Math.max(1, current - 1))}
-                onNextPage={() => setParticellaPage((current) => (current < particellaPageCount ? current + 1 : current))}
-              />
-            </div>
-          )}
-        </article>
+          </WizardWorkspacePanel>
         ) : null}
 
         {tab === "manuale" && selectedManualAnomalia ? (
