@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections import defaultdict
 import csv
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from io import StringIO
@@ -9,7 +9,11 @@ from io import StringIO
 from sqlalchemy import case, delete, desc, func, select
 from sqlalchemy.orm import Session
 
-from app.modules.wiki.models import WikiTelemetryDailyMetric, WikiTelemetryPeriodMetric, WikiToolAuditLog
+from app.modules.wiki.models import (
+    WikiTelemetryDailyMetric,
+    WikiTelemetryPeriodMetric,
+    WikiToolAuditLog,
+)
 
 _DIMENSION_COLUMNS = {
     "global": None,
@@ -106,44 +110,39 @@ def refresh_wiki_daily_metrics(
     )
 
     for dimension_type, column in _DIMENSION_COLUMNS.items():
-        dimension_expr = func.coalesce(column, "n/d").label("dimension_key") if column is not None else None
-        select_columns = [
-            day_expr.label("metric_date"),
-            func.count().label("total"),
-            func.coalesce(func.sum(case((WikiToolAuditLog.success == 1, 1), else_=0)), 0).label("success_count"),
-            func.coalesce(func.sum(case((WikiToolAuditLog.success == 0, 1), else_=0)), 0).label("denied_count"),
-            func.coalesce(func.sum(case((WikiToolAuditLog.found == 0, 1), else_=0)), 0).label("no_match_count"),
-            func.coalesce(func.sum(case((WikiToolAuditLog.mode == "docs_only", 1), else_=0)), 0).label("docs_only_count"),
-            func.coalesce(func.sum(case((WikiToolAuditLog.mode == "live_data", 1), else_=0)), 0).label("live_count"),
-            func.coalesce(func.sum(case((WikiToolAuditLog.mode == "logic", 1), else_=0)), 0).label("logic_count"),
-            func.coalesce(func.sum(case((WikiToolAuditLog.mode == "hybrid", 1), else_=0)), 0).label("hybrid_count"),
-            func.coalesce(func.avg(WikiToolAuditLog.latency_ms), 0).label("avg_latency_ms"),
-        ]
-        if dimension_expr is not None:
-            select_columns.insert(1, dimension_expr)
-
-        query = (
-            select(*select_columns)
+        dimension_columns = [] if column is None else [func.coalesce(column, "n/d").label("dimension_key")]
+        for row in db.execute(
+            select(
+                day_expr.label("metric_date"),
+                *dimension_columns,
+                func.count().label("total"),
+                func.coalesce(func.sum(case((WikiToolAuditLog.success == 1, 1), else_=0)), 0).label("success_count"),
+                func.coalesce(func.sum(case((WikiToolAuditLog.success == 0, 1), else_=0)), 0).label("denied_count"),
+                func.coalesce(func.sum(case((WikiToolAuditLog.found == 0, 1), else_=0)), 0).label("no_match_count"),
+                func.coalesce(func.sum(case((WikiToolAuditLog.mode == "docs_only", 1), else_=0)), 0).label("docs_only_count"),
+                func.coalesce(func.sum(case((WikiToolAuditLog.mode == "live_data", 1), else_=0)), 0).label("live_count"),
+                func.coalesce(func.sum(case((WikiToolAuditLog.mode == "logic", 1), else_=0)), 0).label("logic_count"),
+                func.coalesce(func.sum(case((WikiToolAuditLog.mode == "hybrid", 1), else_=0)), 0).label("hybrid_count"),
+                func.coalesce(func.avg(WikiToolAuditLog.latency_ms), 0).label("avg_latency_ms"),
+            )
             .where(day_expr >= start_date, day_expr <= end_date)
-            .group_by(day_expr, *( [dimension_expr] if dimension_expr is not None else [] ))
+            .group_by(day_expr, *dimension_columns)
             .order_by(day_expr)
-        )
-        rows = db.execute(query).all()
-        for row in rows:
+        ).all():
             db.add(
                 WikiTelemetryDailyMetric(
                     metric_date=_coerce_day(row.metric_date),
                     dimension_type=dimension_type,
                     dimension_key=None if dimension_type == "global" else row.dimension_key,
-                    total=int(row.total or 0),
-                    success_count=int(row.success_count or 0),
-                    denied_count=int(row.denied_count or 0),
-                    no_match_count=int(row.no_match_count or 0),
-                    docs_only_count=int(row.docs_only_count or 0),
-                    live_count=int(row.live_count or 0),
-                    logic_count=int(row.logic_count or 0),
-                    hybrid_count=int(row.hybrid_count or 0),
-                    avg_latency_ms=int(round(float(row.avg_latency_ms or 0))),
+                    total=int(row.total),
+                    success_count=int(row.success_count),
+                    denied_count=int(row.denied_count),
+                    no_match_count=int(row.no_match_count),
+                    docs_only_count=int(row.docs_only_count),
+                    live_count=int(row.live_count),
+                    logic_count=int(row.logic_count),
+                    hybrid_count=int(row.hybrid_count),
+                    avg_latency_ms=round(float(row.avg_latency_ms)),
                 )
             )
     db.commit()
@@ -215,7 +214,7 @@ def refresh_wiki_period_metrics(
         bucket["days"] += 1
 
     for (period_start, dimension_type, dimension_key), bucket in grouped.items():
-        avg_latency_ms = int(round(bucket["latency_sum"] / max(bucket["days"], 1)))
+        avg_latency_ms = round(bucket["latency_sum"] / max(bucket["days"], 1))
         db.add(
             WikiTelemetryPeriodMetric(
                 period_type=period_type,
@@ -367,7 +366,7 @@ def get_wiki_telemetry_summary(db: Session, *, days: int = 30) -> WikiTelemetryS
         live_count=int(row.live_count or 0),
         logic_count=int(row.logic_count or 0),
         hybrid_count=int(row.hybrid_count or 0),
-        avg_latency_ms=int(round(float(row.avg_latency_ms or 0))),
+        avg_latency_ms=round(float(row.avg_latency_ms or 0)),
         top_tools=_top_dimension_counts(db, dimension_type="tool", days=days),
         top_modules=_top_dimension_counts(db, dimension_type="module", days=days),
         top_modes=_top_dimension_counts(db, dimension_type="mode", days=days),
