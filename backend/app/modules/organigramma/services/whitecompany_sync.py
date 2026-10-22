@@ -212,6 +212,37 @@ class _ChartUnitPlacement:
     )
 
 
+def _build_chart_unit_placement(
+    db: Session,
+    root_unit: OrgUnit,
+    area_rows: list[tuple[WCOrgChartEntry, WCOrgChart]],
+) -> _ChartUnitPlacement:
+    """Build the area unit tree (children and depths) below a user chart's root unit."""
+    area_children_by_unit_id: dict[UUID, list[OrgUnit]] = defaultdict(list)
+    area_unit_depth_by_id: dict[UUID, int] = {root_unit.id: 0}
+    for area_entry, _area_chart in area_rows:
+        metadata = _parse_source_field(area_entry.source_field)
+        parent_wc_id = metadata.get("parent")
+        area_unit = _resolve_unit_by_wc_id(db, area_entry.wc_id)
+        if parent_wc_id and parent_wc_id.isdigit():
+            parent_unit = _resolve_unit_by_wc_id(db, int(parent_wc_id))
+            if area_unit is None or parent_unit is None:
+                continue
+            area_children_by_unit_id[parent_unit.id].append(area_unit)
+        depth = metadata.get("depth")
+        if area_unit is not None and depth and depth.isdigit():
+            area_unit_depth_by_id[area_unit.id] = int(depth)
+
+    for child_units in area_children_by_unit_id.values():
+        child_units.sort(key=lambda unit: (unit.sort_order, unit.nome.lower(), str(unit.id)))
+
+    return _ChartUnitPlacement(
+        root_unit=root_unit,
+        child_units_by_parent_id=area_children_by_unit_id,
+        unit_depth_by_id=area_unit_depth_by_id,
+    )
+
+
 def _place_operator_unit(
     placement: _ChartUnitPlacement,
     *,
@@ -399,32 +430,8 @@ def sync_from_whitecompany(db: Session, *, user_id: int | None) -> WhiteCompanyS
         if root_unit is None:
             continue
 
-        area_children_by_unit_id: dict[UUID, list[OrgUnit]] = defaultdict(list)
-        area_unit_depth_by_id: dict[UUID, int] = {root_unit.id: 0}
-        for area_entry, _area_chart in area_rows_by_root_wc_id.get(chart_wc_id, []):
-            metadata = _parse_source_field(area_entry.source_field)
-            parent_wc_id = metadata.get("parent")
-            depth = metadata.get("depth")
-            if not parent_wc_id or not parent_wc_id.isdigit():
-                area_unit = _resolve_unit_by_wc_id(db, area_entry.wc_id)
-                if area_unit is not None and depth and depth.isdigit():
-                    area_unit_depth_by_id[area_unit.id] = int(depth)
-                continue
-            area_unit = _resolve_unit_by_wc_id(db, area_entry.wc_id)
-            parent_unit = _resolve_unit_by_wc_id(db, int(parent_wc_id))
-            if area_unit is None or parent_unit is None:
-                continue
-            area_children_by_unit_id[parent_unit.id].append(area_unit)
-            if depth and depth.isdigit():
-                area_unit_depth_by_id[area_unit.id] = int(depth)
-
-        for child_units in area_children_by_unit_id.values():
-            child_units.sort(key=lambda unit: (unit.sort_order, unit.nome.lower(), str(unit.id)))
-
-        placement = _ChartUnitPlacement(
-            root_unit=root_unit,
-            child_units_by_parent_id=area_children_by_unit_id,
-            unit_depth_by_id=area_unit_depth_by_id,
+        placement = _build_chart_unit_placement(
+            db, root_unit, area_rows_by_root_wc_id.get(chart_wc_id, [])
         )
 
         for entry, _chart in chart_rows:
