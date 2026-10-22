@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -9,10 +10,9 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
-from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from openpyxl import load_workbook
-
 
 HEADER_ALIASES: dict[str, str] = {
     "ID": "excel_id",
@@ -212,7 +212,7 @@ def _requires_final_reading_x10(tipologia_idrante: str | None) -> bool:
 
 def _is_hydrant_closure_type(tipologia_idrante: str | None) -> bool:
     normalized = _normalize_type_token(tipologia_idrante)
-    return "FLANGIAT" in normalized and "DN_100" in normalized or ("COLONNINA" in normalized and "FLANGIAT" in normalized)
+    return ("FLANGIAT" in normalized and "DN_100" in normalized) or ("COLONNINA" in normalized and "FLANGIAT" in normalized)
 
 
 def _apply_meter_type_adjustments(item: dict[str, Any]) -> None:
@@ -288,8 +288,6 @@ def _extract_filename_metadata(filename: str) -> tuple[str | None, int | None]:
         distretto_code = explicit_match.group(1)
     else:
         for candidate in re.findall(r"\b0*([0-9]{1,3}[A-Za-z]?)\b", normalized_stem):
-            if anno is not None and candidate.isdigit() and int(candidate) == anno:
-                continue
             distretto_code = candidate
             break
 
@@ -352,6 +350,15 @@ def _load_workbook_with_fallback(file_bytes: bytes):
         ) from exc
 
 
+_FIELD_VALUE_PARSERS: dict[str, Callable[[Any], Any]] = {
+    "lettura_iniziale": _parse_decimal,
+    "lettura_finale": _parse_decimal,
+    "consumo_mc": _parse_decimal,
+    "data_lettura": _parse_date,
+    "data_intervento": _parse_date,
+}
+
+
 def parse_meter_readings_excel(file_bytes: bytes, filename: str) -> ParsedMeterReadingsFile:
     workbook = _load_workbook_with_fallback(file_bytes)
     distretto_code, anno = _extract_filename_metadata(filename)
@@ -362,9 +369,8 @@ def parse_meter_readings_excel(file_bytes: bytes, filename: str) -> ParsedMeterR
             continue
         header_row = _detect_header_row(sheet)
         header_iter = sheet.iter_rows(min_row=header_row, max_row=header_row, values_only=True)
-        try:
-            header_values = next(header_iter)
-        except StopIteration:
+        header_values = next(header_iter, None)
+        if header_values is None:
             continue
         if anno is None:
             anno = _infer_year_from_headers(header_values)
@@ -383,12 +389,7 @@ def parse_meter_readings_excel(file_bytes: bytes, filename: str) -> ParsedMeterR
                 raw_value = row[index] if index < len(row) else None
                 if raw_value not in (None, ""):
                     has_values = True
-                if field_name in {"lettura_iniziale", "lettura_finale", "consumo_mc"}:
-                    parsed_value = _parse_decimal(raw_value)
-                elif field_name in {"data_lettura", "data_intervento"}:
-                    parsed_value = _parse_date(raw_value)
-                else:
-                    parsed_value = _clean_string(raw_value)
+                parsed_value = _FIELD_VALUE_PARSERS.get(field_name, _clean_string)(raw_value)
                 if parsed_value is None and field_name in item:
                     continue
                 item[field_name] = parsed_value

@@ -1,0 +1,423 @@
+"""Characterization tests for the meter readings Excel parser (synthetic data only)."""
+
+from __future__ import annotations
+
+import re
+from datetime import date, datetime
+from decimal import Decimal
+from io import BytesIO
+from zipfile import ZipFile
+
+import pytest
+from openpyxl import Workbook
+
+from app.modules.catasto.services import meter_reading_parser as mrp
+
+UNREADABLE_MESSAGE = "File Excel non leggibile. Salvare nuovamente il file come .xlsx da Excel o LibreOffice e riprovare."
+STYLES_PATH = "xl/styles.xml"
+
+
+def _workbook_bytes(workbook: Workbook) -> bytes:
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
+def _rewrite_zip(file_bytes: bytes, transform: dict[str, object]) -> bytes:
+    output = BytesIO()
+    with ZipFile(BytesIO(file_bytes)) as source, ZipFile(output, "w") as target:
+        for name in source.namelist():
+            payload = source.read(name)
+            if name in transform:
+                payload = transform[name](payload)
+            target.writestr(name, payload)
+    return output.getvalue()
+
+
+def _zip_with(entries: dict[str, bytes]) -> bytes:
+    output = BytesIO()
+    with ZipFile(output, "w") as target:
+        for name, payload in entries.items():
+            target.writestr(name, payload)
+    return output.getvalue()
+
+
+def _styles_xml(families: str) -> bytes:
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<styleSheet xmlns="{mrp._SPREADSHEETML_NS}"><fonts count="1"><font>{families}</font></fonts></styleSheet>'
+    ).encode()
+
+
+@pytest.mark.parametrize(
+    ("header", "target_year", "expected"),
+    [
+        ("Punto di consegna", None, "punto_consegna"),
+        ("  matricola\ncontatore ", None, "matricola"),
+        ("TARIFFA 2024", None, "tariffa"),
+        ("Codice punto di consegna X", None, "punto_consegna"),
+        ("TIPOLOGIA IDRANTE NUOVA", None, "tipologia_idrante"),
+        ("TIPOLOGIA IDRTE X", None, "tipologia_idrante"),
+        ("TIPOLOGIA ALTRO", None, None),
+        ("NUOVO CODICE CONTATORE", None, "matricola"),
+        ("LETTURA INIZIALE 2025", None, "lettura_iniziale"),
+        ("LETTURE INIZIALI", None, "lettura_iniziale"),
+        ("LETTURA INTERMEDIA", None, "lettura_iniziale"),
+        ("LETTURA FINALE 2024", 2025, "lettura_iniziale"),
+        ("LETTURA FINALE 2025", 2025, "lettura_finale"),
+        ("LETTURA FINALE 2024", None, "lettura_finale"),
+        ("LETTURA FINALE", 2025, "lettura_finale"),
+        ("LETTURA", None, "lettura_finale"),
+        ("TOTALE M3 2024", None, "consumo_mc"),
+        ("DATA LETTURA FINALE", None, "data_lettura"),
+        ("OPERATORE LETTURA FINALE", None, "operatore_lettura"),
+        ("CODICE FISC. TITOLARE", None, "codice_fiscale"),
+        ("CODICEF_X", None, "codice_fiscale"),
+        ("UTENTE_X", None, "dui"),
+        ("UTENTE24", None, "dui"),
+        ("TARIFFA_X", None, "tariffa"),
+        ("TITOLARE DUI X", None, "dui"),
+        ("TITOLARE DOMANDA IRRIGUA X", None, "dui"),
+        ("COLONNA SCONOSCIUTA", None, None),
+        (None, None, None),
+    ],
+)
+def test_resolve_header_alias(
+    header: object, target_year: int | None, expected: str | None
+) -> None:
+    assert mrp.resolve_header_alias(header, target_year=target_year) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, None),
+        ("", None),
+        (Decimal("1.5"), Decimal("1.5")),
+        (7, Decimal("7")),
+        (2.5, Decimal("2.5")),
+        ("   ", None),
+        ("1.234,5", Decimal("1234.5")),
+        ("12,5", Decimal("12.5")),
+        ("12.5", Decimal("12.5")),
+        ("abc", None),
+    ],
+)
+def test_parse_decimal(value: object, expected: Decimal | None) -> None:
+    assert mrp._parse_decimal(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, None),
+        ("", None),
+        (datetime(2025, 6, 5, 10, 30), date(2025, 6, 5)),
+        (date(2025, 6, 5), date(2025, 6, 5)),
+        ("   ", None),
+        ("05/06/2025", date(2025, 6, 5)),
+        ("2025-06-05", date(2025, 6, 5)),
+        ("05-06-2025", date(2025, 6, 5)),
+        ("05.06.2025", date(2025, 6, 5)),
+        ("31/02/2025", None),
+    ],
+)
+def test_parse_date(value: object, expected: date | None) -> None:
+    assert mrp._parse_date(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("item", "expected"),
+    [
+        ({"record_type": " TIPO X "}, "TIPO X"),
+        ({"tipologia_idrante": "Idrante dismesso"}, "DISMESSO"),
+        ({"note": "contatore dismesso"}, "DISMESSO"),
+        ({"tipologia_idrante": "Non trovato"}, "DA CENSIRE"),
+        ({"tipologia_idrante": "da censire"}, "DA CENSIRE"),
+        ({"tipologia_idrante": "da verificare"}, "DA CENSIRE"),
+        ({"note": "da installare"}, "DA CENSIRE"),
+        ({"tipologia_idrante": "inacessibile"}, "DA CENSIRE"),
+        ({"tipologia_idrante": "inaccessibile"}, "DA CENSIRE"),
+        ({"tipologia_idrante": "sfiato"}, "SFIATO"),
+        ({"tipologia_idrante": "saracinesca"}, "SARACINESCA"),
+        ({"tipologia_idrante": "predisposizione"}, "PREDISPOSIZIONE"),
+        ({"tipologia_idrante": "idrovalvola"}, "IDROVALVOLA"),
+        ({"tipologia_idrante": "linea sotterranea"}, "IDROVALVOLA"),
+        ({"tipologia_idrante": "diramatore"}, "DIRAMATORE"),
+        ({"tipologia_idrante": "vasca"}, "DIRAMATORE"),
+        ({"punto_consegna": "Diramatore 4"}, "DIRAMATORE"),
+        ({"tipologia_idrante": "flangiato DN 100", "matricola": "M1"}, "CHIUSURA_IDRANTE"),
+        ({"tipologia_idrante": "colonnina flangiata"}, "CHIUSURA_IDRANTE"),
+        ({"tipologia_idrante": "flangia cieca"}, "CHIUSURA_IDRANTE"),
+        ({"tipologia_idrante": "flangia cieca", "dui": "D1"}, "CONT_NO_TES"),
+        ({"lettura_finale": Decimal("1")}, "CONT_NO_TES"),
+        ({"matricola": ""}, None),
+        ({}, None),
+    ],
+)
+def test_infer_record_type(item: dict[str, object], expected: str | None) -> None:
+    assert mrp._infer_record_type(item) == expected
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [
+        ("D02-Santa Maria letture 2024.xlsx", ("2", 2024)),
+        ("Distretto 007b Letture.xlsx", ("7B", None)),
+        ("Letture_D02_S.Maria.xlsx", ("2", None)),
+        ("Letture 2025 lotto 012.xlsx", ("12", 2025)),
+        ("Lotto 202 letture 2025.xlsx", ("202", 2025)),
+        ("Letture 2025 lotto 2025.xlsx", (None, 2025)),
+        ("Censimento idranti.xlsx", (None, None)),
+        ("Lettüre lotto 3a.xlsx", ("3A", None)),
+    ],
+)
+def test_extract_filename_metadata_keeps_distretto_shape(
+    filename: str, expected: tuple[str | None, int | None]
+) -> None:
+    assert mrp._extract_filename_metadata(filename) == expected
+
+
+def test_sanitize_stylesheet_font_family_branches() -> None:
+    assert mrp._sanitize_stylesheet_font_family(b"not a zip") is None
+    assert mrp._sanitize_stylesheet_font_family(_zip_with({"other.xml": b"<a/>"})) is None
+    assert mrp._sanitize_stylesheet_font_family(_zip_with({STYLES_PATH: b"<broken"})) is None
+    untouched = _styles_xml('<family/><family val="x"/><family val="2"/>')
+    assert mrp._sanitize_stylesheet_font_family(_zip_with({STYLES_PATH: untouched})) is None
+
+    source = _zip_with(
+        {STYLES_PATH: _styles_xml('<family val="20"/><family val="3"/>'), "extra.bin": b"payload"}
+    )
+    repaired = mrp._sanitize_stylesheet_font_family(source)
+
+    assert repaired is not None
+    with ZipFile(BytesIO(repaired)) as archive:
+        assert archive.namelist() == [STYLES_PATH, "extra.bin"]
+        assert archive.read("extra.bin") == b"payload"
+        families = re.findall(rb'family val="(\d+)"', archive.read(STYLES_PATH))
+    assert families == [b"14", b"3"]
+
+
+def test_load_workbook_with_fallback_errors() -> None:
+    with pytest.raises(mrp.MeterReadingsParseError) as exc_info:
+        mrp.parse_meter_readings_excel(b"not an excel file", "D01 2025.xlsx")
+    assert str(exc_info.value) == UNREADABLE_MESSAGE
+
+    repaired_but_invalid = _zip_with({STYLES_PATH: _styles_xml('<family val="20"/>')})
+    with pytest.raises(mrp.MeterReadingsParseError) as exc_info:
+        mrp._load_workbook_with_fallback(repaired_but_invalid)
+    assert str(exc_info.value) == UNREADABLE_MESSAGE
+
+
+def test_parse_repairs_out_of_range_font_family() -> None:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["MATRICOLA", "LETTURA"])
+    sheet.append(["M-1", 10])
+    broken = _rewrite_zip(
+        _workbook_bytes(workbook),
+        {STYLES_PATH: lambda payload: re.sub(rb'<family val="\d+"', b'<family val="99"', payload)},
+    )
+
+    parsed = mrp.parse_meter_readings_excel(broken, "D05 2025.xlsx")
+
+    assert [(row.row_number, row.data) for row in parsed.rows] == [
+        (
+            2,
+            {
+                "sheet_name": "Sheet",
+                "matricola": "M-1",
+                "lettura_finale": Decimal("10"),
+                "record_type": "CONT_NO_TES",
+            },
+        )
+    ]
+
+
+def _full_workbook_bytes() -> bytes:
+    workbook = Workbook()
+    workbook.active.title = "Vuoto"
+    workbook.create_sheet("SenzaDimensione")["A1"] = "MATRICOLA"
+    workbook.create_sheet("Note").append(["foo", "MATRICOLA"])
+    letture = workbook.create_sheet("Letture")
+    letture.append(["Consorzio di bonifica - sintetico"])
+    letture.append([])
+    letture.append(
+        [
+            "PUNTO DI CONSEGNA",
+            "MATRICOLA",
+            "CODICE",
+            "TIPOLOGIA IDRANTE",
+            "LETTURA FINALE 2024",
+            "LETTURA FINALE 2025",
+            "TOT. M3",
+            "DATA LETTURA",
+            "DATA INTERVENTO",
+            "NOTE",
+            "ignorata",
+        ]
+    )
+    letture.append(
+        [
+            "PDC-1",
+            "M-001",
+            None,
+            "Hydropass Acmo bi-flangia DN 150",
+            "100,5",
+            1200,
+            "1.234,5",
+            "05.06.2025",
+            datetime(2025, 7, 1),
+            " nota ",
+            "x",
+        ]
+    )
+    letture.append([])
+    letture.append(["PDC-2", None, "C-9"])
+    letture.append(["Diramatore 3", None, None, None, None, None, None, None, None, "nan"])
+    letture.append(
+        ["PDC-4", "M-004", "  ", "Saracinesca", "abc", None, None, "31/02/2025", "", None, None]
+    )
+    letture.append(["PDC-5", None, None, "Hydropass Acmo bi-flangia DN 150"])
+    letture.append(
+        [None, None, None, None, None, None, None, None, None, None, "solo colonna ignorata"]
+    )
+    tipo = workbook.create_sheet("ConTipo")
+    tipo.append(["MATRICOLA", "TIPO", "LETTURA"])
+    tipo.append(["M-9", "Dismesso", "7"])
+    return _rewrite_zip(
+        _workbook_bytes(workbook),
+        {"xl/worksheets/sheet2.xml": lambda payload: re.sub(rb"<dimension [^>]*/>", b"", payload)},
+    )
+
+
+def test_parse_meter_readings_excel_full_workbook() -> None:
+    parsed = mrp.parse_meter_readings_excel(_full_workbook_bytes(), "Letture D07 campagna.xlsx")
+
+    assert parsed.filename == "Letture D07 campagna.xlsx"
+    assert parsed.distretto_code == "7"
+    assert parsed.anno == 2025
+    actual = [(row.row_number, list(row.data.items())) for row in parsed.rows]
+    common_empty = [
+        ("lettura_iniziale", None),
+        ("lettura_finale", None),
+        ("consumo_mc", None),
+        ("data_lettura", None),
+        ("data_intervento", None),
+        ("note", None),
+    ]
+    assert actual == [
+        (
+            4,
+            [
+                ("sheet_name", "Letture"),
+                ("punto_consegna", "PDC-1"),
+                ("matricola", "M-001"),
+                ("tipologia_idrante", "Hydropass Acmo bi-flangia DN 150"),
+                ("lettura_iniziale", Decimal("100.5")),
+                ("lettura_finale", Decimal("12000")),
+                ("consumo_mc", Decimal("1234.5")),
+                ("data_lettura", date(2025, 6, 5)),
+                ("data_intervento", date(2025, 7, 1)),
+                ("note", "nota"),
+                ("record_type", "CONT_NO_TES"),
+            ],
+        ),
+        (
+            6,
+            [
+                ("sheet_name", "Letture"),
+                ("punto_consegna", "PDC-2"),
+                ("matricola", "C-9"),
+                ("tipologia_idrante", None),
+                *common_empty,
+                ("record_type", "CONT_NO_TES"),
+            ],
+        ),
+        (
+            7,
+            [
+                ("sheet_name", "Letture"),
+                ("punto_consegna", "Diramatore 3"),
+                ("matricola", None),
+                ("tipologia_idrante", None),
+                *common_empty,
+                ("record_type", "DIRAMATORE"),
+            ],
+        ),
+        (
+            8,
+            [
+                ("sheet_name", "Letture"),
+                ("punto_consegna", "PDC-4"),
+                ("matricola", "M-004"),
+                ("tipologia_idrante", "Saracinesca"),
+                *common_empty,
+                ("record_type", "SARACINESCA"),
+            ],
+        ),
+        (
+            9,
+            [
+                ("sheet_name", "Letture"),
+                ("punto_consegna", "PDC-5"),
+                ("matricola", None),
+                ("tipologia_idrante", "Hydropass Acmo bi-flangia DN 150"),
+                *common_empty,
+                ("record_type", "CHIUSURA_IDRANTE"),
+            ],
+        ),
+        (
+            2,
+            [
+                ("sheet_name", "ConTipo"),
+                ("matricola", "M-9"),
+                ("record_type", "Dismesso"),
+                ("lettura_finale", Decimal("7")),
+            ],
+        ),
+    ]
+
+
+def test_parse_takes_year_from_first_sheet_header_even_when_sheet_is_skipped() -> None:
+    workbook = Workbook()
+    workbook.active.append(["Riepilogo 2023", "MATRICOLA"])
+    letture = workbook.create_sheet("Letture")
+    letture.append(["MATRICOLA", "LETTURA FINALE 2024", "LETTURA FINALE 2025"])
+    letture.append(["M-1", 5, 9])
+
+    parsed = mrp.parse_meter_readings_excel(_workbook_bytes(workbook), "D010 letture.xlsx")
+
+    assert parsed.distretto_code == "10"
+    assert parsed.anno == 2023
+    assert [(row.row_number, row.data) for row in parsed.rows] == [
+        (
+            2,
+            {
+                "sheet_name": "Letture",
+                "matricola": "M-1",
+                "lettura_finale": Decimal("9"),
+                "record_type": "CONT_NO_TES",
+            },
+        )
+    ]
+
+
+def test_parse_filename_year_wins_over_header_year() -> None:
+    workbook = Workbook()
+    workbook.active.append(["MATRICOLA", "LETTURA FINALE 2024", "LETTURA FINALE 2025"])
+    workbook.active.append(["M-1", 5, 9])
+
+    parsed = mrp.parse_meter_readings_excel(_workbook_bytes(workbook), "D3 2025.xlsx")
+
+    assert parsed.anno == 2025
+    assert parsed.distretto_code == "3"
+    assert [row.data for row in parsed.rows] == [
+        {
+            "sheet_name": "Sheet",
+            "matricola": "M-1",
+            "lettura_iniziale": Decimal("5"),
+            "lettura_finale": Decimal("9"),
+            "record_type": "CONT_NO_TES",
+        }
+    ]
