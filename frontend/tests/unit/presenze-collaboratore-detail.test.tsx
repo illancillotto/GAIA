@@ -2772,4 +2772,124 @@ describe("Presenze collaborator detail", () => {
     expect(within(noListsCard).queryByText(/Richieste/)).toBeNull();
     expect(within(noListsCard).queryByText(/Anomalie/)).toBeNull();
   });
+
+  test("H06 characterizes the read-only sections of each cartellino record", async () => {
+    mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+      collaborator: createCollaborator(),
+      items: [
+        createDailyRecord({
+          id: "rec-full",
+          work_date: "2026-06-16",
+          detail_programmed_schedule: "OPE0714",
+          schedule_code: "IGNORED",
+          detail_status: "Validata",
+          stato: "IGNORED",
+          ordinary_minutes: 420,
+          absence_minutes: 30,
+          straordinario_minutes: 90,
+          mpe_minutes: 15,
+          resolved_absence_cause: "banca_ore",
+          request_description: "Richiesta - Permesso",
+          request_status: "Approvata",
+          special_day: true,
+          grants_recovery_day: true,
+          recovery_day_credit: 1,
+          uses_recovery_day: true,
+          recovery_day_debit: 1,
+          detail_time_slots: "05:30-12:30",
+          detail_schedule_type: "Operaio",
+          detail_theoretical_hours: "7:00",
+          detail_absence_hours: "0:30",
+          punches: [
+            { id: "p-a", sequence: 1, entry_time: "05:30", exit_time: "12:30" },
+            { id: "p-b", sequence: 2, entry_time: null, exit_time: "14:00" },
+          ],
+          evidenze: "Timbratura corretta",
+          effective_extra_minutes: 105,
+        }),
+        createDailyRecord({
+          id: "rec-fallback",
+          work_date: "2026-06-17",
+          detail_programmed_schedule: null,
+          schedule_code: null,
+          detail_status: null,
+          stato: null,
+          ordinary_minutes: null,
+          absence_minutes: null,
+          straordinario_minutes: null,
+          mpe_minutes: null,
+          teo_minutes: null,
+          detail_time_slots: null,
+          detail_schedule_type: null,
+          detail_theoretical_hours: null,
+          detail_absence_hours: null,
+          effective_extra_minutes: null,
+        }),
+        createDailyRecord({
+          id: "rec-partial",
+          work_date: "2026-06-18",
+          detail_programmed_schedule: null,
+          schedule_code: "OPE0613",
+          detail_status: null,
+          stato: "Da validare",
+          teo_minutes: 390,
+          absence_minutes: 60,
+          detail_theoretical_hours: null,
+          detail_absence_hours: null,
+          request_status: "In attesa",
+          holiday_kind: "ordinary",
+          punches: [
+            { id: "p-c", sequence: 1, entry_time: "07:00", exit_time: null },
+          ],
+          effective_extra_minutes: 0,
+        }),
+      ],
+    });
+
+    render(<PresenzeCollaboratoreDetailPage />);
+
+    const cardFor = async (workDate: string) =>
+      (await screen.findByText(workDate)).closest(
+        "div.rounded-2xl",
+      ) as HTMLElement;
+    const readOnlySectionsOf = (card: HTMLElement) =>
+      Array.from(card.children)
+        .filter((child) => child.querySelector("input") === null)
+        .map((child) => child.outerHTML);
+    const recoveryFooterOf = (card: HTMLElement) => {
+      const footer = within(card)
+        .getByRole("button", { name: "Salva rettifiche" })
+        .parentElement as HTMLElement;
+      expect(footer.className).toBe("mt-3 flex flex-wrap items-center gap-3");
+      return footer.innerHTML;
+    };
+
+    expect(readOnlySectionsOf(await cardFor("2026-06-16"))).toEqual([
+      '<div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between"><div><p class="font-medium text-gray-900">2026-06-16</p><p class="text-xs text-gray-500">Orario OPE0714 · Stato Validata</p></div><div class="flex flex-wrap gap-2 text-xs"><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ord. 7.00 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ass. 0.50 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Straord. 1.50 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">MPE 0.25 h</span><span class="rounded-full bg-sky-100 px-2.5 py-1 text-sky-800">Banca ore</span><span class="rounded-full bg-amber-100 px-2.5 py-1 text-amber-800">Giorno speciale</span><span class="rounded-full bg-violet-100 px-2.5 py-1 text-violet-800">Recupero +1</span></div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Fasce:</span> 05:30-12:30</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Tipo:</span> Operaio</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore teoriche:</span> 7:00</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore assenza:</span> 0:30</div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900"><span class="font-medium text-sky-950">Causale:</span> Banca ore</div><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900 md:col-span-2"><span class="font-medium text-sky-950">Richiesta:</span> Permesso</div><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900"><span class="font-medium text-sky-950">Stato:</span> Approvata</div></div>',
+      '<div class="mt-3 grid gap-2 md:grid-cols-3"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">Timbratura 1: 05:30 / 12:30</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">Timbratura 2: — / 14:00</div></div>',
+      '<p class="mt-3 text-sm text-gray-600">Evidenze: Timbratura corretta</p>',
+    ]);
+    expect(recoveryFooterOf(await cardFor("2026-06-16"))).toBe(
+      '<span class="text-xs text-gray-500">Effettivo extra: 1.75 h</span><span class="text-xs font-medium text-violet-700">Recupero maturato: 1 giorno</span><span class="text-xs font-medium text-fuchsia-700">Recupero fruito: 1 giorno</span><button class="btn-primary" type="button">Salva rettifiche</button>',
+    );
+    expect(readOnlySectionsOf(await cardFor("2026-06-17"))).toEqual([
+      '<div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between"><div><p class="font-medium text-gray-900">2026-06-17</p><p class="text-xs text-gray-500">Orario — · Stato —</p></div><div class="flex flex-wrap gap-2 text-xs"><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ord. —</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ass. —</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Straord. —</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">MPE —</span></div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Fasce:</span> —</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Tipo:</span> —</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore teoriche:</span> —</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore assenza:</span> —</div></div>',
+      '<div class="mt-3 grid gap-2 md:grid-cols-3"></div>',
+    ]);
+    expect(recoveryFooterOf(await cardFor("2026-06-17"))).toBe(
+      '<span class="text-xs text-gray-500">Effettivo extra: —</span><button class="btn-primary" type="button">Salva rettifiche</button>',
+    );
+    expect(readOnlySectionsOf(await cardFor("2026-06-18"))).toEqual([
+      '<div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between"><div><p class="font-medium text-gray-900">2026-06-18</p><p class="text-xs text-gray-500">Orario OPE0613 · Stato Da validare</p></div><div class="flex flex-wrap gap-2 text-xs"><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ord. 7.00 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ass. 1.00 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Straord. 0.00 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">MPE 0.00 h</span><span class="rounded-full bg-violet-100 px-2.5 py-1 text-violet-800">Festivita ordinaria</span></div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Fasce:</span> 05:30-12:30</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Tipo:</span> Operaio</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore teoriche:</span> 6.50 h</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore assenza:</span> 1.00 h</div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900"><span class="font-medium text-sky-950">Causale:</span> —</div><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900 md:col-span-2"><span class="font-medium text-sky-950">Richiesta:</span> —</div><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900"><span class="font-medium text-sky-950">Stato:</span> In attesa</div></div>',
+      '<div class="mt-3 grid gap-2 md:grid-cols-3"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">Timbratura 1: 07:00 / —</div></div>',
+    ]);
+    expect(recoveryFooterOf(await cardFor("2026-06-18"))).toBe(
+      '<span class="text-xs text-gray-500">Effettivo extra: 0.00 h</span><button class="btn-primary" type="button">Salva rettifiche</button>',
+    );
+  });
 });
