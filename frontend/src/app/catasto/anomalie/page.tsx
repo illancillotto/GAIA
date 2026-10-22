@@ -577,7 +577,7 @@ function CatastoAnomaliePageContent() {
       setSummaryTotal(summaryData.total);
       setError(null);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento anomalie");
+      setError(errorMessageOr(loadError, "Errore caricamento anomalie"));
     } finally {
       setBusy(false);
     }
@@ -664,7 +664,7 @@ function CatastoAnomaliePageContent() {
       );
       setAdeScanError(null);
     } catch (loadError) {
-      setAdeScanError(loadError instanceof Error ? loadError.message : "Errore caricamento scansione AdE");
+      setAdeScanError(errorMessageOr(loadError, "Errore caricamento scansione AdE"));
     } finally {
       setAdeScanBusy(false);
     }
@@ -766,7 +766,7 @@ function CatastoAnomaliePageContent() {
       );
       await Promise.all([loadOverview(), loadCfWizard(), loadComuneWizard(), loadParticellaWizard()]);
     } catch (applyError) {
-      setCfError(applyError instanceof Error ? applyError.message : "Errore applicazione correzione CF");
+      setCfError(errorMessageOr(applyError, "Errore applicazione correzione CF"));
     } finally {
       setApplyingAnomaliaId(null);
     }
@@ -886,7 +886,7 @@ function CatastoAnomaliePageContent() {
       );
       await loadAdeScan();
     } catch (runError) {
-      setAdeScanError(runError instanceof Error ? runError.message : "Errore avvio scansione AdE");
+      setAdeScanError(errorMessageOr(runError, "Errore avvio scansione AdE"));
     } finally {
       setAdeScanBusy(false);
     }
