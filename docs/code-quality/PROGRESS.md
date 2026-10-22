@@ -14086,3 +14086,34 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   (matcher), settings-workspace 246 (parcheggiato, matcher), GIS 245, anomalie 222,
   utenze dettaglio 221, me 216 (parcheggiato), bonifica 216, ruolo tributi 204
   (freeze Ruolo). Goal globale non raggiunto.
+
+## 2026-10-22 - Ondate 28 e 29, hotspot (>200): terza tornata
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - ondata 28: R331 catasto delivery points (risoluzione codice), R332 riordino
+    practice detail, R333 NAS groups, R334 network floor plan;
+  - ondata 29: R335 operazioni import White, R336 catasto letture contatori
+    (`resolve_distretto`, ciclo unico con stesso ordine dei tentativi; forma di
+    `num_distretto` invariata), R337 operazioni sync rifornimenti White (50 -> 40),
+    R338 wiki regole metriche operazioni (file 57 -> 11);
+  - H01c catasto anomalie: salvataggio manuale condiviso, `CatastoAnomaliePageContent`
+    222 -> 216;
+  - H03b catasto GIS: `RuoloItemHeader` e `PopupFiscalButton` in
+    `components/catasto/gis/gis-popup-parts.tsx`, deduplica di due copie,
+    `CatastoGisPage` 245 -> 239, file 455 -> 448;
+  - H04c elaborazioni bonifica: classi compact/regular di riga in
+    `bonifica-sync-row-classes.ts` (11 decisioni -> 1 selettore), 216 -> 206;
+  - H05b utenze dettaglio: stato pagamenti da tabella, ternario unico sul flag
+    deceduto, costanti di guardia, `DetailContent` 221 -> 214.
+- Gate sul risultato combinato (clone privato INT18): backend exit 0, frontend
+  7317/7317, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; style gate rosso solo per
+  `ruolo/repositories.py` (freeze). Graphify catasto, riordino, network, operazioni,
+  wiki, utenze, frontend e backend exit 0.
+- Metriche di repository: Error 1814 -> 1810, Warning 2713 -> 2712, violation
+  4527 -> 4522, callable cognitive >200 9 -> 9, somma cognitive 75904 -> 75717.
+  Restano sopra 200: presenze giornaliere 287 (parcheggiato, matcher), Capacitas 259
+  (matcher), settings-workspace 246 (parcheggiato), GIS 239, anomalie 216, me 216
+  (parcheggiato), utenze dettaglio 214, bonifica 206, ruolo tributi 204 (freeze
+  Ruolo). Goal globale non raggiunto.
