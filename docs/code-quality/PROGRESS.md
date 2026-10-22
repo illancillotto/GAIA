@@ -13686,3 +13686,39 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   Progresso locale reale ma piccolo sul target (Error <=978, Warning <=2068,
   nessun callable >200): goal globale non raggiunto. `baseline-verify` del branch
   va risincronizzato (gia disallineato dopo F06).
+
+## 2026-10-22 - Ondata 7: sei slice con riduzione reale dell'aggregato
+
+- Regola dell'ondata: priorita a riduzioni reali (deduplica, rami ridondanti,
+  codice morto con prova); `ambiguous_identity` = stop senza aggirare.
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% sui runtime toccati), tutte IMPROVED anche
+  sull'aggregato del file:
+  R197 catasto anomalie (banner errore/messaggio dei 4 workspace unificati,
+  295 -> 287, file 608 -> 602); R198 elaborazioni Capacitas (box feedback di
+  3 sezioni, 273 -> 267, file 705 -> 701); R199 operazioni
+  `anomalies_analytics` (regola targa duplicata 4 volte, 165 -> 147, file
+  534 -> 518); R200 network tracking (filtro eventi per azione duplicato 4
+  volte, 180 -> 176, file 444 -> 437; gate admin-only intatto; un payload fuori
+  contratto senza `recent_events` ora mostra lista vuota invece di un errore di
+  render); R201 utenze import (ternari tone -> classi esplicite, 173 -> 166,
+  file 318 -> 304; prima spec unitaria della pagina); R203 presenze
+  configurazione (rami irraggiungibili rimossi con prova scritta e updater
+  banca ore unificati, 158 -> 153, file 469 -> 444).
+- Bloccata e parcheggiata: R202 organigramma workspace. Due unita tentate
+  (guardie `typeof window` morte negli effect, -12 cognitive; costante per la
+  condizione ripetuta 5 volte, -6): il ratchet merge-base da `ambiguous_identity`
+  su `useEffect[0]<callback>` (7 omonimi) per qualunque spostamento di righe nel
+  file. Si riprende dopo il riallineamento baseline (D-RU3), con R193, R196 e il
+  filtro sidebar VPN/Proxy Bypass.
+- Debito di test emerso: timeout vicino ai 5 s in
+  `campaign-capacitas-credential-defaults-r16` e nel test banca ore della
+  configurazione Presenze sotto carico CPU; guardie difensive irraggiungibili
+  dalla UI in `utenze/import/page.tsx` (candidate a rimozione con prova).
+- Gate sul risultato combinato (clone privato INT6): backend 8005 passed / 449
+  skipped / 0 failed, frontend 6224 test, smoke, tsc, eslint, quality-test,
+  complexity-check, next build, ratchet merge-base e branch a zero finding;
+  `lint-backend` rosso solo per `ruolo/repositories.py` (freeze). Graphify
+  catasto, network, operazioni, utenze, presenze, frontend e backend exit 0.
+- Metriche di repository: Error 1845, Warning 2725, violation 4570 (invariati),
+  somma cognitive 78037 -> 77965. Goal globale non raggiunto.
