@@ -15,6 +15,7 @@ import type {
 import { ParticellaGisDialog } from "@/components/catasto/gis/ParticellaGisDialog";
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import { searchAnagraficaSubjects } from "@/lib/api";
 import {
   capacitasGetRptCertificatoLink,
@@ -287,7 +288,7 @@ export function ParticellaDetailDialog({
         setConsorzio(null);
         setUtenze([]);
         setGeojson(null);
-        setError(e instanceof Error ? e.message : "Errore caricamento dettagli particella");
+        setError(errorMessageOr(e, "Errore caricamento dettagli particella"));
       } finally {
         setBusy(false);
       }
@@ -309,7 +310,7 @@ export function ParticellaDetailDialog({
         const { url } = await capacitasGetRptCertificatoLink(token, cco, context);
         window.open(url, "_blank", "noopener,noreferrer");
       } catch (e) {
-        setCapacitasLinkError(e instanceof Error ? e.message : "Errore generazione link Capacitas");
+        setCapacitasLinkError(errorMessageOr(e, "Errore generazione link Capacitas"));
       } finally {
         setCapacitasLinkBusy(false);
       }
@@ -351,7 +352,7 @@ export function ParticellaDetailDialog({
       }
       setSubjectLookupError("Nessun soggetto GAIA trovato per questo identificatore fiscale.");
     } catch (e) {
-      setSubjectLookupError(e instanceof Error ? e.message : "Errore apertura dettaglio soggetto");
+      setSubjectLookupError(errorMessageOr(e, "Errore apertura dettaglio soggetto"));
     } finally {
       setSubjectLookupBusyId(null);
     }
@@ -391,7 +392,7 @@ export function ParticellaDetailDialog({
       setUtenze(u);
       setGeojson(g);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore caricamento dettagli particella");
+      setError(errorMessageOr(e, "Errore caricamento dettagli particella"));
     } finally {
       setBusy(false);
     }
@@ -411,7 +412,7 @@ export function ParticellaDetailDialog({
       setSyncMessage(response.message);
       await reloadCurrentParticella();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore sync particella Capacitas");
+      setError(errorMessageOr(e, "Errore sync particella Capacitas"));
     } finally {
       setSyncBusy(false);
     }
