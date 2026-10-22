@@ -16,6 +16,7 @@ import {
   updateWikiConversationGovernanceConfig,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   WikiConversationGovernanceConfig,
   WikiConversationMetricsBackfillJob,
@@ -63,12 +64,11 @@ function getActiveFilters(input: {
   };
 }
 
-function KpiCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function KpiCard({ label, value }: { label: string; value: string }) {
   return (
     <article className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">{label}</p>
       <p className="mt-2 text-2xl font-semibold text-gray-900">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-gray-500">{hint}</p> : null}
     </article>
   );
 }
@@ -152,7 +152,7 @@ export function WikiConversationGovernanceSettingsPage() {
         }
         setError(null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento configurazione");
+        setError(errorMessageOr(loadError, "Errore caricamento configurazione"));
       } finally {
         setLoading(false);
       }
@@ -202,7 +202,7 @@ export function WikiConversationGovernanceSettingsPage() {
       setConfig(response);
       setError(null);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore salvataggio soglie");
+      setError(errorMessageOr(saveError, "Errore salvataggio soglie"));
     } finally {
       setSavingRules(false);
     }
@@ -225,7 +225,7 @@ export function WikiConversationGovernanceSettingsPage() {
       await loadChainConsole(token, selectedChainId);
       setError(null);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore backfill metriche");
+      setError(errorMessageOr(saveError, "Errore backfill metriche"));
     } finally {
       setQueueingBackfill(false);
     }
@@ -244,7 +244,7 @@ export function WikiConversationGovernanceSettingsPage() {
       await loadChainConsole(token, rootJobId);
       setError(null);
     } catch (retryError) {
-      setError(retryError instanceof Error ? retryError.message : "Errore riaccodamento job");
+      setError(errorMessageOr(retryError, "Errore riaccodamento job"));
     } finally {
       setRetryingJobId(null);
     }
@@ -262,7 +262,7 @@ export function WikiConversationGovernanceSettingsPage() {
       await loadChainConsole(token, selectedChainId);
       setError(null);
     } catch (clearError) {
-      setError(clearError instanceof Error ? clearError.message : "Errore pulizia storico");
+      setError(errorMessageOr(clearError, "Errore pulizia storico"));
     } finally {
       setClearingHistory(false);
     }
@@ -279,7 +279,7 @@ export function WikiConversationGovernanceSettingsPage() {
       setSelectedChain(detail);
       setSelectedChainId(rootJobId);
     } catch (detailError) {
-      setError(detailError instanceof Error ? detailError.message : "Errore caricamento chain");
+      setError(errorMessageOr(detailError, "Errore caricamento chain"));
     }
   }
 
