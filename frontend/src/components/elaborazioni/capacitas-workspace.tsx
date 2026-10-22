@@ -302,6 +302,22 @@ function CapacitasSectionFeedback({ error, statusMessage }: { error: string | nu
   );
 }
 
+function CapacitasItemStatusBadge({ status, successStatus }: { status: string; successStatus: string }) {
+  return (
+    <span
+      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${
+        status === successStatus
+          ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+          : status === "failed"
+            ? "bg-rose-50 text-rose-700 ring-rose-200"
+            : "bg-amber-50 text-amber-700 ring-amber-200"
+      }`}
+    >
+      {status}
+    </span>
+  );
+}
+
 const JOB_POLL_INTERVAL_MS = 15000;
 // Gli avvisi inCASS restano "in coda" per ore quando si lancia un harvest massivo
 // e la lista non è paginata: allunghiamo il polling e rallentiamo ancora quando
@@ -1684,9 +1700,7 @@ export function ElaborazioniCapacitasWorkspace({
                                         <tr key={`${job.id}-${item.particella_id}-${item.label}`}>
                                           <td className="font-medium text-gray-900">{item.label}</td>
                                           <td>
-                                            <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${item.status === "synced" ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : item.status === "failed" ? "bg-rose-50 text-rose-700 ring-rose-200" : "bg-amber-50 text-amber-700 ring-amber-200"}`}>
-                                              {item.status}
-                                            </span>
+                                            <CapacitasItemStatusBadge status={item.status} successStatus="synced" />
                                           </td>
                                           <td className="text-sm text-gray-700">{item.message}</td>
                                         </tr>
@@ -2237,17 +2251,7 @@ export function ElaborazioniCapacitasWorkspace({
                         </td>
                         <td className="text-xs text-gray-500">{item.resolved_subject_id ?? "—"}</td>
                         <td>
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${
-                              item.status === "imported"
-                                ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                                : item.status === "failed"
-                                  ? "bg-rose-50 text-rose-700 ring-rose-200"
-                                  : "bg-amber-50 text-amber-700 ring-amber-200"
-                            }`}
-                          >
-                            {item.status}
-                          </span>
+                          <CapacitasItemStatusBadge status={item.status} successStatus="imported" />
                         </td>
                         <td className="text-sm text-gray-700">
                           {item.imported_records}/{item.history_records_total} importati
@@ -2879,17 +2883,7 @@ export function ElaborazioniCapacitasWorkspace({
                                     </td>
                                     <td className="text-sm text-gray-700">{item.identifier ?? "—"}</td>
                                     <td>
-                                      <span
-                                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${
-                                          item.status === "synced"
-                                            ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                                            : item.status === "failed"
-                                              ? "bg-rose-50 text-rose-700 ring-rose-200"
-                                              : "bg-amber-50 text-amber-700 ring-amber-200"
-                                        }`}
-                                      >
-                                        {item.status}
-                                      </span>
+                                      <CapacitasItemStatusBadge status={item.status} successStatus="synced" />
                                     </td>
                                     <td className="text-sm text-gray-700">
                                       {item.notices_synced}/{item.notices_found}
