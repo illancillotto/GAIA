@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldError } from "react-hook-form";
 
 import { ProtectedPage } from "@/components/app/protected-page";
 import { CatastoHero, CatastoMiniStat, CatastoNoticeCard, CatastoPanelHeader } from "@/components/catasto/module-chrome";
@@ -33,6 +33,10 @@ const DEFAULT_VALUES: ElaborazioneRichiestaCreateInput = {
   subalterno: "",
   tipo_visura: "Sintetica",
 };
+
+function FieldErrorMessage({ error }: { error?: FieldError }) {
+  return error ? <p className="text-xs text-red-600">{error.message}</p> : null;
+}
 
 export function CatastoRequestWorkspace({ initialMode = "single" }: RequestWorkspaceProps) {
   const pathname = usePathname();
@@ -272,7 +276,7 @@ export function CatastoRequestWorkspace({ initialMode = "single" }: RequestWorks
                     </option>
                   ))}
                 </select>
-                {errors.comune ? <p className="text-xs text-red-600">{errors.comune.message}</p> : null}
+                <FieldErrorMessage error={errors.comune} />
               </label>
 
               <label className="space-y-2">
@@ -294,7 +298,7 @@ export function CatastoRequestWorkspace({ initialMode = "single" }: RequestWorks
                     pattern: { value: /^\d+$/, message: "Inserisci un valore numerico" },
                   })}
                 />
-                {errors.foglio ? <p className="text-xs text-red-600">{errors.foglio.message}</p> : null}
+                <FieldErrorMessage error={errors.foglio} />
               </label>
 
               <label className="space-y-2">
@@ -308,7 +312,7 @@ export function CatastoRequestWorkspace({ initialMode = "single" }: RequestWorks
                     pattern: { value: /^\d+$/, message: "Inserisci un valore numerico" },
                   })}
                 />
-                {errors.particella ? <p className="text-xs text-red-600">{errors.particella.message}</p> : null}
+                <FieldErrorMessage error={errors.particella} />
               </label>
 
               <label className="space-y-2">
@@ -321,7 +325,7 @@ export function CatastoRequestWorkspace({ initialMode = "single" }: RequestWorks
                     pattern: { value: /^\d*$/, message: "Solo valori numerici" },
                   })}
                 />
-                {errors.subalterno ? <p className="text-xs text-red-600">{errors.subalterno.message}</p> : null}
+                <FieldErrorMessage error={errors.subalterno} />
               </label>
 
               <label className="space-y-2">
