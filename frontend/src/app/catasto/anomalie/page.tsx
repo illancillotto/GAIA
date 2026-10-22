@@ -64,6 +64,7 @@ type ManualQueueFilterMode = "all" | "without_wizard" | "unworked";
 type SortDirection = "asc" | "desc";
 type WorkspaceMode = "cf" | "comune" | "particella" | null;
 type TabId = "manuale" | "cf" | "comune" | "particella" | "ade";
+const TAB_IDS: readonly TabId[] = ["manuale", "cf", "comune", "particella", "ade"];
 type AdeScanBatch = ElaborazioneBatch & { name: string };
 type BatchWorkspaceState = {
   href: string;
@@ -137,6 +138,10 @@ function parseWorkspaceMode(value: string | null): WorkspaceMode {
   return null;
 }
 
+function parseTabId(value: string | null): TabId | undefined {
+  return TAB_IDS.find((id) => id === value);
+}
+
 function parseManualFilterMode(value: string | null): ManualQueueFilterMode {
   if (value === "without_wizard" || value === "unworked") {
     return value;
@@ -156,6 +161,14 @@ function parseSortField(value: string | null): CatAnomaliaSortField {
     return value;
   }
   return "created_at";
+}
+
+function buildQueryString(entries: Array<[key: string, value: string, include: boolean]>): string {
+  const params = new URLSearchParams();
+  for (const [key, value, include] of entries) {
+    if (include) params.set(key, value);
+  }
+  return params.toString();
 }
 
 function getPageCount(total: number, pageSize: number): number {
@@ -486,19 +499,9 @@ function CatastoAnomaliePageContent() {
   const [summaryTotal, setSummaryTotal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabId>(() => {
-    const fromTab = searchParams.get("tab");
-    if (
-      fromTab === "manuale"
-      || fromTab === "cf"
-      || fromTab === "comune"
-      || fromTab === "particella"
-      || fromTab === "ade"
-    ) {
-      return fromTab;
-    }
-    return parseWorkspaceMode(searchParams.get("workspace")) ?? "cf";
-  });
+  const [tab, setTab] = useState<TabId>(
+    () => parseTabId(searchParams.get("tab")) ?? parseWorkspaceMode(searchParams.get("workspace")) ?? "cf",
+  );
   const wizardMode: WorkspaceMode = tab === "cf" || tab === "comune" || tab === "particella" ? tab : null;
   const [cfItems, setCfItems] = useState<CatAnomaliaCfWizardItem[]>([]);
   const [cfTotal, setCfTotal] = useState(0);
@@ -1212,15 +1215,14 @@ function CatastoAnomaliePageContent() {
     ];
   }, [adeScanSummary, workQueues]);
   const activeTabLabel = tabs.find((entry) => entry.id === tab)!.label;
-  const activeWorkspaceCount = wizardMode === "cf"
-    ? cfTotal
-    : wizardMode === "comune"
-      ? comuneTotal
-      : wizardMode === "particella"
-        ? particellaTotal
-        : tab === "ade"
-          ? adeScanSummary?.total_unmatched ?? 0
-          : total;
+  const workspaceCounts: Record<TabId, number> = {
+    manuale: total,
+    cf: cfTotal,
+    comune: comuneTotal,
+    particella: particellaTotal,
+    ade: adeScanSummary?.total_unmatched ?? 0,
+  };
+  const activeWorkspaceCount = workspaceCounts[tab];
   const overviewPageCount = getPageCount(total, OVERVIEW_PAGE_SIZE);
   const cfPageCount = getPageCount(cfTotal, WIZARD_PAGE_SIZE);
   const comunePageCount = getPageCount(comuneTotal, WIZARD_PAGE_SIZE);
@@ -1280,19 +1282,19 @@ function CatastoAnomaliePageContent() {
   }, [selectedManualAnomalia]);
 
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (filters.tipo) params.set("tipo", filters.tipo);
-    if (filters.severita) params.set("severita", filters.severita);
-    if (filters.status) params.set("status", filters.status);
-    if (filters.anno) params.set("anno", filters.anno);
-    if (filters.distretto) params.set("distretto", filters.distretto);
-    if (overviewPage > 1) params.set("page", String(overviewPage));
-    if (tab !== "cf") params.set("tab", tab);
-    if (manualSearch.trim()) params.set("q", manualSearch.trim());
-    if (manualFilterMode !== "all") params.set("manual", manualFilterMode);
-    if (manualSortBy !== "created_at") params.set("sort_by", manualSortBy);
-    if (manualSortDir !== "desc") params.set("sort_dir", manualSortDir);
-    const next = params.toString();
+    const next = buildQueryString([
+      ["tipo", filters.tipo, Boolean(filters.tipo)],
+      ["severita", filters.severita, Boolean(filters.severita)],
+      ["status", filters.status, Boolean(filters.status)],
+      ["anno", filters.anno, Boolean(filters.anno)],
+      ["distretto", filters.distretto, Boolean(filters.distretto)],
+      ["page", String(overviewPage), overviewPage > 1],
+      ["tab", tab, tab !== "cf"],
+      ["q", manualSearch.trim(), Boolean(manualSearch.trim())],
+      ["manual", manualFilterMode, manualFilterMode !== "all"],
+      ["sort_by", manualSortBy, manualSortBy !== "created_at"],
+      ["sort_dir", manualSortDir, manualSortDir !== "desc"],
+    ]);
     const current = searchParams.toString();
     if (next !== current) {
       router.replace(next ? `/catasto/anomalie?${next}` : "/catasto/anomalie");
