@@ -59,6 +59,10 @@ function asLinkedMeterReading(value: unknown): LinkedMeterReadingSummary | null 
   return value as LinkedMeterReadingSummary;
 }
 
+function formatActivityDateTime(value: unknown, fallback = "—"): string {
+  return value ? new Date(value as string).toLocaleString("it-IT") : fallback;
+}
+
 function AttivitaDetailContent({ activityId, context }: { activityId: string; context: string | null }) {
   const [activity, setActivity] = useState<Record<string, unknown> | null>(null);
   const [attachments, setAttachments] = useState<Record<string, unknown>[]>([]);
@@ -190,11 +194,11 @@ function AttivitaDetailContent({ activityId, context }: { activityId: string; co
           items={[
             {
               label: "Inizio",
-              value: activity.started_at ? new Date(activity.started_at as string).toLocaleString("it-IT") : "—",
+              value: formatActivityDateTime(activity.started_at),
             },
             {
               label: "Fine",
-              value: activity.ended_at ? new Date(activity.ended_at as string).toLocaleString("it-IT") : "—",
+              value: formatActivityDateTime(activity.ended_at),
             },
             {
               label: "Operatore",
@@ -276,11 +280,11 @@ function AttivitaDetailContent({ activityId, context }: { activityId: string; co
               },
               {
                 label: "Ricezione server",
-                value: activity.server_received_at ? new Date(activity.server_received_at as string).toLocaleString("it-IT") : "—",
+                value: formatActivityDateTime(activity.server_received_at),
               },
               {
                 label: "Invio revisione",
-                value: activity.submitted_at ? new Date(activity.submitted_at as string).toLocaleString("it-IT") : "Non inviato",
+                value: formatActivityDateTime(activity.submitted_at, "Non inviato"),
               },
               {
                 label: "Distanza",
@@ -331,7 +335,7 @@ function AttivitaDetailContent({ activityId, context }: { activityId: string; co
               },
               {
                 label: "Data revisione",
-                value: activity.reviewed_at ? new Date(activity.reviewed_at as string).toLocaleString("it-IT") : "—",
+                value: formatActivityDateTime(activity.reviewed_at),
               },
             ]}
           />
