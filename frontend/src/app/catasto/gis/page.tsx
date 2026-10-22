@@ -26,6 +26,7 @@ import { Dui2026LivePanel } from "@/components/catasto/gis/Dui2026LivePanel";
 import DrawingTools from "@/components/catasto/gis/DrawingTools";
 import GisWorkspace, { GisBasemapControl } from "@/components/catasto/gis/GisWorkspace";
 import GisLayerControls from "@/components/catasto/gis/GisLayerControls";
+import { PopupFiscalButton, RuoloItemHeader } from "@/components/catasto/gis/gis-popup-parts";
 import { useGisArchive, type OverlayLayerState } from "@/components/catasto/gis/use-gis-archive";
 import SelectionPanel from "@/components/catasto/gis/SelectionPanel";
 import WhiteCompanyReportsPanel, {
@@ -1253,13 +1254,7 @@ export default function CatastoGisPage() {
                             <div className="mt-3 max-h-44 space-y-2 overflow-y-auto pr-1">
                               {popupDuiDetail.ruolo_summary.items.map((item, index) => (
                                 <div key={`${item.codice_partita ?? "partita"}-${item.subalterno ?? index}`} className="rounded-xl border border-emerald-100 bg-white/90 px-3 py-2 text-xs">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="font-semibold text-slate-800">
-                                      {item.subalterno ? `Sub ${item.subalterno}` : "Sub ND"}
-                                      {item.coltura ? ` · ${item.coltura}` : ""}
-                                    </div>
-                                    <div className="text-[11px] font-medium text-slate-500">Anno {item.anno_tributario}</div>
-                                  </div>
+                                  <RuoloItemHeader subalterno={item.subalterno} coltura={item.coltura} anno_tributario={item.anno_tributario} />
                                   <div className="mt-1 text-[11px] text-slate-500">
                                     {item.codice_partita ? `Partita ${item.codice_partita}` : "Partita ND"}
                                     {item.codice_cnc ? ` · CNC ${item.codice_cnc}` : ""}
@@ -1547,29 +1542,19 @@ export default function CatastoGisPage() {
                                 </div>
                                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600">
                                   {popupParticella.titolare.codice_fiscale ? (
-                                    <span>
-                                      CF{" "}
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleOpenPopupSubject()}
-                                        disabled={popupSubjectLookupBusy}
-                                        className="font-mono font-semibold text-slate-800 underline underline-offset-2 disabled:cursor-wait disabled:no-underline disabled:opacity-70"
-                                      >
-                                        {popupSubjectLookupBusy ? "Apertura..." : popupParticella.titolare.codice_fiscale}
-                                      </button>
-                                    </span>
+                                    <PopupFiscalButton
+                                      label="CF"
+                                      value={popupParticella.titolare.codice_fiscale}
+                                      busy={popupSubjectLookupBusy}
+                                      onOpen={handleOpenPopupSubject}
+                                    />
                                   ) : popupParticella.titolare.partita_iva ? (
-                                    <span>
-                                      P.IVA{" "}
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleOpenPopupSubject()}
-                                        disabled={popupSubjectLookupBusy}
-                                        className="font-mono font-semibold text-slate-800 underline underline-offset-2 disabled:cursor-wait disabled:no-underline disabled:opacity-70"
-                                      >
-                                        {popupSubjectLookupBusy ? "Apertura..." : popupParticella.titolare.partita_iva}
-                                      </button>
-                                    </span>
+                                    <PopupFiscalButton
+                                      label="P.IVA"
+                                      value={popupParticella.titolare.partita_iva}
+                                      busy={popupSubjectLookupBusy}
+                                      onOpen={handleOpenPopupSubject}
+                                    />
                                   ) : null}
                                   {popupParticella.titolare.titoli ? <span>{popupParticella.titolare.titoli}</span> : null}
                                 </div>
@@ -1664,13 +1649,7 @@ export default function CatastoGisPage() {
                           <div className="mt-3 max-h-44 space-y-2 overflow-y-auto pr-1">
                             {popupParticella.ruolo_summary.items.map((item, index) => (
                               <div key={`${item.anno_tributario}-${item.subalterno ?? "sub"}-${item.codice_partita ?? index}`} className="rounded-xl border border-emerald-100 bg-white/90 px-3 py-2 text-xs">
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="font-semibold text-slate-800">
-                                    {item.subalterno ? `Sub ${item.subalterno}` : "Sub ND"}
-                                    {item.coltura ? ` · ${item.coltura}` : ""}
-                                  </div>
-                                  <div className="text-[11px] font-medium text-slate-500">Anno {item.anno_tributario}</div>
-                                </div>
+                                <RuoloItemHeader subalterno={item.subalterno} coltura={item.coltura} anno_tributario={item.anno_tributario} />
                                 <div className="mt-1 text-[11px] text-slate-500">
                                   {item.domanda_irrigua ? `Domanda ${item.domanda_irrigua}` : "Domanda ND"}
                                   {item.codice_partita ? ` · Partita ${item.codice_partita}` : ""}

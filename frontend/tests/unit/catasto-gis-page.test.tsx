@@ -1187,4 +1187,81 @@ describe("CatastoGisPage", () => {
       vi.useRealTimers();
     });
   });
+
+  describe("H03b role item header and fiscal button characterization", () => {
+    const roleItems = [
+      { anno_tributario: 2025, subalterno: "2", coltura: "Mais", codice_partita: "P1" },
+      { anno_tributario: 2024, subalterno: null, coltura: null, codice_partita: null },
+      { anno_tributario: 2023, subalterno: "", coltura: "", codice_partita: "P3" },
+    ];
+    const headerHtml = (label: string, year: number) =>
+      `<div class="flex items-center justify-between gap-2"><div class="font-semibold text-slate-800">${label}</div><div class="text-[11px] font-medium text-slate-500">Anno ${year}</div></div>`;
+    const expectedHeaders = [headerHtml("Sub 2 · Mais", 2025), headerHtml("Sub ND", 2024), headerHtml("Sub ND", 2023)];
+    const headers = (popup: HTMLElement) =>
+      Array.from(popup.querySelectorAll("div.border-emerald-100.bg-white\\/90 > div.flex.items-center.justify-between")) as HTMLElement[];
+    const textNodes = (header: HTMLElement) => Array.from(header.firstElementChild!.childNodes).map((node) => node.textContent);
+    const fiscalClass = "font-mono font-semibold text-slate-800 underline underline-offset-2 disabled:cursor-wait disabled:no-underline disabled:opacity-70";
+
+    test("renders identical role item headers in the parcel popup", async () => {
+      render(<CatastoGisPage />);
+      await act(async () => {
+        (mocks.mapProps.onParticellaClick as (value: unknown) => void)({ ...richParticella, ruolo_summary: { ...richParticella.ruolo_summary, items: roleItems } });
+      });
+      const popup = screen.getByRole("button", { name: "Chiudi dettaglio particella GIS" }).closest("[data-gis-parcel-panel]") as HTMLElement;
+      const found = headers(popup);
+      expect(found.map((header) => header.outerHTML)).toEqual(expectedHeaders);
+      expect(found.map(textNodes)).toEqual([["Sub 2", " · Mais"], ["Sub ND"], ["Sub ND"]]);
+      expect(found.map((header) => header.parentElement!.children[1].textContent)).toEqual(["Domanda ND · Partita P1", "Domanda ND", "Domanda ND · Partita P3"]);
+    });
+
+    test("renders identical role item headers in the DUI popup", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetDui2026LatestLayer).toHaveBeenCalled());
+      const detail = await mocks.catastoGisGetDui2026DomandaDetail();
+      mocks.catastoGisGetDui2026DomandaDetail.mockResolvedValueOnce({ ...detail, ruolo_summary: { ...detail.ruolo_summary, items: roleItems } });
+      await act(async () => {
+        await (mocks.mapProps.onOverlayFeatureClick as (value: unknown) => Promise<void>)({ layer_key: "dui-2026-live", properties: { domanda_irrigua: "DUI-1" } });
+      });
+      const popup = screen.getByRole("button", { name: "Chiudi dettaglio domanda DUI 2026" }).closest(".pointer-events-none") as HTMLElement;
+      const found = headers(popup);
+      expect(found.map((header) => header.outerHTML)).toEqual(expectedHeaders);
+      expect(found.map(textNodes)).toEqual([["Sub 2", " · Mais"], ["Sub ND"], ["Sub ND"]]);
+      expect(found.map((header) => header.parentElement!.children[1].textContent)).toEqual(["Partita P1", "Partita ND", "Partita P3"]);
+    });
+
+    test.each([
+      ["CF", { codice_fiscale: " ALF 001 ", partita_iva: "IGNORED" }, " ALF 001 ", "ALF001"],
+      ["P.IVA", { codice_fiscale: null, partita_iva: "01234567890" }, "01234567890", "01234567890"],
+    ])("renders the %s owner button with its busy state", async (label, fiscal, value, identifier) => {
+      let resolveSearch: (value: unknown) => void = () => undefined;
+      mocks.searchAnagraficaSubjects.mockReturnValueOnce(new Promise((resolve) => { resolveSearch = resolve; }));
+      render(<CatastoGisPage />);
+      await act(async () => {
+        (mocks.mapProps.onParticellaClick as (value: unknown) => void)({ ...richParticella, titolare: { ...richParticella.titolare, subject_id: null, ...fiscal } });
+      });
+      const button = document.querySelector("button.font-mono") as HTMLButtonElement;
+      expect(document.querySelectorAll("button.font-mono")).toHaveLength(1);
+      expect(button.parentElement!.outerHTML).toBe(`<span>${label} <button type="button" class="${fiscalClass}">${value}</button></span>`);
+      expect(Array.from(button.parentElement!.childNodes).map((node) => node.textContent)).toEqual([label, " ", value]);
+
+      fireEvent.click(button);
+      expect(mocks.searchAnagraficaSubjects).toHaveBeenCalledWith("token", identifier, 20);
+      expect(button.parentElement!.outerHTML).toBe(`<span>${label} <button type="button" class="${fiscalClass}" disabled="">Apertura...</button></span>`);
+      fireEvent.click(button);
+      expect(mocks.searchAnagraficaSubjects).toHaveBeenCalledTimes(1);
+
+      await act(async () => { resolveSearch({ items: [] }); });
+      expect(button.parentElement!.outerHTML).toBe(`<span>${label} <button type="button" class="${fiscalClass}">${value}</button></span>`);
+      expect(screen.getByText("Nessun soggetto GAIA trovato per questo identificatore fiscale.")).toBeInTheDocument();
+    });
+
+    test("renders no owner button without fiscal identifiers", async () => {
+      render(<CatastoGisPage />);
+      await act(async () => {
+        (mocks.mapProps.onParticellaClick as (value: unknown) => void)({ ...richParticella, titolare: { ...richParticella.titolare, codice_fiscale: null, partita_iva: null, titoli: "Proprieta" } });
+      });
+      expect(document.querySelector("button.font-mono")).toBeNull();
+      expect(screen.getByText("Proprieta")).toBeInTheDocument();
+    });
+  });
 });
