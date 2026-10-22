@@ -17,6 +17,7 @@ import {
   updatePresenzeDailyRecord,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import {
   currentMonthValue,
   monthBounds,
@@ -118,7 +119,7 @@ export default function PresenzeAnomaliePage() {
         const collaboratorResponse = await listPresenzeCollaborators(token, { page: 1, pageSize: 200 });
         setCollaborators(collaboratorResponse.items);
       })
-      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Errore caricamento anomalie"));
+      .catch((loadError) => setError(errorMessageOr(loadError, "Errore caricamento anomalie")));
   }, []);
 
   useEffect(() => {
@@ -164,7 +165,7 @@ export default function PresenzeAnomaliePage() {
           ]),
         );
       })
-      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Errore caricamento anomalie"))
+      .catch((loadError) => setError(errorMessageOr(loadError, "Errore caricamento anomalie")))
       .finally(() => setIsLoadingRows(false));
   }, [calendarMonth, deferredSearch, onlyAnomalies, onlyRequests, selectedCollaboratorId, selectedMonth]);
 
@@ -182,7 +183,7 @@ export default function PresenzeAnomaliePage() {
       setMonthsWithAnomalies(summarizeMonthsWithAnomalies(response.items));
       setHasScannedMonths(true);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore scansione mesi con anomalie");
+      setError(errorMessageOr(loadError, "Errore scansione mesi con anomalie"));
     } finally {
       setIsScanningMonths(false);
     }
@@ -207,7 +208,7 @@ export default function PresenzeAnomaliePage() {
     }
     setEditor({
       kmValue: selectedRecord.km_value != null ? String(selectedRecord.km_value) : "",
-      trasfertaMinutes: selectedRecord.trasferta_minutes != null ? formatMinutesInput(selectedRecord.trasferta_minutes) : "",
+      trasfertaMinutes: formatMinutesInput(selectedRecord.trasferta_minutes),
       trasfertaMontano: selectedRecord.trasferta_montano,
       reperibilitaGiornaliera: selectedRecord.reperibilita_unit !== "none" && (selectedRecord.reperibilita_quantity ?? 0) > 0,
       overrideStraordinario: formatMinutesInput(selectedRecord.override_straordinario_minutes),
@@ -224,9 +225,15 @@ export default function PresenzeAnomaliePage() {
       .then((detail) => {
         setRecordDetails((current) => ({ ...current, [detail.id]: detail }));
       })
-      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Errore caricamento dettaglio giornaliera"))
+      .catch((loadError) => setError(errorMessageOr(loadError, "Errore caricamento dettaglio giornaliera")))
       .finally(() => setIsLoadingRecordDetail(false));
   }, [recordDetails, selectedRecordId]);
+
+  function updateEditor(patch: Partial<DailyEditForm>) {
+    // The editor fields are rendered only while `editor` is set, and it is reset to null only by the
+    // selection effect after a commit that already removed them: the updater never sees a null form.
+    setEditor((current) => ({ ...(current as DailyEditForm), ...patch }));
+  }
 
   const canEdit = Boolean(currentUser);
   const otherMonthsWithAnomalies = useMemo(
@@ -268,7 +275,7 @@ export default function PresenzeAnomaliePage() {
       setRecordDetails((current) => ({ ...current, [updated.id]: updated }));
       setSuccess(`Giornata ${updated.work_date} aggiornata.`);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore salvataggio giornaliera");
+      setError(errorMessageOr(saveError, "Errore salvataggio giornaliera"));
     } finally {
       setIsSaving(false);
     }
@@ -360,7 +367,7 @@ export default function PresenzeAnomaliePage() {
               <p className="text-sm text-amber-900">Ricerca anomalie nei mesi precedenti…</p>
             ) : null}
             {!isScanningMonths && !hasScannedMonths ? (
-              <div className={autoFallbackFromMonth || monthsWithAnomalies.length > 0 ? "mt-3" : undefined}>
+              <div className="mt-3">
                 <button type="button" className="btn-secondary" onClick={() => void handleScanMonths()}>
                   Cerca anomalie negli ultimi {MONTHS_TO_SCAN} mesi
                 </button>
@@ -495,20 +502,16 @@ export default function PresenzeAnomaliePage() {
                   <div className="grid gap-4 md:grid-cols-2">
                     <label className="block text-sm font-medium text-gray-700">
                       KM carburante
-                      <input className="form-control mt-1" value={editor.kmValue} onChange={(event) => setEditor((current) => current ? { ...current, kmValue: event.target.value } : current)} placeholder="Es. 24" />
+                      <input className="form-control mt-1" value={editor.kmValue} onChange={(event) => updateEditor({ kmValue: event.target.value })} placeholder="Es. 24" />
                     </label>
                     <div className="block text-sm font-medium text-gray-700">
                       Trasferta
-                      <input className="form-control mt-1" value={editor.trasfertaMinutes} onChange={(event) => setEditor((current) => current ? { ...current, trasfertaMinutes: event.target.value } : current)} placeholder="HH:MM oppure minuti" />
+                      <input className="form-control mt-1" value={editor.trasfertaMinutes} onChange={(event) => updateEditor({ trasfertaMinutes: event.target.value })} placeholder="HH:MM oppure minuti" />
                       <label className="mt-2 flex items-center gap-2 text-sm font-medium text-gray-700">
                         <input
                           type="checkbox"
                           checked={editor.trasfertaMontano}
-                          onChange={(event) =>
-                            setEditor((current) =>
-                              current ? { ...current, trasfertaMontano: event.target.checked } : current,
-                            )
-                          }
+                          onChange={(event) => updateEditor({ trasfertaMontano: event.target.checked })}
                           aria-label="Comune montano"
                         />
                         <span>Comune montano</span>
@@ -520,11 +523,7 @@ export default function PresenzeAnomaliePage() {
                         <input
                           type="checkbox"
                           checked={editor.reperibilitaGiornaliera}
-                          onChange={(event) =>
-                            setEditor((current) =>
-                              current ? { ...current, reperibilitaGiornaliera: event.target.checked } : current,
-                            )
-                          }
+                          onChange={(event) => updateEditor({ reperibilitaGiornaliera: event.target.checked })}
                           aria-label="Reperibilita giornaliera"
                         />
                         <span>Segna reperibilita per l&apos;intera giornata</span>
@@ -532,11 +531,11 @@ export default function PresenzeAnomaliePage() {
                     </label>
                     <label className="block text-sm font-medium text-gray-700">
                       Straordinario override
-                      <input className="form-control mt-1" value={editor.overrideStraordinario} onChange={(event) => setEditor((current) => current ? { ...current, overrideStraordinario: event.target.value } : current)} placeholder="HH:MM oppure minuti" />
+                      <input className="form-control mt-1" value={editor.overrideStraordinario} onChange={(event) => updateEditor({ overrideStraordinario: event.target.value })} placeholder="HH:MM oppure minuti" />
                     </label>
                     <label className="block text-sm font-medium text-gray-700">
                       Maggior presenza override
-                      <input className="form-control mt-1" value={editor.overrideMpe} onChange={(event) => setEditor((current) => current ? { ...current, overrideMpe: event.target.value } : current)} placeholder="HH:MM oppure minuti" />
+                      <input className="form-control mt-1" value={editor.overrideMpe} onChange={(event) => updateEditor({ overrideMpe: event.target.value })} placeholder="HH:MM oppure minuti" />
                     </label>
                     <div className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-3 text-sm text-gray-700">
                       <p className="font-medium text-gray-900">Valori letti</p>
@@ -551,7 +550,7 @@ export default function PresenzeAnomaliePage() {
                     </div>
                     <label className="block text-sm font-medium text-gray-700 md:col-span-2">
                       Nota operativa
-                      <textarea className="form-control mt-1 min-h-[110px]" value={editor.manualNote} onChange={(event) => setEditor((current) => current ? { ...current, manualNote: event.target.value } : current)} placeholder="Note per giustificazioni, carburante, straordinari o verifiche da fare." />
+                      <textarea className="form-control mt-1 min-h-[110px]" value={editor.manualNote} onChange={(event) => updateEditor({ manualNote: event.target.value })} placeholder="Note per giustificazioni, carburante, straordinari o verifiche da fare." />
                     </label>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-3">
