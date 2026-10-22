@@ -237,6 +237,10 @@ function formatOperationKind(kind: BulkOperationHistoryItem["kind"]): string {
   return "Tipo non rilevato";
 }
 
+function bulkJobExportFilename(kind: BulkOperationHistoryItem["kind"] | null, format: ExportFormat): string {
+  return `${kind === "CF_PIVA_PARTICELLE" ? "catasto-intestatari-da-cf" : "catasto-intestatari"}.${format}`;
+}
+
 function inferKindFromHeaders(headers: string[]): "CF_PIVA_PARTICELLE" | "COMUNE_FOGLIO_PARTICELLA_INTESTATARI" {
   const comuneKey = pickColumn(headers, ["comune", "codice_comune", "nome_comune"]);
   const foglioKey = pickColumn(headers, ["foglio"]);
@@ -594,8 +598,22 @@ export function AnagraficaBulkPanel() {
     setIsExporting(true);
     try {
       const blob = await catastoDownloadElaborazioneMassivaJobExport(token, activeJobId!, format);
-      triggerDownload(blob, `${inferredKind === "CF_PIVA_PARTICELLE" ? "catasto-intestatari-da-cf" : "catasto-intestatari"}.${format}`);
+      triggerDownload(blob, bulkJobExportFilename(inferredKind, format));
       setError(null);
+    } finally {
+      setIsExporting(false);
+    }
+  }
+
+  async function reexportJob(item: BulkOperationHistoryItem, format: ExportFormat): Promise<void> {
+    const token = getStoredAccessToken();
+    if (!token) return;
+    setIsExporting(true);
+    try {
+      const blob = await catastoDownloadElaborazioneMassivaJobExport(token, item.id, format);
+      triggerDownload(blob, bulkJobExportFilename(item.kind, format));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Errore export job");
     } finally {
       setIsExporting(false);
     }
@@ -1089,21 +1107,7 @@ export function AnagraficaBulkPanel() {
                     type="button"
                     className="btn-secondary"
                     disabled={isProcessing || isExporting}
-                    onClick={() => {
-                      const token = getStoredAccessToken();
-                      if (!token) return;
-                      void (async () => {
-                        setIsExporting(true);
-                        try {
-                          const blob = await catastoDownloadElaborazioneMassivaJobExport(token, item.id, "csv");
-                          triggerDownload(blob, `${item.kind === "CF_PIVA_PARTICELLE" ? "catasto-intestatari-da-cf" : "catasto-intestatari"}.csv`);
-                        } catch (e) {
-                          setError(e instanceof Error ? e.message : "Errore export job");
-                        } finally {
-                          setIsExporting(false);
-                        }
-                      })();
-                    }}
+                    onClick={() => void reexportJob(item, "csv")}
                   >
                     {isExporting ? "Export CSV..." : "Riesporta CSV"}
                   </button>
@@ -1111,21 +1115,7 @@ export function AnagraficaBulkPanel() {
                     type="button"
                     className="btn-secondary"
                     disabled={isProcessing || isExporting}
-                    onClick={() => {
-                      const token = getStoredAccessToken();
-                      if (!token) return;
-                      void (async () => {
-                        setIsExporting(true);
-                        try {
-                          const blob = await catastoDownloadElaborazioneMassivaJobExport(token, item.id, "xlsx");
-                          triggerDownload(blob, `${item.kind === "CF_PIVA_PARTICELLE" ? "catasto-intestatari-da-cf" : "catasto-intestatari"}.xlsx`);
-                        } catch (e) {
-                          setError(e instanceof Error ? e.message : "Errore export job");
-                        } finally {
-                          setIsExporting(false);
-                        }
-                      })();
-                    }}
+                    onClick={() => void reexportJob(item, "xlsx")}
                   >
                     {isExporting ? "Export Excel..." : "Riesporta Excel"}
                   </button>
