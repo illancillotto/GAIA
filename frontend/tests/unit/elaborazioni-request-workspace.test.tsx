@@ -287,7 +287,9 @@ describe("ElaborazioneRequestWorkspace", () => {
       subalterno: "7",
       sezione: undefined,
     });
+    expect(onOpenBatch).toHaveBeenCalledTimes(1);
     expect(onOpenBatch).toHaveBeenCalledWith("single-1");
+    expect(api.push).not.toHaveBeenCalled();
   });
 
   test("navigates after a single visura when no overlay handler is provided", async () => {
@@ -298,6 +300,7 @@ describe("ElaborazioneRequestWorkspace", () => {
     fireEvent.change(screen.getByPlaceholderText("Es. 120"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Avvia visura singola" }));
     await waitFor(() => expect(api.push).toHaveBeenCalledWith("/elaborazioni/batches/single-1"));
+    expect(api.push).toHaveBeenCalledTimes(1);
   });
 
   test("submits a subject search and reports both single-visura failure shapes", async () => {
@@ -477,7 +480,9 @@ describe("ElaborazioneRequestWorkspace", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Avvia batch" }));
     await waitFor(() => expect(api.startBatch).toHaveBeenCalledWith("token", "draft-1"));
+    expect(onOpenBatch).toHaveBeenCalledTimes(1);
     expect(onOpenBatch).toHaveBeenCalledWith("draft-1");
+    expect(api.push).not.toHaveBeenCalled();
   });
 
   test("navigates after starting a batch without an overlay handler", async () => {
@@ -487,6 +492,7 @@ describe("ElaborazioneRequestWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Carica e valida" }));
     fireEvent.click(await screen.findByRole("button", { name: "Avvia batch" }));
     await waitFor(() => expect(api.push).toHaveBeenCalledWith("/elaborazioni/batches/draft-1"));
+    expect(api.push).toHaveBeenCalledTimes(1);
   });
 
   test("reports upload and start failures including ApiError validation rows", async () => {

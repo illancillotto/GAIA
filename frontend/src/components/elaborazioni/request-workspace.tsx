@@ -249,6 +249,14 @@ export function ElaborazioneRequestWorkspace({
     return { pending, processing, total: activeBatches.length };
   }, [activeBatches]);
 
+  function openBatch(batchId: string): void {
+    if (onOpenBatch) {
+      onOpenBatch(batchId);
+    } else {
+      router.push(`/elaborazioni/batches/${batchId}`);
+    }
+  }
+
   async function onSubmitSingle(values: ElaborazioneRichiestaCreateInput): Promise<void> {
     const token = getStoredAccessToken();
     if (!token) return;
@@ -270,11 +278,7 @@ export function ElaborazioneRequestWorkspace({
         intestazione: values.intestazione?.trim() || undefined,
       });
       setSingleError(null);
-      if (onOpenBatch) {
-        onOpenBatch(batch.id);
-      } else {
-        router.push(`/elaborazioni/batches/${batch.id}`);
-      }
+      openBatch(batch.id);
     } catch (submitError) {
       setSingleError(submitError instanceof Error ? submitError.message : "Errore avvio visura singola");
       setSingleBusy(false);
@@ -317,11 +321,7 @@ export function ElaborazioneRequestWorkspace({
     setBatchBusy(true);
     try {
       await startElaborazioneBatch(token, draftBatch.id);
-      if (onOpenBatch) {
-        onOpenBatch(draftBatch.id);
-      } else {
-        router.push(`/elaborazioni/batches/${draftBatch.id}`);
-      }
+      openBatch(draftBatch.id);
     } catch (startError) {
       setBatchError(startError instanceof Error ? startError.message : "Errore avvio batch");
       setBatchBusy(false);
