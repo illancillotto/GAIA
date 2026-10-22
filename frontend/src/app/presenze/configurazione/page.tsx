@@ -90,12 +90,6 @@ function weekdayLabel(value: number | null): string {
 }
 
 function recurrenceLabel(rule: PresenzeScheduleBootstrapRulePreview): string {
-  if (rule.recurrence_kind === "first_weekday_of_month") {
-    return `1° ${weekdayLabel(rule.weekday)}`;
-  }
-  if (rule.recurrence_kind === "nth_weekday_of_month") {
-    return `${rule.week_of_month ?? "N°"} ${weekdayLabel(rule.weekday)}`;
-  }
   if (rule.recurrence_kind === "alternating_weeks") {
     return `${weekdayLabel(rule.weekday)} alternato`;
   }
@@ -104,7 +98,6 @@ function recurrenceLabel(rule: PresenzeScheduleBootstrapRulePreview): string {
 
 function compactRuleRecurrenceLabel(rules: ScheduleDisplayRule[]): string {
   const firstRule = rules[0];
-  if (!firstRule) return "";
   if (rules.every((rule) => rule.recurrence_kind === "weekly" && rule.weekday != null)) {
     const weekdays = rules.map((rule) => rule.weekday as number).sort((a, b) => a - b);
     const firstWeekday = weekdays[0];
@@ -169,13 +162,11 @@ function compactRuleGroups(rules: ScheduleDisplayRule[]): ScheduleDisplayRule[][
 
 function compactRuleLabel(rules: ScheduleDisplayRule[]): string {
   const firstRule = rules[0];
-  if (!firstRule) return "";
   return `${compactRuleRecurrenceLabel(rules)} ${formatClock(firstRule.start_time)}-${formatClock(firstRule.end_time)}`;
 }
 
 function compactRuleDetail(rules: ScheduleDisplayRule[]): string {
   const firstRule = rules[0];
-  if (!firstRule) return "";
   return [
     compactRuleRecurrenceLabel(rules),
     `${formatClock(firstRule.start_time)} - ${formatClock(firstRule.end_time)}`,
@@ -246,11 +237,10 @@ function collaboratorProfileLabel(profile: CollaboratorProfileFilter): string {
 }
 
 function collaboratorSurnameSortKey(name: string): string {
-  return name.trim().split(/\s+/)[0]?.toLocaleLowerCase("it-IT") ?? "";
+  return name.trim().split(/\s+/)[0].toLocaleLowerCase("it-IT");
 }
 
 function confidenceLabel(confidence: PresenzeScheduleBootstrapCollaboratorSuggestion["suggestion_confidence"]): string {
-  if (confidence === "high") return "Alta";
   if (confidence === "medium") return "Media";
   if (confidence === "low") return "Bassa";
   return "Assente";
@@ -425,6 +415,10 @@ export default function PresenzeConfigurazionePage() {
     [collaboratorSuggestions, collaboratorsById, normalizedSearchTerm, profileFilter],
   );
 
+  function updateBankHoursGuidanceConfig(patch: Partial<PresenzeBankHoursGuidanceConfig>) {
+    setBankHoursGuidanceConfig((current) => current && { ...current, ...patch });
+  }
+
   async function handleBootstrapApply() {
     const token = getStoredAccessToken();
     if (!token) return;
@@ -531,9 +525,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.allow_derived_profile}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, allow_derived_profile: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ allow_derived_profile: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -545,9 +537,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.include_overtime_day}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, include_overtime_day: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ include_overtime_day: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -559,9 +549,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.include_overtime_night}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, include_overtime_night: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ include_overtime_night: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -573,9 +561,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.include_overtime_festive}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, include_overtime_festive: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ include_overtime_festive: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -587,9 +573,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.include_overtime_festive_night}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, include_overtime_festive_night: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ include_overtime_festive_night: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -602,11 +586,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     className="form-control mt-2"
                     min={0}
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) =>
-                        current ? { ...current, min_suggested_minutes: Number(event.target.value || 0) } : current,
-                      )
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ min_suggested_minutes: Number(event.target.value || 0) })}
                     type="number"
                     value={bankHoursGuidanceConfig.min_suggested_minutes}
                   />
