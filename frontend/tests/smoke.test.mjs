@@ -403,14 +403,14 @@ test("catasto particelle page exposes solo a ruolo toggle", () => {
   assert.match(particellePage, /ParticelleSearchWorkspace/);
   assert.match(particelleWorkspace, /Visualizza solo particelle con anagrafica/);
   assert.match(particelleWorkspace, /Solo particelle con anagrafica/);
-  assert.match(particelleWorkspace, /la vedi comunque anche se manca l&apos;anagrafica/);
+  assert.match(particelleWorkspace, /la vedi comunque anche se manca l'anagrafica/);
   assert.match(particelleWorkspace, /Senza anagrafica/);
   assert.match(particelleWorkspace, /Particella trovata, ma senza anagrafica collegata/);
   assert.match(particelleWorkspace, /soloConAnagrafica: true/);
   assert.match(particelleWorkspace, /soloConAnagrafica: nextFilters\.soloConAnagrafica/);
   assert.match(particelleWorkspace, /Visualizza solo particelle a ruolo/);
   assert.match(particelleWorkspace, /Solo particelle a ruolo/);
-  assert.match(particelleWorkspace, /anno piu recente, usa automaticamente l&apos;anno precedente/);
+  assert.match(particelleWorkspace, /anno piu recente, usa automaticamente l'anno precedente/);
   assert.match(particelleWorkspace, /verifica che l'archivio Ruolo sia stato importato e collegato al Catasto/);
   assert.match(particelleWorkspace, /tracking-\[0\.16em\] text-\[#52715d\]/);
   assert.match(particelleWorkspace, /soloARuolo: false/);

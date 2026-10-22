@@ -95,6 +95,49 @@ const RUOLO_ONLY_FILTERS: SearchFilters = {
   soloARuolo: true,
 };
 
+type ToggleFilterKey = "soloConAnagrafica" | "soloARuolo";
+
+type FilterToggleProps = {
+  filterKey: ToggleFilterKey;
+  checked: boolean;
+  title: string;
+  description: string;
+  ariaLabel: string;
+  onToggle: (key: ToggleFilterKey, checked: boolean) => void;
+};
+
+function FilterToggle({ filterKey, checked, title, description, ariaLabel, onToggle }: FilterToggleProps) {
+  return (
+    <label className="group flex items-center justify-between gap-4 rounded-[22px] border border-[#d7e4da] bg-[radial-gradient(circle_at_top_left,_rgba(29,78,53,0.08),_transparent_46%),linear-gradient(135deg,#f7fbf8,#ffffff)] px-4 py-3 text-sm text-gray-700 shadow-sm transition hover:border-[#b7cbbd] hover:shadow">
+      <div>
+        <div className="flex items-center gap-2">
+          <p className="font-medium text-gray-900">{title}</p>
+          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${checked ? "bg-[#1D4E35] text-white" : "bg-white text-gray-500 ring-1 ring-gray-200"}`}>
+            {checked ? "Attivo" : "Off"}
+          </span>
+        </div>
+        <p className="mt-0.5 text-xs text-gray-500">{description}</p>
+      </div>
+      <input
+        aria-label={ariaLabel}
+        checked={checked}
+        className="peer sr-only"
+        type="checkbox"
+        onChange={(e) => onToggle(filterKey, e.target.checked)}
+      />
+      <span className="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full bg-gray-300 transition peer-checked:bg-[#1D4E35] peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#1D4E35]/25 group-hover:bg-gray-400/80 peer-checked:group-hover:bg-[#255c41]">
+        <span
+          className={`absolute left-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-sm transition-transform ${
+            checked ? "translate-x-6" : "translate-x-0"
+          }`}
+        >
+          <span className={`h-2 w-2 rounded-full ${checked ? "bg-[#1D4E35]" : "bg-gray-300"}`} />
+        </span>
+      </span>
+    </label>
+  );
+}
+
 export function ParticelleSearchWorkspace({ mode = "all" }: ParticelleSearchWorkspaceProps) {
   const isRuoloOnly = mode === "ruolo-only";
   const [selectedParticella, setSelectedParticella] = useState<CatParticella | null>(null);
@@ -137,6 +180,12 @@ export function ParticelleSearchWorkspace({ mode = "all" }: ParticelleSearchWork
     } finally {
       setBusy(false);
     }
+  }
+
+  function toggleFilter(key: ToggleFilterKey, checked: boolean): void {
+    const nextFilters = { ...filters, [key]: checked };
+    setFilters(nextFilters);
+    void applyFilters(nextFilters);
   }
 
   const copyParticellaReference = useCallback(async (particella: CatParticella): Promise<void> => {
@@ -338,69 +387,23 @@ export function ParticelleSearchWorkspace({ mode = "all" }: ParticelleSearchWork
                   onChange={(e) => setFilters((c) => ({ ...c, cfIntestario: e.target.value }))}
                 />
               </label>
-              <label className="group flex items-center justify-between gap-4 rounded-[22px] border border-[#d7e4da] bg-[radial-gradient(circle_at_top_left,_rgba(29,78,53,0.08),_transparent_46%),linear-gradient(135deg,#f7fbf8,#ffffff)] px-4 py-3 text-sm text-gray-700 shadow-sm transition hover:border-[#b7cbbd] hover:shadow">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-medium text-gray-900">Solo particelle con anagrafica</p>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${filters.soloConAnagrafica ? "bg-[#1D4E35] text-white" : "bg-white text-gray-500 ring-1 ring-gray-200"}`}>
-                      {filters.soloConAnagrafica ? "Attivo" : "Off"}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-gray-500">All&apos;apertura mostra solo le particelle che hanno anagrafica. Se cerchi una particella specifica, la vedi comunque anche se manca l&apos;anagrafica.</p>
-                </div>
-                <input
-                  aria-label="Visualizza solo particelle con anagrafica"
-                  checked={filters.soloConAnagrafica}
-                  className="peer sr-only"
-                  type="checkbox"
-                  onChange={(e) => {
-                    const nextFilters = { ...filters, soloConAnagrafica: e.target.checked };
-                    setFilters(nextFilters);
-                    void applyFilters(nextFilters);
-                  }}
-                />
-                <span className="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full bg-gray-300 transition peer-checked:bg-[#1D4E35] peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#1D4E35]/25 group-hover:bg-gray-400/80 peer-checked:group-hover:bg-[#255c41]">
-                  <span
-                    className={`absolute left-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-sm transition-transform ${
-                      filters.soloConAnagrafica ? "translate-x-6" : "translate-x-0"
-                    }`}
-                  >
-                    <span className={`h-2 w-2 rounded-full ${filters.soloConAnagrafica ? "bg-[#1D4E35]" : "bg-gray-300"}`} />
-                  </span>
-                </span>
-              </label>
+              <FilterToggle
+                filterKey="soloConAnagrafica"
+                checked={filters.soloConAnagrafica}
+                title="Solo particelle con anagrafica"
+                description="All'apertura mostra solo le particelle che hanno anagrafica. Se cerchi una particella specifica, la vedi comunque anche se manca l'anagrafica."
+                ariaLabel="Visualizza solo particelle con anagrafica"
+                onToggle={toggleFilter}
+              />
               {!isRuoloOnly ? (
-                <label className="group flex items-center justify-between gap-4 rounded-[22px] border border-[#d7e4da] bg-[radial-gradient(circle_at_top_left,_rgba(29,78,53,0.08),_transparent_46%),linear-gradient(135deg,#f7fbf8,#ffffff)] px-4 py-3 text-sm text-gray-700 shadow-sm transition hover:border-[#b7cbbd] hover:shadow">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-medium text-gray-900">Solo particelle a ruolo</p>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${filters.soloARuolo ? "bg-[#1D4E35] text-white" : "bg-white text-gray-500 ring-1 ring-gray-200"}`}>
-                        {filters.soloARuolo ? "Attivo" : "Off"}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-gray-500">Mostra solo le particelle collegate al ruolo consortile. Se per i filtri attivi non esistono righe nell&apos;anno piu recente, usa automaticamente l&apos;anno precedente.</p>
-                  </div>
-                  <input
-                    aria-label="Visualizza solo particelle a ruolo"
-                    checked={filters.soloARuolo}
-                    className="peer sr-only"
-                    type="checkbox"
-                    onChange={(e) => {
-                      const nextFilters = { ...filters, soloARuolo: e.target.checked };
-                      setFilters(nextFilters);
-                      void applyFilters(nextFilters);
-                    }}
-                  />
-                  <span className="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full bg-gray-300 transition peer-checked:bg-[#1D4E35] peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#1D4E35]/25 group-hover:bg-gray-400/80 peer-checked:group-hover:bg-[#255c41]">
-                    <span
-                      className={`absolute left-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-sm transition-transform ${
-                        filters.soloARuolo ? "translate-x-6" : "translate-x-0"
-                      }`}
-                    >
-                      <span className={`h-2 w-2 rounded-full ${filters.soloARuolo ? "bg-[#1D4E35]" : "bg-gray-300"}`} />
-                    </span>
-                  </span>
-                </label>
+                <FilterToggle
+                  filterKey="soloARuolo"
+                  checked={filters.soloARuolo}
+                  title="Solo particelle a ruolo"
+                  description="Mostra solo le particelle collegate al ruolo consortile. Se per i filtri attivi non esistono righe nell'anno piu recente, usa automaticamente l'anno precedente."
+                  ariaLabel="Visualizza solo particelle a ruolo"
+                  onToggle={toggleFilter}
+                />
               ) : null}
             </TableFilters>
 
