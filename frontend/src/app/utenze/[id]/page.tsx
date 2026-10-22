@@ -12,6 +12,7 @@ import { UtenzeTerreniColtureSection } from "@/components/utenze/utenze-terreni-
 import { UtenzeModulePage } from "@/components/utenze/utenze-module-page";
 import { useOverlayCloseButtonRef } from "@/components/utenze/use-overlay-close-button-ref";
 import { UtenzeDocumentPreviewBody, type SpreadsheetPreviewSheet } from "@/components/utenze/utenze-document-preview-body";
+import { DocumentClassificationBadges, DocumentContentNotes, DocumentFileSummary } from "@/components/utenze/utenze-document-row-parts";
 import {
   createElaborazioneRichiesta,
   classifyUtenzeDocumentContent,
@@ -103,13 +104,6 @@ function activateOnEnterOrSpace(activate: () => void) {
       activate();
     }
   };
-}
-
-function documentConfidenceLabel(document: AnagraficaDocument): string {
-  const confidence = document.smart_confidence;
-  if (confidence >= 0.85) return "alta";
-  if (confidence >= 0.6) return "media";
-  return "bassa";
 }
 
 function documentGroupClassName(priority: number): string {
@@ -1582,13 +1576,7 @@ function DetailContent({
                       onKeyDown={activateOnEnterOrSpace(() => void handlePreviewDocument(document))}
                     >
                       <div className="grid gap-3 md:grid-cols-[1.25fr_0.7fr_0.85fr_auto] md:items-center">
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">{document.filename}</p>
-                          <p className="mt-1 break-all text-xs text-gray-500">{document.nas_path}</p>
-                          {document.smart_reason ? (
-                            <p className="mt-1 text-xs text-gray-500">Formula: {document.smart_reason}</p>
-                          ) : null}
-                        </div>
+                        <DocumentFileSummary document={document} />
                         <select
                           className={cn("form-control", readOnlyControlClassName)}
                           value={document.doc_type}
@@ -1609,21 +1597,7 @@ function DetailContent({
                           <option value="contratto">Contratto</option>
                           <option value="altro">Altro</option>
                         </select>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                          <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700">{document.classification_source}</span>
-                          <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700">
-                            confidenza {documentConfidenceLabel(document)}
-                          </span>
-                          {document.content_category_label ? (
-                            <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                              contenuto: {document.content_category_label}
-                            </span>
-                          ) : (
-                            <span className="rounded-full bg-gray-50 px-2.5 py-1 font-medium text-gray-500">
-                              contenuto: {document.content_classification_status === "not_started" ? "non analizzato" : document.content_classification_status}
-                            </span>
-                          )}
-                        </div>
+                        <DocumentClassificationBadges document={document} />
                         <div className="flex items-center justify-end gap-3">
                           {document.id ? (
                             <button
@@ -1665,15 +1639,7 @@ function DetailContent({
                           ) : null}
                         </div>
                       </div>
-                      {document.content_reason || document.content_excerpt || document.content_classification_error ? (
-                        <div className="mt-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                          {document.content_reason ? <p>Contenuto: {document.content_reason}</p> : null}
-                          {document.content_excerpt ? <p className="mt-1 line-clamp-2">Estratto: {document.content_excerpt}</p> : null}
-                          {document.content_classification_error ? (
-                            <p className="mt-1 text-amber-700">Nota: {document.content_classification_error}</p>
-                          ) : null}
-                        </div>
-                      ) : null}
+                      <DocumentContentNotes document={document} />
                     </div>
                   ))}
                 </div>
