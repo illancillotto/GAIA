@@ -16,6 +16,7 @@ import {
   refreshWikiTelemetry,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   WikiTelemetryRetention,
   WikiTelemetrySchedule,
@@ -113,7 +114,7 @@ function TopList({
   title,
   items,
   hrefBuilder,
-  formatter,
+  formatter = (key) => key,
 }: {
   title: string;
   items: Array<{ key: string; count: number }>;
@@ -127,11 +128,11 @@ function TopList({
         {items.length > 0 ? items.map((item) => (
           <div key={`${title}-${item.key}`} className="flex items-center justify-between rounded-xl bg-[#f7f8f5] px-3 py-2 text-sm">
             {hrefBuilder?.(item.key) ? (
-              <a href={hrefBuilder(item.key) ?? "#"} className="truncate font-medium text-[#1D4E35] underline underline-offset-2">
-                {formatter ? formatter(item.key) : item.key}
+              <a href={/* non-null: the guard above just returned a truthy href */ hrefBuilder(item.key)!} className="truncate font-medium text-[#1D4E35] underline underline-offset-2">
+                {formatter(item.key)}
               </a>
             ) : (
-              <span className="truncate font-medium text-[#1D4E35]">{formatter ? formatter(item.key) : item.key}</span>
+              <span className="truncate font-medium text-[#1D4E35]">{formatter(item.key)}</span>
             )}
             <span className="text-gray-500">{item.count}</span>
           </div>
@@ -189,7 +190,7 @@ export function WikiTelemetryPage() {
         setRetention(null);
         setGlobalSeries([]);
         setModuleSeries([]);
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento telemetria Wiki");
+        setError(errorMessageOr(loadError, "Errore caricamento telemetria Wiki"));
       } finally {
         setLoading(false);
       }
@@ -205,20 +206,14 @@ export function WikiTelemetryPage() {
   const docsOnlyRate = formatPercent(summary?.docs_only_count ?? 0, summary?.total ?? 0);
   const topModuleLabel = humanizeModule(summary?.top_modules[0]?.key);
   const topFallbackLabel = humanizeFallback(summary?.top_fallback_reasons[0]?.key);
-  const topModeLabel = summary?.top_modes[0]?.key === "n/d" || !summary?.top_modes[0]?.key
-    ? "Nessuna mode dominante"
-    : summary.top_modes[0].key === "docs_only"
-      ? "Docs"
-      : summary.top_modes[0].key === "live_data"
-        ? "Live"
-        : summary.top_modes[0].key === "logic"
-          ? "Logic"
-          : summary.top_modes[0].key === "hybrid"
-            ? "Hybrid"
-            : summary.top_modes[0].key;
+  const topModeKey = summary?.top_modes[0]?.key;
+  // humanizeMode maps the same declared keys; only the undeclared label differs here.
+  const topModeLabel = !topModeKey || topModeKey === "n/d" ? "Nessuna mode dominante" : humanizeMode(topModeKey);
   const dominantFallbackCount = summary?.top_fallback_reasons[0]?.count ?? 0;
   const dominantModuleCount = summary?.top_modules[0]?.count ?? 0;
   const schedulerStatus = schedule?.enabled ? "Job attivo" : "Job disattivo";
+  // `granularity` is typed as one of GRANULARITY_OPTIONS' values and only set from those options, so find() always matches.
+  const granularityLabel = GRANULARITY_OPTIONS.find((item) => item.value === granularity)!.label;
 
   async function handleManualRefresh() {
     const token = getStoredAccessToken();
@@ -237,7 +232,7 @@ export function WikiTelemetryPage() {
       setGlobalSeries(globalResponse.items);
       setError(null);
     } catch (refreshError) {
-      setError(refreshError instanceof Error ? refreshError.message : "Errore refresh telemetria Wiki");
+      setError(errorMessageOr(refreshError, "Errore refresh telemetria Wiki"));
     } finally {
       setRefreshing(false);
     }
@@ -260,7 +255,7 @@ export function WikiTelemetryPage() {
       link.remove();
       URL.revokeObjectURL(href);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore export telemetria Wiki");
+      setError(errorMessageOr(downloadError, "Errore export telemetria Wiki"));
     }
   }
 
@@ -281,7 +276,7 @@ export function WikiTelemetryPage() {
       setGlobalSeries(globalResponse.items);
       setError(null);
     } catch (pruneError) {
-      setError(pruneError instanceof Error ? pruneError.message : "Errore prune telemetria Wiki");
+      setError(errorMessageOr(pruneError, "Errore prune telemetria Wiki"));
     } finally {
       setRefreshing(false);
     }
@@ -338,7 +333,7 @@ export function WikiTelemetryPage() {
               <p className="mt-2 text-sm text-sky-800">
                 Perimetro corrente: ultimi <span className="font-semibold">{days}</span> giorni con granularità{" "}
                 <span className="font-semibold">
-                  {GRANULARITY_OPTIONS.find((item) => item.value === granularity)?.label.toLowerCase() ?? granularity}
+                  {granularityLabel.toLowerCase()}
                 </span>.
               </p>
             </div>
@@ -416,7 +411,7 @@ export function WikiTelemetryPage() {
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Scheduler" value={schedule?.enabled ? "Attivo" : "Disattivo"} sub={schedule ? `${schedule.cron} · ${schedule.timezone}` : "Config non disponibile"} />
         <MetricCard label="Lookback job" value={(schedule?.lookback_days ?? 0).toLocaleString("it-IT")} sub="Giorni ricostruiti dal job" />
-        <MetricCard label="Granularità" value={GRANULARITY_OPTIONS.find((item) => item.value === granularity)?.label ?? granularity} sub="Serie corrente" />
+        <MetricCard label="Granularità" value={granularityLabel} sub="Serie corrente" />
         <MetricCard label="Contesto dominante" value={topModuleLabel} sub={topModuleHref ?? "Nessun contesto"} />
       </section>
 
