@@ -721,13 +721,13 @@ def fuel_analytics(
     positive_logs = [log for log in logs if (log.liters or 0) > 0]
     storno_logs = [log for log in logs if (log.liters or 0) < 0]
 
-    total_liters = sum(float(log.liters or 0) for log in logs)
-    total_cost = sum(float(log.total_cost or 0) for log in logs)
-    avg_per_refuel = round(sum(float(log.liters or 0) for log in positive_logs) / len(positive_logs), 2) if positive_logs else 0
+    total_liters = sum(_safe_float(log.liters) for log in logs)
+    total_cost = sum(_safe_float(log.total_cost) for log in logs)
+    avg_per_refuel = round(sum(_safe_float(log.liters) for log in positive_logs) / len(positive_logs), 2) if positive_logs else 0
 
     storno_count = len(storno_logs)
-    storno_liters = sum(float(log.liters or 0) for log in storno_logs)
-    storno_cost = sum(float(log.total_cost or 0) for log in storno_logs)
+    storno_liters = sum(_safe_float(log.liters) for log in storno_logs)
+    storno_cost = sum(_safe_float(log.total_cost) for log in storno_logs)
 
     return FuelAnalytics(
         time_series=time_series,
