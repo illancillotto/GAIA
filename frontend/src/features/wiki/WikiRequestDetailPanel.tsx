@@ -74,6 +74,21 @@ type WikiRequestDetailPanelProps = {
   severityLabel: (severity: WikiRequest["severity"]) => string;
 };
 
+type WikiRequestDetailFieldProps = {
+  label: string;
+  value: string | null;
+  valueClassName: string;
+};
+
+function WikiRequestDetailField({ label, value, valueClassName }: WikiRequestDetailFieldProps) {
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3 text-sm text-gray-700">
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">{label}</p>
+      <p className={valueClassName}>{value || "n/d"}</p>
+    </div>
+  );
+}
+
 export function WikiRequestDetailPanel({
   selectedRequest,
   artifacts,
@@ -202,29 +217,14 @@ export function WikiRequestDetailPanel({
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <div className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3 text-sm text-gray-700">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Modulo</p>
-              <p className="mt-2">{selectedRequest.module_key || "n/d"}</p>
-            </div>
-            <div className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3 text-sm text-gray-700">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Canale</p>
-              <p className="mt-2">{selectedRequest.source_channel || "n/d"}</p>
-            </div>
-            <div className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3 text-sm text-gray-700">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Impatto</p>
-              <p className="mt-2">{selectedRequest.impact_scope || "n/d"}</p>
-            </div>
+            <WikiRequestDetailField label="Modulo" value={selectedRequest.module_key} valueClassName="mt-2" />
+            <WikiRequestDetailField label="Canale" value={selectedRequest.source_channel} valueClassName="mt-2" />
+            <WikiRequestDetailField label="Impatto" value={selectedRequest.impact_scope} valueClassName="mt-2" />
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3 text-sm text-gray-700">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Pagina</p>
-              <p className="mt-2 break-all">{selectedRequest.page_path || "n/d"}</p>
-            </div>
-            <div className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3 text-sm text-gray-700">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Conversation ID</p>
-              <p className="mt-2 break-all">{selectedRequest.conversation_id || "n/d"}</p>
-            </div>
+            <WikiRequestDetailField label="Pagina" value={selectedRequest.page_path} valueClassName="mt-2 break-all" />
+            <WikiRequestDetailField label="Conversation ID" value={selectedRequest.conversation_id} valueClassName="mt-2 break-all" />
           </div>
 
           <WikiRequestDeliveryPanel
@@ -425,18 +425,9 @@ export function WikiRequestDetailPanel({
 
           {selectedRequest.desired_outcome || selectedRequest.observed_behavior || selectedRequest.expected_behavior ? (
             <div className="grid gap-4 xl:grid-cols-3">
-              <div className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3 text-sm text-gray-700">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Comportamento osservato</p>
-                <p className="mt-2 whitespace-pre-wrap">{selectedRequest.observed_behavior || "n/d"}</p>
-              </div>
-              <div className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3 text-sm text-gray-700">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Comportamento atteso</p>
-                <p className="mt-2 whitespace-pre-wrap">{selectedRequest.expected_behavior || "n/d"}</p>
-              </div>
-              <div className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3 text-sm text-gray-700">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Esito desiderato</p>
-                <p className="mt-2 whitespace-pre-wrap">{selectedRequest.desired_outcome || "n/d"}</p>
-              </div>
+              <WikiRequestDetailField label="Comportamento osservato" value={selectedRequest.observed_behavior} valueClassName="mt-2 whitespace-pre-wrap" />
+              <WikiRequestDetailField label="Comportamento atteso" value={selectedRequest.expected_behavior} valueClassName="mt-2 whitespace-pre-wrap" />
+              <WikiRequestDetailField label="Esito desiderato" value={selectedRequest.desired_outcome} valueClassName="mt-2 whitespace-pre-wrap" />
             </div>
           ) : null}
 
