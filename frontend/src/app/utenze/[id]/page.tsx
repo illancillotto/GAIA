@@ -97,6 +97,11 @@ const DOCUMENT_TYPE_OPTIONS = [
   { value: "altro", label: "Altro" },
 ] as const;
 
+const SUBJECT_IDENTITY_FIELD_LABELS = {
+  person: { displayOne: "Cognome / ragione sociale", displayTwo: "Nome", identifier: "Codice fiscale" },
+  company: { displayOne: "Ragione sociale", displayTwo: "Forma giuridica", identifier: "Partita IVA" },
+} as const;
+
 function activateOnEnterOrSpace(activate: () => void) {
   return function handleActivationKey(event: ReactKeyboardEvent<HTMLElement>) {
     if (event.key === "Enter" || event.key === " ") {
@@ -604,6 +609,12 @@ function DetailContent({
     setManualUploadItems((current) => [...current, ...newItems]);
   }
 
+  function handleManualDragActivity(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsManualDropActive(event.type !== "dragleave");
+  }
+
   function handleManualDrop(event: React.DragEvent<HTMLDivElement>) {
     event.preventDefault();
     event.stopPropagation();
@@ -839,6 +850,7 @@ function DetailContent({
     documentGroups,
   } = buildSubjectDocumentListView(subject.documents, deferredDocumentSearch, documentCategoryFilter, isDocumentsExpanded);
   const subjectHeaderIdentity = getSubjectHeaderIdentity(subject);
+  const identityFieldLabels = SUBJECT_IDENTITY_FIELD_LABELS[subject.person ? "person" : "company"];
 
   return (
     <div className="page-stack">
@@ -1015,21 +1027,9 @@ function DetailContent({
                     tabIndex={0}
                     onClick={() => manualFileInputRef.current?.click()}
                     onKeyDown={activateOnEnterOrSpace(() => manualFileInputRef.current?.click())}
-                    onDragEnter={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setIsManualDropActive(true);
-                    }}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setIsManualDropActive(true);
-                    }}
-                    onDragLeave={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setIsManualDropActive(false);
-                    }}
+                    onDragEnter={handleManualDragActivity}
+                    onDragOver={handleManualDragActivity}
+                    onDragLeave={handleManualDragActivity}
                     onDrop={handleManualDrop}
                     aria-label="Trascina qui i file o clicca per selezionarli"
                   >
@@ -1231,15 +1231,15 @@ function DetailContent({
               <input className={cn("form-control mt-1", readOnlyControlClassName)} value={sourceNameRaw} onChange={(event) => setSourceNameRaw(event.target.value)} readOnly={!isEditMode} />
             </label>
             <label className="block text-sm font-medium text-gray-700">
-              {subject.person ? "Cognome / ragione sociale" : "Ragione sociale"}
+              {identityFieldLabels.displayOne}
               <input className={cn("form-control mt-1", readOnlyControlClassName)} value={displayOne} onChange={(event) => setDisplayOne(event.target.value)} readOnly={!isEditMode} />
             </label>
             <label className="block text-sm font-medium text-gray-700">
-              {subject.person ? "Nome" : "Forma giuridica"}
+              {identityFieldLabels.displayTwo}
               <input className={cn("form-control mt-1", readOnlyControlClassName)} value={displayTwo} onChange={(event) => setDisplayTwo(event.target.value)} readOnly={!isEditMode} />
             </label>
             <label className="block text-sm font-medium text-gray-700 xl:col-span-2">
-              {subject.person ? "Codice fiscale" : "Partita IVA"}
+              {identityFieldLabels.identifier}
               <input className={cn("form-control mt-1", readOnlyControlClassName)} value={identifier} onChange={(event) => setIdentifier(event.target.value)} readOnly={!isEditMode} />
             </label>
             <label className="block text-sm font-medium text-gray-700">
@@ -1588,14 +1588,11 @@ function DetailContent({
                           }}
                           disabled={!isEditMode}
                         >
-                          <option value="ingiunzione">Ingiunzione</option>
-                          <option value="notifica">Notifica</option>
-                          <option value="estratto_debito">Estratto debito</option>
-                          <option value="pratica_interna">Pratica interna</option>
-                          <option value="visura">Visura</option>
-                          <option value="corrispondenza">Corrispondenza</option>
-                          <option value="contratto">Contratto</option>
-                          <option value="altro">Altro</option>
+                          {DOCUMENT_TYPE_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
                         </select>
                         <DocumentClassificationBadges document={document} />
                         <div className="flex items-center justify-end gap-3">
