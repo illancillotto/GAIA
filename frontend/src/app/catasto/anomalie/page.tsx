@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { CatastoPage } from "@/components/catasto/catasto-page";
@@ -302,6 +302,141 @@ function WorkspaceFeedback({ error, message }: { error: string | null; message: 
     </>
   );
 }
+
+type WizardAnomalyRowProps<Candidate extends { id: string }> = {
+  item: Pick<CatAnomaliaComuneWizardItem, "anomalia_id" | "denominazione" | "severita" | "status" | "tipo"> & { candidates: Candidate[] };
+  children: ReactNode;
+  candidatesTitle: string;
+  emptyCandidatesText: string;
+  radioName: string;
+  drafts: Record<string, string>;
+  setDrafts: Dispatch<SetStateAction<Record<string, string>>>;
+  renderCandidate: (candidate: Candidate) => ReactNode;
+  before: ReactNode;
+  renderAfter: (candidate: Candidate) => ReactNode;
+  applyingId: string | null;
+  onApply: (anomaliaId: string, candidateId: string) => Promise<void>;
+};
+
+function WizardAnomalyRow<Candidate extends { id: string }>(props: WizardAnomalyRowProps<Candidate>) {
+  const { item, drafts, applyingId } = props;
+  const selectedCandidate = item.candidates.find((candidate) => candidate.id === drafts[item.anomalia_id]);
+  return (
+    <div className="rounded-2xl border border-[#d9dfd6] bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm font-semibold text-gray-900">{item.denominazione || "Utenza senza denominazione"}</span>
+        <AnomaliaStatusBadge severita={item.severita} />
+        <AnomaliaStatusPill status={item.status} />
+        <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">{item.tipo}</span>
+      </div>
+
+      <div className="mt-3 grid gap-3 text-sm text-gray-600 md:grid-cols-2 xl:grid-cols-4">{props.children}</div>
+
+      <div className="mt-4 rounded-2xl border border-gray-100 bg-gray-50 p-4">
+        <p className="text-sm font-medium text-gray-900">{props.candidatesTitle}</p>
+        {item.candidates.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-500">{props.emptyCandidatesText}</p>
+        ) : (
+          <div className="mt-3 space-y-3">
+            {item.candidates.map((candidate) => (
+              <div key={candidate.id} className="flex flex-col gap-3 rounded-xl border border-white bg-white px-4 py-3 xl:flex-row xl:items-center xl:justify-between">
+                <label className="flex items-start gap-3">
+                  <input
+                    type="radio"
+                    name={props.radioName}
+                    checked={(drafts[item.anomalia_id] ?? "") === candidate.id}
+                    onChange={() =>
+                      props.setDrafts((current) => ({
+                        ...current,
+                        [item.anomalia_id]: candidate.id,
+                      }))
+                    }
+                  />
+                  <div className="grid gap-2 text-sm text-gray-600 md:grid-cols-2 xl:grid-cols-4">{props.renderCandidate(candidate)}</div>
+                </label>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {selectedCandidate ? (
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+            <p className="text-sm font-medium text-emerald-900">Anteprima prima / dopo</p>
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <div className="rounded-lg border border-emerald-100 bg-white px-3 py-3 text-sm text-gray-600">
+                <p className="font-medium text-gray-900">Prima</p>
+                {props.before}
+              </div>
+              <div className="rounded-lg border border-emerald-100 bg-white px-3 py-3 text-sm text-gray-600">
+                <p className="font-medium text-gray-900">Dopo</p>
+                {props.renderAfter(selectedCandidate)}
+              </div>
+            </div>
+            <div className="mt-3">
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={applyingId === item.anomalia_id || applyingId === "__batch__"}
+                onClick={() => void props.onApply(item.anomalia_id, selectedCandidate.id)}
+              >
+                {applyingId === item.anomalia_id ? "Applicazione..." : "Applica solo questa riga"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+const renderComuneCandidate = (candidate: CatAnomaliaComuneWizardItem["candidates"][number]) => (
+  <>
+    <p>Comune: <span className="font-medium text-gray-900">{candidate.nome_comune}</span></p>
+    <p>Codice Capacitas: <span className="font-medium text-gray-900">{candidate.cod_comune_capacitas}</span></p>
+    <p>Codice catastale: <span className="font-medium text-gray-900">{candidate.codice_catastale || "—"}</span></p>
+    <p>Match score: <span className="font-medium text-gray-900">{candidate.match_score}</span></p>
+    <p>Legacy: <span className="font-medium text-gray-900">{candidate.nome_comune_legacy || "—"}</span></p>
+    <p>Provincia: <span className="font-medium text-gray-900">{candidate.sigla_provincia || "—"}</span></p>
+  </>
+);
+
+const renderComuneAfter = (selectedCandidate: CatAnomaliaComuneWizardItem["candidates"][number]) => (
+  <>
+    <p className="mt-2">
+      Comune: <span className="font-medium text-gray-900">{selectedCandidate.nome_comune}</span>
+    </p>
+    <p>
+      Codice comune: <span className="font-medium text-gray-900">{selectedCandidate.cod_comune_capacitas}</span>
+    </p>
+  </>
+);
+
+const renderParticellaCandidate = (candidate: CatAnomaliaParticellaWizardItem["candidates"][number]) => (
+  <>
+    <p>
+      Particella: <span className="font-medium text-gray-900">{[candidate.sezione_catastale, candidate.foglio, candidate.particella, candidate.subalterno].filter(Boolean).join(" / ")}</span>
+    </p>
+    <p>Comune: <span className="font-medium text-gray-900">{candidate.nome_comune || "—"}</span></p>
+    <p>Distretto: <span className="font-medium text-gray-900">{candidate.num_distretto || "—"}</span></p>
+    <p>Match score: <span className="font-medium text-gray-900">{candidate.match_score}</span></p>
+    <p>Codice catastale: <span className="font-medium text-gray-900">{candidate.codice_catastale || "—"}</span></p>
+    <p>Anagrafica: <span className="font-medium text-gray-900">{candidate.ha_anagrafica ? "Presente" : "Assente"}</span></p>
+  </>
+);
+
+const renderParticellaAfter = (selectedCandidate: CatAnomaliaParticellaWizardItem["candidates"][number]) => (
+  <>
+    <p className="mt-2">
+      Comune: <span className="font-medium text-gray-900">{selectedCandidate.nome_comune || "—"}</span>
+    </p>
+    <p>
+      Riferimento: <span className="font-medium text-gray-900">{[selectedCandidate.sezione_catastale, selectedCandidate.foglio, selectedCandidate.particella, selectedCandidate.subalterno].filter(Boolean).join(" / ")}</span>
+    </p>
+    <p>
+      Distretto: <span className="font-medium text-gray-900">{selectedCandidate.num_distretto || "—"}</span>
+    </p>
+  </>
+);
 
 export default function CatastoAnomaliePage() {
   return (
@@ -1637,104 +1772,39 @@ function CatastoAnomaliePageContent() {
           ) : (
             <div className="mt-5 space-y-4">
               {comuneItems.map((item) => (
-                <div key={item.anomalia_id} className="rounded-2xl border border-[#d9dfd6] bg-white p-4 shadow-sm">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-sm font-semibold text-gray-900">{item.denominazione || "Utenza senza denominazione"}</span>
-                    <AnomaliaStatusBadge severita={item.severita} />
-                    <AnomaliaStatusPill status={item.status} />
-                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">{item.tipo}</span>
-                  </div>
-
-                  <div className="mt-3 grid gap-3 text-sm text-gray-600 md:grid-cols-2 xl:grid-cols-4">
-                    <p>Comune attuale: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span></p>
-                    <p>Codice attuale: <span className="font-medium text-gray-900">{item.cod_comune_capacitas ?? "—"}</span></p>
-                    <p>Codice sorgente: <span className="font-medium text-gray-900">{item.source_cod_comune_capacitas ?? "—"}</span></p>
-                    <p>Distretto: <span className="font-medium text-gray-900">{item.num_distretto ?? "—"}</span></p>
-                    <p>
-                      Riferimento: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
-                    </p>
-                    <p>Anno: <span className="font-medium text-gray-900">{item.anno_campagna ?? "—"}</span></p>
-                    <p>Aperta il: <span className="font-medium text-gray-900">{formatDateTime(item.created_at)}</span></p>
-                  </div>
-
-                  <div className="mt-4 rounded-2xl border border-gray-100 bg-gray-50 p-4">
-                    <p className="text-sm font-medium text-gray-900">Candidate comune</p>
-                    {item.candidates.length === 0 ? (
-                      <p className="mt-2 text-sm text-gray-500">Nessun comune candidato trovato con i dati correnti. La riga resta in triage manuale.</p>
-                    ) : (
-                      <div className="mt-3 space-y-3">
-                        {item.candidates.map((candidate) => (
-                          <div key={candidate.id} className="flex flex-col gap-3 rounded-xl border border-white bg-white px-4 py-3 xl:flex-row xl:items-center xl:justify-between">
-                            <label className="flex items-start gap-3">
-                              <input
-                                type="radio"
-                                name={`comune-${item.anomalia_id}`}
-                                checked={(comuneDrafts[item.anomalia_id] ?? "") === candidate.id}
-                                onChange={() =>
-                                  setComuneDrafts((current) => ({
-                                    ...current,
-                                    [item.anomalia_id]: candidate.id,
-                                  }))
-                                }
-                              />
-                              <div className="grid gap-2 text-sm text-gray-600 md:grid-cols-2 xl:grid-cols-4">
-                                <p>Comune: <span className="font-medium text-gray-900">{candidate.nome_comune}</span></p>
-                                <p>Codice Capacitas: <span className="font-medium text-gray-900">{candidate.cod_comune_capacitas}</span></p>
-                                <p>Codice catastale: <span className="font-medium text-gray-900">{candidate.codice_catastale || "—"}</span></p>
-                                <p>Match score: <span className="font-medium text-gray-900">{candidate.match_score}</span></p>
-                                <p>Legacy: <span className="font-medium text-gray-900">{candidate.nome_comune_legacy || "—"}</span></p>
-                                <p>Provincia: <span className="font-medium text-gray-900">{candidate.sigla_provincia || "—"}</span></p>
-                              </div>
-                            </label>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {(() => {
-                      const selectedCandidate = item.candidates.find((candidate) => candidate.id === comuneDrafts[item.anomalia_id]);
-                      if (!selectedCandidate) {
-                        return null;
-                      }
-
-                      return (
-                        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                          <p className="text-sm font-medium text-emerald-900">Anteprima prima / dopo</p>
-                          <div className="mt-3 grid gap-3 md:grid-cols-2">
-                            <div className="rounded-lg border border-emerald-100 bg-white px-3 py-3 text-sm text-gray-600">
-                              <p className="font-medium text-gray-900">Prima</p>
-                              <p className="mt-2">
-                                Comune: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span>
-                              </p>
-                              <p>
-                                Codice comune: <span className="font-medium text-gray-900">{item.cod_comune_capacitas ?? item.source_cod_comune_capacitas ?? "—"}</span>
-                              </p>
-                            </div>
-                            <div className="rounded-lg border border-emerald-100 bg-white px-3 py-3 text-sm text-gray-600">
-                              <p className="font-medium text-gray-900">Dopo</p>
-                              <p className="mt-2">
-                                Comune: <span className="font-medium text-gray-900">{selectedCandidate.nome_comune}</span>
-                              </p>
-                              <p>
-                                Codice comune: <span className="font-medium text-gray-900">{selectedCandidate.cod_comune_capacitas}</span>
-                              </p>
-                            </div>
-                          </div>
-                          <div className="mt-3">
-                            <button
-                              type="button"
-                              className="btn-primary"
-                              disabled={applyingComuneAnomaliaId === item.anomalia_id || applyingComuneAnomaliaId === "__batch__"}
-                              onClick={() => void handleApplyComune(item.anomalia_id, selectedCandidate.id)}
-                            >
-                              {applyingComuneAnomaliaId === item.anomalia_id ? "Applicazione..." : "Applica solo questa riga"}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
+                <WizardAnomalyRow
+                  key={item.anomalia_id}
+                  item={item}
+                  candidatesTitle="Candidate comune"
+                  emptyCandidatesText="Nessun comune candidato trovato con i dati correnti. La riga resta in triage manuale."
+                  radioName={`comune-${item.anomalia_id}`}
+                  drafts={comuneDrafts}
+                  setDrafts={setComuneDrafts}
+                  renderCandidate={renderComuneCandidate}
+                  before={
+                    <>
+                      <p className="mt-2">
+                        Comune: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span>
+                      </p>
+                      <p>
+                        Codice comune: <span className="font-medium text-gray-900">{item.cod_comune_capacitas ?? item.source_cod_comune_capacitas ?? "—"}</span>
+                      </p>
+                    </>
+                  }
+                  renderAfter={renderComuneAfter}
+                  applyingId={applyingComuneAnomaliaId}
+                  onApply={handleApplyComune}
+                >
+                      <p>Comune attuale: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span></p>
+                      <p>Codice attuale: <span className="font-medium text-gray-900">{item.cod_comune_capacitas ?? "—"}</span></p>
+                      <p>Codice sorgente: <span className="font-medium text-gray-900">{item.source_cod_comune_capacitas ?? "—"}</span></p>
+                      <p>Distretto: <span className="font-medium text-gray-900">{item.num_distretto ?? "—"}</span></p>
+                      <p>
+                        Riferimento: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
+                      </p>
+                      <p>Anno: <span className="font-medium text-gray-900">{item.anno_campagna ?? "—"}</span></p>
+                      <p>Aperta il: <span className="font-medium text-gray-900">{formatDateTime(item.created_at)}</span></p>
+                </WizardAnomalyRow>
               ))}
               <Pagination
                 pageIndex={comunePage - 1}
@@ -1829,111 +1899,41 @@ function CatastoAnomaliePageContent() {
           ) : (
             <div className="mt-5 space-y-4">
               {visibleParticellaItems.map((item) => (
-                <div key={item.anomalia_id} className="rounded-2xl border border-[#d9dfd6] bg-white p-4 shadow-sm">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-sm font-semibold text-gray-900">{item.denominazione || "Utenza senza denominazione"}</span>
-                    <AnomaliaStatusBadge severita={item.severita} />
-                    <AnomaliaStatusPill status={item.status} />
-                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">{item.tipo}</span>
-                  </div>
-
-                  <div className="mt-3 grid gap-3 text-sm text-gray-600 md:grid-cols-2 xl:grid-cols-4">
-                    <p>Comune: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span></p>
-                    <p>Codice comune: <span className="font-medium text-gray-900">{item.cod_comune_capacitas ?? "—"}</span></p>
-                    <p>Distretto: <span className="font-medium text-gray-900">{item.num_distretto ?? "—"}</span></p>
-                    <p>
-                      Riferimento input: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
-                    </p>
-                    <p>Anno: <span className="font-medium text-gray-900">{item.anno_campagna ?? "—"}</span></p>
-                    <p>Aperta il: <span className="font-medium text-gray-900">{formatDateTime(item.created_at)}</span></p>
-                  </div>
-
-                  <div className="mt-4 rounded-2xl border border-gray-100 bg-gray-50 p-4">
-                    <p className="text-sm font-medium text-gray-900">Candidate particella</p>
-                    {item.candidates.length === 0 ? (
-                      <p className="mt-2 text-sm text-gray-500">Nessuna candidata trovata con i dati correnti. Questa riga resta in triage manuale.</p>
-                    ) : (
-                      <div className="mt-3 space-y-3">
-                        {item.candidates.map((candidate) => (
-                          <div key={candidate.id} className="flex flex-col gap-3 rounded-xl border border-white bg-white px-4 py-3 xl:flex-row xl:items-center xl:justify-between">
-                            <label className="flex items-start gap-3">
-                              <input
-                                type="radio"
-                                name={`candidate-${item.anomalia_id}`}
-                                checked={(particellaDrafts[item.anomalia_id] ?? "") === candidate.id}
-                                onChange={() =>
-                                  setParticellaDrafts((current) => ({
-                                    ...current,
-                                    [item.anomalia_id]: candidate.id,
-                                  }))
-                                }
-                              />
-                              <div className="grid gap-2 text-sm text-gray-600 md:grid-cols-2 xl:grid-cols-4">
-                                <p>
-                                  Particella: <span className="font-medium text-gray-900">{[candidate.sezione_catastale, candidate.foglio, candidate.particella, candidate.subalterno].filter(Boolean).join(" / ")}</span>
-                                </p>
-                                <p>Comune: <span className="font-medium text-gray-900">{candidate.nome_comune || "—"}</span></p>
-                                <p>Distretto: <span className="font-medium text-gray-900">{candidate.num_distretto || "—"}</span></p>
-                                <p>Match score: <span className="font-medium text-gray-900">{candidate.match_score}</span></p>
-                                <p>Codice catastale: <span className="font-medium text-gray-900">{candidate.codice_catastale || "—"}</span></p>
-                                <p>Anagrafica: <span className="font-medium text-gray-900">{candidate.ha_anagrafica ? "Presente" : "Assente"}</span></p>
-                              </div>
-                            </label>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {(() => {
-                      const selectedCandidate = item.candidates.find((candidate) => candidate.id === particellaDrafts[item.anomalia_id]);
-                      if (!selectedCandidate) {
-                        return null;
-                      }
-
-                      return (
-                        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                          <p className="text-sm font-medium text-emerald-900">Anteprima prima / dopo</p>
-                          <div className="mt-3 grid gap-3 md:grid-cols-2">
-                            <div className="rounded-lg border border-emerald-100 bg-white px-3 py-3 text-sm text-gray-600">
-                              <p className="font-medium text-gray-900">Prima</p>
-                              <p className="mt-2">
-                                Comune: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span>
-                              </p>
-                              <p>
-                                Riferimento: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
-                              </p>
-                              <p>
-                                Particella collegata: <span className="font-medium text-gray-900">assente</span>
-                              </p>
-                            </div>
-                            <div className="rounded-lg border border-emerald-100 bg-white px-3 py-3 text-sm text-gray-600">
-                              <p className="font-medium text-gray-900">Dopo</p>
-                              <p className="mt-2">
-                                Comune: <span className="font-medium text-gray-900">{selectedCandidate.nome_comune || "—"}</span>
-                              </p>
-                              <p>
-                                Riferimento: <span className="font-medium text-gray-900">{[selectedCandidate.sezione_catastale, selectedCandidate.foglio, selectedCandidate.particella, selectedCandidate.subalterno].filter(Boolean).join(" / ")}</span>
-                              </p>
-                              <p>
-                                Distretto: <span className="font-medium text-gray-900">{selectedCandidate.num_distretto || "—"}</span>
-                              </p>
-                            </div>
-                          </div>
-                          <div className="mt-3">
-                            <button
-                              type="button"
-                              className="btn-primary"
-                              disabled={applyingParticellaAnomaliaId === item.anomalia_id || applyingParticellaAnomaliaId === "__batch__"}
-                              onClick={() => void handleApplyParticella(item.anomalia_id, selectedCandidate.id)}
-                            >
-                              {applyingParticellaAnomaliaId === item.anomalia_id ? "Applicazione..." : "Applica solo questa riga"}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
+                <WizardAnomalyRow
+                  key={item.anomalia_id}
+                  item={item}
+                  candidatesTitle="Candidate particella"
+                  emptyCandidatesText="Nessuna candidata trovata con i dati correnti. Questa riga resta in triage manuale."
+                  radioName={`candidate-${item.anomalia_id}`}
+                  drafts={particellaDrafts}
+                  setDrafts={setParticellaDrafts}
+                  renderCandidate={renderParticellaCandidate}
+                  before={
+                    <>
+                      <p className="mt-2">
+                        Comune: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span>
+                      </p>
+                      <p>
+                        Riferimento: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
+                      </p>
+                      <p>
+                        Particella collegata: <span className="font-medium text-gray-900">assente</span>
+                      </p>
+                    </>
+                  }
+                  renderAfter={renderParticellaAfter}
+                  applyingId={applyingParticellaAnomaliaId}
+                  onApply={handleApplyParticella}
+                >
+                      <p>Comune: <span className="font-medium text-gray-900">{item.nome_comune || "—"}</span></p>
+                      <p>Codice comune: <span className="font-medium text-gray-900">{item.cod_comune_capacitas ?? "—"}</span></p>
+                      <p>Distretto: <span className="font-medium text-gray-900">{item.num_distretto ?? "—"}</span></p>
+                      <p>
+                        Riferimento input: <span className="font-medium text-gray-900">{[item.sezione_catastale, item.foglio, item.particella, item.subalterno].filter(Boolean).join(" / ") || "—"}</span>
+                      </p>
+                      <p>Anno: <span className="font-medium text-gray-900">{item.anno_campagna ?? "—"}</span></p>
+                      <p>Aperta il: <span className="font-medium text-gray-900">{formatDateTime(item.created_at)}</span></p>
+                </WizardAnomalyRow>
               ))}
               <Pagination
                 pageIndex={particellaPage - 1}
