@@ -13,6 +13,7 @@ import {
 } from "@/components/layout/module-workspace-hero";
 import { getPresenzeDashboardWorkspace } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
 import type { PresenzeDashboardCollaborator, PresenzeDashboardWorkspaceResponse } from "@/types/api";
 
@@ -67,7 +68,7 @@ export default function PresenzePage() {
     const { start, end } = currentMonthBounds();
     getPresenzeDashboardWorkspace(token, { periodStart: start, periodEnd: end })
       .then(setWorkspace)
-      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Errore caricamento modulo Giornaliere"));
+      .catch((loadError) => setError(errorMessageOr(loadError, "Errore caricamento modulo Giornaliere")));
   }, []);
 
   const summary = workspace?.summary ?? null;
@@ -125,7 +126,7 @@ export default function PresenzePage() {
               <ModuleWorkspaceNoticeCard
                 title={latestJobTitle}
                 description={latestJobDescription}
-                tone={latestJob?.status === "completed" ? "success" : latestJob?.status === "failed" ? "danger" : latestJob?.status === "running" ? "warning" : "warning"}
+                tone={latestJob?.status === "completed" ? "success" : latestJob?.status === "failed" ? "danger" : "warning"}
               />
               <ModuleWorkspaceNoticeCard
                 title={mappedCount > 0 ? "Collaboratori mappati" : "Mapping da completare"}
@@ -378,7 +379,7 @@ export default function PresenzePage() {
               <p className="text-sm font-medium text-gray-700">Storico sync</p>
               {jobs.map((job) => (
                 <div key={job.id} className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2 text-sm">
-                  <p className="font-medium text-gray-900">{new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric" }).format(new Date(`${job.period_start}T00:00:00`))}</p>
+                  <p className="font-medium text-gray-900">{formatMonthLabelFromIso(job.period_start)}</p>
                   <p className="text-xs text-gray-500">
                     {job.status} · importati {job.records_imported} · errori {job.records_errors}
                   </p>
