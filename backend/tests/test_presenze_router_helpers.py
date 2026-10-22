@@ -2366,3 +2366,50 @@ def test_bank_hours_dashboard_and_detail_share_balance_projection(
     assert item.imported_accrued_minutes == 2 * len(detail["snapshots"])
     assert item.imported_used_minutes == 3 * len(detail["snapshots"])
     assert item.liquidation_minutes_total == 50
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to", "expected"),
+    [
+        (date(2026, 5, 1), date(2026, 5, 31), (-40, 1, 4, 40, date(2026, 5, 31), "pending")),
+        (date(2026, 5, 1), None, (-50, 2, 6, 50, date(2026, 6, 15), "approved")),
+        (None, date(2026, 5, 31), (-40, 2, 5, 40, date(2026, 5, 31), "pending")),
+        (None, None, (-50, 3, 7, 50, date(2026, 6, 15), "approved")),
+        (date(2026, 5, 2), date(2026, 5, 30), (-30, 0, 2, 30, date(2026, 5, 20), "rejected")),
+        (date(2026, 7, 1), None, (-50, 0, 0, 50, None, None)),
+    ],
+)
+def test_bank_hours_dashboard_adjustment_fields_follow_date_window(
+    monkeypatch: pytest.MonkeyPatch, date_from, date_to, expected
+) -> None:
+    collaborator, snapshots, _adjustments = _bank_hours_balance_fixture()
+
+    def adjustment(when: date, status: str, delta: int, kind: str = "correction") -> SimpleNamespace:
+        return SimpleNamespace(adjustment_date=when, approval_status=status, delta_minutes=delta, kind=kind)
+
+    adjustments = [
+        adjustment(date(2026, 6, 15), "approved", -10, "liquidation"),
+        adjustment(date(2026, 6, 10), "pending", 7),
+        adjustment(date(2026, 5, 31), "pending", 5),
+        adjustment(date(2026, 5, 31), "approved", -10, "liquidation"),
+        adjustment(date(2026, 5, 20), "rejected", 100, "liquidation"),
+        adjustment(date(2026, 5, 15), "approved", -30, "liquidation"),
+        adjustment(date(2026, 4, 20), "pending", 3),
+    ]
+    helpers, _guidance_calls = _patch_bank_hours_detail_dependencies(
+        monkeypatch, {collaborator.id: snapshots}, {collaborator.id: adjustments}
+    )
+
+    dashboard = helpers._build_bank_hours_dashboard(
+        _QueuedDb([collaborator]), date_from=date_from, date_to=date_to, q=None
+    )
+
+    [item] = dashboard.items
+    assert (
+        item.approved_adjustment_minutes, item.pending_adjustment_count, item.manual_adjustment_count,
+        item.liquidation_minutes_total, item.last_adjustment_date, item.last_adjustment_status,
+    ) == expected
+    assert item.effective_balance_minutes == 300 + expected[0]
+    assert dashboard.approved_adjustment_total_minutes == expected[0]
+    assert dashboard.pending_adjustments_total == expected[1]
+    assert dashboard.liquidation_total_minutes == expected[3]

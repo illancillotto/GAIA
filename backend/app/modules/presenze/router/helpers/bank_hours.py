@@ -132,16 +132,13 @@ def _build_bank_hours_dashboard(
         snapshots = snapshots_by_collaborator.get(collaborator.id, [])
         scoped_snapshots = [item for item in snapshots if (date_from is None or item.period_start >= date_from) and (date_to is None or item.period_end <= date_to)]
         latest_snapshot = snapshots[-1] if snapshots else None
-        approved_adjustments = [
+        adjustments_until_date_to = [
             item
             for item in adjustments_by_collaborator.get(collaborator.id, [])
-            if item.approval_status == "approved" and (date_to is None or item.adjustment_date <= date_to)
+            if date_to is None or item.adjustment_date <= date_to
         ]
-        scoped_adjustments = [
-            item
-            for item in adjustments_by_collaborator.get(collaborator.id, [])
-            if (date_from is None or item.adjustment_date >= date_from) and (date_to is None or item.adjustment_date <= date_to)
-        ]
+        approved_adjustments = [item for item in adjustments_until_date_to if item.approval_status == "approved"]
+        scoped_adjustments = [item for item in adjustments_until_date_to if date_from is None or item.adjustment_date >= date_from]
         approved_adjustment_minutes = sum(item.delta_minutes for item in approved_adjustments)
         pending_adjustment_count = sum(1 for item in scoped_adjustments if item.approval_status == "pending")
         manual_adjustment_count = len(scoped_adjustments)
