@@ -2093,3 +2093,112 @@ async def test_lookup_anpr_by_codice_fiscale_returns_error_after_c004_failure() 
     assert result.anpr_id == "ANPR-X"
     assert result.calls_made == 2
     assert "EN148" in result.message
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("queue", "calls_made", "batch_size", "expected_synced", "expected_calls_used"),
+    [
+        # Budget consumed beyond the estimate: the zero-budget guard stops even a zero-estimate item.
+        ([AnprQueueItem("s1", 1), AnprQueueItem("s2", 0), AnprQueueItem("s3", 0)], {"s1": 3}, 5, ["s1"], 3),
+        # Batch cap stops the loop even when budget and queue would allow more subjects.
+        ([AnprQueueItem("s1", 1), AnprQueueItem("s2", 1), AnprQueueItem("s3", 1)], {"s1": 1, "s2": 1}, 2, ["s1", "s2"], 2),
+        # An item whose estimate exceeds the residual budget stops the loop (break, not skip).
+        ([AnprQueueItem("s1", 1), AnprQueueItem("s2", 2), AnprQueueItem("s3", 1)], {"s1": 2}, 5, ["s1"], 2),
+    ],
+)
+async def test_run_daily_job_loop_stop_conditions_preserve_selection_and_counters(
+    monkeypatch: pytest.MonkeyPatch,
+    queue: list[AnprQueueItem],
+    calls_made: dict[str, int],
+    batch_size: int,
+    expected_synced: list[str],
+    expected_calls_used: int,
+) -> None:
+    import app.modules.utenze.anpr.auth as auth_module
+    import app.modules.utenze.anpr.service as service_module
+
+    frozen_now = datetime(2026, 5, 15, 9, 30, tzinfo=UTC)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return frozen_now if tz is None else frozen_now.astimezone(tz)
+
+        @classmethod
+        def combine(cls, d, t, tzinfo=None):
+            return datetime.combine(d, t, tzinfo=tzinfo)
+
+    monkeypatch.setattr(service_module, "datetime", FrozenDateTime)
+    monkeypatch.setattr(service_module.settings, "anpr_job_timezone", "Europe/Rome")
+    monkeypatch.setattr(service_module.settings, "anpr_job_start_hour", 8)
+    monkeypatch.setattr(service_module.settings, "anpr_job_end_hour", 18)
+    monkeypatch.setattr(service_module.settings, "anpr_daily_call_hard_limit", 10)
+    monkeypatch.setattr(service_module.settings, "anpr_job_batch_size", batch_size)
+    monkeypatch.setattr(service_module.engine.dialect, "name", "sqlite")
+    sleep_mock = AsyncMock()
+    monkeypatch.setattr(service_module.anyio, "sleep", sleep_mock)
+    monkeypatch.setattr(service_module, "_resolve_ruolo_year", AsyncMock(return_value=2025))
+    monkeypatch.setattr(auth_module, "PdndAuthManager", lambda: "fake-auth")
+    monkeypatch.setattr(service_module, "AnprClient", lambda auth: ("fake-client", auth))
+
+    config = AnprSyncConfig(id=1, max_calls_per_day=3, job_enabled=True, job_cron="0 8-17 * * *", lookback_years=1, retry_not_found_days=90)
+
+    class FakeDb:
+        def __init__(self) -> None:
+            self.added: list[object] = []
+            self.commits = 0
+
+        def add(self, value):
+            self.added.append(value)
+
+        async def commit(self):
+            self.commits += 1
+
+    db = FakeDb()
+
+    async def db_factory():
+        return db
+
+    build_queue_mock = AsyncMock(return_value=queue)
+    monkeypatch.setattr(service_module, "get_config", AsyncMock(return_value=config))
+    monkeypatch.setattr(service_module, "_count_calls_for_local_day", AsyncMock(return_value=0))
+    monkeypatch.setattr(service_module, "build_check_queue", build_queue_mock)
+
+    synced: list[tuple[str, str, object, object]] = []
+
+    async def fake_sync(subject_id: str, db_arg, triggered_by: str, auth, client):
+        assert db_arg is db
+        synced.append((subject_id, triggered_by, auth, client))
+        return SimpleNamespace(success=True, esito="alive", calls_made=calls_made[subject_id])
+
+    monkeypatch.setattr(service_module, "sync_single_subject", fake_sync)
+
+    summary = await run_daily_job(db_factory)
+
+    build_queue_mock.assert_awaited_once_with(db, config, limit=batch_size)
+    assert synced == [(subject_id, "job", "fake-auth", ("fake-client", "fake-auth")) for subject_id in expected_synced]
+    assert sleep_mock.await_count == len(expected_synced)
+    assert (summary.subjects_processed, summary.deceased_found, summary.errors, summary.calls_used, summary.message) == (
+        len(expected_synced),
+        0,
+        0,
+        expected_calls_used,
+        "job completed",
+    )
+    assert db.commits == 1
+    (job_run,) = db.added
+    assert isinstance(job_run, AnprJobRun)
+    assert (job_run.status, job_run.subjects_selected, job_run.subjects_processed, job_run.calls_used) == (
+        "completed",
+        len(expected_synced),
+        len(expected_synced),
+        expected_calls_used,
+    )
+    assert (job_run.daily_calls_before, job_run.daily_calls_after, job_run.configured_daily_limit, job_run.hard_daily_limit) == (
+        0,
+        expected_calls_used,
+        3,
+        10,
+    )
+    assert job_run.notes == "job completed"

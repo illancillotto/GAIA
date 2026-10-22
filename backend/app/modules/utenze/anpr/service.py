@@ -5,9 +5,10 @@ import inspect
 import logging
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
-from typing import Any, Callable
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import anyio
@@ -17,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import engine
 from app.modules.elaborazioni.capacitas.client import InVoltureClient
-from app.modules.elaborazioni.capacitas.models import CapacitasAnagrafica
 from app.modules.elaborazioni.capacitas.session import CapacitasSessionManager
 from app.modules.ruolo.models import RuoloAvviso
 from app.modules.utenze.anpr.client import AnprClient
@@ -30,11 +30,14 @@ from app.modules.utenze.anpr.schemas import (
     AnprSyncResult,
 )
 from app.modules.utenze.models import AnagraficaPerson, AnagraficaSubject, AnagraficaSubjectType
-from app.services.elaborazioni_capacitas import mark_credential_error, mark_credential_used, pick_credential
+from app.services.elaborazioni_capacitas import (
+    mark_credential_error,
+    mark_credential_used,
+    pick_credential,
+)
 
 logger = logging.getLogger(__name__)
 
-UTC = timezone.utc
 ANPR_DAILY_JOB_LOCK_KEY = 2026051801
 ANPR_DEATH_INFERENCE_MAX_CALLS = 10
 ANPR_DEATH_INFERENCE_MANUAL_MAX_CALLS = 20
@@ -843,25 +846,11 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
                 cursor.close()
         if not lock_acquired:
             logger.info("ANPR daily job skipped because another worker already holds the execution lock")
-            return AnprJobSummary(
-                started_at=started_at,
-                subjects_processed=0,
-                deceased_found=0,
-                errors=0,
-                calls_used=0,
-                message="job already running on another worker",
-            )
+            return _empty_job_summary(started_at, "job already running on another worker")
 
         config = await get_config(db)
         if not config.job_enabled:
-            return AnprJobSummary(
-                started_at=started_at,
-                subjects_processed=0,
-                deceased_found=0,
-                errors=0,
-                calls_used=0,
-                message="job disabled",
-            )
+            return _empty_job_summary(started_at, "job disabled")
 
         if not _is_within_processing_window(started_at):
             await _record_job_run(
@@ -878,14 +867,7 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
                 errors=0,
                 notes="outside processing window",
             )
-            return AnprJobSummary(
-                started_at=started_at,
-                subjects_processed=0,
-                deceased_found=0,
-                errors=0,
-                calls_used=0,
-                message="outside processing window",
-            )
+            return _empty_job_summary(started_at, "outside processing window")
 
         effective_daily_limit = min(config.max_calls_per_day, settings.anpr_daily_call_hard_limit)
         daily_calls_before = await _count_calls_for_local_day(db, started_at)
@@ -904,14 +886,7 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
                 errors=0,
                 notes="daily call limit reached",
             )
-            return AnprJobSummary(
-                started_at=started_at,
-                subjects_processed=0,
-                deceased_found=0,
-                errors=0,
-                calls_used=0,
-                message="daily call limit reached",
-            )
+            return _empty_job_summary(started_at, "daily call limit reached")
 
         queue = await build_check_queue(db, config, limit=settings.anpr_job_batch_size)
         calls_budget = effective_daily_limit - daily_calls_before
@@ -927,9 +902,11 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
         client = AnprClient(auth)
 
         for queue_item in queue:
-            if calls_budget <= 0 or subjects_selected >= settings.anpr_job_batch_size:
-                break
-            if queue_item.estimated_calls > calls_budget:
+            if (
+                calls_budget <= 0
+                or subjects_selected >= settings.anpr_job_batch_size
+                or queue_item.estimated_calls > calls_budget
+            ):
                 break
 
             subjects_selected += 1
@@ -1009,6 +986,17 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
                 next(generator)
             except StopIteration:
                 pass
+
+
+def _empty_job_summary(started_at: datetime, message: str) -> AnprJobSummary:
+    return AnprJobSummary(
+        started_at=started_at,
+        subjects_processed=0,
+        deceased_found=0,
+        errors=0,
+        calls_used=0,
+        message=message,
+    )
 
 
 async def _maybe_await(value: Any) -> Any:
