@@ -579,7 +579,7 @@ def import_distretti_excel(
     total_unique = len(unique_rows)
     for index, row_data in enumerate(unique_rows, start=1):
         key = (row_data.comune_id, row_data.sezione, row_data.foglio, row_data.particella)
-        matches = particelle_by_key.get(key) if row_data.comune_id is not None else None
+        matches = particelle_by_key.get(key)
         if not matches:
             rows_without_match += 1
             if len(preview_anomalies) < 50:

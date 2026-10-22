@@ -175,3 +175,48 @@ def test_import_updates_only_current_particelle_matching_the_normalized_key(
         assert seeded[name].num_distretto == "10"
     history_ids = [row.particella_id for row in db.query(CatParticellaHistory).all()]
     assert sorted(history_ids) == sorted([seeded["first"].id, seeded["second"].id])
+
+
+def test_import_looks_up_every_resolved_row_and_reports_rows_without_match(
+    db: Session, seeded: dict[str, CatParticella], particelle_selects: list[str]
+) -> None:
+    file_bytes = _excel(
+        [
+            {"SEZIONE": "A"},
+            {"SEZIONE": "A", "FOGLIO": "99"},
+            {"COMUNE": "TERRALBA", "SEZIONE": "C"},
+        ]
+    )
+
+    batch = import_distretti_excel(
+        db=db, file_bytes=file_bytes, filename="distretti.xlsx", created_by=None
+    )
+
+    assert len(particelle_selects) == 1
+    report = batch.report_json
+    assert report["righe_univoche"] == 3
+    assert report["righe_importate"] == 1
+    assert report["righe_senza_match_particella"] == 2
+    assert report["particelle_aggiornate"] == 2
+    assert batch.righe_importate == 3
+    assert batch.righe_anomalie == 2
+    assert report["preview_anomalie"] == [
+        {
+            "riga": 3,
+            "tipo": "DIST-PARTICELLA-NOT-FOUND",
+            "comune": "ARBOREA",
+            "sezione": "A",
+            "foglio": "99",
+            "particella": "120",
+        },
+        {
+            "riga": 4,
+            "tipo": "DIST-PARTICELLA-NOT-FOUND",
+            "comune": "TERRALBA",
+            "sezione": "C",
+            "foglio": "5",
+            "particella": "120",
+        },
+    ]
+    db.refresh(seeded["other_comune"])
+    assert seeded["other_comune"].num_distretto == "10"
