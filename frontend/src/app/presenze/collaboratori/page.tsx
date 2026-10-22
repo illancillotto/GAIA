@@ -607,65 +607,58 @@ export default function PresenzeCollaboratoriPage() {
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {collaboratorsNeedingContractReview.map((collaborator) => (
-                      <div key={collaborator.id} className="grid gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-4 lg:grid-cols-[1.2fr_220px_220px_220px] lg:items-center">
-                        <div>
-                          <p className="font-medium text-gray-900">{collaborator.name}</p>
-                          <p className="text-xs text-gray-500">
-                            Matricola {collaborator.employee_code} · Codice giornaliere {collaborator.kint ?? collaborator.kkint ?? "—"}
-                          </p>
-                          <p className="mt-1 text-xs text-amber-700">
-                            Attuale: {formatContractSummary(collaborator.contract_kind, collaborator.operai_group)} · standard{" "}
-                            {collaborator.standard_daily_minutes != null ? `${collaborator.standard_daily_minutes} min` : "non impostato"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Scelta wizard</p>
-                          <select
-                            className="form-control mt-1"
-                            aria-label={`Contratto ${collaborator.name}`}
-                            value={contractSelections[collaborator.id]!}
-                            onChange={(event) =>
-                              setContractSelections((current) => ({
-                                ...current,
-                                [collaborator.id]: event.target.value as ContractWizardSelection,
-                              }))
-                            }
-                          >
-                            <option value="unset">Non impostato</option>
-                            <option value="operaio_agrario">Operaio agrario</option>
-                            <option value="operaio_catasto_magazzino">Operaio catasto / magazzino</option>
-                            <option value="impiegato">Impiegato</option>
-                            <option value="quadro">Quadro</option>
-                            <option value="altro">Altro</option>
-                          </select>
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Esito</p>
-                          <div className="mt-1">
-                            {(() => {
-                              const previewSelection = contractSelections[collaborator.id]!;
-                              const preview = payloadFromContractWizardSelection(previewSelection, collaborator);
-                              return (
-                                <Badge variant={contractBadgeVariant(preview.contract_kind, preview.operai_group)}>
-                                  {formatContractSummary(preview.contract_kind, preview.operai_group)}
-                                </Badge>
-                              );
-                            })()}
+                    {collaboratorsNeedingContractReview.map((collaborator) => {
+                      const preview = payloadFromContractWizardSelection(contractSelections[collaborator.id]!, collaborator);
+                      return (
+                        <div key={collaborator.id} className="grid gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-4 lg:grid-cols-[1.2fr_220px_220px_220px] lg:items-center">
+                          <div>
+                            <p className="font-medium text-gray-900">{collaborator.name}</p>
+                            <p className="text-xs text-gray-500">
+                              Matricola {collaborator.employee_code} · Codice giornaliere {collaborator.kint ?? collaborator.kkint ?? "—"}
+                            </p>
+                            <p className="mt-1 text-xs text-amber-700">
+                              Attuale: {formatContractSummary(collaborator.contract_kind, collaborator.operai_group)} · standard{" "}
+                              {collaborator.standard_daily_minutes != null ? `${collaborator.standard_daily_minutes} min` : "non impostato"}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Scelta wizard</p>
+                            <select
+                              className="form-control mt-1"
+                              aria-label={`Contratto ${collaborator.name}`}
+                              value={contractSelections[collaborator.id]!}
+                              onChange={(event) =>
+                                setContractSelections((current) => ({
+                                  ...current,
+                                  [collaborator.id]: event.target.value as ContractWizardSelection,
+                                }))
+                              }
+                            >
+                              <option value="unset">Non impostato</option>
+                              <option value="operaio_agrario">Operaio agrario</option>
+                              <option value="operaio_catasto_magazzino">Operaio catasto / magazzino</option>
+                              <option value="impiegato">Impiegato</option>
+                              <option value="quadro">Quadro</option>
+                              <option value="altro">Altro</option>
+                            </select>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Esito</p>
+                            <div className="mt-1">
+                              <Badge variant={contractBadgeVariant(preview.contract_kind, preview.operai_group)}>
+                                {formatContractSummary(preview.contract_kind, preview.operai_group)}
+                              </Badge>
+                            </div>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Standard</p>
+                            <p className="mt-2 text-sm font-medium text-gray-900">
+                              {preview.standard_daily_minutes != null ? `${preview.standard_daily_minutes} min` : "Non impostato"}
+                            </p>
                           </div>
                         </div>
-                        <div>
-                          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Standard</p>
-                          <p className="mt-2 text-sm font-medium text-gray-900">
-                            {(() => {
-                              const previewSelection = contractSelections[collaborator.id]!;
-                              const preview = payloadFromContractWizardSelection(previewSelection, collaborator);
-                              return preview.standard_daily_minutes != null ? `${preview.standard_daily_minutes} min` : "Non impostato";
-                            })()}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
