@@ -248,9 +248,8 @@ export function WikiSupportPage() {
 
   async function handleFeedbackSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!selectedRequest) {
-      return;
-    }
+    // The form bound to this handler is rendered only when selectedRequest is set.
+    const request = selectedRequest as WikiRequest;
     const token = getStoredAccessToken();
     if (!token) {
       setError("Sessione non disponibile.");
@@ -260,7 +259,7 @@ export function WikiSupportPage() {
     setError(null);
     setSuccessMessage(null);
     try {
-        const updated = await updateWikiRequestFeedback(token, selectedRequest.id, {
+        const updated = await updateWikiRequestFeedback(token, request.id, {
           rating: feedbackRating,
           notes: feedbackNotes.trim() || null,
         });
@@ -271,7 +270,7 @@ export function WikiSupportPage() {
               ...current,
               resolved_feedback_pending: Math.max(
                 0,
-                current.resolved_feedback_pending - (selectedRequest.user_feedback_submitted_at ? 0 : 1),
+                current.resolved_feedback_pending - (request.user_feedback_submitted_at ? 0 : 1),
               ),
             }
           : current,
@@ -286,9 +285,8 @@ export function WikiSupportPage() {
 
   async function handleReopenSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!selectedRequest) {
-      return;
-    }
+    // The form bound to this handler is rendered only when selectedRequest is set.
+    const request = selectedRequest as WikiRequest;
     const token = getStoredAccessToken();
     if (!token) {
       setError("Sessione non disponibile.");
@@ -298,7 +296,7 @@ export function WikiSupportPage() {
     setError(null);
     setSuccessMessage(null);
     try {
-      const updated = await reopenWikiRequest(token, selectedRequest.id, {
+      const updated = await reopenWikiRequest(token, request.id, {
         reason: reopenReason.trim() || null,
       });
       setMyRequests((current) => current.map((item) => (item.id === updated.id ? updated : item)));
@@ -306,10 +304,10 @@ export function WikiSupportPage() {
         current
           ? {
               ...current,
-              open_requests: current.open_requests + (selectedRequest.status === "resolved" || selectedRequest.status === "duplicate" || selectedRequest.status === "rejected" ? 1 : 0),
-              unread_updates: Math.max(0, current.unread_updates - (selectedRequest.has_unread_update ? 1 : 0)),
+              open_requests: current.open_requests + (request.status === "resolved" || request.status === "duplicate" || request.status === "rejected" ? 1 : 0),
+              unread_updates: Math.max(0, current.unread_updates - (request.has_unread_update ? 1 : 0)),
               resolved_feedback_pending:
-                selectedRequest.status === "resolved" && !selectedRequest.user_feedback_submitted_at
+                request.status === "resolved" && !request.user_feedback_submitted_at
                   ? Math.max(0, current.resolved_feedback_pending - 1)
                   : current.resolved_feedback_pending,
             }
