@@ -14052,3 +14052,37 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   gli hotspot li abbassano (anomalie 245, bonifica 225, Capacitas 259) ma non ancora
   sotto soglia; H03 (gis), H05 (utenze dettaglio) e H06 (collaboratore, 220 -> 200)
   sono in coda. Goal globale non raggiunto.
+
+## 2026-10-22 - Hotspot (>200): seconda tornata
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding sulla baseline risincronizzata):
+  - H01b catasto anomalie: stato URL e tab da tabelle (`parseTabId`,
+    `buildQueryString`, conteggio per tab), `CatastoAnomaliePageContent` 245 -> 222,
+    file 527 -> 488 (IMPROVED);
+  - H03 catasto GIS: `errorMessageOr` in 11 siti e `trim()` duplicato rimosso per
+    restare nel budget LOC, `CatastoGisPage` 264 -> 245, file 497 -> 455 (IMPROVED);
+  - H04b elaborazioni bonifica: predicato `finishedKeys` appiattito e
+    `targetEntityKeys` riusato, 225 -> 216, file 507 -> 481 (IMPROVED);
+  - H05 utenze dettaglio: parti di riga documento in
+    `components/utenze/utenze-document-row-parts.tsx`, `DetailContent` 230 -> 221
+    (REORGANIZED_AND_CHARACTERIZED: il calo dell'aggregato e conteggio multiplo delle
+    decisioni annidate, nessuna decisione eliminata);
+  - H06 presenze collaboratore: sezioni read-only della card giornaliera in
+    `daily-record-overview.tsx`, `PresenzeCollaboratoreDetailPage` 220 -> 200
+    (REORGANIZED_AND_CHARACTERIZED; mapping GAIA-INAZ non toccato).
+- Bloccati: H02d Capacitas (estrazione card inCass, 259 -> 239) per
+  `ambiguous_identity` su `Program<anonymous>` nel ratchet merge-base; terzo blocco su
+  `capacitas-workspace` dopo H02/H02b: il file non e lavorabile in sicurezza senza
+  una decisione sul matcher del ratchet.
+- Gate sul risultato combinato (clone privato INT17): backend exit 0, frontend
+  7258/7258, smoke 18/18, tsc, eslint, quality-test, complexity-check, next build,
+  ratchet merge-base e branch a zero finding; style gate rosso solo per
+  `ruolo/repositories.py` (freeze). Graphify catasto, utenze, presenze e frontend
+  exit 0.
+- Metriche di repository: Error 1819 -> 1814, Warning 2718 -> 2713, violation
+  4537 -> 4527, callable cognitive >200 10 -> 9, somma cognitive 76049 -> 75904.
+  Restano sopra 200: presenze giornaliere 287 (parcheggiato, matcher), Capacitas 259
+  (matcher), settings-workspace 246 (parcheggiato, matcher), GIS 245, anomalie 222,
+  utenze dettaglio 221, me 216 (parcheggiato), bonifica 216, ruolo tributi 204
+  (freeze Ruolo). Goal globale non raggiunto.
