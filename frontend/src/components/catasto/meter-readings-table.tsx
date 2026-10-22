@@ -268,16 +268,10 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
     warning: data?.validation_counts?.warning ?? 0,
     error: data?.validation_counts?.error ?? 0,
   };
-  const linkedCount =
-    recordTab === "meter"
-      ? Math.max(totalCount - operationalCounts.unlinked, 0)
-      : operationalFilter === "unlinked"
-        ? totalCount
-        : Math.max(totalCount - operationalCounts.unlinked, 0);
+  const linkedCount = Math.max(totalCount - operationalCounts.unlinked, 0);
   const warningCount = validationCounts.warning;
-  const meterCount = recordTab === "meter" ? totalCount : 0;
-  const activityCount = recordTab === "other" && operationalFilter === "activities" ? totalCount : operationalCounts.activities;
-  const dismissedCount = recordTab === "other" && operationalFilter === "dismissed" ? totalCount : operationalCounts.dismissed;
+  const activityCount = operationalFilter === "activities" ? totalCount : operationalCounts.activities;
+  const dismissedCount = operationalFilter === "dismissed" ? totalCount : operationalCounts.dismissed;
   const totalPages = data ? Math.max(1, Math.ceil(data.total / Math.max(data.page_size, 1))) : 1;
   const hasActiveFilters = Boolean(
     distrettoId ||
@@ -299,6 +293,7 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
       ? "Vista dedicata alle letture vere, con consumo, matricola e anomalie del contatore."
       : "Vista dedicata a predisposizioni, diramatori, punti dismessi e altre righe non assimilabili a una lettura contatore.";
   const tableLastColumnTitle = recordTab === "meter" ? "Lettura" : "Contesto operativo";
+  const activeQuickFilter = QUICK_FILTERS.find((filter) => filter.id === quickFilter);
 
   return (
     <div className="space-y-5">
@@ -384,10 +379,10 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
                 <div className="rounded-[1.25rem] border border-slate-200 bg-white px-4 py-3">
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Filtro rapido attivo</p>
                   <p className="mt-2 text-sm font-semibold text-slate-900">
-                    {QUICK_FILTERS.find((filter) => filter.id === quickFilter)?.label ?? "Tutte"}
+                    {activeQuickFilter?.label}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {QUICK_FILTERS.find((filter) => filter.id === quickFilter)?.description ?? "Registro completo"}
+                    {activeQuickFilter?.description}
                   </p>
                 </div>
               </div>
@@ -445,7 +440,7 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
         />
         <MetricCard
           label={recordTab === "meter" ? "Letture / Batterie basse" : "Attivita / Dismessi"}
-          value={loading ? "…" : recordTab === "meter" ? `${meterCount} / ${operationalCounts.lowBattery}` : `${activityCount} / ${dismissedCount}`}
+          value={loading ? "…" : recordTab === "meter" ? `${totalCount} / ${operationalCounts.lowBattery}` : `${activityCount} / ${dismissedCount}`}
           sub={recordTab === "meter" ? "Volume operativo pagina corrente" : "Ripartizione pagina corrente"}
           variant="info"
         />
@@ -466,7 +461,7 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
               ) : null}
               {quickFilter !== "all" ? (
                 <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800">
-                  {QUICK_FILTERS.find((filter) => filter.id === quickFilter)?.label}
+                  {activeQuickFilter?.label}
                 </span>
               ) : null}
               {validationFilter !== "all" ? (
