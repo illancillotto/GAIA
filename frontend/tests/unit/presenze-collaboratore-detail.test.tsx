@@ -2615,4 +2615,161 @@ describe("Presenze collaborator detail", () => {
       ).toBe(expectedGuide);
     },
   );
+
+  test("R259 characterizes the request and anomaly disclosures of each cartellino record", async () => {
+    mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+      collaborator: createCollaborator(),
+      items: [
+        createDailyRecord({
+          id: "rec-lists",
+          work_date: "2026-06-11",
+          detail_requests: [
+            { Tipo: "Ferie", Stato: "Approvata" },
+            { Tipo: "Permesso", Ore: "2:00" },
+          ],
+          detail_anomalies: [
+            { Codice: "A01", Descrizione: "Timbratura mancante" },
+            { Codice: "A02" },
+          ],
+          detail_error: null,
+        }),
+        createDailyRecord({
+          id: "rec-error-only",
+          work_date: "2026-06-12",
+          detail_requests: [],
+          detail_anomalies: [],
+          detail_error: "Dettaglio INAZ non disponibile.",
+        }),
+        createDailyRecord({
+          id: "rec-single-error",
+          work_date: "2026-06-13",
+          detail_requests: [{ Tipo: "  Malattia  " }],
+          detail_anomalies: [{ Codice: "", Descrizione: "Uscita anticipata" }],
+          detail_error: "Errore parziale.",
+        }),
+        createDailyRecord({
+          id: "rec-request-only",
+          work_date: "2026-06-14",
+          detail_requests: [{ Tipo: "Recupero" }],
+          detail_anomalies: [],
+          detail_error: null,
+        }),
+        createDailyRecord({
+          id: "rec-no-lists",
+          work_date: "2026-06-15",
+          detail_requests: [],
+          detail_anomalies: [],
+          detail_error: null,
+        }),
+      ],
+    });
+
+    render(<PresenzeCollaboratoreDetailPage />);
+
+    const cardFor = async (workDate: string) =>
+      (await screen.findByText(workDate)).closest(
+        "div.rounded-2xl",
+      ) as HTMLElement;
+    const disclosuresOf = (card: HTMLElement) => {
+      const disclosures = Array.from(card.querySelectorAll("details"));
+      expect(disclosures).toHaveLength(2);
+      const grid = disclosures[0].parentElement as HTMLElement;
+      expect(grid.className).toBe("mt-3 grid gap-3 xl:grid-cols-2");
+      expect(disclosures[1].parentElement).toBe(grid);
+      for (const disclosure of disclosures) {
+        expect(disclosure.className).toBe(
+          "rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700",
+        );
+        expect(disclosure.querySelector("summary")?.className).toBe(
+          "cursor-pointer font-medium text-gray-900",
+        );
+        expect(disclosure.querySelector("summary + div")?.className).toBe(
+          "mt-2 space-y-2",
+        );
+        expect(disclosure.children).toHaveLength(2);
+      }
+      return disclosures;
+    };
+    const bodyOf = (disclosure: HTMLElement) =>
+      (disclosure.querySelector("summary + div") as HTMLElement).innerHTML;
+
+    const [listRequests, listAnomalies] = disclosuresOf(
+      await cardFor("2026-06-11"),
+    );
+    expect(listRequests.hasAttribute("open")).toBe(false);
+    expect(listAnomalies.hasAttribute("open")).toBe(false);
+    expect(listRequests.querySelector("summary")?.textContent).toBe(
+      "Richieste (2 voci)",
+    );
+    expect(listAnomalies.querySelector("summary")?.textContent).toBe(
+      "Anomalie (2 voci)",
+    );
+    expect(bodyOf(listRequests)).toBe(
+      '<div><p><span class="font-medium text-gray-900">Tipo:</span> Ferie</p>' +
+        '<p><span class="font-medium text-gray-900">Stato:</span> Approvata</p></div>' +
+        '<div><p><span class="font-medium text-gray-900">Tipo:</span> Permesso</p>' +
+        '<p><span class="font-medium text-gray-900">Ore:</span> 2:00</p></div>',
+    );
+    expect(bodyOf(listAnomalies)).toBe(
+      '<div><p><span class="font-medium text-gray-900">Codice:</span> A01</p>' +
+        '<p><span class="font-medium text-gray-900">Descrizione:</span> Timbratura mancante</p></div>' +
+        '<div><p><span class="font-medium text-gray-900">Codice:</span> A02</p></div>',
+    );
+
+    const [errorRequests, errorAnomalies] = disclosuresOf(
+      await cardFor("2026-06-12"),
+    );
+    expect(errorRequests.hasAttribute("open")).toBe(false);
+    expect(errorAnomalies.hasAttribute("open")).toBe(true);
+    expect(errorRequests.querySelector("summary")?.textContent).toBe(
+      "Richieste",
+    );
+    expect(errorAnomalies.querySelector("summary")?.textContent).toBe(
+      "Anomalie (errore)",
+    );
+    expect(bodyOf(errorRequests)).toBe(
+      '<p class="text-gray-500">Nessuna richiesta.</p>',
+    );
+    expect(bodyOf(errorAnomalies)).toBe(
+      '<p class="text-red-600">Dettaglio INAZ non disponibile.</p>',
+    );
+
+    const [singleRequests, singleAnomalies] = disclosuresOf(
+      await cardFor("2026-06-13"),
+    );
+    expect(singleRequests.hasAttribute("open")).toBe(false);
+    expect(singleAnomalies.hasAttribute("open")).toBe(true);
+    expect(singleRequests.querySelector("summary")?.textContent).toBe(
+      "Richieste (Malattia · 1 voce)",
+    );
+    expect(singleAnomalies.querySelector("summary")?.textContent).toBe(
+      "Anomalie (errore · Uscita anticipata · 1 voce)",
+    );
+    expect(bodyOf(singleRequests)).toBe(
+      '<div><p><span class="font-medium text-gray-900">Tipo:</span>   Malattia  </p></div>',
+    );
+    expect(bodyOf(singleAnomalies)).toBe(
+      '<div><p><span class="font-medium text-gray-900">Codice:</span> </p>' +
+        '<p><span class="font-medium text-gray-900">Descrizione:</span> Uscita anticipata</p></div>',
+    );
+
+    const [onlyRequests, onlyAnomalies] = disclosuresOf(
+      await cardFor("2026-06-14"),
+    );
+    expect(onlyAnomalies.hasAttribute("open")).toBe(false);
+    expect(onlyRequests.querySelector("summary")?.textContent).toBe(
+      "Richieste (Recupero · 1 voce)",
+    );
+    expect(onlyAnomalies.querySelector("summary")?.textContent).toBe(
+      "Anomalie",
+    );
+    expect(bodyOf(onlyAnomalies)).toBe(
+      '<p class="text-gray-500">Nessuna anomalia.</p>',
+    );
+
+    const noListsCard = await cardFor("2026-06-15");
+    expect(noListsCard.querySelectorAll("details")).toHaveLength(0);
+    expect(within(noListsCard).queryByText(/Richieste/)).toBeNull();
+    expect(within(noListsCard).queryByText(/Anomalie/)).toBeNull();
+  });
 });

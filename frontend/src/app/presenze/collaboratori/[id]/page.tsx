@@ -44,7 +44,6 @@ import {
   operaiGroupBadgeVariant,
   recoveryBadgeLabel,
   requestBadgeLabel,
-  sectionSummaryLabel,
   shiftMonthBounds,
   templateDisplayTitle,
   uniqueTemplateInazCodes,
@@ -62,6 +61,7 @@ import type {
 } from "@/types/api";
 
 import { DayDetailEntriesDisclosure } from "./day-detail-entries-disclosure";
+import { DetailItemsDisclosure } from "./detail-items-disclosure";
 
 type TabKey = "calendar" | "summary";
 const DEFAULT_GAIA_PROFILES: PresenzeScheduleProfilePreview[] = [
@@ -1317,78 +1317,26 @@ export default function PresenzeCollaboratoreDetailPage() {
                         record.detail_anomalies.length > 0 ||
                         record.detail_error ? (
                           <div className="mt-3 grid gap-3 xl:grid-cols-2">
-                            <details className="rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700">
-                              <summary className="cursor-pointer font-medium text-gray-900">
-                                {sectionSummaryLabel("Richieste", {
-                                  count: record.detail_requests.length,
-                                  preview:
-                                    record.detail_requests.length === 1
-                                      ? requestPreview
-                                      : null,
-                                })}
-                              </summary>
-                              <div className="mt-2 space-y-2">
-                                {record.detail_requests.length > 0 ? (
-                                  record.detail_requests.map(
-                                    (request, index) => (
-                                      <div
-                                        key={`${record.id}-request-${index}`}
-                                      >
-                                        {Object.entries(request).map(
-                                          ([label, value]) => (
-                                            <p key={label}>
-                                              <span className="font-medium text-gray-900">
-                                                {label}:
-                                              </span>{" "}
-                                              {value}
-                                            </p>
-                                          ),
-                                        )}
-                                      </div>
-                                    ),
-                                  )
-                                ) : (
-                                  <p className="text-gray-500">
-                                    Nessuna richiesta.
-                                  </p>
-                                )}
-                              </div>
-                            </details>
-                            <details
-                              className="rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700"
+                            <DetailItemsDisclosure
+                              title="Richieste"
+                              items={record.detail_requests}
+                              preview={requestPreview}
+                              itemKeyPrefix={`${record.id}-request`}
+                              emptyContent={
+                                <p className="text-gray-500">
+                                  Nessuna richiesta.
+                                </p>
+                              }
+                            />
+                            <DetailItemsDisclosure
+                              title="Anomalie"
+                              items={record.detail_anomalies}
+                              preview={anomalyPreview}
+                              status={record.detail_error ? "errore" : null}
                               open={Boolean(record.detail_error)}
-                            >
-                              <summary className="cursor-pointer font-medium text-gray-900">
-                                {sectionSummaryLabel("Anomalie", {
-                                  count: record.detail_anomalies.length,
-                                  preview:
-                                    record.detail_anomalies.length === 1
-                                      ? anomalyPreview
-                                      : null,
-                                  status: record.detail_error ? "errore" : null,
-                                })}
-                              </summary>
-                              <div className="mt-2 space-y-2">
-                                {record.detail_anomalies.length > 0 ? (
-                                  record.detail_anomalies.map(
-                                    (anomaly, index) => (
-                                      <div
-                                        key={`${record.id}-anomaly-${index}`}
-                                      >
-                                        {Object.entries(anomaly).map(
-                                          ([label, value]) => (
-                                            <p key={label}>
-                                              <span className="font-medium text-gray-900">
-                                                {label}:
-                                              </span>{" "}
-                                              {value}
-                                            </p>
-                                          ),
-                                        )}
-                                      </div>
-                                    ),
-                                  )
-                                ) : record.detail_error ? (
+                              itemKeyPrefix={`${record.id}-anomaly`}
+                              emptyContent={
+                                record.detail_error ? (
                                   <p className="text-red-600">
                                     {record.detail_error}
                                   </p>
@@ -1396,9 +1344,9 @@ export default function PresenzeCollaboratoreDetailPage() {
                                   <p className="text-gray-500">
                                     Nessuna anomalia.
                                   </p>
-                                )}
-                              </div>
-                            </details>
+                                )
+                              }
+                            />
                           </div>
                         ) : null}
                         {canEdit ? (
