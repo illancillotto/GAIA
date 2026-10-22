@@ -16,6 +16,10 @@ from app.modules.catasto.services.meter_reading_linker import (
 from app.modules.catasto.services.validation import validate_codice_fiscale
 
 METER_READING_TYPES = {"CONT_TESSER", "CONT_NO_TES"}
+_MISSING_TAX_CODE_MESSAGES = {
+    True: ("CF_MANCANTE_CONT_TESSER", "Contatore tessera senza codice fiscale utenza."),
+    False: ("CF_MANCANTE_CONT_NO_TES", "Contatore non tessera senza codice fiscale utenza."),
+}
 
 
 @dataclass
@@ -157,28 +161,18 @@ def validate_meter_reading_row(
                     )
                 )
             cf_normalizzato = None
-            link = link_subject_by_tax_code(db, None)
         elif not cf_normalizzato:
-            if normalized_record_type == "CONT_TESSER":
-                messages.append(ValidationMessage(
-                    level="info" if is_dismissed_or_inactive else "warning",
-                    code="CF_MANCANTE_CONT_TESSER",
-                    message="Contatore tessera senza codice fiscale utenza.",
-                    field="codice_fiscale",
-                ))
-            else:
-                messages.append(ValidationMessage(
-                    level="info" if is_dismissed_or_inactive else "warning",
-                    code="CF_MANCANTE_CONT_NO_TES",
-                    message="Contatore non tessera senza codice fiscale utenza.",
-                    field="codice_fiscale",
-                ))
-            link = link_subject_by_tax_code(db, None)
+            missing_code, missing_message = _MISSING_TAX_CODE_MESSAGES[normalized_record_type == "CONT_TESSER"]
+            messages.append(ValidationMessage(
+                level="info" if is_dismissed_or_inactive else "warning",
+                code=missing_code,
+                message=missing_message,
+                field="codice_fiscale",
+            ))
         elif not bool(cf_validation.get("is_valid")):
             messages.append(ValidationMessage(level="warning", code="CF_ANOMALO", message="Codice fiscale anomalo.", field="codice_fiscale"))
-            link = link_subject_by_tax_code(db, cf_normalizzato)
-        else:
-            link = link_subject_by_tax_code(db, cf_normalizzato)
+        # cf_normalizzato is None in the shared and missing branches, so this matches the former per-branch None lookups.
+        link = link_subject_by_tax_code(db, cf_normalizzato)
     else:
         messages.append(
             ValidationMessage(
