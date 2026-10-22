@@ -27,7 +27,7 @@ import {
   catastoListDistretti,
 } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { CatDashboardSummary, CatDistretto } from "@/types/catasto";
 import type {
   AdeAlignmentApplyPreviewResponse,
@@ -46,19 +46,15 @@ type AdeBboxForm = {
   maxLat: string;
 };
 
-function geometryToBbox(geometry: GeoJSON.Geometry): AdeBboxForm | null {
+function geometryToBbox(geometry: GeoJSON.GeometryCollection): AdeBboxForm | null {
   const stack: unknown[] = [];
   let minLon = Number.POSITIVE_INFINITY;
   let minLat = Number.POSITIVE_INFINITY;
   let maxLon = Number.NEGATIVE_INFINITY;
   let maxLat = Number.NEGATIVE_INFINITY;
   let hasCoordinates = false;
-  if (geometry.type === "GeometryCollection") {
-    for (const item of geometry.geometries) {
-      stack.push("coordinates" in item ? item.coordinates : []);
-    }
-  } else {
-    stack.push(geometry.coordinates);
+  for (const item of geometry.geometries) {
+    stack.push("coordinates" in item ? item.coordinates : []);
   }
 
   while (stack.length > 0) {
@@ -91,7 +87,7 @@ function geometryToBbox(geometry: GeoJSON.Geometry): AdeBboxForm | null {
 function featureCollectionToBbox(collection: GeoJSON.FeatureCollection): AdeBboxForm | null {
   const geometries = collection.features.map((feature) => feature.geometry).filter(Boolean) as GeoJSON.Geometry[];
   if (geometries.length === 0) return null;
-  return geometryToBbox({ type: "GeometryCollection", geometries } as GeoJSON.Geometry);
+  return geometryToBbox({ type: "GeometryCollection", geometries });
 }
 
 function renderRunTone(status: string): string {
@@ -171,7 +167,7 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
 
       setError(null);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento workspace AdE");
+      setError(errorMessageOr(loadError, "Errore caricamento workspace AdE"));
     }
   }, []);
 
@@ -200,7 +196,7 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
         })
         .catch((pollError) => {
           setBusy(false);
-          setError(pollError instanceof Error ? pollError.message : "Errore polling run AdE");
+          setError(errorMessageOr(pollError, "Errore polling run AdE"));
         });
     }, POLL_INTERVAL_MS);
 
@@ -275,7 +271,7 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
       setMessage(`Run AdE accodato: ${response.tiles.toLocaleString("it-IT")} tile stimati.`);
     } catch (runError) {
       setBusy(false);
-      setError(runError instanceof Error ? runError.message : "Impossibile avviare il run AdE");
+      setError(errorMessageOr(runError, "Impossibile avviare il run AdE"));
     }
   }
 
@@ -295,7 +291,7 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
       setConfirmText("");
       setMessage("Preview applicazione calcolata.");
     } catch (previewError) {
-      setError(previewError instanceof Error ? previewError.message : "Errore preview applicazione");
+      setError(errorMessageOr(previewError, "Errore preview applicazione"));
     } finally {
       setBusy(false);
     }
@@ -321,7 +317,7 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
       setReport(nextReport);
       setMessage("Apply AdE completato.");
     } catch (applyError) {
-      setError(applyError instanceof Error ? applyError.message : "Errore apply AdE");
+      setError(errorMessageOr(applyError, "Errore apply AdE"));
     } finally {
       setBusy(false);
     }
@@ -338,7 +334,7 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
       setRunStatus(nextStatus);
       setMessage("Run AdE marcato come fallito.");
     } catch (markError) {
-      setError(markError instanceof Error ? markError.message : "Errore interruzione run AdE");
+      setError(errorMessageOr(markError, "Errore interruzione run AdE"));
     } finally {
       setBusy(false);
     }
@@ -395,7 +391,7 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-2xl bg-white p-4 shadow-sm">
                   <p className="text-xs uppercase tracking-[0.18em] text-gray-400">Ultimo update</p>
-                  <p className="mt-2 text-sm font-semibold text-gray-900">{dashboard?.ade_alignment.latest_fetched_at ? formatDateTime(dashboard.ade_alignment.latest_fetched_at ?? null) : "—"}</p>
+                  <p className="mt-2 text-sm font-semibold text-gray-900">{dashboard?.ade_alignment.latest_fetched_at ? formatDateTime(dashboard.ade_alignment.latest_fetched_at) : "—"}</p>
                 </div>
                 <div className="rounded-2xl bg-white p-4 shadow-sm">
                   <p className="text-xs uppercase tracking-[0.18em] text-gray-400">Distretti attivi</p>
