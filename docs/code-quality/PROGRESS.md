@@ -14144,3 +14144,35 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1810 -> 1807, Warning 2712 -> 2712, violation
   4522 -> 4519, callable cognitive >200 9 -> 9, somma cognitive 75717 -> 75585.
   Goal globale non raggiunto.
+
+## 2026-10-22 - Hotspot (>200) quarta tornata e ondata 31
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - H01d catasto anomalie: flusso azione manuale condiviso (`runManualAction`, azioni
+    nominate per evitare identita ambigue nel ratchet), 216 -> 212; ciclomatico del
+    file +2 per la base dei due nuovi callable, nessun ramo aggiunto;
+  - H03c catasto GIS: fallback dei campi del popup DUI in `getDui2026PopupField`
+    (6 copie), `CatastoGisPage` 239 -> 227;
+  - H04d elaborazioni bonifica: classi dei pannelli nello stesso selettore
+    compact/regular di H04c, 206 -> 201;
+  - H05c utenze dettaglio: etichette identita da tabella, handler drag unico, select
+    del tipo documento da `DOCUMENT_TYPE_OPTIONS`, `DetailContent` 214 -> 212;
+  - ondata 31: R346 batch recenti (47 -> 38, guardia morta rimossa), R347 export
+    archivio Presenze (46 -> 35, celle del workbook identiche), R348 liste miniapp
+    Operazioni (46 -> 42), R349 import CSV soggetti (45 -> 41, rami create/update
+    unificati), R350 analytics conversazioni Wiki (45 -> 22).
+- Parcheggiata: R345 AdE WFS (`execute_ade_sync_run` 58 -> 38) accettata in review ma
+  BLOCKED_COVERAGE da sola (59% full-file, debito PostGIS); da integrare insieme alla
+  slice TEST_ONLY T351 che porta `ade_wfs.py` al 100%.
+- Gate sul risultato combinato (clone privato INT20): frontend 7390/7390, smoke 18/18,
+  tsc, eslint, quality-test, complexity-check, next build, ratchet merge-base e branch
+  a zero finding; Graphify catasto, utenze, presenze, operazioni, wiki, frontend e
+  backend exit 0. Backend: unici fallimenti i due test `test_elaborazioni_posta_online`
+  dipendenti dall'orario (suite dopo le 23), preesistenti e non correlati.
+- Metriche di repository: Error 1807 -> 1806, Warning 2712 -> 2711, violation
+  4519 -> 4517, callable cognitive >200 9 -> 9, somma cognitive 75585 -> 75497.
+  Restano sopra 200: presenze giornaliere 287, Capacitas 259, settings-workspace 246
+  (matcher/parcheggiati), GIS 227, me 216 (parcheggiato), anomalie 212, utenze
+  dettaglio 212, ruolo tributi 204 (freeze Ruolo), bonifica 201. Goal globale non
+  raggiunto.
