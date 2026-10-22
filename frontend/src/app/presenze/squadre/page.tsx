@@ -14,6 +14,7 @@ import {
   updateGatePresenzeTeam,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { ApplicationUser, GatePresenzeTeam, PresenzeCollaborator } from "@/types/api";
 import { TeamFormFields } from "./team-form-fields";
 import type { TeamFormState } from "./team-form-fields";
@@ -104,7 +105,7 @@ export default function PresenzeSquadrePage() {
         setUsers(userRows);
         setSelectedTeamId(teamRows[0]?.id ?? "");
       })
-      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Errore caricamento squadre Presenze"));
+      .catch((loadError) => setError(errorMessageOr(loadError, "Errore caricamento squadre Presenze")));
   }, []);
 
   async function handleCreateTeam(event: FormEvent<HTMLFormElement>) {
@@ -131,7 +132,7 @@ export default function PresenzeSquadrePage() {
       setError(null);
       setFeedback("Squadra creata.");
     } catch (createError) {
-      setError(createError instanceof Error ? createError.message : "Errore creazione squadra.");
+      setError(errorMessageOr(createError, "Errore creazione squadra."));
     }
   }
 
@@ -144,7 +145,7 @@ export default function PresenzeSquadrePage() {
       setError(null);
       setFeedback(updated.active ? "Squadra riattivata." : "Squadra disattivata.");
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Errore aggiornamento squadra.");
+      setError(errorMessageOr(updateError, "Errore aggiornamento squadra."));
     }
   }
 
@@ -162,7 +163,7 @@ export default function PresenzeSquadrePage() {
       setError(null);
       setFeedback("Collaboratore aggiunto alla squadra.");
     } catch (membershipError) {
-      setError(membershipError instanceof Error ? membershipError.message : "Errore aggiunta collaboratore.");
+      setError(errorMessageOr(membershipError, "Errore aggiunta collaboratore."));
     }
   }
 
@@ -185,7 +186,7 @@ export default function PresenzeSquadrePage() {
       setError(null);
       setFeedback("Responsabile assegnato alla squadra.");
     } catch (supervisorError) {
-      setError(supervisorError instanceof Error ? supervisorError.message : "Errore assegnazione responsabile.");
+      setError(errorMessageOr(supervisorError, "Errore assegnazione responsabile."));
     }
   }
 
