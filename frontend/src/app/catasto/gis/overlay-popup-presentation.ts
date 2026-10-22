@@ -1,9 +1,22 @@
 import type { Dui2026DomandaDetailResponse, GisOverlayFeatureClick } from "@/types/gis";
 
+interface Dui2026RuoloBadge {
+  readonly className: string;
+  readonly label: string;
+}
+
+const DUI2026_IN_RUOLO_BADGE: Dui2026RuoloBadge = { className: "bg-emerald-100 text-emerald-700", label: "In ruolo 2025" };
+const DUI2026_NOT_IN_RUOLO_BADGE: Dui2026RuoloBadge = { className: "bg-amber-100 text-amber-700", label: "Non in ruolo 2025" };
+
+/** DUI popup header badge for the resolved `in_ruolo_2025` state (same pattern as `selectParcelRoleBadge`). */
+export function selectDui2026RuoloBadge(hasRuolo: boolean): Dui2026RuoloBadge {
+  return hasRuolo ? DUI2026_IN_RUOLO_BADGE : DUI2026_NOT_IN_RUOLO_BADGE;
+}
+
 export function getDui2026PopupHeader(
   feature: GisOverlayFeatureClick | null,
   detail: Dui2026DomandaDetailResponse | null,
-): { domanda: string | null; color: string; label: string; hasRuolo: boolean } {
+): { domanda: string | null; color: string; label: string; ruoloBadge: Dui2026RuoloBadge } {
   const domanda = detail?.domanda_irrigua
     ?? (typeof feature?.properties.domanda_irrigua === "string" ? feature.properties.domanda_irrigua : null);
   const color = typeof feature?.properties.__overlayColor === "string"
@@ -13,7 +26,7 @@ export function getDui2026PopupHeader(
     ?? (typeof feature?.properties.intestatario === "string" ? feature.properties.intestatario : null)
     ?? "Domanda irrigua";
   const hasRuolo = detail?.in_ruolo_2025 ?? (feature?.properties.in_ruolo_2025 === true);
-  return { domanda, color, label, hasRuolo };
+  return { domanda, color, label, ruoloBadge: selectDui2026RuoloBadge(hasRuolo) };
 }
 
 type Dui2026PopupFieldKey = "coltura" | "contatore" | "telerilev" | "codice_fiscale" | "tipo_domanda" | "data_domanda";

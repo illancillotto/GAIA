@@ -1330,4 +1330,27 @@ describe("CatastoGisPage", () => {
       expect(layoutClasses()).toEqual(["h-full bg-[#101b17]", "h-full", "relative h-full", "min-h-0 rounded-none"]);
     });
   });
+
+  describe("H03e DUI ruolo badge characterization", () => {
+    test("renders the DUI header badge with the full classes and label for both in_ruolo_2025 states", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetDui2026LatestLayer).toHaveBeenCalled());
+      const openDui = async (properties: Record<string, unknown>, inRuolo: boolean | null) => {
+        mocks.catastoGisGetDui2026DomandaDetail.mockResolvedValueOnce({ domanda_irrigua: null, intestatario: null, in_ruolo_2025: inRuolo, ruolo_summary: null });
+        await act(async () => { await (mocks.mapProps.onOverlayFeatureClick as (value: unknown) => Promise<void>)({ layer_key: "dui-2026-live", properties }); });
+      };
+      const badgeOf = (label: string) => screen.getByText(label);
+      await openDui({ domanda_irrigua: "DUI-7" }, true);
+      expect(badgeOf("In ruolo 2025").tagName).toBe("SPAN");
+      expect(badgeOf("In ruolo 2025").className).toBe("rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-700");
+      expect(badgeOf("In ruolo 2025").previousElementSibling?.textContent).toBe("DUI DUI-7");
+      expect(screen.queryByText("Non in ruolo 2025")).not.toBeInTheDocument();
+      await openDui({ domanda_irrigua: "DUI-8", in_ruolo_2025: true }, false);
+      expect(badgeOf("Non in ruolo 2025").tagName).toBe("SPAN");
+      expect(badgeOf("Non in ruolo 2025").className).toBe("rounded-full px-2 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700");
+      expect(screen.queryByText("In ruolo 2025")).not.toBeInTheDocument();
+      await openDui({ domanda_irrigua: "DUI-9" }, null);
+      expect(badgeOf("Non in ruolo 2025").className).toBe("rounded-full px-2 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700");
+    });
+  });
 });

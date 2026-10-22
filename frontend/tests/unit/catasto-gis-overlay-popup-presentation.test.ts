@@ -1,23 +1,29 @@
 import { describe, expect, test } from "vitest";
 
-import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields } from "@/app/catasto/gis/overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDui2026RuoloBadge } from "@/app/catasto/gis/overlay-popup-presentation";
 import type { Dui2026DomandaDetailResponse } from "@/types/gis";
 
 describe("overlay popup presentation", () => {
   test("derives the DUI 2026 header from detail, feature properties or defaults", () => {
-    expect(getDui2026PopupHeader(null, null)).toEqual({ domanda: null, color: "#0F766E", label: "Domanda irrigua", hasRuolo: false });
+    expect(getDui2026PopupHeader(null, null)).toEqual({ domanda: null, color: "#0F766E", label: "Domanda irrigua", ruoloBadge: { className: "bg-amber-100 text-amber-700", label: "Non in ruolo 2025" } });
     expect(getDui2026PopupHeader(
       { layer_key: "dui-2026-live", properties: { domanda_irrigua: "DUI-9", __overlayColor: "#123456", intestatario: "Fonte GIS", in_ruolo_2025: true } },
       null,
-    )).toEqual({ domanda: "DUI-9", color: "#123456", label: "Fonte GIS", hasRuolo: true });
+    )).toEqual({ domanda: "DUI-9", color: "#123456", label: "Fonte GIS", ruoloBadge: { className: "bg-emerald-100 text-emerald-700", label: "In ruolo 2025" } });
     expect(getDui2026PopupHeader(
       { layer_key: "dui-2026-live", properties: { domanda_irrigua: 42, intestatario: 7, in_ruolo_2025: true } },
       { domanda_irrigua: "DUI-1", intestatario: "Azienda", in_ruolo_2025: false } as Dui2026DomandaDetailResponse,
-    )).toEqual({ domanda: "DUI-1", color: "#0F766E", label: "Azienda", hasRuolo: false });
+    )).toEqual({ domanda: "DUI-1", color: "#0F766E", label: "Azienda", ruoloBadge: { className: "bg-amber-100 text-amber-700", label: "Non in ruolo 2025" } });
     expect(getDui2026PopupHeader(
       { layer_key: "dui-2026-live", properties: { domanda_irrigua: "DUI-5", intestatario: "Fonte GIS", in_ruolo_2025: true } },
       { domanda_irrigua: null, intestatario: null, in_ruolo_2025: null } as unknown as Dui2026DomandaDetailResponse,
-    )).toEqual({ domanda: "DUI-5", color: "#0F766E", label: "Fonte GIS", hasRuolo: true });
+    )).toEqual({ domanda: "DUI-5", color: "#0F766E", label: "Fonte GIS", ruoloBadge: { className: "bg-emerald-100 text-emerald-700", label: "In ruolo 2025" } });
+  });
+
+  test("selects the DUI ruolo badge colors and label from the resolved in_ruolo_2025 state", () => {
+    expect(selectDui2026RuoloBadge(true)).toEqual({ className: "bg-emerald-100 text-emerald-700", label: "In ruolo 2025" });
+    expect(selectDui2026RuoloBadge(false)).toEqual({ className: "bg-amber-100 text-amber-700", label: "Non in ruolo 2025" });
+    expect(getDui2026PopupHeader(null, null).ruoloBadge).toBe(selectDui2026RuoloBadge(false));
   });
 
   test("resolves DUI popup fields from detail, stringified feature properties or a dash", () => {

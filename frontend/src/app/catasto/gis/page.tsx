@@ -1018,7 +1018,7 @@ export default function CatastoGisPage() {
     domanda: popupDuiDomanda,
     color: popupDuiColor,
     label: popupDuiLabel,
-    hasRuolo: popupDuiHasRuolo,
+    ruoloBadge: popupDuiRuoloBadge,
   } = getDui2026PopupHeader(popupDuiFeature, popupDuiDetail);
   const popupWhiteCompanyProps = popupWhiteCompanyFeature?.properties ?? null;
   const {
@@ -1137,8 +1137,8 @@ export default function CatastoGisPage() {
                             <p className="truncate text-sm font-bold text-slate-900">
                               {popupDuiDomanda ? `DUI ${popupDuiDomanda}` : "DUI 2026"}
                             </p>
-                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${popupDuiHasRuolo ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-                              {popupDuiHasRuolo ? "In ruolo 2025" : "Non in ruolo 2025"}
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${popupDuiRuoloBadge.className}`}>
+                              {popupDuiRuoloBadge.label}
                             </span>
                           </div>
                           <p className="mt-1 truncate text-xs text-slate-500">{popupDuiLabel}</p>
