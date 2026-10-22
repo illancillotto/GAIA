@@ -151,13 +151,13 @@ export default function CatastoImportPage() {
       setError("Sessione non disponibile o scaduta. Accedi di nuovo.");
       return;
     }
-    if (!file) return;
 
     setIsPreviewing(true);
     setError(null);
     setUploadProgress(0);
     try {
-      const result = await catastoPreviewCapacitas(token, file, {
+      // Non-null: the only caller is the "Analizza file" button, disabled when `!file`.
+      const result = await catastoPreviewCapacitas(token, file!, {
         onProgress: (p) => setUploadProgress(p),
       });
       setPreview(result);
@@ -184,8 +184,8 @@ export default function CatastoImportPage() {
       setError("Sessione non disponibile o scaduta. Accedi di nuovo.");
       return;
     }
-    if (!file) return;
-    if (importType === "capacitas" && !canStartCapacitasImport) return;
+    // Non-null: the only caller is the primary upload button, disabled when `!file`.
+    const selectedFile = file!;
 
     setBusy(true);
     setError(null);
@@ -193,16 +193,16 @@ export default function CatastoImportPage() {
     try {
       const result =
         importType === "shapefile_particelle"
-          ? await catastoUploadShapefile(token, file, {
+          ? await catastoUploadShapefile(token, selectedFile, {
               sourceSrid,
               onProgress: (p) => setUploadProgress(p),
             })
           : importType === "capacitas"
-          ? await catastoUploadCapacitas(token, file, {
+          ? await catastoUploadCapacitas(token, selectedFile, {
               force,
               onProgress: (p) => setUploadProgress(p),
             })
-          : await catastoUploadDistrettiExcel(token, file, {
+          : await catastoUploadDistrettiExcel(token, selectedFile, {
               onProgress: (p) => setUploadProgress(p),
             });
       setBatchId(result.batch_id);
@@ -230,10 +230,10 @@ export default function CatastoImportPage() {
   }
 
   useEffect(() => {
-    async function poll(): Promise<void> {
+    if (step !== "progress" || !batchId) return;
+    const poll = async (): Promise<void> => {
       const token = getStoredAccessToken();
       if (!token) return;
-      if (!batchId) return;
 
       try {
         const status = await catastoGetImportStatus(token, batchId);
@@ -250,9 +250,8 @@ export default function CatastoImportPage() {
       } catch (e) {
         setError(e instanceof Error ? e.message : "Errore polling");
       }
-    }
+    };
 
-    if (step !== "progress" || !batchId) return;
     void poll();
     pollTimer.current = window.setInterval(() => void poll(), 2000);
     return () => {
@@ -668,7 +667,7 @@ export default function CatastoImportPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-gray-900">Elaborazione in corso</p>
-                <p className="mt-1 truncate text-sm text-gray-500">{batch?.filename ?? batchId ?? "—"}</p>
+                <p className="mt-1 truncate text-sm text-gray-500">{batch?.filename ?? batchId}</p>
               </div>
               {batch ? <ImportStatusBadge status={batch.status} /> : null}
             </div>
@@ -1048,7 +1047,7 @@ export default function CatastoImportPage() {
           )}
         </article>
 
-        {step === "report" && batch?.tipo !== "shapefile" && batch?.tipo !== "shapefile_distretti" && batch?.tipo !== "distretti_excel" ? (
+        {step === "report" && batch && batch.tipo !== "shapefile" && batch.tipo !== "shapefile_distretti" && batch.tipo !== "distretti_excel" ? (
           <div className="grid gap-6 xl:grid-cols-2">
             <article className="panel-card xl:col-span-2">
               <div className="flex items-start justify-between gap-4">
@@ -1056,7 +1055,7 @@ export default function CatastoImportPage() {
                   <p className="text-sm font-medium text-gray-900">Sintesi batch</p>
                   <p className="mt-1 text-sm text-gray-500">Metadati principali estratti da `report_json`.</p>
                 </div>
-                {batch ? <ImportStatusBadge status={batch.status} /> : null}
+                <ImportStatusBadge status={batch.status} />
               </div>
 
               {!reportSummary ? (
@@ -1108,7 +1107,7 @@ export default function CatastoImportPage() {
                   <p className="text-sm font-medium text-gray-900">Contatori anomalie</p>
                   <p className="mt-1 text-sm text-gray-500">Da `batch.report_json.anomalie`.</p>
                 </div>
-                {batch ? <ImportStatusBadge status={batch.status} /> : null}
+                <ImportStatusBadge status={batch.status} />
               </div>
 
               {anomalieCounters.length === 0 ? (
