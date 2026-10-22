@@ -14,7 +14,7 @@ import { SearchIcon } from "@/components/ui/icons";
 import { useDomainData } from "@/hooks/use-domain-data";
 import { calculatePermissionPreview, getEffectivePermissions } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { getPermissionLevel } from "@/lib/presentation";
+import { errorMessageOr, getPermissionLevel } from "@/lib/presentation";
 import type { EffectivePermission, EffectivePermissionPreview } from "@/types/api";
 
 type AccessFilter = "all" | "read" | "write" | "denied";
@@ -56,7 +56,7 @@ export default function EffectivePermissionsPage() {
         setPermissions(await getEffectivePermissions(token));
         setError(null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento permessi");
+        setError(errorMessageOr(loadError, "Errore caricamento permessi"));
       }
     }
 
@@ -159,7 +159,7 @@ export default function EffectivePermissionsPage() {
       setPreviewResults(result);
       setPreviewError(null);
     } catch (loadError) {
-      setPreviewError(loadError instanceof Error ? loadError.message : "Errore preview permessi");
+      setPreviewError(errorMessageOr(loadError, "Errore preview permessi"));
     }
   }
 
