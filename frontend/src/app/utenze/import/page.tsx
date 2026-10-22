@@ -572,16 +572,16 @@ function ImportContent({ token }: { token: string }) {
                   </div>
                   <div className="mt-3 grid gap-3 sm:grid-cols-5">
                     {[
-                      { label: "Avanzamento", value: `${xlsxProgress}%` },
-                      { label: "Inseriti", value: xlsxActiveBatch!.inserted, tone: "emerald" },
-                      { label: "Aggiornati", value: xlsxActiveBatch!.updated, tone: "sky" },
-                      { label: "Invariati", value: xlsxActiveBatch!.unchanged },
-                      { label: "Anomalie", value: xlsxActiveBatch!.anomalies, tone: "amber" },
-                    ].map(({ label, value, tone }) => (
+                      { label: "Avanzamento", value: `${xlsxProgress}%`, toneClass: "text-gray-900" },
+                      { label: "Inseriti", value: xlsxActiveBatch!.inserted, toneClass: "text-emerald-700" },
+                      { label: "Aggiornati", value: xlsxActiveBatch!.updated, toneClass: "text-sky-700" },
+                      { label: "Invariati", value: xlsxActiveBatch!.unchanged, toneClass: "text-gray-900" },
+                      { label: "Anomalie", value: xlsxActiveBatch!.anomalies, toneClass: "text-amber-700" },
+                    ].map(({ label, value, toneClass }) => (
                       <div key={label} className="rounded-xl border border-sky-100 bg-white p-4">
                         <p className="text-xs uppercase tracking-widest text-gray-400">{label}</p>
                         <p
-                          className={`mt-2 text-2xl font-semibold ${tone === "emerald" ? "text-emerald-700" : tone === "sky" ? "text-sky-700" : tone === "amber" ? "text-amber-700" : "text-gray-900"}`}
+                          className={`mt-2 text-2xl font-semibold ${toneClass}`}
                         >
                           {value}
                         </p>
@@ -610,17 +610,17 @@ function ImportContent({ token }: { token: string }) {
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
                     {[
-                      { label: "Totale righe", value: xlsxActiveBatch.total_rows },
-                      { label: "Inseriti", value: xlsxActiveBatch.inserted, tone: "emerald" },
-                      { label: "Aggiornati", value: xlsxActiveBatch.updated, tone: "sky" },
-                      { label: "Invariati", value: xlsxActiveBatch.unchanged },
-                      { label: "Anomalie", value: xlsxActiveBatch.anomalies, tone: "amber" },
-                      { label: "Errori", value: xlsxActiveBatch.errors, tone: "red" },
-                    ].map(({ label, value, tone }) => (
+                      { label: "Totale righe", value: xlsxActiveBatch.total_rows, toneClass: "text-gray-900" },
+                      { label: "Inseriti", value: xlsxActiveBatch.inserted, toneClass: "text-emerald-700" },
+                      { label: "Aggiornati", value: xlsxActiveBatch.updated, toneClass: "text-sky-700" },
+                      { label: "Invariati", value: xlsxActiveBatch.unchanged, toneClass: "text-gray-900" },
+                      { label: "Anomalie", value: xlsxActiveBatch.anomalies, toneClass: "text-amber-700" },
+                      { label: "Errori", value: xlsxActiveBatch.errors, toneClass: "text-red-700" },
+                    ].map(({ label, value, toneClass }) => (
                       <div key={label} className="rounded-xl border border-gray-100 bg-white p-4">
                         <p className="text-xs uppercase tracking-widest text-gray-400">{label}</p>
                         <p
-                          className={`mt-2 text-2xl font-semibold ${tone === "emerald" ? "text-emerald-700" : tone === "sky" ? "text-sky-700" : tone === "amber" ? "text-amber-700" : tone === "red" ? "text-red-700" : "text-gray-900"}`}
+                          className={`mt-2 text-2xl font-semibold ${toneClass}`}
                         >
                           {value}
                         </p>
