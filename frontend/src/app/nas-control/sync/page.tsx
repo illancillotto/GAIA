@@ -122,7 +122,8 @@ export default function SyncPage() {
     }
   }
 
-  const latestJob = syncJobs[0] ?? null;
+  const latestJob = syncJobs[0];
+  const jitterLabel = capabilities?.retry_jitter_enabled ? "Attivo" : "Disattivo";
 
   return (
     <ProtectedPage
@@ -141,7 +142,7 @@ export default function SyncPage() {
           </button>
           <SyncButton
             loading={activeProfile === "quick"}
-            disabled={activeProfile != null && activeProfile !== "quick"}
+            disabled={activeProfile === "full"}
             label="Sync rapida"
             onClick={() => void handleSync("quick")}
           />
@@ -154,7 +155,7 @@ export default function SyncPage() {
         <div className="surface-grid">
           <MetricCard label="Host NAS" value={capabilities.host} sub={`${capabilities.username}@${capabilities.host}:${capabilities.port}`} />
           <MetricCard label="Retry" value={capabilities.retry_max_attempts} sub={`${capabilities.retry_strategy} · max ${capabilities.retry_max_delay_seconds}s`} />
-          <MetricCard label="Jitter" value={capabilities.retry_jitter_enabled ? "Attivo" : "Disattivo"} sub={`${Math.round(capabilities.retry_jitter_ratio * 100)}%`} />
+          <MetricCard label="Jitter" value={jitterLabel} sub={`${Math.round(capabilities.retry_jitter_ratio * 100)}%`} />
           <MetricCard label="Run registrate" value={syncRuns.length} sub="Storico audit delle sincronizzazioni" />
         </div>
       ) : null}
@@ -194,9 +195,7 @@ export default function SyncPage() {
             </div>
             <div className="rounded-lg border border-gray-100 bg-gray-50 p-4">
               <p className="label-caption">Jitter</p>
-              <p className="mt-2 text-sm font-medium text-gray-900">
-                {capabilities.retry_jitter_enabled ? "Attivo" : "Disattivo"}
-              </p>
+              <p className="mt-2 text-sm font-medium text-gray-900">{jitterLabel}</p>
               <p className="mt-1 text-xs text-gray-400">{Math.round(capabilities.retry_jitter_ratio * 100)}%</p>
             </div>
           </div>
