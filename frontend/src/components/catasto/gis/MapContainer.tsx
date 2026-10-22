@@ -21,9 +21,14 @@ import {
   buildParticelleFillOpacity,
   buildParticelleFilter,
   buildParticelleOutlineColor,
-  shouldShowDeliveryPointLayer,
 } from "@/components/catasto/gis/map-filters";
 import type { ParticelleQuickFilter } from "@/components/catasto/gis/map-filters";
+import {
+  resolveDistrettiLayerStyle,
+  resolveParticelleLayerStyle,
+  resolvePointLayersVisibility,
+  type GisMapLayerSettings,
+} from "@/components/catasto/gis/map-layer-style";
 import {
   initializeTerritorioDraw,
   type TerritorioDrawController,
@@ -54,22 +59,7 @@ interface MapContainerProps {
   onOverlayFeatureClick?: (overlay: GisOverlayFeatureClick | null) => void;
   selectedIds: string[];
   filters: GisFilters;
-  mapLayers?: {
-    showDistretti: boolean;
-    showDistrettiFill?: boolean;
-    showParticelleFill?: boolean;
-    distrettiOpacity?: number;
-    particelleOpacity?: number;
-    distretto?: string | null;
-    highlightSelected?: boolean;
-    distrettoColors?: Record<string, string>;
-    particelleQuickFilter?: "all" | "ruolo" | "ruolo_inferito";
-    particelleColorMode?: "default" | "district_preview";
-    showParticelleTiles?: boolean;
-    showDeliveryPoints?: boolean;
-    deliveryPointsQuickFilter?: "all" | "with_meter" | "without_meter";
-    showDui2026?: boolean;
-  };
+  mapLayers?: GisMapLayerSettings;
   overlayLayers?: GisMapOverlayLayer[];
   focusGeojson?: GeoJSON.FeatureCollection | null;
   focusSignal?: number;
@@ -1097,82 +1087,62 @@ export default function MapContainer({
     const map = mapRef.current;
     if (!map || mapReadyVersion === 0) return;
 
-    const showDistretti = mapLayers?.showDistretti ?? true;
-    const showDistrettiFill = mapLayers?.showDistrettiFill ?? false;
-    const showParticelleTiles = mapLayers?.showParticelleTiles ?? true;
-    const showParticelleFill = mapLayers?.showParticelleFill ?? false;
-    const showDeliveryPoints = mapLayers?.showDeliveryPoints ?? true;
-    const showDui2026 = mapLayers?.showDui2026 ?? false;
-    const deliveryPointsQuickFilter = mapLayers?.deliveryPointsQuickFilter ?? "all";
-    const distrettiOpacity = mapLayers?.distrettiOpacity ?? 0.3;
-    const particelleOpacity = mapLayers?.particelleOpacity ?? 0.5;
+    const distrettiStyle = resolveDistrettiLayerStyle(mapLayers);
+    const particelleStyle = resolveParticelleLayerStyle(mapLayers);
+    const pointLayersVisibility = resolvePointLayersVisibility(mapLayers);
     const distrettoColor = buildDistrettoColorExpression(mapLayers?.distrettoColors);
-    const particelleQuickFilter = mapLayers?.particelleQuickFilter ?? "all";
-    const particelleColorMode = mapLayers?.particelleColorMode ?? "default";
-    const particelleMinZoom = particelleColorMode === "district_preview" ? 10 : 13;
-    const particelleOutlineMinZoom = particelleColorMode === "district_preview" ? 10 : 14;
+    const particelleQuickFilter = particelleStyle.quickFilter;
+    const particelleColorMode = particelleStyle.colorMode;
 
     if (map.getLayer("distretti-fill")) {
-      map.setLayoutProperty("distretti-fill", "visibility", showDistretti && showDistrettiFill ? "visible" : "none");
+      map.setLayoutProperty("distretti-fill", "visibility", distrettiStyle.fillVisibility);
       map.setPaintProperty("distretti-fill", "fill-color", distrettoColor);
-      map.setPaintProperty("distretti-fill", "fill-opacity", distrettiOpacity);
+      map.setPaintProperty("distretti-fill", "fill-opacity", distrettiStyle.fillOpacity);
     }
     if (map.getLayer("distretti-outline")) {
-      map.setLayoutProperty("distretti-outline", "visibility", showDistretti && !showDistrettiFill ? "visible" : "none");
+      map.setLayoutProperty("distretti-outline", "visibility", distrettiStyle.outlineVisibility);
       map.setPaintProperty("distretti-outline", "line-color", "#64748B");
-      map.setPaintProperty("distretti-outline", "line-opacity", Math.min(0.32, distrettiOpacity * 0.55 + 0.08));
+      map.setPaintProperty("distretti-outline", "line-opacity", distrettiStyle.outlineOpacity);
     }
     if (map.getLayer("particelle-fill")) {
-      map.setLayerZoomRange("particelle-fill", particelleMinZoom, 24);
-      map.setLayoutProperty("particelle-fill", "visibility", showParticelleTiles && showParticelleFill ? "visible" : "none");
+      map.setLayerZoomRange("particelle-fill", particelleStyle.minZoom, 24);
+      map.setLayoutProperty("particelle-fill", "visibility", particelleStyle.fillVisibility);
       map.setPaintProperty("particelle-fill", "fill-color", buildParticelleFillColorExpression(particelleColorMode));
       map.setPaintProperty(
         "particelle-fill",
         "fill-opacity",
-        buildParticelleFillOpacityExpression(particelleOpacity, particelleQuickFilter, particelleColorMode),
+        buildParticelleFillOpacityExpression(particelleStyle.opacity, particelleQuickFilter, particelleColorMode),
       );
     }
     if (map.getLayer("particelle-outline")) {
-      map.setLayerZoomRange("particelle-outline", particelleOutlineMinZoom, 24);
-      map.setLayoutProperty("particelle-outline", "visibility", showParticelleTiles ? "visible" : "none");
+      map.setLayerZoomRange("particelle-outline", particelleStyle.outlineMinZoom, 24);
+      map.setLayoutProperty("particelle-outline", "visibility", particelleStyle.tilesVisibility);
       map.setPaintProperty(
         "particelle-outline",
         "line-color",
         buildParticelleOutlineColorExpression(basemap, particelleColorMode),
       );
-      map.setPaintProperty(
-        "particelle-outline",
-        "line-opacity",
-        particelleColorMode === "district_preview" ? 0.92 : Math.min(0.65, particelleOpacity * 0.7 + 0.08),
-      );
+      map.setPaintProperty("particelle-outline", "line-opacity", particelleStyle.outlineOpacity);
     }
     if (map.getLayer("particelle-hitbox")) {
-      map.setLayerZoomRange("particelle-hitbox", particelleMinZoom, 24);
+      map.setLayerZoomRange("particelle-hitbox", particelleStyle.minZoom, 24);
       // Keep the transparent hitbox queryable even when the visual parcel layer is disabled.
-      map.setLayoutProperty("particelle-hitbox", "visibility", showParticelleTiles ? "visible" : "none");
+      map.setLayoutProperty("particelle-hitbox", "visibility", particelleStyle.tilesVisibility);
     }
     if (map.getLayer("irrigation-canals-line")) {
       map.setLayoutProperty("irrigation-canals-line", "visibility", "visible");
     }
     if (map.getLayer("dui-2026-fill")) {
-      map.setLayoutProperty("dui-2026-fill", "visibility", showDui2026 ? "visible" : "none");
+      map.setLayoutProperty("dui-2026-fill", "visibility", pointLayersVisibility.dui2026);
     }
     if (map.getLayer("dui-2026-outline")) {
-      map.setLayoutProperty("dui-2026-outline", "visibility", showDui2026 ? "visible" : "none");
+      map.setLayoutProperty("dui-2026-outline", "visibility", pointLayersVisibility.dui2026);
     }
     if (map.getLayer("delivery-points-with-meter")) {
-      map.setLayoutProperty(
-        "delivery-points-with-meter",
-        "visibility",
-        showDeliveryPoints && shouldShowDeliveryPointLayer(deliveryPointsQuickFilter, true) ? "visible" : "none",
-      );
+      map.setLayoutProperty("delivery-points-with-meter", "visibility", pointLayersVisibility.deliveryPointsWithMeter);
     }
     if (map.getLayer("delivery-points-without-meter")) {
-      map.setLayoutProperty(
-        "delivery-points-without-meter",
-        "visibility",
-        showDeliveryPoints && shouldShowDeliveryPointLayer(deliveryPointsQuickFilter, false) ? "visible" : "none",
-      );
+      map.setLayoutProperty("delivery-points-without-meter", "visibility", pointLayersVisibility.deliveryPointsWithoutMeter);
     }
 
     const distretto = (mapLayers?.distretto ?? filters.num_distretto ?? null) || null;
