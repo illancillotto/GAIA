@@ -14,10 +14,7 @@ import type {
 } from "@/types/api";
 
 const DAY_OPTIONS = [14, 30, 60, 90] as const;
-const DAY_PILL_OPTIONS = DAY_OPTIONS.map((option) => ({ value: String(option), label: `${option}g` })) as ReadonlyArray<{
-  value: string;
-  label: string;
-}>;
+const DAY_PILL_OPTIONS = DAY_OPTIONS.map((option) => ({ value: String(option), label: `${option}g` }));
 
 function humanizeStatus(value: string | null | undefined): string {
   if (!value || value === "n/d") return "Stato non dichiarato";
@@ -57,6 +54,8 @@ function formatPercent(numerator: number, denominator: number): string {
   if (!denominator) return "0%";
   return `${Math.round((numerator / denominator) * 100)}%`;
 }
+
+const summaryValue = <K extends keyof WikiConversationMetricsSummary>(summary: WikiConversationMetricsSummary | null, key: K) => summary?.[key] ?? 0;
 
 function MiniTrend({
   title,
@@ -161,8 +160,8 @@ export function WikiConversationsAnalyticsPage() {
   }, [days]);
 
   const latest = useMemo(() => series[series.length - 1] ?? null, [series]);
-  const closeRate = formatPercent(summary?.closed_count ?? 0, summary?.created_count ?? 0);
-  const reviewPressure = formatPercent(summary?.needs_review_count ?? 0, summary?.total_threads ?? 0);
+  const closeRate = formatPercent(summaryValue(summary, "closed_count"), summaryValue(summary, "created_count"));
+  const reviewPressure = formatPercent(summaryValue(summary, "needs_review_count"), summaryValue(summary, "total_threads"));
   const topStatus = humanizeStatus(summary?.top_statuses[0]?.key);
   const topOwner = summary?.top_owners[0]?.key ?? "Nessun owner dominante";
   const reviewSignal = humanizeReviewReason(summary?.top_review_reasons[0]?.key);
@@ -192,12 +191,12 @@ export function WikiConversationsAnalyticsPage() {
               <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Close rate</p>
                 <p className="mt-3 text-3xl font-semibold text-[#183126]">{closeRate}</p>
-                <p className="mt-1 text-sm text-[#61756a]">{(summary?.closed_count ?? 0).toLocaleString("it-IT")} thread chiusi</p>
+                <p className="mt-1 text-sm text-[#61756a]">{summaryValue(summary, "closed_count").toLocaleString("it-IT")} thread chiusi</p>
               </div>
               <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Backlog review</p>
                 <p className="mt-3 text-3xl font-semibold text-[#183126]">{reviewPressure}</p>
-                <p className="mt-1 text-sm text-[#61756a]">{(summary?.needs_review_count ?? 0).toLocaleString("it-IT")} thread da leggere</p>
+                <p className="mt-1 text-sm text-[#61756a]">{summaryValue(summary, "needs_review_count").toLocaleString("it-IT")} thread da leggere</p>
               </div>
               <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Top stato</p>
@@ -206,8 +205,8 @@ export function WikiConversationsAnalyticsPage() {
               </div>
               <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Tempo review</p>
-                <p className="mt-3 text-3xl font-semibold text-[#183126]">{summary?.avg_time_to_review_hours ?? 0}h</p>
-                <p className="mt-1 text-sm text-[#61756a]">resolve medio {summary?.avg_time_to_resolve_hours ?? 0}h</p>
+                <p className="mt-3 text-3xl font-semibold text-[#183126]">{summaryValue(summary, "avg_time_to_review_hours")}h</p>
+                <p className="mt-1 text-sm text-[#61756a]">resolve medio {summaryValue(summary, "avg_time_to_resolve_hours")}h</p>
               </div>
             </div>
           </div>
@@ -257,20 +256,20 @@ export function WikiConversationsAnalyticsPage() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
-        <MetricCard label="Thread totali" value={(summary?.total_threads ?? 0).toLocaleString("it-IT")} sub={`Ultimo snapshot ${latest?.period_label ?? "n/d"}`} />
-        <MetricCard label="Creati" value={(summary?.created_count ?? 0).toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} />
-        <MetricCard label="Chiusi" value={(summary?.closed_count ?? 0).toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} variant="success" />
-        <MetricCard label="Backlog review" value={(summary?.needs_review_count ?? 0).toLocaleString("it-IT")} sub="Snapshot corrente" variant="warning" />
-        <MetricCard label="High priority" value={(summary?.high_priority_count ?? 0).toLocaleString("it-IT")} sub="Snapshot corrente" variant="danger" />
-        <MetricCard label="Tempo medio review" value={`${summary?.avg_time_to_review_hours ?? 0}h`} sub={`Resolve ${summary?.avg_time_to_resolve_hours ?? 0}h`} variant="info" />
+        <MetricCard label="Thread totali" value={summaryValue(summary, "total_threads").toLocaleString("it-IT")} sub={`Ultimo snapshot ${latest?.period_label ?? "n/d"}`} />
+        <MetricCard label="Creati" value={summaryValue(summary, "created_count").toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} />
+        <MetricCard label="Chiusi" value={summaryValue(summary, "closed_count").toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} variant="success" />
+        <MetricCard label="Backlog review" value={summaryValue(summary, "needs_review_count").toLocaleString("it-IT")} sub="Snapshot corrente" variant="warning" />
+        <MetricCard label="High priority" value={summaryValue(summary, "high_priority_count").toLocaleString("it-IT")} sub="Snapshot corrente" variant="danger" />
+        <MetricCard label="Tempo medio review" value={`${summaryValue(summary, "avg_time_to_review_hours")}h`} sub={`Resolve ${summaryValue(summary, "avg_time_to_resolve_hours")}h`} variant="info" />
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <MetricCard label="Ingressi review" value={(summary?.review_entered_count ?? 0).toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} />
-        <MetricCard label="Riassegnazioni" value={(summary?.reassigned_count ?? 0).toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} />
-        <MetricCard label="Riaperture" value={(summary?.reopened_count ?? 0).toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} variant="warning" />
-        <MetricCard label="Open → review" value={`${summary?.avg_open_to_review_hours ?? 0}h`} sub="Media transizione" />
-        <MetricCard label="Waiting user" value={`${summary?.avg_waiting_user_hours ?? 0}h`} sub="Media permanenza" />
+        <MetricCard label="Ingressi review" value={summaryValue(summary, "review_entered_count").toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} />
+        <MetricCard label="Riassegnazioni" value={summaryValue(summary, "reassigned_count").toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} />
+        <MetricCard label="Riaperture" value={summaryValue(summary, "reopened_count").toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} variant="warning" />
+        <MetricCard label="Open → review" value={`${summaryValue(summary, "avg_open_to_review_hours")}h`} sub="Media transizione" />
+        <MetricCard label="Waiting user" value={`${summaryValue(summary, "avg_waiting_user_hours")}h`} sub="Media permanenza" />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-4">
@@ -285,9 +284,9 @@ export function WikiConversationsAnalyticsPage() {
         <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Transizioni medie</p>
           <div className="mt-3 space-y-2 text-sm text-gray-600">
-            <p>Open → review: <span className="font-medium text-gray-900">{summary?.avg_open_to_review_hours ?? 0}h</span></p>
-            <p>Review → resolve: <span className="font-medium text-gray-900">{summary?.avg_review_to_resolve_hours ?? 0}h</span></p>
-            <p>Waiting user: <span className="font-medium text-gray-900">{summary?.avg_waiting_user_hours ?? 0}h</span></p>
+            <p>Open → review: <span className="font-medium text-gray-900">{summaryValue(summary, "avg_open_to_review_hours")}h</span></p>
+            <p>Review → resolve: <span className="font-medium text-gray-900">{summaryValue(summary, "avg_review_to_resolve_hours")}h</span></p>
+            <p>Waiting user: <span className="font-medium text-gray-900">{summaryValue(summary, "avg_waiting_user_hours")}h</span></p>
           </div>
         </article>
       </section>
