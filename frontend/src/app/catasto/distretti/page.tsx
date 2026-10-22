@@ -21,6 +21,7 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { MetricCard } from "@/components/ui/metric-card";
 import { catastoGetDistrettoKpi, catastoGetImportHistory, catastoListDistretti } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CatDistretto, CatDistrettoKpi, CatImportBatch } from "@/types/catasto";
 
 const DISTRETTO_COLORS = [
@@ -206,20 +207,16 @@ export default function CatastoDistrettiPage() {
 
         const latestImportedAnno = getLatestImportedAnno(importHistory);
         const nowYear = currentYear();
+        const notice =
+          latestImportedAnno != null && latestImportedAnno < nowYear
+            ? `L'anno corrente (${nowYear}) non risulta ancora caricato. Mostro i dati dell'anno ${latestImportedAnno}.`
+            : null;
         if (latestImportedAnno != null && latestImportedAnno !== anno) {
           setAnno(latestImportedAnno);
-          setAnnoNotice(
-            latestImportedAnno < nowYear
-              ? `L'anno corrente (${nowYear}) non risulta ancora caricato. Mostro i dati dell'anno ${latestImportedAnno}.`
-              : null,
-          );
+          setAnnoNotice(notice);
           return;
         }
-        if (latestImportedAnno != null && latestImportedAnno < nowYear) {
-          setAnnoNotice(`L'anno corrente (${nowYear}) non risulta ancora caricato. Mostro i dati dell'anno ${latestImportedAnno}.`);
-        } else {
-          setAnnoNotice(null);
-        }
+        setAnnoNotice(notice);
 
         const kpis = await Promise.all(
           relevantDistretti.map(async (d) => {
@@ -245,7 +242,7 @@ export default function CatastoDistrettiPage() {
         );
         setLoadError(null);
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Errore caricamento distretti");
+        setLoadError(errorMessageOr(error, "Errore caricamento distretti"));
       } finally {
         setIsLoading(false);
       }
