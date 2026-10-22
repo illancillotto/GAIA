@@ -49,6 +49,18 @@ const statusTone: Record<string, string> = {
   reopened: "bg-orange-50 text-orange-700",
 };
 
+type CaseAction = "assign" | "acknowledge" | "start" | "resolve" | "close" | "reopen";
+
+// Transitions shown in "Azioni pratica", in display order, with the statuses that enable each one.
+const caseActionButtons: { action: CaseAction; label: string; className: string; statuses: string[] }[] = [
+  { action: "assign", label: "Assegna a me", className: "btn-secondary", statuses: ["open"] },
+  { action: "acknowledge", label: "Prendi in carico", className: "btn-secondary", statuses: ["assigned"] },
+  { action: "start", label: "Avvia lavorazione", className: "btn-secondary", statuses: ["assigned", "acknowledged", "reopened"] },
+  { action: "resolve", label: "Risolvi", className: "btn-secondary", statuses: ["in_progress", "reopened"] },
+  { action: "close", label: "Chiudi pratica", className: "btn-primary", statuses: ["resolved", "in_progress"] },
+  { action: "reopen", label: "Riapri", className: "btn-secondary", statuses: ["closed", "resolved"] },
+];
+
 function PraticaDetailContent({ caseId, currentUserId, context }: { caseId: string; currentUserId: number; context: string | null }) {
   const [caseData, setCaseData] = useState<Record<string, unknown> | null>(null);
   const [events, setEvents] = useState<Record<string, unknown>[]>([]);
@@ -114,7 +126,7 @@ function PraticaDetailContent({ caseId, currentUserId, context }: { caseId: stri
     setPreviewState(null);
   }
 
-  async function runCaseAction(action: "assign" | "acknowledge" | "start" | "resolve" | "close" | "reopen") {
+  async function runCaseAction(action: CaseAction) {
     try {
       setIsSubmitting(true);
       const notePayload =
@@ -348,36 +360,19 @@ function PraticaDetailContent({ caseId, currentUserId, context }: { caseId: stri
           />
         </label>
         <div className="mt-4 flex flex-wrap gap-3">
-          {String(caseData.status) === "open" ? (
-            <button type="button" className="btn-secondary" disabled={isSubmitting} onClick={() => void runCaseAction("assign")}>
-              {isSubmitting ? "Invio..." : "Assegna a me"}
-            </button>
-          ) : null}
-          {String(caseData.status) === "assigned" ? (
-            <button type="button" className="btn-secondary" disabled={isSubmitting} onClick={() => void runCaseAction("acknowledge")}>
-              {isSubmitting ? "Invio..." : "Prendi in carico"}
-            </button>
-          ) : null}
-          {["assigned", "acknowledged", "reopened"].includes(String(caseData.status)) ? (
-            <button type="button" className="btn-secondary" disabled={isSubmitting} onClick={() => void runCaseAction("start")}>
-              {isSubmitting ? "Invio..." : "Avvia lavorazione"}
-            </button>
-          ) : null}
-          {["in_progress", "reopened"].includes(String(caseData.status)) ? (
-            <button type="button" className="btn-secondary" disabled={isSubmitting} onClick={() => void runCaseAction("resolve")}>
-              {isSubmitting ? "Invio..." : "Risolvi"}
-            </button>
-          ) : null}
-          {["resolved", "in_progress"].includes(String(caseData.status)) ? (
-            <button type="button" className="btn-primary" disabled={isSubmitting} onClick={() => void runCaseAction("close")}>
-              {isSubmitting ? "Invio..." : "Chiudi pratica"}
-            </button>
-          ) : null}
-          {["closed", "resolved"].includes(String(caseData.status)) ? (
-            <button type="button" className="btn-secondary" disabled={isSubmitting} onClick={() => void runCaseAction("reopen")}>
-              {isSubmitting ? "Invio..." : "Riapri"}
-            </button>
-          ) : null}
+          {caseActionButtons
+            .filter((button) => button.statuses.includes(String(caseData.status)))
+            .map((button) => (
+              <button
+                key={button.action}
+                type="button"
+                className={button.className}
+                disabled={isSubmitting}
+                onClick={() => void runCaseAction(button.action)}
+              >
+                {isSubmitting ? "Invio..." : button.label}
+              </button>
+            ))}
         </div>
       </OperazioniCollectionPanel>
 
