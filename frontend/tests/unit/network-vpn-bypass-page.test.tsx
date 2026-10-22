@@ -438,6 +438,37 @@ function subjectCard(label: string) {
   return card as HTMLElement;
 }
 
+function riskCounterTiles(container: HTMLElement) {
+  const grid = container.querySelector("div.md\\:grid-cols-4") as HTMLElement;
+  return Array.from(grid.children).map((tile) => {
+    const [label, value] = Array.from(tile.children);
+    return {
+      childCount: tile.children.length,
+      tileClass: tile.className,
+      label: label.textContent,
+      labelClass: label.className,
+      value: value.textContent,
+      valueClass: value.className,
+    };
+  });
+}
+
+function expectedRiskCounterTiles(values: [string, string, string, string], tileClass: string, valueClass: string) {
+  return ["VPN", "Proxy", "Tor", "Encrypted DNS"].map((label, index) => ({
+    childCount: 2,
+    tileClass,
+    label,
+    labelClass: "text-[11px] uppercase tracking-[0.14em] text-gray-400",
+    value: values[index],
+    valueClass,
+  }));
+}
+
+const CARD_COUNTER_TILE = "rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-3 py-3 text-sm";
+const CARD_COUNTER_VALUE = "mt-2 font-semibold text-gray-950";
+const MODAL_COUNTER_TILE = "rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-4 py-4";
+const MODAL_COUNTER_VALUE = "mt-2 text-xl font-semibold text-gray-950";
+
 async function renderLoaded() {
   render(<NetworkVpnBypassPage />);
   await screen.findByText("Transient S1");
@@ -708,6 +739,30 @@ describe("NetworkVpnBypassPage console", () => {
     expect(proxyModal.getAllByText("proxy.example")).toHaveLength(2);
     expect(proxyModal.getByText("Untracked")).toBeInTheDocument();
     expect(proxyModal.queryByText(/^MAC:/)).not.toBeInTheDocument();
+  });
+
+  test("shows the VPN, Proxy, Tor and Encrypted DNS counters in cards and modal, defaulting missing values to 0", async () => {
+    await renderLoaded();
+
+    const cases: Array<[string, [string, string, string, string]]> = [
+      ['Laptop "A"', ["3", "0", "1", "2"]],
+      ["dns.example", ["0", "0", "0", "1"]],
+    ];
+    for (const [label, values] of cases) {
+      const card = subjectCard(label);
+      expect(riskCounterTiles(card)).toEqual(expectedRiskCounterTiles(values, CARD_COUNTER_TILE, CARD_COUNTER_VALUE));
+      fireEvent.click(within(card).getByRole("button", { name: "Apri tracking" }));
+      const modal = screen.getByText("Tracking rapido").closest("div.max-h-\\[92vh\\]") as HTMLElement;
+      expect(riskCounterTiles(modal)).toEqual(expectedRiskCounterTiles(values, MODAL_COUNTER_TILE, MODAL_COUNTER_VALUE));
+      fireEvent.click(within(modal).getByRole("button", { name: "Chiudi" }));
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "pill:VPN" }));
+    const hiddenCard = subjectCard("https://hidden.example");
+    expect(riskCounterTiles(hiddenCard)).toEqual(expectedRiskCounterTiles(["2", "0", "0", "0"], CARD_COUNTER_TILE, CARD_COUNTER_VALUE));
+    fireEvent.click(within(hiddenCard).getByRole("button", { name: "Apri tracking" }));
+    const hiddenModal = screen.getByText("Tracking rapido").closest("div.max-h-\\[92vh\\]") as HTMLElement;
+    expect(riskCounterTiles(hiddenModal)).toEqual(expectedRiskCounterTiles(["2", "0", "0", "0"], MODAL_COUNTER_TILE, MODAL_COUNTER_VALUE));
   });
 
   test("opens the tracking modal for an untracked subject with partial counters", async () => {

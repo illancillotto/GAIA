@@ -137,6 +137,18 @@ function subjectMacLabel(subject: NetworkTrackedSubject) {
   return subject.device_id !== null ? formatMacHistory(subject.value, subject.scan_history) : null;
 }
 
+const RISK_COUNTER_FIELDS = [
+  { label: "VPN", field: "vpn_suspected_events" },
+  { label: "Proxy", field: "proxy_suspected_events" },
+  { label: "Tor", field: "tor_suspected_events" },
+  { label: "Encrypted DNS", field: "encrypted_dns_events" },
+] as const;
+
+function subjectRiskCounters(subject: NetworkTrackedSubject) {
+  const summary = subject.activity_summary;
+  return RISK_COUNTER_FIELDS.map(({ label, field }) => ({ label, value: summary?.[field] ?? 0 }));
+}
+
 function formatEventLabel(eventType: string) {
   return eventType
     .split(".")
@@ -344,10 +356,7 @@ function VpnBypassContent({ token }: { token: string }) {
           `"${(subject.resolved_label || "").replaceAll('"', '""')}"`,
           `"${(subject.value || "").replaceAll('"', '""')}"`,
           subject.activity_summary?.suspicious_events ?? 0,
-          subject.activity_summary?.vpn_suspected_events ?? 0,
-          subject.activity_summary?.proxy_suspected_events ?? 0,
-          subject.activity_summary?.tor_suspected_events ?? 0,
-          subject.activity_summary?.encrypted_dns_events ?? 0,
+          ...subjectRiskCounters(subject).map((counter) => counter.value),
           `"${(subject.activity_summary?.top_detection_tags ?? []).join(" | ").replaceAll('"', '""')}"`,
         ].join(","),
       ),
@@ -443,22 +452,12 @@ function VpnBypassContent({ token }: { token: string }) {
           </div>
         ) : null}
         <div className="mt-4 grid gap-3 md:grid-cols-4">
-          <div className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-3 py-3 text-sm">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">VPN</p>
-            <p className="mt-2 font-semibold text-gray-950">{subject.activity_summary?.vpn_suspected_events ?? 0}</p>
-          </div>
-          <div className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-3 py-3 text-sm">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">Proxy</p>
-            <p className="mt-2 font-semibold text-gray-950">{subject.activity_summary?.proxy_suspected_events ?? 0}</p>
-          </div>
-          <div className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-3 py-3 text-sm">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">Tor</p>
-            <p className="mt-2 font-semibold text-gray-950">{subject.activity_summary?.tor_suspected_events ?? 0}</p>
-          </div>
-          <div className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-3 py-3 text-sm">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">Encrypted DNS</p>
-            <p className="mt-2 font-semibold text-gray-950">{subject.activity_summary?.encrypted_dns_events ?? 0}</p>
-          </div>
+          {subjectRiskCounters(subject).map((counter) => (
+            <div key={counter.label} className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-3 py-3 text-sm">
+              <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">{counter.label}</p>
+              <p className="mt-2 font-semibold text-gray-950">{counter.value}</p>
+            </div>
+          ))}
         </div>
       </article>
     );
@@ -870,22 +869,12 @@ function VpnBypassContent({ token }: { token: string }) {
 
             <div className="max-h-[calc(90vh-110px)] overflow-y-auto px-6 py-5">
               <div className="grid gap-4 md:grid-cols-4">
-                <div className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-4 py-4">
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">VPN</p>
-                  <p className="mt-2 text-xl font-semibold text-gray-950">{trackingModalSubject.activity_summary?.vpn_suspected_events ?? 0}</p>
-                </div>
-                <div className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-4 py-4">
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">Proxy</p>
-                  <p className="mt-2 text-xl font-semibold text-gray-950">{trackingModalSubject.activity_summary?.proxy_suspected_events ?? 0}</p>
-                </div>
-                <div className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-4 py-4">
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">Tor</p>
-                  <p className="mt-2 text-xl font-semibold text-gray-950">{trackingModalSubject.activity_summary?.tor_suspected_events ?? 0}</p>
-                </div>
-                <div className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-4 py-4">
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">Encrypted DNS</p>
-                  <p className="mt-2 text-xl font-semibold text-gray-950">{trackingModalSubject.activity_summary?.encrypted_dns_events ?? 0}</p>
-                </div>
+                {subjectRiskCounters(trackingModalSubject).map((counter) => (
+                  <div key={counter.label} className="rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] px-4 py-4">
+                    <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400">{counter.label}</p>
+                    <p className="mt-2 text-xl font-semibold text-gray-950">{counter.value}</p>
+                  </div>
+                ))}
               </div>
 
               <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_360px]">
