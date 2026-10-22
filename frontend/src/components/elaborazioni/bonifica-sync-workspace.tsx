@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ProtectedPage } from "@/components/app/protected-page";
+import { BONIFICA_SYNC_ROW_CLASSES } from "@/components/elaborazioni/bonifica-sync-row-classes";
 import {
   ElaborazioneHero,
   ElaborazioneMiniStat,
@@ -420,8 +421,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
     return Object.values(syncStatus.entities).filter((item) => item.status === "completed").length;
   }, [syncStatus]);
   const compactTable = embedded;
-  const statusMetricCellClassName = compactTable ? "text-[11px] text-gray-600" : "text-sm text-gray-600";
-  const statusActionTextClassName = compactTable ? "text-[11px]" : "text-sm";
+  const rowClasses = compactTable ? BONIFICA_SYNC_ROW_CLASSES.compact : BONIFICA_SYNC_ROW_CLASSES.regular;
   const autoRefreshActive = admin && (activeJobsCount > 0 || running || Boolean(runStartedAt));
   const finalReports = useMemo(() => {
     return Object.values(entityStatusByKey)
@@ -1031,16 +1031,16 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                     const canDelete = admin && status.status !== "running" && Boolean(status.job_id);
                     return (
                       <tr key={entityKey}>
-                        <td className={compactTable ? "min-w-[11rem]" : "min-w-[14rem]"}>
-                          <p className={`font-medium text-gray-900 ${compactTable ? "text-[12px] leading-4" : ""}`}>{getEntityLabel(entityKey)}</p>
-                          <p className={`mt-1 text-gray-400 ${compactTable ? "text-[10px] leading-4" : "text-xs"}`}>{entityKey}</p>
+                        <td className={rowClasses.entityCell}>
+                          <p className={`font-medium text-gray-900 ${rowClasses.entityLabel}`}>{getEntityLabel(entityKey)}</p>
+                          <p className={`mt-1 text-gray-400 ${rowClasses.entityKey}`}>{entityKey}</p>
                         </td>
                         <td>
-                          <span className={`inline-flex rounded-full font-semibold ${badgeClassName} ${compactTable ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-1 text-[11px]"}`}>{status.status}</span>
+                          <span className={`inline-flex rounded-full font-semibold ${badgeClassName} ${rowClasses.badge}`}>{status.status}</span>
                         </td>
-                        <td className={compactTable ? "min-w-[8.5rem]" : "min-w-[11rem]"}>
+                        <td className={rowClasses.progressCell}>
                           <div className="space-y-1">
-                            <div className={`overflow-hidden rounded-full bg-gray-100 ${compactTable ? "h-2" : "h-2.5"}`}>
+                            <div className={`overflow-hidden rounded-full bg-gray-100 ${rowClasses.progressTrack}`}>
                               <div
                                 className={`h-full rounded-full transition-all ${
                                   status.status === "completed"
@@ -1052,27 +1052,27 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                                 style={{ width: `${Math.max(progressInfo.percent, progressInfo.indeterminate ? 12 : 0)}%` }}
                               />
                             </div>
-                            <p className={compactTable ? "text-[10px] text-gray-500" : "text-xs text-gray-500"}>{progressInfo.label}</p>
+                            <p className={rowClasses.progressLabel}>{progressInfo.label}</p>
                           </div>
                         </td>
-                        <td className={statusMetricCellClassName}>{formatDateTime(status.last_started_at)}</td>
-                        <td className={statusMetricCellClassName}>{formatDateTime(status.last_finished_at)}</td>
-                        <td className={statusMetricCellClassName}>{status.records_synced ?? "—"}</td>
+                        <td className={rowClasses.metricCell}>{formatDateTime(status.last_started_at)}</td>
+                        <td className={rowClasses.metricCell}>{formatDateTime(status.last_finished_at)}</td>
+                        <td className={rowClasses.metricCell}>{status.records_synced ?? "—"}</td>
                         <td
-                          className={statusMetricCellClassName}
+                          className={rowClasses.metricCell}
                           title={getSkippedTooltip(status)}
                         >
                           {status.records_skipped ?? "—"}
                         </td>
-                        <td className={statusMetricCellClassName}>{status.records_errors ?? "—"}</td>
-                        <td className={`${compactTable ? "max-w-[20ch] text-[10px]" : "max-w-[42ch] text-xs"} truncate text-gray-500`} title={detailPreview || undefined}>
+                        <td className={rowClasses.metricCell}>{status.records_errors ?? "—"}</td>
+                        <td className={`${rowClasses.detailCell} truncate text-gray-500`} title={detailPreview || undefined}>
                           {detailPreview || "—"}
                         </td>
                         {admin ? (
                           <td className="whitespace-nowrap">
-                            <div className={`flex items-center ${compactTable ? "gap-1.5" : "gap-2"}`}>
+                            <div className={`flex items-center ${rowClasses.actionsGap}`}>
                               <button
-                                className={`font-medium text-[#1D4E35] transition hover:text-[#143726] disabled:cursor-not-allowed disabled:text-gray-300 ${statusActionTextClassName}`}
+                                className={`font-medium text-[#1D4E35] transition hover:text-[#143726] disabled:cursor-not-allowed disabled:text-gray-300 ${rowClasses.actionText}`}
                                 disabled={busy || status.status === "running"}
                                 onClick={() => void handleRerunEntity(entityKey)}
                                 type="button"
@@ -1080,7 +1080,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                                 {busy ? "..." : "Rilancia"}
                               </button>
                               <button
-                                className={`font-medium text-gray-500 transition hover:text-gray-800 disabled:cursor-not-allowed disabled:text-gray-300 ${statusActionTextClassName}`}
+                                className={`font-medium text-gray-500 transition hover:text-gray-800 disabled:cursor-not-allowed disabled:text-gray-300 ${rowClasses.actionText}`}
                                 disabled={busy || !canDelete}
                                 onClick={() => void handleDeleteEntityJob(entityKey, status.job_id)}
                                 type="button"
