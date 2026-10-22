@@ -13750,3 +13750,36 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   frontend e backend exit 0.
 - Metriche di repository: Error 1845 -> 1842, Warning 2725 -> 2724, violation
   4570 -> 4566, somma cognitive 77965 -> 77825. Goal globale non raggiunto.
+
+## 2026-10-22 - Ondate 9 e 10: quattordici slice con riduzione reale
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding), tutte IMPROVED anche sull'aggregato del file:
+  - ondata 9: R211 catasto import (rami irraggiungibili, 314 -> 299, prima spec
+    della pagina); R212 elaborazioni archivio (guardia preview irraggiungibile,
+    326 -> 316, prima spec); R213 presenze sync (fallback mai valutati, 353 -> 344,
+    prima spec); R214 network modale dispositivo (popolamento form condiviso,
+    227 -> 215); R215 organigramma (`_parse_wc_int`, 200 -> 189); R216 wiki
+    supporto (guardie `selectedRequest` irraggiungibili, 231 -> 227); R217 gaia
+    cruscotto operatori (controllo permessi unico nel caricamento, 415 -> 406);
+  - ondata 10: R218 catasto letture contatori (rami morti, 243 -> 236); R219
+    network VPN bypass (etichette soggetto condivise, 279 -> 270); R220
+    elaborazioni richiesta (card di scelta flusso da tabella, 206 -> 200); R221
+    presenze collaboratori (reload riusato al mount, 384 -> 376); R222 network
+    rollup summary (accumulo entry di traffico unico, 286 -> 266); R223 me (card
+    giornata condivisa, 490 -> 475 sui due file); R224 utenze dettaglio (rami
+    ridondanti, 454 -> 445).
+- Convenzione: dove una guardia irraggiungibile serviva al narrowing TypeScript
+  si usa un non-null assertion o un cast commentato sull'invariante (R211, R212,
+  R216); la variante a parametro e bloccata dal ratchet sui params dei callable
+  legacy.
+- Parcheggiate fino al riallineamento baseline (D-RU3): R193, R196, R202 e il
+  filtro sidebar VPN/Proxy Bypass (ondate precedenti).
+- Gate sul risultato combinato (clone privato INT8): backend 8026 passed / 449
+  skipped / 0 failed, frontend 6474 test, smoke, tsc, eslint, quality-test,
+  complexity-check, next build, ratchet merge-base e branch a zero finding;
+  `lint-backend` rosso solo per `ruolo/repositories.py` (freeze). Graphify
+  catasto, network, presenze, utenze, wiki, organigramma, frontend e backend
+  exit 0.
+- Metriche di repository: Error 1842 -> 1840, Warning 2724 -> 2721, violation
+  4566 -> 4561, somma cognitive 77825 -> 77681. Goal globale non raggiunto.
