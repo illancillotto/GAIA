@@ -300,20 +300,20 @@ def _build_network_statistics_summary(db: Session, *, window_hours: int = 24) ->
     firewalls = list_network_firewalls(db)
     alerts = list_network_alerts(db, status="open")
     total_devices = len(devices)
-    active_devices = sum(1 for device in devices if device.lifecycle_state == "active")
+    active_device_list = [device for device in devices if device.lifecycle_state == "active"]
+    active_devices = len(active_device_list)
     retired_devices = sum(1 for device in devices if device.lifecycle_state == "retired")
-    online_devices = sum(1 for device in devices if device.lifecycle_state == "active" and device.status == "online")
-    offline_devices = sum(1 for device in devices if device.lifecycle_state == "active" and device.status == "offline")
-    known_devices = sum(1 for device in devices if device.lifecycle_state == "active" and device.is_known_device)
-    unknown_devices = sum(1 for device in devices if device.lifecycle_state == "active" and not device.is_known_device)
-    monitored_devices = sum(1 for device in devices if device.lifecycle_state == "active" and device.is_monitored)
-    assigned_devices = sum(1 for device in devices if device.lifecycle_state == "active" and device.assigned_user_id is not None)
-    unassigned_devices = sum(1 for device in devices if device.lifecycle_state == "active" and device.assigned_user_id is None)
+    online_devices = sum(1 for device in active_device_list if device.status == "online")
+    offline_devices = sum(1 for device in active_device_list if device.status == "offline")
+    known_devices = sum(1 for device in active_device_list if device.is_known_device)
+    unknown_devices = sum(1 for device in active_device_list if not device.is_known_device)
+    monitored_devices = sum(1 for device in active_device_list if device.is_monitored)
+    assigned_devices = sum(1 for device in active_device_list if device.assigned_user_id is not None)
+    unassigned_devices = sum(1 for device in active_device_list if device.assigned_user_id is None)
     placeholder_profiles = sum(
         1
-        for device in devices
-        if device.lifecycle_state == "active"
-        and device.assigned_user is not None
+        for device in active_device_list
+        if device.assigned_user is not None
         and (not device.assigned_user.is_active)
         and device.assigned_user.email.endswith("@users.local")
     )
@@ -322,9 +322,7 @@ def _build_network_statistics_summary(db: Session, *, window_hours: int = 24) ->
     vendor_counter: Counter[str] = Counter()
     office_counter: Counter[str] = Counter()
     assignee_counter: Counter[str] = Counter()
-    for device in devices:
-        if device.lifecycle_state != "active":
-            continue
+    for device in active_device_list:
         if device.device_type:
             device_type_counter[device.device_type] += 1
         if device.vendor:
