@@ -164,15 +164,12 @@ def _parse_bulk_upload_file(
     cf_key = _pick_bulk_column(normalized_headers, ["codice_fiscale", "cf"])
     piva_key = _pick_bulk_column(normalized_headers, ["partita_iva", "piva", "iva"])
 
-    if kind == "CF_PIVA_PARTICELLE":
-        if not cf_key and not piva_key:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Colonne minime mancanti. Richieste: codice_fiscale oppure partita_iva.")
-    else:
-        if not comune_key or not foglio_key or not particella_key:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Colonne minime mancanti. Richieste: comune, foglio, particella (opzionali: sezione, sub). Nel campo comune puoi usare nome comune, codice Capacitas numerico o codice catastale/Belfiore.",
-            )
+    # CF_PIVA_PARTICELLE is inferred only when cf_key or piva_key exists, so only the cadastral kind can miss columns.
+    if kind == "COMUNE_FOGLIO_PARTICELLA_INTESTATARI" and not (comune_key and foglio_key and particella_key):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Colonne minime mancanti. Richieste: comune, foglio, particella (opzionali: sezione, sub). Nel campo comune puoi usare nome comune, codice Capacitas numerico o codice catastale/Belfiore.",
+        )
 
     skipped = 0
     rows: list[CatAnagraficaBulkSearchRow] = []

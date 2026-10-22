@@ -229,12 +229,6 @@ def test_upload_header_and_foglio_variants(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(uploads, "load_workbook", lambda *args, **kwargs: no_headers)
     assert uploads._parse_bulk_upload_file(b"x", "headers.xlsx")[1:] == ([], 0)
 
-    monkeypatch.setattr(
-        uploads, "_infer_bulk_kind_from_headers", lambda headers: "CF_PIVA_PARTICELLE"
-    )
-    with pytest.raises(HTTPException, match="codice_fiscale"):
-        uploads._parse_bulk_upload_file(b"foo\nbar\n", "input.csv")
-
 
 def test_upload_riordino_empty_and_progress_missing() -> None:
     assert uploads._load_riordino_fields_for_particella(SimpleNamespace(), None) == (

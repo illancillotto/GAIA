@@ -161,3 +161,80 @@ def test_cadastral_missing_required_column_message_is_unchanged() -> None:
     assert excinfo.value.detail.startswith(
         "Colonne minime mancanti. Richieste: comune, foglio, particella"
     )
+
+
+CADASTRAL_MISSING_DETAIL = (
+    "Colonne minime mancanti. Richieste: comune, foglio, particella "
+    "(opzionali: sezione, sub). Nel campo comune puoi usare nome comune, "
+    "codice Capacitas numerico o codice catastale/Belfiore."
+)
+# header -> (cell value, DTO field); "Note" is an unrecognized column.
+HEADER_POOL = {
+    "Nome Comune": (" Uras ", "comune"),
+    "Sezione": (" A ", "sezione"),
+    "Foglio": (" 14 ", "foglio"),
+    "Mappale": (" 10 ", "particella"),
+    "Subalterno": (" 3 ", "sub"),
+    "Codice Fiscale": (" RSSMRA ", "codice_fiscale"),
+    "Partita IVA": (" 0123 ", "partita_iva"),
+    "Note": (" x ", None),
+}
+TAX_FIELDS = {"codice_fiscale", "partita_iva"}
+CADASTRAL_FIELDS = {"comune", "sezione", "foglio", "particella", "sub"}
+
+
+@pytest.mark.parametrize("mask", range(1, 2 ** len(HEADER_POOL)))
+def test_every_header_combination_parses_or_raises_cadastral_error(mask: int) -> None:
+    selected = [name for bit, name in enumerate(HEADER_POOL) if mask >> bit & 1]
+    content = (
+        ",".join(selected) + "\n" + ",".join(HEADER_POOL[name][0] for name in selected) + "\n"
+    ).encode()
+    present = {HEADER_POOL[name][1]: HEADER_POOL[name][0].strip() for name in selected}
+    has_tax = bool(TAX_FIELDS & present.keys())
+    has_cadastral = {"comune", "foglio", "particella"} <= present.keys()
+
+    if not has_cadastral and not has_tax:
+        with pytest.raises(HTTPException) as excinfo:
+            uploads._parse_bulk_upload_file(content, "input.csv")
+        assert excinfo.value.status_code == 400
+        assert excinfo.value.detail == CADASTRAL_MISSING_DETAIL
+        return
+
+    kind, rows, skipped = uploads._parse_bulk_upload_file(content, "input.csv")
+
+    expected_kind, fields = (
+        (TAX, TAX_FIELDS) if not has_cadastral else (CADASTRAL, CADASTRAL_FIELDS)
+    )
+    assert kind == expected_kind
+    assert rows == [_row(2, **{k: v for k, v in present.items() if k in fields})]
+    assert skipped == 0
+
+
+def test_unsupported_extension_error_precedes_column_check() -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        uploads._parse_bulk_upload_file(b"foo\nbar\n", "input.txt")
+
+    assert excinfo.value.status_code == 400
+    assert excinfo.value.detail == "Formato file non supportato. Usa .xlsx o .csv."
+
+
+def test_tax_kind_header_inference_always_has_a_tax_column() -> None:
+    aliases = [
+        "codice_fiscale",
+        "cf",
+        "partita_iva",
+        "piva",
+        "iva",
+        "comune",
+        "foglio",
+        "particella",
+    ]
+    tax_kinds = 0
+    for mask in range(2 ** len(aliases)):
+        headers = [name for bit, name in enumerate(aliases) if mask >> bit & 1]
+        if uploads._infer_bulk_kind_from_headers(headers) == TAX:
+            tax_kinds += 1
+            assert uploads._pick_bulk_column(headers, ["codice_fiscale", "cf"]) or (
+                uploads._pick_bulk_column(headers, ["partita_iva", "piva", "iva"])
+            )
+    assert tax_kinds > 0
