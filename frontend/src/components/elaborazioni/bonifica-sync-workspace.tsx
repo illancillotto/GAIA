@@ -395,12 +395,9 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
     const runningKeys = targetEntityKeys.filter((key) => statuses[key]?.status === "running");
     const finishedKeys = targetEntityKeys.filter((key) => {
       const status = statuses[key];
-      if (!status) return false;
-      if (startedAfter != null) {
-        const startedAt = status.last_started_at ? Date.parse(status.last_started_at) : null;
-        if (startedAt == null || Number.isNaN(startedAt) || startedAt < startedAfter) return false;
-      }
-      return status.status === "completed" || status.status === "failed";
+      const startedAt = Date.parse(status?.last_started_at ?? "");
+      const startedBeforeRun = startedAfter != null && (Number.isNaN(startedAt) || startedAt < startedAfter);
+      return !startedBeforeRun && (status?.status === "completed" || status?.status === "failed");
     });
     const total = targetEntityKeys.length;
     const finished = finishedKeys.length;
@@ -609,7 +606,6 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
     setRunMessage(null);
     setError(null);
     try {
-      const entitiesToRun = selectedEntities.length > 0 ? selectedEntities : defaultEntityKeys;
       const payload: Record<string, unknown> = {
         entities: selectedEntities.length > 0 ? selectedEntities : "all",
       };
@@ -625,9 +621,9 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
       const startedAt = new Date().toISOString();
       setRunStartedAt(startedAt);
       setSyncLog([]);
-      lastRunEntityKeysRef.current = entitiesToRun;
+      lastRunEntityKeysRef.current = targetEntityKeys;
       runCompletionLoggedRef.current = false;
-      appendLog(`Avvio sync WhiteCompany su ${entitiesToRun.length} entity.`, "info");
+      appendLog(`Avvio sync WhiteCompany su ${targetEntityKeys.length} entity.`, "info");
       for (const [entity, job] of Object.entries(response.jobs ?? {})) {
         appendLog(`${getEntityLabel(entity)}: job creato (${job.status}).`, job.status === "running" ? "warning" : "info");
       }
