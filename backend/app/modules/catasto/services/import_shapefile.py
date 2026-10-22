@@ -1,22 +1,22 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import date, datetime, timezone
 import io
 import os
 import re
 import subprocess
 import tempfile
+import zipfile
+from collections.abc import Callable
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
-import zipfile
 
-from sqlalchemy.engine import make_url
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from app.models.catasto_phase1 import CatImportBatch
 from app.core.config import settings
+from app.models.catasto_phase1 import CatImportBatch
 from app.modules.catasto.services.comuni_reference import (
     get_capacitas_code_by_catastale,
     get_official_name_by_catastale,
@@ -69,14 +69,15 @@ def load_zip_to_staging(
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             zf.extractall(tmpdir)
 
-        shp_path: str | None = None
-        for root, _, files in os.walk(tmpdir):
-            for fname in files:
-                if fname.lower().endswith(".shp"):
-                    shp_path = os.path.join(root, fname)
-                    break
-            if shp_path:
-                break
+        shp_path: str | None = next(
+            (
+                os.path.join(root, fname)
+                for root, _, files in os.walk(tmpdir)
+                for fname in files
+                if fname.lower().endswith(".shp")
+            ),
+            None,
+        )
 
         if not shp_path:
             raise ValueError(
@@ -86,15 +87,15 @@ def load_zip_to_staging(
 
         shp_filename = os.path.basename(shp_path)
 
-        total = 0
-        for enc in ("utf-8", "latin-1"):
-            try:
-                with pyshp.Reader(shp_path, encoding=enc) as sf:
-                    total = len(sf)
-                break
-            except Exception:
-                if enc == "latin-1":
-                    raise
+        utf8_failed = False
+        try:
+            with pyshp.Reader(shp_path, encoding="utf-8") as sf:
+                total = len(sf)
+        except Exception:
+            utf8_failed = True
+        if utf8_failed:
+            with pyshp.Reader(shp_path, encoding="latin-1") as sf:
+                total = len(sf)
         if progress_callback:
             progress_callback(0, total)
 
@@ -133,16 +134,15 @@ def load_zip_to_staging(
         )
         try:
             last_done = 0
-            if process.stdout is not None:
-                for line in process.stdout:
-                    if not progress_callback or total <= 0:
-                        continue
-                    for pct_str in re.findall(r"(\d{1,3})", line):
-                        pct = max(0, min(100, int(pct_str)))
-                        done = min(total, int(total * pct / 100))
-                        if done > last_done:
-                            last_done = done
-                            progress_callback(done, total)
+            for line in process.stdout or ():
+                if not progress_callback or total <= 0:
+                    continue
+                for pct_str in re.findall(r"(\d{1,3})", line):
+                    pct = max(0, min(100, int(pct_str)))
+                    done = min(total, int(total * pct / 100))
+                    if done > last_done:
+                        last_done = done
+                        progress_callback(done, total)
             returncode = process.wait()
         finally:
             if process.stdout is not None:
@@ -195,7 +195,7 @@ def finalize_shapefile_import(
     """
     if batch_id is None:
         batch_id = uuid4()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     codice_by_catastale = get_capacitas_code_by_catastale()
     nome_by_catastale = get_official_name_by_catastale()
     mapping_rows_sql = ",\n        ".join(
