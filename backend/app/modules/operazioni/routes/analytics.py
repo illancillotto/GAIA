@@ -156,6 +156,11 @@ def _vehicle_display_label(vehicle: Vehicle | None, fallback: str) -> str:
     return getattr(vehicle, "plate_number", None) or getattr(vehicle, "name", None) or fallback
 
 
+def _vehicle_plate_label(vehicle: Vehicle | None, fallback: str | None) -> str | None:
+    """Plate number of ``vehicle``, or ``fallback`` when the vehicle is missing or has no plate."""
+    return getattr(vehicle, "plate_number", None) or fallback
+
+
 def _build_session_attribution_context(db: Session, sessions: list[VehicleUsageSession]) -> SessionAttributionContext:
     linked_user_ids = {session.actual_driver_user_id for session in sessions if session.actual_driver_user_id}
     users_by_id: dict[int, ApplicationUser] = {}
@@ -1088,7 +1093,7 @@ def anomalies_analytics(
                 severity="medium" if hours_open < 48 else "high",
                 description=f"Sessione aperta da {int(hours_open)}h senza chiusura",
                 entity_id=str(s.id),
-                entity_label=getattr(v, "plate_number", None) or str(s.vehicle_id),
+                entity_label=_vehicle_plate_label(v, str(s.vehicle_id)),
                 detected_at=s.started_at.isoformat(),
                 details={
                     "hours_open": round(hours_open, 1),
@@ -1126,7 +1131,7 @@ def anomalies_analytics(
                 severity="medium",
                 description=f"Rifornimento anomalo: {float(log.liters):.1f}L (soglia {LITERS_THRESHOLD}L)",
                 entity_id=str(log.id),
-                entity_label=getattr(v, "plate_number", None) or str(log.vehicle_id),
+                entity_label=_vehicle_plate_label(v, str(log.vehicle_id)),
                 detected_at=log.fueled_at.isoformat(),
                 details={
                     "liters": float(log.liters),
@@ -1270,7 +1275,7 @@ def anomalies_analytics(
                     entity_label=_user_display_name(u),
                     detected_at=log.fueled_at.isoformat(),
                     details={
-                        "vehicle": getattr(v, "plate_number", None) or getattr(v, "code", None),
+                        "vehicle": _vehicle_plate_label(v, getattr(v, "code", None)),
                         "liters": float(log.liters or 0),
                     },
                 ))
@@ -1285,7 +1290,7 @@ def anomalies_analytics(
                     entity_id=str(s.actual_driver_user_id),
                     entity_label=_user_display_name(u),
                     detected_at=s.started_at.isoformat(),
-                    details={"vehicle": getattr(v, "plate_number", None) or getattr(v, "code", None)},
+                    details={"vehicle": _vehicle_plate_label(v, getattr(v, "code", None))},
                 ))
 
     # 8. Orphan fuel card assignments — card still open on a disabled/unmapped WC operator
