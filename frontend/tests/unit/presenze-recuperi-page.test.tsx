@@ -392,6 +392,30 @@ describe("Presenze recuperi page", () => {
     await waitFor(() => expect(mocks.getPresenzeCollaboratorCalendar).toHaveBeenLastCalledWith("token", "c1", "2026-02-01", "2026-02-28"));
   });
 
+  test("renders the filter toggles in order with exact classes and type", async () => {
+    await renderPage();
+
+    const base = "rounded-full px-3 py-1.5 text-sm font-medium transition";
+    const expected = [
+      ["Solo saldi negativi", "bg-red-600 text-white", "bg-red-50 text-red-700"],
+      ["Solo da validare", "bg-amber-600 text-white", "bg-amber-50 text-amber-700"],
+      ["Solo rettifiche in attesa", "bg-orange-600 text-white", "bg-orange-50 text-orange-700"],
+      ["Solo con rettifiche manuali", "bg-sky-700 text-white", "bg-sky-50 text-sky-700"],
+    ] as const;
+    const group = screen.getByRole("button", { name: expected[0][0] }).parentElement as HTMLElement;
+    expect(Array.from(group.children).map((child) => child.textContent)).toEqual(expected.map(([label]) => label));
+    for (const [label, activeClass, idleClass] of expected) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button.parentElement).toBe(group);
+      expect(button).toHaveAttribute("type", "button");
+      expect(button.className).toBe(`${base} ${idleClass}`);
+      fireEvent.click(button);
+      expect(button.className).toBe(`${base} ${activeClass}`);
+      fireEvent.click(button);
+      expect(button.className).toBe(`${base} ${idleClass}`);
+    }
+  });
+
   test("validates and creates a manual adjustment", async () => {
     await renderPage();
 

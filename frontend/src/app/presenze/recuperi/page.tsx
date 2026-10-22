@@ -278,6 +278,13 @@ export default function PresenzeRecuperiPage() {
     }
   }
 
+  const filterToggles = [
+    { label: "Solo saldi negativi", active: negativeOnly, setActive: setNegativeOnly, activeClassName: "bg-red-600 text-white", idleClassName: "bg-red-50 text-red-700" },
+    { label: "Solo da validare", active: pendingValidationOnly, setActive: setPendingValidationOnly, activeClassName: "bg-amber-600 text-white", idleClassName: "bg-amber-50 text-amber-700" },
+    { label: "Solo rettifiche in attesa", active: pendingAdjustmentsOnly, setActive: setPendingAdjustmentsOnly, activeClassName: "bg-orange-600 text-white", idleClassName: "bg-orange-50 text-orange-700" },
+    { label: "Solo con rettifiche manuali", active: manualAdjustmentsOnly, setActive: setManualAdjustmentsOnly, activeClassName: "bg-sky-700 text-white", idleClassName: "bg-sky-50 text-sky-700" },
+  ];
+
   return (
     <ProtectedPage
       title="Recuperi giornaliere"
@@ -322,18 +329,11 @@ export default function PresenzeRecuperiPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${negativeOnly ? "bg-red-600 text-white" : "bg-red-50 text-red-700"}`} type="button" onClick={() => setNegativeOnly((current) => !current)}>
-              Solo saldi negativi
-            </button>
-            <button className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${pendingValidationOnly ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-700"}`} type="button" onClick={() => setPendingValidationOnly((current) => !current)}>
-              Solo da validare
-            </button>
-            <button className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${pendingAdjustmentsOnly ? "bg-orange-600 text-white" : "bg-orange-50 text-orange-700"}`} type="button" onClick={() => setPendingAdjustmentsOnly((current) => !current)}>
-              Solo rettifiche in attesa
-            </button>
-            <button className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${manualAdjustmentsOnly ? "bg-sky-700 text-white" : "bg-sky-50 text-sky-700"}`} type="button" onClick={() => setManualAdjustmentsOnly((current) => !current)}>
-              Solo con rettifiche manuali
-            </button>
+            {filterToggles.map((toggle) => (
+              <button key={toggle.label} className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${toggle.active ? toggle.activeClassName : toggle.idleClassName}`} type="button" onClick={() => toggle.setActive((current) => !current)}>
+                {toggle.label}
+              </button>
+            ))}
           </div>
         </article>
 
