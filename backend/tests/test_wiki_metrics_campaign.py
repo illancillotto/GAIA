@@ -804,3 +804,78 @@ def test_r114_hours_between_rounds_half_hours_instead_of_truncating(
         monkeypatch, [conversation], events, start_date=_TIMELINE_DAY, end_date=_TIMELINE_DAY
     )
     assert _global_by_day(rows)[_TIMELINE_DAY].avg_open_to_review_hours == 4
+
+
+def test_r277_bucket_hour_averages_and_audited_thread_flags_per_bucket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created = _TIMELINE_START - timedelta(hours=2)
+    first = _conversation(
+        created,
+        status="resolved",
+        assigned_to="ops",
+        resolved_at=_TIMELINE_START + timedelta(hours=1),
+        last_reviewed_at=_TIMELINE_START,
+    )
+    second = _conversation(
+        created,
+        status="resolved",
+        assigned_to="ops",
+        resolved_at=_TIMELINE_START + timedelta(hours=2),
+        last_reviewed_at=_TIMELINE_START + timedelta(hours=1),
+    )
+    idle = _conversation(
+        created,
+        assigned_to="desk",
+        last_reviewed_at=_TIMELINE_START - timedelta(hours=1),
+    )
+    db = Mock(spec=Session)
+    db.get_bind.return_value.dialect.name = "sqlite"
+    db.scalars.return_value.all.return_value = [first, second, idle]
+    db.execute.return_value.all.return_value = []
+    monkeypatch.setattr(
+        metrics,
+        "_build_conversation_audit_stats",
+        lambda _db: SimpleNamespace(
+            denied_count={first.id: 1, idle.id: 0},
+            fallback_count={second.id: 2},
+            no_match_count={idle.id: 0},
+        ),
+    )
+    monkeypatch.setattr(
+        metrics,
+        "get_or_create_wiki_conversation_governance_config",
+        lambda _db: SimpleNamespace(
+            fallback_heavy_threshold=2,
+            no_match_repeated_threshold=2,
+            high_latency_ms_threshold=1000,
+        ),
+    )
+    monkeypatch.setattr(metrics, "_derive_review_reason_with_config", lambda *_a, **_k: None)
+    monkeypatch.setattr(metrics, "_needs_review_with_config", lambda *_a, **_k: False)
+
+    metrics.refresh_wiki_conversation_daily_metrics(
+        db, start_date=_TIMELINE_DAY, end_date=_TIMELINE_DAY
+    )
+
+    rows = {
+        (row.dimension_type, row.dimension_key): row
+        for row in (call.args[0] for call in db.add.call_args_list)
+    }
+    # ops/global: review samples [2, 3] -> round(2.5) == 2; resolve samples [3, 4] -> round(3.5) == 4
+    for key in (("assigned_to", "ops"), ("global", None)):
+        assert rows[key].avg_time_to_review_hours == 2
+        assert rows[key].avg_time_to_resolve_hours == 4
+        assert rows[key].closed_count == 2
+        assert rows[key].denied_threads_count == 1
+        assert rows[key].fallback_threads_count == 1
+        assert rows[key].no_match_threads_count == 0
+    desk = rows[("assigned_to", "desk")]
+    assert desk.avg_time_to_review_hours == 0
+    assert desk.avg_time_to_resolve_hours == 0
+    assert desk.closed_count == 0
+    assert desk.open_count == 1
+    assert desk.denied_threads_count == 0
+    assert desk.fallback_threads_count == 0
+    assert desk.no_match_threads_count == 0
+    db.commit.assert_called_once_with()

@@ -271,10 +271,8 @@ def refresh_wiki_conversation_daily_metrics(
                     "review_entered_count": 0,
                     "reassigned_count": 0,
                     "reopened_count": 0,
-                    "review_hours_total": 0,
-                    "review_hours_samples": 0,
-                    "resolve_hours_total": 0,
-                    "resolve_hours_samples": 0,
+                    "review_hours_samples": [],
+                    "resolve_hours_samples": [],
                     "open_to_review_samples": [],
                     "review_to_resolve_samples": [],
                     "waiting_user_samples": [],
@@ -295,11 +293,9 @@ def refresh_wiki_conversation_daily_metrics(
                     bucket["created_count"] += 1
                 if resolved_at and day_start <= resolved_at <= day_end:
                     bucket["closed_count"] += 1
-                    bucket["resolve_hours_total"] += _hours_between(created_at, resolved_at)
-                    bucket["resolve_hours_samples"] += 1
+                    bucket["resolve_hours_samples"].append(_hours_between(created_at, resolved_at))
                 if last_reviewed_at and day_start <= last_reviewed_at <= day_end:
-                    bucket["review_hours_total"] += _hours_between(created_at, last_reviewed_at)
-                    bucket["review_hours_samples"] += 1
+                    bucket["review_hours_samples"].append(_hours_between(created_at, last_reviewed_at))
                 timed_events = _timed_events_until(event_rows_by_conversation.get(conversation.id, []), day_end)
                 _count_day_events(bucket, timed_events, day_start=day_start)
                 _collect_open_to_review_sample(bucket, timed_events, created_at=created_at)
@@ -342,8 +338,8 @@ def refresh_wiki_conversation_daily_metrics(
                         review_entered_count=bucket["review_entered_count"],
                         reassigned_count=bucket["reassigned_count"],
                         reopened_count=bucket["reopened_count"],
-                        avg_time_to_review_hours=round(bucket["review_hours_total"] / bucket["review_hours_samples"]) if bucket["review_hours_samples"] else 0,
-                        avg_time_to_resolve_hours=round(bucket["resolve_hours_total"] / bucket["resolve_hours_samples"]) if bucket["resolve_hours_samples"] else 0,
+                        avg_time_to_review_hours=_average_hours(bucket["review_hours_samples"]),
+                        avg_time_to_resolve_hours=_average_hours(bucket["resolve_hours_samples"]),
                         avg_open_to_review_hours=_average_hours(bucket["open_to_review_samples"]),
                         avg_review_to_resolve_hours=_average_hours(bucket["review_to_resolve_samples"]),
                         avg_waiting_user_hours=_average_hours(bucket["waiting_user_samples"]),
