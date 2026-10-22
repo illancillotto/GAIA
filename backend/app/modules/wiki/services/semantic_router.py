@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import json
 import logging
 import re
+from dataclasses import dataclass, field
 
 from app.modules.wiki.services.context_hints import MODULE_HINTS, PAGE_HINTS
 from app.modules.wiki.services.openai_client import CHAT_MODEL, get_openai_client, is_wiki_available
@@ -195,12 +195,7 @@ def _extract_match(pattern: re.Pattern[str], value: str) -> str | None:
 
 
 def _extract_piva(question: str) -> str | None:
-    value = _extract_match(_PIVA_RE, question)
-    if value is None:
-        return None
-    if _CF_RE.fullmatch(value.upper()):
-        return None
-    return value
+    return _extract_match(_PIVA_RE, question)
 
 
 def _extract_comune(question: str) -> str | None:
@@ -229,6 +224,12 @@ def _looks_like_owner_lookup(normalized: str, *, module_hint: str | None = None)
     has_owner_signal = any(re.search(pattern, normalized) for pattern in _OWNER_LOOKUP_PATTERNS)
     has_parcel_signal = any(re.search(pattern, normalized) for pattern in _PARCEL_LOOKUP_PATTERNS)
     return has_owner_signal and (has_parcel_signal or module_hint == "catasto")
+
+
+def _optional_text(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
 
 
 def _extract_json(payload: str) -> dict[str, object] | None:
@@ -263,8 +264,6 @@ def _page_module_key(path: str) -> str | None:
     if normalized is None or normalized == "/":
         return None
     segments = [segment for segment in normalized.split("/") if segment]
-    if not segments:
-        return None
     first = segments[0].strip().lower()
     if first == "network":
         return "rete"
@@ -430,22 +429,18 @@ def route_wiki_question(
         intent = str(payload.get("intent") or "docs_only").strip()
         capability = str(payload.get("capability") or "out_of_scope").strip()
         module_hint_raw = payload.get("module_hint")
-        module_hint = str(module_hint_raw).strip().lower() if isinstance(module_hint_raw, str) and module_hint_raw.strip() else None
+        module_hint = (_optional_text(module_hint_raw) or "").lower() or None
         task_type_raw = payload.get("task_type")
-        task_type = str(task_type_raw).strip().lower() if isinstance(task_type_raw, str) and task_type_raw.strip() else ""
+        task_type = (_optional_text(task_type_raw) or "").lower()
         extracted_slots_raw = payload.get("extracted_slots")
         user_reply_raw = payload.get("user_reply")
-        user_reply = str(user_reply_raw).strip() if isinstance(user_reply_raw, str) and user_reply_raw.strip() else None
-        resolved_page_path = _normalize_page_path(payload.get("page_path")) if isinstance(payload, dict) else None
+        user_reply = _optional_text(user_reply_raw)
+        resolved_page_path = _normalize_page_path(payload.get("page_path"))
         confidence_raw = payload.get("confidence")
         confidence = float(confidence_raw) if isinstance(confidence_raw, (int, float)) else None
         disambiguation_needed = bool(payload.get("disambiguation_needed"))
         disambiguation_question_raw = payload.get("disambiguation_question")
-        disambiguation_question = (
-            str(disambiguation_question_raw).strip()
-            if isinstance(disambiguation_question_raw, str) and disambiguation_question_raw.strip()
-            else None
-        )
+        disambiguation_question = _optional_text(disambiguation_question_raw)
     except Exception as exc:
         logger.warning("Semantic wiki router payload normalization failed: %s", exc)
         return None
@@ -465,8 +460,6 @@ def route_wiki_question(
     extracted_slots = extract_task_slots(question, task_type)
     if isinstance(extracted_slots_raw, dict):
         for key, value in extracted_slots_raw.items():
-            if not isinstance(key, str):
-                continue
             if value is None:
                 extracted_slots[key] = None
             elif isinstance(value, (str, int, float, bool)):
