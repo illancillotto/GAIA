@@ -85,6 +85,8 @@ const ENTITY_DEFINITIONS: Array<{
   },
 ];
 
+const getEntityLabel = (key: string): string => ENTITY_DEFINITIONS.find((item) => item.key === key)?.label ?? key;
+
 type SyncLogEntry = {
   id: string;
   at: string;
@@ -286,7 +288,7 @@ function downloadTextFile(filename: string, content: string, mimeType: string): 
 function buildFinalReportsExportRows(reports: Array<{ status: BonificaSyncEntityStatus; report: EntityFinalReport }>) {
   return reports.map(({ status, report }) => ({
     entity: status.entity,
-    label: ENTITY_DEFINITIONS.find((item) => item.key === status.entity)?.label ?? status.entity,
+    label: getEntityLabel(status.entity),
     job_id: status.job_id,
     outcome: report.outcome,
     generated_at: report.generatedAt,
@@ -512,7 +514,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
               id: `seed-${item.entity}-${index}`,
               at: item.last_started_at ?? new Date().toISOString(),
               tone: "warning" as const,
-              message: `${ENTITY_DEFINITIONS.find((entity) => entity.key === item.entity)?.label ?? item.entity}: job già in esecuzione.`,
+              message: `${getEntityLabel(item.entity)}: job già in esecuzione.`,
             })),
           );
         }
@@ -529,8 +531,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
       const nextStatus = currentStatuses[key]?.status;
       if (!nextStatus || previousStatus === nextStatus) continue;
 
-      // v8 ignore next -- tracked keys come only from ENTITY_DEFINITIONS, so the key fallback is unreachable; kept for the S3b entityLabel helper.
-      const entityLabel = ENTITY_DEFINITIONS.find((item) => item.key === key)?.label ?? key;
+      const entityLabel = getEntityLabel(key);
       if (nextStatus === "running") {
         appendLog(`${entityLabel}: job in esecuzione.`, "warning");
       } else if (nextStatus === "completed") {
@@ -631,8 +632,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
       runCompletionLoggedRef.current = false;
       appendLog(`Avvio sync WhiteCompany su ${entitiesToRun.length} entity.`, "info");
       for (const [entity, job] of Object.entries(response.jobs ?? {})) {
-        const entityLabel = ENTITY_DEFINITIONS.find((item) => item.key === entity)?.label ?? entity;
-        appendLog(`${entityLabel}: job creato (${job.status}).`, job.status === "running" ? "warning" : "info");
+        appendLog(`${getEntityLabel(entity)}: job creato (${job.status}).`, job.status === "running" ? "warning" : "info");
       }
       await loadAll({ silent: true });
     } catch (runError) {
@@ -661,12 +661,12 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
       }
       const response = await runBonificaSync(token, payload as never);
       const job = response.jobs?.[entityKey];
-      appendLog(`${definition?.label ?? entityKey}: rilancio job (${job?.status ?? "ok"}).`, "info");
+      appendLog(`${getEntityLabel(entityKey)}: rilancio job (${job?.status ?? "ok"}).`, "info");
       await loadAll({ silent: true });
     } catch (runError) {
       const message = runError instanceof Error ? runError.message : "Errore rilancio entity";
       setError(message);
-      appendLog(`${ENTITY_DEFINITIONS.find((item) => item.key === entityKey)?.label ?? entityKey}: errore rilancio — ${message}`, "danger");
+      appendLog(`${getEntityLabel(entityKey)}: errore rilancio — ${message}`, "danger");
     } finally {
       setActionBusyKey(null);
     }
@@ -685,12 +685,12 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
     setRunMessage(null);
     try {
       await deleteBonificaSyncJob(token, jobId);
-      appendLog(`${ENTITY_DEFINITIONS.find((item) => item.key === entityKey)?.label ?? entityKey}: job cancellato.`, "warning");
+      appendLog(`${getEntityLabel(entityKey)}: job cancellato.`, "warning");
       await loadAll({ silent: true });
     } catch (deleteError) {
       const message = deleteError instanceof Error ? deleteError.message : "Errore cancellazione job";
       setError(message);
-      appendLog(`${ENTITY_DEFINITIONS.find((item) => item.key === entityKey)?.label ?? entityKey}: errore cancellazione — ${message}`, "danger");
+      appendLog(`${getEntityLabel(entityKey)}: errore cancellazione — ${message}`, "danger");
     } finally {
       setActionBusyKey(null);
     }
@@ -1021,11 +1021,10 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                 <tbody>
                   {entityOrder.map((entityKey) => {
                     const status = resolveStatus(entityStatusByKey[entityKey]);
-                    const definition = ENTITY_DEFINITIONS.find((item) => item.key === entityKey);
                     if (!status) {
                       return (
-                        <tr key={entityKey /* v8 ignore start -- extra keys always carry a status row, so the label fallback is unreachable here; kept for the S3b entityLabel helper. */}>
-                          <td className="font-medium text-gray-900">{definition?.label ?? entityKey /* v8 ignore stop */}</td>
+                        <tr key={entityKey}>
+                          <td className="font-medium text-gray-900">{getEntityLabel(entityKey)}</td>
                           <td colSpan={admin ? 9 : 8} className="text-sm text-gray-500">
                             Stato non disponibile.
                           </td>
@@ -1046,7 +1045,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                     return (
                       <tr key={entityKey}>
                         <td className={compactTable ? "min-w-[11rem]" : "min-w-[14rem]"}>
-                          <p className={`font-medium text-gray-900 ${compactTable ? "text-[12px] leading-4" : ""}`}>{definition?.label ?? entityKey}</p>
+                          <p className={`font-medium text-gray-900 ${compactTable ? "text-[12px] leading-4" : ""}`}>{getEntityLabel(entityKey)}</p>
                           <p className={`mt-1 text-gray-400 ${compactTable ? "text-[10px] leading-4" : "text-xs"}`}>{entityKey}</p>
                         </td>
                         <td>
