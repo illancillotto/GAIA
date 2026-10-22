@@ -311,6 +311,88 @@ def _write_assignment_link(
     link.wc_org_chart_entry_id = entry.id
 
 
+@dataclass
+class _AssignmentSyncContext:
+    """Run-wide state shared by every operator assignment upsert of one sync."""
+
+    db: Session
+    now: datetime
+    user_id: int | None
+    result: WhiteCompanySyncResult
+
+
+def _upsert_operator_assignment(
+    ctx: _AssignmentSyncContext,
+    entry: WCOrgChartEntry,
+    unit: OrgUnit,
+    gaia_user_id: int,
+    manager_user_id: int | None,
+) -> None:
+    """Create or update the entry's ``OrgAssignment`` and its source link, counting the outcome.
+
+    A locked link only gets ``last_synced_at``. An assignment reached through the link is updated
+    in place; otherwise the ``wc_operator_id`` lookup decides between update and create, and
+    ``_write_assignment_link`` points the (reused or new) link at the assignment.
+    """
+    db = ctx.db
+    link = _find_assignment_link(db, entry.wc_id)
+    assignment: OrgAssignment | None = None
+    if link is not None:
+        link.last_synced_at = ctx.now
+        if link.is_manual_locked:
+            ctx.result.assignments_skipped_locked += 1
+            return
+        assignment = (
+            db.get(OrgAssignment, link.org_assignment_id) if link.org_assignment_id else None
+        )
+    found_via_link = assignment is not None
+    if assignment is None:
+        assignment = db.scalar(
+            select(OrgAssignment).where(OrgAssignment.wc_operator_id == entry.wc_operator_id)
+        )
+        if assignment is None:
+            assignment = OrgAssignment(
+                user_id=gaia_user_id,
+                org_unit_id=unit.id,
+                manager_user_id=manager_user_id,
+                title=entry.role,
+                position_code=position_code_from_title(entry.role),
+                is_primary=True,
+                active=True,
+                source="whitecompany",
+                wc_operator_id=entry.wc_operator_id,
+                created_by_user_id=ctx.user_id,
+                updated_by_user_id=ctx.user_id,
+            )
+            db.add(assignment)
+            db.flush()
+            _write_assignment_link(
+                db, link, entry=entry, assignment=assignment, now=ctx.now, user_id=ctx.user_id
+            )
+            ctx.result.assignments_created += 1
+            return
+
+    assignment.user_id = gaia_user_id
+    assignment.org_unit_id = unit.id
+    assignment.manager_user_id = manager_user_id
+    assignment.title, assignment.position_code = entry.role, position_code_from_title(entry.role)
+    assignment.is_primary = True
+    assignment.active = True
+    assignment.source = "whitecompany"
+    assignment.wc_operator_id = entry.wc_operator_id
+    assignment.updated_by_user_id = ctx.user_id
+    if found_via_link:
+        link.wc_operator_id = entry.wc_operator_id
+        link.wc_org_chart_entry_id = entry.id
+    else:
+        db.add(assignment)
+        db.flush()
+        _write_assignment_link(
+            db, link, entry=entry, assignment=assignment, now=ctx.now, user_id=ctx.user_id
+        )
+    ctx.result.assignments_updated += 1
+
+
 def sync_from_whitecompany(db: Session, *, user_id: int | None) -> WhiteCompanySyncResult:
     now = datetime.now(UTC)
     result = WhiteCompanySyncResult()
@@ -429,6 +511,7 @@ def sync_from_whitecompany(db: Session, *, user_id: int | None) -> WhiteCompanyS
         user_rows_by_chart_wc_id[chart.wc_id].append((entry, chart))
 
     seen_user_ids: set[int] = set()
+    assignment_sync = _AssignmentSyncContext(db=db, now=now, user_id=user_id, result=result)
     for chart_wc_id, chart_rows in user_rows_by_chart_wc_id.items():
         root_unit = _resolve_root_unit(db, chart_wc_id)
         if root_unit is None:
@@ -461,70 +544,7 @@ def sync_from_whitecompany(db: Session, *, user_id: int | None) -> WhiteCompanyS
             )
             placement.assigned_unit_by_operator_wc_id[entry.wc_id] = unit
 
-            link = _find_assignment_link(db, entry.wc_id)
-            if link is not None:
-                link.last_synced_at = now
-                if link.is_manual_locked:
-                    result.assignments_skipped_locked += 1
-                    seen_user_ids.add(gaia_user_id)
-                    continue
-                assignment = db.get(OrgAssignment, link.org_assignment_id) if link.org_assignment_id else None
-                if assignment is not None:
-                    assignment.user_id = gaia_user_id
-                    assignment.org_unit_id = unit.id
-                    assignment.manager_user_id = manager_user_id
-                    assignment.title, assignment.position_code = entry.role, position_code_from_title(entry.role)
-                    assignment.is_primary = True
-                    assignment.active = True
-                    assignment.source = "whitecompany"
-                    assignment.wc_operator_id = entry.wc_operator_id
-                    assignment.updated_by_user_id = user_id
-                    link.wc_operator_id = entry.wc_operator_id
-                    link.wc_org_chart_entry_id = entry.id
-                    result.assignments_updated += 1
-                    seen_user_ids.add(gaia_user_id)
-                    continue
-
-            assignment = db.scalar(
-                select(OrgAssignment).where(OrgAssignment.wc_operator_id == entry.wc_operator_id)
-            )
-            if assignment is None:
-                assignment = OrgAssignment(
-                    user_id=gaia_user_id,
-                    org_unit_id=unit.id,
-                    manager_user_id=manager_user_id,
-                    title=entry.role, position_code=position_code_from_title(entry.role),
-                    is_primary=True,
-                    active=True,
-                    source="whitecompany",
-                    wc_operator_id=entry.wc_operator_id,
-                    created_by_user_id=user_id,
-                    updated_by_user_id=user_id,
-                )
-                db.add(assignment)
-                db.flush()
-                _write_assignment_link(
-                    db, link, entry=entry, assignment=assignment, now=now, user_id=user_id
-                )
-                result.assignments_created += 1
-                seen_user_ids.add(gaia_user_id)
-                continue
-
-            assignment.user_id = gaia_user_id
-            assignment.org_unit_id = unit.id
-            assignment.manager_user_id = manager_user_id
-            assignment.title, assignment.position_code = entry.role, position_code_from_title(entry.role)
-            assignment.is_primary = True
-            assignment.active = True
-            assignment.source = "whitecompany"
-            assignment.wc_operator_id = entry.wc_operator_id
-            assignment.updated_by_user_id = user_id
-            db.add(assignment)
-            db.flush()
-            _write_assignment_link(
-                db, link, entry=entry, assignment=assignment, now=now, user_id=user_id
-            )
-            result.assignments_updated += 1
+            _upsert_operator_assignment(assignment_sync, entry, unit, gaia_user_id, manager_user_id)
             seen_user_ids.add(gaia_user_id)
 
     db.commit()
