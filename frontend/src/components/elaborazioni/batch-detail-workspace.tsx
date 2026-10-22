@@ -252,23 +252,13 @@ export function ElaborazioneBatchDetailWorkspace({
               return { ...current, [request.id]: url };
             });
             setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "image/png" }));
-            setArtifactPreviewFailedIds((current) => {
-              if (!current[request.id]) return current;
-              const next = { ...current };
-              delete next[request.id];
-              return next;
-            });
+            setArtifactPreviewFailedIds((current) => withoutKey(current, request.id));
           })
           .catch(() => {
             setArtifactPreviewFailedIds((current) => ({ ...current, [request.id]: true }));
           })
           .finally(() => {
-            setArtifactPreviewLoadingIds((current) => {
-              if (!current[request.id]) return current;
-              const next = { ...current };
-              delete next[request.id];
-              return next;
-            });
+            setArtifactPreviewLoadingIds((current) => withoutKey(current, request.id));
           });
       });
   }, [artifactPreviewFailedIds, artifactPreviewLoadingIds, artifactPreviewUrls, batch?.requests, isArtifactPreviewEligible]);
@@ -445,23 +435,13 @@ export function ElaborazioneBatchDetailWorkspace({
         return { ...current, [request.id]: url };
       });
       setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "application/pdf" }));
-      setArtifactPreviewFailedIds((current) => {
-        if (!current[request.id]) return current;
-        const next = { ...current };
-        delete next[request.id];
-        return next;
-      });
+      setArtifactPreviewFailedIds((current) => withoutKey(current, request.id));
       setPreviewModalRequestId(request.id);
     } catch (previewError) {
       setError(errorMessageOr(previewError, "Errore caricamento preview PDF"));
       setArtifactPreviewFailedIds((current) => ({ ...current, [request.id]: true }));
     } finally {
-      setArtifactPreviewLoadingIds((current) => {
-        if (!current[request.id]) return current;
-        const next = { ...current };
-        delete next[request.id];
-        return next;
-      });
+      setArtifactPreviewLoadingIds((current) => withoutKey(current, request.id));
     }
   }
 
@@ -834,4 +814,11 @@ function retainEligibleEntries<T>(current: Record<string, T>, eligibleIds: Set<s
     Object.keys(next).length === Object.keys(current).length &&
     Object.keys(next).every((requestId) => current[requestId] === next[requestId]);
   return sameKeys ? current : next;
+}
+
+function withoutKey<T>(current: Record<string, T>, id: string): Record<string, T> {
+  if (!current[id]) return current;
+  const next = { ...current };
+  delete next[id];
+  return next;
 }

@@ -306,6 +306,28 @@ describe("batch detail interactions", () => {
     }
   });
 
+  it("clears loading and failed PDF preview markers across a failed attempt and a successful retry", async () => {
+    const tokenReads = () => vi.mocked(getStoredAccessToken).mock.calls.length;
+    await open({ requests: [request(1, { document_id: "doc" }), request(2, { status: "failed", artifact_dir: "/artifact" })] });
+    const afterOpen = tokenReads();
+    vi.mocked(api.downloadCatastoDocumentBlob).mockRejectedValueOnce(new Error("pdf failed"));
+    fireEvent.click(screen.getByRole("button", { name: "Preview PDF" }));
+    await flush();
+    const afterFailure = tokenReads();
+    expect(screen.getByRole("button", { name: "Preview PDF" })).toBeEnabled();
+    const pending = deferred<Blob>();
+    vi.mocked(api.downloadCatastoDocumentBlob).mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Preview PDF" }));
+    const afterRetryClick = tokenReads();
+    expect(screen.getByRole("button", { name: "Caricamento PDF..." })).toBeDisabled();
+    await act(async () => pending.resolve(new Blob(["pdf"], { type: "application/pdf" })));
+    const afterSuccess = tokenReads();
+    expect(screen.getByTitle("PDF visura richiesta 1")).toHaveAttribute("src", "blob:preview-2");
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi" }));
+    expect(screen.getByRole("button", { name: "Preview PDF" })).toBeEnabled();
+    expect([afterFailure - afterOpen, afterRetryClick - afterFailure, afterSuccess - afterRetryClick, tokenReads() - afterSuccess]).toEqual([3, 2, 1, 0]);
+  });
+
   it("renders subject and parcel references, terminal states and missing labels", async () => {
     await open({ name: null, status: "completed", requests: [
       request(1, { search_mode: "soggetto", subject_kind: "PF", subject_id: "ABC", request_type: "ATTUALITA", intestazione: "Nome", status: "not_found", current_operation: "Nessuna corrispondenza" }),
