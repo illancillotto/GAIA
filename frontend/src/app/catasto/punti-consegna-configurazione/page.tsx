@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
 import { storeGisTileRevision } from "@/lib/catasto-gis-cache";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CatDeliveryPointsImportConfig, CatDeliveryPointsImportRunResponse } from "@/types/catasto";
 
 function formatDateTime(value: string | null): string {
@@ -58,7 +59,7 @@ export default function CatastoDeliveryPointsConfigPage() {
         setRootPath(response.root_path ?? "");
         setError(null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento configurazione.");
+        setError(errorMessageOr(loadError, "Errore caricamento configurazione."));
       } finally {
         setLoading(false);
       }
@@ -95,7 +96,7 @@ export default function CatastoDeliveryPointsConfigPage() {
           }
         })
         .catch((pollError) => {
-          setError(pollError instanceof Error ? pollError.message : "Errore verifica stato import punti di consegna.");
+          setError(errorMessageOr(pollError, "Errore verifica stato import punti di consegna."));
           setImporting(false);
         });
     }, 3000);
@@ -118,7 +119,7 @@ export default function CatastoDeliveryPointsConfigPage() {
       setRootPath(response.root_path ?? "");
       setError(null);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore salvataggio configurazione.");
+      setError(errorMessageOr(saveError, "Errore salvataggio configurazione."));
     } finally {
       setSaving(false);
     }
@@ -142,7 +143,7 @@ export default function CatastoDeliveryPointsConfigPage() {
         setError(null);
       }
     } catch (runError) {
-      setError(runError instanceof Error ? runError.message : "Errore import punti di consegna.");
+      setError(errorMessageOr(runError, "Errore import punti di consegna."));
     } finally {
       setImporting(keepImporting);
     }
@@ -166,7 +167,7 @@ export default function CatastoDeliveryPointsConfigPage() {
       setError(null);
     } catch (refreshError) {
       setCacheMessage(null);
-      setError(refreshError instanceof Error ? refreshError.message : "Errore aggiornamento cache GIS.");
+      setError(errorMessageOr(refreshError, "Errore aggiornamento cache GIS."));
     } finally {
       setCacheRefreshing(false);
     }
