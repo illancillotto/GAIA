@@ -15,6 +15,7 @@ import {
   updateNetworkDevicePosition,
 } from "@/lib/api";
 import { formatIpWithReference } from "@/lib/network-device-utils";
+import { errorMessageOr } from "@/lib/presentation";
 import type { NetworkDevice, NetworkFloorPlan, NetworkFloorPlanDetail } from "@/types/api";
 
 function FloorPlanContent({ token }: { token: string }) {
@@ -41,7 +42,7 @@ function FloorPlanContent({ token }: { token: string }) {
       setSelectedPlanId((current) => current ?? planItems[0]?.id ?? null);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento planimetrie");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento planimetrie"));
     }
   }, [token]);
 
@@ -61,7 +62,7 @@ function FloorPlanContent({ token }: { token: string }) {
         setPlanDetail(response);
         setLoadError(null);
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Errore nel caricamento planimetria");
+        setLoadError(errorMessageOr(error, "Errore nel caricamento planimetria"));
       }
     }
 
@@ -78,22 +79,21 @@ function FloorPlanContent({ token }: { token: string }) {
   }, [devices, planDetail]);
 
   async function handlePositionSave(deviceId: number, x: number, y: number, label: string | null) {
-    if (!planDetail) {
-      return;
-    }
+    // Invocata solo da Draggable e "Dispositivi non posizionati", resi solo con planDetail caricato.
+    const floorPlanId = planDetail!.id;
     setIsSavingPosition(deviceId);
     try {
       await updateNetworkDevicePosition(token, deviceId, {
-        floor_plan_id: planDetail.id,
+        floor_plan_id: floorPlanId,
         x,
         y,
         label,
       });
-      const updated = await getNetworkFloorPlan(token, planDetail.id);
+      const updated = await getNetworkFloorPlan(token, floorPlanId);
       setPlanDetail(updated);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore salvataggio posizione");
+      setLoadError(errorMessageOr(error, "Errore salvataggio posizione"));
     } finally {
       setIsSavingPosition(null);
     }
@@ -120,7 +120,7 @@ function FloorPlanContent({ token }: { token: string }) {
       await loadBaseData();
       setSelectedPlanId(created.id);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore creazione planimetria");
+      setLoadError(errorMessageOr(error, "Errore creazione planimetria"));
     }
   }
 
