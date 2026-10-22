@@ -308,6 +308,7 @@ export function CatastoArchiveWorkspaceContent({
   const failedCount = batches.filter((batch) => batch.failed_items > 0 || batch.status === "failed").length;
   const sharedError = activeView === "batches" ? batchError : documentsError;
   const documentsOnlyMode = activeView === "documents" && (isCatasto || isolatedView);
+  const batchSummaryMode = !documentsOnlyMode && isElaborazioni;
 
   const content = (
     <>
@@ -320,9 +321,7 @@ export function CatastoArchiveWorkspaceContent({
           </>
         }
         title={
-          documentsOnlyMode
-            ? "Archivio documenti catastali"
-            : isElaborazioni
+          batchSummaryMode
             ? "Monitor operativo delle elaborazioni e accesso ai documenti prodotti."
             : "Archivio documenti catastali"
         }
@@ -339,7 +338,7 @@ export function CatastoArchiveWorkspaceContent({
           ) : (
             <CatastoNoticeCard
               compact={embedded}
-              title={documentsOnlyMode ? "Archivio documenti" : isElaborazioni ? "Vista batch + documenti" : "Archivio documenti"}
+              title={batchSummaryMode ? "Vista batch + documenti" : "Archivio documenti"}
               description={
                 documentsOnlyMode
                   ? "Questa vista e focalizzata solo sui documenti prodotti, con apertura viewer e download inline."
@@ -351,13 +350,7 @@ export function CatastoArchiveWorkspaceContent({
           )
         }
       >
-        {documentsOnlyMode ? (
-          <div className="grid gap-3 sm:grid-cols-3">
-            <CatastoMiniStat compact={embedded} eyebrow="Documenti" value={documents.length} description="Risultati correnti della ricerca documentale." />
-            <CatastoMiniStat compact={embedded} eyebrow="Selezione ZIP" value={selectedDocumentIds.length} description="Documenti pronti per export massivo." tone={selectedDocumentIds.length > 0 ? "success" : "default"} />
-            <CatastoMiniStat compact={embedded} eyebrow="Ricerca" value={documentsBusy ? "In corso" : "Pronta"} description="Stato della consultazione archivio documentale." tone={documentsBusy ? "warning" : "default"} />
-          </div>
-        ) : isElaborazioni ? (
+        {batchSummaryMode ? (
           <div className="grid gap-3 sm:grid-cols-4">
             <CatastoMiniStat compact={embedded} eyebrow="Documenti" value={documents.length} description="Risultati correnti della ricerca documentale." />
             <CatastoMiniStat compact={embedded} eyebrow="Selezione ZIP" value={selectedDocumentIds.length} description="Documenti pronti per export massivo." tone={selectedDocumentIds.length > 0 ? "success" : "default"} />
