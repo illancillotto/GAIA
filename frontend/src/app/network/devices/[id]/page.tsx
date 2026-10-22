@@ -10,6 +10,15 @@ import { getNetworkDevice, listNetworkDeviceAssignees, updateNetworkDevice } fro
 import { formatIpWithReference, getNetworkDeviceAdminUrl } from "@/lib/network-device-utils";
 import type { NetworkAssignedUserSummary, NetworkDevice } from "@/types/api";
 
+function DeviceField({ label, value }: { label: string; value: string | null | undefined }) {
+  return (
+    <div>
+      <dt className="label-caption">{label}</dt>
+      <dd className="mt-1 text-sm text-gray-800">{value || "n/d"}</dd>
+    </div>
+  );
+}
+
 function DeviceDetailContent({ token, deviceId }: { token: string; deviceId: number }) {
   const [device, setDevice] = useState<NetworkDevice | null>(null);
   const [applicationUsers, setApplicationUsers] = useState<NetworkAssignedUserSummary[]>([]);
@@ -66,16 +75,13 @@ function DeviceDetailContent({ token, deviceId }: { token: string; deviceId: num
   }, [device]);
 
   async function handleSave() {
-    if (!device) {
-      return;
-    }
-
     setIsSaving(true);
     setSaveError(null);
     setSaveMessage(null);
 
     try {
-      const updated = await updateNetworkDevice(token, device.id, {
+      // handleSave e invocato solo dal bottone "Salva metadati", reso dopo la guardia `if (!device)`.
+      const updated = await updateNetworkDevice(token, device!.id, {
         display_name: displayName || null,
         assigned_user_id: lifecycleState === "retired" ? null : assignedUserId ? Number(assignedUserId) : null,
         lifecycle_state: lifecycleState,
@@ -143,50 +149,17 @@ function DeviceDetailContent({ token, deviceId }: { token: string; deviceId: num
             <dt className="label-caption">IP</dt>
             <dd className="mt-1 text-sm text-gray-800">{formatIpWithReference(device)}</dd>
           </div>
-          <div>
-            <dt className="label-caption">Nome assegnato</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.resolved_label || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">Label locale</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.display_name || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">Label dispositivo</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.asset_label || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">MAC</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.mac_address || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">DNS</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.dns_name || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">Sorgente nome</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.hostname_source || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">Vendor</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.vendor || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">Modello</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.model_name || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">Tipo dispositivo</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.device_type || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">Sistema operativo</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.operating_system || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">Porte aperte</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.open_ports || "n/d"}</dd>
-          </div>
+          <DeviceField label="Nome assegnato" value={device.resolved_label} />
+          <DeviceField label="Label locale" value={device.display_name} />
+          <DeviceField label="Label dispositivo" value={device.asset_label} />
+          <DeviceField label="MAC" value={device.mac_address} />
+          <DeviceField label="DNS" value={device.dns_name} />
+          <DeviceField label="Sorgente nome" value={device.hostname_source} />
+          <DeviceField label="Vendor" value={device.vendor} />
+          <DeviceField label="Modello" value={device.model_name} />
+          <DeviceField label="Tipo dispositivo" value={device.device_type} />
+          <DeviceField label="Sistema operativo" value={device.operating_system} />
+          <DeviceField label="Porte aperte" value={device.open_ports} />
           <div>
             <dt className="label-caption">Dispositivo conosciuto</dt>
             <dd className="mt-1 text-sm text-gray-800">{device.is_known_device ? "Si" : "No"}</dd>
@@ -208,10 +181,7 @@ function DeviceDetailContent({ token, deviceId }: { token: string; deviceId: num
             <dt className="label-caption">Data rotamazione</dt>
             <dd className="mt-1 text-sm text-gray-800">{device.retired_at ? new Date(device.retired_at).toLocaleString("it-IT") : "n/d"}</dd>
           </div>
-          <div>
-            <dt className="label-caption">Interno</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.assigned_user?.phone_extension || "n/d"}</dd>
-          </div>
+          <DeviceField label="Interno" value={device.assigned_user?.phone_extension} />
           <div>
             <dt className="label-caption">Stato profilo</dt>
             <dd className="mt-1 text-sm text-gray-800">
@@ -230,10 +200,7 @@ function DeviceDetailContent({ token, deviceId }: { token: string; deviceId: num
               )}
             </dd>
           </div>
-          <div>
-            <dt className="label-caption">Posizione</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.location_hint || "n/d"}</dd>
-          </div>
+          <DeviceField label="Posizione" value={device.location_hint} />
         </dl>
       </article>
 
@@ -265,30 +232,12 @@ function DeviceDetailContent({ token, deviceId }: { token: string; deviceId: num
           <p className="section-copy">Origine del nome e dei metadati osservati automaticamente durante le scansioni.</p>
         </div>
         <dl className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <div>
-            <dt className="label-caption">Hostname attivo</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.hostname || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">Fonte hostname</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.hostname_source || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">DNS</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.metadata_sources?.dns || device.dns_name || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">mDNS</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.metadata_sources?.mdns || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">NetBIOS</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.metadata_sources?.netbios || "n/d"}</dd>
-          </div>
-          <div>
-            <dt className="label-caption">SNMP community</dt>
-            <dd className="mt-1 text-sm text-gray-800">{device.metadata_sources?.snmp || "n/d"}</dd>
-          </div>
+          <DeviceField label="Hostname attivo" value={device.hostname} />
+          <DeviceField label="Fonte hostname" value={device.hostname_source} />
+          <DeviceField label="DNS" value={device.metadata_sources?.dns || device.dns_name} />
+          <DeviceField label="mDNS" value={device.metadata_sources?.mdns} />
+          <DeviceField label="NetBIOS" value={device.metadata_sources?.netbios} />
+          <DeviceField label="SNMP community" value={device.metadata_sources?.snmp} />
         </dl>
       </article>
 
