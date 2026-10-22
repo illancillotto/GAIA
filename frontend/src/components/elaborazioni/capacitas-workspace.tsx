@@ -289,6 +289,19 @@ function CapacitasExecutionToggle(props: CapacitasExecutionToggleProps) {
   );
 }
 
+function CapacitasSectionFeedback({ error, statusMessage }: { error: string | null; statusMessage: string | null }) {
+  return (
+    <>
+      {error ? (
+        <div className="rounded-2xl border border-rose-100 bg-rose-50/70 px-4 py-3 text-sm text-rose-800">{error}</div>
+      ) : null}
+      {statusMessage ? (
+        <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-800">{statusMessage}</div>
+      ) : null}
+    </>
+  );
+}
+
 const JOB_POLL_INTERVAL_MS = 15000;
 // Gli avvisi inCASS restano "in coda" per ore quando si lancia un harvest massivo
 // e la lista non è paginata: allunghiamo il polling e rallentiamo ancora quando
@@ -1529,12 +1542,7 @@ export function ElaborazioniCapacitasWorkspace({
               />
             </div>
 
-            {particelleError ? (
-              <div className="rounded-2xl border border-rose-100 bg-rose-50/70 px-4 py-3 text-sm text-rose-800">{particelleError}</div>
-            ) : null}
-            {particelleStatusMessage ? (
-              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-800">{particelleStatusMessage}</div>
-            ) : null}
+            <CapacitasSectionFeedback error={particelleError} statusMessage={particelleStatusMessage} />
 
             <div className="flex flex-wrap items-center gap-3">
               <button className="btn-primary" disabled={particelleCreatingJob} onClick={() => void handleCreateParticelleSyncJob()} type="button">
@@ -1897,12 +1905,7 @@ export function ElaborazioniCapacitasWorkspace({
               </div>
             )}
 
-            {historyError ? (
-              <div className="rounded-2xl border border-rose-100 bg-rose-50/70 px-4 py-3 text-sm text-rose-800">{historyError}</div>
-            ) : null}
-            {historyStatusMessage ? (
-              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-800">{historyStatusMessage}</div>
-            ) : null}
+            <CapacitasSectionFeedback error={historyError} statusMessage={historyStatusMessage} />
 
             <div className="flex flex-wrap items-center gap-3">
               <button
@@ -2751,12 +2754,7 @@ export function ElaborazioniCapacitasWorkspace({
               La sync cerca gli avvisi per <span className="font-medium text-gray-900">codice fiscale o partita IVA</span>, collega il risultato al soggetto GAIA e, se abilitato, importa recapiti, spedizioni e ricevute PEC nella cartella utenza.
             </div>
 
-            {incassError ? (
-              <div className="rounded-2xl border border-rose-100 bg-rose-50/70 px-4 py-3 text-sm text-rose-800">{incassError}</div>
-            ) : null}
-            {incassStatusMessage ? (
-              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-800">{incassStatusMessage}</div>
-            ) : null}
+            <CapacitasSectionFeedback error={incassError} statusMessage={incassStatusMessage} />
 
             <div className="flex flex-wrap items-center gap-3">
               <button className="btn-primary" disabled={incassCreatingJob} onClick={() => void handleCreateIncassJob()} type="button">
