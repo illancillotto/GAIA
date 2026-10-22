@@ -16,10 +16,25 @@ import {
   updateRiordinoIssueType,
 } from "@/lib/riordino-api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { RiordinoDocumentTypeConfig, RiordinoIssueTypeConfig } from "@/types/riordino";
 
 const ISSUE_CATEGORIES = ["administrative", "technical", "cadastral", "documentary", "gis"];
 const ISSUE_SEVERITIES = ["low", "medium", "high", "blocking"];
+const EMPTY_DOCUMENT_FORM = { code: "", label: "", description: "", sort_order: 0, is_active: true };
+const EMPTY_ISSUE_FORM = {
+  code: "",
+  label: "",
+  category: "documentary",
+  default_severity: "medium",
+  description: "",
+  sort_order: 0,
+  is_active: true,
+};
+
+function fetchConfiguration(token: string) {
+  return Promise.all([listRiordinoDocumentTypes(token), listRiordinoIssueTypes(token), listRiordinoMunicipalities(token)]);
+}
 
 export default function RiordinoConfigPage() {
   const [token, setToken] = useState<string | null>(null);
@@ -29,22 +44,8 @@ export default function RiordinoConfigPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [documentForm, setDocumentForm] = useState({
-    code: "",
-    label: "",
-    description: "",
-    sort_order: 0,
-    is_active: true,
-  });
-  const [issueForm, setIssueForm] = useState({
-    code: "",
-    label: "",
-    category: "documentary",
-    default_severity: "medium",
-    description: "",
-    sort_order: 0,
-    is_active: true,
-  });
+  const [documentForm, setDocumentForm] = useState(EMPTY_DOCUMENT_FORM);
+  const [issueForm, setIssueForm] = useState(EMPTY_ISSUE_FORM);
 
   useEffect(() => {
     setToken(getStoredAccessToken());
@@ -58,136 +59,70 @@ export default function RiordinoConfigPage() {
 
     async function loadData() {
       try {
-        const [documentTypeItems, issueTypeItems, municipalityItems] = await Promise.all([
-          listRiordinoDocumentTypes(currentToken),
-          listRiordinoIssueTypes(currentToken),
-          listRiordinoMunicipalities(currentToken),
-        ]);
+        const [documentTypeItems, issueTypeItems, municipalityItems] = await fetchConfiguration(currentToken);
         setDocumentTypes(documentTypeItems);
         setIssueTypes(issueTypeItems);
         setMunicipalities(municipalityItems);
         setError(null);
       } catch (currentError) {
-        setError(currentError instanceof Error ? currentError.message : "Impossibile caricare la configurazione");
+        setError(errorMessageOr(currentError, "Impossibile caricare la configurazione"));
       }
     }
 
     void loadData();
   }, [token]);
 
-  async function refreshData() {
-    if (!token) {
-      return;
+  async function runMutation(mutate: (currentToken: string) => Promise<unknown>, fallbackMessage: string) {
+    if (!token) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await mutate(token);
+      const [documentTypeItems, issueTypeItems, municipalityItems] = await fetchConfiguration(token);
+      setDocumentTypes(documentTypeItems);
+      setIssueTypes(issueTypeItems);
+      setMunicipalities(municipalityItems);
+    } catch (currentError) {
+      setError(errorMessageOr(currentError, fallbackMessage));
+    } finally {
+      setBusy(false);
     }
-    const currentToken = token;
-    const [documentTypeItems, issueTypeItems, municipalityItems] = await Promise.all([
-      listRiordinoDocumentTypes(currentToken),
-      listRiordinoIssueTypes(currentToken),
-      listRiordinoMunicipalities(currentToken),
-    ]);
-    setDocumentTypes(documentTypeItems);
-    setIssueTypes(issueTypeItems);
-    setMunicipalities(municipalityItems);
   }
 
   async function handleCreateDocumentType() {
-    if (!token) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await createRiordinoDocumentType(token, {
-        ...documentForm,
-        description: documentForm.description || null,
-      });
-      setDocumentForm({ code: "", label: "", description: "", sort_order: 0, is_active: true });
-      await refreshData();
-    } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile creare la tipologia documento");
-    } finally {
-      setBusy(false);
-    }
+    await runMutation(async (currentToken) => {
+      await createRiordinoDocumentType(currentToken, { ...documentForm, description: documentForm.description || null });
+      setDocumentForm(EMPTY_DOCUMENT_FORM);
+    }, "Impossibile creare la tipologia documento");
   }
 
   async function handleToggleDocumentType(item: RiordinoDocumentTypeConfig) {
-    if (!token) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await updateRiordinoDocumentType(token, item.id, { is_active: !item.is_active });
-      await refreshData();
-    } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile aggiornare la tipologia documento");
-    } finally {
-      setBusy(false);
-    }
+    await runMutation(
+      (currentToken) => updateRiordinoDocumentType(currentToken, item.id, { is_active: !item.is_active }),
+      "Impossibile aggiornare la tipologia documento",
+    );
   }
 
   async function handleDeleteDocumentType(id: string) {
-    if (!token) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await deleteRiordinoDocumentType(token, id);
-      await refreshData();
-    } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile eliminare la tipologia documento");
-    } finally {
-      setBusy(false);
-    }
+    await runMutation((currentToken) => deleteRiordinoDocumentType(currentToken, id), "Impossibile eliminare la tipologia documento");
   }
 
   async function handleCreateIssueType() {
-    if (!token) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await createRiordinoIssueType(token, {
-        ...issueForm,
-        description: issueForm.description || null,
-      });
-      setIssueForm({
-        code: "",
-        label: "",
-        category: "documentary",
-        default_severity: "medium",
-        description: "",
-        sort_order: 0,
-        is_active: true,
-      });
-      await refreshData();
-    } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile creare la tipologia issue");
-    } finally {
-      setBusy(false);
-    }
+    await runMutation(async (currentToken) => {
+      await createRiordinoIssueType(currentToken, { ...issueForm, description: issueForm.description || null });
+      setIssueForm(EMPTY_ISSUE_FORM);
+    }, "Impossibile creare la tipologia issue");
   }
 
   async function handleToggleIssueType(item: RiordinoIssueTypeConfig) {
-    if (!token) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await updateRiordinoIssueType(token, item.id, { is_active: !item.is_active });
-      await refreshData();
-    } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile aggiornare la tipologia issue");
-    } finally {
-      setBusy(false);
-    }
+    await runMutation(
+      (currentToken) => updateRiordinoIssueType(currentToken, item.id, { is_active: !item.is_active }),
+      "Impossibile aggiornare la tipologia issue",
+    );
   }
 
   async function handleDeleteIssueType(id: string) {
-    if (!token) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await deleteRiordinoIssueType(token, id);
-      await refreshData();
-    } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile eliminare la tipologia issue");
-    } finally {
-      setBusy(false);
-    }
+    await runMutation((currentToken) => deleteRiordinoIssueType(currentToken, id), "Impossibile eliminare la tipologia issue");
   }
 
   return (
