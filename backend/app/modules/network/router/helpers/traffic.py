@@ -16,6 +16,7 @@ from app.core.datetime_compat import UTC
 from app.modules.network.models import (
     NetworkDevice,
     NetworkFirewallEvent,
+    NetworkTrackedSubject,
 )
 from app.modules.network.router.helpers.devices import _resolve_device_label
 from app.modules.network.router.helpers.endpoints import _extract_event_traffic
@@ -276,6 +277,19 @@ def _parse_event_byte_count(parsed: dict[str, Any], field: str) -> int:
         return 0
 
 
+def _add_event_to_traffic_entry(
+    entry: dict[str, Any],
+    bytes_in: int,
+    bytes_out: int,
+    tracked_subject: NetworkTrackedSubject | None,
+) -> None:
+    entry["events_count"] += 1
+    entry["bytes_in"] += bytes_in
+    entry["bytes_out"] += bytes_out
+    entry["bytes_total"] += bytes_in + bytes_out
+    entry["tracked_subject_id"] = tracked_subject.id if tracked_subject else None
+
+
 def _build_network_statistics_summary(db: Session, *, window_hours: int = 24) -> NetworkStatisticsSummary:
     now = datetime.now(UTC)
     window_start = now - timedelta(hours=window_hours)
@@ -406,12 +420,8 @@ def _build_network_statistics_summary(db: Session, *, window_hours: int = 24) ->
             seen_domains.add(normalized_domain)
             domains_entry = domains_map[normalized_domain]
             domains_entry["label"] = normalized_domain
-            domains_entry["events_count"] += 1
-            domains_entry["bytes_in"] += bytes_in
-            domains_entry["bytes_out"] += bytes_out
-            domains_entry["bytes_total"] += bytes_in + bytes_out
             tracked_domain_subject = _find_tracked_subject(tracked_subjects, entity_type="domain", value=normalized_domain)
-            domains_entry["tracked_subject_id"] = tracked_domain_subject.id if tracked_domain_subject else None
+            _add_event_to_traffic_entry(domains_entry, bytes_in, bytes_out, tracked_domain_subject)
 
         peer_ip = dst_ip or src_ip
         if peer_ip:
@@ -425,24 +435,18 @@ def _build_network_statistics_summary(db: Session, *, window_hours: int = 24) ->
             destinations_entry = destinations_map[peer_ip]
             destinations_entry["label"] = peer_label
             destinations_entry["ip_address"] = peer_ip
-            destinations_entry["events_count"] += 1
-            destinations_entry["bytes_in"] += bytes_in
-            destinations_entry["bytes_out"] += bytes_out
-            destinations_entry["bytes_total"] += bytes_in + bytes_out
             tracked_destination_subject = _find_tracked_subject(tracked_subjects, entity_type="ip", value=peer_ip)
-            destinations_entry["tracked_subject_id"] = tracked_destination_subject.id if tracked_destination_subject else None
+            _add_event_to_traffic_entry(
+                destinations_entry, bytes_in, bytes_out, tracked_destination_subject
+            )
 
         if source_label:
             source_entry = sources_map[source_device.ip_address]
             source_entry["label"] = source_label
             source_entry["ip_address"] = source_device.ip_address
             source_entry["device_id"] = source_device.id
-            source_entry["events_count"] += 1
-            source_entry["bytes_in"] += bytes_in
-            source_entry["bytes_out"] += bytes_out
-            source_entry["bytes_total"] += bytes_in + bytes_out
             tracked_device_subject = _find_tracked_subject(tracked_subjects, entity_type="device", value=str(source_device.id))
-            source_entry["tracked_subject_id"] = tracked_device_subject.id if tracked_device_subject else None
+            _add_event_to_traffic_entry(source_entry, bytes_in, bytes_out, tracked_device_subject)
 
         bucket = observed_at.astimezone(timezone.utc).strftime("%d/%m %H:00")  # noqa: UP017 - preserve legacy AST
         timeline_map[bucket]["events_count"] += 1
