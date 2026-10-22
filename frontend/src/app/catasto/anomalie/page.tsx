@@ -290,6 +290,19 @@ async function applyWizardCandidates<Response extends WizardCandidateApplyRespon
   }
 }
 
+function WorkspaceFeedback({ error, message }: { error: string | null; message: string | null }) {
+  return (
+    <>
+      {error ? (
+        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+      ) : null}
+      {message ? (
+        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</div>
+      ) : null}
+    </>
+  );
+}
+
 export default function CatastoAnomaliePage() {
   return (
     <Suspense fallback={<div className="p-6 text-sm text-gray-500">Caricamento anomalie...</div>}>
@@ -1319,12 +1332,7 @@ function CatastoAnomaliePageContent() {
             Il batch crea tutte le richieste eleggibili e il worker le elabora progressivamente dalla coda SISTER.
           </p>
 
-          {adeScanError ? (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{adeScanError}</div>
-          ) : null}
-          {adeScanMessage ? (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{adeScanMessage}</div>
-          ) : null}
+          <WorkspaceFeedback error={adeScanError} message={adeScanMessage} />
 
           <div className="mt-5 grid gap-4 md:grid-cols-3">
             <div className="rounded-2xl border border-white bg-white/80 p-4 shadow-sm">
@@ -1470,12 +1478,7 @@ function CatastoAnomaliePageContent() {
             <span className="font-medium text-gray-900">Come usarlo:</span> controlla il CF attuale, usa il suggerimento se presente oppure digita il valore corretto, poi conferma con `Applica correzione`.
           </div>
 
-          {cfError ? (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{cfError}</div>
-          ) : null}
-          {cfMessage ? (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{cfMessage}</div>
-          ) : null}
+          <WorkspaceFeedback error={cfError} message={cfMessage} />
 
           {cfBusy && cfItems.length === 0 ? (
             <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 px-4 py-5 text-sm text-gray-500">Caricamento workspace CF...</div>
@@ -1619,12 +1622,7 @@ function CatastoAnomaliePageContent() {
             </label>
           </div>
 
-          {comuneError ? (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{comuneError}</div>
-          ) : null}
-          {comuneMessage ? (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{comuneMessage}</div>
-          ) : null}
+          <WorkspaceFeedback error={comuneError} message={comuneMessage} />
 
           {comuneBusy && comuneItems.length === 0 ? (
             <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 px-4 py-5 text-sm text-gray-500">Caricamento workspace comuni...</div>
@@ -1812,12 +1810,7 @@ function CatastoAnomaliePageContent() {
             </label>
           </div>
 
-          {particellaError ? (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{particellaError}</div>
-          ) : null}
-          {particellaMessage ? (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{particellaMessage}</div>
-          ) : null}
+          <WorkspaceFeedback error={particellaError} message={particellaMessage} />
 
           {particellaBusy && particellaItems.length === 0 ? (
             <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 px-4 py-5 text-sm text-gray-500">Caricamento workspace particelle...</div>
