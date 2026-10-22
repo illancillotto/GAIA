@@ -108,19 +108,14 @@ type EntityFinalReport = {
   errorPreview: string[];
 };
 
-function statusTone(status: string): "default" | "success" | "warning" {
-  if (status === "completed") return "success";
-  if (status === "running") return "warning";
-  return "default";
-}
+const STATUS_BADGE_CLASS_NAMES = new Map<string, string>([
+  ["completed", "bg-emerald-50 text-emerald-700"],
+  ["running", "bg-amber-50 text-amber-700"],
+]);
 
 function normalizeEntityKeys(entities: BonificaSyncStatusResponse | null): string[] {
   if (!entities) return [];
   return Object.keys(entities.entities);
-}
-
-function resolveStatus(status: BonificaSyncEntityStatus | undefined): BonificaSyncEntityStatus | null {
-  return status ?? null;
 }
 
 function isAdminUser(user: CurrentUser | null): boolean {
@@ -428,6 +423,8 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
     return Object.values(syncStatus.entities).filter((item) => item.status === "completed").length;
   }, [syncStatus]);
   const compactTable = embedded;
+  const statusMetricCellClassName = compactTable ? "text-[11px] text-gray-600" : "text-sm text-gray-600";
+  const statusActionTextClassName = compactTable ? "text-[11px]" : "text-sm";
   const autoRefreshActive = admin && (activeJobsCount > 0 || running || Boolean(runStartedAt));
   const finalReports = useMemo(() => {
     return Object.values(entityStatusByKey)
@@ -1020,7 +1017,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                 </thead>
                 <tbody>
                   {entityOrder.map((entityKey) => {
-                    const status = resolveStatus(entityStatusByKey[entityKey]);
+                    const status = entityStatusByKey[entityKey];
                     if (!status) {
                       return (
                         <tr key={entityKey}>
@@ -1031,13 +1028,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                         </tr>
                       );
                     }
-                    const badgeTone = statusTone(status.status);
-                    const badgeClassName =
-                      badgeTone === "success"
-                        ? "bg-emerald-50 text-emerald-700"
-                        : badgeTone === "warning"
-                          ? "bg-amber-50 text-amber-700"
-                        : "bg-gray-100 text-gray-700";
+                    const badgeClassName = STATUS_BADGE_CLASS_NAMES.get(status.status) ?? "bg-gray-100 text-gray-700";
                     const detailPreview = renderStatusDetail(status);
                     const progressInfo = getEntityProgress(status);
                     const busy = actionBusyKey === entityKey;
@@ -1068,16 +1059,16 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                             <p className={compactTable ? "text-[10px] text-gray-500" : "text-xs text-gray-500"}>{progressInfo.label}</p>
                           </div>
                         </td>
-                        <td className={compactTable ? "text-[11px] text-gray-600" : "text-sm text-gray-600"}>{formatDateTime(status.last_started_at)}</td>
-                        <td className={compactTable ? "text-[11px] text-gray-600" : "text-sm text-gray-600"}>{formatDateTime(status.last_finished_at)}</td>
-                        <td className={compactTable ? "text-[11px] text-gray-600" : "text-sm text-gray-600"}>{status.records_synced ?? "—"}</td>
+                        <td className={statusMetricCellClassName}>{formatDateTime(status.last_started_at)}</td>
+                        <td className={statusMetricCellClassName}>{formatDateTime(status.last_finished_at)}</td>
+                        <td className={statusMetricCellClassName}>{status.records_synced ?? "—"}</td>
                         <td
-                          className={compactTable ? "text-[11px] text-gray-600" : "text-sm text-gray-600"}
+                          className={statusMetricCellClassName}
                           title={getSkippedTooltip(status)}
                         >
                           {status.records_skipped ?? "—"}
                         </td>
-                        <td className={compactTable ? "text-[11px] text-gray-600" : "text-sm text-gray-600"}>{status.records_errors ?? "—"}</td>
+                        <td className={statusMetricCellClassName}>{status.records_errors ?? "—"}</td>
                         <td className={`${compactTable ? "max-w-[20ch] text-[10px]" : "max-w-[42ch] text-xs"} truncate text-gray-500`} title={detailPreview || undefined}>
                           {detailPreview || "—"}
                         </td>
@@ -1085,7 +1076,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                           <td className="whitespace-nowrap">
                             <div className={`flex items-center ${compactTable ? "gap-1.5" : "gap-2"}`}>
                               <button
-                                className={`font-medium text-[#1D4E35] transition hover:text-[#143726] disabled:cursor-not-allowed disabled:text-gray-300 ${compactTable ? "text-[11px]" : "text-sm"}`}
+                                className={`font-medium text-[#1D4E35] transition hover:text-[#143726] disabled:cursor-not-allowed disabled:text-gray-300 ${statusActionTextClassName}`}
                                 disabled={busy || status.status === "running"}
                                 onClick={() => void handleRerunEntity(entityKey)}
                                 type="button"
@@ -1093,7 +1084,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                                 {busy ? "..." : "Rilancia"}
                               </button>
                               <button
-                                className={`font-medium text-gray-500 transition hover:text-gray-800 disabled:cursor-not-allowed disabled:text-gray-300 ${compactTable ? "text-[11px]" : "text-sm"}`}
+                                className={`font-medium text-gray-500 transition hover:text-gray-800 disabled:cursor-not-allowed disabled:text-gray-300 ${statusActionTextClassName}`}
                                 disabled={busy || !canDelete}
                                 onClick={() => void handleDeleteEntityJob(entityKey, status.job_id)}
                                 type="button"
