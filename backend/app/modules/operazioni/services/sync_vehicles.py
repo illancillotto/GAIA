@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from decimal import Decimal
 import re
 import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,7 +15,12 @@ from app.modules.elaborazioni.bonifica_oristanese.apps.taken_charge.client impor
     BonificaTakenChargeRow,
 )
 from app.modules.elaborazioni.bonifica_oristanese.apps.vehicles.client import BonificaVehicleRow
-from app.modules.operazioni.models.vehicles import Vehicle, VehicleFuelLog, VehicleUsageSession, WCRefuelEvent
+from app.modules.operazioni.models.vehicles import (
+    Vehicle,
+    VehicleFuelLog,
+    VehicleUsageSession,
+    WCRefuelEvent,
+)
 from app.modules.operazioni.models.wc_operator import WCOperator
 from app.modules.operazioni.services.parsing import parse_italian_datetime
 
@@ -121,7 +126,7 @@ def _upsert_wc_refuel_event(
     event.fueled_at = fueled_at
     event.odometer_km = sanitized_odometer_km
     event.source_issue = merged_source_issue
-    event.wc_synced_at = datetime.now(timezone.utc)
+    event.wc_synced_at = datetime.now(UTC)
     db.flush()
     return event, created
 
@@ -161,7 +166,7 @@ def _sync_vehicle(db: Session, row: BonificaVehicleRow, current_user: Applicatio
             created_by_user_id=current_user.id,
             updated_by_user_id=current_user.id,
             notes=None,
-            wc_synced_at=datetime.now(timezone.utc),
+            wc_synced_at=datetime.now(UTC),
         )
         db.add(vehicle)
         db.flush()
@@ -176,7 +181,7 @@ def _sync_vehicle(db: Session, row: BonificaVehicleRow, current_user: Applicatio
     vehicle.vehicle_type = row.vehicle_type_label[:100]
     vehicle.vehicle_type_wc = row.vehicle_type_label[:20]
     vehicle.updated_by_user_id = current_user.id
-    vehicle.wc_synced_at = datetime.now(timezone.utc)
+    vehicle.wc_synced_at = datetime.now(UTC)
     db.flush()
     return created
 
@@ -188,9 +193,7 @@ def sync_white_vehicles(
     rows: list[BonificaVehicleRow],
 ) -> WhiteVehiclesSyncResult:
     vehicles_synced = 0
-    usage_sessions_synced = 0
     vehicles_skipped = 0
-    usage_sessions_skipped = 0
     errors: list[str] = []
 
     for row in rows:
@@ -210,8 +213,8 @@ def sync_white_vehicles(
         vehicles_skipped=vehicles_skipped,
         fuel_logs_synced=0,
         fuel_logs_skipped=0,
-        usage_sessions_synced=usage_sessions_synced,
-        usage_sessions_skipped=usage_sessions_skipped,
+        usage_sessions_synced=0,
+        usage_sessions_skipped=0,
         errors=errors,
     )
 
@@ -222,8 +225,6 @@ def sync_white_taken_charge(
     current_user: ApplicationUser,
     rows: list[BonificaTakenChargeRow],
 ) -> WhiteVehiclesSyncResult:
-    vehicles_synced = 0
-    vehicles_skipped = 0
     usage_sessions_synced = 0
     usage_sessions_skipped = 0
     errors: list[str] = []
@@ -277,19 +278,19 @@ def sync_white_taken_charge(
             km_start=row.km_start,
             km_end=row.km_end,
             operator_name=row.operator_name,
-            wc_synced_at=datetime.now(timezone.utc),
+            wc_synced_at=datetime.now(UTC),
         )
         db.add(session)
 
         vehicle.updated_by_user_id = current_user.id
         vehicle.current_status = "in_use" if ended_at is None else "available"
-        vehicle.wc_synced_at = datetime.now(timezone.utc)
+        vehicle.wc_synced_at = datetime.now(UTC)
         usage_sessions_synced += 1
 
     db.commit()
     return WhiteVehiclesSyncResult(
-        vehicles_synced=vehicles_synced,
-        vehicles_skipped=vehicles_skipped,
+        vehicles_synced=0,
+        vehicles_skipped=0,
         fuel_logs_synced=0,
         fuel_logs_skipped=0,
         usage_sessions_synced=usage_sessions_synced,
@@ -304,12 +305,8 @@ def sync_white_refuels(
     current_user: ApplicationUser,
     rows: list[BonificaRefuelRow],
 ) -> WhiteVehiclesSyncResult:
-    vehicles_synced = 0
-    vehicles_skipped = 0
     fuel_logs_synced = 0
     fuel_logs_skipped = 0
-    usage_sessions_synced = 0
-    usage_sessions_skipped = 0
     errors: list[str] = []
     operator_lookup = _build_operator_lookup(db)
 
@@ -319,8 +316,8 @@ def sync_white_refuels(
             event = db.scalar(select(WCRefuelEvent).where(WCRefuelEvent.wc_id == row.wc_id))
             if event is not None and event.matched_fuel_log_id != existing.id:
                 event.matched_fuel_log_id = existing.id
-                event.matched_at = datetime.now(timezone.utc)
-                event.wc_synced_at = event.wc_synced_at or datetime.now(timezone.utc)
+                event.matched_at = datetime.now(UTC)
+                event.wc_synced_at = event.wc_synced_at or datetime.now(UTC)
                 db.flush()
             fuel_logs_skipped += 1
             continue
@@ -341,7 +338,7 @@ def sync_white_refuels(
 
         if row_source_issue or row.liters is None or row.liters <= 0:
             source_issue = row_source_issue
-            if source_issue is None and (row.liters is None or row.liters <= 0):
+            if source_issue is None:
                 source_issue = "Dettaglio White senza litri/costo/distributore: evento salvato per riconciliazione con carte carburante."
             _upsert_wc_refuel_event(
                 db,
@@ -368,7 +365,7 @@ def sync_white_refuels(
             odometer_km=sanitized_odometer_km,
             wc_id=row.wc_id,
             operator_name=row.operator_name,
-            wc_synced_at=datetime.now(timezone.utc),
+            wc_synced_at=datetime.now(UTC),
             station_name=row.station_name,
             notes="Sync automatico White Company da registro rifornimenti",
         )
@@ -383,16 +380,16 @@ def sync_white_refuels(
             wc_operator_id=wc_operator_id,
         )
         event.matched_fuel_log_id = fuel_log.id
-        event.matched_at = datetime.now(timezone.utc)
+        event.matched_at = datetime.now(UTC)
         fuel_logs_synced += 1
 
     db.commit()
     return WhiteVehiclesSyncResult(
-        vehicles_synced=vehicles_synced,
-        vehicles_skipped=vehicles_skipped,
+        vehicles_synced=0,
+        vehicles_skipped=0,
         fuel_logs_synced=fuel_logs_synced,
         fuel_logs_skipped=fuel_logs_skipped,
-        usage_sessions_synced=usage_sessions_synced,
-        usage_sessions_skipped=usage_sessions_skipped,
+        usage_sessions_synced=0,
+        usage_sessions_skipped=0,
         errors=errors,
     )
