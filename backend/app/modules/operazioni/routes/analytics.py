@@ -26,6 +26,7 @@ from app.modules.operazioni.models.vehicles import (
 )
 from app.modules.operazioni.models.wc_operator import WCOperator
 from app.modules.operazioni.routes._driver_mismatch import (
+    _vehicle_plate_label,
     driver_mismatch_anomalies,
     load_driver_mismatch_inputs,
 )
@@ -154,11 +155,6 @@ def _wc_operator_display_name(wc_operator: WCOperator) -> str:
 
 def _vehicle_display_label(vehicle: Vehicle | None, fallback: str) -> str:
     return getattr(vehicle, "plate_number", None) or getattr(vehicle, "name", None) or fallback
-
-
-def _vehicle_plate_label(vehicle: Vehicle | None, fallback: str | None) -> str | None:
-    """Plate number of ``vehicle``, or ``fallback`` when the vehicle is missing or has no plate."""
-    return getattr(vehicle, "plate_number", None) or fallback
 
 
 def _build_session_attribution_context(db: Session, sessions: list[VehicleUsageSession]) -> SessionAttributionContext:
