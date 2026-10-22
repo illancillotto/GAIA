@@ -35,6 +35,39 @@ const emptyFilters: FilterState = {
 
 type SubjectModalTab = "scheda" | "avvisi";
 
+type AuditDiffValues = Record<string, unknown>;
+
+function XlsxAuditDiffColumns({ after, before }: { after: AuditDiffValues; before: AuditDiffValues }) {
+  const changedEntries = Object.entries(after)
+    .slice(0, 8)
+    .filter(([key, val]) => String(before[key] ?? "") !== String(val ?? ""));
+
+  return (
+    <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+      <div>
+        <p className="mb-1 font-semibold text-gray-500">Prima</p>
+        <div className="space-y-0.5 text-gray-600">
+          {changedEntries.map(([key]) => (
+            <p key={key} className="line-through text-gray-400">
+              <span className="font-medium">{key}:</span> {String(before[key] ?? "—")}
+            </p>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="mb-1 font-semibold text-gray-500">Dopo</p>
+        <div className="space-y-0.5 text-gray-600">
+          {changedEntries.map(([key, val]) => (
+            <p key={key} className="font-medium text-sky-700">
+              <span>{key}:</span> {String(val ?? "—")}
+            </p>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function UtenzeSubjectsSection({ token }: { token: string }) {
   const [items, setItems] = useState<UtenzeSubjectListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -964,38 +997,7 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
                       <span className="text-xs text-gray-400">{formatDateTime(entry.changed_at)}</span>
                     </div>
 
-                    {isXlsx && before && after ? (
-                      <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-                        <div>
-                          <p className="mb-1 font-semibold text-gray-500">Prima</p>
-                          <div className="space-y-0.5 text-gray-600">
-                            {Object.entries(after).slice(0, 8).map(([key, val]) => {
-                              const oldVal = before[key];
-                              const changed = String(oldVal ?? "") !== String(val ?? "");
-                              return changed ? (
-                                <p key={key} className="line-through text-gray-400">
-                                  <span className="font-medium">{key}:</span> {String(oldVal ?? "—")}
-                                </p>
-                              ) : null;
-                            })}
-                          </div>
-                        </div>
-                        <div>
-                          <p className="mb-1 font-semibold text-gray-500">Dopo</p>
-                          <div className="space-y-0.5 text-gray-600">
-                            {Object.entries(after).slice(0, 8).map(([key, val]) => {
-                              const oldVal = before[key];
-                              const changed = String(oldVal ?? "") !== String(val ?? "");
-                              return changed ? (
-                                <p key={key} className="font-medium text-sky-700">
-                                  <span>{key}:</span> {String(val ?? "—")}
-                                </p>
-                              ) : null;
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    ) : null}
+                    {isXlsx && before && after ? <XlsxAuditDiffColumns after={after} before={before} /> : null}
 
                     {isXlsx && !before && after ? (
                       <div className="mt-2 text-xs text-gray-500">
