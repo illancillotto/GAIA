@@ -1246,6 +1246,34 @@ def _reconcile_missing_monitored_device(db: Session, device: NetworkDevice, *, s
     return alerts_created
 
 
+def _refresh_seen_device_alerts(db: Session, device: NetworkDevice, *, scan_id: int) -> int:
+    _resolve_alerts_for_device(
+        db,
+        device_id=device.id,
+        alert_types=[
+            "MISSING_DEVICE",
+            "device_offline",
+            _TRANSIENT_BYPASS_ALERT_TYPE,
+            _ARP_EPHEMERAL_ALERT_TYPE,
+            _ARP_MAC_CHANGE_ALERT_TYPE,
+            _ARP_IP_ROTATION_ALERT_TYPE,
+        ],
+    )
+    if not device.is_known_device:
+        _resolve_alerts_for_device(db, device_id=device.id, alert_types=["NEW_DEVICE", "new_device"])
+        return int(_create_alert(
+            db,
+            device_id=device.id,
+            scan_id=scan_id,
+            alert_type="UNKNOWN_DEVICE",
+            severity="warning",
+            title=f"Dispositivo non registrato: {device.ip_address}",
+            message=f"Hostname: {device.hostname or 'n/d'} | MAC: {device.mac_address or 'n/d'}",
+        ))
+    _resolve_alerts_for_device(db, device_id=device.id, alert_types=["UNKNOWN_DEVICE", "NEW_DEVICE", "new_device"])
+    return 0
+
+
 def run_network_scan(
     db: Session,
     initiated_by: str | None = None,
@@ -1335,33 +1363,7 @@ def run_network_scan(
             device.last_seen_at = now
             device.last_scan_id = scan.id
 
-        _resolve_alerts_for_device(
-            db,
-            device_id=device.id,
-            alert_types=[
-                "MISSING_DEVICE",
-                "device_offline",
-                _TRANSIENT_BYPASS_ALERT_TYPE,
-                _ARP_EPHEMERAL_ALERT_TYPE,
-                _ARP_MAC_CHANGE_ALERT_TYPE,
-                _ARP_IP_ROTATION_ALERT_TYPE,
-            ],
-        )
-        if not device.is_known_device:
-            _resolve_alerts_for_device(db, device_id=device.id, alert_types=["NEW_DEVICE", "new_device"])
-            created_unknown_alert = _create_alert(
-                db,
-                device_id=device.id,
-                scan_id=scan.id,
-                alert_type="UNKNOWN_DEVICE",
-                severity="warning",
-                title=f"Dispositivo non registrato: {device.ip_address}",
-                message=f"Hostname: {device.hostname or 'n/d'} | MAC: {device.mac_address or 'n/d'}",
-            )
-            if created_unknown_alert:
-                alerts_created += 1
-        else:
-            _resolve_alerts_for_device(db, device_id=device.id, alert_types=["UNKNOWN_DEVICE", "NEW_DEVICE", "new_device"])
+        alerts_created += _refresh_seen_device_alerts(db, device, scan_id=scan.id)
 
     now = datetime.now(UTC)
     monitored_devices = db.scalars(select(NetworkDevice).where(NetworkDevice.is_monitored.is_(True))).all()
