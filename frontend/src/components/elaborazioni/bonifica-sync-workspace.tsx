@@ -1112,72 +1112,72 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
           description="Riepilogo persistito per gli ultimi job WhiteCompany: range, sorgente, esito, durata e preview anomalie."
         />
         <div className={rowClasses.panelBody}>
-          {finalReports.length > 0 ? (
-            <div className="mb-4 flex flex-wrap gap-2">
-              <button className="btn-secondary" type="button" onClick={handleExportFinalReportsJson}>
-                Esporta JSON
-              </button>
-              <button className="btn-secondary" type="button" onClick={handleExportFinalReportsCsv}>
-                Esporta CSV
-              </button>
-            </div>
-          ) : null}
           {finalReports.length === 0 ? (
             <EmptyState icon={CheckIcon} title="Nessun report finale disponibile" description="Avvia almeno una sync per generare il riepilogo finale persistito nel job." />
           ) : (
-            <div className={`grid ${rowClasses.reportGrid}`}>
-              {finalReports.map(({ status, report }) => {
-                const definition = ENTITY_DEFINITIONS.find((item) => item.key === status.entity);
-                const toneClassName =
-                  report.outcome === "completed"
-                    ? "border-emerald-100 bg-emerald-50/70"
-                    : "border-rose-100 bg-rose-50/70";
-                return (
-                  <div key={`report-${status.job_id ?? status.entity}`} className={`rounded-2xl border p-4 ${toneClassName}`}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold text-gray-900">{definition?.label ?? report.entity}</p>
-                        <p className="mt-1 text-xs text-gray-500">{status.entity}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">{report.outcome}</p>
-                        <p className="mt-1 text-xs text-gray-500">{formatDateTime(report.generatedAt)}</p>
-                      </div>
-                    </div>
-                    <div className={`mt-3 grid ${rowClasses.reportMetrics}`}>
-                      <div className="rounded-xl border border-white/80 bg-white/80 px-3 py-2">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Range</p>
-                        <p className="mt-1 text-sm text-gray-700">{report.dateFrom || report.dateTo ? `${report.dateFrom ?? "?"} → ${report.dateTo ?? "?"}` : "Non applicabile"}</p>
-                      </div>
-                      <div className="rounded-xl border border-white/80 bg-white/80 px-3 py-2">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Sorgente</p>
-                        <p className="mt-1 text-sm text-gray-700">{report.sourceTotal != null ? report.sourceTotal : "—"}</p>
-                      </div>
-                      <div className="rounded-xl border border-white/80 bg-white/80 px-3 py-2">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Esito</p>
-                        <p className="mt-1 text-sm text-gray-700">{`${report.recordsSynced} synced · ${report.recordsSkipped} skipped · ${report.recordsErrors} errori`}</p>
-                      </div>
-                      <div className="rounded-xl border border-white/80 bg-white/80 px-3 py-2">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Durata</p>
-                        <p className="mt-1 text-sm text-gray-700">{formatDurationSeconds(report.durationSeconds)}</p>
-                      </div>
-                    </div>
-                    {report.errorPreview.length > 0 ? (
-                      <div className="mt-3 rounded-xl border border-white/80 bg-white/70 px-3 py-2">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Prime anomalie</p>
-                        <div className="mt-1 space-y-1">
-                          {report.errorPreview.map((line, index) => (
-                            <p key={`${status.job_id ?? status.entity}-err-${index}`} className="text-xs text-gray-600">
-                              {line}
-                            </p>
-                          ))}
+            <>
+              <div className="mb-4 flex flex-wrap gap-2">
+                <button className="btn-secondary" type="button" onClick={handleExportFinalReportsJson}>
+                  Esporta JSON
+                </button>
+                <button className="btn-secondary" type="button" onClick={handleExportFinalReportsCsv}>
+                  Esporta CSV
+                </button>
+              </div>
+              <div className={`grid ${rowClasses.reportGrid}`}>
+                {finalReports.map(({ status, report }) => {
+                  const definition = ENTITY_DEFINITIONS.find((item) => item.key === status.entity);
+                  const toneClassName =
+                    report.outcome === "completed"
+                      ? "border-emerald-100 bg-emerald-50/70"
+                      : "border-rose-100 bg-rose-50/70";
+                  return (
+                    <div key={`report-${status.job_id ?? status.entity}`} className={`rounded-2xl border p-4 ${toneClassName}`}>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">{definition?.label ?? report.entity}</p>
+                          <p className="mt-1 text-xs text-gray-500">{status.entity}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">{report.outcome}</p>
+                          <p className="mt-1 text-xs text-gray-500">{formatDateTime(report.generatedAt)}</p>
                         </div>
                       </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
+                      <div className={`mt-3 grid ${rowClasses.reportMetrics}`}>
+                        <div className="rounded-xl border border-white/80 bg-white/80 px-3 py-2">
+                          <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Range</p>
+                          <p className="mt-1 text-sm text-gray-700">{report.dateFrom || report.dateTo ? `${report.dateFrom ?? "?"} → ${report.dateTo ?? "?"}` : "Non applicabile"}</p>
+                        </div>
+                        <div className="rounded-xl border border-white/80 bg-white/80 px-3 py-2">
+                          <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Sorgente</p>
+                          <p className="mt-1 text-sm text-gray-700">{report.sourceTotal != null ? report.sourceTotal : "—"}</p>
+                        </div>
+                        <div className="rounded-xl border border-white/80 bg-white/80 px-3 py-2">
+                          <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Esito</p>
+                          <p className="mt-1 text-sm text-gray-700">{`${report.recordsSynced} synced · ${report.recordsSkipped} skipped · ${report.recordsErrors} errori`}</p>
+                        </div>
+                        <div className="rounded-xl border border-white/80 bg-white/80 px-3 py-2">
+                          <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Durata</p>
+                          <p className="mt-1 text-sm text-gray-700">{formatDurationSeconds(report.durationSeconds)}</p>
+                        </div>
+                      </div>
+                      {report.errorPreview.length > 0 ? (
+                        <div className="mt-3 rounded-xl border border-white/80 bg-white/70 px-3 py-2">
+                          <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Prime anomalie</p>
+                          <div className="mt-1 space-y-1">
+                            {report.errorPreview.map((line, index) => (
+                              <p key={`${status.job_id ?? status.entity}-err-${index}`} className="text-xs text-gray-600">
+                                {line}
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       </article>
