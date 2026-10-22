@@ -13858,3 +13858,47 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   sotto soglia di errore e violation scese da error a warning), violation
   4550 -> 4551, callable cognitive >200 invariati a 10, somma cognitive
   77450 -> 77237. Goal globale non raggiunto.
+
+## 2026-10-22 - Ondate 16, 17 e 18: diciannove slice con riduzione reale
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding), tutte IMPROVED anche sull'aggregato del file:
+  - ondata 16: R259 presenze collaboratore (disclosure Richieste/Anomalie
+    condivisa, 447 -> 441); R260 catasto bulk (loop di polling, 429 -> 418);
+    R261 elaborazioni batch (URL di anteprima con cache, 325 -> 318); R262
+    elaborazioni archivio (pulizia anteprime, 282 -> 266); R263 presenze
+    recuperi (toggle filtri da tabella, 196 -> 194); R264 catasto dialog
+    particella (`errorMessageOr`, 302 -> 280);
+  - ondata 17: R265 catasto import distretti (guardia `comune_id` ridondante,
+    199 -> 197); R266 organigramma visibilita (filtro override attivi condiviso,
+    138 -> 125; caratterizzazione e differenziale su 320000+240000 chiamate);
+    R267 catasto batch (`errorMessageOr`, 182 -> 145); R268 wiki chat
+    (`patchAssistant` riusato, 353 -> 345); R269 presenze banca ore (192 ->
+    170); R270 network dashboard (sync query string, 173 -> 164); R271
+    operazioni cruscotto segnalazioni (ordinamento da tabella, 193 -> 150);
+  - ondata 18: R273 catasto validazione letture (messaggi CF mancante e linker
+    unico, 127 -> 117); R274 GIS catalogo (`errorMessageOr`, 223 -> 189); R275
+    operazioni pratica (bottoni azione da tabella, 141 -> 131); R276 presenze
+    banca ore backend (filtro `date_to` unico, 222 -> 215; layout di una riga
+    conforme al blocco `fmt: off`, il calo LOC non e un miglioramento); R277 wiki
+    metriche conversazioni (`_average_hours` riusato, 230 -> 222); R278 network
+    dettaglio dispositivo (`DeviceField`, 120 -> 100).
+- R272 (Capacitas terreni, abbinamento soggetto) BLOCKED: refactoring valido ma
+  coverage full-file 76% (base 74%, debito su funzioni non correlate); nessuna
+  eccezione ammessa, in attesa della slice solo-test R286.
+- Test R278 corretto dal coordinatore prima del commit: race fra caricamento
+  dispositivo e assegnatari nel helper di test (1/3 fallimenti in isolamento,
+  poi 9/9 verdi), runtime invariato.
+- Gate sul risultato combinato (clone privato INT12): backend exit 0, frontend
+  6733 passed / 2 failed: il test R278 sopra (corretto) e `protected-page`, file
+  non toccato e verde 3/3 in isolamento (flaky da carico). smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero
+  finding; `lint-backend` rosso solo per `ruolo/repositories.py` (freeze).
+  Graphify presenze, catasto, organigramma, wiki, network, operazioni, frontend e
+  backend exit 0.
+- Nota funzionale emersa (R282, non toccata): nello stesso import un
+  `WCRefuelEvent` puo essere riagganciato a una seconda transazione entro 12 ore
+  (`autoflush=False`); da valutare a parte.
+- Metriche di repository: Error 1832 -> 1828, Warning 2719 -> 2715, violation
+  4551 -> 4543, callable cognitive >200 invariati a 10, somma cognitive
+  77237 -> 76950. Goal globale non raggiunto.
