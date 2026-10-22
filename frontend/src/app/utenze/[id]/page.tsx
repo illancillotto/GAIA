@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { AnprStatusCard } from "@/components/anagrafica/AnprStatusCard";
 import { UtenzeMeterReadingsSection } from "@/components/utenze/utenze-meter-readings-section";
@@ -95,6 +95,15 @@ const DOCUMENT_TYPE_OPTIONS = [
   { value: "contratto", label: "Contratto" },
   { value: "altro", label: "Altro" },
 ] as const;
+
+function activateOnEnterOrSpace(activate: () => void) {
+  return function handleActivationKey(event: ReactKeyboardEvent<HTMLElement>) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      activate();
+    }
+  };
+}
 
 function documentConfidenceLabel(document: AnagraficaDocument): string {
   const confidence = document.smart_confidence;
@@ -1010,12 +1019,7 @@ function DetailContent({
                     role="button"
                     tabIndex={0}
                     onClick={() => manualFileInputRef.current?.click()}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        manualFileInputRef.current?.click();
-                      }
-                    }}
+                    onKeyDown={activateOnEnterOrSpace(() => manualFileInputRef.current?.click())}
                     onDragEnter={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
@@ -1575,12 +1579,7 @@ function DetailContent({
                       onClick={() => void handlePreviewDocument(document)}
                       role="button"
                       tabIndex={0}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          void handlePreviewDocument(document);
-                        }
-                      }}
+                      onKeyDown={activateOnEnterOrSpace(() => void handlePreviewDocument(document))}
                     >
                       <div className="grid gap-3 md:grid-cols-[1.25fr_0.7fr_0.85fr_auto] md:items-center">
                         <div>
@@ -1716,12 +1715,7 @@ function DetailContent({
                 onClick={() => void handlePreviewCatastoDocument(item)}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    void handlePreviewCatastoDocument(item);
-                  }
-                }}
+                onKeyDown={activateOnEnterOrSpace(() => void handlePreviewCatastoDocument(item))}
               >
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-medium text-gray-900">{item.filename}</p>
