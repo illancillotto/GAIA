@@ -8,6 +8,7 @@ import { MetricCard } from "@/components/ui/metric-card";
 import { SearchIcon } from "@/components/ui/icons";
 import { getWikiSupportAnalyticsClusters, getWikiSupportAnalyticsInsights, getWikiSupportAnalyticsSeries, getWikiSupportAnalyticsSummary } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   WikiSupportAnalyticsCount,
   WikiSupportCluster,
@@ -35,6 +36,42 @@ const DAY_PILL_OPTIONS = DAY_OPTIONS.map((option) => ({ value: String(option), l
   value: string;
   label: string;
 }>;
+
+// Shown while the first load is pending: every count reads 0 and every top list is empty.
+const EMPTY_SUMMARY: WikiSupportAnalyticsSummary = {
+  total_requests: 0,
+  open_requests: 0,
+  assigned_requests: 0,
+  resolved_requests: 0,
+  urgent_requests: 0,
+  high_severity_requests: 0,
+  feature_requests: 0,
+  bug_reports: 0,
+  access_issues: 0,
+  data_issues: 0,
+  help_requests: 0,
+  duplicate_requests: 0,
+  canonical_cases: 0,
+  reopened_requests: 0,
+  no_match_origin_requests: 0,
+  guardrail_origin_requests: 0,
+  docs_only_origin_requests: 0,
+  linked_ticket_requests: 0,
+  delivery_started_requests: 0,
+  released_requests: 0,
+  wont_do_requests: 0,
+  top_request_types: [],
+  top_modules: [],
+  top_statuses: [],
+  top_priorities: [],
+  top_severities: [],
+  top_delivery_statuses: [],
+  top_pages: [],
+  top_assignees: [],
+  top_creators: [],
+  top_impact_scopes: [],
+  top_source_channels: [],
+};
 
 function humanizeRequestType(value: string | null | undefined): string {
   if (!value || value === "n/d") return "Tipo non dichiarato";
@@ -155,6 +192,12 @@ function formatPercent(numerator: number, denominator: number): string {
   return `${Math.round((numerator / denominator) * 100)}%`;
 }
 
+function insightTone(value: WikiSupportInsight["severity"]): string {
+  if (value === "critical") return "border-rose-200 bg-rose-50 text-rose-900";
+  if (value === "warning") return "border-amber-200 bg-amber-50 text-amber-950";
+  return "border-sky-200 bg-sky-50 text-sky-950";
+}
+
 export function WikiSupportAnalyticsPage() {
   const [days, setDays] = useState<(typeof DAY_OPTIONS)[number]>(30);
   const [deliveryFilter, setDeliveryFilter] = useState<(typeof ANALYTICS_DELIVERY_FILTERS)[number]["value"]>("all");
@@ -197,7 +240,7 @@ export function WikiSupportAnalyticsPage() {
         setSeries([]);
         setClusters([]);
         setInsights([]);
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento analytics supporto");
+        setError(errorMessageOr(loadError, "Errore caricamento analytics supporto"));
       } finally {
         setLoading(false);
       }
@@ -205,22 +248,17 @@ export function WikiSupportAnalyticsPage() {
     void load();
   }, [days, deliveryFilter, ticketFilter]);
 
+  const summaryView = summary ?? EMPTY_SUMMARY;
   const latest = useMemo(() => series[series.length - 1] ?? null, [series]);
-  const resolutionRate = formatPercent(summary?.resolved_requests ?? 0, summary?.total_requests ?? 0);
-  const assignmentRate = formatPercent(summary?.assigned_requests ?? 0, summary?.total_requests ?? 0);
-  const urgencyRate = formatPercent(summary?.urgent_requests ?? 0, summary?.total_requests ?? 0);
-  const dominantModule = humanizeModule(summary?.top_modules[0]?.key);
-  const dominantType = humanizeRequestType(summary?.top_request_types[0]?.key);
-  const dominantImpact = humanizeImpact(summary?.top_impact_scopes[0]?.key);
-  const duplicatePressure = formatPercent(summary?.duplicate_requests ?? 0, summary?.total_requests ?? 0);
-  const noMatchRate = formatPercent(summary?.no_match_origin_requests ?? 0, summary?.total_requests ?? 0);
-  const linkedTicketRate = formatPercent(summary?.linked_ticket_requests ?? 0, summary?.total_requests ?? 0);
-
-  function insightTone(value: WikiSupportInsight["severity"]): string {
-    if (value === "critical") return "border-rose-200 bg-rose-50 text-rose-900";
-    if (value === "warning") return "border-amber-200 bg-amber-50 text-amber-950";
-    return "border-sky-200 bg-sky-50 text-sky-950";
-  }
+  const resolutionRate = formatPercent(summaryView.resolved_requests, summaryView.total_requests);
+  const assignmentRate = formatPercent(summaryView.assigned_requests, summaryView.total_requests);
+  const urgencyRate = formatPercent(summaryView.urgent_requests, summaryView.total_requests);
+  const dominantModule = humanizeModule(summaryView.top_modules[0]?.key);
+  const dominantType = humanizeRequestType(summaryView.top_request_types[0]?.key);
+  const dominantImpact = humanizeImpact(summaryView.top_impact_scopes[0]?.key);
+  const duplicatePressure = formatPercent(summaryView.duplicate_requests, summaryView.total_requests);
+  const noMatchRate = formatPercent(summaryView.no_match_origin_requests, summaryView.total_requests);
+  const linkedTicketRate = formatPercent(summaryView.linked_ticket_requests, summaryView.total_requests);
 
   if (error && !loading && !summary) {
     return <EmptyState icon={SearchIcon} title="Analytics supporto non disponibili" description={error} />;
@@ -247,21 +285,21 @@ export function WikiSupportAnalyticsPage() {
               <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Resolution rate</p>
                 <p className="mt-3 text-3xl font-semibold text-[#183126]">{resolutionRate}</p>
-                <p className="mt-1 text-sm text-[#61756a]">{(summary?.resolved_requests ?? 0).toLocaleString("it-IT")} casi risolti</p>
+                <p className="mt-1 text-sm text-[#61756a]">{summaryView.resolved_requests.toLocaleString("it-IT")} casi risolti</p>
               </div>
               <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Coverage ownership</p>
                 <p className="mt-3 text-3xl font-semibold text-[#183126]">{assignmentRate}</p>
-                <p className="mt-1 text-sm text-[#61756a]">{(summary?.assigned_requests ?? 0).toLocaleString("it-IT")} casi assegnati</p>
+                <p className="mt-1 text-sm text-[#61756a]">{summaryView.assigned_requests.toLocaleString("it-IT")} casi assegnati</p>
               </div>
               <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Urgency pressure</p>
                 <p className="mt-3 text-3xl font-semibold text-[#183126]">{urgencyRate}</p>
-                <p className="mt-1 text-sm text-[#61756a]">{(summary?.urgent_requests ?? 0).toLocaleString("it-IT")} casi urgenti</p>
+                <p className="mt-1 text-sm text-[#61756a]">{summaryView.urgent_requests.toLocaleString("it-IT")} casi urgenti</p>
               </div>
               <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Severità alta</p>
-                <p className="mt-3 text-3xl font-semibold text-[#183126]">{summary?.high_severity_requests ?? 0}</p>
+                <p className="mt-3 text-3xl font-semibold text-[#183126]">{summaryView.high_severity_requests}</p>
                 <p className="mt-1 text-sm text-[#61756a]">high + critical nella finestra</p>
               </div>
             </div>
@@ -336,18 +374,18 @@ export function WikiSupportAnalyticsPage() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
-        <MetricCard label="Richieste totali" value={(summary?.total_requests ?? 0).toLocaleString("it-IT")} sub={`Ultimo snapshot ${latest?.period_label ?? "n/d"}`} />
-        <MetricCard label="Aperte" value={(summary?.open_requests ?? 0).toLocaleString("it-IT")} sub="da lavorare o seguire" />
-        <MetricCard label="Feature" value={(summary?.feature_requests ?? 0).toLocaleString("it-IT")} sub="bisogni prodotto" />
-        <MetricCard label="Bug / anomalie" value={(summary?.bug_reports ?? 0).toLocaleString("it-IT")} sub="malfunzionamenti segnalati" />
-        <MetricCard label="Accessi / dati" value={((summary?.access_issues ?? 0) + (summary?.data_issues ?? 0)).toLocaleString("it-IT")} sub="frizioni operative" />
-        <MetricCard label="Help request" value={(summary?.help_requests ?? 0).toLocaleString("it-IT")} sub="richieste di supporto" />
-        <MetricCard label="Duplicati" value={(summary?.duplicate_requests ?? 0).toLocaleString("it-IT")} sub={`${summary?.canonical_cases ?? 0} casi canonici`} />
-        <MetricCard label="Riaperture" value={(summary?.reopened_requests ?? 0).toLocaleString("it-IT")} sub="feedback non risolto" />
-        <MetricCard label="Origine no match" value={(summary?.no_match_origin_requests ?? 0).toLocaleString("it-IT")} sub={`${noMatchRate} del totale`} variant="warning" />
-        <MetricCard label="Origine guardrail" value={(summary?.guardrail_origin_requests ?? 0).toLocaleString("it-IT")} sub="richieste bloccate dal router" variant="warning" />
-        <MetricCard label="Ticket collegati" value={(summary?.linked_ticket_requests ?? 0).toLocaleString("it-IT")} sub={`${linkedTicketRate} del backlog`} />
-        <MetricCard label="Delivery attivo" value={(summary?.delivery_started_requests ?? 0).toLocaleString("it-IT")} sub={`${summary?.released_requests ?? 0} rilasciate · ${summary?.wont_do_requests ?? 0} won't do`} />
+        <MetricCard label="Richieste totali" value={summaryView.total_requests.toLocaleString("it-IT")} sub={`Ultimo snapshot ${latest?.period_label ?? "n/d"}`} />
+        <MetricCard label="Aperte" value={summaryView.open_requests.toLocaleString("it-IT")} sub="da lavorare o seguire" />
+        <MetricCard label="Feature" value={summaryView.feature_requests.toLocaleString("it-IT")} sub="bisogni prodotto" />
+        <MetricCard label="Bug / anomalie" value={summaryView.bug_reports.toLocaleString("it-IT")} sub="malfunzionamenti segnalati" />
+        <MetricCard label="Accessi / dati" value={(summaryView.access_issues + summaryView.data_issues).toLocaleString("it-IT")} sub="frizioni operative" />
+        <MetricCard label="Help request" value={summaryView.help_requests.toLocaleString("it-IT")} sub="richieste di supporto" />
+        <MetricCard label="Duplicati" value={summaryView.duplicate_requests.toLocaleString("it-IT")} sub={`${summaryView.canonical_cases} casi canonici`} />
+        <MetricCard label="Riaperture" value={summaryView.reopened_requests.toLocaleString("it-IT")} sub="feedback non risolto" />
+        <MetricCard label="Origine no match" value={summaryView.no_match_origin_requests.toLocaleString("it-IT")} sub={`${noMatchRate} del totale`} variant="warning" />
+        <MetricCard label="Origine guardrail" value={summaryView.guardrail_origin_requests.toLocaleString("it-IT")} sub="richieste bloccate dal router" variant="warning" />
+        <MetricCard label="Ticket collegati" value={summaryView.linked_ticket_requests.toLocaleString("it-IT")} sub={`${linkedTicketRate} del backlog`} />
+        <MetricCard label="Delivery attivo" value={summaryView.delivery_started_requests.toLocaleString("it-IT")} sub={`${summaryView.released_requests} rilasciate · ${summaryView.wont_do_requests} won't do`} />
       </section>
 
       <section className="rounded-[28px] border border-[#e3e6dc] bg-white p-5 shadow-sm">
@@ -401,17 +439,17 @@ export function WikiSupportAnalyticsPage() {
       </section>
 
       <section className="grid gap-4 xl:grid-cols-3">
-        <TopList title="Top tipi richiesta" items={summary?.top_request_types ?? []} formatter={humanizeRequestType} />
-        <TopList title="Top moduli" items={summary?.top_modules ?? []} formatter={humanizeModule} />
-        <TopList title="Top stati" items={summary?.top_statuses ?? []} formatter={humanizeStatus} />
-        <TopList title="Top severità" items={summary?.top_severities ?? []} formatter={humanizeSeverity} />
-        <TopList title="Top delivery" items={summary?.top_delivery_statuses ?? []} formatter={humanizeDeliveryStatus} />
-        <TopList title="Top impatto" items={summary?.top_impact_scopes ?? []} formatter={humanizeImpact} />
-        <TopList title="Top priorità" items={summary?.top_priorities ?? []} />
-        <TopList title="Canali di origine" items={summary?.top_source_channels ?? []} />
-        <TopList title="Top assegnatari" items={summary?.top_assignees ?? []} />
-        <TopList title="Top autori" items={summary?.top_creators ?? []} />
-        <TopList title="Pagine più segnalate" items={summary?.top_pages ?? []} />
+        <TopList title="Top tipi richiesta" items={summaryView.top_request_types} formatter={humanizeRequestType} />
+        <TopList title="Top moduli" items={summaryView.top_modules} formatter={humanizeModule} />
+        <TopList title="Top stati" items={summaryView.top_statuses} formatter={humanizeStatus} />
+        <TopList title="Top severità" items={summaryView.top_severities} formatter={humanizeSeverity} />
+        <TopList title="Top delivery" items={summaryView.top_delivery_statuses} formatter={humanizeDeliveryStatus} />
+        <TopList title="Top impatto" items={summaryView.top_impact_scopes} formatter={humanizeImpact} />
+        <TopList title="Top priorità" items={summaryView.top_priorities} />
+        <TopList title="Canali di origine" items={summaryView.top_source_channels} />
+        <TopList title="Top assegnatari" items={summaryView.top_assignees} />
+        <TopList title="Top autori" items={summaryView.top_creators} />
+        <TopList title="Pagine più segnalate" items={summaryView.top_pages} />
       </section>
 
       <section className="rounded-[28px] border border-[#e3e6dc] bg-white p-5 shadow-sm">
