@@ -408,7 +408,7 @@ def write_archivio_summary_values(
             justified_days_total += 1
         if resolve_export_absence_code(daily) and not day_has_work_presence(classification):
             absence_days_total += 1
-        if daily.reperibilita_unit != "none" and (daily.reperibilita_quantity or 0) > 0:
+        if resolve_export_reperibilita_value(daily):
             if classification.special_day:
                 reperibilita_festive_days += 1
             else:
@@ -422,7 +422,6 @@ def write_archivio_summary_values(
     paid_days_total = worked_days_total + justified_days_total + count_operai_paid_rest_days(export_row, schedule_context)
 
     values = {
-        "month": period_start,
         "ordinary_ferial": minutes_to_excel_hours(ordinary_ferial_minutes),
         "ordinary_festive": minutes_to_excel_hours(ordinary_festive_minutes),
         "ordinary_night": minutes_to_excel_hours(ordinary_night_minutes),
@@ -444,11 +443,9 @@ def write_archivio_summary_values(
         "assenze_days": absence_days_total,
         **dict.fromkeys(("bo_mm_pp", "bo_maturata", "bo_usata_mese", "bo_residue"), 0),
     }
+    ws.cell(row_index, ARCHIVIO_COLUMNS["month"]).value = period_start
     for key, value in values.items():
-        if key == "month":
-            ws.cell(row_index, ARCHIVIO_COLUMNS[key]).value = value
-        else:
-            ws.cell(row_index, ARCHIVIO_COLUMNS[key]).value = value or 0
+        ws.cell(row_index, ARCHIVIO_COLUMNS[key]).value = value or 0
 
 
 def _has_qualifying_workweek(ordinary_by_date: dict[date, int], saturday: date) -> bool:

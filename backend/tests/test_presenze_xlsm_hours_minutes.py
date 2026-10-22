@@ -275,3 +275,44 @@ def test_paid_saturday_threshold_preserves_minute_precision(
         xlsm_export.count_operai_paid_rest_days(ExportTimesheetRow(collaborator, records, {}))
         == paid_days
     )
+
+
+def test_archivio_summary_writes_every_counter_cell():
+    collaborator = PresenzeCollaborator(id=uuid4(), employee_code="9000", name="Test")
+
+    def day(number, ordinary=0, **fields):
+        fields.setdefault("reperibilita_unit", "hours")
+        return PresenzeDailyRecord(
+            id=uuid4(), collaborator_id=collaborator.id,
+            work_date=date(2026, 9, number), ordinary_minutes=ordinary, **fields,
+        )
+
+    records = [
+        day(1, 480, straordinario_minutes=60, mpe_minutes=30, km_value=12,
+            trasferta_minutes=45, reperibilita_quantity=2),
+        day(6, schedule_code="DOM", request_description="FERIE - Ferie", reperibilita_quantity=3),
+        day(2, justified_minutes=480, resolved_absence_cause="ferie"),
+        day(3, reperibilita_unit="none", reperibilita_quantity=5),
+        day(4, reperibilita_quantity=0),
+        day(5, 300, request_description="FERIE - Ferie", reperibilita_quantity=None),
+    ]
+    workbook = Workbook()
+    try:
+        sheet = workbook.active
+        xlsm_export.write_archivio_summary_values(
+            sheet, 2, ExportTimesheetRow(collaborator, records, {}), period_start=date(2026, 9, 1),
+        )
+        written = {
+            (cell.column, cell.value, type(cell.value).__name__)
+            for row in sheet.iter_rows() for cell in row if cell.value is not None
+        }
+        assert sheet.cell(2, 2).number_format == "yyyy-mm-dd"
+    finally:
+        workbook.close()
+    assert written == {
+        (2, date(2026, 9, 1), "date"),
+        *((column, 780 / 60, "float") for column in (8, 16, 18)),
+        *((column, 0, "int") for column in (9, 10, 11, 12, 13, 14, 15, 17, 34, 35, 36, 37)),
+        (21, 12, "int"), (23, 0, "int"), (24, 45 / 60, "float"), (25, 2, "int"),
+        (26, 3, "int"), (27, 1, "int"), (28, 1, "int"), (33, 2, "int"),
+    }
