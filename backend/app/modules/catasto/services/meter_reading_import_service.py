@@ -4,14 +4,19 @@ import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.models.catasto_phase1 import CatAnomalia, CatDistretto, CatMeterReading, CatMeterReadingImport
+from app.models.catasto_phase1 import (
+    CatAnomalia,
+    CatDistretto,
+    CatMeterReading,
+    CatMeterReadingImport,
+)
 from app.modules.catasto.services.delivery_points_import import resolve_delivery_point_id
 from app.modules.catasto.services.meter_reading_consumption import effective_consumption_mc
 from app.modules.catasto.services.meter_reading_manual_service import (
@@ -19,14 +24,13 @@ from app.modules.catasto.services.meter_reading_manual_service import (
     build_import_payload_snapshot,
     revalidate_meter_reading,
 )
-from app.modules.catasto.services.meter_reading_parser import ParsedMeterReadingsFile, parse_meter_readings_excel
+from app.modules.catasto.services.meter_reading_parser import parse_meter_readings_excel
 from app.modules.catasto.services.meter_reading_validation import (
     ValidationMessage,
     classify_meter_record_type,
     detect_operational_state,
     validate_meter_reading_row,
 )
-
 
 ImportMode = Literal["import", "upsert", "replace"]
 
@@ -170,19 +174,12 @@ def resolve_distretto(
         return db.get(CatDistretto, distretto_id)
 
     candidates = db.execute(select(CatDistretto).order_by(CatDistretto.num_distretto)).scalars().all()
-    normalized = _normalize_distretto_code(distretto_code)
-    if normalized:
+    # Explicit code first, then the filename composite variants in order (e.g. 29-1 -> 291, then 29A).
+    wanted_codes = [distretto_code, *_distretto_code_candidates_from_filename(filename)]
+    for wanted in filter(None, map(_normalize_distretto_code, wanted_codes)):
         for item in candidates:
-            if _normalize_distretto_code(item.num_distretto) == normalized:
+            if _normalize_distretto_code(item.num_distretto) == wanted:
                 return item
-
-    composite_candidates = _distretto_code_candidates_from_filename(filename)
-    if composite_candidates:
-        normalized_composite = [_normalize_distretto_code(value) for value in composite_candidates]
-        for wanted in normalized_composite:
-            for item in candidates:
-                if _normalize_distretto_code(item.num_distretto) == wanted:
-                    return item
 
     normalized_filename = _normalize_filename_token(filename)
     if normalized_filename:
@@ -419,7 +416,7 @@ def import_meter_readings(
         righe_con_warning=sum(1 for item in prepared.items if item.validation_status == "warning"),
         righe_scartate=sum(1 for item in prepared.items if item.validation_status == "error"),
         uploaded_by=uploaded_by,
-        processed_at=datetime.now(timezone.utc),
+        processed_at=datetime.now(UTC),
         error_report=[
             {
                 "row_number": item.row_number,
