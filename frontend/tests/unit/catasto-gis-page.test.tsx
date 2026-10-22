@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   districtProps: {} as ComponentProps<typeof import("@/components/catasto/gis/DistrettiPanel").default>,
   archiveProps: {} as ComponentProps<typeof import("@/components/catasto/gis/ArchiveList").default>,
   mapProps: {} as Record<string, unknown>,
+  mapLifecycle: { mounts: 0, unmounts: 0 },
   mapLoader: null as null | (() => Promise<unknown>),
   mapLoading: null as null | (() => ReactNode),
   getStoredAccessToken: vi.fn(),
@@ -142,6 +143,10 @@ vi.mock("next/dynamic", () => ({
     mocks.mapLoading = options.loading;
     return function MockMap(props: Record<string, unknown>) {
     mocks.mapProps = props;
+    useEffect(() => {
+      mocks.mapLifecycle.mounts += 1;
+      return () => { mocks.mapLifecycle.unmounts += 1; };
+    }, []);
     const call = (name: string, value: unknown) => () => void (props[name] as (arg: unknown) => unknown)(value);
     return (
       <div data-testid="map">
@@ -943,6 +948,169 @@ describe("CatastoGisPage", () => {
       expect(screen.queryByRole("link", { name: "Apri dettaglio segnalazione" })).not.toBeInTheDocument();
       popup = await openWhite({});
       expect(popup.textContent).toBe("Segnalazione WhiteopenSegnalazione WhiteCompany- · Tipologia NDcloseOperatoreOperatore NDArea-");
+    });
+  });
+
+  describe("R225 render condition characterization", () => {
+    const banners = () => ({
+      error: document.querySelector("div.top-\\[118px\\]"),
+      info: document.querySelector("div.border-amber-200.bg-amber-50\\/95"),
+    });
+    const parcelPopup = () => screen.getByRole("button", { name: "Chiudi dettaglio particella GIS" }).closest("[data-gis-parcel-panel]") as HTMLElement;
+    const openParcel = async (parcel: unknown) => {
+      await act(async () => { (mocks.mapProps.onParticellaClick as (value: unknown) => void)(parcel); });
+      return parcelPopup();
+    };
+    const roleBadge = (popup: HTMLElement) => popup.querySelector("p.truncate.text-sm")!.nextElementSibling as HTMLElement;
+
+    test("shows the first available error before info and nothing otherwise", async () => {
+      mocks.selectionError = "Selezione fallita";
+      mocks.catastoListDistretti.mockRejectedValueOnce(new Error("Distretti giu"));
+      const view = render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoListDistretti).toHaveBeenCalled());
+      await waitFor(() => expect(banners().error?.textContent).toBe("Selezione fallita"));
+      expect(banners().error?.className).toBe("absolute left-4 right-4 top-[118px] z-20 rounded-xl border border-red-200 bg-red-50/95 px-3 py-2 text-sm font-medium text-red-700 shadow-xl backdrop-blur lg:right-[452px]");
+      expect(banners().info).toBeNull();
+      view.unmount();
+
+      mocks.selectionError = null;
+      mocks.catastoListDistretti.mockRejectedValueOnce(new Error("Distretti giu"));
+      const second = render(<CatastoGisPage />);
+      await waitFor(() => expect(banners().error?.textContent).toBe("Distretti giu"));
+      mocks.catastoGisExport.mockRejectedValueOnce(new Error("Export giu"));
+      fireEvent.click(screen.getByText("Export csv"));
+      await waitFor(() => expect(banners().error?.textContent).toBe("Export giu"));
+      second.unmount();
+
+      const third = render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetWhiteCompanyReportLayer).toHaveBeenCalled());
+      expect(banners().error).toBeNull();
+      expect(banners().info).toBeNull();
+      fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna cache" })[0]);
+      await waitFor(() => expect(banners().info?.textContent).toBe("Cache GIS aggiornata e Martin riavviato. Le tile della mappa vengono ricaricate."));
+      expect(banners().info?.className).toBe("absolute bottom-4 left-4 right-4 z-20 rounded-xl border border-amber-200 bg-amber-50/95 px-3 py-2 text-sm font-medium text-amber-700 shadow-xl backdrop-blur lg:right-[452px]");
+      expect(banners().error).toBeNull();
+      third.unmount();
+    });
+
+    test("renders the expanded backdrop and header together, in order, only when expanded", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoListDistretti).toHaveBeenCalled());
+      const frame = screen.getByTestId("map").closest(".gis-map-grid")!.firstElementChild as HTMLElement;
+      expect(frame.className).toBe("h-full bg-[#101b17]");
+      expect(Array.from(frame.children).map((child) => child.className)).toEqual(["h-full"]);
+      fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
+      expect(frame.className).toBe("fixed inset-0 z-50 flex flex-col");
+      const [backdrop, header, body] = Array.from(frame.children) as HTMLElement[];
+      expect(frame.children).toHaveLength(3);
+      expect(backdrop.className).toBe("absolute inset-0 bg-black/50");
+      expect(header.textContent).toContain("Vista estesa GISPremi Esc per uscire");
+      expect(header.querySelector("#gis-expanded-toolbar-tools")).not.toBeNull();
+      expect(body.className).toBe("relative pointer-events-none flex min-h-0 flex-1 gap-3 p-3");
+      fireEvent.click(backdrop);
+      expect(frame.className).toBe("h-full bg-[#101b17]");
+      expect(frame.children).toHaveLength(1);
+    });
+
+    test("keeps the same map instance mounted while opening and closing the expanded view", async () => {
+      mocks.mapLifecycle.mounts = 0;
+      mocks.mapLifecycle.unmounts = 0;
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoListDistretti).toHaveBeenCalled());
+      const map = screen.getByTestId("map");
+      expect(mocks.mapLifecycle).toEqual({ mounts: 1, unmounts: 0 });
+      fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
+      expect(screen.getByText("Vista estesa GIS")).toBeInTheDocument();
+      expect(screen.getByTestId("map")).toBe(map);
+      fireEvent.click(screen.getByRole("button", { name: "Chiudi", exact: true }));
+      expect(screen.queryByText("Vista estesa GIS")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByText("Vista estesa GIS")).not.toBeInTheDocument());
+      expect(screen.getByTestId("map")).toBe(map);
+      expect(mocks.mapLifecycle).toEqual({ mounts: 1, unmounts: 0 });
+    });
+
+    test("renders both incomplete-key panels adjacent and in order only for incomplete keys", async () => {
+      render(<CatastoGisPage />);
+      let popup = await openParcel({ ...incompleteParticella, missing_fields: ["foglio"] });
+      const record = Array.from(popup.querySelectorAll("div")).find((node) => node.textContent?.startsWith("Dati record cat_particella") && node.className.includes("border-fuchsia-200")) as HTMLElement;
+      expect(record).toBeDefined();
+      const warning = record.nextElementSibling as HTMLElement;
+      expect(warning.className).toBe("mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-950");
+      expect(warning.textContent).toBe("Record GIS incompletoQuesto poligono e presente nel layer GIS ma non ha ancora una chiave catastale completa.Ruolo, titolare, distretto e scheda particella possono risultare assenti o non riconciliati finche il record non viene riallineato.Campi mancanti: foglioSorgente: catastoRuolo: inferito");
+      expect(record.previousElementSibling?.className).toBe("mt-3 grid grid-cols-2 gap-2 text-xs");
+      popup = await openParcel(richParticella);
+      expect(popup.textContent).not.toContain("Dati record cat_particella");
+      expect(popup.textContent).not.toContain("Record GIS incompleto");
+      expect(popup.querySelector(".border-fuchsia-200")).toBeNull();
+    });
+
+    test("labels the owner fiscal button with CF first, then P.IVA, and omits it otherwise", async () => {
+      render(<CatastoGisPage />);
+      const fiscalRow = (popup: HTMLElement) => popup.querySelector("div.mt-1.flex.flex-wrap.text-\\[11px\\]") as HTMLElement;
+      const base = { denominazione: "Impresa", cco: null, subject_id: "subject-9", titoli: "Proprietario" };
+      let popup = await openParcel({ ...richParticella, titolare: { ...base, codice_fiscale: "CF123", partita_iva: "PIVA9" } });
+      expect(fiscalRow(popup).textContent).toBe("CF CF123Proprietario");
+      expect(fiscalRow(popup).children).toHaveLength(2);
+      expect(fiscalRow(popup).querySelectorAll("button")).toHaveLength(1);
+      popup = await openParcel({ ...richParticella, titolare: { ...base, codice_fiscale: "", partita_iva: "PIVA9" } });
+      expect(fiscalRow(popup).textContent).toBe("P.IVA PIVA9Proprietario");
+      expect(fiscalRow(popup).children).toHaveLength(2);
+      popup = await openParcel({ ...richParticella, titolare: { ...base, codice_fiscale: null, partita_iva: null, titoli: null } });
+      expect(fiscalRow(popup).textContent).toBe("");
+      expect(fiscalRow(popup).children).toHaveLength(0);
+      let resolveSearch: (value: unknown) => void = () => undefined;
+      mocks.searchAnagraficaSubjects.mockReturnValueOnce(new Promise((resolve) => { resolveSearch = resolve; }));
+      popup = await openParcel({ ...richParticella, titolare: { denominazione: "Impresa", codice_fiscale: null, partita_iva: "PIVA9" } });
+      fireEvent.click(screen.getByRole("button", { name: "PIVA9" }));
+      expect(fiscalRow(popup).textContent).toBe("P.IVA Apertura...");
+      expect(screen.getByRole("button", { name: "Apertura..." })).toBeDisabled();
+      await act(async () => { resolveSearch({ items: [] }); });
+      expect(fiscalRow(popup).textContent).toBe("P.IVA PIVA9");
+    });
+
+    test("derives the inferred role badge from a non-exact source mode", async () => {
+      render(<CatastoGisPage />);
+      const parcel = { ...richParticella, ha_ruolo: false, ha_ruolo_inferito: false, titolare: null };
+      const cases: Array<[unknown, string, string]> = [
+        [{ ...richParticella.ruolo_summary, source_mode: "subject_comune_fallback" }, "Ruolo inferito", "Particella a ruolo, ma titolare non ancora riconciliato nel GIS."],
+        [{ ...richParticella.ruolo_summary, source_mode: "exact" }, "Fuori ruolo", "Nessun titolare collegato alla particella."],
+        [{ ...richParticella.ruolo_summary, source_mode: undefined }, "Fuori ruolo", "Nessun titolare collegato alla particella."],
+        [{ ...richParticella.ruolo_summary, source_mode: "" }, "Fuori ruolo", "Nessun titolare collegato alla particella."],
+        [null, "Fuori ruolo", "Nessun titolare collegato alla particella."],
+      ];
+      for (const [summary, label, owner] of cases) {
+        const popup = await openParcel({ ...parcel, ruolo_summary: summary });
+        expect(roleBadge(popup).textContent).toBe(label);
+        expect(roleBadge(popup).className).toBe(`rounded-full px-2 py-0.5 text-[10px] font-semibold ${label === "Ruolo inferito" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`);
+        expect(popup.textContent).toContain(owner);
+      }
+      const inferred = await openParcel({ ...parcel, ha_ruolo_inferito: true, ruolo_summary: null });
+      expect(roleBadge(inferred).textContent).toBe("Ruolo inferito");
+      const exact = await openParcel({ ...parcel, ha_ruolo: true, ruolo_summary: { ...richParticella.ruolo_summary, source_mode: "subject_comune_fallback" } });
+      expect(roleBadge(exact).textContent).toBe("A ruolo");
+      expect(roleBadge(exact).className).toBe("rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-700");
+    });
+
+    test("requests DUI details with the stringified, trimmed domanda identifier", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetDui2026LatestLayer).toHaveBeenCalled());
+      const click = async (properties: Record<string, unknown>) => {
+        await act(async () => { await (mocks.mapProps.onOverlayFeatureClick as (value: unknown) => Promise<void>)({ layer_key: "dui-2026-live", properties }); });
+      };
+      for (const [domanda, expected] of [[" DUI-3 ", "DUI-3"], [42, "42"], [0, "0"], [false, "false"]] as const) {
+        mocks.catastoGisGetDui2026DomandaDetail.mockClear();
+        await click({ domanda_irrigua: domanda });
+        expect(mocks.catastoGisGetDui2026DomandaDetail).toHaveBeenCalledTimes(1);
+        expect(mocks.catastoGisGetDui2026DomandaDetail).toHaveBeenCalledWith("token", expected);
+      }
+      for (const domanda of [null, undefined, "   "]) {
+        mocks.catastoGisGetDui2026DomandaDetail.mockClear();
+        await click({ domanda_irrigua: domanda });
+        expect(mocks.catastoGisGetDui2026DomandaDetail).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Chiudi dettaglio domanda DUI 2026" })).toBeInTheDocument();
+      }
     });
   });
 });

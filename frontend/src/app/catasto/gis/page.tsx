@@ -653,11 +653,9 @@ export default function CatastoGisPage() {
     setPopupDuiFeature(feature);
     setPopupDuiDetail(null);
 
-    const domandaIrrigua = typeof feature.properties.domanda_irrigua === "string"
-      ? feature.properties.domanda_irrigua
-      : feature.properties.domanda_irrigua != null
-        ? String(feature.properties.domanda_irrigua)
-        : "";
+    const domandaIrrigua = feature.properties.domanda_irrigua != null
+      ? String(feature.properties.domanda_irrigua)
+      : "";
     if (!token || !domandaIrrigua.trim()) {
       setPopupDuiBusy(false);
       return;
@@ -1006,7 +1004,7 @@ export default function CatastoGisPage() {
     <AdeAlignmentPanel isDark={isDark} adeRunStatus={adeRunStatus} adeReport={adeReport} />
   );
 
-  const popupRuoloSourceMode = popupParticella?.ruolo_summary?.source_mode ?? null;
+  const popupRuoloSourceMode = popupParticella?.ruolo_summary?.source_mode;
   const popupHasFallbackRuolo = Boolean(popupParticella?.ha_ruolo_inferito || (popupParticella?.ruolo_summary && popupRuoloSourceMode && popupRuoloSourceMode !== "exact"));
   const popupRuoloBadgeClass = selectParcelRoleBadge(popupParticella?.ha_ruolo, popupHasFallbackRuolo).className;
   const popupRuoloBadgeLabel = selectParcelRoleBadge(popupParticella?.ha_ruolo, popupHasFallbackRuolo).label;
@@ -1034,6 +1032,7 @@ export default function CatastoGisPage() {
     assigned: popupWhiteCompanyAssigned,
     area: popupWhiteCompanyArea,
   } = getWhiteCompanyPopupFields(popupWhiteCompanyProps);
+  const visibleError = error || exportError || gisError;
 
   return (
     <CatastoPage
@@ -1052,9 +1051,9 @@ export default function CatastoGisPage() {
         googleTilesConfigured={GOOGLE_MAP_TILES_CONFIGURED}
       >
 
-        {error || exportError || gisError ? (
+        {visibleError ? (
           <div className="absolute left-4 right-4 top-[118px] z-20 rounded-xl border border-red-200 bg-red-50/95 px-3 py-2 text-sm font-medium text-red-700 shadow-xl backdrop-blur lg:right-[452px]">
-            {error || exportError || gisError}
+            {visibleError}
           </div>
         ) : gisInfo ? (
           <div className="absolute bottom-4 left-4 right-4 z-20 rounded-xl border border-amber-200 bg-amber-50/95 px-3 py-2 text-sm font-medium text-amber-700 shadow-xl backdrop-blur lg:right-[452px]">
@@ -1071,27 +1070,26 @@ export default function CatastoGisPage() {
             }
           >
             {isExpanded ? (
-              <div className="absolute inset-0 bg-black/50" onClick={closeExpanded} />
-            ) : null}
-
-            {isExpanded ? (
-              <div className="relative flex items-center justify-between gap-3 border-b border-gray-200 bg-white/95 px-4 py-2 text-gray-900 backdrop-blur">
-                <div>
-                  <div className="text-sm font-semibold">Vista estesa GIS</div>
-                  <div className="text-[11px] text-gray-500">Premi Esc per uscire</div>
+              <>
+                <div className="absolute inset-0 bg-black/50" onClick={closeExpanded} />
+                <div className="relative flex items-center justify-between gap-3 border-b border-gray-200 bg-white/95 px-4 py-2 text-gray-900 backdrop-blur">
+                  <div>
+                    <div className="text-sm font-semibold">Vista estesa GIS</div>
+                    <div className="text-[11px] text-gray-500">Premi Esc per uscire</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div id="gis-expanded-toolbar-tools" className="flex items-center gap-1" />
+                    <GisBasemapControl basemap={basemap} onBasemapChange={setBasemap} googleTilesConfigured={GOOGLE_MAP_TILES_CONFIGURED} />
+                    <button
+                      type="button"
+                      onClick={closeExpanded}
+                      className="inline-flex items-center justify-center rounded-full border border-gray-200 bg-gray-50 px-3.5 py-1.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-200"
+                    >
+                      Chiudi
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <div id="gis-expanded-toolbar-tools" className="flex items-center gap-1" />
-                  <GisBasemapControl basemap={basemap} onBasemapChange={setBasemap} googleTilesConfigured={GOOGLE_MAP_TILES_CONFIGURED} />
-                  <button
-                    type="button"
-                    onClick={closeExpanded}
-                    className="inline-flex items-center justify-center rounded-full border border-gray-200 bg-gray-50 px-3.5 py-1.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-200"
-                  >
-                    Chiudi
-                  </button>
-                </div>
-              </div>
+              </>
             ) : null}
 
             <div className={isExpanded ? "relative pointer-events-none flex min-h-0 flex-1 gap-3 p-3" : "h-full"}>
@@ -1417,62 +1415,61 @@ export default function CatastoGisPage() {
                       </div>
 
                       {popupHasIncompleteKey ? (
-                        <div className="mt-3 rounded-2xl border border-fuchsia-200 bg-fuchsia-50/80 px-3 py-3 text-xs text-fuchsia-950">
-                          <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-700">
-                            Dati record cat_particella
-                          </div>
-                          <div className="mt-2 grid grid-cols-2 gap-2">
-                            <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                              <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">ID GIS</div>
-                              <div className="mt-1 break-all font-mono text-[11px] text-fuchsia-900">{popupParticella.id}</div>
+                        <>
+                          <div className="mt-3 rounded-2xl border border-fuchsia-200 bg-fuchsia-50/80 px-3 py-3 text-xs text-fuchsia-950">
+                            <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-700">
+                              Dati record cat_particella
                             </div>
-                            <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                              <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Stato record</div>
-                              <div className="mt-1 font-semibold text-fuchsia-900">{popupRecordState}</div>
-                            </div>
-                            <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                              <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Sorgente</div>
-                              <div className="mt-1 font-semibold text-fuchsia-900">{popupParticella.source_type ?? "ND"}</div>
-                            </div>
-                            <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                              <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Cod. comune Capacitas</div>
-                              <div className="mt-1 font-semibold text-fuchsia-900">{popupParticella.cod_comune_capacitas ?? "-"}</div>
-                            </div>
-                            <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                              <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">CFM</div>
-                              <div className="mt-1 font-semibold text-fuchsia-900">{popupParticella.cfm ?? "-"}</div>
-                            </div>
-                            <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                              <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Chiave catastale</div>
-                              <div className="mt-1 font-semibold text-fuchsia-900">
-                                {popupParticella.codice_catastale ?? "-"} · Fg. {popupParticella.foglio ?? "-"} · Part. {popupParticella.particella ?? "-"}
+                            <div className="mt-2 grid grid-cols-2 gap-2">
+                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
+                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">ID GIS</div>
+                                <div className="mt-1 break-all font-mono text-[11px] text-fuchsia-900">{popupParticella.id}</div>
+                              </div>
+                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
+                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Stato record</div>
+                                <div className="mt-1 font-semibold text-fuchsia-900">{popupRecordState}</div>
+                              </div>
+                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
+                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Sorgente</div>
+                                <div className="mt-1 font-semibold text-fuchsia-900">{popupParticella.source_type ?? "ND"}</div>
+                              </div>
+                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
+                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Cod. comune Capacitas</div>
+                                <div className="mt-1 font-semibold text-fuchsia-900">{popupParticella.cod_comune_capacitas ?? "-"}</div>
+                              </div>
+                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
+                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">CFM</div>
+                                <div className="mt-1 font-semibold text-fuchsia-900">{popupParticella.cfm ?? "-"}</div>
+                              </div>
+                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
+                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Chiave catastale</div>
+                                <div className="mt-1 font-semibold text-fuchsia-900">
+                                  {popupParticella.codice_catastale ?? "-"} · Fg. {popupParticella.foglio ?? "-"} · Part. {popupParticella.particella ?? "-"}
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                      ) : null}
-
-                      {popupHasIncompleteKey ? (
-                        <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-950">
-                          <div className="text-[10px] font-semibold uppercase tracking-widest text-amber-700">
-                            Record GIS incompleto
-                          </div>
-                          <div className="mt-1 font-medium">
-                            Questo poligono e presente nel layer GIS ma non ha ancora una chiave catastale completa.
-                          </div>
-                          <div className="mt-1 text-[11px] leading-4 text-amber-900">
-                            Ruolo, titolare, distretto e scheda particella possono risultare assenti o non riconciliati finche il record non viene riallineato.
-                          </div>
-                          {popupParticella.missing_fields.length > 0 ? (
-                            <div className="mt-2 rounded-xl border border-amber-100 bg-white/70 px-2.5 py-2 text-[11px] text-amber-900">
-                              <span className="font-semibold">Campi mancanti:</span> {popupParticella.missing_fields.join(", ")}
+                          <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-950">
+                            <div className="text-[10px] font-semibold uppercase tracking-widest text-amber-700">
+                              Record GIS incompleto
                             </div>
-                          ) : null}
-                          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-amber-900">
-                            <span>Sorgente: <span className="font-semibold">{popupParticella.source_type ?? "ND"}</span></span>
-                            <span>Ruolo: <span className="font-semibold">{popupParticella.ha_ruolo ? "esatto" : popupParticella.ha_ruolo_inferito ? "inferito" : "assente"}</span></span>
+                            <div className="mt-1 font-medium">
+                              Questo poligono e presente nel layer GIS ma non ha ancora una chiave catastale completa.
+                            </div>
+                            <div className="mt-1 text-[11px] leading-4 text-amber-900">
+                              Ruolo, titolare, distretto e scheda particella possono risultare assenti o non riconciliati finche il record non viene riallineato.
+                            </div>
+                            {popupParticella.missing_fields.length > 0 ? (
+                              <div className="mt-2 rounded-xl border border-amber-100 bg-white/70 px-2.5 py-2 text-[11px] text-amber-900">
+                                <span className="font-semibold">Campi mancanti:</span> {popupParticella.missing_fields.join(", ")}
+                              </div>
+                            ) : null}
+                            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-amber-900">
+                              <span>Sorgente: <span className="font-semibold">{popupParticella.source_type ?? "ND"}</span></span>
+                              <span>Ruolo: <span className="font-semibold">{popupParticella.ha_ruolo ? "esatto" : popupParticella.ha_ruolo_inferito ? "inferito" : "assente"}</span></span>
+                            </div>
                           </div>
-                        </div>
+                        </>
                       ) : null}
 
                       {popupParticella.swapped_capacitas ? (
@@ -1562,8 +1559,7 @@ export default function CatastoGisPage() {
                                         {popupSubjectLookupBusy ? "Apertura..." : popupParticella.titolare.codice_fiscale}
                                       </button>
                                     </span>
-                                  ) : null}
-                                  {!popupParticella.titolare.codice_fiscale && popupParticella.titolare.partita_iva ? (
+                                  ) : popupParticella.titolare.partita_iva ? (
                                     <span>
                                       P.IVA{" "}
                                       <button
