@@ -612,7 +612,7 @@ export function PresenzeSyncWorkspace({ embedded = false }: { embedded?: boolean
                       <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                         <div className="rounded-lg border border-gray-100 bg-gray-50 p-3">
                           <p className="text-[11px] uppercase tracking-[0.18em] text-gray-500">Stato worker</p>
-                          <p className="mt-1 text-sm font-medium text-gray-900">{safeProgressText(progress.state ?? job.status)}</p>
+                          <p className="mt-1 text-sm font-medium text-gray-900">{safeProgressText(progress.state)}</p>
                           <p className="text-xs text-gray-500">PID {job.worker_pid ?? "n/d"}</p>
                         </div>
                         <div className="rounded-lg border border-gray-100 bg-gray-50 p-3">
@@ -648,7 +648,7 @@ export function PresenzeSyncWorkspace({ embedded = false }: { embedded?: boolean
                         <div className="rounded-lg border border-gray-100 bg-gray-50 p-3">
                           <p className="text-[11px] uppercase tracking-[0.18em] text-gray-500">Ultimo errore</p>
                           <p className="mt-1 text-xs text-gray-700 whitespace-pre-wrap">
-                            {safeProgressText(progress.error ?? job.error_detail ?? "Nessun errore registrato")}
+                            {safeProgressText(progress.error)}
                           </p>
                         </div>
                       </div>
