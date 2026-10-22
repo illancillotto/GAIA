@@ -14209,3 +14209,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   (matcher/parcheggiati), GIS 224, me 216 (parcheggiato), utenze dettaglio 212 (H05d
   bloccata), anomalie 204, ruolo tributi 204 (freeze Ruolo). Goal globale non
   raggiunto.
+
+## 2026-10-23 - Ondata 32: quattro slice backend
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R352 elaborazioni Capacitas `run_particelle_sync_job` 53 -> 42 (IMPROVED): il
+    ramo parallelo usa la finalizzazione comune (blocchi identici), credenziale non
+    toccata;
+  - R353 presenze `straordinari_export_worker.main` 47 -> 26 (IMPROVED): parametri e
+    merge del progresso deduplicati, tre `add` no-op rimossi (oggetti persistent nella
+    stessa sessione, verificato anche con sessioni distinte);
+  - R354 presenze `xlsm_export_worker.main` 45 -> 20 (REORGANIZED_AND_CHARACTERIZED:
+    gestione del fallimento in `_mark_job_failed`, ciclomatico del file invariato, il
+    calo cognitive e solo penalita di nesting);
+  - R355 catasto `_refresh_saved_particelle_matches` 44 -> 41 (IMPROVED): ramo else
+    morto e assegnazioni duplicate rimossi; forma di `num_distretto` invariata. Nota:
+    la funzione non ha chiamanti runtime in `app/` (solo test), possibile codice morto
+    da decidere a parte.
+- Gate sul risultato combinato (clone privato INT22): frontend 7395/7395, smoke, tsc,
+  eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a
+  zero finding; Graphify catasto, presenze, elaborazioni-worker e backend exit 0.
+  Backend: unici fallimenti i tre test dipendenti dall'orario gia descritti per INT21
+  (suite fra le 00:55 e le 01:15), non correlati.
+- Metriche di repository: Error 1805 -> 1801, Warning 2712 -> 2715, violation
+  4517 -> 4516, callable cognitive >200 8 -> 8, somma cognitive 75458 -> 75409 (tre
+  callable scendono da error a warning). Goal globale non raggiunto.
