@@ -403,13 +403,10 @@ export function ElaborazioneArchiveWorkspaceContent({
     if (!token) return;
 
       if (!artifactPreviewUrls[request.id]) {
-        if (!request.document_id || request.status !== "completed") {
-          return;
-        }
-
       setArtifactPreviewLoadingIds((current) => ({ ...current, [request.id]: true }));
       try {
-        const blob = await downloadCatastoDocumentBlob(token, request.document_id);
+        // Reached only from the "Preview PDF" button rendered for completed requests with a document_id.
+        const blob = await downloadCatastoDocumentBlob(token, request.document_id!);
         const url = URL.createObjectURL(blob);
         setArtifactPreviewUrls((current) => {
           if (current[request.id]) {
