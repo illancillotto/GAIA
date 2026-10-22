@@ -14235,3 +14235,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1805 -> 1801, Warning 2712 -> 2715, violation
   4517 -> 4516, callable cognitive >200 8 -> 8, somma cognitive 75458 -> 75409 (tre
   callable scendono da error a warning). Goal globale non raggiunto.
+
+## 2026-10-23 - Hotspot (>200) sesta tornata
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), entrambe IMPROVED:
+  - H01f catasto anomalie: riferimento catastale degli item del wizard da
+    `formatWizardItemReference` (4 copie identiche), `CatastoAnomaliePageContent`
+    204 -> 200, esce dai callable >200;
+  - H03e catasto GIS: badge "in ruolo 2025" del popup DUI da
+    `selectDui2026RuoloBadge` (due ternari sullo stesso flag), `CatastoGisPage`
+    224 -> 222 (guadagno marginale, aggregato -1).
+- Gate sul risultato combinato (clone privato INT23, solo frontend): frontend
+  7397/7397, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify catasto e frontend exit 0. Backend
+  invariato: unici fallimenti i test dipendenti dall'orario gia descritti.
+- Metriche di repository: Error 1801 -> 1801, Warning 2715 -> 2714, violation
+  4516 -> 4515, callable cognitive >200 8 -> 7, somma cognitive 75409 -> 75401.
+  Restano sopra 200: presenze giornaliere 287, Capacitas 259, settings-workspace 246
+  (matcher/parcheggiati), GIS 222, me 216 (parcheggiato), utenze dettaglio 212 (H05d
+  bloccata dal matcher), ruolo tributi 204 (freeze Ruolo). Goal globale non
+  raggiunto.
