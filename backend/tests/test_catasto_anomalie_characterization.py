@@ -386,6 +386,58 @@ def test_particella_candidates_fall_back_to_name_or_allow_any_comune(database, c
     assert anomalie._build_particella_candidates(database, utenza) == []
 
 
+def test_particella_candidates_score_code_section_and_subalterno_in_stable_order(database):
+    batch = CatImportBatch(filename="candidates.xlsx", tipo="capacitas")
+    full = CatParticella(
+        cod_comune_capacitas=10,
+        nome_comune="Roma",
+        foglio="1",
+        particella="2",
+        sezione_catastale="A",
+        subalterno=" X ",
+        num_distretto="08",
+    )
+    bare = CatParticella(cod_comune_capacitas=10, nome_comune="Roma", foglio="1", particella="2")
+    section_only = CatParticella(
+        cod_comune_capacitas=10,
+        nome_comune="Roma",
+        foglio="1",
+        particella="2",
+        sezione_catastale="a",
+        subalterno="y",
+        num_distretto="8",
+    )
+    other_code = CatParticella(
+        cod_comune_capacitas=20, nome_comune="Roma", foglio="1", particella="2"
+    )
+    database.add_all([batch, full, bare, section_only, other_code])
+    database.flush()
+    database.add(
+        CatUtenzaIrrigua(import_batch_id=batch.id, anno_campagna=2025, particella_id=full.id)
+    )
+    database.commit()
+
+    with_subalterno = CatUtenzaIrrigua(
+        cod_comune_capacitas=10, sezione_catastale=" a ", subalterno="x", foglio="1", particella="2"
+    )
+    candidates = anomalie._build_particella_candidates(database, with_subalterno)
+    assert [(c.id, c.match_score) for c in candidates] == [
+        (full.id, 10),
+        (section_only.id, 8),
+        (bare.id, 5),
+    ]
+    assert [c.num_distretto for c in candidates] == ["08", "8", None]
+    assert [c.ha_anagrafica for c in candidates] == [True, False, False]
+
+    without_subalterno = CatUtenzaIrrigua(cod_comune_capacitas=10, foglio="1", particella="2")
+    candidates = anomalie._build_particella_candidates(database, without_subalterno)
+    assert [(c.id, c.match_score) for c in candidates] == [
+        (bare.id, 11),
+        (full.id, 5),
+        (section_only.id, 5),
+    ]
+
+
 def test_summary_promotes_severity_and_fills_initially_empty_label(database):
     database.add_all(
         [

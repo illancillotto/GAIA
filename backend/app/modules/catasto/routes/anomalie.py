@@ -188,6 +188,10 @@ def _build_comune_candidates(
     )
 
 
+def _cadastral_key(value: str | None) -> str:
+    return (value or "").strip().upper()
+
+
 def _build_particella_candidates(db: Session, utenza: CatUtenzaIrrigua) -> list[CatAnomaliaParticellaCandidateResponse]:
     if not (utenza.foglio and utenza.particella):
         return []
@@ -213,12 +217,10 @@ def _build_particella_candidates(db: Session, utenza: CatUtenzaIrrigua) -> list[
 
     candidates: list[CatAnomaliaParticellaCandidateResponse] = []
     for row in rows:
-        score = 0
-        if utenza.cod_comune_capacitas is not None and row.cod_comune_capacitas == utenza.cod_comune_capacitas:
-            score += 5
-        if (utenza.sezione_catastale or "").strip().upper() == (row.sezione_catastale or "").strip().upper():
+        score = 5 if utenza.cod_comune_capacitas is not None else 0
+        if _cadastral_key(utenza.sezione_catastale) == _cadastral_key(row.sezione_catastale):
             score += 3
-        if (utenza.subalterno or "").strip().upper() == (row.subalterno or "").strip().upper():
+        if _cadastral_key(utenza.subalterno) == _cadastral_key(row.subalterno):
             score += 2
         if not utenza.subalterno and row.subalterno is None:
             score += 1
