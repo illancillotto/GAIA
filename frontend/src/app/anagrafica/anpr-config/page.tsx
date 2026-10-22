@@ -9,7 +9,7 @@ import {
   triggerUtenzeAnprJob,
   updateUtenzeAnprConfig,
 } from "@/lib/api";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { AnprJobTriggerResult, AnprSyncConfig, AnprSyncConfigUpdateInput, CurrentUser } from "@/types/api";
 
 const POLLING_INTERVAL_MS = 30_000;
@@ -30,6 +30,10 @@ function buildFormState(config: AnprSyncConfig): ConfigFormState {
     lookback_years: config.lookback_years,
     retry_not_found_days: config.retry_not_found_days,
   };
+}
+
+function clampFormNumber(rawValue: string, max: number): number {
+  return Math.min(max, Math.max(1, Number(rawValue) || 1));
 }
 
 function isAdminRole(role: string): boolean {
@@ -87,7 +91,7 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
         setJobStatus(nextJobStatus);
         setError(null);
       } catch (currentError) {
-        setError(currentError instanceof Error ? currentError.message : "Impossibile caricare la configurazione ANPR");
+        setError(errorMessageOr(currentError, "Impossibile caricare la configurazione ANPR"));
       } finally {
         setIsLoading(false);
       }
@@ -128,33 +132,35 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
     );
   }, [config, formState]);
 
+  function updateFormState(patch: Partial<ConfigFormState>) {
+    setFormState((current) => (current ? { ...current, ...patch } : current));
+  }
+
   async function refreshJobStatus() {
     const nextJobStatus = await getUtenzeAnprJobStatus(token);
     setJobStatus(nextJobStatus);
   }
 
   async function handleSave() {
-    if (!formState) {
-      return;
-    }
-
+    // The save button is disabled while formState is null, and formState never returns to null once loaded.
+    const currentFormState = formState!;
     setIsSaving(true);
     setError(null);
     setSaveMessage(null);
     try {
       const payload: AnprSyncConfigUpdateInput = {
-        max_calls_per_day: formState.max_calls_per_day,
-        job_enabled: formState.job_enabled,
-        job_cron: formState.job_cron.trim(),
-        lookback_years: formState.lookback_years,
-        retry_not_found_days: formState.retry_not_found_days,
+        max_calls_per_day: currentFormState.max_calls_per_day,
+        job_enabled: currentFormState.job_enabled,
+        job_cron: currentFormState.job_cron.trim(),
+        lookback_years: currentFormState.lookback_years,
+        retry_not_found_days: currentFormState.retry_not_found_days,
       };
       const nextConfig = await updateUtenzeAnprConfig(token, payload);
       setConfig(nextConfig);
       setFormState(buildFormState(nextConfig));
       setSaveMessage("Configurazione ANPR aggiornata.");
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile salvare la configurazione ANPR");
+      setError(errorMessageOr(currentError, "Impossibile salvare la configurazione ANPR"));
     } finally {
       setIsSaving(false);
     }
@@ -170,7 +176,7 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
       setSaveMessage("Job ANPR avviato.");
       await refreshJobStatus();
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile avviare il job ANPR");
+      setError(errorMessageOr(currentError, "Impossibile avviare il job ANPR"));
     } finally {
       setIsTriggering(false);
     }
@@ -227,11 +233,7 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
                       max={10000}
                       value={formState?.max_calls_per_day ?? ""}
                       onChange={(event) =>
-                        setFormState((current) =>
-                          current
-                            ? { ...current, max_calls_per_day: Math.min(10000, Math.max(1, Number(event.target.value) || 1)) }
-                            : current,
-                        )
+                        updateFormState({ max_calls_per_day: clampFormNumber(event.target.value, 10000) })
                       }
                       disabled={isLoading || isSaving}
                     />
@@ -242,7 +244,7 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
                       type="checkbox"
                       checked={formState?.job_enabled ?? false}
                       onChange={(event) =>
-                        setFormState((current) => (current ? { ...current, job_enabled: event.target.checked } : current))
+                        updateFormState({ job_enabled: event.target.checked })
                       }
                       disabled={isLoading || isSaving}
                     />
@@ -257,7 +259,7 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
                       placeholder="0 2 * * *"
                       value={formState?.job_cron ?? ""}
                       onChange={(event) =>
-                        setFormState((current) => (current ? { ...current, job_cron: event.target.value } : current))
+                        updateFormState({ job_cron: event.target.value })
                       }
                       disabled={isLoading || isSaving}
                     />
@@ -272,11 +274,7 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
                       max={10}
                       value={formState?.lookback_years ?? ""}
                       onChange={(event) =>
-                        setFormState((current) =>
-                          current
-                            ? { ...current, lookback_years: Math.min(10, Math.max(1, Number(event.target.value) || 1)) }
-                            : current,
-                        )
+                        updateFormState({ lookback_years: clampFormNumber(event.target.value, 10) })
                       }
                       disabled={isLoading || isSaving}
                     />
@@ -291,11 +289,7 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
                       max={365}
                       value={formState?.retry_not_found_days ?? ""}
                       onChange={(event) =>
-                        setFormState((current) =>
-                          current
-                            ? { ...current, retry_not_found_days: Math.min(365, Math.max(1, Number(event.target.value) || 1)) }
-                            : current,
-                        )
+                        updateFormState({ retry_not_found_days: clampFormNumber(event.target.value, 365) })
                       }
                       disabled={isLoading || isSaving}
                     />
