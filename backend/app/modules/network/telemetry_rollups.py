@@ -130,6 +130,15 @@ def _build_rollup_entry_map() -> dict[RollupKey, dict[str, Any]]:
     return {}
 
 
+def _accumulate_rollup_traffic_entry(entry: dict[str, Any], row: NetworkFirewallHourlyRollup) -> None:
+    entry["label"] = row.label or row.dimension_key
+    entry["events_count"] += row.events_count
+    entry["bytes_in"] += row.bytes_in
+    entry["bytes_out"] += row.bytes_out
+    entry["bytes_total"] += row.bytes_in + row.bytes_out
+    entry["tracked_subject_id"] = entry["tracked_subject_id"] or row.tracked_subject_id
+
+
 def refresh_network_firewall_hourly_rollups_for_range(
     db: Session,
     *,
@@ -436,13 +445,7 @@ def build_network_statistics_summary_from_rollups(db: Session, *, window_hours: 
             continue
         if row.category == "domain":
             seen_domains.add(row.dimension_key)
-            entry = domains_map[row.dimension_key]
-            entry["label"] = row.label or row.dimension_key
-            entry["events_count"] += row.events_count
-            entry["bytes_in"] += row.bytes_in
-            entry["bytes_out"] += row.bytes_out
-            entry["bytes_total"] += row.bytes_in + row.bytes_out
-            entry["tracked_subject_id"] = entry["tracked_subject_id"] or row.tracked_subject_id
+            _accumulate_rollup_traffic_entry(domains_map[row.dimension_key], row)
             continue
         if row.category == "destination":
             if row.ip_address:
@@ -453,26 +456,16 @@ def build_network_statistics_summary_from_rollups(db: Session, *, window_hours: 
                 if peer_parsed and not (peer_parsed.is_private or peer_parsed.is_loopback or peer_parsed.is_link_local or peer_parsed.is_multicast):
                     external_peers.add(row.ip_address)
             entry = destinations_map[row.dimension_key]
-            entry["label"] = row.label or row.dimension_key
+            _accumulate_rollup_traffic_entry(entry, row)
             entry["ip_address"] = row.ip_address
-            entry["events_count"] += row.events_count
-            entry["bytes_in"] += row.bytes_in
-            entry["bytes_out"] += row.bytes_out
-            entry["bytes_total"] += row.bytes_in + row.bytes_out
-            entry["tracked_subject_id"] = entry["tracked_subject_id"] or row.tracked_subject_id
             continue
         if row.category == "source_device":
             if row.device_id:
                 source_devices_with_traffic.add(row.device_id)
             entry = sources_map[row.dimension_key]
-            entry["label"] = row.label or row.dimension_key
+            _accumulate_rollup_traffic_entry(entry, row)
             entry["ip_address"] = row.ip_address
             entry["device_id"] = row.device_id
-            entry["events_count"] += row.events_count
-            entry["bytes_in"] += row.bytes_in
-            entry["bytes_out"] += row.bytes_out
-            entry["bytes_total"] += row.bytes_in + row.bytes_out
-            entry["tracked_subject_id"] = entry["tracked_subject_id"] or row.tracked_subject_id
 
     return NetworkStatisticsSummary(
         window_hours=window_hours,
