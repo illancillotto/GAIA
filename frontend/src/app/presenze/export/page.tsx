@@ -33,6 +33,7 @@ import { getStoredAccessToken } from "@/lib/auth";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
 import type { CurrentUser, PresenzeCollaborator, PresenzeDailyRecord, PresenzeStraordinariPreviewResponse, PresenzeSyncJob } from "@/types/api";
 
+import { ExportJobCard, ExportSpinner, formatMonthLabel } from "./export-job-card";
 import { sortExportJobs, useExportJobHistory } from "./use-export-job-history";
 
 type ContractFilter = "all" | "operaio" | "impiegato" | "quadro" | "altro" | "unassigned";
@@ -88,10 +89,6 @@ function shiftMonth(monthValue: string, delta: number): string {
   const [year, month] = monthValue.split("-").map(Number);
   const shifted = new Date(year, month - 1 + delta, 1);
   return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function formatMonthLabel(monthValue: string): string {
-  return new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric" }).format(new Date(`${monthValue}-01T00:00:00`));
 }
 
 function previousMonthValue(): string {
@@ -177,40 +174,6 @@ function cellPrimaryLabel(record: PresenzeDailyRecord, kind: CellKind): string {
     return formatHoursCompact(record.absence_minutes);
   }
   return "·";
-}
-
-function ExportSpinner({ label = "Esportazione in corso..." }: { label?: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="inline-flex h-5 w-5 animate-spin rounded-full border-2 border-white/35 border-t-white" aria-hidden="true" />
-      <span>{label}</span>
-    </div>
-  );
-}
-
-function formatJobDateTime(value: string): string {
-  return new Intl.DateTimeFormat("it-IT", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
-
-function formatJobStatus(status: string): string {
-  if (status === "pending") return "In coda";
-  if (status === "running") return "In lavorazione";
-  if (status === "completed") return "Pronto";
-  if (status === "failed") return "Fallito";
-  return status;
-}
-
-function statusToneClasses(status: string): string {
-  if (status === "completed") return "border-emerald-200 bg-emerald-50 text-emerald-700";
-  if (status === "failed") return "border-red-200 bg-red-50 text-red-700";
-  if (status === "running") return "border-amber-200 bg-amber-50 text-amber-700";
-  return "border-slate-200 bg-slate-50 text-slate-700";
 }
 
 function buildXlsmCompletionNotice(job: PresenzeSyncJob): string {
@@ -712,42 +675,15 @@ export default function PresenzeExportPage() {
           ) : (
             <div className="space-y-3">
               {recentStraordinariJobs.map((job) => (
-                <article key={job.id} className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-4">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-base font-semibold text-gray-900">{formatMonthLabel(job.period_start.slice(0, 7))}</p>
-                        <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${statusToneClasses(job.status)}`}>
-                          {formatJobStatus(job.status)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-sm text-gray-500">Creato il {formatJobDateTime(job.created_at)} · job {job.id}</p>
-                      {job.error_detail ? <p className="mt-2 text-sm text-red-700">{job.error_detail}</p> : null}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {job.status === "completed" ? (
-                        <button
-                          className="btn-primary"
-                          type="button"
-                          disabled={downloadingJobId === job.id}
-                          onClick={() => void handleDownloadStraordinariJob(job)}
-                        >
-                          {downloadingJobId === job.id ? <ExportSpinner label="Download..." /> : "Scarica file"}
-                        </button>
-                      ) : null}
-                      {job.status === "completed" || job.status === "failed" || job.status === "cancelled" ? (
-                        <button
-                          className="btn-secondary"
-                          type="button"
-                          disabled={deletingJobId === job.id}
-                          onClick={() => void handleDeleteStraordinariJob(job)}
-                        >
-                          {deletingJobId === job.id ? "Rimozione..." : "Rimuovi"}
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                </article>
+                <ExportJobCard
+                  key={job.id}
+                  job={job}
+                  downloadingJobId={downloadingJobId}
+                  deletingJobId={deletingJobId}
+                  onDownload={handleDownloadStraordinariJob}
+                  onDelete={handleDeleteStraordinariJob}
+                  summaryClassName="min-w-0"
+                />
               ))}
             </div>
           )}
@@ -792,51 +728,29 @@ export default function PresenzeExportPage() {
           ) : (
             <div className="space-y-3">
               {recentExportJobs.map((job) => (
-                <article key={job.id} className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-4">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-base font-semibold text-gray-900">{formatMonthLabel(job.period_start.slice(0, 7))}</p>
-                        <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${statusToneClasses(job.status)}`}>
-                          {formatJobStatus(job.status)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-sm text-gray-500">Creato il {formatJobDateTime(job.created_at)} · job {job.id}</p>
-                      {job.status === "failed" && job.error_detail ? <p className="mt-2 text-sm text-red-700">{job.error_detail}</p> : null}
-                      {job.status !== "failed" && job.params_json?.progress?.last_event ? (
-                        <p className="mt-2 text-sm text-gray-600">Ultimo evento: {String(job.params_json.progress.last_event)}</p>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {job.status === "completed" ? (
-                        <button
-                          className="btn-primary"
-                          type="button"
-                          disabled={downloadingJobId === job.id}
-                          onClick={() => void handleDownloadJob(job)}
-                        >
-                          {downloadingJobId === job.id ? <ExportSpinner label="Download..." /> : "Scarica file"}
-                        </button>
-                      ) : null}
-                      {job.status === "completed" || job.status === "failed" || job.status === "cancelled" ? (
-                        <button
-                          className="btn-secondary"
-                          type="button"
-                          disabled={deletingJobId === job.id}
-                          onClick={() => void handleDeleteJob(job)}
-                        >
-                          {deletingJobId === job.id ? "Rimozione..." : "Rimuovi"}
-                        </button>
-                      ) : null}
-                      {job.status === "pending" || job.status === "running" ? (
-                        <span className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-white px-3 py-2 text-sm text-amber-700">
-                          <span className="inline-flex h-3 w-3 animate-spin rounded-full border-2 border-amber-300 border-t-amber-700" aria-hidden="true" />
-                          Elaborazione attiva
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                </article>
+                <ExportJobCard
+                  key={job.id}
+                  job={job}
+                  downloadingJobId={downloadingJobId}
+                  deletingJobId={deletingJobId}
+                  onDownload={handleDownloadJob}
+                  onDelete={handleDeleteJob}
+                  summaryClassName="min-w-0"
+                  showErrorDetail={job.status === "failed"}
+                  details={
+                    job.status !== "failed" && job.params_json?.progress?.last_event ? (
+                      <p className="mt-2 text-sm text-gray-600">Ultimo evento: {String(job.params_json.progress.last_event)}</p>
+                    ) : null
+                  }
+                  trailing={
+                    job.status === "pending" || job.status === "running" ? (
+                      <span className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-white px-3 py-2 text-sm text-amber-700">
+                        <span className="inline-flex h-3 w-3 animate-spin rounded-full border-2 border-amber-300 border-t-amber-700" aria-hidden="true" />
+                        Elaborazione attiva
+                      </span>
+                    ) : null
+                  }
+                />
               ))}
             </div>
           )}
@@ -1269,42 +1183,14 @@ export default function PresenzeExportPage() {
               <div className="overflow-y-auto px-6 py-6">
                 <div className="space-y-3">
                   {exportJobs.map((job) => (
-                    <article key={job.id} className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-4">
-                      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-base font-semibold text-gray-900">{formatMonthLabel(job.period_start.slice(0, 7))}</p>
-                            <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${statusToneClasses(job.status)}`}>
-                              {formatJobStatus(job.status)}
-                            </span>
-                          </div>
-                          <p className="mt-1 text-sm text-gray-500">Creato il {formatJobDateTime(job.created_at)} · job {job.id}</p>
-                          {job.error_detail ? <p className="mt-2 text-sm text-red-700">{job.error_detail}</p> : null}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {job.status === "completed" ? (
-                            <button
-                              className="btn-primary"
-                              type="button"
-                              disabled={downloadingJobId === job.id}
-                              onClick={() => void handleDownloadJob(job)}
-                            >
-                              {downloadingJobId === job.id ? <ExportSpinner label="Download..." /> : "Scarica file"}
-                            </button>
-                          ) : null}
-                          {job.status === "completed" || job.status === "failed" || job.status === "cancelled" ? (
-                            <button
-                              className="btn-secondary"
-                              type="button"
-                              disabled={deletingJobId === job.id}
-                              onClick={() => void handleDeleteJob(job)}
-                            >
-                              {deletingJobId === job.id ? "Rimozione..." : "Rimuovi"}
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-                    </article>
+                    <ExportJobCard
+                      key={job.id}
+                      job={job}
+                      downloadingJobId={downloadingJobId}
+                      deletingJobId={deletingJobId}
+                      onDownload={handleDownloadJob}
+                      onDelete={handleDeleteJob}
+                    />
                   ))}
                 </div>
               </div>

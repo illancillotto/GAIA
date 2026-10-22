@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import PresenzeExportPage from "@/app/presenze/export/page";
@@ -685,5 +685,234 @@ describe("Presenze export page job history polling (characterization)", () => {
 
     await waitFor(() => expect(mocks.listPresenzeStraordinariExportJobs).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Richiesta straordinari maggio 2026 pronta. Trovi il file nella sezione dedicata.")).toBeInTheDocument();
+  });
+});
+
+describe("Presenze export page job cards (characterization)", () => {
+  function buildCardJob(overrides: Record<string, unknown>) {
+    return {
+      id: "job-card",
+      status: "completed",
+      requested_by_user_id: 1,
+      credential_id: null,
+      import_job_id: null,
+      period_start: "2026-05-01",
+      period_end: "2026-05-31",
+      collaborator_limit: 1,
+      records_imported: 0,
+      records_skipped: 0,
+      records_errors: 0,
+      json_artifact_path: null,
+      worker_log_path: null,
+      worker_pid: null,
+      attempt_count: 1,
+      max_attempts: 1,
+      error_detail: null,
+      params_json: { mode: "export_xlsm" },
+      created_at: "2026-06-04T09:00:00Z",
+      started_at: null,
+      finished_at: null,
+      ...overrides,
+    };
+  }
+
+  function cardFor(container: ParentNode, jobId: string): HTMLElement {
+    const matches = within(container as HTMLElement).getAllByText(new RegExp(`· job ${jobId}$`));
+    expect(matches).toHaveLength(1);
+    const article = matches[0].closest("article");
+    expect(article).not.toBeNull();
+    return article as HTMLElement;
+  }
+
+  function xlsmSection(): HTMLElement {
+    return screen.getByText("Ultimi export XLSM").closest("section") as HTMLElement;
+  }
+
+  function straordinariSection(): HTMLElement {
+    return screen.getAllByText("Richiesta straordinari")[0].closest("section") as HTMLElement;
+  }
+
+  const lastEvent = { progress: { last_event: "evento-card" } };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    Object.values(mocks).forEach((mock) => mock.mockReset());
+    mocks.getStoredAccessToken.mockReturnValue("token");
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 1,
+      username: "admin",
+      email: "admin@example.local",
+      role: "admin",
+      enabled_modules: ["presenze"],
+      is_active: true,
+      created_at: "2026-06-04T09:00:00Z",
+      updated_at: "2026-06-04T09:00:00Z",
+    });
+    mocks.listAllPresenzeCollaborators.mockResolvedValue([]);
+    mocks.listPresenzeDailyRecords.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 500 });
+    mocks.listPresenzeXlsmExportJobs.mockResolvedValue([
+      buildCardJob({ id: "x-done", status: "completed", error_detail: "x-done-error", params_json: lastEvent }),
+      buildCardJob({ id: "x-failed", status: "failed", error_detail: "x-failed-error", params_json: lastEvent }),
+      buildCardJob({ id: "x-running", status: "running", params_json: lastEvent }),
+      buildCardJob({ id: "x-cancelled", status: "cancelled" }),
+      buildCardJob({ id: "x-pending", status: "pending" }),
+      buildCardJob({ id: "x-sixth", status: "completed", created_at: "2026-06-01T09:00:00Z" }),
+    ]);
+    mocks.listPresenzeStraordinariExportJobs.mockResolvedValue([
+      buildCardJob({ id: "s-done", status: "completed", error_detail: "s-done-error", params_json: lastEvent }),
+      buildCardJob({ id: "s-failed", status: "failed", error_detail: "s-failed-error" }),
+      buildCardJob({ id: "s-running", status: "running", params_json: lastEvent }),
+      buildCardJob({ id: "s-cancelled", status: "cancelled" }),
+    ]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  test("renders the recent XLSM cards with failure-only errors, progress events and the active spinner", async () => {
+    render(<PresenzeExportPage />);
+    await waitFor(() => expect(within(xlsmSection()).getAllByRole("article")).toHaveLength(5));
+    const section = xlsmSection();
+
+    const done = cardFor(section, "x-done");
+    expect(within(done).getByText("maggio 2026")).toBeInTheDocument();
+    expect(within(done).getByText("Pronto").className).toBe(
+      "rounded-full border px-2.5 py-1 text-xs font-medium border-emerald-200 bg-emerald-50 text-emerald-700",
+    );
+    expect(within(done).queryByText("x-done-error")).not.toBeInTheDocument();
+    expect(within(done).getByText("Ultimo evento: evento-card").className).toBe("mt-2 text-sm text-gray-600");
+    expect(within(done).getByRole("button", { name: "Scarica file" }).className).toBe("btn-primary");
+    expect(within(done).getByRole("button", { name: "Rimuovi" }).className).toBe("btn-secondary");
+    expect(within(done).queryByText("Elaborazione attiva")).not.toBeInTheDocument();
+    expect(done.querySelector("p.text-base")?.parentElement?.parentElement?.className).toBe("min-w-0");
+
+    const failed = cardFor(section, "x-failed");
+    expect(within(failed).getByText("Fallito")).toBeInTheDocument();
+    expect(within(failed).getByText("x-failed-error").className).toBe("mt-2 text-sm text-red-700");
+    expect(within(failed).queryByText("Ultimo evento: evento-card")).not.toBeInTheDocument();
+    expect(within(failed).queryByRole("button", { name: "Scarica file" })).not.toBeInTheDocument();
+    expect(within(failed).getByRole("button", { name: "Rimuovi" })).toBeInTheDocument();
+
+    const running = cardFor(section, "x-running");
+    expect(within(running).getByText("In lavorazione")).toBeInTheDocument();
+    expect(within(running).getByText("Ultimo evento: evento-card")).toBeInTheDocument();
+    expect(within(running).queryAllByRole("button")).toHaveLength(0);
+    const spinner = within(running).getByText("Elaborazione attiva");
+    expect(spinner.className).toBe(
+      "inline-flex items-center gap-2 rounded-full border border-amber-200 bg-white px-3 py-2 text-sm text-amber-700",
+    );
+    expect(spinner.querySelector("[aria-hidden='true']")).not.toBeNull();
+
+    const cancelled = cardFor(section, "x-cancelled");
+    expect(within(cancelled).getByText("cancelled")).toBeInTheDocument();
+    expect(within(cancelled).queryByRole("button", { name: "Scarica file" })).not.toBeInTheDocument();
+    expect(within(cancelled).getByRole("button", { name: "Rimuovi" })).toBeInTheDocument();
+    expect(within(cancelled).queryByText("Elaborazione attiva")).not.toBeInTheDocument();
+
+    const pending = cardFor(section, "x-pending");
+    expect(within(pending).getByText("In coda")).toBeInTheDocument();
+    expect(within(pending).getByText("Elaborazione attiva")).toBeInTheDocument();
+    expect(within(pending).queryAllByRole("button")).toHaveLength(0);
+
+    expect(within(section).queryByText(/· job x-sixth$/)).not.toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Vedi storico completo (6)" })).toBeEnabled();
+  });
+
+  test("renders the straordinari cards with unconditional errors and no progress or spinner", async () => {
+    render(<PresenzeExportPage />);
+    await waitFor(() => expect(within(straordinariSection()).getAllByRole("article")).toHaveLength(4));
+    const section = straordinariSection();
+
+    const done = cardFor(section, "s-done");
+    expect(within(done).getByText("s-done-error").className).toBe("mt-2 text-sm text-red-700");
+    expect(within(done).queryByText(/Ultimo evento/)).not.toBeInTheDocument();
+    expect(within(done).getByRole("button", { name: "Scarica file" })).toBeInTheDocument();
+    expect(within(done).getByRole("button", { name: "Rimuovi" })).toBeInTheDocument();
+    expect(done.querySelector("p.text-base")?.parentElement?.parentElement?.className).toBe("min-w-0");
+
+    const failed = cardFor(section, "s-failed");
+    expect(within(failed).getByText("s-failed-error")).toBeInTheDocument();
+    expect(within(failed).queryByRole("button", { name: "Scarica file" })).not.toBeInTheDocument();
+    expect(within(failed).getByRole("button", { name: "Rimuovi" })).toBeInTheDocument();
+
+    const running = cardFor(section, "s-running");
+    expect(within(running).queryByText(/Ultimo evento/)).not.toBeInTheDocument();
+    expect(within(running).queryByText("Elaborazione attiva")).not.toBeInTheDocument();
+    expect(within(running).queryAllByRole("button")).toHaveLength(0);
+
+    const cancelled = cardFor(section, "s-cancelled");
+    expect(within(cancelled).getByRole("button", { name: "Rimuovi" })).toBeInTheDocument();
+  });
+
+  test("renders the full XLSM history modal cards with unconditional errors and no progress or spinner", async () => {
+    render(<PresenzeExportPage />);
+    const openButton = await screen.findByRole("button", { name: "Vedi storico completo (6)" });
+    fireEvent.click(openButton);
+    const modal = screen.getByText("Tutti gli ultimi export XLSM").closest("div.flex.max-h-\\[92vh\\]") as HTMLElement;
+    expect(within(modal).getAllByRole("article")).toHaveLength(6);
+
+    const done = cardFor(modal, "x-done");
+    expect(within(done).getByText("x-done-error").className).toBe("mt-2 text-sm text-red-700");
+    expect(within(done).queryByText(/Ultimo evento/)).not.toBeInTheDocument();
+    expect(within(done).getByRole("button", { name: "Scarica file" })).toBeInTheDocument();
+    expect(done.querySelector("p.text-base")?.parentElement?.parentElement?.hasAttribute("class")).toBe(false);
+
+    const failed = cardFor(modal, "x-failed");
+    expect(within(failed).getByText("x-failed-error")).toBeInTheDocument();
+    expect(within(failed).getByRole("button", { name: "Rimuovi" })).toBeInTheDocument();
+
+    const running = cardFor(modal, "x-running");
+    expect(within(running).queryByText("Elaborazione attiva")).not.toBeInTheDocument();
+    expect(within(running).queryAllByRole("button")).toHaveLength(0);
+
+    expect(cardFor(modal, "x-sixth")).toBeInTheDocument();
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Chiudi" }));
+    expect(screen.queryByText("Tutti gli ultimi export XLSM")).not.toBeInTheDocument();
+  });
+
+  test("shows the per-card busy labels while a download or a removal is in flight", async () => {
+    let resolveDownload: (value: Blob) => void = () => {};
+    let resolveDelete: (value: undefined) => void = () => {};
+    mocks.downloadPresenzeStraordinariExportArtifact.mockReturnValue(
+      new Promise<Blob>((resolve) => {
+        resolveDownload = resolve;
+      }),
+    );
+    mocks.deletePresenzeXlsmExportJob.mockReturnValue(
+      new Promise<undefined>((resolve) => {
+        resolveDelete = resolve;
+      }),
+    );
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    render(<PresenzeExportPage />);
+    await waitFor(() => expect(within(straordinariSection()).getAllByRole("article")).toHaveLength(4));
+
+    const straordinariDone = cardFor(straordinariSection(), "s-done");
+    fireEvent.click(within(straordinariDone).getByRole("button", { name: "Scarica file" }));
+    const downloading = await within(straordinariDone).findByRole("button", { name: "Download..." });
+    expect(downloading).toBeDisabled();
+    expect(downloading.querySelector(".animate-spin")).not.toBeNull();
+    expect(within(cardFor(xlsmSection(), "x-done")).getByRole("button", { name: "Scarica file" })).toBeEnabled();
+    await act(async () => {
+      resolveDownload(new Blob(["test"]));
+    });
+    expect(await within(straordinariDone).findByRole("button", { name: "Scarica file" })).toBeEnabled();
+    expect(mocks.downloadPresenzeStraordinariExportArtifact).toHaveBeenCalledWith("token", "s-done", "xlsx");
+
+    const xlsmFailed = cardFor(xlsmSection(), "x-failed");
+    fireEvent.click(within(xlsmFailed).getByRole("button", { name: "Rimuovi" }));
+    const removing = await within(xlsmFailed).findByRole("button", { name: "Rimozione..." });
+    expect(removing).toBeDisabled();
+    expect(within(cardFor(xlsmSection(), "x-done")).getByRole("button", { name: "Rimuovi" })).toBeEnabled();
+    await act(async () => {
+      resolveDelete(undefined);
+    });
+    await waitFor(() => expect(within(xlsmSection()).queryByText(/· job x-failed$/)).not.toBeInTheDocument());
+    expect(mocks.deletePresenzeXlsmExportJob).toHaveBeenCalledWith("token", "x-failed");
   });
 });
