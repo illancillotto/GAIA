@@ -29,6 +29,11 @@ from app.modules.operazioni.routes._driver_mismatch import (
     driver_mismatch_anomalies,
     load_driver_mismatch_inputs,
 )
+from app.modules.operazioni.routes._fuel_log_aggregates import (
+    _metrics_for_logs,
+    _safe_float,
+    _top_stations_for_logs,
+)
 from app.modules.operazioni.routes._fuel_vehicle_metrics import (
     _judgement_from_coeff,
     vehicle_fuel_consumption,
@@ -48,7 +53,6 @@ from app.schemas.operazioni_analytics import (
     AnomalyItem,
     FuelAnalytics,
     FuelRelatedUsageItem,
-    FuelStationUsageItem,
     FuelTopItem,
     KmAnalytics,
     KmSessionExtremeItem,
@@ -422,30 +426,6 @@ def fuel_analytics(
         )
     ).all()
 
-    def _safe_float(x) -> float:
-        try:
-            return float(x or 0)
-        except Exception:  # pragma: no cover - defensive
-            return 0.0
-
-    def _avg(values: list[float]) -> float | None:
-        if not values:
-            return None
-        return sum(values) / len(values)
-
-    def _metrics_for_logs(items: list[VehicleFuelLog]) -> tuple[float | None, float | None, float | None]:
-        positive = [log for log in items if _safe_float(log.liters) > 0]
-        pos_liters = [_safe_float(log.liters) for log in positive if _safe_float(log.liters) > 0]
-        pos_costs = [_safe_float(log.total_cost) for log in positive if log.total_cost is not None]
-
-        total_l = sum(pos_liters)
-        total_c = sum(pos_costs)
-
-        avg_price = (total_c / total_l) if total_l > 0 else None
-        avg_refuel_cost = _avg(pos_costs)
-        avg_liters = _avg(pos_liters)
-        return avg_price, avg_refuel_cost, avg_liters
-
     def _related_usage_item(
         entity_id: str,
         label: str,
@@ -460,28 +440,6 @@ def fuel_analytics(
             total_cost=round(sum(_safe_float(log.total_cost) for log in items), 2),
             **_fuel_average_fields(averages),
         )
-
-    def _top_stations_for_logs(items: list[VehicleFuelLog], limit: int = 5) -> list[FuelStationUsageItem]:
-        grouped: dict[str, list[VehicleFuelLog]] = defaultdict(list)
-        for log in items:
-            name = (log.station_name or "").strip() or "Non specificata"
-            grouped[name].append(log)
-
-        def _score(st: str) -> tuple[float, int]:
-            ls = grouped[st]
-            return sum(_safe_float(x.liters) for x in ls), len(ls)
-
-        stations = sorted(grouped.keys(), key=_score, reverse=True)[:limit]
-        out: list[FuelStationUsageItem] = []
-        for st in stations:
-            ls = grouped[st]
-            out.append(FuelStationUsageItem(
-                station_name=st,
-                refuel_count=len(ls),
-                total_liters=round(sum(_safe_float(x.liters) for x in ls), 2),
-                total_cost=round(sum(_safe_float(x.total_cost) for x in ls), 2),
-            ))
-        return out
 
     km_by_vehicle_from_sessions: dict = defaultdict(float)
     for s in sessions:
