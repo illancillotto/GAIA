@@ -16,6 +16,7 @@ import {
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   PresenzeBankHoursAdjustment,
   PresenzeBankHoursCollaboratorDetailResponse,
@@ -185,7 +186,7 @@ export default function PresenzeBankHoursPage() {
         return nextDashboard.items[0]?.collaborator_id ?? "";
       });
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento dashboard banca ore");
+      setError(errorMessageOr(loadError, "Errore caricamento dashboard banca ore"));
     } finally {
       setLoading(false);
     }
@@ -199,7 +200,7 @@ export default function PresenzeBankHoursPage() {
       const response = await getPresenzeBankHoursCollaboratorDetail(token, collaboratorId, { dateFrom, dateTo });
       setDetail(response);
     } catch (detailError) {
-      setError(detailError instanceof Error ? detailError.message : "Errore caricamento dettaglio banca ore");
+      setError(errorMessageOr(detailError, "Errore caricamento dettaglio banca ore"));
     } finally {
       setDetailLoading(false);
     }
@@ -253,7 +254,7 @@ export default function PresenzeBankHoursPage() {
       setForm(EMPTY_FORM);
       await Promise.all([loadDashboard(), loadDetail(selectedCollaboratorId)]);
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Errore salvataggio rettifica banca ore");
+      setError(errorMessageOr(submitError, "Errore salvataggio rettifica banca ore"));
     } finally {
       setSaving(false);
     }
@@ -273,7 +274,7 @@ export default function PresenzeBankHoursPage() {
       setSuccess(approvalStatus === "approved" ? "Rettifica approvata." : "Rettifica respinta.");
       await Promise.all([loadDashboard(), loadDetail(selectedCollaboratorId)]);
     } catch (reviewError) {
-      setError(reviewError instanceof Error ? reviewError.message : "Errore revisione rettifica banca ore");
+      setError(errorMessageOr(reviewError, "Errore revisione rettifica banca ore"));
     } finally {
       setSaving(false);
     }
@@ -293,15 +294,15 @@ export default function PresenzeBankHoursPage() {
       setSuccess("Rettifica eliminata.");
       await Promise.all([loadDashboard(), loadDetail(selectedCollaboratorId)]);
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione rettifica banca ore");
+      setError(errorMessageOr(deleteError, "Errore eliminazione rettifica banca ore"));
     } finally {
       setDeletingId(null);
     }
   }
 
   function applyLiquidationGuidance() {
-    if (!detail) return;
-    const suggestedMinutes = detail.liquidation_guidance.suggested_minutes;
+    // Invariante: "Proponi liquidazione" e renderizzato solo quando detail non e nullo.
+    const suggestedMinutes = detail!.liquidation_guidance.suggested_minutes;
     if (suggestedMinutes <= 0) {
       setError("Nel periodo selezionato non risultano minuti liquidabili da precompilare.");
       return;
@@ -314,8 +315,8 @@ export default function PresenzeBankHoursPage() {
       adjustmentDate: dateTo,
       kind: "liquidation",
       deltaHours: String(suggestedMinutes / 60),
-      reason: buildSuggestedLiquidationReason(detail),
-      note: detail.liquidation_guidance.notes.join(" "),
+      reason: buildSuggestedLiquidationReason(detail!),
+      note: detail!.liquidation_guidance.notes.join(" "),
     }));
   }
 
