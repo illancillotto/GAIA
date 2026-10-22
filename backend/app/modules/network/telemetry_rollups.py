@@ -230,12 +230,16 @@ def refresh_network_firewall_hourly_rollups_for_range(
             upsert_rollup_entry(rows, (bucket_start, "firewall_rule", normalized_rule), RollupContribution(label=normalized_rule, events_count=1))
 
         domain_value = parsed.get("domain")
+        peer_label = None
         if not isinstance(domain_value, str) or not domain_value.strip():
             raw_url = parsed.get("url")
             if isinstance(raw_url, str) and raw_url.strip():
                 domain_value = urlparse(raw_url.strip()).hostname
+                # A url hostname labels the peer even when it is blank after stripping.
+                peer_label = domain_value
         if isinstance(domain_value, str) and domain_value.strip():
             normalized_domain = domain_value.strip().lower()
+            peer_label = normalized_domain
             tracked_domain_subject = _find_tracked_subject(tracked_subjects, entity_type="domain", value=normalized_domain)
             upsert_rollup_entry(
                 rows,
@@ -251,13 +255,6 @@ def refresh_network_firewall_hourly_rollups_for_range(
 
         peer_ip = dst_ip or src_ip
         if peer_ip:
-            peer_label = None
-            if isinstance(domain_value, str) and domain_value.strip():
-                peer_label = domain_value.strip().lower()
-            else:
-                parsed_url = parsed.get("url")
-                if isinstance(parsed_url, str) and parsed_url.strip():
-                    peer_label = urlparse(parsed_url.strip()).hostname or peer_ip
             tracked_destination_subject = _find_tracked_subject(tracked_subjects, entity_type="ip", value=peer_ip)
             upsert_rollup_entry(
                 rows,
