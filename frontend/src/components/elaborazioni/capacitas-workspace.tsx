@@ -1,7 +1,7 @@
 "use client";
 
 import * as XLSX from "xlsx";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { transitionFractionResolution } from "@/components/elaborazioni/capacitas-fraction-resolution";
 import type { FractionResolutionState } from "@/components/elaborazioni/capacitas-fraction-resolution";
@@ -315,6 +315,33 @@ function CapacitasItemStatusBadge({ status, successStatus }: { status: string; s
     >
       {status}
     </span>
+  );
+}
+
+interface CapacitasJobCardHeadingProps {
+  job: CapacitasMonitoredJob & { created_at: string; started_at: string | null; completed_at: string | null };
+  tone: { label: string; className: string };
+  timestampClassName: string;
+  children?: ReactNode;
+}
+
+function CapacitasJobCardHeading({ job, tone, timestampClassName, children }: CapacitasJobCardHeadingProps) {
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-gray-900">Job #{job.id}</span>
+        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone.className}`}>
+          {tone.label}
+        </span>
+        {children}
+      </div>
+      <p className={timestampClassName}>
+        creato {formatDateTime(job.created_at)} · start {formatDateTime(job.started_at)} · end {formatDateTime(job.completed_at)}
+      </p>
+      {job.status === "queued_resume" ? (
+        <p className="mt-2 text-sm text-gray-600">Resume automatico pianificato dopo restart backend.</p>
+      ) : null}
+    </div>
   );
 }
 
@@ -2139,20 +2166,7 @@ export function ElaborazioniCapacitasWorkspace({
                 return (
                   <div className="rounded-[24px] border border-gray-100 bg-[#fbfcfb] p-5" key={job.id}>
                     <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-gray-900">Job #{job.id}</span>
-                          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone.className}`}>
-                            {tone.label}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-gray-500">
-                          creato {formatDateTime(job.created_at)} · start {formatDateTime(job.started_at)} · end {formatDateTime(job.completed_at)}
-                        </p>
-                        {job.status === "queued_resume" ? (
-                          <p className="mt-2 text-sm text-gray-600">Resume automatico pianificato dopo restart backend.</p>
-                        ) : null}
-                      </div>
+                      <CapacitasJobCardHeading job={job} tone={tone} timestampClassName="mt-1 text-xs text-gray-500" />
                       <div className="flex flex-wrap items-center gap-2">
                         <CapacitasJobActions
                           job={job}
@@ -2816,25 +2830,13 @@ export function ElaborazioniCapacitasWorkspace({
                 return (
                   <div className={`rounded-[24px] border p-5 ${active ? "border-sky-100 bg-sky-50/40" : "border-gray-100 bg-[#fbfcfb]"}`} key={job.id}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-gray-900">Job #{job.id}</span>
-                          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone.className}`}>
-                            {tone.label}
+                      <CapacitasJobCardHeading job={job} tone={tone} timestampClassName="mt-1 text-xs text-gray-400">
+                        {result ? (
+                          <span className="text-xs text-gray-500">
+                            soggetti {result.processed_subjects}/{totalSubjects || "?"} · avvisi {result.notices_synced}/{result.notices_found} · pagati {result.paid_notices ?? 0}
                           </span>
-                          {result ? (
-                            <span className="text-xs text-gray-500">
-                              soggetti {result.processed_subjects}/{totalSubjects || "?"} · avvisi {result.notices_synced}/{result.notices_found} · pagati {result.paid_notices ?? 0}
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="mt-1 text-xs text-gray-400">
-                          creato {formatDateTime(job.created_at)} · start {formatDateTime(job.started_at)} · end {formatDateTime(job.completed_at)}
-                        </p>
-                        {job.status === "queued_resume" ? (
-                          <p className="mt-2 text-sm text-gray-600">Resume automatico pianificato dopo restart backend.</p>
                         ) : null}
-                      </div>
+                      </CapacitasJobCardHeading>
                       <div className="flex flex-wrap items-center gap-2">
                         {result ? (
                           <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold text-[#1D4E35] shadow-sm">{progress}%</span>
