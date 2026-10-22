@@ -346,7 +346,9 @@ test("utenze dashboard opens subject and document summaries in modal overlays", 
   assert.match(dashboardPage, /Riepilogo documenti/);
   assert.match(dashboardPage, /recent_unclassified/);
   assert.match(dashboardPage, /(getAnagraficaDocumentSummary|getUtenzeDocumentSummary)/);
-  assert.match(dashboardPage, /onClick=\{\(\) => setSelectedSubject\(subject\)\}/);
+  // R325: subject rows render through SubjectRowButton, which forwards the click to setSelectedSubject.
+  assert.match(dashboardPage, /onClick=\{\(\) => onSelect\(subject\)\}/);
+  assert.match(dashboardPage, /onSelect=\{setSelectedSubject\}/);
   assert.match(dashboardPage, /onClick=\{\(\) => void handleOpenDocumentSummary\(\)\}/);
   assert.match(apiClient, /export async function getAnagraficaDocumentSummary/);
   assert.match(apiClient, /export const getUtenzeDocumentSummary/);
