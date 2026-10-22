@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { cn } from "@/lib/cn";
 import type { WikiChatMessage, WikiEvidence, WikiToolCallSummary } from "./types";
 
@@ -93,7 +95,7 @@ function renderOperationalPreview(payload: Record<string, unknown>) {
   const activeAlertCount = typeof payload.active_alert_count === "number" ? payload.active_alert_count : null;
   const highestLevel = typeof payload.highest_level === "string" ? payload.highest_level : null;
   const percentageUsed =
-    payload.metric && typeof payload.metric === "object" && payload.metric !== null
+    typeof payload.metric === "object" && payload.metric !== null
       ? (payload.metric as Record<string, unknown>).percentage_used
       : payload.percentage_used;
   const operatorsCount = typeof payload.operators_count === "number" ? payload.operators_count : null;
@@ -103,83 +105,70 @@ function renderOperationalPreview(payload: Record<string, unknown>) {
   const recordsErrors = typeof payload.records_errors === "number" ? payload.records_errors : null;
   const jobStatus = typeof payload.status === "string" ? payload.status : null;
   const vehicles =
-    payload.vehicles && typeof payload.vehicles === "object" && payload.vehicles !== null
+    typeof payload.vehicles === "object" && payload.vehicles !== null
       ? (payload.vehicles as Record<string, unknown>)
       : null;
   const activities =
-    payload.activities && typeof payload.activities === "object" && payload.activities !== null
+    typeof payload.activities === "object" && payload.activities !== null
       ? (payload.activities as Record<string, unknown>)
       : null;
   const cases =
-    payload.cases && typeof payload.cases === "object" && payload.cases !== null
+    typeof payload.cases === "object" && payload.cases !== null
       ? (payload.cases as Record<string, unknown>)
       : null;
   const pendingCount = typeof payload.count === "number" ? payload.count : null;
   const worksetTypeCounts =
-    payload.workset_type_counts && typeof payload.workset_type_counts === "object" && payload.workset_type_counts !== null
+    typeof payload.workset_type_counts === "object" && payload.workset_type_counts !== null
       ? Object.entries(payload.workset_type_counts as Record<string, unknown>).slice(0, 3)
       : [];
+  const quota = typeof percentageUsed === "number" ? percentageUsed : null;
 
-  if (
-    activeAlertCount === null &&
-    highestLevel === null &&
-    typeof percentageUsed !== "number" &&
-    operatorsCount === null &&
-    catalogsCount === null &&
-    worksetsCount === null &&
-    recordsSynced === null &&
-    recordsErrors === null &&
-    jobStatus === null &&
-    vehicles === null &&
-    activities === null &&
-    cases === null &&
-    pendingCount === null
-  ) {
+  const summaryValues = [
+    activeAlertCount,
+    highestLevel,
+    quota,
+    operatorsCount,
+    catalogsCount,
+    worksetsCount,
+    recordsSynced,
+    recordsErrors,
+    jobStatus,
+    vehicles,
+    activities,
+    cases,
+    pendingCount,
+  ];
+  if (summaryValues.every((value) => value === null)) {
     return null;
   }
+
+  const pills: Array<[string, ReactNode]> = [
+    ["Quota", quota === null ? null : <>{formatValue(quota)}%</>],
+    ["Alert", activeAlertCount],
+    ["Livello", highestLevel],
+    ["Operatori", operatorsCount],
+    ["Cataloghi", catalogsCount],
+    ["Workset", worksetsCount],
+    ["Job", jobStatus],
+    ["Synced", recordsSynced],
+    ["Errori", recordsErrors],
+    ["Pending", pendingCount],
+    ["Mezzi", typeof vehicles?.total === "number" ? formatValue(vehicles.total) : null],
+    ["Attività in corso", typeof activities?.in_progress === "number" ? formatValue(activities.in_progress) : null],
+    ["Case aperti", typeof cases?.open === "number" ? formatValue(cases.open) : null],
+  ];
 
   return (
     <div className="mt-2 space-y-2 rounded-lg bg-white/60 p-2 text-[11px]">
       <div className="flex flex-wrap gap-1">
-        {typeof percentageUsed === "number" ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Quota: {formatValue(percentageUsed)}%</span>
-        ) : null}
-        {activeAlertCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Alert: {activeAlertCount}</span>
-        ) : null}
-        {highestLevel ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Livello: {highestLevel}</span>
-        ) : null}
-        {operatorsCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Operatori: {operatorsCount}</span>
-        ) : null}
-        {catalogsCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Cataloghi: {catalogsCount}</span>
-        ) : null}
-        {worksetsCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Workset: {worksetsCount}</span>
-        ) : null}
-        {jobStatus ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Job: {jobStatus}</span>
-        ) : null}
-        {recordsSynced !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Synced: {recordsSynced}</span>
-        ) : null}
-        {recordsErrors !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Errori: {recordsErrors}</span>
-        ) : null}
-        {pendingCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Pending: {pendingCount}</span>
-        ) : null}
-        {vehicles && typeof vehicles.total === "number" ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Mezzi: {formatValue(vehicles.total)}</span>
-        ) : null}
-        {activities && typeof activities.in_progress === "number" ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Attività in corso: {formatValue(activities.in_progress)}</span>
-        ) : null}
-        {cases && typeof cases.open === "number" ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Case aperti: {formatValue(cases.open)}</span>
-        ) : null}
+        {pills
+          .filter(([, value]) => value !== null && value !== "")
+          .map(([label, value]) => (
+            <span key={label} className="rounded-full border border-black/10 px-2 py-0.5 font-medium">
+              {`${label}: `}
+              {value}
+            </span>
+          ))}
       </div>
       {alerts.length > 0 ? (
         <div className="space-y-1">
