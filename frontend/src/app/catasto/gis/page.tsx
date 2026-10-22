@@ -12,6 +12,7 @@ import {
   hasIncompleteParcelKey,
   selectParcelRoleBadge,
 } from "./parcel-popup-presentation";
+import { getDui2026PopupHeader, getWhiteCompanyPopupFields } from "./overlay-popup-presentation";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -287,13 +288,6 @@ function isDui2026OverlayFeature(feature: GisOverlayFeatureClick | null): boolea
 
 function isWhiteCompanyReportOverlayFeature(feature: GisOverlayFeatureClick | null): boolean {
   return feature?.layer_key === WHITECOMPANY_REPORTS_LAYER_KEY;
-}
-
-function overlayPropertyText(properties: Record<string, unknown> | null | undefined, key: string): string | null {
-  const value = properties?.[key];
-  if (value == null) return null;
-  const text = String(value).trim();
-  return text ? text : null;
 }
 
 export default function CatastoGisPage() {
@@ -1021,26 +1015,25 @@ export default function CatastoGisPage() {
   const popupLocationLine = getParcelPopupLocation(popupParticella, popupHasIncompleteKey);
   const popupRecordState = getParcelPopupRecordState(popupParticella);
   const popupRuoloHelp = useMemo(() => buildRuoloInferenceDetails(popupParticella?.ruolo_summary), [popupParticella?.ruolo_summary]);
-  const popupDuiDomanda = popupDuiDetail?.domanda_irrigua
-    ?? (typeof popupDuiFeature?.properties.domanda_irrigua === "string" ? popupDuiFeature.properties.domanda_irrigua : null);
-  const popupDuiColor = typeof popupDuiFeature?.properties.__overlayColor === "string"
-    ? popupDuiFeature.properties.__overlayColor
-    : "#0F766E";
-  const popupDuiLabel = popupDuiDetail?.intestatario
-    ?? (typeof popupDuiFeature?.properties.intestatario === "string" ? popupDuiFeature.properties.intestatario : null)
-    ?? "Domanda irrigua";
-  const popupDuiHasRuolo = popupDuiDetail?.in_ruolo_2025 ?? (popupDuiFeature?.properties.in_ruolo_2025 === true);
+  const {
+    domanda: popupDuiDomanda,
+    color: popupDuiColor,
+    label: popupDuiLabel,
+    hasRuolo: popupDuiHasRuolo,
+  } = getDui2026PopupHeader(popupDuiFeature, popupDuiDetail);
   const popupWhiteCompanyProps = popupWhiteCompanyFeature?.properties ?? null;
-  const popupWhiteCompanyReportId = overlayPropertyText(popupWhiteCompanyProps, "id");
-  const popupWhiteCompanyTitle = overlayPropertyText(popupWhiteCompanyProps, "title") ?? "Segnalazione WhiteCompany";
-  const popupWhiteCompanyNumber = overlayPropertyText(popupWhiteCompanyProps, "report_number") ?? overlayPropertyText(popupWhiteCompanyProps, "external_code");
-  const popupWhiteCompanyTipologia = overlayPropertyText(popupWhiteCompanyProps, "tipologia") ?? "Tipologia ND";
-  const popupWhiteCompanyOperatore = overlayPropertyText(popupWhiteCompanyProps, "operatore") ?? "Operatore ND";
-  const popupWhiteCompanyStatus = overlayPropertyText(popupWhiteCompanyProps, "status") ?? "open";
-  const popupWhiteCompanyCreatedAt = overlayPropertyText(popupWhiteCompanyProps, "created_at");
-  const popupWhiteCompanyDescription = overlayPropertyText(popupWhiteCompanyProps, "description");
-  const popupWhiteCompanyAssigned = overlayPropertyText(popupWhiteCompanyProps, "assigned_responsibles");
-  const popupWhiteCompanyArea = overlayPropertyText(popupWhiteCompanyProps, "area_code");
+  const {
+    reportId: popupWhiteCompanyReportId,
+    title: popupWhiteCompanyTitle,
+    number: popupWhiteCompanyNumber,
+    tipologia: popupWhiteCompanyTipologia,
+    operatore: popupWhiteCompanyOperatore,
+    status: popupWhiteCompanyStatus,
+    createdAt: popupWhiteCompanyCreatedAt,
+    description: popupWhiteCompanyDescription,
+    assigned: popupWhiteCompanyAssigned,
+    area: popupWhiteCompanyArea,
+  } = getWhiteCompanyPopupFields(popupWhiteCompanyProps);
 
   return (
     <CatastoPage

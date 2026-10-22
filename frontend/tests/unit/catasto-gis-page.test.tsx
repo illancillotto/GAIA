@@ -864,4 +864,85 @@ describe("CatastoGisPage", () => {
     fireEvent.click(screen.getByText("Map dui"));
     expect(await screen.findByText(/Riso/)).toBeInTheDocument();
   });
+
+  describe("R189 DUI 2026 popup characterization", () => {
+    const openDui = async (properties: Record<string, unknown>) => {
+      await act(async () => { await (mocks.mapProps.onOverlayFeatureClick as (value: unknown) => Promise<void>)({ layer_key: "dui-2026-live", properties }); });
+      const close = screen.getByRole("button", { name: "Chiudi dettaglio domanda DUI 2026" });
+      const popup = close.closest(".pointer-events-none") as HTMLElement;
+      return { close, popup };
+    };
+
+    test("renders the full DUI detail popup with ruolo summary", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetDui2026LatestLayer).toHaveBeenCalled());
+      const { popup } = await openDui({ domanda_irrigua: "DUI-1", __overlayColor: "#123456", coltura: "Mais" });
+      expect(popup.className).toBe("pointer-events-none absolute inset-x-3 bottom-3 z-30 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-24 sm:w-[390px]");
+      expect((popup.querySelector("span.rounded-full.h-3") as HTMLElement).style.backgroundColor).toBe("rgb(18, 52, 86)");
+      expect(screen.getByText("In ruolo 2025").className).toContain("bg-emerald-100 text-emerald-700");
+      expect(popup.textContent).toBe("DUI DUI-1In ruolo 2025AziendacloseColturaMaisSuperficie grafica1000 mqContatoreSiTelerilev.NoDati domandaCF: CFTipo: AData: 2026-01-01Poligoni: 1Telefono: 123Ruolo 20251 quote · 1 subNota1 ha irrigati20,00 €Manut.5,00 €Irrig.10,00 €Istr.5,00 €Sub 2Anno 2025Partita NDIrrigata: 1 haCatastale: -Totale: 20,00 €");
+    });
+
+    test("renders feature fallbacks while the detail is loading", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetDui2026LatestLayer).toHaveBeenCalled());
+      let resolveDetail: (value: unknown) => void = () => undefined;
+      mocks.catastoGisGetDui2026DomandaDetail.mockReturnValueOnce(new Promise((resolve) => { resolveDetail = resolve; }));
+      act(() => { void (mocks.mapProps.onOverlayFeatureClick as (value: unknown) => Promise<void>)({ layer_key: "dui-2026-live", properties: { domanda_irrigua: "DUI-9", intestatario: "Fonte GIS", sup_grafica_mq: 2500, contatore: "No", telerilev: "Si", codice_fiscale: "CFX", tipo_domanda: "B", data_domanda: "2026-02-02" } }); });
+      const popup = screen.getByRole("button", { name: "Chiudi dettaglio domanda DUI 2026" }).closest(".pointer-events-none") as HTMLElement;
+      expect(screen.getByText("Non in ruolo 2025").className).toContain("bg-amber-100 text-amber-700");
+      expect((popup.querySelector("span.rounded-full.h-3") as HTMLElement).style.backgroundColor).toBe("rgb(15, 118, 110)");
+      expect(popup.textContent).toBe("DUI DUI-9Non in ruolo 2025Fonte GIScloseColtura-Superficie grafica2500 mqContatoreNoTelerilev.SiDati domandaCF: CFXTipo: BData: 2026-02-02Poligoni: 1Ruolo 2025Caricamento riepilogo ruolo…- irrigati-");
+      await act(async () => { resolveDetail({ domanda_irrigua: "DUI-9", sup_grafica_mq_totale: null, ruolo_summary: null }); });
+      expect(popup.textContent).toBe("DUI DUI-9Non in ruolo 2025Fonte GIScloseColtura-Superficie grafica2500 mqContatoreNoTelerilev.SiDati domandaCF: CFXTipo: BData: 2026-02-02Poligoni: 1Ruolo 2025Nessuna riga ruolo 2025 collegata- irrigati-");
+    });
+
+    test("falls back to feature properties when the detail lacks domanda and intestatario", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetDui2026LatestLayer).toHaveBeenCalled());
+      mocks.catastoGisGetDui2026DomandaDetail.mockResolvedValueOnce({ domanda_irrigua: null, intestatario: null, in_ruolo_2025: null, ruolo_summary: null });
+      const { popup } = await openDui({ domanda_irrigua: "DUI-5", intestatario: "Fonte GIS", in_ruolo_2025: true });
+      expect(mocks.catastoGisGetDui2026DomandaDetail).toHaveBeenCalledWith("token", "DUI-5");
+      expect(screen.getByText("DUI DUI-5")).toBeInTheDocument();
+      expect(screen.getByText("Fonte GIS")).toBeInTheDocument();
+      expect(screen.getByText("In ruolo 2025").className).toContain("bg-emerald-100 text-emerald-700");
+      expect(popup.textContent).toContain("Nessuna riga ruolo 2025 collegata");
+    });
+
+    test("renders sparse feature values without a detail request", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetDui2026LatestLayer).toHaveBeenCalled());
+      const { popup, close } = await openDui({ domanda_irrigua: " ", in_ruolo_2025: true });
+      expect(mocks.catastoGisGetDui2026DomandaDetail).not.toHaveBeenCalled();
+      expect(popup.textContent).toBe("DUI  In ruolo 2025Domanda irriguacloseColtura-Superficie grafica-Contatore-Telerilev.-Dati domandaCF: -Tipo: -Data: -Poligoni: 1Ruolo 2025Nessuna riga ruolo 2025 collegata- irrigati-");
+      fireEvent.click(close);
+      expect(screen.queryByRole("button", { name: "Chiudi dettaglio domanda DUI 2026" })).not.toBeInTheDocument();
+    });
+  });
+  describe("R189 WhiteCompany popup characterization", () => {
+    const openWhite = async (properties: Record<string, unknown>) => {
+      await act(async () => { await (mocks.mapProps.onOverlayFeatureClick as (value: unknown) => Promise<void>)({ layer_key: "whitecompany-reports", properties }); });
+      const close = screen.getByRole("button", { name: "Chiudi dettaglio segnalazione WhiteCompany" });
+      const popup = close.closest(".pointer-events-none") as HTMLElement;
+      return popup;
+    };
+
+    test("renders every WhiteCompany report field and the detail link", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetWhiteCompanyReportLayer).toHaveBeenCalled());
+      const popup = await openWhite({ id: " white-7 ", report_number: "W-7", external_code: "EXT-7", title: " Perdita condotta ", status: "closed", tipologia: "guasto", operatore: "Mario", area_code: "A1", description: "Descrizione lunga", assigned_responsibles: "Tecnico", created_at: "2026-08-01T10:30:00" });
+      expect(popup.textContent).toBe("W-7closedPerdita condotta01/08/2026, 10:30 · guastocloseOperatoreMarioAreaA1DescrizioneDescrizione lungaResponsabili: TecnicoApri dettaglio segnalazione");
+      expect(screen.getByRole("link", { name: "Apri dettaglio segnalazione" })).toHaveAttribute("href", "/operazioni/segnalazioni/white-7");
+    });
+
+    test("renders WhiteCompany fallbacks for sparse and blank properties", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetWhiteCompanyReportLayer).toHaveBeenCalled());
+      let popup = await openWhite({ external_code: 42, title: "   ", description: null, area_code: "" });
+      expect(popup.textContent).toBe("42openSegnalazione WhiteCompany- · Tipologia NDcloseOperatoreOperatore NDArea-");
+      expect(screen.queryByRole("link", { name: "Apri dettaglio segnalazione" })).not.toBeInTheDocument();
+      popup = await openWhite({});
+      expect(popup.textContent).toBe("Segnalazione WhiteopenSegnalazione WhiteCompany- · Tipologia NDcloseOperatoreOperatore NDArea-");
+    });
+  });
 });
