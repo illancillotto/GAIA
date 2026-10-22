@@ -13981,3 +13981,38 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1825 -> 1822, Warning 2716 -> 2719, violation
   4541 invariate, callable cognitive >200 invariati a 10, somma cognitive
   76766 -> 76400. Goal globale non raggiunto.
+
+## 2026-10-22 - Ondate 23, 24 e 25: diciassette slice
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding):
+  - ondata 23: R308 catasto archivio (flag `batchSummaryMode`, 131 -> 126); R309
+    catasto dettaglio distretto (riga export anomalia condivisa, 164 -> 130); R310
+    wiki route contesto (risoluzione link NAS condivisa, 112 -> 101); R311 wiki
+    anteprima operativa (pill da tabella, 202 -> 164; 8705 render identici); R312
+    catasto richieste (`FieldErrorMessage`, 115 -> 112; componente orfano a runtime,
+    rimozione da decidere); R313 network attivita tracciati (conteggi dal Counter,
+    253 -> 241); R314 utenze avvisi pagamento (stato da tabella, 152 -> 136);
+  - ondata 24: R315 wiki pannello richiesta (card campo, 80 -> 73); R316 riordino
+    blocco (`errorMessageOr`, 113 -> 87); R317 network dispositivi (filtro e opzioni
+    distinte, 148 -> 130); R318 catasto parser letture (parser da tabella, 255 ->
+    234); R319 anagrafica config ANPR (updater e clamp condivisi, 105 -> 69); R320
+    NAS permessi effettivi (`errorMessageOr`, 131 -> 121); R321 utenze job ANPR
+    (guardie unite e summary vuoti, 203 -> 201);
+  - ondata 25: R323 operazioni dettaglio segnalazione (80 -> 78); R324 TEST_ONLY
+    operatori (23 test; runtime BLOCKED per guardie di autorizzazione GaTe Console
+    irraggiungibili, non rimosse); R325 utenze dashboard (riga soggetto condivisa,
+    105 -> 90; asserzione smoke sul sorgente aggiornata in modo equivalente).
+- Parcheggiate: R322 operazioni analisi (file da 1627 LOC, coverage 29%, rami morti
+  fuori perimetro); R324 runtime (guardie di autorizzazione).
+- Note funzionali emerse, non toccate: in operatori `&apos;` reso letteralmente,
+  ruolo di soli spazi incoerente mobile/desktop, crash `initialsForOperator` con
+  username di soli spazi; in dispositivi rete `page > 1` riportato a 1 al primo load.
+- Gate sul risultato combinato (clone privato INT15): backend exit 0, frontend
+  7173/7173, smoke 18/18 dopo l'aggiornamento R325, tsc, eslint, quality-test,
+  complexity-check, next build, ratchet merge-base e branch a zero finding; style
+  gate rosso solo per `ruolo/repositories.py` (freeze). Graphify catasto, wiki,
+  network, utenze, riordino, operazioni, frontend e backend exit 0.
+- Metriche di repository: Error 1822 -> 1820, Warning 2719 invariati, violation
+  4541 -> 4539, callable cognitive >200 invariati a 10, somma cognitive
+  76400 -> 76144. Goal globale non raggiunto.
