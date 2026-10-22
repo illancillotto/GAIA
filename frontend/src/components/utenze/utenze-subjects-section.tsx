@@ -901,12 +901,12 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
                   )}
                 </section>
 
-                {selectedSubjectId && token ? (
+                {token ? (
                   <RuoloAvvisiSection subjectId={selectedSubjectId} token={token} />
                 ) : null}
                   </>
                 ) : null}
-                {subjectModalTab === "avvisi" && selectedSubjectId && token ? (
+                {subjectModalTab === "avvisi" && token ? (
                   <UtenzePaymentNoticesSection subjectId={selectedSubjectId} token={token} compact />
                 ) : null}
               </div>
