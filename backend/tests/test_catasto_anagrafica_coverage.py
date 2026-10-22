@@ -679,6 +679,94 @@ def test_refresh_saved_matches_unit_variants(monkeypatch: pytest.MonkeyPatch) ->
     )
 
 
+def test_refresh_saved_unit_branch_fields_characterization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stale_note = (
+        "Presenti dati non aggiornati/storici del sub: intestatario corrente non disponibile"
+    )
+    owner = SimpleNamespace(codice_fiscale="CF")
+    occupancy_summary = SimpleNamespace(cco="occ")
+    base_summary = SimpleNamespace(cco="base")
+    old_summary = CatAnagraficaUtenzaSummary(id=uuid4(), cco="old")
+    monkeypatch.setattr(
+        matching, "_load_consorzio_presence_by_particella_ids", lambda db, ids: set()
+    )
+    monkeypatch.setattr(matching, "_particelle_with_utenza_irrigua", lambda db, ids: set())
+    monkeypatch.setattr(matching, "_load_intestatari_by_particella_ids", lambda db, ids: {})
+    monkeypatch.setattr(matching, "_context_from_occupancy", lambda value: ("o1", "o2", "o3", "o4"))
+    monkeypatch.setattr(
+        matching, "_load_intestatari_from_cert_context", lambda *args, **kwargs: [owner]
+    )
+    monkeypatch.setattr(matching, "_utenza_summary_from_occupancy", lambda value: occupancy_summary)
+    monkeypatch.setattr(
+        matching, "_load_cert_status_from_context", lambda *args, **kwargs: ("R", "C")
+    )
+    unit_id = uuid4()
+    unit = SimpleNamespace(id=unit_id)
+
+    def refresh(occupancy: object, base: object, *, live: bool = False) -> CatAnagraficaMatch:
+        item = _match(unit_id=unit_id, utenza=old_summary)
+        item.intestatari = [owner]
+        item.note = "previous"
+        item.stato_ruolo, item.stato_cnc = "old-r", "old-c"
+        gets = {(matching.CatConsorzioUnit, unit_id): unit}
+        if base is not None:
+            gets[(matching.CatParticella, item.particella_id)] = base
+        monkeypatch.setattr(matching, "_best_occupancy_for_unit", lambda db, key: occupancy)
+        row = CatAnagraficaBulkSearchRowResult(row_index=1, esito="FOUND", message="ok", match=item)
+        return matching._refresh_saved_particelle_matches(
+            _DB(gets=gets), [row], live_authoritative=live
+        )[0].match
+
+    def fields(item: CatAnagraficaMatch) -> tuple[object, ...]:
+        return (
+            item.utenza_latest,
+            item.intestatari,
+            item.note,
+            item.stato_ruolo,
+            item.stato_cnc,
+            (item.cert_com, item.cert_pvc, item.cert_fra, item.cert_ccs),
+            item.presente_in_catasto_consorzio,
+        )
+
+    current = SimpleNamespace(cco="1", is_current=True)
+    expected_current = (occupancy_summary, [owner], None, "R", "C", ("o1", "o2", "o3", "o4"), True)
+    assert fields(refresh(current, None)) == expected_current
+    expected_live = (occupancy_summary, [], None, None, None, ("o1", "o2", "o3", "o4"), True)
+    assert fields(refresh(current, None, live=True)) == expected_live
+
+    base = SimpleNamespace(id=uuid4())
+    stale = SimpleNamespace(cco="1", is_current=False)
+    monkeypatch.setattr(
+        matching,
+        "_current_base_match_data",
+        lambda *args, **kwargs: (base_summary, [owner], ("b1", "b2", "b3", "b4"), ("br", "bc")),
+    )
+    expected_base = (base_summary, [], stale_note, "br", "bc", ("b1", "b2", "b3", "b4"), True)
+    assert fields(refresh(stale, base)) == expected_base
+    assert fields(refresh(None, base)) == expected_base
+
+    monkeypatch.setattr(
+        matching,
+        "_current_base_match_data",
+        lambda *args, **kwargs: (None, [owner], ("b1", "b2", "b3", "b4"), ("br", "bc")),
+    )
+    expected_no_summary = (old_summary, [], stale_note, None, None, ("o1", "o2", "o3", "o4"), True)
+    assert fields(refresh(stale, base)) == expected_no_summary
+
+    expected_no_base = (
+        old_summary,
+        [owner],
+        "previous",
+        None,
+        None,
+        ("o1", "o2", "o3", "o4"),
+        True,
+    )
+    assert fields(refresh(stale, None)) == expected_no_base
+
+
 def test_refresh_saved_regular_match(monkeypatch: pytest.MonkeyPatch) -> None:
     pid = uuid4()
     owner = SimpleNamespace(codice_fiscale="CF")

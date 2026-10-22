@@ -704,7 +704,7 @@ def _refresh_saved_particelle_matches(
                         ccs=cert_ccs,
                     )
                 )
-                match.utenza_latest = _utenza_summary_from_occupancy(occupancy) if occupancy else match.utenza_latest
+                match.utenza_latest = _utenza_summary_from_occupancy(occupancy)
                 match.note = None
                 match.stato_ruolo, match.stato_cnc = (
                     (None, None)
@@ -726,15 +726,13 @@ def _refresh_saved_particelle_matches(
                 )
                 if base_utenza_summary is not None:
                     match.utenza_latest = base_utenza_summary
-                    match.intestatari = []
                     cert_com, cert_pvc, cert_fra, cert_ccs = base_cert_context
                     match.stato_ruolo, match.stato_cnc = base_status_context
-                    match.note = "Presenti dati non aggiornati/storici del sub: intestatario corrente non disponibile"
                 else:
-                    match.intestatari = []
                     match.stato_ruolo = None
                     match.stato_cnc = None
-                    match.note = "Presenti dati non aggiornati/storici del sub: intestatario corrente non disponibile"
+                match.intestatari = []
+                match.note = "Presenti dati non aggiornati/storici del sub: intestatario corrente non disponibile"
             else:
                 match.stato_ruolo = None
                 match.stato_cnc = None
