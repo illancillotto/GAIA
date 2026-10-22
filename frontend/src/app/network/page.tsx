@@ -34,6 +34,14 @@ const emptySummary: NetworkDashboardSummary = {
 type DashboardLifecycleFilter = "all" | "active" | "retired";
 type DashboardAssignmentFilter = "all" | "assigned" | "unassigned";
 
+function setOrDeleteSearchParam(params: URLSearchParams, key: string, value: string, emptyValue: string) {
+  if (value !== emptyValue) {
+    params.set(key, value);
+  } else {
+    params.delete(key);
+  }
+}
+
 function DashboardContent({ token }: { token: string }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -102,36 +110,11 @@ function DashboardContent({ token }: { token: string }) {
 
   useEffect(() => {
     const params = new URLSearchParams(searchParams.toString());
-
-    if (onlineFilter.trim()) {
-      params.set("online", onlineFilter.trim());
-    } else {
-      params.delete("online");
-    }
-
-    if (recentFilter.trim()) {
-      params.set("recent", recentFilter.trim());
-    } else {
-      params.delete("recent");
-    }
-
-    if (alertFilter.trim()) {
-      params.set("alerts", alertFilter.trim());
-    } else {
-      params.delete("alerts");
-    }
-
-    if (lifecycleFilter !== "all") {
-      params.set("lifecycle", lifecycleFilter);
-    } else {
-      params.delete("lifecycle");
-    }
-
-    if (assignmentFilter !== "all") {
-      params.set("assignment", assignmentFilter);
-    } else {
-      params.delete("assignment");
-    }
+    setOrDeleteSearchParam(params, "online", onlineFilter.trim(), "");
+    setOrDeleteSearchParam(params, "recent", recentFilter.trim(), "");
+    setOrDeleteSearchParam(params, "alerts", alertFilter.trim(), "");
+    setOrDeleteSearchParam(params, "lifecycle", lifecycleFilter, "all");
+    setOrDeleteSearchParam(params, "assignment", assignmentFilter, "all");
 
     const nextQuery = params.toString();
     const nextUrl = nextQuery ? `${pathname}?${nextQuery}` : pathname;
