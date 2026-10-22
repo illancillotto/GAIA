@@ -2,26 +2,28 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
 from app.modules.elaborazioni.capacitas.models import (
-    CapacitasInCassPartitarioDetail,
-    CapacitasInCassPartitarioParcel,
-    CapacitasInCassPartitarioPartita,
     CapacitasInCassNoticeDetail,
     CapacitasInCassNoticePdf,
     CapacitasInCassNoticeRow,
+    CapacitasInCassPartitarioDetail,
+    CapacitasInCassPartitarioParcel,
+    CapacitasInCassPartitarioPartita,
     CapacitasInCassSearchResult,
 )
 from app.modules.ruolo.services.parsing_common import (
     normalize_partita_comune_nome as _normalize_partita_comune_nome,
+)
+from app.modules.ruolo.services.parsing_common import (
     parse_italian_decimal as _parse_italian_decimal,
 )
-
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _URL_RE = re.compile(r"(?:href|location\.href|window\.open)\s*[:=]?\s*['\"]([^'\"]+)['\"]", re.IGNORECASE)
@@ -132,7 +134,7 @@ def parse_incass_partitario_dialog(
             current_partita.particelle.append(_row_to_parcel(pending_summary))
         pending_summary = None
 
-    for raw_line, line in zip(raw_lines, collapsed_lines):
+    for raw_line, line in zip(raw_lines, collapsed_lines, strict=False):
         m_partita = _RE_PARTITARIO_PARTITA.match(line)
         if m_partita:
             _flush_pending_summary()
@@ -377,23 +379,41 @@ def _looks_like_column_subalterno(value: str) -> bool:
     return value.isalnum() and len(value) <= 3
 
 
+# Formato atteso del valore di ogni colonna (Colt. esclusa: testo multi-token)
+# e se la colonna deve essere valorizzata.
+_COLUMN_VALUE_RULES: dict[str, tuple[bool, Callable[[str], object]]] = {
+    "Dom.": (False, str.isdigit),
+    "Dis.": (True, str.isdigit),
+    "Fog.": (True, str.isdigit),
+    # La particella può non essere numerica (es. "acque" a Marrubiu).
+    "Part.": (True, str.isalnum),
+    "Sub": (False, _looks_like_column_subalterno),
+    "Sup.Cata.": (True, _RE_INTERO_PUNTATO.match),
+    "Sup.Irr.": (False, _RE_INTERO_PUNTATO.match),
+    "Manut.": (False, _RE_IMPORTO_EURO.match),
+    "Irrig.": (False, _RE_IMPORTO_EURO.match),
+    "Ist.": (False, _RE_IMPORTO_EURO.match),
+}
+
+
 def _parse_particella_row_by_columns(
     raw_line: str,
     header_spec: list[tuple[str, int, int]],
 ) -> _IncassRow | None:
-    tokens = [(m.group(0), m.start(), m.end()) for m in _RE_TOKEN.finditer(raw_line)]
-    if not tokens:
-        return None
-
     buckets: dict[str, list[str]] = {}
-    for token, _start, end in tokens:
-        name, _col_start, col_end = min(header_spec, key=lambda col: abs(col[2] - end))
-        if name != "Colt." and abs(col_end - end) > _COLUMN_EDGE_TOLERANCE:
+    for m in _RE_TOKEN.finditer(raw_line):
+        name, _col_start, col_end = min(header_spec, key=lambda col: abs(col[2] - m.end()))
+        if name != "Colt." and abs(col_end - m.end()) > _COLUMN_EDGE_TOLERANCE:
             return None
-        buckets.setdefault(name, []).append(token)
+        buckets.setdefault(name, []).append(m.group(0))
 
-    for name in _PARTITARIO_COLUMN_NAMES:
-        if name != "Colt." and len(buckets.get(name, [])) > 1:
+    for name, (required, is_valid) in _COLUMN_VALUE_RULES.items():
+        values = buckets.get(name, [])
+        if len(values) > 1:
+            return None
+        if required and not values:
+            return None
+        if values and not is_valid(values[0]):
             return None
 
     def _single(name: str) -> str | None:
@@ -401,54 +421,21 @@ def _parse_particella_row_by_columns(
         return values[0] if values else None
 
     dom = _single("Dom.")
-    dis = _single("Dis.")
-    fog = _single("Fog.")
-    part = _single("Part.")
+    dis = buckets["Dis."][0]
+    fog = buckets["Fog."][0]
+    part = buckets["Part."][0]
     sub = _single("Sub")
-    cata = _single("Sup.Cata.")
+    cata = buckets["Sup.Cata."][0]
     sup_irr = _single("Sup.Irr.")
     colt_tokens = buckets.get("Colt.", [])
     manut = _single("Manut.")
     irrig = _single("Irrig.")
     ist = _single("Ist.")
 
-    if dom is not None and not dom.isdigit():
-        return None
-    if dis is None or not dis.isdigit():
-        return None
-    if fog is None or not fog.isdigit():
-        return None
-    # La particella può non essere numerica (es. "acque" a Marrubiu).
-    if part is None or not part.isalnum():
-        return None
-    if sub is not None and not _looks_like_column_subalterno(sub):
-        return None
-    if cata is None or not _RE_INTERO_PUNTATO.match(cata):
-        return None
-    if sup_irr is not None and not _RE_INTERO_PUNTATO.match(sup_irr):
-        return None
-    for amount in (manut, irrig, ist):
-        if amount is not None and not _RE_IMPORTO_EURO.match(amount):
-            return None
-
-    if dom is None:
-        if colt_tokens or sup_irr is not None or irrig is not None:
-            return None
-        if manut is None or ist is None:
-            return None
-        return _IncassRow(
-            kind="summary",
-            foglio=fog,
-            particella=part,
-            distretto=dis,
-            subalterno=sub,
-            sup_catastale_are=_parse_italian_decimal(cata),
-            importo_manut=_parse_italian_decimal(manut),
-            importo_ist=_parse_italian_decimal(ist),
-        )
-
-    if dom == "0" and not colt_tokens and sup_irr is None and irrig is None:
-        if manut is None and ist is None:
+    # Riepilogo: senza Dom. servono entrambi gli importi, con Dom. "0" ne basta uno.
+    if dom in (None, "0") and not colt_tokens and sup_irr is None and irrig is None:
+        present_amounts = sum(amount is not None for amount in (manut, ist))
+        if present_amounts < (2 if dom is None else 1):
             return None
         return _IncassRow(
             kind="summary",
@@ -460,6 +447,8 @@ def _parse_particella_row_by_columns(
             importo_manut=_parse_italian_decimal(manut) if manut else None,
             importo_ist=_parse_italian_decimal(ist) if ist else None,
         )
+    if dom is None:
+        return None
 
     # I token oltre il primo in Colt. sono classe/flag ("MAIS 1 I"), non importi.
     if not colt_tokens or not any(ch.isalpha() for ch in colt_tokens[0]):
