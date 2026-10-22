@@ -52,6 +52,39 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _mark_job_failed(job_id: str, exc: Exception) -> None:
+    with SessionLocal() as db:
+        job = db.get(PresenzeSyncJob, job_id)
+        if job is not None and job.status != "cancelled":
+            job.status = "failed"
+            job.error_detail = str(exc)
+            job.finished_at = datetime.now(UTC)
+            params = dict(job.params_json or {})
+            params["progress"] = {
+                **dict(params.get("progress") or {}),
+                "state": "failed",
+                "finished_at": job.finished_at.isoformat(),
+                "last_event": "job_failed",
+                "last_event_at": datetime.now(UTC).isoformat(),
+                "error": str(exc),
+            }
+            job.params_json = params
+            db.add(job)
+            db.commit()
+
+            artifact_dir = get_sync_artifact_dir(str(job.id))
+            artifact_dir.mkdir(parents=True, exist_ok=True)
+            _write_json(artifact_dir / "progress.json", params["progress"])
+            _write_json(
+                artifact_dir / "summary.json",
+                {
+                    "job_id": str(job.id),
+                    "status": job.status,
+                    "error": str(exc),
+                },
+            )
+
+
 def _parse_period_start(raw_value: str | None) -> date:
     if not raw_value:
         raise RuntimeError("Missing period_start in export XLSM job params")
@@ -141,39 +174,7 @@ def main() -> int:
         )
         return 0
     except Exception as exc:
-        rollback_db = SessionLocal()
-        try:
-            failed_job = rollback_db.get(PresenzeSyncJob, args.job_id)
-            if failed_job is not None and failed_job.status != "cancelled":
-                failed_job.status = "failed"
-                failed_job.error_detail = str(exc)
-                failed_job.finished_at = datetime.now(UTC)
-                failed_params = dict(failed_job.params_json or {})
-                failed_params["progress"] = {
-                    **dict(failed_params.get("progress") or {}),
-                    "state": "failed",
-                    "finished_at": failed_job.finished_at.isoformat(),
-                    "last_event": "job_failed",
-                    "last_event_at": datetime.now(UTC).isoformat(),
-                    "error": str(exc),
-                }
-                failed_job.params_json = failed_params
-                rollback_db.add(failed_job)
-                rollback_db.commit()
-
-                artifact_dir = get_sync_artifact_dir(str(failed_job.id))
-                artifact_dir.mkdir(parents=True, exist_ok=True)
-                _write_json(artifact_dir / "progress.json", failed_params["progress"])
-                _write_json(
-                    artifact_dir / "summary.json",
-                    {
-                        "job_id": str(failed_job.id),
-                        "status": failed_job.status,
-                        "error": str(exc),
-                    },
-                )
-        finally:
-            rollback_db.close()
+        _mark_job_failed(args.job_id, exc)
         print(traceback.format_exc(), file=sys.stderr)
         return 1
     finally:
