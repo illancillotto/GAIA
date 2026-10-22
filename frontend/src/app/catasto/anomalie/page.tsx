@@ -949,10 +949,9 @@ function CatastoAnomaliePageContent() {
     });
   }
 
-  async function saveManualAnomalia(
-    anomalia: CatAnomalia,
-    payload: Parameters<typeof catastoUpdateAnomalia>[2],
-    successMessage: string,
+  async function runManualAction(
+    setActionBusy: (busy: boolean) => void,
+    action: (token: string) => Promise<string>,
     defaultErrorMessage: string,
   ): Promise<void> {
     const token = getStoredAccessToken();
@@ -960,17 +959,29 @@ function CatastoAnomaliePageContent() {
       return;
     }
 
-    setManualNoteBusy(true);
+    setActionBusy(true);
     setManualNoteMessage(null);
     try {
-      await catastoUpdateAnomalia(token, anomalia.id, payload);
-      setManualNoteMessage(successMessage);
+      setManualNoteMessage(await action(token));
       await loadOverview();
-    } catch (saveError) {
-      setManualNoteMessage(errorMessageOr(saveError, defaultErrorMessage));
+    } catch (actionError) {
+      setManualNoteMessage(errorMessageOr(actionError, defaultErrorMessage));
     } finally {
-      setManualNoteBusy(false);
+      setActionBusy(false);
     }
+  }
+
+  function saveManualAnomalia(
+    anomalia: CatAnomalia,
+    payload: Parameters<typeof catastoUpdateAnomalia>[2],
+    successMessage: string,
+    defaultErrorMessage: string,
+  ): Promise<void> {
+    async function saveManualAnomaliaAction(token: string): Promise<string> {
+      await catastoUpdateAnomalia(token, anomalia.id, payload);
+      return successMessage;
+    }
+    return runManualAction(setManualNoteBusy, saveManualAnomaliaAction, defaultErrorMessage);
   }
 
   function handleSaveManualNote(anomalia: CatAnomalia): Promise<void> {
@@ -989,14 +1000,7 @@ function CatastoAnomaliePageContent() {
       return;
     }
 
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
-
-    setReportCreateBusy(true);
-    setManualNoteMessage(null);
-    try {
+    async function createManualReportAction(token: string): Promise<string> {
       const response = await createReport({
         category_id: reportCategoryId,
         severity_id: reportSeverityId,
@@ -1011,15 +1015,9 @@ function CatastoAnomaliePageContent() {
       await catastoUpdateAnomalia(token, anomalia.id, {
         segnalazione_id: reportId,
       });
-      setManualNoteMessage(
-        reportNumber ? `Segnalazione operativa creata: ${reportNumber}.` : "Segnalazione operativa creata.",
-      );
-      await loadOverview();
-    } catch (createError) {
-      setManualNoteMessage(createError instanceof Error ? createError.message : "Errore creazione segnalazione");
-    } finally {
-      setReportCreateBusy(false);
+      return reportNumber ? `Segnalazione operativa creata: ${reportNumber}.` : "Segnalazione operativa creata.";
     }
+    await runManualAction(setReportCreateBusy, createManualReportAction, "Errore creazione segnalazione");
   }
 
   const handleSelectTab = useCallback((next: TabId, tipo?: string): void => {
