@@ -80,6 +80,10 @@ function statusTone(summary: CatDashboardSummary | null): "success" | "warning" 
   return "default";
 }
 
+function toneWhenPositive<Tone extends string>(count: number | undefined, positiveTone: Tone, zeroTone: Tone): Tone {
+  return (count ?? 0) > 0 ? positiveTone : zeroTone;
+}
+
 function StatCard({
   label,
   value,
@@ -374,10 +378,10 @@ export default function CatastoDashboardPage() {
               </Link>
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <StatCard label="CF mancanti" value={formatNumber(summary?.utenze.cf_mancante)} sub="Righe ruolo con anomalia" tone={(summary?.utenze.cf_mancante ?? 0) > 0 ? "warning" : "success"} />
-              <StatCard label="CF invalidi" value={formatNumber(summary?.utenze.cf_invalido)} sub="Validazione formale" tone={(summary?.utenze.cf_invalido ?? 0) > 0 ? "danger" : "success"} />
-              <StatCard label="Senza titolare" value={formatNumber(summary?.utenze.utenze_senza_titolare)} sub="Utenze senza intestatari" tone={(summary?.utenze.utenze_senza_titolare ?? 0) > 0 ? "warning" : "success"} />
-              <StatCard label="Righe anomale" value={formatNumber(summary?.utenze.righe_con_anomalie)} sub="Almeno una anomalia import" tone={(summary?.utenze.righe_con_anomalie ?? 0) > 0 ? "warning" : "success"} />
+              <StatCard label="CF mancanti" value={formatNumber(summary?.utenze.cf_mancante)} sub="Righe ruolo con anomalia" tone={toneWhenPositive(summary?.utenze.cf_mancante, "warning", "success")} />
+              <StatCard label="CF invalidi" value={formatNumber(summary?.utenze.cf_invalido)} sub="Validazione formale" tone={toneWhenPositive(summary?.utenze.cf_invalido, "danger", "success")} />
+              <StatCard label="Senza titolare" value={formatNumber(summary?.utenze.utenze_senza_titolare)} sub="Utenze senza intestatari" tone={toneWhenPositive(summary?.utenze.utenze_senza_titolare, "warning", "success")} />
+              <StatCard label="Righe anomale" value={formatNumber(summary?.utenze.righe_con_anomalie)} sub="Almeno una anomalia import" tone={toneWhenPositive(summary?.utenze.righe_con_anomalie, "warning", "success")} />
             </div>
             <div className="mt-5 space-y-2">
               {(summary?.anomalie.by_tipo ?? []).slice(0, 5).map((item) => (
@@ -408,8 +412,8 @@ export default function CatastoDashboardPage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <StatCard label="Completati" value={formatNumber(summary?.imports.completed_batch)} sub="Batch import" tone="success" />
-                <StatCard label="In corso" value={formatNumber(summary?.imports.processing_batch)} sub="Da monitorare" tone={(summary?.imports.processing_batch ?? 0) > 0 ? "warning" : "default"} />
-                <StatCard label="Falliti" value={formatNumber(summary?.imports.failed_batch)} sub="Richiedono verifica" tone={(summary?.imports.failed_batch ?? 0) > 0 ? "danger" : "default"} />
+                <StatCard label="In corso" value={formatNumber(summary?.imports.processing_batch)} sub="Da monitorare" tone={toneWhenPositive(summary?.imports.processing_batch, "warning", "default")} />
+                <StatCard label="Falliti" value={formatNumber(summary?.imports.failed_batch)} sub="Richiedono verifica" tone={toneWhenPositive(summary?.imports.failed_batch, "danger", "default")} />
               </div>
             </div>
           </article>
