@@ -383,9 +383,13 @@ def build_colture_overview(db: Session, anno: int | None = None) -> CatColturaOv
         year = int(ruolo_particella.anno_tributario)
         superficie_irrigata_ha = _decimal(ruolo_particella.sup_irrigata_ha)
         importo_totale = _role_total_amount(ruolo_particella, particella)
-        nome_distretto = particella.nome_distretto if particella is not None else ruolo_particella.distretto
-        num_distretto = particella.num_distretto if particella is not None else ruolo_particella.distretto
-        nome_comune = particella.nome_comune if particella is not None else None
+        if particella is not None:
+            nome_distretto = particella.nome_distretto
+            num_distretto = particella.num_distretto
+            nome_comune = particella.nome_comune
+        else:
+            nome_distretto = num_distretto = ruolo_particella.distretto
+            nome_comune = None
         preview = build_irrigation_tariff_preview(
             coltura=ruolo_particella.coltura,
             sup_irrigata_ha=superficie_irrigata_ha if ruolo_particella.sup_irrigata_ha is not None else None,
@@ -404,38 +408,25 @@ def build_colture_overview(db: Session, anno: int | None = None) -> CatColturaOv
         indice_key = indice_metadata.key
         indice_label = indice_metadata.label
 
-        yearly_crop = crop_acc(yearly_accumulators, crop_label, gruppo_label)
-        yearly_crop.add_role(
-            year=year,
-            particella_id=ruolo_particella.cat_particella_id,
-            superficie_irrigata_ha=superficie_irrigata_ha,
-            importo_totale=importo_totale,
-            distretto_key=distretto_key,
-            distretto_label=distretto_label,
-            indice_key=indice_key,
-            indice_label=indice_label,
-            comune_key=comune_key,
-            comune_label=comune_label,
-        )
-
-        if anno_riferimento is None or year != anno_riferimento:
-            continue
-        available_distretti.add(distretto_label)
-        available_comuni.add(comune_label)
-        available_indici.add(indice_label)
-        selected_crop = crop_acc(selected_accumulators, crop_label, gruppo_label)
-        selected_crop.add_role(
-            year=year,
-            particella_id=ruolo_particella.cat_particella_id,
-            superficie_irrigata_ha=superficie_irrigata_ha,
-            importo_totale=importo_totale,
-            distretto_key=distretto_key,
-            distretto_label=distretto_label,
-            indice_key=indice_key,
-            indice_label=indice_label,
-            comune_key=comune_key,
-            comune_label=comune_label,
-        )
+        crop_stores = [yearly_accumulators]
+        if year == anno_riferimento:
+            available_distretti.add(distretto_label)
+            available_comuni.add(comune_label)
+            available_indici.add(indice_label)
+            crop_stores.append(selected_accumulators)
+        for crop_store in crop_stores:
+            crop_acc(crop_store, crop_label, gruppo_label).add_role(
+                year=year,
+                particella_id=ruolo_particella.cat_particella_id,
+                superficie_irrigata_ha=superficie_irrigata_ha,
+                importo_totale=importo_totale,
+                distretto_key=distretto_key,
+                distretto_label=distretto_label,
+                indice_key=indice_key,
+                indice_label=indice_label,
+                comune_key=comune_key,
+                comune_label=comune_label,
+            )
 
     for meter_reading in meter_rows:
         crop_label = _label_or_default(meter_reading.coltura, "Coltura non indicata")
@@ -449,15 +440,20 @@ def build_colture_overview(db: Session, anno: int | None = None) -> CatColturaOv
             continue
 
         distretto_label = _label_or_default(meter_reading.punto_consegna, "Punto non indicato")
-        distretto_key = _normalize_text(meter_reading.distretto.num_distretto if meter_reading.distretto is not None else distretto_label)
-        if meter_reading.distretto is not None:
+        distretto = meter_reading.distretto
+        if distretto is not None:
+            num_distretto = distretto.num_distretto
+            nome_distretto = distretto.nome_distretto
+            distretto_key = _normalize_text(num_distretto)
             distretto_label = _label_or_default(
-                f"{meter_reading.distretto.num_distretto} · {meter_reading.distretto.nome_distretto or 'Distretto non indicato'}",
+                f"{num_distretto} · {nome_distretto or 'Distretto non indicato'}",
                 distretto_label,
             )
-            indice_metadata = get_indice_metadata(meter_reading.distretto.num_distretto)
         else:
-            indice_metadata = get_indice_metadata(None)
+            num_distretto = None
+            nome_distretto = None
+            distretto_key = _normalize_text(distretto_label)
+        indice_metadata = get_indice_metadata(num_distretto)
         comune_label = "Comune non dedotto"
         comune_key = "COMUNE_NON_DEDOTTO"
         indice_key = indice_metadata.key
@@ -465,49 +461,36 @@ def build_colture_overview(db: Session, anno: int | None = None) -> CatColturaOv
         gruppo_label = build_irrigation_tariff_preview(
             coltura=meter_reading.coltura,
             sup_irrigata_ha=None,
-            nome_distretto=meter_reading.distretto.nome_distretto if meter_reading.distretto is not None else None,
-            num_distretto=meter_reading.distretto.num_distretto if meter_reading.distretto is not None else None,
+            nome_distretto=nome_distretto,
+            num_distretto=num_distretto,
             nome_comune=None,
         ).crop_group_label
         if gruppo_label:
             available_groups.add(gruppo_label)
 
         point_key = _normalize_text(f"{meter_reading.punto_consegna}|{meter_reading.matricola or ''}")
-        yearly_crop = crop_acc(yearly_accumulators, crop_label, gruppo_label)
-        yearly_crop.add_meter(
-            year=year,
-            point_key=point_key,
-            consumo_reale_mc=_decimal(consumo_reale_mc),
-            distretto_key=distretto_key,
-            distretto_label=distretto_label,
-            indice_key=indice_key,
-            indice_label=indice_label,
-            comune_key=comune_key,
-            comune_label=comune_label,
-        )
-
-        if anno_riferimento is None or year != anno_riferimento:
-            continue
-        available_distretti.add(distretto_label)
-        available_comuni.add(comune_label)
-        available_indici.add(indice_label)
-        selected_crop = crop_acc(selected_accumulators, crop_label, gruppo_label)
-        selected_crop.add_meter(
-            year=year,
-            point_key=point_key,
-            consumo_reale_mc=_decimal(consumo_reale_mc),
-            distretto_key=distretto_key,
-            distretto_label=distretto_label,
-            indice_key=indice_key,
-            indice_label=indice_label,
-            comune_key=comune_key,
-            comune_label=comune_label,
-        )
+        crop_stores = [yearly_accumulators]
+        if year == anno_riferimento:
+            available_distretti.add(distretto_label)
+            available_comuni.add(comune_label)
+            available_indici.add(indice_label)
+            crop_stores.append(selected_accumulators)
+        for crop_store in crop_stores:
+            crop_acc(crop_store, crop_label, gruppo_label).add_meter(
+                year=year,
+                point_key=point_key,
+                consumo_reale_mc=_decimal(consumo_reale_mc),
+                distretto_key=distretto_key,
+                distretto_label=distretto_label,
+                indice_key=indice_key,
+                indice_label=indice_label,
+                comune_key=comune_key,
+                comune_label=comune_label,
+            )
 
     for key, selected_crop in selected_accumulators.items():
-        yearly_crop = yearly_accumulators.get(key)
-        if yearly_crop is not None:
-            selected_crop.years = yearly_crop.years
+        # Every selected crop is added right after the yearly crop with the same key.
+        selected_crop.years = yearly_accumulators[key].years
 
     items = sorted(
         (_serialize_crop(item) for item in selected_accumulators.values()),
