@@ -989,14 +989,14 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
             </div>
           }
         />
-        <div className={compactTable ? "p-4" : "p-6"}>
+        <div className={rowClasses.panelBody}>
           {loading ? (
             <p className="text-sm text-gray-500">Caricamento stato sync in corso...</p>
           ) : !syncStatus ? (
             <EmptyState icon={RefreshIcon} title="Nessuno stato disponibile" description="Impossibile leggere lo stato della sync dal backend." />
           ) : (
             <div className="overflow-x-auto">
-              <table className={`data-table ${compactTable ? "text-[12px]" : ""}`}>
+              <table className={`data-table ${rowClasses.table}`}>
                 <thead>
                   <tr>
                     <th>Entity</th>
@@ -1111,7 +1111,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
           title="Report finale importazione"
           description="Riepilogo persistito per gli ultimi job WhiteCompany: range, sorgente, esito, durata e preview anomalie."
         />
-        <div className={compactTable ? "p-4" : "p-6"}>
+        <div className={rowClasses.panelBody}>
           {finalReports.length > 0 ? (
             <div className="mb-4 flex flex-wrap gap-2">
               <button className="btn-secondary" type="button" onClick={handleExportFinalReportsJson}>
@@ -1125,7 +1125,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
           {finalReports.length === 0 ? (
             <EmptyState icon={CheckIcon} title="Nessun report finale disponibile" description="Avvia almeno una sync per generare il riepilogo finale persistito nel job." />
           ) : (
-            <div className={`grid ${compactTable ? "gap-3" : "gap-4"}`}>
+            <div className={`grid ${rowClasses.reportGrid}`}>
               {finalReports.map(({ status, report }) => {
                 const definition = ENTITY_DEFINITIONS.find((item) => item.key === status.entity);
                 const toneClassName =
@@ -1144,7 +1144,7 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
                         <p className="mt-1 text-xs text-gray-500">{formatDateTime(report.generatedAt)}</p>
                       </div>
                     </div>
-                    <div className={`mt-3 grid ${compactTable ? "gap-2 sm:grid-cols-2" : "gap-3 sm:grid-cols-4"}`}>
+                    <div className={`mt-3 grid ${rowClasses.reportMetrics}`}>
                       <div className="rounded-xl border border-white/80 bg-white/80 px-3 py-2">
                         <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400">Range</p>
                         <p className="mt-1 text-sm text-gray-700">{report.dateFrom || report.dateTo ? `${report.dateFrom ?? "?"} → ${report.dateTo ?? "?"}` : "Non applicabile"}</p>
