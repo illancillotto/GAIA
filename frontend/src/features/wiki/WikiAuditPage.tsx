@@ -465,7 +465,7 @@ export function WikiAuditPage() {
         <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Top tool</p>
           <div className="mt-3 space-y-2">
-            {(summary?.top_tools ?? pageStats.topTools).length > 0 ? (summary?.top_tools ?? pageStats.topTools).map((item) => (
+            {topTools.length > 0 ? topTools.map((item) => (
               <div key={item.key} className="flex items-center justify-between rounded-xl bg-[#f7f8f5] px-3 py-2 text-sm">
                 <span className="truncate font-medium text-[#1D4E35]">{item.key}</span>
                 <span className="text-gray-500">{item.count}</span>
@@ -476,7 +476,7 @@ export function WikiAuditPage() {
         <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Top moduli</p>
           <div className="mt-3 space-y-2">
-            {(summary?.top_modules ?? pageStats.topModules).length > 0 ? (summary?.top_modules ?? pageStats.topModules).map((item) => (
+            {topModules.length > 0 ? topModules.map((item) => (
               <div key={item.key} className="flex items-center justify-between rounded-xl bg-[#f7f8f5] px-3 py-2 text-sm">
                 <span className="truncate font-medium text-[#1D4E35]">{item.key}</span>
                 <span className="text-gray-500">{item.count}</span>
@@ -487,7 +487,7 @@ export function WikiAuditPage() {
         <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Top intent</p>
           <div className="mt-3 space-y-2">
-            {(summary?.top_intents ?? pageStats.topIntents).length > 0 ? (summary?.top_intents ?? pageStats.topIntents).map((item) => (
+            {topIntents.length > 0 ? topIntents.map((item) => (
               <div key={item.key} className="flex items-center justify-between rounded-xl bg-[#f7f8f5] px-3 py-2 text-sm">
                 <span className="truncate font-medium text-[#1D4E35]">{item.key}</span>
                 <span className="text-gray-500">{item.count}</span>
@@ -498,7 +498,7 @@ export function WikiAuditPage() {
         <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Denied frequenti</p>
           <div className="mt-3 space-y-2">
-            {(summary?.top_denied_tools ?? pageStats.topDeniedTools).length > 0 ? (summary?.top_denied_tools ?? pageStats.topDeniedTools).map((item) => (
+            {topDeniedTools.length > 0 ? topDeniedTools.map((item) => (
               <div key={item.key} className="flex items-center justify-between rounded-xl bg-[#fff6f6] px-3 py-2 text-sm">
                 <span className="truncate font-medium text-rose-700">{item.key}</span>
                 <span className="text-rose-500">{item.count}</span>
@@ -512,7 +512,7 @@ export function WikiAuditPage() {
         <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Latenza per mode</p>
           <div className="mt-3 space-y-2">
-            {(summary?.latency_by_mode ?? []).length > 0 ? summary?.latency_by_mode.map((item) => (
+            {latencyByMode.length > 0 ? latencyByMode.map((item) => (
               <div key={item.mode} className="flex items-center justify-between rounded-xl bg-[#f7f8f5] px-3 py-2 text-sm">
                 <span className="truncate font-medium text-[#1D4E35]">{item.mode}</span>
                 <span className="text-gray-500">{formatWikiAuditLatency(item.avg_latency_ms)}</span>
@@ -523,7 +523,7 @@ export function WikiAuditPage() {
         <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Trend ultimi 7 giorni</p>
           <div className="mt-3 space-y-2">
-            {(summary?.daily_counts ?? []).length > 0 ? summary?.daily_counts.map((item) => (
+            {dailyCounts.length > 0 ? dailyCounts.map((item) => (
               <div key={item.day} className="flex items-center justify-between rounded-xl bg-[#f7f8f5] px-3 py-2 text-sm">
                 <span className="truncate font-medium text-[#1D4E35]">{item.day}</span>
                 <span className="text-gray-500">Tot {item.total} / Denied {item.denied}</span>
