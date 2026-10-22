@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from decimal import Decimal
 import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
 from math import ceil, cos, radians, sqrt
 from typing import Any
 from uuid import UUID
@@ -14,8 +14,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.catasto_phase1 import CatAdeAlignmentAuditChange, CatAdeAlignmentAuditRun, CatAdeSyncRun
-
+from app.models.catasto_phase1 import (
+    CatAdeAlignmentAuditChange,
+    CatAdeAlignmentAuditRun,
+    CatAdeSyncRun,
+)
 
 ADE_WFS_URL = "https://wfs.cartografia.agenziaentrate.gov.it/inspire/wfs/owfs01.php"
 ADE_WFS_CRS = "EPSG:6706"
@@ -422,11 +425,18 @@ def mark_ade_sync_run_failed(
         f"Run AdE interrotto manualmente dopo {completed_tiles}/{total_tiles} tile. "
         "Rilanciare il comprensorio."
     )
-    run.completed_at = datetime.now(timezone.utc)
+    run.completed_at = datetime.now(UTC)
     db.add(run)
     db.commit()
     db.refresh(run)
     return get_ade_sync_run_status(db, str(run.id))
+
+
+def _require_ade_sync_run(db: Session, run_key: UUID, missing_message: str) -> CatAdeSyncRun:
+    run = db.get(CatAdeSyncRun, run_key)
+    if run is None:
+        raise ValueError(missing_message)
+    return run
 
 
 def execute_ade_sync_run(
@@ -440,9 +450,7 @@ def execute_ade_sync_run(
     except ValueError as exc:
         raise ValueError("Run AdE non valido.") from exc
 
-    run = db.get(CatAdeSyncRun, run_uuid)
-    if run is None:
-        raise ValueError("Run AdE non trovato.")
+    run = _require_ade_sync_run(db, run_uuid, "Run AdE non trovato.")
 
     bbox_json = run.request_bbox_json
     bbox = AdeWfsBbox(
@@ -477,16 +485,13 @@ def execute_ade_sync_run(
         with_geometry_refs: set[str] = set()
         for tile_index, tile in enumerate(tiles, start=1):
             for feature in ade_client.fetch_parcels_bbox(tile, count=count, max_pages=max_pages_per_tile):
-                previous = deduped.get(feature.national_cadastral_reference)
                 deduped[feature.national_cadastral_reference] = feature
                 if feature.geometry_wkt_6706:
                     with_geometry_refs.add(feature.national_cadastral_reference)
-                elif previous and previous.geometry_wkt_6706:
-                    with_geometry_refs.add(feature.national_cadastral_reference)
 
-            run = db.get(CatAdeSyncRun, run_uuid)
-            if run is None:
-                raise ValueError("Run AdE non trovato durante l'aggiornamento progresso.")
+            run = _require_ade_sync_run(
+                db, run_uuid, "Run AdE non trovato durante l'aggiornamento progresso."
+            )
             run.tiles_completed = tile_index
             run.features = len(deduped)
             run.with_geometry = len(with_geometry_refs)
@@ -499,9 +504,7 @@ def execute_ade_sync_run(
             db.commit()
 
         features = list(deduped.values())
-        run = db.get(CatAdeSyncRun, run_uuid)
-        if run is None:
-            raise ValueError("Run AdE non trovato prima della persistenza.")
+        run = _require_ade_sync_run(db, run_uuid, "Run AdE non trovato prima della persistenza.")
         run.progress_phase = "persisting"
         run.progress_message = f"Persistenza staging AdE in corso: {len(features)} particelle univoche."
         run.features = len(features)
@@ -510,9 +513,7 @@ def execute_ade_sync_run(
         db.commit()
 
         persisted = upsert_ade_parcels(db, features, run_id=str(run.id))
-        run = db.get(CatAdeSyncRun, run.id)
-        if run is None:
-            raise ValueError("Run AdE non trovato dopo persistenza.")
+        run = _require_ade_sync_run(db, run.id, "Run AdE non trovato dopo persistenza.")
         run.status = "completed"
         run.progress_phase = "completed"
         run.progress_message = (
@@ -523,7 +524,7 @@ def execute_ade_sync_run(
         run.features = len(features)
         run.upserted = persisted["upserted"]
         run.with_geometry = persisted["with_geometry"]
-        run.completed_at = datetime.now(timezone.utc)
+        run.completed_at = datetime.now(UTC)
         db.add(run)
         db.commit()
         return {
@@ -546,7 +547,7 @@ def execute_ade_sync_run(
             run.progress_phase = "failed"
             run.error = str(exc)
             run.progress_message = f"Run AdE fallito dopo {int(run.tiles_completed or 0)}/{int(run.tiles or 0)} tile: {exc}"
-            run.completed_at = datetime.now(timezone.utc)
+            run.completed_at = datetime.now(UTC)
             db.add(run)
             db.commit()
         raise
@@ -556,7 +557,7 @@ def upsert_ade_parcels(db: Session, features: list[AdeParcelFeature], *, run_id:
     if not features:
         return {"upserted": 0, "with_geometry": 0}
 
-    fetched_at = datetime.now(timezone.utc)
+    fetched_at = datetime.now(UTC)
     upserted = 0
     with_geometry = 0
     for feature in features:
@@ -1054,7 +1055,7 @@ def _create_ade_alignment_audit_run(
         counters_json=_json_ready(result.get("counters", {})),
         warnings_json=_json_ready(result.get("warnings", [])),
         started_at=started_at,
-        completed_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(UTC),
     )
     db.add(audit_run)
     db.flush()
@@ -1807,7 +1808,7 @@ def apply_ade_alignment(
         "max_lon": bbox["max_lon"],
         "max_lat": bbox["max_lat"],
     }
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     cte = f"""
         WITH scope AS (
             SELECT ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326) AS geom
