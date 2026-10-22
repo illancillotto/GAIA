@@ -13,6 +13,10 @@ def _safe_float(x) -> float:
         return 0.0
 
 
+def _liters_sum(items: list[VehicleFuelLog]) -> float:
+    return sum(_safe_float(log.liters) for log in items)
+
+
 def _avg(values: list[float]) -> float | None:
     if not values:
         return None

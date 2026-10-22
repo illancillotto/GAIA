@@ -31,6 +31,7 @@ from app.modules.operazioni.routes._driver_mismatch import (
     load_driver_mismatch_inputs,
 )
 from app.modules.operazioni.routes._fuel_log_aggregates import (
+    _liters_sum,
     _metrics_for_logs,
     _safe_float,
     _top_stations_for_logs,
@@ -437,7 +438,7 @@ def fuel_analytics(
             id=entity_id,
             label=label,
             refuel_count=len(items),
-            total_liters=round(sum(_safe_float(log.liters) for log in items), 2),
+            total_liters=round(_liters_sum(items), 2),
             total_cost=round(sum(_safe_float(log.total_cost) for log in items), 2),
             **_fuel_average_fields(averages),
         )
@@ -660,11 +661,9 @@ def fuel_analytics(
         for v in db.scalars(select(Vehicle).where(Vehicle.id.in_(rel_vids))).all():
             rel_vmap[str(v.id)] = v
 
-        def _rel_score(vid: str, logs_by_related_vehicle=rel_by_vehicle) -> float:
-            return sum(_safe_float(log.liters) for log in logs_by_related_vehicle[vid])
-
-        for vid in sorted(rel_by_vehicle.keys(), key=_rel_score, reverse=True)[:5]:
-            ls = rel_by_vehicle[vid]
+        for vid, ls in sorted(
+            rel_by_vehicle.items(), key=lambda item: _liters_sum(item[1]), reverse=True
+        )[:5]:
             related_averages = _metrics_for_logs(ls)
             v = rel_vmap.get(vid)
             related_items.append(_related_usage_item(
@@ -698,12 +697,10 @@ def fuel_analytics(
             rkey = _fuel_operator_key(log)
             rel_by_op[rkey].append(log)
 
-        def _rel_score_op(operator_key, logs_by_related_operator=rel_by_op) -> float:
-            return sum(_safe_float(log.liters) for log in logs_by_related_operator[operator_key])
-
         related_ops: list[FuelRelatedUsageItem] = []
-        for k in sorted(rel_by_op.keys(), key=_rel_score_op, reverse=True)[:5]:
-            ls = rel_by_op[k]
+        for k, ls in sorted(
+            rel_by_op.items(), key=lambda item: _liters_sum(item[1]), reverse=True
+        )[:5]:
             related_averages = _metrics_for_logs(ls)
             rid, rlabel = _op_display(k)
             related_ops.append(_related_usage_item(
