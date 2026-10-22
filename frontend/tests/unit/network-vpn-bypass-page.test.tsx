@@ -430,6 +430,14 @@ function allApiMocks() {
   ];
 }
 
+function subjectCard(label: string) {
+  const card = screen
+    .getAllByText(label)
+    .map((element) => element.closest("article"))
+    .find((article) => article !== null && within(article).queryByRole("button", { name: "Apri tracking" }) !== null);
+  return card as HTMLElement;
+}
+
 async function renderLoaded() {
   render(<NetworkVpnBypassPage />);
   await screen.findByText("Transient S1");
@@ -671,6 +679,35 @@ describe("NetworkVpnBypassPage console", () => {
     const overlay = screen.getByText("Tracking rapido").closest("div.fixed") as HTMLElement;
     fireEvent.click(overlay);
     expect(screen.queryByText("Tracking rapido")).not.toBeInTheDocument();
+  });
+
+  test("shows subject address and MAC labels in cards and modal for tracked without MAC history and untracked", async () => {
+    mocks.listSubjects.mockResolvedValueOnce([S4, { ...S5, activity_summary: makeSummary({ suspicious_events: 1 }) }]);
+    await renderLoaded();
+
+    const trackedCard = subjectCard("Device senza attivita");
+    expect(within(trackedCard).getByText("Tracked device")).toBeInTheDocument();
+    expect(within(trackedCard).getByText("10.0.0.20")).toBeInTheDocument();
+    expect(within(trackedCard).queryByText(/^MAC /)).not.toBeInTheDocument();
+    const proxyCard = subjectCard("proxy.example");
+    expect(within(proxyCard).getByText("Untracked")).toBeInTheDocument();
+    expect(within(proxyCard).getAllByText("proxy.example")).toHaveLength(2);
+    expect(within(proxyCard).queryByText(/^MAC /)).not.toBeInTheDocument();
+
+    fireEvent.click(within(trackedCard).getByRole("button", { name: "Apri tracking" }));
+    const trackedModal = within(screen.getByText("Tracking rapido").closest("div.max-h-\\[92vh\\]") as HTMLElement);
+    expect(trackedModal.getByRole("heading", { level: 2, name: "Device senza attivita" })).toBeInTheDocument();
+    expect(trackedModal.getByText("Tracked")).toBeInTheDocument();
+    // Indirizzo nell'header e nello storico rete, senza riga MAC.
+    expect(trackedModal.getAllByText("10.0.0.20")).toHaveLength(2);
+    expect(trackedModal.queryByText(/^MAC:/)).not.toBeInTheDocument();
+    fireEvent.click(trackedModal.getByRole("button", { name: "Chiudi" }));
+
+    fireEvent.click(within(proxyCard).getByRole("button", { name: "Apri tracking" }));
+    const proxyModal = within(screen.getByText("Tracking rapido").closest("div.max-h-\\[92vh\\]") as HTMLElement);
+    expect(proxyModal.getAllByText("proxy.example")).toHaveLength(2);
+    expect(proxyModal.getByText("Untracked")).toBeInTheDocument();
+    expect(proxyModal.queryByText(/^MAC:/)).not.toBeInTheDocument();
   });
 
   test("opens the tracking modal for an untracked subject with partial counters", async () => {
