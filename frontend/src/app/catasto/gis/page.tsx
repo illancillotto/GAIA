@@ -12,7 +12,7 @@ import {
   hasIncompleteParcelKey,
   selectParcelRoleBadge,
 } from "./parcel-popup-presentation";
-import { getDui2026PopupHeader, getWhiteCompanyPopupFields } from "./overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields } from "./overlay-popup-presentation";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -1172,7 +1172,7 @@ export default function CatastoGisPage() {
                         <div className="rounded-xl bg-white/75 px-3 py-2 shadow-sm ring-1 ring-slate-200/60">
                           <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Coltura</div>
                           <div className="mt-1 font-semibold text-slate-800">
-                            {popupDuiDetail?.coltura ?? String(popupDuiFeature.properties.coltura ?? "-")}
+                            {getDui2026PopupField(popupDuiFeature, popupDuiDetail, "coltura")}
                           </div>
                         </div>
                         <div className="rounded-xl bg-white/75 px-3 py-2 shadow-sm ring-1 ring-slate-200/60">
@@ -1188,13 +1188,13 @@ export default function CatastoGisPage() {
                         <div className="rounded-xl bg-white/75 px-3 py-2 shadow-sm ring-1 ring-slate-200/60">
                           <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Contatore</div>
                           <div className="mt-1 font-semibold text-slate-800">
-                            {popupDuiDetail?.contatore ?? String(popupDuiFeature.properties.contatore ?? "-")}
+                            {getDui2026PopupField(popupDuiFeature, popupDuiDetail, "contatore")}
                           </div>
                         </div>
                         <div className="rounded-xl bg-white/75 px-3 py-2 shadow-sm ring-1 ring-slate-200/60">
                           <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Telerilev.</div>
                           <div className="mt-1 font-semibold text-slate-800">
-                            {popupDuiDetail?.telerilev ?? String(popupDuiFeature.properties.telerilev ?? "-")}
+                            {getDui2026PopupField(popupDuiFeature, popupDuiDetail, "telerilev")}
                           </div>
                         </div>
                       </div>
@@ -1202,9 +1202,9 @@ export default function CatastoGisPage() {
                       <div className="mt-3 rounded-2xl border border-cyan-100 bg-cyan-50/70 px-3 py-3">
                         <div className="text-[10px] font-semibold uppercase tracking-widest text-cyan-700">Dati domanda</div>
                         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-700">
-                          <span>CF: <span className="font-mono font-semibold">{popupDuiDetail?.codice_fiscale ?? String(popupDuiFeature.properties.codice_fiscale ?? "-")}</span></span>
-                          <span>Tipo: <span className="font-semibold">{popupDuiDetail?.tipo_domanda ?? String(popupDuiFeature.properties.tipo_domanda ?? "-")}</span></span>
-                          <span>Data: <span className="font-semibold">{popupDuiDetail?.data_domanda ?? String(popupDuiFeature.properties.data_domanda ?? "-")}</span></span>
+                          <span>CF: <span className="font-mono font-semibold">{getDui2026PopupField(popupDuiFeature, popupDuiDetail, "codice_fiscale")}</span></span>
+                          <span>Tipo: <span className="font-semibold">{getDui2026PopupField(popupDuiFeature, popupDuiDetail, "tipo_domanda")}</span></span>
+                          <span>Data: <span className="font-semibold">{getDui2026PopupField(popupDuiFeature, popupDuiDetail, "data_domanda")}</span></span>
                           <span>Poligoni: <span className="font-semibold">{(popupDuiDetail?.n_poligoni ?? 1).toLocaleString("it-IT")}</span></span>
                         </div>
                         {popupDuiDetail?.telefono ? (

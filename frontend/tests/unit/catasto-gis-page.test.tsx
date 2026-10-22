@@ -1264,4 +1264,47 @@ describe("CatastoGisPage", () => {
       expect(screen.getByText("Proprieta")).toBeInTheDocument();
     });
   });
+
+  describe("H03c DUI popup field fallback characterization", () => {
+    const openDuiWith = async (detail: unknown, properties: Record<string, unknown>) => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetDui2026LatestLayer).toHaveBeenCalled());
+      mocks.catastoGisGetDui2026DomandaDetail.mockResolvedValueOnce(detail);
+      await act(async () => {
+        await (mocks.mapProps.onOverlayFeatureClick as (value: unknown) => Promise<void>)({ layer_key: "dui-2026-live", properties: { domanda_irrigua: "DUI-7", ...properties } });
+      });
+      return screen.getByRole("button", { name: "Chiudi dettaglio domanda DUI 2026" }).closest(".pointer-events-none") as HTMLElement;
+    };
+    const tileValues = (popup: HTMLElement) =>
+      Array.from(popup.querySelectorAll("div.grid-cols-2 > div > div.mt-1")).map((node) => node.outerHTML);
+    const tile = (value: string) => `<div class="mt-1 font-semibold text-slate-800">${value}</div>`;
+    const domandaRow = (popup: HTMLElement) => (popup.querySelector("div.border-cyan-100 > div.mt-2") as HTMLElement).innerHTML;
+    const domandaHtml = (cf: string, tipo: string, data: string) =>
+      `<span>CF: <span class="font-mono font-semibold">${cf}</span></span><span>Tipo: <span class="font-semibold">${tipo}</span></span>` +
+      `<span>Data: <span class="font-semibold">${data}</span></span><span>Poligoni: <span class="font-semibold">1</span></span>`;
+
+    test("keeps non-nullish detail values, including empty strings, over feature properties", async () => {
+      const popup = await openDuiWith(
+        { domanda_irrigua: "DUI-7", coltura: "", contatore: "CD", telerilev: "TD", codice_fiscale: "CFD", tipo_domanda: "", data_domanda: "2026-03-03", n_poligoni: 1, in_ruolo_2025: false, ruolo_summary: null },
+        { coltura: "Fc", contatore: "Fk", telerilev: "Ft", codice_fiscale: "Fcf", tipo_domanda: "Ftd", data_domanda: "Fdd" },
+      );
+      expect(tileValues(popup)).toEqual([tile(""), tile("-"), tile("CD"), tile("TD")]);
+      expect(domandaRow(popup)).toBe(domandaHtml("CFD", "", "2026-03-03"));
+    });
+
+    test("falls back to stringified feature properties, then to a dash, when detail values are nullish", async () => {
+      const popup = await openDuiWith(
+        { domanda_irrigua: "DUI-7", coltura: null, telerilev: null, codice_fiscale: null, tipo_domanda: null, n_poligoni: 1, in_ruolo_2025: false, ruolo_summary: null },
+        { coltura: 0, contatore: false, telerilev: null, codice_fiscale: 12, tipo_domanda: "", data_domanda: undefined },
+      );
+      expect(tileValues(popup)).toEqual([tile("0"), tile("-"), tile("false"), tile("-")]);
+      expect(domandaRow(popup)).toBe(domandaHtml("12", "", "-"));
+    });
+
+    test("uses stringified feature properties while no detail is loaded", async () => {
+      const popup = await openDuiWith(null, { coltura: "Grano", contatore: 3, telerilev: true, codice_fiscale: "CFF", tipo_domanda: "T", data_domanda: "2026-04-04" });
+      expect(tileValues(popup)).toEqual([tile("Grano"), tile("-"), tile("3"), tile("true")]);
+      expect(domandaRow(popup)).toBe(domandaHtml("CFF", "T", "2026-04-04"));
+    });
+  });
 });

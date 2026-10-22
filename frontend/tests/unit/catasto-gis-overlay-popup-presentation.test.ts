@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { getDui2026PopupHeader, getWhiteCompanyPopupFields } from "@/app/catasto/gis/overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields } from "@/app/catasto/gis/overlay-popup-presentation";
 import type { Dui2026DomandaDetailResponse } from "@/types/gis";
 
 describe("overlay popup presentation", () => {
@@ -18,6 +18,18 @@ describe("overlay popup presentation", () => {
       { layer_key: "dui-2026-live", properties: { domanda_irrigua: "DUI-5", intestatario: "Fonte GIS", in_ruolo_2025: true } },
       { domanda_irrigua: null, intestatario: null, in_ruolo_2025: null } as unknown as Dui2026DomandaDetailResponse,
     )).toEqual({ domanda: "DUI-5", color: "#0F766E", label: "Fonte GIS", hasRuolo: true });
+  });
+
+  test("resolves DUI popup fields from detail, stringified feature properties or a dash", () => {
+    const feature = { layer_key: "dui-2026-live", properties: { coltura: "Fc", contatore: 0, telerilev: false, codice_fiscale: null, data_domanda: "Fd" } };
+    const detail = { coltura: "", contatore: null, telerilev: undefined, tipo_domanda: "Td" } as unknown as Dui2026DomandaDetailResponse;
+    expect(getDui2026PopupField(feature, detail, "coltura")).toBe("");
+    expect(getDui2026PopupField(feature, detail, "contatore")).toBe("0");
+    expect(getDui2026PopupField(feature, detail, "telerilev")).toBe("false");
+    expect(getDui2026PopupField(feature, detail, "codice_fiscale")).toBe("-");
+    expect(getDui2026PopupField(feature, detail, "tipo_domanda")).toBe("Td");
+    expect(getDui2026PopupField(feature, null, "data_domanda")).toBe("Fd");
+    expect(getDui2026PopupField(feature, null, "tipo_domanda")).toBe("-");
   });
 
   test("derives trimmed WhiteCompany fields with fallbacks", () => {

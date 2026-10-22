@@ -16,6 +16,17 @@ export function getDui2026PopupHeader(
   return { domanda, color, label, hasRuolo };
 }
 
+type Dui2026PopupFieldKey = "coltura" | "contatore" | "telerilev" | "codice_fiscale" | "tipo_domanda" | "data_domanda";
+
+/** DUI popup text field: the loaded detail wins unless nullish, then the stringified feature property, then "-". */
+export function getDui2026PopupField(
+  feature: GisOverlayFeatureClick,
+  detail: Dui2026DomandaDetailResponse | null,
+  key: Dui2026PopupFieldKey,
+): string {
+  return detail?.[key] ?? String(feature.properties[key] ?? "-");
+}
+
 function overlayPropertyText(properties: Record<string, unknown> | null | undefined, key: string): string | null {
   const value = properties?.[key];
   if (value == null) return null;
