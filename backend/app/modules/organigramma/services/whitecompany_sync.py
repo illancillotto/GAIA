@@ -60,6 +60,11 @@ def _parse_source_field(value: str | None) -> dict[str, str]:
     return result
 
 
+def _parse_wc_int(value: str | None) -> int | None:
+    """Return a WhiteCompany id read from ``source_field`` when it is a non-empty digit string."""
+    return int(value) if value and value.isdigit() else None
+
+
 def _resolve_root_unit(db: Session, chart_wc_id: int) -> OrgUnit | None:
     link = _find_unit_link(db, chart_wc_id)
     if link is None or link.org_unit_id is None:
@@ -222,16 +227,15 @@ def _build_chart_unit_placement(
     area_unit_depth_by_id: dict[UUID, int] = {root_unit.id: 0}
     for area_entry, _area_chart in area_rows:
         metadata = _parse_source_field(area_entry.source_field)
-        parent_wc_id = metadata.get("parent")
         area_unit = _resolve_unit_by_wc_id(db, area_entry.wc_id)
-        if parent_wc_id and parent_wc_id.isdigit():
-            parent_unit = _resolve_unit_by_wc_id(db, int(parent_wc_id))
+        parent_wc_id = _parse_wc_int(metadata.get("parent"))
+        if parent_wc_id is not None:
+            parent_unit = _resolve_unit_by_wc_id(db, parent_wc_id)
             if area_unit is None or parent_unit is None:
                 continue
             area_children_by_unit_id[parent_unit.id].append(area_unit)
-        depth = metadata.get("depth")
-        if area_unit is not None and depth and depth.isdigit():
-            area_unit_depth_by_id[area_unit.id] = int(depth)
+        if area_unit is not None and (depth := _parse_wc_int(metadata.get("depth"))) is not None:
+            area_unit_depth_by_id[area_unit.id] = depth
 
     for child_units in area_children_by_unit_id.values():
         child_units.sort(key=lambda unit: (unit.sort_order, unit.nome.lower(), str(unit.id)))
@@ -375,10 +379,10 @@ def sync_from_whitecompany(db: Session, *, user_id: int | None) -> WhiteCompanyS
             continue
 
         metadata = _parse_source_field(entry.source_field)
-        parent_wc_id = metadata.get("parent")
+        parent_wc_id = _parse_wc_int(metadata.get("parent"))
         parent_unit_id: UUID | None = None
-        if parent_wc_id and parent_wc_id.isdigit():
-            parent_unit = _resolve_unit_by_wc_id(db, int(parent_wc_id))
+        if parent_wc_id is not None:
+            parent_unit = _resolve_unit_by_wc_id(db, parent_wc_id)
             if parent_unit is not None and parent_unit.id != unit.id:
                 parent_unit_id = parent_unit.id
 
@@ -443,10 +447,9 @@ def sync_from_whitecompany(db: Session, *, user_id: int | None) -> WhiteCompanyS
                 continue
 
             metadata = _parse_source_field(entry.source_field)
-            parent_operator_wc_id: int | None = None
+            parent_operator_wc_id = _parse_wc_int(metadata.get("parent"))
             manager_user_id: int | None = None
-            if (raw_parent_wc_id := metadata.get("parent")) and raw_parent_wc_id.isdigit():
-                parent_operator_wc_id = int(raw_parent_wc_id)
+            if parent_operator_wc_id is not None:
                 parent_operator = operators_by_wc_id.get(parent_operator_wc_id)
                 if parent_operator is not None and parent_operator.gaia_user_id != gaia_user_id:
                     manager_user_id = parent_operator.gaia_user_id
