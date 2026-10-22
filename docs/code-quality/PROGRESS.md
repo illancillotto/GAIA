@@ -13636,3 +13636,53 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   bonifica alert riservati gia assegnati a non-admin prima del deploy; selettore
   assegnatario non filtrato in UI; route syslog Sophos aperta a ogni utente del
   modulo rete (finding preesistente, decisione utente).
+
+## 2026-10-22 - Ondate 5 e 6: undici slice hotspot, T01 respinta
+
+- Slice committate (una per commit, review indipendente su ciascuna, ratchet
+  merge-base e branch a zero finding, coverage 100% sui runtime toccati):
+  R184 operazioni `fuel_analytics` 170 -> 146 (REORGANIZED: closure spostate in
+  `_fuel_log_aggregates.py`); R185 network `run_network_scan` 158 -> 145
+  (IMPROVED, file cognitive 624 -> 618); R186 organigramma
+  `sync_from_whitecompany` 145 -> 106 (IMPROVED solo sul netto: file -16, 23
+  punti nell'helper, +2 warning); R187 presenze dettaglio collaboratore 233 -> 231
+  (IMPROVED, dedup); R188 elaborazioni settings 256 -> 246 (IMPROVED sul target,
+  aggregato -4 cognitive / +1 cyclomatic / +2 warning); R189 catasto GIS 283 -> 271
+  (REORGANIZED); R190 me 258 -> 226 (REORGANIZED, aggregato invariato; ramo
+  irraggiungibile coperto dall'eccezione 2026-08-07 di TEST_COVERAGE_100_PLAN);
+  R191 utenze dettaglio 254 -> 246 (REORGANIZED); R192 catasto `MapContainer`
+  246 -> 203 (IMPROVED, netto reale circa -23 cognitive, +1 warning); R194
+  elaborazioni Bonifica sync 248 -> 231 (IMPROVED, file 560 -> 524, -1 warning);
+  R195 network rollup firewall 145 -> 127 (REORGANIZED: il calo e quasi tutto
+  doppio conteggio della closure; guardia morta `if rows:` rimossa con prova,
+  UP017 corretto).
+- Regole di processo aggiunte: niente snapshot nei test (prove di identita DOM
+  solo nelle evidence); IMPROVED solo se scende anche l'aggregato; warning nuove
+  sempre dichiarate; niente layout non-ruff o compattazioni per il budget LOC
+  (accettati con nota due casi idiomatici su codice nuovo: R185, R194).
+- Bloccate e parcheggiate: R193 presenze giornaliere (IMPROVED nel merito, -11
+  cognitive aggregato) e R196 utenti GAIA (REORGANIZED). Il ratchet merge-base
+  segnala `ambiguous_identity` su `useEffect[0]<callback>` non toccati: la
+  baseline del merge-base e generata su un commit precedente e la prova R146 non
+  chiude la fence fra effetti adiacenti. Si riprendono dopo il riallineamento
+  della baseline (D-RU3), insieme al filtro sidebar VPN/Proxy Bypass.
+- T01 (tooling matcher, `held_source_edges`): tre versioni, tre giri di review
+  avversariale. La v3 risolve R193/R196 ma lascia un controesempio
+  (`v3_swap_dup_among_homonyms`: scambio di omonimi senza righe proprie che
+  nasconde una crescita); l'unica guardia che lo chiude riblocca R196. Decisione
+  utente: T01 respinta, gate invariato. Resta aperto il ticket N4 (difetto
+  preesistente R147/scorrimento Myers nella forma senza shift).
+- Gate sul risultato combinato (clone privato INT5): backend 7999 passed / 449
+  skipped / 2 failed, frontend 374 file / 6163 test, smoke, tsc, eslint src,
+  next build, quality-test, complexity-check, ratchet merge-base e branch a zero
+  finding. I 2 failure backend sono preesistenti e dipendono dall'ora:
+  `test_elaborazioni_posta_online` imposta la fascia 23-1 e fallisce fra le 23:00
+  e le 01:59 (riprodotto sulla HEAD pulita, verde con orologio fissato alle
+  10:00); serve un fix test-only separato. `lint-backend` rosso solo per
+  `ruolo/repositories.py` (freeze). Graphify utenze, catasto, network,
+  operazioni, organigramma, presenze, frontend e backend exit 0.
+- Metriche di repository: Error 1846 -> 1845, Warning 2723 -> 2725, violation
+  4569 -> 4570, callable cognitive >200 11 -> 11, somma cognitive 78212 -> 78037.
+  Progresso locale reale ma piccolo sul target (Error <=978, Warning <=2068,
+  nessun callable >200): goal globale non raggiunto. `baseline-verify` del branch
+  va risincronizzato (gia disallineato dopo F06).
