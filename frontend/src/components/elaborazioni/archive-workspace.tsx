@@ -24,7 +24,7 @@ import {
   searchCatastoDocuments,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { CatastoComune, CatastoDocument, ElaborazioneBatch, ElaborazioneBatchDetail } from "@/types/api";
 
 type ArchiveView = "batches" | "documents";
@@ -290,7 +290,7 @@ export function ElaborazioneArchiveWorkspaceContent({
       });
       setBatchError(null);
     } catch (loadError) {
-      setBatchError(loadError instanceof Error ? loadError.message : "Errore caricamento batch");
+      setBatchError(errorMessageOr(loadError, "Errore caricamento batch"));
     }
   }
 
@@ -304,7 +304,7 @@ export function ElaborazioneArchiveWorkspaceContent({
       await refreshBatches();
       setBatchError(null);
     } catch (cancelError) {
-      setBatchError(cancelError instanceof Error ? cancelError.message : "Errore annullamento batch");
+      setBatchError(errorMessageOr(cancelError, "Errore annullamento batch"));
     } finally {
       setCancelBusyId(null);
     }
@@ -320,7 +320,7 @@ export function ElaborazioneArchiveWorkspaceContent({
       await refreshBatches();
       setBatchError(null);
     } catch (retryError) {
-      setBatchError(retryError instanceof Error ? retryError.message : "Errore retry batch");
+      setBatchError(errorMessageOr(retryError, "Errore retry batch"));
     } finally {
       setRetryBusyId(null);
     }
@@ -336,7 +336,7 @@ export function ElaborazioneArchiveWorkspaceContent({
       triggerDownload(blob, `request-${requestId}-artifacts.zip`);
       setBatchError(null);
     } catch (downloadError) {
-      setBatchError(downloadError instanceof Error ? downloadError.message : "Errore download artifact richiesta");
+      setBatchError(errorMessageOr(downloadError, "Errore download artifact richiesta"));
     } finally {
       setArtifactBusyRequestId(null);
     }
@@ -360,7 +360,7 @@ export function ElaborazioneArchiveWorkspaceContent({
       setSelectedDocumentIds([]);
       setDocumentsError(null);
     } catch (loadError) {
-      setDocumentsError(loadError instanceof Error ? loadError.message : "Errore caricamento archivio documenti");
+      setDocumentsError(errorMessageOr(loadError, "Errore caricamento archivio documenti"));
     } finally {
       setDocumentsBusy(false);
     }
@@ -376,7 +376,7 @@ export function ElaborazioneArchiveWorkspaceContent({
       triggerDownload(blob, documentItem.filename);
       setDocumentsError(null);
     } catch (downloadError) {
-      setDocumentsError(downloadError instanceof Error ? downloadError.message : "Errore download PDF");
+      setDocumentsError(errorMessageOr(downloadError, "Errore download PDF"));
     } finally {
       setDownloadingId(null);
     }
@@ -392,7 +392,7 @@ export function ElaborazioneArchiveWorkspaceContent({
       triggerDownload(blob, "catasto-documents-selection.zip");
       setDocumentsError(null);
     } catch (downloadError) {
-      setDocumentsError(downloadError instanceof Error ? downloadError.message : "Errore download ZIP selezione");
+      setDocumentsError(errorMessageOr(downloadError, "Errore download ZIP selezione"));
     } finally {
       setZipBusy(false);
     }
@@ -423,7 +423,7 @@ export function ElaborazioneArchiveWorkspaceContent({
           return next;
         });
       } catch (previewError) {
-        setBatchError(previewError instanceof Error ? previewError.message : "Errore caricamento preview PDF");
+        setBatchError(errorMessageOr(previewError, "Errore caricamento preview PDF"));
         setArtifactPreviewFailedIds((current) => ({ ...current, [request.id]: true }));
         return;
       } finally {
