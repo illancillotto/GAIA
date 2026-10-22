@@ -13902,3 +13902,35 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1832 -> 1828, Warning 2719 -> 2715, violation
   4551 -> 4543, callable cognitive >200 invariati a 10, somma cognitive
   77237 -> 76950. Goal globale non raggiunto.
+
+## 2026-10-22 - Ondata 19: sette slice
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding):
+  - R279 elaborazioni parser inCass (tabella regole colonna, rami riepilogo
+    unificati, 379 -> 338; differenziale su ~303000 righe dell'autore e ~403000
+    del reviewer senza differenze);
+  - R280 catasto dettaglio import (ternario sempre vero, `?? "tutti"`
+    irraggiungibile, `errorMessageOr`, 184 -> 150);
+  - R281 operazioni dashboard (pannello quick search condiviso, 139 -> 112, DOM
+    identico byte per byte in 4 stati);
+  - R282 operazioni import flotta (guardia data anticipata, rami irraggiungibili,
+    `_resolve_card_operator_id` riusato, 332 -> 307);
+  - R283 catasto distretti (avviso anno calcolato una volta, 232 -> 217);
+  - R284 presenze anomalie (updater editor condiviso, 192 -> 150);
+  - R285 network inference: TEST_ONLY, rimossa la classe artificiale
+    `FlippingTags` divenuta inutile dopo R229.
+- R279 corretto dal coordinatore prima del commit per lo style gate sui file
+  modificati (findings preesistenti I001, B905 con `strict=False`, RUF043 con
+  stringa raw), senza cambio di comportamento.
+- Gate sul risultato combinato (clone privato INT13): backend exit 0, frontend
+  6783 passed / 1 failed (`protected-page`, file non toccato, flaky da carico);
+  smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; style gate rosso solo per
+  `ruolo/repositories.py` (freeze). Graphify elaborazioni-worker, catasto,
+  operazioni, presenze, network, frontend e backend exit 0.
+- Nota funzionale emersa (R282, non toccata): stesso `WCRefuelEvent` riagganciabile
+  a una seconda transazione entro 12 ore nello stesso import.
+- Metriche di repository: Error 1828 -> 1825, Warning 2715 -> 2716, violation
+  4543 -> 4541, callable cognitive >200 invariati a 10, somma cognitive
+  76950 -> 76766. Goal globale non raggiunto.
