@@ -80,6 +80,12 @@ function intestatarioDisplayName(intestatario: CatIntestatario): string {
   );
 }
 
+function jobStatusToneClass(status: BulkOperationHistoryItem["status"]): string {
+  if (status === "completed") return "bg-emerald-50 text-emerald-700";
+  if (status === "failed") return "bg-red-50 text-red-700";
+  return "bg-blue-50 text-blue-700";
+}
+
 function formatJobStatus(status: BulkOperationHistoryItem["status"]): string {
   if (status === "pending") return "IN CODA";
   if (status === "processing") return "IN ELABORAZIONE";
@@ -980,11 +986,7 @@ export function AnagraficaBulkPanel() {
                     <span
                       className={[
                         "rounded-full px-2.5 py-1 text-xs font-semibold",
-                        job.status === "completed"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : job.status === "failed"
-                            ? "bg-red-50 text-red-700"
-                            : "bg-blue-50 text-blue-700",
+                        jobStatusToneClass(job.status),
                       ].join(" ")}
                     >
                       {job.status.toUpperCase()}
@@ -1063,11 +1065,7 @@ export function AnagraficaBulkPanel() {
                     <span
                       className={[
                         "rounded-full px-2.5 py-1",
-                        item.status === "completed"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : item.status === "failed"
-                            ? "bg-red-50 text-red-700"
-                            : "bg-blue-50 text-blue-700",
+                        jobStatusToneClass(item.status),
                       ].join(" ")}
                     >
                       {formatJobStatus(item.status)}
