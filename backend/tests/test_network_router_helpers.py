@@ -594,6 +594,64 @@ def test_activity_summary_malformed_bytes_all_tags_and_limit(
     assert proxy_only.proxy_suspected_events == 1
 
 
+def test_activity_summary_counts_real_detection_tags_once_per_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.network.detection import default_watchlist_items
+
+    entries = [
+        (item["category"], item["rule_mode"], item["match_type"], item["pattern"])
+        for item in default_watchlist_items()
+    ]
+    now = datetime.now(UTC)
+
+    def event(event_id: int, message: str, parsed: dict[str, str]) -> NetworkFirewallEvent:
+        return NetworkFirewallEvent(
+            id=event_id,
+            firewall_id=1,
+            event_type="allow",
+            severity="info",
+            protocol="TCP",
+            message=message,
+            src_ip="10.0.0.5",
+            dst_ip="1.2.3.4",
+            raw_payload=json.dumps({"parsed": parsed}),
+            observed_at=now,
+        )
+
+    events = [
+        event(1, "nordvpn warp proxy", {"dst_port": "1194"}),
+        event(2, "lookup", {"domain": "dns.google", "dst_port": "853"}),
+        event(3, "torproject", {}),
+        event(4, "nordvpn", {"dst_port": "51820"}),
+        event(5, "clean", {}),
+    ]
+    db = MagicMock()
+    db.scalars.return_value.all.return_value = events
+    monkeypatch.setattr(tracking, "_active_detection_watchlist_entries", lambda _db: entries)
+    subject = SimpleNamespace(
+        entity_type="ip", device_id=None, value="10.0.0.5", normalized_value="10.0.0.5"
+    )
+
+    summary = tracking._build_tracked_subject_activity_summary(
+        db, subject, window_hours=24, limit=0
+    )
+
+    assert summary.total_events == 5
+    assert summary.allowed_events == 5
+    assert summary.suspicious_events == 4
+    assert summary.vpn_suspected_events == 2
+    assert summary.proxy_suspected_events == 1
+    assert summary.tor_suspected_events == 1
+    assert summary.encrypted_dns_events == 1
+    assert summary.top_detection_tags == [
+        "vpn_suspected",
+        "proxy_suspected",
+        "vpn_port",
+        "encrypted_dns",
+    ]
+
+
 def test_inferred_assigned_arp_subject_filters(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (
         inference._build_inferred_assigned_arp_subjects(

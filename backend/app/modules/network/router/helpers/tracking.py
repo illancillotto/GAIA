@@ -368,10 +368,6 @@ def _build_tracked_subject_activity_summary(
     allowed_events = 0
     blocked_events = 0
     suspicious_events = 0
-    vpn_suspected_events = 0
-    proxy_suspected_events = 0
-    tor_suspected_events = 0
-    encrypted_dns_events = 0
     total_bytes_in = 0
     total_bytes_out = 0
     last_observed_at: datetime | None = None
@@ -418,15 +414,8 @@ def _build_tracked_subject_activity_summary(
             blocked_events += 1
         if detection_tags:
             suspicious_events += 1
+            # event_detection_tags never repeats a tag within one event, so each count equals the events carrying it.
             detection_counter.update(detection_tags)
-            if "vpn_suspected" in detection_tags:
-                vpn_suspected_events += 1
-            if "proxy_suspected" in detection_tags:
-                proxy_suspected_events += 1
-            if "tor_suspected" in detection_tags:
-                tor_suspected_events += 1
-            if "encrypted_dns" in detection_tags:
-                encrypted_dns_events += 1
 
         if len(matched_events) < limit:
             src_label, dst_label = _resolve_firewall_event_endpoint_labels(
@@ -464,10 +453,10 @@ def _build_tracked_subject_activity_summary(
         allowed_events=allowed_events,
         blocked_events=blocked_events,
         suspicious_events=suspicious_events,
-        vpn_suspected_events=vpn_suspected_events,
-        proxy_suspected_events=proxy_suspected_events,
-        tor_suspected_events=tor_suspected_events,
-        encrypted_dns_events=encrypted_dns_events,
+        vpn_suspected_events=detection_counter["vpn_suspected"],
+        proxy_suspected_events=detection_counter["proxy_suspected"],
+        tor_suspected_events=detection_counter["tor_suspected"],
+        encrypted_dns_events=detection_counter["encrypted_dns"],
         bytes_in=total_bytes_in,
         bytes_out=total_bytes_out,
         last_observed_at=last_observed_at,
