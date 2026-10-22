@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import CatastoIndiciPage from "@/app/catasto/indici/page";
@@ -38,6 +38,77 @@ vi.mock("recharts", () => {
     Cell: () => <div />,
   };
 });
+
+function breakdown(key: string, label: string, ruoloParticelle: number, superficieHa: string, importoRuolo: string) {
+  return {
+    key,
+    label,
+    particelle_count: ruoloParticelle,
+    ruolo_particelle_count: ruoloParticelle,
+    particelle_con_anagrafica_count: 0,
+    superficie_irrigata_ha: superficieHa,
+    importo_stimato: "0",
+    importo_ruolo: importoRuolo,
+    importo_ruolo_manutenzione: "0",
+    importo_ruolo_irrigazione: "0",
+    importo_ruolo_istituzionale: "0",
+  };
+}
+
+function rankingOverview(reliable: boolean) {
+  return {
+    anno_riferimento: 2025,
+    total_distretti: 4,
+    total_particelle: 9,
+    available_colture: [],
+    items: [
+      {
+        indice_key: "canaletta",
+        indice_label: "Canaletta",
+        sort_order: 30,
+        distretti_count: 4,
+        particelle_count: 9,
+        ruolo_particelle_count: 9,
+        particelle_con_anagrafica_count: 0,
+        particelle_senza_ruolo_count: 0,
+        particelle_senza_anagrafica_count: 9,
+        superficie_catastale_mq: "0",
+        superficie_irrigata_ha: "3",
+        importo_stimato: "0",
+        importo_ruolo: "1000",
+        importo_ruolo_manutenzione: "0",
+        importo_ruolo_irrigazione: "0",
+        importo_ruolo_istituzionale: "0",
+        ruolo_metrics_reliable: reliable,
+        ruolo_metrics_valid_count: 9,
+        ruolo_metrics_invalid_count: 0,
+        ruolo_metrics_warning: null,
+        hectares_reference_total: null,
+        distretti: [],
+        comuni: [breakdown("095038", "Terralba", 12345, "12.34", "250"), breakdown("095012", "Oristano", 2, "0.5", "900")],
+        distretti_analytics: [
+          breakdown("8", "8 · Pauli Bingias", 3, "1.25", "100"),
+          breakdown("291", "291 · Terralba Sud", 1, "0.75", "700"),
+          breakdown("08", "08 · Pauli Bingias", 2, "2", "50"),
+          breakdown("292", "292 · Terralba Nord", 4, "1", "20"),
+          breakdown("293", "293 · Terralba Est", 5, "1", "10"),
+          breakdown("18", "18 · Escluso dal top", 6, "1", "5"),
+        ],
+        colture: [],
+      },
+    ],
+  };
+}
+
+function rankingRows(title: string) {
+  const card = screen.getByText(title).closest("div.rounded-3xl") as HTMLElement;
+  return within(card)
+    .queryAllByText(/^\d+\. /)
+    .map((labelNode) => {
+      const row = labelNode.closest("div.rounded-2xl") as HTMLElement;
+      return Array.from(row.querySelectorAll("p")).map((node) => node.textContent?.replace(/\s+/g, " "));
+    });
+}
 
 describe("Catasto indici page", () => {
   beforeEach(() => {
@@ -479,5 +550,50 @@ describe("Catasto indici page", () => {
     expect(screen.getByRole("heading", { name: "Non classificato" })).toBeInTheDocument();
     expect(screen.getByText(/raggruppamenti fuori quadro/)).toBeInTheDocument();
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+  });
+
+  test("keeps comuni and distretti rankings in API order with reliable ruolo metrics", async () => {
+    mocks.catastoGetIndiciOverview.mockResolvedValue(rankingOverview(true));
+
+    render(<CatastoIndiciPage />);
+
+    expect(await screen.findByRole("heading", { name: "Canaletta" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Caricamento quadro distretti...")).not.toBeInTheDocument());
+
+    expect(rankingRows("Top comuni")).toEqual([
+      ["1. Terralba", "12.345 a ruolo · 12,3 ha", "250 €"],
+      ["2. Oristano", "2 a ruolo · 0,5 ha", "900 €"],
+    ]);
+    expect(rankingRows("Top distretti")).toEqual([
+      ["1. 8 · Pauli Bingias", "3 a ruolo · 1,3 ha", "100 €"],
+      ["2. 291 · Terralba Sud", "1 a ruolo · 0,8 ha", "700 €"],
+      ["3. 08 · Pauli Bingias", "2 a ruolo · 2,0 ha", "50 €"],
+      ["4. 292 · Terralba Nord", "4 a ruolo · 1,0 ha", "20 €"],
+      ["5. 293 · Terralba Est", "5 a ruolo · 1,0 ha", "10 €"],
+    ]);
+    const distrettiCard = screen.getByText("Top distretti").closest("div.rounded-3xl") as HTMLElement;
+    expect(within(distrettiCard).getByText("Top 5")).toBeInTheDocument();
+    expect(within(distrettiCard).queryByText(/Escluso dal top/)).not.toBeInTheDocument();
+  });
+
+  test("marks comuni and distretti rankings as unreliable when ruolo metrics are suspended", async () => {
+    mocks.catastoGetIndiciOverview.mockResolvedValue(rankingOverview(false));
+
+    render(<CatastoIndiciPage />);
+
+    expect(await screen.findByText("Dati ruolo non affidabili")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Caricamento quadro distretti...")).not.toBeInTheDocument());
+
+    expect(rankingRows("Top comuni")).toEqual([
+      ["1. Terralba", "12.345 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["2. Oristano", "2 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+    ]);
+    expect(rankingRows("Top distretti")).toEqual([
+      ["1. 8 · Pauli Bingias", "3 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["2. 291 · Terralba Sud", "1 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["3. 08 · Pauli Bingias", "2 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["4. 292 · Terralba Nord", "4 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["5. 293 · Terralba Est", "5 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+    ]);
   });
 });

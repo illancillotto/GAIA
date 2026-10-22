@@ -45,6 +45,17 @@ function formatPercent(value: number | null): string {
   return new Intl.NumberFormat("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value) + "%";
 }
 
+function toBreakdownRankingItems(items: CatIndiceBreakdownSummary[], reliable: boolean | undefined) {
+  return items.map((item) => ({
+    key: item.key,
+    label: item.label,
+    value: reliable ? formatEuro(item.importo_ruolo) : "Dato non affidabile",
+    detail: reliable
+      ? `${formatInteger(item.ruolo_particelle_count)} a ruolo · ${formatHa(item.superficie_irrigata_ha)} ha`
+      : `${formatInteger(item.ruolo_particelle_count)} a ruolo · superficie ruolo non affidabile`,
+  }));
+}
+
 function RankingList({
   title,
   subtitle,
@@ -179,27 +190,13 @@ export default function CatastoIndiciPage() {
 
   const topComuni = useMemo(
     () =>
-      (selectedGroup?.comuni ?? []).map((item: CatIndiceBreakdownSummary) => ({
-        key: item.key,
-        label: item.label,
-        value: selectedGroup?.ruolo_metrics_reliable ? formatEuro(item.importo_ruolo) : "Dato non affidabile",
-        detail: selectedGroup?.ruolo_metrics_reliable
-          ? `${formatInteger(item.ruolo_particelle_count)} a ruolo · ${formatHa(item.superficie_irrigata_ha)} ha`
-          : `${formatInteger(item.ruolo_particelle_count)} a ruolo · superficie ruolo non affidabile`,
-      })),
+      toBreakdownRankingItems(selectedGroup?.comuni ?? [], selectedGroup?.ruolo_metrics_reliable),
     [selectedGroup],
   );
 
   const topDistretti = useMemo(
     () =>
-      (selectedGroup?.distretti_analytics ?? []).map((item: CatIndiceBreakdownSummary) => ({
-        key: item.key,
-        label: item.label,
-        value: selectedGroup?.ruolo_metrics_reliable ? formatEuro(item.importo_ruolo) : "Dato non affidabile",
-        detail: selectedGroup?.ruolo_metrics_reliable
-          ? `${formatInteger(item.ruolo_particelle_count)} a ruolo · ${formatHa(item.superficie_irrigata_ha)} ha`
-          : `${formatInteger(item.ruolo_particelle_count)} a ruolo · superficie ruolo non affidabile`,
-      })),
+      toBreakdownRankingItems(selectedGroup?.distretti_analytics ?? [], selectedGroup?.ruolo_metrics_reliable),
     [selectedGroup],
   );
 
