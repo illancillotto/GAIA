@@ -486,6 +486,19 @@ describe("NetworkDeviceModal", () => {
     expect(screen.getAllByText("mrossi").length).toBeGreaterThan(0);
   });
 
+  test.each([
+    ["resolved label", {}, "PC Protocollo"],
+    ["display name", { resolved_label: "", display_name: "Nome display" }, "Nome display"],
+    ["hostname", { resolved_label: "", display_name: null, hostname: "host-label" }, "host-label"],
+    ["ip address", { resolved_label: "", display_name: null, hostname: null, ip_address: "10.0.0.9" }, "10.0.0.9"],
+  ] as const)("uses the same %s label in the header and in the identity card", async (_case, overrides, expected) => {
+    mocks.getDevice.mockResolvedValue(makeDevice(overrides));
+    renderModal("viewer");
+    await waitForDetail();
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(expected);
+    expect(screen.getByText("Identità dispositivo").nextElementSibling?.textContent).toBe(expected);
+  });
+
   test("shows header with display name fallback and device id while loading", async () => {
     let resolveDevice: (value: NetworkDevice) => void = () => undefined;
     mocks.getDevice.mockImplementation(

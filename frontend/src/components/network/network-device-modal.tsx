@@ -207,6 +207,8 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
     selectedDevice?.assigned_user?.full_name ||
     selectedDevice?.assigned_user?.username ||
     null;
+  const deviceLabel =
+    selectedDevice?.resolved_label || selectedDevice?.display_name || selectedDevice?.hostname || selectedDevice?.ip_address;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 py-6 backdrop-blur-sm">
@@ -215,7 +217,7 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#1D4E35]">Dettaglio dispositivo</p>
             <h2 className="mt-2 text-2xl font-semibold text-gray-900">
-              {selectedDevice?.resolved_label || selectedDevice?.display_name || selectedDevice?.hostname || selectedDevice?.ip_address || `Dispositivo #${deviceId}`}
+              {deviceLabel || `Dispositivo #${deviceId}`}
             </h2>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <p className="text-sm text-gray-500">Vista rapida senza lasciare il contesto operativo.</p>
@@ -241,7 +243,7 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
                       <div>
                         <p className="section-title">Identità dispositivo</p>
                         <p className="mt-1 text-lg font-medium text-gray-900">
-                          {selectedDevice.resolved_label || selectedDevice.display_name || selectedDevice.hostname || selectedDevice.ip_address}
+                          {deviceLabel}
                         </p>
                         <p className="mt-1 text-sm text-gray-500">
                           {selectedDevice.asset_label || selectedDevice.dns_name || "Nessuna label assegnata"}
