@@ -13934,3 +13934,50 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1828 -> 1825, Warning 2715 -> 2716, violation
   4543 -> 4541, callable cognitive >200 invariati a 10, somma cognitive
   76950 -> 76766. Goal globale non raggiunto.
+
+## 2026-10-22 - Ondate 20, 21 e 22: ventuno slice
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding):
+  - ondata 20: R286 TEST_ONLY Capacitas terreni (coverage full-file del servizio
+    74% -> 100% statement); R287 network scan (porte e `metadata_sources` una volta,
+    618 -> 584); R288 operazioni dettaglio attivita (helper data, 116 -> 112); R289
+    elaborazioni allineamento AdE (rami morti, 191 -> 163); R290 wiki conversazioni
+    (href contesto una volta, 189 -> 177); R291 wiki router semantico
+    (`_optional_text` e rami morti, 194 -> 179); R292 catasto colture pagina
+    (sezioni da tabella, 178 -> 164);
+  - ondata 21: R293 wiki governance (`errorMessageOr`, prop morto, 130 -> 103);
+    R294 catasto colture servizio (accumulo yearly/selected unificato, 189 -> 173);
+    R295 elaborazioni validazione visure (controlli irraggiungibili, 314 -> 303;
+    persa una difesa in profondita coperta da test sul normalizzatore); R296 wiki
+    telemetria (133 -> 103); R297 presenze home (104 -> 100); R298 network firewall
+    (162 -> 150);
+  - ondata 22: R300 wiki orchestrazione (162 -> 145); R301 catasto ricerca massiva
+    (REORGANIZED_AND_CHARACTERIZED: estrazione ramo particella, cognitive 113 -> 92
+    solo per annidamento, cyclomatic 70 -> 73); R302 wiki analytics supporto
+    (`EMPTY_SUMMARY`, 148 -> 98; LOC file 451 -> 487 per la costante dati); R303
+    presenze squadre (128 -> 109); R304 catasto indici pagina (118 -> 110); R305
+    catasto dashboard (111 -> 101); R306 catasto upload massivo (ramo CF
+    irraggiungibile, 118 -> 112);
+  - R307 = R272 sbloccata: refactoring creazione soggetto Capacitas terreni piu
+    `elif` -> `else` nella gemella con prova di irraggiungibilita (985 -> 957),
+    coverage 100% senza eccezioni grazie a R286.
+- Slice parcheggiate: R299 (catasto indici servizio: il fix I001 richiesto dallo
+  style gate porta il file oltre la baseline LOC; serve decisione utente).
+- Correzioni del coordinatore prima del commit: style gate sui file modificati
+  (R291, R300 import; R294 test spostati in file dedicato), rimossa da R294 e R305
+  una modifica accidentale a `reports/code-quality/complexity-report.md`.
+- Note funzionali emerse, non toccate: autoflush in Capacitas terreni (residenza
+  vuota nel link), doppio conteggio con callback di avanzamento che solleva, alert
+  ARP identity ricreati a ogni scansione, idxana di tipo diverso crea un nuovo
+  soggetto.
+- Gate sul risultato combinato (clone privato INT14): backend exit 0, frontend
+  6938 passed / 2 failed (capacitas-execution-controls-r13 e
+  presenze-giornaliere-regressions, file non toccati, verdi 2x isolati: flaky da
+  carico); smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; style gate rosso solo per
+  `ruolo/repositories.py` (freeze). Graphify network, operazioni,
+  elaborazioni-worker, wiki, catasto, presenze, frontend e backend exit 0.
+- Metriche di repository: Error 1825 -> 1822, Warning 2716 -> 2719, violation
+  4541 invariate, callable cognitive >200 invariati a 10, somma cognitive
+  76766 -> 76400. Goal globale non raggiunto.
