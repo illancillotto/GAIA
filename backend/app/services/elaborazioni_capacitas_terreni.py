@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
 import re
-from typing import Awaitable, Callable, Sequence
 import uuid
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.models.capacitas import CapacitasTerreniSyncJob
 from app.models.catasto_phase1 import (
     CatCapacitasCertificato,
     CatCapacitasIntestatario,
@@ -24,23 +25,13 @@ from app.models.catasto_phase1 import (
     CatUtenzaIntestatario,
     CatUtenzaIrrigua,
 )
-from app.modules.utenze.models import (
-    AnagraficaCompany,
-    AnagraficaPerson,
-    AnagraficaSubject,
-    AnagraficaSubjectStatus,
-    AnagraficaSubjectType,
+from app.modules.elaborazioni.capacitas.apps.involture.client import (
+    CapacitasSessionExpiredError,
+    InVoltureClient,
 )
-from app.modules.utenze.services.person_history_service import persist_person_source_snapshot, snapshot_person_if_changed
-from app.modules.utenze.services.subject_identity import (
-    infer_subject_kind,
-    is_probable_vat_number,
-    normalize_tax_identifier,
-)
-from app.models.capacitas import CapacitasTerreniSyncJob
-from app.modules.elaborazioni.capacitas.apps.involture.client import CapacitasSessionExpiredError, InVoltureClient
 from app.modules.elaborazioni.capacitas.models import (
     CapacitasAnagraficaDetail,
+    CapacitasIntestatario,
     CapacitasStoricoAnagraficaRow,
     CapacitasTerreniBatchItem,
     CapacitasTerreniBatchItemResult,
@@ -49,12 +40,26 @@ from app.modules.elaborazioni.capacitas.models import (
     CapacitasTerreniJobOut,
     CapacitasTerreniSearchRequest,
     CapacitasTerreniSyncResponse,
-    CapacitasIntestatario,
     CapacitasTerrenoCertificato,
     CapacitasTerrenoDetail,
     CapacitasTerrenoRow,
 )
-
+from app.modules.utenze.models import (
+    AnagraficaCompany,
+    AnagraficaPerson,
+    AnagraficaSubject,
+    AnagraficaSubjectStatus,
+    AnagraficaSubjectType,
+)
+from app.modules.utenze.services.person_history_service import (
+    persist_person_source_snapshot,
+    snapshot_person_if_changed,
+)
+from app.modules.utenze.services.subject_identity import (
+    infer_subject_kind,
+    is_probable_vat_number,
+    normalize_tax_identifier,
+)
 
 TerreniItemProgressCallback = Callable[[CapacitasTerreniBatchItemResult], Awaitable[None]]
 
@@ -77,7 +82,6 @@ DOUBLE_SPEED_MULTIPLIER = 2
 MAX_TERRENI_PARALLEL_WORKERS = 2
 TERRENI_STALE_JOB_MINUTES = 30
 AUTO_RESUME_TERRENI_MODES = {"batch"}
-UTC = timezone.utc
 
 
 @dataclass(slots=True)
@@ -138,7 +142,7 @@ async def sync_terreni_for_request(
             f"Particella {request.foglio}/{request.particella}"
             f"{('/' + request.sub) if request.sub else ''} non trovata"
         )
-    collected_at = datetime.now(timezone.utc)
+    collected_at = datetime.now(UTC)
     search_key = build_search_key(effective_request)
     counters = SyncCounters()
     certificato_cache: dict[tuple[str, str, str, str, str], tuple[CapacitasTerrenoCertificato, CatCapacitasCertificato]] = {}
@@ -253,7 +257,7 @@ async def sync_certificato_snapshot(
     storico_cache: dict[str, list[CapacitasStoricoAnagraficaRow]] | None = None,
     anagrafica_detail_cache: dict[str, CapacitasAnagraficaDetail] | None = None,
 ) -> tuple[CapacitasTerrenoCertificato, CatCapacitasCertificato]:
-    effective_collected_at = collected_at or datetime.now(timezone.utc)
+    effective_collected_at = collected_at or datetime.now(UTC)
     effective_storico_cache = storico_cache if storico_cache is not None else {}
     effective_anagrafica_detail_cache = anagrafica_detail_cache if anagrafica_detail_cache is not None else {}
 
@@ -358,7 +362,7 @@ async def refetch_certificati_senza_intestatari(
 
     effective_storico_cache = storico_cache if storico_cache is not None else {}
     effective_anagrafica_cache = anagrafica_detail_cache if anagrafica_detail_cache is not None else {}
-    collected_at = datetime.now(timezone.utc)
+    collected_at = datetime.now(UTC)
     refetched = 0
 
     for index, cert in enumerate(empty_certs):
@@ -801,7 +805,7 @@ async def _match_or_create_subject_from_history_row(
         normalized_cf=normalized_cf,
         normalized_piva=normalized_piva,
     )
-    collected_at = _parse_datetime_value(history_row.data_agg) or datetime.now(timezone.utc)
+    collected_at = _parse_datetime_value(history_row.data_agg) or datetime.now(UTC)
 
     if subject_kind == "company" and company is None:
         subject = AnagraficaSubject(
@@ -863,7 +867,7 @@ async def _match_or_create_subject_from_history_row(
         )
         for key, value in person_data.items():
             setattr(person, key, value)
-    elif company is not None:
+    else:
         for key, value in company_data.items():
             setattr(company, key, value)
 
@@ -1071,64 +1075,50 @@ def _match_or_create_subject_from_intestatario(
             else:
                 person = db.get(AnagraficaPerson, subject.id)
 
-    if subject_kind == "company":
-        if company is None and not normalized_cf:
+    # Only the record of the inferred kind counts as a match: an idxana hit of the other kind is ignored.
+    is_company = subject_kind == "company"
+    matched = company if is_company else person
+    if matched is None:
+        if not normalized_cf:
             return None
-    elif person is None and not normalized_cf:
-        return None
-
-    if subject_kind == "company" and company is None:
-        assert normalized_cf is not None
         subject = AnagraficaSubject(
-            subject_type=AnagraficaSubjectType.COMPANY.value,
+            subject_type=(AnagraficaSubjectType.COMPANY if is_company else AnagraficaSubjectType.PERSON).value,
             status=AnagraficaSubjectStatus.ACTIVE.value,
             source_system="capacitas",
             source_external_id=intestatario.idxana,
-            source_name_raw=intestatario.denominazione or normalized_cf or "Capacitas intestatario",
+            source_name_raw=intestatario.denominazione or normalized_cf,
             requires_review=False,
         )
         db.add(subject)
         db.flush()
-        company = AnagraficaCompany(
-            subject_id=subject.id,
-            ragione_sociale=intestatario.denominazione or normalized_cf,
-            partita_iva=normalized_cf,
-            codice_fiscale=None,
-            sede_legale=intestatario.residenza,
-            comune_sede=intestatario.comune_residenza,
-            cap=intestatario.cap,
-        )
-        db.add(company)
+        if is_company:
+            company = AnagraficaCompany(
+                subject_id=subject.id,
+                ragione_sociale=intestatario.denominazione or normalized_cf,
+                partita_iva=normalized_cf,
+                codice_fiscale=None,
+                sede_legale=intestatario.residenza,
+                comune_sede=intestatario.comune_residenza,
+                cap=intestatario.cap,
+            )
+            db.add(company)
+        else:
+            cognome, nome = _split_denominazione(intestatario.denominazione)
+            person = AnagraficaPerson(
+                subject_id=subject.id,
+                cognome=cognome,
+                nome=nome,
+                codice_fiscale=normalized_cf,
+                data_nascita=intestatario.data_nascita,
+                comune_nascita=intestatario.luogo_nascita,
+                indirizzo=intestatario.residenza,
+                comune_residenza=intestatario.comune_residenza,
+                cap=intestatario.cap,
+            )
+            db.add(person)
         return subject
 
-    if subject_kind != "company" and person is None:
-        assert normalized_cf is not None
-        subject = AnagraficaSubject(
-            subject_type=AnagraficaSubjectType.PERSON.value,
-            status=AnagraficaSubjectStatus.ACTIVE.value,
-            source_system="capacitas",
-            source_external_id=intestatario.idxana,
-            source_name_raw=intestatario.denominazione or normalized_cf or "Capacitas intestatario",
-            requires_review=False,
-        )
-        db.add(subject)
-        db.flush()
-        cognome, nome = _split_denominazione(intestatario.denominazione)
-        person = AnagraficaPerson(
-            subject_id=subject.id,
-            cognome=cognome,
-            nome=nome,
-            codice_fiscale=normalized_cf,
-            data_nascita=intestatario.data_nascita,
-            comune_nascita=intestatario.luogo_nascita,
-            indirizzo=intestatario.residenza,
-            comune_residenza=intestatario.comune_residenza,
-            cap=intestatario.cap,
-        )
-        db.add(person)
-        return subject
-
-    subject = db.get(AnagraficaSubject, person.subject_id if person is not None else company.subject_id)
+    subject = db.get(AnagraficaSubject, matched.subject_id)
     if subject is None:
         return None
 
@@ -1163,7 +1153,8 @@ def _match_or_create_subject_from_intestatario(
         person.indirizzo = merged_data["indirizzo"]
         person.comune_residenza = merged_data["comune_residenza"]
         person.cap = merged_data["cap"]
-    elif company is not None:
+    else:
+        # Reached only when the matched record is the company (see `matched` above).
         company.ragione_sociale = intestatario.denominazione or company.ragione_sociale
         company.partita_iva = normalized_cf or company.partita_iva
         company.sede_legale = intestatario.residenza or company.sede_legale
@@ -1198,7 +1189,7 @@ def _parse_datetime_value(value: str | None) -> datetime | None:
         return None
     for pattern in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M"):
         try:
-            return datetime.strptime(value.strip(), pattern).replace(tzinfo=timezone.utc)
+            return datetime.strptime(value.strip(), pattern).replace(tzinfo=UTC)
         except ValueError:
             continue
     return None
@@ -1808,7 +1799,7 @@ async def run_terreni_sync_job(
 ) -> CapacitasTerreniSyncJob:
     payload = CapacitasTerreniBatchRequest.model_validate(job.payload_json or {})
     job.status = "processing"
-    job.started_at = datetime.now(timezone.utc)
+    job.started_at = datetime.now(UTC)
     job.error_detail = None
     policy = compute_terreni_sync_policy(
         double_speed=payload.double_speed,
@@ -1849,7 +1840,7 @@ async def run_terreni_sync_job(
         final_result["parallel_workers"] = parallel_workers
         final_result["throttle_ms"] = policy.throttle_ms
         job.result_json = final_result
-        job.completed_at = datetime.now(timezone.utc)
+        job.completed_at = datetime.now(UTC)
         db.commit()
         db.refresh(job)
         return job
@@ -1859,7 +1850,7 @@ async def run_terreni_sync_job(
         assert job is not None
         job.status = "failed"
         job.error_detail = str(exc)
-        job.completed_at = datetime.now(timezone.utc)
+        job.completed_at = datetime.now(UTC)
         db.commit()
         db.refresh(job)
         raise
