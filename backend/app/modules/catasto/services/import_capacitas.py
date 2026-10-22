@@ -545,33 +545,32 @@ def import_capacitas_excel(
     _flush_chunks()
 
     # Upsert coefficienti distretto per anno: scegliamo il valore più frequente nel file (fallback: max)
-    if anno is not None and coefficienti_values:
-        for (num_distretto, coeff_anno), values in coefficienti_values.items():
-            distretto = distretti_lookup.find_distretto_by_code(distretti, num_distretto)
-            if distretto is None:
-                continue
-            chosen: float
-            counts: dict[float, int] = {}
-            for v in values:
-                counts[v] = counts.get(v, 0) + 1
-            chosen = sorted(counts.items(), key=lambda x: (-x[1], -x[0]))[0][0]
+    for (num_distretto, coeff_anno), values in coefficienti_values.items():
+        distretto = distretti_lookup.find_distretto_by_code(distretti, num_distretto)
+        if distretto is None:
+            continue
+        chosen: float
+        counts: dict[float, int] = {}
+        for v in values:
+            counts[v] = counts.get(v, 0) + 1
+        chosen = sorted(counts.items(), key=lambda x: (-x[1], -x[0]))[0][0]
 
-            coefficiente = db.execute(
-                select(CatDistrettoCoefficiente).where(
-                    CatDistrettoCoefficiente.distretto_id == distretto.id,
-                    CatDistrettoCoefficiente.anno == coeff_anno,
+        coefficiente = db.execute(
+            select(CatDistrettoCoefficiente).where(
+                CatDistrettoCoefficiente.distretto_id == distretto.id,
+                CatDistrettoCoefficiente.anno == coeff_anno,
+            )
+        ).scalar_one_or_none()
+        if coefficiente is None:
+            db.add(
+                CatDistrettoCoefficiente(
+                    distretto_id=distretto.id,
+                    anno=coeff_anno,
+                    ind_spese_fisse=chosen,
                 )
-            ).scalar_one_or_none()
-            if coefficiente is None:
-                db.add(
-                    CatDistrettoCoefficiente(
-                        distretto_id=distretto.id,
-                        anno=coeff_anno,
-                        ind_spese_fisse=chosen,
-                    )
-                )
-            else:
-                coefficiente.ind_spese_fisse = chosen
+            )
+        else:
+            coefficiente.ind_spese_fisse = chosen
 
     # Upsert aliquote (0648/0985) se il file contiene un valore coerente per schema+anno
     for (schema_codice, aliq_anno), values in aliquote_values.items():
