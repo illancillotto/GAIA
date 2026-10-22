@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { normalizeExcelReferences, summarizeExcelImport } from "./excel-references";
+import { GIS_MAP_LAYOUT_CLASSES } from "./map-layout-classes";
 import {
   getParcelPopupLocation,
   getParcelPopupRecordState,
@@ -1033,6 +1034,7 @@ export default function CatastoGisPage() {
     area: popupWhiteCompanyArea,
   } = getWhiteCompanyPopupFields(popupWhiteCompanyProps);
   const visibleError = error || exportError || gisError;
+  const mapLayoutClasses = isExpanded ? GIS_MAP_LAYOUT_CLASSES.expanded : GIS_MAP_LAYOUT_CLASSES.normal;
 
   return (
     <CatastoPage
@@ -1062,13 +1064,7 @@ export default function CatastoGisPage() {
         ) : null}
 
         <div className="gis-map-grid min-h-0 flex-1 overflow-hidden">
-          <div
-            className={
-              isExpanded
-                ? "fixed inset-0 z-50 flex flex-col"
-                : "h-full bg-[#101b17]"
-            }
-          >
+          <div className={mapLayoutClasses.frame}>
             {isExpanded ? (
               <>
                 <div className="absolute inset-0 bg-black/50" onClick={closeExpanded} />
@@ -1092,14 +1088,8 @@ export default function CatastoGisPage() {
               </>
             ) : null}
 
-            <div className={isExpanded ? "relative pointer-events-none flex min-h-0 flex-1 gap-3 p-3" : "h-full"}>
-              <div
-                className={
-                  isExpanded
-                    ? "pointer-events-auto relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5"
-                    : "relative h-full"
-                }
-              >
+            <div className={mapLayoutClasses.body}>
+              <div className={mapLayoutClasses.mapFrame}>
                 <MapContainer
                   token={token}
                   onGeometryDrawn={handleGeometryDrawn}
@@ -1131,7 +1121,7 @@ export default function CatastoGisPage() {
                   clearSignal={clearSignal}
                   resizeSignal={resizeSignal}
                   basemap={basemap}
-                  className={isExpanded ? "min-h-0 h-full rounded-2xl" : "min-h-0 rounded-none"}
+                  className={mapLayoutClasses.map}
                 />
                 {popupDuiFeature ? (
                   <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-24 sm:w-[390px]">

@@ -1307,4 +1307,27 @@ describe("CatastoGisPage", () => {
       expect(domandaRow(popup)).toBe(domandaHtml("CFF", "T", "2026-04-04"));
     });
   });
+
+  describe("H03d expanded layout classes characterization", () => {
+    test("switches the four map layout classes together between normal and expanded view", async () => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoListDistretti).toHaveBeenCalled());
+      const mapFrame = screen.getByTestId("map").parentElement as HTMLElement;
+      const body = mapFrame.parentElement as HTMLElement;
+      const frame = body.parentElement as HTMLElement;
+      const layoutClasses = () => [frame.className, body.className, mapFrame.className, mocks.mapProps.className];
+      expect(frame.parentElement?.className).toBe("gis-map-grid min-h-0 flex-1 overflow-hidden");
+      expect(layoutClasses()).toEqual(["h-full bg-[#101b17]", "h-full", "relative h-full", "min-h-0 rounded-none"]);
+      fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
+      expect(layoutClasses()).toEqual([
+        "fixed inset-0 z-50 flex flex-col",
+        "relative pointer-events-none flex min-h-0 flex-1 gap-3 p-3",
+        "pointer-events-auto relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5",
+        "min-h-0 h-full rounded-2xl",
+      ]);
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => expect(frame.className).toBe("h-full bg-[#101b17]"));
+      expect(layoutClasses()).toEqual(["h-full bg-[#101b17]", "h-full", "relative h-full", "min-h-0 rounded-none"]);
+    });
+  });
 });
