@@ -125,10 +125,11 @@ function resolveUtenzaCertContext(
 
   const best = candidates[0];
   if (!best) return {};
+  // Non-null: the filter above keeps only occupancies with truthy com, pvc and fra.
   return {
-    com: best.com ?? undefined,
-    pvc: best.pvc ?? undefined,
-    fra: best.fra ?? undefined,
+    com: best.com!,
+    pvc: best.pvc!,
+    fra: best.fra!,
     ccs: best.ccs ?? undefined,
   };
 }
@@ -358,10 +359,10 @@ export function ParticellaDetailDialog({
 
   const copyUtenzaIdentifier = useCallback(async (utenza: CatUtenzaIrrigua): Promise<void> => {
     const identifier = normalizeIdentifier(utenza.codice_fiscale);
-    if (!identifier) return;
 
     try {
-      await navigator.clipboard.writeText(identifier);
+      // Non-null: the copy button renders only when normalizeIdentifier(codice_fiscale) is set.
+      await navigator.clipboard.writeText(identifier!);
       setCopiedUtenzaId(utenza.id);
       window.setTimeout(() => {
         setCopiedUtenzaId((current) => (current === utenza.id ? null : current));
@@ -372,7 +373,7 @@ export function ParticellaDetailDialog({
   }, []);
 
   async function reloadCurrentParticella(): Promise<void> {
-    if (!match) return;
+    // Non-null: only called by handleSyncParticella, whose button renders only when `match` is set.
     const token = getStoredAccessToken();
     if (!token) return;
 
@@ -380,10 +381,10 @@ export function ParticellaDetailDialog({
     setError(null);
     try {
       const [p, c, u, g] = await Promise.all([
-        catastoGetParticella(token, match.particella_id),
-        catastoGetParticellaConsorzio(token, match.particella_id),
-        catastoGetParticellaUtenze(token, match.particella_id),
-        catastoGetParticellaGeojson(token, match.particella_id),
+        catastoGetParticella(token, match!.particella_id),
+        catastoGetParticellaConsorzio(token, match!.particella_id),
+        catastoGetParticellaUtenze(token, match!.particella_id),
+        catastoGetParticellaGeojson(token, match!.particella_id),
       ]);
       setParticella(p);
       setConsorzio(c);
@@ -397,7 +398,7 @@ export function ParticellaDetailDialog({
   }
 
   async function handleSyncParticella(): Promise<void> {
-    if (!match) return;
+    // Non-null: the sync button renders only when `match` is set (early return below).
     const token = getStoredAccessToken();
     if (!token) return;
 
@@ -405,7 +406,7 @@ export function ParticellaDetailDialog({
     setSyncMessage(null);
     setError(null);
     try {
-      const response = await catastoSyncParticellaCapacitas(token, match.particella_id);
+      const response = await catastoSyncParticellaCapacitas(token, match!.particella_id);
       setParticella(response.particella);
       setSyncMessage(response.message);
       await reloadCurrentParticella();
@@ -536,7 +537,7 @@ export function ParticellaDetailDialog({
                   className="btn-secondary !px-3 !py-1.5 text-xs"
                   disabled={!geojson}
                   onClick={() => {
-                    if (!geojson) return;
+                    // Reachable only with geojson: the button is disabled when `!geojson`.
                     setGisOpen(true);
                   }}
                 >
@@ -547,7 +548,7 @@ export function ParticellaDetailDialog({
                   className="btn-secondary !px-3 !py-1.5 text-xs"
                   disabled={!geojson}
                   onClick={() => {
-                    if (!geojson) return;
+                    // Reachable only with geojson: the button is disabled when `!geojson`.
                     const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: "application/geo+json" });
                     const url = URL.createObjectURL(blob);
                     const anchor = window.document.createElement("a");
@@ -584,7 +585,7 @@ export function ParticellaDetailDialog({
                 <p className="text-gray-500">Nessun intestatario disponibile nel dataset proprietari oggi collegato.</p>
               ) : (
                 <ul className="space-y-2">
-                  {(match.intestatari ?? []).slice(0, 10).map((i) => (
+                  {match.intestatari.slice(0, 10).map((i) => (
                     <li key={i.id} className="rounded-xl border border-[#e7ece8] bg-white px-3 py-2">
                       <span className="block font-medium text-[#173426]">
                         {(i.denominazione ?? i.ragione_sociale ?? [i.cognome, i.nome].filter(Boolean).join(" ")) || "—"}
@@ -757,7 +758,7 @@ export function ParticellaDetailDialog({
                               <button
                                 type="button"
                                 className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#D9E8DF] bg-white text-[#1D4E35] transition hover:border-[#B7D2C1] hover:bg-[#EEF6F1]"
-                                aria-label={`Copia codice fiscale ${u.codice_fiscale ?? ""}`}
+                                aria-label={`Copia codice fiscale ${u.codice_fiscale}`}
                                 title={copiedUtenzaId === u.id ? "Copiato" : "Copia CF"}
                                 onClick={() => void copyUtenzaIdentifier(u)}
                               >
