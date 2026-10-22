@@ -102,6 +102,16 @@ async function readSummaryArtifact(blob: Blob): Promise<PresenzeSyncJobSummary> 
   return JSON.parse(text) as PresenzeSyncJobSummary;
 }
 
+const SYNC_ARTIFACTS = [
+  { name: "json", idleLabel: "Scarica JSON", busyLabel: "JSON...", extension: "json" },
+  { name: "log", idleLabel: "Scarica log", busyLabel: "Log...", extension: "log" },
+  { name: "summary", idleLabel: "Scarica summary", busyLabel: "Summary...", extension: "json" },
+  { name: "progress", idleLabel: "Scarica progress", busyLabel: "Progress...", extension: "json" },
+  { name: "events", idleLabel: "Scarica eventi", busyLabel: "Eventi...", extension: "ndjson" },
+] as const;
+
+type SyncArtifact = (typeof SYNC_ARTIFACTS)[number];
+
 export function PresenzeSyncWorkspace({ embedded = false }: { embedded?: boolean } = {}) {
   const today = new Date();
   const [year, setYear] = useState(String(today.getFullYear()));
@@ -277,19 +287,18 @@ export function PresenzeSyncWorkspace({ embedded = false }: { embedded?: boolean
     }
   }
 
-  async function handleDownloadArtifact(jobId: string, artifactName: "json" | "log" | "summary" | "progress" | "events") {
+  async function handleDownloadArtifact(jobId: string, artifact: SyncArtifact) {
     const token = getStoredAccessToken();
     if (!token) return;
-    const key = `${jobId}:${artifactName}`;
+    const key = `${jobId}:${artifact.name}`;
     setDownloadingArtifact(key);
     setError(null);
     try {
-      const blob = await downloadPresenzeSyncArtifact(token, jobId, artifactName);
+      const blob = await downloadPresenzeSyncArtifact(token, jobId, artifact.name);
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const extension = artifactName === "log" ? "log" : artifactName === "events" ? "ndjson" : "json";
       link.href = url;
-      link.download = `presenze-sync-${jobId}-${artifactName}.${extension}`;
+      link.download = `presenze-sync-${jobId}-${artifact.name}.${artifact.extension}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -547,46 +556,20 @@ export function PresenzeSyncWorkspace({ embedded = false }: { embedded?: boolean
                       {job.error_detail ? <p className="text-xs text-red-600">{job.error_detail}</p> : null}
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        className="btn-secondary"
-                        type="button"
-                        onClick={() => void handleDownloadArtifact(job.id, "json")}
-                        disabled={downloadingArtifact === `${job.id}:json`}
-                      >
-                        {downloadingArtifact === `${job.id}:json` ? "JSON..." : "Scarica JSON"}
-                      </button>
-                      <button
-                        className="btn-secondary"
-                        type="button"
-                        onClick={() => void handleDownloadArtifact(job.id, "log")}
-                        disabled={downloadingArtifact === `${job.id}:log`}
-                      >
-                        {downloadingArtifact === `${job.id}:log` ? "Log..." : "Scarica log"}
-                      </button>
-                      <button
-                        className="btn-secondary"
-                        type="button"
-                        onClick={() => void handleDownloadArtifact(job.id, "summary")}
-                        disabled={downloadingArtifact === `${job.id}:summary`}
-                      >
-                        {downloadingArtifact === `${job.id}:summary` ? "Summary..." : "Scarica summary"}
-                      </button>
-                      <button
-                        className="btn-secondary"
-                        type="button"
-                        onClick={() => void handleDownloadArtifact(job.id, "progress")}
-                        disabled={downloadingArtifact === `${job.id}:progress`}
-                      >
-                        {downloadingArtifact === `${job.id}:progress` ? "Progress..." : "Scarica progress"}
-                      </button>
-                      <button
-                        className="btn-secondary"
-                        type="button"
-                        onClick={() => void handleDownloadArtifact(job.id, "events")}
-                        disabled={downloadingArtifact === `${job.id}:events`}
-                      >
-                        {downloadingArtifact === `${job.id}:events` ? "Eventi..." : "Scarica eventi"}
-                      </button>
+                      {SYNC_ARTIFACTS.map((artifact) => {
+                        const isDownloading = downloadingArtifact === `${job.id}:${artifact.name}`;
+                        return (
+                          <button
+                            key={artifact.name}
+                            className="btn-secondary"
+                            type="button"
+                            onClick={() => void handleDownloadArtifact(job.id, artifact)}
+                            disabled={isDownloading}
+                          >
+                            {isDownloading ? artifact.busyLabel : artifact.idleLabel}
+                          </button>
+                        );
+                      })}
                       {job.status === "pending" || job.status === "running" ? (
                         <button className="btn-secondary" type="button" onClick={() => void handleCancel(job.id)} disabled={cancellingJobId === job.id}>
                           {cancellingJobId === job.id ? "Stop..." : "Annulla job"}
