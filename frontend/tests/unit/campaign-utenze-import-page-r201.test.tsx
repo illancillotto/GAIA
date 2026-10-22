@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import UtenzeImportPage from "@/app/utenze/import/page";
@@ -55,14 +54,6 @@ vi.mock("@/components/utenze/utenze-module-page", () => ({
 vi.mock("@/components/utenze/utenze-subjects-section", () => ({
   UtenzeSubjectsSection: ({ token }: { token: string }) => <section data-testid="subjects-section">soggetti {token}</section>,
 }));
-
-// Le guardie difensive raggiungibili solo con bottone disabilitato vengono caratterizzate invocando
-// l'onClick registrato da React (internals `__reactProps$`, stessa tecnica di network-firewalls-page).
-function invokeReactOnClick(element: HTMLElement) {
-  const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps$"));
-  const props = (element as unknown as Record<string, { onClick?: () => unknown }>)[propsKey!];
-  return props.onClick!();
-}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -282,30 +273,6 @@ describe("UtenzeImportPage shell and sections", () => {
     expect(window.location.hash).toBe("#utenze-soggetti");
     expect(screen.getByTestId("subjects-section")).toBeInTheDocument();
   });
-
-  test("tolerates a missing browser window in the hash listener and in section selection", async () => {
-    const replaceSpy = vi.spyOn(window.history, "replaceState");
-    const { unmount } = await renderPage();
-    const browserWindow = window;
-    // Riselezionare la sezione gia attiva fa uscire React dall'update senza commit (che richiede window).
-    const excelButton = screen.getByRole("button", { name: /Anagrafica Excel/ });
-
-    vi.stubGlobal("window", undefined);
-    try {
-      browserWindow.history.pushState(null, "", "/utenze/import#utenze-soggetti");
-      browserWindow.dispatchEvent(new Event("hashchange"));
-      flushSync(() => {
-        invokeReactOnClick(excelButton);
-      });
-    } finally {
-      vi.stubGlobal("window", browserWindow);
-    }
-
-    expect(replaceSpy).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("subjects-section")).not.toBeInTheDocument();
-    expect(screen.getByText("Import anagrafica Excel")).toBeInTheDocument();
-    unmount();
-  });
 });
 
 describe("UtenzeImportPage Excel import", () => {
@@ -476,9 +443,6 @@ describe("UtenzeImportPage Excel import", () => {
 
     fireEvent.change(input, { target: { files: [] } });
     expect(startButton).toBeDisabled();
-    await act(async () => {
-      await invokeReactOnClick(startButton);
-    });
     expect(mocks.importUtenzeSubjectsXlsx).toHaveBeenCalledTimes(2);
   });
 });
@@ -940,14 +904,21 @@ describe("UtenzeImportPage registry job actions", () => {
     await waitFor(() => expect(screen.queryByText("reg-o")).not.toBeInTheDocument());
     expect(screen.getByText("Job reg-t: 0/4 soggetti elaborati")).toBeInTheDocument();
 
-    const deleteButton = within(row("reg-t")).getByRole("button", { name: "Elimina" });
-    expect(deleteButton).toBeDisabled();
+    // Il job tracciato non si puo eliminare: il bottone e disabilitato finche il tracking e attivo.
+    expect(within(row("reg-t")).getByRole("button", { name: "Elimina" })).toBeDisabled();
+
+    // Interrompere ferma il tracking ma il job resta attivo (running): pannello e dettaglio restano visibili
+    // e "Elimina" si abilita. L'eliminazione azzera activeBulkJob e selectedJob dalla UI reale.
+    mocks.abortUtenzeRegistryImportJob.mockResolvedValueOnce(tracked);
+    fireEvent.click(within(row("reg-t")).getByRole("button", { name: "Interrompi" }));
+    await waitFor(() => expect(within(row("reg-t")).getByRole("button", { name: "Elimina" })).toBeEnabled());
+    expect(screen.getByText("Aggiornamento utenze da NAS")).toBeInTheDocument();
+    expect(screen.getByText("Job reg-t · 0 completati · 0 errori.")).toBeInTheDocument();
+
     mocks.deleteUtenzeRegistryImportJob.mockResolvedValueOnce(undefined);
     mocks.getUtenzeImportJobs.mockResolvedValue([]);
-    await act(async () => {
-      await invokeReactOnClick(deleteButton);
-    });
-    expect(mocks.deleteUtenzeRegistryImportJob).toHaveBeenLastCalledWith("token-1", "reg-t");
+    fireEvent.click(within(row("reg-t")).getByRole("button", { name: "Elimina" }));
+    await waitFor(() => expect(mocks.deleteUtenzeRegistryImportJob).toHaveBeenLastCalledWith("token-1", "reg-t"));
     await waitFor(() => expect(screen.queryByText("Aggiornamento utenze da NAS")).not.toBeInTheDocument());
     expect(screen.getByText("Seleziona un job dall'elenco qui sotto per vedere il dettaglio.")).toBeInTheDocument();
   });

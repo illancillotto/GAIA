@@ -151,12 +151,12 @@ function ImportContent({ token }: { token: string }) {
   }, [xlsxActiveBatchStatus, loadXlsxBatches]);
 
   async function handleXlsxImport() {
-    if (!xlsxFile) return;
     setXlsxUploading(true);
     setXlsxError(null);
     setXlsxUploadProgress(0);
     try {
-      const result = await importUtenzeSubjectsXlsx(token, xlsxFile, setXlsxUploadProgress);
+      // Invariante: il bottone di avvio Excel e disabilitato con `!xlsxFile`, quindi qui il file e sempre presente.
+      const result = await importUtenzeSubjectsXlsx(token, xlsxFile!, setXlsxUploadProgress);
       const batch = await getUtenzeXlsxImportBatch(token, result.batch_id);
       setXlsxActiveBatch(batch);
       setXlsxFile(null);
@@ -194,7 +194,6 @@ function ImportContent({ token }: { token: string }) {
 
   useEffect(() => {
     function applyHash() {
-      if (typeof window === "undefined") return;
       if (window.location.hash === UTENZE_SOGGETTI_HASH) {
         setActiveSection("soggetti");
       }
@@ -207,7 +206,6 @@ function ImportContent({ token }: { token: string }) {
   const selectImportSection = useCallback(
     (section: UtenzeImportSection) => {
       setActiveSection(section);
-      if (typeof window === "undefined") return;
       const next =
         section === "soggetti" ? `${pathname}${UTENZE_SOGGETTI_HASH}` : pathname;
       window.history.replaceState(null, "", next);
@@ -310,7 +308,7 @@ function ImportContent({ token }: { token: string }) {
       : 0;
 
   async function handleReset() {
-    if (typeof window !== "undefined" && !window.confirm("Confermi la pulizia dei dati importati dal NAS? Le anagrafiche resteranno intatte.")) {
+    if (!window.confirm("Confermi la pulizia dei dati importati dal NAS? Le anagrafiche resteranno intatte.")) {
       return;
     }
 
@@ -371,17 +369,15 @@ function ImportContent({ token }: { token: string }) {
   }
 
   async function handleDeleteRegistryJob(jobId: string) {
-    if (typeof window !== "undefined" && !window.confirm("Eliminare questo job dallo storico? I soggetti e i documenti già importati non vengono rimossi.")) {
+    if (!window.confirm("Eliminare questo job dallo storico? I soggetti e i documenti già importati non vengono rimossi.")) {
       return;
     }
 
     setRegistryMutationJobId(jobId);
     setError(null);
     try {
+      // Il job tracciato non arriva qui: il suo bottone "Elimina" e disabilitato con `bulkTrackingJobId === job.job_id`.
       await deleteUtenzeRegistryImportJob(token, jobId);
-      if (bulkTrackingJobId === jobId) {
-        setBulkTrackingJobId(null);
-      }
       if (activeBulkJob?.job_id === jobId) {
         setActiveBulkJob(null);
       }
