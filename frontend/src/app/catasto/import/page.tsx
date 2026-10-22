@@ -116,11 +116,8 @@ export default function CatastoImportPage() {
     const anomalies = (reportJson as Record<string, unknown>)["anomalie"];
     if (!anomalies || typeof anomalies !== "object") return [];
     return Object.entries(anomalies as Record<string, unknown>)
-      .map(([tipo, payload]) => {
-        const count =
-          payload && typeof payload === "object" && "count" in payload ? safeNumber((payload as Record<string, unknown>).count) : 0;
-        return { tipo, count };
-      })
+      // Primitive, array or count-less payloads read `count` as undefined, which safeNumber maps to 0.
+      .map(([tipo, payload]) => ({ tipo, count: safeNumber((payload as { count?: unknown } | null | undefined)?.count) }))
       .sort((a, b) => b.count - a.count);
   }, [reportJson]);
   const reportSummary = useMemo(() => {

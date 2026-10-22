@@ -852,6 +852,36 @@ describe("CatastoImportPage generic anomaly report", () => {
     expect(screen.getByText("Nessun contatore disponibile")).toBeInTheDocument();
   });
 
+  test("counts zero for primitive, array and non-numeric anomaly payloads", async () => {
+    await openReport(
+      batch({
+        report_json: {
+          anomalie: {
+            "P-01": 9,
+            "P-02": "count",
+            "P-03": true,
+            "P-04": { count: "7" },
+            "P-05": { count: 3 },
+            "P-06": [],
+            "P-07": { count: Number.NaN },
+          },
+        },
+      }),
+    );
+    const counterButtons = screen
+      .getAllByRole("button")
+      .filter((element) => /^P-0\d\d+$/.test(element.textContent ?? ""));
+    expect(counterButtons.map((element) => element.textContent)).toEqual([
+      "P-053",
+      "P-010",
+      "P-020",
+      "P-030",
+      "P-040",
+      "P-060",
+      "P-070",
+    ]);
+  });
+
   test("caps the preview to fifty anomalies", async () => {
     const rows = Array.from({ length: 55 }, (_, index) => ({ riga: index + 1, tipo: "VAL" }));
     await openReport(batch({ report_json: { preview_anomalie: rows } }));
