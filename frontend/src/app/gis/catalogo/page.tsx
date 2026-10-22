@@ -18,6 +18,7 @@ import {
   updateGisChangeRequest,
   updateGisLayerAnnotation,
 } from "@/lib/api/gis";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   GisCatalogAccessLevel,
   GisCatalogAnnotation,
@@ -375,11 +376,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
       } catch (error) {
         /* v8 ignore next -- defensive cleanup guard for unmounted requests */
         if (isCancelled) return;
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "Errore caricamento catalogo GIS",
-        );
+        setLoadError(errorMessageOr(error, "Errore caricamento catalogo GIS"));
       } finally {
         /* v8 ignore next -- defensive cleanup guard for unmounted requests */
         if (!isCancelled) setIsLoading(false);
@@ -428,11 +425,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
       setDashboard(dashboardResponse);
       setLoadError(null);
     } catch (error) {
-      setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Errore caricamento catalogo GIS",
-      );
+      setLoadError(errorMessageOr(error, "Errore caricamento catalogo GIS"));
     } finally {
       setIsLoading(false);
     }
@@ -467,9 +460,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
     } catch (error) {
       setAnnotations([]);
       setAnnotationError(
-        error instanceof Error
-          ? error.message
-          : "Errore caricamento annotazioni GIS",
+        errorMessageOr(error, "Errore caricamento annotazioni GIS"),
       );
     } finally {
       setAnnotationBusy(null);
@@ -531,9 +522,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
       return true;
     } catch (error) {
       setAnnotationError(
-        error instanceof Error
-          ? error.message
-          : "Errore salvataggio annotazione GIS",
+        errorMessageOr(error, "Errore salvataggio annotazione GIS"),
       );
       return false;
     } finally {
@@ -563,9 +552,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
         `Nota aggiornata: ${annotationStatusLabels[nextStatus]}.`,
       );
     } catch (error) {
-      setAnnotationError(
-        error instanceof Error ? error.message : "Errore stato annotazione GIS",
-      );
+      setAnnotationError(errorMessageOr(error, "Errore stato annotazione GIS"));
     } finally {
       setAnnotationBusy(null);
     }
@@ -588,9 +575,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
     } catch (error) {
       setChangeRequests([]);
       setChangeRequestError(
-        error instanceof Error
-          ? error.message
-          : "Errore caricamento change request GIS",
+        errorMessageOr(error, "Errore caricamento change request GIS"),
       );
     } finally {
       setChangeRequestBusy(null);
@@ -652,9 +637,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
       return true;
     } catch (error) {
       setChangeRequestError(
-        error instanceof Error
-          ? error.message
-          : "Errore salvataggio change request GIS",
+        errorMessageOr(error, "Errore salvataggio change request GIS"),
       );
       return false;
     } finally {
@@ -689,9 +672,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
       return true;
     } catch (error) {
       setChangeRequestError(
-        error instanceof Error
-          ? error.message
-          : "Errore stato change request GIS",
+        errorMessageOr(error, "Errore stato change request GIS"),
       );
       return false;
     } finally {
