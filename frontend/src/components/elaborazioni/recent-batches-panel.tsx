@@ -12,7 +12,7 @@ import { useRecentBatchesOpenHandler } from "@/components/elaborazioni/recent-ba
 import { ElaborazioneStatusBadge } from "@/components/elaborazioni/status-badge";
 import { getElaborazioneBatch, getElaborazioneBatches, retryFailedElaborazioneBatch, startElaborazioneBatch } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { ElaborazioneBatch, ElaborazioneBatchDetail } from "@/types/api";
 
 const RECENT_BATCHES_REFRESH_INTERVAL_MS = 30000;
@@ -70,11 +70,8 @@ export function RecentBatchesPanel({ limit = 6, onOpenBatch }: RecentBatchesPane
     async function loadBatches(): Promise<void> {
       const token = getStoredAccessToken();
       if (!token) {
-        /* v8 ignore next -- no async boundary exists between token read and this cancelled guard. */
-        if (!cancelled) {
-          setBatches([]);
-          setBatchDetails({});
-        }
+        setBatches([]);
+        setBatchDetails({});
         return;
       }
 
@@ -96,7 +93,7 @@ export function RecentBatchesPanel({ limit = 6, onOpenBatch }: RecentBatchesPane
         setError(null);
       } catch (loadError) {
         if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : "Errore caricamento batch recenti");
+          setError(errorMessageOr(loadError, "Errore caricamento batch recenti"));
         }
       }
     }
@@ -157,7 +154,7 @@ export function RecentBatchesPanel({ limit = 6, onOpenBatch }: RecentBatchesPane
       const updatedBatch = await retryFailedElaborazioneBatch(token, batch.id);
       setBatches((current) => current.map((item) => (item.id === updatedBatch.id ? updatedBatch : item)));
     } catch (retryError) {
-      setError(retryError instanceof Error ? retryError.message : "Errore retry batch");
+      setError(errorMessageOr(retryError, "Errore retry batch"));
     } finally {
       setRetryBusyId(null);
     }
@@ -175,7 +172,7 @@ export function RecentBatchesPanel({ limit = 6, onOpenBatch }: RecentBatchesPane
       setBatches((current) => current.map((item) => (item.id === updatedBatch.id ? updatedBatch : item)));
       setError(null);
     } catch (startError) {
-      setError(startError instanceof Error ? startError.message : "Errore ripresa batch");
+      setError(errorMessageOr(startError, "Errore ripresa batch"));
     } finally {
       setStartBusyId(null);
     }

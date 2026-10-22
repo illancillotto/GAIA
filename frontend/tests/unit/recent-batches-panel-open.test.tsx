@@ -111,6 +111,26 @@ describe("RecentBatchesPanel open action", () => {
     expect(mocks.getElaborazioneBatches).not.toHaveBeenCalled();
   });
 
+  test("clears loaded rows when a visibility refresh runs without a token", async () => {
+    render(<RecentBatchesPanel />);
+
+    expect(await screen.findByText("Batch batch-1")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.getElaborazioneBatch).toHaveBeenCalledWith("token", "batch-1");
+    });
+    await act(async () => {});
+
+    mocks.getStoredAccessToken.mockReturnValue(null);
+    await act(async () => {
+      fireEvent(document, new Event("visibilitychange"));
+    });
+
+    expect(await screen.findByText("Nessun batch presente")).toBeInTheDocument();
+    expect(screen.queryByText("Batch batch-1")).not.toBeInTheDocument();
+    expect(mocks.getElaborazioneBatches).toHaveBeenCalledTimes(1);
+    expect(mocks.getElaborazioneBatch).toHaveBeenCalledTimes(1);
+  });
+
   test("renders the load error message", async () => {
     mocks.getElaborazioneBatches.mockRejectedValue(new Error("API non disponibile"));
 
