@@ -9,6 +9,7 @@ import {
   useOpenSection,
 } from "@/components/elaborazioni/elaborazioni-credential-tabs";
 import { SisterCredentialPool } from "@/components/elaborazioni/sister-credential-pool";
+import { SettingsBonificaPoolTable } from "@/components/elaborazioni/settings-bonifica-pool-table";
 import { SettingsProviderPoolMonitor, summarizeProviderPool } from "@/components/elaborazioni/settings-provider-pool";
 import {
   capacitasProbeCompletion,
@@ -97,22 +98,6 @@ function summarizeCapacitasStatus(credential: CapacitasCredential): string {
   }
   if (credential.last_error) {
     return "Attiva con warning";
-  }
-  if (credential.last_used_at) {
-    return "Operativa";
-  }
-  return "Pronta";
-}
-
-function summarizeBonificaStatus(credential: BonificaOristaneseCredential): string {
-  if (!credential.active) {
-    return "Disattiva";
-  }
-  if (credential.last_error) {
-    return "Attiva con warning";
-  }
-  if (credential.last_authenticated_url) {
-    return "Autenticata";
   }
   if (credential.last_used_at) {
     return "Operativa";
@@ -1465,101 +1450,31 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
               />
             </section>
 
-            <article className="overflow-hidden rounded-[28px] border border-[#d9dfd6] bg-white p-0 shadow-panel">
-              <div className={`border-b border-[#edf1eb] ${embedded ? "px-5 py-4" : "px-6 py-5"}`}>
-                <p className="text-lg font-semibold text-gray-900">Pool Bonifica Oristanese</p>
-                <p className={`text-sm text-gray-500 ${embedded ? "mt-1.5 leading-5" : "mt-2 leading-6"}`}>
-                  Gestione credenziali del provider Bonifica, con esito ultimo login, URL autenticata e fallimenti consecutivi.
-                </p>
-              </div>
-              {bonificaLoading ? (
-                <div className={`${embedded ? "p-5" : "p-6"} text-sm text-gray-500`}>Caricamento credenziali Bonifica.</div>
-              ) : bonificaCredentials.length === 0 ? (
-                <div className={`${embedded ? "p-5" : "p-6"} text-sm text-gray-500`}>Nessuna credenziale Bonifica configurata.</div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Label</th>
-                        <th>Login</th>
-                        <th>Stato</th>
-                        <th>Ultimo uso</th>
-                        <th>Ultima URL</th>
-                        <th>Fallimenti</th>
-                        <th>Azioni</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {bonificaCredentials.map((credential) => (
-                        <tr key={credential.id}>
-                          <td className="font-medium text-gray-900">{credential.label}</td>
-                          <td>{credential.login_identifier}</td>
-                          <td>
-                            <div className="space-y-1">
-                              <p>{summarizeBonificaStatus(credential)}</p>
-                              {credential.last_error ? (
-                                <p className="max-w-[34ch] truncate text-xs text-red-600" title={credential.last_error}>
-                                  {credential.last_error}
-                                </p>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td>{formatDateTime(credential.last_used_at)}</td>
-                          <td className="max-w-[28ch] truncate" title={credential.last_authenticated_url ?? undefined}>
-                            {credential.last_authenticated_url ?? "—"}
-                          </td>
-                          <td>{credential.consecutive_failures}</td>
-                          <td>
-                            <div className="flex flex-wrap gap-3 text-sm">
-                              <button
-                                className="text-[#1D4E35] transition hover:text-[#143726] disabled:cursor-not-allowed disabled:text-gray-300"
-                                disabled={bonificaBusy}
-                                onClick={() =>
-                                  setBonificaForm({
-                                    id: credential.id,
-                                    label: credential.label,
-                                    login_identifier: credential.login_identifier,
-                                    password: "",
-                                    remember_me: credential.remember_me,
-                                    active: credential.active,
-                                  })
-                                }
-                                type="button"
-                              >
-                                Modifica
-                              </button>
-                              <button
-                                className="text-[#1D4E35] transition hover:text-[#143726] disabled:cursor-not-allowed disabled:text-gray-300"
-                                disabled={bonificaTestingId === credential.id}
-                                onClick={() => void handleTestBonifica(credential.id)}
-                                type="button"
-                              >
-                                {bonificaTestingId === credential.id ? "Test..." : "Test"}
-                              </button>
-                              <button
-                                className="text-red-600 transition hover:text-red-700 disabled:cursor-not-allowed disabled:text-red-200"
-                                disabled={bonificaBusy}
-                                onClick={() =>
-                                  openConfirmDelete({
-                                    kind: "whitecompany",
-                                    credentialId: credential.id,
-                                    label: credential.label,
-                                  })
-                                }
-                                type="button"
-                              >
-                                Elimina
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </article>
+            <SettingsBonificaPoolTable
+              credentials={bonificaCredentials}
+              loading={bonificaLoading}
+              busy={bonificaBusy}
+              testingId={bonificaTestingId}
+              embedded={embedded}
+              onEdit={(credential) =>
+                setBonificaForm({
+                  id: credential.id,
+                  label: credential.label,
+                  login_identifier: credential.login_identifier,
+                  password: "",
+                  remember_me: credential.remember_me,
+                  active: credential.active,
+                })
+              }
+              onTest={(credentialId) => void handleTestBonifica(credentialId)}
+              onDelete={(credential) =>
+                openConfirmDelete({
+                  kind: "whitecompany",
+                  credentialId: credential.id,
+                  label: credential.label,
+                })
+              }
+            />
           </>
         ) : null}
       </section>
