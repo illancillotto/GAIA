@@ -30,6 +30,7 @@ import {
 import { formatDateTime } from "@/lib/presentation";
 import { cn } from "@/lib/cn";
 import { buildPaymentNoticeSummary } from "@/lib/utenze-payment-notices-summary";
+import { buildSubjectDocumentListView, SUBJECT_DOCUMENTS_COLLAPSED_LIMIT } from "@/lib/utenze-subject-documents";
 import {
   buildCompanyUpdatePayload,
   buildPersonUpdatePayload,
@@ -84,7 +85,6 @@ type SubjectHeaderIdentity = {
   value: string;
 } | null;
 
-const SUBJECT_DOCUMENTS_COLLAPSED_LIMIT = 5;
 const DOCUMENT_TYPE_OPTIONS = [
   { value: "ingiunzione", label: "Ingiunzione" },
   { value: "notifica", label: "Notifica" },
@@ -95,44 +95,6 @@ const DOCUMENT_TYPE_OPTIONS = [
   { value: "contratto", label: "Contratto" },
   { value: "altro", label: "Altro" },
 ] as const;
-
-type DocumentSmartGroup = {
-  category: string;
-  label: string;
-  priority: number;
-  items: AnagraficaDocument[];
-};
-
-function getDocumentSmartPriority(document: AnagraficaDocument): number {
-  return document.smart_priority;
-}
-
-function getDocumentSmartLabel(document: AnagraficaDocument): string {
-  return document.smart_category_label;
-}
-
-function getDocumentSmartCategory(document: AnagraficaDocument): string {
-  return document.smart_category;
-}
-
-function groupDocumentsForReading(documents: AnagraficaDocument[]): DocumentSmartGroup[] {
-  const groups = new Map<string, DocumentSmartGroup>();
-  for (const document of documents) {
-    const category = getDocumentSmartCategory(document);
-    const existing = groups.get(category);
-    if (existing) {
-      existing.items.push(document);
-      continue;
-    }
-    groups.set(category, {
-      category,
-      label: getDocumentSmartLabel(document),
-      priority: getDocumentSmartPriority(document),
-      items: [document],
-    });
-  }
-  return Array.from(groups.values()).sort((left, right) => right.priority - left.priority || left.label.localeCompare(right.label));
-}
 
 function documentConfidenceLabel(document: AnagraficaDocument): string {
   const confidence = document.smart_confidence;
@@ -866,45 +828,15 @@ function DetailContent({
     nasImportStatus?.can_import_from_nas &&
     (nasImportStatus.pending_files_in_nas ?? 0) > 0,
   );
-  const normalizedDocumentSearch = deferredDocumentSearch.trim().toLowerCase();
-  const textFilteredDocuments = subject.documents.filter((document) => {
-    if (!normalizedDocumentSearch) {
-      return true;
-    }
-    const searchableFields = [
-      document.filename,
-      document.nas_path,
-      document.doc_type,
-      document.classification_source,
-      document.smart_category,
-      document.smart_category_label,
-      document.smart_reason,
-      document.content_category,
-      document.content_category_label,
-      document.content_reason,
-      document.content_excerpt,
-      document.content_classification_source,
-    ];
-    return searchableFields.some((field) => (field ?? "").toLowerCase().includes(normalizedDocumentSearch));
-  });
-  const documentCategoryOptions = groupDocumentsForReading(textFilteredDocuments);
-  const filteredDocuments =
-    documentCategoryFilter === "all"
-      ? textFilteredDocuments
-      : textFilteredDocuments.filter((document) => getDocumentSmartCategory(document) === documentCategoryFilter);
-  const sortedDocuments = [...filteredDocuments].sort((left, right) => {
-    const priorityDelta = getDocumentSmartPriority(right) - getDocumentSmartPriority(left);
-    if (priorityDelta !== 0) return priorityDelta;
-    return left.filename.localeCompare(right.filename);
-  });
-  const hasActiveDocumentSearch = normalizedDocumentSearch.length > 0 || documentCategoryFilter !== "all";
-  const hiddenDocumentsCount = Math.max(sortedDocuments.length - SUBJECT_DOCUMENTS_COLLAPSED_LIMIT, 0);
-  const shouldCollapseDocuments = !hasActiveDocumentSearch && sortedDocuments.length > SUBJECT_DOCUMENTS_COLLAPSED_LIMIT;
-  const visibleDocuments =
-    shouldCollapseDocuments && !isDocumentsExpanded
-      ? sortedDocuments.slice(0, SUBJECT_DOCUMENTS_COLLAPSED_LIMIT)
-      : sortedDocuments;
-  const documentGroups = groupDocumentsForReading(visibleDocuments);
+  const {
+    textFilteredDocuments,
+    documentCategoryOptions,
+    filteredDocuments,
+    hasActiveDocumentSearch,
+    hiddenDocumentsCount,
+    shouldCollapseDocuments,
+    documentGroups,
+  } = buildSubjectDocumentListView(subject.documents, deferredDocumentSearch, documentCategoryFilter, isDocumentsExpanded);
   const subjectHeaderIdentity = getSubjectHeaderIdentity(subject);
 
   return (
