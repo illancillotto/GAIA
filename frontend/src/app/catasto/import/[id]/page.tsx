@@ -19,6 +19,7 @@ import {
   catastoGetImportStatus,
 } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CatAnomaliaListResponse, CatDistrettiExcelAnalysisItem, CatImportBatch } from "@/types/catasto";
 
 type DistrettoCounter = {
@@ -195,7 +196,7 @@ export default function CatastoImportDetailPage() {
         setBatch(payload);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Errore caricamento batch");
+        setError(errorMessageOr(e, "Errore caricamento batch"));
       }
     }
 
@@ -215,10 +216,7 @@ export default function CatastoImportDetailPage() {
         setDistrettiAnalysisItems([]);
         setDistrettiAnalysisTotal(0);
         try {
-          const analysisTipo =
-            batch?.tipo === "distretti_excel"
-              ? anomalieCounters.find((item) => item.tipo === reportTipo)?.analysisTipo
-              : undefined;
+          const analysisTipo = anomalieCounters.find((item) => item.tipo === reportTipo)?.analysisTipo;
           const payload = await catastoGetDistrettiExcelAnalysis(token, batchId, {
             tipo: analysisTipo,
             page: reportPage,
@@ -228,7 +226,7 @@ export default function CatastoImportDetailPage() {
           setDistrettiAnalysisTotal(payload.total);
           setReport(null);
         } catch (e) {
-          setError(e instanceof Error ? e.message : "Errore caricamento analisi distretti Excel");
+          setError(errorMessageOr(e, "Errore caricamento analisi distretti Excel"));
         } finally {
           setAnalysisLoading(false);
         }
@@ -253,7 +251,7 @@ export default function CatastoImportDetailPage() {
         setDistrettiAnalysisItems([]);
         setDistrettiAnalysisTotal(0);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Errore caricamento report batch");
+        setError(errorMessageOr(e, "Errore caricamento report batch"));
       } finally {
         setAnalysisLoading(false);
       }
@@ -278,7 +276,7 @@ export default function CatastoImportDetailPage() {
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Export Excel fallito");
+      setError(errorMessageOr(e, "Export Excel fallito"));
     } finally {
       setActionBusy(null);
     }
@@ -295,7 +293,7 @@ export default function CatastoImportDetailPage() {
       const saved = await catastoCreateDistrettiExcelGisLayer(token, batchId);
       window.location.href = `/catasto/gis?selection=${encodeURIComponent(saved.id)}`;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Creazione layer GIS fallita");
+      setError(errorMessageOr(e, "Creazione layer GIS fallita"));
       setActionBusy(null);
     }
   }
@@ -440,7 +438,7 @@ export default function CatastoImportDetailPage() {
                   </>
                 ) : (
                   <>
-                    Filtro tipo: <span className="font-medium text-gray-800">{selectedCounter?.label ?? reportTipo ?? "tutti"}</span>
+                    Filtro tipo: <span className="font-medium text-gray-800">{selectedCounter?.label ?? reportTipo}</span>
                   </>
                 )}
               </p>
