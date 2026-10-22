@@ -14016,3 +14016,39 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1822 -> 1820, Warning 2719 invariati, violation
   4541 -> 4539, callable cognitive >200 invariati a 10, somma cognitive
   76400 -> 76144. Goal globale non raggiunto.
+
+## 2026-10-22 - Baseline di branch risincronizzata, ondata 26 e primi hotspot (>200)
+
+- `12270f47 chore(quality): sync complexity baseline at a8790b6d` (B01): rigenerata
+  la baseline di branch ferma a 0b3b0345. Diff classificato voce per voce: 611 debito
+  rimosso, 210 codice nuovo sotto soglia (inclusi 10 callable nuovi con soli warning,
+  gia accettati dal ratchet merge-base), 4065 sincronizzazioni di identita, 0
+  regressioni; `baseline-verify` verde. Il ratchet merge-base resta autorevole e non
+  legge la baseline di branch. Effetto: i budget LOC legacy ora sono quelli reali.
+- Ondata 26: R330 TEST_ONLY catasto `particelle.py` (coverage full-file 100%); R326
+  catasto lista particelle (subquery intestatari condivisa, SQL identico su 48+192
+  combinazioni, 194 -> 185); R327 operazioni bozze miniapp (guardie irraggiungibili,
+  103 -> 91); R328 catasto punti di consegna (`errorMessageOr`, 102 -> 80); R329
+  catasto import shapefile (ricerca e fallback encoding, 108 -> 93).
+- Hotspot (modalita dedicata ai callable >200):
+  - H01 catasto anomalie: cornice workspace e toolbar batch condivise in
+    `components/catasto/anomalie-wizard-workspace.tsx`, `CatastoAnomaliePageContent`
+    266 -> 245, perimetro cognitive 554 -> 537 (IMPROVED, deduplica reale);
+  - H02c elaborazioni Capacitas: header card job condiviso, 261 -> 259 (IMPROVED);
+  - H04 elaborazioni bonifica: tono stato da `Map`, `resolveStatus` rimosso, classi
+    condivise, 231 -> 225, file 524 -> 507; ripristinata dal coordinatore la guardia
+    `admin &&` in `canDelete` (difesa in profondita).
+- Hotspot bloccati dal matcher del ratchet: H02 (dedup callback omonime `apply`) e
+  H02b (render-prop lazy) su `capacitas-workspace` -> `ambiguous_identity`.
+- Parcheggiate: R299, R322, R324 runtime (vedi voci precedenti).
+- Gate sul risultato combinato (clone privato INT16): backend exit 0, frontend
+  7211 passed / 1 failed (`elaborazioni-archive-workspace`, file non toccato, verde
+  3x isolato: flaky da carico), smoke 18/18, tsc, eslint, quality-test,
+  complexity-check, next build, ratchet merge-base e branch (baseline nuova) a zero
+  finding; style gate rosso solo per `ruolo/repositories.py` (freeze). Graphify
+  catasto, operazioni, frontend e backend exit 0.
+- Metriche di repository: Error 1820 -> 1819, Warning 2719 -> 2718, violation
+  4539 -> 4537, somma cognitive 76144 -> 76049. Callable cognitive >200 ancora 10:
+  il report di integrazione si basa sullo stato pre-hotspot per anomalie e bonifica
+  solo dopo questo commit; i successivi H03 (gis), H05 (utenze dettaglio) e H06
+  (collaboratore) sono in coda. Goal globale non raggiunto.
