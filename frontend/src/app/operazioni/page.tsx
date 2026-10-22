@@ -1,7 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useDeferredValue, useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useState,
+  type ComponentType,
+  type Dispatch,
+  type SetStateAction,
+  type SVGProps,
+} from "react";
 
 import {
   OperazioniCollectionPanel,
@@ -20,7 +29,13 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { TruckIcon, RefreshIcon, AlertTriangleIcon, DocumentIcon, SearchIcon } from "@/components/ui/icons";
 import { getVehicleAutodocSyncStatus, getVehicles, getActivities, getReports, getCases, queueVehicleAutodocSync, type VehicleAutodocSyncJob } from "@/features/operazioni/api/client";
-import { activityListItem, caseListItem, reportListItem, vehicleListItem } from "@/lib/operazioni-dashboard-list-items";
+import {
+  activityListItem,
+  caseListItem,
+  reportListItem,
+  vehicleListItem,
+  type DashboardListItem,
+} from "@/lib/operazioni-dashboard-list-items";
 
 type WorkspaceModalState = {
   href: string;
@@ -77,6 +92,189 @@ function openWorkspaceModal(
   next: NonNullable<WorkspaceModalState>,
 ) {
   setWorkspaceModal(next);
+}
+
+type WorkspaceModalSetter = Dispatch<SetStateAction<WorkspaceModalState>>;
+
+type DashboardRecordMapper = (record: Record<string, unknown>) => DashboardListItem;
+
+type QuickSearchPanelCopy = {
+  title: string;
+  modal: NonNullable<WorkspaceModalState>;
+  placeholder: string;
+  noun: string;
+  emptyIcon: ComponentType<SVGProps<SVGSVGElement>>;
+  emptyTitle: string;
+  emptyDescription: string;
+  hint: string;
+  notFoundTitle: string;
+};
+
+const VEHICLE_PANEL_COPY: QuickSearchPanelCopy = {
+  title: "Mezzi recenti",
+  modal: {
+    href: "/operazioni/mezzi",
+    title: "Gestione mezzi",
+    description: "Anagrafica, filtri e collegamenti alle schede veicolo senza uscire dalla dashboard.",
+  },
+  placeholder: "Cerca per nome, codice, targa o note",
+  noun: "mezzi",
+  emptyIcon: TruckIcon,
+  emptyTitle: "Nessun mezzo registrato",
+  emptyDescription: "Nessun veicolo corrisponde ai filtri correnti.",
+  hint: "Appena raggiungi 3 caratteri compariranno i primi mezzi corrispondenti.",
+  notFoundTitle: "Nessun mezzo trovato",
+};
+
+const ACTIVITY_PANEL_COPY: QuickSearchPanelCopy = {
+  title: "Attività recenti",
+  modal: {
+    href: "/operazioni/attivita",
+    title: "Attività operatori",
+    description: "Elenco e avvio attività in modale, con contesto dashboard preservato.",
+  },
+  placeholder: "Cerca per catalogo, note o contenuto attività",
+  noun: "attività",
+  emptyIcon: RefreshIcon,
+  emptyTitle: "Nessuna attività registrata",
+  emptyDescription: "Nessuna attività corrisponde ai filtri correnti.",
+  hint: "Appena raggiungi 3 caratteri compariranno le prime attività corrispondenti.",
+  notFoundTitle: "Nessuna attività trovata",
+};
+
+const REPORT_PANEL_COPY: QuickSearchPanelCopy = {
+  title: "Segnalazioni recenti",
+  modal: {
+    href: "/operazioni/segnalazioni",
+    title: "Segnalazioni",
+    description: "Segnalazioni dal campo e stato collegamento alle pratiche interne.",
+  },
+  placeholder: "Cerca per numero, titolo, descrizione o contenuto",
+  noun: "segnalazioni",
+  emptyIcon: AlertTriangleIcon,
+  emptyTitle: "Nessuna segnalazione",
+  emptyDescription: "Non risultano segnalazioni registrate.",
+  hint: "Appena raggiungi 3 caratteri compariranno le prime segnalazioni corrispondenti.",
+  notFoundTitle: "Nessuna segnalazione trovata",
+};
+
+const CASE_PANEL_COPY: QuickSearchPanelCopy = {
+  title: "Pratiche recenti",
+  modal: {
+    href: "/operazioni/pratiche",
+    title: "Pratiche interne",
+    description: "Workflow pratiche, stati e assegnazioni in vista modale.",
+  },
+  placeholder: "Cerca per numero, titolo, descrizione o note",
+  noun: "pratiche",
+  emptyIcon: DocumentIcon,
+  emptyTitle: "Nessuna pratica",
+  emptyDescription: "Non risultano pratiche registrate.",
+  hint: "Appena raggiungi 3 caratteri compariranno le prime pratiche corrispondenti.",
+  notFoundTitle: "Nessuna pratica trovata",
+};
+
+function DashboardRecordList({
+  items,
+  toListItem,
+  setWorkspaceModal,
+}: {
+  items: Record<string, unknown>[];
+  toListItem: DashboardRecordMapper;
+  setWorkspaceModal: WorkspaceModalSetter;
+}) {
+  return (
+    <div className="max-h-[28rem] overflow-y-auto pr-1">
+      <OperazioniList>
+        {items.map(toListItem).map(({ key, modal, ...row }) => (
+          <OperazioniListLink
+            key={key}
+            onClick={() => setWorkspaceModal(modal)}
+            {...row}
+          />
+        ))}
+      </OperazioniList>
+    </div>
+  );
+}
+
+type QuickSearchPanelProps = {
+  copy: QuickSearchPanelCopy;
+  searchValue: string;
+  onSearchChange: (value: string) => void;
+  deferredTerm: string;
+  search: QuickSearchState;
+  recentItems: Record<string, unknown>[];
+  isLoading: boolean;
+  toListItem: DashboardRecordMapper;
+  setWorkspaceModal: WorkspaceModalSetter;
+};
+
+function QuickSearchResults({
+  copy,
+  searchValue,
+  search,
+  recentItems,
+  isLoading,
+  toListItem,
+  setWorkspaceModal,
+}: Omit<QuickSearchPanelProps, "onSearchChange" | "deferredTerm">) {
+  const term = normalizeSearchTerm(searchValue);
+  return search.error ? (
+    <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{search.error}</div>
+  ) : term.length === 0 ? (
+    isLoading ? (
+      <p className="text-sm text-gray-500">Caricamento {copy.noun} in corso.</p>
+    ) : recentItems.length === 0 ? (
+      <EmptyState icon={copy.emptyIcon} title={copy.emptyTitle} description={copy.emptyDescription} />
+    ) : (
+      <DashboardRecordList items={recentItems} toListItem={toListItem} setWorkspaceModal={setWorkspaceModal} />
+    )
+  ) : term.length < 3 ? (
+    <EmptyState icon={SearchIcon} title="Inserisci almeno 3 caratteri" description={copy.hint} />
+  ) : search.isSearching ? (
+    <p className="text-sm text-gray-500">Ricerca {copy.noun} in corso per “{term}”.</p>
+  ) : search.items.length === 0 ? (
+    <EmptyState icon={SearchIcon} title={copy.notFoundTitle} description={`${copy.notFoundTitle} per “${term}”.`} />
+  ) : (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-gray-500">
+          {search.total} risultati per <span className="font-medium text-gray-800">“{term}”</span>
+        </p>
+        {search.total > search.items.length ? (
+          <p className="text-xs text-gray-400">Mostrati i primi {search.items.length}</p>
+        ) : null}
+      </div>
+      <DashboardRecordList items={search.items} toListItem={toListItem} setWorkspaceModal={setWorkspaceModal} />
+    </div>
+  );
+}
+
+function QuickSearchPanel({ onSearchChange, deferredTerm, ...props }: QuickSearchPanelProps) {
+  const { copy, search, recentItems, setWorkspaceModal } = props;
+  return (
+    <div className="panel-card">
+      <OperazioniCollectionPanel
+        title={copy.title}
+        description="Usa il pulsante Apri elenco per la lista completa; clic su una riga per il dettaglio."
+        count={deferredTerm.length >= 3 ? search.total : recentItems.length}
+        action={
+          <button
+            className="btn-secondary whitespace-nowrap"
+            type="button"
+            aria-label={`${copy.title}: apri la gestione in modale`}
+            onClick={() => openWorkspaceModal(setWorkspaceModal, copy.modal)}
+          >
+            Apri elenco
+          </button>
+        }
+      >
+        <QuickSearchInput value={props.searchValue} onChange={onSearchChange} placeholder={copy.placeholder} />
+        <QuickSearchResults {...props} />
+      </OperazioniCollectionPanel>
+    </div>
+  );
 }
 
 function DashboardContent() {
@@ -444,369 +642,50 @@ function DashboardContent() {
       </article>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <div className="panel-card">
-          <OperazioniCollectionPanel
-            title="Mezzi recenti"
-            description="Usa il pulsante Apri elenco per la lista completa; clic su una riga per il dettaglio."
-            count={deferredVehicleSearch.length >= 3 ? vehicleSearch.total : vehicles.length}
-            action={
-              <button
-                className="btn-secondary whitespace-nowrap"
-                type="button"
-                aria-label="Mezzi recenti: apri la gestione in modale"
-                onClick={() =>
-                  openWorkspaceModal(setWorkspaceModal, {
-                    href: "/operazioni/mezzi",
-                    title: "Gestione mezzi",
-                    description: "Anagrafica, filtri e collegamenti alle schede veicolo senza uscire dalla dashboard.",
-                  })
-                }
-              >
-                Apri elenco
-              </button>
-            }
-          >
-            <QuickSearchInput
-              value={searchTerms.vehicles}
-              onChange={(value) => setSearchTerms((current) => ({ ...current, vehicles: value }))}
-              placeholder="Cerca per nome, codice, targa o note"
-            />
-            {vehicleSearch.error ? (
-              <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{vehicleSearch.error}</div>
-            ) : normalizeSearchTerm(searchTerms.vehicles).length === 0 ? (
-              isLoading ? (
-                <p className="text-sm text-gray-500">Caricamento mezzi in corso.</p>
-              ) : vehicles.length === 0 ? (
-                <EmptyState
-                  icon={TruckIcon}
-                  title="Nessun mezzo registrato"
-                  description="Nessun veicolo corrisponde ai filtri correnti."
-                />
-              ) : (
-                <div className="max-h-[28rem] overflow-y-auto pr-1">
-                  <OperazioniList>
-                    {vehicles.map(vehicleListItem).map(({ key, modal, ...row }) => (
-                      <OperazioniListLink
-                        key={key}
-                        onClick={() => setWorkspaceModal(modal)}
-                        {...row}
-                      />
-                    ))}
-                  </OperazioniList>
-                </div>
-              )
-            ) : normalizeSearchTerm(searchTerms.vehicles).length < 3 ? (
-              <EmptyState
-                icon={SearchIcon}
-                title="Inserisci almeno 3 caratteri"
-                description="Appena raggiungi 3 caratteri compariranno i primi mezzi corrispondenti."
-              />
-            ) : vehicleSearch.isSearching ? (
-              <p className="text-sm text-gray-500">Ricerca mezzi in corso per “{normalizeSearchTerm(searchTerms.vehicles)}”.</p>
-            ) : vehicleSearch.items.length === 0 ? (
-              <EmptyState
-                icon={SearchIcon}
-                title="Nessun mezzo trovato"
-                description={`Nessun mezzo trovato per “${normalizeSearchTerm(searchTerms.vehicles)}”.`}
-              />
-            ) : (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-gray-500">
-                    {vehicleSearch.total} risultati per <span className="font-medium text-gray-800">“{normalizeSearchTerm(searchTerms.vehicles)}”</span>
-                  </p>
-                  {vehicleSearch.total > vehicleSearch.items.length ? (
-                    <p className="text-xs text-gray-400">Mostrati i primi {vehicleSearch.items.length}</p>
-                  ) : null}
-                </div>
-                <div className="max-h-[28rem] overflow-y-auto pr-1">
-                  <OperazioniList>
-                    {vehicleSearch.items.map(vehicleListItem).map(({ key, modal, ...row }) => (
-                      <OperazioniListLink
-                        key={key}
-                        onClick={() => setWorkspaceModal(modal)}
-                        {...row}
-                      />
-                    ))}
-                  </OperazioniList>
-                </div>
-              </div>
-            )}
-          </OperazioniCollectionPanel>
-        </div>
-
-        <div className="panel-card">
-          <OperazioniCollectionPanel
-            title="Attività recenti"
-            description="Usa il pulsante Apri elenco per la lista completa; clic su una riga per il dettaglio."
-            count={deferredActivitySearch.length >= 3 ? activitySearch.total : activities.length}
-            action={
-              <button
-                className="btn-secondary whitespace-nowrap"
-                type="button"
-                aria-label="Attività recenti: apri la gestione in modale"
-                onClick={() =>
-                  openWorkspaceModal(setWorkspaceModal, {
-                    href: "/operazioni/attivita",
-                    title: "Attività operatori",
-                    description: "Elenco e avvio attività in modale, con contesto dashboard preservato.",
-                  })
-                }
-              >
-                Apri elenco
-              </button>
-            }
-          >
-            <QuickSearchInput
-              value={searchTerms.activities}
-              onChange={(value) => setSearchTerms((current) => ({ ...current, activities: value }))}
-              placeholder="Cerca per catalogo, note o contenuto attività"
-            />
-            {activitySearch.error ? (
-              <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{activitySearch.error}</div>
-            ) : normalizeSearchTerm(searchTerms.activities).length === 0 ? (
-              isLoading ? (
-                <p className="text-sm text-gray-500">Caricamento attività in corso.</p>
-              ) : activities.length === 0 ? (
-                <EmptyState
-                  icon={RefreshIcon}
-                  title="Nessuna attività registrata"
-                  description="Nessuna attività corrisponde ai filtri correnti."
-                />
-              ) : (
-                <div className="max-h-[28rem] overflow-y-auto pr-1">
-                  <OperazioniList>
-                    {activities.map(activityListItem).map(({ key, modal, ...row }) => (
-                      <OperazioniListLink
-                        key={key}
-                        onClick={() => setWorkspaceModal(modal)}
-                        {...row}
-                      />
-                    ))}
-                  </OperazioniList>
-                </div>
-              )
-            ) : normalizeSearchTerm(searchTerms.activities).length < 3 ? (
-              <EmptyState
-                icon={SearchIcon}
-                title="Inserisci almeno 3 caratteri"
-                description="Appena raggiungi 3 caratteri compariranno le prime attività corrispondenti."
-              />
-            ) : activitySearch.isSearching ? (
-              <p className="text-sm text-gray-500">Ricerca attività in corso per “{normalizeSearchTerm(searchTerms.activities)}”.</p>
-            ) : activitySearch.items.length === 0 ? (
-              <EmptyState
-                icon={SearchIcon}
-                title="Nessuna attività trovata"
-                description={`Nessuna attività trovata per “${normalizeSearchTerm(searchTerms.activities)}”.`}
-              />
-            ) : (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-gray-500">
-                    {activitySearch.total} risultati per <span className="font-medium text-gray-800">“{normalizeSearchTerm(searchTerms.activities)}”</span>
-                  </p>
-                  {activitySearch.total > activitySearch.items.length ? (
-                    <p className="text-xs text-gray-400">Mostrati i primi {activitySearch.items.length}</p>
-                  ) : null}
-                </div>
-                <div className="max-h-[28rem] overflow-y-auto pr-1">
-                  <OperazioniList>
-                    {activitySearch.items.map(activityListItem).map(({ key, modal, ...row }) => (
-                      <OperazioniListLink
-                        key={key}
-                        onClick={() => setWorkspaceModal(modal)}
-                        {...row}
-                      />
-                    ))}
-                  </OperazioniList>
-                </div>
-              </div>
-            )}
-          </OperazioniCollectionPanel>
-        </div>
-
-        <div className="panel-card">
-          <OperazioniCollectionPanel
-            title="Segnalazioni recenti"
-            description="Usa il pulsante Apri elenco per la lista completa; clic su una riga per il dettaglio."
-            count={deferredReportSearch.length >= 3 ? reportSearch.total : reports.length}
-            action={
-              <button
-                className="btn-secondary whitespace-nowrap"
-                type="button"
-                aria-label="Segnalazioni recenti: apri la gestione in modale"
-                onClick={() =>
-                  openWorkspaceModal(setWorkspaceModal, {
-                    href: "/operazioni/segnalazioni",
-                    title: "Segnalazioni",
-                    description: "Segnalazioni dal campo e stato collegamento alle pratiche interne.",
-                  })
-                }
-              >
-                Apri elenco
-              </button>
-            }
-          >
-            <QuickSearchInput
-              value={searchTerms.reports}
-              onChange={(value) => setSearchTerms((current) => ({ ...current, reports: value }))}
-              placeholder="Cerca per numero, titolo, descrizione o contenuto"
-            />
-            {reportSearch.error ? (
-              <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{reportSearch.error}</div>
-            ) : normalizeSearchTerm(searchTerms.reports).length === 0 ? (
-              isLoading ? (
-                <p className="text-sm text-gray-500">Caricamento segnalazioni in corso.</p>
-              ) : reports.length === 0 ? (
-                <EmptyState
-                  icon={AlertTriangleIcon}
-                  title="Nessuna segnalazione"
-                  description="Non risultano segnalazioni registrate."
-                />
-              ) : (
-                <div className="max-h-[28rem] overflow-y-auto pr-1">
-                  <OperazioniList>
-                    {reports.map(reportListItem).map(({ key, modal, ...row }) => (
-                      <OperazioniListLink
-                        key={key}
-                        onClick={() => setWorkspaceModal(modal)}
-                        {...row}
-                      />
-                    ))}
-                  </OperazioniList>
-                </div>
-              )
-            ) : normalizeSearchTerm(searchTerms.reports).length < 3 ? (
-              <EmptyState
-                icon={SearchIcon}
-                title="Inserisci almeno 3 caratteri"
-                description="Appena raggiungi 3 caratteri compariranno le prime segnalazioni corrispondenti."
-              />
-            ) : reportSearch.isSearching ? (
-              <p className="text-sm text-gray-500">Ricerca segnalazioni in corso per “{normalizeSearchTerm(searchTerms.reports)}”.</p>
-            ) : reportSearch.items.length === 0 ? (
-              <EmptyState
-                icon={SearchIcon}
-                title="Nessuna segnalazione trovata"
-                description={`Nessuna segnalazione trovata per “${normalizeSearchTerm(searchTerms.reports)}”.`}
-              />
-            ) : (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-gray-500">
-                    {reportSearch.total} risultati per <span className="font-medium text-gray-800">“{normalizeSearchTerm(searchTerms.reports)}”</span>
-                  </p>
-                  {reportSearch.total > reportSearch.items.length ? (
-                    <p className="text-xs text-gray-400">Mostrati i primi {reportSearch.items.length}</p>
-                  ) : null}
-                </div>
-                <div className="max-h-[28rem] overflow-y-auto pr-1">
-                  <OperazioniList>
-                    {reportSearch.items.map(reportListItem).map(({ key, modal, ...row }) => (
-                      <OperazioniListLink
-                        key={key}
-                        onClick={() => setWorkspaceModal(modal)}
-                        {...row}
-                      />
-                    ))}
-                  </OperazioniList>
-                </div>
-              </div>
-            )}
-          </OperazioniCollectionPanel>
-        </div>
-
-        <div className="panel-card">
-          <OperazioniCollectionPanel
-            title="Pratiche recenti"
-            description="Usa il pulsante Apri elenco per la lista completa; clic su una riga per il dettaglio."
-            count={deferredCaseSearch.length >= 3 ? caseSearch.total : cases.length}
-            action={
-              <button
-                className="btn-secondary whitespace-nowrap"
-                type="button"
-                aria-label="Pratiche recenti: apri la gestione in modale"
-                onClick={() =>
-                  openWorkspaceModal(setWorkspaceModal, {
-                    href: "/operazioni/pratiche",
-                    title: "Pratiche interne",
-                    description: "Workflow pratiche, stati e assegnazioni in vista modale.",
-                  })
-                }
-              >
-                Apri elenco
-              </button>
-            }
-          >
-            <QuickSearchInput
-              value={searchTerms.cases}
-              onChange={(value) => setSearchTerms((current) => ({ ...current, cases: value }))}
-              placeholder="Cerca per numero, titolo, descrizione o note"
-            />
-            {caseSearch.error ? (
-              <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{caseSearch.error}</div>
-            ) : normalizeSearchTerm(searchTerms.cases).length === 0 ? (
-              isLoading ? (
-                <p className="text-sm text-gray-500">Caricamento pratiche in corso.</p>
-              ) : cases.length === 0 ? (
-                <EmptyState
-                  icon={DocumentIcon}
-                  title="Nessuna pratica"
-                  description="Non risultano pratiche registrate."
-                />
-              ) : (
-                <div className="max-h-[28rem] overflow-y-auto pr-1">
-                  <OperazioniList>
-                    {cases.map(caseListItem).map(({ key, modal, ...row }) => (
-                      <OperazioniListLink
-                        key={key}
-                        onClick={() => setWorkspaceModal(modal)}
-                        {...row}
-                      />
-                    ))}
-                  </OperazioniList>
-                </div>
-              )
-            ) : normalizeSearchTerm(searchTerms.cases).length < 3 ? (
-              <EmptyState
-                icon={SearchIcon}
-                title="Inserisci almeno 3 caratteri"
-                description="Appena raggiungi 3 caratteri compariranno le prime pratiche corrispondenti."
-              />
-            ) : caseSearch.isSearching ? (
-              <p className="text-sm text-gray-500">Ricerca pratiche in corso per “{normalizeSearchTerm(searchTerms.cases)}”.</p>
-            ) : caseSearch.items.length === 0 ? (
-              <EmptyState
-                icon={SearchIcon}
-                title="Nessuna pratica trovata"
-                description={`Nessuna pratica trovata per “${normalizeSearchTerm(searchTerms.cases)}”.`}
-              />
-            ) : (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-gray-500">
-                    {caseSearch.total} risultati per <span className="font-medium text-gray-800">“{normalizeSearchTerm(searchTerms.cases)}”</span>
-                  </p>
-                  {caseSearch.total > caseSearch.items.length ? (
-                    <p className="text-xs text-gray-400">Mostrati i primi {caseSearch.items.length}</p>
-                  ) : null}
-                </div>
-                <div className="max-h-[28rem] overflow-y-auto pr-1">
-                  <OperazioniList>
-                    {caseSearch.items.map(caseListItem).map(({ key, modal, ...row }) => (
-                      <OperazioniListLink
-                        key={key}
-                        onClick={() => setWorkspaceModal(modal)}
-                        {...row}
-                      />
-                    ))}
-                  </OperazioniList>
-                </div>
-              </div>
-            )}
-          </OperazioniCollectionPanel>
-        </div>
+        <QuickSearchPanel
+          copy={VEHICLE_PANEL_COPY}
+          searchValue={searchTerms.vehicles}
+          onSearchChange={(value) => setSearchTerms((current) => ({ ...current, vehicles: value }))}
+          deferredTerm={deferredVehicleSearch}
+          search={vehicleSearch}
+          recentItems={vehicles}
+          isLoading={isLoading}
+          toListItem={vehicleListItem}
+          setWorkspaceModal={setWorkspaceModal}
+        />
+        <QuickSearchPanel
+          copy={ACTIVITY_PANEL_COPY}
+          searchValue={searchTerms.activities}
+          onSearchChange={(value) => setSearchTerms((current) => ({ ...current, activities: value }))}
+          deferredTerm={deferredActivitySearch}
+          search={activitySearch}
+          recentItems={activities}
+          isLoading={isLoading}
+          toListItem={activityListItem}
+          setWorkspaceModal={setWorkspaceModal}
+        />
+        <QuickSearchPanel
+          copy={REPORT_PANEL_COPY}
+          searchValue={searchTerms.reports}
+          onSearchChange={(value) => setSearchTerms((current) => ({ ...current, reports: value }))}
+          deferredTerm={deferredReportSearch}
+          search={reportSearch}
+          recentItems={reports}
+          isLoading={isLoading}
+          toListItem={reportListItem}
+          setWorkspaceModal={setWorkspaceModal}
+        />
+        <QuickSearchPanel
+          copy={CASE_PANEL_COPY}
+          searchValue={searchTerms.cases}
+          onSearchChange={(value) => setSearchTerms((current) => ({ ...current, cases: value }))}
+          deferredTerm={deferredCaseSearch}
+          search={caseSearch}
+          recentItems={cases}
+          isLoading={isLoading}
+          toListItem={caseListItem}
+          setWorkspaceModal={setWorkspaceModal}
+        />
       </div>
 
       <OperazioniWorkspaceModal
