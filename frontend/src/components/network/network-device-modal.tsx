@@ -87,6 +87,16 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
     handleTrack: handleTrackSubject,
   } = useNetworkTrackedSubjects(token, 168, open);
 
+  function applyDeviceToForm(device: NetworkDevice) {
+    setSelectedDevice(device);
+    setDisplayName(device.display_name || "");
+    setLifecycleState(device.lifecycle_state);
+    setAssignedUserId(device.assigned_user_id ? String(device.assigned_user_id) : "");
+    setAssetLabel(device.asset_label || "");
+    setNotes(device.notes || "");
+    setIsKnownDevice(device.is_known_device);
+  }
+
   function formatBytes(value: number) {
     if (!Number.isFinite(value) || value <= 0) {
       return "0 B";
@@ -114,14 +124,8 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
       setIsLoadingDetail(true);
       try {
         const response = await getNetworkDevice(token, deviceId);
-        setSelectedDevice(response);
-        setDisplayName(response.display_name || "");
-        setLifecycleState(response.lifecycle_state);
-        setAssignedUserId(response.assigned_user_id ? String(response.assigned_user_id) : "");
+        applyDeviceToForm(response);
         setAssignedUserSearch("");
-        setAssetLabel(response.asset_label || "");
-        setNotes(response.notes || "");
-        setIsKnownDevice(response.is_known_device);
         setDetailError(null);
       } catch (error) {
         setDetailError(error instanceof Error ? error.message : "Errore nel caricamento dettaglio dispositivo");
@@ -165,13 +169,7 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
         notes: notes || null,
         is_known_device: isKnownDevice,
       });
-      setSelectedDevice(updated);
-      setDisplayName(updated.display_name || "");
-      setLifecycleState(updated.lifecycle_state);
-      setAssignedUserId(updated.assigned_user_id ? String(updated.assigned_user_id) : "");
-      setAssetLabel(updated.asset_label || "");
-      setNotes(updated.notes || "");
-      setIsKnownDevice(updated.is_known_device);
+      applyDeviceToForm(updated);
       setSaveMessage("Scheda dispositivo aggiornata.");
       onUpdated?.(updated);
     } catch (error) {

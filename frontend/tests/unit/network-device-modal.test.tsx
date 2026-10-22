@@ -578,6 +578,69 @@ describe("NetworkDeviceModal", () => {
     expect(screen.getByRole("button", { name: /Zeta Senza Username/ })).toBeInTheDocument();
   });
 
+  test("syncs the form from the loaded and the saved device, resetting the assignee search only on load", async () => {
+    const onUpdated = vi.fn();
+    const savedDevice = makeDevice({
+      display_name: "Nome aggiornato",
+      lifecycle_state: "retired",
+      assigned_user_id: null,
+      assigned_user: null,
+      asset_label: null,
+      notes: "Nota aggiornata",
+      is_known_device: false,
+    });
+    mocks.updateDevice.mockResolvedValue(savedDevice);
+    const view = render(
+      <AppShellProvider currentUser={makeUser("viewer")} grantedSectionKeys={[]}>
+        <NetworkDeviceModal token="token" deviceId={42} open onClose={vi.fn()} onUpdated={onUpdated} />
+      </AppShellProvider>,
+    );
+    await waitForDetail();
+
+    const displayInput = screen.getByPlaceholderText("Fallback se non esiste un utente associato");
+    const assetInput = screen.getByPlaceholderText("es. PRN-PROT-01");
+    const notesInput = screen.getByPlaceholderText("Annotazioni utili per riconoscere o gestire il dispositivo.");
+    const searchInput = screen.getByPlaceholderText("Cerca detentore per nome o username");
+    expect(displayInput).toHaveValue("PC Protocollo");
+    expect(assetInput).toHaveValue("PRN-PROT-01");
+    expect(notesInput).toHaveValue("Nota");
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    expect(screen.getByRole("combobox")).toHaveValue("active");
+    expect(searchInput).toHaveValue("");
+    expect(within(screen.getByText("Selezione corrente").parentElement!).getByText("Mario Rossi")).toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: "ross" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(await screen.findByText("Scheda dispositivo aggiornata.")).toBeInTheDocument();
+    expect(onUpdated).toHaveBeenCalledWith(savedDevice);
+    expect(displayInput).toHaveValue("Nome aggiornato");
+    expect(assetInput).toHaveValue("");
+    expect(notesInput).toHaveValue("Nota aggiornata");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(screen.getByRole("combobox")).toHaveValue("retired");
+    expect(searchInput).toHaveValue("ross");
+    expect(searchInput).toBeDisabled();
+    expect(screen.getByText("Nessun utente assegnato")).toBeInTheDocument();
+    expect(screen.getByText("Il device viene sganciato dall'utente e rimosso dal monitoraggio attivo.")).toBeInTheDocument();
+
+    mocks.getDevice.mockResolvedValue(
+      makeDevice({ id: 43, display_name: null, asset_label: "LBL-43", notes: null, assigned_user_id: 9, is_known_device: true }),
+    );
+    view.rerender(
+      <AppShellProvider currentUser={makeUser("viewer")} grantedSectionKeys={[]}>
+        <NetworkDeviceModal token="token" deviceId={43} open onClose={vi.fn()} onUpdated={onUpdated} />
+      </AppShellProvider>,
+    );
+    await waitFor(() => expect(screen.getByPlaceholderText("es. PRN-PROT-01")).toHaveValue("LBL-43"));
+    expect(mocks.getDevice).toHaveBeenLastCalledWith("token", 43);
+    expect(screen.getByPlaceholderText("Fallback se non esiste un utente associato")).toHaveValue("");
+    expect(screen.getByPlaceholderText("Annotazioni utili per riconoscere o gestire il dispositivo.")).toHaveValue("");
+    expect(screen.getByPlaceholderText("Cerca detentore per nome o username")).toHaveValue("");
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    expect(screen.getByRole("combobox")).toHaveValue("active");
+    expect(within(screen.getByText("Selezione corrente").parentElement!).getByText("Anna Zeta")).toBeInTheDocument();
+  });
+
   test("saves with assignee, retired state and handles save errors", async () => {
     let resolveUpdate: (value: NetworkDevice) => void = () => undefined;
     mocks.updateDevice.mockImplementationOnce(
