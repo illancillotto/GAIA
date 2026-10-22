@@ -25,6 +25,7 @@ import {
   catastoUploadElaborazioneMassivaJob,
 } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CatAnagraficaBulkJobItem, CatAnagraficaBulkRowResult, CatComuneExportOption, CatDistretto, CatDistrettoExportJob, CatIntestatario } from "@/types/catasto";
 
 import { CatastoFilePicker } from "../file-picker";
@@ -556,8 +557,7 @@ export function AnagraficaBulkPanel() {
       setInferredKind(job.kind);
       setOperationHistory((prev) => [job, ...prev].slice(0, 5));
       let currentJob = job;
-      let completed = currentJob.status === "completed" || currentJob.status === "failed";
-      while (!completed) {
+      while (currentJob.status !== "completed" && currentJob.status !== "failed") {
         setBulkProgress({
           open: true,
           processed: currentJob.processed_rows,
@@ -569,7 +569,6 @@ export function AnagraficaBulkPanel() {
         await new Promise((resolve) => window.setTimeout(resolve, BULK_JOB_POLL_INTERVAL_MS));
         currentJob = await catastoGetElaborazioneMassivaJob(token, job.id);
         setOperationHistory((prev) => [currentJob, ...prev.filter((item) => item.id !== currentJob.id)].slice(0, 5));
-        completed = currentJob.status === "completed" || currentJob.status === "failed";
       }
 
       setResults(currentJob.results);
@@ -587,12 +586,13 @@ export function AnagraficaBulkPanel() {
       }
       setError(null);
     } catch (e) {
+      const message = errorMessageOr(e, "Errore elaborazione massiva");
       setBulkProgress((prev) => ({
         ...prev,
-        currentLabel: e instanceof Error ? e.message : "Errore elaborazione massiva",
+        currentLabel: message,
         phase: "error",
       }));
-      setError(e instanceof Error ? e.message : "Errore elaborazione massiva");
+      setError(message);
     } finally {
       setIsProcessing(false);
     }
