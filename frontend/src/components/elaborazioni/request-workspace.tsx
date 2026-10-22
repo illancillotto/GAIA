@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType, type SVGProps } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 
@@ -72,6 +72,67 @@ const DEFAULT_VALUES: ElaborazioneRichiestaCreateInput = {
   request_type: "ATTUALITA",
   intestazione: "",
 };
+
+type FlowChoice = {
+  mode: WorkspaceMode;
+  title: string;
+  description: string;
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+};
+
+const FLOW_CHOICES: FlowChoice[] = [
+  {
+    mode: "autosync",
+    title: "AutoSync a ruolo",
+    description: "Scarico continuo visure delle particelle a ruolo, con retry automatici.",
+    icon: RefreshIcon,
+  },
+  {
+    mode: "recent",
+    title: "Batch recenti",
+    description: "Ultimi lotti creati dall'utente corrente delle visure.",
+    icon: FolderIcon,
+  },
+  {
+    mode: "batch",
+    title: "Import batch",
+    description: "Più righe da file, validazione e preview prima del run.",
+    icon: DocumentIcon,
+  },
+  {
+    mode: "single",
+    title: "Visura singola",
+    description: "Un immobile o una particella, avvio immediato.",
+    icon: SearchIcon,
+  },
+];
+
+type FlowChoiceCardProps = {
+  active: boolean;
+  choice: FlowChoice;
+  onSelect: (mode: WorkspaceMode) => void;
+};
+
+function FlowChoiceCard({ active, choice, onSelect }: FlowChoiceCardProps) {
+  const Icon = choice.icon;
+  return (
+    <button
+      className={`rounded-[24px] border p-5 text-left transition ${active ? "border-[#1D4E35] bg-[#eef6f0] shadow-sm" : "border-gray-200 bg-white hover:border-gray-300"}`}
+      onClick={() => onSelect(choice.mode)}
+      type="button"
+    >
+      <div className="flex items-center gap-3">
+        <div className={`rounded-2xl p-3 ${active ? "bg-[#1D4E35] text-white" : "bg-gray-100 text-gray-700"}`}>
+          <Icon className="h-5 w-5" />
+        </div>
+        <div>
+          <p className="text-base font-semibold text-gray-900">{choice.title}</p>
+          <p className="mt-1 text-sm leading-6 text-gray-600">{choice.description}</p>
+        </div>
+      </div>
+    </button>
+  );
+}
 
 export function ElaborazioneRequestWorkspace({
   initialMode = "single",
@@ -338,66 +399,9 @@ export function ElaborazioneRequestWorkspace({
           description="La modalità singola è pensata per una richiesta veloce. La modalità batch è pensata per import, controllo e avvio massivo."
         />
         <div className="grid gap-4 p-6 md:grid-cols-4" data-testid="visure-flow-choice">
-          <button
-            className={`rounded-[24px] border p-5 text-left transition ${mode === "autosync" ? "border-[#1D4E35] bg-[#eef6f0] shadow-sm" : "border-gray-200 bg-white hover:border-gray-300"}`}
-            onClick={() => setMode("autosync")}
-            type="button"
-          >
-            <div className="flex items-center gap-3">
-              <div className={`rounded-2xl p-3 ${mode === "autosync" ? "bg-[#1D4E35] text-white" : "bg-gray-100 text-gray-700"}`}>
-                <RefreshIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-base font-semibold text-gray-900">AutoSync a ruolo</p>
-                <p className="mt-1 text-sm leading-6 text-gray-600">Scarico continuo visure delle particelle a ruolo, con retry automatici.</p>
-              </div>
-            </div>
-          </button>
-          <button
-            className={`rounded-[24px] border p-5 text-left transition ${mode === "recent" ? "border-[#1D4E35] bg-[#eef6f0] shadow-sm" : "border-gray-200 bg-white hover:border-gray-300"}`}
-            onClick={() => setMode("recent")}
-            type="button"
-          >
-            <div className="flex items-center gap-3">
-              <div className={`rounded-2xl p-3 ${mode === "recent" ? "bg-[#1D4E35] text-white" : "bg-gray-100 text-gray-700"}`}>
-                <FolderIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-base font-semibold text-gray-900">Batch recenti</p>
-                <p className="mt-1 text-sm leading-6 text-gray-600">Ultimi lotti creati dall&apos;utente corrente delle visure.</p>
-              </div>
-            </div>
-          </button>
-          <button
-            className={`rounded-[24px] border p-5 text-left transition ${mode === "batch" ? "border-[#1D4E35] bg-[#eef6f0] shadow-sm" : "border-gray-200 bg-white hover:border-gray-300"}`}
-            onClick={() => setMode("batch")}
-            type="button"
-          >
-            <div className="flex items-center gap-3">
-              <div className={`rounded-2xl p-3 ${mode === "batch" ? "bg-[#1D4E35] text-white" : "bg-gray-100 text-gray-700"}`}>
-                <DocumentIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-base font-semibold text-gray-900">Import batch</p>
-                <p className="mt-1 text-sm leading-6 text-gray-600">Più righe da file, validazione e preview prima del run.</p>
-              </div>
-            </div>
-          </button>
-          <button
-            className={`rounded-[24px] border p-5 text-left transition ${mode === "single" ? "border-[#1D4E35] bg-[#eef6f0] shadow-sm" : "border-gray-200 bg-white hover:border-gray-300"}`}
-            onClick={() => setMode("single")}
-            type="button"
-          >
-            <div className="flex items-center gap-3">
-              <div className={`rounded-2xl p-3 ${mode === "single" ? "bg-[#1D4E35] text-white" : "bg-gray-100 text-gray-700"}`}>
-                <SearchIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-base font-semibold text-gray-900">Visura singola</p>
-                <p className="mt-1 text-sm leading-6 text-gray-600">Un immobile o una particella, avvio immediato.</p>
-              </div>
-            </div>
-          </button>
+          {FLOW_CHOICES.map((choice) => (
+            <FlowChoiceCard key={choice.mode} active={mode === choice.mode} choice={choice} onSelect={setMode} />
+          ))}
         </div>
       </article>
 
