@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 
@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   districtProps: {} as ComponentProps<typeof import("@/components/catasto/gis/DistrettiPanel").default>,
   archiveProps: {} as ComponentProps<typeof import("@/components/catasto/gis/ArchiveList").default>,
   mapProps: {} as Record<string, unknown>,
+  duiProps: {} as { error?: string | null },
   mapLifecycle: { mounts: 0, unmounts: 0 },
   mapLoader: null as null | (() => Promise<unknown>),
   mapLoading: null as null | (() => ReactNode),
@@ -191,7 +192,10 @@ vi.mock("@/components/catasto/gis/ArchiveList", async (importOriginal) => {
   return { ...original, default: (props: typeof mocks.archiveProps) => { mocks.archiveProps = props; return <original.default {...props} />; } };
 });
 vi.mock("@/components/catasto/gis/Dui2026LivePanel", () => ({
-  Dui2026LivePanel: ({ onToggleVisible }: { onToggleVisible: () => void }) => <button onClick={onToggleVisible}>Toggle DUI</button>,
+  Dui2026LivePanel: (props: { onToggleVisible: () => void; error?: string | null }) => {
+    mocks.duiProps = props;
+    return <button onClick={props.onToggleVisible}>Toggle DUI</button>;
+  },
 }));
 vi.mock("@/components/catasto/anagrafica/ParticellaDetailDialog", () => ({ ParticellaDetailDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) => open ? <div role="dialog">Parcel detail<button onClick={onClose}>Close parcel detail</button></div> : null }));
 vi.mock("@/components/catasto/catasto-anomalia-explainer", () => ({ CatastoAnomaliaExplainer: ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) => open ? <div>Explain anomaly<button onClick={() => onOpenChange(true)}>Keep anomaly open</button><button onClick={() => onOpenChange(false)}>Close anomaly</button></div> : null }));
@@ -232,8 +236,13 @@ const adeReport = { run_id: adeRun.run_id, completed_at: "2026-01-01", geometry_
 const whiteLayer = { stats: { total: 1, mapped: 1, unmapped: 0, truncated: false }, tipologie: ["guasto"], operatori: ["Mario"], geojson: featureCollection };
 
 describe("CatastoGisPage", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
+    mocks.duiProps = {};
     mocks.selectionResult = { particelle: [{ id: "parcel-1", foglio: "1", particella: "10" }], n_particelle: 1, truncated: false };
     mocks.selectionError = null;
     window.history.replaceState({}, "", "/catasto/gis");
@@ -1111,6 +1120,71 @@ describe("CatastoGisPage", () => {
         expect(mocks.catastoGisGetDui2026DomandaDetail).not.toHaveBeenCalled();
         expect(screen.getByRole("button", { name: "Chiudi dettaglio domanda DUI 2026" })).toBeInTheDocument();
       }
+    });
+  });
+  describe("H03 error fallback characterization", () => {
+    const banner = () => document.querySelector("div.top-\\[118px\\]")?.textContent ?? null;
+    const failures = [
+      ["Error", (site: string) => new Error(`${site} boom`), (site: string) => `${site} boom`],
+      ["non-Error", (site: string) => `${site} offline`, (_site: string, fallback: string) => fallback],
+    ] as const;
+
+    test.each(failures)("surfaces bootstrap failures with an %s rejection", async (_kind, reject, expected) => {
+      mocks.catastoListDistretti.mockRejectedValueOnce(reject("distretti"));
+      mocks.catastoGisGetDui2026LatestLayer.mockRejectedValueOnce(reject("dui-layer"));
+      mocks.catastoGisGetWhiteCompanyReportLayer.mockRejectedValueOnce(reject("white"));
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(banner()).toBe(expected("distretti", "Caricamento distretti fallito")));
+      await waitFor(() => expect(mocks.duiProps.error).toBe(expected("dui-layer", "Caricamento layer DUI 2026 fallito")));
+      await waitFor(() => expect(mocks.whiteProps.error).toBe(expected("white", "Caricamento layer WhiteCompany fallito")));
+      expect(screen.getAllByText(expected("white", "Caricamento layer WhiteCompany fallito")).length).toBeGreaterThan(0);
+    });
+
+    test.each(failures)("surfaces action failures with an %s rejection", async (_kind, reject, expected) => {
+      render(<CatastoGisPage />);
+      await waitFor(() => expect(mocks.catastoGisGetWhiteCompanyReportLayer).toHaveBeenCalled());
+
+      mocks.catastoGetDistrettoGeojson.mockRejectedValueOnce(reject("focus"));
+      fireEvent.click(await screen.findByRole("button", { name: /Distretto 1/i }));
+      await waitFor(() => expect(banner()).toBe(expected("focus", "Impossibile centrare il distretto selezionato")));
+
+      mocks.catastoRefreshDeliveryPointsGisCache.mockRejectedValueOnce(reject("cache"));
+      fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna cache" })[0]);
+      await waitFor(() => expect(banner()).toBe(expected("cache", "Errore aggiornamento cache GIS.")));
+
+      mocks.capacitasGetRptCertificatoLink.mockRejectedValueOnce(reject("capacitas"));
+      fireEvent.click(screen.getByText("Map parcel rich"));
+      fireEvent.click(screen.getByRole("button", { name: /Apri intestatario su Capacitas/i }));
+      await waitFor(() => expect(banner()).toBe(expected("capacitas", "Errore generazione link Capacitas")));
+
+      mocks.searchAnagraficaSubjects.mockRejectedValueOnce(reject("subject"));
+      fireEvent.click(screen.getByText("Map parcel incomplete"));
+      fireEvent.click(screen.getByRole("button", { name: "ALF 001" }));
+      expect(await screen.findByText(expected("subject", "Errore apertura dettaglio soggetto"))).toHaveClass("mt-2", "rounded-xl", "border-amber-200");
+
+      mocks.catastoGisGetDui2026DomandaDetail.mockRejectedValueOnce(reject("dui-detail"));
+      fireEvent.click(screen.getByText("Map dui"));
+      await waitFor(() => expect(banner()).toBe(expected("dui-detail", "Caricamento dettaglio DUI 2026 fallito")));
+
+      const file = { name: "h03.xlsx", arrayBuffer: vi.fn().mockRejectedValue(reject("import")) } as unknown as File;
+      fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+      await waitFor(() => expect(banner()).toBe(expected("import", "Import Excel fallito")));
+
+      mocks.catastoGisExport.mockRejectedValueOnce(reject("export"));
+      fireEvent.click(screen.getByText("Export csv"));
+      await waitFor(() => expect(banner()).toBe(expected("export", "Export fallito")));
+    });
+
+    test.each(failures)("surfaces AdE polling failures with an %s rejection", async (_kind, reject, expected) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      mocks.catastoGisGetLatestAdeWfsRunStatus.mockResolvedValue({ ...adeRun, status: "queued" });
+      mocks.catastoGisGetAdeWfsRunStatus.mockRejectedValue(reject("polling"));
+      const view = render(<CatastoGisPage />);
+      await screen.findByText("In coda");
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+      await waitFor(() => expect(banner()).toBe(expected("polling", "Polling run AdE fallito.")));
+      view.unmount();
+      vi.useRealTimers();
     });
   });
 });

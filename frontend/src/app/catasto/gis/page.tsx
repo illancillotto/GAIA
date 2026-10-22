@@ -50,6 +50,7 @@ import {
 import { searchAnagraficaSubjects } from "@/lib/api";
 import { describeCatastoAnomalia } from "@/lib/catasto-anomalie";
 import { storeGisTileRevision } from "@/lib/catasto-gis-cache";
+import { errorMessageOr } from "@/lib/presentation";
 import { getStoredAccessToken } from "@/lib/auth";
 import { useGisSelection } from "@/hooks/useGisSelection";
 import type { CatAnagraficaMatch, CatDistretto } from "@/types/catasto";
@@ -437,7 +438,7 @@ export default function CatastoGisPage() {
       const { url } = await capacitasGetRptCertificatoLink(token, cco);
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (e) {
-      setGisError(e instanceof Error ? e.message : "Errore generazione link Capacitas");
+      setGisError(errorMessageOr(e, "Errore generazione link Capacitas"));
     } finally {
       setPopupCapacitasBusy(false);
     }
@@ -478,7 +479,7 @@ export default function CatastoGisPage() {
       }
       setPopupSubjectLookupError("Nessun soggetto GAIA trovato per questo identificatore fiscale.");
     } catch (e) {
-      setPopupSubjectLookupError(e instanceof Error ? e.message : "Errore apertura dettaglio soggetto");
+      setPopupSubjectLookupError(errorMessageOr(e, "Errore apertura dettaglio soggetto"));
     } finally {
       setPopupSubjectLookupBusy(false);
     }
@@ -509,7 +510,7 @@ export default function CatastoGisPage() {
         }
       })
       .catch((e) => {
-        setGisError(e instanceof Error ? e.message : "Caricamento distretti fallito");
+        setGisError(errorMessageOr(e, "Caricamento distretti fallito"));
       })
       .finally(() => setDistrettiLoading(false));
   }, [token]);
@@ -524,7 +525,7 @@ export default function CatastoGisPage() {
       })
       .catch((e) => {
         setDui2026Layer(null);
-        setDui2026Error(e instanceof Error ? e.message : "Caricamento layer DUI 2026 fallito");
+        setDui2026Error(errorMessageOr(e, "Caricamento layer DUI 2026 fallito"));
       })
       .finally(() => setDui2026Busy(false));
   }, [token]);
@@ -601,7 +602,7 @@ export default function CatastoGisPage() {
         setWhiteCompanyVisible(true);
       } catch (error) {
         setWhiteCompanyLayer(null);
-        setWhiteCompanyError(error instanceof Error ? error.message : "Caricamento layer WhiteCompany fallito");
+        setWhiteCompanyError(errorMessageOr(error, "Caricamento layer WhiteCompany fallito"));
       } finally {
         setWhiteCompanyBusy(false);
       }
@@ -653,22 +654,20 @@ export default function CatastoGisPage() {
     setPopupDuiFeature(feature);
     setPopupDuiDetail(null);
 
-    const domandaIrrigua = feature.properties.domanda_irrigua != null
-      ? String(feature.properties.domanda_irrigua)
-      : "";
-    if (!token || !domandaIrrigua.trim()) {
+    const domandaIrrigua = String(feature.properties.domanda_irrigua ?? "").trim();
+    if (!token || !domandaIrrigua) {
       setPopupDuiBusy(false);
       return;
     }
 
     setPopupDuiBusy(true);
     try {
-      const detail = await catastoGisGetDui2026DomandaDetail(token, domandaIrrigua.trim());
+      const detail = await catastoGisGetDui2026DomandaDetail(token, domandaIrrigua);
       setPopupDuiDetail(detail);
       setGisError(null);
     } catch (e) {
       setPopupDuiDetail(null);
-      setGisError(e instanceof Error ? e.message : "Caricamento dettaglio DUI 2026 fallito");
+      setGisError(errorMessageOr(e, "Caricamento dettaglio DUI 2026 fallito"));
     } finally {
       setPopupDuiBusy(false);
     }
@@ -721,7 +720,7 @@ export default function CatastoGisPage() {
           }
         })
         .catch((e) => {
-          setGisError(e instanceof Error ? e.message : "Polling run AdE fallito.");
+          setGisError(errorMessageOr(e, "Polling run AdE fallito."));
         });
     }, 2500);
 
@@ -759,7 +758,7 @@ export default function CatastoGisPage() {
       setFocusSignal((value) => value + 1);
       setGisError(null);
     } catch (e) {
-      setGisError(e instanceof Error ? e.message : "Impossibile centrare il distretto selezionato");
+      setGisError(errorMessageOr(e, "Impossibile centrare il distretto selezionato"));
     }
   }, [token]);
 
@@ -796,7 +795,7 @@ export default function CatastoGisPage() {
       setGisError(null);
     } catch (refreshError) {
       setDeliveryPointsCacheMessage(null);
-      setGisError(refreshError instanceof Error ? refreshError.message : "Errore aggiornamento cache GIS.");
+      setGisError(errorMessageOr(refreshError, "Errore aggiornamento cache GIS."));
     } finally {
       setDeliveryPointsCacheRefreshing(false);
     }
@@ -817,7 +816,7 @@ export default function CatastoGisPage() {
         );
         triggerDownload(blob, `selezione_catasto.${format}`);
       } catch (downloadError) {
-        setExportError(downloadError instanceof Error ? downloadError.message : "Export fallito");
+        setExportError(errorMessageOr(downloadError, "Export fallito"));
       }
     },
     [result, token],
@@ -884,7 +883,7 @@ export default function CatastoGisPage() {
       if (summary?.kind === "error") setGisError(summary.message);
       else if (summary) setGisInfo(summary.message);
     } catch (e) {
-      setGisError(e instanceof Error ? e.message : "Import Excel fallito");
+      setGisError(errorMessageOr(e, "Import Excel fallito"));
     } finally {
       setXlsxBusy(false);
     }
