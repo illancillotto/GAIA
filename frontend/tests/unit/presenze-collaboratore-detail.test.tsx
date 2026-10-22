@@ -2495,4 +2495,124 @@ describe("Presenze collaborator detail", () => {
     expect(within(noDetailsCard).queryByText(/Riepilogo giornata/)).toBeNull();
     expect(within(noDetailsCard).queryByText(/Totali giornata/)).toBeNull();
   });
+
+  test.each([
+    {
+      scenario: "suggested template wins over the profile default (normalized code)",
+      suggestedCode: " ope0736_std ",
+      defaultCode: "OPE0714_1E3SAB",
+      assignableCodes: ["OPE0714_1E3SAB", "OPE0736_STD"],
+      expectedValue: "13",
+      expectedGuide: "OPE0714_1E3SAB · Operai 07:00-14:00 con 1° e 3° sabato",
+    },
+    {
+      scenario: "profile default wins when the suggestion is outside the profile list",
+      suggestedCode: "IMP1_STD",
+      defaultCode: " ope0736_std ",
+      assignableCodes: ["OPE0714_1E3SAB", "OPE0736_STD"],
+      expectedValue: "13",
+      expectedGuide: " ope0736_std  · Operai 07:36 standard",
+    },
+    {
+      scenario: "first assignable template when the default is outside the profile list",
+      suggestedCode: null,
+      defaultCode: "imp1_std",
+      assignableCodes: ["OPE0714_1E3SAB", "OPE0736_STD"],
+      expectedValue: "10",
+      expectedGuide: "imp1_std · Impiegati flessibile 07:35-14:00",
+    },
+    {
+      scenario: "first assignable template when suggestion is blank and default is unknown",
+      suggestedCode: "   ",
+      defaultCode: "MISSING",
+      assignableCodes: ["OPE0736_STD", "OPE0714_1E3SAB"],
+      expectedValue: "10",
+      expectedGuide: "MISSING",
+    },
+    {
+      scenario: "no selection when the profile has no assignable template",
+      suggestedCode: "OPE0714_1E3SAB",
+      defaultCode: "OPE0714_1E3SAB",
+      assignableCodes: ["UNKNOWN_CODE"],
+      expectedValue: "",
+      expectedGuide: "OPE0714_1E3SAB · Operai 07:00-14:00 con 1° e 3° sabato",
+    },
+  ])(
+    "R227 characterizes template lookup by code: $scenario",
+    async ({
+      suggestedCode,
+      defaultCode,
+      assignableCodes,
+      expectedValue,
+      expectedGuide,
+    }) => {
+      const makeTemplate = (id: number, code: string, label: string) => ({
+        id,
+        code,
+        label,
+        company_code: "53",
+        is_active: true,
+        valid_from: null,
+        valid_to: null,
+        notes: null,
+        created_at: "2026-06-04T09:00:00Z",
+        updated_at: "2026-06-04T09:00:00Z",
+        rules: [],
+      });
+      mocks.listPresenzeScheduleTemplates.mockResolvedValue([
+        makeTemplate(10, "OPE0714_1E3SAB", "Operai 07:00-14:00 con 1° e 3° sabato"),
+        makeTemplate(13, "OPE0736_STD", "Operai 07:36 standard"),
+        makeTemplate(12, "IMP1_STD", "Impiegati flessibile 07:35-14:00"),
+      ]);
+      mocks.getPresenzeScheduleBootstrapPreview.mockResolvedValue({
+        detected_collaborators_total: 1,
+        collaborators_with_suggestion_total: 1,
+        collaborators_without_assignment_total: 1,
+        profiles: [
+          {
+            profile_code: "GAIA_OPERAI",
+            profile_label: "Profilo Operai",
+            description: "Profilo operai",
+            default_template_code: defaultCode,
+            template_codes: assignableCodes,
+            assignable_template_codes: assignableCodes,
+            inherited_template_codes: [],
+            rule_summaries: [],
+            active: true,
+          },
+        ],
+        presets: [],
+        collaborator_suggestions: [
+          {
+            collaborator_id: "collab-1",
+            employee_code: "1854",
+            collaborator_name: "AMADU SALVATORE",
+            company_code: "53",
+            dominant_schedule_code: "OPE0714",
+            schedule_codes: ["OPE0714"],
+            assigned_template_code: null,
+            suggested_template_code: suggestedCode,
+            suggested_template_label: null,
+            suggestion_confidence: "high",
+            suggestion_reason: "Caratterizzazione R227.",
+            already_assigned: false,
+            configuration_status: "unassigned",
+            configuration_notes: [],
+          },
+        ],
+      });
+
+      render(<PresenzeCollaboratoreDetailPage />);
+
+      expect(
+        await screen.findByText("Profilo GAIA e template orari"),
+      ).toBeInTheDocument();
+      await waitFor(() => {
+        expect(getTemplateSelect()).toHaveValue(expectedValue);
+      });
+      expect(
+        screen.getByText("Predefinito").nextElementSibling?.textContent,
+      ).toBe(expectedGuide);
+    },
+  );
 });

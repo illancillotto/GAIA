@@ -29,6 +29,7 @@ import { getStoredAccessToken } from "@/lib/auth";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
 import {
   currentMonthBounds,
+  findTemplateByCode,
   firstDetailPreview,
   formatAbsenceCause,
   formatContractKind,
@@ -180,16 +181,11 @@ export default function PresenzeCollaboratoreDetailPage() {
       ) ?? null,
     [effectiveGaiaProfiles, gaiaProfileCode],
   );
-  const selectedProfileDefaultTemplate = useMemo(() => {
-    const normalizedDefaultCode =
-      selectedGaiaProfile?.default_template_code?.trim().toUpperCase() ?? "";
-    if (!normalizedDefaultCode) return null;
-    return (
-      templates.find(
-        (template) => template.code.trim().toUpperCase() === normalizedDefaultCode,
-      ) ?? null
-    );
-  }, [selectedGaiaProfile, templates]);
+  const selectedProfileDefaultTemplate = useMemo(
+    () =>
+      findTemplateByCode(templates, selectedGaiaProfile?.default_template_code),
+    [selectedGaiaProfile, templates],
+  );
   const assignableTemplatesForProfile = useMemo(() => {
     if (!selectedGaiaProfile) return assignableTemplates;
     const allowedCodes = new Set(
@@ -429,21 +425,14 @@ export default function PresenzeCollaboratoreDetailPage() {
       return;
     }
 
-    const normalizedSuggestedCode = suggestedTemplateCode?.trim().toUpperCase() ?? "";
-    const suggestedTemplate = normalizedSuggestedCode
-      ? assignableTemplatesForProfile.find(
-          (template) =>
-            template.code.trim().toUpperCase() === normalizedSuggestedCode,
-        )
-      : null;
-    const normalizedDefaultCode =
-      selectedGaiaProfile?.default_template_code?.trim().toUpperCase() ?? "";
-    const defaultTemplate = normalizedDefaultCode
-      ? assignableTemplatesForProfile.find(
-          (template) =>
-            template.code.trim().toUpperCase() === normalizedDefaultCode,
-        )
-      : null;
+    const suggestedTemplate = findTemplateByCode(
+      assignableTemplatesForProfile,
+      suggestedTemplateCode,
+    );
+    const defaultTemplate = findTemplateByCode(
+      assignableTemplatesForProfile,
+      selectedGaiaProfile?.default_template_code,
+    );
     setAssignmentTemplateId(
       String(
         (suggestedTemplate ?? defaultTemplate ?? assignableTemplatesForProfile[0]).id,
