@@ -38,6 +38,10 @@ const IMPACT_OPTIONS = [
   { value: "global", label: "Tutto GAIA" },
 ] as const;
 
+const CLOSED_REQUEST_STATUSES: ReadonlySet<WikiRequest["status"]> = new Set(["resolved", "duplicate", "rejected"]);
+
+const REOPENABLE_REQUEST_STATUSES: ReadonlySet<WikiRequest["status"]> = new Set([...CLOSED_REQUEST_STATUSES, "planned"]);
+
 function prettyRequestType(value: string): string {
   return REQUEST_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value;
 }
@@ -304,7 +308,7 @@ export function WikiSupportPage() {
         current
           ? {
               ...current,
-              open_requests: current.open_requests + (request.status === "resolved" || request.status === "duplicate" || request.status === "rejected" ? 1 : 0),
+              open_requests: current.open_requests + (CLOSED_REQUEST_STATUSES.has(request.status) ? 1 : 0),
               unread_updates: Math.max(0, current.unread_updates - (request.has_unread_update ? 1 : 0)),
               resolved_feedback_pending:
                 request.status === "resolved" && !request.user_feedback_submitted_at
@@ -776,7 +780,7 @@ export function WikiSupportPage() {
                   </div>
                 </form>
 
-                {(selectedRequest.status === "resolved" || selectedRequest.status === "duplicate" || selectedRequest.status === "rejected" || selectedRequest.status === "planned") ? (
+                {REOPENABLE_REQUEST_STATUSES.has(selectedRequest.status) ? (
                   <form onSubmit={handleReopenSubmit} className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Riapri il caso</p>
