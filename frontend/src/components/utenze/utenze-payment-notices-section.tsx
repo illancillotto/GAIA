@@ -14,6 +14,7 @@ import { createCapacitasInCassSyncJob, getUtenzeSubjectPaymentNotices, listCapac
 import { isCapacitasInCassActiveJobStatus } from "@/lib/capacitas-incass-job-visibility";
 import { buildNoticeResidualNotes, extractNoticeDetailFields, extractNoticeRateDetails } from "@/lib/utenze-payment-notice-detail";
 import { buildPaymentNoticeSummary, getPaymentNoticeStatus, parseNoticeAmount } from "@/lib/utenze-payment-notices-summary";
+import type { PaymentNoticeStatus } from "@/lib/utenze-payment-notices-summary";
 import type { AnagraficaPaymentNotice, CapacitasInCassSyncJobListItem } from "@/types/api";
 
 type Props = {
@@ -47,6 +48,12 @@ function IncassRefreshButton({ monitoredJobId, onRefresh, syncing }: RefreshButt
 }
 
 const INCASS_JOB_POLL_MS = 3000;
+
+const NOTICE_PAYMENT_BADGES: Record<PaymentNoticeStatus, { label: string; className: string }> = {
+  paid: { label: "Pagato", className: "bg-emerald-50 text-emerald-700" },
+  partial: { label: "Parziale", className: "bg-amber-50 text-amber-800" },
+  unpaid: { label: "Non pagato", className: "bg-rose-50 text-rose-700" },
+};
 
 function formatMoney(value: string | null | undefined): string {
   if (!value) return "—";
@@ -213,6 +220,7 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
 
   const summary = buildPaymentNoticeSummary(notices);
   const latestSync = notices[0]?.synced_at ?? null;
+  const noticeSpacing = compact ? "mt-3" : "mt-4";
 
   return (
     <div className="space-y-5">
@@ -276,7 +284,7 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
             {syncMessage}
           </div>
         ) : null}
-        <div className={`grid gap-3 ${compact ? "md:grid-cols-3" : "md:grid-cols-3"}`}>
+        <div className="grid gap-3 md:grid-cols-3">
           <ModuleWorkspaceMiniStat eyebrow="Avvisi" value={notices.length} description="Record avviso importati dal portale pagamenti." compact />
           <ModuleWorkspaceMiniStat eyebrow="Con stato pagato" value={summary.paidCount} description="Avvisi pagati o con pagamenti registrati." tone="success" compact />
           <ModuleWorkspaceMiniStat eyebrow="Residuo €" value={formatMoney(String(summary.totalResiduo))} description="Somma dei residui presenti negli avvisi sincronizzati." compact />
@@ -291,8 +299,7 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
             const detailFields = notice.detail_info_text ? extractNoticeDetailFields(notice.detail_info_text) : [];
             const rateDetails = notice.detail_info_text ? extractNoticeRateDetails(notice.detail_info_text) : [];
             const residualNotes = notice.detail_info_text ? buildNoticeResidualNotes(notice.detail_info_text, detailFields) : [];
-            const noticePaymentStatus = getPaymentNoticeStatus(notice);
-            const noticePaymentLabel = noticePaymentStatus === "paid" ? "Pagato" : noticePaymentStatus === "partial" ? "Parziale" : "Non pagato";
+            const noticePaymentBadge = NOTICE_PAYMENT_BADGES[getPaymentNoticeStatus(notice)];
             const rateizationInsight = buildRateizationInsight(notice);
 
             return (
@@ -303,8 +310,8 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
                       <p className="truncate text-sm font-semibold text-gray-900">Avviso {notice.source_notice_id}</p>
                       {notice.anno ? <span className="rounded-full bg-[#eef3ec] px-2.5 py-1 text-xs font-medium text-[#1D4E35]">Anno {notice.anno}</span> : null}
                       {notice.stato_label ? <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">{notice.stato_label}</span> : null}
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${noticePaymentStatus === "paid" ? "bg-emerald-50 text-emerald-700" : noticePaymentStatus === "partial" ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-700"}`}>
-                        {noticePaymentLabel}
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${noticePaymentBadge.className}`}>
+                        {noticePaymentBadge.label}
                       </span>
                     </div>
                     <p className="mt-1 truncate text-xs leading-5 text-gray-500">
@@ -318,14 +325,14 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
                   </div>
                 </div>
 
-                <div className={`${compact ? "mt-3" : "mt-4"} grid gap-2 text-xs text-gray-600 md:grid-cols-3`}>
+                <div className={`${noticeSpacing} grid gap-2 text-xs text-gray-600 md:grid-cols-3`}>
                   <div>Carico: <span className="font-medium text-gray-900">{formatMoney(notice.importo_carico)}</span></div>
                   <div>Riscosso: <span className="font-medium text-gray-900">{formatMoney(notice.importo_riscosso)}</span></div>
                   <div>Rateizzato: <span className="font-medium text-gray-900">{formatMoney(notice.importo_rateizzato)}</span></div>
                 </div>
 
                 {rateizationInsight ? (
-                  <div className={`${compact ? "mt-3" : "mt-4"} rounded-2xl border border-amber-200 bg-amber-50/70 p-3`}>
+                  <div className={`${noticeSpacing} rounded-2xl border border-amber-200 bg-amber-50/70 p-3`}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-800">Rateizzazione inCASS</p>
@@ -346,7 +353,7 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
                   </div>
                 ) : null}
 
-                <div className={`${compact ? "mt-3" : "mt-4"} flex flex-wrap items-center justify-between gap-3`}>
+                <div className={`${noticeSpacing} flex flex-wrap items-center justify-between gap-3`}>
                   <div className="flex flex-wrap gap-2">
                     {notice.detail_url ? (
                       <Link
@@ -373,7 +380,7 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
                 </div>
 
                 {notice.detail_info_text ? (
-                  <details className={`${compact ? "mt-3" : "mt-4"} rounded-2xl border border-gray-100 bg-gray-50/80 p-3`}>
+                  <details className={`${noticeSpacing} rounded-2xl border border-gray-100 bg-gray-50/80 p-3`}>
                     <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
                       Dettagli informativi
                     </summary>
