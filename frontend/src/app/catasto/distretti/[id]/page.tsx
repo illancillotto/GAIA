@@ -45,6 +45,15 @@ function getLatestImportedAnno(history: CatImportBatch[]): number | null {
   return Math.max(...candidates);
 }
 
+function anomaliaExportRow(item: CatAnomalia, empty: string): string[] {
+  return [
+    item.severita ?? empty,
+    item.tipo ?? empty,
+    item.status ?? empty,
+    item.descrizione ?? empty,
+  ];
+}
+
 type TabKey = "particelle" | "anomalie";
 
 export default function CatastoDistrettoDetailPage() {
@@ -187,7 +196,7 @@ export default function CatastoDistrettoDetailPage() {
   }
 
   async function downloadParticelleExport(format: "csv" | "xlsx"): Promise<void> {
-    if (!distretto) return;
+    // Invocata solo da exportCurrentCsv/exportCurrentXls dopo la guardia `if (!distretto)` sulla stessa closure.
     const token = getStoredAccessToken();
     if (!token) {
       setExportError("Token di accesso non disponibile");
@@ -195,13 +204,13 @@ export default function CatastoDistrettoDetailPage() {
     }
     try {
       setExportError(null);
-      const blob = await catastoDownloadDistrettoParticelleExport(token, distretto.id, format);
+      const blob = await catastoDownloadDistrettoParticelleExport(token, distretto!.id, format);
       triggerDownload(
         blob,
         format === "xlsx"
           ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           : "text/csv;charset=utf-8",
-        `distretto-${distretto.num_distretto}-particelle-qgis.${format}`,
+        `distretto-${distretto!.num_distretto}-particelle-qgis.${format}`,
       );
     } catch (error) {
       setExportError(error instanceof Error ? error.message : "Errore download export distretto");
@@ -217,12 +226,7 @@ export default function CatastoDistrettoDetailPage() {
     const filename = `distretto-${distretto.num_distretto}-${tab}-${anno}.csv`;
     const rows = [
       ["Severita", "Tipo", "Stato", "Descrizione"],
-      ...anomalie.map((item) => [
-        item.severita ?? "",
-        item.tipo ?? "",
-        item.status ?? "",
-        item.descrizione ?? "",
-      ]),
+      ...anomalie.map((item) => anomaliaExportRow(item, "")),
     ];
     const content = rows
       .map((row) => row.map((value) => `"${String(value).replaceAll("\"", "\"\"")}"`).join(";"))
@@ -238,12 +242,7 @@ export default function CatastoDistrettoDetailPage() {
     }
     const filename = `distretto-${distretto.num_distretto}-${tab}-${anno}.xls`;
     const headers = ["Severita", "Tipo", "Stato", "Descrizione"];
-    const rows = anomalie.map((item) => [
-      item.severita ?? "",
-      item.tipo ?? "",
-      item.status ?? "",
-      item.descrizione ?? "",
-    ]);
+    const rows = anomalie.map((item) => anomaliaExportRow(item, ""));
     const table = `
       <table>
         <thead><tr>${headers.map((header) => `<th>${header}</th>`).join("")}</tr></thead>
@@ -263,12 +262,7 @@ export default function CatastoDistrettoDetailPage() {
           item.superficie_mq ? `${formatHaFromMq(item.superficie_mq)} ha` : "—",
           item.superficie_grafica_mq ? `${formatHaFromMq(item.superficie_grafica_mq)} ha` : "—",
         ])
-      : anomalie.map((item) => [
-          item.severita ?? "—",
-          item.tipo ?? "—",
-          item.status ?? "—",
-          item.descrizione ?? "—",
-        ]);
+      : anomalie.map((item) => anomaliaExportRow(item, "—"));
     const popup = window.open("", "_blank", "width=1200,height=800");
     if (!popup) return;
     popup.document.write(`
