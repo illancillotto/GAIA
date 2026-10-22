@@ -328,6 +328,35 @@ describe("batch detail interactions", () => {
     expect([afterFailure - afterOpen, afterRetryClick - afterFailure, afterSuccess - afterRetryClick, tokenReads() - afterSuccess]).toEqual([3, 2, 1, 0]);
   });
 
+  it.each(["pdf", "artifact"])("keeps the first cached %s preview url and revokes a late duplicate in order", async (kind) => {
+    const log: string[] = [];
+    let created = 0;
+    URL.createObjectURL = vi.fn(() => { const url = `blob:preview-${++created}`; log.push(`create ${url}`); return url; });
+    URL.revokeObjectURL = vi.fn((url: string) => { log.push(`revoke ${url}`); });
+    const first = deferred<Blob>();
+    const second = deferred<Blob>();
+    const method = kind === "pdf" ? api.downloadCatastoDocumentBlob : api.fetchElaborazioneRequestArtifactPreviewBlob;
+    vi.mocked(method).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const item = request(1, { status: kind === "pdf" ? "completed" : "failed", artifact_dir: "/artifact", document_id: kind === "pdf" ? "doc" : null });
+    const view = await open({ requests: [item] });
+    if (kind === "pdf") fireEvent.click(screen.getByRole("button", { name: "Preview PDF" }));
+    await refresh(batch({ requests: [] }));
+    await refresh(batch({ requests: [{ ...item }] }));
+    if (kind === "pdf") fireEvent.click(screen.getByRole("button", { name: "Preview PDF" }));
+    await act(async () => second.resolve(new Blob(["latest"], { type: kind === "pdf" ? "application/pdf" : "image/png" })));
+    expect(log).toEqual(["create blob:preview-1"]);
+    await act(async () => first.resolve(new Blob(["earlier"])));
+    expect(log).toEqual(["create blob:preview-1", "create blob:preview-2", "revoke blob:preview-2"]);
+    if (kind === "pdf") {
+      expect(screen.getByTitle("PDF visura richiesta 1")).toHaveAttribute("src", "blob:preview-1");
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Preview screenshot" }));
+      expect(screen.getByAltText("Preview artifact richiesta 1")).toHaveAttribute("src", "blob:preview-1");
+    }
+    view.unmount();
+    expect(log).toEqual(["create blob:preview-1", "create blob:preview-2", "revoke blob:preview-2", "revoke blob:preview-1"]);
+  });
+
   it("renders subject and parcel references, terminal states and missing labels", async () => {
     await open({ name: null, status: "completed", requests: [
       request(1, { search_mode: "soggetto", subject_kind: "PF", subject_id: "ABC", request_type: "ATTUALITA", intestazione: "Nome", status: "not_found", current_operation: "Nessuna corrispondenza" }),

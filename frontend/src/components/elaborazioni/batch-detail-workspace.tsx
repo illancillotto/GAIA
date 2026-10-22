@@ -244,13 +244,7 @@ export function ElaborazioneBatchDetailWorkspace({
         void fetchElaborazioneRequestArtifactPreviewBlob(token, request.id)
           .then((blob) => {
             const url = URL.createObjectURL(blob);
-            setArtifactPreviewUrls((current) => {
-              if (current[request.id]) {
-                URL.revokeObjectURL(url);
-                return current;
-              }
-              return { ...current, [request.id]: url };
-            });
+            setArtifactPreviewUrls((current) => withUrlUnlessCached(current, request.id, url));
             setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "image/png" }));
             setArtifactPreviewFailedIds((current) => withoutKey(current, request.id));
           })
@@ -427,13 +421,7 @@ export function ElaborazioneBatchDetailWorkspace({
       // The uncached preview action is rendered only for completed requests with a document.
       const blob = await downloadCatastoDocumentBlob(token, request.document_id!);
       const url = URL.createObjectURL(blob);
-      setArtifactPreviewUrls((current) => {
-        if (current[request.id]) {
-          URL.revokeObjectURL(url);
-          return current;
-        }
-        return { ...current, [request.id]: url };
-      });
+      setArtifactPreviewUrls((current) => withUrlUnlessCached(current, request.id, url));
       setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "application/pdf" }));
       setArtifactPreviewFailedIds((current) => withoutKey(current, request.id));
       setPreviewModalRequestId(request.id);
@@ -821,4 +809,12 @@ function withoutKey<T>(current: Record<string, T>, id: string): Record<string, T
   const next = { ...current };
   delete next[id];
   return next;
+}
+
+function withUrlUnlessCached(current: Record<string, string>, id: string, url: string): Record<string, string> {
+  if (current[id]) {
+    URL.revokeObjectURL(url);
+    return current;
+  }
+  return { ...current, [id]: url };
 }
