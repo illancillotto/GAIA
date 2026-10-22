@@ -1312,11 +1312,12 @@ def run_network_scan(
     for host in discovered:
         device = devices_by_ip.get(host.ip_address)
         now = datetime.now(UTC)
-        enrichment = _collect_enrichment(host.ip_address, host.open_ports or [])
+        open_ports = host.open_ports or []
+        enrichment = _collect_enrichment(host.ip_address, open_ports)
+        metadata_sources = dict(enrichment.metadata_sources or {})
+        metadata_sources["discovery"] = resolved_scan_type
 
         if device is None:
-            metadata_sources = dict(enrichment.metadata_sources or {})
-            metadata_sources["discovery"] = resolved_scan_type
             device = NetworkDevice(
                 ip_address=host.ip_address,
                 mac_address=_resolve_mac_address(host.ip_address, host.mac_address),
@@ -1326,14 +1327,14 @@ def run_network_scan(
                 vendor=host.vendor or enrichment.vendor,
                 model_name=enrichment.model_name,
                 metadata_sources=_json_dumps(metadata_sources),
-                device_type=host.device_type or _guess_device_type(host.open_ports or []),
+                device_type=host.device_type or _guess_device_type(open_ports),
                 operating_system=host.operating_system
                 or enrichment.operating_system
-                or _guess_operating_system(host.open_ports or []),
+                or _guess_operating_system(open_ports),
                 status="online",
                 is_known_device=False,
                 is_monitored=True,
-                open_ports=",".join(str(port) for port in (host.open_ports or [])) or None,
+                open_ports=",".join(str(port) for port in open_ports) or None,
                 first_seen_at=now,
                 last_seen_at=now,
                 last_scan_id=scan.id,
@@ -1348,18 +1349,16 @@ def run_network_scan(
             device.dns_name = enrichment.dns_name or enrichment.mdns_name or device.dns_name
             device.vendor = host.vendor or enrichment.vendor or device.vendor
             device.model_name = enrichment.model_name or device.model_name
-            metadata_sources = dict(enrichment.metadata_sources or {})
-            metadata_sources["discovery"] = resolved_scan_type
             device.metadata_sources = _merge_metadata_sources(device.metadata_sources, metadata_sources) or device.metadata_sources
-            device.device_type = host.device_type or device.device_type or _guess_device_type(host.open_ports or [])
+            device.device_type = host.device_type or device.device_type or _guess_device_type(open_ports)
             device.operating_system = (
                 host.operating_system
                 or enrichment.operating_system
                 or device.operating_system
-                or _guess_operating_system(host.open_ports or [])
+                or _guess_operating_system(open_ports)
             )
             device.status = "online"
-            device.open_ports = ",".join(str(port) for port in (host.open_ports or [])) or device.open_ports
+            device.open_ports = ",".join(str(port) for port in open_ports) or device.open_ports
             device.last_seen_at = now
             device.last_scan_id = scan.id
 
@@ -1395,7 +1394,7 @@ def run_network_scan(
             _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_ARP_MAC_CHANGE_ALERT_TYPE])
         else:
             online_appearances = sum(1 for item in recent_identity_rows if item.status == "online")
-            if _create_alert(
+            alerts_created += int(_create_alert(
                 db,
                 device_id=device.id,
                 scan_id=scan.id,
@@ -1406,8 +1405,7 @@ def run_network_scan(
                     f"IP osservato con MAC multipli nelle ultime {_ARP_IDENTITY_WINDOW_HOURS}h | "
                     f"MAC: {', '.join(distinct_macs)} | rilevazioni online: {online_appearances}"
                 ),
-            ):
-                alerts_created += 1
+            ))
         if not snapshot.mac_address:
             _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_ARP_IP_ROTATION_ALERT_TYPE])
             continue
@@ -1416,7 +1414,7 @@ def run_network_scan(
         if len(distinct_ips) <= 1:
             _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_ARP_IP_ROTATION_ALERT_TYPE])
             continue
-        if _create_alert(
+        alerts_created += int(_create_alert(
             db,
             device_id=device.id,
             scan_id=scan.id,
@@ -1427,8 +1425,7 @@ def run_network_scan(
                 f"Possibile spoofing o masquerading ARP nelle ultime {_ARP_IDENTITY_WINDOW_HOURS}h | "
                 f"MAC {snapshot.mac_address} visto su IP: {', '.join(distinct_ips)}"
             ),
-        ):
-            alerts_created += 1
+        ))
     db.commit()
     db.refresh(scan)
     delta = get_scan_delta(db, scan.id) if previous_scan_id else {
