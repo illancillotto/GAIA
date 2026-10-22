@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ParticellaGisDialog } from "@/components/catasto/gis/ParticellaGisDialog";
 import { RiordinoStatusBadge } from "@/components/riordino/shared/status-badge";
 import { catastoGetParticellaGeojson } from "@/lib/api/catasto";
+import { errorMessageOr } from "@/lib/presentation";
 import {
   completeRiordinoBlockSisterVisura,
   createRiordinoBlockPhase2Practice,
@@ -96,7 +97,7 @@ export function RiordinoBlockDetailView({ token, blockId }: { token: string; blo
       setCoordinatorSummary(summaryResponse);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento blocco");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento blocco"));
     }
   }
 
@@ -109,7 +110,7 @@ export function RiordinoBlockDetailView({ token, blockId }: { token: string; blo
       setSelectedGeojson(geojson);
       setGisError(null);
     } catch (error) {
-      setGisError(error instanceof Error ? error.message : "Geometria GIS non caricabile");
+      setGisError(errorMessageOr(error, "Geometria GIS non caricabile"));
     }
   }
 
@@ -121,7 +122,7 @@ export function RiordinoBlockDetailView({ token, blockId }: { token: string; blo
       setActionError(null);
       setActionMessage(null);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Operazione non riuscita");
+      setActionError(errorMessageOr(error, "Operazione non riuscita"));
     } finally {
       setActionBusy(null);
     }
@@ -142,7 +143,8 @@ export function RiordinoBlockDetailView({ token, blockId }: { token: string; blo
       const url = window.URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `${block?.code.toLowerCase() ?? "riordino-blocco"}-particelle.csv`;
+      // Invariante: "Esporta CSV" e renderizzato solo dopo il caricamento del blocco, quindi block e non-null.
+      anchor.download = `${block!.code.toLowerCase()}-particelle.csv`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -150,7 +152,7 @@ export function RiordinoBlockDetailView({ token, blockId }: { token: string; blo
       setActionError(null);
       setActionMessage("Export CSV generato.");
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Export blocco non riuscito");
+      setActionError(errorMessageOr(error, "Export blocco non riuscito"));
     } finally {
       setActionBusy(null);
     }
@@ -175,7 +177,7 @@ export function RiordinoBlockDetailView({ token, blockId }: { token: string; blo
       setActionError(null);
       setActionMessage(`Pratica Fase 2 creata: ${practice.code}`);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Creazione pratica Fase 2 non riuscita");
+      setActionError(errorMessageOr(error, "Creazione pratica Fase 2 non riuscita"));
     } finally {
       setActionBusy(null);
     }
@@ -205,7 +207,7 @@ export function RiordinoBlockDetailView({ token, blockId }: { token: string; blo
         `Sync SISTER: ${result.downloaded_count} scaricate, ${result.failed_count} fallite, ${result.requested_count} in corso, ${result.skipped_count} saltate.`,
       );
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Sync SISTER blocco non riuscita");
+      setActionError(errorMessageOr(error, "Sync SISTER blocco non riuscita"));
     } finally {
       setActionBusy(null);
     }
