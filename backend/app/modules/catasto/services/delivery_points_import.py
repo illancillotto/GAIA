@@ -3,9 +3,9 @@ from __future__ import annotations
 import hashlib
 import re
 import shlex
-from dataclasses import dataclass
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -25,7 +25,6 @@ from app.models.catasto_phase1 import (
     CatMeterReadingDeliveryPointMapping,
 )
 from app.services.nas_connector import NasConnectorError, get_nas_client
-
 
 SOURCE_DATASET_2026_DEF = "2026_DEF"
 POINT_FOLDER_WITH_METER = "Punti_Cons-Con_contatoti"
@@ -140,7 +139,7 @@ def _distretto_code_from_path(path: Path) -> str:
 
 
 def _source_updated_at(path: Path) -> datetime:
-    return datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+    return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
 
 
 def _canal_source_key(distretto_code: str, properties: dict[str, Any], geometry_wkt: str) -> str:
@@ -593,24 +592,20 @@ def resolve_delivery_point_id(
                 return matched[0].id
         return None
 
-    candidate_codes = [point_code]
+    # The variant helpers return None for a None stripped code, so one dedup loop
+    # keeps the original candidate order without per-variant guards.
     stripped_point_code = strip_activity_suffix(point_code)
-    if stripped_point_code and stripped_point_code not in candidate_codes:
-        candidate_codes.append(stripped_point_code)
-    dotted_point_code = insert_dot_after_numeric_prefix(point_code)
-    if dotted_point_code and dotted_point_code not in candidate_codes:
-        candidate_codes.append(dotted_point_code)
-    if stripped_point_code:
-        dotted_stripped_point_code = insert_dot_after_numeric_prefix(stripped_point_code)
-        if dotted_stripped_point_code and dotted_stripped_point_code not in candidate_codes:
-            candidate_codes.append(dotted_stripped_point_code)
-    alpha_numeric_point_code = map_alpha_suffix_to_numeric(point_code)
-    if alpha_numeric_point_code and alpha_numeric_point_code not in candidate_codes:
-        candidate_codes.append(alpha_numeric_point_code)
-    if stripped_point_code:
-        alpha_numeric_stripped_point_code = map_alpha_suffix_to_numeric(stripped_point_code)
-        if alpha_numeric_stripped_point_code and alpha_numeric_stripped_point_code not in candidate_codes:
-            candidate_codes.append(alpha_numeric_stripped_point_code)
+    candidate_codes: list[str] = []
+    for variant_code in (
+        point_code,
+        stripped_point_code,
+        insert_dot_after_numeric_prefix(point_code),
+        insert_dot_after_numeric_prefix(stripped_point_code),
+        map_alpha_suffix_to_numeric(point_code),
+        map_alpha_suffix_to_numeric(stripped_point_code),
+    ):
+        if variant_code and variant_code not in candidate_codes:
+            candidate_codes.append(variant_code)
 
     point_id = None
     for candidate_code in candidate_codes:

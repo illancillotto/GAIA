@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
 import sys
 import types
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import create_engine, select
@@ -19,8 +19,8 @@ from app.models.catasto_phase1 import (
     CatMeterReadingDeliveryPointMapping,
     CatMeterReadingImport,
 )
-from app.modules.utenze.models import AnagraficaSubject
 from app.modules.catasto.services import delivery_points_import as service
+from app.modules.utenze.models import AnagraficaSubject
 
 
 class _FakeShapeRecord:
@@ -104,7 +104,11 @@ def test_parse_delivery_points_shapefile_reads_points_and_canals(tmp_path: Path,
                 _FakeShapeRecord(
                     ["CANALE-1", "canaletta", "Pauli_Bingias"],
                     {"type": "LineString", "coordinates": [(1458104.0, 4422004.4), (1458300.0, 4422200.0)]},
-                )
+                ),
+                _FakeShapeRecord(
+                    ["AREA-1", "area", "Pauli_Bingias"],
+                    {"type": "Polygon", "coordinates": [[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 0.0)]]},
+                ),
             ],
         },
     }
@@ -319,9 +323,18 @@ def test_import_delivery_points_links_existing_meter_readings_and_marks_stale_po
             cache={},
         ) == imported["7W_11-20B"].id
 
+        db.expire_all()
+        assert service.import_delivery_points_2026_def(db, root_path=tmp_path) == {
+            "points_processed": 2,
+            "canals_processed": 1,
+            "meter_readings_linked": 0,
+            "meter_readings_unlinked": 0,
+        }
+        assert db.execute(select(CatIrrigationCanal)).scalars().one().is_active is True
+        assert reading.delivery_point_id == imported["7W_11-20B"].id
+
 
 def test_import_delivery_points_supports_smb_root_path(tmp_path: Path, monkeypatch) -> None:
-    remote_root_requested = "/volume1/settore catasto/DOMANDE UTENZA IRRIGUA/SHP_PUNTI_CONSEGNA/PUNTI_CONSEGNA 2026_DEF"
     remote_root_actual = "/volume1/Settore Catasto/DOMANDE UTENZA IRRIGUA/SHP_PUNTI_CONSEGNA/PUNTI_CONSEGNA 2026_DEF"
     remote_point_path = f"{remote_root_actual}/{service.POINT_FOLDER_WITH_METER}/D24_Punti_Consegna_2026.shp"
     remote_dbf_path = remote_point_path[:-4] + ".dbf"
@@ -1083,13 +1096,28 @@ def test_link_meter_readings_counts_missing_codes_and_clears_stale_links() -> No
             source="excel",
             delivery_point_id=stale_point.id,
         )
-        db.add_all([missing_code, stale_link])
+        linked_missing_code = CatMeterReading(
+            anno=2026,
+            distretto_id=distretto.id,
+            punto_consegna="",
+            source="excel",
+            delivery_point_id=stale_point.id,
+        )
+        never_linked = CatMeterReading(
+            anno=2026,
+            distretto_id=distretto.id,
+            punto_consegna="NOWHERE",
+            source="excel",
+        )
+        db.add_all([missing_code, stale_link, linked_missing_code, never_linked])
         db.commit()
 
         result = service.link_meter_readings_to_delivery_points(db)
 
-        assert result == {"linked": 0, "unlinked": 2}
+        assert result == {"linked": 0, "unlinked": 3}
         assert stale_link.delivery_point_id is None
+        assert linked_missing_code.delivery_point_id == stale_point.id
+        assert never_linked.delivery_point_id is None
 
 
 def test_resolve_delivery_point_id_returns_none_for_missing_inputs_and_uses_cache() -> None:
@@ -1194,3 +1222,131 @@ def test_resolve_delivery_point_id_supports_single_subdistrict_candidate() -> No
         db.commit()
 
         assert service.resolve_delivery_point_id(db, distretto=distretto, punto_consegna="SINGLE", cache={}) == point.id
+
+
+class _RecordingResolveSession:
+    def __init__(self) -> None:
+        self.statements: list[tuple[str, dict[str, object]]] = []
+
+    def execute(self, statement):
+        compiled = statement.compile()
+        kind = "manual" if "source_point_code" in str(compiled) else "point"
+        if kind == "point" and " LIKE " in str(compiled):
+            kind = "subdistrict"
+        self.statements.append((kind, dict(compiled.params)))
+        return types.SimpleNamespace(
+            scalar_one_or_none=lambda: None,
+            scalars=lambda: types.SimpleNamespace(all=lambda: []),
+        )
+
+
+def _resolve_query_trace(punto_consegna: str) -> list[tuple[str, str]]:
+    db = _RecordingResolveSession()
+    cache: dict[tuple[str, str, str | None], object | None] = {}
+    distretto = CatDistretto(num_distretto="D8", nome_distretto="Distretto 8")
+    result = service.resolve_delivery_point_id(db, distretto=distretto, punto_consegna=punto_consegna, cache=cache)
+    assert result is None
+    assert list(cache.values()) == [None]
+    trace = []
+    for kind, params in db.statements:
+        codes = [value for key, value in params.items() if "code" in key and value != "08" and value != "08\\_%"]
+        assert any(value in ("08", "08\\_%") for value in params.values())
+        trace.append((kind, codes[0]))
+    return trace
+
+
+def test_resolve_delivery_point_id_tries_candidate_codes_in_fixed_order() -> None:
+    def expected(*codes: str) -> list[tuple[str, str]]:
+        trace = [("manual", codes[0])]
+        for code in codes:
+            trace.extend([("point", code), ("subdistrict", code)])
+        return trace
+
+    assert _resolve_query_trace(" 12a_x ") == expected("12A_X", "12A", "12.A_X", "12A_24")
+    assert _resolve_query_trace("12A-B_IRR") == expected("12A-B_IRR", "12A-B", "12.A-B_IRR", "12.A-B", "12A_2")
+    assert _resolve_query_trace("_A") == expected("_A", "_1")
+    assert _resolve_query_trace("PLAIN") == expected("PLAIN")
+
+
+def _resolve_test_session() -> Session:
+    engine = _build_engine()
+    Base.metadata.create_all(
+        bind=engine,
+        tables=[
+            ApplicationUser.__table__,
+            AnagraficaSubject.__table__,
+            CatDistretto.__table__,
+            CatDeliveryPoint.__table__,
+            CatIrrigationCanal.__table__,
+            CatMeterReadingImport.__table__,
+            CatMeterReadingDeliveryPointMapping.__table__,
+            CatMeterReading.__table__,
+        ],
+    )
+    return Session(engine)
+
+
+def test_resolve_delivery_point_id_manual_mapping_without_cache() -> None:
+    with _resolve_test_session() as db:
+        distretto = CatDistretto(num_distretto="24", nome_distretto="Distretto 24")
+        target_id = uuid4()
+        db.add_all(
+            [
+                distretto,
+                CatMeterReadingDeliveryPointMapping(
+                    distretto_code="24", source_point_code="SOURCE-POINT", delivery_point_id=target_id
+                ),
+            ]
+        )
+        db.commit()
+
+        assert service.resolve_delivery_point_id(db, distretto=distretto, punto_consegna="source-point") == target_id
+
+
+def test_resolve_delivery_point_id_returns_none_when_meter_code_matches_no_subdistrict_candidate() -> None:
+    with _resolve_test_session() as db:
+        distretto = CatDistretto(num_distretto="28", nome_distretto="Distretto 28")
+        db.add(distretto)
+        for distretto_code, cod_cont in (("28_1D_1L", "111"), ("28_1D_2L", "222")):
+            db.add(
+                CatDeliveryPoint(
+                    distretto_code=distretto_code,
+                    punto_consegna_code="14_1_1",
+                    cod_cont=cod_cont,
+                    has_meter=True,
+                    is_active=True,
+                    source_dataset=service.SOURCE_DATASET_2026_DEF,
+                )
+            )
+        db.commit()
+
+        cache: dict[tuple[str, str, str | None], object | None] = {}
+        assert (
+            service.resolve_delivery_point_id(db, distretto=distretto, punto_consegna="14_1_1", matricola="999", cache=cache)
+            is None
+        )
+        assert cache == {("28", "14_1_1", "999"): None}
+
+
+def test_import_delivery_points_ignores_unknown_feature_kinds(tmp_path: Path, monkeypatch) -> None:
+    shp_path = tmp_path / service.POINT_FOLDER_WITH_METER / "D24_Altro.shp"
+    _touch(shp_path)
+    (tmp_path / service.POINT_FOLDER_WITHOUT_METER).mkdir()
+    feature = service.ParsedDeliveryFeature(
+        feature_kind="other",
+        distretto_code="24",
+        has_meter=False,
+        source_file=shp_path.name,
+        source_updated_at=service._source_updated_at(shp_path),
+        properties={},
+        geometry_wkt="POLYGON ((0 0, 1 0, 1 1, 0 0))",
+    )
+    monkeypatch.setattr(service, "parse_delivery_points_shapefile", lambda path: [feature])
+
+    with _resolve_test_session() as db:
+        assert service.import_delivery_points_2026_def(db, root_path=tmp_path) == {
+            "points_processed": 0,
+            "canals_processed": 0,
+            "meter_readings_linked": 0,
+            "meter_readings_unlinked": 0,
+        }
