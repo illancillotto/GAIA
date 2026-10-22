@@ -541,4 +541,42 @@ describe("WikiAuditPage characterization (R210)", () => {
     expect(within(aside).getByText("Successo")).toBeInTheDocument();
     expect(within(aside).getByText("Found")).toBeInTheDocument();
   });
+
+  test.each([
+    {
+      name: "summary present",
+      summary: makeSummary(),
+      logs: PAGE_LOGS,
+      expected: { docs: "5", noMatch: "2", latency: "120 ms" },
+    },
+    {
+      name: "summary missing",
+      summary: null,
+      logs: [
+        makeLog({ id: "docs-1", mode: "docs_only", found: false, latency_ms: 300 }),
+        makeLog({ id: "docs-2", mode: "docs_only", found: true, latency_ms: 500 }),
+        makeLog({ id: "docs-3", mode: "docs_only", found: true, latency_ms: 400 }),
+      ],
+      expected: { docs: "3", noMatch: "1", latency: "400 ms" },
+    },
+  ])("hero and metric cards share the no-match, docs-only and latency fallbacks ($name)", async ({ summary, logs, expected }) => {
+    mocks.getWikiToolAuditSummary.mockResolvedValue(summary);
+    mocks.getWikiToolAuditLogs.mockResolvedValue({ items: logs, total: logs.length, page: 1, page_size: 25 });
+    await renderLoaded();
+
+    const heroValue = (label: string) =>
+      screen.getByText(label, { selector: "div.rounded-2xl > p.uppercase" }).nextElementSibling?.textContent;
+    const metricCardText = (label: string) =>
+      screen
+        .getAllByText(label)
+        .map((element) => element.closest(".metric-card"))
+        .find((element): element is Element => element !== null)?.textContent;
+
+    expect(heroValue("Fallback docs")).toBe(expected.docs);
+    expect(heroValue("No match")).toBe(expected.noMatch);
+    expect(heroValue("Latenza media")).toBe(expected.latency);
+    expect(metricCardText("Docs only")).toBe(`Docs only${expected.docs}Fallback documentali puri`);
+    expect(metricCardText("No match")).toBe(`No match${expected.noMatch}Risposte senza match utile`);
+    expect(screen.getByText(`Latenza media ${expected.latency}`)).toBeInTheDocument();
+  });
 });
