@@ -27,6 +27,7 @@ import {
 } from "@/lib/riordino-api";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   RiordinoAppeal,
   RiordinoDocument,
@@ -47,6 +48,11 @@ const tabs: { id: WorkspaceTab; label: string }[] = [
   { id: "timeline", label: "Timeline" },
 ];
 
+const exportTargets = {
+  summary: { download: downloadRiordinoPracticeSummary, suffix: "summary.csv", fallback: "Impossibile esportare il riepilogo CSV" },
+  dossier: { download: downloadRiordinoPracticeDossier, suffix: "dossier.zip", fallback: "Impossibile esportare il dossier ZIP" },
+} as const;
+
 export function RiordinoPracticeDetailView({ token, practiceId }: { token: string; practiceId: string }) {
   const [practice, setPractice] = useState<RiordinoPracticeDetail | null>(null);
   const [appeals, setAppeals] = useState<RiordinoAppeal[]>([]);
@@ -59,7 +65,7 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("documents");
   const [phaseBusy, setPhaseBusy] = useState<"start" | "complete" | null>(null);
   const [phaseError, setPhaseError] = useState<string | null>(null);
-  const [exportBusy, setExportBusy] = useState<"summary" | "dossier" | null>(null);
+  const [exportBusy, setExportBusy] = useState<keyof typeof exportTargets | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<"start-phase" | "complete-phase" | null>(null);
@@ -119,14 +125,12 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
     void refreshWorkspace();
   }, [refreshWorkspace]);
 
+  // The confirm dialogs render only after the `!practice || !currentPhase` guard below, so currentPhase is set here.
   async function handleStartPhase() {
-    if (!currentPhase) {
-      return;
-    }
     setPhaseBusy("start");
     setPhaseError(null);
     try {
-      await startRiordinoPhase(token, practiceId, currentPhase.id);
+      await startRiordinoPhase(token, practiceId, currentPhase!.id);
       await refreshWorkspace();
       setConfirmAction(null);
     } catch (error) {
@@ -137,13 +141,10 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
   }
 
   async function handleCompletePhase() {
-    if (!currentPhase) {
-      return;
-    }
     setPhaseBusy("complete");
     setPhaseError(null);
     try {
-      await completeRiordinoPhase(token, practiceId, currentPhase.id, {});
+      await completeRiordinoPhase(token, practiceId, currentPhase!.id, {});
       await refreshWorkspace();
       setConfirmAction(null);
     } catch (error) {
@@ -153,27 +154,15 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
     }
   }
 
-  async function handleExportSummary() {
-    setExportBusy("summary");
+  async function handleExport(kind: keyof typeof exportTargets) {
+    const target = exportTargets[kind];
+    setExportBusy(kind);
     setExportError(null);
     try {
-      const blob = await downloadRiordinoPracticeSummary(token, practiceId);
-      triggerDownload(blob, `${exportBasename}-summary.csv`);
+      const blob = await target.download(token, practiceId);
+      triggerDownload(blob, `${exportBasename}-${target.suffix}`);
     } catch (error) {
-      setExportError(error instanceof Error ? error.message : "Impossibile esportare il riepilogo CSV");
-    } finally {
-      setExportBusy(null);
-    }
-  }
-
-  async function handleExportDossier() {
-    setExportBusy("dossier");
-    setExportError(null);
-    try {
-      const blob = await downloadRiordinoPracticeDossier(token, practiceId);
-      triggerDownload(blob, `${exportBasename}-dossier.zip`);
-    } catch (error) {
-      setExportError(error instanceof Error ? error.message : "Impossibile esportare il dossier ZIP");
+      setExportError(errorMessageOr(error, target.fallback));
     } finally {
       setExportBusy(null);
     }
@@ -254,10 +243,10 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-secondary" disabled={exportBusy !== null} onClick={() => void handleExportSummary()} type="button">
+            <button className="btn-secondary" disabled={exportBusy !== null} onClick={() => void handleExport("summary")} type="button">
               {exportBusy === "summary" ? "Export CSV..." : "Esporta riepilogo CSV"}
             </button>
-            <button className="btn-secondary" disabled={exportBusy !== null} onClick={() => void handleExportDossier()} type="button">
+            <button className="btn-secondary" disabled={exportBusy !== null} onClick={() => void handleExport("dossier")} type="button">
               {exportBusy === "dossier" ? "Export ZIP..." : "Esporta dossier ZIP"}
             </button>
             {currentPhase.status === "not_started" ? (
