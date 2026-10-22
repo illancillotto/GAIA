@@ -942,6 +942,84 @@ describe("TrackingContent expanded subject modal", () => {
     expect(metricValue(modal, "Segnali bypass")).toBe("0");
     expect(metricValue(modal, "Ultimo visto")).toBe("n/d");
   });
+
+  test("applies the shared action filter to card, wiki analysis and modal events (case-insensitive key, other actions only in Tutti)", async () => {
+    await renderUnlocked([
+      makeSubject({
+        id: 60,
+        entity_type: "device",
+        value: "10.0.0.60",
+        resolved_label: "Filtro azioni",
+        activity_summary: makeSummary({
+          allowed_events: 1,
+          blocked_events: 1,
+          recent_events: [
+            makeEvent({ id: 1, event_type: "Firewall.Rule.ALLOWED", domain: "a.example" }),
+            makeEvent({ id: 2, event_type: "firewall.rule.blocked", domain: "b.example" }),
+            makeEvent({ id: 3, event_type: "firewall.rule.denied", domain: "c.example" }),
+          ],
+        }),
+      }),
+    ]);
+
+    let card = subjectCard("Filtro azioni");
+    const analysisQuery = () =>
+      wikiQuery(within(card).getByRole("link", { name: "Analizza navigazione con Gaia Wiki" }).getAttribute("href"));
+    expect(within(card).getByText("3 voci")).toBeInTheDocument();
+    expect(within(card).getByText("Consentito")).toBeInTheDocument();
+    expect(within(card).getByText("Bloccato")).toBeInTheDocument();
+    expect(within(card).getByText("Negato")).toBeInTheDocument();
+    expect(analysisQuery()).toContain("a.example");
+    expect(analysisQuery()).toContain("b.example");
+    expect(analysisQuery()).toContain("c.example");
+
+    fireEvent.click(filterGroup("Stato eventi").getByRole("button", { name: "Allowed" }));
+    card = subjectCard("Filtro azioni");
+    expect(within(card).getByText("1 voci")).toBeInTheDocument();
+    expect(within(card).getByText("Consentito")).toBeInTheDocument();
+    expect(within(card).queryByText("Bloccato")).not.toBeInTheDocument();
+    expect(within(card).queryByText("Negato")).not.toBeInTheDocument();
+    expect(analysisQuery()).toContain("a.example");
+    expect(analysisQuery()).not.toContain("b.example");
+    expect(analysisQuery()).not.toContain("c.example");
+
+    fireEvent.click(filterGroup("Stato eventi").getByRole("button", { name: "Blocked" }));
+    card = subjectCard("Filtro azioni");
+    expect(within(card).getByText("1 voci")).toBeInTheDocument();
+    expect(within(card).getByText("Bloccato")).toBeInTheDocument();
+    expect(within(card).queryByText("Consentito")).not.toBeInTheDocument();
+    expect(within(card).queryByText("Negato")).not.toBeInTheDocument();
+    expect(analysisQuery()).toContain("b.example");
+    expect(analysisQuery()).not.toContain("a.example");
+
+    fireEvent.click(filterGroup("Stato eventi").getByRole("button", { name: "Tutti" }));
+    card = subjectCard("Filtro azioni");
+    mocks.getActivities.mockResolvedValueOnce(
+      makeSummary({
+        recent_events: [
+          ...Array.from({ length: 51 }, (_, index) => makeEvent({ id: index + 1, event_type: "firewall.rule.allowed" })),
+          makeEvent({ id: 99, event_type: "firewall.rule.denied" }),
+        ],
+      }),
+    );
+    fireEvent.click(within(card).getByRole("button", { name: "Visualizza scheda completa" }));
+    expect(await screen.findByText("Prime 50 voci")).toBeInTheDocument();
+    const modal = expandedModal();
+    const view = within(modal);
+    expect(view.getAllByRole("link", { name: "Chiedi a Gaia Wiki" })).toHaveLength(52);
+    expect(view.getByText("Negato")).toBeInTheDocument();
+    expect(view.queryByText("Nessun evento correlato nel periodo osservato.")).not.toBeInTheDocument();
+
+    fireEvent.click(view.getByRole("button", { name: "Allowed" }));
+    expect(view.getByText("Prime 50 voci")).toBeInTheDocument();
+    expect(view.getAllByRole("link", { name: "Chiedi a Gaia Wiki" })).toHaveLength(51);
+    expect(view.queryByText("Negato")).not.toBeInTheDocument();
+
+    fireEvent.click(view.getByRole("button", { name: "Blocked" }));
+    expect(view.getByText("Prime 0 voci")).toBeInTheDocument();
+    expect(view.queryAllByRole("link", { name: "Chiedi a Gaia Wiki" })).toHaveLength(0);
+    expect(view.getByText("Nessun evento correlato nel periodo osservato.")).toBeInTheDocument();
+  });
 });
 
 describe("TrackingContent IP detail modal", () => {

@@ -159,6 +159,13 @@ function getEventActionKey(eventType: string) {
   return (eventType.split(".").filter(Boolean).pop() ?? "").toLowerCase();
 }
 
+function filterEventsByActivity(events: NetworkTrackedSubjectActivityEvent[], activityFilter: "" | "allowed" | "blocked") {
+  return events.filter((event) => {
+    const action = getEventActionKey(event.event_type);
+    return !activityFilter || action === activityFilter;
+  });
+}
+
 function formatMatchedOnLabel(value: string) {
   const labels: Record<string, string> = {
     src_ip: "Match su IP sorgente",
@@ -563,6 +570,7 @@ function TrackingContent({ token }: { token: string }) {
       return true;
     });
   }, [activityFilter, entityFilter, riskFilter, subjects, trackingScope]);
+  const expandedRecentEvents = filterEventsByActivity(expandedActivity?.recent_events ?? [], activityFilter);
 
   async function handleCreate() {
     if (!selectedSuggestedDevice && !formValue.trim()) {
@@ -832,25 +840,11 @@ function TrackingContent({ token }: { token: string }) {
                         </div>
                       </div>
                       <span className="text-xs text-gray-400">
-                        Prime {Math.min((expandedActivity?.recent_events.filter((event) => {
-                          const action = getEventActionKey(event.event_type);
-                          if (!activityFilter) {
-                            return true;
-                          }
-                          return action === activityFilter;
-                        }).length) ?? 0, 50)} voci
+                        Prime {Math.min(expandedRecentEvents.length, 50)} voci
                       </span>
                     </div>
                     <div className="mt-4 max-h-[42rem] space-y-3 overflow-y-auto pr-1">
-                      {expandedActivity?.recent_events
-                        .filter((event) => {
-                          const action = getEventActionKey(event.event_type);
-                          if (!activityFilter) {
-                            return true;
-                          }
-                          return action === activityFilter;
-                        })
-                        .map((event) => (
+                      {expandedRecentEvents.map((event) => (
                         <RecentEventCard
                           key={`${expandedSubject.id}-expanded-${event.id}`}
                           subject={expandedSubject}
@@ -858,14 +852,8 @@ function TrackingContent({ token }: { token: string }) {
                           expanded
                           onOpenIpDetails={handleOpenIpDetails}
                         />
-                        ))}
-                      {!expandedActivity?.recent_events.filter((event) => {
-                        const action = getEventActionKey(event.event_type);
-                        if (!activityFilter) {
-                          return true;
-                        }
-                        return action === activityFilter;
-                      }).length ? (
+                      ))}
+                      {!expandedRecentEvents.length ? (
                         <div className="rounded-[22px] border border-dashed border-[#D9E8DE] bg-white/70 px-4 py-6 text-sm text-gray-500">
                           Nessun evento correlato nel periodo osservato.
                         </div>
@@ -1180,13 +1168,7 @@ function TrackingContent({ token }: { token: string }) {
           {visibleSubjects.map((subject) => {
             const isDeviceLike = isDeviceLikeTrackedSubject(subject);
             const scanHistory = subject.scan_history ?? [];
-            const recentEvents = (subject.activity_summary?.recent_events ?? []).filter((event) => {
-              const action = getEventActionKey(event.event_type);
-              if (!activityFilter) {
-                return true;
-              }
-              return action === activityFilter;
-            });
+            const recentEvents = filterEventsByActivity(subject.activity_summary?.recent_events ?? [], activityFilter);
             const canAskWikiAboutBrowsing = isDeviceLike;
             return (
               <article
