@@ -60,6 +60,8 @@ import type {
   PresenzeScheduleTemplate,
 } from "@/types/api";
 
+import { DayDetailEntriesDisclosure } from "./day-detail-entries-disclosure";
+
 type TabKey = "calendar" | "summary";
 const DEFAULT_GAIA_PROFILES: PresenzeScheduleProfilePreview[] = [
   {
@@ -1310,58 +1312,16 @@ export default function PresenzeCollaboratoreDetailPage() {
                         {daySummaryEntries.length > 0 ||
                         dayTotalEntries.length > 0 ? (
                           <div className="mt-3 grid gap-3 xl:grid-cols-2">
-                            <details className="rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700">
-                              <summary className="cursor-pointer font-medium text-gray-900">
-                                {sectionSummaryLabel("Riepilogo giornata", {
-                                  count: daySummaryEntries.length,
-                                })}
-                              </summary>
-                              <div className="mt-2 space-y-1">
-                                {daySummaryEntries.length > 0 ? (
-                                  daySummaryEntries.map(([label, value]) => (
-                                    <div
-                                      key={label}
-                                      className="flex items-center justify-between gap-3"
-                                    >
-                                      <span>{label}</span>
-                                      <span className="font-medium text-gray-900">
-                                        {value}
-                                      </span>
-                                    </div>
-                                  ))
-                                ) : (
-                                  <p className="text-gray-500">
-                                    Nessun riepilogo disponibile.
-                                  </p>
-                                )}
-                              </div>
-                            </details>
-                            <details className="rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700">
-                              <summary className="cursor-pointer font-medium text-gray-900">
-                                {sectionSummaryLabel("Totali giornata", {
-                                  count: dayTotalEntries.length,
-                                })}
-                              </summary>
-                              <div className="mt-2 space-y-1">
-                                {dayTotalEntries.length > 0 ? (
-                                  dayTotalEntries.map(([label, value]) => (
-                                    <div
-                                      key={label}
-                                      className="flex items-center justify-between gap-3"
-                                    >
-                                      <span>{label}</span>
-                                      <span className="font-medium text-gray-900">
-                                        {value}
-                                      </span>
-                                    </div>
-                                  ))
-                                ) : (
-                                  <p className="text-gray-500">
-                                    Nessun totale disponibile.
-                                  </p>
-                                )}
-                              </div>
-                            </details>
+                            <DayDetailEntriesDisclosure
+                              title="Riepilogo giornata"
+                              entries={daySummaryEntries}
+                              emptyLabel="Nessun riepilogo disponibile."
+                            />
+                            <DayDetailEntriesDisclosure
+                              title="Totali giornata"
+                              entries={dayTotalEntries}
+                              emptyLabel="Nessun totale disponibile."
+                            />
                           </div>
                         ) : null}
                         {record.detail_requests.length > 0 ||

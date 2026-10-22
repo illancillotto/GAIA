@@ -2414,4 +2414,85 @@ describe("Presenze collaborator detail", () => {
       expect(screen.getByLabelText("Profilo GAIA")).toHaveValue("GAIA_OPERAI");
     });
   });
+
+  test("R187 characterizes the day summary and totals disclosures of each cartellino record", async () => {
+    mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+      collaborator: createCollaborator(),
+      items: [
+        createDailyRecord({
+          id: "rec-totals-only",
+          work_date: "2026-06-09",
+          detail_day_summary: {},
+          detail_day_totals: { Ordinario: "7:00", Extra: "0:30" },
+          detail_requests: [],
+          detail_anomalies: [],
+          detail_error: null,
+        }),
+        createDailyRecord({
+          id: "rec-no-day-details",
+          work_date: "2026-06-10",
+          detail_day_summary: {},
+          detail_day_totals: {},
+          detail_requests: [],
+          detail_anomalies: [],
+          detail_error: null,
+        }),
+      ],
+    });
+
+    render(<PresenzeCollaboratoreDetailPage />);
+
+    const totalsOnlyCard = (await screen.findByText("2026-06-09")).closest(
+      "div.rounded-2xl",
+    ) as HTMLElement;
+    const noDetailsCard = screen
+      .getByText("2026-06-10")
+      .closest("div.rounded-2xl") as HTMLElement;
+
+    const disclosures = totalsOnlyCard.querySelectorAll("details");
+    expect(disclosures).toHaveLength(2);
+    const [summaryDisclosure, totalsDisclosure] = Array.from(disclosures);
+    const grid = summaryDisclosure.parentElement as HTMLElement;
+    expect(grid.className).toBe("mt-3 grid gap-3 xl:grid-cols-2");
+    expect(totalsDisclosure.parentElement).toBe(grid);
+    for (const disclosure of [summaryDisclosure, totalsDisclosure]) {
+      expect(disclosure.className).toBe(
+        "rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700",
+      );
+      expect(disclosure.open).toBe(false);
+      expect(disclosure.querySelector("summary")?.className).toBe(
+        "cursor-pointer font-medium text-gray-900",
+      );
+      expect(disclosure.querySelector("summary + div")?.className).toBe(
+        "mt-2 space-y-1",
+      );
+    }
+    expect(summaryDisclosure.querySelector("summary")).toHaveTextContent(
+      /^Riepilogo giornata$/,
+    );
+    expect(
+      within(summaryDisclosure).getByText("Nessun riepilogo disponibile."),
+    ).toHaveClass("text-gray-500");
+    expect(totalsDisclosure.querySelector("summary")).toHaveTextContent(
+      /^Totali giornata \(2 voci\)$/,
+    );
+    const totalRows = Array.from(
+      totalsDisclosure.querySelectorAll("summary + div > div"),
+    );
+    expect(totalRows.map((row) => row.className)).toEqual([
+      "flex items-center justify-between gap-3",
+      "flex items-center justify-between gap-3",
+    ]);
+    expect(totalRows.map((row) => row.innerHTML)).toEqual([
+      '<span>Ordinario</span><span class="font-medium text-gray-900">7:00</span>',
+      '<span>Extra</span><span class="font-medium text-gray-900">0:30</span>',
+    ]);
+    expect(
+      within(totalsDisclosure).queryByText("Nessun totale disponibile."),
+    ).not.toBeInTheDocument();
+
+    expect(noDetailsCard.querySelectorAll("details")).toHaveLength(0);
+    expect(within(noDetailsCard).queryByText(/Riepilogo giornata/)).toBeNull();
+    expect(within(noDetailsCard).queryByText(/Totali giornata/)).toBeNull();
+  });
 });
