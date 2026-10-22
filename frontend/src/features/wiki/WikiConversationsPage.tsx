@@ -15,6 +15,7 @@ import {
   updateWikiConversation,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CurrentUser, WikiToolAuditLog } from "@/types/api";
 import type { WikiConversation, WikiConversationContextLink, WikiConversationSummary, WikiConversationSummaryMetrics } from "./types";
 
@@ -204,7 +205,7 @@ export function WikiConversationsPage() {
       .catch((loadError) => {
         if (!active) return;
         setItems([]);
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento conversazioni Wiki");
+        setError(errorMessageOr(loadError, "Errore caricamento conversazioni Wiki"));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -244,7 +245,7 @@ export function WikiConversationsPage() {
       await patchConversation(conversationId, payload);
       await refresh();
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Errore aggiornamento conversazione");
+      setError(errorMessageOr(updateError, "Errore aggiornamento conversazione"));
     }
   }
 
@@ -265,13 +266,16 @@ export function WikiConversationsPage() {
       setSelectedContextLink(contextLink);
       setError(null);
     } catch (detailError) {
-      setError(detailError instanceof Error ? detailError.message : "Errore caricamento dettaglio conversazione");
+      setError(errorMessageOr(detailError, "Errore caricamento dettaglio conversazione"));
     }
   }
 
   if (error && !loading && items.length === 0) {
     return <EmptyState icon={SearchIcon} title="Conversazioni Wiki non disponibili" description={error} />;
   }
+
+  const contextHref =
+    selectedConversation && (selectedContextLink?.href ?? buildWikiContextHref(selectedConversation.latest_entity_key, selectedConversation.top_module));
 
   return (
     <div className="space-y-6">
@@ -489,11 +493,8 @@ export function WikiConversationsPage() {
               <div className="flex flex-wrap gap-2 text-xs">
                 <a href={`/wiki?conversation=${selectedConversation.id}`} className="rounded-full bg-[#eef6ef] px-3 py-1 font-medium text-[#1D4E35]">Apri conversazione</a>
                 <a href={`/wiki/audit?conversation_id=${selectedConversation.id}`} className="rounded-full bg-gray-100 px-3 py-1 font-medium text-gray-700">Apri audit correlato</a>
-                {(selectedContextLink?.href ?? buildWikiContextHref(selectedConversation.latest_entity_key, selectedConversation.top_module)) ? (
-                  <a
-                    href={selectedContextLink?.href ?? buildWikiContextHref(selectedConversation.latest_entity_key, selectedConversation.top_module) ?? "#"}
-                    className="rounded-full bg-sky-50 px-3 py-1 font-medium text-sky-700"
-                  >
+                {contextHref ? (
+                  <a href={contextHref} className="rounded-full bg-sky-50 px-3 py-1 font-medium text-sky-700">
                     {selectedContextLink?.resolved ? "Apri record modulo" : "Apri contesto modulo"}
                   </a>
                 ) : null}
