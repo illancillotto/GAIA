@@ -17,6 +17,7 @@ import {
   pollNetworkFirewallMetrics,
 } from "@/lib/api";
 import { buildNetworkTrackingKey } from "@/lib/network-device-utils";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   NetworkFirewall,
   NetworkFirewallEvent,
@@ -150,7 +151,7 @@ function FirewallsContent({ token }: { token: string }) {
       setSelectedFirewallId((current) => current ?? nextSelectedId);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento firewall");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento firewall"));
     }
   }, [token]);
 
@@ -166,7 +167,7 @@ function FirewallsContent({ token }: { token: string }) {
       setLogCoverage(coverage);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento dettaglio firewall");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento dettaglio firewall"));
     }
   }, [token]);
 
@@ -193,7 +194,7 @@ function FirewallsContent({ token }: { token: string }) {
       await pollNetworkFirewallMetrics(token, selectedFirewallId);
       await loadDetails(selectedFirewallId, severityFilter);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore durante il polling SNMP");
+      setLoadError(errorMessageOr(error, "Errore durante il polling SNMP"));
     } finally {
       setIsPolling(false);
     }

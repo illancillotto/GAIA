@@ -231,6 +231,15 @@ function invokeReactOnClick(element: HTMLElement) {
   return props.onClick!();
 }
 
+// Il caricamento dei soggetti tracciati e indipendente da quello firewall/dettaglio: prima di
+// verificare il messaggio d'errore attendiamo che anche quella promise sia risolta.
+async function settleTrackedSubjectsLoad() {
+  await waitFor(() => expect(mocks.listSubjects).toHaveBeenCalledWith("token", { windowHours: 168 }));
+  await act(async () => {
+    await Promise.all(mocks.listSubjects.mock.results.map((result) => result.value));
+  });
+}
+
 beforeEach(() => {
   mocks.role = "admin";
   setupDefaultApi();
@@ -530,6 +539,8 @@ describe("NetworkFirewallsPage rendering", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Poll SNMP/ }));
     expect(await screen.findByText(message)).toBeInTheDocument();
+    await settleTrackedSubjectsLoad();
+    expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.getByText("Telemetria firewall non disponibile")).toBeInTheDocument();
   });
 
@@ -540,6 +551,10 @@ describe("NetworkFirewallsPage rendering", () => {
     mocks.getFirewalls.mockRejectedValueOnce(rejection);
     render(<NetworkFirewallsPage />);
     expect(await screen.findByText(message)).toBeInTheDocument();
+    await settleTrackedSubjectsLoad();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByText("Telemetria firewall non disponibile")).toBeInTheDocument();
+    expect(mocks.getEvents).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -549,6 +564,12 @@ describe("NetworkFirewallsPage rendering", () => {
     mocks.getCoverage.mockRejectedValueOnce(rejection);
     render(<NetworkFirewallsPage />);
     expect(await screen.findByText(message)).toBeInTheDocument();
+    await settleTrackedSubjectsLoad();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByText("Telemetria firewall non disponibile")).toBeInTheDocument();
+    expect(mocks.getEvents).toHaveBeenCalledWith("token", 1, { severity: undefined, limit: 50 });
+    expect(mocks.getMetrics).toHaveBeenCalledWith("token", 1, { limit: 25 });
+    expect(mocks.getCoverage).toHaveBeenCalledWith("token", 1, { windowHours: 168 });
   });
 
   test("keeps the current selection when firewalls are loaded again (strict mode)", async () => {
