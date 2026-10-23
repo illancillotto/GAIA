@@ -131,6 +131,13 @@ _QUOTA_DISCLAIMER = (
 )
 
 
+def _float_or_none(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _quota_from_gray_index(data: list[dict[str, Any]]) -> float | None:
     """Extract a single-band raster quota (QGIS/GeoServer key `GRAY_INDEX`).
 
@@ -145,10 +152,7 @@ def _quota_from_gray_index(data: list[dict[str, Any]]) -> float | None:
         for key, value in candidate.items():
             if key.strip().lower() != "gray_index":
                 continue
-            try:
-                return float(value)
-            except (TypeError, ValueError):
-                return None
+            return _float_or_none(value)
     return None
 
 

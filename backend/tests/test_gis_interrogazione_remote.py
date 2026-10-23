@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+
 from app.modules.gis.external_sources import ExternalSourceDefinition
 from app.modules.gis.interrogazione import remote_probes
 from app.modules.gis.interrogazione.models import InterrogationPoint, RemoteLayer
@@ -227,3 +228,33 @@ def test_visual_only_and_disabled_sources_never_make_http_requests(
     assert disabled.status == "skipped"
     assert limited.message == "limit"
     assert _Client.calls == []
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ([], None),
+        ([{"text": "no raster"}], None),
+        ([{"GRAY_INDEX": "5.322000026702881"}], 5.322000026702881),
+        ([{"properties": {" Gray_Index ": 7}}], 7.0),
+        ([{"properties": {"GRAY_INDEX": None}}], None),
+        ([{"properties": "not a dict", "gray_index": "1.5"}], 1.5),
+        ([{"properties": {"other": 1}, "GRAY_INDEX": 9}], None),
+        ([{"parcel": "12"}, {"properties": {"GRAY_INDEX": "-3.25"}}], -3.25),
+        ([{"GRAY_INDEX": "no data"}, {"GRAY_INDEX": "4"}], None),
+        ([{"GRAY_INDEX": "2", "gray_index": "8"}], 2.0),
+        ([{"GRAY_INDEX": True}], 1.0),
+        ([{"GRAY_INDEX": [1]}], None),
+    ],
+)
+def test_quota_from_gray_index_returns_first_matching_band_value(
+    data: list[dict[str, object]], expected: float | None
+) -> None:
+    assert remote_probes._quota_from_gray_index(data) == expected
+
+
+def test_quota_from_gray_index_propagates_errors_outside_parse_failures() -> None:
+    with pytest.raises(OverflowError):
+        remote_probes._quota_from_gray_index([{"GRAY_INDEX": 10**400}])
+    with pytest.raises(AttributeError):
+        remote_probes._quota_from_gray_index([{1: "5"}])  # type: ignore[dict-item]
