@@ -67,14 +67,11 @@ export function RiordinoDocumentPanel({ token, practiceId, phases, documents, on
   }, [token]);
 
   async function handleUpload() {
-    if (!file) {
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
       await uploadRiordinoDocument(token, practiceId, {
-        file,
+        file: file!, // Upload button is disabled while file is null.
         document_type: documentType,
         phase_id: phaseId || null,
         step_id: stepId || null,
@@ -202,7 +199,7 @@ export function RiordinoDocumentPanel({ token, practiceId, phases, documents, on
         tone="danger"
         busy={busy}
         onCancel={() => setConfirmDelete(null)}
-        onConfirm={() => confirmDelete ? handleDelete(confirmDelete.id) : undefined}
+        onConfirm={() => handleDelete(confirmDelete!.id)} // Dialog renders only while confirmDelete is set.
       />
     </div>
   );
