@@ -7,9 +7,8 @@ import logging
 import ssl
 import time
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
-from uuid import uuid4
 
 import certifi
 import httpx
@@ -19,9 +18,9 @@ from app.modules.utenze.anpr.auth import PdndAuthManager
 
 logger = logging.getLogger(__name__)
 
-UTC = timezone.utc
 ANPR_TIMEOUT_SECONDS = 30.0
 _RESPONSE_MAP_VALIDATED = False
+_INFO_TEXT_KEYS = ("chiave", "valoreTesto", "dettaglio")
 
 
 @dataclass(slots=True)
@@ -405,15 +404,16 @@ class AnprClient:
     @classmethod
     def _has_deceased_info(cls, info_items: list[dict]) -> bool:
         for item in info_items:
-            chiave = str(item.get("chiave") or "").strip().lower()
+            # Edge whitespace cannot affect the substring checks: no needle starts or ends with it.
+            chiave, valore_testo, dettaglio = (str(item.get(k) or "").lower() for k in _INFO_TEXT_KEYS)
             valore = str(item.get("valore") or "").strip().upper()
-            valore_testo = str(item.get("valoreTesto") or "").strip().lower()
-            dettaglio = str(item.get("dettaglio") or "").strip().lower()
-            if cls._is_death_related_text(chiave):
-                if valore in {"A", "S"} or "si" in valore_testo or cls._contains_text(dettaglio, ["deced", "dato corrispondente"]):
-                    return True
-                if cls._contains_text(chiave, ["verifica"]) and cls._contains_text(dettaglio, ["dato non corrispondente"]):
-                    return True
+            # valore A/S with a death-related chiave is covered by the check over all values below.
+            if cls._is_death_related_text(chiave) and (
+                "si" in valore_testo
+                or cls._contains_text(dettaglio, ["deced", "dato corrispondente"])
+                or ("verifica" in chiave and "dato non corrispondente" in dettaglio)
+            ):
+                return True
             if valore in {"A", "S"} and cls._is_death_related_text(" ".join(str(value) for value in item.values() if value is not None)):
                 return True
         return False
