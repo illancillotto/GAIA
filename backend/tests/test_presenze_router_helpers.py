@@ -547,6 +547,102 @@ def test_sync_job_error_contracts(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize(
+    ("params", "expected_year", "expected_month", "expected_overrides"),
+    [
+        (None, 2025, 11, {"target_scope": None, "target_months": None}),
+        ({"year": 0, "month": None}, 2025, 11, {"target_scope": None, "target_months": None}),
+        (
+            {"year": "2026", "month": 4, "target_scope": "range", "target_months": ["2026-03", "2026-04"]},
+            2026,
+            4,
+            {"target_scope": "range", "target_months": ["2026-03", "2026-04"]},
+        ),
+    ],
+)
+def test_sync_job_retry_selected_builds_retry_job(
+    monkeypatch: pytest.MonkeyPatch, params, expected_year, expected_month, expected_overrides
+) -> None:
+    owner = SimpleNamespace(id=5, role="viewer", is_super_admin=False)
+    job_id = uuid.uuid4()
+    source = SimpleNamespace(
+        id=job_id, requested_by_user_id=owner.id, credential_id=9, params_json=params,
+        period_start=date(2025, 10, 1), period_end=date(2025, 11, 30),
+    )
+    db = _RecordingDb()
+    db.get = lambda *_args: source
+    summary = {
+        "error_items": [
+            {"employee_code": " 121 "}, {"employee_code": 1396}, {"employee_code": None},
+            {"employee_code": "   "}, {"name": "senza codice"}, "1854", None,
+        ]
+    }
+    loaded, created = [], []
+    monkeypatch.setattr(router, "ensure_sync_start_available", lambda _db: None)
+    monkeypatch.setattr(router, "_load_sync_job_summary", lambda value: loaded.append(value) or summary)
+    monkeypatch.setattr(
+        router, "_create_sync_job_record", lambda *args, **kwargs: created.append((args, kwargs)) or "retry-job"
+    )
+    monkeypatch.setattr(router, "PresenzeSyncJobResponse", SimpleNamespace(model_validate=lambda item: item))
+
+    payload = SimpleNamespace(employee_codes=[" 1396", "121", "121"])
+    assert router.retry_sync_job_selected(job_id, payload, db, owner, None) == "retry-job"
+    assert loaded == [str(job_id)]
+    assert created == [
+        (
+            (db,),
+            {
+                "requested_by_user_id": owner.id,
+                "credential_id": 9,
+                "year": expected_year,
+                "month": expected_month,
+                "collaborator_limit": None,
+                "employee_codes": ["1396", "121"],
+                "period_start_override": date(2025, 10, 1),
+                "period_end_override": date(2025, 11, 30),
+                "params_overrides": expected_overrides,
+                "trigger": "retry_selected",
+            },
+        )
+    ]
+    assert db.added == []
+    assert db.commits == 0
+
+    with pytest.raises(HTTPException) as invalid:
+        router.retry_sync_job_selected(job_id, SimpleNamespace(employee_codes=["1854", "121", "77"]), db, owner, None)
+    assert invalid.value.status_code == 409
+    assert invalid.value.detail == "Selected employee codes are not retryable for this job: 1854, 77"
+    assert len(created) == 1
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [{}, {"error_items": None}, {"error_items": {"employee_code": "121"}}, {"error_items": [None, {"employee_code": " "}]}],
+)
+def test_sync_job_retry_selected_requires_failed_codes(monkeypatch: pytest.MonkeyPatch, summary) -> None:
+    owner = SimpleNamespace(id=5, role="viewer", is_super_admin=False)
+    source = SimpleNamespace(id=uuid.uuid4(), requested_by_user_id=owner.id, credential_id=9, params_json={})
+    db = _RecordingDb()
+    db.get = lambda *_args: source
+    monkeypatch.setattr(router, "ensure_sync_start_available", lambda _db: None)
+    monkeypatch.setattr(router, "_load_sync_job_summary", lambda _value: summary)
+    with pytest.raises(HTTPException) as failure:
+        router.retry_sync_job_selected(source.id, SimpleNamespace(employee_codes=["121"]), db, owner, None)
+    assert failure.value.status_code == 409
+    assert failure.value.detail == "No failed collaborators available in the job summary"
+
+
+def test_sync_job_retry_selected_hides_jobs_of_other_users(monkeypatch: pytest.MonkeyPatch) -> None:
+    viewer = SimpleNamespace(id=5, role="viewer", is_super_admin=False)
+    source = SimpleNamespace(id=uuid.uuid4(), requested_by_user_id=6, credential_id=None)
+    db = _RecordingDb()
+    db.get = lambda *_args: source
+    monkeypatch.setattr(router, "ensure_sync_start_available", lambda _db: None)
+    with pytest.raises(HTTPException) as failure:
+        router.retry_sync_job_selected(source.id, SimpleNamespace(employee_codes=["121"]), db, viewer, None)
+    assert (failure.value.status_code, failure.value.detail) == (404, "Sync job not found")
+
+
+@pytest.mark.parametrize(
     ("params", "can_resume"),
     [
         (None, False),

@@ -161,12 +161,11 @@ def retry_sync_job_selected(
     if not requested_codes:
         raise HTTPException(status_code=422, detail="At least one employee code is required")
 
-    summary_payload = _load_sync_job_summary(str(source_job.id))
-    error_items = summary_payload.get("error_items")
+    error_items = _load_sync_job_summary(str(source_job.id)).get("error_items")
     failed_codes = {
-        str(item.get("employee_code") or "").strip()
+        code
         for item in error_items
-        if isinstance(item, dict) and str(item.get("employee_code") or "").strip()
+        if isinstance(item, dict) and (code := str(item.get("employee_code") or "").strip())
     } if isinstance(error_items, list) else set()
     if not failed_codes:
         raise HTTPException(status_code=409, detail="No failed collaborators available in the job summary")
@@ -178,19 +177,20 @@ def retry_sync_job_selected(
             detail=f"Selected employee codes are not retryable for this job: {', '.join(invalid_codes)}",
         )
 
+    source_params = source_job.params_json or {}
     retry_job = _create_sync_job_record(
         db,
         requested_by_user_id=current_user.id,
         credential_id=source_job.credential_id,
-        year=int((source_job.params_json or {}).get("year") or source_job.period_end.year),
-        month=int((source_job.params_json or {}).get("month") or source_job.period_end.month),
+        year=int(source_params.get("year") or source_job.period_end.year),
+        month=int(source_params.get("month") or source_job.period_end.month),
         collaborator_limit=None,
         employee_codes=requested_codes,
         period_start_override=source_job.period_start,
         period_end_override=source_job.period_end,
         params_overrides={
-            "target_scope": (source_job.params_json or {}).get("target_scope"),
-            "target_months": (source_job.params_json or {}).get("target_months"),
+            "target_scope": source_params.get("target_scope"),
+            "target_months": source_params.get("target_months"),
         },
         trigger="retry_selected",
     )
