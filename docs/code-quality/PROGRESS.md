@@ -15085,3 +15085,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1709 -> 1708, Warning 2649 -> 2647, violation
   4358 -> 4355, callable cognitive >200 7 -> 7, somma cognitive 73888 -> 73874. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 69 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R539 presenze ultimo sync INAZ riuscito (IMPROVED) 14 -> 12: `max(filter(None, ...))`
+    al posto del generatore filtrato; la lista contiene solo `datetime | None`;
+  - R540 presenze valori extra della policy operai (TEST_ONLY): l'unica deduplica onesta
+    allungherebbe di una riga una funzione legacy, bloccata dal ratchet;
+  - R541 wiki slot mancanti delle capability (IMPROVED) file 14 -> 10: controllo "slot
+    valorizzato" in un solo helper con tipo completo;
+  - R542 wiki risoluzione degli argomenti MCP (IMPROVED) file 49 -> 43: risoluzione del
+    singolo valore in un helper con early return; differenziale del reviewer su 300.000
+    casi.
+- Slice bloccata per coverage: R543 (`wiki/routes/requests.py`, coverage 77%).
+- Gate (clone privato INT54, modalita mirata): backend mirato, smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero finding;
+  Graphify presenze, wiki e backend exit 0. Frontend 8202/8204: di nuovo i due test di
+  `operazioni-operatori-page-r324` (nessun file frontend toccato), 23/23 isolati in due
+  esecuzioni.
+- Metriche di repository: Error 1708 -> 1708, Warning 2647 -> 2646, violation
+  4355 -> 4354, callable cognitive >200 7 -> 7, somma cognitive 73874 -> 73862. Goal
+  globale non raggiunto.
