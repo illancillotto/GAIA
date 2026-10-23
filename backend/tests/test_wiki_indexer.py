@@ -1,24 +1,27 @@
 """
 Test dell'indicizzatore Wiki: logica Python pura, nessun DB, nessuna API esterna.
-Copre: _split_by_heading, _sub_chunk, _find_docs.
+Copre: _split_by_heading, _split_code_content, _sub_chunk, _find_docs, index_documents.
 """
 
 from __future__ import annotations
 
+import logging
+import runpy
 import tempfile
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
+from app.modules.wiki.services import indexer
 from app.modules.wiki.services.indexer import (
     MAX_CHUNK_CHARS,
     OVERLAP_CHARS,
     _find_docs,
-    _split_code_content,
     _split_by_heading,
+    _split_code_content,
     _sub_chunk,
 )
-
 
 # ── _split_by_heading ─────────────────────────────────────────────────────────
 
@@ -121,6 +124,45 @@ def test_split_code_content_breaks_on_symbols() -> None:
     assert result[1]["section_title"] == "def second():"
 
 
+@pytest.mark.parametrize("content", ["", "\n", "   \n\t\n"])
+def test_split_code_content_blank_input_has_no_chunks(content: str) -> None:
+    assert _split_code_content(content) == []
+
+
+def test_split_code_content_preamble_keeps_no_title_until_symbol() -> None:
+    content = "import os\n\n  export const Foo = 1;\nfoo()\n"
+    assert _split_code_content(content) == [
+        {"section_title": None, "content": "import os"},
+        {"section_title": "export const Foo = 1;", "content": "export const Foo = 1;\nfoo()"},
+    ]
+
+
+def test_split_code_content_symbol_first_and_title_truncated() -> None:
+    title_line = "class " + "X" * 200 + ":"
+    content = f"{title_line}\n    pass\nasync def go():\n    pass"
+    assert _split_code_content(content) == [
+        {"section_title": title_line[:120], "content": f"{title_line}\n    pass"},
+        {"section_title": "async def go():", "content": "async def go():\n    pass"},
+    ]
+
+
+def test_split_code_content_size_flush_resets_title() -> None:
+    filler = "x" * 99
+    lines = ["def big():"] + [filler] * 25
+    result = _split_code_content("\n".join(lines))
+    assert [chunk["section_title"] for chunk in result] == ["def big():", None]
+    assert result[0]["content"] == "\n".join(lines[:21])
+    assert result[1]["content"] == "\n".join(lines[21:])
+
+
+def test_split_code_content_symbol_right_after_size_flush() -> None:
+    lines = ["y" * 1999, "function after() {", "}"]
+    assert _split_code_content("\n".join(lines)) == [
+        {"section_title": None, "content": lines[0]},
+        {"section_title": "function after() {", "content": "function after() {\n}"},
+    ]
+
+
 # ── _find_docs ────────────────────────────────────────────────────────────────
 
 def test_find_docs_finds_md_files() -> None:
@@ -170,3 +212,78 @@ def test_find_docs_no_files_returns_empty() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         docs = _find_docs(Path(tmp))
         assert docs == []
+
+
+def test_find_docs_skips_excluded_parts_and_directories(tmp_path: Path) -> None:
+    (tmp_path / "docs" / "node_modules").mkdir(parents=True)
+    (tmp_path / "docs" / "node_modules" / "HIDDEN.md").write_text("hidden")
+    (tmp_path / "docs" / "folder.md").mkdir()
+    (tmp_path / "docs" / "KEEP.md").write_text("keep")
+
+    assert _find_docs(tmp_path) == [tmp_path / "docs" / "KEEP.md"]
+
+
+def test_sub_chunk_drops_blank_oversized_tail() -> None:
+    assert _sub_chunk([{"section_title": "T", "content": " " * (MAX_CHUNK_CHARS + 1)}]) == []
+
+
+# ── index_documents ───────────────────────────────────────────────────────────
+
+
+def test_index_documents_routes_files_and_skips_unreadable_or_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "GUIDE.md").write_text("# Titolo\nCorpo guida")
+    (tmp_path / "docs" / "BROKEN.md").write_text("ignored")
+    (tmp_path / "backend" / "app").mkdir(parents=True)
+    (tmp_path / "backend" / "app" / "mod.py").write_text("def run():\n    return 1\n")
+    (tmp_path / "backend" / "app" / "empty.py").write_text("  \n\t\n")
+    monkeypatch.setattr(indexer, "DOCS_ROOT", tmp_path)
+    original_read_text = Path.read_text
+
+    def read_text(path: Path, *args, **kwargs) -> str:
+        if path.name == "BROKEN.md":
+            raise OSError("unreadable")
+        return original_read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    db = MagicMock()
+
+    result = indexer.index_documents(db, force=True)
+
+    assert result == {"indexed_files": ["backend/app/mod.py", "docs/GUIDE.md"], "total_chunks": 2}
+    added = [call.args[0] for call in db.add.call_args_list]
+    assert [
+        (c.source_file, c.section_title, c.content, c.chunk_index, c.token_count) for c in added
+    ] == [
+        ("backend/app/mod.py", "def run():", "def run():\n    return 1", 0, 5),
+        ("docs/GUIDE.md", "Titolo", "Corpo guida", 0, 2),
+    ]
+    assert db.execute.call_count == 2
+    assert db.commit.call_count == 1 + 2 * 3
+
+
+def test_index_documents_without_force_keeps_existing_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(indexer, "DOCS_ROOT", tmp_path)
+    db = MagicMock()
+
+    assert indexer.index_documents(db) == {"indexed_files": [], "total_chunks": 0}
+    db.query.assert_not_called()
+    db.commit.assert_not_called()
+
+
+def test_indexer_module_entrypoint_indexes_and_closes_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = MagicMock()
+    monkeypatch.setenv("WIKI_DOCS_ROOT", str(tmp_path))
+    monkeypatch.setattr("app.core.database.SessionLocal", lambda: db)
+    monkeypatch.setattr(logging, "basicConfig", lambda **kwargs: None)
+
+    runpy.run_module("app.modules.wiki.services.indexer", run_name="__main__")
+
+    assert capsys.readouterr().out == "Indicizzati 0 file, 0 chunk totali.\n"
+    db.close.assert_called_once_with()

@@ -91,10 +91,6 @@ def _split_by_heading(content: str) -> list[dict]:
 
 
 def _split_code_content(content: str) -> list[dict]:
-    lines = content.splitlines()
-    if not lines:
-        return []
-
     chunks: list[dict] = []
     current_lines: list[str] = []
     current_title: str | None = None
@@ -111,11 +107,10 @@ def _split_code_content(content: str) -> list[dict]:
         r"^\s*(def |class |async def |export function |export const |export default function |function |const [A-Z_a-z0-9]+\s*=)"
     )
 
-    for line in lines:
-        if symbol_re.match(line) and current_lines:
-            flush()
-            current_title = line.strip()[:120]
-        elif current_title is None and symbol_re.match(line):
+    for line in content.splitlines():
+        if symbol_re.match(line):
+            if current_lines:
+                flush()
             current_title = line.strip()[:120]
         current_lines.append(line)
 
