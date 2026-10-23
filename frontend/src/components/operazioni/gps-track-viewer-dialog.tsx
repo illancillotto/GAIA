@@ -39,6 +39,10 @@ function formatCoordinate(value: number | null | undefined) {
   return value.toFixed(6);
 }
 
+function formatTimestamp(value: string | null | undefined) {
+  return value ? new Date(value).toLocaleString("it-IT") : "Timestamp non disponibile";
+}
+
 export function OperazioniGpsTrackViewerDialog({
   open,
   title,
@@ -150,18 +154,14 @@ export function OperazioniGpsTrackViewerDialog({
                     <p className="mt-1">
                       {formatCoordinate(startPoint?.latitude)} / {formatCoordinate(startPoint?.longitude)}
                     </p>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {startPoint?.timestamp ? new Date(startPoint.timestamp).toLocaleString("it-IT") : "Timestamp non disponibile"}
-                    </p>
+                    <p className="mt-1 text-xs text-gray-500">{formatTimestamp(startPoint?.timestamp)}</p>
                   </div>
                   <div>
                     <p className="font-semibold text-gray-900">End</p>
                     <p className="mt-1">
                       {formatCoordinate(endPoint?.latitude)} / {formatCoordinate(endPoint?.longitude)}
                     </p>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {endPoint?.timestamp ? new Date(endPoint.timestamp).toLocaleString("it-IT") : "Timestamp non disponibile"}
-                    </p>
+                    <p className="mt-1 text-xs text-gray-500">{formatTimestamp(endPoint?.timestamp)}</p>
                   </div>
                 </div>
               </div>
@@ -183,9 +183,7 @@ export function OperazioniGpsTrackViewerDialog({
                             {index === 0 ? "Start" : index === samplePoints.length - 1 ? "End" : "Track"}
                           </span>
                         </div>
-                        <p className="mt-2 text-xs text-gray-500">
-                          {point.timestamp ? new Date(point.timestamp).toLocaleString("it-IT") : "Timestamp non disponibile"}
-                        </p>
+                        <p className="mt-2 text-xs text-gray-500">{formatTimestamp(point.timestamp)}</p>
                       </div>
                     ))
                   ) : (
