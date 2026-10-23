@@ -14,6 +14,7 @@ import {
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { getVehicle, getVehicleFuelLogs, queueSingleVehicleAutodocSync, updateVehicle, type VehicleFuelLogItem } from "@/features/operazioni/api/client";
 import { cn } from "@/lib/cn";
+import { errorMessageOr } from "@/lib/presentation";
 
 interface VehicleDetail {
   id: string;
@@ -73,10 +74,6 @@ function fmtNum(val: string | null, decimals = 2) {
 function fmtNullable(value: string | null | undefined) {
   if (!value || !String(value).trim()) return "—";
   return value;
-}
-
-function normalizeAutodocUrl(value: string) {
-  return value.trim();
 }
 
 function isAutodocUrl(value: string) {
@@ -232,7 +229,7 @@ function AutodocPanel({
   }, [vehicle.autodoc_url]);
 
   async function handleSave(): Promise<void> {
-    const normalized = normalizeAutodocUrl(url);
+    const normalized = url.trim();
     if (!normalized) {
       setError("Inserisci un link AUTODOC valido.");
       setMessage(null);
@@ -252,7 +249,7 @@ function AutodocPanel({
       onSaved(updated as VehicleDetail);
       setMessage("Link AUTODOC salvato.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore salvataggio link AUTODOC");
+      setError(errorMessageOr(e, "Errore salvataggio link AUTODOC"));
     } finally {
       setSaving(false);
     }
@@ -271,7 +268,7 @@ function AutodocPanel({
       const response = await queueSingleVehicleAutodocSync(vehicle.id);
       setMessage(`Sync AUTODOC accodata. Job ${response.job.job_id.slice(0, 8)} in stato ${response.job.status}.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore accodamento sync AUTODOC");
+      setError(errorMessageOr(e, "Errore accodamento sync AUTODOC"));
     } finally {
       setSyncing(false);
     }
