@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
 import {
   ModuleWorkspaceHero,
@@ -84,6 +84,36 @@ function safeErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Errore caricamento terreni e colture a ruolo";
 }
 
+type LandCropsMapSetters = {
+  setMapLoading: Dispatch<SetStateAction<boolean>>;
+  setMapError: Dispatch<SetStateAction<string | null>>;
+  setMapSummary: Dispatch<SetStateAction<RuoloSubjectLandCropsResponse | null>>;
+  setFocusSignal: Dispatch<SetStateAction<number>>;
+};
+
+function loadLandCropsMap(request: { token: string; subjectId: string; anno: number }, setters: LandCropsMapSetters, run = { cancelled: false }) {
+  setters.setMapLoading(true);
+  setters.setMapError(null);
+
+  getSubjectLandCrops(request.token, request.subjectId, {
+    anno: request.anno,
+    include_geojson: true,
+    particelle_limit: 160,
+    geojson_limit: 500,
+  })
+    .then((response) => {
+      if (run.cancelled) return;
+      setters.setMapSummary(response);
+      setters.setFocusSignal((current) => current + 1);
+    })
+    .catch((loadError: unknown) => {
+      if (!run.cancelled) setters.setMapError(safeErrorMessage(loadError));
+    })
+    .finally(() => {
+      if (!run.cancelled) setters.setMapLoading(false);
+    });
+}
+
 export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
   const [summary, setSummary] = useState<RuoloSubjectLandCropsResponse | null>(null);
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
@@ -130,52 +160,18 @@ export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
     };
   }, [selectedYear, subjectId, token]);
 
-  async function handleOpenMap() {
+  function handleOpenMap() {
     if (!summary?.anno_riferimento) return;
-    setMapLoading(true);
-    setMapError(null);
-    try {
-      const response = await getSubjectLandCrops(token, subjectId, {
-        anno: summary.anno_riferimento,
-        include_geojson: true,
-        particelle_limit: 160,
-        geojson_limit: 500,
-      });
-      setMapSummary(response);
-      setFocusSignal((current) => current + 1);
-    } catch (loadError) {
-      setMapError(safeErrorMessage(loadError));
-    } finally {
-      setMapLoading(false);
-    }
+    loadLandCropsMap({ token, subjectId, anno: summary.anno_riferimento }, { setMapLoading, setMapError, setMapSummary, setFocusSignal });
   }
 
   useEffect(() => {
     if (!summary?.anno_riferimento || summary.totals.particelle_count === 0) return;
-    let cancelled = false;
-    setMapLoading(true);
-    setMapError(null);
-
-    getSubjectLandCrops(token, subjectId, {
-      anno: summary.anno_riferimento,
-      include_geojson: true,
-      particelle_limit: 160,
-      geojson_limit: 500,
-    })
-      .then((response) => {
-        if (cancelled) return;
-        setMapSummary(response);
-        setFocusSignal((current) => current + 1);
-      })
-      .catch((loadError: unknown) => {
-        if (!cancelled) setMapError(safeErrorMessage(loadError));
-      })
-      .finally(() => {
-        if (!cancelled) setMapLoading(false);
-      });
+    const run = { cancelled: false };
+    loadLandCropsMap({ token, subjectId, anno: summary.anno_riferimento }, { setMapLoading, setMapError, setMapSummary, setFocusSignal }, run);
 
     return () => {
-      cancelled = true;
+      run.cancelled = true;
     };
   }, [summary?.anno_riferimento, subjectId, token]);
 
