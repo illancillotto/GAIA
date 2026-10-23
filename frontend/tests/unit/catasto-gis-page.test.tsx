@@ -1370,4 +1370,24 @@ describe("CatastoGisPage", () => {
       expect(meterBadge().textContent).toBe("Senza contatore");
     });
   });
+
+  describe("H03g overlay layer persistence badge characterization", () => {
+    test("renders the workspace layer badge with the full classes and label for draft and saved layers", async () => {
+      render(<CatastoGisPage />);
+      await screen.findByRole("heading", { name: "GIS" });
+      const file = { name: "selezione.xlsx", arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)) } as unknown as File;
+      fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+      const draftBadge = await screen.findByText("Bozza");
+      expect(draftBadge.tagName).toBe("SPAN");
+      expect(draftBadge.className).toBe("rounded-full px-2 py-0.5 text-[10px] font-semibold bg-amber-50 text-amber-700");
+      expect(draftBadge.textContent).toBe("Bozza");
+      expect(screen.queryByText("Salvato")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Salva permanentemente" }));
+      const savedBadge = await screen.findByText("Salvato");
+      expect(savedBadge.tagName).toBe("SPAN");
+      expect(savedBadge.className).toBe("rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700");
+      expect(savedBadge.textContent).toBe("Salvato");
+      expect(screen.queryByText("Bozza")).not.toBeInTheDocument();
+    });
+  });
 });

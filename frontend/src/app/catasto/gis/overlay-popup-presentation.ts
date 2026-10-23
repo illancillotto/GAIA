@@ -21,6 +21,14 @@ export function selectDeliveryPointMeterBadge(hasMeter: boolean): OverlayPopupBa
   return hasMeter ? DELIVERY_POINT_WITH_METER_BADGE : DELIVERY_POINT_WITHOUT_METER_BADGE;
 }
 
+const OVERLAY_LAYER_SAVED_BADGE: OverlayPopupBadge = { className: "bg-emerald-50 text-emerald-700", label: "Salvato" };
+const OVERLAY_LAYER_DRAFT_BADGE: OverlayPopupBadge = { className: "bg-amber-50 text-amber-700", label: "Bozza" };
+
+/** Workspace overlay layer card badge for the `isPersisted` flag (same pattern as `selectDeliveryPointMeterBadge`). */
+export function selectOverlayLayerPersistenceBadge(isPersisted: boolean): OverlayPopupBadge {
+  return isPersisted ? OVERLAY_LAYER_SAVED_BADGE : OVERLAY_LAYER_DRAFT_BADGE;
+}
+
 export function getDui2026PopupHeader(
   feature: GisOverlayFeatureClick | null,
   detail: Dui2026DomandaDetailResponse | null,

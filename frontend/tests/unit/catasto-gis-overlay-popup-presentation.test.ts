@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectDui2026RuoloBadge } from "@/app/catasto/gis/overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectDui2026RuoloBadge, selectOverlayLayerPersistenceBadge } from "@/app/catasto/gis/overlay-popup-presentation";
 import type { Dui2026DomandaDetailResponse } from "@/types/gis";
 
 describe("overlay popup presentation", () => {
@@ -30,6 +30,12 @@ describe("overlay popup presentation", () => {
     expect(selectDeliveryPointMeterBadge(true)).toEqual({ className: "bg-emerald-100 text-emerald-700", label: "Con contatore" });
     expect(selectDeliveryPointMeterBadge(false)).toEqual({ className: "bg-amber-100 text-amber-700", label: "Senza contatore" });
     expect(selectDeliveryPointMeterBadge(true)).toBe(selectDeliveryPointMeterBadge(true));
+  });
+
+  test("selects the workspace overlay layer persistence badge", () => {
+    expect(selectOverlayLayerPersistenceBadge(true)).toEqual({ className: "bg-emerald-50 text-emerald-700", label: "Salvato" });
+    expect(selectOverlayLayerPersistenceBadge(false)).toEqual({ className: "bg-amber-50 text-amber-700", label: "Bozza" });
+    expect(selectOverlayLayerPersistenceBadge(false)).toBe(selectOverlayLayerPersistenceBadge(false));
   });
 
   test("resolves DUI popup fields from detail, stringified feature properties or a dash", () => {

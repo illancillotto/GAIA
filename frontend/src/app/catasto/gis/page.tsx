@@ -13,7 +13,7 @@ import {
   hasIncompleteParcelKey,
   selectParcelRoleBadge,
 } from "./parcel-popup-presentation";
-import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge } from "./overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectOverlayLayerPersistenceBadge } from "./overlay-popup-presentation";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -1984,11 +1984,9 @@ export default function CatastoGisPage() {
                                 <span className="h-3 w-3 rounded-full ring-2 ring-white shadow-sm" style={{ backgroundColor: layer.color }} />
                                 <p className="truncate text-sm font-semibold text-gray-800">{layer.name || "Layer senza nome"}</p>
                                 <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                    layer.isPersisted ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
-                                  }`}
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${selectOverlayLayerPersistenceBadge(layer.isPersisted).className}`}
                                 >
-                                  {layer.isPersisted ? "Salvato" : "Bozza"}
+                                  {selectOverlayLayerPersistenceBadge(layer.isPersisted).label}
                                 </span>
                               </div>
                               <p className="mt-0.5 truncate text-[11px] text-gray-400">{layer.source_filename ?? "Import manuale"}</p>
