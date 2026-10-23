@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 from uuid import UUID
@@ -18,9 +18,9 @@ from app.modules.elaborazioni.capacitas.models import (
     CapacitasAnagrafica,
     CapacitasAnagraficaDetail,
     CapacitasAnagraficaHistoryImportItem,
+    CapacitasAnagraficaHistoryImportItemResult,
     CapacitasAnagraficaHistoryImportJobCreateRequest,
     CapacitasAnagraficaHistoryImportJobOut,
-    CapacitasAnagraficaHistoryImportItemResult,
     CapacitasAnagraficaHistoryImportRequest,
     CapacitasAnagraficaHistoryImportResponse,
     CapacitasStoricoAnagraficaRow,
@@ -39,8 +39,6 @@ from app.services.elaborazioni_capacitas_terreni import (
     _parse_datetime_value,
     _split_denominazione,
 )
-
-UTC = timezone.utc
 
 
 class CapacitasAnagraficaHistoryImportError(Exception):
@@ -66,13 +64,11 @@ def load_anagrafica_history_import_request(
     credential_id: int | None = None,
 ) -> CapacitasAnagraficaHistoryImportRequest:
     suffix = Path(filename).suffix.lower()
+    reader = {".csv": pd.read_csv, ".xlsx": pd.read_excel}.get(suffix)
+    if reader is None:
+        raise CapacitasAnagraficaHistoryImportError("Formato file non supportato. Usare CSV o XLSX.")
     try:
-        if suffix == ".csv":
-            dataframe = pd.read_csv(BytesIO(content), dtype=str, keep_default_na=False)
-        elif suffix == ".xlsx":
-            dataframe = pd.read_excel(BytesIO(content), dtype=str, keep_default_na=False)
-        else:
-            raise CapacitasAnagraficaHistoryImportError("Formato file non supportato. Usare CSV o XLSX.")
+        dataframe = reader(BytesIO(content), dtype=str, keep_default_na=False)
     except EmptyDataError as exc:
         raise CapacitasAnagraficaHistoryImportError("Il file batch non contiene righe.") from exc
     except ValueError as exc:
