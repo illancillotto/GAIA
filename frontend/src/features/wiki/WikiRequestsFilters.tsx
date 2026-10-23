@@ -32,6 +32,9 @@ type Props = {
   onTicketChange: (value: string) => void;
 };
 
+const describeActiveFilter = (prefix: string, value: string, options: Option[]): string | null =>
+  value === "all" ? null : `${prefix}: ${options.find((option) => option.value === value)?.label ?? value}`;
+
 export function WikiRequestsFilters({
   supportOnly,
   query,
@@ -59,13 +62,13 @@ export function WikiRequestsFilters({
   onTicketChange,
 }: Props) {
   const activeFilters = [
-    statusFilter !== "all" ? `Stato: ${statusOptions.find((option) => option.value === statusFilter)?.label ?? statusFilter}` : null,
-    categoryFilter !== "all" ? `Categoria: ${categoryOptions.find((option) => option.value === categoryFilter)?.label ?? categoryFilter}` : null,
-    requestTypeFilter !== "all" ? `Tipo: ${requestTypeOptions.find((option) => option.value === requestTypeFilter)?.label ?? requestTypeFilter}` : null,
-    priorityFilter !== "all" ? `Priorita: ${priorityOptions.find((option) => option.value === priorityFilter)?.label ?? priorityFilter}` : null,
-    severityFilter !== "all" ? `Severita: ${severityOptions.find((option) => option.value === severityFilter)?.label ?? severityFilter}` : null,
-    deliveryFilter !== "all" ? `Delivery: ${deliveryOptions.find((option) => option.value === deliveryFilter)?.label ?? deliveryFilter}` : null,
-    ticketFilter !== "all" ? `Ticket: ${ticketOptions.find((option) => option.value === ticketFilter)?.label ?? ticketFilter}` : null,
+    describeActiveFilter("Stato", statusFilter, statusOptions),
+    describeActiveFilter("Categoria", categoryFilter, categoryOptions),
+    describeActiveFilter("Tipo", requestTypeFilter, requestTypeOptions),
+    describeActiveFilter("Priorita", priorityFilter, priorityOptions),
+    describeActiveFilter("Severita", severityFilter, severityOptions),
+    describeActiveFilter("Delivery", deliveryFilter, deliveryOptions),
+    describeActiveFilter("Ticket", ticketFilter, ticketOptions),
     query.trim() ? `Ricerca: ${query.trim()}` : null,
   ].filter(Boolean) as string[];
 
