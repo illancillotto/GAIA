@@ -1,4 +1,5 @@
 import { catastoGisCreateSavedSelection, catastoGisDeleteSavedSelection, catastoGisGetSavedSelection, catastoGisUpdateSavedSelection } from "@/lib/api/catasto";
+import { errorMessageOr } from "@/lib/presentation";
 import type { GisSavedSelectionDetail } from "@/types/gis";
 import type { ArchiveOptions, ImportStats, OverlayLayerState } from "./gis-archive-types";
 
@@ -76,7 +77,7 @@ export class GisArchivePersistence {
       await refreshSavedSelections();
       setGisInfo(`Layer salvato: ${saved.name} (${saved.n_particelle.toLocaleString("it-IT")} particelle).`);
     } catch (e) {
-      setGisError(e instanceof Error ? e.message : "Salvataggio layer fallito");
+      setGisError(errorMessageOr(e, "Salvataggio layer fallito"));
     } finally {
       setSavedBusy(false);
     }
