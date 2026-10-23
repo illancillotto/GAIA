@@ -27,6 +27,25 @@ function formatRunRecordEsito(value: string): string {
   return value;
 }
 
+// Valori mostrati prima del caricamento: il backend valida tutti i contatori come int non null.
+const EMPTY_ANPR_SUMMARY: ElaborazioneAnprSummary = {
+  calls_today: 0,
+  configured_daily_limit: 0,
+  hard_daily_limit: 0,
+  effective_daily_limit: 0,
+  batch_size: 0,
+  ruolo_year: null,
+  total_runs: 0,
+  total_subjects_selected: 0,
+  total_subjects_processed: 0,
+  total_deceased_found: 0,
+  total_errors: 0,
+  total_calls_used: 0,
+  total_error_subjects: 0,
+  error_subjects: [],
+  recent_runs: [],
+};
+
 export function ElaborazioniAnprWorkspace({ embedded = false }: { embedded?: boolean }) {
   const [summary, setSummary] = useState<ElaborazioneAnprSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +67,19 @@ export function ElaborazioniAnprWorkspace({ embedded = false }: { embedded?: boo
   useEffect(() => {
     void loadSummary();
   }, [loadSummary]);
+
+  const counts = summary ?? EMPTY_ANPR_SUMMARY;
+  const kpiTiles: { label: string; variant?: "amber" | "default"; value: number; hint: string }[] = [
+    { label: "Chiamate oggi", variant: summary && summary.calls_today >= summary.effective_daily_limit ? "amber" : "default", value: counts.calls_today, hint: `cap ${counts.effective_daily_limit}` },
+    { label: "Limite config", value: counts.configured_daily_limit, hint: `hard ${counts.hard_daily_limit}` },
+    { label: "Batch size", value: counts.batch_size, hint: `ruolo ${counts.ruolo_year ?? "auto"}` },
+    { label: "Operazioni totali", value: counts.total_calls_used, hint: `${counts.total_subjects_processed} utenze processate` },
+    { label: "Utenze selezionate", value: counts.total_subjects_selected, hint: "totale storico job" },
+    { label: "Deceduti trovati", variant: counts.total_deceased_found > 0 ? "amber" : "default", value: counts.total_deceased_found, hint: "totale verifiche ANPR" },
+    { label: "Errori totali", variant: counts.total_errors > 0 ? "amber" : "default", value: counts.total_errors, hint: "storico operazioni" },
+    { label: "Run registrati", value: counts.total_runs, hint: counts.recent_runs[0] ? counts.recent_runs[0].status : "nessuno" },
+    { label: "Da verificare", variant: counts.total_error_subjects > 0 ? "amber" : "default", value: counts.total_error_subjects, hint: "utenze in errore aperte" },
+  ];
 
   const content = (
     <>
@@ -74,64 +106,9 @@ export function ElaborazioniAnprWorkspace({ embedded = false }: { embedded?: boo
         }
       >
         <ModuleWorkspaceKpiRow compact={embedded}>
-          <ModuleWorkspaceKpiTile
-            compact={embedded}
-            label="Chiamate oggi"
-            variant={summary && summary.calls_today >= summary.effective_daily_limit ? "amber" : "default"}
-            value={summary?.calls_today ?? 0}
-            hint={`cap ${summary?.effective_daily_limit ?? 0}`}
-          />
-          <ModuleWorkspaceKpiTile
-            compact={embedded}
-            label="Limite config"
-            value={summary?.configured_daily_limit ?? 0}
-            hint={`hard ${summary?.hard_daily_limit ?? 0}`}
-          />
-          <ModuleWorkspaceKpiTile
-            compact={embedded}
-            label="Batch size"
-            value={summary?.batch_size ?? 0}
-            hint={`ruolo ${summary?.ruolo_year ?? "auto"}`}
-          />
-          <ModuleWorkspaceKpiTile
-            compact={embedded}
-            label="Operazioni totali"
-            value={summary?.total_calls_used ?? 0}
-            hint={`${summary?.total_subjects_processed ?? 0} utenze processate`}
-          />
-          <ModuleWorkspaceKpiTile
-            compact={embedded}
-            label="Utenze selezionate"
-            value={summary?.total_subjects_selected ?? 0}
-            hint="totale storico job"
-          />
-          <ModuleWorkspaceKpiTile
-            compact={embedded}
-            label="Deceduti trovati"
-            variant={(summary?.total_deceased_found ?? 0) > 0 ? "amber" : "default"}
-            value={summary?.total_deceased_found ?? 0}
-            hint="totale verifiche ANPR"
-          />
-          <ModuleWorkspaceKpiTile
-            compact={embedded}
-            label="Errori totali"
-            variant={(summary?.total_errors ?? 0) > 0 ? "amber" : "default"}
-            value={summary?.total_errors ?? 0}
-            hint="storico operazioni"
-          />
-          <ModuleWorkspaceKpiTile
-            compact={embedded}
-            label="Run registrati"
-            value={summary?.total_runs ?? 0}
-            hint={summary?.recent_runs[0] ? summary.recent_runs[0].status : "nessuno"}
-          />
-          <ModuleWorkspaceKpiTile
-            compact={embedded}
-            label="Da verificare"
-            variant={(summary?.total_error_subjects ?? 0) > 0 ? "amber" : "default"}
-            value={summary?.total_error_subjects ?? 0}
-            hint="utenze in errore aperte"
-          />
+          {kpiTiles.map((tile) => (
+            <ModuleWorkspaceKpiTile key={tile.label} compact={embedded} {...tile} />
+          ))}
         </ModuleWorkspaceKpiRow>
       </ElaborazioneHero>
 
