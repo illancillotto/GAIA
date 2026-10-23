@@ -1682,3 +1682,108 @@ def test_recovered_registry_job_runs_in_resume_mode_without_duplicate_items(tmp_
             db.close()
     finally:
         settings.utenze_document_storage_path = original_storage_path
+
+
+def test_update_subject_applies_only_provided_fields_and_audits_each_call() -> None:
+    create_user("upd", module_utenze=True)
+    headers = {"Authorization": f"Bearer {login('upd')}"}
+    create_response = client.post(
+        "/utenze/subjects",
+        headers=headers,
+        json={
+            "subject_type": "person",
+            "source_name_raw": "Sintetico_Utente_SNTTNT80A01H501Z",
+            "nas_folder_letter": "S",
+            "requires_review": True,
+            "person": {
+                "cognome": "Sintetico",
+                "nome": "Utente",
+                "codice_fiscale": "SNTTNT80A01H501Z",
+            },
+        },
+    )
+    assert create_response.status_code == 201
+    created = create_response.json()
+    subject_id = created["id"]
+    db = TestingSessionLocal()
+    user_id = db.query(ApplicationUser).filter_by(username="upd").one().id
+    db.close()
+
+    def put(body: dict[str, object]) -> dict[str, object]:
+        response = client.put(f"/utenze/subjects/{subject_id}", headers=headers, json=body)
+        assert response.status_code == 200
+        return response.json()
+
+    def last_audit() -> tuple[AnagraficaAuditLog, int]:
+        audit_db = TestingSessionLocal()
+        try:
+            entries = (
+                audit_db.query(AnagraficaAuditLog).filter_by(subject_id=uuid.UUID(subject_id)).all()
+            )
+            return sorted(entries, key=lambda item: item.changed_at)[-1], len(entries)
+        finally:
+            audit_db.close()
+
+    unchanged = put({})
+    for field in (
+        "source_name_raw",
+        "status",
+        "nas_folder_path",
+        "nas_folder_letter",
+        "requires_review",
+    ):
+        assert unchanged[field] == created[field]
+    assert unchanged["person"]["cognome"] == "Sintetico"
+    entry, count = last_audit()
+    assert (entry.action, entry.changed_by_user_id, count) == ("manual_updated", user_id, 2)
+    assert entry.diff_json == {"status": "active", "requires_review": True}
+
+    updated = put(
+        {
+            "source_name_raw": "Rinominato",
+            "status": "duplicate",
+            "nas_folder_path": "/archivio/S/Rinominato",
+            "nas_folder_letter": "  t ",
+            "requires_review": False,
+        }
+    )
+    assert updated["source_name_raw"] == "Rinominato"
+    assert updated["status"] == "duplicate"
+    assert updated["nas_folder_path"] == "/archivio/S/Rinominato"
+    assert updated["nas_folder_letter"] == "T"
+    assert updated["requires_review"] is False
+    assert updated["person"]["codice_fiscale"] == "SNTTNT80A01H501Z"
+    entry, count = last_audit()
+    assert count == 3
+    assert entry.diff_json == {"status": "duplicate", "requires_review": False}
+
+    blanked = put({"source_name_raw": "", "nas_folder_letter": "   ", "status": "inactive"})
+    assert blanked["source_name_raw"] == ""
+    assert blanked["nas_folder_letter"] is None
+    assert blanked["nas_folder_path"] == "/archivio/S/Rinominato"
+    assert blanked["requires_review"] is False
+    assert last_audit()[0].diff_json == {"status": "inactive", "requires_review": False}
+
+    rejected = client.put(
+        f"/utenze/subjects/{subject_id}",
+        headers=headers,
+        json={
+            "status": "duplicate",
+            "company": {"ragione_sociale": "Sintetica", "partita_iva": "01234567890"},
+        },
+    )
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"] == "Company payload not allowed"
+    invalid = client.put(
+        f"/utenze/subjects/{subject_id}", headers=headers, json={"status": "bogus"}
+    )
+    assert invalid.status_code == 422
+    missing = client.put(f"/utenze/subjects/{uuid.uuid4()}", headers=headers, json={})
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "Subject not found"
+    final_entry, final_count = last_audit()
+    assert final_count == 4
+    assert final_entry.diff_json == {"status": "inactive", "requires_review": False}
+    assert (
+        client.get(f"/utenze/subjects/{subject_id}", headers=headers).json()["status"] == "inactive"
+    )

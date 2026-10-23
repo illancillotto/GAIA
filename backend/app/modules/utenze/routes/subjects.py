@@ -425,16 +425,13 @@ def update_subject(
     subject = db.get(AnagraficaSubject, subject_id)
     if subject is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
-    if payload.source_name_raw is not None:
-        subject.source_name_raw = payload.source_name_raw
-    if payload.status is not None:
-        subject.status = payload.status
-    if payload.nas_folder_path is not None:
-        subject.nas_folder_path = payload.nas_folder_path
+    for field, value in payload.model_dump(
+        include={"source_name_raw", "status", "nas_folder_path", "requires_review"},
+        exclude_none=True,
+    ).items():
+        setattr(subject, field, value)
     if payload.nas_folder_letter is not None:
         subject.nas_folder_letter = payload.nas_folder_letter.strip().upper() or None
-    if payload.requires_review is not None:
-        subject.requires_review = payload.requires_review
 
     _validate_subject_payload(subject.subject_type, payload.person, payload.company, allow_empty=True)
     if payload.person is not None or payload.company is not None:

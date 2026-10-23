@@ -11,7 +11,11 @@ from fastapi import HTTPException
 from app.modules.utenze import router as router_facade
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson
 from app.modules.utenze.routes import bonifica, documents, imports, reporting, subjects, support
-from app.modules.utenze.schemas import AnagraficaCompanyPayload, AnagraficaPersonPayload
+from app.modules.utenze.schemas import (
+    AnagraficaCompanyPayload,
+    AnagraficaPersonPayload,
+    AnagraficaSubjectUpdateRequest,
+)
 from app.services.nas_connector import NasConnectorError
 
 
@@ -534,17 +538,26 @@ def test_subject_nas_and_mutation_error_paths(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(subjects, "_apply_subject_payload", MagicMock())
     monkeypatch.setattr(subjects, "_create_subject_audit", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(subjects, "_build_subject_detail", lambda *_: "detail")
-    payload = SimpleNamespace(
+    payload = AnagraficaSubjectUpdateRequest(
         source_name_raw="new",
         status="inactive",
         nas_folder_path="/nas",
         nas_folder_letter=" b ",
         requires_review=True,
-        person=object(),
+        person=AnagraficaPersonPayload(cognome="Rossi", nome="Mario", codice_fiscale="RSSMRA"),
         company=None,
     )
     assert subjects.update_subject(subject_id, payload, user, user, db) == "detail"
     assert subject.nas_folder_letter == "B"
+    assert (subject.source_name_raw, subject.status, subject.nas_folder_path) == (
+        "new",
+        "inactive",
+        "/nas",
+    )
+    assert subject.requires_review is True
+    subjects._apply_subject_payload.assert_called_once_with(
+        db, subject, "person", payload.person, None
+    )
     with pytest.raises(HTTPException):
         asyncio.run(
             subjects.upload_subject_document(
