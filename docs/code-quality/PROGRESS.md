@@ -14811,3 +14811,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1721 -> 1721, Warning 2707 -> 2701, violation
   4428 -> 4422, callable cognitive >200 7 -> 7, somma cognitive 74243 -> 74208. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 56 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R474 operazioni pagina modulo 20 -> 19 (LOC 131 -> 116): shell AppShell/Topbar resa una
+    volta, guardia `typeof window` dentro un effect rimossa; DOM identico nei quattro casi
+    e montaggio dei figli invariato;
+  - R475 riordino lista blocchi 20 -> 14: `errorMessageOr` nei tre catch;
+  - R476 utenze pagina modulo anagrafica 20 -> 19: guardia `typeof window` dentro un effect
+    rimossa;
+  - R477 wiki filtri delle richieste 20 -> 6: sette ternari identici in un helper (DOM
+    identico su 7184 render);
+  - R478 wiki regole di revisione delle conversazioni 19 -> 5 (circa 6 contando il filtro
+    della generator): motivi da tabella ordinata; le condizioni ora sono valutate tutte,
+    equivalente finche soglie e segnali sono interi come oggi.
+- Gate (clone privato INT44, giro completo): suite backend completa exit 0, frontend
+  8053/8053, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify operazioni, riordino, utenze, wiki,
+  frontend e backend exit 0.
+- Metriche di repository: Error 1721 -> 1718, Warning 2701 -> 2698, violation
+  4422 -> 4416, callable cognitive >200 7 -> 7, somma cognitive 74208 -> 74164. Goal
+  globale non raggiunto.
