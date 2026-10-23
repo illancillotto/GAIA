@@ -129,6 +129,55 @@ describe("GIS catalog dialogs", () => {
     expect(trigger).toHaveFocus();
   });
 
+  test("wraps Tab only at the boundaries and keeps a single control trapped", () => {
+    const { unmount } = render(
+      <CatalogDialog titleId="wrap-title" panelClassName="test-panel" onClose={() => undefined}>
+        <h2 id="wrap-title">Dialog con tre comandi</h2>
+        <button type="button" data-dialog-initial-focus>
+          Uno
+        </button>
+        <button type="button">Due</button>
+        <button type="button" disabled>
+          Spento
+        </button>
+        <span tabIndex={0}>Tre</span>
+      </CatalogDialog>,
+    );
+    const one = screen.getByRole("button", { name: "Uno" });
+    const two = screen.getByRole("button", { name: "Due" });
+    const three = screen.getByText("Tre");
+
+    two.focus();
+    expect(fireEvent.keyDown(document, { key: "Tab" })).toBe(true);
+    expect(two).toHaveFocus();
+    expect(fireEvent.keyDown(document, { key: "Tab", shiftKey: true })).toBe(true);
+    expect(two).toHaveFocus();
+
+    three.focus();
+    expect(fireEvent.keyDown(document, { key: "Tab" })).toBe(false);
+    expect(one).toHaveFocus();
+    expect(fireEvent.keyDown(document, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(three).toHaveFocus();
+    expect(fireEvent.keyDown(document, { key: "Tab", shiftKey: true })).toBe(true);
+    expect(three).toHaveFocus();
+    unmount();
+
+    render(
+      <CatalogDialog titleId="single-title" panelClassName="test-panel" onClose={() => undefined}>
+        <h2 id="single-title">Dialog con un comando</h2>
+        <button type="button" data-dialog-initial-focus>
+          Solo
+        </button>
+      </CatalogDialog>,
+    );
+    const only = screen.getByRole("button", { name: "Solo" });
+    expect(only).toHaveFocus();
+    expect(fireEvent.keyDown(document, { key: "Tab" })).toBe(false);
+    expect(only).toHaveFocus();
+    expect(fireEvent.keyDown(document, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(only).toHaveFocus();
+  });
+
   test("renders safe and destructive confirmations and blocks closing while busy", () => {
     const onCancel = vi.fn();
     const onConfirm = vi.fn();
