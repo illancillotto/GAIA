@@ -6,8 +6,8 @@ import re
 import unicodedata
 import uuid
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass
-from datetime import date, datetime, timezone
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -25,8 +25,10 @@ from app.models.catasto_phase1 import (
     CatParticella,
 )
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson, AnagraficaSubject
-from app.modules.utenze.services.subject_identity import is_probable_vat_number, normalize_tax_identifier
-
+from app.modules.utenze.services.subject_identity import (
+    is_probable_vat_number,
+    normalize_tax_identifier,
+)
 
 GRID_REQUIRED_COLUMNS = {
     "CODICE",
@@ -150,7 +152,7 @@ def run_capacitas_consorzio_grid_import(db: Session, options: CapacitasGridImpor
                 rows_total=len(rows),
                 rows_imported=0,
                 counters_json={},
-                imported_at=datetime.now(timezone.utc),
+                imported_at=datetime.now(UTC),
             )
             db.add(snapshot)
             db.flush()
@@ -327,16 +329,12 @@ def build_runtime(db: Session) -> ImportRuntime:
             unit.particella,
             unit.subalterno,
         )
-        if unit.source_codice_catastale and source_key not in units_by_source_key:
-            units_by_source_key[source_key] = unit
-            units_grouped_by_source_key[source_key].append(unit)
-        elif unit.source_codice_catastale:
+        if unit.source_codice_catastale:
+            units_by_source_key.setdefault(source_key, unit)
             units_grouped_by_source_key[source_key].append(unit)
         legacy_key = _unit_legacy_key(unit.sezione_catastale, unit.foglio, unit.particella, unit.subalterno)
-        if unit.source_codice_catastale is None and legacy_key not in units_by_legacy_key:
-            units_by_legacy_key[legacy_key] = unit
-            units_grouped_by_legacy_key[legacy_key].append(unit)
-        elif unit.source_codice_catastale is None:
+        if unit.source_codice_catastale is None:
+            units_by_legacy_key.setdefault(legacy_key, unit)
             units_grouped_by_legacy_key[legacy_key].append(unit)
 
     for grouped_units in list(units_grouped_by_source_key.values()) + list(units_grouped_by_legacy_key.values()):
