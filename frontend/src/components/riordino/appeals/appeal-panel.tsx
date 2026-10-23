@@ -165,7 +165,7 @@ export function RiordinoAppealPanel({ token, practiceId, appeals, onUpdated }: R
         confirmLabel="Risolvi ricorso"
         busy={busy}
         onCancel={() => setConfirmResolveAppeal(null)}
-        onConfirm={() => confirmResolveAppeal ? handleResolve(confirmResolveAppeal.id) : undefined}
+        onConfirm={() => handleResolve(confirmResolveAppeal!.id)} // Dialog renders only while confirmResolveAppeal is set.
       />
     </div>
   );
