@@ -4,28 +4,23 @@ import { getApiBaseUrl } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 
 function operazioniErrorMessage(payload: unknown, fallback: string): string {
-  if (payload && typeof payload === "object" && "detail" in payload) {
-    const detail = (payload as { detail: unknown }).detail;
-    if (typeof detail === "string") {
-      return detail;
-    }
-    if (Array.isArray(detail)) {
-      return detail
-        .map((item) =>
-          item && typeof item === "object" && "msg" in item
-            ? String((item as { msg: unknown }).msg)
-            : JSON.stringify(item),
-        )
-        .join(", ");
-    }
+  if (!payload || typeof payload !== "object") {
+    return fallback;
   }
-  if (payload && typeof payload === "object" && "error" in payload) {
-    const err = (payload as { error?: { message?: string } }).error;
-    if (err?.message) {
-      return err.message;
-    }
+  const detail = (payload as { detail?: unknown }).detail;
+  if (typeof detail === "string") {
+    return detail;
   }
-  return fallback;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) =>
+        item && typeof item === "object" && "msg" in item
+          ? String((item as { msg: unknown }).msg)
+          : JSON.stringify(item),
+      )
+      .join(", ");
+  }
+  return (payload as { error?: { message?: string } }).error?.message || fallback;
 }
 
 async function fetchOperazioni(path: string, options?: RequestInit) {
