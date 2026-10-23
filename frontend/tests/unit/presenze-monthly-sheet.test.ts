@@ -97,4 +97,35 @@ describe("Giornaliera2", () => {
     expect(monthlyCounts([], [])).toEqual({ workedDays: 0, paidDays: 0 });
     expect(monthlyPaidSaturday(monthlyCalendar("2026-08")[0]!, [])).toBe(false);
   });
+  it("characterizes monthlyNumber key fallback, coercion and property reads", () => {
+    expect(monthlyNumber({ a: 1 })).toBeNull();
+    expect(monthlyNumber({ a: undefined, b: undefined }, "a", "b")).toBeNull();
+    expect(monthlyNumber({ a: undefined, b: "", c: 5 }, "a", "b", "c")).toBeNull();
+    expect(monthlyNumber({ a: undefined, b: null, c: 5 }, "a", "b", "c")).toBeNull();
+    expect(monthlyNumber({ b: "1.5" }, "a", "b")).toBe(1.5);
+    expect(monthlyNumber({ a: " 42 " }, "a")).toBe(42);
+    expect(monthlyNumber({ a: "1e2" }, "a")).toBe(100);
+    expect(monthlyNumber({ a: "0x10" }, "a")).toBe(16);
+    expect(monthlyNumber({ a: " " }, "a")).toBe(0);
+    expect(monthlyNumber({ a: true, b: 9 }, "a", "b")).toBe(1);
+    expect(monthlyNumber({ a: false }, "a")).toBe(0);
+    expect(monthlyNumber({ a: [] }, "a")).toBe(0);
+    expect(monthlyNumber({ a: [7] }, "a")).toBe(7);
+    expect(monthlyNumber({ a: 10n }, "a")).toBe(10);
+    expect(Object.is(monthlyNumber({ a: -0 }, "a"), -0)).toBe(true);
+    expect(monthlyNumber({ a: { valueOf: () => 3 } }, "a")).toBe(3);
+    for (const bad of ["1,5", "1.000,5", "12:30", "abc", NaN, Infinity, -Infinity, "-1", {}, [1, 2]]) {
+      expect(() => monthlyNumber({ a: undefined, b: bad, c: 5 }, "a", "b", "c")).toThrow("Valore non valido: b");
+    }
+    expect(() => monthlyNumber({ a: Symbol("x") }, "a")).toThrow(TypeError);
+    const reads: PropertyKey[] = [];
+    const record = new Proxy({ b: 4, c: 6 } as Record<string, unknown>, {
+      get: (target, key) => {
+        reads.push(key);
+        return target[key as string];
+      },
+    });
+    expect(monthlyNumber(record, "a", "b", "c")).toBe(4);
+    expect(reads).toEqual(["a", "b"]);
+  });
 });

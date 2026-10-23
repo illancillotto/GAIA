@@ -9,15 +9,13 @@ export type MonthlyDay = {
   date: string; weekend: boolean; present: boolean; values: Array<number | string | null>;
 };
 export function monthlyNumber(record: MonthlyRecord, ...keys: string[]): number | null {
-  for (const key of keys) {
-    const value = record[key];
-    if (value === undefined) continue;
-    if (value === null || value === "") return null;
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed < 0) throw new Error("Valore non valido: " + key);
-    return parsed;
-  }
-  return null;
+  let value: unknown;
+  const key = keys.find(candidate => (value = record[candidate]) !== undefined);
+  if (value === undefined) return null;
+  if (value === null || value === "") return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) throw new Error("Valore non valido: " + key);
+  return parsed;
 }
 export function monthlyDuration(minutes: number): string {
   return Math.floor(minutes / 60) + ":" + String(Math.round(minutes % 60)).padStart(2, "0");
