@@ -14939,3 +14939,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1711 -> 1710, Warning 2685 -> 2683, violation
   4396 -> 4393, callable cognitive >200 7 -> 7, somma cognitive 74041 -> 74001. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 62 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R504 riordino scheda step del workflow (IMPROVED) 37 -> 35, file 49 -> 45: i tre
+    handler avanza/salta/riapri passano da `runStepAction`; la ciclomatica del file resta
+    65 (tre catch diventano uno, +4 di base per i nuovi callable);
+  - R506 domande irrigue riconciliazione dei job (TEST_ONLY): il reviewer ha respinto la
+    modifica runtime con `getattr(job, "status", None)`, che abbassava la metrica solo per
+    il punto cieco sul controllo None e cambiava semantica su oggetti senza `status`;
+    restano i test di caratterizzazione. Nessuna eccezione LOC concessa sul callable legacy
+    per le forme oneste alternative;
+  - R508 operazioni `parse_date_filter` (IMPROVED) 16 -> 14: tolta la sentinella
+    `parsed_date`; differenziale del reviewer su 237.246 casi senza differenze.
+- Slice bloccate: R505 (`lib/api/catasto.ts`, coverage del file all'1%) e R507
+  (`operazioni/routes/vehicles.py`, coverage 44%) richiedono prima slice di sola coverage.
+- Gate (clone privato INT49, modalita mirata): backend mirato, frontend 8138/8138, smoke,
+  tsc, eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a
+  zero finding; Graphify riordino, operazioni, frontend e backend exit 0.
+- Metriche di repository: Error 1710 -> 1710, Warning 2683 -> 2681, violation
+  4393 -> 4391, callable cognitive >200 7 -> 7, somma cognitive 74001 -> 73995. Goal
+  globale non raggiunto.
