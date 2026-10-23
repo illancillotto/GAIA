@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { RiordinoConfirmDialog } from "@/components/riordino/shared/confirm-dialog";
 import { catastoPatchMeterReading, catastoValidateMeterReading } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
-import type { CatMeterReading } from "@/types/catasto";
+import type { CatMeterReading, CatMeterReadingValidationMessage } from "@/types/catasto";
 
 function formatRecordType(value: string | null): string {
   const normalized = value?.trim().toUpperCase();
@@ -59,6 +59,12 @@ function formatAuditValue(value: unknown): string {
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
+
+const VALIDATION_MESSAGE_TONES: Record<CatMeterReadingValidationMessage["level"], string> = {
+  error: "bg-rose-50 text-rose-800",
+  warning: "bg-amber-50 text-amber-800",
+  info: "bg-slate-100 text-slate-700",
+};
 
 function getChangedFieldNames(reading: CatMeterReading): string[] {
   return Object.keys(reading.manual_corrections ?? {});
@@ -270,13 +276,7 @@ export function MeterReadingDetailDrawer({
               {currentReading.validation_messages.map((message) => (
                 <div
                   key={`${message.code}-${message.field ?? "none"}`}
-                  className={`rounded-xl px-4 py-3 text-sm ${
-                    message.level === "error"
-                      ? "bg-rose-50 text-rose-800"
-                      : message.level === "warning"
-                        ? "bg-amber-50 text-amber-800"
-                        : "bg-slate-100 text-slate-700"
-                  }`}
+                  className={`rounded-xl px-4 py-3 text-sm ${VALIDATION_MESSAGE_TONES[message.level]}`}
                 >
                   <span className="font-semibold">{message.code}</span> · {message.message}
                 </div>
