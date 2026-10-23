@@ -212,6 +212,16 @@ JOB_FAMILY_ALIASES = {
     "posta_online": {"posta_online"},
     "autodoc": {"autodoc"},
 }
+JOB_DISPATCH_LOG_MESSAGES = {
+    "connection_tests": "Elaborazione test connessione SISTER %s",
+    "capacitas": "Job Capacitas %s %s prelevato dalla coda",
+    "posta_online": "Job Poste Online %s prelevato dalla coda",
+    "registry": "Job REGISTRY utenze %s prelevato dalla coda",
+    "ade_sync": "Run AdE %s prelevato dalla coda",
+    "bulk_search": "Job catasto elaborazione massiva %s prelevato dalla coda",
+    "autodoc": "Job AUTODOC %s prelevato dalla coda",
+    "visure_batches": "Batch %s prelevato dalla coda di lavorazione",
+}
 
 logging.basicConfig(
     level=env_value("ELABORAZIONI_LOG_LEVEL", "CATASTO_LOG_LEVEL", "INFO").upper(),
@@ -248,65 +258,30 @@ class CatastoWorker:
         self._recover_stuck_requests()
         logger.info("Worker Elaborazioni avviato con famiglie job: %s", ", ".join(sorted(self.job_families)))
 
+        job_sources = (
+            ("connection_tests", self._next_connection_test_id, self._process_connection_test),
+            ("capacitas", self._next_capacitas_job, self._process_capacitas_job),
+            ("posta_online", self._next_posta_online_job_id, self._process_posta_online_job),
+            ("registry", self._next_registry_import_job_id, self._process_registry_import_job),
+            ("ade_sync", self._next_ade_sync_run_id, self._process_ade_sync_run),
+            ("bulk_search", self._next_bulk_search_job_id, self._process_bulk_search_job),
+            ("autodoc", self._next_autodoc_sync_job_id, self._process_autodoc_sync_job),
+            ("visure_batches", self._next_batch_id, self._process_batch),
+        )
         while not self.state.stop_requested:
-            if self._handles_job_family("connection_tests"):
-                connection_test_id = self._next_connection_test_id()
-                if connection_test_id is not None:
-                    logger.info("Elaborazione test connessione SISTER %s", connection_test_id)
-                    await self._process_connection_test(connection_test_id)
+            for family, next_job, process in job_sources:
+                if not self._handles_job_family(family):
                     continue
-
-            if self._handles_job_family("capacitas"):
-                capacitas_job = self._next_capacitas_job()
-                if capacitas_job is not None:
-                    job_kind, job_id = capacitas_job
-                    logger.info("Job Capacitas %s %s prelevato dalla coda", job_kind, job_id)
-                    await self._process_capacitas_job(job_kind, job_id)
+                job = next_job()
+                if job is None:
                     continue
-
-            if self._handles_job_family("posta_online"):
-                posta_online_job_id = self._next_posta_online_job_id()
-                if posta_online_job_id is not None:
-                    logger.info("Job Poste Online %s prelevato dalla coda", posta_online_job_id)
-                    await self._process_posta_online_job(posta_online_job_id)
-                    continue
-
-            if self._handles_job_family("registry"):
-                registry_job_id = self._next_registry_import_job_id()
-                if registry_job_id is not None:
-                    logger.info("Job REGISTRY utenze %s prelevato dalla coda", registry_job_id)
-                    await self._process_registry_import_job(registry_job_id)
-                    continue
-
-            if self._handles_job_family("ade_sync"):
-                ade_sync_run_id = self._next_ade_sync_run_id()
-                if ade_sync_run_id is not None:
-                    logger.info("Run AdE %s prelevato dalla coda", ade_sync_run_id)
-                    await self._process_ade_sync_run(ade_sync_run_id)
-                    continue
-
-            if self._handles_job_family("bulk_search"):
-                bulk_job_id = self._next_bulk_search_job_id()
-                if bulk_job_id is not None:
-                    logger.info("Job catasto elaborazione massiva %s prelevato dalla coda", bulk_job_id)
-                    await self._process_bulk_search_job(bulk_job_id)
-                    continue
-
-            if self._handles_job_family("autodoc"):
-                autodoc_job_id = self._next_autodoc_sync_job_id()
-                if autodoc_job_id is not None:
-                    logger.info("Job AUTODOC %s prelevato dalla coda", autodoc_job_id)
-                    await self._process_autodoc_sync_job(autodoc_job_id)
-                    continue
-
-            if self._handles_job_family("visure_batches"):
-                batch_id = self._next_batch_id()
-                if batch_id is not None:
-                    logger.info("Batch %s prelevato dalla coda di lavorazione", batch_id)
-                    await self._process_batch(batch_id)
-                    continue
-
-            await asyncio.sleep(POLL_INTERVAL_SEC)
+                # Only Capacitas yields (job_kind, job_id); every other queue yields one id.
+                job_args = job if isinstance(job, tuple) else (job,)
+                logger.info(JOB_DISPATCH_LOG_MESSAGES[family], *job_args)
+                await process(*job_args)
+                break
+            else:
+                await asyncio.sleep(POLL_INTERVAL_SEC)
 
     def _install_signal_handlers(self) -> None:
         loop = asyncio.get_running_loop()
