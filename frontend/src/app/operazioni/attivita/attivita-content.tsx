@@ -192,7 +192,7 @@ export function AttivitaContent({
         )}
         <div className="rounded-2xl border border-white/80 bg-white/75 px-4 py-3">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500">Stato osservato</p>
-          <p className="mt-2 text-sm font-medium text-gray-900">{statusFilter ? statusLabels[statusFilter] ?? statusFilter : "Tutti gli stati"}</p>
+          <p className="mt-2 text-sm font-medium text-gray-900">{statusFilter ? statusLabels[statusFilter] : "Tutti gli stati"}</p>
           <p className="mt-1 text-sm text-gray-600">
             {scopeFilter === "mobile_meter"
               ? "Vista focalizzata sulle attività mobile che hanno generato una lettura contatore in Catasto."
@@ -305,8 +305,7 @@ export function AttivitaContent({
             />
           ) : (
             <OperazioniList>
-              {activities.map((activity) => (
-                (() => {
+              {activities.map((activity) => {
                   const linkedMeterReading = asLinkedMeterReading(activity.linked_meter_reading);
                   const titleValue = typeof activity.catalog_name === "string" && activity.catalog_name
                     ? activity.catalog_name
@@ -335,8 +334,7 @@ export function AttivitaContent({
                       }
                     />
                   );
-                })()
-              ))}
+              })}
             </OperazioniList>
           )}
         </div>
