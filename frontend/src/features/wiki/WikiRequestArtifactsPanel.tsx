@@ -177,16 +177,15 @@ export function WikiRequestArtifactsPanel({
                 <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-700">Filtri e parametri attivi</p>
-                    {uiSnapshotArtifact ? (
-                      <button
-                        type="button"
-                        onClick={() => void onDownloadArtifact(uiSnapshotArtifact)}
-                        disabled={downloadingArtifactId === uiSnapshotArtifact.id}
-                        className="rounded-full border border-sky-200 bg-white px-3 py-1.5 text-xs font-medium text-sky-900 disabled:opacity-50"
-                      >
-                        {downloadingArtifactId === uiSnapshotArtifact.id ? "Download..." : "Scarica snapshot JSON"}
-                      </button>
-                    ) : null}
+                    {/* moduleSnapshotFilters deriva da uiSnapshotArtifact.payload: qui l'artifact non e mai null. */}
+                    <button
+                      type="button"
+                      onClick={() => void onDownloadArtifact(uiSnapshotArtifact!)}
+                      disabled={downloadingArtifactId === uiSnapshotArtifact!.id}
+                      className="rounded-full border border-sky-200 bg-white px-3 py-1.5 text-xs font-medium text-sky-900 disabled:opacity-50"
+                    >
+                      {downloadingArtifactId === uiSnapshotArtifact!.id ? "Download..." : "Scarica snapshot JSON"}
+                    </button>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {Object.entries(moduleSnapshotFilters).map(([key, value]) => (
