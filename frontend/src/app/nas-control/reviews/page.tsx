@@ -28,6 +28,8 @@ const decisionOrder: Record<DecisionFilter, number> = {
   revoked: 2,
   all: 3,
 };
+const decisionRank = (decision: string) => decisionOrder[decision as DecisionFilter] ?? decisionOrder.all;
+const labelOf = (labels: Map<number, string>, id: number) => labels.get(id) ?? String(id);
 
 export default function ReviewsPage() {
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -74,22 +76,13 @@ export default function ReviewsPage() {
         if (!normalizedSearch) return true;
 
         return [
-          userLabelMap.get(review.nas_user_id) ?? String(review.nas_user_id),
-          shareLabelMap.get(review.share_id) ?? String(review.share_id),
+          labelOf(userLabelMap, review.nas_user_id),
+          labelOf(shareLabelMap, review.share_id),
           review.decision,
           review.note ?? "",
         ].some((value) => value.toLowerCase().includes(normalizedSearch));
       })
-      .sort((left, right) => {
-        const leftOrder = decisionOrder[left.decision as DecisionFilter] ?? decisionOrder.all;
-        const rightOrder = decisionOrder[right.decision as DecisionFilter] ?? decisionOrder.all;
-
-        if (leftOrder !== rightOrder) {
-          return leftOrder - rightOrder;
-        }
-
-        return right.id - left.id;
-      });
+      .sort((left, right) => decisionRank(left.decision) - decisionRank(right.decision) || right.id - left.id);
   }, [reviews, deferredSearchTerm, decisionFilter, userLabelMap, shareLabelMap]);
 
   const pendingCount = reviews.filter((review) => review.decision === "pending").length;
@@ -204,12 +197,12 @@ export default function ReviewsPage() {
             return (
               <article key={review.id} className="panel-card">
                 <div className="flex items-start gap-3">
-                  <Avatar label={userLabelMap.get(review.nas_user_id) ?? String(review.nas_user_id)} />
+                  <Avatar label={labelOf(userLabelMap, review.nas_user_id)} />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-medium text-gray-900">{userLabelMap.get(review.nas_user_id) ?? review.nas_user_id}</p>
+                      <p className="text-sm font-medium text-gray-900">{labelOf(userLabelMap, review.nas_user_id)}</p>
                       <span className="text-gray-300">→</span>
-                      <p className="text-sm text-gray-600">{shareLabelMap.get(review.share_id) ?? review.share_id}</p>
+                      <p className="text-sm text-gray-600">{labelOf(shareLabelMap, review.share_id)}</p>
                     </div>
                     <p className="text-xs text-gray-400">Snapshot #{review.snapshot_id ?? "—"} · Reviewer #{review.reviewer_user_id}</p>
                   </div>
