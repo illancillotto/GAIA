@@ -4,6 +4,8 @@ from typing import Any
 
 from geoalchemy2.shape import to_shape
 
+_PAREN_DEPTH_DELTA = {"(": 1, ")": -1}
+
 
 def geometry_to_geojson_dict(geometry: Any) -> dict[str, Any] | None:
     shape = _coerce_shape(geometry)
@@ -97,11 +99,8 @@ def _split_top_level(value: str) -> list[str]:
     depth = 0
     start = 0
     for index, char in enumerate(value):
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            depth -= 1
-        elif char == "," and depth == 0:
+        depth += _PAREN_DEPTH_DELTA.get(char, 0)
+        if char == "," and depth == 0:
             parts.append(value[start:index].strip())
             start = index + 1
     tail = value[start:].strip()
