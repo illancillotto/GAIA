@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_active_user
 from app.core.database import get_db
-from app.models.catasto_phase1 import CatMeterReading
 from app.models.application_user import ApplicationUser
+from app.models.catasto_phase1 import CatMeterReading
 from app.modules.operazioni.models.activities import (
     ActivityApproval,
     ActivityCatalog,
@@ -41,6 +41,16 @@ def _as_float(value: object) -> float | None:
         except ValueError:
             return None
     return None
+
+
+def _first_truthy(node: dict, keys: tuple[str, ...]) -> object:
+    """Mirror ``node.get(k1) or node.get(k2) or ...``: first truthy value, else the last one."""
+    value = None
+    for key in keys:
+        value = node.get(key)
+        if value:
+            break
+    return value
 
 
 def _build_gps_summary_payload(summary: GpsTrackSummary) -> dict:
@@ -76,31 +86,15 @@ def _extract_track_points(raw_payload: object) -> list[dict]:
 
     def visit(node: object) -> None:
         if isinstance(node, dict):
-            lat = _as_float(
-                node.get("latitude")
-                or node.get("lat")
-                or node.get("Latitude")
-                or node.get("LAT")
-            )
-            lng = _as_float(
-                node.get("longitude")
-                or node.get("lng")
-                or node.get("lon")
-                or node.get("Longitude")
-                or node.get("LON")
-            )
+            lat = _as_float(_first_truthy(node, ("latitude", "lat", "Latitude", "LAT")))
+            lng = _as_float(_first_truthy(node, ("longitude", "lng", "lon", "Longitude", "LON")))
             if lat is not None and lng is not None:
-                ts = node.get("timestamp") or node.get("recorded_at") or node.get("datetime")
-                key = (lat, lng, str(ts) if ts is not None else None)
+                ts = _first_truthy(node, ("timestamp", "recorded_at", "datetime"))
+                timestamp = str(ts) if ts is not None else None
+                key = (lat, lng, timestamp)
                 if key not in seen:
                     seen.add(key)
-                    points.append(
-                        {
-                            "latitude": lat,
-                            "longitude": lng,
-                            "timestamp": str(ts) if ts is not None else None,
-                        }
-                    )
+                    points.append({"latitude": lat, "longitude": lng, "timestamp": timestamp})
             for value in node.values():
                 visit(value)
             return
@@ -150,7 +144,7 @@ def get_activity_catalog(
 ):
     items = db.scalars(
         select(ActivityCatalog)
-        .where(ActivityCatalog.is_active == True)
+        .where(ActivityCatalog.is_active.is_(True))
         .order_by(ActivityCatalog.sort_order)
     ).all()
     return [
@@ -397,7 +391,7 @@ def list_activity_attachments(
         select(OperatorActivityAttachment, Attachment)
         .join(Attachment, OperatorActivityAttachment.attachment_id == Attachment.id)
         .where(OperatorActivityAttachment.operator_activity_id == activity_id)
-        .where(Attachment.is_deleted == False)
+        .where(Attachment.is_deleted.is_(False))
         .order_by(OperatorActivityAttachment.created_at.desc())
     ).all()
     return [
