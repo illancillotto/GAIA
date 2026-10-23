@@ -220,12 +220,25 @@ def _validate_subject_payload(subject_type: str, person: object, company: object
     if subject_type == "company" and person is not None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Person payload not allowed")
 
+def _merge_subject_detail(
+    existing: AnagraficaPerson | AnagraficaCompany | None,
+    model_cls: type[AnagraficaPerson] | type[AnagraficaCompany],
+    subject_id: uuid.UUID,
+    payload: dict,
+) -> AnagraficaPerson | AnagraficaCompany:
+    model = existing or model_cls(subject_id=subject_id, **payload)
+    for key, value in payload.items():
+        setattr(model, key, value)
+    return model
+
 def _apply_subject_payload(db: Session, subject: AnagraficaSubject, subject_type: str, person: object, company: object) -> None:
     existing_person = db.get(AnagraficaPerson, subject.id)
     existing_company = db.get(AnagraficaCompany, subject.id)
+    if subject_type != "person" and existing_person is not None:
+        db.delete(existing_person)
+    if subject_type != "company" and existing_company is not None:
+        db.delete(existing_company)
     if subject_type == "person":
-        if existing_company is not None:
-            db.delete(existing_company)
         if person is not None:
             person_payload = person.model_dump()  # type: ignore[union-attr]
             snapshot_person_if_changed(
@@ -235,24 +248,11 @@ def _apply_subject_payload(db: Session, subject: AnagraficaSubject, subject_type
                 source_system=subject.source_system or "gaia",
                 source_ref=subject.source_external_id,
             )
-            model = existing_person or AnagraficaPerson(subject_id=subject.id, **person_payload)
-            for key, value in person_payload.items():
-                setattr(model, key, value)
-            db.add(model)
+            db.add(_merge_subject_detail(existing_person, AnagraficaPerson, subject.id, person_payload))
     elif subject_type == "company":
-        if existing_person is not None:
-            db.delete(existing_person)
         if company is not None:
             company_payload = company.model_dump()  # type: ignore[union-attr]
-            model = existing_company or AnagraficaCompany(subject_id=subject.id, **company_payload)
-            for key, value in company_payload.items():
-                setattr(model, key, value)
-            db.add(model)
-    else:
-        if existing_person is not None:
-            db.delete(existing_person)
-        if existing_company is not None:
-            db.delete(existing_company)
+            db.add(_merge_subject_detail(existing_company, AnagraficaCompany, subject.id, company_payload))
     db.flush()
 
 def _build_subjects_query(

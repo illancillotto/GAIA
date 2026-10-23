@@ -745,3 +745,108 @@ def test_remaining_support_serialization_and_approval_branches(
         updated_at=now,
     )
     assert support._serialize_xlsx_batch(batch).filename == "data.xlsx"
+
+
+class _RecordingSubjectDb:
+    def __init__(self, person: object | None, company: object | None, events: list) -> None:
+        self.rows = {AnagraficaPerson: person, AnagraficaCompany: company}
+        self.events = events
+
+    def get(self, model: type, subject_id: uuid.UUID) -> object | None:
+        self.events.append(("get", model.__name__, subject_id))
+        return self.rows[model]
+
+    def delete(self, instance: object) -> None:
+        self.events.append(("delete", instance))
+
+    def add(self, instance: object) -> None:
+        self.events.append(("add", instance))
+
+    def flush(self) -> None:
+        self.events.append(("flush",))
+
+
+def _subject_payload(values: dict[str, object], events: list) -> SimpleNamespace:
+    def model_dump() -> dict[str, object]:
+        events.append(("model_dump", dict(values)))
+        return dict(values)
+
+    return SimpleNamespace(model_dump=model_dump)
+
+
+@pytest.mark.parametrize("existing", [True, False])
+@pytest.mark.parametrize("subject_type", ["person", "company", "unknown"])
+@pytest.mark.parametrize("with_payload", [True, False])
+def test_apply_subject_payload_exact_call_sequence(
+    monkeypatch: pytest.MonkeyPatch, subject_type: str, existing: bool, with_payload: bool
+) -> None:
+    events: list = []
+    subject = SimpleNamespace(id=uuid.uuid4(), source_system=None, source_external_id="ext-1")
+    person_row = SimpleNamespace(nome="Old", cognome="Old") if existing else None
+    company_row = SimpleNamespace(ragione_sociale="Old") if existing else None
+    db = _RecordingSubjectDb(person_row, company_row, events)
+
+    def snapshot(*args: object, **kwargs: object) -> None:
+        events.append(("snapshot", args, kwargs))
+
+    monkeypatch.setattr(support, "snapshot_person_if_changed", snapshot)
+    person_values = {"nome": "Ada", "cognome": "Lovelace", "codice_fiscale": None}
+    company_values = {"ragione_sociale": "ACME", "partita_iva": None}
+    person = _subject_payload(person_values, events) if with_payload else None
+    company = _subject_payload(company_values, events) if with_payload else None
+    if subject_type == "person":
+        company = None
+    elif subject_type == "company":
+        person = None
+
+    support._apply_subject_payload(db, subject, subject_type, person, company)  # type: ignore[arg-type]
+
+    expected: list = [
+        ("get", "AnagraficaPerson", subject.id),
+        ("get", "AnagraficaCompany", subject.id),
+    ]
+    if subject_type != "person" and existing:
+        expected.append(("delete", person_row))
+    if subject_type != "company" and existing:
+        expected.append(("delete", company_row))
+    if subject_type == "person" and with_payload:
+        expected.append(("model_dump", person_values))
+        expected.append(
+            (
+                "snapshot",
+                (db, person_row, person_values),
+                {"source_system": "gaia", "source_ref": "ext-1"},
+            )
+        )
+    if subject_type == "company" and with_payload:
+        expected.append(("model_dump", company_values))
+    adds = [event[1] for event in events if event[0] == "add"]
+    events_without_add = [event for event in events if event[0] != "add"]
+    assert events_without_add == [*expected, ("flush",)]
+    if subject_type == "unknown" or not with_payload:
+        assert adds == []
+        return
+    assert events[-2][0] == "add"
+    assert len(adds) == 1
+    model = adds[0]
+    values = person_values if subject_type == "person" else company_values
+    if existing:
+        assert model is (person_row if subject_type == "person" else company_row)
+    else:
+        model_cls = AnagraficaPerson if subject_type == "person" else AnagraficaCompany
+        assert isinstance(model, model_cls)
+        assert model.subject_id == subject.id
+    for key, value in values.items():
+        assert getattr(model, key) == value
+
+
+def test_apply_subject_payload_keeps_explicit_source_system(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list = []
+    monkeypatch.setattr(support, "snapshot_person_if_changed", lambda *a, **k: calls.append(k))
+    subject = SimpleNamespace(id=uuid.uuid4(), source_system="capacitas", source_external_id=None)
+    db = _RecordingSubjectDb(None, None, [])
+    person = _subject_payload({"nome": "Ada", "cognome": "Lovelace"}, [])
+    support._apply_subject_payload(db, subject, "person", person, None)  # type: ignore[arg-type]
+    assert calls == [{"source_system": "capacitas", "source_ref": None}]
