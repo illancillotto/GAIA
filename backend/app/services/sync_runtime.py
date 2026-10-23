@@ -14,9 +14,12 @@ from app.core.config import settings
 from app.core.datetime_compat import UTC
 from app.models.sync_job import SyncJob
 
-
 # /.../backend/app/services/sync_runtime.py -> backend root is parents[2]
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
+_STALE_TIMEOUT_ERROR_DETAILS = {
+    "running": "Running sync job lost worker PID and exceeded stale timeout",
+    "pending": "Pending sync job expired without worker start",
+}
 
 
 def get_sync_job_artifact_dir(job_id: int) -> Path:
@@ -78,25 +81,19 @@ def reconcile_stale_sync_jobs(db: Session) -> None:
             db.add(job)
             changed = True
             continue
-        started_at = job.started_at
-        if started_at and started_at.tzinfo is None:
-            started_at = started_at.replace(tzinfo=UTC)
-        if job.status == "running" and job.worker_pid is None and started_at and now - started_at > timedelta(
-            minutes=settings.sync_live_pending_timeout_minutes
+        reference_at = job.started_at if job.status == "running" else job.created_at
+        if reference_at and reference_at.tzinfo is None:
+            reference_at = reference_at.replace(tzinfo=UTC)
+        timeout_error_detail = _STALE_TIMEOUT_ERROR_DETAILS.get(job.status)
+        if (
+            timeout_error_detail
+            and (job.status == "pending" or job.worker_pid is None)
+            and reference_at
+            and now - reference_at > timedelta(minutes=settings.sync_live_pending_timeout_minutes)
         ):
             job.status = "failed"
             job.finished_at = now
-            job.error_detail = "Running sync job lost worker PID and exceeded stale timeout"
-            db.add(job)
-            changed = True
-            continue
-        created_at = job.created_at
-        if created_at and created_at.tzinfo is None:
-            created_at = created_at.replace(tzinfo=UTC)
-        if job.status == "pending" and created_at and now - created_at > timedelta(minutes=settings.sync_live_pending_timeout_minutes):
-            job.status = "failed"
-            job.finished_at = now
-            job.error_detail = "Pending sync job expired without worker start"
+            job.error_detail = timeout_error_detail
             db.add(job)
             changed = True
     if changed:

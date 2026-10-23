@@ -15,7 +15,6 @@ from app.models.application_user import ApplicationUser, ApplicationUserRole
 from app.models.sync_job import SyncJob
 from app.services import sync_runtime, sync_worker
 
-
 engine = create_engine(
     "sqlite://",
     connect_args={"check_same_thread": False},
@@ -194,6 +193,99 @@ def test_reconcile_stale_sync_jobs_marks_running_and_pending_jobs_failed(monkeyp
         assert pending_job.finished_at is not None
     finally:
         db.close()
+
+
+def test_reconcile_stale_sync_jobs_pins_pid_checks_and_timeout_branches(monkeypatch) -> None:
+    now = datetime.now(UTC)
+    old = now - timedelta(minutes=30)
+    running_alive_old = _create_user_and_job(status="running", worker_pid=4001, started_at=old)
+    running_zero_pid_old = _create_user_and_job(status="running", worker_pid=0, started_at=old)
+    running_no_pid_fresh = _create_user_and_job(status="running", started_at=now)
+    running_no_pid_unstarted = _create_user_and_job(status="running", created_at=old)
+    pending_dead_pid_fresh = _create_user_and_job(status="pending", worker_pid=4002)
+    pending_dead_pid_old = _create_user_and_job(status="pending", worker_pid=4003, created_at=old)
+
+    checked: list[int] = []
+
+    def fake_pid_exists(pid: int) -> bool:
+        checked.append(pid)
+        return pid == 4001
+
+    monkeypatch.setattr(sync_runtime.settings, "sync_live_pending_timeout_minutes", 10)
+    monkeypatch.setattr(sync_runtime, "_pid_exists", fake_pid_exists)
+
+    db = TestingSessionLocal()
+    try:
+        sync_runtime.reconcile_stale_sync_jobs(db)
+
+        assert checked == [4001]
+        for job_id in (running_alive_old, running_zero_pid_old, running_no_pid_fresh, running_no_pid_unstarted):
+            job = db.get(SyncJob, job_id)
+            assert job is not None
+            assert job.status == "running"
+            assert job.error_detail is None
+            assert job.finished_at is None
+        fresh = db.get(SyncJob, pending_dead_pid_fresh)
+        assert fresh is not None
+        assert fresh.status == "pending"
+        expired = db.get(SyncJob, pending_dead_pid_old)
+        assert expired is not None
+        assert expired.status == "failed"
+        assert expired.error_detail == "Pending sync job expired without worker start"
+        assert expired.finished_at is not None
+    finally:
+        db.close()
+
+
+class _FakeReconcileSession:
+    def __init__(self, jobs: list[SyncJob]) -> None:
+        self.jobs = jobs
+        self.added: list[SyncJob] = []
+        self.commits = 0
+
+    def execute(self, statement):
+        jobs = self.jobs
+
+        class _Result:
+            def scalars(self):
+                return self
+
+            def all(self):
+                return jobs
+
+        return _Result()
+
+    def add(self, job: SyncJob) -> None:
+        self.added.append(job)
+
+    def commit(self) -> None:
+        self.commits += 1
+
+
+def test_reconcile_stale_sync_jobs_handles_aware_timestamps_and_skips_idle_commit(monkeypatch) -> None:
+    now = datetime.now(UTC)
+    old = now - timedelta(minutes=30)
+    running_aware_old = SyncJob(status="running", worker_pid=None, started_at=old, created_at=old)
+    pending_aware_old = SyncJob(status="pending", worker_pid=None, created_at=old)
+    pending_aware_fresh = SyncJob(status="pending", worker_pid=None, created_at=now)
+    already_failed = SyncJob(status="failed", worker_pid=None, started_at=old, created_at=old)
+    monkeypatch.setattr(sync_runtime.settings, "sync_live_pending_timeout_minutes", 10)
+
+    db = _FakeReconcileSession([running_aware_old, pending_aware_old, pending_aware_fresh, already_failed])
+    sync_runtime.reconcile_stale_sync_jobs(db)
+
+    assert db.added == [running_aware_old, pending_aware_old]
+    assert db.commits == 1
+    assert running_aware_old.error_detail == "Running sync job lost worker PID and exceeded stale timeout"
+    assert pending_aware_old.error_detail == "Pending sync job expired without worker start"
+    assert running_aware_old.finished_at == pending_aware_old.finished_at
+    assert pending_aware_fresh.status == "pending"
+    assert already_failed.error_detail is None
+
+    idle_db = _FakeReconcileSession([pending_aware_fresh])
+    sync_runtime.reconcile_stale_sync_jobs(idle_db)
+    assert idle_db.added == []
+    assert idle_db.commits == 0
 
 
 def test_has_running_sync_job_reconciles_before_answering(monkeypatch) -> None:
