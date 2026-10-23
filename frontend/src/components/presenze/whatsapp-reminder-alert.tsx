@@ -9,17 +9,21 @@ function isPastWorkDate(value: string): boolean {
   return value < current;
 }
 
+function isClosedUnvalidatedDay(record: PresenzeDailyRecord): boolean {
+  return isPastWorkDate(record.work_date) && record.validation_status !== "validated";
+}
+
+function hasIncompletePunch(record: PresenzeDailyRecord): boolean {
+  return record.punches.some((punch) => Boolean(punch.entry_time) !== Boolean(punch.exit_time));
+}
+
 export function isWhatsAppReminderCandidate(record: PresenzeDailyRecord): boolean {
-  if (!isPastWorkDate(record.work_date) || record.validation_status === "validated") return false;
-  const visible = record.punches.filter((punch) => punch.entry_time || punch.exit_time);
-  const openEntries = visible.filter((punch) => punch.entry_time && !punch.exit_time);
-  const orphanExit = visible.some((punch) => punch.exit_time && !punch.entry_time);
-  return openEntries.length > 0 || orphanExit;
+  return isClosedUnvalidatedDay(record) && hasIncompletePunch(record);
 }
 
 export function WhatsAppReminderAlert({ record }: { record: PresenzeDailyRecord }) {
-  if (!isWhatsAppReminderCandidate(record)) {
-    if (!isPastWorkDate(record.work_date) || record.validation_status === "validated") return null;
+  if (!isClosedUnvalidatedDay(record)) return null;
+  if (!hasIncompletePunch(record)) {
     if (!(record.detail_anomalies?.length || (!record.punches.length && (record.teo_minutes ?? 0) > 0))) return null;
     return <WhatsAppManualMessage recordId={record.id} />;
   }

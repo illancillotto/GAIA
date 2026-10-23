@@ -66,4 +66,47 @@ describe("WhatsApp reminder alert candidate", () => {
     view.rerender(createElement(WhatsAppReminderAlert, { record: record({ validation_status: "validated" }) }));
     expect(view.container).toBeEmptyDOMElement();
   });
+
+  it("renders the manual message alongside the candidate warning", () => {
+    render(createElement(WhatsAppReminderAlert, { record: record({ punches: [{ entry_time: null, exit_time: "17:00" }] }) }));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Avviso promemoria WhatsApp");
+    expect(screen.getByText("Invio manuale")).toBeInTheDocument();
+  });
+
+  it("offers only the manual message for complete punches with anomalies", () => {
+    render(
+      createElement(WhatsAppReminderAlert, {
+        record: record({ punches: [{ entry_time: "08:00", exit_time: "17:00" }], detail_anomalies: [{ col_1: "Ritardo" }] }),
+      }),
+    );
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Invio manuale")).toBeInTheDocument();
+  });
+
+  it("renders nothing for future or validated days even with anomalies", () => {
+    const anomalies = [{ col_1: "Ore mancanti" }];
+    const view = render(
+      createElement(WhatsAppReminderAlert, { record: record({ work_date: "2099-01-01", punches: [], detail_anomalies: anomalies }) }),
+    );
+    expect(view.container).toBeEmptyDOMElement();
+    view.rerender(
+      createElement(WhatsAppReminderAlert, { record: record({ validation_status: "validated", punches: [], detail_anomalies: anomalies }) }),
+    );
+    expect(view.container).toBeEmptyDOMElement();
+  });
+
+  it("renders nothing for an empty day without expected minutes or anomalies", () => {
+    const view = render(createElement(WhatsAppReminderAlert, { record: record({ punches: [], teo_minutes: 0, detail_anomalies: [] }) }));
+    expect(view.container).toBeEmptyDOMElement();
+    view.rerender(createElement(WhatsAppReminderAlert, { record: record({ punches: [] }) }));
+    expect(view.container).toBeEmptyDOMElement();
+    view.rerender(
+      createElement(WhatsAppReminderAlert, {
+        record: record({ punches: [{ entry_time: null, exit_time: null }], teo_minutes: 480 }),
+      }),
+    );
+    expect(view.container).toBeEmptyDOMElement();
+  });
 });
