@@ -310,3 +310,61 @@ def test_phone_recovery_returns_canonical_user_and_creates_profile(db, sample, s
     update_phone(db, detail["application_user_id"], "+393331234567")
     assert preview.manual_preview(db, record.id)["phone_e164"] == "+393331234567"
     assert db.scalar(select(PresenzeWhatsAppMessage)) is None
+
+
+_PHONE_RECOVERY = "Numero WhatsApp mancante o non valido. Aggiungi il numero del collaboratore."
+
+
+@pytest.mark.parametrize(
+    ("state", "code", "recoverable"),
+    [
+        ("unlinked", "operator_not_linked", False),
+        ("disabled", "operator_disabled", False),
+        ("opted_out", "opted_out", False),
+        ("profile_missing", "operator_profile_missing", True),
+        ("phone_missing", "phone_missing", True),
+        ("phone_invalid", "phone_invalid", True),
+    ],
+)
+def test_manual_candidate_contact_outcome_details(db, sample, state, code, recoverable):
+    record, collaborator, user = sample
+    profile = db.scalar(select(OperatorProfile))
+    if state == "unlinked":
+        collaborator.application_user_id = None
+    if state == "disabled":
+        profile.is_active = False
+    if state == "opted_out":
+        db.add(
+            PresenzeWhatsAppOptOut(
+                application_user_id=user.id, phone_e164="+393331234567", source="test"
+            )
+        )
+    if state == "profile_missing":
+        db.delete(profile)
+    if state == "phone_missing":
+        profile.phone = None
+    if state == "phone_invalid":
+        profile.phone = "invalid"
+    db.commit()
+    with pytest.raises(HTTPException) as exc:
+        preview.manual_candidate(db, record.id)
+    assert exc.value.status_code == 409
+    if recoverable:
+        assert exc.value.detail == {
+            "message": _PHONE_RECOVERY,
+            "code": code,
+            "application_user_id": user.id,
+            "collaborator_name": collaborator.name,
+        }
+    else:
+        assert exc.value.detail == f"Destinatario non disponibile: {code}"
+
+
+def test_manual_candidate_empty_contact_reason_is_not_a_skip(db, sample, monkeypatch):
+    record, collaborator, user = sample
+    monkeypatch.setattr(preview, "_contact_outcome", lambda *args: ("", "+390000000000"))
+    reminder = preview.manual_candidate(db, record.id)
+    assert reminder.application_user_id == user.id
+    assert reminder.collaborator_name == collaborator.name
+    assert reminder.phone_e164 == "+390000000000"
+    assert reminder.days[0].problem == "manual_anomaly"
