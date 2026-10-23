@@ -14700,3 +14700,35 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1732 -> 1727, Warning 2725 -> 2727, violation
   4457 -> 4454, callable cognitive >200 7 -> 7, somma cognitive 74518 -> 74433. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 51 e prima parte dell'ondata 52 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R449 wiki widget 24 -> 21: testi del toggle derivati una volta, ref del percorso
+    inizializzato al valore corrente (equivalente anche in StrictMode);
+  - R450 wiki sanitizzazione degli screenshot di supporto 24 -> 7: rimossi rami morti
+    (guardia sul tipo di nodo sempre vera, fallback mai attivi); differenziale del
+    reviewer su 3000 DOM e test aggiunti che rilevano i mutanti sui testi lunghi e di
+    soli spazi. Segnalato un buco di privacy preesistente: gli attributi `title`, `alt`,
+    `placeholder`, `aria-label` e `data-*` non vengono sanitizzati (cambio funzionale,
+    in attesa di decisione);
+  - R451 catasto validazione codice fiscale 23 -> 13 piu helper 5 (cognitive del file
+    -5, cyclomatic del file invariata);
+  - R452 operazioni riepilogo dashboard 23 -> 7: rimossi otto `or 0` morti dopo `count`
+    e corretti finding di stile preesistenti senza cambiare l'SQL;
+  - R453 wiki estrazione del risultato dell'agente: 23 -> 13 per il tool, circa 23 -> 15
+    contando i singoli `case` del `match` (punto cieco della metrica dichiarato);
+  - R455 operazioni pagina storage 23 -> 17, R456 pagina di ricerca 23 -> 20, R457 wiki
+    link contestuali (file 23 -> 10, regole da tabella; differenziale esaustivo del
+    reviewer su 10,5 milioni di casi).
+- Gate (clone privato INT40, modalita mirata): frontend 7977/7977; smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero
+  finding; Graphify wiki, catasto, operazioni, frontend e backend exit 0. Il backend
+  mirato ha 27 failure in `test_gis_platform_api.py` dovute a contaminazione di
+  `sys.modules` fra test preesistenti attivata dalla combinazione del subset: le stesse 27
+  failure si riproducono identiche sul clone base con lo stesso subset, e il file passa
+  da solo. Non e una regressione; la suite completa di INT41 la verifica.
+- Metriche di repository: Error 1727 -> 1724, Warning 2727 -> 2720, violation
+  4454 -> 4444, callable cognitive >200 7 -> 7, somma cognitive 74433 -> 74343. Goal
+  globale non raggiunto.
