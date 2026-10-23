@@ -177,17 +177,21 @@ def noweb_message_id(key: Any) -> str | None:
         return None
     message_id = key.get("id")
     remote = key.get("remoteJid")
-    if not isinstance(message_id, str) or not message_id.strip():
+    if not _is_filled_str(message_id) or not _is_filled_str(remote):
         return None
-    if not isinstance(remote, str) or not remote.strip() or key.get("fromMe") is not True:
+    if key.get("fromMe") is not True:
         return None
     parts = ["true", _noweb_chat_id(remote), message_id]
     participant = key.get("participant")
     if participant is not None:
-        if not isinstance(participant, str) or not participant.strip():
+        if not _is_filled_str(participant):
             return None
         parts.append(_noweb_chat_id(participant))
     return "_".join(parts)
+
+
+def _is_filled_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _noweb_chat_id(jid: str) -> str:
