@@ -11,8 +11,9 @@ from app.modules.elaborazioni.bonifica_oristanese.parsers import (
 )
 from app.modules.elaborazioni.bonifica_oristanese.session import BonificaOristaneseSessionManager
 
-
 VEHICLES_APP = get_bonifica_app("vehicles")
+# attributo di BonificaVehicleRow -> (chiave del form di dettaglio, colonna di fallback)
+_TEXTS = (("vehicle_code", "vehicle_id", 1), ("vehicle_name", "vehicle_name", 0))
 
 
 def _to_int(value: str | bool | list[str] | None) -> int | None:
@@ -69,16 +70,16 @@ class BonificaVehiclesClient(BonificaDatatableClient):
 
             html = await self.fetch_detail_html(VEHICLES_APP.detail_path_template.format(id=wc_id))
             fields = parse_form_fields(html)
+            texts = {a: clean_html_text(str(fields.get(k) or row[i])) or None for a, k, i in _TEXTS}
             parsed.append(
                 BonificaVehicleRow(
                     wc_id=wc_id,
-                    vehicle_code=clean_html_text(str(fields.get("vehicle_id", "") or row[1])) or None,
-                    vehicle_name=clean_html_text(str(fields.get("vehicle_name", "") or row[0])) or None,
                     vehicle_type_label=_vehicle_type_label(fields.get("vehicle_type")),
                     km_start=_to_int(fields.get("vehicle[km][start]")),
                     km_limit=_to_int(fields.get("vehicle[km][limit]")),
                     override_km_global=bool(fields.get("vehicle_override_km_global")),
                     override_ask_km_overflow=bool(fields.get("vehicle_override_ask_km_overflow")),
+                    **texts,
                 )
             )
 
