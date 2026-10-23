@@ -14665,3 +14665,38 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1738 -> 1732, Warning 2721 -> 2725, violation
   4459 -> 4457, callable cognitive >200 7 -> 7, somma cognitive 74549 -> 74518. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondate 49 e 50 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - T443 operazioni client API (TEST_ONLY): `client.ts` dallo 0% al 100% con 158 test su
+    fetch finto, runtime invariato; fissati come comportamento attuale otto punti
+    discutibili (per esempio parametri `undefined` serializzati come testo, soglie a 0 non
+    inviate, risposte 204 senza body non gestite, parsing di `content-disposition`), non
+    corretti perche cambi funzionali;
+  - R440 operazioni `operazioniErrorMessage` 25 -> 12 (IMPROVED, sopra T443): un solo
+    controllo sulla forma del payload (differenziale indipendente su 400032 casi);
+  - R438 catasto pannello risultati anagrafica 25 -> 24 (IMPROVED): il componente risulta
+    orfano (nessun import runtime), candidato a rimozione su decisione utente;
+  - R439 catasto pannello selezione GIS (REORGANIZED_AND_CHARACTERIZED): mapper DTO puro
+    estratto, decisioni invariate; il calo della somma dipende dal doppio conteggio del
+    callback;
+  - R441 elaborazioni aree Bonifica 24 -> 20 (IMPROVED): campi testo da tabella;
+  - R442 rete pagina condivisioni NAS 24 -> 19 (IMPROVED): rami del filtro settore uniti;
+  - R444 catasto import letture contatori 24 -> 14, R445 elaborazioni workspace Autodoc
+    24 -> 17, R446 operazioni anteprima allegati 24 -> 21, R447 riordino pannello ricorsi
+    24 -> 23, R448 riordino pannello documenti 24 -> 22 (tutte IMPROVED): guardie morte
+    dietro bottoni nativi disabilitati, rami irraggiungibili nei dialog di conferma,
+    `errorMessageOr`.
+- Gate (clone privato INT39, modalita mirata): backend mirato exit 0; frontend
+  7938/7939 con un timeout sotto carico su `catasto-gis-page`, rieseguito isolato due
+  volte a 75/75 (registrato come timing); smoke, tsc, eslint, quality-test,
+  complexity-check, next build, ratchet merge-base e branch a zero finding; Graphify
+  catasto, network, operazioni, riordino, frontend e backend exit 0.
+- Regola aggiunta al brief degli autori: il tool conta un `match` Python una volta sola e
+  ignora i singoli `case`; non va usato per abbassare la metrica e, se usato per
+  leggibilita, va dichiarata anche la stima che conta ogni `case`.
+- Metriche di repository: Error 1732 -> 1727, Warning 2725 -> 2727, violation
+  4457 -> 4454, callable cognitive >200 7 -> 7, somma cognitive 74518 -> 74433. Goal
+  globale non raggiunto.
