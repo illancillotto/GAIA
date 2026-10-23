@@ -144,11 +144,9 @@ def _parse_particella_search_query(query: str) -> dict[str, str | None]:
     particella: str | None = None
 
     if len(tokens) >= 3:
-        prefix_tokens = tokens[:-2]
+        comune = " ".join(tokens[:-2])
         foglio = _norm_catasto_num(tokens[-2])
         particella = _norm_catasto_num(tokens[-1])
-        if prefix_tokens:
-            comune = " ".join(prefix_tokens)
     elif len(tokens) == 2:
         left, right = tokens
         if (not _looks_like_int(left)) or _looks_like_codice_catastale(left):
