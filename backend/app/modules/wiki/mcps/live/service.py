@@ -15,19 +15,18 @@ from .catalog import TOOLS
 def project(value, fields, depth=0):
     if depth > 6:
         return None, True
+    if not isinstance(value, dict | list):
+        if isinstance(value, str):
+            return value[:500], len(value) > 500
+        return value, False
     if isinstance(value, dict):
-        output = {}
-        truncated = False
-        for key in value.keys() & fields:
-            output[key], cut = project(value[key], fields, depth + 1)
-            truncated |= cut
-        return output, truncated
-    if isinstance(value, list):
-        values = [project(item, fields, depth + 1) for item in value[:50]]
-        return [item for item, cut in values], len(value) > 50 or any(cut for item, cut in values)
-    if isinstance(value, str):
-        return value[:500], len(value) > 500
-    return value, False
+        output, keys, truncated = {}, value.keys() & fields, False
+    else:
+        output, keys, truncated = value[:50], range(min(len(value), 50)), len(value) > 50
+    for key in keys:
+        output[key], cut = project(value[key], fields, depth + 1)
+        truncated |= cut
+    return output, truncated
 
 
 class LiveService:
