@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 from app.core.datetime_compat import UTC
 from app.models.application_user import ApplicationUser
 from app.modules.wiki.models import WikiConversationMetricsBackfillJob
-from app.modules.wiki.services.conversation_governance import update_wiki_conversation_governance_config
+from app.modules.wiki.services.conversation_governance import (
+    update_wiki_conversation_governance_config,
+)
 from app.modules.wiki.services.conversation_metrics import refresh_wiki_conversation_daily_metrics
 
 ACTIVE_BACKFILL_STATUSES = {"pending", "running"}
@@ -62,7 +64,7 @@ class WikiConversationMetricsBackfillJobChainSummaryReadModel:
 def _serialize_job(job: WikiConversationMetricsBackfillJob) -> WikiConversationMetricsBackfillJobReadModel:
     total_days = max(int(job.progress_total_days or 0), 0)
     completed_days = max(int(job.progress_completed_days or 0), 0)
-    progress_percent = 0 if total_days <= 0 else min(int(round((completed_days / total_days) * 100)), 100)
+    progress_percent = 0 if total_days <= 0 else min(round((completed_days / total_days) * 100), 100)
     return WikiConversationMetricsBackfillJobReadModel(
         id=job.id,
         parent_job_id=job.parent_job_id,
@@ -443,8 +445,7 @@ def run_wiki_conversation_metrics_backfill_job(db: Session, *, job_id: uuid.UUID
         if job is None or job.status not in ACTIVE_BACKFILL_STATUSES:
             return
         _validate_job_chain_state(db, job=job)
-        if job.status == "pending":
-            job.status = "running"
+        job.status = "running"
         if job.started_at is None:
             job.started_at = datetime.now(UTC)
         job.progress_message = "Preparazione backfill metriche conversazioni."
