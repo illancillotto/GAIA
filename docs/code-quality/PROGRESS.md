@@ -15132,3 +15132,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1708 -> 1707, Warning 2646 -> 2645, violation
   4354 -> 4352, callable cognitive >200 7 -> 7, somma cognitive 73862 -> 73843. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 71 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R549 operazioni import delle carte carburante (IMPROVED, guadagno reale -3): `firstFile`
+    di R535 spostato senza modifiche in `lib/file-input.ts` e condiviso con la modale White;
+    `errorMessageOr` nel catch;
+  - R550 operazioni modale workspace (IMPROVED) 14 -> 10: la guardia di render si riduce a
+    `!frameSrc`, che e non-null solo con modale aperta e link presente;
+  - R551 presenze controllo dei buoni pasto (IMPROVED) 14 -> 12: `errorMessageOr`;
+  - R552 wiki console MCP (TEST_ONLY): la riduzione trovata (-2 decisioni) allungherebbe di
+    tre righe un componente legacy e il ratchet la blocca; resta la caratterizzazione;
+  - R553 catasto KPI dei distretti (IMPROVED) 13 -> 9: tolti due `or 0` su aggregati senza
+    GROUP BY gia protetti da COUNT/COALESCE; i `Decimal(x or 0)` restano perche vivi.
+- Gate (clone privato INT56, giro completo): backend 10500 passati e 449 skip, smoke, tsc,
+  eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a zero
+  finding; Graphify operazioni, presenze, wiki, catasto, frontend e backend exit 0.
+  Frontend 8250/8252: un test di `elaborazioni-archive-workspace` e uno di
+  `riordino-issue-panel-r434`, file non toccati, falliscono solo sotto carico e passano
+  53/53 isolati in due esecuzioni.
+- Metriche di repository: Error 1707 -> 1707, Warning 2645 -> 2645, violation
+  4352 -> 4352, callable cognitive >200 7 -> 7, somma cognitive 73843 -> 73823. Goal
+  globale non raggiunto.
