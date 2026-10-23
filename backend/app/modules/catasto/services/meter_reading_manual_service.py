@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
-from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -150,9 +150,9 @@ def update_meter_reading_manual_corrections(
     change_note = _clean_optional_text(payload.get("change_note"))
 
     next_corrections = dict(reading.manual_corrections) if isinstance(reading.manual_corrections, dict) else {}
+    import_snapshot = reading.import_payload_json if isinstance(reading.import_payload_json, dict) else {}
     for field, value in corrections.items():
         normalized = _clean_optional_text(value)
-        import_snapshot = reading.import_payload_json if isinstance(reading.import_payload_json, dict) else {}
         if normalized == _clean_optional_text(import_snapshot.get(field)):
             next_corrections.pop(field, None)
         else:
@@ -162,15 +162,10 @@ def update_meter_reading_manual_corrections(
     subject_display_name = revalidate_meter_reading(db, reading)
     reading.manual_corrections = next_corrections or None
     reading.manual_override_updated_by = current_user.id
-    reading.manual_override_updated_at = datetime.now(timezone.utc)
+    reading.manual_override_updated_at = datetime.now(UTC)
 
     new_values = {field: getattr(reading, field) for field in EDITABLE_FIELDS}
-    changed_fields = {
-        field: {"from": previous_values[field], "to": new_values[field]}
-        for field in EDITABLE_FIELDS
-        if previous_values[field] != new_values[field]
-    }
-    if changed_fields:
+    if previous_values != new_values:
         db.add(
             CatMeterReadingManualAudit(
                 meter_reading_id=reading.id,
@@ -204,7 +199,7 @@ def validate_meter_reading_manually(
     reading.validation_status = next_status
     reading.validation_messages = next_messages
     reading.manual_override_updated_by = current_user.id
-    reading.manual_override_updated_at = datetime.now(timezone.utc)
+    reading.manual_override_updated_at = datetime.now(UTC)
 
     db.add(
         CatMeterReadingManualAudit(
