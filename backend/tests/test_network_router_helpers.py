@@ -109,6 +109,83 @@ def test_rdap_unavailable_and_malformed_range(monkeypatch: pytest.MonkeyPatch) -
     assert devices._summarize_ip_whois("1.1.1.1").cidr == []
 
 
+def test_ip_whois_summary_full_shape(monkeypatch: pytest.MonkeyPatch) -> None:
+    private = devices._summarize_ip_whois("127.0.0.1").model_dump()
+    assert private == {
+        "ip_address": "127.0.0.1",
+        "scope": "IP privato",
+        "is_private": True,
+        "is_loopback": False,
+        "is_link_local": False,
+        "rdap_status": "not_applicable",
+        "label": "Rete interna GAIA/LAN privata",
+        "network_name": None,
+        "handle": None,
+        "country": None,
+        "start_address": None,
+        "end_address": None,
+        "cidr": [],
+        "entities": [],
+        "external_url": None,
+        "raw": None,
+    }
+    link_local = devices._summarize_ip_whois("fe80::1").model_dump()
+    assert (link_local["is_private"], link_local["is_link_local"]) == (True, False)
+
+    payload = {
+        "startAddress": "8.8.8.0",
+        "endAddress": "8.8.9.255",
+        "name": "GOGL",
+        "handle": "NET-8-8-8-0-1",
+        "country": "US",
+        "entities": [{"vcardArray": ["vcard", [["fn", {}, "text", "Google LLC"]]]}],
+    }
+    monkeypatch.setattr(
+        devices.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: JsonResponse(json.dumps(payload).encode()),
+    )
+    assert devices._summarize_ip_whois("8.8.8.8").model_dump() == {
+        "ip_address": "8.8.8.8",
+        "scope": "IP pubblico",
+        "is_private": False,
+        "is_loopback": False,
+        "is_link_local": False,
+        "rdap_status": "ok",
+        "label": "Google LLC",
+        "network_name": "GOGL",
+        "handle": "NET-8-8-8-0-1",
+        "country": "US",
+        "start_address": "8.8.8.0",
+        "end_address": "8.8.9.255",
+        "cidr": ["8.8.8.0/23"],
+        "entities": ["Google LLC"],
+        "external_url": "https://rdap.org/ip/8.8.8.8",
+        "raw": payload,
+    }
+
+    payload = {"startAddress": "", "endAddress": "8.8.9.255", "name": ""}
+    result = devices._summarize_ip_whois("8.8.8.8")
+    assert (result.start_address, result.end_address, result.cidr) == (
+        "",
+        "8.8.9.255",
+        [],
+    )
+    assert result.network_name == ""
+
+    payload = {"startAddress": "8.8.8.0", "endAddress": None}
+    result = devices._summarize_ip_whois("8.8.8.8")
+    assert (result.start_address, result.end_address, result.cidr) == (
+        "8.8.8.0",
+        None,
+        [],
+    )
+
+    payload = ["not", "a", "dict"]
+    with pytest.raises(AttributeError):
+        devices._summarize_ip_whois("8.8.8.8")
+
+
 def test_endpoint_label_and_traffic_helpers() -> None:
     device = NetworkDevice(id=4, ip_address="10.0.0.4", display_name="Linked")
     db = MagicMock()
