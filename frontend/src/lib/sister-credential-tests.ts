@@ -101,68 +101,72 @@ function stopRemainingCredentials(
   }
 }
 
+type ResolvedPoolTestOptions = SisterCredentialPoolTestOptions &
+  Required<Pick<SisterCredentialPoolTestOptions, "pollIntervalMs" | "maxPollAttempts" | "wait">>;
+
+/** Runs one credential test; resolves `false` when the pool was cancelled before the test concluded. */
+async function testSisterCredential(options: ResolvedPoolTestOptions, credential: ElaborazioneCredential) {
+  options.onProgress({
+    credentialId: credential.id,
+    phase: "running",
+    message: "Avvio del test sul worker SISTER.",
+    result: null,
+  });
+
+  try {
+    let result = await options.startTest(credential.id);
+    let pollAttempts = 0;
+    options.onProgress(classifySisterCredentialTest(credential.id, result));
+
+    while (isSisterCredentialTestRunning(result.status) && pollAttempts < options.maxPollAttempts) {
+      await options.wait(options.pollIntervalMs);
+      if (options.signal?.aborted) {
+        return false;
+      }
+      result = await options.getTest(result.id);
+      pollAttempts += 1;
+      options.onProgress(classifySisterCredentialTest(credential.id, result));
+    }
+
+    if (isSisterCredentialTestRunning(result.status)) {
+      options.onProgress({
+        credentialId: credential.id,
+        phase: "error",
+        message: "Timeout: il worker non ha concluso il test entro il tempo previsto.",
+        result,
+      });
+    } else {
+      options.onTerminalResult?.(result);
+    }
+  } catch (error) {
+    if (options.signal?.aborted) {
+      return false;
+    }
+    options.onProgress({
+      credentialId: credential.id,
+      phase: "error",
+      message: errorMessage(error),
+      result: null,
+    });
+  }
+  return true;
+}
+
 export async function testSisterCredentialPool(
   options: SisterCredentialPoolTestOptions,
 ): Promise<SisterCredentialPoolTestResult> {
   const pollIntervalMs = options.pollIntervalMs ?? 1500;
   const maxPollAttempts = options.maxPollAttempts ?? 120;
   const wait = options.wait ?? defaultWait;
-  let processed = 0;
+  const resolvedOptions = { ...options, pollIntervalMs, maxPollAttempts, wait };
 
   for (const [index, credential] of options.credentials.entries()) {
-    if (options.signal?.aborted) {
+    if (options.signal?.aborted || !(await testSisterCredential(resolvedOptions, credential))) {
       stopRemainingCredentials(options.credentials, index, options.onProgress);
-      return { cancelled: true, processed };
+      // Every earlier iteration completed its credential, so the index is the processed count.
+      return { cancelled: true, processed: index };
     }
-
-    options.onProgress({
-      credentialId: credential.id,
-      phase: "running",
-      message: "Avvio del test sul worker SISTER.",
-      result: null,
-    });
-
-    try {
-      let result = await options.startTest(credential.id);
-      let pollAttempts = 0;
-      options.onProgress(classifySisterCredentialTest(credential.id, result));
-
-      while (isSisterCredentialTestRunning(result.status) && pollAttempts < maxPollAttempts) {
-        await wait(pollIntervalMs);
-        if (options.signal?.aborted) {
-          stopRemainingCredentials(options.credentials, index, options.onProgress);
-          return { cancelled: true, processed };
-        }
-        result = await options.getTest(result.id);
-        pollAttempts += 1;
-        options.onProgress(classifySisterCredentialTest(credential.id, result));
-      }
-
-      if (isSisterCredentialTestRunning(result.status)) {
-        options.onProgress({
-          credentialId: credential.id,
-          phase: "error",
-          message: "Timeout: il worker non ha concluso il test entro il tempo previsto.",
-          result,
-        });
-      } else {
-        options.onTerminalResult?.(result);
-      }
-    } catch (error) {
-      if (options.signal?.aborted) {
-        stopRemainingCredentials(options.credentials, index, options.onProgress);
-        return { cancelled: true, processed };
-      }
-      options.onProgress({
-        credentialId: credential.id,
-        phase: "error",
-        message: errorMessage(error),
-        result: null,
-      });
-    }
-
-    processed += 1;
   }
 
-  return { cancelled: false, processed };
+  return { cancelled: false, processed: options.credentials.length };
 }

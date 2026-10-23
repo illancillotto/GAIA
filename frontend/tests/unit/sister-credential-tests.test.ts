@@ -290,4 +290,233 @@ describe("SISTER credential test orchestration", () => {
       vi.useRealTimers();
     }
   });
+  test("characterizes the exact call order, polling arguments and progress messages", async () => {
+    const calls: string[] = [];
+    const progress: SisterCredentialTestProgress[] = [];
+    const pending = result("test-one", { status: "pending", authenticated: null, success: null, message: null });
+    const processing = result("test-one-b", { status: "processing", authenticated: null, success: null });
+    const done = result("test-one-c", { authenticated: false, success: false, reachable: true, message: null });
+
+    const run = await testSisterCredentialPool({
+      credentials: [credential("one"), credential("two")],
+      startTest: async (credentialId) => {
+        calls.push(`start:${credentialId}`);
+        return credentialId === "one"
+          ? pending
+          : result("test-two", {
+              status: "failed",
+              authenticated: false,
+              success: false,
+              reachable: false,
+              message: null,
+            });
+      },
+      getTest: async (testId) => {
+        calls.push(`get:${testId}`);
+        return testId === "test-one" ? processing : done;
+      },
+      wait: async (delayMs) => {
+        calls.push(`wait:${delayMs}`);
+      },
+      onProgress: (item) => {
+        calls.push(`progress:${item.credentialId}:${item.phase}`);
+        progress.push(item);
+      },
+      onTerminalResult: (item) => calls.push(`terminal:${item.id}`),
+      pollIntervalMs: 7,
+      maxPollAttempts: 5,
+    });
+
+    expect(run).toEqual({ cancelled: false, processed: 2 });
+    expect(calls).toEqual([
+      "progress:one:running",
+      "start:one",
+      "progress:one:running",
+      "wait:7",
+      "get:test-one",
+      "progress:one:running",
+      "wait:7",
+      "get:test-one-b",
+      "progress:one:warning",
+      "terminal:test-one-c",
+      "progress:two:running",
+      "start:two",
+      "progress:two:error",
+      "terminal:test-two",
+    ]);
+    expect(progress.map((item) => [item.message, item.result?.id ?? null])).toEqual([
+      ["Avvio del test sul worker SISTER.", null],
+      ["Verifica in corso sul worker SISTER.", "test-one"],
+      ["ok", "test-one-b"],
+      ["Portale raggiungibile, autenticazione non confermata.", "test-one-c"],
+      ["Avvio del test sul worker SISTER.", null],
+      ["Test credenziale SISTER fallito.", "test-two"],
+    ]);
+  });
+
+  test("times out after the configured poll attempts and continues with the next credential", async () => {
+    const pending = result("test-one", { status: "pending", authenticated: null, success: null });
+    const getTest = vi.fn().mockResolvedValue(pending);
+    const wait = vi.fn().mockResolvedValue(undefined);
+    const onTerminalResult = vi.fn();
+    const progress: SisterCredentialTestProgress[] = [];
+
+    const run = await testSisterCredentialPool({
+      credentials: [credential("one"), credential("two")],
+      startTest: vi.fn().mockResolvedValueOnce(pending).mockResolvedValueOnce(result("test-two")),
+      getTest,
+      wait,
+      onProgress: (item) => progress.push(item),
+      onTerminalResult,
+      maxPollAttempts: 2,
+    });
+
+    expect(run).toEqual({ cancelled: false, processed: 2 });
+    expect(getTest).toHaveBeenCalledTimes(2);
+    expect(wait.mock.calls).toEqual([[1500], [1500]]);
+    expect(progress.map((item) => [item.credentialId, item.phase])).toEqual([
+      ["one", "running"],
+      ["one", "running"],
+      ["one", "running"],
+      ["one", "running"],
+      ["one", "error"],
+      ["two", "running"],
+      ["two", "success"],
+    ]);
+    expect(progress[4]).toEqual({
+      credentialId: "one",
+      phase: "error",
+      message: "Timeout: il worker non ha concluso il test entro il tempo previsto.",
+      result: pending,
+    });
+    expect(onTerminalResult.mock.calls.map(([item]) => item.id)).toEqual(["test-two"]);
+  });
+
+  test("stops without polling when cancelled during the wait of a later credential", async () => {
+    const controller = new AbortController();
+    const progress: SisterCredentialTestProgress[] = [];
+    const getTest = vi.fn();
+    const startTest = vi
+      .fn()
+      .mockResolvedValueOnce(result("test-one"))
+      .mockResolvedValueOnce(result("test-two", { status: "pending", authenticated: null, success: null }));
+
+    const run = await testSisterCredentialPool({
+      credentials: [credential("one"), credential("two"), credential("three")],
+      startTest,
+      getTest,
+      onProgress: (item) => progress.push(item),
+      signal: controller.signal,
+      wait: async () => controller.abort(),
+    });
+
+    expect(run).toEqual({ cancelled: true, processed: 1 });
+    expect(startTest.mock.calls).toEqual([["one"], ["two"]]);
+    expect(getTest).not.toHaveBeenCalled();
+    expect(progress.map((item) => [item.credentialId, item.phase])).toEqual([
+      ["one", "running"],
+      ["one", "success"],
+      ["two", "running"],
+      ["two", "running"],
+      ["two", "stopped"],
+      ["three", "stopped"],
+    ]);
+    const stoppedMessage = "Test non eseguito: verifica del pool interrotta.";
+    expect(progress.slice(-2)).toEqual([
+      { credentialId: "two", phase: "stopped", message: stoppedMessage, result: null },
+      { credentialId: "three", phase: "stopped", message: stoppedMessage, result: null },
+    ]);
+  });
+
+  test("handles cancellation raised by a polling request", async () => {
+    const controller = new AbortController();
+    const progress: SisterCredentialTestProgress[] = [];
+
+    const run = await testSisterCredentialPool({
+      credentials: [credential("one"), credential("two")],
+      startTest: vi
+        .fn()
+        .mockResolvedValue(result("test-one", { status: "pending", authenticated: null, success: null })),
+      getTest: async () => {
+        controller.abort();
+        throw new Error("aborted poll");
+      },
+      onProgress: (item) => progress.push(item),
+      signal: controller.signal,
+      wait: vi.fn().mockResolvedValue(undefined),
+    });
+
+    expect(run).toEqual({ cancelled: true, processed: 0 });
+    expect(progress.map((item) => [item.credentialId, item.phase])).toEqual([
+      ["one", "running"],
+      ["one", "running"],
+      ["one", "stopped"],
+      ["two", "stopped"],
+    ]);
+  });
+
+  test("reports polling and terminal callback failures as credential errors", async () => {
+    const progress: SisterCredentialTestProgress[] = [];
+
+    const run = await testSisterCredentialPool({
+      credentials: [credential("one"), credential("two")],
+      startTest: async (credentialId) =>
+        credentialId === "one"
+          ? result("test-one", { status: "pending", authenticated: null, success: null })
+          : result("test-two"),
+      getTest: async () => {
+        throw new Error("poll failed");
+      },
+      onProgress: (item) => progress.push(item),
+      onTerminalResult: () => {
+        throw new Error("terminal failed");
+      },
+      wait: vi.fn().mockResolvedValue(undefined),
+    });
+
+    expect(run).toEqual({ cancelled: false, processed: 2 });
+    expect(progress.filter((item) => item.phase === "error")).toEqual([
+      { credentialId: "one", phase: "error", message: "poll failed", result: null },
+      { credentialId: "two", phase: "error", message: "terminal failed", result: null },
+    ]);
+  });
+
+  test("propagates a failure of the start progress callback without calling the API", async () => {
+    const startTest = vi.fn();
+
+    await expect(
+      testSisterCredentialPool({
+        credentials: [credential("one")],
+        startTest,
+        getTest: vi.fn(),
+        onProgress: () => {
+          throw new Error("progress failed");
+        },
+      }),
+    ).rejects.toThrow("progress failed");
+    expect(startTest).not.toHaveBeenCalled();
+  });
+
+  test("waits on the browser timer for the configured interval", async () => {
+    vi.useFakeTimers();
+    try {
+      const getTest = vi.fn().mockResolvedValue(result("test-one"));
+      const promise = testSisterCredentialPool({
+        credentials: [credential("one")],
+        startTest: vi.fn().mockResolvedValue(
+          result("test-one", { status: "pending", authenticated: null, success: null }),
+        ),
+        getTest,
+        onProgress: vi.fn(),
+        pollIntervalMs: 200,
+      });
+      await vi.advanceTimersByTimeAsync(199);
+      expect(getTest).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(promise).resolves.toEqual({ cancelled: false, processed: 1 });
+      expect(getTest).toHaveBeenCalledWith("test-one");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
