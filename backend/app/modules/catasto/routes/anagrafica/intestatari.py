@@ -96,15 +96,15 @@ def _intestatario_response_from_utenza_row(
         if all((subject is not None, person is not None)):
             return _person_response_from_db(person, subject, deceduto=row.deceduto)
 
-    cognome, nome = _split_denominazione(row.denominazione)
     codice_fiscale = _normalize_cf(row.codice_fiscale) or ""
+    cognome, nome = _split_denominazione(row.denominazione) if codice_fiscale else (None, None)
     return CatIntestatarioResponse(
         id=row.subject_id or row.id,
         codice_fiscale=codice_fiscale,
         denominazione=row.denominazione,
         tipo="PF" if len(codice_fiscale) == 16 else "PG" if codice_fiscale else None,
-        cognome=cognome if codice_fiscale else None,
-        nome=nome if codice_fiscale else None,
+        cognome=cognome,
+        nome=nome,
         data_nascita=row.data_nascita,
         luogo_nascita=row.luogo_nascita,
         indirizzo=row.residenza,
