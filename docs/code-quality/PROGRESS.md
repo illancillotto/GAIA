@@ -14786,3 +14786,28 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1722 -> 1721, Warning 2713 -> 2707, violation
   4435 -> 4428, callable cognitive >200 7 -> 7, somma cognitive 74276 -> 74243. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 55 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R469 elaborazioni lookup del client involture Capacitas 20 -> 17: decodifica delle
+    righe unificata (stessa forma `get` annidata dell'originale, stessi errori);
+  - R470 rete wrapper dei job di telemetria 20 -> 14: acquisizione e rilascio dell'advisory
+    lock con un solo helper (D-NW1 rispettato; +7 LOC sul file, di cui +3 per lo split
+    I001);
+  - R471 wiki selezione delle capability 20 -> 15: punteggi ridondanti unificati e `max`
+    al posto dell'ordinamento con `key` sul solo punteggio (differenziale del reviewer
+    sull'originale vero, 2,25 milioni di casi);
+  - R472 gis geometrie dalle coordinate 20 -> 7: limiti del numero di coppie da tabella con
+    la stessa precedenza di riconoscimento dei tipi (cyclomatic del file +1);
+  - R473 operazioni carte carburante 20 -> 15: nome operatore e ricaricamento dopo la
+    chiusura dei dialog deduplicati, due guardie morte rimosse con prova sui chiamanti.
+- Gate (clone privato INT43, modalita mirata): backend mirato exit 0; frontend
+  8010/8013 con 3 failure sotto carico in file non toccati (flaky noti), rieseguite isolate
+  due volte a 126/126; smoke, tsc, eslint, quality-test, complexity-check, next build,
+  ratchet merge-base e branch a zero finding; Graphify wiki, network, operazioni, frontend
+  e backend exit 0.
+- Metriche di repository: Error 1721 -> 1721, Warning 2707 -> 2701, violation
+  4428 -> 4422, callable cognitive >200 7 -> 7, somma cognitive 74243 -> 74208. Goal
+  globale non raggiunto.
