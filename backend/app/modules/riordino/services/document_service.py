@@ -8,10 +8,14 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import HTTPException, UploadFile, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.riordino.enums import ALLOWED_MIME_TYPES, DOCUMENT_STORAGE_ROOT, EventType, MAX_FILE_SIZE
+from app.modules.riordino.enums import (
+    ALLOWED_MIME_TYPES,
+    DOCUMENT_STORAGE_ROOT,
+    MAX_FILE_SIZE,
+    EventType,
+)
 from app.modules.riordino.models import RiordinoDocument, RiordinoPhase, RiordinoStep
 from app.modules.riordino.repositories import DocumentRepository, PracticeRepository
 from app.modules.riordino.services.common import create_event, require_admin_like, utcnow
@@ -19,6 +23,12 @@ from app.modules.riordino.services.common import create_event, require_admin_lik
 
 def _storage_root() -> Path:
     return Path(os.getenv("GAIA_RIORDINO_STORAGE_ROOT", DOCUMENT_STORAGE_ROOT))
+
+
+def _folder_code(db: Session, model: type, entity_id: UUID | None, attribute: str) -> str:
+    """Storage folder of a phase/step: its code when it exists, ``_general`` otherwise."""
+    entity = db.get(model, entity_id) if entity_id else None
+    return getattr(entity, attribute) if entity else "_general"
 
 
 def upload_document(
@@ -43,14 +53,8 @@ def upload_document(
     if len(content) > MAX_FILE_SIZE:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="File too large")
 
-    phase_code = "_general"
-    if phase_id:
-        phase = db.get(RiordinoPhase, phase_id)
-        phase_code = phase.phase_code if phase else phase_code
-    step_code = "_general"
-    if step_id:
-        step = db.get(RiordinoStep, step_id)
-        step_code = step.code if step else step_code
+    phase_code = _folder_code(db, RiordinoPhase, phase_id, "phase_code")
+    step_code = _folder_code(db, RiordinoStep, step_id, "code")
 
     extension = Path(file.filename or "upload.bin").suffix or ".bin"
     filename = f"{uuid.uuid4()}{extension}"
@@ -59,7 +63,8 @@ def upload_document(
     full_path = target_dir / filename
     full_path.write_bytes(content)
 
-    version_no = DocumentRepository(db).next_version(practice_id, step_id, file.filename or filename)
+    original_filename = file.filename or filename
+    version_no = DocumentRepository(db).next_version(practice_id, step_id, original_filename)
     document = RiordinoDocument(
         practice_id=practice_id,
         phase_id=phase_id,
@@ -69,7 +74,7 @@ def upload_document(
         document_type=document_type,
         version_no=version_no,
         storage_path=str(full_path),
-        original_filename=file.filename or filename,
+        original_filename=original_filename,
         mime_type=file.content_type,
         file_size_bytes=len(content),
         uploaded_by=current_user.id,
