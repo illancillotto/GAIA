@@ -14488,3 +14488,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1775 -> 1774, Warning 2715 -> 2712, violation
   4490 -> 4486, callable cognitive >200 7 -> 7, somma cognitive 74910 -> 74863. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 41 e gate mirati
+
+- Strategia di gate (decisione utente): per ogni integrazione la suite backend gira solo
+  sui test toccati o che importano i moduli runtime modificati; frontend, smoke, tsc,
+  eslint, quality-test, lint, complexity-check, ratchet merge-base e branch, next build e
+  Graphify restano completi. La suite backend completa gira ogni tre integrazioni.
+  Tempo per ciclo da circa 33 a circa 14 minuti.
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R399 elaborazioni storico anagrafica Capacitas 33 -> 29: lettore per suffisso da
+    tabella (stessi argomenti per csv e xlsx);
+  - R400 presenze retry job di sync selezionati 32 -> 24: letture di `params_json`
+    deduplicate;
+  - R401 presenze etichette terminali di timbratura 32 -> 8: fallback e
+    normalizzazioni morti rimossi (fuzz su 400000 input grezzi, 0 differenze);
+  - R402 wiki guardrail di navigazione 32 -> 24 (differenziale indipendente su 60176
+    casi, 0 differenze);
+  - R403 rete pagina utenti NAS 32 -> 29: rami del filtro attivita uniti (`is_active`
+    booleano non nullable lungo tutto il percorso).
+- Gate (clone privato INT33, modalita mirata): backend mirato (23 file di test) exit 0,
+  frontend 7570/7570, smoke, tsc, eslint, quality-test, complexity-check, next build,
+  ratchet merge-base e branch a zero finding; Graphify presenze, wiki, network,
+  frontend e backend exit 0.
+- Metriche di repository: Error 1774 -> 1770, Warning 2712 -> 2714, violation
+  4486 -> 4484, callable cognitive >200 7 -> 7, somma cognitive 74863 -> 74810. Goal
+  globale non raggiunto.
