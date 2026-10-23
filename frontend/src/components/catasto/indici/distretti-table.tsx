@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 
-import type { CatIndiceGroupSummary, CatIndiceOverview } from "@/types/catasto";
+import type { CatIndiceBreakdownSummary, CatIndiceGroupSummary, CatIndiceOverview } from "@/types/catasto";
 
 const INDEX_COLORS: Record<string, string> = {
   alta_pressione: "#14532d",
@@ -152,6 +152,19 @@ export function compareDistrettoRows(left: DistrettoTableRow, right: DistrettoTa
   return sort.direction === "asc" ? result : -result;
 }
 
+function distrettoAnalyticsMetrics(analytics?: CatIndiceBreakdownSummary) {
+  return {
+    particelle: analytics?.particelle_count ?? 0,
+    aRuolo: analytics?.ruolo_particelle_count ?? 0,
+    conAnagrafica: analytics?.particelle_con_anagrafica_count ?? 0,
+    supIrrigata: Number(analytics?.superficie_irrigata_ha ?? 0),
+    importoRuolo: Number(analytics?.importo_ruolo ?? 0),
+    importoRuoloManutenzione: Number(analytics?.importo_ruolo_manutenzione ?? 0),
+    importoRuoloIrrigazione: Number(analytics?.importo_ruolo_irrigazione ?? 0),
+    importoRuoloIstituzionale: Number(analytics?.importo_ruolo_istituzionale ?? 0),
+  };
+}
+
 export function buildDistrettoTableRows(groups: CatIndiceGroupSummary[]): DistrettoTableRow[] {
   const rows: DistrettoTableRow[] = [];
   for (const group of groups) {
@@ -164,14 +177,7 @@ export function buildDistrettoTableRows(groups: CatIndiceGroupSummary[]): Distre
         num: distretto.num_distretto.toLowerCase().startsWith("fd") ? distretto.num_distretto.toUpperCase() : distretto.num_distretto,
         nome: distretto.nome_distretto ?? "—",
         haRiferimento: distretto.hectares_reference != null ? Number(distretto.hectares_reference) : null,
-        particelle: analytics?.particelle_count ?? 0,
-        aRuolo: analytics?.ruolo_particelle_count ?? 0,
-        conAnagrafica: analytics?.particelle_con_anagrafica_count ?? 0,
-        supIrrigata: Number(analytics?.superficie_irrigata_ha ?? 0),
-        importoRuolo: Number(analytics?.importo_ruolo ?? 0),
-        importoRuoloManutenzione: Number(analytics?.importo_ruolo_manutenzione ?? 0),
-        importoRuoloIrrigazione: Number(analytics?.importo_ruolo_irrigazione ?? 0),
-        importoRuoloIstituzionale: Number(analytics?.importo_ruolo_istituzionale ?? 0),
+        ...distrettoAnalyticsMetrics(analytics),
       });
     }
   }
@@ -205,17 +211,7 @@ export function summarizeDistrettoRows(rows: DistrettoTableRow[]): DistrettoTabl
       importoRuoloIrrigazione: acc.importoRuoloIrrigazione + row.importoRuoloIrrigazione,
       importoRuoloIstituzionale: acc.importoRuoloIstituzionale + row.importoRuoloIstituzionale,
     }),
-    {
-      haRiferimento: 0,
-      particelle: 0,
-      aRuolo: 0,
-      conAnagrafica: 0,
-      supIrrigata: 0,
-      importoRuolo: 0,
-      importoRuoloManutenzione: 0,
-      importoRuoloIrrigazione: 0,
-      importoRuoloIstituzionale: 0,
-    },
+    { haRiferimento: 0, ...distrettoAnalyticsMetrics() },
   );
 }
 
