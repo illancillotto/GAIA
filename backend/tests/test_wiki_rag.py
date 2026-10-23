@@ -5,7 +5,9 @@ Le dipendenze esterne (DB FTS, codex-lb) sono mockat per isolare la logica.
 
 from __future__ import annotations
 
+import logging
 import uuid
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -17,10 +19,13 @@ from app.db.base import Base
 from app.modules.wiki.models import WikiChunk
 from app.modules.wiki.schemas import WikiChatResponse, WikiChunkSource
 from app.modules.wiki.services.agent_fallback import AgentFallbackError
+from app.modules.wiki.services.openai_client import CHAT_MODEL, SYSTEM_PROMPT
 from app.modules.wiki.services.rag import (
+    WikiPreparedDocsAnswer,
+    _build_context,
+    _build_wiki_unavailable_response,
     _filter_operational_doc_chunks,
     _is_operational_doc_source,
-    _build_context,
     _stream_delta_to_text,
     answer_question,
     answer_question_from_prepared,
@@ -29,7 +34,6 @@ from app.modules.wiki.services.rag import (
     retrieve_chunks,
     stream_answer_from_prepared,
 )
-
 
 # ── fixtures ──────────────────────────────────────────────────────────────────
 
@@ -575,3 +579,203 @@ def test_build_docs_response_from_prepared_returns_answer_when_found() -> None:
     assert resp.found is True
     assert resp.answer == "Risposta finale"
     assert resp.sources == [source]
+
+
+# ── stream_answer_from_prepared: caratterizzazione eventi e telemetria ───────
+
+_RAG_LOGGER = "app.modules.wiki.services.rag"
+_PROVIDER_DOWN = "Wiki provider unavailable during streaming response: %s"
+_AGENT_DOWN_AT_START = "Wiki local agent fallback failed during streaming response: %s"
+_STREAM_BROKEN = "Wiki provider stream interrupted: %s"
+_AGENT_DOWN_AFTER_BREAK = "Wiki local agent fallback failed after stream interruption: %s"
+
+
+def _stream_prepared() -> WikiPreparedDocsAnswer:
+    source = WikiChunkSource(source_file="ARCH.md", section_title="Sezione test", excerpt="...")
+    chunk = _make_chunk("ARCH.md", "Il backend usa FastAPI.")
+    return WikiPreparedDocsAnswer(chunks=[chunk], sources=[source], found=True)
+
+
+def _delta_chunk(content: object) -> object:
+    delta = SimpleNamespace(content=content)
+    return SimpleNamespace(choices=[SimpleNamespace(delta=delta)])
+
+
+def _stream_of(*items: object):
+    for item in items:
+        if isinstance(item, BaseException):
+            raise item
+        yield item
+
+
+def _run_stream(caplog, create_effect: dict, agent_effect: dict) -> tuple[list, list, MagicMock]:
+    prepared = _stream_prepared()
+    client = MagicMock()
+    client.chat.completions.create.configure_mock(**create_effect)
+    caplog.set_level(logging.WARNING, logger=_RAG_LOGGER)
+    with (
+        patch("app.modules.wiki.services.rag.get_openai_client", return_value=client) as get_client,
+        patch("app.modules.wiki.services.rag.answer_with_agent_fallback", **agent_effect) as agent,
+    ):
+        generator = stream_answer_from_prepared(prepared, "Domanda?")
+        get_client.assert_not_called()
+        events = list(generator)
+    logs = [
+        (record.levelname, record.msg, tuple(str(arg) for arg in record.args))
+        for record in caplog.records
+        if record.name == _RAG_LOGGER
+    ]
+    context = _build_context(prepared.chunks)
+    for call in agent.call_args_list:
+        assert call.args == ()
+        assert call.kwargs == {
+            "question": "Domanda?",
+            "context": context,
+            "system_prompt": SYSTEM_PROMPT,
+        }
+    client.chat.completions.create.assert_called_once_with(
+        model=CHAT_MODEL,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": f"Contesto documentale:\n\n{context}\n\n---\n\nDomanda: Domanda?",
+            },
+        ],
+        temperature=0.2,
+        max_tokens=1024,
+        stream=True,
+    )
+    return events, logs, agent
+
+
+def _unavailable_text() -> str:
+    return _build_wiki_unavailable_response(_stream_prepared().sources).answer
+
+
+def test_stream_characterization_happy_path_sequence_without_logs(caplog) -> None:
+    stream = _stream_of(
+        SimpleNamespace(choices=[]),
+        SimpleNamespace(),
+        SimpleNamespace(choices=[SimpleNamespace()]),
+        _delta_chunk("Uno"),
+        _delta_chunk(""),
+        _delta_chunk(None),
+        _delta_chunk([SimpleNamespace(text=" due"), SimpleNamespace(text=7)]),
+        _delta_chunk(" tre"),
+    )
+    events, logs, agent = _run_stream(caplog, {"return_value": stream}, {})
+
+    assert events == ["Uno", " due", " tre"]
+    assert logs == []
+    agent.assert_not_called()
+
+
+@pytest.mark.parametrize("provider_exc", [RuntimeError("503"), TimeoutError("timeout")])
+def test_stream_characterization_provider_failure_uses_agent(caplog, provider_exc) -> None:
+    events, logs, agent = _run_stream(
+        caplog, {"side_effect": provider_exc}, {"return_value": "Risposta agent"}
+    )
+
+    assert events == ["Risposta agent"]
+    assert logs == [("WARNING", _PROVIDER_DOWN, (str(provider_exc),))]
+    assert agent.call_count == 1
+
+
+@pytest.mark.parametrize("provider_exc", [RuntimeError("503"), TimeoutError("timeout")])
+def test_stream_characterization_provider_and_agent_failure(caplog, provider_exc) -> None:
+    events, logs, agent = _run_stream(
+        caplog, {"side_effect": provider_exc}, {"side_effect": AgentFallbackError("agent ko")}
+    )
+
+    assert events == [_unavailable_text()]
+    assert logs == [
+        ("WARNING", _PROVIDER_DOWN, (str(provider_exc),)),
+        ("WARNING", _AGENT_DOWN_AT_START, ("agent ko",)),
+    ]
+    assert agent.call_count == 1
+
+
+@pytest.mark.parametrize("stream_exc", [RuntimeError("rotto"), TimeoutError("read timeout")])
+def test_stream_characterization_break_before_output_uses_agent(caplog, stream_exc) -> None:
+    stream = _stream_of(_delta_chunk(""), stream_exc)
+    events, logs, agent = _run_stream(
+        caplog, {"return_value": stream}, {"return_value": "Risposta agent"}
+    )
+
+    assert events == ["Risposta agent"]
+    assert logs == [("WARNING", _STREAM_BROKEN, (str(stream_exc),))]
+    assert agent.call_count == 1
+
+
+def test_stream_characterization_break_before_output_and_agent_failure(caplog) -> None:
+    stream = _stream_of(RuntimeError("rotto"))
+    events, logs, agent = _run_stream(
+        caplog, {"return_value": stream}, {"side_effect": AgentFallbackError("agent ko")}
+    )
+
+    assert events == [_unavailable_text()]
+    assert logs == [
+        ("WARNING", _STREAM_BROKEN, ("rotto",)),
+        ("WARNING", _AGENT_DOWN_AFTER_BREAK, ("agent ko",)),
+    ]
+    assert agent.call_count == 1
+
+
+def test_stream_characterization_break_after_output_stops_silently(caplog) -> None:
+    stream = _stream_of(_delta_chunk("Uno"), _delta_chunk(" due"), TimeoutError("read timeout"))
+    events, logs, agent = _run_stream(
+        caplog, {"return_value": stream}, {"return_value": "Risposta agent"}
+    )
+
+    assert events == ["Uno", " due"]
+    assert logs == [("WARNING", _STREAM_BROKEN, ("read timeout",))]
+    agent.assert_not_called()
+
+
+def test_stream_characterization_unexpected_agent_error_propagates(caplog) -> None:
+    with pytest.raises(ValueError, match="bug agent"):
+        _run_stream(caplog, {"side_effect": RuntimeError("503")}, {"side_effect": ValueError("bug agent")})
+
+
+def test_stream_characterization_not_found_skips_provider() -> None:
+    prepared = WikiPreparedDocsAnswer(chunks=[], sources=[], found=False)
+    with patch("app.modules.wiki.services.rag.get_openai_client") as get_client:
+        assert list(stream_answer_from_prepared(prepared, "Domanda?")) == []
+    get_client.assert_not_called()
+
+
+def test_answer_from_prepared_characterization_provider_request() -> None:
+    prepared = _stream_prepared()
+    client = MagicMock()
+    client.chat.completions.create.return_value.choices[0].message.content = "Risposta"
+    with patch("app.modules.wiki.services.rag.get_openai_client", return_value=client):
+        resp = answer_question_from_prepared(prepared, "Domanda?")
+
+    context = _build_context(prepared.chunks)
+    client.chat.completions.create.assert_called_once_with(
+        model=CHAT_MODEL,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": f"Contesto documentale:\n\n{context}\n\n---\n\nDomanda: Domanda?",
+            },
+        ],
+        temperature=0.2,
+        max_tokens=1024,
+    )
+    assert resp.answer == "Risposta"
+
+
+def test_request_context_error_propagates_before_provider_client() -> None:
+    prepared = _stream_prepared()
+    with (
+        patch("app.modules.wiki.services.rag._build_context", side_effect=ValueError("ctx")),
+        patch("app.modules.wiki.services.rag.get_openai_client") as get_client,
+    ):
+        with pytest.raises(ValueError, match="ctx"):
+            list(stream_answer_from_prepared(prepared, "Domanda?"))
+        with pytest.raises(ValueError, match="ctx"):
+            answer_question_from_prepared(prepared, "Domanda?")
+    get_client.assert_not_called()

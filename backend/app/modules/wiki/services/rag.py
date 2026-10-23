@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import logging
-from typing import Any, Iterator
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.modules.wiki.models import WikiChunk
 from app.modules.wiki.schemas import WikiChatResponse, WikiChunkSource
-from app.modules.wiki.services.guardrails import build_page_capability_hint, sanitize_operational_answer
 from app.modules.wiki.services.agent_fallback import AgentFallbackError, answer_with_agent_fallback
+from app.modules.wiki.services.guardrails import (
+    build_page_capability_hint,
+    sanitize_operational_answer,
+)
 from app.modules.wiki.services.openai_client import (
     CHAT_MODEL,
     SYSTEM_PROMPT,
@@ -188,6 +192,20 @@ def prepare_docs_answer(
     )
 
 
+def _build_completion_request(prepared: WikiPreparedDocsAnswer, question: str) -> dict[str, Any]:
+    context = _build_context(prepared.chunks)
+    user_message = f"Contesto documentale:\n\n{context}\n\n---\n\nDomanda: {question}"
+    return {
+        "model": CHAT_MODEL,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_message},
+        ],
+        "temperature": 0.2,
+        "max_tokens": 1024,
+    }
+
+
 def _stream_delta_to_text(delta: Any) -> str:
     if isinstance(delta, str):
         return delta
@@ -209,32 +227,27 @@ def _answer_with_local_agent(prepared: WikiPreparedDocsAnswer, question: str) ->
     )
 
 
+def _stream_fallback_text(prepared: WikiPreparedDocsAnswer, question: str, failure_log: str) -> str:
+    try:
+        return _answer_with_local_agent(prepared, question)
+    except AgentFallbackError as fallback_exc:
+        logger.warning(failure_log, fallback_exc)
+        return _build_wiki_unavailable_response(prepared.sources).answer
+
+
 def stream_answer_from_prepared(prepared: WikiPreparedDocsAnswer, question: str) -> Iterator[str]:
     if not prepared.found:
         return
 
-    context = _build_context(prepared.chunks)
-    user_message = f"Contesto documentale:\n\n{context}\n\n---\n\nDomanda: {question}"
-
+    request = _build_completion_request(prepared, question)
     client = get_openai_client()
     try:
-        stream = client.chat.completions.create(
-            model=CHAT_MODEL,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_message},
-            ],
-            temperature=0.2,
-            max_tokens=1024,
-            stream=True,
-        )
+        stream = client.chat.completions.create(**request, stream=True)
     except Exception as exc:
         logger.warning("Wiki provider unavailable during streaming response: %s", exc)
-        try:
-            yield _answer_with_local_agent(prepared, question)
-        except AgentFallbackError as fallback_exc:
-            logger.warning("Wiki local agent fallback failed during streaming response: %s", fallback_exc)
-            yield _build_wiki_unavailable_response(prepared.sources).answer
+        yield _stream_fallback_text(
+            prepared, question, "Wiki local agent fallback failed during streaming response: %s"
+        )
         return
 
     emitted_content = False
@@ -249,13 +262,10 @@ def stream_answer_from_prepared(prepared: WikiPreparedDocsAnswer, question: str)
                 yield content
     except Exception as exc:
         logger.warning("Wiki provider stream interrupted: %s", exc)
-        if emitted_content:
-            return
-        try:
-            yield _answer_with_local_agent(prepared, question)
-        except AgentFallbackError as fallback_exc:
-            logger.warning("Wiki local agent fallback failed after stream interruption: %s", fallback_exc)
-            yield _build_wiki_unavailable_response(prepared.sources).answer
+        if not emitted_content:
+            yield _stream_fallback_text(
+                prepared, question, "Wiki local agent fallback failed after stream interruption: %s"
+            )
 
 
 def answer_question_from_prepared(
@@ -268,20 +278,10 @@ def answer_question_from_prepared(
     if not prepared.found:
         return _build_not_found_response(module_key, page_path)
 
-    context = _build_context(prepared.chunks)
-    user_message = f"Contesto documentale:\n\n{context}\n\n---\n\nDomanda: {question}"
-
+    request = _build_completion_request(prepared, question)
     client = get_openai_client()
     try:
-        completion = client.chat.completions.create(
-            model=CHAT_MODEL,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_message},
-            ],
-            temperature=0.2,
-            max_tokens=1024,
-        )
+        completion = client.chat.completions.create(**request)
     except Exception as exc:
         logger.warning("Wiki provider unavailable during docs answer: %s", exc)
         try:
