@@ -2716,3 +2716,38 @@ def test_run_comuni_and_multi_district_export_jobs(monkeypatch: pytest.MonkeyPat
     job_routes.run_distretto_export_job_by_id(job_id)
     assert empty_job.status == job_routes.CatastoElaborazioniMassiveJobStatus.FAILED.value
     assert "comuni selezionati" in empty_job.error_message
+
+
+@pytest.mark.parametrize(
+    ("scope_values", "num_distretto", "expected"),
+    [
+        (["8"], "8", ["8"]),
+        (None, "08", ["08"]),
+        (["291"], "291", ["291"]),
+        (["8", "08"], "8, 08", ["8", "08"]),
+    ],
+)
+def test_run_distretto_export_job_keeps_num_distretto_shape(
+    monkeypatch: pytest.MonkeyPatch,
+    scope_values: list[str] | None,
+    num_distretto: str,
+    expected: list[str],
+) -> None:
+    from app.core import database
+
+    received: list[list[str]] = []
+
+    def record_scope_values(values: list[str]) -> list[str]:
+        received.append(list(values))
+        raise RuntimeError("stop after normalization")
+
+    monkeypatch.setattr(distretto_routes, "_normalize_scope_values", record_scope_values)
+    job = _distretto_job(scope_values=scope_values, num_distretto=num_distretto)
+    monkeypatch.setattr(database, "SessionLocal", lambda: _QueuedGetDB([job, job]))
+
+    job_routes.run_distretto_export_job_by_id(job.id)
+
+    assert received == [expected]
+    assert job.status == job_routes.CatastoElaborazioniMassiveJobStatus.FAILED.value
+    assert job.error_message == "stop after normalization"
+    assert job.current_label == "Export fallito."

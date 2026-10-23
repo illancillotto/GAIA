@@ -329,9 +329,7 @@ def run_distretto_export_job_by_id(job_id: UUID) -> None:
             if is_comuni:
                 results, distretto_label = _build_comuni_export_results(db, scope_values), None
             else:
-                results, distretto_label = _build_distretto_export_results(
-                    db, scope_values if len(scope_values) > 1 else scope_values[0]
-                )
+                results, distretto_label = _build_distretto_export_results(db, scope_values)
             if not results:
                 raise ValueError(
                     "Nessuna particella corrente per i comuni selezionati"
