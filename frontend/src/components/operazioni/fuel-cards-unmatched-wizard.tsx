@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { assignFuelCard, getUnmatchedFuelCards, ignoreFuelCardDriver } from "@/features/operazioni/api/client";
 import { cn } from "@/lib/cn";
+import { errorMessageOr } from "@/lib/presentation";
 
 type FuelCardItem = {
   id: string;
@@ -47,7 +48,7 @@ function normalizeKey(value: string): string {
 
 function suggestOperatorId(driver: string | null, operators: OperatorItem[]): string | null {
   if (!driver) return null;
-  const driverBase = driver.split("(")[0]?.trim() ?? driver;
+  const driverBase = driver.split("(")[0].trim();
   const driverKey = normalizeKey(driverBase.replace(",", " "));
   if (!driverKey) return null;
 
@@ -96,8 +97,8 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
     if (!selected) return null;
     const id = suggestOperatorId(selected.driver, operators);
     if (!id) return null;
-    const match = operators.find((op) => op.id === id);
-    return match ? { id, label: operatorLabel(match) } : null;
+    // Invariante: suggestOperatorId restituisce solo l'id di un elemento di questo stesso array `operators`.
+    return { id, label: operatorLabel(operators.find((op) => op.id === id)!) };
   }, [operators, selected]);
 
   const loadData = useCallback(async () => {
@@ -108,7 +109,7 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
       setItems((payload.items ?? []) as FuelCardItem[]);
       setTotal((payload.total ?? payload.items?.length ?? 0) as number);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Errore caricamento carte non matchate");
+      setError(errorMessageOr(err, "Errore caricamento carte non matchate"));
     } finally {
       setIsLoading(false);
     }
@@ -136,20 +137,15 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
   useEffect(() => {
     if (!open) return;
     if (!selected) return;
-    const suggestion = suggestOperatorId(selected.driver, operators);
-    if (suggestion) {
-      setSelectedOperatorId(suggestion);
-    } else {
-      setSelectedOperatorId("");
-    }
+    setSelectedOperatorId(suggestOperatorId(selected.driver, operators) ?? "");
     setOperatorSearch("");
     setNote("");
   }, [open, operators, selected]);
 
   if (!open) return null;
 
+  // Invariante: handleAssign/handleIgnore sono invocati solo dai bottoni del ramo `selected ? (...)` dello stesso render.
   async function handleAssign(): Promise<void> {
-    if (!selected) return;
     if (!selectedOperatorId) {
       setError("Seleziona un operatore per completare l'assegnazione.");
       return;
@@ -157,9 +153,9 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
     setIsSaving(true);
     setError(null);
     try {
-      await assignFuelCard(selected.id, {
+      await assignFuelCard(selected!.id, {
         wc_operator_id: selectedOperatorId,
-        driver_raw: selected.driver ?? null,
+        driver_raw: selected!.driver ?? null,
         note: note.trim() ? note.trim() : null,
       });
       setDidUpdate(true);
@@ -168,18 +164,17 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
       setNote("");
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Assegnazione non riuscita");
+      setError(errorMessageOr(err, "Assegnazione non riuscita"));
     } finally {
       setIsSaving(false);
     }
   }
 
   async function handleIgnore(): Promise<void> {
-    if (!selected) return;
     setIsSaving(true);
     setError(null);
     try {
-      await ignoreFuelCardDriver(selected.id, note.trim() ? note.trim() : null);
+      await ignoreFuelCardDriver(selected!.id, note.trim() ? note.trim() : null);
       setDidUpdate(true);
       setSelected(null);
       setSelectedOperatorId("");
@@ -187,7 +182,7 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
       setNote("");
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Operazione non riuscita");
+      setError(errorMessageOr(err, "Operazione non riuscita"));
     } finally {
       setIsSaving(false);
     }
