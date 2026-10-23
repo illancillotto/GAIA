@@ -60,7 +60,7 @@ def _build_schedule_bootstrap_preview(db: Session) -> PresenzeScheduleBootstrapP
     total_schedule_counts: dict[str, int] = {}
     collaborators_by_schedule_code: dict[str, set[uuid.UUID]] = {}
     for collaborator_id, schedule_code in record_rows:
-        normalized_code = (schedule_code or "").strip().upper()
+        normalized_code = schedule_code.strip().upper()
         if not normalized_code:
             continue
         schedule_counts_by_collaborator.setdefault(collaborator_id, {})
@@ -79,7 +79,7 @@ def _build_schedule_bootstrap_preview(db: Session) -> PresenzeScheduleBootstrapP
         detected_collaborators: set[uuid.UUID] = set()
         for code in preset.source_schedule_codes:
             detected_collaborators.update(collaborators_by_schedule_code.get(code, set()))
-        if detected_records_count <= 0 and not detected_collaborators:
+        if not detected_collaborators:
             continue
         presets.append(
             PresenzeScheduleBootstrapPresetPreview(
@@ -117,7 +117,7 @@ def _build_schedule_bootstrap_preview(db: Session) -> PresenzeScheduleBootstrapP
     collaborator_suggestions: list[PresenzeScheduleBootstrapCollaboratorSuggestion] = []
     for collaborator in collaborators:
         code_counts = schedule_counts_by_collaborator.get(collaborator.id, {})
-        sorted_codes = [code for code, _ in sorted(code_counts.items(), key=lambda item: (-item[1], item[0]))]
+        sorted_codes = sorted(code_counts, key=lambda code: (-code_counts[code], code))
         preset, confidence, reason = _suggest_bootstrap_preset(sorted_codes, code_counts)
         assigned_template_code = assigned_template_codes.get(collaborator.id)
         suggested_template_code = preset.template_code if preset is not None else None

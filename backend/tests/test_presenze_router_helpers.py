@@ -1935,6 +1935,65 @@ def test_bootstrap_preview_ignores_blank_schedule_codes(monkeypatch: pytest.Monk
     assert preview.collaborator_suggestions[0].schedule_codes == []
 
 
+def test_bootstrap_preview_aggregates_detected_presets_and_orders_codes() -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    Base.metadata.create_all(
+        bind=engine,
+        tables=[
+            ApplicationUser.__table__,
+            PresenzeCollaborator.__table__,
+            PresenzeScheduleTemplate.__table__,
+            PresenzeScheduleRule.__table__,
+            PresenzeCollaboratorScheduleAssignment.__table__,
+            PresenzeImportJob.__table__,
+            PresenzeDailyRecord.__table__,
+        ],
+    )
+
+    with SessionLocal() as db:
+        first = PresenzeCollaborator(employee_code="201", company_code="53", name="IMPIEGATO TIE")
+        second = PresenzeCollaborator(employee_code="105", company_code="53", name="OPERAIO ALIAS")
+        third = PresenzeCollaborator(employee_code="300", company_code="53", name="SENZA CODICI")
+        db.add_all([first, second, third])
+        db.flush()
+        first_codes = ["OPESAB", " imp1 ", "IMP1", "opesab", None, ""]
+        for day, code in enumerate(first_codes, start=1):
+            db.add(PresenzeDailyRecord(collaborator_id=first.id, work_date=date(2026, 6, day), schedule_code=code))
+        db.add(PresenzeDailyRecord(collaborator_id=second.id, work_date=date(2026, 6, 1), schedule_code="OPE0613"))
+        db.add(PresenzeDailyRecord(collaborator_id=third.id, work_date=date(2026, 6, 1), schedule_code=None))
+        db.commit()
+
+        preview = router._build_schedule_bootstrap_preview(db)
+
+    assert [
+        (item.preset_key, item.detected_records_count, item.detected_collaborators_count, item.already_exists)
+        for item in preview.presets
+    ] == [
+        ("operai_0714_primo_terzo_sabato", 3, 2, False),
+        ("impiegati_flessibile", 2, 1, False),
+        ("impiegati_rientro", 2, 1, False),
+    ]
+    assert [
+        (
+            item.employee_code,
+            item.schedule_codes,
+            item.dominant_schedule_code,
+            item.suggested_template_code,
+            item.suggestion_confidence,
+            item.configuration_status,
+        )
+        for item in preview.collaborator_suggestions
+    ] == [
+        ("105", ["OPE0613"], "OPE0613", "OPE0714_1E3SAB", "high", "unassigned"),
+        ("201", ["IMP1", "OPESAB"], "IMP1", "IMP1_STD", "high", "unassigned"),
+        ("300", [], None, None, "none", "unassigned"),
+    ]
+    assert preview.detected_collaborators_total == 3
+    assert preview.collaborators_with_suggestion_total == 2
+    assert preview.collaborators_without_assignment_total == 3
+
+
 def test_modular_router_facade_forwards_and_restores_legacy_attributes() -> None:
     original = router._normalize_employee_codes
 
