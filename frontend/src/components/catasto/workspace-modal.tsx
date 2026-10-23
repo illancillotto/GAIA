@@ -95,7 +95,7 @@ export function CatastoWorkspaceModal({
     };
   }, [open, href, onClose]);
 
-  if (!open || !href || !frameSrc) {
+  if (!frameSrc) {
     return null;
   }
 
@@ -122,7 +122,7 @@ export function CatastoWorkspaceModal({
 
         <div className="relative min-h-[70vh] flex-1 overflow-y-auto bg-[#f4f7f5] px-6 py-6">
           {children ? <div className="mb-5">{children}</div> : null}
-          {!children && distrettoPreview ? (
+          {distrettoPreview ? (
             <div className="mb-5">
               <CatastoDistrettoPreviewContent
                 open={open}
