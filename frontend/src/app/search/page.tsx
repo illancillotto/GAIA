@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ProtectedPage } from "@/components/app/protected-page";
 import { getStoredAccessToken } from "@/lib/auth";
 import { searchOperational } from "@/lib/operational-search-api";
+import { errorMessageOr } from "@/lib/presentation";
 import type { OperationalSearchModule, OperationalSearchResult } from "@/types/api";
 
 const moduleLabels: Record<OperationalSearchModule, string> = {
@@ -48,7 +49,7 @@ function SearchContent() {
   const canSearch = queryFromUrl.length >= 2;
 
   useEffect(() => {
-    setQuery((current) => (current === queryFromUrl ? current : queryFromUrl));
+    setQuery(queryFromUrl);
     setActiveModule("all");
   }, [queryFromUrl]);
 
@@ -74,7 +75,7 @@ function SearchContent() {
         /* v8 ignore next -- defensive guard for stale in-flight searches after cleanup. */
         if (cancelled) return;
         setItems([]);
-        setError(searchError instanceof Error ? searchError.message : "Ricerca non disponibile");
+        setError(errorMessageOr(searchError, "Ricerca non disponibile"));
       })
       .finally(() => {
         /* v8 ignore next -- defensive guard for stale in-flight searches after cleanup. */
@@ -90,10 +91,14 @@ function SearchContent() {
 
   const groupedResults = useMemo(() => groupResults(items), [items]);
   const visibleItems = activeModule === "all" ? items : groupedResults[activeModule];
-  const modulesWithCounts = (Object.keys(moduleLabels) as OperationalSearchModule[]).map((module) => ({
-    module,
-    count: groupedResults[module].length,
-  }));
+  const filterChips: { module: OperationalSearchModule | "all"; label: string; count: number }[] = [
+    { module: "all", label: "Tutto", count: items.length },
+    ...(Object.keys(moduleLabels) as OperationalSearchModule[]).map((module) => ({
+      module,
+      label: moduleLabels[module],
+      count: groupedResults[module].length,
+    })),
+  ];
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -142,16 +147,7 @@ function SearchContent() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                activeModule === "all" ? "border-emerald-900 bg-emerald-900 text-white" : "border-gray-200 bg-white text-gray-600"
-              }`}
-              onClick={() => setActiveModule("all")}
-            >
-              Tutto {items.length}
-            </button>
-            {modulesWithCounts.map(({ module, count }) => (
+            {filterChips.map(({ module, label, count }) => (
               <button
                 key={module}
                 type="button"
@@ -160,7 +156,7 @@ function SearchContent() {
                 }`}
                 onClick={() => setActiveModule(module)}
               >
-                {moduleLabels[module]} {count}
+                {label} {count}
               </button>
             ))}
           </div>

@@ -163,4 +163,57 @@ describe("OperationalSearchPage", () => {
 
     expect(await screen.findByText("Backend ricerca non disponibile")).toBeInTheDocument();
   });
+
+  test("renders the module filter chips in order with active styling", async () => {
+    mocks.query = "q=rossi";
+    mocks.searchOperational.mockResolvedValue({
+      query: "rossi",
+      total: 2,
+      modules: ["ruolo", "catasto"],
+      items: [
+        { id: "a-1", module: "ruolo", type: "avviso", title: "Avviso 1", subtitle: "Ruolo", description: null, href: "/ruolo/a-1", score: 9, metadata: {} },
+        { id: "a-2", module: "ruolo", type: "avviso", title: "Avviso 2", subtitle: "Ruolo", description: null, href: "/ruolo/a-2", score: 8, metadata: {} },
+      ],
+    });
+
+    render(<OperationalSearchPage />);
+    expect(await screen.findByText("Avviso 1")).toBeInTheDocument();
+
+    const chips = screen.getAllByRole("button").filter((button) => button.getAttribute("type") === "button");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Tutto 2", "Utenze 0", "Ruolo 2", "Catasto 0"]);
+    const active = "rounded-full border px-3 py-1.5 text-xs font-semibold transition border-emerald-900 bg-emerald-900 text-white";
+    const inactive = "rounded-full border px-3 py-1.5 text-xs font-semibold transition border-gray-200 bg-white text-gray-600";
+    expect(chips.map((chip) => chip.className)).toEqual([active, inactive, inactive, inactive]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Catasto 0" }));
+    expect(chips.map((chip) => chip.className)).toEqual([inactive, inactive, inactive, active]);
+    expect(screen.getByText("0 risultati visibili")).toBeInTheDocument();
+    expect(screen.getByText("Nessun risultato trovato per i permessi correnti.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tutto 2" }));
+    expect(chips.map((chip) => chip.className)).toEqual([active, inactive, inactive, inactive]);
+    expect(screen.getByText("2 risultati visibili")).toBeInTheDocument();
+  });
+
+  test("resyncs the input and module filter when the URL query changes", async () => {
+    mocks.query = "q=rossi";
+    const { rerender } = render(<OperationalSearchPage />);
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledTimes(1));
+
+    const input = screen.getByLabelText("Query ricerca operativa");
+    fireEvent.change(input, { target: { value: "draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Utenze 0" }));
+    expect(screen.getByRole("button", { name: "Utenze 0" })).toHaveClass("bg-emerald-900");
+
+    rerender(<OperationalSearchPage />);
+    expect(input).toHaveValue("draft");
+
+    mocks.query = "q=%20piras%20";
+    rerender(<OperationalSearchPage />);
+    expect(input).toHaveValue("piras");
+    expect(screen.getByRole("button", { name: "Tutto 0" })).toHaveClass("bg-emerald-900");
+    expect(screen.getByRole("button", { name: "Utenze 0" })).not.toHaveClass("bg-emerald-900");
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenLastCalledWith("token", "piras", { limit: 30 }));
+    expect(mocks.searchOperational).toHaveBeenCalledTimes(2);
+  });
 });
