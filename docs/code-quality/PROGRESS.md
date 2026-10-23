@@ -14536,3 +14536,40 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1770 -> 1767, Warning 2714 -> 2712, violation
   4484 -> 4479, callable cognitive >200 7 -> 7, somma cognitive 74810 -> 74776. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 43 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R408 operazioni: rimossa la copia morta di `reports_dashboard` in `routes/reports.py`
+    (mai raggiunta: `reports_dashboard_router` e incluso prima; non eseguibile per
+    `NameError` su `defaultdict` e `_apply_dashboard_filters`; nessun import). File
+    99 -> 69 cognitive, 804 -> 630 LOC; E712 su sei filtri `nullable=False` con
+    `.is_()`. Effetto osservabile solo cosmetico: nello schema OpenAPI la route
+    `/operazioni/reports/dashboard` ora ha il tag dell'handler davvero servito e sparisce
+    il warning `Duplicate Operation ID`;
+  - R409 utenze `_process_chunk` dell'import xlsx 30 -> 15: esiti mappati sui contatori
+    da tabella, due assegnazioni `was_created` mai lette rimosse (differenziale su
+    sqlite identico);
+  - R410 rete pagina accessi NAS 30 -> 22: card di sessione condivisa (DOM identico in
+    cinque scenari);
+  - R411 rete accesso VPN 30 -> 24: bottoni di stato dei dispositivi da un'unica lista
+    (D-NW1 rispettato, nessuna eccezione di coverage);
+  - R412 utenze sezione domande irrigue 30 -> 25: testi per scope selezionati una volta
+    (DOM identico 16/16).
+- Gate (clone privato INT35, giro completo secondo la cadenza decisa): suite backend
+  completa exit 0, frontend 7592/7592, smoke, tsc, eslint, quality-test,
+  complexity-check, next build, ratchet merge-base e branch a zero finding; Graphify
+  operazioni, utenze, network, frontend e backend exit 0.
+- Metriche di repository: Error 1767 -> 1758, Warning 2712 -> 2715, violation
+  4479 -> 4473, callable cognitive >200 7 -> 7, somma cognitive 74776 -> 74709. Goal
+  globale non raggiunto.
+- Bug preesistenti trovati dalla campagna e non corretti (cambi funzionali, in attesa di
+  decisione):
+  - `catasto/routes/import_routes.py`: `export_distretti_excel_batch` usa `io.BytesIO`
+    senza `import io`, quindi `GET /catasto/import/{id}/distretti-excel/export` risponde
+    500 (slice R413 parcheggiata);
+  - `elaborazioni/capacitas_routes.py`: `resolve_particella_frazione` assegna a
+    `credential` la tupla restituita da `pick_credential` e poi legge
+    `credential.password_encrypted`, quindi risponde 500 con credenziale reale e ignora
+    `credential_id` (slice R415 parcheggiata).
