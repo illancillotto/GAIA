@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import sys
 import types
 import urllib.error
@@ -161,5 +162,179 @@ def test_is_wiki_available_uses_agent_fallback_on_generic_exception(monkeypatch)
 def test_is_wiki_provider_degraded_error_uses_response_status_code() -> None:
     exc = RuntimeError("Proxy says no available accounts")
     exc.response = types.SimpleNamespace(status_code=503)
+
+    assert openai_client.is_wiki_provider_degraded_error(exc) is True
+
+
+_MODELS_URL = "http://wiki-proxy.local/v1/models"
+_PROBE_PREFIX = "Wiki availability probe"
+
+
+def _http_error(code: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(_MODELS_URL, code, "Unavailable", hdrs=None, fp=None)
+
+
+def _ok_response() -> Mock:
+    response = Mock()
+    response.__enter__ = Mock(return_value=response)
+    response.__exit__ = Mock(return_value=False)
+    return response
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "fallback_env", "expected", "expected_logs", "fallback_calls"),
+    [
+        pytest.param(
+            [_http_error(503), _http_error(502)],
+            None,
+            False,
+            [
+                ("INFO", f"retry 2/2 after HTTP 503 on {_MODELS_URL}", None),
+                ("WARNING", f"failed with HTTP 502 on {_MODELS_URL}", None),
+            ],
+            1,
+            id="http-http-no-fallback",
+        ),
+        pytest.param(
+            [_http_error(500), _http_error(503)],
+            "yes",
+            True,
+            [
+                ("INFO", f"retry 2/2 after HTTP 500 on {_MODELS_URL}", None),
+                ("WARNING", f"failed with HTTP 503 on {_MODELS_URL}", None),
+                ("WARNING", "falling back to local agent after HTTP 503", None),
+            ],
+            1,
+            id="http-http-fallback",
+        ),
+        pytest.param(
+            [OSError("first"), TimeoutError("second")],
+            "0",
+            False,
+            [("INFO", f"retry 2/2 after transport error on {_MODELS_URL}", 0)],
+            1,
+            id="transport-transport-no-fallback",
+        ),
+        pytest.param(
+            [OSError("first"), TimeoutError("second")],
+            " TRUE ",
+            True,
+            [
+                ("INFO", f"retry 2/2 after transport error on {_MODELS_URL}", 0),
+                ("WARNING", "falling back to local agent after transport error", 1),
+            ],
+            1,
+            id="transport-transport-fallback",
+        ),
+        pytest.param(
+            [_http_error(503), OSError("second")],
+            "on",
+            True,
+            [
+                ("INFO", f"retry 2/2 after HTTP 503 on {_MODELS_URL}", None),
+                ("WARNING", "falling back to local agent after transport error", 1),
+            ],
+            1,
+            id="http-transport-fallback",
+        ),
+        pytest.param(
+            [OSError("first"), _http_error(504)],
+            None,
+            False,
+            [
+                ("INFO", f"retry 2/2 after transport error on {_MODELS_URL}", 0),
+                ("WARNING", f"failed with HTTP 504 on {_MODELS_URL}", None),
+            ],
+            1,
+            id="transport-http-no-fallback",
+        ),
+        pytest.param(
+            [_http_error(503), _http_error(404)],
+            "1",
+            True,
+            [
+                ("INFO", f"retry 2/2 after HTTP 503 on {_MODELS_URL}", None),
+                ("WARNING", f"reached codex-lb but got HTTP 404 on {_MODELS_URL}", None),
+            ],
+            0,
+            id="http-then-4xx",
+        ),
+        pytest.param(
+            [_http_error(499)],
+            "1",
+            True,
+            [("WARNING", f"reached codex-lb but got HTTP 499 on {_MODELS_URL}", None)],
+            0,
+            id="4xx-upper-bound",
+        ),
+        pytest.param(
+            [_http_error(400)],
+            None,
+            True,
+            [("WARNING", f"reached codex-lb but got HTTP 400 on {_MODELS_URL}", None)],
+            0,
+            id="4xx-lower-bound",
+        ),
+        pytest.param(
+            [_http_error(399), _http_error(500)],
+            None,
+            False,
+            [
+                ("INFO", f"retry 2/2 after HTTP 399 on {_MODELS_URL}", None),
+                ("WARNING", f"failed with HTTP 500 on {_MODELS_URL}", None),
+            ],
+            1,
+            id="below-4xx-is-failure",
+        ),
+        pytest.param(
+            [OSError("first"), _ok_response()],
+            "1",
+            True,
+            [("INFO", f"retry 2/2 after transport error on {_MODELS_URL}", 0)],
+            0,
+            id="transport-then-ok",
+        ),
+        pytest.param([_ok_response()], "1", True, [], 0, id="first-ok"),
+    ],
+)
+def test_is_wiki_available_outcome_and_logs_for_every_probe_sequence(
+    monkeypatch, caplog, outcomes, fallback_env, expected, expected_logs, fallback_calls
+) -> None:
+    monkeypatch.setattr(openai_client.settings, "codex_lb_url", "http://wiki-proxy.local/v1/")
+    monkeypatch.setattr(openai_client.settings, "codex_lb_api_key", "test-api-key")
+    if fallback_env is None:
+        monkeypatch.delenv("WIKI_AGENT_FALLBACK_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("WIKI_AGENT_FALLBACK_ENABLED", fallback_env)
+    fallback_spy = Mock(wraps=openai_client.is_agent_fallback_enabled)
+    monkeypatch.setattr(openai_client, "is_agent_fallback_enabled", fallback_spy)
+    urlopen = Mock(side_effect=outcomes)
+    monkeypatch.setattr(openai_client.urllib.request, "urlopen", urlopen)
+
+    with caplog.at_level(logging.INFO, logger=openai_client.logger.name):
+        assert openai_client.is_wiki_available() is expected
+
+    assert urlopen.call_count == len(outcomes)
+    for call in urlopen.call_args_list:
+        assert call.args[0].full_url == _MODELS_URL
+        assert call.kwargs == {"timeout": 2}
+    assert fallback_spy.call_count == fallback_calls
+    records = [r for r in caplog.records if r.name == openai_client.logger.name]
+    assert [(r.levelname, r.getMessage()) for r in records] == [
+        (level, f"{_PROBE_PREFIX} {message}") for level, message, _ in expected_logs
+    ]
+    for record, (_, _, error_index) in zip(records, expected_logs, strict=True):
+        if error_index is None:
+            assert record.exc_info is None
+        else:
+            assert record.exc_info[0] is type(outcomes[error_index])
+            assert record.exc_info[1] is outcomes[error_index]
+            assert record.exc_info[2] is outcomes[error_index].__traceback__
+
+
+def test_is_wiki_provider_degraded_error_uses_own_status_code() -> None:
+    exc = RuntimeError("Proxy says no available accounts")
+    exc.status_code = 503
+    exc.response = types.SimpleNamespace(status_code=200)
 
     assert openai_client.is_wiki_provider_degraded_error(exc) is True
