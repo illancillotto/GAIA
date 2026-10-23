@@ -214,13 +214,17 @@ def _build_distretto_export_basename(num_distretto: str, distretto_label: str | 
     return basename
 
 
+def _build_single_scope_export_basename(job: CatastoDistrettoExportJob, value: str) -> str:
+    if job.scope_kind != "comuni":
+        return _build_distretto_export_basename(value, job.nome_distretto)
+    return f"catasto-intestatari-comune-{_safe_distretto_export_label(job.nome_distretto or value)[:60]}"
+
+
 def _build_scope_export_basename(job: CatastoDistrettoExportJob) -> str:
     values = job.scope_values or [job.num_distretto]
-    if len(values) == 1 and job.scope_kind != "comuni":
-        return _build_distretto_export_basename(values[0], job.nome_distretto)
-    kind = "comuni" if job.scope_kind == "comuni" else "distretti"
     if len(values) == 1:
-        return f"catasto-intestatari-comune-{_safe_distretto_export_label(job.nome_distretto or values[0])[:60]}"
+        return _build_single_scope_export_basename(job, values[0])
+    kind = "comuni" if job.scope_kind == "comuni" else "distretti"
     if len(values) <= 4:
         joined = "-".join(_safe_distretto_export_label(value)[:20] for value in values)
         return f"catasto-intestatari-{kind}-{joined}"
