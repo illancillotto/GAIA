@@ -65,7 +65,15 @@ describe("particella detail helpers", () => {
     ["resolved_from_particella", "Comune risolto dalla particella GAIA"],
     ["source_only", "Solo sorgente Capacitas"],
     ["custom", "custom"],
+    ["", ""],
+    ["SOURCE_MATCH", "SOURCE_MATCH"],
+    [" source_match", " source_match"],
+    ["toString", "toString"],
+    ["constructor", "constructor"],
+    ["__proto__", "__proto__"],
+    ["hasOwnProperty", "hasOwnProperty"],
     [null, "—"],
+    [undefined, "—"],
   ])("renders resolution mode %s", (mode, expected) => {
     expect(renderResolutionLabel(mode)).toBe(expected);
   });
@@ -85,6 +93,8 @@ describe("particella detail helpers", () => {
 
     const current = occupancy({ id: "current", is_current: true, valid_from: "2024-01-01" });
     expect(resolveUtenzaCertContext(consorzio([occupancy({ valid_from: "2026-01-01" }), current]), utenza)).toEqual({ com: "001", pvc: "002", fra: "3", ccs: "4" });
+    const currentFirst = occupancy({ id: "current-first", is_current: true, valid_from: "2024-01-01", com: "007" });
+    expect(resolveUtenzaCertContext(consorzio([currentFirst, occupancy({ valid_from: "2026-01-01" })]), utenza).com).toBe("007");
 
     const newestValidity = occupancy({ id: "valid", valid_from: "2026-01-01", ccs: null });
     expect(resolveUtenzaCertContext(consorzio([occupancy(), newestValidity]), utenza)).toEqual({ com: "001", pvc: "002", fra: "3", ccs: undefined });
