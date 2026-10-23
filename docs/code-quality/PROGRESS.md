@@ -15108,3 +15108,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1708 -> 1708, Warning 2647 -> 2646, violation
   4355 -> 4354, callable cognitive >200 7 -> 7, somma cognitive 73874 -> 73862. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 70 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R544 catasto dati della particella (TEST_ONLY): il reviewer ha respinto la modifica
+    runtime perche la firma del nuovo helper era scritta su una riga da 135 caratteri per
+    restare nel budget LOC (compattazione) e il guadagno veniva solo dal nesting; resta il
+    test di caratterizzazione;
+  - R545 operazioni pagina segnalazioni (IMPROVED) 14 -> 12: `errorMessageOr`;
+  - R546 presenze report mensile della giornaliera (IMPROVED) 14 -> 11, file 48 -> 39:
+    `errorMessageOr`;
+  - R547 catasto pannello DUI 2026 (REORGANIZED_AND_CHARACTERIZED): i tre blocchi di stato
+    mutuamente esclusivi diventano una catena; la ciclomatica scende da 15 a 11 (via la
+    violation error), il cognitive onesto e neutro;
+  - R548 catasto risultati dei punti di consegna (IMPROVED) 14 -> 13: tolto il fallback
+    morto `code ?? ""`; differenziale del reviewer su 300.000 casi.
+- Gate (clone privato INT55, modalita mirata): nessun file backend toccato, frontend
+  8222/8222, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify catasto, operazioni, presenze e frontend
+  exit 0.
+- Metriche di repository: Error 1708 -> 1707, Warning 2646 -> 2645, violation
+  4354 -> 4352, callable cognitive >200 7 -> 7, somma cognitive 73862 -> 73843. Goal
+  globale non raggiunto.
