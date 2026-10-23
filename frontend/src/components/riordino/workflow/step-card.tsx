@@ -16,6 +16,8 @@ type RiordinoStepCardProps = {
   onUpdated: () => Promise<void>;
 };
 
+type StepAction = "advance" | "skip" | "reopen";
+
 const DECISION_OUTCOMES: Record<string, string[]> = {
   F2_VERIFICA: ["conforme", "non_conforme"],
   F1_OSSERVAZIONI: ["ricorsi_presenti", "nessun_ricorso"],
@@ -25,9 +27,9 @@ export function RiordinoStepCard({ token, practiceId, step, onUpdated }: Riordin
   const [outcomeCode, setOutcomeCode] = useState(step.outcome_code ?? "");
   const [outcomeNotes, setOutcomeNotes] = useState(step.outcome_notes ?? "");
   const [skipReason, setSkipReason] = useState(step.skip_reason ?? "");
-  const [busyAction, setBusyAction] = useState<"advance" | "skip" | "reopen" | null>(null);
+  const [busyAction, setBusyAction] = useState<StepAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [confirmAction, setConfirmAction] = useState<"advance" | "skip" | "reopen" | null>(null);
+  const [confirmAction, setConfirmAction] = useState<StepAction | null>(null);
 
   const canAdvance = step.status === "todo" || step.status === "in_progress";
   const canReopen = step.status === "done";
@@ -40,49 +42,34 @@ export function RiordinoStepCard({ token, practiceId, step, onUpdated }: Riordin
     return error instanceof Error ? error.message : fallback;
   }
 
-  async function handleAdvance() {
-    setBusyAction("advance");
+  async function runStepAction(action: StepAction, request: () => Promise<unknown>, fallback: string) {
+    setBusyAction(action);
     setActionError(null);
     try {
-      await advanceRiordinoStep(token, practiceId, step.id, {
-        outcome_code: step.is_decision ? outcomeCode : undefined,
-        outcome_notes: outcomeNotes || undefined,
-      });
+      await request();
       await onUpdated();
       setConfirmAction(null);
     } catch (error) {
-      setActionError(resolveActionError(error, "Impossibile completare lo step"));
+      setActionError(resolveActionError(error, fallback));
     } finally {
       setBusyAction(null);
     }
   }
 
-  async function handleSkip() {
-    setBusyAction("skip");
-    setActionError(null);
-    try {
-      await skipRiordinoStep(token, practiceId, step.id, { skip_reason: skipReason });
-      await onUpdated();
-      setConfirmAction(null);
-    } catch (error) {
-      setActionError(resolveActionError(error, "Impossibile saltare lo step"));
-    } finally {
-      setBusyAction(null);
-    }
+  function handleAdvance() {
+    const payload = {
+      outcome_code: step.is_decision ? outcomeCode : undefined,
+      outcome_notes: outcomeNotes || undefined,
+    };
+    return runStepAction("advance", () => advanceRiordinoStep(token, practiceId, step.id, payload), "Impossibile completare lo step");
   }
 
-  async function handleReopen() {
-    setBusyAction("reopen");
-    setActionError(null);
-    try {
-      await reopenRiordinoStep(token, practiceId, step.id);
-      await onUpdated();
-      setConfirmAction(null);
-    } catch (error) {
-      setActionError(resolveActionError(error, "Impossibile riaprire lo step"));
-    } finally {
-      setBusyAction(null);
-    }
+  function handleSkip() {
+    return runStepAction("skip", () => skipRiordinoStep(token, practiceId, step.id, { skip_reason: skipReason }), "Impossibile saltare lo step");
+  }
+
+  function handleReopen() {
+    return runStepAction("reopen", () => reopenRiordinoStep(token, practiceId, step.id), "Impossibile riaprire lo step");
   }
 
   return (
