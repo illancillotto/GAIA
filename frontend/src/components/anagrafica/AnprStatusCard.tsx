@@ -133,7 +133,8 @@ export function AnprStatusCard({ subjectId, initialStatus, onStatusUpdated }: An
   }, [currentUser]);
 
   const statusMeta = getStatusMeta(status?.stato_anpr ?? null);
-  const lastCheckAt = status?.last_anpr_check_at ?? status?.last_c030_check_at ?? null;
+  const lastCheckAt = status?.last_anpr_check_at ?? status?.last_c030_check_at;
+  const actionsDisabled = syncingAlive || syncingDeathDate || loadingStatus;
 
   async function runAction(action: "alive" | "death_date") {
     const currentToken = getStoredAccessToken();
@@ -142,16 +143,11 @@ export function AnprStatusCard({ subjectId, initialStatus, onStatusUpdated }: An
       return;
     }
 
-    if (action === "alive") {
-      setSyncingAlive(true);
-    } else {
-      setSyncingDeathDate(true);
-    }
+    const [verify, setSyncing] =
+      action === "alive" ? [verifyUtenzeAnprAlive, setSyncingAlive] : [verifyUtenzeAnprDeathDate, setSyncingDeathDate];
+    setSyncing(true);
     try {
-      const result =
-        action === "alive"
-          ? await verifyUtenzeAnprAlive(currentToken, subjectId)
-          : await verifyUtenzeAnprDeathDate(currentToken, subjectId);
+      const result = await verify(currentToken, subjectId);
       setStatus((current) => buildStatusFromSyncResult(current, result));
       setToast({ tone: result.success ? "success" : "danger", message: result.message });
       try {
@@ -167,11 +163,7 @@ export function AnprStatusCard({ subjectId, initialStatus, onStatusUpdated }: An
         message: error instanceof Error ? error.message : "Errore durante la verifica ANPR",
       });
     } finally {
-      if (action === "alive") {
-        setSyncingAlive(false);
-      } else {
-        setSyncingDeathDate(false);
-      }
+      setSyncing(false);
     }
   }
 
@@ -188,7 +180,7 @@ export function AnprStatusCard({ subjectId, initialStatus, onStatusUpdated }: An
               className="btn-primary min-w-36"
               type="button"
               onClick={() => void runAction("alive")}
-              disabled={syncingAlive || syncingDeathDate || loadingStatus}
+              disabled={actionsDisabled}
             >
               {syncingAlive ? "Verifica in corso..." : "Verifica se vivo"}
             </button>
@@ -196,7 +188,7 @@ export function AnprStatusCard({ subjectId, initialStatus, onStatusUpdated }: An
               className="rounded-xl border border-[#1D4E35]/20 bg-white px-4 py-2 text-sm font-semibold text-[#1D4E35] transition hover:bg-[#f3f8f4] disabled:cursor-not-allowed disabled:opacity-60"
               type="button"
               onClick={() => void runAction("death_date")}
-              disabled={syncingAlive || syncingDeathDate || loadingStatus}
+              disabled={actionsDisabled}
             >
               {syncingDeathDate ? "Calcolo in corso..." : "Verifica data morte"}
             </button>

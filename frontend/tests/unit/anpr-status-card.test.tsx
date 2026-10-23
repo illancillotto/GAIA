@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { AnprStatusCard } from "@/components/anagrafica/AnprStatusCard";
+import { formatDateTime } from "@/lib/presentation";
 import type { AnprSubjectStatus } from "@/types/api";
 
 const mocks = vi.hoisted(() => ({
@@ -353,4 +354,71 @@ describe("AnprStatusCard", () => {
 
     unmount();
   }, 10000);
+  test("disables both actions while verifying alive and restores them after the refresh", async () => {
+    let resolveVerify: (value: unknown) => void = () => undefined;
+    mocks.verifyUtenzeAnprAlive.mockReturnValue(new Promise((resolve) => { resolveVerify = resolve; }));
+    mocks.getUtenzeAnprStatus.mockResolvedValueOnce(buildStatus()).mockResolvedValueOnce(buildStatus({ stato_anpr: "alive" }));
+
+    render(<AnprStatusCard subjectId="subject-1" initialStatus={buildStatus()} />);
+    await waitFor(() => expect(mocks.getUtenzeAnprStatus).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Verifica se vivo" }));
+
+    expect(await screen.findByRole("button", { name: "Verifica in corso..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Verifica data morte" })).toBeDisabled();
+    expect(mocks.verifyUtenzeAnprDeathDate).not.toHaveBeenCalled();
+
+    resolveVerify({ subject_id: "subject-1", success: true, esito: "alive", data_decesso: null, anpr_id: "ANPR-123", calls_made: 1, message: "Vivo confermato" });
+
+    expect(await screen.findByRole("button", { name: "Verifica se vivo" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Verifica data morte" })).toBeEnabled();
+    await waitFor(() => expect(mocks.getUtenzeAnprStatus).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Vivo")).toBeInTheDocument();
+  });
+
+  test("disables both actions while computing the death date and restores them after a failure", async () => {
+    let rejectVerify: (reason: unknown) => void = () => undefined;
+    mocks.verifyUtenzeAnprDeathDate.mockReturnValue(new Promise((_resolve, reject) => { rejectVerify = reject; }));
+
+    render(<AnprStatusCard subjectId="subject-1" initialStatus={buildStatus()} />);
+    await waitFor(() => expect(mocks.getUtenzeAnprStatus).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Verifica data morte" }));
+
+    expect(await screen.findByRole("button", { name: "Calcolo in corso..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Verifica se vivo" })).toBeDisabled();
+    expect(mocks.verifyUtenzeAnprAlive).not.toHaveBeenCalled();
+
+    rejectVerify(new Error("Calcolo fallito"));
+
+    expect(await screen.findByText("Calcolo fallito")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Verifica data morte" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Verifica se vivo" })).toBeEnabled();
+    expect(mocks.getUtenzeAnprStatus).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows loading placeholders and then the formatted last check date", async () => {
+    let resolveStatus: (value: AnprSubjectStatus) => void = () => undefined;
+    mocks.getUtenzeAnprStatus.mockReturnValueOnce(new Promise((resolve) => { resolveStatus = resolve; }));
+
+    render(<AnprStatusCard subjectId="subject-1" />);
+
+    expect(screen.getAllByText("Caricamento...")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Verifica se vivo" })).not.toBeInTheDocument();
+
+    resolveStatus(buildStatus({ last_anpr_check_at: "2026-07-09T08:30:00.000Z", last_c030_check_at: "2026-07-01T08:30:00.000Z" }));
+
+    expect(await screen.findByText(formatDateTime("2026-07-09T08:30:00.000Z"))).toBeInTheDocument();
+    expect(screen.queryByText("Caricamento...")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Verifica se vivo" })).toBeEnabled();
+  });
+
+  test("shows the c030 check date when no ANPR check date exists and never verified otherwise", async () => {
+    mocks.getUtenzeAnprStatus.mockResolvedValueOnce(buildStatus({ last_c030_check_at: "2026-07-01T08:30:00.000Z" }));
+
+    const { rerender } = render(<AnprStatusCard subjectId="subject-1" initialStatus={buildStatus({ last_c030_check_at: "2026-07-01T08:30:00.000Z" })} />);
+    await waitFor(() => expect(mocks.getUtenzeAnprStatus).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(formatDateTime("2026-07-01T08:30:00.000Z"))).toBeInTheDocument();
+
+    rerender(<AnprStatusCard subjectId="subject-1" initialStatus={buildStatus()} />);
+    expect(await screen.findByText("Mai verificato")).toBeInTheDocument();
+  });
 });
