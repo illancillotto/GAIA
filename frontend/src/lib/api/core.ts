@@ -78,7 +78,7 @@ export function getApiBaseUrl(): string {
   return value;
 }
 
-async function readResponseError(response: Response): Promise<ApiError> {
+export async function readResponseError(response: Response): Promise<ApiError> {
   let detail = "Request failed";
   let detailData: unknown;
 

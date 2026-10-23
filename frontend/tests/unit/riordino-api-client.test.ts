@@ -295,6 +295,48 @@ describe("Riordino API client", () => {
     });
   });
 
+  test("keeps the extracted ApiError message for every detail shape", async () => {
+    const cases: Array<{ response: Response; message: string; detailData: unknown; status: number }> = [
+      { response: jsonResponse({ detail: ["a", { msg: "b" }] }, 422), message: JSON.stringify(["a", { msg: "b" }]), detailData: ["a", { msg: "b" }], status: 422 },
+      { response: jsonResponse({ detail: { message: "Conflitto", code: "dup" } }, 409), message: "Conflitto", detailData: { message: "Conflitto", code: "dup" }, status: 409 },
+      { response: jsonResponse({ detail: { message: 7 } }, 409), message: JSON.stringify({ message: 7 }), detailData: { message: 7 }, status: 409 },
+      { response: jsonResponse({ detail: "" }, 400), message: "", detailData: "", status: 400 },
+      { response: jsonResponse({ detail: 0 }, 400), message: "0", detailData: 0, status: 400 },
+      { response: jsonResponse({ detail: false }, 400), message: "false", detailData: false, status: 400 },
+      { response: jsonResponse({ detail: null }, 400), message: "Request failed", detailData: null, status: 400 },
+      { response: jsonResponse(null, 502), message: "Request failed", detailData: undefined, status: 502 },
+      { response: jsonResponse("plain", 503), message: "Request failed", detailData: undefined, status: 503 },
+      { response: new Response("<html>", { status: 504, statusText: "Gateway Timeout" }), message: "Gateway Timeout", detailData: undefined, status: 504 },
+    ];
+    const fetchMock = vi.fn();
+    cases.forEach(({ response }) => fetchMock.mockResolvedValueOnce(response));
+    vi.stubGlobal("fetch", fetchMock);
+
+    for (const expected of cases) {
+      const error = await getRiordinoDashboard("token").catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ message: expected.message, status: expected.status });
+      expect((error as ApiError).detailData).toStrictEqual(expected.detailData);
+    }
+  });
+
+  test("falls back to statusText when reading the error body rejects with Error or non-Error", async () => {
+    const failingResponse = (reason: unknown, statusText: string) =>
+      ({ ok: false, status: 409, statusText, json: () => Promise.reject(reason) }) as unknown as Response;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(failingResponse(new Error("boom"), "Conflict"))
+      .mockResolvedValueOnce(failingResponse("not-an-error", ""));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getRiordinoDashboard("token")).rejects.toMatchObject({ message: "Conflict", status: 409, detailData: undefined });
+    await expect(downloadRiordinoDocument("token", "doc-1")).rejects.toMatchObject({
+      message: "Request failed",
+      status: 409,
+      detailData: undefined,
+    });
+  });
+
   test("throws ApiError from blob downloads and skips blank query params", async () => {
     const fetchMock = vi
       .fn()

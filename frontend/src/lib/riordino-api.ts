@@ -1,4 +1,4 @@
-import { ApiError, getApiBaseUrl } from "@/lib/api";
+import { getApiBaseUrl, readResponseError } from "@/lib/api";
 import type {
   RiordinoAppeal,
   RiordinoAppealCreateInput,
@@ -44,33 +44,6 @@ import type {
   RiordinoStepSkipInput,
 } from "@/types/riordino";
 
-async function extractError(response: Response): Promise<never> {
-  let detail = "Request failed";
-  let detailData: unknown;
-
-  try {
-    const payload = (await response.json()) as { detail?: unknown };
-    detailData = payload.detail;
-
-    if (typeof payload.detail === "string") {
-      detail = payload.detail;
-    } else if (
-      payload.detail &&
-      typeof payload.detail === "object" &&
-      "message" in payload.detail &&
-      typeof payload.detail.message === "string"
-    ) {
-      detail = payload.detail.message;
-    } else if (payload.detail != null) {
-      detail = JSON.stringify(payload.detail);
-    }
-  } catch {
-    detail = response.statusText || detail;
-  }
-
-  throw new ApiError(detail, detailData, response.status);
-}
-
 async function riordinoRequest<T>(path: string, token: string, init?: RequestInit): Promise<T> {
   const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
@@ -84,7 +57,7 @@ async function riordinoRequest<T>(path: string, token: string, init?: RequestIni
   });
 
   if (!response.ok) {
-    return extractError(response);
+    throw await readResponseError(response);
   }
 
   return (await response.json()) as T;
@@ -101,7 +74,7 @@ async function riordinoBlobRequest(path: string, token: string, init?: RequestIn
   });
 
   if (!response.ok) {
-    return extractError(response);
+    throw await readResponseError(response);
   }
 
   return response.blob();
