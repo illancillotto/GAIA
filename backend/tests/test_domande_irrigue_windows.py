@@ -64,3 +64,31 @@ def test_settings_accept_valid_windows(windows):
 def test_settings_reject_invalid_windows(windows):
     with pytest.raises(ValidationError):
         CapacitasAutoSyncSettings(CAPACITAS_DOMANDE_IRRIGUE_AUTOSYNC_WINDOWS=windows)
+
+
+@pytest.mark.parametrize(
+    ("windows", "local_now", "expected"),
+    [
+        ("18:00-07:00", datetime(2026, 10, 7, 17, 59, 59, 999999), (False, "2026-10-07")),
+        ("18:00-07:00", datetime(2026, 10, 7, 18), (True, "2026-10-07")),
+        ("18:00-07:00", datetime(2026, 10, 7, 23, 59, 59, 999999), (True, "2026-10-07")),
+        ("18:00-07:00", datetime(2026, 10, 7), (True, "2026-10-06")),
+        ("18:00-07:00", datetime(2026, 10, 7, 6, 59, 59, 999999), (True, "2026-10-06")),
+        ("18:00-07:00", datetime(2026, 10, 7, 7), (False, "2026-10-07")),
+        ("18:00-07:00", datetime(2026, 3, 1, 2), (True, "2026-02-28")),
+        ("18:00-07:00", datetime(2028, 3, 1, 2), (True, "2028-02-29")),
+        ("18:00-07:00", datetime(2027, 1, 1, 2), (True, "2026-12-31")),
+        ("22:00-00:00", datetime(2026, 10, 7, 23), (True, "2026-10-07")),
+        ("22:00-00:00", datetime(2026, 10, 7), (False, "2026-10-07")),
+        ("00:00-02:00", datetime(2026, 10, 7), (True, "2026-10-07")),
+        ("00:00-02:00", datetime(2026, 10, 7, 2), (False, "2026-10-07")),
+        ("08:00-08:00", datetime(2026, 10, 7, 3), (True, "2026-10-07")),
+        ("22:00-02:00,01:00-03:00", datetime(2026, 10, 7, 1, 30), (True, "2026-10-06")),
+        ("01:00-03:00,22:00-02:00", datetime(2026, 10, 7, 1, 30), (True, "2026-10-07")),
+        ("05:00-07:30,22:00-02:00", datetime(2026, 10, 7, 1), (True, "2026-10-06")),
+        ("05:00-07:30,22:00-02:00", datetime(2026, 10, 7, 12), (False, "2026-10-07")),
+        ("18:00-07:00", datetime(2026, 10, 25, 2, 30, tzinfo=UTC), (True, "2026-10-24")),
+    ],
+)
+def test_window_context_boundaries(windows, local_now, expected):
+    assert window_context(local_now, windows) == expected
