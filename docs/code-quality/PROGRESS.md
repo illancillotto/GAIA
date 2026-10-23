@@ -14388,3 +14388,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1792 -> 1788, Warning 2714 -> 2713, violation
   4506 -> 4501, callable cognitive >200 7 -> 7, somma cognitive 75217 -> 75133. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 37 e badge persistenza layer GIS
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - H03g catasto GIS: badge salvato/bozza dei layer overlay da
+    `selectOverlayLayerPersistenceBadge`, `CatastoGisPage` 220 -> 218 (IMPROVED; tre
+    selettori con lo stesso fingerprint risolti per path e nome, nessuna ambiguita);
+  - R378 operazioni nuova segnalazione 39 -> 27: option dei lookup e normalizzazione
+    degli array condivise (IMPROVED);
+  - R379 operazioni wizard carte carburante 39 -> 30: `errorMessageOr` e guardie
+    irraggiungibili rimosse (IMPROVED; quattro asserzioni non-null basate su invarianti
+    documentati);
+  - R380 operazioni `_extract_track_points` 38 -> 18: alias via `_first_truthy`
+    (fuzz differenziale su 200000 payload, 0 differenze); E712 `.is_()` su colonne NOT
+    NULL (IMPROVED);
+  - R381 utenze sync consorziati White 38 -> 29 (IMPROVED);
+  - R382 operazioni nuova attivita 38 -> 34: payload costruito una volta (IMPROVED);
+  - R383 catasto righe tabella distretti: metriche analytics in una funzione
+    (REORGANIZED_AND_CHARACTERIZED: calo cognitive solo da nesting, ciclomatico del
+    file +1; forma di `num_distretto` invariata su 4001 casi).
+- Gate sul risultato combinato (clone privato INT29): backend exit 0, frontend
+  7502/7502, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify catasto, operazioni, utenze, frontend e
+  backend exit 0.
+- Metriche di repository: Error 1788 -> 1780, Warning 2713 -> 2718, violation
+  4501 -> 4498, callable cognitive >200 7 -> 7, somma cognitive 75133 -> 75018 (vari
+  callable scendono da error a warning). Goal globale non raggiunto.
