@@ -3,23 +3,24 @@ from __future__ import annotations
 import pytest
 
 from app.modules.wiki.schemas import WikiChatResponse, WikiChunkSource
+from app.modules.wiki.services import guardrails
 from app.modules.wiki.services.guardrails import (
     build_catasto_owner_lookup_clarification_answer,
+    build_clarification_answer,
     build_contextual_preflight_response,
     build_module_overview_answer,
-    build_operational_preflight_response,
-    build_clarification_answer,
     build_navigation_help_answer,
+    build_operational_preflight_response,
+    build_page_capability_hint,
     build_page_intro_answer,
     build_platform_overview_answer,
     build_short_greeting_answer,
-    build_page_capability_hint,
     build_widget_preflight_response,
     describe_page_scope,
     extract_requested_module,
     has_platform_scope,
-    is_catasto_owner_lookup_request,
     is_brief_platform_request,
+    is_catasto_owner_lookup_request,
     is_greeting_message,
     is_navigation_help_request,
     is_page_intro_request,
@@ -538,3 +539,66 @@ def test_page_hint_supports_registered_routes(
 
     assert expected_scope in hint
     assert expected_snippet in hint
+
+
+_SYNTHETIC_PAGE_HINTS: dict[str, dict[str, object]] = {
+    "/alpha/registro-cespiti": {"label": "Registro cespiti", "examples": ("come leggere il registro",)},
+    "/beta/registro": {"label": "Registro beta", "examples": ()},
+    "/": {"label": None, "examples": ("registro generale",)},
+}
+
+
+@pytest.mark.parametrize(
+    ("question", "module_key", "expected_path"),
+    [
+        ("Dove trovo il registro?", "alpha", "/alpha/registro-cespiti"),
+        ("Dove trovo il registro?", None, "/beta/registro"),
+        ("Dove trovo il registro?", "", "/beta/registro"),
+        ("Dove trovo il registro del catasto?", "alpha", "/"),
+        ("Dove trovo il bilancio?", None, None),
+        ("Dove trovo la pagina?", "alpha", None),
+    ],
+)
+def test_resolve_navigation_page_filters_scores_and_ranks_pages(
+    monkeypatch: pytest.MonkeyPatch,
+    question: str,
+    module_key: str | None,
+    expected_path: str | None,
+) -> None:
+    monkeypatch.setattr(guardrails, "PAGE_HINTS", _SYNTHETIC_PAGE_HINTS)
+
+    resolved = guardrails._resolve_navigation_page(question, module_key=module_key)
+
+    if expected_path is None:
+        assert resolved is None
+    else:
+        assert resolved == (expected_path, _SYNTHETIC_PAGE_HINTS[expected_path])
+        assert resolved[1] is _SYNTHETIC_PAGE_HINTS[expected_path]
+
+
+def test_resolve_navigation_page_keeps_first_page_on_full_score_tie(monkeypatch: pytest.MonkeyPatch) -> None:
+    first = {"label": "Voce", "examples": ()}
+    second = {"label": "Voce", "examples": ()}
+
+    monkeypatch.setattr(guardrails, "PAGE_HINTS", {"/gamma/aaa": first, "/gamma/bbb": second})
+    assert guardrails._resolve_navigation_page("voce") == ("/gamma/aaa", first)
+
+    monkeypatch.setattr(guardrails, "PAGE_HINTS", {"/gamma/bbb": second, "/gamma/aaa": first})
+    assert guardrails._resolve_navigation_page("voce") == ("/gamma/bbb", second)
+
+
+def test_resolve_navigation_page_uses_registered_hints() -> None:
+    assert guardrails._resolve_navigation_page("Dove trovo la banca ore?", module_key="presenze") == (
+        "/presenze/banca-ore",
+        guardrails.PAGE_HINTS["/presenze/banca-ore"],
+    )
+
+
+def test_describe_page_scope_falls_back_when_page_leaf_is_blank() -> None:
+    assert describe_page_scope(None, "/ /") == "In questa pagina"
+
+
+def test_platform_overview_request_accepts_typographic_apostrophe() -> None:
+    assert is_platform_overview_request("Che cos\u2019è GAIA?") is True
+    assert is_platform_overview_request("cos\u2019e gaia") is True
+    assert is_platform_overview_request("cos\u2018e gaia") is False
