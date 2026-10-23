@@ -43,6 +43,7 @@ export function UtenzeSubjectVisuraCard({
   onPreviewLatest,
 }: Props) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Invariant: hasRecentVisura implies latestVisura !== null (isVisuraYoungerThanSevenDays returns false for null).
   const hasRecentVisura = isVisuraYoungerThanSevenDays(latestVisura, nowMs);
 
   function handleRequestClick() {
@@ -133,9 +134,9 @@ export function UtenzeSubjectVisuraCard({
       </div>
 
       {error ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}
-      {hasRecentVisura && latestVisura ? (
+      {hasRecentVisura ? (
         <p className="mt-4 text-sm text-amber-700">
-          Esiste già una visura scaricata il {formatDateTime(latestVisura.created_at)}. Una nuova richiesta richiede conferma perché la visura ha meno di 7 giorni.
+          Esiste già una visura scaricata il {formatDateTime(latestVisura!.created_at)}. Una nuova richiesta richiede conferma perché la visura ha meno di 7 giorni.
         </p>
       ) : null}
       {result ? (
