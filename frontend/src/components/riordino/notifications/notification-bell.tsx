@@ -6,6 +6,7 @@ import { formatRiordinoDate, formatRiordinoLabel } from "@/components/riordino/s
 import { BellIcon } from "@/components/ui/icons";
 import { checkRiordinoDeadlines, listRiordinoNotifications, markRiordinoNotificationRead } from "@/lib/riordino-api";
 import { cn } from "@/lib/cn";
+import { errorMessageOr } from "@/lib/presentation";
 import type { RiordinoNotification } from "@/types/riordino";
 
 type RiordinoNotificationBellProps = {
@@ -24,7 +25,7 @@ export function RiordinoNotificationBell({ token }: RiordinoNotificationBellProp
       setItems(notifications);
       setError(null);
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile caricare le notifiche");
+      setError(errorMessageOr(currentError, "Impossibile caricare le notifiche"));
     }
   }, [token]);
 
@@ -34,28 +35,27 @@ export function RiordinoNotificationBell({ token }: RiordinoNotificationBellProp
 
   const unreadCount = useMemo(() => items.filter((item) => !item.is_read).length, [items]);
 
-  async function handleMarkRead(notificationId: string) {
+  async function runActionAndRefresh(action: () => Promise<unknown>, fallbackMessage: string) {
     setBusy(true);
     try {
-      await markRiordinoNotificationRead(token, notificationId);
+      await action();
       await refreshNotifications();
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile aggiornare la notifica");
+      setError(errorMessageOr(currentError, fallbackMessage));
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleCheckDeadlines() {
-    setBusy(true);
-    try {
-      await checkRiordinoDeadlines(token);
-      await refreshNotifications();
-    } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile verificare le scadenze");
-    } finally {
-      setBusy(false);
-    }
+  function handleMarkRead(notificationId: string) {
+    return runActionAndRefresh(
+      () => markRiordinoNotificationRead(token, notificationId),
+      "Impossibile aggiornare la notifica",
+    );
+  }
+
+  function handleCheckDeadlines() {
+    return runActionAndRefresh(() => checkRiordinoDeadlines(token), "Impossibile verificare le scadenze");
   }
 
   return (
