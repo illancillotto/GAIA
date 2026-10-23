@@ -114,7 +114,7 @@ def list_assets(db: Session, filters: AssetFilters) -> AssetListResponse:
                 occupied.where(DotazioneCustody.holder_user_id == filters.holder_user_id)
             )
         )
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
     assets = db.scalars(
         query.order_by(DotazioneAsset.asset_code)
         .offset((filters.page - 1) * filters.page_size)

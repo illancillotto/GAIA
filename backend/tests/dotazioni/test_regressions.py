@@ -6,8 +6,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from app.models.section_permission import Section, UserSectionPermission
-from app.modules.dotazioni import custody
+from app.modules.dotazioni import custody, read_models
 from app.modules.dotazioni.models import DotazioneCustody, DotazioneEvent
+from app.modules.dotazioni.schemas import AssetFilters
 from app.modules.organigramma.models import OrgAssignment, OrgUnit
 
 from .test_api import asset
@@ -185,3 +186,22 @@ def test_audit_details_serialize_uuid_values(context):
     assert details("asset_updated") == [first, {"assigned_org_unit_id": cleared}]
     assert sorted(details("asset_assigned"), key=str) == sorted([moved, cleared], key=str)
     assert details("asset_disabled") == [first]
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        AssetFilters(),
+        AssetFilters(search="nessuna"),
+        AssetFilters(status="in_use", holder_user_id=1),
+        AssetFilters(page=3, page_size=1),
+    ],
+)
+def test_list_assets_empty_page_counts_zero(context, filters):
+    db = context[1]
+    if filters.page > 1:
+        asset(context)
+    response = read_models.list_assets(db, filters)
+    assert response.items == []
+    assert type(response.total) is int
+    assert response.total == (1 if filters.page > 1 else 0)
