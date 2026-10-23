@@ -11,18 +11,17 @@ from sqlalchemy.orm import Session
 
 from app.core.datetime_compat import UTC
 from app.models.application_user import ApplicationUser
-from app.modules.wiki.models import WikiConversation, WikiConversationEvent, WikiConversationMessage, WikiToolAuditLog
-from app.modules.wiki.services.conversation_governance import get_or_create_wiki_conversation_governance_config
-from app.modules.wiki.services.review_rules import (
-    WikiConversationReviewConfig,
-    WikiConversationReviewSignals,
-    assess_conversation_review,
+from app.modules.wiki.models import (
+    WikiConversation,
+    WikiConversationEvent,
+    WikiConversationMessage,
+    WikiToolAuditLog,
 )
 from app.modules.wiki.schemas import (
     WikiChatResponse,
     WikiChunkSource,
-    WikiConversationFlagUpdate,
     WikiConversationEventRead,
+    WikiConversationFlagUpdate,
     WikiConversationMessageRead,
     WikiConversationRead,
     WikiConversationSummaryMetricsRead,
@@ -31,6 +30,14 @@ from app.modules.wiki.schemas import (
     WikiEvidence,
     WikiMetricCountRead,
     WikiToolCallSummary,
+)
+from app.modules.wiki.services.conversation_governance import (
+    get_or_create_wiki_conversation_governance_config,
+)
+from app.modules.wiki.services.review_rules import (
+    WikiConversationReviewConfig,
+    WikiConversationReviewSignals,
+    assess_conversation_review,
 )
 
 OPEN_STATUSES = {"open", "in_review", "waiting_user"}
@@ -150,6 +157,10 @@ def _record_conversation_event(
     )
 
 
+def _most_frequent_key(counts: dict[str, int]) -> str:
+    return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[0][0]
+
+
 def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
     audit_rows = db.execute(
         select(
@@ -170,34 +181,28 @@ def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
         .order_by(WikiToolAuditLog.created_at.desc())
     ).all()
     last_mode_map: dict[uuid.UUID, str] = {}
-    top_tool_counts: dict[uuid.UUID, dict[str, int]] = {}
-    top_module_counts: dict[uuid.UUID, dict[str, int]] = {}
-    top_intent_counts: dict[uuid.UUID, dict[str, int]] = {}
+    top_tool_counts: dict[uuid.UUID, Counter[str]] = {}
+    top_module_counts: dict[uuid.UUID, Counter[str]] = {}
+    top_intent_counts: dict[uuid.UUID, Counter[str]] = {}
     latest_entity_key: dict[uuid.UUID, str] = {}
     latest_context_article: dict[uuid.UUID, str] = {}
     denied_count_map: dict[uuid.UUID, int] = {}
     fallback_count_map: dict[uuid.UUID, int] = {}
     no_match_count_map: dict[uuid.UUID, int] = {}
     latency_totals: dict[uuid.UUID, int] = {}
-    latency_samples: dict[uuid.UUID, int] = {}
     consecutive_no_match_count: dict[uuid.UUID, int] = {}
     tracking_latest_streak: set[uuid.UUID] = set()
 
     for row in audit_rows:
         conversation_id = row.conversation_id
-        if conversation_id is None:
-            continue
         if conversation_id not in last_mode_map:
             last_mode_map[conversation_id] = row.mode
             tracking_latest_streak.add(conversation_id)
-        bucket = top_tool_counts.setdefault(conversation_id, {})
-        bucket[row.tool_name] = bucket.get(row.tool_name, 0) + 1
+        top_tool_counts.setdefault(conversation_id, Counter())[row.tool_name] += 1
         if row.module_key:
-            module_bucket = top_module_counts.setdefault(conversation_id, {})
-            module_bucket[row.module_key] = module_bucket.get(row.module_key, 0) + 1
+            top_module_counts.setdefault(conversation_id, Counter())[row.module_key] += 1
         if row.intent:
-            intent_bucket = top_intent_counts.setdefault(conversation_id, {})
-            intent_bucket[row.intent] = intent_bucket.get(row.intent, 0) + 1
+            top_intent_counts.setdefault(conversation_id, Counter())[row.intent] += 1
         if row.entity_key and conversation_id not in latest_entity_key:
             latest_entity_key[conversation_id] = row.entity_key
         if row.context_article and conversation_id not in latest_context_article:
@@ -213,24 +218,17 @@ def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
         elif conversation_id in tracking_latest_streak:
             tracking_latest_streak.remove(conversation_id)
         latency_totals[conversation_id] = latency_totals.get(conversation_id, 0) + int(row.latency_ms or 0)
-        latency_samples[conversation_id] = latency_samples.get(conversation_id, 0) + 1
 
     return _ConversationAuditStats(
         last_mode=last_mode_map,
         top_tool_name={
-            conversation_id: sorted(tool_counts.items(), key=lambda pair: (-pair[1], pair[0]))[0][0]
-            for conversation_id, tool_counts in top_tool_counts.items()
-            if tool_counts
+            conversation_id: _most_frequent_key(counts) for conversation_id, counts in top_tool_counts.items()
         },
         top_module={
-            conversation_id: sorted(tool_counts.items(), key=lambda pair: (-pair[1], pair[0]))[0][0]
-            for conversation_id, tool_counts in top_module_counts.items()
-            if tool_counts
+            conversation_id: _most_frequent_key(counts) for conversation_id, counts in top_module_counts.items()
         },
         top_intent={
-            conversation_id: sorted(tool_counts.items(), key=lambda pair: (-pair[1], pair[0]))[0][0]
-            for conversation_id, tool_counts in top_intent_counts.items()
-            if tool_counts
+            conversation_id: _most_frequent_key(counts) for conversation_id, counts in top_intent_counts.items()
         },
         latest_entity_key=latest_entity_key,
         latest_context_article=latest_context_article,
@@ -238,9 +236,8 @@ def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
         fallback_count=fallback_count_map,
         no_match_count=no_match_count_map,
         avg_latency_ms={
-            conversation_id: int(round(latency_totals[conversation_id] / latency_samples[conversation_id]))
+            conversation_id: round(latency_totals[conversation_id] / top_tool_counts[conversation_id].total())
             for conversation_id in latency_totals
-            if latency_samples.get(conversation_id)
         },
         consecutive_no_match_count=consecutive_no_match_count,
     )
