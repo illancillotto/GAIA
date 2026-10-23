@@ -15156,3 +15156,25 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1707 -> 1707, Warning 2645 -> 2645, violation
   4352 -> 4352, callable cognitive >200 7 -> 7, somma cognitive 73843 -> 73823. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 72 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R554 operazioni import delle transazioni flotta (IMPROVED, guadagno reale -4):
+    `firstFile` e `errorMessageOr` nei due handler file e nei due catch;
+  - R555 presenze validatore della reperibilita (TEST_ONLY): il calo proposto (13 -> 8)
+    veniva solo da `in (None, ...)` al posto di `or`; la variante esplicita sale a 14 ed e
+    bloccata dal ratchet. Lo schema GATE gemello non e stato toccato;
+  - R556 gis probe remote (IMPROVED) 13 -> 11: `runnable[:limit]` e `runnable[limit:]` al
+    posto del set di id e dei due filtri; gli id sono chiavi primarie;
+  - R557 elaborazioni conflitto dei retry SISTER (REORGANIZED_AND_CHARACTERIZED): controllo
+    di identita per il recupero remoto estratto; calo solo da nesting;
+  - R558 catasto correzioni manuali delle letture (IMPROVED) 13 -> 11: confronto diretto dei
+    valori al posto del dict `changed_fields` e lettura dello snapshot fuori dal ciclo.
+- Gate (clone privato INT57, modalita mirata): backend mirato, frontend 8252/8252, smoke,
+  tsc, eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a
+  zero finding; Graphify operazioni, presenze, catasto, frontend e backend exit 0.
+- Metriche di repository: Error 1707 -> 1707, Warning 2645 -> 2642, violation
+  4352 -> 4349, callable cognitive >200 7 -> 7, somma cognitive 73823 -> 73805. Goal
+  globale non raggiunto.
