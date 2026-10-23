@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { GridIcon } from "@/components/ui/icons";
 import { formatRiordinoDate, formatRiordinoLabel } from "@/components/riordino/shared/format";
 import { catastoGetParticellaGeojson } from "@/lib/api/catasto";
+import { errorMessageOr } from "@/lib/presentation";
 import { createRiordinoGisLink, updateRiordinoGisLink } from "@/lib/riordino-api";
 import type { CatAnagraficaMatch, GeoJSONFeature } from "@/types/catasto";
 import type { GisMapOverlayLayer } from "@/types/gis";
@@ -43,10 +44,9 @@ function extractLonLat(feature: GeoJSONFeature | null): { lon: number; lat: numb
   return { lon, lat };
 }
 
-function buildParcelMatch(parcel: RiordinoParcelLink): CatAnagraficaMatch | null {
-  if (!parcel.cat_particella_id) return null;
+function buildParcelMatch(parcel: RiordinoParcelLink): CatAnagraficaMatch {
   return {
-    particella_id: parcel.cat_particella_id,
+    particella_id: parcel.cat_particella_id!, // only parcels with a loaded geometry (hence an id) can be selected
     unit_id: null,
     comune_id: null,
     comune: parcel.cat_particella_nome_comune,
@@ -102,7 +102,7 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
   const [selectedParcel, setSelectedParcel] = useState<RiordinoParcelLink | null>(null);
 
   const resolvedParcels = useMemo(
-    () => parcels.filter((parcel) => parcel.cat_particella_id && parcel.cat_particella_has_geometry),
+    () => parcels.filter((parcel): parcel is RiordinoParcelLink & { cat_particella_id: string } => Boolean(parcel.cat_particella_id && parcel.cat_particella_has_geometry)),
     [parcels],
   );
 
@@ -118,7 +118,6 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
       setParcelGeojsonError(null);
       const entries = await Promise.all(
         resolvedParcels.map(async (parcel) => {
-          if (!parcel.cat_particella_id) return null;
           try {
             const geojson = await catastoGetParticellaGeojson(token, parcel.cat_particella_id);
             return [parcel.cat_particella_id, geojson] as const;
@@ -144,7 +143,7 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
   const mappedEntries = useMemo(
     () =>
       resolvedParcels.flatMap((parcel) => {
-        const geojson = parcel.cat_particella_id ? parcelGeojson[parcel.cat_particella_id] : null;
+        const geojson = parcelGeojson[parcel.cat_particella_id];
         return geojson ? [{ parcel, geojson }] : [];
       }),
     [parcelGeojson, resolvedParcels],
@@ -168,7 +167,7 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
         : [],
     [featureCollection],
   );
-  const selectedIds = useMemo(() => resolvedParcels.flatMap((parcel) => (parcel.cat_particella_id ? [parcel.cat_particella_id] : [])), [resolvedParcels]);
+  const selectedIds = useMemo(() => resolvedParcels.map((parcel) => parcel.cat_particella_id), [resolvedParcels]);
   const selectedParcelMatch = selectedParcel ? buildParcelMatch(selectedParcel) : null;
   const selectedParcelGeojson = selectedParcel?.cat_particella_id ? parcelGeojson[selectedParcel.cat_particella_id] ?? null : null;
   const selectedParcelCentroid = extractLonLat(selectedParcelGeojson);
@@ -189,7 +188,7 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
       setNotes("");
       await onUpdated();
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile creare il link GIS");
+      setError(errorMessageOr(currentError, "Impossibile creare il link GIS"));
     } finally {
       setBusy(false);
     }
@@ -204,7 +203,7 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
       });
       await onUpdated();
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Impossibile aggiornare il link GIS");
+      setError(errorMessageOr(currentError, "Impossibile aggiornare il link GIS"));
     } finally {
       setBusy(false);
     }
