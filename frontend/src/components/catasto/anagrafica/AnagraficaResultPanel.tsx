@@ -163,9 +163,7 @@ export function AnagraficaResultPanel({
                       </p>
                       <p>
                         <span className="text-gray-500">Anomalie:</span>{" "}
-                        <span className={utenza.ha_anomalie ? "font-medium text-amber-700" : "text-gray-700"}>
-                          {utenza.ha_anomalie ? "Sì" : "No"}
-                        </span>
+                        {utenza.ha_anomalie ? <span className="font-medium text-amber-700">Sì</span> : <span className="text-gray-700">No</span>}
                       </p>
                     </>
                   )}
