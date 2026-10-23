@@ -16,34 +16,7 @@ from shapely.geometry import shape
 from sqlalchemy import and_, case, desc, func, or_, select, text
 from sqlalchemy.orm import Session
 
-from app.modules.catasto.schemas.gis_schemas import (
-    DeliveryPointPopupData,
-    DistrettoAggr,
-    FoglioAggr,
-    GisExportFormat,
-    GisFilters,
-    GisSearchMode,
-    GisSearchRequest,
-    GisSearchResponse,
-    GisSearchResultItem,
-    GisResolveItemResult,
-    GisResolveRefsRequest,
-    GisResolveRefsResponse,
-    GisSavedSelectionCreate,
-    GisSavedSelectionDetail,
-    GisSavedSelectionSummary,
-    GisSavedSelectionUpdate,
-    GisSelectResult,
-    ParticellaGisSummary,
-    ParticellaPopupAnomalia,
-    ParticellaPopupData,
-    ParticellaPopupRuoloItem,
-    ParticellaPopupRuoloSummary,
-    ParticellaPopupSwappedCapacitas,
-    ParticellaPopupTitolare,
-    WhiteCompanyReportLayerResponse,
-    WhiteCompanyReportLayerStats,
-)
+from app.models.catasto import CatastoParcel
 from app.models.catasto_phase1 import (
     CatAnomalia,
     CatComune,
@@ -55,11 +28,37 @@ from app.models.catasto_phase1 import (
     CatUtenzaIntestatario,
     CatUtenzaIrrigua,
 )
-from app.models.catasto import CatastoParcel
+from app.modules.catasto.schemas.gis_schemas import (
+    DeliveryPointPopupData,
+    DistrettoAggr,
+    FoglioAggr,
+    GisExportFormat,
+    GisFilters,
+    GisResolveItemResult,
+    GisResolveRefsRequest,
+    GisResolveRefsResponse,
+    GisSavedSelectionCreate,
+    GisSavedSelectionDetail,
+    GisSavedSelectionSummary,
+    GisSavedSelectionUpdate,
+    GisSearchMode,
+    GisSearchRequest,
+    GisSearchResponse,
+    GisSearchResultItem,
+    GisSelectResult,
+    ParticellaGisSummary,
+    ParticellaPopupAnomalia,
+    ParticellaPopupData,
+    ParticellaPopupRuoloItem,
+    ParticellaPopupRuoloSummary,
+    ParticellaPopupSwappedCapacitas,
+    ParticellaPopupTitolare,
+    WhiteCompanyReportLayerResponse,
+    WhiteCompanyReportLayerStats,
+)
 from app.modules.catasto.services.anomalie_payloads import build_anomalia_payload
 from app.modules.operazioni.models.reports import FieldReport, FieldReportCategory
 from app.modules.ruolo.models import RuoloAvviso, RuoloParticella, RuoloPartita
-
 
 logger = logging.getLogger(__name__)
 
@@ -789,8 +788,8 @@ async def _load_popup_titolare_capacitas_live(
     particella: CatParticella,
 ) -> ParticellaPopupTitolare | None:
     from app.modules.catasto.routes.anagrafica import (
-        _CapacitasLiveResolver,
         _build_match,
+        _CapacitasLiveResolver,
         _load_consorzio_presence_by_particella_ids,
     )
 
@@ -865,18 +864,6 @@ def _load_particella_ruolo_summary(db: Session, particella: CatParticella) -> Pa
     items: list[ParticellaPopupRuoloItem] = []
     subalterni: set[str] = set()
     anno_latest = 0
-    total_sup_catastale = 0.0
-    total_sup_irrigata = 0.0
-    total_importo_manut = 0.0
-    total_importo_irrig = 0.0
-    total_importo_ist = 0.0
-    total_importo = 0.0
-    has_sup_catastale = False
-    has_sup_irrigata = False
-    has_importo_manut = False
-    has_importo_irrig = False
-    has_importo_ist = False
-    has_importo = False
 
     for ruolo_particella, codice_partita, codice_cnc in rows:
         anno_latest = max(anno_latest, int(ruolo_particella.anno_tributario))
@@ -892,25 +879,6 @@ def _load_particella_ruolo_summary(db: Session, particella: CatParticella) -> Pa
         if importo_manut is not None or importo_irrig is not None or importo_ist is not None:
             importo_totale_raw = (importo_manut or 0) + (importo_irrig or 0) + (importo_ist or 0)
         importo_totale = _to_float(importo_totale_raw, 2)
-
-        if sup_catastale_ha is not None:
-            has_sup_catastale = True
-            total_sup_catastale += sup_catastale_ha
-        if sup_irrigata_ha is not None:
-            has_sup_irrigata = True
-            total_sup_irrigata += sup_irrigata_ha
-        if importo_manut is not None:
-            has_importo_manut = True
-            total_importo_manut += importo_manut
-        if importo_irrig is not None:
-            has_importo_irrig = True
-            total_importo_irrig += importo_irrig
-        if importo_ist is not None:
-            has_importo_ist = True
-            total_importo_ist += importo_ist
-        if importo_totale is not None:
-            has_importo = True
-            total_importo += importo_totale
 
         items.append(
             ParticellaPopupRuoloItem(
@@ -935,14 +903,25 @@ def _load_particella_ruolo_summary(db: Session, particella: CatParticella) -> Pa
         source_mode="exact",
         n_righe=len(items),
         n_subalterni=len(subalterni),
-        sup_catastale_ha_totale=round(total_sup_catastale, 4) if has_sup_catastale else None,
-        sup_irrigata_ha_totale=round(total_sup_irrigata, 4) if has_sup_irrigata else None,
-        importo_manut_euro_totale=round(total_importo_manut, 2) if has_importo_manut else None,
-        importo_irrig_euro_totale=round(total_importo_irrig, 2) if has_importo_irrig else None,
-        importo_ist_euro_totale=round(total_importo_ist, 2) if has_importo_ist else None,
-        importo_totale_euro=round(total_importo, 2) if has_importo else None,
+        sup_catastale_ha_totale=_optional_total([item.sup_catastale_ha for item in items], 4),
+        sup_irrigata_ha_totale=_optional_total([item.sup_irrigata_ha for item in items], 4),
+        importo_manut_euro_totale=_optional_total([item.importo_manut_euro for item in items], 2),
+        importo_irrig_euro_totale=_optional_total([item.importo_irrig_euro for item in items], 2),
+        importo_ist_euro_totale=_optional_total([item.importo_ist_euro for item in items], 2),
+        importo_totale_euro=_optional_total([item.importo_totale_euro for item in items], 2),
         items=items,
     )
+
+
+def _optional_total(values: list[float | None], digits: int) -> float | None:
+    # Same left-to-right float accumulation as the former per-row totals (not sum(), which compensates on 3.12+).
+    total = 0.0
+    has_value = False
+    for value in values:
+        if value is not None:
+            has_value = True
+            total += value
+    return round(total, digits) if has_value else None
 
 
 def _load_particella_ruolo_summary_fallback(
