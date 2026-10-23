@@ -89,7 +89,7 @@ def _safe_remote_probe(
             point,
             settings.gis_interrogazione_remote_timeout_seconds,
         )
-    except Exception as exc:  # noqa: BLE001 - third-party isolation boundary
+    except Exception as exc:  # third-party isolation boundary
         return _failure(layer, exc)
 
 
@@ -98,18 +98,15 @@ def _run_remote_probes(
     point: InterrogationPoint,
 ) -> list[ProbeResult]:
     runnable = [layer for layer in layers if layer.queryable != "wms_visual_only"]
-    allowed_ids = {
-        layer.id for layer in runnable[: settings.gis_interrogazione_max_remote_layers]
-    }
+    limit = settings.gis_interrogazione_max_remote_layers
     results: dict[UUID, ProbeResult] = {
         layer.id: remote_probes.skipped_remote_probe(
             layer,
             "Limite massimo di sorgenti remote raggiunto.",
         )
-        for layer in runnable
-        if layer.id not in allowed_ids
+        for layer in runnable[limit:]
     }
-    executable = [layer for layer in layers if layer.id in allowed_ids]
+    executable = runnable[:limit]
     if executable:
         with ThreadPoolExecutor(max_workers=len(executable)) as executor:
             future_by_id = {

@@ -5,6 +5,9 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
+
 from app.core.config import settings
 from app.modules.gis import router
 from app.modules.gis.interrogazione import remote_probes, service
@@ -17,8 +20,6 @@ from app.modules.gis.interrogazione.models import (
 )
 from app.modules.gis.models import GisLayer
 from app.modules.gis.schemas import GisInterrogazioneRequest
-from fastapi import HTTPException
-from pydantic import ValidationError
 
 
 def _point() -> InterrogationPoint:
@@ -313,3 +314,37 @@ def test_router_uses_default_radius_and_serializes_dataclass(
     assert response.gaia.sources[0].status == "ok"
     with pytest.raises(ValidationError):
         GisInterrogazioneRequest(lon=9, lat=40, radius_m=0)
+
+
+def test_remote_probe_runner_limits_runnable_layers_in_catalog_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "gis_interrogazione_max_remote_layers", 2)
+    first = _layer("first")
+    visual = _layer("visual", queryable="wms_visual_only")
+    second = _layer("second", queryable="wms_infoable")
+    limited = _layer("limited")
+    trailing_visual = _layer("trailing", queryable="wms_visual_only")
+    layers = [first, visual, second, limited, trailing_visual]
+    calls: list[UUID] = []
+
+    def probe(
+        layer: RemoteLayer, point: InterrogationPoint, timeout: float
+    ) -> ProbeResult:
+        del point, timeout
+        calls.append(layer.id)
+        return _result(str(layer.id))
+
+    monkeypatch.setattr(remote_probes, "probe_remote_layer", probe)
+
+    results = service._run_remote_probes(layers, _point())
+
+    assert sorted(calls) == sorted([first.id, second.id])
+    assert [item.source_id for item in results] == [str(item.id) for item in layers]
+    assert [(item.status, item.message) for item in results] == [
+        ("ok", None),
+        ("skipped", "Layer disponibile solo per la visualizzazione."),
+        ("ok", None),
+        ("skipped", "Limite massimo di sorgenti remote raggiunto."),
+        ("skipped", "Layer disponibile solo per la visualizzazione."),
+    ]
