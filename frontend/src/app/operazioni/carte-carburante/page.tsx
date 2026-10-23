@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { DocumentIcon, RefreshIcon } from "@/components/ui/icons";
 import { MetricCard } from "@/components/ui/metric-card";
 import { cn } from "@/lib/cn";
+import { errorMessageOr } from "@/lib/presentation";
 import { getFuelCards, getOperators } from "@/features/operazioni/api/client";
 
 type FuelCardItem = {
@@ -46,8 +47,7 @@ function normalizeSearch(value: string): string {
   return value.trim();
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "—";
+function formatDate(value: string): string {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return parsed.toLocaleDateString("it-IT");
@@ -65,8 +65,7 @@ function statusLabel(card: FuelCardItem): string {
   return "Assegnata";
 }
 
-function operatorLabel(operator: OperatorItem | undefined): string {
-  if (!operator) return "—";
+function operatorLabel(operator: OperatorItem): string {
   const name = `${operator.last_name ?? ""} ${operator.first_name ?? ""}`.trim();
   return name || operator.email || operator.username || "Operatore";
 }
@@ -229,7 +228,7 @@ function CarteCarburanteContent() {
       setOperators((operatorsPayload.items ?? []) as OperatorItem[]);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento carte carburante");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento carte carburante"));
     } finally {
       setIsLoading(false);
     }
@@ -253,6 +252,18 @@ function CarteCarburanteContent() {
       ...sorted.map((op) => ({ value: op.id, label: operatorLabel(op) })),
     ];
   }, [operators]);
+
+  const operatorNameFor = (card: FuelCardItem): string | null => {
+    const op = card.current_wc_operator_id ? operatorById.get(card.current_wc_operator_id) : undefined;
+    return op ? operatorLabel(op) : null;
+  };
+
+  const reloadIfChanged = (changed: boolean) => {
+    if (changed) {
+      setIsLoading(true);
+      void loadData();
+    }
+  };
 
   return (
     <div className="page-stack">
@@ -345,18 +356,14 @@ function CarteCarburanteContent() {
           ) : (
             <>
               <div className="hidden gap-5 lg:grid xl:grid-cols-3">
-                {cards.map((card) => {
-                  const op = card.current_wc_operator_id ? operatorById.get(card.current_wc_operator_id) : undefined;
-                  const opName = op ? operatorLabel(op) : null;
-                  return <DesktopFuelCard key={card.id} card={card} operatorName={opName} />;
-                })}
+                {cards.map((card) => (
+                  <DesktopFuelCard key={card.id} card={card} operatorName={operatorNameFor(card)} />
+                ))}
               </div>
               <div className="space-y-3 lg:hidden">
-                {cards.map((card) => {
-                  const op = card.current_wc_operator_id ? operatorById.get(card.current_wc_operator_id) : undefined;
-                  const opName = op ? operatorLabel(op) : null;
-                  return <MobileFuelCard key={card.id} card={card} operatorName={opName} />;
-                })}
+                {cards.map((card) => (
+                  <MobileFuelCard key={card.id} card={card} operatorName={operatorNameFor(card)} />
+                ))}
               </div>
             </>
           )}
@@ -367,10 +374,7 @@ function CarteCarburanteContent() {
         open={isImportModalOpen}
         onClose={(didImport) => {
           setIsImportModalOpen(false);
-          if (didImport) {
-            setIsLoading(true);
-            void loadData();
-          }
+          reloadIfChanged(didImport);
         }}
       />
 
@@ -379,10 +383,7 @@ function CarteCarburanteContent() {
         operators={operators}
         onClose={(didUpdate) => {
           setIsUnmatchedWizardOpen(false);
-          if (didUpdate) {
-            setIsLoading(true);
-            void loadData();
-          }
+          reloadIfChanged(didUpdate);
         }}
       />
     </div>
