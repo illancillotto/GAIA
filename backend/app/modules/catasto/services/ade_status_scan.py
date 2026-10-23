@@ -1,21 +1,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import func, literal, select
 from sqlalchemy.orm import Session
 
-from app.models.catasto import CatastoBatch, CatastoBatchStatus, CatastoComune, CatastoVisuraRequest
+from app.models.catasto import (
+    CatastoBatch,
+    CatastoBatchStatus,
+    CatastoComune,
+    CatastoParcel,
+    CatastoVisuraRequest,
+)
 from app.modules.ruolo.models import RuoloParticella, RuoloPartita
-from app.models.catasto import CatastoParcel
 from app.services.elaborazioni_credentials import require_credentials_for_user
-
 
 ADE_SCAN_PURPOSE = "ade_status_scan"
 ADE_SCAN_PENDING_STATUSES = {"pending", "processing", "awaiting_captcha"}
-UTC = timezone.utc
 
 _SECTION_BY_PARTITA_COMUNE = {
     "DONIGALA": "B",
@@ -186,19 +189,17 @@ def create_ade_status_scan_batch(
     db.flush()
 
     created = 0
-    skipped = 0
-    requests: list[CatastoVisuraRequest] = []
     now = datetime.now(UTC)
     for candidate in candidates:
         codice = (candidate.comune_codice or "").strip().upper()
         comune = comuni_by_code.get(codice)
         ruolo_row = db.get(RuoloParticella, candidate.ruolo_particella_id)
-        if comune is None or ruolo_row is None:
-            if ruolo_row is not None:
-                ruolo_row.ade_scan_status = "failed"
-                ruolo_row.ade_scan_error = f"Comune SISTER non risolto per codice catastale {codice or '-'}"
-                ruolo_row.ade_scan_checked_at = now
-            skipped += 1
+        if ruolo_row is None:
+            continue
+        if comune is None:
+            ruolo_row.ade_scan_status = "failed"
+            ruolo_row.ade_scan_error = f"Comune SISTER non risolto per codice catastale {codice or '-'}"
+            ruolo_row.ade_scan_checked_at = now
             continue
 
         request = CatastoVisuraRequest(
@@ -220,7 +221,6 @@ def create_ade_status_scan_batch(
             status="pending",
             current_operation="In coda per visura storica sintetica AdE",
         )
-        requests.append(request)
         db.add(request)
         db.flush()
         ruolo_row.ade_scan_status = "pending"
@@ -228,15 +228,15 @@ def create_ade_status_scan_batch(
         ruolo_row.ade_scan_error = None
         created += 1
 
-    if not requests:
+    if not created:
         batch.status = CatastoBatchStatus.COMPLETED.value
         batch.completed_at = now
         batch.current_operation = "Nessuna richiesta SISTER creata"
     else:
-        batch.total_items = len(requests)
-        batch.current_operation = f"{len(requests)} visure storiche sintetiche AdE in coda"
+        batch.total_items = created
+        batch.current_operation = f"{created} visure storiche sintetiche AdE in coda"
     db.commit()
-    return {"batch_id": str(batch.id), "created": created, "skipped": skipped}
+    return {"batch_id": str(batch.id), "created": created, "skipped": len(candidates) - created}
 
 
 def persist_ade_status_scan_result(
