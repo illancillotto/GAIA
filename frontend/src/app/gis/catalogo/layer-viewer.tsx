@@ -49,7 +49,7 @@ export function getMartinZoomRange(metadata: Record<string, unknown>): {
 
 export function buildGisLayerStyleLayers(
   geometryType: string | null | undefined,
-  sourceLayer?: string,
+  sourceLayer?: string | null,
 ): LayerSpecification[] {
   const normalizedType = String(geometryType ?? "").toUpperCase();
   const sourceLayerProperty = sourceLayer
@@ -214,7 +214,7 @@ async function openGisLayerMap({
         type: "geojson",
         data: mapData!.featureCollection,
       });
-      for (const styleLayer of buildGisLayerStyleLayers(layer.geometry_type, layer.martin_layer_id ?? undefined)) {
+      for (const styleLayer of buildGisLayerStyleLayers(layer.geometry_type, layer.martin_layer_id)) {
         map.addLayer(styleLayer);
       }
       setStatus("ready");
