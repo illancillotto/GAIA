@@ -442,6 +442,87 @@ def test_post_lunch_tail_requires_a_valid_lunch_break() -> None:
     assert export_job.post_lunch_tail_minutes(punches) is None
 
 
+def _tail_punch(sequence: int, entry: time | None, exit_: time | None) -> PresenzeDailyPunch:
+    return PresenzeDailyPunch(sequence=sequence, entry_time=entry, exit_time=exit_)
+
+
+@pytest.mark.parametrize(
+    ("punches", "expected"),
+    [
+        pytest.param([], None, id="no-punches"),
+        pytest.param([_tail_punch(1, None, time(16, 0))], None, id="only-incomplete-punch"),
+        pytest.param([_tail_punch(1, time(7, 0), time(16, 0))], None, id="single-qualifying-punch"),
+        pytest.param(
+            [
+                _tail_punch(1, time(7, 0), time(12, 0)),
+                _tail_punch(2, None, time(13, 0)),
+                _tail_punch(3, time(12, 45), time(16, 0)),
+            ],
+            195,
+            id="incomplete-punch-ignored",
+        ),
+        pytest.param(
+            [_tail_punch(2, time(12, 30), time(16, 0)), _tail_punch(1, time(7, 0), time(12, 0))],
+            210,
+            id="sorted-by-sequence",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(11, 0), time(16, 0))],
+            None,
+            id="overlapping-punches",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(11, 59), time(16, 0))],
+            None,
+            id="gap-minus-one",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(12, 29), time(16, 0))],
+            None,
+            id="gap-below-minimum",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(12, 30), time(16, 0))],
+            210,
+            id="gap-at-minimum",
+        ),
+        pytest.param(
+            [
+                _tail_punch(1, time(7, 0), time(11, 0)),
+                _tail_punch(2, time(11, 30), time(13, 0)),
+                _tail_punch(3, time(13, 30), time(16, 0)),
+            ],
+            270,
+            id="first-largest-gap-wins-ties",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(16, 30), time(16, 0))],
+            None,
+            id="inverted-tail",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(16, 0), time(16, 0))],
+            0,
+            id="empty-tail",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(0, 0), time(12, 0)), _tail_punch(2, time(12, 30), time(16, 0))],
+            210,
+            id="midnight-entry",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(12, 30), time(0, 0))],
+            None,
+            id="midnight-exit",
+        ),
+    ],
+)
+def test_post_lunch_tail_minutes_edge_cases(
+    punches: list[PresenzeDailyPunch], expected: int | None
+) -> None:
+    assert export_job.post_lunch_tail_minutes(punches) == expected
+
+
 def test_straordinari_preview_discards_row_when_missing_lunch_break_consumes_all_extra(db_session: Session) -> None:
     user = _create_user(db_session)
     collaborator = _create_collaborator(db_session, user)
