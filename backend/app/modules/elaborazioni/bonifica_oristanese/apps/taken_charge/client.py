@@ -8,7 +8,6 @@ from app.modules.elaborazioni.bonifica_oristanese.apps.registry import get_bonif
 from app.modules.elaborazioni.bonifica_oristanese.parsers import clean_html_text, extract_href_id
 from app.modules.elaborazioni.bonifica_oristanese.session import BonificaOristaneseSessionManager
 
-
 TAKEN_CHARGE_APP = get_bonifica_app("taken_charge")
 
 
@@ -60,18 +59,18 @@ class BonificaTakenChargeClient(BonificaDatatableClient):
         for row in rows:
             if not isinstance(row, list) or len(row) < 7:
                 continue
-            wc_id = extract_href_id(row[6], "/vehicles/taken-charge/edit/")
-            if wc_id is None:
+            if (wc_id := extract_href_id(row[6], "/vehicles/taken-charge/edit/")) is None:
                 continue
+            cells = [clean_html_text(cell) or None for cell in row[:6]]
             parsed.append(
                 BonificaTakenChargeRow(
                     wc_id=wc_id,
-                    vehicle_code=clean_html_text(row[0]) or None,
-                    operator_name=clean_html_text(row[1]) or None,
-                    started_at_text=clean_html_text(row[2]) or None,
-                    km_start=_to_int(clean_html_text(row[3])),
-                    ended_at_text=clean_html_text(row[4]) or None,
-                    km_end=_to_int(clean_html_text(row[5])),
+                    vehicle_code=cells[0],
+                    operator_name=cells[1],
+                    started_at_text=cells[2],
+                    km_start=_to_int(cells[3]),
+                    ended_at_text=cells[4],
+                    km_end=_to_int(cells[5]),
                 )
             )
 
