@@ -14338,3 +14338,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1798 -> 1794, Warning 2714 -> 2715, violation
   4512 -> 4509, callable cognitive >200 7 -> 7, somma cognitive 75317 -> 75257. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 35: tre slice
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R369 elaborazioni workspace ANPR 41 -> 27: default del riepilogo in un oggetto
+    vuoto e nove tile KPI da tabella (DOM identico in 18 scenari; la variante di
+    "Chiamate oggi" legge ancora il riepilogo reale);
+  - R370 operazioni attivita: IIFE ridondante e fallback morto rimossi; guadagno
+    reale -1 (40 -> 39), il calo del file da 89 a 79 e in gran parte doppio conteggio
+    della IIFE nello strumento;
+  - R371 worker `CatastoWorker.run` 41 -> 12: otto blocchi per famiglia di job in
+    una tabella ordinata con `for ... else`; stesso ordine, stessi log, stesso sleep
+    di idle; login/logout SISTER non toccati.
+- Gate sul risultato combinato (clone privato INT27): backend exit 0, frontend
+  7443/7443, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding, `make test-worker` exit 0 con TMPDIR corto
+  (`worker.py` 100%); Graphify elaborazioni-worker, operazioni e frontend exit 0.
+  Unico file worker sotto il 100%: `sister_credential_pool.py` (1 statement, 1 ramo),
+  non toccato, debito preesistente.
+- Metriche di repository: Error 1794 -> 1792, Warning 2715 -> 2714, violation
+  4509 -> 4506, callable cognitive >200 7 -> 7, somma cognitive 75257 -> 75217. Goal
+  globale non raggiunto.
