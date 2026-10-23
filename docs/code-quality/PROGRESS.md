@@ -14416,3 +14416,28 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1788 -> 1780, Warning 2713 -> 2718, violation
   4501 -> 4498, callable cognitive >200 7 -> 7, somma cognitive 75133 -> 75018 (vari
   callable scendono da error a warning). Goal globale non raggiunto.
+
+## 2026-10-23 - Ondata 38 e copertura DUI overlay
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - T389 (TEST_ONLY): `dui_overlay.py` al 100% full-file insieme a R384 (PostgreSQL
+    finto con SQL compilato, fake osgeo/pyproj/pyshp; il ramo pyshp senza `close` e
+    coperto solo con uno stato artificiale, come in T362);
+  - R384 catasto `_load_ruolo_2025_summary_by_domanda` 37 -> 24 (IMPROVED): somme per
+    colonna con stesso ordine e arrotondamento (differenziale su 20000 insiemi, 0
+    differenze), set `subalterni` mai letto rimosso;
+  - R385 bonifica rifornimenti `_extract_labeled_values` 37 -> 33 (IMPROVED; fuzz su
+    30000 documenti HTML, 0 differenze);
+  - R386 utenze terreni e colture 37 -> 33: caricamento mappa condiviso fra click e
+    effect (IMPROVED);
+  - R387 operazioni import carte carburante 36 -> 33 (IMPROVED; SQL emesso identico);
+  - R388 runtime di sync generico `reconcile_stale_sync_jobs` 36 -> 29: rami timeout
+    uniti (IMPROVED; differenziale su 15360 combinazioni, 0 differenze).
+- Gate sul risultato combinato (clone privato INT30): backend exit 0, frontend
+  7503/7503, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify catasto, operazioni, utenze, frontend e
+  backend exit 0.
+- Metriche di repository: Error 1780 -> 1779, Warning 2718 -> 2718, violation
+  4498 -> 4497, callable cognitive >200 7 -> 7, somma cognitive 75018 -> 74986. Goal
+  globale non raggiunto.
