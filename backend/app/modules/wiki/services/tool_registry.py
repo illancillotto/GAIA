@@ -27,10 +27,10 @@ def find_tool_by_name(tool_name: str) -> WikiToolDefinition | None:
 
 def find_matching_tool(question: str, intent: str, *, preferred_module_key: str | None = None) -> WikiToolDefinition | None:
     candidates: list[tuple[int, int, WikiToolDefinition]] = []
-    module_aliases = {
+    module_aliases: dict[str | None, str] = {
         "network": "rete",
     }
-    normalized_module_key = module_aliases.get(preferred_module_key or "", preferred_module_key)
+    normalized_module_key = module_aliases.get(preferred_module_key, preferred_module_key)
     for tool in TOOLS:
         if intent not in tool.intents:
             continue

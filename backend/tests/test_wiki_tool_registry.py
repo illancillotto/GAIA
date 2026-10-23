@@ -1,4 +1,14 @@
-from app.modules.wiki.services.tool_registry import find_matching_tool
+from collections.abc import Sequence
+
+import pytest
+from sqlalchemy.orm import Session
+
+from app.models.application_user import ApplicationUser
+from app.modules.wiki.schemas import WikiChatResponse
+from app.modules.wiki.services import tool_registry
+from app.modules.wiki.services.policy import WikiToolMeta
+from app.modules.wiki.services.tool_registry import find_matching_tool, find_tool_by_name
+from app.modules.wiki.services.tool_registry_common import WikiToolDefinition
 
 
 def test_find_matching_tool_prefers_share_lookup_over_accessi_summary() -> None:
@@ -267,3 +277,92 @@ def test_find_matching_tool_matches_operazioni_mobile_sync_logic() -> None:
 
     assert tool is not None
     assert tool.meta.name == "explain_operazioni_mobile_sync_flow"
+
+
+def _fake_tool(
+    name: str,
+    module_key: str | None,
+    priority: int,
+    score: int,
+    intents: tuple[str, ...] = ("live_data",),
+) -> WikiToolDefinition:
+    def _handler(_db: Session, _user: ApplicationUser, _question: str) -> WikiChatResponse:
+        raise AssertionError("handler must not run during matching")
+
+    return WikiToolDefinition(
+        meta=WikiToolMeta(name=name, module_key=module_key),
+        intents=intents,
+        priority=priority,
+        matcher=lambda _question: score,
+        handler=_handler,
+    )
+
+
+def _pick(
+    monkeypatch: pytest.MonkeyPatch,
+    tools: Sequence[WikiToolDefinition],
+    *,
+    intent: str = "live_data",
+    preferred_module_key: str | None = None,
+) -> str | None:
+    monkeypatch.setattr(tool_registry, "TOOLS", tuple(tools))
+    tool = tool_registry.find_matching_tool("q", intent, preferred_module_key=preferred_module_key)
+    return None if tool is None else tool.meta.name
+
+
+def test_find_matching_tool_returns_none_without_positive_candidates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tools = [
+        _fake_tool("zero", "rete", 9, 0),
+        _fake_tool("other_intent", "rete", 9, 5, intents=("logic",)),
+    ]
+
+    assert _pick(monkeypatch, tools) is None
+    assert find_matching_tool("Mostrami la share contabilita", "unknown_intent") is None
+
+
+def test_find_matching_tool_orders_by_priority_then_score_then_catalog_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert (
+        _pick(monkeypatch, [_fake_tool("low", None, 1, 99), _fake_tool("high", None, 2, 1)])
+        == "high"
+    )
+    assert _pick(monkeypatch, [_fake_tool("a", None, 2, 1), _fake_tool("b", None, 2, 3)]) == "b"
+    assert (
+        _pick(monkeypatch, [_fake_tool("first", None, 2, 3), _fake_tool("second", None, 2, 3)])
+        == "first"
+    )
+
+
+def test_find_matching_tool_module_boost_dominates_priority(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tools = [_fake_tool("other", "accessi", 999, 50), _fake_tool("rete_tool", "rete", 1, 1)]
+
+    assert _pick(monkeypatch, tools, preferred_module_key="rete") == "rete_tool"
+    assert _pick(monkeypatch, tools, preferred_module_key="network") == "rete_tool"
+    assert _pick(monkeypatch, tools, preferred_module_key="unknown") == "other"
+    assert _pick(monkeypatch, tools, preferred_module_key=None) == "other"
+
+
+def test_find_matching_tool_falsy_hint_never_boosts_tools_without_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tools = [
+        _fake_tool("ranked", "accessi", 5, 1),
+        _fake_tool("empty_module", "", 1, 1),
+        _fake_tool("no_module", None, 1, 1),
+    ]
+
+    assert _pick(monkeypatch, tools, preferred_module_key=None) == "ranked"
+    assert _pick(monkeypatch, tools, preferred_module_key="") == "ranked"
+
+
+def test_find_tool_by_name_returns_catalog_entry_or_none() -> None:
+    tool = find_tool_by_name("find_share_by_name")
+
+    assert tool is not None
+    assert tool.meta.name == "find_share_by_name"
+    assert find_tool_by_name("missing_tool") is None
