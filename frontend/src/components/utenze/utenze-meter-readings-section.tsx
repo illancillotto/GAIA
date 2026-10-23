@@ -94,6 +94,13 @@ function buildNoticeCostByYear(notices: AnagraficaPaymentNotice[]): Map<number, 
   return yearly;
 }
 
+function isManuallyValidated(item: CatMeterReading): boolean {
+  return item.manual_audits.some((audit) => {
+    const newValues = audit.new_values && !Array.isArray(audit.new_values) ? audit.new_values : null;
+    return newValues?.validation_status === "valid";
+  });
+}
+
 function buildYearSummaries(
   readings: CatMeterReading[],
   ruoloCosts: Map<number, number>,
@@ -121,12 +128,7 @@ function buildYearSummaries(
       const uniquePoints = new Set(sortedItems.map((item) => `${item.punto_consegna}::${item.matricola ?? ""}`)).size;
       const totalConsumption = sortedItems.reduce((sum, item) => sum + (readingConsumption(item) ?? 0), 0);
       const warningCount = sortedItems.filter((item) => item.validation_status === "warning").length;
-      const validatedCount = sortedItems.filter((item) =>
-        item.manual_audits.some((audit) => {
-          const newValues = audit.new_values && !Array.isArray(audit.new_values) ? audit.new_values : null;
-          return newValues?.validation_status === "valid";
-        }),
-      ).length;
+      const validatedCount = sortedItems.filter(isManuallyValidated).length;
       const latestDate = sortedItems.find((item) => item.data_lettura)?.data_lettura ?? null;
       let tariffCost = 0;
       let tariffCoverage = 0;
@@ -236,9 +238,7 @@ export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
           setDistretti([]);
         }
       } catch (loadError) {
-        if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : "Errore caricamento letture contatori soggetto");
-        }
+        setError(loadError instanceof Error ? loadError.message : "Errore caricamento letture contatori soggetto");
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -407,10 +407,7 @@ export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="truncate text-sm font-semibold text-gray-900">{item.punto_consegna}</p>
                         <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusTone(item)}`}>{statusLabel(item)}</span>
-                        {item.manual_audits.some((audit) => {
-                          const newValues = audit.new_values && !Array.isArray(audit.new_values) ? audit.new_values : null;
-                          return newValues?.validation_status === "valid";
-                        }) ? (
+                        {isManuallyValidated(item) ? (
                           <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700">Validata manualmente</span>
                         ) : null}
                       </div>
