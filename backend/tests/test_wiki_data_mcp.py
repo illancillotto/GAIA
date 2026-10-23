@@ -100,6 +100,20 @@ def test_seed_determinism_counts_relations_and_money(dataset, tmp_path):
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
 
 
+@pytest.mark.parametrize("seed", [SEED, "other-seed", "x"])
+def test_seed_database_stores_generated_rows_in_generation_order(tmp_path, seed):
+    path = tmp_path / "gaia-mcp-synthetic-rows.sqlite"
+    seed_database(path, seed)
+    generated = generate_dataset(seed)
+    with closing(open_readonly(path)) as connection:
+        for table in TABLES:
+            stored = connection.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()
+            assert [dict(row) for row in stored] == generated[table]
+            assert [tuple(row) for row in stored] == [
+                tuple(row.values()) for row in generated[table]
+            ]
+
+
 def test_financial_entities_shape_and_pinned_hashes(dataset):
     manifest = dataset_manifest(SEED, dataset)
     assert manifest["table_hashes"]["role_notices"] == (
