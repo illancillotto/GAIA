@@ -58,7 +58,7 @@ export function OperazioniWorkspaceModal({
     };
   }, [open, href, onClose]);
 
-  if (!open || !href || !frameSrc) {
+  if (!frameSrc) { // frameSrc is set only when open && href, so href is non-null below.
     return null;
   }
 
@@ -74,7 +74,7 @@ export function OperazioniWorkspaceModal({
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <Link className="btn-secondary" href={href} target="_blank" rel="noreferrer">
+            <Link className="btn-secondary" href={href!} target="_blank" rel="noreferrer">
               Apri pagina
             </Link>
             <button className="btn-secondary" type="button" onClick={onClose}>
