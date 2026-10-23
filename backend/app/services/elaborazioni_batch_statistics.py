@@ -44,18 +44,18 @@ def _load_execution_history(
 
     execution_counts: dict[UUID, int] = defaultdict(int)
     request_ids_by_credential: dict[UUID, set[UUID]] = defaultdict(set)
-    first_execution_at: datetime | None = None
+    execution_times: list[datetime] = []
     for credential_id, request_id, occurred_at in event_rows:
         event_at = _as_utc(occurred_at)
-        if event_at is not None and (first_execution_at is None or event_at < first_execution_at):
-            first_execution_at = event_at
+        if event_at is not None:
+            execution_times.append(event_at)
         if credential_id is None:
             continue
         execution_counts[credential_id] += 1
         if request_id is not None:
             request_ids_by_credential[credential_id].add(request_id)
 
-    return first_execution_at, execution_counts, request_ids_by_credential
+    return min(execution_times, default=None), execution_counts, request_ids_by_credential
 
 
 def _build_credential_usage(
