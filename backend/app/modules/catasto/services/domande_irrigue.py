@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -16,7 +16,10 @@ from app.models.catasto_phase1 import (
     CatParticella,
     CatUtenzaIrrigua,
 )
-from app.modules.catasto.models.domande_irrigue import CatDomandaIrrigua, CatDomandaIrriguaParticella
+from app.modules.catasto.models.domande_irrigue import (
+    CatDomandaIrrigua,
+    CatDomandaIrriguaParticella,
+)
 from app.modules.catasto.services.domande_irrigue_import_validation import valid_year_rows
 
 DIR_ANOMALIA_SUPERFICIE_COLTURA = "DIR-01-superficie_coltura_superata"
@@ -300,44 +303,37 @@ def _surface_anomaly_payloads(rows: Sequence[Any]) -> list[dict[str, Any]]:
     for detail, domanda, particella in rows:
         if not _is_surface_active_state(domanda.stato) or _to_decimal(detail.sup_irr_mq) is None:
             continue
-        crop = _normalize_label(detail.coltura) or "coltura_non_indicata"
+        crop = _crop_label(detail.coltura)
         parcel_key = _parcel_group_key(detail)
         cap = _surface_cap(detail, particella)
-        _add_surface_bucket(by_crop, (domanda.anno, parcel_key, crop), parcel_key, detail, domanda, cap)
-        _add_surface_bucket(by_parcel, (domanda.anno, parcel_key), parcel_key, detail, domanda, cap)
+        _add_surface_bucket(by_crop, (domanda.anno, parcel_key, crop), detail, domanda, cap)
+        _add_surface_bucket(by_parcel, (domanda.anno, parcel_key), detail, domanda, cap)
 
-    payloads: list[dict[str, Any]] = []
-    for (_year, _parcel_key, crop), bucket in by_crop.items():
-        total = _bucket_total(bucket)
-        if bucket.cap_mq is not None and total > bucket.cap_mq:
-            payloads.append(
-                _surface_payload(
-                    DIR_ANOMALIA_SUPERFICIE_COLTURA,
-                    "error",
-                    bucket,
-                    total,
-                    coltura=crop,
-                    descrizione="Superficie irrigata superiore alla superficie catastale per la stessa coltura.",
-                )
-            )
-    for bucket in by_parcel.values():
-        total = _bucket_total(bucket)
-        crops = sorted({_normalize_label(row.coltura) or "coltura_non_indicata" for row in bucket.rows})
-        if bucket.cap_mq is not None and len(crops) > 1 and total > bucket.cap_mq:
-            payloads.append(
-                _surface_payload(
-                    DIR_ANOMALIA_SUPERFICIE_TOTALE,
-                    "warning",
-                    bucket,
-                    total,
-                    colture=crops,
-                    descrizione=(
-                        "Superficie irrigata totale superiore alla catastale: verificare sovrapposizione "
-                        "stagionale delle colture."
-                    ),
-                )
-            )
-    return payloads
+    return [
+        _surface_payload(
+            DIR_ANOMALIA_SUPERFICIE_COLTURA,
+            "error",
+            bucket,
+            total,
+            coltura=crop,
+            descrizione="Superficie irrigata superiore alla superficie catastale per la stessa coltura.",
+        )
+        for (_year, _parcel_key, crop), bucket, total in _over_cap(by_crop)
+    ] + [
+        _surface_payload(
+            DIR_ANOMALIA_SUPERFICIE_TOTALE,
+            "warning",
+            bucket,
+            total,
+            colture=crops,
+            descrizione=(
+                "Superficie irrigata totale superiore alla catastale: verificare sovrapposizione "
+                "stagionale delle colture."
+            ),
+        )
+        for _key, bucket, total in _over_cap(by_parcel)
+        if len(crops := sorted({_crop_label(row.coltura) for row in bucket.rows})) > 1
+    ]
 
 
 def _deadline_anomaly_payload(
@@ -362,7 +358,7 @@ def _deadline_anomaly_payload(
             "external_id": domanda.external_id,
             "data_ins": domanda.data_ins.isoformat(),
             "deadline": deadline.isoformat(),
-            "colture": sorted({_normalize_label(row.coltura) or "coltura_non_indicata" for row in detail_rows}),
+            "colture": sorted({_crop_label(row.coltura) for row in detail_rows}),
         },
     }
 
@@ -629,14 +625,13 @@ def _surface_payload(
 def _add_surface_bucket(
     mapping: dict[Any, _SurfaceBucket],
     key: Any,
-    parcel_key: str,
     detail: CatDomandaIrriguaParticella,
     domanda: CatDomandaIrrigua,
     cap: Decimal | None,
 ) -> None:
     if key not in mapping:
         mapping[key] = _SurfaceBucket(
-            key=parcel_key if isinstance(key, str) else "|".join(str(part) for part in key),
+            key="|".join(str(part) for part in key),
             anno=domanda.anno,
             particella_id=detail.particella_id,
             utenza_id=detail.utenza_id,
@@ -653,8 +648,11 @@ def _add_surface_bucket(
         bucket.utenza_id = detail.utenza_id
 
 
-def _bucket_total(bucket: _SurfaceBucket) -> Decimal:
-    return sum((_to_decimal(row.sup_irr_mq) or Decimal("0")) for row in bucket.rows)
+def _over_cap(buckets: dict[Any, _SurfaceBucket]) -> Iterator[tuple[Any, _SurfaceBucket, Decimal]]:
+    for key, bucket in buckets.items():
+        total = sum((_to_decimal(row.sup_irr_mq) or Decimal("0")) for row in bucket.rows)
+        if bucket.cap_mq is not None and total > bucket.cap_mq:
+            yield key, bucket, total
 
 
 def _surface_cap(detail: CatDomandaIrriguaParticella, particella: CatParticella | None) -> Decimal | None:
@@ -862,6 +860,10 @@ def _to_datetime(value: Any) -> datetime | None:
 
 def _normalize_label(value: str | None) -> str:
     return (value or "").strip().casefold()
+
+
+def _crop_label(coltura: str | None) -> str:
+    return _normalize_label(coltura) or "coltura_non_indicata"
 
 
 def _unique_or_none(rows: Sequence[Any]) -> Any | None:
