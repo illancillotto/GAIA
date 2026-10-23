@@ -34,9 +34,6 @@ export function OperazioniModulePage({
   const [isEmbedded, setIsEmbedded] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
     const params = new URLSearchParams(window.location.search);
     setIsEmbedded(params.get("embedded") === "1");
   }, []);
@@ -108,42 +105,20 @@ export function OperazioniModulePage({
     );
   }
 
-  if (!currentUser.enabled_modules.includes("operazioni")) {
-    if (isEmbedded) {
-      return (
-        <section className="min-h-full bg-white p-6">
-          <article className="rounded-xl border border-red-100 bg-red-50 p-5">
-            <p className="text-sm font-medium text-red-700">Accesso non autorizzato</p>
-            <p className="mt-2 text-sm text-gray-600">Il tuo account non ha il modulo GAIA Operazioni abilitato.</p>
-          </article>
-        </section>
-      );
-    }
-
-    return (
-      <AppShell currentUser={currentUser} onLogout={handleLogout} grantedSectionKeys={grantedSectionKeys}>
-        <Topbar pageTitle={title} breadcrumb={breadcrumb} actions={actions} />
-        <section className="page-body">
-          <div className="mb-6">
-            <h2 className="page-heading">{title}</h2>
-            <p className="mt-1 text-sm text-gray-500">{description}</p>
-          </div>
-          <article className="panel-card">
-            <p className="text-sm font-medium text-red-700">Accesso non autorizzato</p>
-            <p className="mt-2 text-sm text-gray-600">
-              Il tuo account non ha il modulo GAIA Operazioni abilitato.
-            </p>
-          </article>
-        </section>
-      </AppShell>
-    );
-  }
+  const hasOperazioniModule = currentUser.enabled_modules.includes("operazioni");
 
   if (isEmbedded) {
-    return (
+    return hasOperazioniModule ? (
       <main className="min-h-full bg-white p-4">
         <div className="page-stack">{children({ token, currentUser, grantedSectionKeys })}</div>
       </main>
+    ) : (
+      <section className="min-h-full bg-white p-6">
+        <article className="rounded-xl border border-red-100 bg-red-50 p-5">
+          <p className="text-sm font-medium text-red-700">Accesso non autorizzato</p>
+          <p className="mt-2 text-sm text-gray-600">Il tuo account non ha il modulo GAIA Operazioni abilitato.</p>
+        </article>
+      </section>
     );
   }
 
@@ -155,7 +130,16 @@ export function OperazioniModulePage({
           <h2 className="page-heading">{title}</h2>
           <p className="mt-1 text-sm text-gray-500">{description}</p>
         </div>
-        <div className="page-stack">{children({ token, currentUser, grantedSectionKeys })}</div>
+        {hasOperazioniModule ? (
+          <div className="page-stack">{children({ token, currentUser, grantedSectionKeys })}</div>
+        ) : (
+          <article className="panel-card">
+            <p className="text-sm font-medium text-red-700">Accesso non autorizzato</p>
+            <p className="mt-2 text-sm text-gray-600">
+              Il tuo account non ha il modulo GAIA Operazioni abilitato.
+            </p>
+          </article>
+        )}
       </section>
     </AppShell>
   );
