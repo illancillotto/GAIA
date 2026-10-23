@@ -14441,3 +14441,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1780 -> 1779, Warning 2718 -> 2718, violation
   4498 -> 4497, callable cognitive >200 7 -> 7, somma cognitive 75018 -> 74986. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 39 e toggle riempimento GIS
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - H03h catasto GIS: classi del toggle "Riempimento" da
+    `selectOverlayLayerFillToggle`, `CatastoGisPage` 218 -> 214;
+  - R390 bonifica report `fetch_reports` 37 -> 13: celle lette con `_optional_text`,
+    `__init__` identico al parent rimosso (differenziale su 400 casi, 0 differenze);
+  - R391 presenze festivita 36 -> 20: messaggi di salvataggio da tabella per tipo
+    (valori garantiti dal `Literal` del backend), `errorMessageOr`;
+  - R392 catasto drawer letture contatori 36 -> 34: toni dei messaggi di validazione
+    da tabella (livelli garantiti dal `Literal` del backend);
+  - R393 riordino stato demo 35 -> 20: completamento fase condiviso, early return
+    ridondante rimosso. Segnalato a parte un bug preesistente non toccato:
+    `ensure_demo_practices` non applica gli stati demo (fasi vuote subito dopo la
+    creazione), quindi le pratiche demo restano in bozza.
+- Gate sul risultato combinato (clone privato INT31): backend exit 0, frontend
+  7538/7538, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify catasto, presenze, riordino, frontend e
+  backend exit 0.
+- Metriche di repository: Error 1779 -> 1775, Warning 2718 -> 2715, violation
+  4497 -> 4490, callable cognitive >200 7 -> 7, somma cognitive 74986 -> 74910. Goal
+  globale non raggiunto.
