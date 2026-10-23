@@ -5,19 +5,6 @@ import logging
 from urllib.parse import quote
 
 from app.modules.elaborazioni.capacitas.apps import get_capacitas_app
-from app.modules.elaborazioni.capacitas.decoder import decode_response
-from app.modules.elaborazioni.capacitas.models import (
-    CapacitasAnagraficaDetail,
-    CapacitasAnagrafica,
-    CapacitasLookupOption,
-    CapacitasSearchResult,
-    CapacitasStoricoAnagraficaRow,
-    CapacitasTerreniSearchRequest,
-    CapacitasTerreniSearchResult,
-    CapacitasTerrenoCertificato,
-    CapacitasTerrenoDetail,
-)
-from app.modules.elaborazioni.capacitas.session import CapacitasSessionManager
 from app.modules.elaborazioni.capacitas.apps.involture.parsers import (
     parse_anagrafica_detail_html,
     parse_certificato_html,
@@ -27,6 +14,19 @@ from app.modules.elaborazioni.capacitas.apps.involture.parsers import (
     parse_terreni_search_result,
     parse_terreno_detail_html,
 )
+from app.modules.elaborazioni.capacitas.decoder import decode_response
+from app.modules.elaborazioni.capacitas.models import (
+    CapacitasAnagrafica,
+    CapacitasAnagraficaDetail,
+    CapacitasLookupOption,
+    CapacitasSearchResult,
+    CapacitasStoricoAnagraficaRow,
+    CapacitasTerreniSearchRequest,
+    CapacitasTerreniSearchResult,
+    CapacitasTerrenoCertificato,
+    CapacitasTerrenoDetail,
+)
+from app.modules.elaborazioni.capacitas.session import CapacitasSessionManager
 
 logger = logging.getLogger(__name__)
 
@@ -253,12 +253,9 @@ class InVoltureClient:
         response.raise_for_status()
         try:
             decoded = decode_response(response.text.strip())
-            if isinstance(decoded, list):
-                return parse_lookup_option_rows(decoded)
-            if isinstance(decoded, dict):
-                rows = decoded.get("rows", decoded.get("Rows", []))
-                if isinstance(rows, list):
-                    return parse_lookup_option_rows(rows)
+            rows = decoded.get("rows", decoded.get("Rows", [])) if isinstance(decoded, dict) else decoded
+            if isinstance(rows, list):
+                return parse_lookup_option_rows(rows)
             if isinstance(decoded, str):
                 return parse_lookup_options(decoded)
             raise ValueError(f"lookup payload type inatteso: {type(decoded).__name__}")
