@@ -571,6 +571,70 @@ def test_reconcile_stale_sync_jobs_does_not_use_local_pid_check_for_queue_worker
         db.close()
 
 
+def test_reconcile_stale_sync_jobs_pins_messages_pid_checks_and_deferred_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = _create_user("presenze_runtime_reconcile_matrix")
+    db = TestingSessionLocal()
+    now = datetime.now(UTC)
+    old = now - timedelta(hours=13)
+    try:
+        running_dead = _create_sync_job(db, user, status="running", worker_pid=1001, started_at=now)
+        running_alive = _create_sync_job(db, user, status="running", worker_pid=1002, started_at=now)
+        running_alive_old = _create_sync_job(db, user, status="running", worker_pid=1003, started_at=old)
+        pending_dead = _create_sync_job(db, user, status="pending", worker_pid=1004, created_at=old)
+        pending_alive_old = _create_sync_job(db, user, status="pending", worker_pid=1005, created_at=old)
+        running_no_pid_old = _create_sync_job(db, user, status="running", created_at=old)
+        pending_zero_pid_old = _create_sync_job(db, user, status="pending", worker_pid=0, created_at=old)
+        requeued = _create_sync_job(
+            db,
+            user,
+            status="running",
+            worker_pid=1006,
+            worker_id="external-owner",
+            lease_expires_at=now - timedelta(minutes=1),
+            started_at=now,
+        )
+        checked: list[int] = []
+
+        def fake_pid_exists(pid: int) -> bool:
+            checked.append(pid)
+            return pid not in (1001, 1004)
+
+        monkeypatch.setattr(sync_runtime.settings, "presenze_sync_running_stale_after_hours", 12)
+        monkeypatch.setattr(sync_runtime, "_pid_exists", fake_pid_exists)
+        commits: list[bool] = []
+        monkeypatch.setattr(db, "commit", lambda: commits.append(True))
+
+        changed = sync_runtime.reconcile_stale_sync_jobs(db, commit=False)
+
+        assert changed is True
+        assert commits == []
+        assert sorted(checked) == [1001, 1002, 1003, 1004, 1005]
+        assert running_dead.status == "failed"
+        assert running_dead.error_detail == (
+            "Worker process not found; sync job marked stale after restart or crash"
+        )
+        assert pending_dead.status == "failed"
+        assert pending_dead.error_detail == (
+            "Worker process not found; pending sync job marked stale after failed start or crash"
+        )
+        assert running_alive.status == "running"
+        assert running_alive_old.status == "failed"
+        assert running_alive_old.error_detail == "Running sync job exceeded configured stale timeout (12h)"
+        assert running_no_pid_old.status == "failed"
+        assert running_no_pid_old.error_detail == "Running sync job exceeded configured stale timeout (12h)"
+        assert pending_alive_old.status == "pending"
+        assert pending_alive_old.error_detail is None
+        assert pending_zero_pid_old.status == "pending"
+        assert pending_zero_pid_old.error_detail is None
+        assert requeued.status == "pending"
+        assert requeued.worker_pid is None
+        assert requeued.error_detail == "Worker lease expired; sync job requeued with a new fencing generation"
+    finally:
+        db.close()
+
+
 def test_mark_orphaned_queue_worker_jobs_requeues_only_expired_leases(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
