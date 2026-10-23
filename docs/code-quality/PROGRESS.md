@@ -14286,3 +14286,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1801 -> 1799, Warning 2714 -> 2713, violation
   4515 -> 4512, callable cognitive >200 7 -> 7, somma cognitive 75401 -> 75327. Goal
   globale non raggiunto.
+
+## 2026-10-23 - GIS service: copertura completa e riepilogo ruolo
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding):
+  - T362 (TEST_ONLY): `gis_service.py` dal 27% al 100% full-file con lo schema di T351
+    (sessione fake che compila l'SQL in dialetto postgresql, verifica dei bind). Una
+    simulazione (cancellazione concorrente fra `MAX(anno)` e lettura delle righe) e
+    realistica; i tre controlli `missing_fields` dopo la sync Capacitas live sono
+    coperti con uno stato simulato che oggi nessun writer produce, dichiarato nel
+    docstring del test. La loro eventuale rimozione resta una decisione separata;
+  - R361 `_load_particella_ruolo_summary` 42 -> 30 (IMPROVED): accumulatori sostituiti
+    da `_optional_total`, aritmetica identica (verifica differenziale su 20000
+    insiemi casuali, 0 differenze);
+  - R363 `_parse_particella_search_query` (IMPROVED): guardia sempre vera rimossa
+    (`tokens[:-2]` non e mai vuoto con almeno tre token; 300000 query casuali, 0
+    differenze). Chiude l'unico ramo che teneva il file sotto il 100%; nel solo
+    commit intermedio R361 il file e al 99% branch.
+- Gate sul risultato combinato (clone privato INT25): backend exit 0, frontend
+  7416/7416, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify catasto e backend exit 0.
+- Fuori perimetro, non toccato: `_parse_particella_search_query("-")` solleva
+  `IndexError` (con `mode=particella` diventa un 500).
+- Metriche di repository: Error 1799 -> 1798, Warning 2713 -> 2714, violation
+  4512 -> 4512, callable cognitive >200 7 -> 7, somma cognitive 75327 -> 75317. Goal
+  globale non raggiunto.
