@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { importWhiteReports } from "@/features/operazioni/api/client";
+import { firstFile } from "@/lib/file-input";
 
 type ImportWhiteModalProps = {
   open: boolean;
@@ -16,8 +17,6 @@ type ImportResult = {
   categories_created: string[];
   total_events_created: number;
 };
-
-const firstFile = (files: FileList | null): File | null => files?.[0] ?? null;
 
 export function ImportWhiteModal({ open, onClose }: ImportWhiteModalProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { importFuelCards } from "@/features/operazioni/api/client";
+import { firstFile } from "@/lib/file-input";
+import { errorMessageOr } from "@/lib/presentation";
 
 type ImportFuelCardsModalProps = {
   open: boolean;
@@ -53,7 +55,7 @@ export function ImportFuelCardsModal({ open, onClose }: ImportFuelCardsModalProp
       const response = await importFuelCards(selectedFile);
       setResult(response);
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Import non riuscito");
+      setError(errorMessageOr(currentError, "Import non riuscito"));
     } finally {
       setIsImporting(false);
     }
@@ -89,14 +91,14 @@ export function ImportFuelCardsModal({ open, onClose }: ImportFuelCardsModalProp
             onDrop={(event) => {
               event.preventDefault();
               setIsDragging(false);
-              handleFile(event.dataTransfer.files?.[0] ?? null);
+              handleFile(firstFile(event.dataTransfer.files));
             }}
           >
             <input
               type="file"
               accept=".xlsx"
               className="hidden"
-              onChange={(event) => handleFile(event.target.files?.[0] ?? null)}
+              onChange={(event) => handleFile(firstFile(event.target.files))}
             />
             <p className="text-sm font-semibold text-gray-900">
               {selectedFile ? selectedFile.name : "Trascina qui il file .xlsx oppure selezionalo dal computer"}
