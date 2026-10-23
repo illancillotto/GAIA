@@ -15178,3 +15178,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1707 -> 1707, Warning 2645 -> 2642, violation
   4352 -> 4349, callable cognitive >200 7 -> 7, somma cognitive 73823 -> 73805. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 73 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R559 wiki seed del dataset sintetico MCP (IMPROVED) 13 -> 4: INSERT con placeholder
+    nominali; database identici byte per byte su 17 seed;
+  - R560 wiki ricerca dei job Autodoc (IMPROVED) file 38 -> 32: frammento "synced/skip/
+    errori" duplicato in `_autodoc_records_summary`. Eccezione alla regola LOC del file
+    ratificata dal coordinatore: +11 righe, di cui +6 imposte dal fix I001 sullo stile gia
+    presente; nessun callable cresce;
+  - R561 elaborazioni dashboard dell'autosync (IMPROVED) 13 -> 8: timestamp calcolati una
+    volta; rimosso l'import inutilizzato `UUID`;
+  - R562 catasto etichetta di risoluzione della particella (IMPROVED) 13 -> 2: switch di
+    costanti sostituito da una `ReadonlyMap`; resta una copia identica in
+    `ParticellaDetailDialog.tsx` da deduplicare;
+  - R563 utenze aggiornamento dei soggetti (IMPROVED, guadagno onesto -1): quattro blocchi
+    `is not None` in un ciclo su `model_dump(exclude_none=True)`; la scomparsa della warning
+    cyclomatic dipende dal punto cieco sul filtro None.
+- Precisazione alla regola LOC del file: le righe imposte dallo style gate per correggere
+  finding preesistenti non contano nel limite +1/+3 e vanno dichiarate a parte.
+- Gate (clone privato INT58, modalita mirata): backend mirato, frontend 8260/8260, smoke,
+  tsc, eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a
+  zero finding; Graphify wiki, utenze, catasto, frontend e backend exit 0.
+- Metriche di repository: Error 1707 -> 1707, Warning 2642 -> 2638, violation
+  4349 -> 4345, callable cognitive >200 7 -> 7, somma cognitive 73805 -> 73771. Goal
+  globale non raggiunto.
