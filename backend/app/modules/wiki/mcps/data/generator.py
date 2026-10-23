@@ -139,17 +139,15 @@ def financial_entities(
                 "status": ("unpaid", "partial", "paid")[mode],
             }
         )
-        first_amount = amount // 2 if index < 700 else amount
-        for portion in range(2 if index < 700 else 1):
+        portions = (amount // 2, amount - amount // 2) if index < 700 else (amount,)
+        for portion_amount in portions:
             lines.append(
                 {
                     "id": record_id(seed, "role_lines", len(lines)),
                     "notice_id": notice_id,
                     "parcel_id": data["parcels"][index % 950]["id"],
                     "tribute_code": "0648",
-                    "maintenance_amount_cents": first_amount
-                    if portion == 0
-                    else amount - first_amount,
+                    "maintenance_amount_cents": portion_amount,
                     "irrigation_amount_cents": 0,
                     "institutional_amount_cents": 0,
                 }

@@ -100,6 +100,32 @@ def test_seed_determinism_counts_relations_and_money(dataset, tmp_path):
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
 
 
+def test_financial_entities_shape_and_pinned_hashes(dataset):
+    manifest = dataset_manifest(SEED, dataset)
+    assert manifest["table_hashes"]["role_notices"] == (
+        "0f58ddc26564fc258b5e9df19dea903f697f76d2511d38b87c7079c558516ecb"
+    )
+    assert manifest["table_hashes"]["role_lines"] == (
+        "e93f58697c46c2ff594a15e659fe0307cbf43ad84d118047a81b147a73625c12"
+    )
+    assert manifest["table_hashes"]["payments"] == (
+        "6fbb265cc593d68ce2d173424db428d028ca34c02241e6dca9767d653c7419f7"
+    )
+    assert manifest["dataset_version"] == (
+        "ad4c415410735ef0d2f12e81c78799909383d3b0064052bcac67140e30cc8528"
+    )
+    lines_by_notice = {}
+    for line in dataset["role_lines"]:
+        lines_by_notice.setdefault(line["notice_id"], []).append(line["maintenance_amount_cents"])
+    payments = {row["notice_id"]: row["amount_cents"] for row in dataset["payments"]}
+    for index, notice in enumerate(dataset["role_notices"]):
+        amount = notice["total_amount_cents"]
+        expected_lines = [amount // 2, amount - amount // 2] if index < 700 else [amount]
+        assert lines_by_notice[notice["id"]] == expected_lines
+        expected_payment = {"unpaid": None, "partial": amount // 2, "paid": amount}
+        assert payments.get(notice["id"]) == expected_payment[notice["status"]]
+
+
 @pytest.mark.parametrize("seed", ["", "x" * 121, 42, None])
 def test_invalid_seed(seed):
     with pytest.raises(ValueError):
