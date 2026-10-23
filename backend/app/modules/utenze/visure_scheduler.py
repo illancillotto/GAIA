@@ -2,17 +2,17 @@ from __future__ import annotations
 
 import inspect
 import logging
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import suppress
-from typing import Any, Callable
+from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from app.core.config import settings
 from app.modules.utenze.services.visure_routing_service import route_public_visure_files
-from app.services.nas_connector import get_nas_client
 from app.services.elaborazioni_auto_jobs import is_visure_nas_router_enabled
+from app.services.nas_connector import get_nas_client
 
 logger = logging.getLogger(__name__)
 
@@ -25,30 +25,27 @@ async def _consume_db_factory(get_db: Callable[[], Any]) -> tuple[Any, Generator
     return resource, None
 
 
+async def _release_db(db: Any, generator: Generator | None) -> None:
+    close_db = getattr(db, "close", None)
+    if callable(close_db):
+        result = close_db()
+        if inspect.isawaitable(result):
+            await result
+    if generator is not None:
+        with suppress(StopIteration):
+            next(generator)
+
+
 async def _run_visure_router_job(get_db: Callable[[], Any]) -> None:
     db, generator = await _consume_db_factory(get_db)
     if not is_visure_nas_router_enabled(db):
         logger.info("Visure NAS router skipped: toggle disabled")
-        close_db = getattr(db, "close", None)
-        if callable(close_db):
-            result = close_db()
-            if inspect.isawaitable(result):
-                await result
-        if generator is not None:
-            with suppress(StopIteration):
-                next(generator)
+        await _release_db(db, generator)
         return
 
     if not settings.visure_nas_inbox_path:
         logger.warning("Visure NAS router skipped: VISURE_NAS_INBOX_PATH not configured")
-        close_db = getattr(db, "close", None)
-        if callable(close_db):
-            result = close_db()
-            if inspect.isawaitable(result):
-                await result
-        if generator is not None:
-            with suppress(StopIteration):
-                next(generator)
+        await _release_db(db, generator)
         return
 
     connector = get_nas_client()
@@ -68,14 +65,7 @@ async def _run_visure_router_job(get_db: Callable[[], Any]) -> None:
         close_connector = getattr(connector, "close", None)
         if callable(close_connector):
             close_connector()
-        close_db = getattr(db, "close", None)
-        if callable(close_db):
-            result = close_db()
-            if inspect.isawaitable(result):
-                await result
-        if generator is not None:
-            with suppress(StopIteration):
-                next(generator)
+        await _release_db(db, generator)
 
 
 async def register_visure_router_scheduler(scheduler: AsyncIOScheduler, get_db: Callable[[], Any]) -> None:
