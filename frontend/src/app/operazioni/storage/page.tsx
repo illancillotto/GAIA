@@ -12,13 +12,13 @@ import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-
 import { MetricCard } from "@/components/ui/metric-card";
 import { ServerIcon } from "@/components/ui/icons";
 import { getStorageAlerts, getStorageLatestMetric, recalculateStorage } from "@/features/operazioni/api/client";
+import { errorMessageOr } from "@/lib/presentation";
 
 type StorageMetric = {
   measured_at: string;
   total_bytes_used: number;
   quota_bytes: number;
   percentage_used: number;
-  active_alerts: { level: string; threshold: number }[];
 };
 
 type StorageAlert = {
@@ -50,7 +50,7 @@ function StorageContent() {
       setAlerts(Array.isArray(alertsData) ? (alertsData as StorageAlert[]) : []);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento storage");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento storage"));
     } finally {
       setIsLoading(false);
     }
@@ -66,13 +66,15 @@ function StorageContent() {
       await recalculateStorage();
       await loadData();
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel ricalcolo storage");
+      setLoadError(errorMessageOr(error, "Errore nel ricalcolo storage"));
     } finally {
       setIsRefreshing(false);
     }
   }
 
   const percentageUsed = metric?.percentage_used ?? 0;
+  const usedLabel = formatBytes(metric?.total_bytes_used ?? 0);
+  const quotaLabel = formatBytes(metric?.quota_bytes ?? 0);
 
   return (
     <div className="page-stack">
@@ -103,8 +105,8 @@ function StorageContent() {
       </OperazioniCollectionHero>
 
       <OperazioniMetricStrip>
-        <MetricCard label="Spazio utilizzato" value={formatBytes(metric?.total_bytes_used ?? 0)} sub="Occupazione attuale allegati" />
-        <MetricCard label="Quota totale" value={formatBytes(metric?.quota_bytes ?? 0)} sub="Capienza configurata" />
+        <MetricCard label="Spazio utilizzato" value={usedLabel} sub="Occupazione attuale allegati" />
+        <MetricCard label="Quota totale" value={quotaLabel} sub="Capienza configurata" />
         <MetricCard label="Percentuale" value={`${percentageUsed.toFixed(1)}%`} sub="Quota consumata" variant={percentageUsed >= 95 ? "danger" : percentageUsed >= 70 ? "warning" : "success"} />
         <MetricCard label="Alert attivi" value={alerts.length} sub="Soglie attualmente superate" variant={alerts.length > 0 ? "warning" : "default"} />
       </OperazioniMetricStrip>
@@ -126,9 +128,7 @@ function StorageContent() {
                   style={{ width: `${Math.min(percentageUsed, 100)}%` }}
                 />
               </div>
-              <p className="mt-3 text-sm text-gray-600">
-                {formatBytes(metric?.total_bytes_used ?? 0)} usati su {formatBytes(metric?.quota_bytes ?? 0)}.
-              </p>
+              <p className="mt-3 text-sm text-gray-600">{usedLabel} usati su {quotaLabel}.</p>
             </div>
             <div className="rounded-2xl border border-[#e6ebe5] bg-[#fbfcfa] p-5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#667267]">Alert live</p>
