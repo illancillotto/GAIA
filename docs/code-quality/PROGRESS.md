@@ -14515,3 +14515,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1774 -> 1770, Warning 2712 -> 2714, violation
   4486 -> 4484, callable cognitive >200 7 -> 7, somma cognitive 74863 -> 74810. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 42 e GIS H03i (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - H03i catasto pagina GIS 214 -> 213: margini dell'hotspot esauriti, nessun altro
+    round senza idee nuove;
+  - R404 wiki `stream_answer_from_prepared` 32 -> 18: percorsi di fallback deduplicati;
+  - R405 catasto job di export distretto: ramo ridondante rimosso (Q3 invariato);
+  - R406 utenze routing visure pubbliche: ramo irraggiungibile rimosso con prova scritta;
+    la label frontend `subject_profile_missing` resta inutilizzata (slice separata);
+  - R407 catasto payload anomalie superfici domande irrigue: codice morto in
+    `_add_surface_bucket` rimosso con prova sui due chiamanti, LOC invariate.
+- Gate (clone privato INT34, modalita mirata): backend mirato (10 file di test) exit 0;
+  frontend 7568/7573 con 5 failure sotto carico, rieseguite isolate due volte a 444/444
+  (registrate come timing); smoke, tsc, eslint, quality-test, complexity-check, next
+  build, ratchet merge-base e branch a zero finding; Graphify catasto, wiki, utenze,
+  frontend e backend exit 0.
+- Metriche di repository: Error 1770 -> 1767, Warning 2714 -> 2712, violation
+  4484 -> 4479, callable cognitive >200 7 -> 7, somma cognitive 74810 -> 74776. Goal
+  globale non raggiunto.
