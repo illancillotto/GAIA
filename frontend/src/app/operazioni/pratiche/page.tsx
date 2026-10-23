@@ -16,6 +16,7 @@ import { MetricCard } from "@/components/ui/metric-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DocumentIcon } from "@/components/ui/icons";
 import { getCases } from "@/features/operazioni/api/client";
+import { errorMessageOr } from "@/lib/presentation";
 
 const statusLabels: Record<string, string> = {
   open: "Aperta",
@@ -55,7 +56,7 @@ function PraticheContent() {
       setTotal(data.total ?? 0);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento pratiche");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento pratiche"));
     } finally {
       setIsLoading(false);
     }
@@ -87,7 +88,7 @@ function PraticheContent() {
         )}
         <div className="rounded-2xl border border-white/80 bg-white/75 px-4 py-3">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500">Filtro attivo</p>
-          <p className="mt-2 text-sm font-medium text-gray-900">{statusFilter ? statusLabels[statusFilter] ?? statusFilter : "Tutti gli stati"}</p>
+          <p className="mt-2 text-sm font-medium text-gray-900">{statusFilter ? statusLabels[statusFilter] : "Tutti gli stati"}</p>
           <p className="mt-1 text-sm text-gray-600">Mantieni la coda focalizzata su prese in carico o chiusure in sospeso.</p>
         </div>
       </OperazioniCollectionHero>
