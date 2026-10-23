@@ -1353,4 +1353,21 @@ describe("CatastoGisPage", () => {
       expect(badgeOf("Non in ruolo 2025").className).toBe("rounded-full px-2 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700");
     });
   });
+
+  describe("H03f delivery point meter badge characterization", () => {
+    test("renders the delivery point meter badge with the full classes and label for both has_meter states", async () => {
+      render(<CatastoGisPage />);
+      const meterBadge = () => screen.getByText("Distretto 7").previousElementSibling as HTMLElement;
+      const point = { id: "pdc-3", punto_consegna_code: "PDC-3", distretto_code: "7", linked_meter_readings_count: 0, source_dataset: "PdC" };
+      await act(async () => { (mocks.mapProps.onDeliveryPointClick as (value: unknown) => void)({ ...point, has_meter: true }); });
+      expect(meterBadge().tagName).toBe("SPAN");
+      expect(meterBadge().className).toBe("rounded-full px-2.5 py-1 text-[10px] font-semibold bg-emerald-100 text-emerald-700");
+      expect(meterBadge().textContent).toBe("Con contatore");
+      expect(meterBadge().previousElementSibling).toBeNull();
+      await act(async () => { (mocks.mapProps.onDeliveryPointClick as (value: unknown) => void)({ ...point, has_meter: false }); });
+      expect(meterBadge().tagName).toBe("SPAN");
+      expect(meterBadge().className).toBe("rounded-full px-2.5 py-1 text-[10px] font-semibold bg-amber-100 text-amber-700");
+      expect(meterBadge().textContent).toBe("Senza contatore");
+    });
+  });
 });

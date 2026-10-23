@@ -1,22 +1,30 @@
 import type { Dui2026DomandaDetailResponse, GisOverlayFeatureClick } from "@/types/gis";
 
-interface Dui2026RuoloBadge {
+interface OverlayPopupBadge {
   readonly className: string;
   readonly label: string;
 }
 
-const DUI2026_IN_RUOLO_BADGE: Dui2026RuoloBadge = { className: "bg-emerald-100 text-emerald-700", label: "In ruolo 2025" };
-const DUI2026_NOT_IN_RUOLO_BADGE: Dui2026RuoloBadge = { className: "bg-amber-100 text-amber-700", label: "Non in ruolo 2025" };
+const DUI2026_IN_RUOLO_BADGE: OverlayPopupBadge = { className: "bg-emerald-100 text-emerald-700", label: "In ruolo 2025" };
+const DUI2026_NOT_IN_RUOLO_BADGE: OverlayPopupBadge = { className: "bg-amber-100 text-amber-700", label: "Non in ruolo 2025" };
 
 /** DUI popup header badge for the resolved `in_ruolo_2025` state (same pattern as `selectParcelRoleBadge`). */
-export function selectDui2026RuoloBadge(hasRuolo: boolean): Dui2026RuoloBadge {
+export function selectDui2026RuoloBadge(hasRuolo: boolean): OverlayPopupBadge {
   return hasRuolo ? DUI2026_IN_RUOLO_BADGE : DUI2026_NOT_IN_RUOLO_BADGE;
+}
+
+const DELIVERY_POINT_WITH_METER_BADGE: OverlayPopupBadge = { className: "bg-emerald-100 text-emerald-700", label: "Con contatore" };
+const DELIVERY_POINT_WITHOUT_METER_BADGE: OverlayPopupBadge = { className: "bg-amber-100 text-amber-700", label: "Senza contatore" };
+
+/** Delivery point popup header badge for the `has_meter` flag (same pattern as `selectDui2026RuoloBadge`). */
+export function selectDeliveryPointMeterBadge(hasMeter: boolean): OverlayPopupBadge {
+  return hasMeter ? DELIVERY_POINT_WITH_METER_BADGE : DELIVERY_POINT_WITHOUT_METER_BADGE;
 }
 
 export function getDui2026PopupHeader(
   feature: GisOverlayFeatureClick | null,
   detail: Dui2026DomandaDetailResponse | null,
-): { domanda: string | null; color: string; label: string; ruoloBadge: Dui2026RuoloBadge } {
+): { domanda: string | null; color: string; label: string; ruoloBadge: OverlayPopupBadge } {
   const domanda = detail?.domanda_irrigua
     ?? (typeof feature?.properties.domanda_irrigua === "string" ? feature.properties.domanda_irrigua : null);
   const color = typeof feature?.properties.__overlayColor === "string"

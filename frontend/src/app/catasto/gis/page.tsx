@@ -13,7 +13,7 @@ import {
   hasIncompleteParcelKey,
   selectParcelRoleBadge,
 } from "./parcel-popup-presentation";
-import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields } from "./overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge } from "./overlay-popup-presentation";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -1693,8 +1693,8 @@ export default function CatastoGisPage() {
                       <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${popupDeliveryPoint.has_meter ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-                              {popupDeliveryPoint.has_meter ? "Con contatore" : "Senza contatore"}
+                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${selectDeliveryPointMeterBadge(popupDeliveryPoint.has_meter).className}`}>
+                              {selectDeliveryPointMeterBadge(popupDeliveryPoint.has_meter).label}
                             </span>
                             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
                               Distretto {popupDeliveryPoint.distretto_code}
