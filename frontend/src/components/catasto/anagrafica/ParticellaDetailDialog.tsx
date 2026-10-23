@@ -12,6 +12,7 @@ import type {
   CatUtenzaIrrigua,
   GeoJSONFeature,
 } from "@/types/catasto";
+import { renderResolutionLabel } from "@/app/catasto/particelle/[id]/particella-detail-helpers";
 import { ParticellaGisDialog } from "@/components/catasto/gis/ParticellaGisDialog";
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import { getStoredAccessToken } from "@/lib/auth";
@@ -67,21 +68,6 @@ function formatHectares(value: string | number | null | undefined): string {
   const parsed = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(parsed)) return "—";
   return `${parsed.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ha`;
-}
-
-function renderResolutionLabel(mode: string | null | undefined): string {
-  switch (mode) {
-    case "swapped_arborea_terralba":
-      return "Comune corretto da GAIA (Arborea/Terralba)";
-    case "source_match":
-      return "Comune sorgente confermato";
-    case "resolved_from_particella":
-      return "Comune risolto dalla particella GAIA";
-    case "source_only":
-      return "Solo sorgente Capacitas";
-    default:
-      return mode ?? "—";
-  }
 }
 
 function formatDateTime(value: string | null | undefined): string {
