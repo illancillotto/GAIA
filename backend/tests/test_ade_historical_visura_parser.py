@@ -230,3 +230,23 @@ def test_historical_visura_recognizes_tipo_mappale_from_variation() -> None:
         "VARIAZIONE TIPO MAPPALE (n. 20842.1/2023)"
     )
     assert payload["suppression"]["act_type"] == "TIPO MAPPALE"
+
+
+@pytest.mark.parametrize(
+    ("text", "classification"),
+    [
+        ("Visura storica per immobile soppresso\nNon risultano dati", "suppressed"),
+        ("Numero di mappa soppresso dal 01/02/2003\nNessun immobile", "suppressed"),
+        ("Comune di MARRUBIU (E972)\nFoglio 12 Particella 1142\nNessun immobile", "not_found"),
+        ("Situazione dell'unità immobiliare dal 04/04/2007\nNon risultano dati", "not_found"),
+        (
+            "Situazione dell'unità immobiliare dal 04/04/2007\nFRAZIONAMENTO del 04/04/2007",
+            "current",
+        ),
+        ("Comune di MARRUBIU (E972)\ntesto senza eventi", "current"),
+        ("Foglio 12 Particella 1142", "current"),
+        ("", "unknown"),
+    ],
+)
+def test_historical_visura_classification_precedence(text: str, classification: str) -> None:
+    assert parse_historical_visura_text(text)["classification"] == classification

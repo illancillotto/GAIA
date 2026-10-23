@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from pathlib import Path
 import re
+from datetime import UTC, datetime
+from pathlib import Path
 
 from pypdf import PdfReader
 
@@ -28,17 +28,11 @@ def parse_historical_visura_text(text: str) -> dict[str, object]:
     first_variation = _parse_first_variation(normalized)
     events = _parse_events(normalized)
 
-    classification = "current"
-    if suppression["is_suppressed"]:
-        classification = "suppressed"
-    elif "NON RISULTANO DATI" in upper or "NESSUN IMMOBILE" in upper:
-        classification = "not_found"
-    elif not events and not any(requested.values()):
-        classification = "unknown"
+    classification = _classify(upper, suppression, events, requested)
 
     return {
         "source": "ade_historical_synthetic_pdf",
-        "parsed_at": datetime.now(timezone.utc).isoformat(),
+        "parsed_at": datetime.now(UTC).isoformat(),
         "classification": classification,
         "requested": requested,
         "suppression": suppression,
@@ -47,6 +41,16 @@ def parse_historical_visura_text(text: str) -> dict[str, object]:
         "events": events,
         "raw_text_excerpt": normalized[:4000],
     }
+
+
+def _classify(upper: str, suppression: dict[str, object], events: list, requested: dict) -> str:
+    if suppression["is_suppressed"]:
+        return "suppressed"
+    if "NON RISULTANO DATI" in upper or "NESSUN IMMOBILE" in upper:
+        return "not_found"
+    if not events and not any(requested.values()):
+        return "unknown"
+    return "current"
 
 
 def _normalize_text(text: str) -> str:
