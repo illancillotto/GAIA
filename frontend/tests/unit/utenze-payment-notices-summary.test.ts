@@ -110,6 +110,34 @@ describe("utenze payment notices summary", () => {
     },
   );
 
+  test.each([
+    [{ importo_residuo: "0", importo_carico: "100", importo_riscosso: "40" }, "paid"],
+    [{ importo_residuo: "-5", importo_carico: "100" }, "paid"],
+    [{ importo_residuo: "60", importo_carico: "100" }, "partial"],
+    [{ importo_residuo: "60", importo_carico: "100", stato_label: "Non pagato" }, "partial"],
+    [{ importo_residuo: "100", importo_carico: "100" }, "unpaid"],
+    [{ importo_residuo: "120", importo_carico: "100" }, "unpaid"],
+    [{ importo_residuo: "60", importo_carico: null }, "unpaid"],
+    [{ importo_residuo: "60", importo_carico: "bad" }, "unpaid"],
+    [{ importo_residuo: "60", importo_carico: "0" }, "unpaid"],
+    [{ importo_residuo: "60", importo_carico: "-10" }, "unpaid"],
+    [{ importo_residuo: null, importo_carico: "100" }, "unpaid"],
+    [{ importo_residuo: "bad", importo_carico: "100" }, "unpaid"],
+    [{ importo_residuo: null, importo_carico: "100", importo_riscosso: "40" }, "partial"],
+    [{ importo_residuo: "60", importo_carico: null, importo_riscosso: "0,01" }, "partial"],
+    [{ importo_residuo: "100", importo_carico: "100", importo_riscosso: "-1" }, "unpaid"],
+    [{ importo_residuo: "100", importo_carico: "100", importo_riscosso: "0" }, "unpaid"],
+    [{ importo_residuo: "100", importo_carico: "100", data_pagamento: "2026-01-31" }, "paid"],
+    [{ importo_residuo: "100", importo_carico: "100", stato_label: " PAGATO " }, "paid"],
+    [{ importo_residuo: "60", importo_carico: "100", stato_label: "Pagato in parte" }, "partial"],
+    [{ importo_residuo: "100", importo_carico: "100", stato_label: "Non pagato", data_pagamento: "" }, "unpaid"],
+  ] as const)("preserves derived status precedence and amount edges %j", (overrides, expected) => {
+    const item = notice(overrides);
+    const original = structuredClone(item);
+    expect(getPaymentNoticeStatus(item)).toBe(expected);
+    expect(item).toEqual(original);
+  });
+
   test("parses decimal-dot amounts with long fractional tails as decimals", () => {
     expect(parseNoticeAmount("1499.7100000000000")).toBe(1499.71);
     expect(parseNoticeAmount("1.499,71")).toBe(1499.71);

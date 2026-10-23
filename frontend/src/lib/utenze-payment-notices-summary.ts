@@ -47,11 +47,11 @@ export function getPaymentNoticeStatus(notice: AnagraficaPaymentNotice): Payment
   if (explicitStatus) return explicitStatus;
   const residuo = parseNoticeAmount(notice.importo_residuo);
   const riscosso = parseNoticeAmount(notice.importo_riscosso) ?? 0;
-  const carico = parseNoticeAmount(notice.importo_carico);
+  const carico = parseNoticeAmount(notice.importo_carico) ?? 0;
   if ((residuo != null && residuo <= 0) || notice.data_pagamento || isPaidLikeStatus(notice.stato_label)) {
     return "paid";
   }
-  if (riscosso > 0 || (carico != null && residuo != null && residuo > 0 && residuo < carico)) {
+  if (riscosso > 0 || (residuo != null && residuo < carico)) { // residuo is > 0 here; a missing carico (0) never marks partial
     return "partial";
   }
   return "unpaid";
