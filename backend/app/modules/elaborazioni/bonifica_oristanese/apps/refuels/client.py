@@ -1,23 +1,20 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
-import logging
 from typing import Any
 
 from bs4 import BeautifulSoup
-import httpx
 
 from app.modules.elaborazioni.bonifica_oristanese.apps.client import BonificaDatatableClient
 from app.modules.elaborazioni.bonifica_oristanese.apps.registry import get_bonifica_app
 from app.modules.elaborazioni.bonifica_oristanese.parsers import (
     clean_html_text,
     extract_href_id,
-    parse_form_fields,
 )
 from app.modules.elaborazioni.bonifica_oristanese.session import BonificaOristaneseSessionManager
-
 
 REFUELS_APP = get_bonifica_app("refuels")
 logger = logging.getLogger(__name__)
@@ -121,16 +118,13 @@ def _extract_labeled_values(html: str) -> dict[str, str]:
         if not label_text:
             continue
 
-        target_field = None
         target_id = label.get("for")
-        if target_id:
-            target_field = soup.find(id=target_id)
+        target_field = soup.find(id=target_id) if target_id else None
         if target_field is None:
             target_field = label.find_next(["input", "select", "textarea"])
         if target_field is None:
             continue
 
-        value = None
         if target_field.name == "textarea":
             value = target_field.get_text(strip=False).strip()
         elif target_field.name == "select":
@@ -144,11 +138,10 @@ def _extract_labeled_values(html: str) -> dict[str, str]:
             result[label_text.lower()] = value
 
     for row in soup.select("tr"):
-        header = row.find(["th", "td"])
         cells = row.find_all(["td", "th"])
-        if len(cells) < 2 or header is None:
+        if len(cells) < 2:
             continue
-        label_text = clean_html_text(header.get_text())
+        label_text = clean_html_text(cells[0].get_text())
         if not label_text:
             continue
         value = _field_value_from_container(cells[-1])
