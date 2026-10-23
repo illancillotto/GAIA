@@ -129,3 +129,24 @@ def test_parse_acl_output_extracts_synology_acl_entries() -> None:
     assert acl_entries[0].effect == "allow"
     assert acl_entries[0].permissions == "rwxpdDaARWc--"
     assert acl_entries[1].subject == "user:svc_naap"
+
+
+def test_parse_acl_output_skips_blank_and_comment_lines_in_order() -> None:
+    raw = (
+        "\n"
+        "   \t  \n"
+        "# allow: group:hidden:read\n"
+        "  #deny: user:hidden:write\n"
+        "#user:hidden:read\n"
+        "#\t [0] user:hidden:allow:rwx:fd-- (level:0)\n"
+        "\t [3] user:svc:deny:r-x---:fd-- (level:1)\n"
+        "DENY: User:Ospite:read\n"
+        "Group:staff:read,write\n"
+        "allow:\n"
+    )
+
+    assert parse_acl_output(raw) == [
+        ParsedAclEntry(subject="user:svc", permissions="r-x---", effect="deny"),
+        ParsedAclEntry(subject="User:Ospite", permissions="read", effect="deny"),
+        ParsedAclEntry(subject="Group:staff", permissions="read,write", effect="allow"),
+    ]

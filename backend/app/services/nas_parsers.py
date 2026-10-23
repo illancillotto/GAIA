@@ -79,9 +79,6 @@ def parse_acl_output(raw_text: str) -> list[ParsedAclEntry]:
 
     for line in raw_text.splitlines():
         stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-
         synology_match = ACL_ENTRY_PATTERN.match(stripped)
         if synology_match:
             acl_entries.append(
