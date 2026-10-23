@@ -14607,3 +14607,32 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1758 -> 1747, Warning 2715 -> 2720, violation
   4473 -> 4467, callable cognitive >200 7 -> 7, somma cognitive 74709 -> 74634. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondate 46 e 47 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R424 wiki pannello artefatti richieste 28 -> 27: guardia sullo snapshot irraggiungibile
+    rimossa (catena di `useMemo` con dipendenze complete);
+  - R425 gis change request da import shapefile 27 -> 25: indice di dedup costruito con una
+    comprehension (LOC invariate);
+  - R426 rete riepilogo whois IP 27 -> 21: scope IP e campi RDAP da tabella (differenziale
+    indipendente su 75051 casi senza differenze; D-NW1 rispettato);
+  - R427 utenze statistiche 27 -> 3: rimossi 12 `or 0` morti dopo `count` senza GROUP BY;
+  - R428 operazioni chiusura attivita mini-app 27 -> 22: guardia `typeof window` dentro un
+    effect rimossa, `errorMessageOr` sui due catch;
+  - R430 utenze job del router visure 26 -> 5 piu helper 4: rilascio del db, ripetuto tre
+    volte, in un helper;
+  - R431 elaborazioni controllo job automatici 26 -> 11: quattro rami identici uniti; fix
+    I001 con +2 LOC sul file e `noqa: RUF001` motivato sul testo UI con apostrofo
+    tipografico;
+  - R432 utenze pagina anomalie routing visure 26 -> 22: `errorMessageOr` sui due catch.
+- Parcheggiata R423 (wiki tool registry operazioni): il fix I001 preesistente porterebbe il
+  file da 864 a 881 righe, oltre la baseline di 866.
+- Gate (clone privato INT37, modalita mirata con la selezione ristretta): backend mirato
+  (16 file di test) exit 0; frontend 7629/7629; smoke, tsc, eslint, quality-test,
+  complexity-check, next build, ratchet merge-base e branch a zero finding; Graphify wiki,
+  network, utenze, operazioni, frontend e backend exit 0.
+- Metriche di repository: Error 1747 -> 1738, Warning 2720 -> 2721, violation
+  4467 -> 4459, callable cognitive >200 7 -> 7, somma cognitive 74634 -> 74549. Goal
+  globale non raggiunto.
