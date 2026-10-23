@@ -14573,3 +14573,37 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
     `credential` la tupla restituita da `pick_credential` e poi legge
     `credential.password_encrypted`, quindi risponde 500 con credenziale reale e ignora
     `credential_id` (slice R415 parcheggiata).
+
+## 2026-10-23 - Ondate 44 e 45 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R414 catasto payload anomalie 29 -> 24: il ramo DIR arriva alla guardia comune;
+    differenziale indipendente su 252000 casi senza differenze;
+  - R416 wiki job di backfill metriche 29 -> 27: rimosso il controllo `pending` ridondante
+    (lo stato e una `String`, nessun `onupdate` ne listener; nessun UPDATE emesso);
+    fix I001 con +1 LOC sul file;
+  - R417 catasto validazione richiesta visura singola 29 -> 23: regole PF/PNF da tabella
+    (differenziale del reviewer su 31 milioni di payload senza differenze);
+  - R418 wiki controllo di disponibilita 29 -> 17: coda dei retry condivisa, rimosso un
+    `return False` irraggiungibile (con il numero di tentativi fisso a 2);
+  - R419 elaborazioni lettura utenti Bonifica Oristanese 28 -> 20: ciclo di dedup unico;
+  - R420 riordino scadenze 28 -> 18: scadenze ancorate da tabella (differenziale su 40000
+    casi senza differenze);
+  - R421 search punteggio 28 -> 6 piu helper 6 (somma del file 59 -> 43); fix I001 con
+    +2 LOC sul file;
+  - R422 rete pagina revisioni NAS 28 -> 21: helper per etichetta e ordinamento.
+- Regola applicata per i fix di stile preesistenti: lo split degli import imposto da ruff
+  (I001) e ammesso con poche righe in piu solo se il file non ha violation LOC a livello
+  file e i ratchet restano verdi. Le slice in cui il fix porterebbe un file legacy oltre
+  la baseline LOC restano parcheggiate in attesa di decisione (R299, R375, R415, R423).
+- Gate (clone privato INT36, modalita mirata): backend mirato exit 0; frontend
+  7599/7599; smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify catasto, wiki, riordino, frontend e
+  backend exit 0. Lo script dei gate mirati e stato interrotto da una modifica fatta
+  mentre era in esecuzione; i gate successivi al backend sono stati rieseguiti con uno
+  script di ripresa. Da INT37 la selezione dei test mirati usa solo il modulo dotted per
+  gli stem generici (`service`, `client`, `__init__` e simili).
+- Metriche di repository: Error 1758 -> 1747, Warning 2715 -> 2720, violation
+  4473 -> 4467, callable cognitive >200 7 -> 7, somma cognitive 74709 -> 74634. Goal
+  globale non raggiunto.
