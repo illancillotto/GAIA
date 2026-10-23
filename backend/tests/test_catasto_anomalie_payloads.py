@@ -300,3 +300,63 @@ def test_val06_expected_amounts_preserve_missing_values_and_order(
     assert payload == expected
     assert list(payload) == list(expected)
     assert original_payload == {"coincide_con_catastale": "originale", "base": True}
+
+
+@pytest.mark.parametrize("dati_json", [None, [], ["a"], "testo", 0])
+@pytest.mark.parametrize(
+    "tipo",
+    [
+        "DIR-01-superficie_coltura_superata",
+        "DIR-02-superficie_totale_da_verificare",
+        "VAL-06-imponibile",
+        "VAL-01-generica",
+    ],
+)
+def test_non_dict_payload_without_enrichable_values_is_none(tipo, dati_json) -> None:
+    anomalia = CatAnomalia(tipo=tipo, dati_json=dati_json)
+
+    assert build_anomalia_payload(anomalia) is None
+    assert build_anomalia_payload(anomalia, CatUtenzaIrrigua()) is None
+
+
+@pytest.mark.parametrize(
+    "tipo", ["DIR-01-superficie_coltura_superata", "DIR-02-superficie_totale_da_verificare"]
+)
+def test_dir_surface_payload_ignores_utenza_values(tipo) -> None:
+    original_payload = {"sup_irrigata_mq": "120.00", "superficie_riferimento_mq": "100.00"}
+    anomalia = CatAnomalia(tipo=tipo, dati_json=original_payload)
+    utenza = CatUtenzaIrrigua(
+        sup_irrigabile_mq=Decimal("10.00"),
+        sup_catastale_mq=Decimal("12.00"),
+        ind_spese_fisse=Decimal("2"),
+        imponibile_sf=Decimal("20.00"),
+    )
+
+    payload = build_anomalia_payload(anomalia, utenza)
+
+    expected = {**original_payload, "eccedenza_mq": "20.00"}
+    assert payload == expected
+    assert list(payload) == list(expected)
+    assert payload is not original_payload
+    assert original_payload == {"sup_irrigata_mq": "120.00", "superficie_riferimento_mq": "100.00"}
+
+
+def test_val06_non_dict_payload_is_enriched_from_utenza() -> None:
+    utenza = CatUtenzaIrrigua(
+        sup_irrigabile_mq=Decimal("10.005"),
+        sup_catastale_mq=None,
+        ind_spese_fisse=Decimal("1.00005"),
+        imponibile_sf=Decimal("10.02"),
+    )
+
+    payload = build_anomalia_payload(CatAnomalia(tipo="VAL-06-imponibile", dati_json=["x"]), utenza)
+
+    expected = {
+        "sup_irrigabile_mq": 10.01,
+        "ind_spese_fisse": 1.0001,
+        "imponibile_registrato": 10.02,
+        "atteso": 10.01,
+        "delta": 0.01,
+    }
+    assert payload == expected
+    assert list(payload) == list(expected)

@@ -95,7 +95,7 @@ def _enrich_domande_irrigue_surface_payload(payload: dict[str, Any]) -> dict[str
 def build_anomalia_payload(anomalia: CatAnomalia, utenza: CatUtenzaIrrigua | None = None) -> dict | None:
     payload = dict(anomalia.dati_json) if isinstance(anomalia.dati_json, dict) else {}
     if anomalia.tipo in DIR_SURFACE_ANOMALY_TYPES:
-        return _enrich_domande_irrigue_surface_payload(payload) or None
+        payload = _enrich_domande_irrigue_surface_payload(payload)
     if anomalia.tipo != "VAL-06-imponibile" or utenza is None:
         return payload or None
 
@@ -104,14 +104,13 @@ def build_anomalia_payload(anomalia: CatAnomalia, utenza: CatUtenzaIrrigua | Non
     indice_spese_fisse = _to_float(utenza.ind_spese_fisse, 4)
     imponibile_registrato = _to_float(utenza.imponibile_sf, 2)
 
-    for field_name, value in {
+    utenza_fields = {
         "sup_irrigabile_mq": sup_irrigabile,
         "sup_catastale_mq": sup_catastale,
         "ind_spese_fisse": indice_spese_fisse,
         "imponibile_registrato": imponibile_registrato,
-    }.items():
-        if value is not None:
-            payload[field_name] = value
+    }
+    payload.update({name: value for name, value in utenza_fields.items() if value is not None})
 
     if sup_irrigabile is not None and indice_spese_fisse is not None:
         atteso_irrigabile = round(sup_irrigabile * indice_spese_fisse, 2)
