@@ -14915,3 +14915,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1714 -> 1711, Warning 2688 -> 2685, violation
   4402 -> 4396, callable cognitive >200 7 -> 7, somma cognitive 74060 -> 74041. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 61 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R499 catasto hook di anteprima documenti (IMPROVED) 17 -> 12: i due ternari sugli
+    errori usano `errorMessageOr`, con gli stessi fallback;
+  - R500 presenze promemoria WhatsApp (IMPROVED) 27 -> 15 sul file: il controllo "giorno
+    chiuso e non validato" vive in un solo helper; confronto del reviewer su 16.380
+    combinazioni, stesso valore e stesso HTML;
+  - R501 riordino campanella notifiche (IMPROVED) 17 -> 10: i due handler identici
+    passano da `runActionAndRefresh`; il refresh resta saltato se l'azione fallisce;
+  - R502 catasto risposta intestatari da utenza (IMPROVED) 16 -> 15: un solo ternario per
+    cognome e nome. Il reviewer ha respinto una seconda modifica (`len(cf) not in (0, 16)`)
+    che abbassava la metrica solo per il punto cieco sul membership test; ripristinata;
+  - R503 capacitas recupero certificati (TEST_ONLY): la modifica runtime proposta
+    (-1 cognitive con lookup anticipato) e stata scartata; resta il test di
+    caratterizzazione, che rileva 7 mutanti.
+- Gate (clone privato INT48, modalita mirata): backend mirato, frontend 8129/8129, smoke,
+  tsc, eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a
+  zero finding; Graphify catasto, presenze, riordino, frontend e backend exit 0.
+- Metriche di repository: Error 1711 -> 1710, Warning 2685 -> 2683, violation
+  4396 -> 4393, callable cognitive >200 7 -> 7, somma cognitive 74041 -> 74001. Goal
+  globale non raggiunto.
