@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { updatePresenzeDailyRecord } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { PresenzeDailyRecord } from "@/types/api";
 
 type Props = { record: PresenzeDailyRecord; disabled: boolean; onSaved: (record: PresenzeDailyRecord) => void };
@@ -18,7 +19,7 @@ export function MealVoucherControl({ record, disabled, onSaved }: Props) {
     try {
       onSaved(await updatePresenzeDailyRecord(token, record.id, { meal_voucher_manual: enabled }));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Buono pasto non salvato");
+      setError(errorMessageOr(cause, "Buono pasto non salvato"));
     } finally {
       busy.current = false;
       setSaving(false);
