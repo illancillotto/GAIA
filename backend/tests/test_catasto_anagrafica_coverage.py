@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,6 +26,7 @@ from app.modules.catasto.routes.anagrafica import (
     uploads,
 )
 from app.modules.elaborazioni.capacitas.models import (
+    CapacitasAnagraficaDetail,
     CapacitasIntestatario,
     CapacitasLookupOption,
     CapacitasTerreniSearchResult,
@@ -171,6 +172,151 @@ def test_person_string_helpers_remaining_branches() -> None:
     assert persons._split_denominazione("Rossi Mario") == ("Rossi", "Mario")
     assert persons._compose_address(None, None, None, None) is None
     assert persons._compose_address("Via", "Roma", "1", "A") == "Via Roma 1 A"
+
+
+def _payload(**overrides: object) -> dict[str, object | None]:
+    return {
+        "cognome": "N/D",
+        "nome": "N/D",
+        "codice_fiscale": "",
+        "data_nascita": None,
+        "comune_nascita": None,
+        "indirizzo": None,
+        "comune_residenza": None,
+        "cap": None,
+        "email": None,
+        "telefono": None,
+        "note": None,
+    } | overrides
+
+
+def _intestatario() -> CapacitasIntestatario:
+    return CapacitasIntestatario(
+        denominazione="Altro Nome",
+        data_nascita=date(1970, 1, 2),
+        luogo_nascita="Oristano",
+        residenza="Via Roma 1",
+        comune_residenza="Uras",
+        cap="09099",
+    )
+
+
+def test_person_payload_without_detail_uses_intestatario_only() -> None:
+    build = persons._build_person_payload_from_current_capacitas
+    intestatario = _intestatario()
+    intestatario.denominazione = " Rossi  Mario Luigi "
+    assert build(None, intestatario, "RSSMRA70A02G113X") == _payload(
+        cognome="Rossi",
+        nome="Mario Luigi",
+        codice_fiscale="RSSMRA70A02G113X",
+        data_nascita=date(1970, 1, 2),
+        comune_nascita="Oristano",
+        indirizzo="Via Roma 1",
+        comune_residenza="Uras",
+        cap="09099",
+    )
+    assert build(None, CapacitasIntestatario(), None) == _payload()
+    assert build(None, CapacitasIntestatario(denominazione="Rossi"), "") == _payload(
+        cognome="Rossi"
+    )
+
+
+def test_person_payload_detail_values_take_precedence() -> None:
+    build = persons._build_person_payload_from_current_capacitas
+    detail = CapacitasAnagraficaDetail(
+        cognome="Bianchi",
+        nome="Anna",
+        denominazione="Ignorata Del Tutto",
+        data_nascita=date(1980, 3, 4),
+        luogo_nascita="Cagliari",
+        residenza_toponimo="Via",
+        residenza_indirizzo=" Garibaldi ",
+        residenza_civico="7",
+        residenza_sub="B",
+        residenza_localita="Terralba",
+        residenza_belfiore="L122",
+        residenza_cap="09098",
+        email="anna@example.test",
+        cellulare="333",
+        note=["uno", "due"],
+    )
+    assert build(detail, _intestatario(), "CF") == _payload(
+        cognome="Bianchi",
+        nome="Anna",
+        codice_fiscale="CF",
+        data_nascita=date(1980, 3, 4),
+        comune_nascita="Cagliari",
+        indirizzo="Via Garibaldi 7 B",
+        comune_residenza="Terralba",
+        cap="09098",
+        email="anna@example.test",
+        telefono="333",
+        note="uno | due",
+    )
+    detail.telefono = "070"
+    detail.residenza_localita = None
+    payload = build(detail, _intestatario(), "CF")
+    assert (payload["telefono"], payload["comune_residenza"]) == ("070", "L122")
+
+
+def test_person_payload_partial_detail_falls_back_per_field() -> None:
+    build = persons._build_person_payload_from_current_capacitas
+    detail = CapacitasAnagraficaDetail(
+        cognome="Rossi", denominazione="Verdi Mario Luigi", telefono=""
+    )
+    assert build(detail, _intestatario(), None) == _payload(
+        cognome="Rossi",
+        nome="Mario Luigi",
+        comune_nascita="Oristano",
+        indirizzo="Via Roma 1",
+        comune_residenza="Uras",
+        cap="09099",
+    )
+    nome_only = CapacitasAnagraficaDetail(cognome="", nome="Mario", residenza_sub="A")
+    assert build(nome_only, CapacitasIntestatario(), None) == _payload(nome="Mario", indirizzo="A")
+    cognome_only = CapacitasAnagraficaDetail(cognome="Neri")
+    assert build(cognome_only, CapacitasIntestatario(), None) == _payload(cognome="Neri")
+
+
+def test_person_response_from_db_maps_person_and_subject() -> None:
+    subject_id = uuid4()
+    verified_at = datetime(2026, 1, 2, tzinfo=UTC)
+    person = SimpleNamespace(
+        subject_id=subject_id,
+        codice_fiscale="CF",
+        cognome="Rossi",
+        nome="Mario",
+        data_nascita=date(1970, 1, 2),
+        comune_nascita="Oristano",
+        indirizzo="Via Roma 1",
+        comune_residenza="Uras",
+        cap="09099",
+        email="m@example.test",
+        telefono="070",
+        updated_at=verified_at,
+    )
+    response = persons._person_response_from_db(
+        person, SimpleNamespace(source_system="capacitas"), deceduto=True
+    )
+    assert response.model_dump() == {
+        "id": subject_id,
+        "codice_fiscale": "CF",
+        "denominazione": normalization._build_denominazione("Rossi", "Mario"),
+        "tipo": "PF",
+        "cognome": "Rossi",
+        "nome": "Mario",
+        "data_nascita": date(1970, 1, 2),
+        "luogo_nascita": "Oristano",
+        "indirizzo": "Via Roma 1",
+        "comune_residenza": "Uras",
+        "cap": "09099",
+        "email": "m@example.test",
+        "telefono": "070",
+        "ragione_sociale": None,
+        "source": "capacitas",
+        "last_verified_at": verified_at,
+        "deceduto": True,
+    }
 
 
 def _xlsx_bytes(headers: list[object], rows: list[list[object]]) -> bytes:

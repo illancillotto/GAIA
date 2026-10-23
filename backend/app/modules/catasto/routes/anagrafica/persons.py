@@ -76,35 +76,27 @@ def _build_person_payload_from_current_capacitas(
     intestatario: CapacitasIntestatario,
     normalized_cf: str | None,
 ) -> dict[str, object | None]:
+    # An empty detail has every field None (note == []): same fallbacks as no detail at all.
+    source = detail or CapacitasAnagraficaDetail()
+    # When detail has both cognome and nome the split result is discarded below.
     cognome, nome = _split_denominazione(
-        (detail.cognome + " " + detail.nome).strip() if detail and detail.cognome and detail.nome else detail.denominazione if detail else intestatario.denominazione,
-        fallback_cognome=detail.cognome if detail else None,
-        fallback_nome=detail.nome if detail else None,
+        source.denominazione if detail else intestatario.denominazione,
+        fallback_cognome=source.cognome,
+        fallback_nome=source.nome,
     )
     return {
-        "cognome": detail.cognome if detail and detail.cognome else cognome,
-        "nome": detail.nome if detail and detail.nome else nome,
+        "cognome": source.cognome or cognome,
+        "nome": source.nome or nome,
         "codice_fiscale": normalized_cf or "",
-        "data_nascita": detail.data_nascita if detail else intestatario.data_nascita,
-        "comune_nascita": (detail.luogo_nascita if detail else None) or intestatario.luogo_nascita,
-        "indirizzo": (
-            _compose_address(
-                detail.residenza_toponimo if detail else None,
-                detail.residenza_indirizzo if detail else None,
-                detail.residenza_civico if detail else None,
-                detail.residenza_sub if detail else None,
-            )
-            if detail
-            else None
+        "data_nascita": source.data_nascita if detail else intestatario.data_nascita,
+        "comune_nascita": source.luogo_nascita or intestatario.luogo_nascita,
+        "indirizzo": _compose_address(
+            source.residenza_toponimo, source.residenza_indirizzo, source.residenza_civico, source.residenza_sub
         )
         or intestatario.residenza,
-        "comune_residenza": (
-            (detail.residenza_localita if detail else None)
-            or (detail.residenza_belfiore if detail else None)
-            or intestatario.comune_residenza
-        ),
-        "cap": (detail.residenza_cap if detail else None) or intestatario.cap,
-        "email": detail.email if detail else None,
-        "telefono": (detail.telefono or detail.cellulare) if detail else None,
-        "note": " | ".join(detail.note) if detail and detail.note else None,
+        "comune_residenza": source.residenza_localita or source.residenza_belfiore or intestatario.comune_residenza,
+        "cap": source.residenza_cap or intestatario.cap,
+        "email": source.email,
+        "telefono": source.telefono or source.cellulare,
+        "note": " | ".join(source.note) if source.note else None,
     }
