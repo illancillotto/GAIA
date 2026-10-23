@@ -15027,3 +15027,35 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1710 -> 1709, Warning 2676 -> 2663, violation
   4386 -> 4372, callable cognitive >200 7 -> 7, somma cognitive 73985 -> 73932. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondate 66 e 67 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R524 presenze configurazione operai (TEST_ONLY): la modifica runtime proposta usava
+    `not in (None, group)` al posto di `and`, costrutto escluso perche nasconde una
+    condizione alla metrica; resta la caratterizzazione;
+  - R525 utenze snapshot dello storico persone (IMPROVED) 15 -> 9: tre letture identiche in
+    `_required_text`;
+  - R526 wiki proiezione dei dati MCP live (IMPROVED) 15 -> 6, file 63 -> 54: i rami dict e
+    list condividono un solo ciclo; differenziale del reviewer con chiavi sensibili, nessun
+    campo esposto in piu;
+  - R527 wiki scelta dello strumento (IMPROVED) 15 -> 13: tolto `or ""` sulla chiave del
+    dizionario degli alias; guadagno solo formale, il comportamento e identico;
+  - R528 elaborazioni storico delle esecuzioni (IMPROVED) 15 -> 7: minimo calcolato con
+    `min(..., default=None)`;
+  - R529 catasto salvataggio dei layer GIS importati (IMPROVED) 15 -> 13: `errorMessageOr`;
+  - R530 catasto hook della scheda territoriale (IMPROVED) 15 -> 12: messaggio di rifiuto in
+    un helper di modulo (nessun helper esportato equivalente in `lib/`);
+  - R531 utenze `parseNumeric` (IMPROVED) 15 -> 7: separatore decimale scelto per ultima
+    posizione; differenziale del reviewer su 2,36 milioni di input;
+  - R532 presenze stato del giorno nel prospetto mensile (REORGANIZED_AND_CHARACTERIZED):
+    ramo del codice di assenza estratto, calo solo da nesting.
+- Regola aggiunta al brief degli autori: niente riduzione della precisione dei tipi per
+  stare nel budget LOC; i guadagni dovuti solo al conteggio degli `elif` sono REORGANIZED.
+- Gate (clone privato INT52, modalita mirata): backend mirato, frontend 8188/8188, smoke,
+  tsc, eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a
+  zero finding; Graphify presenze, utenze, wiki, catasto, frontend e backend exit 0.
+- Metriche di repository: Error 1709 -> 1709, Warning 2663 -> 2649, violation
+  4372 -> 4358, callable cognitive >200 7 -> 7, somma cognitive 73932 -> 73888. Goal
+  globale non raggiunto.
