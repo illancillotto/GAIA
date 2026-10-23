@@ -1905,6 +1905,60 @@ def test_autosync_dashboard_exposes_empty_state_and_normalizes_utc() -> None:
     assert _as_utc(aware) == aware
 
 
+def test_autosync_dashboard_rate_spans_request_window_and_takes_latest_activity() -> None:
+    now = datetime.now(UTC).replace(minute=30, second=0, microsecond=0)
+    batch_id = uuid4()
+    db = TestingSessionLocal()
+    try:
+        user = db.query(ApplicationUser).filter(ApplicationUser.username == "elaborazioni-admin").one()
+        db.add(
+            CatastoBatch(
+                id=batch_id,
+                user_id=user.id,
+                name="AutoSync finestra",
+                batch_kind="ruolo_autosync",
+                status=CatastoBatchStatus.PROCESSING.value,
+                total_items=3,
+                completed_items=3,
+                failed_items=0,
+                skipped_items=0,
+                not_found_items=0,
+                created_at=now - timedelta(hours=5),
+            )
+        )
+        db.add_all(
+            [
+                CatastoVisuraRequest(
+                    batch_id=batch_id,
+                    user_id=user.id,
+                    row_index=index,
+                    tipo_visura="Sintetica",
+                    status=CatastoVisuraRequestStatus.COMPLETED.value,
+                    current_operation=f"Visura {index}",
+                    attempts=1,
+                    created_at=now - timedelta(hours=hours_ago),
+                    processed_at=None if index == 1 else now - timedelta(hours=hours_ago),
+                )
+                for index, hours_ago in ((1, 4), (2, 2), (3, 0))
+            ]
+        )
+        db.commit()
+        dashboard = build_autosync_dashboard(db, user_id=user.id)
+    finally:
+        db.close()
+
+    assert dashboard.summary.batches_active == 1
+    assert dashboard.summary.requests_completed == 3
+    assert dashboard.summary.completed_per_hour == 0.8
+    assert dashboard.summary.average_batch_duration_seconds is None
+    assert dashboard.summary.last_activity_at == now
+    assert [row.hour for row in dashboard.hourly] == [
+        (now - timedelta(hours=hours_ago)).replace(minute=0) for hours_ago in (4, 2, 0)
+    ]
+    assert [event.detail for event in dashboard.events] == ["Visura 3", "Visura 2", "Visura 1"]
+    assert {event.level for event in dashboard.events} == {"info"}
+
+
 def test_ruolo_autosync_failure_classifier_blocks_submit_anomaly() -> None:
     status = classify_ruolo_autosync_failure(
         "Submit visura non avanzato per richiesta abc: classification=current message=Particella presente in elenco immobili AdE."

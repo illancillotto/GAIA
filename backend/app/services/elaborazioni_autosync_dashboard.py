@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
 
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
@@ -186,14 +185,11 @@ def build_autosync_dashboard(db: Session, user_id: int) -> CatastoAutoSyncDashbo
     requests = _recent_requests(db, user_id, cutoff)
     hourly = _hourly_rows(db, requests, user_id, cutoff)
     completed = sum(row.completed for row in hourly)
+    timestamps = [_as_utc(row.processed_at or row.created_at) for row in requests]
     observation_hours = 1.0
-    if requests:
-        timestamps = [_as_utc(row.processed_at or row.created_at) for row in requests]
+    if timestamps:
         observation_hours = max(1.0, (max(timestamps) - min(timestamps)).total_seconds() / 3600)
-    last_request_activity = max(
-        (_as_utc(row.processed_at or row.created_at) for row in requests),
-        default=None,
-    )
+    last_request_activity = max(timestamps, default=None)
     normalized_batch_activity = _as_utc(batch_last_activity) if batch_last_activity else None
     last_activity = max(
         (value for value in (normalized_batch_activity, last_request_activity) if value is not None),
