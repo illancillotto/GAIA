@@ -15,6 +15,18 @@ import { generateDraftId, markDraftPending, saveDraft } from "@/features/operazi
 
 type LookupItem = { id: string; code?: string; name?: string };
 
+function asLookupItems(value: unknown): LookupItem[] {
+  return Array.isArray(value) ? (value as LookupItem[]) : [];
+}
+
+function LookupOptions({ items }: { items: LookupItem[] }) {
+  return items.map((item) => (
+    <option key={item.id} value={item.id}>
+      {item.name ?? item.code ?? item.id}
+    </option>
+  ));
+}
+
 function NuovaSegnalazioneContent() {
   const [categories, setCategories] = useState<LookupItem[]>([]);
   const [severities, setSeverities] = useState<LookupItem[]>([]);
@@ -52,10 +64,10 @@ function NuovaSegnalazioneContent() {
           getTeams().catch(() => []),
           getVehicles({ page_size: "100" }).catch(() => ({ items: [] })),
         ]);
-        setCategories(Array.isArray(categoryData) ? (categoryData as LookupItem[]) : []);
-        setSeverities(Array.isArray(severityData) ? (severityData as LookupItem[]) : []);
-        setTeams(Array.isArray(teamsData) ? (teamsData as LookupItem[]) : []);
-        setVehicles(Array.isArray((vehiclesData as { items?: LookupItem[] }).items) ? ((vehiclesData as { items: LookupItem[] }).items) : []);
+        setCategories(asLookupItems(categoryData));
+        setSeverities(asLookupItems(severityData));
+        setTeams(asLookupItems(teamsData));
+        setVehicles(asLookupItems((vehiclesData as { items?: unknown }).items));
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Errore caricamento lookup");
       }
@@ -117,22 +129,14 @@ function NuovaSegnalazioneContent() {
               <span className="label-caption">Categoria</span>
               <select className="form-control mt-2" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
                 <option value="">Seleziona categoria</option>
-                {categories.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name ?? item.code ?? item.id}
-                  </option>
-                ))}
+                <LookupOptions items={categories} />
               </select>
             </label>
             <label className="block">
               <span className="label-caption">Gravità</span>
               <select className="form-control mt-2" value={severityId} onChange={(event) => setSeverityId(event.target.value)}>
                 <option value="">Seleziona gravità</option>
-                {severities.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name ?? item.code ?? item.id}
-                  </option>
-                ))}
+                <LookupOptions items={severities} />
               </select>
             </label>
           </div>
@@ -141,22 +145,14 @@ function NuovaSegnalazioneContent() {
               <span className="label-caption">Team</span>
               <select className="form-control mt-2" value={teamId} onChange={(event) => setTeamId(event.target.value)}>
                 <option value="">Nessun team</option>
-                {teams.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name ?? item.code ?? item.id}
-                  </option>
-                ))}
+                <LookupOptions items={teams} />
               </select>
             </label>
             <label className="block">
               <span className="label-caption">Mezzo</span>
               <select className="form-control mt-2" value={vehicleId} onChange={(event) => setVehicleId(event.target.value)}>
                 <option value="">Nessun mezzo</option>
-                {vehicles.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name ?? item.code ?? item.id}
-                  </option>
-                ))}
+                <LookupOptions items={vehicles} />
               </select>
             </label>
           </div>
