@@ -79,6 +79,67 @@ describe("OrtofotoStoricheSelector", () => {
     );
   });
 
+  test("toggles in exact order: deactivates the enabled previous layer, then activates the new one if disabled", () => {
+    const layers = [ortofoto("a", "Ortofoto 1977"), ortofoto("b", "Ortofoto 2006"), ortofoto("c", "Ortofoto 2016")];
+    const onToggle = vi.fn();
+    const props = { layers, opacity: {}, basemap: "osm" as const, onToggle, onOpacityChange: vi.fn() };
+    const view = render(<OrtofotoStoricheSelector {...props} enabled={{ b: true }} />);
+    const primary = () => screen.getByLabelText("Annata principale");
+    const comparison = () => screen.getByLabelText("Annata di confronto");
+
+    fireEvent.change(primary(), { target: { value: "a" } });
+    expect(onToggle.mock.calls).toEqual([["a"]]);
+    fireEvent.change(primary(), { target: { value: "b" } });
+    expect(onToggle.mock.calls).toEqual([["a"]]);
+    expect(primary()).toHaveValue("b");
+
+    view.rerender(<OrtofotoStoricheSelector {...props} enabled={{ a: true, b: true }} />);
+    expect(onToggle.mock.calls).toEqual([["a"]]);
+    expect(screen.getAllByRole("option", { name: "2006" })).toHaveLength(1);
+    fireEvent.change(primary(), { target: { value: "c" } });
+    expect(onToggle.mock.calls).toEqual([["a"], ["b"], ["c"]]);
+    fireEvent.change(primary(), { target: { value: "" } });
+    expect(onToggle.mock.calls).toEqual([["a"], ["b"], ["c"]]);
+    onToggle.mockClear();
+
+    view.rerender(<OrtofotoStoricheSelector {...props} enabled={{ c: true }} />);
+    fireEvent.change(comparison(), { target: { value: "c" } });
+    expect(onToggle.mock.calls).toEqual([]);
+    expect(screen.getByLabelText("Bilanciamento annate")).toHaveValue("0.5");
+    fireEvent.change(comparison(), { target: { value: "a" } });
+    expect(onToggle.mock.calls).toEqual([["c"], ["a"]]);
+    fireEvent.change(screen.getByLabelText("Bilanciamento annate"), { target: { value: "0.4" } });
+    expect(props.onOpacityChange.mock.calls).toEqual([["a", 0.4]]);
+    view.rerender(<OrtofotoStoricheSelector {...props} enabled={{ a: true }} opacity={{ a: 0.8 }} />);
+    expect(screen.getByLabelText("Bilanciamento annate")).toHaveValue("0.8");
+    fireEvent.change(comparison(), { target: { value: "" } });
+    expect(onToggle.mock.calls).toEqual([["c"], ["a"], ["a"]]);
+    expect(screen.queryByLabelText("Bilanciamento annate")).not.toBeInTheDocument();
+  });
+
+  test("basemap reset runs only on basemap change and toggles only enabled layers in layer order", () => {
+    const layers = [ortofoto("a", "Ortofoto 1977"), ortofoto("b", "Ortofoto 2006"), ortofoto("c", "Ortofoto 2016")];
+    const onToggle = vi.fn();
+    const props = { layers, opacity: {}, onToggle, onOpacityChange: vi.fn() };
+    const view = render(<OrtofotoStoricheSelector {...props} basemap="osm" enabled={{ c: true, a: true }} />);
+    expect(onToggle).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Annata principale"), { target: { value: "c" } });
+    fireEvent.change(screen.getByLabelText("Annata di confronto"), { target: { value: "a" } });
+    expect(onToggle).not.toHaveBeenCalled();
+
+    view.rerender(<OrtofotoStoricheSelector {...props} basemap="osm" enabled={{ a: true, b: true, c: true }} />);
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Annata principale")).toHaveValue("c");
+
+    view.rerender(<OrtofotoStoricheSelector {...props} basemap="satellite" enabled={{ c: true, a: true, b: false }} />);
+    expect(onToggle.mock.calls).toEqual([["a"], ["c"]]);
+    expect(screen.getByLabelText("Annata principale")).toHaveValue("");
+    expect(screen.getByLabelText("Annata di confronto")).toHaveValue("");
+
+    view.rerender(<OrtofotoStoricheSelector {...props} basemap="satellite" enabled={{ b: true }} />);
+    expect(onToggle.mock.calls).toEqual([["a"], ["c"]]);
+  });
+
   test("renders nothing when no historical imagery is available", () => {
     const { container } = render(
       <OrtofotoStoricheSelector layers={[]} enabled={{}} opacity={{}} basemap="osm" onToggle={vi.fn()} onOpacityChange={vi.fn()} />,

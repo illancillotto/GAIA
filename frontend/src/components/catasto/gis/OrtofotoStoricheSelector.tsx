@@ -33,16 +33,13 @@ function useOrtofotoSelection({
     setPrimaryId("");
     setComparisonId("");
   }, [basemap, enabled, layers, onToggle]);
-  const selectPrimary = (layerId: string) => {
-    if (primaryId && enabled[primaryId]) onToggle(primaryId);
-    setPrimaryId(layerId);
+  const replaceSelection = (currentId: string, setId: (layerId: string) => void, layerId: string) => {
+    if (currentId && enabled[currentId]) onToggle(currentId);
+    setId(layerId);
     if (layerId && !enabled[layerId]) onToggle(layerId);
   };
-  const selectComparison = (layerId: string) => {
-    if (comparisonId && enabled[comparisonId]) onToggle(comparisonId);
-    setComparisonId(layerId);
-    if (layerId && !enabled[layerId]) onToggle(layerId);
-  };
+  const selectPrimary = (layerId: string) => replaceSelection(primaryId, setPrimaryId, layerId);
+  const selectComparison = (layerId: string) => replaceSelection(comparisonId, setComparisonId, layerId);
   return { primaryId, comparisonId, selectPrimary, selectComparison };
 }
 
