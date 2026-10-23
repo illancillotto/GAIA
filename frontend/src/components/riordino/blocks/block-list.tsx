@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { RiordinoStatusBadge } from "@/components/riordino/shared/status-badge";
+import { errorMessageOr } from "@/lib/presentation";
 import { createRiordinoBlock, listRiordinoBlocks, previewRiordinoBlockSelection } from "@/lib/riordino-api";
 import type { RiordinoBlock, RiordinoBlockCreateInput, RiordinoBlockSelectionPreview } from "@/types/riordino";
 
@@ -98,7 +99,7 @@ export function RiordinoBlockList({ token, limit }: { token: string; limit?: num
         setItems(response.items);
         setLoadError(null);
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Errore nel caricamento blocchi");
+        setLoadError(errorMessageOr(error, "Errore nel caricamento blocchi"));
       }
     }
 
@@ -120,7 +121,7 @@ export function RiordinoBlockList({ token, limit }: { token: string; limit?: num
       setPreview(response);
       setFormError(null);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Preview non riuscita");
+      setFormError(errorMessageOr(error, "Preview non riuscita"));
     } finally {
       setFormBusy(null);
     }
@@ -140,7 +141,7 @@ export function RiordinoBlockList({ token, limit }: { token: string; limit?: num
       setPreview(null);
       setFormError(null);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Creazione blocco non riuscita");
+      setFormError(errorMessageOr(error, "Creazione blocco non riuscita"));
     } finally {
       setFormBusy(null);
     }
