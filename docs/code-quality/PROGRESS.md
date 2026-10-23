@@ -14361,3 +14361,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1794 -> 1792, Warning 2715 -> 2714, violation
   4509 -> 4506, callable cognitive >200 7 -> 7, somma cognitive 75257 -> 75217. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 36: cinque slice
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R372 operazioni wizard import fleet 40 -> 32: controllo "veicolo assegnato"
+    condiviso e quattro rami irraggiungibili rimossi (submit raggiungibile solo dal
+    pulsante disabilitato con lo stesso stato e lo stesso predicato);
+  - R373 riordino pannello GIS 40 -> 33: filtro type-narrowing su `resolvedParcels`,
+    `errorMessageOr`, guardie irraggiungibili rimosse; contratto della mappa invariato;
+  - R374 presenze `reconcile_stale_sync_jobs` 39 -> 30: controlli ridondanti rimossi e
+    rami "PID morto" uniti (differenziale su 576 combinazioni, 0 differenze); mapping
+    GAIA-INAZ e sync GaTe Mobile non toccati;
+  - R376 utenze `_apply_subject_payload` 39 -> 20: upsert persona/societa condiviso,
+    cancellazioni invariate (differenziale su SQLite reale, 64 casi, 0 differenze);
+  - R377 wiki spiegazione stato pratica riordino 39 -> 16: catena if/elif in tabella
+    con la stessa precedenza dei problemi bloccanti (68 combinazioni identiche).
+- Parcheggiata: R375 riordino `_block_export_rows` (39 -> 26, righe identiche): la
+  correzione dell'I001 preesistente porta il file da 829 a 833 LOC, oltre la
+  baseline; serve decisione (residuo style come Ruolo oppure eccezione LOC), come R299.
+- Gate sul risultato combinato (clone privato INT28): backend exit 0, frontend
+  7462/7462, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify operazioni, riordino, presenze, utenze,
+  wiki, frontend e backend exit 0.
+- Metriche di repository: Error 1792 -> 1788, Warning 2714 -> 2713, violation
+  4506 -> 4501, callable cognitive >200 7 -> 7, somma cognitive 75217 -> 75133. Goal
+  globale non raggiunto.
