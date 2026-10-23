@@ -10,7 +10,7 @@ import { SearchIcon } from "@/components/ui/icons";
 import { useDomainData } from "@/hooks/use-domain-data";
 import { getEffectivePermissions } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { getPermissionLevel } from "@/lib/presentation";
+import { errorMessageOr, getPermissionLevel } from "@/lib/presentation";
 import { cn } from "@/lib/cn";
 import type { EffectivePermission } from "@/types/api";
 
@@ -35,7 +35,7 @@ export function ShareDetailPanel({ shareId, compact = false, onClose }: ShareDet
         setPermissions(await getEffectivePermissions(token));
         setError(null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento dettaglio share");
+        setError(errorMessageOr(loadError, "Errore caricamento dettaglio share"));
       }
     }
 
