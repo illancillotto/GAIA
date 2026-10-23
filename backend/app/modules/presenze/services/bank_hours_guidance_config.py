@@ -7,8 +7,24 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.datetime_compat import UTC
 from app.models.application_user import ApplicationUser
-from app.modules.presenze.models import PresenzeBankHoursGuidanceConfig, PresenzeBankHoursGuidanceConfigRevision
-from app.modules.presenze.schemas import PresenzeBankHoursGuidanceConfigResponse, PresenzeBankHoursGuidanceConfigRevisionResponse, PresenzeBankHoursGuidanceConfigUpdate
+from app.modules.presenze.models import (
+    PresenzeBankHoursGuidanceConfig,
+    PresenzeBankHoursGuidanceConfigRevision,
+)
+from app.modules.presenze.schemas import (
+    PresenzeBankHoursGuidanceConfigResponse,
+    PresenzeBankHoursGuidanceConfigRevisionResponse,
+    PresenzeBankHoursGuidanceConfigUpdate,
+)
+
+_GUIDANCE_FLAG_FIELDS = (
+    "allow_derived_profile",
+    "include_overtime_day",
+    "include_overtime_night",
+    "include_overtime_festive",
+    "include_overtime_festive_night",
+)
+_GUIDANCE_FIELDS = (*_GUIDANCE_FLAG_FIELDS, "min_suggested_minutes")
 
 
 def get_bank_hours_guidance_config(db: Session) -> PresenzeBankHoursGuidanceConfig:
@@ -92,29 +108,11 @@ def update_bank_hours_guidance_config(
     fields = payload.model_fields_set
     changed = False
 
-    if "allow_derived_profile" in fields and payload.allow_derived_profile is not None:
-        next_value = bool(payload.allow_derived_profile)
-        changed = changed or config.allow_derived_profile != next_value
-        config.allow_derived_profile = next_value
-    if "include_overtime_day" in fields and payload.include_overtime_day is not None:
-        next_value = bool(payload.include_overtime_day)
-        changed = changed or config.include_overtime_day != next_value
-        config.include_overtime_day = next_value
-    if "include_overtime_night" in fields and payload.include_overtime_night is not None:
-        next_value = bool(payload.include_overtime_night)
-        changed = changed or config.include_overtime_night != next_value
-        config.include_overtime_night = next_value
-    if "include_overtime_festive" in fields and payload.include_overtime_festive is not None:
-        next_value = bool(payload.include_overtime_festive)
-        changed = changed or config.include_overtime_festive != next_value
-        config.include_overtime_festive = next_value
-    if "include_overtime_festive_night" in fields and payload.include_overtime_festive_night is not None:
-        next_value = bool(payload.include_overtime_festive_night)
-        changed = changed or config.include_overtime_festive_night != next_value
-        config.include_overtime_festive_night = next_value
-    if "min_suggested_minutes" in fields and payload.min_suggested_minutes is not None:
-        changed = changed or config.min_suggested_minutes != payload.min_suggested_minutes
-        config.min_suggested_minutes = payload.min_suggested_minutes
+    requested = [(name, value) for name in _GUIDANCE_FIELDS if name in fields and (value := getattr(payload, name)) is not None]
+    for field_name, value in requested:
+        next_value = bool(value) if field_name in _GUIDANCE_FLAG_FIELDS else value
+        changed = changed or getattr(config, field_name) != next_value
+        setattr(config, field_name, next_value)
 
     if not changed:
         return config
@@ -126,12 +124,7 @@ def update_bank_hours_guidance_config(
     db.add(
         PresenzeBankHoursGuidanceConfigRevision(
             config_id=config.id,
-            allow_derived_profile=config.allow_derived_profile,
-            include_overtime_day=config.include_overtime_day,
-            include_overtime_night=config.include_overtime_night,
-            include_overtime_festive=config.include_overtime_festive,
-            include_overtime_festive_night=config.include_overtime_festive_night,
-            min_suggested_minutes=config.min_suggested_minutes,
+            **{field_name: getattr(config, field_name) for field_name in _GUIDANCE_FIELDS},
             changed_at=config.updated_at,
             changed_by_user_id=user_id,
         )
