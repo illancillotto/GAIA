@@ -14256,3 +14256,33 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   (matcher/parcheggiati), GIS 222, me 216 (parcheggiato), utenze dettaglio 212 (H05d
   bloccata dal matcher), ruolo tributi 204 (freeze Ruolo). Goal globale non
   raggiunto.
+
+## 2026-10-23 - Ondata 33: cinque slice
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R356 elaborazioni domande irrigue `_process_rows` 45 -> 36: `or {}` morto rimosso
+    (`_update_result` committa sempre un dict prima dell'append), append con cap
+    deduplicato in `_append_capped_item`;
+  - R357 import griglia consorzio `build_runtime` 44 -> 30: indicizzazione delle unita
+    con `setdefault` (vince la prima unita, stringa vuota fuori da entrambi gli indici);
+  - R358 utenze creazione soggetto 44 -> 41: quattro rami irraggiungibili rimossi; la
+    guardia `cfNorm.length < 14` in `fetchAnprPreview` era coperta solo dal pulsante
+    disabilitato con la stessa condizione (da reintrodurre se nasce un secondo
+    chiamante: il backend accetta CF da 11 caratteri);
+  - R359 presenze configurazione banca ore 43 -> 11: sei blocchi per campo guidati da
+    tuple di campi;
+  - R360 network dettaglio scansione 43 -> 40: rami ridondanti dei filtri e guardia
+    del diff rimossi (coverage 100% senza eccezioni, D-NW1).
+- In attesa di integrazione: R361 GIS riepilogo ruolo (42 -> 30), da integrare con
+  R363 (guardia morta in `_parse_particella_search_query`) e T362 (TEST_ONLY,
+  `gis_service.py` al 100% full-file; tre controlli difensivi post-sync Capacitas sono
+  coperti solo con uno stato simulato, dichiarato).
+- Gate sul risultato combinato (clone privato INT24): backend exit 0, frontend
+  7415/7416 (`elaborazioni-archive-workspace`, flaky noto sotto carico, 34/34 in rerun
+  isolato), smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify utenze, presenze, network, frontend e
+  backend exit 0.
+- Metriche di repository: Error 1801 -> 1799, Warning 2714 -> 2713, violation
+  4515 -> 4512, callable cognitive >200 7 -> 7, somma cognitive 75401 -> 75327. Goal
+  globale non raggiunto.
