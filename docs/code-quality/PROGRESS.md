@@ -14312,3 +14312,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1799 -> 1798, Warning 2713 -> 2714, violation
   4512 -> 4512, callable cognitive >200 7 -> 7, somma cognitive 75327 -> 75317. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 34 e badge contatore GIS
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - H03f catasto GIS: badge contatore del popup delivery point da
+    `selectDeliveryPointMeterBadge`, `CatastoGisPage` 222 -> 220 (guadagno marginale;
+    stesso fingerprint del selettore H03e, risoluzione per path e nome verificata
+    senza ambiguita);
+  - R364 utenze letture contatori: controllo di validazione manuale condiviso e
+    guardia `cancelled` morta rimossa, file 207 -> 186;
+  - R365 catasto payload persona: null object sul dettaglio Capacitas, 41 -> 22
+    (verifica differenziale su 53755 casi, 0 differenze);
+  - R366 utenze ANPR `_has_deceased_info` 41 -> 33 (generatore indipendente su 821200
+    payload, 0 differenze; mutanti rilevati);
+  - R367 catasto domande irrigue: nove fallback `?? 0` in un default di `KpiCard`,
+    41 -> 32 (campi `int` non opzionali nel backend);
+  - R368 wiki statistiche audit conversazioni 40 -> 38: guardie morte e contatore
+    duplicato rimossi.
+- Gate sul risultato combinato (clone privato INT26): backend exit 0, frontend
+  7430/7430, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify catasto, utenze, wiki, frontend e
+  backend exit 0.
+- Metriche di repository: Error 1798 -> 1794, Warning 2714 -> 2715, violation
+  4512 -> 4509, callable cognitive >200 7 -> 7, somma cognitive 75317 -> 75257. Goal
+  globale non raggiunto.
