@@ -114,6 +114,24 @@ describe("Manual WhatsApp", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("inviato"));
   });
 
+  it("offers confirmation only for the preview currently shown and sends that preview", async () => {
+    render(<WhatsAppManualMessage recordId="day-1" />);
+    expect(screen.queryByRole("button", { name: "Conferma e invia WhatsApp" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Prepara messaggio WhatsApp" }));
+    await screen.findByRole("textbox");
+    fireEvent.click(screen.getByRole("button", { name: "Annulla" }));
+    expect(screen.queryByRole("button", { name: "Conferma e invia WhatsApp" })).toBeNull();
+    fetchMock.mockResolvedValueOnce(response({ ...preview, fingerprint: "b".repeat(64) }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepara messaggio WhatsApp" }));
+    await screen.findByRole("textbox");
+    fetchMock.mockResolvedValueOnce(response({ status: "SENT", message_id: "m2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Conferma e invia WhatsApp" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Messaggio inviato");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ fingerprint: "b".repeat(64), reason: "Uscita mancante", allow_outside_window: false });
+    expect(screen.queryByRole("button", { name: "Conferma e invia WhatsApp" })).toBeNull();
+  });
+
   it("uses authenticated, no-store API calls", async () => {
     await previewManualWhatsApp("token", "day-1");
     await sendManualWhatsApp("token", preview, "Motivo chiaro");

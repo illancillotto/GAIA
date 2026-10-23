@@ -48,11 +48,12 @@ export function ManualMessageForm({ recordId, token }: { recordId: string; token
   }
 
   async function confirmSend() {
-    if (pending.current || !preview) return;
+    if (pending.current) return;
     pending.current = true;
     setBusy(true);
     try {
-      const result = await sendManualWhatsApp(token, preview, reason.trim(), allowOutsideWindow);
+      // Only the confirm button calls this, and it is rendered only in the branch where preview is set.
+      const result = await sendManualWhatsApp(token, preview!, reason.trim(), allowOutsideWindow);
       setNotice(OUTCOMES[result.status] ?? "Esito da verificare nello storico WhatsApp.");
     } catch (error) {
       setNotice(error instanceof Error ? `${error.message}. Verifica lo storico prima di riprovare.` : "Esito da verificare nello storico WhatsApp.");
