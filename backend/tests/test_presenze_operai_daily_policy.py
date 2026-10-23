@@ -150,6 +150,67 @@ def test_unrecognized_classification_preserves_legacy_effective_values():
     assert effective_extra_values(record, SimpleNamespace())["effective_extra_minutes"] is None
 
 
+@pytest.mark.parametrize(
+    ("imported", "override", "mpe", "mpe_override", "expected"),
+    [
+        (None, None, None, None, (None, None, None)),
+        (None, None, 7, None, (None, 7, 7)),
+        (13, None, None, None, (13, None, 13)),
+        (13, -13, 99, None, (-13, 99, 86)),
+        (13, 5, 99, -5, (5, -5, None)),
+        (0, None, 0, None, (0, 0, None)),
+    ],
+)
+def test_legacy_effective_values_keep_none_and_zero_totals(
+    imported, override, mpe, mpe_override, expected
+):
+    record = PresenzeDailyRecord(
+        straordinario_minutes=imported,
+        override_straordinario_minutes=override,
+        mpe_minutes=mpe,
+        override_mpe_minutes=mpe_override,
+    )
+    keys = ("effective_straordinario_minutes", "effective_mpe_minutes", "effective_extra_minutes")
+    assert effective_extra_values(record, SimpleNamespace(source="inaz")) == dict(
+        zip(keys, expected, strict=True)
+    )
+
+
+@pytest.mark.parametrize(
+    ("imported", "override", "straordinario"), [(None, None, 0), (20, None, 20), (20, -4, -4)]
+)
+def test_pending_request_values_default_missing_straordinario_to_zero(
+    imported, override, straordinario
+):
+    record = PresenzeDailyRecord(
+        straordinario_minutes=imported, override_straordinario_minutes=override, mpe_minutes=99
+    )
+    classification = SimpleNamespace(
+        source="pending_punch_request", extra_minutes=30, ordinary_minutes=None
+    )
+    assert effective_extra_values(record, classification) == {
+        "effective_straordinario_minutes": straordinario,
+        "effective_mpe_minutes": 30 - straordinario,
+        "effective_extra_minutes": 30,
+        "ordinary_minutes": None,
+    }
+
+
+@pytest.mark.parametrize(("override", "straordinario"), [(None, 0), (-6, 0), (6, 6)])
+def test_recognized_values_clamp_override_straordinario(override, straordinario):
+    record = PresenzeDailyRecord(straordinario_minutes=50, override_straordinario_minutes=override)
+    classification = SimpleNamespace(
+        recognized_minutes=1, source="pending_punch_request", extra_minutes=10, ordinary_minutes=420
+    )
+    assert effective_extra_values(record, classification) == {
+        "effective_straordinario_minutes": straordinario,
+        "effective_mpe_minutes": 10 - straordinario,
+        "effective_extra_minutes": 10,
+        "ordinary_minutes": 420,
+        "operational_mpe_minutes": 10 - straordinario,
+    }
+
+
 def test_impiegato_keeps_imported_extra_and_early_punches():
     collaborator, record, punches = _day()
     collaborator.contract_kind = "impiegato"
