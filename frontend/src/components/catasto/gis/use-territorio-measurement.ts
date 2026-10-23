@@ -60,10 +60,10 @@ export function useTerritorioMeasurement(map: MeasurementMap | null) {
 
   useEffect(() => () => { if (map) removeOverlay(map); }, [map]);
 
-  const value = mode === "area" ? geodesicArea(points) : geodesicDistance(points);
+  const [value, minPoints] = mode === "area" ? [geodesicArea(points), 3] : [geodesicDistance(points), 2];
   return {
     mode,
-    result: points.length > (mode === "area" ? 2 : 1) && mode ? formatMeasurement(value, mode) : null,
+    result: points.length >= minPoints && mode ? formatMeasurement(value, mode) : null,
     setMode: (next: Exclude<MeasurementMode, null>) => { if (map) removeOverlay(map); setPoints([]); setMeasurement({ mode: next, finished: false }); },
     clear: () => { if (map) removeOverlay(map); setPoints([]); setMeasurement({ mode: null, finished: false }); },
   };
