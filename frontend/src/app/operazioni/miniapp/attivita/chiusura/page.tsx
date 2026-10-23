@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { RefreshIcon } from "@/components/ui/icons";
 import { getActivities, stopActivity } from "@/features/operazioni/api/client";
 import { generateDraftId, markDraftPending, saveDraft } from "@/features/operazioni/utils/offline-drafts";
+import { errorMessageOr } from "@/lib/presentation";
 
 type ActivityItem = {
   id: string;
@@ -34,7 +35,6 @@ function ChiudiAttivitaContent({ currentUserId }: { currentUserId: number }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const syncStatus = () => setIsOnline(window.navigator.onLine);
     syncStatus();
     window.addEventListener("online", syncStatus);
@@ -53,7 +53,7 @@ function ChiudiAttivitaContent({ currentUserId }: { currentUserId: number }) {
         setActivities(items);
         if (items[0]) setSelectedId(items[0].id);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento attività in corso");
+        setError(errorMessageOr(loadError, "Errore caricamento attività in corso"));
       } finally {
         setIsLoading(false);
       }
@@ -89,7 +89,7 @@ function ChiudiAttivitaContent({ currentUserId }: { currentUserId: number }) {
       await stopActivity(selectedId, { ended_at: new Date().toISOString(), text_note: textNote || null, submit_for_review: submitForReview });
       setFeedback("Attività chiusa correttamente.");
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Errore chiusura attività");
+      setError(errorMessageOr(submitError, "Errore chiusura attività"));
     } finally {
       setIsSubmitting(false);
     }
