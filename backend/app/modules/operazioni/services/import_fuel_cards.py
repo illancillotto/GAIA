@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
-import re
 from typing import Any
 
 from openpyxl import load_workbook
@@ -167,6 +167,7 @@ def import_fuel_cards(
             unmatched_drivers += 1
 
         is_blocked = _parse_bool(row.get("Bloccata"))
+        desired_operator_id = matched_operator.id if matched_operator else None
 
         payload = {
             "codice": _normalize_text(row.get("Codice")),
@@ -178,7 +179,7 @@ def import_fuel_cards(
             "prodotti": _normalize_text(row.get("Prodotti")),
             "is_blocked": is_blocked,
             "current_driver_raw": driver_raw,
-            "current_wc_operator_id": matched_operator.id if matched_operator else None,
+            "current_wc_operator_id": desired_operator_id,
         }
 
         card = db.scalar(select(FuelCard).where(FuelCard.pan == pan))
@@ -188,18 +189,15 @@ def import_fuel_cards(
             db.flush()
             imported += 1
         else:
-            changed = False
-            for key, value in payload.items():
-                if getattr(card, key) != value:
-                    setattr(card, key, value)
-                    changed = True
-            if changed:
+            changes = {key: value for key, value in payload.items() if getattr(card, key) != value}
+            for key, value in changes.items():
+                setattr(card, key, value)
+            if changes:
                 updated += 1
             else:
                 skipped += 1
 
         # Assignment tracking: create/close history only when we can match an operator.
-        desired_operator_id = matched_operator.id if matched_operator else None
         if desired_operator_id is None:
             continue
 

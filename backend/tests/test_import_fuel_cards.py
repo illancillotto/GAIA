@@ -25,7 +25,6 @@ from app.modules.operazioni.services.import_fuel_cards import (
     import_fuel_cards,
 )
 
-
 engine = create_engine(
     "sqlite://",
     connect_args={"check_same_thread": False},
@@ -291,3 +290,139 @@ def test_import_fuel_cards_updates_existing_cards_and_handles_assignment_transfe
         assert assignments[1].wc_operator_id == bianchi.id
         assert assignments[1].end_at is None
         assert assignments[1].note == "Cambio driver rilevato da import Excel"
+
+
+def test_build_operator_lookup_keeps_first_operator_for_duplicate_names() -> None:
+    with TestingSessionLocal() as db:
+        first = _create_operator(db, wc_id=1, first_name="Anna", last_name="Neri")
+        _create_operator(db, wc_id=2, first_name="Anna", last_name="Neri")
+
+        lookup = _build_operator_lookup(db)
+
+        assert lookup["NERIANNA"].id == first.id
+        assert lookup["ANNANERI"].id == first.id
+
+
+def _existing_card(pan: str, *, prodotti: str, driver: str | None, operator_id) -> FuelCard:
+    return FuelCard(
+        pan=pan,
+        codice=f"C-{pan}",
+        sigla=f"S-{pan}",
+        cod=f"D-{pan}",
+        card_number_emissione=f"E-{pan}",
+        expires_at=date(2026, 7, 1),
+        prodotti=prodotti,
+        is_blocked=False,
+        current_driver_raw=driver,
+        current_wc_operator_id=operator_id,
+    )
+
+
+def test_import_fuel_cards_partial_update_skip_transfer_notes_and_call_order(monkeypatch) -> None:
+    header = ["PAN", "Driver", "Bloccata", "Data Scadenza", "Codice", "Sigla", "COD", "N. Carta/Emissione", "Prodotti"]
+    workbook = _make_workbook(
+        [
+            header,
+            ["P-PART", "Ignoto Tizio", "no", "01/07/2026", "C-P-PART", "S-P-PART", "D-P-PART", "E-P-PART", "Nuovo"],
+            ["P-SAME", None, "no", "01/07/2026", "C-P-SAME", "S-P-SAME", "D-P-SAME", "E-P-SAME", "Gasolio"],
+            ["P-NEW", "Rossi Mario", "no", None, None, None, None, None, None],
+            ["P-NONOTE", "Bianchi Luca", "no", "01/07/2026", "C-P-NONOTE", "S-P-NONOTE", "D-P-NONOTE", "E-P-NONOTE", "G"],
+            ["P-NOTE", "Bianchi Luca", "no", "01/07/2026", "C-P-NOTE", "S-P-NOTE", "D-P-NOTE", "E-P-NOTE", "G"],
+        ]
+    )
+
+    with TestingSessionLocal() as db:
+        user = _create_user(db)
+        rossi = _create_operator(db, wc_id=1, first_name="Mario", last_name="Rossi")
+        bianchi = _create_operator(db, wc_id=2, first_name="Luca", last_name="Bianchi")
+        partial = _existing_card("P-PART", prodotti="Vecchio", driver="Ignoto Tizio", operator_id=None)
+        same = _existing_card("P-SAME", prodotti="Gasolio", driver=None, operator_id=None)
+        no_note = _existing_card("P-NONOTE", prodotti="G", driver="Rossi Mario", operator_id=rossi.id)
+        with_note = _existing_card("P-NOTE", prodotti="G", driver="Rossi Mario", operator_id=rossi.id)
+        db.add_all([partial, same, no_note, with_note])
+        db.commit()
+        for card, note in ((no_note, None), (with_note, "  Nota storica  ")):
+            db.add(
+                FuelCardAssignmentHistory(
+                    fuel_card_id=card.id,
+                    wc_operator_id=rossi.id,
+                    driver_raw="Rossi Mario",
+                    start_at=datetime(2026, 6, 1, 8, 0),
+                    end_at=None,
+                    changed_by_user_id=user.id,
+                    source="excel_import",
+                    note=note,
+                )
+            )
+        db.commit()
+
+        calls: list[tuple[str, ...]] = []
+        original_add, original_flush, original_commit = db.add, db.flush, db.commit
+
+        def record_add(instance, *args, **kwargs):
+            calls.append(("add", type(instance).__name__, getattr(instance, "note", None) or ""))
+            return original_add(instance, *args, **kwargs)
+
+        def record_flush(*args, **kwargs):
+            calls.append(("flush",))
+            return original_flush(*args, **kwargs)
+
+        def record_commit(*args, **kwargs):
+            calls.append(("commit",))
+            return original_commit(*args, **kwargs)
+
+        monkeypatch.setattr(db, "add", record_add)
+        monkeypatch.setattr(db, "flush", record_flush)
+        monkeypatch.setattr(db, "commit", record_commit)
+
+        result = import_fuel_cards(db=db, current_user=user, file_bytes=workbook)
+
+        monkeypatch.undo()
+        assert calls == [
+            ("add", "FuelCard", ""),
+            ("flush",),
+            ("add", "FuelCardAssignmentHistory", "Import iniziale carta carburante"),
+            ("add", "FuelCardAssignmentHistory", "Cambio driver rilevato da import Excel"),
+            ("add", "FuelCardAssignmentHistory", "Cambio driver rilevato da import Excel"),
+            ("commit",),
+            ("flush",),  # Session.commit flushes pending changes through session.flush().
+        ]
+        assert result.imported == 1
+        assert result.updated == 3
+        assert result.skipped == 1
+        assert result.assignments_created == 3
+        assert result.assignments_closed == 2
+        assert result.rows_read == 5
+        assert result.unmatched_drivers == 1
+        assert result.errors == []
+
+        db.refresh(partial)
+        db.refresh(same)
+        assert partial.prodotti == "Nuovo"
+        assert partial.codice == "C-P-PART"
+        assert partial.current_driver_raw == "Ignoto Tizio"
+        assert partial.current_wc_operator_id is None
+        assert same.prodotti == "Gasolio"
+        assert same.current_driver_raw is None
+
+        new_card = db.scalar(select(FuelCard).where(FuelCard.pan == "P-NEW"))
+        assert new_card.current_wc_operator_id == rossi.id
+        assert new_card.codice is None
+        assert new_card.expires_at is None
+
+        closed_notes = {
+            card.pan: db.scalar(
+                select(FuelCardAssignmentHistory.note).where(
+                    FuelCardAssignmentHistory.fuel_card_id == card.id,
+                    FuelCardAssignmentHistory.wc_operator_id == rossi.id,
+                )
+            )
+            for card in (no_note, with_note)
+        }
+        assert closed_notes == {
+            "P-NONOTE": "Chiusura per cambio driver da import Excel",
+            "P-NOTE": "Nota storica | Chiusura per cambio driver da import Excel",
+        }
+        db.refresh(no_note)
+        assert no_note.current_wc_operator_id == bianchi.id
+        assert no_note.current_driver_raw == "Bianchi Luca"
