@@ -98,3 +98,62 @@ def test_evaluation_cli_and_entrypoint(tmp_path, source, monkeypatch, capsys):
     monkeypatch.delitem(sys.modules, "app.modules.wiki.mcps.evaluation", raising=False)
     runpy.run_module("app.modules.wiki.mcps.evaluation", run_name="__main__")
     assert json.loads(capsys.readouterr().out)["success_rate"] == 1
+
+
+def test_resolve_arguments_keeps_literals_and_resolves_nested_references():
+    payload = {"nested": [1, 2]}
+    responses = [
+        {"results": [{"id": "first", "items": [{"code": "A"}, {"code": "B"}]}]},
+        {"next_cursor": None, "payload": payload},
+    ]
+    literal_list = ["$0"]
+    arguments = {
+        "number": 7,
+        "none": None,
+        "list": literal_list,
+        "plain": "text",
+        "dollar_inside": "a$0",
+        "code": "$0.results.0.items.1.code",
+        "cursor": "$1.next_cursor",
+        "payload": "$1.payload",
+        "whole": "$1",
+    }
+    resolved = evaluation.resolve_arguments(arguments, responses)
+    assert resolved == {
+        "number": 7,
+        "none": None,
+        "list": ["$0"],
+        "plain": "text",
+        "dollar_inside": "a$0",
+        "code": "B",
+        "cursor": None,
+        "payload": payload,
+        "whole": responses[1],
+    }
+    assert list(resolved) == list(arguments)
+    assert resolved["list"] is literal_list
+    assert resolved["payload"] is payload
+    assert resolved["whole"] is responses[1]
+    assert arguments["code"] == "$0.results.0.items.1.code"
+    assert evaluation.resolve_arguments({}, responses) == {}
+
+
+@pytest.mark.parametrize(
+    ("reference", "error"),
+    [
+        ("$", ValueError),
+        ("$x", ValueError),
+        ("$5", IndexError),
+        ("$-1.missing", KeyError),
+        ("$0.missing", KeyError),
+        ("$0.results.x", ValueError),
+        ("$0.results.3", IndexError),
+        ("$0.label.0", TypeError),
+        ("$0.pair.0", TypeError),
+        ("$0.results.0.id.", TypeError),
+    ],
+)
+def test_resolve_arguments_propagates_lookup_errors(reference, error):
+    responses = [{"results": [{"id": "only"}], "label": "text", "pair": ("a", "b")}]
+    with pytest.raises(error):
+        evaluation.resolve_arguments({"literal": 1, "ref": reference}, responses)
