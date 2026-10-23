@@ -3,6 +3,7 @@ from __future__ import annotations
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+
 from app.core.config import settings
 from app.modules.gis.external_sources import (
     ExternalSourceConfigurationError,
@@ -274,3 +275,107 @@ def test_capabilities_url_and_invalid_source_urls() -> None:
         )
     with pytest.raises(ExternalSourceConfigurationError, match="invalid URL"):
         build_capabilities_url(_source(base_url="relative/path"))
+
+
+_BYTE_EXACT_BASE_URL = (
+    "https://user:p%40ss@maps.example.test:8443/geo/ows"
+    "?LAYERS=base&empty=&token=a+b&SERVICE=old#frag"
+)
+
+
+@pytest.mark.parametrize(
+    ("service", "operation", "params", "expected_query"),
+    [
+        (
+            "wms",
+            "GetMap",
+            {"BBOX": "0,0,1,1", "STYLES": "", "token": "x/y z&"},
+            "LAYERS=dbu%3Aareebonifica&empty=&token=x%2Fy+z%26&SERVICE=WMS"
+            "&BBOX=0%2C0%2C1%2C1&STYLES=&VERSION=1.3.0&REQUEST=GetMap",
+        ),
+        (
+            "wms",
+            "GetLegendGraphic",
+            {"FORMAT": "image/png"},
+            "LAYERS=base&empty=&token=a+b&SERVICE=WMS&FORMAT=image%2Fpng"
+            "&VERSION=1.3.0&REQUEST=GetLegendGraphic&LAYER=dbu%3Aareebonifica",
+        ),
+        (
+            "wms",
+            "GetFeatureInfo",
+            {"QUERY_LAYERS": "first", "VERSION": "9.9"},
+            "LAYERS=dbu%3Aareebonifica&empty=&token=a+b&SERVICE=WMS"
+            "&QUERY_LAYERS=dbu%3Aareebonifica&VERSION=1.3.0&REQUEST=GetFeatureInfo",
+        ),
+        (
+            "wfs",
+            "GetFeature",
+            {"SRSNAME": "EPSG:3857"},
+            "LAYERS=base&empty=&token=a+b&SERVICE=WFS&SRSNAME=EPSG%3A3857"
+            "&VERSION=1.1.0&REQUEST=GetFeature&TYPENAME=dbu%3Aareebonifica",
+        ),
+        (
+            "wms",
+            "GetCapabilities",
+            {},
+            "LAYERS=base&empty=&token=a+b&SERVICE=WMS&VERSION=1.3.0"
+            "&REQUEST=GetCapabilities",
+        ),
+    ],
+)
+def test_external_request_url_is_byte_exact(
+    service: str,
+    operation: str,
+    params: dict[str, str],
+    expected_query: str,
+) -> None:
+    config = GisExternalLayerConfig.model_validate(_external_config())
+    original_params = dict(params)
+
+    url = build_external_request_url(
+        _source(base_url=_BYTE_EXACT_BASE_URL),
+        config,
+        service=service,
+        operation=operation,
+        params=params,
+    )
+
+    assert url == (
+        "https://user:p%40ss@maps.example.test:8443/geo/ows?"
+        f"{expected_query}#frag"
+    )
+    assert params == original_params
+
+
+def test_capabilities_url_is_byte_exact() -> None:
+    assert build_capabilities_url(
+        _source(base_url=_BYTE_EXACT_BASE_URL, service="wfs", version="1.1.0")
+    ) == (
+        "https://user:p%40ss@maps.example.test:8443/geo/ows?"
+        "LAYERS=base&empty=&token=a+b&SERVICE=WFS&VERSION=1.1.0"
+        "&REQUEST=GetCapabilities#frag"
+    )
+    assert (
+        build_capabilities_url(_source(base_url="http://plain.test"))
+        == "http://plain.test?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities"
+    )
+
+
+def test_external_request_url_checks_service_before_url_shape() -> None:
+    config = GisExternalLayerConfig.model_validate(_external_config())
+    with pytest.raises(ExternalSourceConfigurationError, match="does not support"):
+        build_external_request_url(
+            _source(base_url="file:///tmp/map"),
+            config,
+            service="wcs",
+            operation="GetCoverage",
+            params={},
+        )
+    with pytest.raises(ExternalSourceConfigurationError, match="invalid URL"):
+        build_external_request_url(
+            _source(base_url="https:///no-host"),
+            config,
+            service="wms",
+            operation="GetMap",
+            params={},
+        )

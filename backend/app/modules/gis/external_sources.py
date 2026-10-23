@@ -168,48 +168,45 @@ def build_external_request_url(
             f"External source {source.source_key} has no URL"
         )
     version = source.version_for(service)
-    split = urlsplit(source.base_url)
-    if split.scheme not in {"http", "https"} or not split.netloc:
-        raise ExternalSourceConfigurationError(
-            f"External source {source.source_key} has an invalid URL"
-        )
-    query = dict(parse_qsl(split.query, keep_blank_values=True))
-    query.update(params)
-    query.update(
-        {
-            "SERVICE": service.upper(),
-            "VERSION": version,
-            "REQUEST": operation,
-        }
-    )
+    overrides = {
+        **params,
+        "SERVICE": service.upper(),
+        "VERSION": version,
+        "REQUEST": operation,
+    }
     if operation not in {"GetCapabilities"}:
         if service == "wms":
-            query["LAYER" if operation == "GetLegendGraphic" else "LAYERS"] = (
+            overrides["LAYER" if operation == "GetLegendGraphic" else "LAYERS"] = (
                 layer_config.remote_layer
             )
             if operation == "GetFeatureInfo":
-                query["QUERY_LAYERS"] = layer_config.remote_layer
+                overrides["QUERY_LAYERS"] = layer_config.remote_layer
         else:
-            query["TYPENAME"] = layer_config.remote_layer
-    return urlunsplit(
-        (split.scheme, split.netloc, split.path, urlencode(query), split.fragment)
-    )
+            overrides["TYPENAME"] = layer_config.remote_layer
+    return _source_url_with_query(source, overrides)
 
 
 def build_capabilities_url(source: ExternalSourceDefinition) -> str:
-    split = urlsplit(source.base_url)
-    if split.scheme not in {"http", "https"} or not split.netloc:
-        raise ExternalSourceConfigurationError(
-            f"External source {source.source_key} has an invalid URL"
-        )
-    query = dict(parse_qsl(split.query, keep_blank_values=True))
-    query.update(
+    return _source_url_with_query(
+        source,
         {
             "SERVICE": source.service.upper(),
             "VERSION": source.version,
             "REQUEST": "GetCapabilities",
-        }
+        },
     )
+
+
+def _source_url_with_query(
+    source: ExternalSourceDefinition, overrides: dict[str, str]
+) -> str:
+    split = urlsplit(source.base_url)
+    if split.scheme not in {"http", "https"} or not split.netloc:
+        raise ExternalSourceConfigurationError(
+            f"External source {source.source_key} has an invalid URL"
+        )
+    query = dict(parse_qsl(split.query, keep_blank_values=True))
+    query.update(overrides)
     return urlunsplit(
         (split.scheme, split.netloc, split.path, urlencode(query), split.fragment)
     )
