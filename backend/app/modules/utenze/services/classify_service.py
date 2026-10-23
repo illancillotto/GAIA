@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import os
 import re
+from dataclasses import dataclass
 
 from app.modules.utenze.models import AnagraficaClassificationSource, AnagraficaDocType
 
@@ -176,7 +176,7 @@ def derive_document_smart_classification(
     notes: str | None = None,
 ) -> DocumentSmartClassification:
     normalized_doc_type = (doc_type or "").strip().lower()
-    if normalized_doc_type in DOC_TYPE_SMART_CATEGORY and normalized_doc_type != AnagraficaDocType.ALTRO.value:
+    if normalized_doc_type in DOC_TYPE_SMART_CATEGORY:
         confidence = 1.0 if classification_source == AnagraficaClassificationSource.MANUAL.value else 0.85
         return _smart_classification(
             DOC_TYPE_SMART_CATEGORY[normalized_doc_type],
@@ -185,7 +185,7 @@ def derive_document_smart_classification(
         )
 
     basename = os.path.basename(filename or "").strip()
-    searchable_text = " ".join(part for part in [basename, extension or "", notes or ""] if part)
+    searchable_text = " ".join(part for part in [basename, extension, notes] if part)
     for category, patterns, reason in SMART_PATTERNS:
         if any(pattern.search(searchable_text) for pattern in patterns):
             return _smart_classification(category, confidence=0.72, reason=reason)
