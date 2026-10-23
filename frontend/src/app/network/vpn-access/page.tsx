@@ -12,6 +12,7 @@ import {
   listNetworkVpnAccessSessions,
   updateNetworkVpnAccessDeviceStatus,
 } from "@/lib/api";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   CurrentUser,
   NetworkVpnAccessDevice,
@@ -30,6 +31,12 @@ const SESSION_EVENT_OPTIONS = [
   { value: "", label: "Tutte" },
   { value: "login_allowed", label: "Consentite" },
   { value: "login_blocked", label: "Bloccate" },
+] as const;
+
+const DEVICE_ACTIONS = [
+  { status: "active", label: "Attiva", danger: false },
+  { status: "blocked", label: "Blocca", danger: false },
+  { status: "revoked", label: "Revoca", danger: true },
 ] as const;
 
 function formatDateTime(value: string | null | undefined): string {
@@ -116,7 +123,7 @@ function VpnAccessContent({ token, currentUser }: { token: string; currentUser: 
       setSessionsTotal(sessionResponse.total);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento accessi VPN");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento accessi VPN"));
     } finally {
       setIsLoading(false);
     }
@@ -134,7 +141,7 @@ function VpnAccessContent({ token, currentUser }: { token: string; currentUser: 
       setActionMessage(`Dispositivo #${device.id} aggiornato a ${statusLabel(status).toLowerCase()}.`);
       await loadData();
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore aggiornamento dispositivo VPN");
+      setLoadError(errorMessageOr(error, "Errore aggiornamento dispositivo VPN"));
     } finally {
       setBusyDeviceId(null);
     }
@@ -234,22 +241,15 @@ function VpnAccessContent({ token, currentUser }: { token: string; currentUser: 
                     ) : null}
                   </div>
                   <div className="flex flex-wrap items-start gap-2 lg:justify-end">
-                    <StatusButton
-                      disabled={busyDeviceId === device.id || device.status === "active"}
-                      label="Attiva"
-                      onClick={() => void handleStatusChange(device, "active")}
-                    />
-                    <StatusButton
-                      disabled={busyDeviceId === device.id || device.status === "blocked"}
-                      label="Blocca"
-                      onClick={() => void handleStatusChange(device, "blocked")}
-                    />
-                    <StatusButton
-                      danger
-                      disabled={busyDeviceId === device.id || device.status === "revoked"}
-                      label="Revoca"
-                      onClick={() => void handleStatusChange(device, "revoked")}
-                    />
+                    {DEVICE_ACTIONS.map((action) => (
+                      <StatusButton
+                        key={action.status}
+                        action={action}
+                        device={device}
+                        disabled={busyDeviceId === device.id || device.status === action.status}
+                        onStatusChange={handleStatusChange}
+                      />
+                    ))}
                   </div>
                 </div>
               ))}
@@ -310,29 +310,29 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function StatusButton({
-  danger = false,
-  disabled,
-  label,
-  onClick,
-}: {
-  danger?: boolean;
+type StatusButtonProps = {
+  action: (typeof DEVICE_ACTIONS)[number];
+  device: NetworkVpnAccessDevice;
   disabled: boolean;
-  label: string;
-  onClick: () => void;
-}) {
+  onStatusChange: (device: NetworkVpnAccessDevice, status: NetworkVpnDeviceStatus) => Promise<void>;
+};
+
+function StatusButton({ action, device, disabled, onStatusChange }: StatusButtonProps) {
+  function handleClick() {
+    void onStatusChange(device, action.status);
+  }
   return (
     <button
       className={
-        danger
+        action.danger
           ? "rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
           : "btn-secondary"
       }
       disabled={disabled}
       type="button"
-      onClick={onClick}
+      onClick={handleClick}
     >
-      {label}
+      {action.label}
     </button>
   );
 }
