@@ -389,6 +389,53 @@ describe("Wiki surfaces", () => {
     expect(screen.queryByLabelText("Apri assistente GAIA")).not.toBeInTheDocument();
   });
 
+  test("WikiWidget toggle exposes label, title, icon and rotation for both states", () => {
+    render(<WikiWidget />);
+
+    const toggle = screen.getByLabelText("Apri assistente GAIA");
+    expect(toggle).toHaveAttribute("title", "Assistente GAIA");
+    expect(toggle).toHaveTextContent("assistant");
+    expect(toggle).not.toHaveClass("rotate-45");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-label", "Chiudi assistente");
+    expect(toggle).toHaveAttribute("title", "Chiudi assistente");
+    expect(toggle).toHaveTextContent("close");
+    expect(toggle).toHaveClass("rotate-45");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-label", "Apri assistente GAIA");
+    expect(toggle).toHaveAttribute("title", "Assistente GAIA");
+    expect(toggle).toHaveTextContent("assistant");
+  });
+
+  test("WikiWidget clears draft and saved notice once per pathname change", async () => {
+    const clearMessages = vi.fn();
+    mocks.useWikiChat.mockReturnValue({ ...mocks.useWikiChat(), clearMessages });
+
+    const { rerender } = render(<WikiWidget />);
+    expect(clearMessages).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText("Apri assistente GAIA"));
+    fireEvent.click(screen.getByText("Chiedi supporto"));
+    expect(await screen.findByText("Richiesta registrata. Grazie!")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Scrivi una domanda..."), { target: { value: "bozza" } });
+
+    mocks.usePathname.mockReturnValue("/catasto/archivio");
+    rerender(<WikiWidget />);
+    expect(clearMessages).toHaveBeenCalledTimes(1);
+    rerender(<WikiWidget />);
+    expect(clearMessages).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByLabelText("Apri assistente GAIA"));
+    expect(screen.getByPlaceholderText("Scrivi una domanda...")).toHaveValue("");
+    expect(screen.queryByText("Richiesta registrata. Grazie!")).not.toBeInTheDocument();
+
+    mocks.usePathname.mockReturnValue("/catasto");
+    rerender(<WikiWidget />);
+    expect(clearMessages).toHaveBeenCalledTimes(2);
+  });
+
   test("WikiPage renders chat shell and assistant metadata", async () => {
     render(<WikiPage />);
 

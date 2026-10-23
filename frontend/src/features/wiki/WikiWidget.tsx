@@ -119,7 +119,7 @@ export function WikiWidget() {
   const [isEmbeddedWorkspace, setIsEmbeddedWorkspace] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const previousPathRef = useRef<string | null>(null);
+  const previousPathRef = useRef(pathname);
 
   const { messages, conversationId, loading, responsePhase, timeToFirstChunkMs, sendMessage, clearMessages } = useWikiChat();
 
@@ -129,10 +129,6 @@ export function WikiWidget() {
   }, [pathname]);
 
   useEffect(() => {
-    if (previousPathRef.current === null) {
-      previousPathRef.current = pathname;
-      return;
-    }
     if (previousPathRef.current !== pathname) {
       previousPathRef.current = pathname;
       clearMessages();
@@ -200,6 +196,10 @@ export function WikiWidget() {
     return null;
   }
 
+  const [toggleLabel, toggleTitle, toggleIcon] = open
+    ? ["Chiudi assistente", "Chiudi assistente", "close"]
+    : ["Apri assistente GAIA", "Assistente GAIA", "assistant"];
+
   const widget = (
     <>
       <button
@@ -210,12 +210,10 @@ export function WikiWidget() {
           open && "rotate-45"
         )}
         style={{ position: "fixed", right: "1.5rem", bottom: "1.5rem" }}
-        aria-label={open ? "Chiudi assistente" : "Apri assistente GAIA"}
-        title={open ? "Chiudi assistente" : "Assistente GAIA"}
+        aria-label={toggleLabel}
+        title={toggleTitle}
       >
-        <span className="material-symbols-outlined text-2xl">
-          {open ? "close" : "assistant"}
-        </span>
+        <span className="material-symbols-outlined text-2xl">{toggleIcon}</span>
       </button>
 
       {open && (
