@@ -15205,3 +15205,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1707 -> 1707, Warning 2642 -> 2638, violation
   4349 -> 4345, callable cognitive >200 7 -> 7, somma cognitive 73805 -> 73771. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 74 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R564 catasto dialog di dettaglio della particella (IMPROVED, dialog 280 -> 267): copia
+    privata di `renderResolutionLabel` eliminata, importata dall'helper di R562. Restano da
+    spostare l'helper in `lib/catasto` e da deduplicare `formatIndice`, `formatHectares` e
+    `formatDateTime`;
+  - R565 gis dialog del catalogo (IMPROVED, guadagno onesto -1): tolto `!lastElement`,
+    sempre equivalente a `!firstElement` sullo stesso array;
+  - R566 gis apertura dei layer sulla mappa (IMPROVED, guadagno onesto -1): tolto
+    `?? undefined`; il parametro della funzione di stile accetta `null`, gia gestito;
+  - R567 utenze card visura (IMPROVED) 13 -> 12: tolta la guardia `&& latestVisura`,
+    implicata da `hasRecentVisura` calcolato nello stesso render;
+  - R568 presenze parsing numerico del foglio mensile (IMPROVED) 13 -> 7: ciclo sostituito
+    da `find`; differenziale del reviewer su 60.000 casi con Proxy; nota di leggibilita per
+    l'assegnazione dentro il predicato.
+- Gate (clone privato INT59, giro completo): backend 10681 passati e 449 skip, smoke, tsc,
+  eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a zero
+  finding; Graphify catasto, utenze, presenze, frontend e backend exit 0. Frontend
+  8264/8265: un test di `elaborazioni-archive-workspace`, file non toccato e gia noto come
+  instabile, passa 34/34 isolato in due esecuzioni.
+- Metriche di repository: Error 1707 -> 1707, Warning 2638 -> 2638, violation
+  4345 -> 4345, callable cognitive >200 7 -> 7, somma cognitive 73771 -> 73741. Goal
+  globale non raggiunto.
