@@ -372,37 +372,34 @@ def detail_has_authoritative_classification(daily_row: dict[str, Any]) -> bool:
 
 def extract_punch_terminal_labels(daily_row: dict[str, Any]) -> list[dict[str, str]]:
     detail = extract_detail_payload(daily_row)
-    rows = detail.get("punch_rows") or []
-    extracted: list[dict[str, str]] = []
-    for row in rows:
-        time_value = normalize_portal_text(row.get("Ora") or row.get("ora") or row.get("col_1"))
-        direction = normalize_portal_text(row.get("EU") or row.get("eu") or row.get("col_2"))
-        terminal = normalize_portal_text(row.get("Term") or row.get("term") or row.get("col_4"))
-        if time_value and direction and terminal:
-            extracted.append({"time": time_value, "direction": direction, "terminal_label": terminal})
+    # _normalize_detail_punch_row already fills Ora/EU/Term from every alias with normalized, non-empty values.
+    extracted = [
+        {"time": row["Ora"], "direction": row["EU"], "terminal_label": row["Term"]}
+        for row in detail["punch_rows"]
+        if "Ora" in row and "EU" in row and "Term" in row
+    ]
     if extracted:
         return extracted
 
-    detail_text = detail.get("text") or ""
+    detail_text = detail["text"]
     if not detail_text:
         return []
     match = re.search(r"Timbrature\s+.+?(?=(?:Anomalie|Riepilogo Giornata|Totali Giornata|Richieste)\b)", detail_text, re.IGNORECASE)
     if not match:
         return []
-    chunk = match.group(0)
     pattern = re.compile(
         r"(?P<time>\d{2}:\d{2})\s+(?P<direction>[EU])\s+\S+\s+(?P<terminal>.+?)\s+\d{2}:\d{2}(?=\s+\d{2}:\d{2}\s+[EU]\s+\S+|\s*$)",
         re.IGNORECASE,
     )
-    for item in pattern.finditer(chunk):
-        extracted.append(
-            {
-                "time": item.group("time"),
-                "direction": item.group("direction").upper(),
-                "terminal_label": normalize_portal_text(item.group("terminal")) or "",
-            }
-        )
-    return [item for item in extracted if item["terminal_label"]]
+    # detail_text is normalized (single spaces, no edge whitespace), so every terminal group is non-empty and normalized.
+    return [
+        {
+            "time": item.group("time"),
+            "direction": item.group("direction").upper(),
+            "terminal_label": item.group("terminal"),
+        }
+        for item in pattern.finditer(match.group(0))
+    ]
 
 
 @dataclass
