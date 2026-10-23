@@ -93,6 +93,20 @@ function coordinatePairs(value: string): number[][] | null {
   return pairs;
 }
 
+// Checked in order; the empty LineString token matches every other type.
+const geometryShapes = [
+  { token: "POINT", type: "Point", minPairs: 1, maxPairs: 1 },
+  { token: "POLYGON", type: "Polygon", minPairs: 3, maxPairs: Infinity },
+  { token: "", type: "LineString", minPairs: 2, maxPairs: Infinity },
+] as const;
+
+function closedRing(pairs: number[][]): number[][] {
+  const ring = [...pairs];
+  const last = ring[ring.length - 1];
+  if (ring[0][0] !== last[0] || ring[0][1] !== last[1]) ring.push([...ring[0]]);
+  return ring;
+}
+
 export function geometryFromCoordinates(
   value: string,
   layer: GisCatalogLayer,
@@ -101,25 +115,17 @@ export function geometryFromCoordinates(
   const pairs = coordinatePairs(value);
   if (!pairs?.length) return null;
   const type = baseGeometryType(layer, selectedFeature);
-  let geometry: { type: string; coordinates: number[] | number[][] | number[][][] };
-  if (type.includes("POINT")) {
-    if (pairs.length !== 1) return null;
-    geometry = { type: "Point", coordinates: pairs[0] };
-  } else if (type.includes("POLYGON")) {
-    if (pairs.length < 3) return null;
-    const ring = [...pairs];
-    const last = ring[ring.length - 1];
-    if (ring[0][0] !== last[0] || ring[0][1] !== last[1])
-      ring.push([...ring[0]]);
-    geometry = { type: "Polygon", coordinates: [ring] };
-  } else {
-    if (pairs.length < 2) return null;
-    geometry = { type: "LineString", coordinates: pairs };
-  }
+  // The LineString shape has an empty token, so find always returns a shape.
+  const shape = geometryShapes.find(({ token }) => type.includes(token))!;
+  if (pairs.length < shape.minPairs || pairs.length > shape.maxPairs)
+    return null;
+  let coordinates: number[] | number[][] | number[][][] = pairs;
+  if (shape.type === "Point") coordinates = pairs[0];
+  if (shape.type === "Polygon") coordinates = [closedRing(pairs)];
   if (type.startsWith("MULTI")) {
-    return { type: `Multi${geometry.type}`, coordinates: [geometry.coordinates] };
+    return { type: `Multi${shape.type}`, coordinates: [coordinates] };
   }
-  return geometry;
+  return { type: shape.type, coordinates };
 }
 
 export function parseGuidedValue(
