@@ -3,6 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+def _slot_filled(extracted_slots: dict[str, str | None], slot: str) -> bool:
+    return bool((extracted_slots.get(slot) or "").strip())
+
+
 @dataclass(frozen=True, slots=True)
 class CapabilityDefinition:
     name: str
@@ -18,7 +22,7 @@ class CapabilityDefinition:
         if not self.required_slots:
             return ()
         for slot_group in self.required_slots:
-            if all((extracted_slots.get(slot) or "").strip() for slot in slot_group):
+            if all(_slot_filled(extracted_slots, slot) for slot in slot_group):
                 return ()
         preferred_group = self.required_slots[0]
-        return tuple(slot for slot in preferred_group if not (extracted_slots.get(slot) or "").strip())
+        return tuple(slot for slot in preferred_group if not _slot_filled(extracted_slots, slot))
