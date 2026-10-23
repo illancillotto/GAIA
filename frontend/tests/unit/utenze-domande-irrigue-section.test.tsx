@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -12,6 +12,7 @@ import {
   summarizeSubjectDomandeIrrigue,
   yearsLabel,
 } from "@/components/utenze/utenze-domande-irrigue-section";
+import { formatDateTime } from "@/lib/presentation";
 import type { CatDomandaIrrigua, CatDomandaIrriguaParticella, CatDomandeIrrigueListResponse } from "@/types/catasto";
 
 const mocks = vi.hoisted(() => ({
@@ -190,7 +191,7 @@ describe("UtenzeDomandeIrrigueSection", () => {
     mocks.listSubjectDomandeIrrigue.mockReset();
   });
 
-  test("shows loading state while domande are pending", () => {
+  test("shows loading state while domande are pending", async () => {
     const deferred = createDeferred<CatDomandeIrrigueListResponse>();
     mocks.listSubjectDomandeIrrigue.mockReturnValue(deferred.promise);
 
@@ -198,6 +199,58 @@ describe("UtenzeDomandeIrrigueSection", () => {
 
     expect(screen.getByText("Caricamento domande irrigue del soggetto...")).toBeInTheDocument();
     expect(mocks.listSubjectDomandeIrrigue).toHaveBeenCalledWith("token", "subject-1", { utenzaId: null, limit: 120, offset: 0 });
+    deferred.resolve(payload([]));
+
+    expect(await screen.findByText("Nessuna domanda irrigua importata risulta collegata a questo soggetto.")).toBeInTheDocument();
+  });
+
+  test("R412 characterizes subject-scoped copy, also for an empty utenzaId", async () => {
+    const deferred = createDeferred<CatDomandeIrrigueListResponse>();
+    mocks.listSubjectDomandeIrrigue.mockReturnValue(deferred.promise);
+
+    render(<UtenzeDomandeIrrigueSection subjectId="subject-1" token="token" utenzaId="" />);
+
+    expect(screen.getByText("Caricamento domande irrigue del soggetto...")).toBeInTheDocument();
+    expect(mocks.listSubjectDomandeIrrigue).toHaveBeenCalledWith("token", "subject-1", { utenzaId: "", limit: 120, offset: 0 });
+    deferred.resolve(payload([buildDomanda({ id: "domanda-copy" })]));
+
+    expect(await screen.findByRole("heading", { name: "Domande irrigue Capacitas" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Domande collegate al soggetto GAIA tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/dell'utenza/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Particella",
+      "Coltura",
+      "Sup. catastale",
+      "Sup. irrigata",
+      "Ruolo irr.",
+      "Contesto riga",
+    ]);
+    const article = screen.getByRole("article");
+    const metrics = Array.from(article.querySelectorAll("p.text-xs")).map((label) => [label.textContent, label.nextElementSibling?.textContent]);
+    expect(metrics).toEqual([
+      ["Sup. irrigata", "750,5 mq"],
+      ["Ruolo irr.", "33,40\u00a0€"],
+      ["Aggiornata", formatDateTime("2026-05-08T09:00:00Z")],
+    ]);
+    expect(within(article).getByRole("row", { name: /12\/34\/-/ }).textContent).toBe("12/34/-RISO1000 mq750,5 mq12,50\u00a0€000001001 / 179 / 097 / 16 / 00000");
+  });
+
+  test("R412 characterizes utenza-scoped title and description", async () => {
+    mocks.listSubjectDomandeIrrigue.mockResolvedValue(payload([buildDomanda()]));
+
+    render(<UtenzeDomandeIrrigueSection subjectId="subject-1" token="token" utenzaId="utenza-1" />);
+
+    expect(await screen.findByRole("heading", { name: "Domande irrigue Capacitas dell'utenza" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Domande collegate alla specifica utenza consortile tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/al soggetto GAIA/)).not.toBeInTheDocument();
   });
 
   test("loads and renders data scoped to a specific utenza", async () => {

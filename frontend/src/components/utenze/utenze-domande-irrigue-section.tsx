@@ -32,6 +32,20 @@ type SubjectDomandeIrrigueSummary = {
 
 const SUBJECT_DOMANDE_LIMIT = 120;
 
+const UTENZA_COPY = {
+  loading: "Caricamento domande irrigue dell'utenza...",
+  empty: "Nessuna domanda irrigua importata risulta collegata a questa utenza.",
+  title: "Domande irrigue Capacitas dell'utenza",
+  description: "Domande collegate alla specifica utenza consortile tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato.",
+};
+
+const SUBJECT_COPY: typeof UTENZA_COPY = {
+  loading: "Caricamento domande irrigue del soggetto...",
+  empty: "Nessuna domanda irrigua importata risulta collegata a questo soggetto.",
+  title: "Domande irrigue Capacitas",
+  description: "Domande collegate al soggetto GAIA tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato.",
+};
+
 export function parseDomandaDecimal(value: string | null | undefined): number | null {
   if (value == null || value === "") return null;
   const parsed = Number(value.replace(",", "."));
@@ -179,10 +193,12 @@ export function UtenzeDomandeIrrigueSection({ subjectId, token, utenzaId = null 
     };
   }, [subjectId, token, utenzaId]);
 
+  const copy = utenzaId ? UTENZA_COPY : SUBJECT_COPY;
+
   if (loading) {
     return (
       <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
-        <p className="text-sm text-gray-500">{utenzaId ? "Caricamento domande irrigue dell'utenza..." : "Caricamento domande irrigue del soggetto..."}</p>
+        <p className="text-sm text-gray-500">{copy.loading}</p>
       </section>
     );
   }
@@ -207,11 +223,7 @@ export function UtenzeDomandeIrrigueSection({ subjectId, token, utenzaId = null 
   if (items.length === 0) {
     return (
       <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
-        <p className="text-sm text-gray-500">
-          {utenzaId
-            ? "Nessuna domanda irrigua importata risulta collegata a questa utenza."
-            : "Nessuna domanda irrigua importata risulta collegata a questo soggetto."}
-        </p>
+        <p className="text-sm text-gray-500">{copy.empty}</p>
       </section>
     );
   }
@@ -229,12 +241,8 @@ export function UtenzeDomandeIrrigueSection({ subjectId, token, utenzaId = null 
             Domande irrigue
           </>
         }
-        title={utenzaId ? "Domande irrigue Capacitas dell'utenza" : "Domande irrigue Capacitas"}
-        description={
-          utenzaId
-            ? "Domande collegate alla specifica utenza consortile tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato."
-            : "Domande collegate al soggetto GAIA tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato."
-        }
+        title={copy.title}
+        description={copy.description}
         actions={
           <>
             <ModuleWorkspaceNoticeCard compact title="Superficie irrigata" description={formatDomandaArea(summary.totalSupIrrMq)} tone="success" />
@@ -274,18 +282,16 @@ export function UtenzeDomandeIrrigueSection({ subjectId, token, utenzaId = null 
                 </p>
               </div>
               <div className="grid gap-2 text-sm sm:grid-cols-3 lg:min-w-[420px]">
-                <div className="rounded-2xl border border-gray-100 bg-white px-3 py-2">
-                  <p className="text-xs uppercase tracking-widest text-gray-400">Sup. irrigata</p>
-                  <p className="mt-1 font-semibold text-gray-900">{formatDomandaArea(domanda.tot_sup_irr_mq)}</p>
-                </div>
-                <div className="rounded-2xl border border-gray-100 bg-white px-3 py-2">
-                  <p className="text-xs uppercase tracking-widest text-gray-400">Ruolo irr.</p>
-                  <p className="mt-1 font-semibold text-gray-900">{formatDomandaMoney(domanda.ruolo_irr)}</p>
-                </div>
-                <div className="rounded-2xl border border-gray-100 bg-white px-3 py-2">
-                  <p className="text-xs uppercase tracking-widest text-gray-400">Aggiornata</p>
-                  <p className="mt-1 font-semibold text-gray-900">{formatDateTime(domanda.data_agg ?? domanda.data_rett ?? domanda.data_ins)}</p>
-                </div>
+                {[
+                  ["Sup. irrigata", formatDomandaArea(domanda.tot_sup_irr_mq)],
+                  ["Ruolo irr.", formatDomandaMoney(domanda.ruolo_irr)],
+                  ["Aggiornata", formatDateTime(domanda.data_agg ?? domanda.data_rett ?? domanda.data_ins)],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-2xl border border-gray-100 bg-white px-3 py-2">
+                    <p className="text-xs uppercase tracking-widest text-gray-400">{label}</p>
+                    <p className="mt-1 font-semibold text-gray-900">{value}</p>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -293,12 +299,9 @@ export function UtenzeDomandeIrrigueSection({ subjectId, token, utenzaId = null 
               <table className="min-w-full divide-y divide-gray-100 text-sm">
                 <thead className="bg-white text-left text-xs uppercase tracking-wider text-gray-400">
                   <tr>
-                    <th className="px-4 py-3">Particella</th>
-                    <th className="px-4 py-3">Coltura</th>
-                    <th className="px-4 py-3">Sup. catastale</th>
-                    <th className="px-4 py-3">Sup. irrigata</th>
-                    <th className="px-4 py-3">Ruolo irr.</th>
-                    <th className="px-4 py-3">Contesto riga</th>
+                    {["Particella", "Coltura", "Sup. catastale", "Sup. irrigata", "Ruolo irr.", "Contesto riga"].map((label) => (
+                      <th key={label} className="px-4 py-3">{label}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
