@@ -5,7 +5,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 import openpyxl
@@ -25,10 +25,15 @@ from app.modules.utenze.models import (
 )
 from app.modules.utenze.services.person_history_service import snapshot_person_if_changed
 
-UTC = timezone.utc
 XLSX_SOURCE_SYSTEM = "xlsx_import"
 ANOMALIA_EXTERNAL_ID = "ANOMALIA-999"
 CHUNK_SIZE = 500
+_OUTCOME_COUNTERS = {
+    "inserted": "inserted",
+    "updated": "updated",
+    "unchanged": "unchanged",
+    "anomaly": "anomalies",
+}
 
 # Mapping intestazione Excel → chiave normalizzata
 COLUMN_MAP: dict[str, str] = {
@@ -202,14 +207,9 @@ def _process_chunk(
         row_number = chunk_start + offset + 2  # +2: header row + 1-based
         try:
             outcome = _upsert_row(db, row, row_number, current_user)
-            if outcome == "inserted":
-                result.inserted += 1
-            elif outcome == "updated":
-                result.updated += 1
-            elif outcome == "unchanged":
-                result.unchanged += 1
-            elif outcome == "anomaly":
-                result.anomalies += 1
+            counter = _OUTCOME_COUNTERS.get(outcome)
+            if counter is not None:
+                setattr(result, counter, getattr(result, counter) + 1)
         except Exception as exc:
             result.errors += 1
             denominazione = str(row.get("denominazione") or row.get("codice_fiscale") or f"riga {row_number}")
@@ -268,8 +268,6 @@ def _upsert_person(
 
     existing_person = _find_person_by_cf(db, cf)
     subject = db.get(AnagraficaSubject, existing_person.subject_id) if existing_person else None
-    was_created = subject is None
-
     now = datetime.now(UTC)
     source_name_raw = f"{cognome} {nome}".strip() or cf
 
@@ -365,8 +363,6 @@ def _upsert_company(
 
     existing_company = _find_company(db, cf, piva)
     subject = db.get(AnagraficaSubject, existing_company.subject_id) if existing_company else None
-    was_created = subject is None
-
     now = datetime.now(UTC)
 
     new_data = {
