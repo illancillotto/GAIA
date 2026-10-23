@@ -14636,3 +14636,32 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1747 -> 1738, Warning 2720 -> 2721, violation
   4467 -> 4459, callable cognitive >200 7 -> 7, somma cognitive 74634 -> 74549. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 48 e R429 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R429 elaborazioni scraper domande irrigue 26 -> 21: il contesto incompleto passa dal
+    ramo di errore esistente (che non logga e non filtra per tipo), default `ccs` letto
+    dal risultato gia costruito;
+  - R433 operazioni visualizzatore tracce GPS 26 -> 23: formattazione del timestamp in un
+    helper (DOM identico in quattro scenari);
+  - R434 riordino pannello segnalazioni 26 -> 25: rimosso un ramo irraggiungibile nella
+    conferma di chiusura; la violation cognitive resta (25 e pari alla soglia error);
+  - R435 elaborazioni richieste di magazzino Bonifica 25 -> 14: celle pulite una volta
+    sola (differenziale su 30605 righe senza differenze);
+  - R436 riordino avanzamento step: lookup dello step e 404 condivisi da tre azioni
+    (`advance_step` 25 -> 24); fix I001 con +7 LOC sul file e rimozione di un import
+    inutilizzato;
+  - R437 operazioni pannello Autodoc 25 -> 21: `errorMessageOr` e inline di un wrapper
+    `trim()` con un solo chiamante.
+- Gate (clone privato INT38, giro completo): suite backend completa exit 0, frontend
+  7673/7673, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify riordino, operazioni, frontend e backend
+  exit 0.
+- Nota sulle metriche: la somma cognitive di file e repository e inclusiva (i callable
+  annidati sono contati anche nei contenitori), quindi la riduzione reale nel sorgente e
+  inferiore al calo della somma; il confronto fra integrazioni resta coerente.
+- Metriche di repository: Error 1738 -> 1732, Warning 2721 -> 2725, violation
+  4459 -> 4457, callable cognitive >200 7 -> 7, somma cognitive 74549 -> 74518. Goal
+  globale non raggiunto.
