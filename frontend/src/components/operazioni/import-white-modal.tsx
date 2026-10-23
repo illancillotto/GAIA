@@ -17,6 +17,8 @@ type ImportResult = {
   total_events_created: number;
 };
 
+const firstFile = (files: FileList | null): File | null => files?.[0] ?? null;
+
 export function ImportWhiteModal({ open, onClose }: ImportWhiteModalProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -86,14 +88,14 @@ export function ImportWhiteModal({ open, onClose }: ImportWhiteModalProps) {
             onDrop={(event) => {
               event.preventDefault();
               setIsDragging(false);
-              handleFile(event.dataTransfer.files?.[0] ?? null);
+              handleFile(firstFile(event.dataTransfer.files));
             }}
           >
             <input
               type="file"
               accept=".xlsx"
               className="hidden"
-              onChange={(event) => handleFile(event.target.files?.[0] ?? null)}
+              onChange={(event) => handleFile(firstFile(event.target.files))}
             />
             <p className="text-sm font-semibold text-gray-900">
               {selectedFile ? selectedFile.name : "Trascina qui il file .xlsx oppure selezionalo dal computer"}
