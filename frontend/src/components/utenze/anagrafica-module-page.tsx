@@ -34,9 +34,6 @@ export function AnagraficaModulePage({
   const [isEmbedded, setIsEmbedded] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
     const params = new URLSearchParams(window.location.search);
     setIsEmbedded(params.get("embedded") === "1");
   }, []);
