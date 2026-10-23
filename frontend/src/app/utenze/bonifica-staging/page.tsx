@@ -7,7 +7,7 @@ import { UtenzeModulePage } from "@/components/utenze/utenze-module-page";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CheckIcon, RefreshIcon, SearchIcon, UserIcon } from "@/components/ui/icons";
 import { bulkApproveUtenzeBonificaStaging, getUtenzeBonificaStaging } from "@/lib/api";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { BonificaUserStaging } from "@/types/api";
 
 const PAGE_SIZE = 25;
@@ -50,7 +50,7 @@ function BonificaStagingWorkspace({ token }: { token: string }) {
       setError(null);
       setSelectedIds([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Errore caricamento staging consorziati");
+      setError(errorMessageOr(err, "Errore caricamento staging consorziati"));
     } finally {
       setLoading(false);
     }
@@ -68,14 +68,14 @@ function BonificaStagingWorkspace({ token }: { token: string }) {
     setSelectedIds((current) => (current.length === items.length ? [] : items.map((item) => item.id)));
   }
 
+  // Reachable only from the import button, which is disabled while selectedIds is empty.
   async function handleBulkApprove(): Promise<void> {
-    if (selectedIds.length === 0) return;
     setApproving(true);
     try {
       await bulkApproveUtenzeBonificaStaging(token, selectedIds);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Errore approvazione multipla");
+      setError(errorMessageOr(err, "Errore approvazione multipla"));
     } finally {
       setApproving(false);
     }
