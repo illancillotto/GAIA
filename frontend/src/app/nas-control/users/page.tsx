@@ -152,8 +152,7 @@ function UsersPageContent() {
     const normalizedSearch = deferredSearchTerm.trim().toLowerCase();
 
     return rows.filter((row) => {
-      if (activityFilter === "active" && !row.isActive) return false;
-      if (activityFilter === "inactive" && row.isActive) return false;
+      if (activityFilter !== "all" && row.isActive !== (activityFilter === "active")) return false;
       if (groupFilter !== "all" && !row.groupNames.includes(groupFilter)) return false;
 
       if (!normalizedSearch) return true;
