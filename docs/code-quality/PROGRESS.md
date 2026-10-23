@@ -14834,3 +14834,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1721 -> 1718, Warning 2701 -> 2698, violation
   4422 -> 4416, callable cognitive >200 7 -> 7, somma cognitive 74208 -> 74164. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 57 e parte dell'ondata 58 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R479 utenze workspace staging Bonifica 19 -> 14 e R480 rete pannello dettaglio share
+    19 -> 17 (IMPROVED): `errorMessageOr` e una guardia morta dietro un bottone nativo
+    disabilitato;
+  - R481 elaborazioni parser del certificato Capacitas 18 -> 14 (IMPROVED): stato della
+    partita calcolato una volta, lookahead semplificato e un controllo di duplicato
+    irraggiungibile rimosso con prova sulle lunghezze degli id;
+  - R482 elaborazioni decodifica delle risposte Capacitas 18 -> 14 (IMPROVED):
+    `startswith` con tupla e `removeprefix`;
+  - R483 gis normalizzazione delle query del proxy esterno 18 -> 15 (IMPROVED): due rami
+    ridondanti rimossi; differenziale del reviewer su query malevole, nessuna query
+    rifiutata prima viene accettata ora;
+  - R486 servizi parser ACL NAS 18 -> 12 (IMPROVED): guardia su righe vuote e commenti
+    ridondante con il pattern ancorato `.match`;
+  - R488 catasto modal anomalie import letture (REORGANIZED_AND_CHARACTERIZED): IIFE
+    rimossa; il calo della somma del file dipende dal doppio conteggio della funzione.
+- Parcheggiata R487 (pagina transazioni non risolte): il file non ha test e contiene altri
+  due componenti grandi; servirebbe prima una slice di soli test.
+- Gate (clone privato INT45, modalita mirata): backend mirato exit 0, frontend 8077/8077,
+  smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet merge-base e
+  branch a zero finding; Graphify utenze, catasto, frontend e backend exit 0.
+- Metriche di repository: Error 1718 -> 1717, Warning 2698 -> 2693, violation
+  4416 -> 4410, callable cognitive >200 7 -> 7, somma cognitive 74164 -> 74117. Goal
+  globale non raggiunto.
