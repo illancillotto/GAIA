@@ -1320,14 +1320,14 @@ def create_change_requests_from_shapefile_import(
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="GIS shapefile import staging table is not available") from exc
 
-    existing_by_seq: dict[int, GisChangeRequest] = {}
     existing_change_requests = db.scalars(
         select(GisChangeRequest).where(GisChangeRequest.layer_id == target_layer.id)
     ).all()
-    for change_request in existing_change_requests:
-        feature_seq = _source_import_feature_seq(change_request, item.id)
-        if feature_seq is not None:
-            existing_by_seq[feature_seq] = change_request
+    existing_by_seq: dict[int, GisChangeRequest] = {
+        feature_seq: change_request
+        for change_request in existing_change_requests
+        if (feature_seq := _source_import_feature_seq(change_request, item.id)) is not None
+    }
 
     response_items: list[GisChangeRequest] = []
     created_count = 0

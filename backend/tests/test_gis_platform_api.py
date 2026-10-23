@@ -1996,6 +1996,88 @@ def test_create_change_requests_from_shapefile_import_targets_official_layer() -
         assert import_audit[0].payload_json["feature_seq"] == 1
 
 
+def test_create_change_requests_from_shapefile_import_dedupes_per_import_and_keeps_staging_order() -> None:
+    admin_headers = auth_headers("gis-admin")
+    target_layer = create_layer(admin_headers, name="rete_condotte", workspace="rete", title="Rete condotte", domain_module="network")
+
+    def import_shapefile(target_layer_name: str) -> dict:
+        created = client.post(
+            "/gis/imports/shapefile",
+            headers=admin_headers,
+            files={"file": ("rete.zip", build_point_shapefile_zip(), "application/zip")},
+            data={
+                "workspace": "rete",
+                "target_layer_name": target_layer_name,
+                "target_layer_title": "Rete condotte import",
+                "source_srid": "4326",
+            },
+        )
+        assert created.status_code == 201
+        return created.json()
+
+    other_import = import_shapefile("rete_condotte_altro")
+    main_import = import_shapefile("rete_condotte_main")
+    other_batch = client.post(
+        f"/gis/imports/{other_import['id']}/change-requests",
+        headers=admin_headers,
+        json={"target_layer_id": target_layer["id"], "limit": 2, "offset": 0},
+    )
+    first_feature = client.post(
+        f"/gis/imports/{main_import['id']}/change-requests",
+        headers=admin_headers,
+        json={"target_layer_id": target_layer["id"], "limit": 1, "offset": 0},
+    )
+    with TestingSessionLocal() as db:
+        db.execute(text(f"UPDATE \"{main_import['staging_table']}\" SET attributes_json = '{{}}' WHERE feature_seq = 2"))
+        db.commit()
+    full_batch = client.post(
+        f"/gis/imports/{main_import['id']}/change-requests",
+        headers=admin_headers,
+        json={"target_layer_id": target_layer["id"], "justification": "   ", "limit": 10, "offset": 0},
+    )
+
+    assert other_batch.status_code == 200
+    assert other_batch.json()["created_count"] == 2
+    assert first_feature.status_code == 200
+    assert first_feature.json()["created_count"] == 1
+    assert first_feature.json()["existing_count"] == 0
+    first_change_request = first_feature.json()["change_requests"][0]
+    assert first_change_request["justification"] == (
+        "Import shapefile rete.zip: feature 1 da validare sul layer ufficiale rete/rete_condotte."
+    )
+
+    assert full_batch.status_code == 200
+    payload = full_batch.json()
+    assert payload["import_id"] == main_import["id"]
+    assert payload["target_layer_id"] == target_layer["id"]
+    assert payload["created_count"] == 1
+    assert payload["existing_count"] == 1
+    assert payload["returned_count"] == 2
+    assert payload["skipped_count"] == 0
+    assert payload["total_features"] == 2
+    assert payload["limit"] == 10
+    assert payload["offset"] == 0
+    assert payload["has_more"] is False
+    first, second = payload["change_requests"]
+    assert first["id"] == first_change_request["id"]
+    assert first["payload"]["source_import"]["feature_seq"] == 1
+    assert second["payload"]["source_import"] == {
+        "import_id": main_import["id"],
+        "feature_seq": 2,
+        "original_filename": "rete.zip",
+        "checksum_sha256": main_import["checksum_sha256"],
+        "staging_schema": main_import["staging_schema"],
+        "staging_table": main_import["staging_table"],
+    }
+    assert second["payload"]["properties"] == {"_gaia_feature_seq": 2}
+    assert second["payload"]["geometry"] == {"type": "Point", "coordinates": [8.5, 40.0]}
+    assert second["justification"] == (
+        "Import shapefile rete.zip: feature 2 da validare sul layer ufficiale rete/rete_condotte."
+    )
+    assert second["status"] == "submitted"
+    assert second["feature_id"] is None
+
+
 def test_create_change_requests_from_shapefile_import_rejects_invalid_states_and_targets() -> None:
     admin_headers = auth_headers("gis-admin")
     target_layer = create_layer(admin_headers, name="rete_condotte", workspace="rete", title="Rete condotte", domain_module="network")
