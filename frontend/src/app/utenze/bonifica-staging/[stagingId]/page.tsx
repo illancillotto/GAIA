@@ -10,7 +10,7 @@ import {
   getUtenzeBonificaStagingItem,
   rejectUtenzeBonificaStagingItem,
 } from "@/lib/api";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { BonificaUserStaging } from "@/types/api";
 
 export default function UtenzeBonificaStagingDetailPage() {
@@ -42,7 +42,7 @@ function Detail({ token, stagingId }: { token: string; stagingId: string }) {
       setItem(response);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Errore caricamento dettaglio staging");
+      setError(errorMessageOr(err, "Errore caricamento dettaglio staging"));
     } finally {
       setLoading(false);
     }
@@ -53,22 +53,11 @@ function Detail({ token, stagingId }: { token: string; stagingId: string }) {
     void load();
   }, [load, stagingId]);
 
-  async function handleApprove(): Promise<void> {
+  async function runReviewAction(action: typeof approveUtenzeBonificaStagingItem): Promise<void> {
     if (!stagingId) return;
     setBusy(true);
     try {
-      await approveUtenzeBonificaStagingItem(token, stagingId);
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleReject(): Promise<void> {
-    if (!stagingId) return;
-    setBusy(true);
-    try {
-      await rejectUtenzeBonificaStagingItem(token, stagingId);
+      await action(token, stagingId);
       await load();
     } finally {
       setBusy(false);
@@ -88,10 +77,10 @@ function Detail({ token, stagingId }: { token: string; stagingId: string }) {
           </button>
         </div>
         <div className="flex gap-2">
-          <button className="btn-secondary" type="button" onClick={() => void handleReject()} disabled={busy || loading}>
+          <button className="btn-secondary" type="button" onClick={() => void runReviewAction(rejectUtenzeBonificaStagingItem)} disabled={busy || loading}>
             Rifiuta
           </button>
-          <button className="btn-primary" type="button" onClick={() => void handleApprove()} disabled={busy || loading}>
+          <button className="btn-primary" type="button" onClick={() => void runReviewAction(approveUtenzeBonificaStagingItem)} disabled={busy || loading}>
             <CheckIcon className="mr-2 inline h-4 w-4" />
             {item?.matched_subject_id ? "Aggiorna da WhiteCompany" : "Importa in anagrafica"}
           </button>
@@ -112,11 +101,11 @@ function Detail({ token, stagingId }: { token: string; stagingId: string }) {
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Anagrafica</p>
             <div className="mt-3 grid gap-2 text-sm text-gray-700">
               <Row label="Nome" value={[item.last_name, item.first_name].filter(Boolean).join(" ") || item.business_name || "—"} />
-              <Row label="CF/PIVA" value={item.tax ?? "—"} />
-              <Row label="Email" value={item.email ?? "—"} />
-              <Row label="Telefono" value={item.phone ?? "—"} />
-              <Row label="Mobile" value={item.mobile ?? "—"} />
-              <Row label="Ruolo" value={item.role ?? "—"} />
+              <Row label="CF/PIVA" value={orDash(item.tax)} />
+              <Row label="Email" value={orDash(item.email)} />
+              <Row label="Telefono" value={orDash(item.phone)} />
+              <Row label="Mobile" value={orDash(item.mobile)} />
+              <Row label="Ruolo" value={orDash(item.role)} />
               <Row label="Enabled" value={item.enabled ? "Si" : "No"} />
             </div>
           </div>
@@ -127,7 +116,7 @@ function Detail({ token, stagingId }: { token: string; stagingId: string }) {
               <Row label="wc_id" value={String(item.wc_id)} />
               <Row label="Synced at" value={formatDateTime(item.wc_synced_at)} />
               <Row label="Reviewed at" value={formatDateTime(item.reviewed_at)} />
-              <Row label="Matched subject" value={item.matched_subject_display_name ?? "—"} />
+              <Row label="Matched subject" value={orDash(item.matched_subject_display_name)} />
             </div>
           </div>
           <div className="rounded-2xl border border-gray-100 bg-white p-5 lg:col-span-2">
@@ -140,6 +129,10 @@ function Detail({ token, stagingId }: { token: string; stagingId: string }) {
       )}
     </section>
   );
+}
+
+function orDash(value: string | null): string {
+  return value ?? "—";
 }
 
 function Row({ label, value }: { label: string; value: string }) {
