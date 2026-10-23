@@ -21,6 +21,19 @@ describe("monthly presentation", () => {
       [{ ...day(0, "F"), date: "2026-09-24" }, "future", "Previsto: Ferie"],
     ] as const) expect(monthlyDayStatus(record, today)).toEqual({ tone, label });
   });
+  it("keeps the status priority between future, missing data, absence codes and worked hours", () => {
+    const missingCode = { ...day(60, "AG"), present: false };
+    for (const [record, tone, label] of [
+      [{ ...missingCode, date: "2026-09-24" }, "future", "Previsto: Assenza da giustificare"],
+      [missingCode, "warning", "Dati mancanti"],
+      [{ ...missingCode, date: today }, "neutral", "In attesa di dati"],
+      [{ ...day(60, "AG"), date: today }, "danger", "Da giustificare"],
+      [day(30, "RS"), "neutral", "Ore + Riposo"], [day(null, "F"), "absence", "Ferie"],
+      [day(-15, "NEW"), "absence", "Causale NEW"], [day(0, 0 as unknown as string), "absence", "Causale 0"],
+      [day("90" as unknown as number), "work", "Ore registrate"], [day(-30), "neutral", "Nessuna ora registrata"],
+      [day(0, ""), "neutral", "Nessuna ora registrata"],
+    ] as const) expect(monthlyDayStatus(record, today)).toEqual({ tone, label });
+  });
   it("highlights meaningful values and does not mark weekends or missing values as absence", () => {
     const record = day(420, "F"); record.values[4] = 60;
     expect(monthlyCellTone(record, 8, today)).toBe("work");

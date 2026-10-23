@@ -9,6 +9,10 @@ export function monthlyAbsenceLabel(code: string): string {
   };
   return labels[code] ?? "Causale " + code;
 }
+function monthlyAbsenceStatus(code: string, worked: boolean) {
+  if (code === "AG") return { tone: "danger", label: "Da giustificare" };
+  return { tone: code === "RS" ? "neutral" : "absence", label: (worked ? "Ore + " : "") + monthlyAbsenceLabel(code) };
+}
 export function monthlyDayStatus(day: MonthlyDay, today: string) {
   const code = String(day.values[12] ?? "");
   if (day.date > today) return { tone: "future", label: code ? "Previsto: " + monthlyAbsenceLabel(code) : "Da venire" };
@@ -16,8 +20,7 @@ export function monthlyDayStatus(day: MonthlyDay, today: string) {
     ? { tone: "neutral", label: "In attesa di dati" }
     : { tone: "warning", label: "Dati mancanti" };
   const worked = Number(day.values[8]) > 0;
-  if (code === "AG") return { tone: "danger", label: "Da giustificare" };
-  if (code) return { tone: code === "RS" ? "neutral" : "absence", label: (worked ? "Ore + " : "") + monthlyAbsenceLabel(code) };
+  if (code) return monthlyAbsenceStatus(code, worked);
   if (worked) return { tone: "work", label: "Ore registrate" };
   return day.values[8] === null
     ? { tone: "warning", label: "Ore non disponibili" }
