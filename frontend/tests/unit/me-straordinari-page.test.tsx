@@ -354,4 +354,68 @@ describe("MeStraordinariPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Senza rettifica" }));
     expect(screen.getByText("Nessuna riga per questo filtro")).toBeInTheDocument();
   });
+
+  test("keeps each row patch independent across toggles and counts post-pause alignments", async () => {
+    mocks.previewMeStraordinariPeriodRequest.mockResolvedValueOnce({
+      collaborator: { id: "collab-1", name: "AMADU SALVATORE", employee_code: "1854" },
+      period_start: "2026-07-01",
+      period_end: "2026-07-31",
+      available_months: ["2026-07-01"],
+      items: [
+        {
+          record_id: "record-1",
+          work_date: "2026-07-10",
+          motivation: "Prima motivazione",
+          start_time: "14:20",
+          end_time: "19:30",
+          duration_minutes: 310,
+          duration_label: "05:10",
+          original_duration_minutes: 320,
+          pause_deduction_minutes: 0,
+          lunch_break_minutes: 30,
+        },
+        {
+          record_id: "record-2",
+          work_date: "2026-07-11",
+          motivation: "Seconda motivazione",
+          start_time: "15:00",
+          end_time: "15:30",
+          duration_minutes: 30,
+          duration_label: "00:30",
+        },
+      ],
+    });
+
+    render(<MeStraordinariPage />);
+
+    await screen.findByDisplayValue("Prima motivazione");
+    await waitFor(() => expect(screen.queryByText("Caricamento giornate con straordinario...")).not.toBeInTheDocument());
+    expect(screen.getByText(/Pausa detratta: 0\. Allineate alla fascia post-pausa: 1\./)).toBeInTheDocument();
+    expect(screen.getByText("Da 05:20 a 05:10")).toBeInTheDocument();
+    expect(screen.getByText("05:40")).toBeInTheDocument();
+
+    const firstCheckbox = screen.getByRole("checkbox", { name: "Includi ven 10/07/2026" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Motivazione ven 10/07/2026" }), { target: { value: "Prima aggiornata" } });
+    fireEvent.click(firstCheckbox);
+    expect(firstCheckbox).not.toBeChecked();
+    expect(screen.getAllByText("00:30")).toHaveLength(2);
+    expect(screen.getByDisplayValue("Prima aggiornata")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Includi sab 11/07/2026" })).toBeChecked();
+
+    fireEvent.click(firstCheckbox);
+    expect(firstCheckbox).toBeChecked();
+    expect(screen.getByText("05:40")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Seconda motivazione")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Scarica Excel" }));
+
+    await waitFor(() =>
+      expect(mocks.downloadMeStraordinariPeriodRequest).toHaveBeenCalledWith("token", "xlsx", {
+        items: [
+          { record_id: "record-1", motivation: "Prima aggiornata" },
+          { record_id: "record-2", motivation: "Seconda motivazione" },
+        ],
+      }, expect.stringMatching(/^\d{4}-\d{2}-01$/)),
+    );
+    expect(await screen.findByText(/Excel generato/)).toBeInTheDocument();
+  });
 });

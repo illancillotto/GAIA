@@ -91,6 +91,10 @@ function draftItemFromPreviewItem(item: MeStraordinariPreviewItem): DraftItem {
   };
 }
 
+function isAlignedToPostPauseBand(item: DraftItem): boolean {
+  return item.pauseDeductionMinutes === 0 && item.originalDurationMinutes !== item.durationMinutes;
+}
+
 function HeroSummary({ selectedMinutesLabel }: { selectedMinutesLabel: string }) {
   return (
     <article className="rounded-[28px] border border-emerald-100 bg-gradient-to-br from-[#F3FAF0] via-white to-[#FFF7E8] p-6 shadow-sm">
@@ -192,7 +196,7 @@ export default function MeStraordinariPage() {
 
   const selectedItems = useMemo(() => draftItems.filter((item) => item.selected), [draftItems]);
   const adjustedItemsCount = useMemo(() => draftItems.filter((item) => item.pauseDeductionMinutes > 0).length, [draftItems]);
-  const alignedItemsCount = useMemo(() => draftItems.filter((item) => item.pauseDeductionMinutes === 0 && item.originalDurationMinutes !== item.durationMinutes).length, [draftItems]);
+  const alignedItemsCount = useMemo(() => draftItems.filter(isAlignedToPostPauseBand).length, [draftItems]);
   const monthOptions = useMemo(() => buildMonthOptions(preview, selectedMonth), [preview, selectedMonth]);
   const visibleDraftItems = useMemo(
     () =>
@@ -208,6 +212,10 @@ export default function MeStraordinariPage() {
     const total = selectedItems.reduce((sum, item) => sum + item.durationMinutes, 0);
     return formatDurationLabel(total);
   }, [preview, selectedItems]);
+
+  function updateDraftItem(recordId: string, patch: Partial<DraftItem>) {
+    setDraftItems((current) => current.map((candidate) => (candidate.recordId === recordId ? { ...candidate, ...patch } : candidate)));
+  }
 
   async function handleDownload(format: "xlsx" | "pdf") {
     const token = getStoredAccessToken();
@@ -321,11 +329,7 @@ export default function MeStraordinariPage() {
                         checked={item.selected}
                         className="mt-2 h-4 w-4"
                         type="checkbox"
-                        onChange={(event) =>
-                          setDraftItems((current) =>
-                            current.map((candidate) => (candidate.recordId === item.recordId ? { ...candidate, selected: event.target.checked } : candidate)),
-                          )
-                        }
+                        onChange={(event) => updateDraftItem(item.recordId, { selected: event.target.checked })}
                       />
                       <div>
                         <p className="text-sm font-semibold text-gray-900">{formatDateLabel(item.workDate)}</p>
@@ -340,7 +344,7 @@ export default function MeStraordinariPage() {
                             Da {formatDurationLabel(item.originalDurationMinutes)}, pausa -{formatDurationLabel(item.pauseDeductionMinutes)}
                           </p>
                         ) : null}
-                        {item.pauseDeductionMinutes === 0 && item.originalDurationMinutes !== item.durationMinutes ? (
+                        {isAlignedToPostPauseBand(item) ? (
                           <p className="mt-1 text-xs font-medium text-sky-700">
                             Da {formatDurationLabel(item.originalDurationMinutes)} a {item.durationLabel}
                           </p>
@@ -356,11 +360,7 @@ export default function MeStraordinariPage() {
                           className="form-control min-h-[74px]"
                           value={item.motivation}
                           placeholder="Es. intervento urgente, reperibilità, chiusura servizio..."
-                          onChange={(event) =>
-                            setDraftItems((current) =>
-                              current.map((candidate) => (candidate.recordId === item.recordId ? { ...candidate, motivation: event.target.value } : candidate)),
-                            )
-                          }
+                          onChange={(event) => updateDraftItem(item.recordId, { motivation: event.target.value })}
                         />
                       </div>
                     </div>
