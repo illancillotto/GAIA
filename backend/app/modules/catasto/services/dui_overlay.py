@@ -1,19 +1,18 @@
 from __future__ import annotations
 
+import json
+import logging
+import os
+import re
+import shlex
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
-import json
-import logging
-import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from urllib.parse import urlparse
-from pathlib import PurePosixPath
-import re
-import shlex
 from typing import Any
+from urllib.parse import urlparse
 from uuid import NAMESPACE_URL, uuid5
 
 try:
@@ -49,13 +48,12 @@ from app.modules.catasto.schemas.gis_schemas import (
     ParticellaPopupRuoloItem,
     ParticellaPopupRuoloSummary,
 )
-from app.modules.ruolo.models import RuoloAvviso, RuoloParticella, RuoloPartita
 from app.modules.catasto.services.delivery_points_import import (
     _resolve_remote_directory_path_case_insensitive,
     _smb_uri_to_remote_path,
 )
+from app.modules.ruolo.models import RuoloAvviso, RuoloParticella, RuoloPartita
 from app.services.nas_connector import NasConnectorError, get_nas_client
-
 
 logger = logging.getLogger(__name__)
 
@@ -338,7 +336,7 @@ def _load_raw_dataset_from_pyshp(path: Path) -> dict[str, Any]:
                 continue
             geometry_json = _transform_geojson_geometry(dict(geometry), transformer)
             record_values = shape_record.record.as_dict() if hasattr(shape_record.record, "as_dict") else dict(
-                zip(field_names, list(shape_record.record))
+                zip(field_names, list(shape_record.record), strict=False)
             )
             features.append(
                 {
@@ -614,24 +612,9 @@ def _load_ruolo_2025_summary_by_domanda(db: Session, domanda_irrigua: str) -> Pa
         return None
 
     items: list[ParticellaPopupRuoloItem] = []
-    subalterni: set[str] = set()
-    total_sup_catastale = 0.0
-    total_sup_irrigata = 0.0
-    total_importo_manut = 0.0
-    total_importo_irrig = 0.0
-    total_importo_ist = 0.0
-    total_importo = 0.0
-    has_sup_catastale = False
-    has_sup_irrigata = False
-    has_importo_manut = False
-    has_importo_irrig = False
-    has_importo_ist = False
-    has_importo = False
+    row_values: list[tuple[float | None, ...]] = []
 
     for index, (ruolo_particella, codice_partita, codice_cnc) in enumerate(rows):
-        if ruolo_particella.subalterno:
-            subalterni.add(ruolo_particella.subalterno)
-
         sup_catastale_ha = _to_float(ruolo_particella.sup_catastale_ha, 4)
         sup_irrigata_ha = _to_float(ruolo_particella.sup_irrigata_ha, 4)
         importo_manut = _to_float(ruolo_particella.importo_manut, 2)
@@ -639,24 +622,7 @@ def _load_ruolo_2025_summary_by_domanda(db: Session, domanda_irrigua: str) -> Pa
         importo_ist = _to_float(ruolo_particella.importo_ist, 2)
         importo_totale = _to_float((importo_manut or 0) + (importo_irrig or 0) + (importo_ist or 0), 2)
 
-        if sup_catastale_ha is not None:
-            has_sup_catastale = True
-            total_sup_catastale += sup_catastale_ha
-        if sup_irrigata_ha is not None:
-            has_sup_irrigata = True
-            total_sup_irrigata += sup_irrigata_ha
-        if importo_manut is not None:
-            has_importo_manut = True
-            total_importo_manut += importo_manut
-        if importo_irrig is not None:
-            has_importo_irrig = True
-            total_importo_irrig += importo_irrig
-        if importo_ist is not None:
-            has_importo_ist = True
-            total_importo_ist += importo_ist
-        if importo_totale is not None:
-            has_importo = True
-            total_importo += importo_totale
+        row_values.append((sup_catastale_ha, sup_irrigata_ha, importo_manut, importo_irrig, importo_ist, importo_totale))
 
         if index < 12:
             items.append(
@@ -681,6 +647,14 @@ def _load_ruolo_2025_summary_by_domanda(db: Session, domanda_irrigua: str) -> Pa
         for row in rows
         if row[0].subalterno
     }
+    rounded_totals: list[float | None] = []
+    for column, digits in zip(zip(*row_values, strict=True), (4, 4, 2, 2, 2, 2), strict=True):
+        present = [value for value in column if value is not None]
+        # Same per-field left-to-right float accumulation as before (not sum(), which compensates on 3.12+).
+        total = 0.0
+        for value in present:
+            total += value
+        rounded_totals.append(round(total, digits) if present else None)
     return ParticellaPopupRuoloSummary(
         anno_tributario_latest=2025,
         anno_tributario_richiesto=2025,
@@ -688,12 +662,12 @@ def _load_ruolo_2025_summary_by_domanda(db: Session, domanda_irrigua: str) -> Pa
         source_note="Dettaglio ruolo 2025 aggregato per domanda irrigua.",
         n_righe=len(rows),
         n_subalterni=len(all_subalterni),
-        sup_catastale_ha_totale=round(total_sup_catastale, 4) if has_sup_catastale else None,
-        sup_irrigata_ha_totale=round(total_sup_irrigata, 4) if has_sup_irrigata else None,
-        importo_manut_euro_totale=round(total_importo_manut, 2) if has_importo_manut else None,
-        importo_irrig_euro_totale=round(total_importo_irrig, 2) if has_importo_irrig else None,
-        importo_ist_euro_totale=round(total_importo_ist, 2) if has_importo_ist else None,
-        importo_totale_euro=round(total_importo, 2) if has_importo else None,
+        sup_catastale_ha_totale=rounded_totals[0],
+        sup_irrigata_ha_totale=rounded_totals[1],
+        importo_manut_euro_totale=rounded_totals[2],
+        importo_irrig_euro_totale=rounded_totals[3],
+        importo_ist_euro_totale=rounded_totals[4],
+        importo_totale_euro=rounded_totals[5],
         items=items,
     )
 

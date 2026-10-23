@@ -19,12 +19,13 @@ except ModuleNotFoundError:  # pragma: no cover - local env may use pyshp fallba
     osr = None
 
 from app.db.base import Base
-from app.modules.catasto.schemas.gis_schemas import ParticellaPopupRuoloItem, ParticellaPopupRuoloSummary
-from app.modules.catasto.services import dui_overlay
-from app.modules.catasto.services import dui_2026_overlay
-from app.services.nas_connector import NasConnectorError
+from app.modules.catasto.schemas.gis_schemas import (
+    ParticellaPopupRuoloItem,
+    ParticellaPopupRuoloSummary,
+)
+from app.modules.catasto.services import dui_2026_overlay, dui_overlay
 from app.modules.ruolo.models import RuoloAvviso, RuoloParticella, RuoloPartita
-
+from app.services.nas_connector import NasConnectorError
 
 engine = create_engine(
     "sqlite://",
@@ -922,6 +923,100 @@ def test_load_ruolo_2025_summary_by_domanda_aggregates_matching_rows() -> None:
     assert summary.items[0].codice_cnc == "CNC-0016"
     assert missing is None
     assert invalid is None
+
+
+def _add_ruolo_2025_particelle(db, codice_cnc: str, particelle: list[dict[str, object]]) -> None:
+    avviso_id = uuid4()
+    partita_id = uuid4()
+    db.add(RuoloAvviso(id=avviso_id, import_job_id=uuid4(), codice_cnc=codice_cnc, anno_tributario=2025))
+    db.add(RuoloPartita(id=partita_id, avviso_id=avviso_id, codice_partita=f"PART-{codice_cnc}", comune_nome="Arborea"))
+    for index, values in enumerate(particelle):
+        db.add(
+            RuoloParticella(
+                id=uuid4(),
+                partita_id=partita_id,
+                anno_tributario=2025,
+                distretto="D01",
+                foglio=str(index + 1),
+                particella=str(index + 100),
+                **values,
+            )
+        )
+    db.commit()
+
+
+def test_load_ruolo_2025_summary_by_domanda_keeps_missing_totals_as_none() -> None:
+    db = TestingSessionLocal()
+    try:
+        _add_ruolo_2025_particelle(
+            db,
+            "CNC-0042",
+            [
+                {"domanda_irrigua": "0042", "subalterno": None},
+                {"domanda_irrigua": "42", "subalterno": ""},
+            ],
+        )
+        summary = dui_2026_overlay._load_ruolo_2025_summary_by_domanda(db, "42")
+    finally:
+        db.close()
+
+    assert summary is not None
+    assert summary.n_righe == 2
+    assert summary.n_subalterni == 0
+    assert summary.sup_catastale_ha_totale is None
+    assert summary.sup_irrigata_ha_totale is None
+    assert summary.importo_manut_euro_totale is None
+    assert summary.importo_irrig_euro_totale is None
+    assert summary.importo_ist_euro_totale is None
+    assert summary.importo_totale_euro == 0.0
+    assert [item.importo_totale_euro for item in summary.items] == [0.0, 0.0]
+    assert [item.sup_catastale_ha for item in summary.items] == [None, None]
+
+
+def test_load_ruolo_2025_summary_by_domanda_sums_present_values_left_to_right() -> None:
+    db = TestingSessionLocal()
+    try:
+        _add_ruolo_2025_particelle(
+            db,
+            "CNC-0077",
+            [
+                {
+                    "domanda_irrigua": "77",
+                    "subalterno": "A",
+                    "sup_catastale_ha": Decimal("0.12345"),
+                    "importo_manut": Decimal("0.10"),
+                },
+                {
+                    "domanda_irrigua": "0077",
+                    "subalterno": "A",
+                    "sup_irrigata_ha": Decimal("0.00005"),
+                    "importo_irrig": Decimal("0.20"),
+                    "importo_ist": Decimal("0.005"),
+                },
+                {
+                    "domanda_irrigua": "77",
+                    "subalterno": "B",
+                    "sup_catastale_ha": Decimal("0.2"),
+                    "importo_manut": Decimal("0.20"),
+                    "importo_ist": Decimal("0.015"),
+                },
+            ],
+        )
+        summary = dui_2026_overlay._load_ruolo_2025_summary_by_domanda(db, "77")
+    finally:
+        db.close()
+
+    assert summary is not None
+    assert summary.n_righe == 3
+    assert summary.n_subalterni == 2
+    assert summary.sup_catastale_ha_totale == 0.3235
+    assert summary.sup_irrigata_ha_totale == 0.0001
+    assert summary.importo_manut_euro_totale == 0.3
+    assert summary.importo_irrig_euro_totale == 0.2
+    assert summary.importo_ist_euro_totale == 0.02
+    assert summary.importo_totale_euro == 0.52
+    assert [item.importo_totale_euro for item in summary.items] == [0.1, 0.21, 0.21]
+    assert [item.sup_irrigata_ha for item in summary.items] == [None, 0.0001, None]
 
 
 def test_sync_dui_2026_tile_table_skips_non_postgresql_session() -> None:
