@@ -14465,3 +14465,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1779 -> 1775, Warning 2718 -> 2715, violation
   4497 -> 4490, callable cognitive >200 7 -> 7, somma cognitive 74986 -> 74910. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 40: cinque slice
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R394 anagrafica card stato ANPR 35 -> 30: flusso delle due azioni condiviso
+    (stessi toast e passaggi), condizione `disabled` unica;
+  - R395 operazioni sync tipi report White 34 -> 24 (differenziale su 11 scenari,
+    stato DB e sequenza sessione identici);
+  - R396 presenze anteprima bootstrap turni 34 -> 25: `or ""` morto e condizione
+    ridondante rimossi (400 dataset casuali, 0 differenze);
+  - R397 presenze straordinari personali 34 -> 31: aggiornamento riga e condizione di
+    allineamento condivisi;
+  - R398 wiki pagina principale 34 -> 30: contesto chat e parametri di supporto
+    condivisi, messaggi vuoti uniti (condizioni originali mutuamente esclusive).
+- Gate sul risultato combinato (clone privato INT32): backend exit 0, frontend
+  7561/7562 (`elaborazioni-archive-workspace`, flaky noto sotto carico, 34/34 in rerun
+  isolato), smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify utenze, operazioni, presenze, wiki,
+  frontend e backend exit 0.
+- Metriche di repository: Error 1775 -> 1774, Warning 2715 -> 2712, violation
+  4490 -> 4486, callable cognitive >200 7 -> 7, somma cognitive 74910 -> 74863. Goal
+  globale non raggiunto.
