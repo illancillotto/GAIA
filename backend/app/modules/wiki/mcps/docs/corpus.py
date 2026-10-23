@@ -209,17 +209,22 @@ def build_corpus(root: Path, manifest: Manifest) -> Corpus:
     )
 
 
+def approved_document_hashes(manifest: Manifest) -> dict[str, str | None]:
+    approved = {}
+    for entry in (item for item in manifest.entries if item.included):
+        if policy_reason(entry) or entry.path in approved:
+            raise ValueError("Frozen corpus violates the manifest policy")
+        approved[entry.path] = entry.sha256
+    return approved
+
+
 def load_corpus(path: Path) -> Corpus:
     if path.stat().st_size > 30_000_000:
         raise ValueError("Frozen corpus exceeds the size budget")
     corpus = Corpus.model_validate_json(path.read_bytes())
     if corpus.corpus_version != corpus_digest(corpus.manifest, corpus.chunks):
         raise ValueError("Frozen corpus integrity check failed")
-    approved = {}
-    for entry in (item for item in corpus.manifest.entries if item.included):
-        if policy_reason(entry) or entry.path in approved:
-            raise ValueError("Frozen corpus violates the manifest policy")
-        approved[entry.path] = entry.sha256
+    approved = approved_document_hashes(corpus.manifest)
     identities = set()
     for chunk in corpus.chunks:
         if approved.get(chunk.source_path) != chunk.document_hash:
