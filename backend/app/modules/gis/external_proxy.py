@@ -151,7 +151,7 @@ def normalize_external_query(
     service: str,
     query_items: Iterable[tuple[str, str]],
 ) -> tuple[str, dict[str, str]]:
-    operation_name: str | None = None
+    operation_name = ""
     raw_params: list[tuple[str, str]] = []
     seen: set[str] = set()
     for raw_key, value in query_items:
@@ -166,8 +166,7 @@ def normalize_external_query(
             operation_name = value
         else:
             raw_params.append((key, value))
-    operations = _OPERATIONS.get(service)
-    operation = operations.get((operation_name or "").lower()) if operations else None
+    operation = _OPERATIONS.get(service, {}).get(operation_name.lower())
     if operation is None:
         raise ExternalProxyError(
             status.HTTP_422_UNPROCESSABLE_ENTITY,

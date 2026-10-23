@@ -10,6 +10,9 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from fastapi import HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.core.config import settings
 from app.modules.gis import external_proxy
 from app.modules.gis import runtime_health as gis_runtime_health
@@ -24,8 +27,6 @@ from app.modules.gis.external_proxy import (
 )
 from app.modules.gis.external_sources import ExternalSourceDefinition
 from app.modules.gis.models import GisLayer
-from fastapi import HTTPException, status
-from sqlalchemy.exc import SQLAlchemyError
 
 
 def _external_metadata(**overrides: object) -> dict[str, object]:
@@ -174,6 +175,54 @@ def test_query_allowlist_rejects_unsafe_or_invalid_input(
         normalize_external_query(service, query)
     assert exc_info.value.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
     assert exc_info.value.detail
+
+
+@pytest.mark.parametrize(
+    ("service", "query"),
+    [
+        ("wms", [("request", "")]),
+        ("wfs", [("REQUEST", "")]),
+        ("wfs", [("request", "GetMap")]),
+        ("wmts", [("request", "")]),
+        ("", [("request", "GetCapabilities")]),
+        ("WMS", [("request", "GetCapabilities")]),
+    ],
+)
+def test_query_operation_lookup_rejects_empty_or_unknown_combinations(
+    service: str,
+    query: list[tuple[str, str]],
+) -> None:
+    with pytest.raises(ExternalProxyError) as exc_info:
+        normalize_external_query(service, query)
+    assert exc_info.value.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert exc_info.value.detail == "External GIS operation is not allowed"
+
+
+def test_query_operation_lookup_is_case_insensitive_and_keeps_parameter_order() -> None:
+    operation, params = normalize_external_query(
+        "wfs",
+        [("SortBy", "name"), ("Request", "gEtFeAtUrE"), ("COUNT", "5"), ("bbox", "a")],
+    )
+    assert operation == "GetFeature"
+    assert params == {"SORTBY": "name", "COUNT": "5", "BBOX": "a"}
+    assert list(params) == ["SORTBY", "COUNT", "BBOX"]
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ["GetCapabilities", "GetMap", "GetLegendGraphic", "GetFeatureInfo"],
+)
+@pytest.mark.parametrize("controlled", sorted(external_proxy._CONTROLLED_PARAMS))
+def test_query_controlled_parameters_are_rejected_for_every_operation(
+    operation: str,
+    controlled: str,
+) -> None:
+    with pytest.raises(ExternalProxyError) as exc_info:
+        normalize_external_query(
+            "wms",
+            [("request", operation), (controlled.upper(), "x")],
+        )
+    assert exc_info.value.detail == f"External GIS parameter is not allowed: {controlled}"
 
 
 def test_cache_write_hit_expiration_corruption_and_pruning(tmp_path: Path) -> None:
