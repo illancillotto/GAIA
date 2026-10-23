@@ -255,3 +255,79 @@ def test_update_elaborazione_auto_job_control_covers_all_branches(monkeypatch: p
             control_key=auto_jobs.VISURE_NAS_ROUTER_JOB_KEY,
             enabled=True,
         )
+
+
+def test_update_elaborazione_auto_job_control_characterizes_dispatch_and_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_at = datetime(2026, 10, 22, 23, 30, tzinfo=UTC)
+    list_calls: list[int] = []
+
+    def fake_list(db, user_id):
+        list_calls.append(user_id)
+        return [
+            auto_jobs.ElaborazioneAutoJobControlResponse(
+                key=key,
+                label=f"label-{key}",
+                description="desc",
+                enabled=False,
+                updated_at=fixed_at,
+            )
+            for key in (auto_jobs.ANPR_JOB_KEY, auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY)
+        ]
+
+    monkeypatch.setattr("app.services.elaborazioni_auto_jobs.list_elaborazione_auto_job_controls", fake_list)
+    set_calls: list[tuple[str, bool, int]] = []
+    monkeypatch.setattr(
+        "app.services.elaborazioni_auto_jobs.set_auto_job_toggle_state",
+        lambda db, control_key, enabled, updated_by_user_id: set_calls.append((control_key, enabled, updated_by_user_id)),
+    )
+    ruolo_payloads: list[tuple[int, object]] = []
+    monkeypatch.setattr(
+        "app.services.elaborazioni_auto_jobs.get_ruolo_autosync_config",
+        lambda db, user_id: SimpleNamespace(credential_id=None),
+    )
+    monkeypatch.setattr(
+        "app.services.elaborazioni_auto_jobs.update_ruolo_autosync_config",
+        lambda db, user_id, payload: ruolo_payloads.append((user_id, payload)),
+    )
+
+    anpr_config = SimpleNamespace(job_enabled=False, updated_by_user_id=None)
+    db = FakeDb(row=None, anpr_config=anpr_config)
+    response = auto_jobs.update_elaborazione_auto_job_control(
+        db, user_id=21, control_key=auto_jobs.ANPR_JOB_KEY, enabled=True
+    )
+    assert response.key == auto_jobs.ANPR_JOB_KEY
+    assert response.label == f"label-{auto_jobs.ANPR_JOB_KEY}"
+    assert response.updated_at == fixed_at
+    assert anpr_config.job_enabled is True
+    assert anpr_config.updated_by_user_id == 21
+    assert db.added == []
+    assert db.committed is True
+    assert db.refreshed is True
+    assert set_calls == []
+    assert ruolo_payloads == []
+    assert list_calls == [21]
+
+    response = auto_jobs.update_elaborazione_auto_job_control(
+        db, user_id=22, control_key=auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY, enabled=True
+    )
+    assert response.key == auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY
+    assert set_calls == [(auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY, True, 22)]
+
+    with pytest.raises(ValueError, match=r"^Unknown auto job control: ruolo_visure_autosync$"):
+        auto_jobs.update_elaborazione_auto_job_control(
+            db, user_id=23, control_key=auto_jobs.RUOLO_VISURE_AUTOSYNC_JOB_KEY, enabled=False
+        )
+    assert len(ruolo_payloads) == 1
+    assert ruolo_payloads[0][0] == 23
+    assert ruolo_payloads[0][1].enabled is False
+    assert ruolo_payloads[0][1].credential_id is None
+    assert list_calls == [21, 22, 23]
+
+    with pytest.raises(ValueError, match=r"^Unknown auto job control: WHITECOMPANY_DAILY_SYNC$"):
+        auto_jobs.update_elaborazione_auto_job_control(
+            db, user_id=24, control_key="WHITECOMPANY_DAILY_SYNC", enabled=True
+        )
+    assert set_calls == [(auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY, True, 22)]
+    assert list_calls == [21, 22, 23]

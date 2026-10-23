@@ -10,7 +10,10 @@ from app.models.elaborazioni import ElaborazioneAutoJobConfig
 from app.modules.utenze.anpr.models import AnprSyncConfig
 from app.schemas.catasto import CatastoRuoloAutoSyncConfigUpdateRequest
 from app.schemas.elaborazioni import ElaborazioneAutoJobControlResponse
-from app.services.elaborazioni_ruolo_autosync import get_ruolo_autosync_config, update_ruolo_autosync_config
+from app.services.elaborazioni_ruolo_autosync import (
+    get_ruolo_autosync_config,
+    update_ruolo_autosync_config,
+)
 
 VISURE_NAS_ROUTER_JOB_KEY = "visure_nas_router"
 WHITECOMPANY_DAILY_SYNC_JOB_KEY = "whitecompany_daily_sync"
@@ -120,7 +123,7 @@ def list_elaborazione_auto_job_controls(db: Session, *, user_id: int) -> list[El
         ElaborazioneAutoJobControlResponse(
             key=VISURE_NAS_ROUTER_JOB_KEY,
             label="Visure NAS",
-            description="Smista automaticamente le visure pubbliche dal NAS verso l’archivio e le anomalie utenze.",
+            description="Smista automaticamente le visure pubbliche dal NAS verso l’archivio e le anomalie utenze.",  # noqa: RUF001 - apostrofo tipografico nel testo UI visibile
             enabled=visure_state.enabled,
             detail=f"Cron {settings.visure_nas_router_cron} · inbox {settings.visure_nas_inbox_path or 'non configurata'}",
             management_href="/utenze/visure-routing-anomalies",
@@ -222,13 +225,12 @@ def update_elaborazione_auto_job_control(
                 credential_id=current_config.credential_id,
             ),
         )
-    elif control_key == VISURE_NAS_ROUTER_JOB_KEY:
-        set_auto_job_toggle_state(db, control_key, enabled=enabled, updated_by_user_id=user_id)
-    elif control_key == WHITECOMPANY_DAILY_SYNC_JOB_KEY:
-        set_auto_job_toggle_state(db, control_key, enabled=enabled, updated_by_user_id=user_id)
-    elif control_key == WHITECOMPANY_OPERAZIONI_LIVE_SYNC_JOB_KEY:
-        set_auto_job_toggle_state(db, control_key, enabled=enabled, updated_by_user_id=user_id)
-    elif control_key == ELABORAZIONI_DB_BACKUP_JOB_KEY:
+    elif control_key in (
+        VISURE_NAS_ROUTER_JOB_KEY,
+        WHITECOMPANY_DAILY_SYNC_JOB_KEY,
+        WHITECOMPANY_OPERAZIONI_LIVE_SYNC_JOB_KEY,
+        ELABORAZIONI_DB_BACKUP_JOB_KEY,
+    ):
         set_auto_job_toggle_state(db, control_key, enabled=enabled, updated_by_user_id=user_id)
     else:
         raise ValueError(f"Unknown auto job control: {control_key}")
