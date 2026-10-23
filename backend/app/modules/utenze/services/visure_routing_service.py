@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
 import logging
 import mimetypes
-from pathlib import Path, PurePosixPath
 import re
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 from sqlalchemy import or_, select
@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.datetime_compat import UTC
-from app.models.application_user import ApplicationUser
 from app.models.catasto import CatastoDocument
 from app.modules.utenze.models import (
     AnagraficaAuditLog,
@@ -21,10 +20,10 @@ from app.modules.utenze.models import (
     AnagraficaCompany,
     AnagraficaDocType,
     AnagraficaDocument,
+    AnagraficaPerson,
     AnagraficaStorageType,
     AnagraficaSubject,
     AnagraficaVisuraRoutingAnomaly,
-    AnagraficaPerson,
 )
 from app.modules.utenze.services.nas_path_service import canonical_subject_nas_folder_path
 
@@ -137,20 +136,6 @@ def route_public_visure_files(
                     "visura_kind": parsed.visura_kind,
                     "catasto_document_id": str(catasto_document.id) if catasto_document is not None else None,
                 },
-                now=now,
-                result=result,
-            )
-            continue
-
-        if person is None and company is None:
-            _upsert_anomaly(
-                db,
-                source_path=source_file,
-                filename=filename,
-                identifier=parsed.identifier,
-                identifier_kind=parsed.identifier_kind,
-                reason="subject_profile_missing",
-                details_json={"subject_id": str(subject.id)},
                 now=now,
                 result=result,
             )
