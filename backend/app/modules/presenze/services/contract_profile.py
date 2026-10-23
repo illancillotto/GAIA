@@ -90,15 +90,12 @@ def infer_contract_profile_from_schedule_codes(schedule_codes: Iterable[str | No
     o di turno non prevale su quello ordinario, e un codice operaio batte uno
     impiegato: i turnisti del telecontrollo portano TELEC solo nei giorni di turno."""
     counts = Counter(code.strip().upper() for code in schedule_codes if code and code.strip())
-    operaio: PresenzeContractProfile | None = None
-    impiegato: PresenzeContractProfile | None = None
-    for code, _count in counts.most_common():
-        profile = infer_contract_profile_from_template_code(code)
-        if profile.contract_kind == PRESENZE_CONTRACT_KIND_OPERAIO and operaio is None:
-            operaio = profile
-        elif profile.contract_kind == PRESENZE_CONTRACT_KIND_IMPIEGATO and impiegato is None:
-            impiegato = profile
-    return operaio or impiegato or EMPTY_PRESENZE_CONTRACT_PROFILE
+    ranked = [infer_contract_profile_from_template_code(code) for code, _count in counts.most_common()]
+    for contract_kind in (PRESENZE_CONTRACT_KIND_OPERAIO, PRESENZE_CONTRACT_KIND_IMPIEGATO):
+        for profile in ranked:
+            if profile.contract_kind == contract_kind:
+                return profile
+    return EMPTY_PRESENZE_CONTRACT_PROFILE
 
 
 def resolve_contract_profile(

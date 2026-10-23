@@ -1,4 +1,6 @@
 from app.modules.presenze.services.contract_profile import (
+    EMPTY_PRESENZE_CONTRACT_PROFILE,
+    PresenzeContractProfile,
     infer_contract_profile_from_schedule_codes,
     infer_contract_profile_from_template_code,
     normalize_contract_kind,
@@ -122,3 +124,37 @@ def test_resolve_contract_profile_falls_back_to_schedule_codes_without_a_templat
 
     assert resolve_contract_profile("impiegato", None, schedule_codes=["OPE0714"]).contract_kind == "impiegato"
     assert resolve_contract_profile(None, None, schedule_codes=None).contract_kind is None
+
+
+def test_infer_contract_profile_from_schedule_codes_breaks_ties_by_first_occurrence() -> None:
+    # A parita di ricorrenze vince il codice visto per primo, per entrambi i tipi contratto.
+    assert infer_contract_profile_from_schedule_codes(
+        ["OPE0736", "OPE0714", "OPE0714", "OPE0736"]
+    ) == PresenzeContractProfile(contract_kind="operaio", standard_daily_minutes=456)
+    assert infer_contract_profile_from_schedule_codes(
+        ["OPE0714", "OPE0736", "OPE0736", "OPE0714"]
+    ) == PresenzeContractProfile(contract_kind="operaio", standard_daily_minutes=420)
+    assert infer_contract_profile_from_schedule_codes(
+        ["IMP1", "TELEC_1", "TELEC_1", "IMP1"]
+    ) == PresenzeContractProfile(contract_kind="impiegato", standard_daily_minutes=385)
+    assert infer_contract_profile_from_schedule_codes(
+        ["TELEC_1", "IMP1", "IMP1", "TELEC_1"]
+    ) == PresenzeContractProfile(contract_kind="impiegato", standard_daily_minutes=480)
+
+
+def test_infer_contract_profile_from_schedule_codes_normalizes_before_counting() -> None:
+    # Spazi e maiuscole non separano lo stesso codice: " ope0736" e "OPE0736 " contano insieme.
+    profile = infer_contract_profile_from_schedule_codes(["OPE0714", " ope0736", "OPE0736 ", "TELEC_1"])
+    assert type(profile) is PresenzeContractProfile
+    assert profile == PresenzeContractProfile(contract_kind="operaio", standard_daily_minutes=456)
+
+
+def test_infer_contract_profile_from_schedule_codes_prefers_a_rare_operaio_code_over_frequent_impiegato() -> None:
+    profile = infer_contract_profile_from_schedule_codes(
+        ["TELEC_1", "TELEC_1", "TELEC_1", "IMP1", "IMP1", "DOM", "DOM", "DOM", "DOM", "IRRMA"]
+    )
+    assert profile == PresenzeContractProfile(contract_kind="operaio", standard_daily_minutes=420)
+    assert infer_contract_profile_from_schedule_codes(iter(["DOM", "imp1"])) == PresenzeContractProfile(
+        contract_kind="impiegato", standard_daily_minutes=385
+    )
+    assert infer_contract_profile_from_schedule_codes(["DOM"]) is EMPTY_PRESENZE_CONTRACT_PROFILE
