@@ -309,3 +309,54 @@ def test_answer_with_agent_fallback_uses_default_timeout_on_non_positive_value(
     )
 
     assert captured["timeout"] == 45.0
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected"),
+    [
+        ('{"type":"result","is_error":false,"result":"  Risposta  "}', "Risposta"),
+        ('{"type":"result","result":"Senza flag"}', "Senza flag"),
+        ('{"type":"result","is_error":1,"result":"Flag non booleano"}', "Flag non booleano"),
+        ('{"type":"result","is_error":"true","result":"Flag stringa"}', "Flag stringa"),
+        ('{"type":"result","result":"Prima"}\n{"type":"result","result":"   "}', "Prima"),
+        ('{"type":"result","result":"Prima"}\n{"type":"result","result":42}', "Prima"),
+        ('{"type":"result","result":"Prima"}\n{"type":"result"}', "Prima"),
+        ('{"type":"result","result":"Prima"}\nriga finale non json', "Prima"),
+        ('{"type":"result","result":"Prima"}\n"stringa json"\n7\nnull', "Prima"),
+        ('{"type":"result","result":"Vecchia"}\n{"type":"result","result":"Nuova"}', "Nuova"),
+        ('{"type":"result","result":["lista"]}', '{"type":"result","result":["lista"]}'),
+        ('{"type":"RESULT","result":"maiuscolo"}', '{"type":"RESULT","result":"maiuscolo"}'),
+        ('{"result":"senza tipo"}', '{"result":"senza tipo"}'),
+        ("  testo libero\n", "testo libero"),
+    ],
+)
+def test_extract_agent_result_shapes(fallback_module, stdout: str, expected: str) -> None:
+    assert fallback_module._extract_agent_result(stdout) == expected
+
+
+@pytest.mark.parametrize(
+    ("stdout", "message"),
+    [
+        ('{"type":"result","is_error":true,"result":""}', "agent ha restituito un errore"),
+        ('{"type":"result","is_error":true}', "agent ha restituito un errore"),
+        ('{"type":"result","is_error":true,"result":0}', "agent ha restituito un errore"),
+        ('{"type":"result","is_error":true,"result":"  boom  "}', "  boom  "),
+        ('{"type":"result","is_error":true,"result":17}', "17"),
+        (
+            '{"type":"result","result":"Risposta"}\n{"type":"result","is_error":true,"result":"ultimo"}',
+            "ultimo",
+        ),
+    ],
+)
+def test_extract_agent_result_error_shapes(fallback_module, stdout: str, message: str) -> None:
+    with pytest.raises(fallback_module.AgentFallbackError) as excinfo:
+        fallback_module._extract_agent_result(stdout)
+
+    assert str(excinfo.value) == message
+
+
+def test_extract_agent_result_error_after_skipped_result(fallback_module) -> None:
+    stdout = '{"type":"result","is_error":true,"result":"errore precedente"}\n{"type":"result","result":"  "}'
+
+    with pytest.raises(fallback_module.AgentFallbackError, match="errore precedente"):
+        fallback_module._extract_agent_result(stdout)

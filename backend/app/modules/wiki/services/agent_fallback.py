@@ -104,15 +104,11 @@ def _extract_agent_result(stdout: str) -> str:
             payload = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if not isinstance(payload, dict):
-            continue
-        if payload.get("type") != "result":
-            continue
-        if payload.get("is_error") is True:
-            raise AgentFallbackError(str(payload.get("result") or "agent ha restituito un errore"))
-        result = payload.get("result")
-        if isinstance(result, str) and result.strip():
-            return result.strip()
+        match payload:
+            case {"type": "result", "is_error": True}:
+                raise AgentFallbackError(str(payload.get("result") or "agent ha restituito un errore"))
+            case {"type": "result", "result": str(result)} if result.strip():
+                return result.strip()
 
     return stripped
 
