@@ -29,6 +29,22 @@ export function selectOverlayLayerPersistenceBadge(isPersisted: boolean): Overla
   return isPersisted ? OVERLAY_LAYER_SAVED_BADGE : OVERLAY_LAYER_DRAFT_BADGE;
 }
 
+interface OverlayLayerFillToggleClasses {
+  readonly buttonClassName: string;
+  readonly dotClassName: string;
+}
+
+const OVERLAY_LAYER_FILL_ON: OverlayLayerFillToggleClasses = { buttonClassName: "border-emerald-200 bg-emerald-50 text-emerald-700", dotClassName: "bg-emerald-400" };
+const OVERLAY_LAYER_FILL_OFF: OverlayLayerFillToggleClasses = {
+  buttonClassName: "border-gray-200 bg-white text-gray-500 hover:border-emerald-100 hover:text-emerald-700",
+  dotClassName: "bg-gray-300",
+};
+
+/** Workspace overlay layer card fill toggle; an unset `showFill` (imported layers) renders as filled. */
+export function selectOverlayLayerFillToggle(showFill: boolean | undefined): OverlayLayerFillToggleClasses {
+  return (showFill ?? true) ? OVERLAY_LAYER_FILL_ON : OVERLAY_LAYER_FILL_OFF;
+}
+
 export function getDui2026PopupHeader(
   feature: GisOverlayFeatureClick | null,
   detail: Dui2026DomandaDetailResponse | null,

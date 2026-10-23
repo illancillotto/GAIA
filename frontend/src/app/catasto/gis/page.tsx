@@ -13,7 +13,7 @@ import {
   hasIncompleteParcelKey,
   selectParcelRoleBadge,
 } from "./parcel-popup-presentation";
-import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectOverlayLayerPersistenceBadge } from "./overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectOverlayLayerFillToggle, selectOverlayLayerPersistenceBadge } from "./overlay-popup-presentation";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -2039,12 +2039,10 @@ export default function CatastoGisPage() {
                               type="button"
                               onClick={() => updateOverlayLayer(layer.layer_key, (item) => ({ ...item, showFill: !(item.showFill ?? true) }))}
                               className={`mb-2.5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-all ${
-                                (layer.showFill ?? true)
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                  : "border-gray-200 bg-white text-gray-500 hover:border-emerald-100 hover:text-emerald-700"
+                                selectOverlayLayerFillToggle(layer.showFill).buttonClassName
                               }`}
                             >
-                              <span className={`h-1.5 w-1.5 rounded-full transition-colors ${(layer.showFill ?? true) ? "bg-emerald-400" : "bg-gray-300"}`} />
+                              <span className={`h-1.5 w-1.5 rounded-full transition-colors ${selectOverlayLayerFillToggle(layer.showFill).dotClassName}`} />
                               Riempimento
                             </button>
                             <div className="flex items-center justify-between text-[11px] text-gray-500">

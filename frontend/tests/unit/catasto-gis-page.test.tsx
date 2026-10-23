@@ -383,6 +383,30 @@ describe("CatastoGisPage", () => {
     await waitFor(() => expect(mocks.catastoGisDeleteSavedSelection).toHaveBeenCalledWith("token", "saved-1"));
   });
 
+  test("renders the workspace layer fill toggle as on until an imported layer explicitly disables it", async () => {
+    render(<CatastoGisPage />);
+    await screen.findByRole("heading", { name: "GIS" });
+    const file = { name: "riempimento.xlsx", arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)) } as unknown as File;
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+    expect((await screen.findAllByText("riempimento.xlsx")).length).toBeGreaterThan(0);
+    const toggleBase = "mb-2.5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-all";
+    const expectFill = (enabled: boolean) => {
+      const toggle = screen.getAllByRole("button", { name: "Riempimento" })[0];
+      expect(toggle.className).toBe(`${toggleBase} ${enabled ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-gray-200 bg-white text-gray-500 hover:border-emerald-100 hover:text-emerald-700"}`);
+      expect(toggle.firstElementChild?.className).toBe(`h-1.5 w-1.5 rounded-full transition-colors ${enabled ? "bg-emerald-400" : "bg-gray-300"}`);
+      expect(toggle.textContent).toBe("Riempimento");
+    };
+    const importedLayerFill = () => (mocks.mapProps.overlayLayers as Array<{ source_filename?: string; showFill?: boolean }>).find((layer) => layer.source_filename === "riempimento.xlsx")?.showFill;
+    expect(importedLayerFill()).toBeUndefined();
+    expectFill(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Riempimento" })[0]);
+    expect(importedLayerFill()).toBe(false);
+    expectFill(false);
+    fireEvent.click(screen.getAllByRole("button", { name: "Riempimento" })[0]);
+    expect(importedLayerFill()).toBe(true);
+    expectFill(true);
+  });
+
   test("governs a missing session and empty selection without calling protected APIs", async () => {
     mocks.getStoredAccessToken.mockReturnValue(null);
     mocks.selectionResult = { particelle: [], n_particelle: 0, truncated: false };

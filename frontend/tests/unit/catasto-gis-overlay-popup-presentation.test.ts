@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectDui2026RuoloBadge, selectOverlayLayerPersistenceBadge } from "@/app/catasto/gis/overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectDui2026RuoloBadge, selectOverlayLayerFillToggle, selectOverlayLayerPersistenceBadge } from "@/app/catasto/gis/overlay-popup-presentation";
 import type { Dui2026DomandaDetailResponse } from "@/types/gis";
 
 describe("overlay popup presentation", () => {
@@ -36,6 +36,16 @@ describe("overlay popup presentation", () => {
     expect(selectOverlayLayerPersistenceBadge(true)).toEqual({ className: "bg-emerald-50 text-emerald-700", label: "Salvato" });
     expect(selectOverlayLayerPersistenceBadge(false)).toEqual({ className: "bg-amber-50 text-amber-700", label: "Bozza" });
     expect(selectOverlayLayerPersistenceBadge(false)).toBe(selectOverlayLayerPersistenceBadge(false));
+  });
+
+  test("renders an unset workspace layer fill as on and only an explicit false as off", () => {
+    const on = { buttonClassName: "border-emerald-200 bg-emerald-50 text-emerald-700", dotClassName: "bg-emerald-400" };
+    expect(selectOverlayLayerFillToggle(undefined)).toEqual(on);
+    expect(selectOverlayLayerFillToggle(true)).toBe(selectOverlayLayerFillToggle(undefined));
+    expect(selectOverlayLayerFillToggle(false)).toEqual({
+      buttonClassName: "border-gray-200 bg-white text-gray-500 hover:border-emerald-100 hover:text-emerald-700",
+      dotClassName: "bg-gray-300",
+    });
   });
 
   test("resolves DUI popup fields from detail, stringified feature properties or a dash", () => {
