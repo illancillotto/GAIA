@@ -65,7 +65,9 @@ def test_fast_router_routes_short_generic_to_clarification() -> None:
 
 
 def test_fast_router_routes_catasto_owner_lookup_with_slots() -> None:
-    route = route_wiki_question_fast("Trova il proprietario del terreno in catasto comune Oristano foglio 24 particella 191")
+    route = route_wiki_question_fast(
+        "Trova il proprietario del terreno in catasto comune Oristano foglio 24 particella 191"
+    )
 
     assert route is not None
     assert route.intent == "live_data"
@@ -96,3 +98,34 @@ def test_fast_router_returns_docs_supported_for_empty_question() -> None:
     assert route.normalized_query == ""
     assert route.capability == "docs_supported"
     assert route.task_type == "docs_lookup"
+
+
+def test_fast_router_routes_unmatched_italian_question_to_docs_lookup() -> None:
+    route = route_wiki_question_fast("Spiegami la procedura di riordino fondiario")
+
+    assert route is not None
+    assert route.intent == "docs_only"
+    assert route.capability == "docs_supported"
+    assert route.task_type == "docs_lookup"
+    assert route.module_hint == "riordino"
+    assert route.user_reply is None
+
+
+def test_fast_router_routes_logic_question_with_module_to_internal_explanation() -> None:
+    route = route_wiki_question_fast(
+        "Perché il modulo catasto mostra un errore di sincronizzazione?"
+    )
+
+    assert route is not None
+    assert route.intent == "logic"
+    assert route.capability == "internal_explanation"
+    assert route.task_type == "metric_explanation"
+    assert route.module_hint == "catasto"
+
+
+def test_fast_router_returns_none_for_live_question_without_module() -> None:
+    assert route_wiki_question_fast("Quanti dispositivi sono online adesso?") is None
+
+
+def test_fast_router_returns_none_for_logic_question_without_module() -> None:
+    assert route_wiki_question_fast("Perché la sincronizzazione mostra un errore?") is None
