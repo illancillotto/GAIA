@@ -10,6 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 _CF_PF_RE = re.compile(r"^[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]$")
 _PIVA_RE = re.compile(r"^\d{11}$")
 _TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+_SUBJECT_ID_RULES = {
+    "PF": (
+        _CF_PF_RE,
+        "Codice fiscale non valido: '{}'. Formato atteso: 6 lettere + 2 cifre + lettera + 2 cifre + lettera + 3 cifre + lettera.",
+    ),
+    "PNF": (_PIVA_RE, "Partita IVA non valida: '{}'. Formato atteso: 11 cifre."),
+}
 
 
 class CatastoCredentialAvailabilityWindow(BaseModel):
@@ -205,18 +212,11 @@ class CatastoSingleVisuraCreateRequest(BaseModel):
         if mode == "soggetto":
             if not self.subject_id or not self.subject_id.strip():
                 raise ValueError("subject_id is required for search_mode='soggetto'")
-            self.subject_id = self.subject_id.strip().upper()
-            if not self.subject_kind:
-                self.subject_kind = "PNF" if _PIVA_RE.match(self.subject_id) else "PF"
-            if self.subject_kind == "PF" and not _CF_PF_RE.match(self.subject_id):
-                raise ValueError(
-                    f"Codice fiscale non valido: '{self.subject_id}'. "
-                    "Formato atteso: 6 lettere + 2 cifre + lettera + 2 cifre + lettera + 3 cifre + lettera."
-                )
-            if self.subject_kind == "PNF" and not _PIVA_RE.match(self.subject_id):
-                raise ValueError(
-                    f"Partita IVA non valida: '{self.subject_id}'. Formato atteso: 11 cifre."
-                )
+            subject_id = self.subject_id = self.subject_id.strip().upper()
+            self.subject_kind = self.subject_kind or ("PNF" if _PIVA_RE.match(subject_id) else "PF")
+            pattern, message = _SUBJECT_ID_RULES.get(self.subject_kind, (None, ""))
+            if pattern and not pattern.match(subject_id):
+                raise ValueError(message.format(subject_id))
             return self
 
         if mode != "immobile":
@@ -225,7 +225,7 @@ class CatastoSingleVisuraCreateRequest(BaseModel):
         missing = [
             field_name
             for field_name in ("comune", "catasto", "foglio", "particella")
-            if not getattr(self, field_name) or not str(getattr(self, field_name)).strip()
+            if not str(getattr(self, field_name) or "").strip()
         ]
         if missing:
             raise ValueError(f"Missing required fields for search_mode='immobile': {', '.join(missing)}")
