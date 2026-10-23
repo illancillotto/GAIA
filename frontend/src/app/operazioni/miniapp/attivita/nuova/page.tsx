@@ -38,7 +38,6 @@ function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const syncStatus = () => setIsOnline(window.navigator.onLine);
     syncStatus();
     window.addEventListener("online", syncStatus);
@@ -69,19 +68,23 @@ function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
 
   const selectedCatalog = useMemo(() => catalog.find((item) => item.id === activityCatalogId) ?? null, [activityCatalogId, catalog]);
 
+  function buildActivityPayload() {
+    return {
+      activity_catalog_id: activityCatalogId,
+      operator_user_id: currentUserId,
+      team_id: teamId || null,
+      vehicle_id: vehicleId || null,
+      text_note: textNote || null,
+      started_at: new Date().toISOString(),
+    };
+  }
+
   async function saveOfflineDraft() {
     const draftId = generateDraftId();
     await saveDraft({
       id: draftId,
       type: "activity",
-      data: {
-        activity_catalog_id: activityCatalogId,
-        operator_user_id: currentUserId,
-        team_id: teamId || null,
-        vehicle_id: vehicleId || null,
-        text_note: textNote || null,
-        started_at: new Date().toISOString(),
-      },
+      data: buildActivityPayload(),
     });
     await markDraftPending(draftId);
     setFeedback("Attività salvata in bozza locale e marcata per sincronizzazione.");
@@ -112,14 +115,7 @@ function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
 
     try {
       setIsSubmitting(true);
-      const response = await startActivity({
-        activity_catalog_id: activityCatalogId,
-        operator_user_id: currentUserId,
-        team_id: teamId || null,
-        vehicle_id: vehicleId || null,
-        text_note: textNote || null,
-        started_at: new Date().toISOString(),
-      });
+      const response = await startActivity(buildActivityPayload());
       setFeedback(`Attività avviata con ID ${String((response as { id?: string }).id ?? "")}.`);
       setActivityCatalogId("");
       setTeamId("");
