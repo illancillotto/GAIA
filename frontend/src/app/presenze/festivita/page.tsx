@@ -13,6 +13,7 @@ import {
   updatePresenzeHoliday,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { PresenzeHoliday } from "@/types/api";
 
 type HolidayFormState = {
@@ -33,6 +34,11 @@ const HOLIDAY_EDITOR_COPY =
   "Usa il bootstrap per caricare il calendario base dell'anno e aggiungi eccezioni globali o per `company_code`.";
 const HOLIDAY_EDITOR_EDIT_COPY =
   "I campi sotto sono compilati dalla voce selezionata. Salva o annulla per uscire dalla modifica.";
+const HOLIDAY_SAVE_SUCCESS: Record<HolidayFormState["holidayKind"], { created: string; updated: string }> = {
+  ordinary: { created: "Giornata festiva aggiunta.", updated: "Giornata festiva aggiornata." },
+  suppressed: { created: "Festivita soppressa aggiunta.", updated: "Festivita soppressa aggiornata." },
+  working_override: { created: "Override lavorativo aggiunto.", updated: "Override lavorativo aggiornato." },
+};
 
 function currentYearValue(): string {
   return String(new Date().getFullYear());
@@ -188,7 +194,7 @@ export default function PresenzeFestivitaPage() {
       const items = await listPresenzeHolidays(token, normalizeYear(year));
       setHolidays(items);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento festivita giornaliere");
+      setError(errorMessageOr(loadError, "Errore caricamento festivita giornaliere"));
     } finally {
       setLoading(false);
     }
@@ -241,28 +247,16 @@ export default function PresenzeFestivitaPage() {
 
       if (editingId == null) {
         await createPresenzeHoliday(token, payload);
-        setSuccess(
-          form.holidayKind === "suppressed"
-            ? "Festivita soppressa aggiunta."
-            : form.holidayKind === "working_override"
-              ? "Override lavorativo aggiunto."
-              : "Giornata festiva aggiunta.",
-        );
+        setSuccess(HOLIDAY_SAVE_SUCCESS[form.holidayKind].created);
       } else {
         await updatePresenzeHoliday(token, editingId, payload);
-        setSuccess(
-          form.holidayKind === "suppressed"
-            ? "Festivita soppressa aggiornata."
-            : form.holidayKind === "working_override"
-              ? "Override lavorativo aggiornato."
-              : "Giornata festiva aggiornata.",
-        );
+        setSuccess(HOLIDAY_SAVE_SUCCESS[form.holidayKind].updated);
       }
 
       resetForm();
       await loadHolidays();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Errore salvataggio festivita");
+      setError(errorMessageOr(submitError, "Errore salvataggio festivita"));
     } finally {
       setSaving(false);
     }
@@ -279,7 +273,7 @@ export default function PresenzeFestivitaPage() {
       setSuccess(`Bootstrap completato: ${result.created} voci inserite o recuperate.`);
       await loadHolidays();
     } catch (bootstrapError) {
-      setError(bootstrapError instanceof Error ? bootstrapError.message : "Errore bootstrap festivita");
+      setError(errorMessageOr(bootstrapError, "Errore bootstrap festivita"));
     } finally {
       setBootstrapping(false);
     }
@@ -299,7 +293,7 @@ export default function PresenzeFestivitaPage() {
       setSuccess("Voce eliminata.");
       await loadHolidays();
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione festivita");
+      setError(errorMessageOr(deleteError, "Errore eliminazione festivita"));
     } finally {
       setBusyDeleteId(null);
     }
