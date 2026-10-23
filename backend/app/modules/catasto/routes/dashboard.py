@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -18,11 +18,12 @@ from app.models.catasto_phase1 import (
     CatUtenzaIntestatario,
     CatUtenzaIrrigua,
 )
+from app.modules.catasto.services.dashboard_queries import active_capacitas_batch_id
 from app.modules.ruolo.models import RuoloAvviso
 from app.schemas.catasto_phase1 import (
+    CatDashboardAdeAlignmentSummary,
     CatDashboardAnomaliaBucket,
     CatDashboardAnomalieSummary,
-    CatDashboardAdeAlignmentSummary,
     CatDashboardDistrettoSummary,
     CatDashboardImportSummary,
     CatDashboardParticelleSummary,
@@ -30,7 +31,6 @@ from app.schemas.catasto_phase1 import (
     CatDashboardUtenzeSummary,
     CatImportBatchResponse,
 )
-from app.modules.catasto.services.dashboard_queries import active_capacitas_batch_id
 
 router = APIRouter(prefix="/catasto/dashboard", tags=["catasto-dashboard"])
 
@@ -366,8 +366,8 @@ def get_dashboard_summary(
     distretti: list[CatDashboardDistrettoSummary] = []
     for distretto in db.scalars(select(CatDistretto).order_by(CatDistretto.num_distretto)).all():
         distretto_num = _capacitas_distretto_num(distretto.num_distretto)
-        utenze_data = utenze_by_distretto.get(distretto_num, (0, 0, 0, 0)) if distretto_num is not None else (0, 0, 0, 0)
-        anomalie_data = anomalie_by_distretto.get(distretto_num, (0, 0)) if distretto_num is not None else (0, 0)
+        utenze_data = utenze_by_distretto.get(distretto_num, (0, 0, 0, 0))
+        anomalie_data = anomalie_by_distretto.get(distretto_num, (0, 0))
         distretti.append(
             CatDashboardDistrettoSummary(
                 distretto_id=UUID(str(distretto.id)),
@@ -388,7 +388,7 @@ def get_dashboard_summary(
     importo_totale_capacitas = importo_totale_0648 + importo_totale_0985
     return CatDashboardSummaryResponse(
         anno=effective_anno,
-        generated_at=datetime.now(timezone.utc),
+        generated_at=datetime.now(UTC),
         imports=CatDashboardImportSummary(
             latest_import=CatImportBatchResponse.model_validate(latest_import) if latest_import else None,
             latest_completed=CatImportBatchResponse.model_validate(latest_completed) if latest_completed else None,
