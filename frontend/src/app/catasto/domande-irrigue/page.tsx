@@ -130,12 +130,12 @@ export default function CatastoDomandeIrriguePage() {
           </div>
 
           <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-            <KpiCard label="Domande" value={summary?.total_domande ?? 0} />
-            <KpiCard label="Righe particella" value={summary?.total_particelle ?? 0} />
-            <KpiCard label="Utenze linkate" value={summary?.linked_utenze ?? 0} />
-            <KpiCard label="Particelle linkate" value={summary?.linked_particelle ?? 0} />
-            <KpiCard label="Occupazioni" value={summary?.linked_occupancies ?? 0} />
-            <KpiCard label="Anomalie aperte" value={summary?.open_anomalies ?? 0} tone="warning" />
+            <KpiCard label="Domande" value={summary?.total_domande} />
+            <KpiCard label="Righe particella" value={summary?.total_particelle} />
+            <KpiCard label="Utenze linkate" value={summary?.linked_utenze} />
+            <KpiCard label="Particelle linkate" value={summary?.linked_particelle} />
+            <KpiCard label="Occupazioni" value={summary?.linked_occupancies} />
+            <KpiCard label="Anomalie aperte" value={summary?.open_anomalies} tone="warning" />
           </div>
         </section>
 
@@ -219,9 +219,9 @@ export default function CatastoDomandeIrriguePage() {
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="text-lg font-semibold text-slate-950">Riconciliazione ruolo</h2>
               <div className="mt-4 grid grid-cols-2 gap-3">
-                <KpiCard compact label="Righe ruolo" value={reconciliation?.total_ruolo_rows ?? 0} />
-                <KpiCard compact label="Allineate" value={reconciliation?.matched_rows ?? 0} />
-                <KpiCard compact label="Assenti" value={reconciliation?.missing_rows ?? 0} tone="warning" />
+                <KpiCard compact label="Righe ruolo" value={reconciliation?.total_ruolo_rows} />
+                <KpiCard compact label="Allineate" value={reconciliation?.matched_rows} />
+                <KpiCard compact label="Assenti" value={reconciliation?.missing_rows} tone="warning" />
                 <KpiCard compact label="Mismatch" value={(reconciliation?.crop_mismatch_rows ?? 0) + (reconciliation?.surface_mismatch_rows ?? 0)} tone="warning" />
               </div>
               <div className="mt-4 space-y-2">
@@ -269,12 +269,12 @@ export default function CatastoDomandeIrriguePage() {
 
 function KpiCard({
   label,
-  value,
+  value = 0,
   tone = "default",
   compact = false,
 }: {
   label: string;
-  value: number;
+  value?: number;
   tone?: "default" | "warning";
   compact?: boolean;
 }) {
