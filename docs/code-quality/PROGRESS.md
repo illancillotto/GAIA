@@ -14862,3 +14862,33 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1718 -> 1717, Warning 2698 -> 2693, violation
   4416 -> 4410, callable cognitive >200 7 -> 7, somma cognitive 74164 -> 74117. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondate 58 e 59 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R484 operazioni anomalie non risolte 18 -> 6: `_safe_float` riusato (stesso valore su
+    Decimal e None, gli unici tipi prodotti dalle colonne `::numeric`);
+  - R485 utenze path NAS canonico dei soggetti 18 -> 12 (differenziale del reviewer su
+    8 milioni di casi senza differenze);
+  - R489 catasto modal workspace 18 -> 13: due guardie implicite nei valori derivati;
+  - R490 riordino client API 36 -> 18 sul file: `extractError` sostituita da
+    `readResponseError` del modulo API comune, ora esportata;
+  - R491 utenze stato degli avvisi di pagamento 18 -> 15 (la pagina Ruolo usa solo
+    `parseNoticeAmount`, invariata);
+  - R492 catasto split WKT 17 -> 8: delta delle parentesi da tabella; il test della slice
+    e stato reso indipendente dagli stub di `geoalchemy2`/`shapely` che altri moduli di
+    test inseriscono in `sys.modules`;
+  - R493 wiki generatore del dataset sintetico 18 -> 12: dataset identico byte per byte su
+    50 seed.
+- Gate (clone privato INT46, modalita mirata): frontend 8111/8111, smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero finding;
+  Graphify operazioni, utenze, catasto, riordino, wiki, frontend e backend exit 0. Il
+  backend mirato e passato al secondo giro, dopo la correzione del test R492 descritta
+  sopra.
+- Violazioni di processo degli autori, registrate e corrette: un `git stash` (R490) e un
+  `git reset` sull'indice (R497) nei cloni privati, senza perdita di lavoro; il brief
+  degli autori ora vieta esplicitamente stash, reset, clean e checkout.
+- Metriche di repository: Error 1717 -> 1714, Warning 2693 -> 2688, violation
+  4410 -> 4402, callable cognitive >200 7 -> 7, somma cognitive 74117 -> 74060. Goal
+  globale non raggiunto.
