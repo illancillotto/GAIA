@@ -14989,3 +14989,41 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1710 -> 1710, Warning 2681 -> 2676, violation
   4391 -> 4386, callable cognitive >200 7 -> 7, somma cognitive 73995 -> 73985. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondate 64 e 65 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R514 operazioni pagina pratiche (IMPROVED) 16 -> 13: tolto il fallback morto
+    `?? statusFilter` (il filtro assume solo i valori del select) e riusato `errorMessageOr`;
+  - R515 catasto selettore ortofoto storiche (IMPROVED) 16 -> 10, file 39 -> 27: le due
+    funzioni di selezione, identiche, condividono `replaceSelection`;
+  - R516 elaborazioni avanzamento del pool SISTER (IMPROVED) 16 -> 7: titoli da tabella
+    esaustiva e conteggi per fase; status e fase sono sempre valori decisi dal client;
+  - R517 presenze form del messaggio WhatsApp manuale (IMPROVED) 16 -> 14: tolta la guardia
+    irraggiungibile `!preview` (unico chiamante il pulsante mostrato con anteprima);
+  - R518 catasto riepilogo dashboard (IMPROVED) 15 -> 11: tolti due ternari ridondanti
+    attorno a `dict.get` (il ramo else coincideva con il default); coverage del file portata
+    dal 73% al 100%;
+  - R519 catasto parser delle visure storiche (REORGANIZED_AND_CHARACTERIZED): catena
+    if/elif in `_classify` con return anticipati; il calo misurato nasce dal conteggio degli
+    `elif` come annidati, stima onesta neutra;
+  - R520 dotazioni `list_assets` (IMPROVED) 15 -> 13: tolto `or 0` morto su `count(*)`;
+  - R521 elaborazioni finestre di autosync (REORGANIZED_AND_CHARACTERIZED): valutazione del
+    singolo intervallo estratta; il calo viene solo dal nesting;
+  - R522 gis quota dall'indice di grigio (IMPROVED) file 49 -> 45: conversione tollerante in
+    `_float_or_none`, il try/except esce dall'annidamento;
+  - R523 operazioni scadenza job Autodoc (REORGANIZED_AND_CHARACTERIZED): transizione di
+    timeout estratta, messaggio costruito una volta.
+- Slice bloccate per coverage: nessuna nuova in queste ondate.
+- Violazione di processo registrata: per provare la semantica di `count(*)` il reviewer di
+  R520 ha eseguito SQL letterale (senza tabelle) su un container PostgreSQL esistente. I
+  brief ora vietano esplicitamente qualsiasi connessione a servizi o container esistenti.
+- Gate (clone privato INT51, modalita mirata): backend mirato, smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero finding;
+  Graphify operazioni, catasto, presenze, dotazioni, frontend e backend exit 0. Frontend
+  8154/8156: due test di `operazioni-operatori-page-r324`, file non toccato, falliscono solo
+  sotto carico e passano 23/23 isolati in due esecuzioni.
+- Metriche di repository: Error 1710 -> 1709, Warning 2676 -> 2663, violation
+  4386 -> 4372, callable cognitive >200 7 -> 7, somma cognitive 73985 -> 73932. Goal
+  globale non raggiunto.
