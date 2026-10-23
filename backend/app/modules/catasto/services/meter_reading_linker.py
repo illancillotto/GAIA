@@ -35,23 +35,14 @@ def extract_tax_code_candidates(value: str | None) -> list[str]:
     if value is None:
         return []
     raw_candidates: list[str] = []
+    # Tokens are already uppercase [A-Z0-9]+, so normalize_tax_code would be the identity on them.
     for token in re.split(r"[^A-Za-z0-9]+", value.upper()):
-        if not token:
-            continue
         if 11 <= len(token) <= 16:
             raw_candidates.append(token)
             continue
-        if len(token) > 16 and len(token) % 16 == 0:
+        if len(token) % 16 == 0:
             raw_candidates.extend(token[index:index + 16] for index in range(0, len(token), 16))
-    results: list[str] = []
-    seen: set[str] = set()
-    for candidate in raw_candidates:
-        normalized = normalize_tax_code(candidate)
-        if not normalized or normalized in seen:
-            continue
-        seen.add(normalized)
-        results.append(normalized)
-    return results
+    return list(dict.fromkeys(raw_candidates))
 
 
 def link_subject_by_tax_code(db: Session, codice_fiscale: str | None) -> MeterReadingLinkResult:
