@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -10,8 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.models.capacitas import CapacitasDomandeIrrigueSyncJob
 from app.models.catasto_phase1 import CatUtenzaIrrigua
-from app.modules.catasto.services.domande_irrigue import persist_capacitas_domande_irrigue_batch, scan_domande_irrigue_anomalies
-from app.modules.elaborazioni.capacitas.apps.involture.client import CapacitasSessionExpiredError, InVoltureClient
+from app.modules.catasto.services.domande_irrigue import (
+    persist_capacitas_domande_irrigue_batch,
+    scan_domande_irrigue_anomalies,
+)
+from app.modules.elaborazioni.capacitas.apps.involture.client import (
+    CapacitasSessionExpiredError,
+    InVoltureClient,
+)
 from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import DomandeIrrigueScraper
 from app.modules.elaborazioni.capacitas.models import (
     CapacitasAnagrafica,
@@ -20,7 +26,6 @@ from app.modules.elaborazioni.capacitas.models import (
     CapacitasDomandeIrrigueSyncJobOut,
 )
 
-UTC = timezone.utc
 DOMANDE_IRRIGUE_STALE_JOB_MINUTES = 30
 RECENT_DOMANDE_IRRIGUE_ITEM_LIMIT = 100
 
@@ -341,12 +346,12 @@ async def _process_rows(
                 "total_domande": item.total_domande if item is not None else 0,
                 "error": item.error if item is not None else None,
             }
-            _append_recent_item(job.result_json or {}, item_payload)
+            _append_recent_item(job.result_json, item_payload)
             _record_persist_summary(db, job, summary, item=item, item_status=item_status)
         except Exception as exc:
             db.rollback()
             _append_recent_item(
-                job.result_json or {},
+                job.result_json,
                 {"status": "failed", "label": label, "source_row_id": row.id, "error": str(exc)},
             )
             _update_result(db, job, processed_rows=1, failed_items=1)
@@ -452,28 +457,22 @@ def _update_result(db: Session, job: CapacitasDomandeIrrigueSyncJob, **deltas: A
 
 
 def _append_recent_item(result_json: dict[str, Any], item: dict[str, Any]) -> None:
-    recent_items = result_json.get("recent_items")
-    if not isinstance(recent_items, list):
-        recent_items = []
-        result_json["recent_items"] = recent_items
-    recent_items.append({key: value for key, value in item.items() if value is not None})
-    if len(recent_items) > RECENT_DOMANDE_IRRIGUE_ITEM_LIMIT:
-        del recent_items[0 : len(recent_items) - RECENT_DOMANDE_IRRIGUE_ITEM_LIMIT]
+    _append_capped_item(result_json, item, "recent_items")
 
 
-def _append_invalid_year_item(result_json: dict[str, Any], item: dict[str, Any]) -> None:
-    invalid_items = result_json.get("recent_invalid_year_rows")
-    if not isinstance(invalid_items, list):
-        invalid_items = []
-        result_json["recent_invalid_year_rows"] = invalid_items
-    invalid_items.append({key: value for key, value in item.items() if value is not None})
-    if len(invalid_items) > RECENT_DOMANDE_IRRIGUE_ITEM_LIMIT:
-        del invalid_items[0 : len(invalid_items) - RECENT_DOMANDE_IRRIGUE_ITEM_LIMIT]
+def _append_capped_item(result_json: dict[str, Any], item: dict[str, Any], list_key: str) -> None:
+    capped_items = result_json.get(list_key)
+    if not isinstance(capped_items, list):
+        capped_items = []
+        result_json[list_key] = capped_items
+    capped_items.append({key: value for key, value in item.items() if value is not None})
+    if len(capped_items) > RECENT_DOMANDE_IRRIGUE_ITEM_LIMIT:
+        del capped_items[0 : len(capped_items) - RECENT_DOMANDE_IRRIGUE_ITEM_LIMIT]
 
 
 def _record_persist_summary(db: Session, job: CapacitasDomandeIrrigueSyncJob, summary: Any, *, item: Any, item_status: str) -> None:
     for invalid_year_row in summary.invalid_year_rows:
-        _append_invalid_year_item(job.result_json or {}, invalid_year_row)
+        _append_capped_item(job.result_json or {}, invalid_year_row, "recent_invalid_year_rows")
     _update_result(
         db,
         job,

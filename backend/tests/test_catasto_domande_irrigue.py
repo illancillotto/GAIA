@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Generator
-from datetime import datetime, timezone
-from decimal import Decimal
 import importlib.util
-from pathlib import Path
 import sys
+from collections.abc import Generator
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -26,7 +26,10 @@ from app.models.catasto_phase1 import (
     CatParticella,
     CatUtenzaIrrigua,
 )
-from app.modules.catasto.models.domande_irrigue import CatDomandaIrrigua, CatDomandaIrriguaParticella
+from app.modules.catasto.models.domande_irrigue import (
+    CatDomandaIrrigua,
+    CatDomandaIrriguaParticella,
+)
 from app.modules.catasto.services import domande_irrigue as domande_irrigue_service
 from app.modules.catasto.services.domande_irrigue import (
     DIR_ANOMALIA_DOMANDA_FUORI_TERMINE,
@@ -146,10 +149,10 @@ def test_persist_domande_irrigue_links_context_and_replaces_details() -> None:
 
 
 def test_domande_irrigue_models_are_exported_by_catasto_registry() -> None:
+    from app.modules.catasto import services as services_package
     from app.modules.catasto.models import CatDomandaIrrigua as ExportedDomanda
     from app.modules.catasto.models import CatDomandaIrriguaParticella as ExportedParticella
     from app.modules.catasto.models import registry
-    from app.modules.catasto import services as services_package
 
     assert ExportedDomanda is CatDomandaIrrigua
     assert ExportedParticella is CatDomandaIrriguaParticella
@@ -649,8 +652,8 @@ def test_domande_irrigue_sync_job_runs_searches_persists_and_tracks_recovery() -
         assert domande_irrigue_job_service._normalize_job_datetime(None) is None
         assert domande_irrigue_job_service._normalize_job_datetime(datetime(2026, 1, 1)).tzinfo is not None
         assert (
-            domande_irrigue_job_service._normalize_job_datetime(datetime(2026, 1, 1, tzinfo=timezone.utc))
-            == datetime(2026, 1, 1, tzinfo=timezone.utc)
+            domande_irrigue_job_service._normalize_job_datetime(datetime(2026, 1, 1, tzinfo=UTC))
+            == datetime(2026, 1, 1, tzinfo=UTC)
         )
         domande_irrigue_job_service._finalize_anomaly_scan(
             db,
@@ -669,7 +672,9 @@ def test_domande_irrigue_sync_job_runs_searches_persists_and_tracks_recovery() -
         assert overflow_payload["recent_items"][0] == {"i": 2}
         invalid_payload: dict[str, object] = {}
         for index in range(102):
-            domande_irrigue_job_service._append_invalid_year_item(invalid_payload, {"i": index, "empty": None})
+            domande_irrigue_job_service._append_capped_item(
+                invalid_payload, {"i": index, "empty": None}, "recent_invalid_year_rows"
+            )
         assert len(invalid_payload["recent_invalid_year_rows"]) == 100
         assert invalid_payload["recent_invalid_year_rows"][0] == {"i": 2}
 
@@ -996,6 +1001,214 @@ def test_catasto_domande_irrigue_routes_list_detail_summary_and_ruolo_reconcilia
             offset=0,
         )
         assert unfiltered.total == 2
+    finally:
+        db.close()
+
+
+def test_domande_irrigue_process_rows_characterizes_commit_order_counters_and_row_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[str] = []
+
+    class _RecordingSession:
+        def commit(self) -> None:
+            events.append("commit")
+
+        def rollback(self) -> None:
+            events.append("rollback")
+
+        def refresh(self, _job: object) -> None:
+            events.append("refresh")
+
+    failed_item = CapacitasDomandeIrrigueResult(
+        cco="000001001",
+        com="179",
+        pvc="097",
+        fra="16",
+        ccs="00000",
+        error="Contesto non importabile",
+    )
+    batches = {
+        "000001001": _capacitas_batch(failed_item),
+        "000001002": _capacitas_batch(),
+    }
+
+    class _ScriptedScraper:
+        async def fetch_for_anagrafica_rows(
+            self,
+            rows: list[CapacitasAnagrafica],
+            *,
+            include_details: bool,
+            continue_on_error: bool,
+        ) -> CapacitasDomandeIrrigueBatchResult:
+            events.append(f"fetch:{rows[0].cco}:{include_details}:{continue_on_error}")
+            if rows[0].cco not in batches:
+                raise ValueError(f"Errore {rows[0].cco}")
+            return batches[rows[0].cco]
+
+    def _fake_persist(_db: object, batch: CapacitasDomandeIrrigueBatchResult, *, run_anomaly_checks: bool) -> object:
+        events.append(f"persist:{len(batch.items)}:{run_anomaly_checks}")
+        return domande_irrigue_service.DomandeIrriguePersistSummary(
+            source_items=len(batch.items),
+            domande_seen=2,
+            domande_inserted=1,
+            domande_updated=1,
+            particelle_inserted=3,
+            linked_utenze=1,
+            linked_occupancies=1,
+            linked_particelle=1,
+            invalid_year_rows=({"external_id": "dom-invalid", "empty": None},),
+        )
+
+    async def _fake_sleep(seconds: float) -> None:
+        events.append(f"sleep:{seconds}")
+
+    monkeypatch.setattr(domande_irrigue_job_service, "persist_capacitas_domande_irrigue_batch", _fake_persist)
+    monkeypatch.setattr(domande_irrigue_job_service.asyncio, "sleep", _fake_sleep)
+    job = CapacitasDomandeIrrigueSyncJob(
+        status="processing",
+        mode="anagrafica_search",
+        result_json=domande_irrigue_job_service._build_initial_result(total_searches=1),
+    )
+    domande_irrigue_job_service._update_result(_RecordingSession(), job, total_rows=3)
+    events.clear()
+    no_sche_row = _ana_row(row_id="src-a", cco="000001001").model_copy(
+        update={"sche": None, "source_search_codici_fiscali": ["MDDMGV77A51G113Q"]}
+    )
+    rows = [no_sche_row, _ana_row(row_id="src-b", cco="000001002"), _ana_row(row_id="src-c", cco="000001003")]
+    payload = CapacitasDomandeIrrigueSyncJobCreateRequest(
+        searches=[CapacitasDomandeIrrigueAnagraficaSearch(q="ok")],
+        include_details=False,
+        continue_on_error=True,
+        throttle_ms=20,
+    )
+
+    asyncio.run(domande_irrigue_job_service._process_rows(_RecordingSession(), _ScriptedScraper(), job, payload, rows))
+
+    row_update = ["commit", "refresh"]
+    assert events == [
+        *row_update,
+        "fetch:000001001:False:True",
+        "persist:1:False",
+        "commit",
+        *row_update,
+        "sleep:0.02",
+        *row_update,
+        "fetch:000001002:False:True",
+        "persist:0:False",
+        "commit",
+        *row_update,
+        "sleep:0.02",
+        *row_update,
+        "fetch:000001003:False:True",
+        "rollback",
+        *row_update,
+    ]
+    result = job.result_json
+    assert isinstance(result, dict)
+    assert {key: result[key] for key in ("processed_rows", "failed_items", "records_with_domande")} == {
+        "processed_rows": 3,
+        "failed_items": 2,
+        "records_with_domande": 0,
+    }
+    assert result["invalid_year_rows"] == 2
+    assert result["domande_seen"] == 4
+    assert result["particelle_inserted"] == 6
+    assert result["progress_percent"] == 100
+    assert result["current_label"] == "Utente src-c [000001003 / 179 / 097 / 16 / 00000]"
+    assert result["recent_invalid_year_rows"] == [{"external_id": "dom-invalid"}, {"external_id": "dom-invalid"}]
+    assert result["recent_items"] == [
+        {
+            "status": "failed",
+            "label": "Utente src-a [000001001 / 179 / 097 / 16 / 00000]",
+            "source_row_id": "src-a",
+            "source_search_codice_fiscali": ["MDDMGV77A51G113Q"],
+            "cco": "000001001",
+            "com": "179",
+            "pvc": "097",
+            "fra": "16",
+            "ccs": "00000",
+            "total_domande": 0,
+            "error": "Contesto non importabile",
+        },
+        {
+            "status": "checked",
+            "label": "Utente src-b [000001002 / 179 / 097 / 16 / 00000]",
+            "source_row_id": "src-b",
+            "source_search_codice_fiscali": [],
+            "cco": "000001002",
+            "com": "179",
+            "pvc": "097",
+            "fra": "16",
+            "ccs": "00000",
+            "total_domande": 0,
+        },
+        {
+            "status": "failed",
+            "label": "Utente src-c [000001003 / 179 / 097 / 16 / 00000]",
+            "source_row_id": "src-c",
+            "error": "Errore 000001003",
+        },
+    ]
+
+
+def test_domande_irrigue_job_helpers_cover_noop_recovery_and_metadata_paths() -> None:
+    db = TestingSessionLocal()
+    try:
+        context = _seed_context(db)
+        db.add(
+            CatUtenzaIrrigua(
+                batch=context["batch"],
+                anno_campagna=2025,
+                cco="role-1",
+                cod_comune_capacitas=179,
+                cod_frazione=16,
+                foglio="10",
+                particella="20",
+                denominazione="Ruolo PG",
+                codice_fiscale="12345678901",
+            )
+        )
+        fresh = CapacitasDomandeIrrigueSyncJob(
+            status="processing",
+            mode="anagrafica_search",
+            payload_json={"auto_resume": False},
+            result_json={"current_label": "in corso"},
+            updated_at=datetime.now(UTC),
+        )
+        db.add(fresh)
+        db.commit()
+
+        unlimited = CapacitasDomandeIrrigueSyncJobCreateRequest(role_anno_campagna=2025)
+        assert [search.q for search in domande_irrigue_job_service._role_cf_searches(db, unlimited)] == ["12345678901"]
+
+        expire_stale_domande_irrigue_sync_jobs(db)
+        db.refresh(fresh)
+        assert fresh.status == "processing"
+        assert prepare_domande_irrigue_sync_jobs_for_recovery(db) == []
+        db.refresh(fresh)
+        assert fresh.status == "processing"
+        assert fresh.result_json == {"current_label": "in corso"}
+
+        no_dedup_job = create_domande_irrigue_sync_job(
+            db,
+            requested_by_user_id=None,
+            credential_id=None,
+            payload=CapacitasDomandeIrrigueSyncJobCreateRequest(
+                searches=[CapacitasDomandeIrrigueAnagraficaSearch(q="vuoto")],
+                deduplicate_contexts=False,
+                run_anomaly_checks=False,
+            ),
+        )
+        asyncio.run(run_domande_irrigue_sync_job(db, _FakeAnagraficaClient({}), _RaisingDomandeScraper(), no_dedup_job))
+        assert no_dedup_job.status == "succeeded"
+        assert no_dedup_job.result_json["skipped_duplicate_contexts"] == 0
+        assert no_dedup_job.result_json["total_rows"] == 0
+
+        target = CapacitasAnagrafica(cco="1", source_search_codici_fiscali=["A", "B"])
+        source = CapacitasAnagrafica(cco="1", source_search_codici_fiscali=["B", "C"])
+        domande_irrigue_job_service._merge_search_metadata(target, source)
+        assert target.source_search_codici_fiscali == ["A", "B", "C"]
     finally:
         db.close()
 
