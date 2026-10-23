@@ -14732,3 +14732,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1727 -> 1724, Warning 2727 -> 2720, violation
   4454 -> 4444, callable cognitive >200 7 -> 7, somma cognitive 74433 -> 74343. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 53 e seconda parte dell'ondata 52 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R454 wiki riepilogo dei log di audit 23 -> 3: rimossi dieci `or 0` su valori da
+    `COUNT` e `COALESCE(..., 0)` letti con `.one()`;
+  - R458 catasto candidati codice fiscale 22 -> 9: rimossi controlli ridondanti su token
+    gia alfanumerici maiuscoli (l'unico chiamante rinormalizza comunque i candidati);
+  - R459 wiki suddivisione del codice nell'indicizzatore 22 -> 12: guardia morta rimossa
+    e rami del simbolo uniti (con `current_lines` vuoto il titolo e sempre `None`);
+  - R460 utenze dettaglio staging Bonifica 22 -> 13: approva e rifiuta condividono un
+    solo handler;
+  - R461 catasto dialog particella GIS (marginale, file 38 -> 36): controllo `null`
+    ridondante nel formatter delle coordinate; il componente resta a 22;
+  - R462 e R463 elaborazioni prese in carico e veicoli Bonifica 21 -> 14 e 21 -> 17:
+    celle pulite una volta e campi testo da tabella (R463 con +1 LOC sul file).
+- Regola sulle LOC del file chiarita per gli autori: +1/+3 righe ammesse se il file non ha
+  violation LOC a livello file, nessun callable cresce, i ratchet restano verdi e la
+  crescita non nasce da compattazione.
+- Gate (clone privato INT41, giro completo): suite backend completa exit 0 (conferma che
+  le failure GIS di INT40 erano dovute solo alla combinazione del subset mirato),
+  frontend 7994/7994, smoke, tsc, eslint, quality-test, complexity-check, next build,
+  ratchet merge-base e branch a zero finding; Graphify wiki, catasto, utenze, frontend e
+  backend exit 0.
+- Metriche di repository: Error 1724 -> 1722, Warning 2720 -> 2713, violation
+  4444 -> 4435, callable cognitive >200 7 -> 7, somma cognitive 74343 -> 74276. Goal
+  globale non raggiunto.
