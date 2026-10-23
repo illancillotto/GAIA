@@ -18,7 +18,7 @@ async function fetchArticles(): Promise<WikiArticleGroup[]> {
 }
 
 function formatArticleLabel(sourceFile: string): string {
-  const filename = sourceFile.split("/").pop() ?? sourceFile;
+  const filename = sourceFile.slice(sourceFile.lastIndexOf("/") + 1);
   return filename.replace(/\.(md|txt|rst)$/i, "");
 }
 
@@ -44,13 +44,12 @@ function ArticleContent({ group }: { group: WikiArticleGroup }) {
   );
 }
 
-function phaseLabel(phase: WikiChatResponsePhase): string {
-  if (phase === "routing") return "Sto instradando la richiesta";
-  if (phase === "retrieving_docs") return "Sto cercando nella documentazione";
-  if (phase === "retrieving_live_data") return "Sto verificando dati e logiche live";
-  if (phase === "streaming") return "Sto componendo la risposta";
-  return "";
-}
+const PHASE_LABELS: Record<Exclude<WikiChatResponsePhase, "idle">, string> = {
+  routing: "Sto instradando la richiesta",
+  retrieving_docs: "Sto cercando nella documentazione",
+  retrieving_live_data: "Sto verificando dati e logiche live",
+  streaming: "Sto componendo la risposta",
+};
 
 function ChatPanel({
   pathname,
@@ -205,7 +204,7 @@ function ChatPanel({
           <div className="flex items-start">
             <div className="rounded-2xl rounded-bl-sm bg-gray-100 px-3 py-2 text-sm text-gray-500">
               <span className="animate-pulse">...</span>
-              {responsePhase !== "idle" ? <p className="mt-1 text-xs text-gray-500">{phaseLabel(responsePhase)}</p> : null}
+              {responsePhase !== "idle" ? <p className="mt-1 text-xs text-gray-500">{PHASE_LABELS[responsePhase]}</p> : null}
               {timeToFirstChunkMs != null ? <p className="mt-1 text-[11px] text-gray-400">Primo chunk: {timeToFirstChunkMs} ms</p> : null}
             </div>
           </div>
@@ -249,6 +248,7 @@ export function WikiPage() {
   const autoAskedQuestionRef = useRef<string | null>(null);
 
   const [chatScope, setChatScope] = useState<"article" | "codebase">("codebase");
+  const chatContextArticle = chatScope === "article" ? selected?.source_file : undefined;
   const {
     messages,
     conversationId,
@@ -259,7 +259,7 @@ export function WikiPage() {
     error,
     sendMessage,
     loadConversation,
-  } = useWikiChat(chatScope === "article" ? selected?.source_file : undefined, initialConversationId);
+  } = useWikiChat(chatContextArticle, initialConversationId);
   const normalizedQuery = articleQuery.trim().toLowerCase();
   const filteredArticles = normalizedQuery
     ? articles.filter((article) => {
@@ -319,20 +319,16 @@ export function WikiPage() {
     void sendMessage(initialQuestion);
   }, [initialQuestion, sendMessage]);
 
+  function supportRequestParams(intent: "help_request" | "bug_report" | "feature_request", answer: string) {
+    return { intent, pathname, contextArticle: chatContextArticle, conversationId, messages, assistantAnswer: answer };
+  }
+
   async function handleQuickRequest(intent: "help_request" | "bug_report" | "feature_request", answer: string) {
     const token = getStoredAccessToken();
     if (!token) {
       return;
     }
-    const payload = buildWikiRequestPayload({
-      intent,
-      pathname,
-      contextArticle: chatScope === "article" ? selected?.source_file : undefined,
-      conversationId,
-      messages,
-      assistantAnswer: answer,
-      sourceChannel: "wiki_page",
-    });
+    const payload = buildWikiRequestPayload({ ...supportRequestParams(intent, answer), sourceChannel: "wiki_page" });
     const artifacts = await captureWikiRequestArtifacts();
     const created = await createWikiRequestWithArtifacts(token, payload, artifacts);
     setMyRequests((current) => [created, ...current.filter((item) => item.id !== created.id)].slice(0, 5));
@@ -340,14 +336,7 @@ export function WikiPage() {
   }
 
   async function handleOpenSupport(intent: "help_request" | "bug_report" | "feature_request", answer: string) {
-    const href = await prepareWikiSupportHref({
-      intent,
-      pathname,
-      contextArticle: chatScope === "article" ? selected?.source_file : undefined,
-      conversationId,
-      messages,
-      assistantAnswer: answer,
-    });
+    const href = await prepareWikiSupportHref(supportRequestParams(intent, answer));
     window.location.href = href;
   }
 
@@ -500,19 +489,20 @@ export function WikiPage() {
             </div>
           </div>
           {loadingArticles ? <p className="p-5 text-sm text-gray-400">Caricamento...</p> : null}
-          {!loadingArticles && articles.length === 0 ? (
-            <div className="space-y-2 px-5 py-5 text-sm text-gray-500">
-              <p>Nessun articolo indicizzato.</p>
-              <p>
-                Esegui <code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs">make wiki-index</code> per
-                popolare la wiki.
-              </p>
-            </div>
-          ) : null}
-          {!loadingArticles && articles.length > 0 && filteredArticles.length === 0 ? (
-            <div className="px-5 py-5 text-sm text-gray-500">
-              Nessun documento corrisponde al filtro corrente.
-            </div>
+          {!loadingArticles && filteredArticles.length === 0 ? (
+            articles.length === 0 ? (
+              <div className="space-y-2 px-5 py-5 text-sm text-gray-500">
+                <p>Nessun articolo indicizzato.</p>
+                <p>
+                  Esegui <code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs">make wiki-index</code> per
+                  popolare la wiki.
+                </p>
+              </div>
+            ) : (
+              <div className="px-5 py-5 text-sm text-gray-500">
+                Nessun documento corrisponde al filtro corrente.
+              </div>
+            )
           ) : null}
           <div className="h-[calc(100%-7.75rem)] overflow-y-auto p-3">
             <nav className="grid gap-2 sm:grid-cols-2">
