@@ -8,6 +8,8 @@ import {
   resolveFleetTransactions,
   type UnresolvedRow,
 } from "@/features/operazioni/api/client";
+import { firstFile } from "@/lib/file-input";
+import { errorMessageOr } from "@/lib/presentation";
 
 type ImportFleetTransactionsModalProps = {
   open: boolean;
@@ -69,7 +71,7 @@ function UploadStep({
       const response = await importFleetTransactions(selectedFile);
       onResult(response);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Import non riuscito");
+      setError(errorMessageOr(err, "Import non riuscito"));
     } finally {
       setIsImporting(false);
     }
@@ -88,9 +90,9 @@ function UploadStep({
         }`}
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
         onDragLeave={() => setIsDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setIsDragging(false); handleFile(e.dataTransfer.files?.[0] ?? null); }}
+        onDrop={(e) => { e.preventDefault(); setIsDragging(false); handleFile(firstFile(e.dataTransfer.files)); }}
       >
-        <input type="file" accept=".xlsx" className="hidden" onChange={(e) => handleFile(e.target.files?.[0] ?? null)} />
+        <input type="file" accept=".xlsx" className="hidden" onChange={(e) => handleFile(firstFile(e.target.files))} />
         <p className="text-sm font-semibold text-gray-900">
           {selectedFile ? selectedFile.name : "Trascina qui il file .xlsx oppure selezionalo dal computer"}
         </p>
@@ -254,7 +256,7 @@ function WizardStep({
       const result = await resolveFleetTransactions(resolutions);
       onDone(result.imported);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Errore durante la risoluzione");
+      setError(errorMessageOr(err, "Errore durante la risoluzione"));
     } finally {
       setSubmitting(false);
     }
