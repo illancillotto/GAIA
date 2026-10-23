@@ -14892,3 +14892,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1717 -> 1714, Warning 2693 -> 2688, violation
   4410 -> 4402, callable cognitive >200 7 -> 7, somma cognitive 74117 -> 74060. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 60 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R494 whatsapp WAHA `noweb_message_id` (IMPROVED): una sola scansione dei candidati;
+  - R495 riordino upload documenti (IMPROVED) 17 -> 9: lookup del codice cartella di fase
+    e step condiviso in `_folder_code`, stesso fallback `_general`; rimosso l'import
+    inutilizzato di `select`;
+  - R496 wiki instradamento rapido delle domande (IMPROVED) 17 -> 15 (stima onesta 16,
+    contando il filtro della generator): sei rami identici sostituiti dalla tabella
+    ordinata `_FAST_DOCS_ROUTES`, valutata lazy; differenziale del reviewer su 80.000
+    domande senza differenze;
+  - R497 wiki lettore GET delle MCP live (REORGANIZED_AND_CHARACTERIZED): lettura JSON con
+    limite di dimensione separata dalla chiamata;
+  - R498 email `send_email` (REORGANIZED_AND_CHARACTERIZED): trasporto SMTP separato.
+- Gate (clone privato INT47, giro completo): backend 10208 passati e 449 skip, frontend
+  8111/8111, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify presenze, riordino, wiki e backend exit 0.
+  Lo style gate resta fermo sul solo residuo ammesso `ruolo/repositories.py`.
+- Metriche di repository: Error 1714 -> 1711, Warning 2688 -> 2685, violation
+  4402 -> 4396, callable cognitive >200 7 -> 7, somma cognitive 74060 -> 74041. Goal
+  globale non raggiunto.
