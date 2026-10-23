@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from itertools import chain
 
 from app.core.config import settings
 from app.modules.elaborazioni.bonifica_oristanese.apps.client import BonificaDatatableClient
@@ -12,7 +13,6 @@ from app.modules.elaborazioni.bonifica_oristanese.parsers import (
     parse_form_fields,
 )
 from app.modules.elaborazioni.bonifica_oristanese.session import BonificaOristaneseSessionManager
-
 
 USERS_APP = get_bonifica_app("users")
 
@@ -97,14 +97,12 @@ class BonificaUsersClient(BonificaDatatableClient):
 
         raw_results = await asyncio.gather(*(fetch_rows_for_role(role_id) for role_id in filter_roles))
         rows_by_wc_id: dict[int, object] = {}
-        for role_rows, _ in raw_results:
-            for row in role_rows:
-                if not isinstance(row, list) or len(row) < 5:
-                    continue
-                wc_id = extract_href_id(row[4], "/users/")
-                if wc_id is None or wc_id in rows_by_wc_id:
-                    continue
-                rows_by_wc_id[wc_id] = row
+        for row in chain.from_iterable(role_rows for role_rows, _ in raw_results):
+            if not isinstance(row, list) or len(row) < 5:
+                continue
+            wc_id = extract_href_id(row[4], "/users/")
+            if wc_id is not None:
+                rows_by_wc_id.setdefault(wc_id, row)
 
         rows = list(rows_by_wc_id.values())
         total = len(rows)
