@@ -7,7 +7,7 @@ import { UtenzeModulePage } from "@/components/utenze/utenze-module-page";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon, CheckIcon, FolderIcon, RefreshIcon, SearchIcon } from "@/components/ui/icons";
 import { getUtenzeVisureRoutingAnomalies, resolveUtenzeVisureRoutingAnomaly } from "@/lib/api";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { UtenzeVisuraRoutingAnomaly, UtenzeVisuraRoutingAnomalyListResponse } from "@/types/api";
 
 const PAGE_SIZE = 25;
@@ -64,7 +64,7 @@ function AnomaliesContent({ token, isAdmin }: { token: string; isAdmin: boolean 
       setItems(response.items);
       setSummary(response);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento anomalie visure");
+      setError(errorMessageOr(loadError, "Errore caricamento anomalie visure"));
     } finally {
       setLoading(false);
     }
@@ -82,7 +82,7 @@ function AnomaliesContent({ token, isAdmin }: { token: string; isAdmin: boolean 
       await resolveUtenzeVisureRoutingAnomaly(token, anomalyId);
       await load();
     } catch (resolveError) {
-      setError(resolveError instanceof Error ? resolveError.message : "Errore risoluzione anomalia");
+      setError(errorMessageOr(resolveError, "Errore risoluzione anomalia"));
     } finally {
       setResolvingId(null);
     }
