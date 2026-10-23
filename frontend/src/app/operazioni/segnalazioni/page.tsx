@@ -16,6 +16,7 @@ import { MetricCard } from "@/components/ui/metric-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon } from "@/components/ui/icons";
 import { getReports } from "@/features/operazioni/api/client";
+import { errorMessageOr } from "@/lib/presentation";
 
 function SegnalazioniContent() {
   const [reports, setReports] = useState<Record<string, unknown>[]>([]);
@@ -30,7 +31,7 @@ function SegnalazioniContent() {
       setTotal(data.total ?? 0);
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento segnalazioni");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento segnalazioni"));
     } finally {
       setIsLoading(false);
     }
