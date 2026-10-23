@@ -14962,3 +14962,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1710 -> 1710, Warning 2683 -> 2681, violation
   4393 -> 4391, callable cognitive >200 7 -> 7, somma cognitive 74001 -> 73995. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 63 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R509 presenze motivo dei casi da rivedere (IMPROVED) 16 -> 14: il primo elemento delle
+    anomalie viene letto una volta, con un livello di annidamento in meno; differenziale
+    del reviewer su 200.000 casi, compreso l'ordine di accesso a lista e record;
+  - R510 presenze minuti di coda dopo pranzo (IMPROVED) 16 -> 9, file 94 -> 87: rimosse tre
+    condizioni ridondanti o morte con prova scritta; `zip(x, x[1:])` sostituito da
+    `itertools.pairwise` e rimosso l'import inutilizzato di `datetime`, come richiesto
+    dallo style gate; differenziale del reviewer su 400.000 casi;
+  - R511 presenze candidato del messaggio WhatsApp manuale (IMPROVED) 16 -> 15: il
+    controllo dei motivi di esclusione portato al primo livello;
+  - R513 wiki caricamento del corpus documenti (REORGANIZED_AND_CHARACTERIZED): il ciclo di
+    approvazione del manifest e diventato `approved_document_hashes`; totale del file
+    invariato (85).
+- Slice bloccata: R512 (`wiki/mcps/data/service.py`). La riduzione e reale (16 -> 6), ma il
+  ratchet merge-base fallisce su `DataService.__init__`, non toccato, perche la baseline
+  della merge-base non registra ancora il parametro `audit` aggiunto in seguito. Serve una
+  decisione: falso positivo accettato oppure aggiornamento dedicato della baseline.
+- Gate (clone privato INT50, giro completo): backend 10286 passati e 449 skip, frontend
+  8138/8138, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; Graphify presenze, wiki e backend exit 0.
+- Metriche di repository: Error 1710 -> 1710, Warning 2681 -> 2676, violation
+  4391 -> 4386, callable cognitive >200 7 -> 7, somma cognitive 73995 -> 73985. Goal
+  globale non raggiunto.
