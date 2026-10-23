@@ -15059,3 +15059,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1709 -> 1709, Warning 2663 -> 2649, violation
   4372 -> 4358, callable cognitive >200 7 -> 7, somma cognitive 73932 -> 73888. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 68 e R533 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati):
+  - R533 catasto nome del file di export per scope (IMPROVED) file 86 -> 82: il doppio test
+    sul valore singolo e unificato; guadagno reale -2, il resto viene dal nesting azzerato
+    nel helper `_build_single_scope_export_basename`;
+  - R534 catasto misura del territorio (IMPROVED) 15 -> 14: funzione di misura e soglia di
+    punti scelte in un solo ramo;
+  - R535 operazioni modale di import White (IMPROVED) 15 -> 13: primo file del drop o della
+    selezione in `firstFile`; guadagno reale -1;
+  - R536 catasto deduzione del tipo di import (REORGANIZED_AND_CHARACTERIZED): early return
+    sulle chiavi particella; stima onesta neutra, test differenziale esaustivo;
+  - R538 gis URL delle sorgenti esterne (IMPROVED) file 40 -> 36: le due funzioni che
+    duplicavano la ricostruzione dell'URL condividono `_source_url_with_query`;
+    differenziale del reviewer su 120.000 casi con 38.723 collisioni di chiavi.
+- Slice bloccata per coverage: R537 (`catasto/routes/meter_readings.py`, coverage 77%).
+- Gate (clone privato INT53, giro completo): backend 10447 passati e 449 skip, smoke, tsc,
+  eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a zero
+  finding; Graphify catasto, operazioni, frontend e backend exit 0. Frontend 8203/8204: un
+  test di `riordino-issue-panel-r434`, file non toccato, fallisce solo sotto carico e passa
+  19/19 isolato in due esecuzioni.
+- Metriche di repository: Error 1709 -> 1708, Warning 2649 -> 2647, violation
+  4358 -> 4355, callable cognitive >200 7 -> 7, somma cognitive 73888 -> 73874. Goal
+  globale non raggiunto.
