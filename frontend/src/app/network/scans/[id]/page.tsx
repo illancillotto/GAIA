@@ -92,10 +92,6 @@ function ScanDetailContent({ token, scanId }: { token: string; scanId: number })
         return false;
       }
 
-      if (!normalizedSearch) {
-        return true;
-      }
-
       const haystack = [
         reference.resolved_label,
         reference.display_name,
@@ -123,10 +119,6 @@ function ScanDetailContent({ token, scanId }: { token: string; scanId: number })
     return scan.devices.filter((device) => {
       if (deviceStatusFilter !== "all" && device.status !== deviceStatusFilter) {
         return false;
-      }
-
-      if (!normalizedSearch) {
-        return true;
       }
 
       const haystack = [
@@ -283,10 +275,8 @@ function ScanDetailContent({ token, scanId }: { token: string; scanId: number })
             </div>
             <div className="mt-4 space-y-3">
               {filteredDiffChanges.map((change) => {
-                const reference = change.after || change.before;
-                if (!reference) {
-                  return null;
-                }
+                // filteredDiffChanges keeps only changes with an after/before reference.
+                const reference = (change.after || change.before)!;
                 return (
                   <div key={`${change.change_type}-${change.key}`} className="rounded-lg border border-gray-100 px-4 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
