@@ -590,6 +590,31 @@ describe("CatastoGisPage", () => {
     expect(screen.getByText("Area ND")).toBeInTheDocument();
   });
 
+  test.each([
+    ["a null selection result", null],
+    ["an empty selection result", { particelle: [], n_particelle: 0, truncated: false }],
+  ])("hides the expanded selected-parcel list for %s and before any drawing", async (_label, selectionResult) => {
+    mocks.selectionResult = selectionResult;
+    render(<CatastoGisPage />);
+    await screen.findByRole("heading", { name: "GIS" });
+    fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
+    expect(screen.queryByText(/Particelle Selezionate/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Map draw"));
+    await waitFor(() => expect(mocks.runSelection).toHaveBeenCalled());
+    expect(screen.queryByText(/Particelle Selezionate/)).not.toBeInTheDocument();
+  });
+
+  test("shows the expanded selected-parcel list only after a drawing with parcels", async () => {
+    render(<CatastoGisPage />);
+    await screen.findByRole("heading", { name: "GIS" });
+    fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
+    expect(screen.queryByText(/Particelle Selezionate/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Map draw"));
+    expect(await screen.findByText("Particelle Selezionate (1)")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByText("Clear drawing")[0]);
+    await waitFor(() => expect(screen.queryByText(/Particelle Selezionate/)).not.toBeInTheDocument());
+  });
+
   test.each([new Error("Errore rete"), "offline"])("surfaces archive and import failures: %s", async (failure) => {
     render(<CatastoGisPage />);
     await waitFor(() => expect(mocks.catastoGisListSavedSelections).toHaveBeenCalled());

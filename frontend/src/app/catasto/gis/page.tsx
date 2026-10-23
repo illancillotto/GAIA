@@ -1766,7 +1766,7 @@ export default function CatastoGisPage() {
                         nParticelle={result?.n_particelle}
                         orientation="vertical"
                       />
-                      {hasDrawing && result?.particelle && result.particelle.length > 0 && (
+                      {hasDrawing && !!result?.particelle.length && (
                         <div className="mt-4 border-t border-gray-200 pt-3">
                           <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-gray-500">
                             Particelle Selezionate ({result.particelle.length})
