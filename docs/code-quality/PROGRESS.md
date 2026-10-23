@@ -14760,3 +14760,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1724 -> 1722, Warning 2720 -> 2713, violation
   4444 -> 4435, callable cognitive >200 7 -> 7, somma cognitive 74343 -> 74276. Goal
   globale non raggiunto.
+
+## 2026-10-23 - Ondata 54 (gate mirati)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero
+  finding, coverage 100% full-file sui runtime toccati), tutte IMPROVED:
+  - R464 catasto creazione batch di scansione AdE 21 -> 15: contatori derivati (ogni
+    candidato e creato o scartato) e guardie appiattite, stesso ordine dei lookup;
+  - R465 presenze profilo contrattuale dai codici orario 21 -> 10: primo profilo operaio,
+    poi impiegato, in ordine di frequenza (differenziale su 250000 casi; i chiamanti usano
+    solo `contract_kind` e `standard_daily_minutes`, mapping GAIA-INAZ non toccato);
+  - R466 utenze classificazione intelligente dei documenti 21 -> 14: condizione sempre
+    vera e fallback superflui rimossi;
+  - R467 elaborazioni test del pool credenziali SISTER (somma del file 36 -> 33): test
+    della singola credenziale estratto, stop di cancellazione in un solo punto
+    (differenziale su 6000 scenari; caso limite con `onProgress` che solleva dopo un
+    abort non raggiungibile dall'unico chiamante);
+  - R468 dotazioni aggiornamento asset 20 -> 14: serializzazione dei valori di audit in un
+    helper.
+- Gate (clone privato INT42, modalita mirata): backend mirato exit 0; frontend
+  7993/8001 con 8 failure sotto carico in file non toccati, rieseguite isolate due volte a
+  204/204 (registrate come timing); smoke, tsc, eslint, quality-test, complexity-check,
+  next build, ratchet merge-base e branch a zero finding; Graphify catasto, presenze,
+  utenze, dotazioni, frontend e backend exit 0.
+- Metriche di repository: Error 1722 -> 1721, Warning 2713 -> 2707, violation
+  4435 -> 4428, callable cognitive >200 7 -> 7, somma cognitive 74276 -> 74243. Goal
+  globale non raggiunto.
