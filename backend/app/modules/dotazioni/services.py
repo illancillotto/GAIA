@@ -14,6 +14,10 @@ from app.modules.operazioni.models.vehicles import Vehicle
 from app.modules.organigramma.models import OrgUnit
 
 
+def _audit_value(value):
+    return str(value) if isinstance(value, UUID) else value
+
+
 def record_event(
     db: Session, asset: DotazioneAsset, actor: ApplicationUser, action: str, details: dict
 ) -> None:
@@ -59,7 +63,7 @@ def create_asset(db: Session, actor: ApplicationUser, values: dict) -> Dotazione
         asset,
         actor,
         "asset_created",
-        {key: str(value) if isinstance(value, UUID) else value for key, value in values.items()},
+        {key: _audit_value(value) for key, value in values.items()},
     )
     return asset
 
@@ -84,10 +88,7 @@ def update_asset(
     for key, value in values.items():
         old = getattr(asset, key)
         if old != value:
-            changes[key] = {
-                "before": str(old) if isinstance(old, UUID) else old,
-                "after": str(value) if isinstance(value, UUID) else value,
-            }
+            changes[key] = {"before": _audit_value(old), "after": _audit_value(value)}
             setattr(asset, key, value)
     asset.updated_by_user_id = actor.id
     record_event(db, asset, actor, "asset_updated", changes)

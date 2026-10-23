@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from app.models.section_permission import Section, UserSectionPermission
 from app.modules.dotazioni import custody
 from app.modules.dotazioni.models import DotazioneCustody, DotazioneEvent
-from app.modules.organigramma.models import OrgAssignment
+from app.modules.organigramma.models import OrgAssignment, OrgUnit
 
 from .test_api import asset
 
@@ -159,3 +159,29 @@ def test_code_normalization_and_inactive_unit(context):
         == 422
     )
     assert UUID(item["id"])
+
+
+def test_audit_details_serialize_uuid_values(context):
+    client, db, _, unit, _ = context
+    item = asset(context)
+    other = OrgUnit(nome="Sud", tipo="squadra")
+    db.add(other)
+    db.commit()
+    path = f"/api/dotazioni/assets/{item['id']}"
+    body = {"name": "Samsung", "assigned_org_unit_id": str(other.id), "is_active": False}
+    assert client.patch(path, json=body).status_code == 200
+    assert client.patch(path, json={"assigned_org_unit_id": None}).status_code == 200
+
+    def details(action):
+        rows = db.scalars(select(DotazioneEvent).where(DotazioneEvent.action == action)).all()
+        return sorted((row.details for row in rows), key=len, reverse=True)
+
+    created = details("asset_created")[0]
+    assert created["assigned_org_unit_id"] == str(unit.id)
+    assert created["name"] == "Samsung"
+    moved = {"before": str(unit.id), "after": str(other.id)}
+    cleared = {"before": str(other.id), "after": None}
+    first = {"assigned_org_unit_id": moved, "is_active": {"before": True, "after": False}}
+    assert details("asset_updated") == [first, {"assigned_org_unit_id": cleared}]
+    assert sorted(details("asset_assigned"), key=str) == sorted([moved, cleared], key=str)
+    assert details("asset_disabled") == [first]
