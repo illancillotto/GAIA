@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { catastoImportMeterReadings, catastoValidateMeterReadingsImport } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import { CatastoFilePicker } from "./file-picker";
 import { MeterReadingImportReport, type MeterReadingImportReportItem } from "./meter-reading-import-report";
 
@@ -17,17 +18,16 @@ export function MeterReadingImportPanel() {
   const [messages, setMessages] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [progressMessage, setProgressMessage] = useState<string | null>(null);
+  const annoOverride = anno ? Number(anno) : undefined;
 
   async function validateSingleFile(token: string, file: File): Promise<MeterReadingImportReportItem> {
-    const preview = await catastoValidateMeterReadingsImport(token, file, {
-      anno: anno ? Number(anno) : undefined,
-    });
+    const preview = await catastoValidateMeterReadingsImport(token, file, { anno: annoOverride });
     return { filename: file.name, preview };
   }
 
   async function handleValidateAll() {
     const token = getStoredAccessToken();
-    if (!token || selectedFiles.length === 0) return;
+    if (!token) return;
     try {
       setBusy("validate");
       setError(null);
@@ -40,7 +40,7 @@ export function MeterReadingImportPanel() {
       }
       setPreviews(results);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Validazione fallita");
+      setError(errorMessageOr(e, "Validazione fallita"));
     } finally {
       setProgressMessage(null);
       setBusy(null);
@@ -49,7 +49,7 @@ export function MeterReadingImportPanel() {
 
   async function handleImportAll() {
     const token = getStoredAccessToken();
-    if (!token || selectedFiles.length === 0) return;
+    if (!token) return;
     try {
       setBusy("import");
       setError(null);
@@ -59,10 +59,7 @@ export function MeterReadingImportPanel() {
       const nextPreviews: MeterReadingImportReportItem[] = [];
       for (const file of selectedFiles) {
         setProgressMessage(`Import ${file.name}...`);
-        const result = await catastoImportMeterReadings(token, file, {
-          anno: anno ? Number(anno) : undefined,
-          mode,
-        });
+        const result = await catastoImportMeterReadings(token, file, { anno: annoOverride, mode });
         importMessages.push(
           `${file.name}: ${result.righe_importate} righe salvate, ${result.righe_con_warning} con warning, ${result.righe_scartate} scartate.`,
         );
@@ -71,7 +68,7 @@ export function MeterReadingImportPanel() {
       setMessages(importMessages);
       setPreviews(nextPreviews);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Import fallito");
+      setError(errorMessageOr(e, "Import fallito"));
     } finally {
       setProgressMessage(null);
       setBusy(null);
