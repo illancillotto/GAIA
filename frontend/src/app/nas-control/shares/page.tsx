@@ -13,6 +13,7 @@ import { FolderIcon, SearchIcon } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/badge";
 import { getEffectivePermissions, getShares } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { EffectivePermission, Share } from "@/types/api";
 
 type SectorFilter = "all" | "with-sector" | "without-sector";
@@ -48,7 +49,7 @@ function SharesPageContent() {
         setPermissions(permissionItems);
         setError(null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento share");
+        setError(errorMessageOr(loadError, "Errore caricamento share"));
       }
     }
 
@@ -89,8 +90,7 @@ function SharesPageContent() {
 
     return shareRows
       .filter((share) => {
-        if (sectorFilter === "with-sector" && !share.sector) return false;
-        if (sectorFilter === "without-sector" && share.sector) return false;
+        if (sectorFilter !== "all" && Boolean(share.sector) !== (sectorFilter === "with-sector")) return false;
 
         if (!normalizedSearch) return true;
 
