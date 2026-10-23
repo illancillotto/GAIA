@@ -36,6 +36,10 @@ function groupLabel(row: UnresolvedRow): string {
   return row.card_code ? `Tessera ${row.card_code}` : row.targa ?? "?";
 }
 
+function isAssigned(sel: string | undefined): sel is string {
+  return Boolean(sel) && sel !== "skip";
+}
+
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
   try {
@@ -215,9 +219,7 @@ function WizardStep({
     return Array.from(map.entries()).map(([key, val]) => ({ key, ...val }));
   }, [unresolved]);
 
-  function setGroupVehicle(groupKey_: string, vehicleId: string) {
-    const group = groups.find((g) => g.key === groupKey_);
-    if (!group) return;
+  function setGroupVehicle(group: (typeof groups)[number], vehicleId: string) {
     setSelections((prev) => {
       const next = { ...prev };
       for (const row of group.rows) next[row.row_index] = vehicleId;
@@ -233,10 +235,7 @@ function WizardStep({
 
   async function handleSubmit() {
     const resolutions = unresolved
-      .filter((row) => {
-        const sel = selections[row.row_index];
-        return sel && sel !== "skip";
-      })
+      .filter((row) => isAssigned(selections[row.row_index]))
       .map((row) => ({
         vehicle_id: selections[row.row_index],
         fueled_at_iso: row.fueled_at_iso ?? "",
@@ -248,8 +247,6 @@ function WizardStep({
         notes_extra: row.notes_extra,
         unresolved_id: row.db_id ?? null,
       }));
-
-    if (resolutions.length === 0) { onDone(0); return; }
 
     setSubmitting(true);
     setError(null);
@@ -263,7 +260,7 @@ function WizardStep({
     }
   }
 
-  const resolvedCount = Object.values(selections).filter((v) => v && v !== "skip").length;
+  const resolvedCount = Object.values(selections).filter(isAssigned).length;
   const skippedCount = Object.values(selections).filter((v) => v === "skip").length;
 
   return (
@@ -291,7 +288,7 @@ function WizardStep({
           const groupSearch = vehicleSearch[group.key] ?? "";
           const options = filteredVehicles(groupSearch);
           // Check if all rows in group have same selection
-          const groupSel = group.rows[0] ? selections[group.rows[0].row_index] : undefined;
+          const groupSel = selections[group.rows[0].row_index];
           const allSame = group.rows.every((r) => selections[r.row_index] === groupSel);
 
           return (
@@ -327,7 +324,7 @@ function WizardStep({
                             key={v.id}
                             className="block w-full px-3 py-2 text-left text-xs text-gray-800 hover:bg-[#f0f7f3] transition"
                             onClick={() => {
-                              setGroupVehicle(group.key, v.id);
+                              setGroupVehicle(group, v.id);
                               setVehicleSearch((prev) => ({ ...prev, [group.key]: v.label }));
                             }}
                           >
@@ -337,9 +334,9 @@ function WizardStep({
                       )}
                     </div>
                   )}
-                  {allSame && groupSel && groupSel !== "skip" && (
+                  {allSame && isAssigned(groupSel) && (
                     <p className="mt-1 text-[10px] text-emerald-700 font-semibold">
-                      ✓ {vehicles.find((v) => v.id === groupSel)?.label ?? groupSel}
+                      ✓ {vehicles.find((v) => v.id === groupSel)?.label}
                     </p>
                   )}
                 </div>
@@ -349,7 +346,7 @@ function WizardStep({
               <div className="mt-4 space-y-2">
                 {group.rows.map((row) => {
                   const sel = selections[row.row_index];
-                  const selectedVehicle = sel && sel !== "skip" ? vehicles.find((v) => v.id === sel) : null;
+                  const selectedVehicle = isAssigned(sel) ? vehicles.find((v) => v.id === sel) : null;
                   return (
                     <div
                       key={row.row_index}
