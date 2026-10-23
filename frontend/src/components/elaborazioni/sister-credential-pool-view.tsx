@@ -41,6 +41,12 @@ export type SisterCredentialPoolViewProps = {
 
 type PhasePresentation = { label: string; className: string; dotClassName: string };
 const TERMINAL_PHASES = new Set<SisterCredentialTestPhase>(["success", "warning", "error"]);
+const POOL_PROGRESS_TITLES: Record<Exclude<PoolRunStatus, "idle">, string> = {
+  running: "Verifica sequenziale in corso",
+  stopping: "Interruzione in corso",
+  completed: "Verifica del pool completata",
+  cancelled: "Verifica del pool interrotta",
+};
 
 function isActiveCredential(credential: ElaborazioneCredential): boolean {
   return credential.active;
@@ -87,18 +93,13 @@ function PoolProgress({
   onCancel,
 }: Pick<SisterCredentialPoolViewProps, "credentials" | "progressById" | "onCancel"> & { status: PoolRunStatus }) {
   if (status === "idle") return null;
-  let successCount = 0;
-  let warningCount = 0;
-  let errorCount = 0;
-  for (const item of Object.values(progressById)) {
-    if (item.phase === "success") successCount += 1;
-    if (item.phase === "warning") warningCount += 1;
-    if (item.phase === "error") errorCount += 1;
-  }
+  const phaseCounts: Record<SisterCredentialTestPhase, number> = { queued: 0, running: 0, success: 0, warning: 0, error: 0, stopped: 0 };
+  for (const item of Object.values(progressById)) phaseCounts[item.phase] += 1;
+  const { success: successCount, warning: warningCount, error: errorCount } = phaseCounts;
   const testedCount = successCount + warningCount + errorCount;
   const percentage = credentials.length > 0 ? Math.round((testedCount / credentials.length) * 100) : 0;
   const runningCredential = credentials.find((credential) => progressById[credential.id]?.phase === "running");
-  const title = status === "completed" ? "Verifica del pool completata" : status === "cancelled" ? "Verifica del pool interrotta" : status === "stopping" ? "Interruzione in corso" : "Verifica sequenziale in corso";
+  const title = POOL_PROGRESS_TITLES[status];
 
   return <div className="border-b border-[#dfe7dd] bg-[linear-gradient(110deg,_#f0f7f2,_#f8fbf8_55%,_#eef6f7)] px-4 py-4">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-semibold text-[#173d2a]">{title}</p><p className="mt-1 text-xs leading-5 text-gray-600">{runningCredential ? `Account corrente: ${runningCredential.label}. I test non vengono mai eseguiti in parallelo.` : `${testedCount} credenziali testate su ${credentials.length}.`}</p></div>
