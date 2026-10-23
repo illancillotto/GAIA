@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import pandas as pd
-from app.modules.catasto.services.comuni_reference import get_comune_by_capacitas_code, load_comuni_reference
+
+from app.modules.catasto.services.comuni_reference import (
+    get_comune_by_capacitas_code,
+    load_comuni_reference,
+)
 
 _comuni_df: pd.DataFrame | None = None
 
@@ -18,6 +22,15 @@ def _get_comuni() -> pd.DataFrame:
     return _comuni_df
 
 
+def _is_valid_persona_fisica(cf: str) -> bool:
+    try:
+        if _codicefiscale is not None:
+            return bool(_codicefiscale.isvalid(cf))
+        return _is_valid_cf_checksum(cf)
+    except Exception:
+        return False
+
+
 def validate_codice_fiscale(cf_raw: str | None) -> dict[str, object | None]:
     if not cf_raw or str(cf_raw).strip() == "" or str(cf_raw).upper() == "NAN":
         return {
@@ -29,39 +42,23 @@ def validate_codice_fiscale(cf_raw: str | None) -> dict[str, object | None]:
 
     cf = str(cf_raw).upper().strip()
     if len(cf) == 16:
-        try:
-            if _codicefiscale is not None:
-                is_valid = bool(_codicefiscale.isvalid(cf))
-            else:
-                is_valid = _is_valid_cf_checksum(cf)
-            return {
-                "cf_normalizzato": cf,
-                "is_valid": is_valid,
-                "tipo": "PF",
-                "error_code": None if is_valid else "CHECKSUM_ERRATO",
-            }
-        except Exception:
-            return {
-                "cf_normalizzato": cf,
-                "is_valid": False,
-                "tipo": "PF",
-                "error_code": "CHECKSUM_ERRATO",
-            }
-
-    if len(cf) == 11 and cf.isdigit():
+        tipo = "PF"
+        is_valid = _is_valid_persona_fisica(cf)
+    elif len(cf) == 11 and cf.isdigit():
+        tipo = "PG"
         is_valid = _check_digit_piva(cf)
+    else:
         return {
             "cf_normalizzato": cf,
-            "is_valid": is_valid,
-            "tipo": "PG",
-            "error_code": None if is_valid else "CHECKSUM_ERRATO",
+            "is_valid": False,
+            "tipo": "FORMATO_SCONOSCIUTO",
+            "error_code": "FORMATO_NON_RICONOSCIUTO",
         }
-
     return {
         "cf_normalizzato": cf,
-        "is_valid": False,
-        "tipo": "FORMATO_SCONOSCIUTO",
-        "error_code": "FORMATO_NON_RICONOSCIUTO",
+        "is_valid": is_valid,
+        "tipo": tipo,
+        "error_code": None if is_valid else "CHECKSUM_ERRATO",
     }
 
 
