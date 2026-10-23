@@ -36,8 +36,8 @@ const STATIC_MAP_PROPS = {
 };
 
 function formatCoordinate(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return "—";
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 6, maximumFractionDigits: 6 });
+  if (!Number.isFinite(value)) return "—"; // Number.isFinite e false anche per null/undefined
+  return value!.toLocaleString("it-IT", { minimumFractionDigits: 6, maximumFractionDigits: 6 });
 }
 
 export function ParticellaGisDialog({
