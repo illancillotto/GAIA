@@ -38,6 +38,28 @@ const emptySummary: DashboardSummary = {
   sync_runs: 0,
 };
 
+type SessionNoticeProps = { badge: string; title: string; description: string; loadError: string | null };
+
+function SessionNotice({ badge, title, description, loadError }: SessionNoticeProps) {
+  return (
+    <main className="auth-shell">
+      <section className="auth-card">
+        <p className="mb-2 inline-flex rounded-full bg-[#EAF3E8] px-3 py-1 text-xs font-medium text-[#1D4E35]">
+          {badge}
+        </p>
+        <h1 className="page-heading">{title}</h1>
+        <p className="mt-2 text-sm text-gray-500">{description}</p>
+        <p className={`mt-4 text-sm ${loadError ? "text-red-600" : "text-gray-500"}`}>
+          {loadError ?? "Accedi per caricare i dati reali dal backend."}
+        </p>
+        <Link className="btn-primary mt-6" href="/login">
+          Vai al login
+        </Link>
+      </section>
+    </main>
+  );
+}
+
 export default function AccessiPage() {
   const router = useRouter();
   const [summary, setSummary] = useState<DashboardSummary>(emptySummary);
@@ -169,45 +191,23 @@ export default function AccessiPage() {
 
   if (isCheckingSession) {
     return (
-      <main className="auth-shell">
-        <section className="auth-card">
-          <p className="mb-2 inline-flex rounded-full bg-[#EAF3E8] px-3 py-1 text-xs font-medium text-[#1D4E35]">
-            Reindirizzamento
-          </p>
-          <h1 className="page-heading">Verifica sessione</h1>
-          <p className="mt-2 text-sm text-gray-500">
-            Controllo credenziali locali e connessione al backend.
-          </p>
-          <p className={`mt-4 text-sm ${loadError ? "text-red-600" : "text-gray-500"}`}>
-            {loadError ?? "Accedi per caricare i dati reali dal backend."}
-          </p>
-          <Link className="btn-primary mt-6" href="/login">
-            Vai al login
-          </Link>
-        </section>
-      </main>
+      <SessionNotice
+        badge="Reindirizzamento"
+        title="Verifica sessione"
+        description="Controllo credenziali locali e connessione al backend."
+        loadError={loadError}
+      />
     );
   }
 
   if (!currentUser) {
     return (
-      <main className="auth-shell">
-        <section className="auth-card">
-          <p className="mb-2 inline-flex rounded-full bg-[#EAF3E8] px-3 py-1 text-xs font-medium text-[#1D4E35]">
-            Accesso richiesto
-          </p>
-          <h1 className="page-heading">NAS Control</h1>
-          <p className="mt-2 text-sm text-gray-500">
-            Effettua il login per consultare utenti, share e permessi effettivi.
-          </p>
-          <p className={`mt-4 text-sm ${loadError ? "text-red-600" : "text-gray-500"}`}>
-            {loadError ?? "Accedi per caricare i dati reali dal backend."}
-          </p>
-          <Link className="btn-primary mt-6" href="/login">
-            Vai al login
-          </Link>
-        </section>
-      </main>
+      <SessionNotice
+        badge="Accesso richiesto"
+        title="NAS Control"
+        description="Effettua il login per consultare utenti, share e permessi effettivi."
+        loadError={loadError}
+      />
     );
   }
 
