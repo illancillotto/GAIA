@@ -8,7 +8,7 @@ import { ElaborazioneWorkspaceModal } from "@/components/elaborazioni/workspace-
 import { ModuleWorkspaceKpiRow, ModuleWorkspaceKpiTile } from "@/components/layout/module-workspace-hero";
 import { RefreshIcon, TruckIcon } from "@/components/ui/icons";
 import { getVehicleAutodocSyncStatus, queueVehicleAutodocSync, type VehicleAutodocSyncJob } from "@/features/operazioni/api/client";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 
 function formatMetricNumber(value: number | null | undefined, maximumFractionDigits = 0): string {
   if (value == null) return "—";
@@ -42,7 +42,7 @@ export function ElaborazioniAutodocWorkspace({ embedded = false }: { embedded?: 
       setJob(response);
       setError(null);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento stato AUTODOC");
+      setError(errorMessageOr(loadError, "Errore caricamento stato AUTODOC"));
     }
   }, []);
 
@@ -67,7 +67,7 @@ export function ElaborazioniAutodocWorkspace({ embedded = false }: { embedded?: 
       setError(null);
       await loadStatus();
     } catch (queueError) {
-      setError(queueError instanceof Error ? queueError.message : "Errore avvio sync AUTODOC");
+      setError(errorMessageOr(queueError, "Errore avvio sync AUTODOC"));
     } finally {
       setBusy(null);
     }
@@ -99,8 +99,8 @@ export function ElaborazioniAutodocWorkspace({ embedded = false }: { embedded?: 
       >
         <ModuleWorkspaceKpiRow compact={embedded}>
           <ModuleWorkspaceKpiTile compact={embedded} label="Ultimo stato" value={formatAutodocStatus(job?.status)} hint={job?.started_at ? `Avvio ${formatDateTime(job.started_at)}` : "Nessun job registrato"} />
-          <ModuleWorkspaceKpiTile compact={embedded} label="Sincronizzati" variant="emerald" value={formatMetricNumber(job?.records_synced ?? null)} hint={`Skippati ${formatMetricNumber(job?.records_skipped ?? null)}`} />
-          <ModuleWorkspaceKpiTile compact={embedded} label="Errori" variant={(job?.records_errors ?? 0) > 0 ? "amber" : "default"} value={formatMetricNumber(job?.records_errors ?? null)} hint={job?.finished_at ? `Fine ${formatDateTime(job.finished_at)}` : "Job non concluso"} />
+          <ModuleWorkspaceKpiTile compact={embedded} label="Sincronizzati" variant="emerald" value={formatMetricNumber(job?.records_synced)} hint={`Skippati ${formatMetricNumber(job?.records_skipped)}`} />
+          <ModuleWorkspaceKpiTile compact={embedded} label="Errori" variant={(job?.records_errors ?? 0) > 0 ? "amber" : "default"} value={formatMetricNumber(job?.records_errors)} hint={job?.finished_at ? `Fine ${formatDateTime(job.finished_at)}` : "Job non concluso"} />
           <ModuleWorkspaceKpiTile compact={embedded} label="Modalità" value={job?.params_json?.force_refresh ? "Refresh URL salvati" : "Solo non sincronizzati"} hint="Solo mezzi con link AUTODOC salvato" />
         </ModuleWorkspaceKpiRow>
       </ElaborazioneHero>
