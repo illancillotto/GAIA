@@ -63,6 +63,9 @@ describe("territorio unified search helpers", () => {
     ] }, "arb");
     expect(municipalities[0]).toMatchObject({ label: "Arborea", source: "RAS SITR" });
     expect(municipalityResults({ type: "FeatureCollection", features: [
+      { type: "Feature", properties: { name: "Terralba" }, geometry: { type: "Point", coordinates: [8.6, 39.7] } },
+    ] }, "terr")[0].id).toBe("comune:0");
+    expect(municipalityResults({ type: "FeatureCollection", features: [
       { type: "Feature", properties: { nome: "Oristano" }, geometry: null },
       { type: "Feature", properties: null, geometry: { type: "Point", coordinates: [8.6, 39.9] } },
       { type: "Feature", properties: { nome: null, name: "  " }, geometry: { type: "Point", coordinates: [8.6, 39.9] } },
@@ -76,5 +79,39 @@ describe("territorio unified search helpers", () => {
     expect(deliveryPointResults([{ ...feature, id: "dp3", properties: { code: "B1" } }], "b1")[0].id).toBe("pdc:dp3");
     expect(deliveryPointResults([{ ...feature, properties: {} }], "x")).toEqual([]);
     expect(deliveryPointResults([{ ...feature, id: undefined, properties: {} }], "x")).toEqual([]);
+  });
+
+  test("keeps delivery point matching, dedupe, order and limit stable", () => {
+    const point = (properties: GeoJSON.GeoJsonProperties, extra: Partial<GeoJSON.Feature> = {}) => ({
+      type: "Feature", properties, geometry: { type: "Point", coordinates: [8.6, 39.9] }, ...extra,
+    }) as GeoJSON.Feature;
+    const labels = (items: ReturnType<typeof deliveryPointResults>) => items.map((item) => [item.id, item.label, item.detail]);
+
+    expect(labels(deliveryPointResults([
+      point({ id: "a", punto_consegna_code: " PDC-1 ", distretto: "Distretto 7" }),
+      point({ id: "b", code: "X-2", distretto_code: "07" }),
+      point({ id: "a", punto_consegna_code: "PDC-9", distretto_code: "07" }),
+      point({ id: "b", code: "X-4", distretto_code: "07" }),
+      point({ id: 0, PUNTO_CONSEGNA: "Z-3", DISTRETTO_CODE: "07" }),
+    ], "  07 "))).toEqual([["pdc:b", "PdC X-2", "Distretto 07"], ["pdc:a", "PdC PDC-9", "Distretto 07"], ["pdc:0", "PdC Z-3", "Distretto 07"]]);
+    expect(labels(deliveryPointResults([point({ id: "c", code: "Pdc-10", distretto_code: "12" })], "pdc-10 12"))).toEqual([["pdc:c", "PdC Pdc-10", "Distretto 12"]]);
+    expect(deliveryPointResults([point({ id: "d", code: "Q1" })], "q1 ")).toHaveLength(1);
+    expect(deliveryPointResults([point({ id: "d", code: "Q1" })], "null")).toEqual([]);
+    expect(deliveryPointResults([point({ id: "e", distretto_code: "12" })], "12")).toEqual([]);
+    expect(deliveryPointResults([point({ id: "e", distretto_code: "12" })], "")).toEqual([]);
+    expect(deliveryPointResults([point({ id: "f", code: "  ", distretto_code: "12" })], "12")).toEqual([]);
+    expect(deliveryPointResults([point({ id: "g", code: "R1" }, { geometry: null })], "r1")).toEqual([]);
+    expect(deliveryPointResults([point({ id: "", code: "R1" })], "r1")).toEqual([]);
+    expect(deliveryPointResults([point(null, { id: 5 })], "")).toEqual([]);
+    expect(deliveryPointResults([point({ id: "h", code: "R1" })], "r2")).toEqual([]);
+
+    const many = Array.from({ length: 10 }, (_, index) => point({ id: `m${index}`, code: `M${index}` }));
+    const limited = deliveryPointResults(many, "m");
+    expect(limited.map((item) => item.id)).toEqual(["pdc:m0", "pdc:m1", "pdc:m2", "pdc:m3", "pdc:m4", "pdc:m5", "pdc:m6", "pdc:m7"]);
+    expect(limited[0]).toEqual({
+      id: "pdc:m0", kind: "pdc", label: "PdC M0", detail: "Punto di consegna GAIA", source: "GAIA PdC",
+      bbox: [8.6, 39.9, 8.6, 39.9], feature: many[0],
+    });
+    expect(limited[0].feature).toBe(many[0]);
   });
 });

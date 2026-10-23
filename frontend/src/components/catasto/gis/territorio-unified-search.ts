@@ -134,9 +134,9 @@ export function deliveryPointResults(features: GeoJSON.Feature[], query: string)
     const id = String(feature.properties?.id ?? feature.id ?? "");
     const code = propertyText(feature.properties, ["punto_consegna_code", "punto_consegna", "code"]);
     const district = propertyText(feature.properties, ["distretto_code", "distretto"]);
-    const haystack = `${code ?? ""} ${district ?? ""}`.toLocaleLowerCase("it");
+    const districtText = district ?? "";
     const bbox = geometryBbox(feature.geometry);
-    if (!id || !code || seen.has(id) || !haystack.includes(normalized) || !bbox) return [];
+    if (!id || !code || seen.has(id) || !`${code} ${districtText}`.toLocaleLowerCase("it").includes(normalized) || !bbox) return [];
     seen.add(id);
     return [{
       id: `pdc:${id}`,
