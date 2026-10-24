@@ -260,25 +260,25 @@ def _upsert_person(
     cf: str,
     current_user: ApplicationUser,
 ) -> str:
-    cognome = _clean(row.get("cognome")) or _clean(row.get("denominazione")) or "SCONOSCIUTO"
+    cognome = _first_clean(row, "cognome", "denominazione") or "SCONOSCIUTO"
     nome = _clean(row.get("nome")) or ""
 
     existing_person = _find_person_by_cf(db, cf)
     subject = db.get(AnagraficaSubject, existing_person.subject_id) if existing_person else None
     now = datetime.now(UTC)
-    source_name_raw = f"{cognome} {nome}".strip() or cf
+    source_name_raw = f"{cognome} {nome}".strip()
 
     new_data = {
         "cognome": cognome,
         "nome": nome,
         "codice_fiscale": cf,
         "data_nascita": _parse_date(row.get("data_nascita")),
-        "comune_nascita": _clean(row.get("luogo_nascita")) or _clean(row.get("luogo_nascita_est")),
+        "comune_nascita": _first_clean(row, "luogo_nascita", "luogo_nascita_est"),
         "indirizzo": _build_address(row),
         "comune_residenza": _build_city(row.get("citta_res"), row.get("prov_res")),
         "cap": _clean(row.get("cap_res")),
         "email": _clean(row.get("email")),
-        "telefono": _clean(row.get("mobile")) or _clean(row.get("telefono")),
+        "telefono": _first_clean(row, "mobile", "telefono"),
         "note": _build_person_note(row),
     }
 
@@ -350,13 +350,7 @@ def _upsert_company(
     piva: str | None,
     current_user: ApplicationUser,
 ) -> str:
-    ragione_sociale = (
-        _clean(row.get("denominazione"))
-        or _clean(row.get("cognome"))
-        or piva
-        or cf
-        or "SCONOSCIUTO"
-    )
+    ragione_sociale = _first_clean(row, "denominazione", "cognome") or piva or cf or "SCONOSCIUTO"
 
     existing_company = _find_company(db, cf, piva)
     subject = db.get(AnagraficaSubject, existing_company.subject_id) if existing_company else None
@@ -370,8 +364,8 @@ def _upsert_company(
         "sede_legale": _build_address(row),
         "comune_sede": _build_city(row.get("citta_res"), row.get("prov_res")),
         "cap": _clean(row.get("cap_res")),
-        "email_pec": _clean(row.get("pec")) or _clean(row.get("email")),
-        "telefono": _clean(row.get("mobile")) or _clean(row.get("telefono")),
+        "email_pec": _first_clean(row, "pec", "email"),
+        "telefono": _first_clean(row, "mobile", "telefono"),
         "note": _build_company_note(row),
     }
 
@@ -432,11 +426,7 @@ def _upsert_anomaly(
     row_number: int,
     current_user: ApplicationUser,
 ) -> str:
-    denominazione = (
-        _clean(row.get("denominazione"))
-        or _clean(row.get("cognome"))
-        or f"ANOMALIA riga {row_number}"
-    )
+    denominazione = _first_clean(row, "denominazione", "cognome") or f"ANOMALIA riga {row_number}"
     now = datetime.now(UTC)
 
     subject = AnagraficaSubject(
@@ -468,6 +458,14 @@ def _clean(value: Any) -> str | None:
         return None
     s = str(value).strip()
     return s or None
+
+
+def _first_clean(row: dict[str, Any], *keys: str) -> str | None:
+    for key in keys:
+        value = _clean(row.get(key))
+        if value:
+            return value
+    return None
 
 
 def _normalize_id(value: Any) -> str:
