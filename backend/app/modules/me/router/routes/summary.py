@@ -116,6 +116,44 @@ def _operazioni_summary_totals(
     )
 
 
+class _PresenzeSummaryTotals(NamedTuple):
+    ordinary_minutes: int = 0
+    extra_minutes: int = 0
+    absence_minutes: int = 0
+    worked_days: int = 0
+    anomaly_days: int = 0
+    km_from_presenze: float = 0.0
+
+
+def _presenze_summary_totals(
+    db: Session,
+    user_id: int,
+    resolved_start: date,
+    resolved_end: date,
+) -> _PresenzeSummaryTotals:
+    records = (
+        db.execute(
+            select(PresenzeDailyRecord).where(
+                PresenzeDailyRecord.application_user_id == user_id,
+                PresenzeDailyRecord.work_date >= resolved_start,
+                PresenzeDailyRecord.work_date <= resolved_end,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # Normalized once: the total and the worked-days count share the same None -> 0 rule.
+    ordinary_per_record = [record.ordinary_minutes or 0 for record in records]
+    return _PresenzeSummaryTotals(
+        ordinary_minutes=sum(ordinary_per_record),
+        extra_minutes=sum(_daily_record_effective_extra_minutes(record) for record in records),
+        absence_minutes=sum(record.absence_minutes or 0 for record in records),
+        worked_days=sum(1 for minutes in ordinary_per_record if minutes > 0),
+        anomaly_days=sum(1 for record in records if _daily_record_has_anomaly(record)),
+        km_from_presenze=float(sum(record.km_value or 0 for record in records)),
+    )
+
+
 # Preserve legacy callable layout so the complexity ratchet remains comparable.
 # fmt: off
 @router.get("/summary", response_model=MeSummaryResponse, response_model_exclude_none=True)
@@ -127,27 +165,9 @@ def get_me_summary(
 ) -> MeSummaryResponse:
     resolved_start, resolved_end = _resolve_period_bounds(period_start, period_end)
 
-    ordinary_minutes = 0
-    extra_minutes = 0
-    absence_minutes = 0
-    worked_days = 0
-    anomaly_days = 0
-    km_from_presenze = 0.0
-
+    presenze = _PresenzeSummaryTotals()
     if _module_enabled(current_user, "presenze"):
-        records = db.execute(
-            select(PresenzeDailyRecord).where(
-                PresenzeDailyRecord.application_user_id == current_user.id,
-                PresenzeDailyRecord.work_date >= resolved_start,
-                PresenzeDailyRecord.work_date <= resolved_end,
-            )
-        ).scalars().all()
-        ordinary_minutes = sum(record.ordinary_minutes or 0 for record in records)
-        extra_minutes = sum(_daily_record_effective_extra_minutes(record) for record in records)
-        absence_minutes = sum(record.absence_minutes or 0 for record in records)
-        worked_days = sum(1 for record in records if (record.ordinary_minutes or 0) > 0)
-        anomaly_days = sum(1 for record in records if _daily_record_has_anomaly(record))
-        km_from_presenze = float(sum(record.km_value or 0 for record in records))
+        presenze = _presenze_summary_totals(db, current_user.id, resolved_start, resolved_end)
 
     operazioni = _OperazioniSummaryTotals()
     if _module_enabled(current_user, "operazioni"):
@@ -176,19 +196,19 @@ def get_me_summary(
         period_start=resolved_start,
         period_end=resolved_end,
         presenze=MeSummaryPresenzeMetrics(
-            ordinary_hours=_hours_from_minutes(ordinary_minutes),
-            extra_hours=_hours_from_minutes(extra_minutes),
-            absence_hours=_hours_from_minutes(absence_minutes),
-            worked_days=worked_days,
-            anomaly_days=anomaly_days,
-            km=km_from_presenze,
+            ordinary_hours=_hours_from_minutes(presenze.ordinary_minutes),
+            extra_hours=_hours_from_minutes(presenze.extra_minutes),
+            absence_hours=_hours_from_minutes(presenze.absence_minutes),
+            worked_days=presenze.worked_days,
+            anomaly_days=presenze.anomaly_days,
+            km=presenze.km_from_presenze,
         ),
-        ordinary_minutes=ordinary_minutes,
-        extra_minutes=extra_minutes,
-        absence_minutes=absence_minutes,
-        worked_days=worked_days,
-        anomaly_days=anomaly_days,
-        km_from_presenze=km_from_presenze,
+        ordinary_minutes=presenze.ordinary_minutes,
+        extra_minutes=presenze.extra_minutes,
+        absence_minutes=presenze.absence_minutes,
+        worked_days=presenze.worked_days,
+        anomaly_days=presenze.anomaly_days,
+        km_from_presenze=presenze.km_from_presenze,
         activities_count=operazioni.activities_count,
         activity_minutes=operazioni.activity_minutes,
         reports_count=operazioni.reports_count,
