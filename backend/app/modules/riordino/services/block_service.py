@@ -15,15 +15,14 @@ from app.models.application_user import ApplicationUser
 from app.models.catasto import CatastoDocument
 from app.models.catasto_phase1 import CatAdeParticella, CatCapacitasGridRow, CatParticella
 from app.models.elaborazioni import ElaborazioneRichiesta, ElaborazioneRichiestaStatus
-from app.schemas.elaborazioni import ElaborazioneRichiestaCreateRequest
-from app.services.elaborazioni_batches import (
-    BatchConflictError,
-    BatchValidationError,
-    create_single_visura_batch,
-    get_batch_requests,
+from app.modules.riordino.enums import (
+    PHASE_1,
+    PHASE_2,
+    EventType,
+    PhaseStatus,
+    PracticeStatus,
+    StepStatus,
 )
-from app.services.elaborazioni_credentials import ElaborazioneCredentialConfigurationError
-from app.modules.riordino.enums import EventType, PHASE_1, PHASE_2, PhaseStatus, PracticeStatus, StepStatus
 from app.modules.riordino.models import (
     RiordinoBlock,
     RiordinoBlockAssignment,
@@ -35,7 +34,14 @@ from app.modules.riordino.models import (
 )
 from app.modules.riordino.services.common import require_admin_like, utcnow
 from app.modules.riordino.services.practice_service import create_practice
-
+from app.schemas.elaborazioni import ElaborazioneRichiestaCreateRequest
+from app.services.elaborazioni_batches import (
+    BatchConflictError,
+    BatchValidationError,
+    create_single_visura_batch,
+    get_batch_requests,
+)
+from app.services.elaborazioni_credentials import ElaborazioneCredentialConfigurationError
 
 ASSIGNMENT_COORDINATOR = "coordinator"
 ASSIGNMENT_OPERATOR = "operator"
@@ -437,7 +443,7 @@ def _count_values(values: list[str]) -> dict[str, int]:
 
 def get_block_coordinator_summary(db: Session, block_id: UUID, current_user: ApplicationUser) -> dict:
     block = get_block(db, block_id, current_user)
-    if current_user.role not in {"admin", "super_admin"} and current_user.id != block.coordinator_user_id:
+    if not _can_coordinate_block(block, current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Coordinator summary requires coordinator role")
 
     wizard = _build_block_wizard(block)
@@ -774,33 +780,30 @@ def complete_sister_visura(
 
 
 def _block_export_rows(block: RiordinoBlock) -> list[dict[str, object]]:
-    rows: list[dict[str, object]] = []
-    for snapshot in sorted(block.parcel_snapshots, key=lambda item: (item.foglio or "", item.particella or "")):
-        capacitas_payload = snapshot.capacitas_payload_json or {}
-        rows.append(
-            {
-                "block_code": block.code,
-                "block_title": block.title,
-                "block_status": block.status,
-                "municipality": block.municipality or "",
-                "selection_type": block.selection_type,
-                "national_cadastral_reference": snapshot.national_cadastral_reference,
-                "codice_catastale": snapshot.codice_catastale or "",
-                "foglio": snapshot.foglio or "",
-                "particella": snapshot.particella or "",
-                "catasto_match_status": snapshot.cat_particella_match_status,
-                "catasto_match_reason": snapshot.cat_particella_match_reason or "",
-                "capacitas_match_status": capacitas_payload.get("match_status", "not_checked"),
-                "operator_review_status": snapshot.operator_review_status,
-                "operator_review_notes": snapshot.operator_review_notes or "",
-                "sister_visura_status": snapshot.sister_visura_status,
-                "sister_visura_request_id": snapshot.sister_visura_request_id or "",
-                "sister_visura_document_ref": snapshot.sister_visura_document_ref or "",
-                "reviewed_by": snapshot.reviewed_by or "",
-                "reviewed_at": snapshot.reviewed_at.isoformat() if snapshot.reviewed_at else "",
-            }
-        )
-    return rows
+    return [
+        {
+            "block_code": block.code,
+            "block_title": block.title,
+            "block_status": block.status,
+            "municipality": block.municipality or "",
+            "selection_type": block.selection_type,
+            "national_cadastral_reference": snapshot.national_cadastral_reference,
+            "codice_catastale": snapshot.codice_catastale or "",
+            "foglio": snapshot.foglio or "",
+            "particella": snapshot.particella or "",
+            "catasto_match_status": snapshot.cat_particella_match_status,
+            "catasto_match_reason": snapshot.cat_particella_match_reason or "",
+            "capacitas_match_status": (snapshot.capacitas_payload_json or {}).get("match_status", "not_checked"),
+            "operator_review_status": snapshot.operator_review_status,
+            "operator_review_notes": snapshot.operator_review_notes or "",
+            "sister_visura_status": snapshot.sister_visura_status,
+            "sister_visura_request_id": snapshot.sister_visura_request_id or "",
+            "sister_visura_document_ref": snapshot.sister_visura_document_ref or "",
+            "reviewed_by": snapshot.reviewed_by or "",
+            "reviewed_at": snapshot.reviewed_at.isoformat() if snapshot.reviewed_at else "",
+        }
+        for snapshot in sorted(block.parcel_snapshots, key=lambda item: (item.foglio or "", item.particella or ""))
+    ]
 
 
 def export_block_summary_csv(db: Session, block_id: UUID, current_user: ApplicationUser) -> tuple[bytes, str]:
