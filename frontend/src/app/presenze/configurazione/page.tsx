@@ -20,6 +20,7 @@ import {
   updatePresenzeBankHoursGuidanceConfig,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr, optionalNumber } from "@/lib/presentation";
 import type {
   PresenzeScheduleBootstrapCollaboratorSuggestion,
   PresenzeScheduleBootstrapApplyResponse,
@@ -1222,24 +1223,24 @@ export default function PresenzeConfigurazionePage() {
                     try {
                       await createPresenzeScheduleRule(token, Number(ruleTemplateId), {
                         label: ruleLabel || null,
-                        weekday: ruleWeekday ? Number(ruleWeekday) : null,
+                        weekday: optionalNumber(ruleWeekday),
                         recurrence_kind: ruleRecurrence,
-                        week_of_month: ruleWeekOfMonth ? Number(ruleWeekOfMonth) : null,
-                        interval_weeks: ruleIntervalWeeks ? Number(ruleIntervalWeeks) : null,
+                        week_of_month: optionalNumber(ruleWeekOfMonth),
+                        interval_weeks: optionalNumber(ruleIntervalWeeks),
                         anchor_date: ruleAnchorDate || null,
                         start_time: ruleStartTime,
                         end_time: ruleEndTime,
-                        season_start_month: ruleSeasonStartMonth ? Number(ruleSeasonStartMonth) : null,
-                        season_start_day: ruleSeasonStartDay ? Number(ruleSeasonStartDay) : null,
-                        season_end_month: ruleSeasonEndMonth ? Number(ruleSeasonEndMonth) : null,
-                        season_end_day: ruleSeasonEndDay ? Number(ruleSeasonEndDay) : null,
+                        season_start_month: optionalNumber(ruleSeasonStartMonth),
+                        season_start_day: optionalNumber(ruleSeasonStartDay),
+                        season_end_month: optionalNumber(ruleSeasonEndMonth),
+                        season_end_day: optionalNumber(ruleSeasonEndDay),
                         applies_on_holiday: ruleHoliday,
                         ordinary_label: ruleOrdinaryLabel || null,
                       });
                       setSuccess("Regola oraria aggiunta.");
                       await refresh();
                     } catch (createError) {
-                      setError(createError instanceof Error ? createError.message : "Errore creazione regola");
+                      setError(errorMessageOr(createError, "Errore creazione regola"));
                     }
                   })()
                 }

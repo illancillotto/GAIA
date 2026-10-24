@@ -30,6 +30,10 @@ export function errorMessageOr(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
+export function optionalNumber(value: string): number | null {
+  return value ? Number(value) : null;
+}
+
 export function optionalNumberText(value: number | null | undefined): string | null {
   return value != null ? String(value) : null;
 }
