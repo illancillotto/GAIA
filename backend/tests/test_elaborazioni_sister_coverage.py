@@ -1,21 +1,20 @@
 from __future__ import annotations
 
 import builtins
+import importlib.util
+import sys
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-import importlib.util
 from pathlib import Path
-import sys
 from types import ModuleType, SimpleNamespace
 from uuid import uuid4
 
-import pandas as pd
 import pytest
 from pydantic import ValidationError
 from sqlalchemy.orm import DeclarativeBase
 
-from app.schemas.catasto import CatastoCredentialTestRequest, CatastoSingleVisuraCreateRequest
 import app.services.elaborazioni_batches as batches
+from app.schemas.catasto import CatastoCredentialTestRequest, CatastoSingleVisuraCreateRequest
 
 
 class ScalarRows:
@@ -209,37 +208,6 @@ def test_normalize_released_batches_covers_empty_active_and_released(monkeypatch
     assert db.commits == 0
 
 
-class FakeResume:
-    def replace(self, **_kwargs):
-        return self
-
-    def __le__(self, _other):
-        return True
-
-    def __add__(self, _other):
-        return self
-
-    def astimezone(self, _zone):
-        return datetime(2026, 1, 2, 8, tzinfo=UTC)
-
-
-class InconsistentLocalNow:
-    def __init__(self):
-        self.hours = iter((6, 0))
-
-    @property
-    def hour(self):
-        return next(self.hours)
-
-    def replace(self, **_kwargs):
-        return FakeResume()
-
-
-class InconsistentUtcNow:
-    def astimezone(self, _zone):
-        return InconsistentLocalNow()
-
-
 def test_time_and_operation_window_edges(monkeypatch: pytest.MonkeyPatch) -> None:
     assert batches._as_utc(None) is None
     assert batches._as_utc(datetime(2026, 1, 1)).tzinfo is UTC
@@ -260,11 +228,6 @@ def test_time_and_operation_window_edges(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(batches.settings, "elaborazioni_operation_start_hour", 22)
     monkeypatch.setattr(batches.settings, "elaborazioni_operation_end_hour", 5)
     assert batches._get_operation_window_snapshot(datetime(2026, 1, 1, 23, tzinfo=UTC))["is_within_window"]
-
-    monkeypatch.setattr(batches.settings, "elaborazioni_operation_start_hour", 8)
-    monkeypatch.setattr(batches.settings, "elaborazioni_operation_end_hour", 18)
-    snapshot = batches._get_operation_window_snapshot(InconsistentUtcNow())
-    assert not snapshot["is_within_window"]
 
 
 def test_upload_parsing_and_normalization_errors(monkeypatch: pytest.MonkeyPatch) -> None:

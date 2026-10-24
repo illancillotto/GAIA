@@ -221,9 +221,7 @@ def _get_operation_window_snapshot(now_utc: datetime | None = None) -> dict[str,
         }
 
     next_resume_local = local_now.replace(hour=start_hour, minute=0, second=0, microsecond=0)
-    if local_now.hour > end_hour or (start_hour <= end_hour and current_hour > end_hour):
-        next_resume_local = next_resume_local.replace(day=local_now.day) + timedelta(days=1)
-    elif next_resume_local <= local_now:
+    if current_hour > end_hour:
         next_resume_local = next_resume_local + timedelta(days=1)
 
     return {
