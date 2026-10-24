@@ -170,7 +170,7 @@ def _filter_and_sort_job_chains(
     elif sort_by == "oldest_active_first":
         filtered.sort(
             key=lambda chain: (
-                0 if chain.has_active_retry else 1,
+                not chain.has_active_retry,
                 chain.oldest_created_at,
                 -chain.latest_job.created_at.timestamp(),
             )
@@ -178,8 +178,8 @@ def _filter_and_sort_job_chains(
     elif sort_by == "failed_first":
         filtered.sort(
             key=lambda chain: (
-                0 if chain.chain_status == "failed" else 1,
-                0 if chain.has_active_retry else 1,
+                chain.chain_status != "failed",
+                not chain.has_active_retry,
                 -chain.latest_job.created_at.timestamp(),
             )
         )
