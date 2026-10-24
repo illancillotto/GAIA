@@ -15359,3 +15359,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1695 -> 1682, Warning 2638 -> 2639, violation
   4333 -> 4321, callable cognitive >200 7 -> 7, somma cognitive 73637 -> 73547. Goal
   globale non raggiunto.
+
+## 2026-10-24 - Tooling K606 (INT63)
+
+- Decisione utente del 2026-10-24: "Escludi righe import". Nel controllo
+  `legacy_file_metric_regression` sulla LOC del file non contano le righe che sono solo
+  dichiarazioni di import di primo livello (Python `import`/`from ... import` figli del
+  modulo; TS/JS `import ... from`, `export ... from`). Gli import dentro funzioni, classi o
+  blocchi restano codice. La metrica riportata, le soglie e i callable sono invariati; il
+  sorgente di baseline viene riletto da `git show <source_commit>:<path>` e ogni dubbio
+  (commit assente, LOC non riprodotta, a-capo ambigui) lascia il finding. I casi tollerati
+  compaiono in `tolerated` con reason `file_loc_import_lines`. La regola vale per ratchet,
+  check, changed e baseline ed e elencata in AGENTS.md accanto a K581.
+- Review: REJECT al primo giro (scappatoia sui caratteri di a-capo e documentazione
+  incompleta), ACCEPT_WITH_NOTES al secondo dopo le guardie e i test. 34 test nuovi.
+- Gate (clone privato INT63, gate mirati): frontend 8339/8339, smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero finding;
+  lint-backend con il solo residuo ammesso `ruolo/repositories.py`. Output di default di
+  `js_ast_metrics.mjs` identico su 690 file.
+- Sblocca le riduzioni parcheggiate per il conflitto fra style gate (I001) e LOC del file:
+  R375, R572 e R299. R597 resta bloccata (import locali dentro funzioni).
