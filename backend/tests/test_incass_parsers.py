@@ -1520,3 +1520,29 @@ def test_dom_zero_summary_row_tokens_table(tokens: list[str], expected: tuple | 
     assert row.sup_catastale_are == Decimal(cata)
     assert row.importo_manut == Decimal(manut)
     assert row.importo_ist == (Decimal(ist) if ist is not None else None)
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"Carico": "100", "Differenza": "100"}, "Non pagato"),
+        ({"Carico": "inf", "Differenza": "inf"}, "Non pagato"),
+        ({"Carico": "0", "Differenza": "5"}, "Parzialmente pagato"),
+        ({"Carico": "-5", "Differenza": "5"}, "Parzialmente pagato"),
+        ({"Carico": "nan", "Differenza": "5"}, "Parzialmente pagato"),
+        ({"Carico": "-5", "Differenza": "-5"}, "Con esubero"),
+        ({"Carico": "0", "Sgravio": "0", "Differenza": "0"}, None),
+        ({"Carico": "0", "Differenza": "-0"}, None),
+        ({"Carico": "100", "Differenza": "-0"}, "Pagato"),
+        ({"Carico": "100", "Sgravio": "50", "Differenza": "0"}, "Pagato"),
+        ({"Carico": "-100", "Sgravio": "100", "Differenza": "0"}, "Totalmente sgravato"),
+        ({"Carico": "100", "Sgravio": "-100"}, "Totalmente sgravato"),
+        ({"Carico": "nan", "Sgravio": "nan", "Differenza": "0"}, "Pagato"),
+        ({"Carico": "100", "Differenza": "nan"}, None),
+        ({"Carico": "100", "Sgravio": "100", "Differenza": "nan"}, None),
+        ({}, None),
+    ],
+)
+def test_incass_payment_status_settlement_branches(fields: dict[str, str], expected: str | None) -> None:
+    row = CapacitasInCassNoticeRow.model_validate(fields)
+    assert _derive_payment_status(row) == expected

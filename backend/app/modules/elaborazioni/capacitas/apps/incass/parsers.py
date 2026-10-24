@@ -264,16 +264,12 @@ def _derive_payment_status(row: CapacitasInCassNoticeRow) -> str | None:
         return "Rateizzato senza pagamenti"
     if riporto != 0:
         return "A riporto"
-    if abs(carico) == abs(sgravio) and differenza == 0 and carico != 0:
-        return "Totalmente sgravato"
     if differenza < 0:
         return "Con esubero"
-    if carico == differenza and carico > 0:
-        return "Non pagato"
-    if differenza == 0 and carico != 0:
-        return "Pagato"
     if differenza > 0:
-        return "Parzialmente pagato"
+        return "Non pagato" if carico == differenza else "Parzialmente pagato"
+    if differenza == 0 and carico != 0:
+        return "Totalmente sgravato" if abs(carico) == abs(sgravio) else "Pagato"
     return None
 
 
