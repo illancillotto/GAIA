@@ -5,7 +5,11 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
-from app.modules.operazioni.models.activities import ActivityApproval, ActivityCatalog, OperatorActivity
+from app.modules.operazioni.models.activities import (
+    ActivityApproval,
+    ActivityCatalog,
+    OperatorActivity,
+)
 from app.modules.operazioni.models.organizational import Team
 from app.modules.operazioni.models.vehicles import (
     FleetUnresolvedTransaction,
@@ -29,6 +33,7 @@ from app.modules.wiki.services.logic_catalog import (
     CATALOG_OPERAZIONI_USAGE_SESSION_STATUS,
 )
 from app.modules.wiki.services.response_composer import build_logic_response
+
 
 # moved verbatim from system_logic_operazioni.py
 def explain_operazioni_case_status(db: Session, current_user: ApplicationUser, case_id: UUID) -> WikiChatResponse:
@@ -83,16 +88,17 @@ def explain_operazioni_assignment_status(db: Session, current_user: ApplicationU
     operator = db.get(ApplicationUser, assignment.operator_user_id) if assignment.operator_user_id is not None else None
     team = db.get(Team, assignment.team_id) if assignment.team_id is not None else None
     is_open = assignment.end_at is None
+    state_key, state_label, end_iso, end_text = ("open", "aperta", None, "non registrata") if is_open else ("closed", "chiusa", assignment.end_at.isoformat(), assignment.end_at.isoformat())
     target_kind = assignment.assignment_target_type if assignment.assignment_target_type in {"operator", "team"} else "operator"
-    explanation = CATALOG_OPERAZIONI_ASSIGNMENT_STATUS[f"{'open' if is_open else 'closed'}_{target_kind}"]
+    explanation = CATALOG_OPERAZIONI_ASSIGNMENT_STATUS[f"{state_key}_{target_kind}"]
     target_label = operator.username if operator is not None else team.name if team is not None else "destinatario non risolto"
     return build_logic_response(
-        answer=f"L'assegnazione {assignment.id} del mezzo {vehicle.code if vehicle is not None else assignment.vehicle_id} e {'aperta' if is_open else 'chiusa'} verso {'operatore' if assignment.assignment_target_type == 'operator' else 'team'} {target_label}. {explanation.answer_template} Inizio {assignment.start_at.isoformat()}, fine {assignment.end_at.isoformat() if assignment.end_at is not None else 'non registrata'}.",
+        answer=f"L'assegnazione {assignment.id} del mezzo {vehicle.code if vehicle is not None else assignment.vehicle_id} e {state_label} verso {'operatore' if assignment.assignment_target_type == 'operator' else 'team'} {target_label}. {explanation.answer_template} Inizio {assignment.start_at.isoformat()}, fine {end_text}.",
         tool_name="explain_operazioni_assignment_status",
         evidence_label=explanation.label,
         source_key=f"operazioni.assignments.logic.{assignment.id}",
         excerpt=explanation.excerpt,
-        payload={"assignment_id": str(assignment.id), "vehicle_code": vehicle.code if vehicle is not None else None, "assignment_target_type": assignment.assignment_target_type, "operator_username": operator.username if operator is not None else None, "team_name": team.name if team is not None else None, "is_open": is_open, "start_at": assignment.start_at.isoformat(), "end_at": assignment.end_at.isoformat() if assignment.end_at is not None else None},
+        payload={"assignment_id": str(assignment.id), "vehicle_code": vehicle.code if vehicle is not None else None, "assignment_target_type": assignment.assignment_target_type, "operator_username": operator.username if operator is not None else None, "team_name": team.name if team is not None else None, "is_open": is_open, "start_at": assignment.start_at.isoformat(), "end_at": end_iso},
     )
 
 def explain_operazioni_maintenance_status(db: Session, current_user: ApplicationUser, maintenance_id: UUID) -> WikiChatResponse:
@@ -166,12 +172,13 @@ def explain_operazioni_activity_status(db: Session, current_user: ApplicationUse
     operator = db.get(ApplicationUser, activity.operator_user_id)
     explanation = CATALOG_OPERAZIONI_ACTIVITY_STATUS.get(activity.status)
     excerpt = f"Activity {activity.id}, catalog {catalog.code if catalog is not None else activity.activity_catalog_id}, status {activity.status}."
+    base_rule, evidence_label, excerpt = (explanation.answer_template, explanation.label, explanation.excerpt) if explanation is not None else ("Lo stato attività deriva dalla combinazione di avvio, stop, invio review ed esito della review.", "Spiegazione stato attività Operazioni", excerpt)
     return build_logic_response(
-        answer=f"L'attività {activity.id} {catalog.name if catalog is not None else activity.activity_catalog_id} è nello stato {activity.status}. {(explanation.answer_template if explanation is not None else 'Lo stato attività deriva dalla combinazione di avvio, stop, invio review ed esito della review.')} Operatore {operator.username if operator is not None else activity.operator_user_id}, mezzo {vehicle.code if vehicle is not None else activity.vehicle_id or 'n/d'}, inizio {activity.started_at.isoformat()}, fine {activity.ended_at.isoformat() if activity.ended_at is not None else 'non registrata'}.",
+        answer=f"L'attività {activity.id} {catalog.name if catalog is not None else activity.activity_catalog_id} è nello stato {activity.status}. {base_rule} Operatore {operator.username if operator is not None else activity.operator_user_id}, mezzo {vehicle.code if vehicle is not None else activity.vehicle_id or 'n/d'}, inizio {activity.started_at.isoformat()}, fine {activity.ended_at.isoformat() if activity.ended_at is not None else 'non registrata'}.",
         tool_name="explain_operazioni_activity_status",
-        evidence_label=explanation.label if explanation is not None else "Spiegazione stato attività Operazioni",
+        evidence_label=evidence_label,
         source_key=f"operazioni.activities.logic.{activity.id}",
-        excerpt=explanation.excerpt if explanation is not None else excerpt,
+        excerpt=excerpt,
         payload={"activity_id": str(activity.id), "activity_catalog_code": catalog.code if catalog is not None else None, "vehicle_code": vehicle.code if vehicle is not None else None, "operator_username": operator.username if operator is not None else None, "status": activity.status},
     )
 
