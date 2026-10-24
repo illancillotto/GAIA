@@ -17,7 +17,11 @@ from app.modules.presenze.models import (
 )
 from app.modules.presenze.services.contract_profile import resolve_contract_profile
 from app.modules.presenze.services.schedule_engine import build_schedule_context
-from app.modules.presenze.services.xlsm_export import DEFAULT_TEMPLATE_PATH, ExportTimesheetRow, compile_workbook
+from app.modules.presenze.services.xlsm_export import (
+    DEFAULT_TEMPLATE_PATH,
+    ExportTimesheetRow,
+    compile_workbook,
+)
 
 
 def resolve_export_template_path(template_path: str | None) -> Path:
@@ -191,18 +195,19 @@ def _load_latest_template_codes_by_collaborator(
 
     selected_codes: dict[uuid.UUID, str | None] = {}
     for collaborator_id in collaborator_ids:
-        current_assignment = next(
+        candidates = assignments_by_collaborator.get(collaborator_id)
+        if not candidates:
+            selected_codes[collaborator_id] = None
+            continue
+        selected_assignment = next(
             (
                 assignment
-                for assignment in assignments_by_collaborator.get(collaborator_id, [])
+                for assignment in candidates
                 if (assignment.valid_from is None or assignment.valid_from <= effective_reference_date)
                 and (assignment.valid_to is None or assignment.valid_to >= effective_reference_date)
             ),
-            None,
+            candidates[0],
         )
-        selected_assignment = current_assignment
-        if selected_assignment is None and assignments_by_collaborator.get(collaborator_id):
-            selected_assignment = assignments_by_collaborator[collaborator_id][0]
-        template = templates_by_id.get(selected_assignment.template_id) if selected_assignment is not None else None
+        template = templates_by_id.get(selected_assignment.template_id)
         selected_codes[collaborator_id] = template.code if template is not None else None
     return selected_codes

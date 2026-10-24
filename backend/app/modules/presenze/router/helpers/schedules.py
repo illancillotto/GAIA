@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -37,6 +36,9 @@ from app.modules.presenze.schemas import (
 )
 from app.modules.presenze.services.contract_profile import (
     normalize_operai_group,
+)
+from app.modules.presenze.services.xlsm_export_job import (
+    _load_latest_template_codes_by_collaborator,
 )
 
 # Keep extracted callable formatting stable for complexity-baseline matching.
@@ -450,53 +452,6 @@ def _serialize_schedule_assignment(
     return PresenzeCollaboratorScheduleAssignmentResponse.model_validate(
         {**assignment.__dict__, "template": serialized_template}
     )
-
-def _load_latest_template_codes_by_collaborator(
-    db: Session,
-    collaborator_ids: list[uuid.UUID],
-    *,
-    reference_date: date | None = None,
-) -> dict[uuid.UUID, str | None]:
-    if not collaborator_ids:
-        return {}
-    effective_reference_date = reference_date or date.today()
-    assignments = db.execute(
-        select(PresenzeCollaboratorScheduleAssignment)
-        .where(PresenzeCollaboratorScheduleAssignment.collaborator_id.in_(collaborator_ids))
-        .order_by(
-            PresenzeCollaboratorScheduleAssignment.collaborator_id.asc(),
-            PresenzeCollaboratorScheduleAssignment.valid_from.desc(),
-            PresenzeCollaboratorScheduleAssignment.id.desc(),
-        )
-    ).scalars().all()
-    template_ids = sorted({assignment.template_id for assignment in assignments})
-    templates_by_id = {
-        template.id: template
-        for template in db.execute(
-            select(PresenzeScheduleTemplate).where(PresenzeScheduleTemplate.id.in_(template_ids))
-        ).scalars().all()
-    }
-    assignments_by_collaborator: dict[uuid.UUID, list[PresenzeCollaboratorScheduleAssignment]] = {}
-    for assignment in assignments:
-        assignments_by_collaborator.setdefault(assignment.collaborator_id, []).append(assignment)
-
-    selected_codes: dict[uuid.UUID, str | None] = {}
-    for collaborator_id in collaborator_ids:
-        current_assignment = next(
-            (
-                assignment
-                for assignment in assignments_by_collaborator.get(collaborator_id, [])
-                if (assignment.valid_from is None or assignment.valid_from <= effective_reference_date)
-                and (assignment.valid_to is None or assignment.valid_to >= effective_reference_date)
-            ),
-            None,
-        )
-        selected_assignment = current_assignment
-        if selected_assignment is None and assignments_by_collaborator.get(collaborator_id):
-            selected_assignment = assignments_by_collaborator[collaborator_id][0]
-        template = templates_by_id.get(selected_assignment.template_id) if selected_assignment is not None else None
-        selected_codes[collaborator_id] = template.code if template is not None else None
-    return selected_codes
 
 # fmt: on
 
