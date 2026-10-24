@@ -15379,3 +15379,48 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `js_ast_metrics.mjs` identico su 690 file.
 - Sblocca le riduzioni parcheggiate per il conflitto fra style gate (I001) e LOC del file:
   R375, R572 e R299. R597 resta bloccata (import locali dentro funzioni).
+
+## 2026-10-24 - Ondata 78
+
+- Slice committate (review indipendente o, per le modifiche di una sola espressione, del
+  coordinatore; ratchet merge-base e branch a zero finding; coverage 100% full-file sui
+  runtime toccati). Prime riduzioni sbloccate da K606:
+  - R607 riordino servizio dei blocchi (IMPROVED, file cognitive 328 -> 312): riprende R375
+    (`_block_export_rows` 39 -> 26) e R572 (`get_block_coordinator_summary` 15 -> 13 con
+    l'helper di autorizzazione esistente); I001 corretto, +7 righe di import tollerate;
+  - R608 catasto panoramica indici (IMPROVED) cognitive 68 -> 52: riprende R299; importo e
+    superficie affidabile calcolati una volta; Q3 invariato e fissato da test;
+  - R609 network dashboard (IMPROVED, aggregato cyclomatic -14): etichetta del dispositivo
+    condivisa fra tre liste;
+  - R610 presenze form delle regole orarie (IMPROVED, due error in meno): sette conversioni
+    numeriche in `optionalNumber`, messaggio d'errore con `errorMessageOr`;
+  - R611 catasto ricerca live per frazione (IMPROVED) 16 -> 10: riuso della chiave di dedupe
+    esistente; il file scende sotto 500 LOC;
+  - R613 catasto GIS nome del titolare (IMPROVED, guadagno -1, resta a 15): riuso di
+    `_norm_str`;
+  - R614 presenze compensazione banca ore (IMPROVED) 16 -> 14: lettura diretta della mappa
+    di classificazione (sempre completa, unico chiamante) e coalesce una volta;
+  - R615 utenze upsert persona da xlsx (IMPROVED, due error in meno, stima onesta -6):
+    `_first_clean` al posto di sette fallback e ramo `or cf` irraggiungibile tolto;
+  - R616 wiki riepilogo analytics del supporto (IMPROVED) 16 -> 12: tre `Counter` al posto
+    di sei conteggi;
+  - R617 elaborazioni finestra operativa (IMPROVED) 16 -> 11: un solo controllo per la
+    ripresa; differenziale su 7,9 milioni di casi;
+  - R618 network soggetti tracciati (IMPROVED, due error in meno): una tabella dei contatori
+    al posto di due rami gemelli; oracolo differenziale indipendente su 135 combinazioni;
+  - R620 utenze ripresa degli import (IMPROVED) 16 -> 14: condizione del bottone semplificata.
+- BLOCKED: R619 operazioni analisi (coverage 29% dei branch su 1627 LOC; candidata a una
+  campagna di soli test). R612 accettata e rinviata alla prossima integrazione.
+- Bug preesistenti emersi e non corretti: con una finestra notturna, di giorno la ripresa
+  delle elaborazioni viene calcolata per il giorno dopo; `tests/ruolo/conftest.py` installa
+  un modulo `shapefile` finto che rompe `test_gis_platform_api.py` se raccolto prima
+  (isolamento dei test Ruolo, file congelati).
+- Gate (clone privato INT64, gate mirati): frontend 8351/8351, smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero finding;
+  lint-backend con il solo residuo ammesso `ruolo/repositories.py`. Backend mirato: 21
+  failure in `test_gis_platform_api.py` dovute solo alla contaminazione del conftest Ruolo;
+  il set senza i test Ruolo e il file GIS da solo passano. Graphify catasto, network,
+  presenze, utenze, wiki, riordino, frontend e backend exit 0.
+- Metriche di repository: Error 1682 -> 1669, Warning 2639 -> 2638, violation
+  4321 -> 4307, callable cognitive >200 7 -> 7, somma cognitive 73547 -> 73427. Goal
+  globale non raggiunto.
