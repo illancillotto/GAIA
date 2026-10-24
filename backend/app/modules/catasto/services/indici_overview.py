@@ -8,7 +8,12 @@ from uuid import UUID
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
-from app.models.catasto_phase1 import CatDistretto, CatIndiceOverviewSnapshot, CatParticella, CatUtenzaIrrigua
+from app.models.catasto_phase1 import (
+    CatDistretto,
+    CatIndiceOverviewSnapshot,
+    CatParticella,
+    CatUtenzaIrrigua,
+)
 from app.modules.catasto.services.indici import get_indice_metadata, normalize_num_distretto
 from app.modules.catasto.services.irrigation_tariffs import build_irrigation_tariff_preview
 from app.modules.ruolo.models import RuoloAvviso, RuoloParticella, RuoloPartita
@@ -667,33 +672,31 @@ def build_indici_overview(db: Session, anno: int | None) -> CatIndiceOverviewRes
         elif sup_irrigata_ha_raw is not None:
             accumulator.ruolo_metrics_invalid_count += 1
 
-        sup_irrigata_ha = (
-            sup_irrigata_ha_raw
-            if role_metrics_reliable and sup_irrigata_ha_raw is not None
-            else Decimal("0")
-        )
+        reliable_sup_irrigata_ha = sup_irrigata_ha_raw if role_metrics_reliable else None
+        sup_irrigata_ha = reliable_sup_irrigata_ha if reliable_sup_irrigata_ha is not None else Decimal("0")
         preview = build_irrigation_tariff_preview(
             coltura=latest_ruolo.coltura,
-            sup_irrigata_ha=sup_irrigata_ha if sup_irrigata_ha_raw is not None and role_metrics_reliable else None,
+            sup_irrigata_ha=reliable_sup_irrigata_ha,
             nome_distretto=particella.nome_distretto,
             num_distretto=particella.num_distretto,
             nome_comune=particella.nome_comune,
         )
+        importo_stimato = preview.importo_stimato or Decimal("0")
         importo_ruolo = latest_ruolo.importo_ruolo
         accumulator.superficie_irrigata_ha += sup_irrigata_ha
-        accumulator.importo_stimato += preview.importo_stimato or Decimal("0")
+        accumulator.importo_stimato += importo_stimato
         accumulator.importo_ruolo += importo_ruolo
         accumulator.importo_ruolo_manutenzione += latest_ruolo.importo_manut
         accumulator.importo_ruolo_irrigazione += latest_ruolo.importo_irrig
         accumulator.importo_ruolo_istituzionale += latest_ruolo.importo_ist
         comune_entry["superficie_irrigata_ha"] = Decimal(comune_entry["superficie_irrigata_ha"]) + sup_irrigata_ha
-        comune_entry["importo_stimato"] = Decimal(comune_entry["importo_stimato"]) + (preview.importo_stimato or Decimal("0"))
+        comune_entry["importo_stimato"] = Decimal(comune_entry["importo_stimato"]) + importo_stimato
         comune_entry["importo_ruolo"] = Decimal(comune_entry["importo_ruolo"]) + importo_ruolo
         comune_entry["importo_ruolo_manutenzione"] = Decimal(comune_entry["importo_ruolo_manutenzione"]) + latest_ruolo.importo_manut
         comune_entry["importo_ruolo_irrigazione"] = Decimal(comune_entry["importo_ruolo_irrigazione"]) + latest_ruolo.importo_irrig
         comune_entry["importo_ruolo_istituzionale"] = Decimal(comune_entry["importo_ruolo_istituzionale"]) + latest_ruolo.importo_ist
         distretto_entry["superficie_irrigata_ha"] = Decimal(distretto_entry["superficie_irrigata_ha"]) + sup_irrigata_ha
-        distretto_entry["importo_stimato"] = Decimal(distretto_entry["importo_stimato"]) + (preview.importo_stimato or Decimal("0"))
+        distretto_entry["importo_stimato"] = Decimal(distretto_entry["importo_stimato"]) + importo_stimato
         distretto_entry["importo_ruolo"] = Decimal(distretto_entry["importo_ruolo"]) + importo_ruolo
         distretto_entry["importo_ruolo_manutenzione"] = Decimal(distretto_entry["importo_ruolo_manutenzione"]) + latest_ruolo.importo_manut
         distretto_entry["importo_ruolo_irrigazione"] = Decimal(distretto_entry["importo_ruolo_irrigazione"]) + latest_ruolo.importo_irrig
@@ -715,7 +718,7 @@ def build_indici_overview(db: Session, anno: int | None) -> CatIndiceOverviewRes
             )
             crop_entry["particelle_count"] = int(crop_entry["particelle_count"]) + 1
             crop_entry["superficie_irrigata_ha"] = Decimal(crop_entry["superficie_irrigata_ha"]) + sup_irrigata_ha
-            crop_entry["importo_stimato"] = Decimal(crop_entry["importo_stimato"]) + (preview.importo_stimato or Decimal("0"))
+            crop_entry["importo_stimato"] = Decimal(crop_entry["importo_stimato"]) + importo_stimato
             crop_entry["importo_ruolo"] = Decimal(crop_entry["importo_ruolo"]) + importo_ruolo
 
     items = [
