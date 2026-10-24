@@ -332,12 +332,12 @@ def _build_bank_hours_compensation_summary(
     summary = PresenzeBankHoursCompensationSummaryResponse(records_total=len(records))
 
     for record in records:
-        classification = classifications.get(record.id)
-        if classification is None:
-            continue
-        imported_extra_minutes = (record.straordinario_minutes or 0) + (record.mpe_minutes or 0)
+        classification = classifications[record.id]
+        straordinario_minutes = record.straordinario_minutes or 0
+        mpe_minutes = record.mpe_minutes or 0
+        imported_extra_minutes = straordinario_minutes + mpe_minutes
         punch_candidate_minutes = _complete_punch_minutes(punches_by_record_id.get(record.id, [])) if imported_extra_minutes > 0 else 0
-        summary.worked_days_total += any((minutes or 0) > 0 for minutes in (record.ordinary_minutes, record.straordinario_minutes, record.mpe_minutes))
+        summary.worked_days_total += max(record.ordinary_minutes or 0, straordinario_minutes, mpe_minutes) > 0
         summary.night_minutes_total += classification.night_minutes
         summary.festive_minutes_total += classification.festive_minutes
         summary.festive_night_minutes_total += classification.festive_night_minutes

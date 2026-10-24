@@ -1597,7 +1597,7 @@ def test_bank_hours_compensation_monthly_bonus_aggregation(
 ) -> None:
     records = [
         SimpleNamespace(id=uuid.uuid4(), ordinary_minutes=60, straordinario_minutes=0, mpe_minutes=0)
-        for _ in range(len(bonus_rows) + 1)
+        for _ in bonus_rows
     ]
     classification = SimpleNamespace(
         night_minutes=0,
@@ -1620,17 +1620,12 @@ def test_bank_hours_compensation_monthly_bonus_aggregation(
                 strict=True,
             )
         )
-        for record, values in zip(records, bonus_rows, strict=False)
+        for record, values in zip(records, bonus_rows, strict=True)
         if values is not None
-    }
-    bonuses[records[-1].id] = {
-        "monthly_night_shift_count": 99,
-        "ordinary_night_bonus_threshold_met": True,
-        "ordinary_night_bonus_rate": 99,
     }
     monkeypatch.setattr(
         router, "_build_classification_map",
-        lambda *_args, **_kwargs: {record.id: classification for record in records[:-1]},
+        lambda *_args, **_kwargs: {record.id: classification for record in records},
     )
     monkeypatch.setattr(router, "_build_monthly_night_bonus_map", lambda *_args, **_kwargs: bonuses)
 
@@ -1658,6 +1653,11 @@ def test_bank_hours_compensation_monthly_bonus_aggregation(
         (0, -10, 0, 5, 120, 5, 0),
         (0, 10, -10, 5, 120, 5, 1),
         (0, 0, 20, 0, 0, 20, 1),
+        (None, 30, None, 0, 120, 120, 1),
+        (None, None, 15, 20, 0, 20, 1),
+        (-5, 0, 0, 0, 120, 0, 0),
+        (45, None, None, 0, 120, 0, 1),
+        (-5, -1, 7, 0, 120, 120, 1),
     ],
 )
 def test_bank_hours_compensation_record_totals(
@@ -1714,6 +1714,56 @@ def test_bank_hours_compensation_record_totals(
     ).model_dump()
 
 
+def test_bank_hours_compensation_classifies_every_loaded_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.presenze.router.helpers import daily_records as daily_record_helpers
+
+    collaborator_id = uuid.uuid4()
+    records = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            collaborator_id=collaborator_id,
+            work_date=date(2026, 5, day),
+            ordinary_minutes=ordinary,
+            straordinario_minutes=extra,
+            mpe_minutes=mpe,
+        )
+        for day, ordinary, extra, mpe in ((4, 420, None, None), (5, None, 30, 15), (6, None, None, None))
+    ]
+    classified_ids = []
+
+    def classify(_collaborator, record, _punches, _context):
+        classified_ids.append(record.id)
+        return SimpleNamespace(
+            night_minutes=1,
+            festive_minutes=0,
+            festive_night_minutes=0,
+            ordinary_night_minutes=0,
+            overtime_day_minutes=10,
+            overtime_night_minutes=0,
+            overtime_festive_minutes=0,
+            overtime_festive_night_minutes=0,
+            shift_festive_day_minutes=0,
+            shift_night_minutes=0,
+            shift_festive_night_minutes=0,
+        )
+
+    monkeypatch.setattr(daily_record_helpers, "build_schedule_context", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(daily_record_helpers, "classify_daily_record", classify)
+    monkeypatch.setattr(router, "_build_monthly_night_bonus_map", lambda *_args, **_kwargs: {})
+
+    summary = router._build_bank_hours_compensation_summary(
+        _QueuedDb(records, [], []), collaborator_id=collaborator_id, date_from=None, date_to=None
+    )
+
+    assert classified_ids == [record.id for record in records]
+    assert summary.model_dump() == PresenzeBankHoursCompensationSummaryResponse(
+        records_total=3,
+        worked_days_total=2,
+        night_minutes_total=3,
+        overtime_day_minutes_total=10 + 45 + 10,
+    ).model_dump()
+
+
 def test_bank_hours_compensation_and_balance_fallbacks(monkeypatch: pytest.MonkeyPatch) -> None:
     collaborator_id = uuid.uuid4()
     assert router._build_bank_hours_compensation_summary(
@@ -1741,7 +1791,7 @@ def test_bank_hours_compensation_and_balance_fallbacks(monkeypatch: pytest.Monke
     monkeypatch.setattr(
         router,
         "_build_classification_map",
-        lambda *_args, **_kwargs: {records[1].id: classification, records[2].id: classification},
+        lambda *_args, **_kwargs: {record.id: classification for record in records},
     )
     monkeypatch.setattr(
         router,
