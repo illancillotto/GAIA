@@ -499,7 +499,7 @@ class _CapacitasLiveResolver:
         match.cert_com = cert_com
         match.cert_pvc = cert_pvc
         match.cert_fra = cert_fra
-        match.cert_ccs = cert_ccs or "00000"
+        match.cert_ccs = cert_ccs
 
         certificato = await self._fetch_certificato(cco, cert_com, cert_pvc, cert_fra, match.cert_ccs)
         if certificato is None:
@@ -507,8 +507,6 @@ class _CapacitasLiveResolver:
 
         match.stato_ruolo = certificato.ruolo_status or match.stato_ruolo
         match.stato_cnc = certificato.utenza_status or match.stato_cnc
-        if not certificato.intestatari:
-            return match
 
         resolved: list[CatIntestatarioResponse] = []
         seen: set[str] = set()

@@ -1539,6 +1539,57 @@ def test_live_hydration_rejects_incomplete_context(
     asyncio.run(exercise())
 
 
+@pytest.mark.parametrize(
+    ("ccs", "expected_ccs"),
+    [(None, "00000"), ("", "00000"), ("   ", "00000"), ("7", "00007"), (" AB ", "AB")],
+)
+@pytest.mark.parametrize(
+    ("ruolo", "cnc", "expected_ruolo", "expected_cnc"),
+    [
+        (None, None, "R0", "C0"),
+        ("", "", "R0", "C0"),
+        ("RUOLO", "ATTIVA", "RUOLO", "ATTIVA"),
+    ],
+)
+def test_live_hydration_with_certificate_without_owners(
+    monkeypatch: pytest.MonkeyPatch,
+    ccs: str | None,
+    expected_ccs: str,
+    ruolo: str | None,
+    cnc: str | None,
+    expected_ruolo: str,
+    expected_cnc: str,
+) -> None:
+    async def exercise() -> None:
+        resolver = resolvers._CapacitasLiveResolver(_DB())
+        previous = [_owner("PREV")]
+        match = _match().model_copy(
+            update={"stato_ruolo": "R0", "stato_cnc": "C0", "intestatari": previous}
+        )
+        fetched: list[tuple[object, ...]] = []
+        cert = CapacitasTerrenoCertificato(ruolo_status=ruolo, utenza_status=cnc)
+
+        async def fetch(*args: object) -> CapacitasTerrenoCertificato:
+            fetched.append(args)
+            return cert
+
+        async def unexpected_resolve(value: object) -> None:
+            pytest.fail("A certificate without owners must not resolve owners")
+
+        monkeypatch.setattr(resolver, "_fetch_certificato", fetch)
+        monkeypatch.setattr(resolver, "_resolve_intestatario", unexpected_resolve)
+        row = _row(CCO=" 12 ", COM="1", PVC=" 2 ", FRA="3", CCS=ccs)
+        assert await resolver._hydrate_live_match_from_row(match, row) is match
+        assert fetched == [("12", "001", "002", "03", expected_ccs)]
+        assert (match.cert_com, match.cert_pvc, match.cert_fra) == ("001", "002", "03")
+        assert match.cert_ccs == expected_ccs
+        assert (match.stato_ruolo, match.stato_cnc) == (expected_ruolo, expected_cnc)
+        assert match.intestatari == previous
+        assert match.presente_in_catasto_consorzio is False
+
+    asyncio.run(exercise())
+
+
 def test_live_hydration_fetch_and_client_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     async def exercise() -> None:
         resolver = resolvers._CapacitasLiveResolver(_DB())
