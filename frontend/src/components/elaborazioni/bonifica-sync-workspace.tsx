@@ -123,8 +123,8 @@ function isAdminUser(user: CurrentUser | null): boolean {
   return Boolean(user && (user.role === "admin" || user.role === "super_admin"));
 }
 
-function isValidIsoDate(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+function isoDateOrNull(value: string): string | null {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
 function renderStatusDetail(status: BonificaSyncEntityStatus): string {
@@ -205,10 +205,10 @@ function getEntityProgress(status: BonificaSyncEntityStatus): {
     return { percent: 100, label: processed > 0 ? `${processed} processati` : "Completata", indeterminate: false };
   }
   if (status.status === "failed") {
-    return { percent: processed > 0 ? 100 : 0, label: processed > 0 ? `${processed} processati` : "Fallita", indeterminate: false };
+    return processed > 0 ? { percent: 100, label: `${processed} processati`, indeterminate: false } : { percent: 0, label: "Fallita", indeterminate: false };
   }
   if (status.status === "running" || status.status === "queued") {
-    return { percent: status.status === "running" ? 45 : 15, label: status.status === "running" ? "In esecuzione" : "In coda", indeterminate: true };
+    return status.status === "running" ? { percent: 45, label: "In esecuzione", indeterminate: true } : { percent: 15, label: "In coda", indeterminate: true };
   }
   return { percent: 0, label: "N/D", indeterminate: false };
 }
@@ -610,8 +610,8 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
         entities: selectedEntities.length > 0 ? selectedEntities : "all",
       };
       if (hasDateAwareSelection) {
-        payload.date_from = isValidIsoDate(dateFrom) ? dateFrom : null;
-        payload.date_to = isValidIsoDate(dateTo) ? dateTo : null;
+        payload.date_from = isoDateOrNull(dateFrom);
+        payload.date_to = isoDateOrNull(dateTo);
       }
       const response = await runBonificaSync(token, payload as never);
       const jobSummary = Object.entries(response.jobs ?? {})
@@ -649,8 +649,8 @@ export function ElaborazioniBonificaSyncWorkspace({ embedded = false }: { embedd
       const definition = ENTITY_DEFINITIONS.find((item) => item.key === entityKey);
       const payload: Record<string, unknown> = { entities: [entityKey] };
       if (definition?.dateAware) {
-        payload.date_from = isValidIsoDate(dateFrom) ? dateFrom : null;
-        payload.date_to = isValidIsoDate(dateTo) ? dateTo : null;
+        payload.date_from = isoDateOrNull(dateFrom);
+        payload.date_to = isoDateOrNull(dateTo);
       }
       const response = await runBonificaSync(token, payload as never);
       const job = response.jobs?.[entityKey];
