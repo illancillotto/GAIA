@@ -172,24 +172,21 @@ def _parse_xlsx(file_bytes: bytes) -> list[dict[str, Any]]:
         raise ValueError("File Excel privo di intestazione")
 
     headers = [str(h).strip() if h is not None else "" for h in raw_headers]
-    col_index: dict[str, int] = {}
-    for original, normalized in COLUMN_MAP.items():
-        try:
-            col_index[normalized] = headers.index(original)
-        except ValueError:
-            pass
+    first_position = {header: idx for idx, header in reversed(list(enumerate(headers)))}
+    col_index: dict[str, int] = {
+        normalized: first_position[original]
+        for original, normalized in COLUMN_MAP.items()
+        if original in first_position
+    }
 
     result: list[dict[str, Any]] = []
     for raw_row in rows_iter:
         row: dict[str, Any] = {}
         for normalized, idx in col_index.items():
-            if idx < len(raw_row):
-                val = raw_row[idx]
-                if isinstance(val, str):
-                    val = val.strip() or None
-                row[normalized] = val
-            else:
-                row[normalized] = None
+            val = raw_row[idx] if idx < len(raw_row) else None
+            if isinstance(val, str):
+                val = val.strip() or None
+            row[normalized] = val
         result.append(row)
 
     wb.close()
