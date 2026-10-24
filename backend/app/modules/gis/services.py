@@ -941,24 +941,22 @@ def _latest_exports_for_layers(db: Session, layers: list[GisLayer]) -> list[GisC
 
 
 def get_catalog_dashboard(db: Session, current_user: ApplicationUser) -> GisCatalogDashboardResponse:
-    query = select(GisLayer)
-    if not is_gis_admin(current_user):
-        query = query.where(GisLayer.is_active.is_(True))
-    layers = db.scalars(query.order_by(GisLayer.workspace.asc(), GisLayer.name.asc())).all()
-    visible_layers = [
-        layer
-        for layer in layers
-        if is_gis_admin(current_user) or _permission_flags(db, layer.id, current_user)["can_view"]
-    ]
-    issues = [issue for layer in visible_layers for issue in _layer_health_issues(db, layer)]
-    workspace_issues: dict[str, list[GisCatalogHealthIssue]] = defaultdict(list)
-    for issue in issues:
-        workspace_issues[issue.workspace].append(issue)
+    query = select(GisLayer).order_by(GisLayer.workspace.asc(), GisLayer.name.asc())
+    if is_gis_admin(current_user):
+        visible_layers = list(db.scalars(query).all())
+    else:
+        layers = db.scalars(query.where(GisLayer.is_active.is_(True))).all()
+        visible_layers = [layer for layer in layers if _permission_flags(db, layer.id, current_user)["can_view"]]
 
+    issues: list[GisCatalogHealthIssue] = []
+    workspace_issues: dict[str, list[GisCatalogHealthIssue]] = defaultdict(list)
     source_type_counts: dict[str, int] = defaultdict(int)
     official_source_counts: dict[str, int] = defaultdict(int)
     workspace_layers: dict[str, list[GisLayer]] = defaultdict(list)
     for layer in visible_layers:
+        layer_issues = _layer_health_issues(db, layer)
+        issues.extend(layer_issues)
+        workspace_issues[layer.workspace].extend(layer_issues)
         source_type_counts[layer.source_type] += 1
         official_source_counts[layer.official_source] += 1
         workspace_layers[layer.workspace].append(layer)
@@ -978,17 +976,18 @@ def get_catalog_dashboard(db: Session, current_user: ApplicationUser) -> GisCata
         )
         for workspace, items in sorted(workspace_layers.items())
     ]
+    active_layers = sum(summary.active_layers for summary in workspace_summaries)
 
     return GisCatalogDashboardResponse(
         generated_at=datetime.now(UTC),
         total_layers=len(visible_layers),
-        active_layers=sum(1 for layer in visible_layers if layer.is_active),
-        inactive_layers=sum(1 for layer in visible_layers if not layer.is_active),
+        active_layers=active_layers,
+        inactive_layers=len(visible_layers) - active_layers,
         workspace_count=len(workspace_layers),
         source_type_counts=dict(sorted(source_type_counts.items())),
         official_source_counts=dict(sorted(official_source_counts.items())),
-        qgis_publishable_layers=sum(1 for layer in visible_layers if _is_qgis_publishable(layer)),
-        exportable_layers=sum(1 for layer in visible_layers if _is_shapefile_exportable(layer)),
+        qgis_publishable_layers=sum(summary.qgis_publishable_layers for summary in workspace_summaries),
+        exportable_layers=sum(summary.exportable_layers for summary in workspace_summaries),
         health_status=_catalog_health_status(issues),
         issues=issues,
         latest_exports=_latest_exports_for_layers(db, visible_layers),

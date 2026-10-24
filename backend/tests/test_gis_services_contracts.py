@@ -379,3 +379,76 @@ def test_review_timestamp_and_actor_are_persisted(context):
     assert saved.review_notes == "Rejected"
     assert saved.reviewed_by_user_id == context.admin.id
     assert saved.reviewed_at.replace(tzinfo=UTC) <= datetime.now(UTC)
+
+
+CATALOG_DASHBOARD_LAYERS = [
+    # workspace, name, source_type, official_source, postgis_table, geometry_column, export, active
+    ("r663-a", "pub", "postgis", "postgis", "r663_pub", "geometry", True, True),
+    ("r663-a", "off", "postgis", "postgis", "r663_off", "geometry", True, False),
+    ("r663-a", "reg", "domain_registry", "riordino", None, None, True, True),
+    ("r663-b", "noexport", "postgis", "network", "r663_noexp", "geometry", False, True),
+    ("r663-b", "nogeom", "postgis", "postgis", None, None, True, True),
+    ("r663-b", "regoff", "domain_registry", "unknown", None, None, True, False),
+]
+
+
+def summary_counts(summary):
+    keys = (
+        "total_layers",
+        "active_layers",
+        "inactive_layers",
+        "qgis_publishable_layers",
+        "exportable_layers",
+    )
+    return tuple(getattr(summary, key) for key in keys)
+
+
+def test_catalog_dashboard_counts_workspaces_and_totals(context):
+    before = services.get_catalog_dashboard(context.db, context.admin)
+    for workspace, name, source, official, table, geometry, export, active in (
+        CATALOG_DASHBOARD_LAYERS
+    ):
+        layer = services.create_layer(
+            context.db,
+            GisLayerCreate(
+                workspace=workspace,
+                name=name,
+                title=name,
+                source_type=source,
+                official_source=official,
+                postgis_table=table,
+                geometry_column=geometry,
+                metadata={"export": {"shapefile": export}},
+            ),
+            context.admin,
+        )
+        if not active:
+            services.set_layer_active(context.db, layer.id, False, context.admin)
+
+    admin = services.get_catalog_dashboard(context.db, context.admin)
+    viewer = services.get_catalog_dashboard(context.db, context.viewer)
+
+    by_workspace = {item.workspace: item for item in admin.workspaces}
+    assert [item.workspace for item in admin.workspaces] == sorted(by_workspace)
+    assert summary_counts(by_workspace["r663-a"]) == (3, 2, 1, 1, 1)
+    assert summary_counts(by_workspace["r663-b"]) == (3, 2, 1, 2, 1)
+    assert by_workspace["r663-a"].postgis_layers == 2
+    assert by_workspace["r663-a"].domain_registry_layers == 1
+    assert by_workspace["r663-b"].postgis_layers == 2
+    assert by_workspace["r663-b"].domain_registry_layers == 1
+    deltas = tuple(
+        after - prior for after, prior in zip(summary_counts(admin), summary_counts(before), strict=True)
+    )
+    assert deltas == (6, 4, 2, 3, 2)
+    assert admin.workspace_count == before.workspace_count + 2
+    assert summary_counts(admin) == tuple(
+        sum(values) for values in zip(*(summary_counts(item) for item in admin.workspaces), strict=True)
+    )
+    assert admin.source_type_counts["domain_registry"] == (
+        before.source_type_counts.get("domain_registry", 0) + 2
+    )
+    assert admin.official_source_counts["unknown"] == 1
+    assert list(admin.official_source_counts) == sorted(admin.official_source_counts)
+    assert not {"r663-a", "r663-b"} & {item.workspace for item in viewer.workspaces}
+    assert viewer.inactive_layers == 0
+    assert "unknown" not in viewer.official_source_counts
