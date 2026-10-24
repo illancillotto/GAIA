@@ -15278,3 +15278,46 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1707 -> 1701, Warning 2638 -> 2640 (i callable scesi da
   error a warning), violation 4345 -> 4341, callable cognitive >200 7 -> 7, somma
   cognitive 73741 -> 73699. Goal globale non raggiunto.
+
+## 2026-10-24 - Ondata 76
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero finding,
+  coverage 100% full-file sui runtime toccati). Primo uso dello scambio LOC legacy di K581:
+  quattro callable crescono di 1..3 LOC con cognitive o cyclomatic in calo e compaiono nella
+  lista `tolerated` del ratchet:
+  - R582 catasto validazione import letture contatori (IMPROVED) cognitive 14 -> 12: un
+    `Counter` al posto di tre scansioni; LOC 42 -> 43 tollerato. Riprende R537;
+  - R583 presenze valori extra degli operai (IMPROVED, guadagno onesto -1): `straordinario
+    or 0` calcolato una volta; LOC 13 -> 14 tollerato. Riprende R540;
+  - R584 wiki console MCP (IMPROVED) cognitive 14 -> 10: dispatch a stringa sostituito da
+    loader statici; LOC 68 -> 71 tollerato; cyclomatic_sum del file +3 solo per le basi dei
+    callable annidati. Riprende R552;
+  - R585 operazioni serializzazione dei rifornimenti WC (IMPROVED) cognitive 16 -> 8:
+    lookup per chiave condiviso; correzioni di stile imposte (I001, F401, B904, E741).
+    Riprende R507;
+  - R586 wiki serializzazione delle richieste (IMPROVED, file cognitive 94 -> 80, due
+    warning in meno): nome dell'assegnatario e controllo di aggiornamento non letto
+    condivisi. Riprende R543;
+  - R587 catasto GIS pannello di selezione (IMPROVED) cyclomatic 16 -> 14: `surfaceMqText`
+    condiviso con la pagina GIS e riuso di `optionalNumberText`; `page.tsx` senza crescita;
+  - R588 catasto caricamento Capacitas (IMPROVED) 15 -> 14: tolto il filtro ridondante prima
+    di `rename`;
+  - R589 catasto GIS titolare del popup (IMPROVED) 15 -> 14: tolto il fallback irraggiungibile
+    sull'utenza mancante (prova su query, chiavi e NOT NULL);
+  - R590 catasto preparazione import letture (IMPROVED) 15 -> 14: chiave del distretto
+    calcolata una volta; LOC 78 -> 79 tollerato;
+  - R592 elaborazioni lettura dei file di upload (IMPROVED) 15 -> 14: lettore scelto per
+    suffisso con una sola chiamata;
+  - R593 worker etichetta delle richieste (IMPROVED) 15 -> 3: fallback dei campi condiviso.
+- NO_SAFE_CHANGE: R591 wiki aggiornamento conversazione (12 decisioni reali necessarie;
+  estrazione neutra rifiutata).
+- Gate (clone privato INT61, gate mirati): backend mirato exit 0, frontend 8309/8310 (il test
+  di `riordino-issue-panel-r434`, gia noto come instabile, passa 19/19 isolato due volte),
+  smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet merge-base e branch
+  a zero finding; lint-backend con il solo residuo ammesso `ruolo/repositories.py`; Graphify
+  catasto, presenze, wiki, operazioni, worker, frontend e backend exit 0. Test del worker
+  eseguiti file per file: verdi tranne tre file che avviano un vero Chromium Playwright e
+  falliscono al launch nell'ambiente; nessuno importa i moduli toccati.
+- Metriche di repository: Error 1701 -> 1695, Warning 2640 -> 2638, violation
+  4341 -> 4333, callable cognitive >200 7 -> 7, somma cognitive 73699 -> 73637. Goal
+  globale non raggiunto.
