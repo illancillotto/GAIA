@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -15,7 +15,6 @@ from app.db.base import Base
 from app.main import app
 from app.models.application_user import ApplicationUser
 from app.modules.wiki.models import WikiRequest
-
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
@@ -72,7 +71,7 @@ def test_support_analytics_summary_includes_delivery_bridge_metrics() -> None:
     _create_user("admin_support_analytics", "admin")
     token = _login("admin_support_analytics")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     db = TestingSessionLocal()
     db.add_all(
         [
@@ -130,3 +129,73 @@ def test_support_analytics_summary_includes_delivery_bridge_metrics() -> None:
     assert payload["released_requests"] == 1
     assert payload["wont_do_requests"] == 1
     assert any(item["key"] == "in_progress" for item in payload["top_delivery_statuses"])
+
+
+def _summary_request(**fields: object) -> WikiRequest:
+    now = datetime.now(UTC)
+    values: dict[str, object] = {
+        "id": uuid.uuid4(),
+        "user_question": "Domanda sintetica",
+        "category": "support_request",
+        "created_at": now,
+        "updated_at": now,
+    }
+    values.update(fields)
+    return WikiRequest(**values)
+
+
+def test_support_analytics_summary_scalar_counts_and_admin_gate() -> None:
+    _create_user("admin_summary_counts", "admin")
+    _create_user("viewer_summary_counts", "viewer")
+    canonical_id = uuid.uuid4()
+    rows = [
+        _summary_request(id=canonical_id, request_type="bug_report", status="pending", priority="urgent", severity="critical", assigned_to="ops"),
+        _summary_request(request_type="bug_report", status="duplicate", canonical_request_id=canonical_id, delivery_status="in_progress"),
+        _summary_request(request_type="feature_request", status="resolved", severity="high", delivery_status="released", external_ticket_key="GAIA-1"),
+        _summary_request(request_type="feature_request", status="rejected", delivery_status="wont_do"),
+        _summary_request(request_type="access_issue", status="in_review", priority="urgent", assigned_to="ops", delivery_status="released"),
+        _summary_request(request_type="data_issue", status="planned", delivery_status=""),
+        _summary_request(request_type="help_request", status="resolved", external_ticket_url="https://tracker.example.test/x"),
+        _summary_request(request_type="help_request", status="duplicate", delivery_status="triaged"),
+    ]
+    db = TestingSessionLocal()
+    db.add_all(rows)
+    db.commit()
+    db.close()
+
+    forbidden = client.get(
+        "/wiki/support/analytics/summary",
+        headers={"Authorization": f"Bearer {_login('viewer_summary_counts')}"},
+    )
+    assert (forbidden.status_code, forbidden.json()) == (403, {"detail": "Accesso negato."})
+
+    response = client.get(
+        "/wiki/support/analytics/summary?days=30",
+        headers={"Authorization": f"Bearer {_login('admin_summary_counts')}"},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    scalars = {key: value for key, value in payload.items() if not key.startswith("top_")}
+    assert scalars == {
+        "total_requests": 8,
+        "open_requests": 3,
+        "assigned_requests": 2,
+        "resolved_requests": 2,
+        "urgent_requests": 2,
+        "high_severity_requests": 2,
+        "feature_requests": 2,
+        "bug_reports": 2,
+        "access_issues": 1,
+        "data_issues": 1,
+        "help_requests": 2,
+        "duplicate_requests": 2,
+        "canonical_cases": 1,
+        "reopened_requests": 0,
+        "no_match_origin_requests": 0,
+        "guardrail_origin_requests": 0,
+        "docs_only_origin_requests": 0,
+        "linked_ticket_requests": 2,
+        "delivery_started_requests": 3,
+        "released_requests": 2,
+        "wont_do_requests": 1,
+    }

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections import Counter
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query, status
@@ -409,22 +410,20 @@ def get_wiki_support_analytics_summary(
     window_requests = base_query.order_by(WikiRequest.created_at.desc()).all()
 
     total_requests = len(window_requests)
-    open_requests = sum(1 for item in window_requests if item.status not in {"resolved", "duplicate", "rejected"})
+    status_counts = Counter(item.status for item in window_requests)
+    type_counts = Counter(item.request_type for item in window_requests)
+    delivery_counts = Counter(item.delivery_status for item in window_requests)
+    open_requests = total_requests - status_counts["resolved"] - status_counts["duplicate"] - status_counts["rejected"]
     assigned_requests = sum(1 for item in window_requests if item.assigned_to)
-    resolved_requests = sum(1 for item in window_requests if item.status == "resolved")
+    resolved_requests = status_counts["resolved"]
     urgent_requests = sum(1 for item in window_requests if item.priority == "urgent")
     high_severity_requests = sum(1 for item in window_requests if item.severity in {"high", "critical"})
-
-    def _count_type(request_type: str) -> int:
-        return sum(1 for item in window_requests if item.request_type == request_type)
-
-    duplicate_requests = sum(1 for item in window_requests if item.status == "duplicate")
+    duplicate_requests = status_counts["duplicate"]
     linked_ticket_requests = sum(1 for item in window_requests if item.external_ticket_key or item.external_ticket_url)
-    delivery_started_requests = sum(1 for item in window_requests if item.delivery_status in {"in_progress", "released"})
-    released_requests = sum(1 for item in window_requests if item.delivery_status == "released")
-    wont_do_requests = sum(1 for item in window_requests if item.delivery_status == "wont_do")
+    delivery_started_requests = delivery_counts["in_progress"] + delivery_counts["released"]
+    released_requests = delivery_counts["released"]
+    wont_do_requests = delivery_counts["wont_do"]
     canonical_ids = {item.canonical_request_id for item in window_requests if item.canonical_request_id}
-    canonical_ids.discard(None)
     canonical_cases = sum(1 for item in window_requests if item.id in canonical_ids)
     reopened_requests = _reopened_requests_count(db, window_requests)
     no_match_origin_requests, guardrail_origin_requests, docs_only_origin_requests = _origin_signal_counts(db, window_requests)
@@ -436,11 +435,11 @@ def get_wiki_support_analytics_summary(
         resolved_requests=int(resolved_requests),
         urgent_requests=int(urgent_requests),
         high_severity_requests=int(high_severity_requests),
-        feature_requests=int(_count_type("feature_request")),
-        bug_reports=int(_count_type("bug_report")),
-        access_issues=int(_count_type("access_issue")),
-        data_issues=int(_count_type("data_issue")),
-        help_requests=int(_count_type("help_request")),
+        feature_requests=int(type_counts["feature_request"]),
+        bug_reports=int(type_counts["bug_report"]),
+        access_issues=int(type_counts["access_issue"]),
+        data_issues=int(type_counts["data_issue"]),
+        help_requests=int(type_counts["help_request"]),
         duplicate_requests=int(duplicate_requests),
         canonical_cases=int(canonical_cases),
         reopened_requests=int(reopened_requests),
