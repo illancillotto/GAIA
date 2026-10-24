@@ -2046,7 +2046,8 @@ def test_mapping_helpers_cover_missing_related_rows_and_expired_assignment(
     assert counts[(collaborator_id, 2026, 5)] == 0
 
     monthly_record = SimpleNamespace(id=uuid.uuid4(), collaborator_id=collaborator_id, work_date=date(2026, 5, 3))
-    monkeypatch.setattr(router, "_build_classification_map", lambda *_args, **_kwargs: {})
+    no_night = SimpleNamespace(ordinary_night_minutes=0, shift_night_minutes=0, shift_festive_night_minutes=0)
+    monkeypatch.setattr(router, "_build_classification_map", lambda *_args, **_kwargs: {monthly_record.id: no_night})
     bonus = router._build_monthly_night_bonus_map(_QueuedDb([monthly_record], []), [monthly_record])
     assert bonus[monthly_record.id]["monthly_night_shift_count"] == 0
 

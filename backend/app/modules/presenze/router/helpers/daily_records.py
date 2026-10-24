@@ -53,6 +53,7 @@ from app.modules.presenze.services.parser import (
 from app.modules.presenze.services.schedule_engine import (
     build_schedule_context,
     classify_daily_record,
+    effective_imported_extra_minutes,
 )
 
 # Keep extracted callable formatting stable for complexity-baseline matching.
@@ -280,22 +281,17 @@ def _serialize_anomaly_list_item(
 ) -> PresenzeAnomalyListItemResponse:
     detail = _daily_record_detail(record)
     collaborator = collaborator_map.get(record.collaborator_id)
-    effective_straordinario = (
-        record.override_straordinario_minutes
-        if record.override_straordinario_minutes is not None
-        else record.straordinario_minutes
-    ) or 0
-    effective_mpe = (
-        record.override_mpe_minutes if record.override_mpe_minutes is not None else record.mpe_minutes
-    ) or 0
-    company_parts = [part for part in (collaborator.company_label if collaborator else None, collaborator.company_code if collaborator else None) if part]
-    company = company_parts[0] if company_parts else "—"
+    collaborator_name, collaborator_code, company = (
+        (collaborator.name, collaborator.employee_code, next((part for part in (collaborator.company_label, collaborator.company_code) if part), "—"))
+        if collaborator is not None
+        else (str(record.collaborator_id), "—", "—")
+    )
     return PresenzeAnomalyListItemResponse(
         id=record.id,
         collaborator_id=record.collaborator_id,
         work_date=record.work_date,
-        collaborator_name=collaborator.name if collaborator is not None else str(record.collaborator_id),
-        collaborator_code=collaborator.employee_code if collaborator is not None else "—",
+        collaborator_name=collaborator_name,
+        collaborator_code=collaborator_code,
         company=company,
         schedule_code=record.schedule_code,
         programmed_schedule=detail.get("programmed_schedule"),
@@ -303,7 +299,7 @@ def _serialize_anomaly_list_item(
         time_slots=detail.get("time_slots"),
         ordinary_minutes=record.ordinary_minutes,
         absence_minutes=record.absence_minutes,
-        effective_extra_minutes=effective_straordinario + effective_mpe,
+        effective_extra_minutes=effective_imported_extra_minutes(record) or 0,
         km_value=record.km_value,
         special_day=_daily_record_is_special_day(record),
         has_anomalies=_daily_record_has_anomaly(record),
@@ -660,15 +656,10 @@ def _build_monthly_night_bonus_map(
         return {}
 
     month_keys = sorted({(record.collaborator_id, record.work_date.year, record.work_date.month) for record in records})
-    month_ranges = {}
-    for collaborator_id, year, month in month_keys:
-        month_start = date(year, month, 1)
-        month_end = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
-        month_ranges[(collaborator_id, year, month)] = (month_start, month_end)
-
+    month_starts = [date(year, month, 1) for _, year, month in month_keys]
     collaborator_ids = sorted({collaborator_id for collaborator_id, _, _ in month_keys})
-    global_start = min(start for start, _ in month_ranges.values())
-    global_end_inclusive = max(end for _, end in month_ranges.values())
+    global_start = min(month_starts)
+    global_end_inclusive = (max(month_starts).replace(day=28) + timedelta(days=4)).replace(day=1)
     monthly_records = db.execute(
         select(PresenzeDailyRecord)
         .where(
@@ -696,9 +687,7 @@ def _build_monthly_night_bonus_map(
     counts_by_month_key: dict[tuple[uuid.UUID, int, int], int] = {}
     for monthly_record in monthly_records:
         month_key = (monthly_record.collaborator_id, monthly_record.work_date.year, monthly_record.work_date.month)
-        classification = classification_map.get(monthly_record.id)
-        if classification is None:
-            continue
+        classification = classification_map[monthly_record.id]
         ordinary_night_total = (
             classification.ordinary_night_minutes
             + classification.shift_night_minutes
