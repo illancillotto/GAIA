@@ -683,6 +683,27 @@ def sync_ade_parcels_bbox(
     return execute_ade_sync_run(db, str(run.id), client=client)
 
 
+def _ade_sync_run_status_payload(run: CatAdeSyncRun) -> dict[str, Any]:
+    tiles = int(run.tiles or 0)
+    tiles_completed = int(run.tiles_completed or 0)
+    return {
+        "run_id": str(run.id),
+        "status": run.status,
+        "progress_phase": run.progress_phase,
+        "progress_message": run.progress_message,
+        "requested_bbox": run.request_bbox_json,
+        "tiles": tiles,
+        "tiles_completed": tiles_completed,
+        "progress_percent": _run_progress_percent(tiles_completed, tiles, run.progress_phase),
+        "features": int(run.features or 0),
+        "upserted": int(run.upserted or 0),
+        "with_geometry": int(run.with_geometry or 0),
+        "error": run.error,
+        "started_at": run.started_at,
+        "completed_at": run.completed_at,
+    }
+
+
 def get_ade_sync_run_status(db: Session, run_id: str) -> dict[str, Any]:
     try:
         run_uuid = UUID(str(run_id))
@@ -693,22 +714,7 @@ def get_ade_sync_run_status(db: Session, run_id: str) -> dict[str, Any]:
     if run is None:
         raise ValueError("Run AdE non trovato.")
 
-    return {
-        "run_id": str(run.id),
-        "status": run.status,
-        "progress_phase": run.progress_phase,
-        "progress_message": run.progress_message,
-        "requested_bbox": run.request_bbox_json,
-        "tiles": int(run.tiles or 0),
-        "tiles_completed": int(run.tiles_completed or 0),
-        "progress_percent": _run_progress_percent(int(run.tiles_completed or 0), int(run.tiles or 0), run.progress_phase),
-        "features": int(run.features or 0),
-        "upserted": int(run.upserted or 0),
-        "with_geometry": int(run.with_geometry or 0),
-        "error": run.error,
-        "started_at": run.started_at,
-        "completed_at": run.completed_at,
-    }
+    return _ade_sync_run_status_payload(run)
 
 
 def get_latest_ade_sync_run_status(db: Session) -> dict[str, Any]:
@@ -720,22 +726,7 @@ def get_latest_ade_sync_run_status(db: Session) -> dict[str, Any]:
     if run is None:
         raise ValueError("Nessun run AdE disponibile.")
 
-    return {
-        "run_id": str(run.id),
-        "status": run.status,
-        "progress_phase": run.progress_phase,
-        "progress_message": run.progress_message,
-        "requested_bbox": run.request_bbox_json,
-        "tiles": int(run.tiles or 0),
-        "tiles_completed": int(run.tiles_completed or 0),
-        "progress_percent": _run_progress_percent(int(run.tiles_completed or 0), int(run.tiles or 0), run.progress_phase),
-        "features": int(run.features or 0),
-        "upserted": int(run.upserted or 0),
-        "with_geometry": int(run.with_geometry or 0),
-        "error": run.error,
-        "started_at": run.started_at,
-        "completed_at": run.completed_at,
-    }
+    return _ade_sync_run_status_payload(run)
 
 
 def normalize_ade_apply_categories(categories: list[str] | None) -> list[str]:
