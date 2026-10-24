@@ -174,31 +174,7 @@ def parse_delivery_points_shapefile(path: str | Path) -> list[ParsedDeliveryFeat
             geometry = shape(shape_record.shape.__geo_interface__)
             geometry_wkt = geometry.wkt
             geom_type = geometry.geom_type.upper()
-            point_geometry = None
-            if geom_type in {"POINT", "POINTZ"}:
-                point_geometry = geometry
-            elif geom_type == "MULTIPOINT" and len(geometry.geoms) == 1:
-                point_geometry = geometry.geoms[0]
-
-            if point_geometry is not None:
-                point_code = normalize_point_code(
-                    properties.get("PUNTO_CONS") or properties.get("PUNT_CONS") or properties.get("PUNTO_CON")
-                )
-                if not point_code:
-                    continue
-                features.append(
-                    ParsedDeliveryFeature(
-                        feature_kind="point",
-                        distretto_code=distretto_code,
-                        has_meter=has_meter,
-                        source_file=shp_path.name,
-                        source_updated_at=source_updated_at,
-                        properties=properties,
-                        geometry_wkt=point_geometry.wkt,
-                        point_code=point_code,
-                    )
-                )
-            elif geom_type == "LINESTRING":
+            if geom_type == "LINESTRING":
                 features.append(
                     ParsedDeliveryFeature(
                         feature_kind="canal",
@@ -211,6 +187,30 @@ def parse_delivery_points_shapefile(path: str | Path) -> list[ParsedDeliveryFeat
                         canal_source_key=_canal_source_key(distretto_code, properties, geometry_wkt),
                     )
                 )
+                continue
+
+            point_geometry = geometry
+            if geom_type == "MULTIPOINT" and len(geometry.geoms) == 1:
+                point_geometry = geometry.geoms[0]
+            elif geom_type not in {"POINT", "POINTZ"}:
+                continue
+            point_code = normalize_point_code(
+                properties.get("PUNTO_CONS") or properties.get("PUNT_CONS") or properties.get("PUNTO_CON")
+            )
+            if not point_code:
+                continue
+            features.append(
+                ParsedDeliveryFeature(
+                    feature_kind="point",
+                    distretto_code=distretto_code,
+                    has_meter=has_meter,
+                    source_file=shp_path.name,
+                    source_updated_at=source_updated_at,
+                    properties=properties,
+                    geometry_wkt=point_geometry.wkt,
+                    point_code=point_code,
+                )
+            )
         return features
 
 
