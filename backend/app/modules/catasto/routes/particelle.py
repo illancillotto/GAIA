@@ -164,12 +164,11 @@ def _resolve_subject_preview_by_identifier_map(
         select(AnagraficaPerson)
         .where(func.upper(func.replace(AnagraficaPerson.codice_fiscale, " ", "")).in_(identifiers))
     ).scalars().all()
+    # The SQL filters only return rows whose normalized identifier was requested, so a matched
+    # person never normalizes to None and its display name falls back to a non-empty CF.
     for person in person_rows:
-        identifier = _normalize_identifier(person.codice_fiscale)
-        if identifier is None:
-            continue
-        subject_map.setdefault(identifier, set()).add(
-            (person.subject_id, _build_subject_display_name(person=person) or str(person.subject_id))
+        subject_map.setdefault(_normalize_identifier(person.codice_fiscale), set()).add(
+            (person.subject_id, _build_subject_display_name(person=person))
         )
 
     company_rows = db.execute(
@@ -183,10 +182,11 @@ def _resolve_subject_preview_by_identifier_map(
     for company in company_rows:
         for raw_identifier in [company.partita_iva, company.codice_fiscale]:
             identifier = _normalize_identifier(raw_identifier)
-            if identifier is None or identifier not in identifiers:
+            # A requested identifier is non-empty, so its raw P.IVA/CF backs the display name.
+            if identifier not in identifiers:
                 continue
             subject_map.setdefault(identifier, set()).add(
-                (company.subject_id, _build_subject_display_name(company=company) or str(company.subject_id))
+                (company.subject_id, _build_subject_display_name(company=company))
             )
 
     resolved: dict[str, tuple[UUID, str] | None] = {}

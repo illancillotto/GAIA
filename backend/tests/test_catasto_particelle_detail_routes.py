@@ -214,42 +214,91 @@ def test_resolve_subject_preview_returns_empty_map_without_identifiers() -> None
         db.close()
 
 
-def test_resolve_subject_preview_skips_person_without_identifier() -> None:
-    # Defensive guard: the SQL filter only returns persons whose normalized CF is one of the
-    # requested identifiers, so a person row normalizing to None cannot come from the database.
-    # A stub session is the only way to exercise the `continue` branch.
-    subject_id = uuid4()
-    rows = iter(
-        [
+def test_resolve_subject_preview_matches_only_requested_identifiers() -> None:
+    # The SQL filters only return persons/companies whose normalized identifier was requested:
+    # blank identifiers on either side never reach the map, and every matched row has a
+    # non-empty display name (CF / P.IVA fallback), so no subject_id fallback is needed.
+    db = _session()
+    try:
+        blank_person = _add_subject(db, "person", "Blank")
+        named_person = _add_subject(db, "person", "Rossi")
+        unnamed_person = _add_subject(db, "person", "Unnamed")
+        twin_a = _add_subject(db, "person", "TwinA")
+        twin_b = _add_subject(db, "person", "TwinB")
+        piva_company = _add_subject(db, "company", "PivaOnly")
+        cf_company = _add_subject(db, "company", "CfOnly")
+        same_company = _add_subject(db, "company", "Same")
+        db.add_all(
             [
-                SimpleNamespace(codice_fiscale="  ", subject_id=uuid4(), cognome="A", nome="B"),
-                SimpleNamespace(
-                    codice_fiscale="rss mra", subject_id=subject_id, cognome="Rossi", nome="Mario"
+                AnagraficaPerson(
+                    subject_id=blank_person.id, cognome="X", nome="Y", codice_fiscale="  "
                 ),
-            ],
-            [],
+                AnagraficaPerson(
+                    subject_id=named_person.id,
+                    cognome="Rossi",
+                    nome="Mario",
+                    codice_fiscale="rss mra 01",
+                ),
+                AnagraficaPerson(
+                    subject_id=unnamed_person.id, cognome=" ", nome="", codice_fiscale="unn 02"
+                ),
+                AnagraficaPerson(
+                    subject_id=twin_a.id, cognome="A", nome="A", codice_fiscale="TWIN03"
+                ),
+                AnagraficaPerson(
+                    subject_id=twin_b.id, cognome="B", nome="B", codice_fiscale="twin03"
+                ),
+                AnagraficaCompany(
+                    subject_id=piva_company.id,
+                    ragione_sociale="",
+                    partita_iva="111 222",
+                    codice_fiscale="  ",
+                ),
+                AnagraficaCompany(
+                    subject_id=cf_company.id,
+                    ragione_sociale="",
+                    partita_iva="",
+                    codice_fiscale="cf company",
+                ),
+                AnagraficaCompany(
+                    subject_id=same_company.id,
+                    ragione_sociale="Same Spa",
+                    partita_iva="333",
+                    codice_fiscale="3 33",
+                ),
+            ]
+        )
+        db.flush()
+        utenze = [
+            SimpleNamespace(codice_fiscale=value)
+            for value in [
+                None,
+                "",
+                "   ",
+                "RSSMRA01",
+                "rss mra 01",
+                "UNN02",
+                "TWIN03",
+                "111222",
+                "CFCOMPANY",
+                "333",
+                "MISSING",
+            ]
         ]
-    )
 
-    class _Result:
-        def __init__(self, items: list[object]) -> None:
-            self._items = items
+        resolved = particelle_routes._resolve_subject_preview_by_identifier_map(db, utenze)
+    finally:
+        db.close()
 
-        def scalars(self) -> _Result:
-            return self
-
-        def all(self) -> list[object]:
-            return self._items
-
-    class _StubSession:
-        def execute(self, _statement: object) -> _Result:
-            return _Result(next(rows))
-
-    resolved = particelle_routes._resolve_subject_preview_by_identifier_map(
-        _StubSession(), [SimpleNamespace(codice_fiscale="RSSMRA")]
-    )
-
-    assert resolved == {"RSSMRA": (subject_id, "Rossi Mario")}
+    assert resolved == {
+        "RSSMRA01": (named_person.id, "Rossi Mario"),
+        "UNN02": (unnamed_person.id, "unn 02"),
+        "TWIN03": None,
+        "111222": (piva_company.id, "111 222"),
+        "CFCOMPANY": (cf_company.id, "cf company"),
+        "333": (same_company.id, "Same Spa"),
+        "MISSING": None,
+    }
 
 
 # --------------------------------------------------------------------------- detail
