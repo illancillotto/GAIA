@@ -198,17 +198,20 @@ function buildLayerCentroidGeojson(layer: GisMapOverlayLayer): GeoJSON.FeatureCo
   return buildCentroidFeatureCollection(buildLayerGeojson(layer));
 }
 
-export function buildOverlayFeatureClickPayload(
-  feature: { properties?: Record<string, unknown> | null; geometry?: GeoJSON.Geometry | null },
-): GisOverlayFeatureClick | null {
+type OverlayClickFeature = { properties?: Record<string, unknown> | null; geometry?: GeoJSON.Geometry | null };
+
+function overlayFeatureClick(feature: OverlayClickFeature, layerKey: string, layerName: string | null): GisOverlayFeatureClick {
+  return { layer_key: layerKey, layer_name: layerName, properties: { ...feature.properties }, geometry: feature.geometry ?? null };
+}
+
+function namedOverlayFeatureClick(feature: OverlayClickFeature, layerKey: unknown): GisOverlayFeatureClick {
+  return overlayFeatureClick(feature, String(layerKey), typeof feature.properties?.__overlayName === "string" ? feature.properties.__overlayName : null);
+}
+
+export function buildOverlayFeatureClickPayload(feature: OverlayClickFeature): GisOverlayFeatureClick | null {
   const layerKey = feature.properties?.__overlayLayerKey;
   if (layerKey == null || String(layerKey).trim().length === 0) return null;
-  return {
-    layer_key: String(layerKey),
-    layer_name: typeof feature.properties?.__overlayName === "string" ? feature.properties.__overlayName : null,
-    properties: { ...feature.properties },
-    geometry: feature.geometry ?? null,
-  };
+  return namedOverlayFeatureClick(feature, layerKey);
 }
 
 const OVERLAY_LAYER_PREFIX = "overlay-";
@@ -900,12 +903,7 @@ export default function MapContainer({
         if (!id) {
           handlersRef.current.onParticellaClick?.(null);
           if (clickableFeature?.properties?.__overlayLayerKey) {
-            handlersRef.current.onOverlayFeatureClick?.({
-              layer_key: String(clickableFeature.properties.__overlayLayerKey),
-              layer_name: typeof clickableFeature.properties.__overlayName === "string" ? clickableFeature.properties.__overlayName : null,
-              properties: { ...(clickableFeature.properties ?? {}) } as Record<string, unknown>,
-              geometry: (clickableFeature.geometry as GeoJSON.Geometry | undefined) ?? null,
-            });
+            handlersRef.current.onOverlayFeatureClick?.(namedOverlayFeatureClick(clickableFeature, clickableFeature.properties.__overlayLayerKey));
             return;
           }
           handlersRef.current.onOverlayFeatureClick?.(null);
@@ -916,12 +914,7 @@ export default function MapContainer({
         if (layerId === "dui-2026-fill" && clickableFeature) {
           handlersRef.current.onParticellaClick?.(null);
           handlersRef.current.onDeliveryPointClick?.(null);
-          handlersRef.current.onOverlayFeatureClick?.({
-            layer_key: "dui-2026-live",
-            layer_name: "DUI 2026",
-            properties: { ...(clickableFeature.properties ?? {}) } as Record<string, unknown>,
-            geometry: (clickableFeature.geometry as GeoJSON.Geometry | undefined) ?? null,
-          });
+          handlersRef.current.onOverlayFeatureClick?.(overlayFeatureClick(clickableFeature, "dui-2026-live", "DUI 2026"));
           return;
         }
         if (clickableFeature?.properties?.__overlayFeatureClickMode === "overlay") {
