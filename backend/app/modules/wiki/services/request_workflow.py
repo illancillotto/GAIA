@@ -100,6 +100,10 @@ def request_tokens(*parts: str | None) -> set[str]:
     return tokens
 
 
+def _join_dedupe_key_parts(*parts: str) -> str:
+    return "|".join(part or "unknown" for part in parts)
+
+
 def build_request_dedupe_key(
     *,
     request_type: str | None,
@@ -114,14 +118,12 @@ def build_request_dedupe_key(
     page = normalize_request_text(page_path)
     if page.startswith("wiki requests "):
         page = ""
-    return "|".join(
-        [
-            (request_type or "").strip().lower() or "unknown",
-            (module_key or "").strip().lower() or "unknown",
-            page or "unknown",
-            normalize_request_text(context_entity_key) or "unknown",
-            question,
-        ]
+    return _join_dedupe_key_parts(
+        (request_type or "").strip().lower(),
+        (module_key or "").strip().lower(),
+        page,
+        normalize_request_text(context_entity_key),
+        question,
     )
 
 
