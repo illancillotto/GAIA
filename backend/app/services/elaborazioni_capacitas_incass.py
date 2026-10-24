@@ -285,12 +285,8 @@ async def run_incass_sync_job(
         return _defer_autosync_job_outside_window(db, job)
     subjects = _resolve_subjects(db, payload)
     if not subjects:
-        job.status = "failed"
-        job.error_detail = "Nessun soggetto con codice fiscale o partita IVA disponibile per il sync inCASS"
-        job.completed_at = datetime.now(UTC)
-        db.commit()
-        db.refresh(job)
-        return job
+        detail = "Nessun soggetto con codice fiscale o partita IVA disponibile per il sync inCASS"
+        return _finish_incass_job(db, job, "failed", detail)
 
     await client.warmup_search_page()
 
@@ -335,27 +331,17 @@ async def run_incass_sync_job(
             _update_incass_job_progress(job, item_results_map)
             db.commit()
 
-        if item_results_map[subject_key].status == "succeeded":
-            succeeded_subject_ids.add(subject_key)
-
         if item_results_map[subject_key].status == "failed":
             if not payload.continue_on_error:
-                job.status = "failed"
-                job.error_detail = item_results_map[subject_key].error
-                job.completed_at = datetime.now(UTC)
-                db.commit()
-                db.refresh(job)
-                return job
+                return _finish_incass_job(db, job, "failed", item_results_map[subject_key].error)
 
     result_payload = _build_incass_job_result(item_results_map)
     failed_subjects = result_payload.failed_subjects
     job.result_json = result_payload.model_dump(mode="json")
-    job.status = "completed_with_errors" if failed_subjects > 0 else "succeeded"
-    job.completed_at = datetime.now(UTC)
-    job.error_detail = None if failed_subjects == 0 else f"{failed_subjects} soggetti falliti durante il sync inCASS"
-    db.commit()
-    db.refresh(job)
-    return job
+    if failed_subjects > 0:
+        detail = f"{failed_subjects} soggetti falliti durante il sync inCASS"
+        return _finish_incass_job(db, job, "completed_with_errors", detail)
+    return _finish_incass_job(db, job, "succeeded", None)
 
 
 def _load_active_incass_subject_ids(db: Session) -> set[UUID]:
@@ -473,6 +459,17 @@ def _defer_autosync_job_outside_window(db: Session, job: CapacitasInCassSyncJob)
         f"{settings.capacitas_incass_autosync_end_hour:02d}:00 "
         f"{settings.capacitas_incass_autosync_timezone}"
     )
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+def _finish_incass_job(
+    db: Session, job: CapacitasInCassSyncJob, status: str, error_detail: str | None
+) -> CapacitasInCassSyncJob:
+    job.status = status
+    job.error_detail = error_detail
+    job.completed_at = datetime.now(UTC)
     db.commit()
     db.refresh(job)
     return job
