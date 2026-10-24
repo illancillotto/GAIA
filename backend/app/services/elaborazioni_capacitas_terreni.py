@@ -887,10 +887,9 @@ def _build_residenza_from_detail(detail: CapacitasAnagraficaDetail, intestatario
     )
     comune = detail.residenza_belfiore or intestatario.comune_residenza
     cap = detail.residenza_cap or intestatario.cap
-    residenza = indirizzo
-    if comune:
-        residenza = f"{(cap + ' ') if cap else ''}{comune} - {indirizzo or ''}".strip(" -")
-    return residenza or intestatario.residenza, comune, cap
+    if not indirizzo and comune:
+        indirizzo = f"{(cap + ' ') if cap else ''}{comune} - ".strip(" -")
+    return indirizzo or intestatario.residenza, comune, cap
 
 
 def _persist_capacitas_history_person_snapshot(
@@ -919,20 +918,12 @@ def _build_person_payload_from_history(
     intestatario: CapacitasIntestatario,
     normalized_cf: str | None,
 ) -> dict[str, object | None]:
-    cognome = detail.cognome or _split_denominazione(detail.denominazione or history_row.denominazione or intestatario.denominazione)[0]
-    nome = detail.nome or _split_denominazione(detail.denominazione or history_row.denominazione or intestatario.denominazione)[1]
+    fallback_cognome, fallback_nome = _split_denominazione(_history_denominazione(detail, history_row, intestatario))
     comune_nascita = history_row.luogo_nascita or detail.luogo_nascita or intestatario.luogo_nascita
-    residenza, comune_residenza, cap = _build_residenza_from_detail(detail, intestatario)
-    indirizzo = _compose_address(
-        detail.residenza_toponimo,
-        detail.residenza_indirizzo,
-        detail.residenza_civico,
-        detail.residenza_sub,
-    ) or residenza or intestatario.residenza
-    note_parts = [part for part in detail.note if part]
+    indirizzo, comune_residenza, cap, telefono, note = _history_contact_fields(detail, intestatario)
     return {
-        "cognome": cognome,
-        "nome": nome,
+        "cognome": detail.cognome or fallback_cognome,
+        "nome": detail.nome or fallback_nome,
         "codice_fiscale": normalized_cf or "",
         "data_nascita": detail.data_nascita or _parse_date_ddmmyyyy(history_row.data_nascita) or intestatario.data_nascita,
         "comune_nascita": comune_nascita,
@@ -940,8 +931,8 @@ def _build_person_payload_from_history(
         "comune_residenza": comune_residenza,
         "cap": cap,
         "email": detail.email,
-        "telefono": detail.telefono or detail.cellulare,
-        "note": " | ".join(note_parts) if note_parts else None,
+        "telefono": telefono,
+        "note": note,
     }
 
 
@@ -953,17 +944,10 @@ def _build_company_payload_from_history(
     normalized_cf: str | None,
     normalized_piva: str | None,
 ) -> dict[str, object | None]:
-    residenza, comune_residenza, cap = _build_residenza_from_detail(detail, intestatario)
-    indirizzo = _compose_address(
-        detail.residenza_toponimo,
-        detail.residenza_indirizzo,
-        detail.residenza_civico,
-        detail.residenza_sub,
-    ) or residenza or intestatario.residenza
-    note_parts = [part for part in detail.note if part]
+    indirizzo, comune_residenza, cap, telefono, note = _history_contact_fields(detail, intestatario)
     company_identifier = normalized_piva or normalized_cf or ""
     return {
-        "ragione_sociale": detail.denominazione or history_row.denominazione or intestatario.denominazione or company_identifier or "Capacitas azienda",
+        "ragione_sociale": _history_denominazione(detail, history_row, intestatario) or company_identifier or "Capacitas azienda",
         "partita_iva": company_identifier,
         "codice_fiscale": normalized_cf if normalized_cf and normalized_cf != company_identifier else None,
         "forma_giuridica": None,
@@ -971,9 +955,26 @@ def _build_company_payload_from_history(
         "comune_sede": comune_residenza,
         "cap": cap,
         "email_pec": detail.pec or detail.email,
-        "telefono": detail.telefono or detail.cellulare,
-        "note": " | ".join(note_parts) if note_parts else None,
+        "telefono": telefono,
+        "note": note,
     }
+
+
+def _history_denominazione(
+    detail: CapacitasAnagraficaDetail,
+    history_row: CapacitasStoricoAnagraficaRow,
+    intestatario: CapacitasIntestatario,
+) -> str | None:
+    return detail.denominazione or history_row.denominazione or intestatario.denominazione
+
+
+def _history_contact_fields(
+    detail: CapacitasAnagraficaDetail, intestatario: CapacitasIntestatario
+) -> tuple[str | None, str | None, str | None, str | None, str | None]:
+    """Indirizzo, comune, CAP, telefono e note estratti allo stesso modo per persona e azienda."""
+    indirizzo, comune, cap = _build_residenza_from_detail(detail, intestatario)
+    note_parts = [part for part in detail.note if part]
+    return indirizzo, comune, cap, detail.telefono or detail.cellulare, " | ".join(note_parts) if note_parts else None
 
 
 def _upsert_utenza_intestatario_link(
