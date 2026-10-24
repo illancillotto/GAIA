@@ -336,20 +336,20 @@ def anomalie_summary(
     for tipo_value, descrizione, severita_value, count in rows:
         current = buckets_map.get(str(tipo_value))
         next_rank = SEVERITY_RANK.get(str(severita_value), 0)
-        current_rank = SEVERITY_RANK.get(current.severita, 0) if current else -1
         label = str(descrizione or ANOMALIA_TYPES.get(str(tipo_value), str(tipo_value)))
+        count_value = int(count or 0)
 
         if current is None:
             buckets_map[str(tipo_value)] = CatAnomaliaSummaryBucketResponse(
                 tipo=str(tipo_value),
                 label=label,
                 severita=str(severita_value),
-                count=int(count or 0),
+                count=count_value,
             )
             continue
 
-        current.count += int(count or 0)
-        if next_rank > current_rank:
+        current.count += count_value
+        if next_rank > SEVERITY_RANK.get(current.severita, 0):
             current.severita = str(severita_value)
         if not current.label and label:
             current.label = label

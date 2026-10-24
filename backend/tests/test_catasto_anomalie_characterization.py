@@ -457,6 +457,52 @@ def test_summary_promotes_severity_and_fills_initially_empty_label(database):
     }
 
 
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        (
+            [("VAL-02-cf_invalido", "error", None), ("VAL-02-cf_invalido", "info", "Altra")],
+            [
+                {
+                    "tipo": "VAL-02-cf_invalido",
+                    "label": "Codice fiscale non valido",
+                    "severita": "error",
+                    "count": 2,
+                }
+            ],
+        ),
+        (
+            [("X-tipo", "info", "Zeta"), ("Y-tipo", "info", "alfa"), ("Y-tipo", "info", "beta")],
+            [
+                {"tipo": "Y-tipo", "label": "beta", "severita": "info", "count": 2},
+                {"tipo": "X-tipo", "label": "Zeta", "severita": "info", "count": 1},
+            ],
+        ),
+        (
+            [("A-tipo", "custom", "Bassa"), ("B-tipo", "warning", None)],
+            [
+                {"tipo": "B-tipo", "label": "B-tipo", "severita": "warning", "count": 1},
+                {"tipo": "A-tipo", "label": "Bassa", "severita": "custom", "count": 1},
+            ],
+        ),
+    ],
+)
+def test_summary_keeps_higher_severity_existing_label_and_sort_order(database, rows, expected):
+    database.add_all(
+        [
+            CatAnomalia(tipo=tipo, severita=severita, descrizione=descrizione)
+            for tipo, severita, descrizione in rows
+        ]
+    )
+    database.commit()
+
+    result = anomalie.anomalie_summary(
+        status_filter=None, severita=None, anno=None, distretto=None, db=database, _=None
+    )
+
+    assert result.model_dump() == {"total": len(rows), "buckets": expected}
+
+
 @pytest.mark.parametrize(("limit", "expected_limit"), [(None, None), (0, 1), (-5, 1), (3, 3)])
 @pytest.mark.parametrize("reasons", [None, [], ["missing_particella"]])
 def test_ade_run_preserves_service_arguments_and_response(
