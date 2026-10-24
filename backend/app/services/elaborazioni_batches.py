@@ -273,14 +273,11 @@ def _build_comune_code_lookup(db: Session) -> dict[str, object]:
 
 
 def load_upload_records(filename: str, content: bytes) -> list[dict[str, str]]:
-    suffix = Path(filename).suffix.lower()
+    reader = {".csv": pd.read_csv, ".xlsx": pd.read_excel}.get(Path(filename).suffix.lower())
+    if reader is None:
+        raise BatchValidationError("Unsupported file format. Use CSV or XLSX.")
     try:
-        if suffix == ".csv":
-            dataframe = pd.read_csv(BytesIO(content), dtype=str, keep_default_na=False)
-        elif suffix == ".xlsx":
-            dataframe = pd.read_excel(BytesIO(content), dtype=str, keep_default_na=False)
-        else:
-            raise BatchValidationError("Unsupported file format. Use CSV or XLSX.")
+        dataframe = reader(BytesIO(content), dtype=str, keep_default_na=False)
     except EmptyDataError as exc:
         raise BatchValidationError("The uploaded file is empty.") from exc
     except ValueError as exc:
