@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { errorMessageOr, formatDateTime, formatDuration, getPermissionLevel } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime, formatDuration, getPermissionLevel, optionalNumberText } from "@/lib/presentation";
 
 describe("formatDateTime", () => {
   test("returns em dash for empty values", () => {
@@ -56,5 +56,19 @@ describe("errorMessageOr", () => {
     expect(errorMessageOr({ message: "not an Error" }, "fallback")).toBe("fallback");
     expect(errorMessageOr(null, "fallback")).toBe("fallback");
     expect(errorMessageOr(undefined, "fallback")).toBe("fallback");
+  });
+});
+
+describe("optionalNumberText", () => {
+  test.each([
+    [0, "0"],
+    [1234, "1234"],
+    [12.5, "12.5"],
+    [-3, "-3"],
+    [Number.NaN, "NaN"],
+    [null, null],
+    [undefined, null],
+  ])("formats %s as %s", (value, expected) => {
+    expect(optionalNumberText(value)).toBe(expected);
   });
 });

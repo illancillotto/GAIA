@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   districtProps: {} as ComponentProps<typeof import("@/components/catasto/gis/DistrettiPanel").default>,
   archiveProps: {} as ComponentProps<typeof import("@/components/catasto/gis/ArchiveList").default>,
   mapProps: {} as Record<string, unknown>,
+  detailMatch: undefined as unknown,
   duiProps: {} as { error?: string | null },
   mapLifecycle: { mounts: 0, unmounts: 0 },
   mapLoader: null as null | (() => Promise<unknown>),
@@ -197,7 +198,12 @@ vi.mock("@/components/catasto/gis/Dui2026LivePanel", () => ({
     return <button onClick={props.onToggleVisible}>Toggle DUI</button>;
   },
 }));
-vi.mock("@/components/catasto/anagrafica/ParticellaDetailDialog", () => ({ ParticellaDetailDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) => open ? <div role="dialog">Parcel detail<button onClick={onClose}>Close parcel detail</button></div> : null }));
+vi.mock("@/components/catasto/anagrafica/ParticellaDetailDialog", () => ({
+  ParticellaDetailDialog: ({ open, match, onClose }: { open: boolean; match: unknown; onClose: () => void }) => {
+    mocks.detailMatch = match;
+    return open ? <div role="dialog">Parcel detail<button onClick={onClose}>Close parcel detail</button></div> : null;
+  },
+}));
 vi.mock("@/components/catasto/catasto-anomalia-explainer", () => ({ CatastoAnomaliaExplainer: ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) => open ? <div>Explain anomaly<button onClick={() => onOpenChange(true)}>Keep anomaly open</button><button onClick={() => onOpenChange(false)}>Close anomaly</button></div> : null }));
 vi.mock("@/components/utenze/utenze-subject-quick-view-dialog", () => ({ UtenzeSubjectQuickViewDialog: ({ subjectId, onClose }: { subjectId: string; onClose: () => void }) => <div role="dialog">Subject {subjectId}<button onClick={onClose}>Close subject</button></div> }));
 
@@ -1437,6 +1443,79 @@ describe("CatastoGisPage", () => {
       expect(savedBadge.className).toBe("rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700");
       expect(savedBadge.textContent).toBe("Salvato");
       expect(screen.queryByText("Bozza")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("R575 popupToMatch characterization", () => {
+    const MATCH_KEYS = [
+      "particella_id", "unit_id", "comune_id", "comune", "cod_comune_capacitas", "codice_catastale", "foglio", "particella",
+      "subalterno", "num_distretto", "nome_distretto", "superficie_mq", "superficie_grafica_mq", "presente_in_catasto_consorzio",
+      "utenza_latest", "cert_com", "cert_pvc", "cert_fra", "cert_ccs", "stato_ruolo", "stato_cnc", "intestatari", "anomalie_count",
+      "anomalie_top", "note",
+    ];
+    const constantFields = {
+      unit_id: null, comune_id: null, presente_in_catasto_consorzio: false, utenza_latest: null, cert_com: null, cert_pvc: null,
+      cert_fra: null, cert_ccs: null, stato_cnc: null, intestatari: [], note: null,
+    };
+    const minimalPopup = {
+      id: "parcel-minimal", is_current: true, suppressed: false, missing_fields: [], n_anomalie_aperte: 3, ha_ruolo: false,
+      ha_ruolo_inferito: false, anomalie_aperte: [],
+    };
+    const cases: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+      ["rich exact role", richParticella, {
+        particella_id: "parcel-1", comune: "Marrubiu", cod_comune_capacitas: "001", codice_catastale: "A001", foglio: "1", particella: "10",
+        subalterno: "2", num_distretto: "1", nome_distretto: "Nord", superficie_mq: "1234", superficie_grafica_mq: "1200",
+        stato_ruolo: "a_ruolo", anomalie_count: 1, anomalie_top: [{ tipo: "chiave", count: 1 }],
+      }],
+      ["incomplete inferred role", incompleteParticella, {
+        particella_id: "parcel-incomplete", comune: "Marrubiu", cod_comune_capacitas: "001", codice_catastale: null, foglio: "", particella: "",
+        subalterno: null, num_distretto: "1", nome_distretto: "Nord", superficie_mq: null, superficie_grafica_mq: "1200",
+        stato_ruolo: "ruolo_inferito", anomalie_count: 0, anomalie_top: [],
+      }],
+      ["optional fields omitted", minimalPopup, {
+        particella_id: "parcel-minimal", comune: null, cod_comune_capacitas: null, codice_catastale: null, foglio: "", particella: "",
+        subalterno: null, num_distretto: null, nome_distretto: null, superficie_mq: null, superficie_grafica_mq: null,
+        stato_ruolo: null, anomalie_count: 3, anomalie_top: [],
+      }],
+      ["zero and empty values, both role flags, null anomaly count", {
+        ...minimalPopup, nome_comune: "", cod_comune_capacitas: 0, codice_catastale: "", foglio: "", particella: "", subalterno: "",
+        num_distretto: "", nome_distretto: "", superficie_mq: 0, superficie_grafica_mq: Number.NaN, ha_ruolo: true, ha_ruolo_inferito: true,
+        n_anomalie_aperte: null,
+        anomalie_aperte: [{ id: "a", tipo: "t1" }, { id: "b", tipo: "t1" }, { id: "c", tipo: "t2" }],
+      }, {
+        particella_id: "parcel-minimal", comune: "", cod_comune_capacitas: 0, codice_catastale: "", foglio: "", particella: "",
+        subalterno: "", num_distretto: "", nome_distretto: "", superficie_mq: "0", superficie_grafica_mq: "NaN",
+        stato_ruolo: "a_ruolo", anomalie_count: 0, anomalie_top: [{ tipo: "t1", count: 1 }, { tipo: "t1", count: 1 }, { tipo: "t2", count: 1 }],
+      }],
+      ["explicit nulls and undefined anomaly count", {
+        ...minimalPopup, nome_comune: null, cod_comune_capacitas: null, codice_catastale: null, foglio: null, particella: null, subalterno: null,
+        num_distretto: null, nome_distretto: null, superficie_mq: null, superficie_grafica_mq: undefined, ha_ruolo_inferito: true,
+        n_anomalie_aperte: undefined,
+      }, {
+        particella_id: "parcel-minimal", comune: null, cod_comune_capacitas: null, codice_catastale: null, foglio: "", particella: "",
+        subalterno: null, num_distretto: null, nome_distretto: null, superficie_mq: null, superficie_grafica_mq: null,
+        stato_ruolo: "ruolo_inferito", anomalie_count: 0, anomalie_top: [],
+      }],
+      ["fractional and negative surfaces", { ...minimalPopup, superficie_mq: 12.5, superficie_grafica_mq: -3 }, {
+        particella_id: "parcel-minimal", comune: null, cod_comune_capacitas: null, codice_catastale: null, foglio: "", particella: "",
+        subalterno: null, num_distretto: null, nome_distretto: null, superficie_mq: "12.5", superficie_grafica_mq: "-3",
+        stato_ruolo: null, anomalie_count: 3, anomalie_top: [],
+      }],
+    ];
+
+    test.each(cases)("maps the %s popup to the detail match", async (_label, popup, expected) => {
+      render(<CatastoGisPage />);
+      await screen.findByRole("heading", { name: "GIS" });
+      expect(mocks.detailMatch).toBeNull();
+      await act(async () => {
+        (mocks.mapProps.onParticellaClick as (value: unknown) => void)(popup);
+      });
+      expect(mocks.detailMatch).toStrictEqual({ ...constantFields, ...expected });
+      expect(Object.keys(mocks.detailMatch as object)).toEqual(MATCH_KEYS);
+      await act(async () => {
+        (mocks.mapProps.onParticellaClick as (value: unknown) => void)(null);
+      });
+      expect(mocks.detailMatch).toBeNull();
     });
   });
 });

@@ -52,7 +52,7 @@ import {
 import { searchAnagraficaSubjects } from "@/lib/api";
 import { describeCatastoAnomalia } from "@/lib/catasto-anomalie";
 import { storeGisTileRevision } from "@/lib/catasto-gis-cache";
-import { errorMessageOr } from "@/lib/presentation";
+import { errorMessageOr, optionalNumberText } from "@/lib/presentation";
 import { getStoredAccessToken } from "@/lib/auth";
 import { useGisSelection } from "@/hooks/useGisSelection";
 import type { CatAnagraficaMatch, CatDistretto } from "@/types/catasto";
@@ -136,8 +136,8 @@ function popupToMatch(popup: ParticellaPopupData | null): CatAnagraficaMatch | n
     subalterno: popup.subalterno ?? null,
     num_distretto: popup.num_distretto ?? null,
     nome_distretto: popup.nome_distretto ?? null,
-    superficie_mq: popup.superficie_mq != null ? String(popup.superficie_mq) : null,
-    superficie_grafica_mq: popup.superficie_grafica_mq != null ? String(popup.superficie_grafica_mq) : null,
+    superficie_mq: optionalNumberText(popup.superficie_mq),
+    superficie_grafica_mq: optionalNumberText(popup.superficie_grafica_mq),
     presente_in_catasto_consorzio: false,
     utenza_latest: null,
     cert_com: null,
