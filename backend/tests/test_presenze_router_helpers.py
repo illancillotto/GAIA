@@ -214,6 +214,13 @@ def test_bootstrap_preset_lookup_helpers_are_case_insensitive_on_template_code()
     assert router._preset_by_template_code("unknown") is None
 
 
+def test_every_bootstrap_preset_resolves_to_itself_by_template_code() -> None:
+    # apply_schedule_bootstrap relies on this: preview presets come from BOOTSTRAP_TEMPLATE_PRESETS.
+    assert router.BOOTSTRAP_TEMPLATE_PRESETS
+    for preset in router.BOOTSTRAP_TEMPLATE_PRESETS:
+        assert router._preset_by_template_code(preset.template_code) is preset
+
+
 def test_operai_bootstrap_preset_includes_legacy_inaz_alias_codes() -> None:
     preset = router._preset_by_key("operai_0714_primo_terzo_sabato")
     assert preset is not None
@@ -1766,11 +1773,11 @@ def test_bank_hours_compensation_and_balance_fallbacks(monkeypatch: pytest.Monke
     ) == 95
 
 
-def test_bootstrap_apply_skips_unresolvable_presets_and_suggestions(
+def test_bootstrap_apply_skips_unresolvable_suggestions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     preview = SimpleNamespace(
-        presets=[SimpleNamespace(already_exists=False, template_code="UNKNOWN")],
+        presets=[],
         collaborator_suggestions=[
             SimpleNamespace(suggested_template_code=None),
             SimpleNamespace(
@@ -1781,7 +1788,6 @@ def test_bootstrap_apply_skips_unresolvable_presets_and_suggestions(
         ],
     )
     monkeypatch.setattr(router, "_build_schedule_bootstrap_preview", lambda _db: preview)
-    monkeypatch.setattr(router, "_preset_by_template_code", lambda _code: None)
     result = router.apply_schedule_bootstrap(
         SimpleNamespace(create_missing_templates=True, assign_unassigned_collaborators=True),
         _QueuedDb([]),
