@@ -12,7 +12,14 @@ import type {
   CatUtenzaIrrigua,
   GeoJSONFeature,
 } from "@/types/catasto";
-import { renderResolutionLabel } from "@/app/catasto/particelle/[id]/particella-detail-helpers";
+import {
+  formatDateTime,
+  formatHectares,
+  formatIndice,
+  getUtenzaSubjectLabel,
+  normalizeIdentifier,
+  renderResolutionLabel,
+} from "@/app/catasto/particelle/[id]/particella-detail-helpers";
 import { ParticellaGisDialog } from "@/components/catasto/gis/ParticellaGisDialog";
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import { getStoredAccessToken } from "@/lib/auth";
@@ -56,38 +63,11 @@ function formatCoordinate(value: number | null | undefined): string {
   return value.toLocaleString("it-IT", { minimumFractionDigits: 6, maximumFractionDigits: 6 });
 }
 
-function formatIndice(value: string | number | null | undefined): string {
-  if (value == null) return "—";
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) return "—";
-  return parsed.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function formatHectares(value: string | number | null | undefined): string {
-  if (value == null) return "—";
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) return "—";
-  return `${parsed.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ha`;
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "Mai";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("it-IT");
-}
-
 function padCapacitasCode(value: string | number | null | undefined, length: number): string | null {
   if (value == null) return null;
   const normalized = String(value).trim();
   if (!normalized) return null;
   return normalized.padStart(length, "0");
-}
-
-function normalizeIdentifier(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const normalized = value.replace(/\s+/g, "").trim().toUpperCase();
-  return normalized || null;
 }
 
 function resolveUtenzaCertContext(
@@ -129,10 +109,6 @@ function formatUtenzaPartita(consorzio: CatParticellaConsorzio | null, utenza: C
   const ccs = padCapacitasCode(context.ccs ?? "00000", 5);
   if (!fra || !ccs) return cco;
   return `${cco}/${fra}/${ccs}`;
-}
-
-function getUtenzaSubjectLabel(utenza: CatUtenzaIrrigua): string | null {
-  return utenza.subject_display_name?.trim() || utenza.denominazione?.trim() || null;
 }
 
 function DetailKeyValue({
@@ -195,6 +171,61 @@ function SummaryTile({
     <div className={`rounded-2xl border px-4 py-3 ${tone}`}>
       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7b877f]">{label}</p>
       <p className="mt-2 text-lg font-semibold">{value}</p>
+    </div>
+  );
+}
+
+function IntestatarioProprietarioCard({ owner }: { owner: CatCapacitasIntestatario }) {
+  return (
+    <div className="rounded-lg border border-white bg-white px-3 py-2 text-sm text-gray-700">
+      <p className="font-medium text-gray-900">
+        {owner.denominazione ?? "—"}
+        {owner.deceduto ? <span className="ml-2 text-xs font-medium text-rose-700">Deceduto</span> : null}
+      </p>
+      <p className="mt-1 text-xs text-gray-500">
+        CF: <span className="font-medium text-gray-700">{owner.codice_fiscale ?? "—"}</span>
+        {" · "}Titolo: <span className="font-medium text-gray-700">{owner.titoli ?? "—"}</span>
+      </p>
+      {owner.person ? (
+        <div className="mt-2 rounded-md border border-emerald-100 bg-emerald-50 px-2 py-1.5">
+          <p className="text-xs font-medium text-emerald-800">Anagrafica GAIA corrente</p>
+          <p className="mt-1 text-xs text-emerald-700">
+            {owner.person.cognome} {owner.person.nome} · {owner.person.codice_fiscale}
+          </p>
+          <p className="mt-1 text-xs text-emerald-700">
+            Storico anagrafica: {owner.person_snapshots.length} snapshot
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function UtenzaSubjectBlock({
+  utenza,
+  busy,
+  onOpenSubject,
+}: {
+  utenza: CatUtenzaIrrigua;
+  busy: boolean;
+  onOpenSubject: () => void;
+}) {
+  const label = getUtenzaSubjectLabel(utenza);
+  const canOpenSubject = Boolean(utenza.subject_id || utenza.codice_fiscale);
+  const fiscalCode = utenza.codice_fiscale ?? "—";
+  const blockClass =
+    "w-full max-w-[280px] rounded-xl border border-[#D9E8DF] bg-[#F5FAF7] px-3 py-2 text-left transition hover:border-[#B7D2C1] hover:bg-[#EEF6F1] disabled:cursor-wait disabled:opacity-70";
+  return canOpenSubject ? (
+    <button type="button" className={blockClass} disabled={busy} onClick={onOpenSubject}>
+      <span className="block text-sm font-semibold tracking-[0.01em] text-[#1D4E35]">
+        {busy ? "Apertura…" : fiscalCode}
+      </span>
+      <span className="mt-1 block text-xs font-medium text-gray-600">{label ?? "Apri dettaglio soggetto"}</span>
+    </button>
+  ) : (
+    <div className="max-w-[280px] rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-left">
+      <div className="text-sm font-semibold tracking-[0.01em] text-gray-800">{fiscalCode}</div>
+      <div className="mt-1 text-xs font-medium text-gray-500">{label ?? "Nessun soggetto collegato"}</div>
     </div>
   );
 }
@@ -641,27 +672,7 @@ export function ParticellaDetailDialog({
                     ) : (
                       <div className="mt-2 space-y-2">
                         {unit.intestatari_proprietari.slice(0, 5).map((owner: CatCapacitasIntestatario) => (
-                          <div key={owner.id} className="rounded-lg border border-white bg-white px-3 py-2 text-sm text-gray-700">
-                            <p className="font-medium text-gray-900">
-                              {owner.denominazione ?? "—"}
-                              {owner.deceduto ? <span className="ml-2 text-xs font-medium text-rose-700">Deceduto</span> : null}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500">
-                              CF: <span className="font-medium text-gray-700">{owner.codice_fiscale ?? "—"}</span>
-                              {" · "}Titolo: <span className="font-medium text-gray-700">{owner.titoli ?? "—"}</span>
-                            </p>
-                            {owner.person ? (
-                              <div className="mt-2 rounded-md border border-emerald-100 bg-emerald-50 px-2 py-1.5">
-                                <p className="text-xs font-medium text-emerald-800">Anagrafica GAIA corrente</p>
-                                <p className="mt-1 text-xs text-emerald-700">
-                                  {owner.person.cognome} {owner.person.nome} · {owner.person.codice_fiscale}
-                                </p>
-                                <p className="mt-1 text-xs text-emerald-700">
-                                  Storico anagrafica: {owner.person_snapshots.length} snapshot
-                                </p>
-                              </div>
-                            ) : null}
-                          </div>
+                          <IntestatarioProprietarioCard key={owner.id} owner={owner} />
                         ))}
                       </div>
                     )}
@@ -711,12 +722,7 @@ export function ParticellaDetailDialog({
                 <tbody>
                   {utenze.map((u: CatUtenzaIrrigua) => {
                     const partita = formatUtenzaPartita(consorzio, u);
-                    const label = getUtenzaSubjectLabel(u);
-                    const canOpenSubject = Boolean(u.subject_id || u.codice_fiscale);
                     const canCopyIdentifier = Boolean(normalizeIdentifier(u.codice_fiscale));
-                    const isBusy = subjectLookupBusyId === u.id;
-                    const blockClass =
-                      "w-full max-w-[280px] rounded-xl border border-[#D9E8DF] bg-[#F5FAF7] px-3 py-2 text-left transition hover:border-[#B7D2C1] hover:bg-[#EEF6F1] disabled:cursor-wait disabled:opacity-70";
                     return (
                       <tr key={u.id} className="rounded-lg bg-white align-top">
                         <td className="py-2 pr-4 text-sm text-gray-700">{u.anno_campagna ?? "—"}</td>
@@ -728,19 +734,11 @@ export function ParticellaDetailDialog({
                         </td>
                         <td className="py-2 pr-4">
                           <div className="flex max-w-[320px] items-start gap-2">
-                            {canOpenSubject ? (
-                              <button type="button" className={blockClass} disabled={isBusy} onClick={() => void openSubjectQuickView(u)}>
-                                <span className="block text-sm font-semibold tracking-[0.01em] text-[#1D4E35]">
-                                  {isBusy ? "Apertura…" : u.codice_fiscale ?? "—"}
-                                </span>
-                                <span className="mt-1 block text-xs font-medium text-gray-600">{label ?? "Apri dettaglio soggetto"}</span>
-                              </button>
-                            ) : (
-                              <div className="max-w-[280px] rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-left">
-                                <div className="text-sm font-semibold tracking-[0.01em] text-gray-800">{u.codice_fiscale ?? "—"}</div>
-                                <div className="mt-1 text-xs font-medium text-gray-500">{label ?? "Nessun soggetto collegato"}</div>
-                              </div>
-                            )}
+                            <UtenzaSubjectBlock
+                              utenza={u}
+                              busy={subjectLookupBusyId === u.id}
+                              onOpenSubject={() => void openSubjectQuickView(u)}
+                            />
                             {canCopyIdentifier ? (
                               <button
                                 type="button"
