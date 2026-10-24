@@ -68,6 +68,8 @@ FILE_THRESHOLDS = {
 PRIMARY = ("cyclomatic", "cognitive", "loc", "nesting", "params")
 LOC_TRADE_MAX_DELTA = 3
 LOC_TRADE_METRICS = ("cognitive", "cyclomatic")
+FILE_LOC_IMPORT_REASON = "file_loc_import_lines"
+PY_NON_AST_LINE_BREAKS = re.compile("[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
 
 
 @dataclasses.dataclass
@@ -1301,6 +1303,131 @@ def legacy_metric_findings(
     ]
 
 
+def python_import_lines(source: str) -> set[int]:
+    """Lines owned only by module-level ``import``/``from ... import`` statements
+    (parenthesised continuations included). Imports nested in functions,
+    classes or blocks are not module-level and stay ordinary code; a line
+    shared with any other module-level statement is not an import line."""
+    imports: set[int] = set()
+    other: set[int] = set()
+    for node in ast.parse(source).body:
+        lines = range(node.lineno, (node.end_lineno or node.lineno) + 1)
+        (imports if isinstance(node, ast.Import | ast.ImportFrom) else other).update(lines)
+    return imports - other
+
+
+def file_loc_split(path: str, data: bytes) -> tuple[int, int]:
+    """Effective file LOC of a source snapshot and the part of it on top-level
+    import lines, counted with the same rules as the reported file LOC."""
+    suffix = Path(path).suffix
+    if suffix == ".py":
+        text = data.decode("utf-8")
+        if PY_NON_AST_LINE_BREAKS.search(text):
+            # str.splitlines() breaks on these but ast does not: AST line
+            # numbers would not index the counted lines.
+            raise ValueError("line breaks not shared by ast and splitlines")
+        lines = text.splitlines()
+        import_loc = sum(effective_loc(lines, n, n) for n in python_import_lines(text))
+        return effective_loc(lines, 1, len(lines)), import_loc
+    with tempfile.TemporaryDirectory(prefix="gaia-file-loc-imports-") as directory:
+        snapshot = Path(directory) / ("snapshot" + suffix)
+        snapshot.write_bytes(data)
+        proc = subprocess.run(
+            ["node", str(JS_AST_HELPER), str(snapshot), "--import-loc"],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+    payload = json.loads(proc.stdout)
+    return int(payload["loc"]), int(payload["import_loc"])
+
+
+def file_loc_severity(value: int) -> str | None:
+    violation = violation_dict("loc", value, FILE_THRESHOLDS["loc"], scope="file")
+    return violation["severity"] if violation else None
+
+
+def file_loc_import_tolerance(
+    path: str,
+    baseline_value: int,
+    value: int,
+    baseline: dict[str, Any],
+    source_paths: dict[str, Path] | None,
+) -> dict[str, Any] | None:
+    """User decision 2026-10-24 ("Escludi righe import"): the file-level LOC
+    ratchet ignores growth made only of top-level import lines. Both snapshots
+    are re-read (baseline at its ``source_commit``) and must reproduce the
+    recorded LOC; the LOC outside import lines must not grow and the severity
+    band must not change. Any missing or inconsistent source is conservative:
+    no tolerance, the regression stays a finding."""
+    commit = baseline.get("source_commit", "")
+    if not valid_provenance_source(commit, path):
+        return None
+    try:
+        previous = subprocess.run(
+            ["git", "--no-replace-objects", "show", f"{commit}:{path}"],
+            cwd=ROOT,
+            capture_output=True,
+            check=True,
+        ).stdout
+        present = (source_paths or {}).get(path, ROOT / path).read_bytes()
+        base_loc, base_imports = file_loc_split(path, previous)
+        loc, imports = file_loc_split(path, present)
+    except (OSError, ValueError, SyntaxError, KeyError, subprocess.CalledProcessError):
+        return None
+    if (base_loc, loc) != (baseline_value, value):
+        return None
+    if loc - imports > base_loc - base_imports:
+        return None
+    if file_loc_severity(value) != file_loc_severity(baseline_value):
+        return None
+    return {
+        "reason": FILE_LOC_IMPORT_REASON,
+        "path": path,
+        "metric": "loc",
+        "baseline": baseline_value,
+        "value": value,
+        "delta": value - baseline_value,
+        "import_delta": imports - base_imports,
+    }
+
+
+def legacy_file_findings(
+    path: str,
+    metrics: dict[str, Any],
+    base_metrics: dict[str, Any],
+    baseline: dict[str, Any],
+    source_paths: dict[str, Path] | None,
+    tolerated: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    findings = []
+    for metric, thresholds in FILE_THRESHOLDS.items():
+        baseline_value = int(base_metrics.get(metric, 0) or 0)
+        value = int(metrics.get(metric, 0) or 0)
+        if baseline_value < thresholds["warning"] or value <= baseline_value:
+            continue
+        if metric == "loc":
+            allowance = file_loc_import_tolerance(
+                path, baseline_value, value, baseline, source_paths
+            )
+            if allowance:
+                if tolerated is not None:
+                    tolerated.append(allowance)
+                continue
+        findings.append(
+            {
+                "reason": "legacy_file_metric_regression",
+                "path": path,
+                "metric": metric,
+                "baseline": baseline_value,
+                "value": value,
+                "delta": value - baseline_value,
+            }
+        )
+    return findings
+
+
 def compare(
     report: dict[str, Any],
     baseline: dict[str, Any] | None,
@@ -1377,20 +1504,9 @@ def compare(
                 if violation["severity"] == "error" and not violation.get("excepted"):
                     findings.append({"reason": "new_file_violation", "path": path, **violation})
             continue
-        for metric, thresholds in FILE_THRESHOLDS.items():
-            baseline_value = int(base_metrics.get(metric, 0) or 0)
-            value = int(metrics.get(metric, 0) or 0)
-            if baseline_value >= thresholds["warning"] and value > baseline_value:
-                findings.append(
-                    {
-                        "reason": "legacy_file_metric_regression",
-                        "path": path,
-                        "metric": metric,
-                        "baseline": baseline_value,
-                        "value": value,
-                        "delta": value - baseline_value,
-                    }
-                )
+        findings.extend(
+            legacy_file_findings(path, metrics, base_metrics, baseline, source_paths, tolerated)
+        )
     return (1 if findings else 0), findings
 
 

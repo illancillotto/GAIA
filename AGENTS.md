@@ -154,10 +154,14 @@ Regole:
 - Aggiornare la baseline solo con un comando esplicito dopo il ratchet. Il diff
   puo sincronizzare codice nuovo sotto soglia o debito eliminato, ma non puo
   assorbire nuove violation, regressioni o ampliamenti dello scope escluso.
-  Unica eccezione: lo scambio LOC legacy (+1..+3 LOC su un callable in
-  baseline, stessa fascia di severita, `cognitive` o `cyclomatic` in calo,
-  nessun'altra metrica in crescita; decisione utente 2026-10-24), descritto in
-  `docs/code-quality/METRICS_AND_BASELINE.md`.
+  Eccezioni (decisioni utente 2026-10-24, descritte in
+  `docs/code-quality/METRICS_AND_BASELINE.md`, applicate da ratchet, check,
+  changed e baseline): lo scambio LOC legacy (K581: +1..+3 LOC su un callable
+  in baseline, stessa fascia di severita, `cognitive` o `cyclomatic` in calo,
+  nessun'altra metrica in crescita) e la LOC file al netto delle righe di
+  import top-level (K606, `file_loc_import_lines`: un file legacy puo crescere
+  solo di righe di import di modulo, stessa fascia di severita, sorgenti di
+  baseline e corrente verificati).
 - Non usare esclusioni larghe, ignore a livello file, duplicazioni, wrapper
   artificiali o split finalizzati esclusivamente ad abbassare le metriche.
 - Mantenere il `100%` di coverage dei file runtime modificati secondo la policy

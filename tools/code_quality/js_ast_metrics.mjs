@@ -191,6 +191,42 @@ try {
   process.exit(2);
 }
 
+// Ratchet-only mode (user decision 2026-10-24): effective file LOC and the part
+// of it on lines owned only by top-level `import ... from` / `export ... from`
+// declarations. The default output is unchanged.
+const IMPORT_TYPES = new Set(['ImportDeclaration', 'ExportAllDeclaration']);
+
+function isTopLevelImport(node) {
+  return IMPORT_TYPES.has(node.type) || (node.type === 'ExportNamedDeclaration' && Boolean(node.source));
+}
+
+function importLoc(program) {
+  const imports = new Set();
+  const other = new Set();
+  for (const node of program.body) {
+    const target = isTopLevelImport(node) ? imports : other;
+    for (let line = node.loc.start.line; line <= node.loc.end.line; line += 1) target.add(line);
+  }
+  let count = 0;
+  for (const line of imports) if (!other.has(line)) count += effectiveLoc(line, line);
+  return count;
+}
+
+if (process.argv[3] === '--import-loc') {
+  if (ast.errors?.length) {
+    console.error(JSON.stringify({ error: 'recovered parse errors' }));
+    process.exit(2);
+  }
+  // Babel also breaks lines on a lone \r, U+2028 and U+2029, which `lines`
+  // does not: AST line numbers would not index the counted lines.
+  if (/\r(?!\n)|[\u2028\u2029]/.test(source)) {
+    console.error(JSON.stringify({ error: 'line breaks not shared by Babel and lines' }));
+    process.exit(2);
+  }
+  console.log(JSON.stringify({ loc: effectiveLoc(1, lines.length), import_loc: importLoc(ast.program) }));
+  process.exit(0);
+}
+
 const callables = [];
 walkAll(ast.program);
 const fileMetrics = {

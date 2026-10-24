@@ -80,6 +80,53 @@ non cambia l'exit code. La stessa regola vale per `check`, `changed` e per il
 controllo di `complexity-baseline`, cosi la baseline puo sincronizzare uno
 scambio gia accettato dal ratchet.
 
+#### LOC file senza righe di import (decisione utente 2026-10-24)
+
+Decisione utente: "Escludi righe import". Su un file gia oltre la soglia LOC
+file (warning 500), toccarlo obbliga lo style gate a correggere gli I001
+preesistenti e `ruff` spezza gli import su piu righe; la crescita che ne nasce
+non e codice. `compare()` (`legacy_file_findings` /
+`file_loc_import_tolerance` in `tools/code_quality/complexity.py`) tollera una
+crescita di `loc` a livello file solo se:
+
+- la LOC del file al netto delle righe di import non cresce. Righe di import
+  sono solo quelle occupate per intero da dichiarazioni di modulo: Python
+  `import`/`from ... import` figli diretti del modulo (parentesi multilinea
+  incluse); TS/JS `import ... from`, `export ... from` ed `export * from` al top
+  level (modalita `--import-loc` di `js_ast_metrics.mjs`). Import dentro
+  funzioni, classi o blocchi (`if`, `try`, `TYPE_CHECKING`) e righe condivise
+  con altro codice (es. `import x; y = 1`) restano codice;
+- entrambi i sorgenti sono leggibili e riproducono la LOC registrata: la
+  baseline e riletta con `git show <baseline.source_commit>:<path>`, il corrente
+  da `source_paths` o dal working tree; i conteggi usano le stesse regole della
+  LOC riportata;
+- la fascia di severita LOC del file non cambia (warning resta warning). Un
+  file gia in fascia error (>= 800) puo quindi crescere di sole righe di import
+  restando in fascia error (es. `block_service.py` 829 -> 836 con lo split I001
+  di R572).
+- le righe sono contate con lo stesso criterio di a-capo del parser: se il
+  sorgente contiene separatori che `str.splitlines()` usa ma `ast` no
+  (`\x0b`, `\x0c`, `\x1c`-`\x1e`, `\x85`, U+2028, U+2029) o, in TS/JS,
+  separatori che Babel usa ma l'array di righe del helper no (`\r` isolato,
+  U+2028, U+2029), non c'e tolleranza (finding; `--import-loc` esce con 2).
+
+Comportamento conservativo: se il `source_commit` della baseline non e uno SHA
+valido, non contiene il file, la LOC riletta non coincide con quella registrata
+(es. baseline sincronizzata dopo il commit di origine), il sorgente corrente non
+coincide con il report, o il parser TS/JS segnala errori recuperati, la crescita
+resta `legacy_file_metric_regression`. Una crescita mista resta finding se la
+parte non-import cresce; il matching baseline non cambia.
+
+La metrica `loc` riportata, le soglie, gli altri metric file (`useState`,
+`useEffect`) e i callable (per i quali resta solo lo scambio K581) non
+cambiano. Il tollerato compare in `tolerated` con `reason:
+file_loc_import_lines`, `path`, `metric` (`loc`), `baseline`, `value`, `delta`
+e `import_delta` (righe di import aggiunte), senza cambiare l'exit code.
+Come per lo scambio K581, la regola vale per `ratchet`, `check`, `changed` e per
+il controllo di `complexity-baseline` (tutti passano da `compare()`): la
+baseline puo quindi sincronizzare una crescita della LOC file fatta di sole
+righe di import gia accettata dal ratchet.
+
 ## Schema minimo della baseline
 
 La baseline deve contenere almeno:
