@@ -561,6 +561,106 @@ def test_live_row_dedupe_key_preserves_field_order_and_normalization():
     )
 
 
+_LIVE_FILTER_ROWS = [
+    {"ID": "a", "Foglio": " 1 ", "Partic": " 2 ", "Sub": " 3 "},
+    {"ID": "b", "Foglio": "1", "Partic": "2"},
+    {"ID": "c", "Foglio": "1", "Partic": "2", "Sub": "4"},
+    {"ID": "d", "Partic": "2", "Sub": "3"},
+    {"ID": "e", "Foglio": "1", "Sub": "3"},
+    {"ID": "f", "Foglio": "1", "Partic": "2", "Sub": "  "},
+    {"ID": "g", "Foglio": "2", "Partic": "2", "Sub": "3"},
+    {"ID": "h", "Foglio": "", "Partic": "", "Sub": ""},
+]
+
+
+@pytest.mark.parametrize(
+    ("sezione", "foglio", "particella", "sub", "expected_request", "expected_ids"),
+    [
+        (None, "1", "2", None, ("", "1", "2", ""), ["a", "b", "c", "f"]),
+        ("B", " 1 ", " 2", "", ("B", " 1 ", " 2", ""), ["a", "b", "c", "f"]),
+        (" ", "1", "2", " 3 ", (" ", "1", "2", " 3 "), ["a"]),
+        (None, "1", "2", "4", ("", "1", "2", "4"), ["c"]),
+        (None, "1", "2", "  ", ("", "1", "2", "  "), ["a", "b", "c", "f"]),
+        (None, " ", "", None, ("", " ", "", ""), ["h"]),
+        (None, "9", "2", None, ("", "9", "2", ""), []),
+    ],
+)
+def test_search_live_rows_for_fraction_filters_rows_in_order(
+    sezione, foglio, particella, sub, expected_request, expected_ids
+):
+    rows = [CapacitasTerrenoRow.model_validate(payload) for payload in _LIVE_FILTER_ROWS]
+    client = SimpleNamespace(search_terreni=AsyncMock(return_value=SimpleNamespace(rows=rows)))
+    result = asyncio.run(
+        exports._search_live_rows_for_fraction(
+            client,
+            frazione=CapacitasLookupOption(id="F1", display="Comune"),
+            sezione=sezione,
+            foglio=foglio,
+            particella=particella,
+            sub=sub,
+        )
+    )
+    assert [row.external_row_id for row in result] == expected_ids
+    assert all(row is rows[ord(row.external_row_id) - ord("a")] for row in result)
+    assert client.search_terreni.await_count == 1
+    request = client.search_terreni.await_args_list[0].args[0]
+    assert request.model_dump() == {
+        "frazione_id": "F1",
+        "sezione": expected_request[0],
+        "foglio": expected_request[1],
+        "particella": expected_request[2],
+        "sub": expected_request[3],
+        "qualita": "",
+        "caratura": "",
+        "caratura_val": "",
+        "in_essere": False,
+        "in_dom_irr": False,
+        "limita_risultati": False,
+        "credential_id": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("sezione", "results", "expected_sezioni"),
+    [
+        ("A", [SimpleNamespace(rows=[]), None], ["A", ""]),
+        (None, [None], [""]),
+        (" ", [SimpleNamespace(rows=[])], [" "]),
+    ],
+)
+def test_search_live_rows_for_fraction_section_retry_requests(sezione, results, expected_sezioni):
+    client = SimpleNamespace(search_terreni=AsyncMock(side_effect=results))
+    result = asyncio.run(
+        exports._search_live_rows_for_fraction(
+            client,
+            frazione=CapacitasLookupOption(id="F1", display="Comune"),
+            sezione=sezione,
+            foglio="1",
+            particella="2",
+            sub=None,
+        )
+    )
+    assert result == []
+    assert [call.args[0].sezione for call in client.search_terreni.await_args_list] == (
+        expected_sezioni
+    )
+
+
+def test_search_live_rows_for_fraction_propagates_client_errors():
+    client = SimpleNamespace(search_terreni=AsyncMock(side_effect=RuntimeError("boom")))
+    with pytest.raises(RuntimeError, match=r"^boom$"):
+        asyncio.run(
+            exports._search_live_rows_for_fraction(
+                client,
+                frazione=CapacitasLookupOption(id="F1", display="Comune"),
+                sezione=None,
+                foglio="1",
+                particella="2",
+                sub=None,
+            )
+        )
+
+
 @pytest.mark.parametrize("failure_index", [0, 1])
 def test_sister_serialization_failure_preserves_partial_row_mutations(monkeypatch, failure_index):
     calls = []

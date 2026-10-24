@@ -210,19 +210,15 @@ async def _search_live_rows_for_fraction(
     )
     rows = await _search_live_rows_with_section_retry(client, request, sezione)
 
-    normalized_foglio = foglio.strip()
-    normalized_particella = particella.strip()
-    normalized_sub = (sub or "").strip()
+    normalized_parcel = (foglio.strip(), particella.strip())
+    # request.sub already holds `sub or ""`.
+    normalized_sub = request.sub.strip()
+    # The dedupe key ends with the normalized (foglio, particella, sub) of the row.
     return [
         row
         for row in rows
-        if all(
-            (
-                (row.foglio or "").strip() == normalized_foglio,
-                (row.particella or "").strip() == normalized_particella,
-                not normalized_sub or (row.sub or "").strip() == normalized_sub,
-            )
-        )
+        if (row_parcel := _live_row_dedupe_key(row)[5:])[:2] == normalized_parcel
+        and (not normalized_sub or row_parcel[2] == normalized_sub)
     ]
 
 
