@@ -232,15 +232,17 @@ def _load_upload_records(file_bytes: bytes, ext: str) -> list[dict[str, object]]
     return records
 
 
+def _stored_bulk_job_results(job: CatastoElaborazioniMassiveJob) -> list[CatAnagraficaBulkSearchRowResult]:
+    raw_results = job.results_json.get("results") if isinstance(job.results_json, dict) else None
+    return [CatAnagraficaBulkSearchRowResult.model_validate(r) for r in (raw_results or [])]
+
+
 def _bulk_job_detail_from_model(
     job: CatastoElaborazioniMassiveJob,
     *,
     results: list[CatAnagraficaBulkSearchRowResult] | None = None,
 ) -> CatAnagraficaBulkJobDetail:
-    raw_results = job.results_json.get("results") if isinstance(job.results_json, dict) else None
-    resolved_results = results if results is not None else [
-        CatAnagraficaBulkSearchRowResult.model_validate(r) for r in (raw_results or [])
-    ]
+    resolved_results = results if results is not None else _stored_bulk_job_results(job)
     return CatAnagraficaBulkJobDetail(
         id=job.id,
         created_at=job.created_at,

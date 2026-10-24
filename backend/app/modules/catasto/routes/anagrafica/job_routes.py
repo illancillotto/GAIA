@@ -45,6 +45,7 @@ from app.modules.catasto.routes.anagrafica.normalization import (
 from app.modules.catasto.routes.anagrafica.uploads import (
     _bulk_job_detail_from_model,
     _parse_bulk_upload_file,
+    _stored_bulk_job_results,
     _update_bulk_job_progress,
 )
 from app.schemas.catasto_phase1 import (
@@ -241,8 +242,7 @@ async def get_bulk_search_job(
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job non trovato")
 
-    raw_results = job.results_json.get("results") if isinstance(job.results_json, dict) else None
-    results = [CatAnagraficaBulkSearchRowResult.model_validate(r) for r in (raw_results or [])]
+    results = _stored_bulk_job_results(job)
 
     payload_has_live_results = (
         isinstance(job.payload_json, dict)
@@ -453,8 +453,7 @@ async def download_bulk_search_job_export(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job non trovato")
     if job.status != CatastoElaborazioniMassiveJobStatus.COMPLETED.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Il job non e ancora completato")
-    raw_results = job.results_json.get("results") if isinstance(job.results_json, dict) else None
-    results = [CatAnagraficaBulkSearchRowResult.model_validate(r) for r in (raw_results or [])]
+    results = _stored_bulk_job_results(job)
     rows = _build_bulk_export_rows(job.kind, results)
     _attach_sister_data(db, rows)
     basename = _export_basename(job.kind)
