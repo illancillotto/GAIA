@@ -147,18 +147,19 @@ def _load_capacitas_dataframe(file_bytes: bytes) -> tuple[pd.DataFrame, int | No
     return dataframe, anno, file_hash
 
 
+PREVIEW_ROW_KEY_FIELDS = (
+    "cco",
+    "cod_comune_capacitas",
+    "foglio",
+    "particella",
+    "subalterno",
+    "codice_fiscale",
+    "denominazione",
+)
+
+
 def _preview_row_key_from_mapping(mapping: dict[str, Any]) -> str:
-    return "|".join(
-        [
-            str(mapping.get("cco") or ""),
-            str(mapping.get("cod_comune_capacitas") or ""),
-            str(mapping.get("foglio") or ""),
-            str(mapping.get("particella") or ""),
-            str(mapping.get("subalterno") or ""),
-            str(mapping.get("codice_fiscale") or ""),
-            str(mapping.get("denominazione") or ""),
-        ]
-    )
+    return "|".join([str(mapping.get(field) or "") for field in PREVIEW_ROW_KEY_FIELDS])
 
 
 def _preview_row_key_from_dataframe_row(row: pd.Series) -> str:
