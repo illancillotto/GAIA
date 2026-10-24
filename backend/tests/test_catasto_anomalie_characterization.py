@@ -438,6 +438,59 @@ def test_particella_candidates_score_code_section_and_subalterno_in_stable_order
     ]
 
 
+TIE_PARCELS = {
+    "none_all": (None, None, None),
+    "empty_name_section": ("", "a", None),
+    "none_name_subalterno": (None, None, "b"),
+    "upper_name": ("Roma", None, None),
+    "lower_name": ("alba", None, None),
+    "section_match": ("zeta", "z ", None),
+}
+
+
+@pytest.mark.parametrize(
+    ("utenza_code", "base_score"),
+    [(None, 0), (10, 5)],
+)
+def test_particella_candidates_break_score_ties_with_missing_text_as_empty(
+    database, utenza_code, base_score
+):
+    parcels = {
+        label: CatParticella(
+            cod_comune_capacitas=10,
+            nome_comune=name,
+            sezione_catastale=section,
+            subalterno=subalterno,
+            foglio="1",
+            particella="2",
+            num_distretto="08",
+        )
+        for label, (name, section, subalterno) in TIE_PARCELS.items()
+    }
+    database.add_all(parcels.values())
+    database.commit()
+    labels = {parcel.id: label for label, parcel in parcels.items()}
+    utenza = CatUtenzaIrrigua(
+        cod_comune_capacitas=utenza_code,
+        sezione_catastale="Z",
+        subalterno="Q",
+        foglio="1",
+        particella="2",
+    )
+
+    candidates = anomalie._build_particella_candidates(database, utenza)
+
+    assert [(labels[c.id], c.match_score) for c in candidates] == [
+        ("section_match", base_score + 3),
+        ("none_all", base_score),
+        ("none_name_subalterno", base_score),
+        ("empty_name_section", base_score),
+        ("upper_name", base_score),
+        ("lower_name", base_score),
+    ]
+    assert {c.num_distretto for c in candidates} == {"08"}
+
+
 def test_summary_promotes_severity_and_fills_initially_empty_label(database):
     database.add_all(
         [
