@@ -525,3 +525,156 @@ def test_ade_run_preserves_service_arguments_and_response(
         (database, {"user_id": 7, "limit": expected_limit, "match_reasons": reasons or None})
     ]
     assert result.model_dump() == {"batch_id": batch_id, "created": 3, "skipped": 1}
+
+
+@pytest.mark.parametrize(
+    ("codice_fiscale", "error_code"),
+    [("XX", "FORMATO_NON_RICONOSCIUTO"), ("", "CF_MANCANTE")],
+)
+def test_cf_wizard_rejects_invalid_codice_fiscale_before_loading_utenza(
+    database, wizard_case, monkeypatch, codice_fiscale, error_code
+):
+    handler, payload = _wizard_request("cf", wizard_case)
+    payload.items[0].codice_fiscale = codice_fiscale
+    database.commit()
+    loaded = []
+    original_get = database.get
+
+    def recording_get(model, identity):
+        loaded.append(model)
+        return original_get(model, identity)
+
+    monkeypatch.setattr(database, "get", recording_get)
+
+    with pytest.raises(HTTPException) as error:
+        handler(payload, db=database, current_user=SimpleNamespace(id=7))
+
+    assert (error.value.status_code, error.value.detail) == (
+        422,
+        f"Codice fiscale non valido per anomalia {wizard_case.anomaly.id}: {error_code}",
+    )
+    assert loaded == [CatAnomalia]
+    assert wizard_case.utenza.codice_fiscale == "INVALID"
+
+
+def test_comune_wizard_rejects_existing_comune_outside_candidates(database, wizard_case):
+    handler, payload = _wizard_request("comune", wizard_case)
+    other = CatComune(nome_comune="Milano", codice_catastale="F205", cod_comune_capacitas=20)
+    database.add(other)
+    database.commit()
+    payload.items[0].comune_id = other.id
+
+    with pytest.raises(HTTPException) as error:
+        handler(payload, db=database, current_user=SimpleNamespace(id=7))
+
+    assert (error.value.status_code, error.value.detail) == (
+        409,
+        f"Comune {other.id} is not a valid candidate for anomalia {wizard_case.anomaly.id}",
+    )
+    assert wizard_case.utenza.comune_id is None
+
+
+def test_particella_wizard_rejects_historical_parcel(database, wizard_case):
+    handler, payload = _wizard_request("particella", wizard_case)
+    wizard_case.parcel.is_current = False
+    database.commit()
+
+    with pytest.raises(HTTPException) as error:
+        handler(payload, db=database, current_user=SimpleNamespace(id=7))
+
+    assert (error.value.status_code, error.value.detail) == (
+        409,
+        f"Particella {wizard_case.parcel.id} is not current",
+    )
+    assert wizard_case.utenza.particella_id is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected_utenza", "links_particella"),
+    [
+        (
+            "cf",
+            {
+                "codice_fiscale": "RSSMRA80A01H501U",
+                "codice_fiscale_raw": "RSSMRA80A01H501U",
+                "anomalia_cf_invalido": False,
+                "anomalia_cf_mancante": False,
+            },
+            False,
+        ),
+        (
+            "comune",
+            {
+                "cod_comune_capacitas": 10,
+                "nome_comune": "Roma",
+                "anomalia_comune_invalido": False,
+            },
+            False,
+        ),
+        (
+            "particella",
+            {
+                "cod_comune_capacitas": 10,
+                "nome_comune": "Roma",
+                "sezione_catastale": "B",
+                "foglio": "1",
+                "particella": "2",
+                "subalterno": "4",
+                "anomalia_particella_assente": False,
+            },
+            True,
+        ),
+    ],
+)
+def test_wizard_success_updates_utenza_and_links_related_anomalies(
+    database, wizard_case, kind, expected_utenza, links_particella
+):
+    wizard_case.parcel.sezione_catastale = "B"
+    wizard_case.parcel.subalterno = "4"
+    handler, payload = _wizard_request(kind, wizard_case)
+    sibling = CatAnomalia(
+        utenza_id=wizard_case.utenza.id,
+        tipo=wizard_case.anomaly.tipo,
+        severita="warning",
+        status="aperta",
+    )
+    database.add(sibling)
+    database.commit()
+
+    result = handler(payload, db=database, current_user=SimpleNamespace(id=7))
+
+    assert result.model_dump() == {"applied_count": 1, "updated_utenze": 1, "closed_anomalies": 2}
+    utenza = wizard_case.utenza
+    assert {field: getattr(utenza, field) for field in expected_utenza} == expected_utenza
+    assert utenza.comune_id == (wizard_case.comune.id if kind == "comune" else None)
+    assert utenza.particella_id == (wizard_case.parcel.id if kind == "particella" else None)
+    expected_link = wizard_case.parcel.id if links_particella else None
+    for anomaly in (wizard_case.anomaly, sibling):
+        assert (anomaly.status, anomaly.assigned_to, anomaly.particella_id) == (
+            "chiusa",
+            7,
+            expected_link,
+        )
+
+
+def test_cf_wizard_counts_distinct_utenze_across_items(database, wizard_case):
+    handler, payload = _wizard_request("cf", wizard_case)
+    second = CatAnomalia(
+        utenza_id=wizard_case.utenza.id,
+        tipo="VAL-03-cf_mancante",
+        severita="error",
+        status="aperta",
+    )
+    database.add(second)
+    database.commit()
+    payload.items.append(
+        payload.items[0].model_copy(update={"anomalia_id": second.id, "note_operatore": " ok "})
+    )
+
+    result = handler(payload, db=database, current_user=SimpleNamespace(id=7))
+
+    assert result.model_dump() == {"applied_count": 2, "updated_utenze": 1, "closed_anomalies": 2}
+    assert (wizard_case.anomaly.note_operatore, second.note_operatore) == (
+        "Correzione CF tramite wizard anomalie",
+        "Correzione CF tramite wizard anomalie",
+    )

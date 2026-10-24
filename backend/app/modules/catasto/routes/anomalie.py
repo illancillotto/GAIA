@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import asdict
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass
+from typing import Generic, Protocol, TypeVar
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -30,17 +32,20 @@ from app.schemas.catasto_phase1 import (
     CatAdeStatusScanRunResponse,
     CatAdeStatusScanSummaryResponse,
     CatAnomaliaCfWizardApplyInput,
+    CatAnomaliaCfWizardApplyItemInput,
     CatAnomaliaCfWizardApplyResponse,
     CatAnomaliaCfWizardItemResponse,
     CatAnomaliaCfWizardListResponse,
     CatAnomaliaComuneCandidateResponse,
     CatAnomaliaComuneWizardApplyInput,
+    CatAnomaliaComuneWizardApplyItemInput,
     CatAnomaliaComuneWizardApplyResponse,
     CatAnomaliaComuneWizardItemResponse,
     CatAnomaliaComuneWizardListResponse,
     CatAnomaliaListResponse,
     CatAnomaliaParticellaCandidateResponse,
     CatAnomaliaParticellaWizardApplyInput,
+    CatAnomaliaParticellaWizardApplyItemInput,
     CatAnomaliaParticellaWizardApplyResponse,
     CatAnomaliaParticellaWizardItemResponse,
     CatAnomaliaParticellaWizardListResponse,
@@ -611,60 +616,76 @@ def list_particella_wizard_items(
     return CatAnomaliaParticellaWizardListResponse(items=items, total=int(total or 0), page=page, page_size=page_size)
 
 
-@router.post("/wizard/cf/apply", response_model=CatAnomaliaCfWizardApplyResponse)
-def apply_cf_wizard(
-    payload: CatAnomaliaCfWizardApplyInput,
-    db: Session = Depends(get_db),
-    current_user: ApplicationUser = Depends(require_admin_user),
-) -> CatAnomaliaCfWizardApplyResponse:
-    if not payload.items:
+class _WizardApplyItem(Protocol):
+    anomalia_id: UUID
+    note_operatore: str | None
+
+
+WizardItemT = TypeVar("WizardItemT", bound=_WizardApplyItem)
+
+
+@dataclass(frozen=True)
+class _WizardSpec(Generic[WizardItemT]):
+    types: set[str]
+    label: str
+    default_note: str
+    apply_item: Callable[[Session, WizardItemT, CatAnomalia], CatUtenzaIrrigua]
+    link_particella: bool = False
+
+
+def _load_wizard_anomalia(db: Session, anomalia_id: UUID, spec: _WizardSpec[WizardItemT]) -> CatAnomalia:
+    anomalia = db.get(CatAnomalia, anomalia_id)
+    if anomalia is None:
+        raise HTTPException(status_code=404, detail=f"Anomalia {anomalia_id} not found")
+    if anomalia.tipo not in spec.types:
+        raise HTTPException(status_code=409, detail=f"Anomalia {anomalia_id} is not supported by {spec.label} wizard")
+    if anomalia.utenza_id is None:
+        raise HTTPException(status_code=409, detail=f"Anomalia {anomalia_id} has no utenza linked")
+    return anomalia
+
+
+def _load_wizard_utenza(db: Session, anomalia: CatAnomalia) -> CatUtenzaIrrigua:
+    utenza = db.get(CatUtenzaIrrigua, anomalia.utenza_id)
+    if utenza is None:
+        raise HTTPException(status_code=404, detail=f"Utenza {anomalia.utenza_id} not found")
+    return utenza
+
+
+def _apply_wizard_items(
+    db: Session,
+    items: Sequence[WizardItemT],
+    current_user: ApplicationUser,
+    spec: _WizardSpec[WizardItemT],
+) -> tuple[int, int]:
+    """Shared skeleton of the wizard apply routes: returns (updated utenze, closed anomalies)."""
+    if not items:
         raise HTTPException(status_code=422, detail="No wizard items provided")
 
     seen_ids: set[UUID] = set()
     updated_utenze: set[UUID] = set()
     closed_anomalies = 0
 
-    for item in payload.items:
+    for item in items:
         if item.anomalia_id in seen_ids:
             raise HTTPException(status_code=422, detail="Duplicate anomaly ids are not allowed in wizard apply")
         seen_ids.add(item.anomalia_id)
 
-        anomalia = db.get(CatAnomalia, item.anomalia_id)
-        if anomalia is None:
-            raise HTTPException(status_code=404, detail=f"Anomalia {item.anomalia_id} not found")
-        if anomalia.tipo not in CF_WIZARD_TYPES:
-            raise HTTPException(status_code=409, detail=f"Anomalia {item.anomalia_id} is not supported by CF wizard")
-        if anomalia.utenza_id is None:
-            raise HTTPException(status_code=409, detail=f"Anomalia {item.anomalia_id} has no utenza linked")
-
-        validation = validate_codice_fiscale(item.codice_fiscale)
-        normalized_cf = validation.get("cf_normalizzato")
-        if not bool(validation.get("is_valid")) or not isinstance(normalized_cf, str):
-            raise HTTPException(
-                status_code=422,
-                detail=f"Codice fiscale non valido per anomalia {item.anomalia_id}: {validation.get('error_code') or 'CHECKSUM_ERRATO'}",
-            )
-
-        utenza = db.get(CatUtenzaIrrigua, anomalia.utenza_id)
-        if utenza is None:
-            raise HTTPException(status_code=404, detail=f"Utenza {anomalia.utenza_id} not found")
-
-        utenza.codice_fiscale = normalized_cf
-        utenza.codice_fiscale_raw = normalized_cf
-        utenza.anomalia_cf_invalido = False
-        utenza.anomalia_cf_mancante = False
+        anomalia = _load_wizard_anomalia(db, item.anomalia_id, spec)
+        utenza = spec.apply_item(db, item, anomalia)
         db.add(utenza)
         updated_utenze.add(utenza.id)
 
         related = db.execute(
             select(CatAnomalia).where(
                 CatAnomalia.utenza_id == utenza.id,
-                CatAnomalia.tipo.in_(sorted(CF_WIZARD_TYPES)),
+                CatAnomalia.tipo.in_(sorted(spec.types)),
                 CatAnomalia.status == "aperta",
             )
         ).scalars().all()
-        note = item.note_operatore.strip() if item.note_operatore and item.note_operatore.strip() else "Correzione CF tramite wizard anomalie"
+        note = item.note_operatore.strip() if item.note_operatore and item.note_operatore.strip() else spec.default_note
         for related_anomalia in related:
+            if spec.link_particella:
+                related_anomalia.particella_id = utenza.particella_id
             related_anomalia.status = "chiusa"
             related_anomalia.note_operatore = note
             related_anomalia.assigned_to = current_user.id
@@ -672,11 +693,77 @@ def apply_cf_wizard(
             closed_anomalies += 1
 
     db.commit()
+    return len(updated_utenze), closed_anomalies
+
+
+def _apply_cf_wizard_item(
+    db: Session, item: CatAnomaliaCfWizardApplyItemInput, anomalia: CatAnomalia
+) -> CatUtenzaIrrigua:
+    validation = validate_codice_fiscale(item.codice_fiscale)
+    normalized_cf = validation.get("cf_normalizzato")
+    if not bool(validation.get("is_valid")) or not isinstance(normalized_cf, str):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Codice fiscale non valido per anomalia {item.anomalia_id}: {validation.get('error_code') or 'CHECKSUM_ERRATO'}",
+        )
+
+    utenza = _load_wizard_utenza(db, anomalia)
+    utenza.codice_fiscale = normalized_cf
+    utenza.codice_fiscale_raw = normalized_cf
+    utenza.anomalia_cf_invalido = False
+    utenza.anomalia_cf_mancante = False
+    return utenza
+
+
+CF_WIZARD = _WizardSpec(
+    CF_WIZARD_TYPES,
+    "CF",
+    "Correzione CF tramite wizard anomalie",
+    _apply_cf_wizard_item,
+)
+
+
+@router.post("/wizard/cf/apply", response_model=CatAnomaliaCfWizardApplyResponse)
+def apply_cf_wizard(
+    payload: CatAnomaliaCfWizardApplyInput,
+    db: Session = Depends(get_db),
+    current_user: ApplicationUser = Depends(require_admin_user),
+) -> CatAnomaliaCfWizardApplyResponse:
+    updated_utenze, closed_anomalies = _apply_wizard_items(
+        db, payload.items, current_user, CF_WIZARD
+    )
     return CatAnomaliaCfWizardApplyResponse(
         applied_count=len(payload.items),
-        updated_utenze=len(updated_utenze),
+        updated_utenze=updated_utenze,
         closed_anomalies=closed_anomalies,
     )
+
+
+def _apply_comune_wizard_item(
+    db: Session, item: CatAnomaliaComuneWizardApplyItemInput, anomalia: CatAnomalia
+) -> CatUtenzaIrrigua:
+    utenza = _load_wizard_utenza(db, anomalia)
+    comune = db.get(CatComune, item.comune_id)
+    if comune is None:
+        raise HTTPException(status_code=404, detail=f"Comune {item.comune_id} not found")
+
+    allowed_candidate_ids = {candidate.id for candidate in _build_comune_candidates(db, anomalia, utenza)}
+    if item.comune_id not in allowed_candidate_ids:
+        raise HTTPException(status_code=409, detail=f"Comune {item.comune_id} is not a valid candidate for anomalia {item.anomalia_id}")
+
+    utenza.comune_id = comune.id
+    utenza.cod_comune_capacitas = comune.cod_comune_capacitas
+    utenza.nome_comune = comune.nome_comune
+    utenza.anomalia_comune_invalido = False
+    return utenza
+
+
+COMUNE_WIZARD = _WizardSpec(
+    COMUNE_WIZARD_TYPES,
+    "comune",
+    "Correzione comune tramite wizard anomalie",
+    _apply_comune_wizard_item,
+)
 
 
 @router.post("/wizard/comune/apply", response_model=CatAnomaliaComuneWizardApplyResponse)
@@ -685,65 +772,48 @@ def apply_comune_wizard(
     db: Session = Depends(get_db),
     current_user: ApplicationUser = Depends(require_admin_user),
 ) -> CatAnomaliaComuneWizardApplyResponse:
-    if not payload.items:
-        raise HTTPException(status_code=422, detail="No wizard items provided")
-
-    seen_ids: set[UUID] = set()
-    updated_utenze: set[UUID] = set()
-    closed_anomalies = 0
-
-    for item in payload.items:
-        if item.anomalia_id in seen_ids:
-            raise HTTPException(status_code=422, detail="Duplicate anomaly ids are not allowed in wizard apply")
-        seen_ids.add(item.anomalia_id)
-
-        anomalia = db.get(CatAnomalia, item.anomalia_id)
-        if anomalia is None:
-            raise HTTPException(status_code=404, detail=f"Anomalia {item.anomalia_id} not found")
-        if anomalia.tipo not in COMUNE_WIZARD_TYPES:
-            raise HTTPException(status_code=409, detail=f"Anomalia {item.anomalia_id} is not supported by comune wizard")
-        if anomalia.utenza_id is None:
-            raise HTTPException(status_code=409, detail=f"Anomalia {item.anomalia_id} has no utenza linked")
-
-        utenza = db.get(CatUtenzaIrrigua, anomalia.utenza_id)
-        if utenza is None:
-            raise HTTPException(status_code=404, detail=f"Utenza {anomalia.utenza_id} not found")
-        comune = db.get(CatComune, item.comune_id)
-        if comune is None:
-            raise HTTPException(status_code=404, detail=f"Comune {item.comune_id} not found")
-
-        allowed_candidate_ids = {candidate.id for candidate in _build_comune_candidates(db, anomalia, utenza)}
-        if item.comune_id not in allowed_candidate_ids:
-            raise HTTPException(status_code=409, detail=f"Comune {item.comune_id} is not a valid candidate for anomalia {item.anomalia_id}")
-
-        utenza.comune_id = comune.id
-        utenza.cod_comune_capacitas = comune.cod_comune_capacitas
-        utenza.nome_comune = comune.nome_comune
-        utenza.anomalia_comune_invalido = False
-        db.add(utenza)
-        updated_utenze.add(utenza.id)
-
-        related = db.execute(
-            select(CatAnomalia).where(
-                CatAnomalia.utenza_id == utenza.id,
-                CatAnomalia.tipo.in_(sorted(COMUNE_WIZARD_TYPES)),
-                CatAnomalia.status == "aperta",
-            )
-        ).scalars().all()
-        note = item.note_operatore.strip() if item.note_operatore and item.note_operatore.strip() else "Correzione comune tramite wizard anomalie"
-        for related_anomalia in related:
-            related_anomalia.status = "chiusa"
-            related_anomalia.note_operatore = note
-            related_anomalia.assigned_to = current_user.id
-            db.add(related_anomalia)
-            closed_anomalies += 1
-
-    db.commit()
+    updated_utenze, closed_anomalies = _apply_wizard_items(
+        db, payload.items, current_user, COMUNE_WIZARD
+    )
     return CatAnomaliaComuneWizardApplyResponse(
         applied_count=len(payload.items),
-        updated_utenze=len(updated_utenze),
+        updated_utenze=updated_utenze,
         closed_anomalies=closed_anomalies,
     )
+
+
+def _apply_particella_wizard_item(
+    db: Session, item: CatAnomaliaParticellaWizardApplyItemInput, anomalia: CatAnomalia
+) -> CatUtenzaIrrigua:
+    utenza = _load_wizard_utenza(db, anomalia)
+    particella = db.get(CatParticella, item.particella_id)
+    if particella is None:
+        raise HTTPException(status_code=404, detail=f"Particella {item.particella_id} not found")
+    if not particella.is_current:
+        raise HTTPException(status_code=409, detail=f"Particella {item.particella_id} is not current")
+
+    allowed_candidate_ids = {candidate.id for candidate in _build_particella_candidates(db, utenza)}
+    if item.particella_id not in allowed_candidate_ids:
+        raise HTTPException(status_code=409, detail=f"Particella {item.particella_id} is not a valid candidate for anomalia {item.anomalia_id}")
+
+    utenza.particella_id = particella.id
+    utenza.cod_comune_capacitas = particella.cod_comune_capacitas
+    utenza.nome_comune = particella.nome_comune
+    utenza.sezione_catastale = particella.sezione_catastale
+    utenza.foglio = particella.foglio
+    utenza.particella = particella.particella
+    utenza.subalterno = particella.subalterno
+    utenza.anomalia_particella_assente = False
+    return utenza
+
+
+PARTICELLA_WIZARD = _WizardSpec(
+    PARTICELLA_WIZARD_TYPES,
+    "particella",
+    "Collegamento particella tramite wizard anomalie",
+    _apply_particella_wizard_item,
+    link_particella=True,
+)
 
 
 @router.post("/wizard/particella/apply", response_model=CatAnomaliaParticellaWizardApplyResponse)
@@ -752,70 +822,12 @@ def apply_particella_wizard(
     db: Session = Depends(get_db),
     current_user: ApplicationUser = Depends(require_admin_user),
 ) -> CatAnomaliaParticellaWizardApplyResponse:
-    if not payload.items:
-        raise HTTPException(status_code=422, detail="No wizard items provided")
-
-    seen_ids: set[UUID] = set()
-    updated_utenze: set[UUID] = set()
-    closed_anomalies = 0
-
-    for item in payload.items:
-        if item.anomalia_id in seen_ids:
-            raise HTTPException(status_code=422, detail="Duplicate anomaly ids are not allowed in wizard apply")
-        seen_ids.add(item.anomalia_id)
-
-        anomalia = db.get(CatAnomalia, item.anomalia_id)
-        if anomalia is None:
-            raise HTTPException(status_code=404, detail=f"Anomalia {item.anomalia_id} not found")
-        if anomalia.tipo not in PARTICELLA_WIZARD_TYPES:
-            raise HTTPException(status_code=409, detail=f"Anomalia {item.anomalia_id} is not supported by particella wizard")
-        if anomalia.utenza_id is None:
-            raise HTTPException(status_code=409, detail=f"Anomalia {item.anomalia_id} has no utenza linked")
-
-        utenza = db.get(CatUtenzaIrrigua, anomalia.utenza_id)
-        if utenza is None:
-            raise HTTPException(status_code=404, detail=f"Utenza {anomalia.utenza_id} not found")
-        particella = db.get(CatParticella, item.particella_id)
-        if particella is None:
-            raise HTTPException(status_code=404, detail=f"Particella {item.particella_id} not found")
-        if not particella.is_current:
-            raise HTTPException(status_code=409, detail=f"Particella {item.particella_id} is not current")
-
-        allowed_candidate_ids = {candidate.id for candidate in _build_particella_candidates(db, utenza)}
-        if item.particella_id not in allowed_candidate_ids:
-            raise HTTPException(status_code=409, detail=f"Particella {item.particella_id} is not a valid candidate for anomalia {item.anomalia_id}")
-
-        utenza.particella_id = particella.id
-        utenza.cod_comune_capacitas = particella.cod_comune_capacitas
-        utenza.nome_comune = particella.nome_comune
-        utenza.sezione_catastale = particella.sezione_catastale
-        utenza.foglio = particella.foglio
-        utenza.particella = particella.particella
-        utenza.subalterno = particella.subalterno
-        utenza.anomalia_particella_assente = False
-        db.add(utenza)
-        updated_utenze.add(utenza.id)
-
-        related = db.execute(
-            select(CatAnomalia).where(
-                CatAnomalia.utenza_id == utenza.id,
-                CatAnomalia.tipo.in_(sorted(PARTICELLA_WIZARD_TYPES)),
-                CatAnomalia.status == "aperta",
-            )
-        ).scalars().all()
-        note = item.note_operatore.strip() if item.note_operatore and item.note_operatore.strip() else "Collegamento particella tramite wizard anomalie"
-        for related_anomalia in related:
-            related_anomalia.particella_id = particella.id
-            related_anomalia.status = "chiusa"
-            related_anomalia.note_operatore = note
-            related_anomalia.assigned_to = current_user.id
-            db.add(related_anomalia)
-            closed_anomalies += 1
-
-    db.commit()
+    updated_utenze, closed_anomalies = _apply_wizard_items(
+        db, payload.items, current_user, PARTICELLA_WIZARD
+    )
     return CatAnomaliaParticellaWizardApplyResponse(
         applied_count=len(payload.items),
-        updated_utenze=len(updated_utenze),
+        updated_utenze=updated_utenze,
         closed_anomalies=closed_anomalies,
     )
 
