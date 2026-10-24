@@ -105,35 +105,29 @@ def _current_base_match_data(
     cco = (latest_utenza.cco if latest_utenza is not None else None) or (current_occupancy.cco if current_occupancy is not None else None)
     cert_context = _resolve_particella_cert_context(db, p, cco, latest_utenza, current_occupancy)
 
-    intestatari: list[CatIntestatarioResponse] = []
-    if not live_authoritative:
-        intestatari = _load_base_intestatari_by_identity(db, latest_utenza)
-        if not intestatari and cco and not _is_sentinel_cco(cco):
-            cert_com, cert_pvc, cert_fra, cert_ccs = cert_context
-            intestatari = _load_intestatari_from_cert_context(
-                db,
-                cco=cco,
-                com=cert_com,
-                pvc=cert_pvc,
-                fra=cert_fra,
-                ccs=cert_ccs,
-            )
-        if not intestatari and latest_utenza is not None:
-            fallback_owner = _intestatario_response_from_utenza_record(latest_utenza)
-            if fallback_owner is not None:
-                intestatari = [fallback_owner]
+    if live_authoritative:
+        return utenza_summary, [], cert_context, (None, None)
 
-    status_context = (
-        _load_cert_status_from_context(
+    intestatari: list[CatIntestatarioResponse] = _load_base_intestatari_by_identity(db, latest_utenza)
+    if not intestatari and cco and not _is_sentinel_cco(cco):
+        cert_com, cert_pvc, cert_fra, cert_ccs = cert_context
+        intestatari = _load_intestatari_from_cert_context(
             db,
-            cco=cco if all(cert_context[:3]) else None,
-            com=cert_context[0],
-            pvc=cert_context[1],
-            fra=cert_context[2],
-            ccs=cert_context[3],
+            cco=cco,
+            com=cert_com,
+            pvc=cert_pvc,
+            fra=cert_fra,
+            ccs=cert_ccs,
         )
-        if not live_authoritative
-        else (None, None)
+    intestatari = _prefer_latest_intestatario(intestatari, latest_utenza)
+
+    status_context = _load_cert_status_from_context(
+        db,
+        cco=cco if all(cert_context[:3]) else None,
+        com=cert_context[0],
+        pvc=cert_context[1],
+        fra=cert_context[2],
+        ccs=cert_context[3],
     )
 
     return utenza_summary, intestatari, cert_context, status_context
