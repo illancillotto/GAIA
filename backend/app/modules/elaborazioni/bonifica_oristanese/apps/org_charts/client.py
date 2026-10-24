@@ -29,6 +29,10 @@ def _parse_numeric(value: str | None) -> int | None:
     return int(value) if value.isdigit() else None
 
 
+def _optional_text(value: object) -> str | None:
+    return clean_html_text(value) or None
+
+
 _DATASOURCE_RE = re.compile(r"datasource\s*=\s*(\{.*?\});", re.DOTALL)
 
 
@@ -44,20 +48,17 @@ def _extract_datasource_entries(html: str, chart_type: str) -> list[BonificaOrgC
 
     entries: list[BonificaOrgChartEntryRow] = []
 
-    def walk(node: dict, *, parent_wc_id: int | None, depth: int) -> None:
+    # The root carries no parent part; every child gets its parent's (int) wc_id.
+    def walk(node: dict, *, parent_parts: tuple[str, ...], depth: int) -> None:
         wc_id = node.get("id")
         if not isinstance(wc_id, int):
             return
-        label = clean_html_text(node.get("name"))
-        role = clean_html_text(node.get("title"))
-        source_parts = ["datasource_node", f"chart={chart_type}", f"depth={depth}"]
-        if parent_wc_id is not None:
-            source_parts.append(f"parent={parent_wc_id}")
+        source_parts = ["datasource_node", f"chart={chart_type}", f"depth={depth}", *parent_parts]
         entries.append(
             BonificaOrgChartEntryRow(
                 wc_id=wc_id,
-                label=label or None,
-                role=role or None,
+                label=_optional_text(node.get("name")),
+                role=_optional_text(node.get("title")),
                 operator_wc_id=wc_id if chart_type == "user" else None,
                 area_wc_id=wc_id if chart_type == "area" else None,
                 source_field="|".join(source_parts),
@@ -66,9 +67,9 @@ def _extract_datasource_entries(html: str, chart_type: str) -> list[BonificaOrgC
         )
         for child in node.get("children") or []:
             if isinstance(child, dict):
-                walk(child, parent_wc_id=wc_id, depth=depth + 1)
+                walk(child, parent_parts=(f"parent={wc_id}",), depth=depth + 1)
 
-    walk(datasource, parent_wc_id=None, depth=0)
+    walk(datasource, parent_parts=(), depth=0)
     return entries
 
 
