@@ -262,6 +262,7 @@ def sync_white_taken_charge(
             continue
 
         ended_at = parse_italian_datetime(row.ended_at_text)
+        session_status, vehicle_status = ("open", "in_use") if ended_at is None else ("closed", "available")
         session = VehicleUsageSession(
             vehicle_id=vehicle.id,
             started_by_user_id=current_user.id,
@@ -273,7 +274,7 @@ def sync_white_taken_charge(
             start_odometer_km=_to_decimal(row.km_start),
             end_odometer_km=_to_decimal(row.km_end) if row.km_end is not None else None,
             notes="Sync automatico White Company da presa in carico automezzi",
-            status="closed" if ended_at is not None else "open",
+            status=session_status,
             wc_id=row.wc_id,
             km_start=row.km_start,
             km_end=row.km_end,
@@ -283,7 +284,7 @@ def sync_white_taken_charge(
         db.add(session)
 
         vehicle.updated_by_user_id = current_user.id
-        vehicle.current_status = "in_use" if ended_at is None else "available"
+        vehicle.current_status = vehicle_status
         vehicle.wc_synced_at = datetime.now(UTC)
         usage_sessions_synced += 1
 
