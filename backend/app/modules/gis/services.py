@@ -1599,6 +1599,12 @@ def create_annotation(
     return _annotation_response(annotation)
 
 
+def _record_field_change(target: Any, attribute: str, value: Any, label: str, changed_fields: list[str]) -> None:
+    if getattr(target, attribute) != value:
+        setattr(target, attribute, value)
+        changed_fields.append(label)
+
+
 def update_annotation(
     db: Session,
     layer_id: UUID,
@@ -1615,24 +1621,16 @@ def update_annotation(
     if not fields:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="At least one annotation field is required")
 
-    changed_fields = []
-    if "title" in fields:
-        cleaned_title = _clean(body.title)
-        if cleaned_title is None:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="GIS annotation title cannot be null")
-        if annotation.title != cleaned_title:
-            annotation.title = cleaned_title
-            changed_fields.append("title")
-    if "body" in fields:
-        cleaned_body = _clean(body.body)
-        if cleaned_body is None:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="GIS annotation body cannot be null")
-        if annotation.body != cleaned_body:
-            annotation.body = cleaned_body
-            changed_fields.append("body")
-    if "geometry" in fields and annotation.geometry_json != body.geometry:
-        annotation.geometry_json = body.geometry
-        changed_fields.append("geometry")
+    changed_fields: list[str] = []
+    for text_field in ("title", "body"):
+        if text_field not in fields:
+            continue
+        cleaned_text = _clean(getattr(body, text_field))
+        if cleaned_text is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"GIS annotation {text_field} cannot be null")
+        _record_field_change(annotation, text_field, cleaned_text, text_field, changed_fields)
+    if "geometry" in fields:
+        _record_field_change(annotation, "geometry_json", body.geometry, "geometry", changed_fields)
     if "attachment_refs" in fields and annotation.attachment_refs_json != body.attachment_refs:
         annotation.attachment_refs_json = body.attachment_refs or []
         changed_fields.append("attachment_refs")
@@ -1840,21 +1838,12 @@ def update_change_request(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="GIS change request payload cannot be null")
     _validate_change_request_payload(layer, next_change_type, next_feature_id, next_payload)
 
-    changed_fields = []
-    if change_request.feature_id != next_feature_id:
-        change_request.feature_id = next_feature_id
-        changed_fields.append("feature_id")
-    if change_request.change_type != next_change_type.value:
-        change_request.change_type = next_change_type.value
-        changed_fields.append("change_type")
-    if change_request.payload_json != next_payload:
-        change_request.payload_json = next_payload
-        changed_fields.append("payload")
+    changed_fields: list[str] = []
+    _record_field_change(change_request, "feature_id", next_feature_id, "feature_id", changed_fields)
+    _record_field_change(change_request, "change_type", next_change_type.value, "change_type", changed_fields)
+    _record_field_change(change_request, "payload_json", next_payload, "payload", changed_fields)
     if "justification" in fields:
-        next_justification = _clean(body.justification)
-        if change_request.justification != next_justification:
-            change_request.justification = next_justification
-            changed_fields.append("justification")
+        _record_field_change(change_request, "justification", _clean(body.justification), "justification", changed_fields)
 
     previous_status = change_request.status
     change_request.status = GisChangeRequestStatus.submitted.value

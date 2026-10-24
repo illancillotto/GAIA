@@ -94,6 +94,16 @@ def annotation(context):
         ({"attachment_refs": []}, []),
         ({"attachment_refs": [{"document_id": "document"}]}, ["attachment_refs"]),
         ({"attachment_refs": None}, ["attachment_refs"]),
+        (
+            {
+                "attachment_refs": [{"document_id": "d"}],
+                "geometry": {"type": "Point", "coordinates": [3, 4]},
+                "body": "New body",
+                "title": "New title",
+            },
+            ["title", "body", "geometry", "attachment_refs"],
+        ),
+        ({"title": "Original", "body": "Changed", "geometry": None}, ["body"]),
     ],
 )
 def test_annotation_updates_persist_only_changed_fields_and_audit(context, updates, expected):
@@ -164,6 +174,26 @@ def test_terminal_annotations_reject_both_update_and_status_changes(context, ter
     assert context.db.get(GisAnnotation, item.id).status == terminal.value
 
 
+def test_annotation_null_body_raises_after_title_is_applied_in_memory(context):
+    item = annotation(context)
+    with pytest.raises(HTTPException) as error:
+        services.update_annotation(
+            context.db,
+            context.layer.id,
+            item.id,
+            GisAnnotationUpdate(title=" Changed ", body=None),
+            context.admin,
+        )
+    assert (error.value.status_code, error.value.detail) == (
+        422,
+        "GIS annotation body cannot be null",
+    )
+    assert item.title == "Changed"
+    context.db.rollback()
+    assert context.db.get(GisAnnotation, item.id).title == "Original"
+    assert last_audit(context, "annotation.updated") is None
+
+
 @pytest.mark.parametrize(
     "updates",
     [
@@ -218,6 +248,24 @@ def change_request(context):
         ({"payload": {"after": {"name": "Next"}}}, ["payload"]),
         ({"justification": " Next "}, ["justification"]),
         ({"justification": "Reason"}, []),
+        ({"justification": None}, ["justification"]),
+        (
+            {
+                "feature_id": None,
+                "change_type": "feature_create",
+                "payload": {"geometry": {"type": "Point"}, "properties": {"name": "New"}},
+            },
+            ["feature_id", "change_type", "payload"],
+        ),
+        (
+            {
+                "justification": "Other",
+                "payload": {"after": {"name": "Other"}},
+                "feature_id": "two",
+            },
+            ["feature_id", "payload", "justification"],
+        ),
+        ({"feature_id": "one", "payload": {"after": {"name": "After"}}}, []),
     ],
 )
 def test_change_request_patch_resets_review_and_persists_changed_fields(context, updates, changed):
