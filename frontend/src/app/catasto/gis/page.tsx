@@ -52,7 +52,7 @@ import {
 import { searchAnagraficaSubjects } from "@/lib/api";
 import { describeCatastoAnomalia } from "@/lib/catasto-anomalie";
 import { storeGisTileRevision } from "@/lib/catasto-gis-cache";
-import { errorMessageOr, optionalNumberText } from "@/lib/presentation";
+import { errorMessageOr, optionalNumberText, surfaceMqText } from "@/lib/presentation";
 import { getStoredAccessToken } from "@/lib/auth";
 import { useGisSelection } from "@/hooks/useGisSelection";
 import type { CatAnagraficaMatch, CatDistretto } from "@/types/catasto";
@@ -1386,7 +1386,7 @@ export default function CatastoGisPage() {
                             {popupParticella.superficie_mq != null ? "Superficie" : "Superficie grafica"}
                           </div>
                           <div className="mt-1 font-semibold text-slate-800">
-                            {(popupParticella.superficie_mq ?? popupParticella.superficie_grafica_mq)?.toLocaleString("it-IT") ?? "-"} mq
+                            {surfaceMqText(popupParticella)} mq
                           </div>
                         </div>
                         <div className="rounded-xl bg-white/75 px-3 py-2 shadow-sm ring-1 ring-slate-200/60">

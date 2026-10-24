@@ -1110,6 +1110,19 @@ describe("CatastoGisPage", () => {
       expect(popup.querySelector(".border-fuchsia-200")).toBeNull();
     });
 
+    test.each([
+      ["catastale", { superficie_mq: 12345.5, superficie_grafica_mq: 1200 }, "Superficie", "12.345,5 mq"],
+      ["grafica fallback", { superficie_mq: null, superficie_grafica_mq: 0 }, "Superficie grafica", "0 mq"],
+      ["assente", { superficie_mq: undefined, superficie_grafica_mq: null }, "Superficie grafica", "- mq"],
+    ])("renders the popup surface tile: %s", async (_name, surfaces, label, value) => {
+      render(<CatastoGisPage />);
+      const popup = await openParcel({ ...richParticella, ...surfaces });
+      const labelNode = Array.from(popup.querySelectorAll("div.uppercase")).find((node) => node.textContent?.startsWith("Superficie")) as HTMLElement;
+      expect(labelNode.textContent).toBe(label);
+      expect(labelNode.nextElementSibling?.className).toBe("mt-1 font-semibold text-slate-800");
+      expect(labelNode.nextElementSibling?.textContent).toBe(value);
+    });
+
     test("labels the owner fiscal button with CF first, then P.IVA, and omits it otherwise", async () => {
       render(<CatastoGisPage />);
       const fiscalRow = (popup: HTMLElement) => popup.querySelector("div.mt-1.flex.flex-wrap.text-\\[11px\\]") as HTMLElement;

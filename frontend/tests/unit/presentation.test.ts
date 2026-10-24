@@ -1,6 +1,13 @@
 import { describe, expect, test } from "vitest";
 
-import { errorMessageOr, formatDateTime, formatDuration, getPermissionLevel, optionalNumberText } from "@/lib/presentation";
+import {
+  errorMessageOr,
+  formatDateTime,
+  formatDuration,
+  getPermissionLevel,
+  optionalNumberText,
+  surfaceMqText,
+} from "@/lib/presentation";
 
 describe("formatDateTime", () => {
   test("returns em dash for empty values", () => {
@@ -70,5 +77,20 @@ describe("optionalNumberText", () => {
     [undefined, null],
   ])("formats %s as %s", (value, expected) => {
     expect(optionalNumberText(value)).toBe(expected);
+  });
+});
+
+describe("surfaceMqText", () => {
+  test.each([
+    ["superficie catastale", { superficie_mq: 12.5, superficie_grafica_mq: 99 }, "12,5"],
+    ["zero catastale non ricade sulla grafica", { superficie_mq: 0, superficie_grafica_mq: 99 }, "0"],
+    ["null ricade sulla grafica", { superficie_mq: null, superficie_grafica_mq: 1234 }, "1234"],
+    ["undefined ricade sulla grafica zero", { superficie_grafica_mq: 0 }, "0"],
+    ["grandi numeri con separatore it-IT", { superficie_mq: 1234567.891 }, "1.234.567,891"],
+    ["decimali arrotondati a 3 cifre", { superficie_mq: 0.12345 }, "0,123"],
+    ["entrambe null", { superficie_mq: null, superficie_grafica_mq: null }, "-"],
+    ["entrambe assenti", {}, "-"],
+  ])("%s", (_name, parcel, expected) => {
+    expect(surfaceMqText(parcel)).toBe(expected);
   });
 });
