@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import uuid
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -543,10 +544,7 @@ def create_import_snapshot(
 
     try:
         preview = resolved_service.preview_archive(letter)
-        warning_count = len(preview.warnings) + sum(
-            len(subject.warnings) + sum(len(document.warnings) for document in subject.documents)
-            for subject in preview.subjects
-        )
+        warning_count = len(preview.warnings) + sum(_subject_warning_count(subject) for subject in preview.subjects)
         job = AnagraficaImportJob(
             requested_by_user_id=current_user.id,
             letter=preview.letter,
@@ -582,7 +580,7 @@ def create_import_snapshot(
                     nas_folder_path=subject.nas_folder_path,
                     status=AnagraficaImportJobItemStatus.COMPLETED.value,
                     attempt_count=1,
-                    warning_count=len(subject.warnings) + sum(len(document.warnings) for document in subject.documents),
+                    warning_count=_subject_warning_count(subject),
                     documents_created=len(subject.documents),
                     documents_updated=0,
                     payload_json={
@@ -692,8 +690,7 @@ def import_subject_from_existing_registry(
                     "matched_folder_name": matched_folder.folder_name,
                     "created_documents": document_stats["created"],
                     "updated_documents": document_stats["updated"],
-                    "warning_count": len(subject_preview.warnings)
-                    + sum(len(document.warnings) for document in subject_preview.documents),
+                    "warning_count": _subject_warning_count(subject_preview),
                 },
             )
         db.commit()
@@ -702,8 +699,7 @@ def import_subject_from_existing_registry(
             subject_id=subject.id,
             matched_folder_path=matched_folder.nas_folder_path,
             matched_folder_name=matched_folder.folder_name,
-            warning_count=len(subject_preview.warnings)
-            + sum(len(document.warnings) for document in subject_preview.documents),
+            warning_count=_subject_warning_count(subject_preview),
             created_documents=document_stats["created"],
             updated_documents=document_stats["updated"],
             imported_at=imported_at,
@@ -823,7 +819,7 @@ def process_registry_bulk_import_job(db: Session, job_id: uuid.UUID, service: An
 
     mode = job_log.get("mode")
     resume_mode = mode == "registry_import_resume"
-    skip_subject_ids = registry_job_completed_subject_ids(db, job_id) if resume_mode else None
+    skip_subject_ids = registry_job_completed_subject_ids(db, job_id) if resume_mode else frozenset()
 
     job.status = AnagraficaImportJobStatus.RUNNING.value
     job.started_at = datetime.now(UTC)
@@ -924,7 +920,7 @@ def _execute_registry_bulk_import(
     service: AnagraficaImportPreviewService | None = None,
     *,
     resume_mode: bool = False,
-    skip_subject_ids: set[uuid.UUID] | None = None,
+    skip_subject_ids: AbstractSet[uuid.UUID] = frozenset(),
 ) -> None:
     resolved_service = service or AnagraficaImportPreviewService(get_nas_client())
 
@@ -938,10 +934,8 @@ def _execute_registry_bulk_import(
             db.add(job)
             db.commit()
 
-        skip = skip_subject_ids or set()
-
         for subject in subjects:
-            if subject.id in skip:
+            if subject.id in skip_subject_ids:
                 continue
             if resume_mode:
                 _delete_non_completed_registry_items_for_subject(db, job.id, subject.id)
@@ -977,13 +971,11 @@ def _execute_registry_bulk_import(
                         )
                     )
 
-                item_warning_count = len(subject_preview.warnings) + sum(len(document.warnings) for document in subject_preview.documents)
-
                 job_item.letter = subject_preview.letter
                 job_item.folder_name = matched_folder.folder_name
                 job_item.nas_folder_path = matched_folder.nas_folder_path
                 job_item.status = AnagraficaImportJobItemStatus.COMPLETED.value
-                job_item.warning_count = item_warning_count
+                job_item.warning_count = _subject_warning_count(subject_preview)
                 job_item.documents_created = document_stats["created"]
                 job_item.documents_updated = document_stats["updated"]
                 job_item.payload_json = {
@@ -1248,7 +1240,7 @@ def process_import_job(
 
                 job_item.subject_id = persisted_subject.id
                 job_item.status = AnagraficaImportJobItemStatus.COMPLETED.value
-                job_item.warning_count = len(subject_preview.warnings) + sum(len(document.warnings) for document in subject_preview.documents)
+                job_item.warning_count = _subject_warning_count(subject_preview)
                 job_item.documents_created = document_stats["created"]
                 job_item.documents_updated = document_stats["updated"]
                 job_item.completed_at = datetime.now(UTC)
@@ -1808,6 +1800,10 @@ def _clear_local_storage(storage_root: Path) -> int:
         directory.rmdir()
     storage_root.mkdir(parents=True, exist_ok=True)
     return deleted_files
+
+
+def _subject_warning_count(subject: AnagraficaPreviewSubject) -> int:
+    return len(subject.warnings) + sum(len(document.warnings) for document in subject.documents)
 
 
 def _warning_to_dict(warning: AnagraficaNASWarning) -> dict[str, str | None]:
