@@ -15542,3 +15542,40 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1644 -> 1612, Warning 2638 -> 2650 (callable scesi da error
   a warning e warning nuove dei runner condivisi), violation 4282 -> 4262, callable cognitive
   >200 7 -> 7, somma cognitive 73206 -> 73000. Goal globale non raggiunto.
+
+## 2026-10-24 - Ondata 82 (giro completo)
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R657 presenze codici template piu recenti (IMPROVED, tre error in meno): funzione
+    duplicata identica in router e service ora in un solo punto (service), con un fallback
+    semplificato; coverage di `xlsm_export_job.py` 78% -> 100%;
+  - R658 elaborazioni payload storici dei terreni (IMPROVED, due error in meno):
+    denominazione e campi di contatto condivisi fra i due builder;
+  - R660 catasto GIS click sulla mappa (IMPROVED, tre error in meno): payload overlay
+    costruito in un solo punto (i due callback "gemelli" erano lo stesso codice contato due
+    volte dal tool);
+  - R662 utenze letture contatori (IMPROVED): priorita delle fonti di costo in una lista;
+  - R663 GIS dashboard del catalogo (IMPROVED) 20 -> 14: visibilita decisa una volta
+    (autorizzazioni verificate con test spia), totali dai riepiloghi per workspace;
+  - R664 wiki stato sincronizzazione autodoc (IMPROVED) 20 -> 12: stesso schema di R604;
+  - R665 elaborazioni stato dei pagamenti inCASS (IMPROVED; esce la cognitive, cyclomatic
+    resta 15): tre decisioni duplicate o implicate;
+  - R666 presenze regole del calendario: una guardia ridondante tolta (IMPROVED, -3/-2); la
+    tabella di dispatch e l'estrazione sono REORGANIZED e da esse dipende l'uscita dalla
+    fascia error;
+  - R661 catasto candidati particella (TEST_ONLY): il runtime -2 error resta parcheggiato
+    perche costa +4 LOC su un file gia oltre soglia.
+- BLOCKED: R659 elaborazioni workspace Capacitas (estrazioni -> `ambiguous_identity`; la
+  sola riduzione indipendente costa +2 LOC su un file da 3094 righe).
+- Scoperta: `MapContainer.tsx` usa tre `/* c8 ignore end */` (marker non riconosciuto, la
+  chiusura e `stop`), quindi la coverage riportata al 100% e falsata; la reale e circa 87%
+  statement / 81% branch. Serve una slice di soli test dedicata.
+- Gate (clone privato INT68, giro completo): backend 11625 passati e 449 skip, frontend
+  8379/8379, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; lint-backend con il solo residuo ammesso
+  `ruolo/repositories.py`; Graphify catasto, presenze, wiki, utenze, frontend e backend
+  exit 0.
+- Metriche di repository: Error 1612 -> 1596, Warning 2650 -> 2659, violation
+  4262 -> 4255, callable cognitive >200 7 -> 7, somma cognitive 73000 -> 72856. Goal
+  globale non raggiunto.
