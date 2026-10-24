@@ -15231,3 +15231,50 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1707 -> 1707, Warning 2638 -> 2638, violation
   4345 -> 4345, callable cognitive >200 7 -> 7, somma cognitive 73771 -> 73741. Goal
   globale non raggiunto.
+
+## 2026-10-24 - Ondata 75
+
+- Decisioni utente del 2026-10-24: ammesse slice di soli test per portare i file al 100%;
+  ammesso +1..+3 LOC sui callable legacy quando la riduzione e provata, implementato nel
+  tool (K581) invece che come eccezione; ondate piu grandi.
+- Tooling: K581 `complexity.py` scambio LOC legacy. Un callable in baseline puo crescere
+  di 1..3 LOC solo se cognitive o cyclomatic scendono, nessuna tra cyclomatic, cognitive,
+  nesting e params sale, la LOC resta sotto 80 e nella stessa fascia di severita. I casi
+  tollerati compaiono nella lista informativa `tolerated` del ratchet e non cambiano
+  l'exit code; file-level, matching e codice nuovo invariati. 21 test nuovi, un test di
+  provenienza riportato a +4 LOC; eccezione documentata in AGENTS.md e
+  METRICS_AND_BASELINE.md. Baseline non aggiornata.
+- Slice committate (review indipendente, ratchet merge-base e branch a zero finding,
+  coverage 100% full-file sui runtime toccati). Strategia: callable a cyclomatic 15, sulla
+  soglia error, con una decisione reale in meno:
+  - R569 catasto riepilogo anomalie (IMPROVED) cyclomatic 15 -> 12: tolto il ramo morto
+    `else -1` e deduplicato `int(count or 0)`;
+  - R570 catasto chiave di anteprima Capacitas (IMPROVED) 15 -> 4: sette normalizzazioni
+    identiche ridotte a una tupla di campi; differenziale su 20.037 mapping;
+  - R571 organigramma risposta override (IMPROVED) 15 -> 12: etichetta della persona
+    condivisa con il risultato di visibilita (file cognitive 107 -> 100);
+  - R573 wiki chiave di dedupe delle richieste (IMPROVED) 15 -> 7: un solo fallback
+    `unknown`; differenziale su 4,3 milioni di input;
+  - R575 catasto GIS `popupToMatch` (REORGANIZED_AND_CHARACTERIZED) 15 -> 13: due
+    conversioni identiche in `optionalNumberText`; aggregato cyclomatic neutro;
+  - R577 utenze validazione del payload soggetto (IMPROVED) 15 -> 6: una tabella dei ruoli
+    del payload al posto dei confronti doppi; stessi 422 e stesso ordine;
+  - T578 operazioni route veicoli, T579 wiki route richieste, T580 catasto route letture
+    contatori (TEST_ONLY): coverage 44%, 77% e 77% -> 100%; sbloccano R507, R543 e R537;
+  - R572 riordino riepilogo del coordinatore e R576 organigramma pannello override
+    (TEST_ONLY): il runtime resta parcheggiato. R572 e bloccato dal conflitto fra style gate
+    (I001 preesistente) e ratchet LOC del file, come R375; R576 da `ambiguous_identity` e
+    crescita LOC su file gia in violation.
+- Bug preesistenti emersi e non corretti: `GET /operazioni/vehicles/usage-sessions`
+  irraggiungibile perche dichiarata dopo `GET /{vehicle_id}`; chiusura della sessione
+  d'uso senza `gps_source` -> IntegrityError su colonna NOT NULL. Rami difensivi
+  irraggiungibili in `riordino/services/block_service.py` (fase `phase_3`, stato
+  `not_requested`).
+- Gate (clone privato INT60, gate mirati): backend mirato exit 0 su 35 file di test,
+  frontend 8283/8283, smoke, tsc, eslint, quality-test, complexity-check, next build,
+  ratchet merge-base e branch a zero finding; lint-backend con il solo residuo ammesso
+  `ruolo/repositories.py`; Graphify catasto, wiki, utenze, organigramma, operazioni,
+  riordino, frontend e backend exit 0.
+- Metriche di repository: Error 1707 -> 1701, Warning 2638 -> 2640 (i callable scesi da
+  error a warning), violation 4345 -> 4341, callable cognitive >200 7 -> 7, somma
+  cognitive 73741 -> 73699. Goal globale non raggiunto.
