@@ -412,12 +412,11 @@ function OperatorCruscottoContent() {
         const detail = await getOperatorDetail(operatorId);
         if (cancelled) return;
 
-        const collaborator =
-          detail.operator.gaia_user_id != null ? collaboratorByUserId.get(detail.operator.gaia_user_id) ?? null : null;
-        const gaiaUser =
-          detail.operator.gaia_user_id != null ? gaiaUserMap.get(detail.operator.gaia_user_id) ?? null : null;
-        const assignedDevices =
-          detail.operator.gaia_user_id != null ? devicesByUserId.get(detail.operator.gaia_user_id) ?? [] : [];
+        // Le tre mappe non hanno mai chiavi null/undefined: per un operatore non collegato get() restituisce undefined.
+        const gaiaUserId = detail.operator.gaia_user_id as number;
+        const collaborator = collaboratorByUserId.get(gaiaUserId) ?? null;
+        const gaiaUser = gaiaUserMap.get(gaiaUserId) ?? null;
+        const assignedDevices = devicesByUserId.get(gaiaUserId) ?? [];
 
         let presenzeSummary: PresenzeEventSummary[] = [];
         let presenzeRecords: PresenzeDailyRecord[] = [];
@@ -493,6 +492,9 @@ function OperatorCruscottoContent() {
 
   const timelineRows = useMemo(() => {
     if (!selectedBundle || !selectedRow) return [];
+    const latestNetworkEvent = [...selectedBundle.devices]
+      .flatMap((device) => device.traffic_summary?.recent_events ?? [])
+      .sort((a, b) => new Date(b.observed_at).getTime() - new Date(a.observed_at).getTime())[0];
     const items = [
       {
         label: "Ultimo login GAIA",
@@ -516,14 +518,8 @@ function OperatorCruscottoContent() {
       },
       {
         label: "Ultimo evento rete",
-        value:
-          [...selectedBundle.devices]
-            .flatMap((device) => device.traffic_summary?.recent_events ?? [])
-            .sort((a, b) => new Date(b.observed_at).getTime() - new Date(a.observed_at).getTime())[0]?.observed_at ?? null,
-        meta:
-          [...selectedBundle.devices]
-            .flatMap((device) => device.traffic_summary?.recent_events ?? [])
-            .sort((a, b) => new Date(b.observed_at).getTime() - new Date(a.observed_at).getTime())[0]?.peer_label ?? "Nessun evento rete",
+        value: latestNetworkEvent?.observed_at ?? null,
+        meta: latestNetworkEvent?.peer_label ?? "Nessun evento rete",
       },
     ]
       .filter((item) => item.value)
