@@ -49,6 +49,37 @@ error-level fallisce e il debito file legacy gia sopra warning non puo crescere.
 - una nuova violation fallisce anche se il massimo del file diminuisce;
 - un miglioramento rimuove o riduce la relativa voce di baseline.
 
+#### Scambio LOC legacy (decisione utente 2026-10-24)
+
+Unica eccezione alla regola "nessuna metrica primaria puo peggiorare", applicata
+da `compare()` in `tools/code_quality/complexity.py` (`legacy_loc_trade`). Per
+un callable risolto in baseline una crescita di `loc` e tollerata solo se:
+
+- il delta `loc` e compreso fra `+1` e `+3`;
+- nello stesso callable `cognitive` oppure `cyclomatic` scende rispetto alla
+  baseline;
+- nessun'altra metrica primaria (`cyclomatic`, `cognitive`, `nesting`,
+  `params`) sale;
+- il nuovo valore `loc` resta sotto la soglia error (80) e non cambia fascia di
+  severita rispetto alla baseline (sotto warning resta sotto 50, in warning
+  resta in 50..79). Scelta conservativa: un callable gia error-level per `loc`
+  non puo crescere, e nessuna crescita tollerata crea una nuova violation
+  warning o error.
+
+In ogni altro caso la crescita resta `legacy_metric_regression` (es. `+4`;
+`+1` senza riduzione; `+1` con `cognitive` giu ma `params` su produce finding
+sia su `params` sia su `loc`). I finding a livello file
+(`legacy_file_metric_regression`), il matching baseline e le regole sul codice
+nuovo non cambiano. Lo scambio non e una riduzione: la slice resta classificata
+con le regole ordinarie, dichiarando delta `loc` e metriche scese.
+
+Il tollerato e visibile: `complexity.py ratchet` aggiunge all'output la lista
+informativa `tolerated` (voci `reason: legacy_loc_trade` con `path`, `symbol`,
+`metric` (sempre `loc`), `baseline`, `value`, `delta` e `reduced`, mappa metrica -> delta negativo), che
+non cambia l'exit code. La stessa regola vale per `check`, `changed` e per il
+controllo di `complexity-baseline`, cosi la baseline puo sincronizzare uno
+scambio gia accettato dal ratchet.
+
 ## Schema minimo della baseline
 
 La baseline deve contenere almeno:

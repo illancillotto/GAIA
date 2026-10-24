@@ -100,7 +100,7 @@ def context():
     ("body", "metrics"),
     [
         ("choose(value && other ? value : null)", {"cognitive", "cyclomatic"}),
-        ("(\n          choose(value)\n        )", {"loc"}),
+        ("(\n          choose(\n            value\n          )\n        )", {"loc"}),
     ],
 )
 def test_real_below_threshold_regression_uses_rightful_metrics(
@@ -118,6 +118,22 @@ def test_real_below_threshold_regression_uses_rightful_metrics(
         finding["value"] < tool.CALLABLE_THRESHOLDS[finding["metric"]]["warning"]
         for finding in target
     )
+
+
+def test_rightful_owner_drives_the_legacy_loc_trade(tool, positional_case):
+    # User decision 2026-10-24: +2 LOC with the ternary removed is a tolerated
+    # trade, measured against the rightful owner (loc 2), not the guessed one.
+    source, baseline, _, current, rightful = positional_case
+    source.write_text(
+        source.read_text().replace("choose(value)", "(\n          choose(value)\n        )")
+    )
+    tolerated = []
+    assert tool.compare(tool.scan([current["path"]]), baseline, tolerated=tolerated) == (0, [])
+    target = [t for t in tolerated if t["symbol"] == current["name"]]
+    assert [(t["baseline"], t["value"], t["delta"]) for t in target] == [
+        (rightful["loc"], rightful["loc"] + 2, 2)
+    ]
+    assert set(target[0]["reduced"]) == {"cognitive", "cyclomatic"}
 
 
 @pytest.mark.parametrize("commit", [None, "HEAD", "f" * 40, 17])

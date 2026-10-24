@@ -58,7 +58,7 @@ cache bytecode isolata e la caratterizzazione del pruning senza API esterne.
 | Baseline autorevole | confronto con la baseline del merge-base |
 | Baseline corrente | riproducibile dopo la sincronizzazione |
 | Codice nuovo | nessuna nuova violation error-level |
-| Legacy | nessuna metrica callable o file gia in debito peggiorata |
+| Legacy | nessuna metrica callable o file gia in debito peggiorata, salvo lo scambio LOC `+1..+3` con riduzione di `cognitive`/`cyclomatic` (decisione utente 2026-10-24, vedi `METRICS_AND_BASELINE.md`), elencato in `tolerated` |
 | Coverage | policy GAIA rispettata sui file runtime modificati |
 | Style | file Python toccati conformi a `docs/CODE_STYLE.md` e `make style-ratchet` |
 | Scope | nessun ampliamento silenzioso delle esclusioni |

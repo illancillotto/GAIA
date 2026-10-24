@@ -66,6 +66,8 @@ FILE_THRESHOLDS = {
     "useEffect": {"warning": 5, "error": 8},
 }
 PRIMARY = ("cyclomatic", "cognitive", "loc", "nesting", "params")
+LOC_TRADE_MAX_DELTA = 3
+LOC_TRADE_METRICS = ("cognitive", "cyclomatic")
 
 
 @dataclasses.dataclass
@@ -1244,6 +1246,61 @@ def shared_budget_borrowers(resolved, equivalent_fingerprints, report, baseline,
     return borrowers
 
 
+def loc_severity(value: int) -> str | None:
+    violation = violation_dict("loc", value, CALLABLE_THRESHOLDS["loc"])
+    return violation["severity"] if violation else None
+
+
+def legacy_loc_trade(c: dict[str, Any], b: dict[str, Any]) -> dict[str, Any] | None:
+    """User decision 2026-10-24: a legacy callable may grow by 1..3 LOC when
+    cognitive or cyclomatic drops and no other primary metric grows. The
+    growth never reaches the error threshold nor changes the LOC severity."""
+    baseline_loc = int(b.get("loc", 0) or 0)
+    delta = c["loc"] - baseline_loc
+    if not 1 <= delta <= LOC_TRADE_MAX_DELTA:
+        return None
+    if any(c[m] > b.get(m, 0) for m in PRIMARY if m != "loc"):
+        return None
+    if c["loc"] >= CALLABLE_THRESHOLDS["loc"]["error"]:
+        return None
+    if loc_severity(c["loc"]) != loc_severity(baseline_loc):
+        return None
+    reduced = {m: c[m] - b.get(m, 0) for m in LOC_TRADE_METRICS if c[m] < b.get(m, 0)}
+    if not reduced:
+        return None
+    return {
+        "reason": "legacy_loc_trade",
+        "path": c["path"],
+        "symbol": c["name"],
+        "metric": "loc",
+        "baseline": baseline_loc,
+        "value": c["loc"],
+        "delta": delta,
+        "reduced": reduced,
+    }
+
+
+def legacy_metric_findings(
+    c: dict[str, Any], b: dict[str, Any], tolerated: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    trade = legacy_loc_trade(c, b)
+    if trade and tolerated is not None:
+        tolerated.append(trade)
+    return [
+        {
+            "reason": "legacy_metric_regression",
+            "path": c["path"],
+            "symbol": c["name"],
+            "metric": m,
+            "baseline": b.get(m, 0),
+            "value": c[m],
+            "delta": c[m] - b.get(m, 0),
+        }
+        for m in PRIMARY
+        if c[m] > b.get(m, 0) and not (m == "loc" and trade)
+    ]
+
+
 def compare(
     report: dict[str, Any],
     baseline: dict[str, Any] | None,
@@ -1251,6 +1308,7 @@ def compare(
     added_lines: dict[str, set[int]] | None = None,
     *,
     source_paths: dict[str, Path] | None = None,
+    tolerated: list[dict[str, Any]] | None = None,
 ) -> tuple[int, list[dict[str, Any]]]:
     if report.get("parse_errors") or report.get("exception_errors"):
         return 2, [
@@ -1308,19 +1366,7 @@ def compare(
                     )
         if not b:
             continue
-        for m in PRIMARY:
-            if c[m] > b.get(m, 0):
-                findings.append(
-                    {
-                        "reason": "legacy_metric_regression",
-                        "path": c["path"],
-                        "symbol": c["name"],
-                        "metric": m,
-                        "baseline": b.get(m, 0),
-                        "value": c[m],
-                        "delta": c[m] - b.get(m, 0),
-                    }
-                )
+        findings.extend(legacy_metric_findings(c, b, tolerated))
     baseline_files = baseline.get("files", {})
     for path, metrics in report.get("files", {}).items():
         if changed_only is not None and path not in changed_only:
@@ -1541,8 +1587,10 @@ def cmd_ratchet(args):
             file=sys.stderr,
         )
         return 2
+    tolerated = []
+    added = added_lines_since(base, changed)
     code, findings = compare(
-        report, baseline, changed_only=changed, added_lines=added_lines_since(base, changed)
+        report, baseline, changed_only=changed, added_lines=added, tolerated=tolerated
     )
     print(
         json.dumps(
@@ -1551,6 +1599,7 @@ def cmd_ratchet(args):
                 "baseline_commit": base,
                 "changed_files": sorted(changed),
                 "findings": findings[:100],
+                "tolerated": tolerated[:100],
             },
             indent=2,
             sort_keys=True,
