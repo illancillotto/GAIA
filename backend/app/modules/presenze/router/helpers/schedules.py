@@ -371,6 +371,13 @@ def _upsert_template_rules(
         )
     return True
 
+def _backfill_template_notes(db: Session, template: PresenzeScheduleTemplate, notes: str) -> bool:
+    if not template.notes and notes:
+        template.notes = notes
+        db.add(template)
+        return True
+    return False
+
 def ensure_system_schedule_templates(db: Session) -> list[PresenzeScheduleTemplate]:
     existing_templates = db.execute(select(PresenzeScheduleTemplate)).scalars().all()
     existing_by_code = {item.code.strip().upper(): item for item in existing_templates}
@@ -391,9 +398,8 @@ def ensure_system_schedule_templates(db: Session) -> list[PresenzeScheduleTempla
             db.flush()
             existing_by_code[normalized_code] = template
             created = True
-        elif not template.notes and definition.notes:
-            template.notes = definition.notes
-            db.add(template)
+        # A template created just above already carries definition.notes: the backfill is a no-op there.
+        if _backfill_template_notes(db, template, definition.notes):
             created = True
 
         if not definition.rules:
@@ -407,9 +413,7 @@ def ensure_system_schedule_templates(db: Session) -> list[PresenzeScheduleTempla
         template = existing_by_code.get(normalized_code)
         if template is None:
             continue
-        if not template.notes and preset.template_notes:
-            template.notes = preset.template_notes
-            db.add(template)
+        if _backfill_template_notes(db, template, preset.template_notes):
             created = True
         if _upsert_template_rules(db, template, preset.rules):
             created = True

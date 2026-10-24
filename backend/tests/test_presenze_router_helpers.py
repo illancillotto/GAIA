@@ -1862,6 +1862,57 @@ def test_system_templates_backfill_missing_notes(monkeypatch: pytest.MonkeyPatch
     assert db.commits == 1
 
 
+@pytest.mark.parametrize(
+    ("definition_notes", "preset_notes", "expected_notes", "expected_template_adds"),
+    [
+        ("System notes", "Preset notes", "System notes", 1),
+        ("", "Preset notes", "Preset notes", 2),
+        ("", "", "", 1),
+    ],
+)
+def test_system_templates_created_once_and_backfilled_by_matching_preset(
+    monkeypatch: pytest.MonkeyPatch,
+    definition_notes: str,
+    preset_notes: str,
+    expected_notes: str,
+    expected_template_adds: int,
+) -> None:
+    # A freshly created system template already carries the definition notes, so the notes
+    # backfill never adds it again; a matching preset still fills notes left empty.
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    Base.metadata.create_all(bind=engine, tables=[PresenzeScheduleTemplate.__table__, PresenzeScheduleRule.__table__])
+    rule = router._BootstrapRuleDefinition("Feriale", 0, "weekly", time(7), time(14))
+    definition = router._SystemScheduleTemplateDefinition(
+        code="SYS_NEW", label="System", company_code="53", notes=definition_notes
+    )
+    preset = router._BootstrapTemplatePreset(
+        preset_key="sys_new",
+        template_code=" sys_new ",
+        template_label="System",
+        template_notes=preset_notes,
+        source_schedule_codes=(),
+        rules=(rule,),
+    )
+    monkeypatch.setattr(router, "SYSTEM_SCHEDULE_TEMPLATE_DEFINITIONS", (definition,))
+    monkeypatch.setattr(router, "BOOTSTRAP_TEMPLATE_PRESETS", (preset,))
+
+    with SessionLocal() as db:
+        added: list[object] = []
+        session_add = db.add
+
+        def recording_add(item: object) -> None:
+            added.append(item)
+            session_add(item)
+
+        monkeypatch.setattr(db, "add", recording_add)
+        templates = router.ensure_system_schedule_templates(db)
+
+        assert [(item.code, item.notes) for item in templates] == [("SYS_NEW", expected_notes)]
+        assert sum(isinstance(item, PresenzeScheduleTemplate) for item in added) == expected_template_adds
+        assert [item.label for item in added if isinstance(item, PresenzeScheduleRule)] == ["Feriale"]
+
+
 def test_dashboard_summary_covers_travel_special_day_and_payload_schedule(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
