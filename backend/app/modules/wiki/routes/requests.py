@@ -1,5 +1,5 @@
-import logging
 import json
+import logging
 import uuid
 from pathlib import Path
 
@@ -13,17 +13,17 @@ from app.models.application_user import ApplicationUser
 from app.modules.wiki.models import WikiRequest, WikiRequestArtifact, WikiRequestEvent
 from app.modules.wiki.schemas import (
     WikiMyRequestsSummaryRead,
-    WikiRequestAssigneeRead,
     WikiRequestArtifactRead,
+    WikiRequestAssigneeRead,
     WikiRequestCreate,
     WikiRequestDuplicateCandidateRead,
-    WikiRequestFamilyRead,
     WikiRequestDuplicateMarkInput,
     WikiRequestEventRead,
+    WikiRequestFamilyRead,
     WikiRequestFeedbackUpdate,
     WikiRequestMakeCanonicalInput,
-    WikiRequestReopenInput,
     WikiRequestRead,
+    WikiRequestReopenInput,
     WikiRequestStatusUpdate,
 )
 from app.modules.wiki.services.request_artifacts import create_request_artifacts
@@ -31,10 +31,8 @@ from app.modules.wiki.services.request_workflow import (
     append_created_event,
     append_request_event,
     apply_request_status_update,
-    build_request_dedupe_key,
     build_request_family,
     build_request_from_payload,
-    derive_request_type_from_category,
     legacy_status_to_workflow,
     linked_duplicate_candidates,
     make_request_canonical,
@@ -43,8 +41,8 @@ from app.modules.wiki.services.request_workflow import (
     reopen_request_for_user,
     request_similarity,
     resolve_family_canonical,
-    update_request_feedback_fields,
     unlink_request_duplicate,
+    update_request_feedback_fields,
 )
 
 logger = logging.getLogger(__name__)
@@ -77,24 +75,28 @@ def _serialize_request_event(item: WikiRequestEvent) -> WikiRequestEventRead:
     )
 
 
+def _assignee_display_name(db: Session, username: str | None) -> str | None:
+    if not username:
+        return None
+    assignee = db.query(ApplicationUser).filter(ApplicationUser.username == username).first()
+    return assignee.full_name or assignee.username if assignee else username
+
+
+def _has_unread_update(item: WikiRequest) -> bool:
+    if item.last_admin_update_at is None:
+        return False
+    return item.user_last_viewed_at is None or item.last_admin_update_at > item.user_last_viewed_at
+
+
 def _serialize_wiki_request_read(db: Session, req: WikiRequest) -> WikiRequestRead:
-    assigned_to_name: str | None = None
+    assigned_to_name = _assignee_display_name(db, req.assigned_to)
     canonical_request_question: str | None = None
     canonical_request_status: str | None = None
-    if req.assigned_to:
-        assignee = db.query(ApplicationUser).filter(ApplicationUser.username == req.assigned_to).first()
-        if assignee:
-            assigned_to_name = assignee.full_name or assignee.username
-        else:
-            assigned_to_name = req.assigned_to
     if req.canonical_request_id:
         canonical = db.query(WikiRequest).filter(WikiRequest.id == req.canonical_request_id).first()
         if canonical:
             canonical_request_question = canonical.user_question
             canonical_request_status = legacy_status_to_workflow(canonical.status)
-    has_unread_update = False
-    if req.last_admin_update_at is not None:
-        has_unread_update = req.user_last_viewed_at is None or req.last_admin_update_at > req.user_last_viewed_at
     return WikiRequestRead(
         id=req.id,
         user_question=req.user_question,
@@ -128,7 +130,7 @@ def _serialize_wiki_request_read(db: Session, req: WikiRequest) -> WikiRequestRe
         delivery_notes=req.delivery_notes,
         last_admin_update_at=req.last_admin_update_at,
         user_last_viewed_at=req.user_last_viewed_at,
-        has_unread_update=has_unread_update,
+        has_unread_update=_has_unread_update(req),
         user_feedback_rating=req.user_feedback_rating,
         user_feedback_notes=req.user_feedback_notes,
         user_feedback_submitted_at=req.user_feedback_submitted_at,
@@ -139,10 +141,7 @@ def _serialize_wiki_request_read(db: Session, req: WikiRequest) -> WikiRequestRe
 
 
 def _serialize_duplicate_candidate(db: Session, req: WikiRequest, *, similarity_score: float, match_reason: str) -> WikiRequestDuplicateCandidateRead:
-    assigned_to_name: str | None = None
-    if req.assigned_to:
-        assignee = db.query(ApplicationUser).filter(ApplicationUser.username == req.assigned_to).first()
-        assigned_to_name = assignee.full_name or assignee.username if assignee else req.assigned_to
+    assigned_to_name = _assignee_display_name(db, req.assigned_to)
     return WikiRequestDuplicateCandidateRead(
         id=req.id,
         user_question=req.user_question,
@@ -293,12 +292,7 @@ def get_my_wiki_requests_summary(
 ) -> WikiMyRequestsSummaryRead:
     base_query = db.query(WikiRequest).filter(WikiRequest.created_by == current_user.username)
     items = base_query.all()
-    unread_updates = sum(
-        1
-        for item in items
-        if item.last_admin_update_at is not None
-        and (item.user_last_viewed_at is None or item.last_admin_update_at > item.user_last_viewed_at)
-    )
+    unread_updates = sum(1 for item in items if _has_unread_update(item))
     waiting_user_requests = sum(1 for item in items if legacy_status_to_workflow(item.status) == "waiting_user")
     resolved_feedback_pending = sum(
         1
