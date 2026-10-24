@@ -2,11 +2,23 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from functools import partial
+from typing import Protocol, TypeVar
 
 import httpx
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
+from app.models.capacitas import (
+    CapacitasAnagraficaHistoryImportJob,
+    CapacitasCredential,
+    CapacitasDomandeIrrigueSyncJob,
+    CapacitasParticelleSyncJob,
+    CapacitasTerreniSyncJob,
+)
 from app.modules.elaborazioni.capacitas.apps.incass.client import (
     CapacitasInCassSessionExpiredError,
     InCassClient,
@@ -137,184 +149,202 @@ def _defer_incass_job_for_credentials(job, exc: RuntimeError) -> None:
         }
 
 
-async def run_terreni_job_by_id(job_id: int) -> None:
+class _InvoltureJob(Protocol):
+    credential_id: int | None
+    payload_json: dict | list | None
+    status: str
+    error_detail: str | None
+    completed_at: datetime | None
+
+
+_JobT = TypeVar("_JobT", bound=_InvoltureJob)
+
+
+def _fail_job(job: _InvoltureJob, exc: Exception) -> None:
+    job.status = "failed"
+    job.error_detail = str(exc)
+    job.completed_at = datetime.now(UTC)
+
+
+async def _run_involture_job_by_id(
+    job_id: int,
+    *,
+    load_job: Callable[[Session, int], _JobT | None],
+    requested_credential_id: Callable[[_JobT], int | None],
+    execute: Callable[
+        [Session, _JobT, CapacitasCredential, str, list[CapacitasSessionManager]],
+        Awaitable[None],
+    ],
+    error_log_message: str,
+) -> None:
     db = SessionLocal()
     managers: list[CapacitasSessionManager] = []
     credential_id: int | None = None
     try:
-        job = get_terreni_sync_job(db, job_id)
+        job = load_job(db, job_id)
         if job is None:
             return
 
+        requested_id = requested_credential_id(job)
         try:
-            credential, password = pick_credential(db, job.credential_id)
+            credential, password = pick_credential(db, requested_id)
         except RuntimeError as exc:
-            job.status = "failed"
-            job.error_detail = str(exc)
-            job.completed_at = datetime.now(UTC)
+            _fail_job(job, exc)
             db.commit()
             return
 
         credential_id = credential.id
-        payload = CapacitasTerreniJobCreateRequest.model_validate(job.payload_json or {})
-        session_count = min(payload.parallel_workers, max(1, len(payload.items)))
-        for _ in range(session_count):
-            manager = CapacitasSessionManager(credential.username, password)
-            await manager.login()
-            await manager.activate_app("involture")
-            await manager.start_keepalive("involture")
-            managers.append(manager)
-        client = InVoltureClient(managers[0])
-        clients = [InVoltureClient(active_manager) for active_manager in managers]
-        await run_terreni_sync_job(db, client, job, session_factory=SessionLocal, clients=clients)
+        await execute(db, job, credential, password, managers)
         mark_credential_used(db, credential.id)
     except Exception as exc:
-        logger.exception("Errore worker job terreni Capacitas: job_id=%d err=%s", job_id, exc)
+        logger.exception(error_log_message, job_id, exc)
         db.rollback()
         if credential_id is not None:
             mark_credential_error(db, credential_id, str(exc))
-        job = get_terreni_sync_job(db, job_id)
+        job = load_job(db, job_id)
         if job is not None and job.status not in TERMINAL_JOB_STATUSES:
-            job.status = "failed"
-            job.error_detail = str(exc)
-            job.completed_at = datetime.now(UTC)
+            _fail_job(job, exc)
             db.commit()
     finally:
         for manager in managers:
             await manager.close()
         db.close()
+
+
+def _job_credential_id(job: _InvoltureJob) -> int | None:
+    return job.credential_id
+
+
+def _payload_or_job_credential_id(request_model: type[BaseModel], job: _InvoltureJob) -> int | None:
+    payload = request_model.model_validate(job.payload_json or {})
+    return payload.credential_id or job.credential_id
+
+
+async def _activate_involture_session(manager: CapacitasSessionManager) -> None:
+    await manager.login()
+    await manager.activate_app("involture")
+    await manager.start_keepalive("involture")
+
+
+async def _open_parallel_involture_sessions(
+    credential: CapacitasCredential,
+    password: str,
+    managers: list[CapacitasSessionManager],
+    session_count: int,
+) -> None:
+    for _ in range(session_count):
+        manager = CapacitasSessionManager(credential.username, password)
+        await _activate_involture_session(manager)
+        managers.append(manager)
+
+
+async def _open_single_involture_session(
+    credential: CapacitasCredential,
+    password: str,
+    managers: list[CapacitasSessionManager],
+) -> CapacitasSessionManager:
+    manager = CapacitasSessionManager(credential.username, password)
+    managers.append(manager)
+    await _activate_involture_session(manager)
+    return manager
+
+
+async def _execute_terreni_job(
+    db: Session,
+    job: CapacitasTerreniSyncJob,
+    credential: CapacitasCredential,
+    password: str,
+    managers: list[CapacitasSessionManager],
+) -> None:
+    payload = CapacitasTerreniJobCreateRequest.model_validate(job.payload_json or {})
+    session_count = min(payload.parallel_workers, max(1, len(payload.items)))
+    await _open_parallel_involture_sessions(credential, password, managers, session_count)
+    client = InVoltureClient(managers[0])
+    clients = [InVoltureClient(active_manager) for active_manager in managers]
+    await run_terreni_sync_job(db, client, job, session_factory=SessionLocal, clients=clients)
+
+
+async def run_terreni_job_by_id(job_id: int) -> None:
+    await _run_involture_job_by_id(
+        job_id,
+        load_job=get_terreni_sync_job,
+        requested_credential_id=_job_credential_id,
+        execute=_execute_terreni_job,
+        error_log_message="Errore worker job terreni Capacitas: job_id=%d err=%s",
+    )
+
+
+async def _execute_particelle_job(
+    db: Session,
+    job: CapacitasParticelleSyncJob,
+    credential: CapacitasCredential,
+    password: str,
+    managers: list[CapacitasSessionManager],
+) -> None:
+    payload = CapacitasParticelleSyncJobCreateRequest.model_validate(job.payload_json or {})
+    await _open_parallel_involture_sessions(
+        credential, password, managers, payload.parallel_workers
+    )
+    clients = [InVoltureClient(manager) for manager in managers]
+    await run_particelle_sync_job(
+        db, clients[0], job, session_factory=SessionLocal, clients=clients
+    )
 
 
 async def run_particelle_job_by_id(job_id: int) -> None:
-    db = SessionLocal()
-    managers: list[CapacitasSessionManager] = []
-    credential_id: int | None = None
-    try:
-        job = get_particelle_sync_job(db, job_id)
-        if job is None:
-            return
+    await _run_involture_job_by_id(
+        job_id,
+        load_job=get_particelle_sync_job,
+        requested_credential_id=_job_credential_id,
+        execute=_execute_particelle_job,
+        error_log_message="Errore worker job particelle Capacitas: job_id=%d err=%s",
+    )
 
-        try:
-            credential, password = pick_credential(db, job.credential_id)
-        except RuntimeError as exc:
-            job.status = "failed"
-            job.error_detail = str(exc)
-            job.completed_at = datetime.now(UTC)
-            db.commit()
-            return
 
-        credential_id = credential.id
-        payload = CapacitasParticelleSyncJobCreateRequest.model_validate(job.payload_json or {})
-        for _ in range(payload.parallel_workers):
-            manager = CapacitasSessionManager(credential.username, password)
-            await manager.login()
-            await manager.activate_app("involture")
-            await manager.start_keepalive("involture")
-            managers.append(manager)
-        clients = [InVoltureClient(manager) for manager in managers]
-        await run_particelle_sync_job(db, clients[0], job, session_factory=SessionLocal, clients=clients)
-        mark_credential_used(db, credential.id)
-    except Exception as exc:
-        logger.exception("Errore worker job particelle Capacitas: job_id=%d err=%s", job_id, exc)
-        db.rollback()
-        if credential_id is not None:
-            mark_credential_error(db, credential_id, str(exc))
-        job = get_particelle_sync_job(db, job_id)
-        if job is not None and job.status not in TERMINAL_JOB_STATUSES:
-            job.status = "failed"
-            job.error_detail = str(exc)
-            job.completed_at = datetime.now(UTC)
-            db.commit()
-    finally:
-        for manager in managers:
-            await manager.close()
-        db.close()
+async def _execute_anagrafica_history_job(
+    db: Session,
+    job: CapacitasAnagraficaHistoryImportJob,
+    credential: CapacitasCredential,
+    password: str,
+    managers: list[CapacitasSessionManager],
+) -> None:
+    manager = await _open_single_involture_session(credential, password, managers)
+    client = InVoltureClient(manager)
+    await run_anagrafica_history_job(db, client, job)
 
 
 async def run_anagrafica_history_job_by_id(job_id: int) -> None:
-    db = SessionLocal()
-    manager: CapacitasSessionManager | None = None
-    credential_id: int | None = None
-    try:
-        job = get_anagrafica_history_job(db, job_id)
-        if job is None:
-            return
+    await _run_involture_job_by_id(
+        job_id,
+        load_job=get_anagrafica_history_job,
+        requested_credential_id=partial(
+            _payload_or_job_credential_id, CapacitasAnagraficaHistoryImportJobCreateRequest
+        ),
+        execute=_execute_anagrafica_history_job,
+        error_log_message="Errore worker job storico anagrafica Capacitas: job_id=%d err=%s",
+    )
 
-        payload = CapacitasAnagraficaHistoryImportJobCreateRequest.model_validate(job.payload_json or {})
-        try:
-            credential, password = pick_credential(db, payload.credential_id or job.credential_id)
-        except RuntimeError as exc:
-            job.status = "failed"
-            job.error_detail = str(exc)
-            job.completed_at = datetime.now(UTC)
-            db.commit()
-            return
 
-        credential_id = credential.id
-        manager = CapacitasSessionManager(credential.username, password)
-        await manager.login()
-        await manager.activate_app("involture")
-        await manager.start_keepalive("involture")
-        client = InVoltureClient(manager)
-        await run_anagrafica_history_job(db, client, job)
-        mark_credential_used(db, credential.id)
-    except Exception as exc:
-        logger.exception("Errore worker job storico anagrafica Capacitas: job_id=%d err=%s", job_id, exc)
-        db.rollback()
-        if credential_id is not None:
-            mark_credential_error(db, credential_id, str(exc))
-        job = get_anagrafica_history_job(db, job_id)
-        if job is not None and job.status not in TERMINAL_JOB_STATUSES:
-            job.status = "failed"
-            job.error_detail = str(exc)
-            job.completed_at = datetime.now(UTC)
-            db.commit()
-    finally:
-        if manager is not None:
-            await manager.close()
-        db.close()
+async def _execute_domande_irrigue_job(
+    db: Session,
+    job: CapacitasDomandeIrrigueSyncJob,
+    credential: CapacitasCredential,
+    password: str,
+    managers: list[CapacitasSessionManager],
+) -> None:
+    manager = await _open_single_involture_session(credential, password, managers)
+    client = InVoltureClient(manager)
+    scraper = limit_scraper(DomandeIrrigueScraper(manager), job.payload_json)
+    await run_domande_irrigue_sync_job(db, client, scraper, job)
 
 
 async def run_domande_irrigue_job_by_id(job_id: int) -> None:
-    db = SessionLocal()
-    manager: CapacitasSessionManager | None = None
-    credential_id: int | None = None
-    try:
-        job = get_domande_irrigue_sync_job(db, job_id)
-        if job is None:
-            return
-
-        payload = CapacitasDomandeIrrigueSyncJobCreateRequest.model_validate(job.payload_json or {})
-        try:
-            credential, password = pick_credential(db, payload.credential_id or job.credential_id)
-        except RuntimeError as exc:
-            job.status = "failed"
-            job.error_detail = str(exc)
-            job.completed_at = datetime.now(UTC)
-            db.commit()
-            return
-
-        credential_id = credential.id
-        manager = CapacitasSessionManager(credential.username, password)
-        await manager.login()
-        await manager.activate_app("involture")
-        await manager.start_keepalive("involture")
-        client = InVoltureClient(manager)
-        scraper = limit_scraper(DomandeIrrigueScraper(manager), job.payload_json)
-        await run_domande_irrigue_sync_job(db, client, scraper, job)
-        mark_credential_used(db, credential.id)
-    except Exception as exc:
-        logger.exception("Errore worker job domande irrigue Capacitas: job_id=%d err=%s", job_id, exc)
-        db.rollback()
-        if credential_id is not None:
-            mark_credential_error(db, credential_id, str(exc))
-        job = get_domande_irrigue_sync_job(db, job_id)
-        if job is not None and job.status not in TERMINAL_JOB_STATUSES:
-            job.status = "failed"
-            job.error_detail = str(exc)
-            job.completed_at = datetime.now(UTC)
-            db.commit()
-    finally:
-        if manager is not None:
-            await manager.close()
-        db.close()
+    await _run_involture_job_by_id(
+        job_id,
+        load_job=get_domande_irrigue_sync_job,
+        requested_credential_id=partial(
+            _payload_or_job_credential_id, CapacitasDomandeIrrigueSyncJobCreateRequest
+        ),
+        execute=_execute_domande_irrigue_job,
+        error_log_message="Errore worker job domande irrigue Capacitas: job_id=%d err=%s",
+    )
