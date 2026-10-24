@@ -551,25 +551,23 @@ function CatastoAnomaliePageContent() {
 
     setBusy(true);
     try {
+      const sharedFilters = {
+        severita: filters.severita || undefined,
+        status: filters.status || undefined,
+        anno: filters.anno ? Number(filters.anno) : undefined,
+        distretto: filters.distretto || undefined,
+      };
       const [listData, summaryData] = await Promise.all([
         catastoListAnomalie(token, {
           tipo: filters.tipo || undefined,
-          severita: filters.severita || undefined,
-          status: filters.status || undefined,
-          anno: filters.anno ? Number(filters.anno) : undefined,
-          distretto: filters.distretto || undefined,
+          ...sharedFilters,
           q: manualSearch.trim() || undefined,
           sortBy: manualSortBy,
           sortDir: manualSortDir,
           page: overviewPage,
           pageSize: OVERVIEW_PAGE_SIZE,
         }),
-        catastoGetAnomalieSummary(token, {
-          status: filters.status || undefined,
-          severita: filters.severita || undefined,
-          anno: filters.anno ? Number(filters.anno) : undefined,
-          distretto: filters.distretto || undefined,
-        }),
+        catastoGetAnomalieSummary(token, sharedFilters),
       ]);
       if (listData.items.length === 0 && listData.total > 0 && overviewPage > 1) {
         setOverviewPage(1);
