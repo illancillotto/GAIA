@@ -262,6 +262,21 @@ def clear_sheet_rows(ws: Worksheet, spec: SheetClearSpec) -> None:
             ws.cell(row, col).value = None
 
 
+def find_archive_upsert_row(
+    ws: Worksheet, first_row: int, key_columns: tuple[int, int], key: tuple[object, object]
+) -> int:
+    """Riga con la chiave cercata, altrimenti la prima con chiave vuota, altrimenti la prima dopo il foglio."""
+    code_column, period_column = key_columns
+    employee_code, period = key
+    for row in range(first_row, ws.max_row + 1):
+        if ws.cell(row, code_column).value == employee_code and ws.cell(row, period_column).value == period:
+            return row
+    for row in range(first_row, ws.max_row + 1):
+        if ws.cell(row, code_column).value in (None, "") and ws.cell(row, period_column).value in (None, ""):
+            return row
+    return max(first_row, ws.max_row + 1)
+
+
 def upsert_archive2_row(
     ws,
     collaborator: PresenzeCollaborator,
@@ -271,20 +286,7 @@ def upsert_archive2_row(
     operai_metadata_by_employee: dict[int, OperaiMetadata] | None = None,
 ) -> int:
     employee_code = int(collaborator.employee_code)
-    existing_row = None
-    for row in range(5, ws.max_row + 1):
-        if ws.cell(row, 2).value == employee_code and ws.cell(row, 3).value == period_label:
-            existing_row = row
-            break
-    if existing_row is None:
-        existing_row = next(
-            (
-                row
-                for row in range(5, ws.max_row + 1)
-                if ws.cell(row, 2).value in (None, "") and ws.cell(row, 3).value in (None, "")
-            ),
-            max(5, ws.max_row + 1),
-        )
+    existing_row = find_archive_upsert_row(ws, 5, (2, 3), (employee_code, period_label))
     source_row = find_metadata_source_row(ws, employee_code, exclude_row=existing_row)
     operai_metadata = (operai_metadata_by_employee or {}).get(employee_code)
     historical_key = ws.cell(source_row, 1).value if source_row is not None else None
@@ -314,23 +316,9 @@ def upsert_archivio_row(
     operai_metadata_by_employee: dict[int, OperaiMetadata] | None = None,
 ) -> int:
     employee_code = int(collaborator.employee_code)
-    existing_row = None
-    for row in range(2, ws.max_row + 1):
-        if ws.cell(row, ARCHIVIO_COLUMNS["employee_code"]).value == employee_code and ws.cell(
-            row, ARCHIVIO_COLUMNS["month"]
-        ).value == period_start:
-            existing_row = row
-            break
-    if existing_row is None:
-        existing_row = next(
-            (
-                row
-                for row in range(2, ws.max_row + 1)
-                if ws.cell(row, ARCHIVIO_COLUMNS["employee_code"]).value in (None, "")
-                and ws.cell(row, ARCHIVIO_COLUMNS["month"]).value in (None, "")
-            ),
-            max(2, ws.max_row + 1),
-        )
+    existing_row = find_archive_upsert_row(
+        ws, 2, (ARCHIVIO_COLUMNS["employee_code"], ARCHIVIO_COLUMNS["month"]), (employee_code, period_start)
+    )
     source_row = None
     for row in range(2, ws.max_row + 1):
         if row == existing_row:

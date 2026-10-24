@@ -11,6 +11,7 @@ from app.modules.presenze.services.xlsm_export import (
     build_archive_record_key,
     clear_sheet_rows,
     close_workbook_resources,
+    find_archive_upsert_row,
     find_metadata_source_row,
     normalize_request_display_label,
     normalize_request_prefix,
@@ -254,3 +255,20 @@ def test_upsert_archivio_row_on_empty_sheet_starts_at_row_two():
 
     assert row == 2
     assert _values(ws, 2, 7) == [1, PERIOD_START, 101, "Rossi Mario", None, None, "3/2026-101"]
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        # The matching key wins over an earlier blank row.
+        ({3: {1: "note"}, 4: {2: 101, 3: LABEL}}, 4),
+        # Without a match, the first row with both key cells blank (None or "").
+        ({2: {2: 101, 3: "aprile 2026"}, 3: {2: "", 3: None}, 4: {2: None, 3: None}}, 3),
+        # A half-filled key is not blank: the row is appended after the sheet.
+        ({2: {2: 101, 3: ""}, 3: {2: None, 3: LABEL}}, 4),
+        # Rows above first_row are never considered.
+        ({1: {2: 101, 3: LABEL}}, 2),
+    ],
+)
+def test_find_archive_upsert_row_prefers_match_then_blank_then_append(rows, expected):
+    assert find_archive_upsert_row(_sheet(rows), 2, (2, 3), (101, LABEL)) == expected
