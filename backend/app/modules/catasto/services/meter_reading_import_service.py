@@ -218,6 +218,7 @@ def prepare_meter_readings_import(
         filename=filename,
     )
     is_generic_project = distretto is None and _is_generic_project_filename(filename)
+    distretto_key = distretto.id if distretto else None
 
     duplicate_keys: set[tuple[int | None, UUID | None, str, str]] = set()
     items: list[PreparedMeterReadingItem] = []
@@ -230,7 +231,7 @@ def prepare_meter_readings_import(
             asset_description=row.data.get("tipologia_idrante"),
             note=row.data.get("note"),
         )
-        key = (effective_anno, distretto.id if distretto else None, point, meter_serial)
+        key = (effective_anno, distretto_key, point, meter_serial)
         duplicate_seen = False
         if point and preclassified_kind == "meter_reading" and preclassified_state != "dismissed_point":
             duplicate_seen = key in duplicate_keys
@@ -246,7 +247,7 @@ def prepare_meter_readings_import(
         payload = {
             **row.data,
             "anno": effective_anno,
-            "distretto_id": distretto.id if distretto else None,
+            "distretto_id": distretto_key,
             "consumo_mc": effective_consumption_mc(
                 consumo_mc=row.data.get("consumo_mc"),
                 lettura_iniziale=row.data.get("lettura_iniziale"),
