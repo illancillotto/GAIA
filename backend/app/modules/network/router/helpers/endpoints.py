@@ -41,9 +41,9 @@ def _resolve_firewall_event_endpoint_labels(
         return src_label, dst_label
 
     linked_label = _resolve_device_label(linked_device)[0]
-    if not src_label and src_ip and src_ip == linked_device.ip_address:
+    if src_ip and src_ip == linked_device.ip_address:
         src_label = linked_label
-    if not dst_label and dst_ip and dst_ip == linked_device.ip_address:
+    if dst_ip and dst_ip == linked_device.ip_address:
         dst_label = linked_label
     return src_label, dst_label
 
