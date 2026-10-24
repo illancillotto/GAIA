@@ -149,6 +149,45 @@ def test_subject_payload_validation_errors(
     support._validate_subject_payload(subject_type, None, None, allow_empty=True)
 
 
+_PAYLOAD = object()
+
+
+@pytest.mark.parametrize(
+    ("subject_type", "person", "company", "allow_empty", "expected_detail"),
+    [
+        ("person", None, None, False, "Person payload required"),
+        ("person", None, _PAYLOAD, False, "Person payload required"),
+        ("person", None, _PAYLOAD, True, "Company payload not allowed"),
+        ("person", _PAYLOAD, _PAYLOAD, False, "Company payload not allowed"),
+        ("person", _PAYLOAD, None, False, None),
+        ("person", None, None, True, None),
+        ("company", None, None, False, "Company payload required"),
+        ("company", _PAYLOAD, None, False, "Company payload required"),
+        ("company", _PAYLOAD, None, True, "Person payload not allowed"),
+        ("company", _PAYLOAD, _PAYLOAD, False, "Person payload not allowed"),
+        ("company", None, _PAYLOAD, False, None),
+        ("company", None, None, True, None),
+        ("other", None, None, False, None),
+        ("other", _PAYLOAD, _PAYLOAD, False, None),
+        ("", _PAYLOAD, None, False, None),
+    ],
+)
+def test_subject_payload_validation_detail_and_order(
+    subject_type: str,
+    person: object,
+    company: object,
+    allow_empty: bool,
+    expected_detail: str | None,
+) -> None:
+    if expected_detail is None:
+        assert support._validate_subject_payload(subject_type, person, company, allow_empty) is None
+        return
+    with pytest.raises(HTTPException) as error:
+        support._validate_subject_payload(subject_type, person, company, allow_empty)
+    assert error.value.status_code == 422
+    assert error.value.detail == expected_detail
+
+
 def test_apply_subject_payload_all_types(monkeypatch: pytest.MonkeyPatch) -> None:
     subject = SimpleNamespace(id=uuid.uuid4(), source_system=None, source_external_id=None)
     person_model = SimpleNamespace(old=True)

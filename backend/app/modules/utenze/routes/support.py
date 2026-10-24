@@ -211,14 +211,14 @@ def _require_subject_exists(db: Session, subject_id: uuid.UUID) -> AnagraficaSub
     return subject
 
 def _validate_subject_payload(subject_type: str, person: object, company: object, allow_empty: bool = False) -> None:
-    if subject_type == "person" and person is None and not allow_empty:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Person payload required")
-    if subject_type == "company" and company is None and not allow_empty:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Company payload required")
-    if subject_type == "person" and company is not None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Company payload not allowed")
-    if subject_type == "company" and person is not None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Person payload not allowed")
+    payload_roles = {"person": (person, "Person", company, "Company"), "company": (company, "Company", person, "Person")}
+    if subject_type not in payload_roles:
+        return
+    required, required_label, forbidden, forbidden_label = payload_roles[subject_type]
+    if required is None and not allow_empty:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{required_label} payload required")
+    if forbidden is not None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{forbidden_label} payload not allowed")
 
 def _merge_subject_detail(
     existing: AnagraficaPerson | AnagraficaCompany | None,
