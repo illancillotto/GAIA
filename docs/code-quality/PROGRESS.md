@@ -15470,3 +15470,35 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1669 -> 1654, Warning 2638 -> 2638, violation
   4307 -> 4292, callable cognitive >200 7 -> 7, somma cognitive 73427 -> 73297. Goal
   globale non raggiunto.
+
+## 2026-10-24 - Ondata 80
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R633 elaborazioni organigrammi bonifica (IMPROVED) cyclomatic 16 -> 11: parte "parent"
+    del source_field passata dal chiamante, testo opzionale condiviso;
+  - R634 elaborazioni ricevute inCASS (IMPROVED) 16 -> 11: quattro campi opzionali da una
+    tabella; cognitive onesto -4; LOC +3 tollerato da K581;
+  - R635 elaborazioni terreni Capacitas (IMPROVED, due error in meno): tre guardie ridondanti
+    tolte con prova (id Capacitas sempre stringa non vuota);
+  - R636 catasto parser letture contatori (IMPROVED con guadagno reale -2): guardia sul file
+    di stili sostituita dall'eccezione gia gestita; l'uscita dalla fascia error viene
+    dall'estrazione neutra di `_clamp_font_families`;
+  - R637 utenze import massivo (IMPROVED, file cognitive 443 -> 424): conteggio dei warning
+    condiviso fra cinque callable, insieme da saltare tipizzato con default immutabile;
+  - R638 elaborazioni parser inCASS (IMPROVED) 17 -> 13: due controlli di lunghezza morti;
+  - R639 elaborazioni storico anagrafica Capacitas (IMPROVED solo cyclomatic, 17 -> 14; la
+    cognitive onesta sale di 1);
+  - R640 wiki catene di backfill (IMPROVED) cognitive 28 -> 17: chiavi di ordinamento booleane;
+  - R642 wiki telemetria (IMPROVED) 19 -> 1: nove `or 0` morti su colonne gia `COALESCE`;
+  - R643 GAIA righe di salute degli operatori (IMPROVED, -3 decisioni, resta a 16): stesso
+    schema di R598;
+  - R644 catasto route di import (TEST_ONLY): coverage 56% -> 95%; il runtime resta BLOCKED
+    perche il 100% richiederebbe di coprire il ramo rotto da `io.BytesIO` senza import.
+- Gate (clone privato INT66, gate mirati): backend mirato exit 0, frontend 8358/8358, smoke,
+  tsc, eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a zero
+  finding; lint-backend con il solo residuo ammesso `ruolo/repositories.py`; Graphify catasto,
+  utenze, wiki, frontend e backend exit 0.
+- Metriche di repository: Error 1654 -> 1644, Warning 2638 -> 2638, violation
+  4292 -> 4282, callable cognitive >200 7 -> 7, somma cognitive 73297 -> 73206. Goal
+  globale non raggiunto.
