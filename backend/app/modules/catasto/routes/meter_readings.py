@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
@@ -16,8 +17,13 @@ from app.models.catasto_phase1 import (
     CatMeterReadingManualAudit,
 )
 from app.modules.catasto.services.meter_reading_consumption import effective_consumption_mc
-from app.modules.catasto.services.meter_reading_delivery_point_mapping_service import create_mapping_from_reading
-from app.modules.catasto.services.meter_reading_import_service import import_meter_readings, prepare_meter_readings_import
+from app.modules.catasto.services.meter_reading_delivery_point_mapping_service import (
+    create_mapping_from_reading,
+)
+from app.modules.catasto.services.meter_reading_import_service import (
+    import_meter_readings,
+    prepare_meter_readings_import,
+)
 from app.modules.catasto.services.meter_reading_manual_service import (
     update_meter_reading_manual_corrections,
     validate_meter_reading_manually,
@@ -25,17 +31,17 @@ from app.modules.catasto.services.meter_reading_manual_service import (
 from app.modules.catasto.services.meter_reading_parser import MeterReadingsParseError
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson
 from app.schemas.catasto_phase1 import (
-    CatMeterReadingPatchRequest,
+    CatMeterReadingDeliveryPointMappingRequest,
+    CatMeterReadingDeliveryPointMappingResponse,
     CatMeterReadingImportDetailResponse,
     CatMeterReadingImportListResponse,
     CatMeterReadingImportPreviewItemResponse,
     CatMeterReadingImportPreviewResponse,
     CatMeterReadingImportRunResponse,
     CatMeterReadingListResponse,
-    CatMeterReadingDeliveryPointMappingRequest,
-    CatMeterReadingDeliveryPointMappingResponse,
-    CatMeterReadingManualValidateRequest,
     CatMeterReadingManualAuditResponse,
+    CatMeterReadingManualValidateRequest,
+    CatMeterReadingPatchRequest,
     CatMeterReadingResponse,
     CatMeterReadingValidationMessageResponse,
 )
@@ -199,6 +205,7 @@ def validate_meter_readings_import(
         )
     except MeterReadingsParseError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    status_counts = Counter(item.validation_status for item in prepared.items)
     return CatMeterReadingImportPreviewResponse(
         anno=prepared.anno,
         distretto_id=prepared.distretto.id if prepared.distretto else None,
@@ -206,9 +213,9 @@ def validate_meter_readings_import(
         distretto_nome=prepared.distretto.nome_distretto if prepared.distretto else None,
         filename=prepared.filename,
         totale_righe=len(prepared.items),
-        righe_valide=sum(1 for item in prepared.items if item.validation_status == "valid"),
-        righe_con_warning=sum(1 for item in prepared.items if item.validation_status == "warning"),
-        righe_con_errori=sum(1 for item in prepared.items if item.validation_status == "error"),
+        righe_valide=status_counts["valid"],
+        righe_con_warning=status_counts["warning"],
+        righe_con_errori=status_counts["error"],
         items=[
             CatMeterReadingImportPreviewItemResponse(
                 row_number=item.row_number,

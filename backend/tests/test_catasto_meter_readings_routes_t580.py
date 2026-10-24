@@ -464,6 +464,62 @@ def test_validate_import_parse_error_returns_400(
 
 
 @pytest.mark.parametrize(
+    ("states", "expected_counts"),
+    [
+        ([], (0, 0, 0, 0)),
+        (["valid", "valid", "valid"], (3, 3, 0, 0)),
+        (["error", "warning", "error"], (3, 0, 1, 2)),
+        (["skipped", "VALID", "", "valid"], (4, 1, 0, 0)),
+        (["warning", "unknown", "error", "valid", "warning"], (5, 1, 2, 1)),
+    ],
+)
+def test_validate_import_counts_rows_by_validation_status(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    states: list[str],
+    expected_counts: tuple[int, int, int, int],
+) -> None:
+    items = [
+        SimpleNamespace(
+            row_number=row,
+            payload={},
+            subject_display_name=None,
+            validation_status=state,
+            validation_messages=[],
+        )
+        for row, state in enumerate(states, start=2)
+    ]
+    prepared = SimpleNamespace(anno=2025, distretto=None, filename="letture.xlsx", items=items)
+    monkeypatch.setattr(routes, "prepare_meter_readings_import", lambda db, **kwargs: prepared)
+
+    response = client.post(f"{BASE}/import/validate", files=_upload())
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {
+        "anno",
+        "distretto_id",
+        "distretto_numero",
+        "distretto_nome",
+        "filename",
+        "totale_righe",
+        "righe_valide",
+        "righe_con_warning",
+        "righe_con_errori",
+        "items",
+    }
+    counts = (
+        body["totale_righe"],
+        body["righe_valide"],
+        body["righe_con_warning"],
+        body["righe_con_errori"],
+    )
+    assert counts == expected_counts
+    assert all(type(value) is int for value in counts)
+    assert [item["validation_status"] for item in body["items"]] == states
+
+
+@pytest.mark.parametrize(
     ("prepared_anno", "expected_anno"),
     [(None, 2024), (2026, 2026)],
 )
