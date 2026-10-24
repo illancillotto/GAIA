@@ -472,3 +472,40 @@ def test_run_backup_job_propagates_export_failure_and_cleans_up(tmp_path, monkey
     assert exc_info.value is failure
     _assert_artifacts_removed(local_dir)
     _assert_lock_released(local_dir)
+
+
+# --- R627 characterization: database identity shared by pg_dump and export ---
+
+
+@pytest.mark.parametrize(
+    ("database_url", "expected_user", "expected_database"),
+    [
+        ("postgresql+psycopg://postgres", "", "gaia"),
+        ("postgresql+psycopg://user%40corp:pw@db:6543/", "user@corp", "gaia"),
+        ("postgresql+psycopg://naap%2Bapp@db/naap_db", "naap+app", "naap_db"),
+    ],
+)
+def test_run_backup_job_uses_same_database_identity_for_dump_and_export(
+    tmp_path, monkeypatch, database_url: str, expected_user: str, expected_database: str
+) -> None:
+    local_dir = tmp_path / "db-backups"
+    _configure_backup_settings(monkeypatch, local_dir, encryption_enabled=False, passphrase="")
+    monkeypatch.setattr("app.core.config.settings.database_url", database_url)
+    run_calls: list[dict[str, object]] = []
+    _install_fake_pg_dump(monkeypatch, run_calls)
+    export_kwargs: list[dict[str, object]] = []
+
+    def fake_export_dump(*args, **kwargs):
+        export_kwargs.append(kwargs)
+        return "manifest.json"
+
+    monkeypatch.setattr("app.services.elaborazioni_db_backup.export_dump", fake_export_dump)
+
+    assert run_elaborazioni_db_backup_job() == "manifest.json"
+
+    command = run_calls[0]["command"]
+    assert command[command.index("-U") + 1] == expected_user
+    assert command[command.index("-d") + 1] == expected_database
+    assert export_kwargs == [{"db_name": expected_database, "db_user": expected_user}]
+    _assert_artifacts_removed(local_dir)
+    _assert_lock_released(local_dir)

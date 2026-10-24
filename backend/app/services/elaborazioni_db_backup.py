@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import unquote
 
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 
 from app.core.config import settings
 from app.scripts.nas_db_transfer import export_dump
@@ -21,12 +21,15 @@ logger = logging.getLogger(__name__)
 LOCK_FILENAME = ".gaia-elaborazioni-db-backup.lock"
 
 
+def _database_identity(url: URL) -> tuple[str, str]:
+    return url.database or "gaia", unquote(url.username or "")
+
+
 def _build_pg_dump_command(output_path: Path) -> tuple[list[str], dict[str, str]]:
     url = make_url(settings.database_url)
     host = url.host or "postgres"
     port = str(url.port or 5432)
-    username = unquote(url.username or "")
-    database = url.database or "gaia"
+    database, username = _database_identity(url)
     password = unquote(url.password or "")
 
     env = {
@@ -112,9 +115,7 @@ def run_elaborazioni_db_backup_job() -> str | None:
     dump_path = local_dir / dump_filename
     encrypted_dump_path = local_dir / f"{dump_filename}.enc"
     command, env_overrides = _build_pg_dump_command(dump_path)
-    db_url = make_url(settings.database_url)
-    db_name = db_url.database or "gaia"
-    db_user = unquote(db_url.username or "")
+    db_name, db_user = _database_identity(make_url(settings.database_url))
 
     logger.info(
         "Elaborazioni DB backup avviato: cron=%s timezone=%s remote_root=%s retention=%s",
