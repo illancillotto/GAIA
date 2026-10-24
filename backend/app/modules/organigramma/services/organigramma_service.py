@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -28,7 +28,6 @@ from app.modules.organigramma.schemas import (
     VisibleUnit,
 )
 from app.modules.organigramma.services.visibility_service import (
-    VIA_HIERARCHY,
     effective_visibility,
     ensure_aware,
 )
@@ -40,6 +39,10 @@ def _person_ref(user: ApplicationUser | None) -> PersonRef | None:
     if user is None:
         return None
     return PersonRef.model_validate(user)
+
+
+def _person_label(user: ApplicationUser | None) -> str | None:
+    return (user.full_name or user.username) if user else None
 
 
 def _assignment_response(
@@ -174,7 +177,7 @@ def list_assignment_responses(
 # Override status + response
 # --------------------------------------------------------------------------- #
 def override_status(override: OrgVisibilityOverride, now: datetime | None = None) -> str:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     if not override.is_active:
         return "disattivato"
     valid_from = ensure_aware(override.valid_from)
@@ -207,8 +210,7 @@ def override_response(
     response.status = override_status(override)
     response.viewer = _person_ref(people.get(override.viewer_user_id))
     if override.target_type == "user" and override.target_user_id is not None:
-        target = people.get(override.target_user_id)
-        response.target_label = (target.full_name or target.username) if target else None
+        response.target_label = _person_label(people.get(override.target_user_id))
     elif override.target_type == "org_unit" and override.target_org_unit_id is not None:
         unit = units_by_id.get(override.target_org_unit_id)
         response.target_label = unit.nome if unit else None
@@ -282,7 +284,7 @@ def build_visibility_result(
         visible_people.append(
             VisiblePerson(
                 user_id=user_id,
-                full_name=(person.full_name or person.username) if person else None,
+                full_name=_person_label(person),
                 title=assignment.title if assignment else None,
                 org_unit_id=assignment.org_unit_id if assignment else None,
                 via=via, scope=visibility.person_scope[user_id],
