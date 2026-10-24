@@ -3,15 +3,16 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
-import anti_captcha_client
 import pytest
+from cryptography.fernet import Fernet
+
+import anti_captcha_client
 import reporting
 import runtime_policy
 from credential_vault import WorkerCredentialVault
-from cryptography.fernet import Fernet
 from sister_browser_reliability import _is_non_blocking_init_portale_error
 
 
@@ -50,7 +51,7 @@ def _request(**overrides):
         "attempts": 2,
         "artifact_dir": "/tmp/artifact",
         "document_id": uuid.uuid4(),
-        "processed_at": datetime(2026, 8, 27, tzinfo=timezone.utc),
+        "processed_at": datetime(2026, 8, 27, tzinfo=UTC),
         "subject_kind": None,
         "subject_id": None,
         "request_type": None,
@@ -102,6 +103,58 @@ def test_reporting_writes_json_markdown_and_both_label_types(tmp_path) -> None:
     assert payload["requests"][2]["label"] == "- Fg.- Part.-"
     assert payload["requests"][3]["label"] == "SOGGETTO - (-)"
     assert "error=boom" in markdown_path.read_text()
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, "- Fg.- Part.-"),
+        (
+            {
+                "search_mode": "immobile",
+                "comune": "",
+                "foglio": "",
+                "particella": "",
+                "subalterno": "",
+            },
+            "- Fg.- Part.-",
+        ),
+        ({"comune": " ", "foglio": " ", "particella": " ", "subalterno": " "}, "  Fg.  Part. / "),
+        ({"comune": "ROMA", "foglio": 0, "particella": 12, "subalterno": 0}, "ROMA Fg.- Part.12"),
+        ({"comune": "ROMA", "foglio": 7, "particella": "9", "subalterno": 4}, "ROMA Fg.7 Part.9/4"),
+        ({"search_mode": None, "comune": "ROMA", "subject_kind": "PF"}, "ROMA Fg.- Part.-"),
+        ({"search_mode": "SOGGETTO", "subject_kind": "PF"}, "- Fg.- Part.-"),
+        ({"search_mode": "soggetto"}, "SOGGETTO - (-)"),
+        (
+            {"search_mode": "soggetto", "subject_kind": "", "subject_id": "", "request_type": ""},
+            "SOGGETTO - (-)",
+        ),
+        (
+            {
+                "search_mode": "soggetto",
+                "subject_kind": " ",
+                "subject_id": " ",
+                "request_type": " ",
+            },
+            "    ( )",
+        ),
+        (
+            {
+                "search_mode": "soggetto",
+                "subject_kind": "PG",
+                "subject_id": 0,
+                "request_type": "attuale",
+            },
+            "PG - (attuale)",
+        ),
+        (
+            {"search_mode": "soggetto", "subject_kind": "PG", "subject_id": 123, "comune": "ROMA"},
+            "PG 123 (-)",
+        ),
+    ],
+)
+def test_request_label_fallbacks_for_missing_empty_and_blank_fields(fields, expected) -> None:
+    assert reporting._build_request_label(SimpleNamespace(**fields)) == expected
 
 
 def test_anti_captcha_disabled_unexpected_missing_solution_and_timeout(monkeypatch) -> None:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections import Counter
 import json
+from collections import Counter
 from pathlib import Path
 
 
@@ -66,13 +66,17 @@ def write_batch_report(batch, requests: list[object], target_dir: Path) -> tuple
 
 def _build_request_label(request: object) -> str:
     if getattr(request, "search_mode", "immobile") == "soggetto":
-        subject_kind = getattr(request, "subject_kind", None) or "SOGGETTO"
-        subject_id = getattr(request, "subject_id", None) or "-"
-        request_type = getattr(request, "request_type", None) or "-"
+        subject_kind = _label_field(request, "subject_kind", "SOGGETTO")
+        subject_id = _label_field(request, "subject_id")
+        request_type = _label_field(request, "request_type")
         return f"{subject_kind} {subject_id} ({request_type})"
-    comune = getattr(request, "comune", None) or "-"
-    foglio = getattr(request, "foglio", None) or "-"
-    particella = getattr(request, "particella", None) or "-"
+    comune = _label_field(request, "comune")
+    foglio = _label_field(request, "foglio")
+    particella = _label_field(request, "particella")
     subalterno = getattr(request, "subalterno", None)
     suffix = f"/{subalterno}" if subalterno else ""
     return f"{comune} Fg.{foglio} Part.{particella}{suffix}"
+
+
+def _label_field(request: object, name: str, fallback: str = "-") -> object:
+    return getattr(request, name, None) or fallback
