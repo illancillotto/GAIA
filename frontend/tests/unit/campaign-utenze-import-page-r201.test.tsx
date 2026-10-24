@@ -868,6 +868,38 @@ describe("UtenzeImportPage registry job actions", () => {
     expect(within(row()).getByRole("button", { name: "Riprendi" })).toBeEnabled();
   });
 
+  test("enables Riprendi on the tracked row only while its listed status is not active", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const failed = makeJob({ job_id: "reg-t", status: "failed" });
+    const other = makeJob({ job_id: "reg-o", status: "pending" });
+    mocks.getUtenzeImportJobs.mockResolvedValue([failed, other]);
+    await renderPage();
+    await openNas();
+    const row = (jobId: string) => screen.getAllByText(jobId).find((node) => node.className.includes("font-mono"))!.closest("div.rounded-lg") as HTMLElement;
+    const expectButtons = (cases: Array<{ jobId: string; resumeEnabled: boolean; deleteEnabled: boolean }>) => {
+      for (const { jobId, resumeEnabled, deleteEnabled } of cases) {
+        expect(within(row(jobId)).getByRole("button", { name: "Riprendi" }).hasAttribute("disabled")).toBe(!resumeEnabled);
+        expect(within(row(jobId)).getByRole("button", { name: "Elimina" }).hasAttribute("disabled")).toBe(!deleteEnabled);
+      }
+    };
+    expectButtons([
+      { jobId: "reg-t", resumeEnabled: true, deleteEnabled: true },
+      { jobId: "reg-o", resumeEnabled: true, deleteEnabled: true },
+    ]);
+
+    mocks.resumeUtenzeRegistryImportJob.mockResolvedValueOnce({});
+    mocks.getUtenzeImportJob.mockResolvedValue(makeJob({ job_id: "reg-t", status: "running" }));
+    fireEvent.click(within(row("reg-t")).getByRole("button", { name: "Riprendi" }));
+    await waitFor(() => expect(mocks.getUtenzeImportJob).toHaveBeenCalledWith("token-1", "reg-t"));
+    await waitFor(() => expect(within(row("reg-t")).getByRole("button", { name: "Elimina" })).toBeDisabled());
+
+    // Tracked row listed as failed: Riprendi resta abilitato; riga non tracciata pending: disabilitato.
+    expectButtons([
+      { jobId: "reg-t", resumeEnabled: true, deleteEnabled: false },
+      { jobId: "reg-o", resumeEnabled: false, deleteEnabled: true },
+    ]);
+  });
+
   test("deletes registry jobs after confirmation and clears matching state", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const tracked = makeJob({ job_id: "reg-t", status: "running", completed_items: 0, failed_items: 0 });

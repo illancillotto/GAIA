@@ -790,8 +790,7 @@ function ImportContent({ token }: { token: string }) {
                                   className="btn-primary text-xs px-3 py-1.5"
                                   disabled={
                                     rowBusy ||
-                                    (Boolean(bulkTrackingJobId) && bulkTrackingJobId !== job.job_id) ||
-                                    (bulkTrackingJobId === job.job_id && isRegistryJobActive(job))
+                                    (bulkTrackingJobId === job.job_id ? isRegistryJobActive(job) : Boolean(bulkTrackingJobId))
                                   }
                                   type="button"
                                   title="Sblocca eventuali righe bloccate e continua con i soggetti non ancora completati"
