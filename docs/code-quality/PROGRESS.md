@@ -15424,3 +15424,49 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1682 -> 1669, Warning 2639 -> 2638, violation
   4321 -> 4307, callable cognitive >200 7 -> 7, somma cognitive 73547 -> 73427. Goal
   globale non raggiunto.
+
+## 2026-10-24 - Ondata 79 (giro completo)
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di una riga;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R612 catasto job di ricerca massiva (IMPROVED) cyclomatic 16 -> 12: decodifica dei
+    risultati salvati, copiata in tre punti, in un solo helper;
+  - R621 catasto stato dei run ADE (IMPROVED, due error in meno): blocco di 16 righe
+    duplicato in un helper; una warning nuova sull'helper, aggregato del file in calo;
+  - R622 GIS aggiornamento annotazioni e richieste di modifica (IMPROVED, due error in
+    meno): otto blocchi identici "confronta, assegna, registra" in un helper; warning nuova
+    params=5 sull'helper;
+  - R623 catasto dialog di dettaglio della particella: cinque funzioni private identiche
+    all'helper esistente rimosse (IMPROVED); due blocchi estratti in sottocomponenti per far
+    uscire le liste dalla fascia error (REORGANIZED_AND_CHARACTERIZED);
+  - R624 catasto import shapefile dei punti di consegna (IMPROVED) cognitive 26 -> 20;
+  - R625 catasto idratazione dei match Capacitas (IMPROVED) 16 -> 13: due rami
+    irraggiungibili tolti con prova;
+  - R626 elaborazioni classificazione degli avvisi inCASS (IMPROVED, guadagno -1, resta a
+    15): soglia del residuo implicata dal ramo precedente;
+  - R627 elaborazioni backup del database (IMPROVED) 16 -> 12: identita del database
+    condivisa fra job e comando pg_dump;
+  - R628 catasto pagina anomalie (IMPROVED) 16 -> 12: filtri condivisi calcolati una volta;
+  - R629 presenze parser dell'import (REORGANIZED_AND_CHARACTERIZED, stima onesta 9 -> 8):
+    parse del singolo dipendente in un helper; mapping GAIA-INAZ invariato;
+  - R630 riordino righe di riepilogo delle pratiche (REORGANIZED_AND_CHARACTERIZED): il
+    calo cognitive 27 -> 12 nasce dal punto cieco del tool sul nesting delle comprehension
+    (stima onesta 27 -> 26); l'error che sparisce su questa funzione non e debito eliminato;
+  - R631 presenze record giornalieri (IMPROVED, due error in meno): controlli sul
+    collaboratore unificati, helper degli straordinari riusato, intervallo dei mesi del bonus
+    notturno calcolato senza dizionario (parametri della query identici).
+- BLOCKED: R632 organigramma analisi dello snapshot. Qualsiasi modifica a
+  `organigramma-workspace.tsx` produce `ambiguous_identity` nel ratchet merge-base (come
+  R576); il file resta escluso finche non si decide sul matcher.
+- Regola nuova per gli autori: il punto cieco delle comprehension va dichiarato con la stima
+  onesta e non puo essere la leva per uscire dalla soglia error.
+- Bug preesistenti emersi e non corretti: il lock del backup non viene rilasciato se
+  `make_url` solleva dopo l'acquisizione; gli stub di `shapely` e `shapefile` dei test Ruolo
+  possono rompere i test dei punti di consegna se raccolti prima.
+- Gate (clone privato INT65, giro completo): backend 11195 passati e 449 skip, frontend
+  8358/8358, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; lint-backend con il solo residuo ammesso
+  `ruolo/repositories.py`; Graphify catasto, presenze, riordino, frontend e backend exit 0.
+- Metriche di repository: Error 1669 -> 1654, Warning 2638 -> 2638, violation
+  4307 -> 4292, callable cognitive >200 7 -> 7, somma cognitive 73427 -> 73297. Goal
+  globale non raggiunto.
