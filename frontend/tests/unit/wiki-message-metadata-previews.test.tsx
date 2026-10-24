@@ -363,6 +363,91 @@ describe("Wiki analytics, workflow and business payload previews", () => {
   });
 });
 
+describe("Wiki preview DOM structure characterization", () => {
+  function nodeTexts(element: Element): string[] {
+    return Array.from(element.childNodes).map((node) => {
+      expect(node.nodeType).toBe(Node.TEXT_NODE);
+      return node.textContent ?? "";
+    });
+  }
+
+  test("keeps analytics list text nodes, section order and skips empty lists", () => {
+    const root = previewRoot(
+      renderPreview("operazioni_analytics_top_km_operators", {
+        total_liters: 3.333,
+        top_vehicles: [],
+        top_operators: [{ label: "Ugo", total_km: 1500 }, null, "x", { label: 7 }],
+        by_team: [{ team_name: "Nord", total_hours: 0.25 }],
+      }),
+    );
+
+    expect(root.children).toHaveLength(3);
+    expect(pillNodes(pillRow(root))).toEqual([["Litri", ": ", "3,33"]]);
+    expect(Array.from(root.children[1].children).map(nodeTexts)).toEqual([
+      ["Ugo", ": ", "1500", " km"],
+      ["7", ": ", "0", " km"],
+    ]);
+    expect(lineTexts(root.children[1])).toEqual(["Ugo: 1500 km", "7: 0 km"]);
+    expect(Array.from(root.children[2].children).map(nodeTexts)).toEqual([["Nord", ": ", "0,25", " h"]]);
+    const vehicles = previewRoot(renderPreview("operazioni_analytics_top_fuel_vehicles", { top_vehicles: [{ label: "Fiat" }] }));
+    expect(Array.from(vehicles.children[0].children).map(nodeTexts)).toEqual([["Fiat", ": ", "0", " L"]]);
+  });
+
+  test("returns null when analytics lists are all empty or invalid", () => {
+    expect(
+      renderPreview("operazioni_analytics_work_hours_by_team", {
+        total_km: "1",
+        top_vehicles: [],
+        top_operators: [null],
+        by_team: {},
+      }).childElementCount,
+    ).toBe(0);
+  });
+
+  test("skips falsy workflow lines and prefers the actual driver", () => {
+    const root = previewRoot(
+      renderPreview("operazioni_usage_session_detail", {
+        actual_driver_username: "driver",
+        operator_username: "operator",
+        reviewer_username: "",
+        vehicle_name: 0,
+        team_name: "",
+        station_name: false,
+        card_code: null,
+        note: 42,
+      }),
+    );
+
+    expect(root.children).toHaveLength(2);
+    expect(pillNodes(pillRow(root)).map((nodes) => nodes.join(""))).toEqual(["Driver: driver"]);
+    expect(lineTexts(root.children[1])).toEqual(["Nota: 42"]);
+    expect(Array.from(root.children[1].children).map(nodeTexts)).toEqual([["Nota: 42"]]);
+  });
+
+  test("falls back to the operator when the actual driver is null", () => {
+    const root = previewRoot(
+      renderPreview("operazioni_usage_session_detail", { actual_driver_username: null, operator_username: "operator" }),
+    );
+    expect(root.children).toHaveLength(1);
+    expect(pillNodes(pillRow(root)).map((nodes) => nodes.join(""))).toEqual(["Driver: operator"]);
+  });
+
+  test("orders business text lines before totals and caps them at three", () => {
+    const root = previewRoot(
+      renderPreview("utenze_subject_detail", {
+        display_name: "Mario",
+        email_domain: "example.org",
+        path: "",
+        total_importo: 0,
+        total_subjects: 5,
+      }),
+    );
+
+    expect(root.children).toHaveLength(1);
+    expect(lineTexts(root.children[0])).toEqual(["Nome: Mario", "Dominio email: example.org", "Totale: 0 euro"]);
+  });
+});
+
 describe("Wiki metadata badges", () => {
   test.each([
     [undefined, "Docs", "rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700"],

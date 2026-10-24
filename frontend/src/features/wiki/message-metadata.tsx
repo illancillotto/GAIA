@@ -31,6 +31,12 @@ function renderPill(label: string, value: unknown, suffix = "") {
   );
 }
 
+const ANALYTICS_LISTS = [
+  { source: "top_vehicles", keyPrefix: "vehicle", labelField: "label", fallback: "Mezzo", valueField: "total_liters", suffix: " L" },
+  { source: "top_operators", keyPrefix: "operator", labelField: "label", fallback: "Operatore", valueField: "total_km", suffix: " km" },
+  { source: "by_team", keyPrefix: "team", labelField: "team_name", fallback: "Team", valueField: "total_hours", suffix: " h" },
+] as const;
+
 function renderAnalyticsPreview(payload: Record<string, unknown>) {
   const metricEntries = [
     ["Km", payload.total_km],
@@ -40,11 +46,9 @@ function renderAnalyticsPreview(payload: Record<string, unknown>) {
     ["Anomalie", payload.anomaly_count],
   ].filter((entry): entry is [string, number] => typeof entry[1] === "number");
 
-  const topVehicles = asRecordArray(payload.top_vehicles).slice(0, 3);
-  const topOperators = asRecordArray(payload.top_operators).slice(0, 3);
-  const byTeam = asRecordArray(payload.by_team).slice(0, 3);
+  const lists = ANALYTICS_LISTS.map((spec) => ({ spec, items: asRecordArray(payload[spec.source]).slice(0, 3) }));
 
-  if (metricEntries.length === 0 && topVehicles.length === 0 && topOperators.length === 0 && byTeam.length === 0) {
+  if (metricEntries.length === 0 && lists.every(({ items }) => items.length === 0)) {
     return null;
   }
 
@@ -59,33 +63,18 @@ function renderAnalyticsPreview(payload: Record<string, unknown>) {
           ))}
         </div>
       ) : null}
-      {topVehicles.length > 0 ? (
-        <div className="space-y-1">
-          {topVehicles.map((item, index) => (
-            <p key={`vehicle-${index}`} className="truncate">
-              {(item.label as string) ?? "Mezzo"}: {formatValue((item.total_liters as number) ?? 0)} L
-            </p>
-          ))}
-        </div>
-      ) : null}
-      {topOperators.length > 0 ? (
-        <div className="space-y-1">
-          {topOperators.map((item, index) => (
-            <p key={`operator-${index}`} className="truncate">
-              {(item.label as string) ?? "Operatore"}: {formatValue((item.total_km as number) ?? 0)} km
-            </p>
-          ))}
-        </div>
-      ) : null}
-      {byTeam.length > 0 ? (
-        <div className="space-y-1">
-          {byTeam.map((item, index) => (
-            <p key={`team-${index}`} className="truncate">
-              {(item.team_name as string) ?? "Team"}: {formatValue((item.total_hours as number) ?? 0)} h
-            </p>
-          ))}
-        </div>
-      ) : null}
+      {lists.map(({ spec, items }) =>
+        items.length > 0 ? (
+          <div key={spec.keyPrefix} className="space-y-1">
+            {items.map((item, index) => (
+              <p key={`${spec.keyPrefix}-${index}`} className="truncate">
+                {(item[spec.labelField] as string) ?? spec.fallback}: {formatValue((item[spec.valueField] as number) ?? 0)}
+                {spec.suffix}
+              </p>
+            ))}
+          </div>
+        ) : null,
+      )}
     </div>
   );
 }
@@ -192,31 +181,31 @@ function renderOperationalPreview(payload: Record<string, unknown>) {
   );
 }
 
-function renderWorkflowPreview(payload: Record<string, unknown>) {
-  const pills = [
-    renderPill("Stato", payload.status),
-    renderPill("Mezzo", payload.vehicle_code),
-    renderPill("Catalogo", payload.activity_catalog_code),
-    renderPill("Decisione", payload.decision),
-    renderPill("Classe", payload.classification),
-    renderPill("Motivo", payload.reason_type),
-    renderPill("Driver", payload.actual_driver_username ?? payload.operator_username),
-    renderPill("Reviewer", payload.reviewer_username),
-  ].filter(Boolean);
+const WORKFLOW_LINE_FIELDS = [
+  ["vehicle_name", "Mezzo"],
+  ["team_name", "Team"],
+  ["station_name", "Stazione"],
+  ["card_code", "Carta"],
+  ["start_at", "Inizio"],
+  ["end_at", "Fine"],
+  ["started_at", "Avvio"],
+  ["ended_at", "Chiusura"],
+  ["note", "Nota"],
+  ["reason_detail", "Dettaglio"],
+] as const;
 
-  const lines = [
-    payload.vehicle_name ? `Mezzo: ${String(payload.vehicle_name)}` : null,
-    payload.team_name ? `Team: ${String(payload.team_name)}` : null,
-    payload.station_name ? `Stazione: ${String(payload.station_name)}` : null,
-    payload.card_code ? `Carta: ${String(payload.card_code)}` : null,
-    payload.start_at ? `Inizio: ${String(payload.start_at)}` : null,
-    payload.end_at ? `Fine: ${String(payload.end_at)}` : null,
-    payload.started_at ? `Avvio: ${String(payload.started_at)}` : null,
-    payload.ended_at ? `Chiusura: ${String(payload.ended_at)}` : null,
-    payload.note ? `Nota: ${String(payload.note)}` : null,
-    payload.reason_detail ? `Dettaglio: ${String(payload.reason_detail)}` : null,
-  ].filter((value): value is string => Boolean(value)).slice(0, 3);
+const BUSINESS_LINE_FIELDS = [
+  ["display_name", "Nome"],
+  ["full_name", "Nome completo"],
+  ["path", "Path"],
+  ["email_domain", "Dominio email"],
+] as const;
 
+function presentFieldLines(payload: Record<string, unknown>, fields: ReadonlyArray<readonly [string, string]>) {
+  return fields.map(([field, label]) => (payload[field] ? `${label}: ${String(payload[field])}` : null));
+}
+
+function renderPillsAndLines(pills: ReactNode[], lines: string[]) {
   if (pills.length === 0 && lines.length === 0) {
     return null;
   }
@@ -237,6 +226,25 @@ function renderWorkflowPreview(payload: Record<string, unknown>) {
   );
 }
 
+function renderWorkflowPreview(payload: Record<string, unknown>) {
+  const pills = [
+    renderPill("Stato", payload.status),
+    renderPill("Mezzo", payload.vehicle_code),
+    renderPill("Catalogo", payload.activity_catalog_code),
+    renderPill("Decisione", payload.decision),
+    renderPill("Classe", payload.classification),
+    renderPill("Motivo", payload.reason_type),
+    renderPill("Driver", payload.actual_driver_username ?? payload.operator_username),
+    renderPill("Reviewer", payload.reviewer_username),
+  ].filter(Boolean);
+
+  const lines = presentFieldLines(payload, WORKFLOW_LINE_FIELDS)
+    .filter((value): value is string => Boolean(value))
+    .slice(0, 3);
+
+  return renderPillsAndLines(pills, lines);
+}
+
 function renderBusinessPreview(payload: Record<string, unknown>) {
   const pills = [
     renderPill("Comune", payload.nome_comune ?? payload.codice_catastale),
@@ -255,32 +263,12 @@ function renderBusinessPreview(payload: Record<string, unknown>) {
   ].filter(Boolean);
 
   const lines = [
-    payload.display_name ? `Nome: ${String(payload.display_name)}` : null,
-    payload.full_name ? `Nome completo: ${String(payload.full_name)}` : null,
-    payload.path ? `Path: ${String(payload.path)}` : null,
-    payload.email_domain ? `Dominio email: ${String(payload.email_domain)}` : null,
+    ...presentFieldLines(payload, BUSINESS_LINE_FIELDS),
     typeof payload.total_importo === "number" ? `Totale: ${formatValue(payload.total_importo)} euro` : null,
     typeof payload.total_subjects === "number" ? `Soggetti: ${formatValue(payload.total_subjects)}` : null,
   ].filter((value): value is string => Boolean(value)).slice(0, 3);
 
-  if (pills.length === 0 && lines.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="mt-2 space-y-2 rounded-lg bg-white/60 p-2 text-[11px]">
-      {pills.length > 0 ? <div className="flex flex-wrap gap-1">{pills}</div> : null}
-      {lines.length > 0 ? (
-        <div className="space-y-1">
-          {lines.map((line) => (
-            <p key={line} className="truncate">
-              {line}
-            </p>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
+  return renderPillsAndLines(pills, lines);
 }
 
 export function EvidencePayloadPreview({ evidence }: { evidence: WikiEvidence }) {
