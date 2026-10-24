@@ -35,6 +35,8 @@ type YearSummary = {
   tariffCoverage: number;
 };
 
+type SelectedCost = { source: YearSummary["costSource"]; cost: number | null };
+
 const DISTRETTO_TARIFF_RULES = [
   {
     match: (distretto: CatDistretto | undefined) =>
@@ -94,6 +96,10 @@ function buildNoticeCostByYear(notices: AnagraficaPaymentNotice[]): Map<number, 
   return yearly;
 }
 
+function readingTimestamp(item: CatMeterReading): number {
+  return item.data_lettura ? new Date(item.data_lettura).getTime() : 0;
+}
+
 function isManuallyValidated(item: CatMeterReading): boolean {
   return item.manual_audits.some((audit) => {
     const newValues = audit.new_values && !Array.isArray(audit.new_values) ? audit.new_values : null;
@@ -120,8 +126,8 @@ function buildYearSummaries(
   return Array.from(buckets.entries())
     .map(([year, items]) => {
       const sortedItems = [...items].sort((left, right) => {
-        const leftDate = left.data_lettura ? new Date(left.data_lettura).getTime() : 0;
-        const rightDate = right.data_lettura ? new Date(right.data_lettura).getTime() : 0;
+        const leftDate = readingTimestamp(left);
+        const rightDate = readingTimestamp(right);
         if (leftDate !== rightDate) return rightDate - leftDate;
         return left.punto_consegna.localeCompare(right.punto_consegna, "it");
       });
@@ -141,17 +147,14 @@ function buildYearSummaries(
         tariffCost += consumption * rule.euroPerMc * rule.multiplier;
         tariffCoverage += 1;
       }
-      const ruoloCost = ruoloCosts.get(year) ?? null;
-      const noticeCost = noticeCosts.get(year) ?? null;
-      const tariffRuleCost = tariffCoverage > 0 ? tariffCost : null;
-      const costSource: YearSummary["costSource"] =
-        tariffRuleCost != null
-          ? "tariff_rules"
-          : ruoloCost != null
-            ? "ruolo_0985"
-            : noticeCost != null
-              ? "payment_notices"
-              : null;
+      const costCandidates: { source: YearSummary["costSource"]; cost: number | null | undefined }[] = [
+        { source: "tariff_rules", cost: tariffCoverage > 0 ? tariffCost : null },
+        { source: "ruolo_0985", cost: ruoloCosts.get(year) },
+        { source: "payment_notices", cost: noticeCosts.get(year) },
+      ];
+      const selectedCost: SelectedCost = costCandidates.find(
+        (candidate): candidate is SelectedCost => candidate.cost != null,
+      ) ?? { source: null, cost: null };
 
       return {
         year,
@@ -161,8 +164,8 @@ function buildYearSummaries(
         warningCount,
         validatedCount,
         latestDate,
-        associatedCost: tariffRuleCost ?? ruoloCost ?? noticeCost,
-        costSource,
+        associatedCost: selectedCost.cost,
+        costSource: selectedCost.source,
         tariffCoverage,
       };
     })
