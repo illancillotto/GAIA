@@ -447,6 +447,24 @@ describe("Organigramma page", () => {
     expect(within(panel).getAllByText(/senza scadenza/)).toHaveLength(2);
   });
 
+  test.each([
+    { label: "full name", viewer: visibility.viewer, avatar: "MS", name: "Mario Sanna" },
+    { label: "username fallback", viewer: { ...visibility.viewer, full_name: null }, avatar: "M", name: "msanna" },
+    { label: "empty full name kept", viewer: { ...visibility.viewer, full_name: "" }, avatar: "?", name: "" },
+    { label: "no names", viewer: { ...visibility.viewer, full_name: null, username: null }, avatar: "?", name: "#7" },
+    { label: "missing viewer", viewer: null, avatar: "?", name: "#7" },
+  ])("labels the override viewer avatar and name consistently ($label)", async ({ viewer, avatar, name }) => {
+    mocks.getOrgOverrides.mockResolvedValue([visibilityOverride("only", { viewer_user_id: 7, viewer })]);
+    render(<OrganigrammaPage />);
+    await screen.findByText("Schema organigramma");
+    fireEvent.click(screen.getByRole("button", { name: /Albero/i }));
+    const panel = screen.getByText("Override di visibilità").closest("section")!;
+    const row = await within(panel).findByText("Direzione Generale");
+    const [avatarNode, nameNode] = Array.from(row.parentElement!.children);
+    expect(avatarNode!.textContent).toBe(avatar);
+    expect(nameNode!.textContent).toBe(name);
+  });
+
   async function openVisiblePerson() {
     await openVisibility();
     const heading = await screen.findByText("Persone visibili · 1");
