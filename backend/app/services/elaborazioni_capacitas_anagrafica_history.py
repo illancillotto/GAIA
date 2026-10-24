@@ -487,12 +487,10 @@ async def _resolve_target(
         person = db.get(AnagraficaPerson, item.subject_id)
         if person is None:
             raise CapacitasAnagraficaHistoryImportError(f"Soggetto {item.subject_id} non associato a una persona.")
-
-    if idxana is None and subject is not None and subject.source_system == "capacitas" and subject.source_external_id:
-        idxana = subject.source_external_id
-
-    if idxana is None and person is not None:
-        idxana = await _resolve_idxana_from_cf(client, person.codice_fiscale)
+        if idxana is None and subject.source_system == "capacitas" and subject.source_external_id:
+            idxana = subject.source_external_id
+        if idxana is None:
+            idxana = await _resolve_idxana_from_cf(client, person.codice_fiscale)
 
     if subject is None and idxana is not None:
         subject = db.scalar(
