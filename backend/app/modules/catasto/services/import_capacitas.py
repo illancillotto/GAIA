@@ -115,8 +115,7 @@ def _load_capacitas_dataframe(file_bytes: bytes) -> tuple[pd.DataFrame, int | No
     sheet_name = next((name for name in all_sheets if name.lower().startswith("ruoli")), None)
     if not sheet_name:
         raise ValueError("Sheet 'Ruoli ANNO' non trovato nel file Excel.")
-    source_dataframe = all_sheets[sheet_name]
-    dataframe = source_dataframe.rename(columns={key: value for key, value in COLUMN_MAPPING.items() if key in source_dataframe.columns})
+    dataframe = all_sheets[sheet_name].rename(columns=COLUMN_MAPPING)
 
     for column in ("foglio", "particella"):
         if column in dataframe.columns:
