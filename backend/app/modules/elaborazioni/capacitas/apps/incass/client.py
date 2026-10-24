@@ -5,6 +5,11 @@ import re
 from urllib.parse import quote, urlencode, urljoin
 
 from app.modules.elaborazioni.capacitas.apps import get_capacitas_app
+from app.modules.elaborazioni.capacitas.apps.incass.parsers import (
+    parse_incass_notice_detail,
+    parse_incass_partitario_dialog,
+    parse_incass_search_result,
+)
 from app.modules.elaborazioni.capacitas.decoder import decode_response
 from app.modules.elaborazioni.capacitas.models import (
     CapacitasInCassMailingContactRow,
@@ -17,11 +22,6 @@ from app.modules.elaborazioni.capacitas.models import (
     CapacitasObjManDocument,
 )
 from app.modules.elaborazioni.capacitas.session import CapacitasSessionManager
-from app.modules.elaborazioni.capacitas.apps.incass.parsers import (
-    parse_incass_notice_detail,
-    parse_incass_partitario_dialog,
-    parse_incass_search_result,
-)
 
 INCASS_APP = get_capacitas_app("incass")
 AJAX_RICERCA_URL = f"{INCASS_APP.base_url}/pages/ajax/ajaxRicerca.aspx"
@@ -259,15 +259,18 @@ class InCassClient:
         if not shipment.external_id:
             return []
         http = self._manager.get_http_client()
+        optional_fields = (
+            ("avviso", shipment.avviso),
+            ("dest", shipment.recipient),
+            ("oggetto", shipment.subject),
+            ("account", shipment.campaign),
+        )
         response = await http.post(
             AJAX_MAILING_LIST_URL,
             data={
                 "op": "get-ricevute-pec",
                 "id": quote(shipment.external_id, safe=""),
-                "avviso": quote(shipment.avviso or "", safe=""),
-                "dest": quote(shipment.recipient or "", safe=""),
-                "oggetto": quote(shipment.subject or "", safe=""),
-                "account": quote(shipment.campaign or "", safe=""),
+                **{key: quote(value or "", safe="") for key, value in optional_fields},
                 "codiceInvio": "" if shipment.send_code is None else str(shipment.send_code),
             },
             headers={**_AJAX_HEADERS, "Referer": DLG_SPEDIZIONI_URL},
