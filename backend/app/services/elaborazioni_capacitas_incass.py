@@ -1182,7 +1182,7 @@ def classify_payment_notice_fields(
     carico = _parse_notice_amount(importo_carico)
     if (residuo is not None and residuo <= 0.005) or data_pagamento is not None or _is_paid_like_status(stato_label):
         return "paid"
-    if riscosso > 0.005 or (carico is not None and residuo is not None and residuo > 0.005 and residuo < carico):
+    if riscosso > 0.005 or (carico is not None and residuo is not None and residuo < carico):
         return "partial"
     return "unpaid"
 
