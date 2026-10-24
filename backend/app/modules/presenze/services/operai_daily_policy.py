@@ -133,13 +133,14 @@ def effective_extra_values(record: PresenzeDailyRecord, classification: object) 
         straordinario = max(0, record.override_straordinario_minutes or 0)
         return _classified_extra_values(classification, straordinario, recognized=True)
     straordinario = _adjusted(record.straordinario_minutes, record.override_straordinario_minutes)
+    counted_straordinario = straordinario or 0
     if getattr(classification, "source", None) == PENDING_PUNCH_REQUEST_SOURCE:
-        return _classified_extra_values(classification, straordinario or 0, recognized=False)
+        return _classified_extra_values(classification, counted_straordinario, recognized=False)
     mpe = _adjusted(record.mpe_minutes, record.override_mpe_minutes)
     return {
         "effective_straordinario_minutes": straordinario,
         "effective_mpe_minutes": mpe,
-        "effective_extra_minutes": (straordinario or 0) + (mpe or 0) or None,
+        "effective_extra_minutes": counted_straordinario + (mpe or 0) or None,
     }
 
 
