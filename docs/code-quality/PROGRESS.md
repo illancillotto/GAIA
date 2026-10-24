@@ -15321,3 +15321,41 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1701 -> 1695, Warning 2640 -> 2638, violation
   4341 -> 4333, callable cognitive >200 7 -> 7, somma cognitive 73699 -> 73637. Goal
   globale non raggiunto.
+
+## 2026-10-24 - Ondata 77 (giro completo)
+
+- Slice committate (review indipendente, ratchet merge-base e branch a zero finding,
+  coverage 100% full-file sui runtime toccati):
+  - R595 network etichette degli endpoint del firewall (IMPROVED) cyclomatic 15 -> 13: tolte
+    le guardie ridondanti sul dispositivo collegato (`ip_address` NOT NULL e UNIQUE, stessa
+    funzione di etichetta);
+  - R598 GAIA cruscotto operatori (IMPROVED, tre error in meno): tolte tre guardie nulle
+    ridondanti sulle mappe (cast commentato sull'invariante) e ultimo evento di rete
+    calcolato una volta; file prima senza test, ora al 100%;
+  - R599 elaborazioni sincronizzazione bonifica (IMPROVED, due error in meno): un solo
+    ternario per i risultati di avanzamento e fallback ISO della data condiviso;
+  - R600 wiki metadati dei messaggi (IMPROVED, due error in meno): tre liste identiche in un
+    solo render e coda JSX condivisa; le catene di ternari delle righe diventano tabelle dati
+    (stima onesta: workflow ~16, analytics ~13 contando ogni riga);
+  - R601 wiki invio del supporto (IMPROVED) cyclomatic 15 -> 7: otto copie di
+    `trim() || null` in un helper;
+  - R602 presenze bootstrap degli orari (IMPROVED) cognitive 25 -> 22: tolto il ramo
+    irraggiungibile del preset mancante (il body contiene solo due booleani);
+  - R603 utenze parsing xlsx (IMPROVED) cognitive 25 -> 19, stima onesta 20: mappa delle
+    posizioni delle intestazioni e fallback unico per le righe corte;
+  - R604 wiki spiegazioni di stato operazioni (IMPROVED, due error in meno): stato valutato
+    una volta; LOC +1 su due callable tollerati da K581;
+  - R596 presenze export xlsm, R597 wiki tool registry operazioni, T605 wiki servizio
+    conversazioni (TEST_ONLY): coverage 87%, 83% e 92% -> 100%. Il runtime di R596 e stato
+    respinto in review (gate solo spostato nelle lambda, leggibilita peggiore); quello di
+    R597 resta parcheggiato perche gli I001 da correggere sono import locali.
+- NO_SAFE_CHANGE: R594 network nomi delle entita RDAP (12 guardie tutte necessarie, provate
+  con mutazioni).
+- Gate (clone privato INT62, giro completo): backend 11027 passati e 449 skip, frontend
+  8339/8339, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; lint-backend con il solo residuo ammesso
+  `ruolo/repositories.py`; Graphify network, presenze, wiki, utenze, worker, frontend e
+  backend exit 0.
+- Metriche di repository: Error 1695 -> 1682, Warning 2638 -> 2639, violation
+  4333 -> 4321, callable cognitive >200 7 -> 7, somma cognitive 73637 -> 73547. Goal
+  globale non raggiunto.
