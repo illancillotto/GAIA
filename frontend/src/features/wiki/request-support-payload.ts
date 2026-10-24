@@ -27,6 +27,11 @@ const OPTIONAL_SUPPORT_FIELDS = [
   "expected_behavior",
 ] as const;
 
+// Optional free-text support fields: blank after trimming is sent as null.
+export function trimmedOrNull(value: string): string | null {
+  return value.trim() || null;
+}
+
 export function inferModuleKeyFromPath(pathname: string): string | null {
   return MODULE_PATH_PREFIXES.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? null;
 }

@@ -28,9 +28,13 @@ vi.mock("@/lib/api", () => ({
   updateWikiRequestFeedback: mocks.updateWikiRequestFeedback,
 }));
 
-vi.mock("@/features/wiki/request-support", () => ({
+vi.mock("@/features/wiki/request-support", async () => ({
   captureWikiRequestArtifacts: mocks.captureWikiRequestArtifacts,
   consumeWikiSupportDraft: mocks.consumeWikiSupportDraft,
+  // Real payload normalization: only the artifact capture/draft side effects are mocked.
+  trimmedOrNull: (
+    await vi.importActual<typeof import("@/features/wiki/request-support-payload")>("@/features/wiki/request-support-payload")
+  ).trimmedOrNull,
 }));
 
 vi.mock("next/navigation", () => ({ useSearchParams: mocks.useSearchParams }));

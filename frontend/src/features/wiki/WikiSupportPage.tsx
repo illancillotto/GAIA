@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 
 import { createWikiRequestWithArtifacts, getMyWikiRequests, getMyWikiRequestsSummary, markWikiRequestViewed, reopenWikiRequest, updateWikiRequestFeedback } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { captureWikiRequestArtifacts, consumeWikiSupportDraft } from "./request-support";
+import { captureWikiRequestArtifacts, consumeWikiSupportDraft, trimmedOrNull } from "./request-support";
 import type { WikiMyRequestsSummary, WikiRequest, WikiRequestCreateInput } from "@/types/api";
 
 type SupportIntent = "help_request" | "bug_report" | "feature_request" | "access_issue" | "data_issue" | "other_request";
@@ -214,19 +214,19 @@ export function WikiSupportPage() {
     try {
       const payload: WikiRequestCreateInput = {
         user_question: question.trim(),
-        agent_response: agentResponse.trim() || null,
+        agent_response: trimmedOrNull(agentResponse),
         category: selectedType.category,
         request_type: requestType,
-        module_key: moduleKey.trim() || null,
-        page_path: pagePath.trim() || null,
+        module_key: trimmedOrNull(moduleKey),
+        page_path: trimmedOrNull(pagePath),
         source_channel: "support_page",
         severity,
         impact_scope: impactScope,
-        conversation_id: conversationId.trim() || null,
-        context_article: contextArticle.trim() || null,
-        desired_outcome: desiredOutcome.trim() || null,
-        observed_behavior: observedBehavior.trim() || null,
-        expected_behavior: expectedBehavior.trim() || null,
+        conversation_id: trimmedOrNull(conversationId),
+        context_article: trimmedOrNull(contextArticle),
+        desired_outcome: trimmedOrNull(desiredOutcome),
+        observed_behavior: trimmedOrNull(observedBehavior),
+        expected_behavior: trimmedOrNull(expectedBehavior),
       };
       const draftArtifacts = consumeWikiSupportDraft(searchParams.get("draft_id"));
       const fallbackArtifacts = draftArtifacts ?? (await captureWikiRequestArtifacts());
