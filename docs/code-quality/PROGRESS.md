@@ -15502,3 +15502,43 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1654 -> 1644, Warning 2638 -> 2638, violation
   4292 -> 4282, callable cognitive >200 7 -> 7, somma cognitive 73297 -> 73206. Goal
   globale non raggiunto.
+
+## 2026-10-24 - Ondata 81
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati).
+  Strategia: famiglie di funzioni gemelle da deduplicare davvero:
+  - R645 elaborazioni job Capacitas (IMPROVED, otto error in meno): i quattro
+    `run_*_job_by_id` usano un runner condiviso con la logica di transazione, credenziali e
+    chiusura; differenze fra i job conservate; sette warning nuove (params, runner 23/11);
+  - R646 catasto wizard delle anomalie (IMPROVED, sei error in meno): scheletro condiviso dei
+    tre wizard con tabella dati delle varianti; testi e ordine degli errori invariati;
+  - R653 presenze export xlsm (IMPROVED, tre error in meno): ricerca della riga condivisa fra
+    i due fogli d'archivio con cicli espliciti (riprende la deduplica respinta in R596);
+  - R647 riordino servizio dei blocchi (IMPROVED, una decisione reale);
+  - R648 operazioni sincronizzazione WhiteCompany (IMPROVED, due error in meno): due ternari
+    sullo stesso predicato fusi;
+  - R649 utenze domande irrigue (IMPROVED, due error in meno): quattro somme identiche in un
+    helper; float identici bit a bit;
+  - R650 elaborazioni job inCASS (IMPROVED; esce la cognitive, resta cyclomatic 15);
+  - R652 catasto matching anagrafico (IMPROVED, due error in meno): uscita anticipata e riuso
+    di `_prefer_latest_intestatario`;
+  - R654 catasto anteprima dei soggetti (IMPROVED, due error in meno): quattro rami morti con
+    prova su tutti i code point Unicode;
+  - R656 operazioni anteprima degli allegati (IMPROVED solo cyclomatic, decisioni 19 -> 17):
+    classificazione del mime in un helper; file +8 LOC ratificato (file senza violation);
+  - R651 presenze template orari e R655 riepilogo personale (REORGANIZED_AND_CHARACTERIZED):
+    deduplica o estrazione simmetrica a un helper esistente; le decisioni restano invariate.
+    R655 cresce di 16 LOC su un file senza violation, ratificato.
+- Bug preesistenti emersi e non corretti: nei job Capacitas paralleli il manager non viene
+  chiuso se il login fallisce (ora fissato da un test); `_current_base_match_data` calcola
+  intestatari che tutti i chiamanti scartano.
+- Gate (clone privato INT67, gate mirati): frontend 8359/8359, smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero finding;
+  lint-backend con il solo residuo ammesso `ruolo/repositories.py`. Backend mirato: 32
+  failure dovute solo agli stub `shapefile`/`shapely` dei test Ruolo raccolti nel set; senza
+  i test Ruolo il set esce 0 e i file coinvolti passano da soli. Graphify catasto, presenze,
+  riordino, operazioni, utenze, frontend e backend exit 0.
+- Metriche di repository: Error 1644 -> 1612, Warning 2638 -> 2650 (callable scesi da error
+  a warning e warning nuove dei runner condivisi), violation 4282 -> 4262, callable cognitive
+  >200 7 -> 7, somma cognitive 73206 -> 73000. Goal globale non raggiunto.
