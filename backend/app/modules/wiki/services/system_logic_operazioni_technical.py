@@ -68,14 +68,15 @@ def explain_operazioni_autodoc_sync_status(db: Session, current_user: Applicatio
         )
 
     explanation = CATALOG_OPERAZIONI_AUTODOC_SYNC_STATUS.get(job.status)
-    base_rule = explanation.answer_template if explanation is not None else "Lo stato del job AUTODOC deriva dal ciclo di vita del worker asincrono di sincronizzazione."
+    synced, skipped, errors = job.records_synced or 0, job.records_skipped or 0, job.records_errors or 0
+    excerpt = (
+        f"AUTODOC job {job.id}, status {job.status}, synced {synced}, "
+        f"skipped {skipped}, errors {errors}."
+    )
+    base_rule, evidence_label, excerpt = (explanation.answer_template, explanation.label, explanation.excerpt) if explanation is not None else ("Lo stato del job AUTODOC deriva dal ciclo di vita del worker asincrono di sincronizzazione.", "Spiegazione job AUTODOC Operazioni", excerpt)
     answer = (
         f"Il job AUTODOC {job.id} è nello stato {job.status}. {base_rule} "
-        f"Record synced {job.records_synced or 0}, skip {job.records_skipped or 0}, errori {job.records_errors or 0}."
-    )
-    excerpt = (
-        f"AUTODOC job {job.id}, status {job.status}, synced {job.records_synced or 0}, "
-        f"skipped {job.records_skipped or 0}, errors {job.records_errors or 0}."
+        f"Record synced {synced}, skip {skipped}, errori {errors}."
     )
     payload = {
         "job_id": str(job.id),
@@ -93,8 +94,8 @@ def explain_operazioni_autodoc_sync_status(db: Session, current_user: Applicatio
     return build_logic_response(
         answer=answer,
         tool_name="explain_operazioni_autodoc_sync_status",
-        evidence_label=explanation.label if explanation is not None else "Spiegazione job AUTODOC Operazioni",
+        evidence_label=evidence_label,
         source_key=f"operazioni.autodoc-sync.logic.{job.id}",
-        excerpt=explanation.excerpt if explanation is not None else excerpt,
+        excerpt=excerpt,
         payload=payload,
     )
