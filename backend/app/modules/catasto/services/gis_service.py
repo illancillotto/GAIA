@@ -765,7 +765,7 @@ def _popup_titolare_from_anagrafica_owner(owner: Any) -> ParticellaPopupTitolare
     ragione_sociale = _norm_str(getattr(owner, "ragione_sociale", None))
     cognome = _norm_str(getattr(owner, "cognome", None))
     nome = _norm_str(getattr(owner, "nome", None))
-    display_name = denominazione or ragione_sociale or " ".join(part for part in [cognome, nome] if part).strip() or None
+    display_name = denominazione or ragione_sociale or _norm_str(" ".join(part for part in [cognome, nome] if part))
     if not (codice_fiscale or display_name):
         return None
     return ParticellaPopupTitolare(
