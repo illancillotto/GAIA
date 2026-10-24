@@ -55,6 +55,11 @@ const RISK_FILTER_EVENT_COUNTERS = {
   dns: "encrypted_dns_events",
 } as const satisfies Record<string, keyof NetworkTrackedSubjectActivitySummary>;
 
+const ACTIVITY_FILTER_EVENT_COUNTERS = {
+  allowed: "allowed_events",
+  blocked: "blocked_events",
+} as const satisfies Record<string, keyof NetworkTrackedSubjectActivitySummary>;
+
 const ACTIVITY_STATUS_OPTIONS = [
   { value: "", label: "Tutti", icon: ShieldIcon },
   { value: "allowed", label: "Allowed", icon: CheckIcon },
@@ -545,8 +550,6 @@ function TrackingContent({ token }: { token: string }) {
   const visibleSubjects = useMemo(() => {
     return subjects.filter((subject) => {
       const isDeviceLike = isDeviceLikeTrackedSubject(subject);
-      const allowedEvents = subject.activity_summary?.allowed_events ?? 0;
-      const blockedEvents = subject.activity_summary?.blocked_events ?? 0;
       if (trackingScope === "device" && !isDeviceLike) {
         return false;
       }
@@ -556,10 +559,7 @@ function TrackingContent({ token }: { token: string }) {
       if (entityFilter && subject.entity_type !== entityFilter) {
         return false;
       }
-      if (activityFilter === "allowed" && allowedEvents <= 0) {
-        return false;
-      }
-      if (activityFilter === "blocked" && blockedEvents <= 0) {
+      if (activityFilter && (subject.activity_summary?.[ACTIVITY_FILTER_EVENT_COUNTERS[activityFilter]] ?? 0) <= 0) {
         return false;
       }
       if (riskFilter && (subject.activity_summary?.[RISK_FILTER_EVENT_COUNTERS[riskFilter]] ?? 0) <= 0) {

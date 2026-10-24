@@ -550,6 +550,172 @@ describe("TrackingContent list filters", () => {
     expect(riskLabels()).toEqual(allLabels);
   });
 
+  test("matches the reference list predicate for every reachable combination of scope, target type, status and signal", async () => {
+    // R618: differential oracle. `expectedVisible` is a verbatim transcription of the
+    // visibleSubjects predicate at base 9276f550; device-likeness is declared per fixture.
+    type Scope = "" | "device" | "web";
+    type Entity = "" | "ip" | "domain" | "url";
+    type Activity = "" | "allowed" | "blocked";
+    type Risk = "" | "vpn" | "proxy" | "tor" | "dns";
+    const riskCounters = {
+      vpn: "vpn_suspected_events",
+      proxy: "proxy_suspected_events",
+      tor: "tor_suspected_events",
+      dns: "encrypted_dns_events",
+    } as const;
+    const fixtures: Array<{ subject: NetworkTrackedSubject; deviceLike: boolean }> = [
+      { deviceLike: true, subject: makeSubject({ id: 31, entity_type: "device", value: "10.0.0.31", resolved_label: "Diff device vuoto" }) },
+      {
+        deviceLike: true,
+        subject: makeSubject({
+          id: 32,
+          entity_type: "device",
+          value: "10.0.0.32",
+          resolved_label: "Diff device allowed vpn",
+          activity_summary: makeSummary({ allowed_events: 2, vpn_suspected_events: 1 }),
+        }),
+      },
+      {
+        deviceLike: true,
+        subject: makeSubject({
+          id: 33,
+          entity_type: "ip",
+          value: "192.168.1.33",
+          notes: "Device interno ufficio",
+          resolved_label: "Diff ip interno blocked dns",
+          activity_summary: makeSummary({ blocked_events: 1, encrypted_dns_events: 3 }),
+        }),
+      },
+      {
+        deviceLike: false,
+        subject: makeSubject({
+          id: 34,
+          entity_type: "ip",
+          value: "8.8.4.34",
+          resolved_label: "Diff ip esterno entrambi proxy",
+          activity_summary: makeSummary({ allowed_events: 1, blocked_events: 5, proxy_suspected_events: 2 }),
+        }),
+      },
+      {
+        deviceLike: false,
+        subject: makeSubject({
+          id: 35,
+          entity_type: "ip",
+          value: "8.8.4.35",
+          resolved_label: "Diff ip esterno negativi",
+          activity_summary: makeSummary({ allowed_events: -1, blocked_events: -2, tor_suspected_events: -1 }),
+        }),
+      },
+      {
+        deviceLike: false,
+        subject: makeSubject({
+          id: 36,
+          entity_type: "domain",
+          value: "diff-36.test",
+          resolved_label: "Diff dominio allowed tor",
+          activity_summary: makeSummary({ allowed_events: 4, tor_suspected_events: 1 }),
+        }),
+      },
+      { deviceLike: false, subject: makeSubject({ id: 37, entity_type: "domain", value: "diff-37.test", resolved_label: "Diff dominio senza riepilogo" }) },
+      {
+        deviceLike: false,
+        subject: makeSubject({
+          id: 38,
+          entity_type: "url",
+          value: "https://diff-38.test",
+          resolved_label: "Diff url blocked tutti i segnali",
+          activity_summary: makeSummary({
+            blocked_events: 1,
+            vpn_suspected_events: 1,
+            proxy_suspected_events: 1,
+            tor_suspected_events: 1,
+            encrypted_dns_events: 1,
+          }),
+        }),
+      },
+      {
+        deviceLike: false,
+        subject: makeSubject({
+          id: 39,
+          entity_type: "url",
+          value: "https://diff-39.test",
+          resolved_label: "Diff url zero",
+          activity_summary: makeSummary(),
+        }),
+      },
+    ];
+    function expectedVisible(scope: Scope, entity: Entity, activity: Activity, risk: Risk) {
+      return fixtures
+        .filter(({ subject, deviceLike }) => {
+          const allowedEvents = subject.activity_summary?.allowed_events ?? 0;
+          const blockedEvents = subject.activity_summary?.blocked_events ?? 0;
+          if (scope === "device" && !deviceLike) {
+            return false;
+          }
+          if (scope === "web" && deviceLike) {
+            return false;
+          }
+          if (entity && subject.entity_type !== entity) {
+            return false;
+          }
+          if (activity === "allowed" && allowedEvents <= 0) {
+            return false;
+          }
+          if (activity === "blocked" && blockedEvents <= 0) {
+            return false;
+          }
+          if (risk && (subject.activity_summary?.[riskCounters[risk]] ?? 0) <= 0) {
+            return false;
+          }
+          return true;
+        })
+        .map(({ subject }) => subject.resolved_label);
+    }
+    const labelSet = new Set(fixtures.map(({ subject }) => subject.resolved_label));
+    const diffLabels = () =>
+      screen
+        .queryAllByText((_, element) => element?.tagName === "P" && labelSet.has(element.textContent ?? ""), { selector: "p.text-2xl" })
+        .map((element) => element.textContent);
+    const scopes: Array<[Scope, string]> = [["", "Tutti"], ["device", "Dispositivi"], ["web", "Traffico esterno"]];
+    const entities: Array<[Entity, string]> = [["", "Tutti"], ["ip", "IP"], ["domain", "Domini"], ["url", "URL"]];
+    const activities: Array<[Activity, string]> = [["", "Tutti"], ["allowed", "Allowed"], ["blocked", "Blocked"]];
+    const risks: Array<[Risk, string]> = [
+      ["", "Tutti i segnali"],
+      ["vpn", "VPN sospette"],
+      ["proxy", "Proxy sospetti"],
+      ["tor", "Tor sospetto"],
+      ["dns", "Encrypted DNS"],
+    ];
+
+    await renderUnlocked(fixtures.map(({ subject }) => subject));
+    expect(diffLabels()).toEqual(fixtures.map(({ subject }) => subject.resolved_label));
+    let checked = 0;
+    const nonEmpty = new Set<string>();
+    for (const [scope, scopeLabel] of scopes) {
+      // The target type group is hidden (and reset) on the device scope.
+      for (const [entity, entityLabel] of scope === "device" ? entities.slice(0, 1) : entities) {
+        for (const [activity, activityLabel] of activities) {
+          for (const [risk, riskLabel] of risks) {
+            fireEvent.click(filterGroup("Ambito").getByRole("button", { name: scopeLabel }));
+            if (scope !== "device") {
+              fireEvent.click(filterGroup("Tipo target esterno").getByRole("button", { name: entityLabel }));
+            }
+            fireEvent.click(filterGroup("Stato eventi").getByRole("button", { name: activityLabel }));
+            fireEvent.click(filterGroup("Segnali bypass").getByRole("button", { name: riskLabel }));
+            // Target type changes reload the list: wait for the reload before reading it.
+            await waitFor(() => expect(screen.queryByText("Caricamento tracking.")).not.toBeInTheDocument());
+            const expected = expectedVisible(scope, entity, activity, risk);
+            expect([scope, entity, activity, risk, diffLabels()]).toEqual([scope, entity, activity, risk, expected]);
+            expected.forEach((label) => nonEmpty.add(label));
+            checked += 1;
+          }
+        }
+      }
+    }
+    expect(checked).toBe(135);
+    expect(nonEmpty.size).toBe(fixtures.length);
+  }, 120000);
+
   test.each([
     ["Dispositivi", "Nessun dispositivo tracciato", "Attiva il tracking dai dettagli dispositivo o dalle viste operative di rete."],
     ["Traffico esterno", "Nessun target esterno tracciato", "Usa i flag nelle viste operative oppure registra qui un IP, dominio o URL."],
