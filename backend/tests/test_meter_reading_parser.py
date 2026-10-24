@@ -6,6 +6,7 @@ import re
 from datetime import date, datetime
 from decimal import Decimal
 from io import BytesIO
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 import pytest
@@ -196,6 +197,38 @@ def test_sanitize_stylesheet_font_family_branches() -> None:
         assert archive.read("extra.bin") == b"payload"
         families = re.findall(rb'family val="(\d+)"', archive.read(STYLES_PATH))
     assert families == [b"14", b"3"]
+
+
+def test_sanitize_stylesheet_font_family_rewrites_only_oversized_values() -> None:
+    no_styles = _zip_with({"xl/workbook.xml": b"<w/>", "docProps/app.xml": b"<a/>"})
+    assert mrp._sanitize_stylesheet_font_family(no_styles) is None
+    boundary = _styles_xml('<family val="14"/><family val="-3"/><family val="1.5"/>')
+    assert mrp._sanitize_stylesheet_font_family(_zip_with({STYLES_PATH: boundary})) is None
+
+    styles = _styles_xml(
+        '<family val="15"/><family/><family val=" 16 "/><family val="abc"/><family val="14"/>'
+    )
+    source = _zip_with(
+        {"[Content_Types].xml": b"<t/>", STYLES_PATH: styles, "xl/workbook.xml": b"<w/>"}
+    )
+    repaired = mrp._sanitize_stylesheet_font_family(source)
+
+    assert repaired is not None
+    with ZipFile(BytesIO(repaired)) as archive:
+        assert archive.namelist() == ["[Content_Types].xml", STYLES_PATH, "xl/workbook.xml"]
+        assert archive.read("[Content_Types].xml") == b"<t/>"
+        assert archive.read("xl/workbook.xml") == b"<w/>"
+        repaired_styles = archive.read(STYLES_PATH)
+    assert repaired_styles.startswith(b"<?xml version='1.0' encoding='utf-8'?>")
+    root = ElementTree.fromstring(repaired_styles)
+    family_tag = f"{{{mrp._SPREADSHEETML_NS}}}family"
+    assert [family.get("val") for family in root.iter(family_tag)] == [
+        "14",
+        None,
+        "14",
+        "abc",
+        "14",
+    ]
 
 
 def test_load_workbook_with_fallback_errors() -> None:

@@ -302,26 +302,28 @@ def _infer_year_from_headers(header_values: tuple[Any, ...] | list[Any]) -> int 
     return max(years) if years else None
 
 
+def _clamp_font_families(root: ET.Element) -> bool:
+    changed = False
+    for family in root.findall(f".//{{{_SPREADSHEETML_NS}}}family"):
+        raw = family.get("val")
+        if raw is None:
+            continue
+        try:
+            numeric = int(raw)
+        except ValueError:
+            continue
+        if numeric > 14:
+            family.set("val", "14")
+            changed = True
+    return changed
+
+
 def _sanitize_stylesheet_font_family(file_bytes: bytes) -> bytes | None:
     try:
         with ZipFile(BytesIO(file_bytes), "r") as source:
-            if "xl/styles.xml" not in source.namelist():
-                return None
-            styles_xml = source.read("xl/styles.xml")
-            root = ET.fromstring(styles_xml)
-            changed = False
-            for family in root.findall(f".//{{{_SPREADSHEETML_NS}}}family"):
-                raw = family.get("val")
-                if raw is None:
-                    continue
-                try:
-                    numeric = int(raw)
-                except ValueError:
-                    continue
-                if numeric > 14:
-                    family.set("val", "14")
-                    changed = True
-            if not changed:
+            # A missing xl/styles.xml raises KeyError here, handled below.
+            root = ET.fromstring(source.read("xl/styles.xml"))
+            if not _clamp_font_families(root):
                 return None
 
             updated_styles = ET.tostring(root, encoding="utf-8", xml_declaration=True)
