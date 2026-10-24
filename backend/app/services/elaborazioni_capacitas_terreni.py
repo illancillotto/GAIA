@@ -1276,8 +1276,8 @@ def _apply_section_frazione_hints(
 ) -> list[str]:
     comune_key = _normalize_lookup_label((comune or "").strip())
     sezione_key = (sezione or "").strip().casefold()
-    normalized_candidates = [candidate.strip() for candidate in candidate_ids if candidate and candidate.strip()]
-    if not comune_key or not sezione_key or not normalized_candidates:
+    normalized_candidates = [candidate.strip() for candidate in candidate_ids if candidate.strip()]
+    if not comune_key or not sezione_key:
         return normalized_candidates
 
     preferred_ids = preferred_ids_override or _SECTION_FRAZIONE_HINTS.get((comune_key, sezione_key))
@@ -1285,9 +1285,6 @@ def _apply_section_frazione_hints(
         return normalized_candidates
 
     preferred_present = [candidate_id for candidate_id in preferred_ids if candidate_id in normalized_candidates]
-    if not preferred_present:
-        return normalized_candidates
-
     remainder = [candidate_id for candidate_id in normalized_candidates if candidate_id not in preferred_present]
     return preferred_present + remainder
 
@@ -2022,7 +2019,7 @@ def _find_utenza_for_terreno_row(db: Session, row: CapacitasTerrenoRow) -> CatUt
     row_fra = _to_int(row.fra)
 
     def _matches_geo(candidate: CatUtenzaIrrigua) -> bool:
-        if row_com is not None and candidate.cod_comune_capacitas != row_com:
+        if candidate.cod_comune_capacitas != row_com:
             return False
         if row_fra is not None and candidate.cod_frazione != row_fra:
             return False
