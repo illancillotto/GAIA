@@ -393,6 +393,7 @@ def _build_block_wizard(block: RiordinoBlock) -> dict:
         label = f"Fg.{snapshot.foglio or '-'} Part.{snapshot.particella or '-'}"
         cat_status = snapshot.cat_particella_match_status
         capacitas_status = _capacitas_match_status(snapshot)
+        mismatch_reason = f"Catasto={cat_status}, Capacitas={capacitas_status}"
         tasks.append(
             {
                 "code": f"compare:{snapshot.id}",
@@ -401,11 +402,7 @@ def _build_block_wizard(block: RiordinoBlock) -> dict:
                 "snapshot_id": snapshot.id,
                 "phase": "phase_1",
                 "assignee_hint": "operator",
-                "blocking_reason": (
-                    f"Catasto={cat_status}, Capacitas={capacitas_status}"
-                    if snapshot.operator_review_status == "mismatch"
-                    else None
-                ),
+                "blocking_reason": mismatch_reason if snapshot.operator_review_status == "mismatch" else None,
             }
         )
         tasks.append(
@@ -419,7 +416,7 @@ def _build_block_wizard(block: RiordinoBlock) -> dict:
                 "blocking_reason": snapshot.sister_visura_error if snapshot.sister_visura_status == "failed" else None,
             }
         )
-        if snapshot.cat_particella_match_status != "matched" or capacitas_status != "matched":
+        if cat_status != "matched" or capacitas_status != "matched":
             tasks.append(
                 {
                     "code": f"resolve-mismatch:{snapshot.id}",
@@ -428,7 +425,7 @@ def _build_block_wizard(block: RiordinoBlock) -> dict:
                     "snapshot_id": snapshot.id,
                     "phase": "phase_1",
                     "assignee_hint": "coordinator",
-                    "blocking_reason": f"Catasto={cat_status}, Capacitas={capacitas_status}",
+                    "blocking_reason": mismatch_reason,
                 }
             )
     return {"block_id": block.id, "block_code": block.code, "tasks": tasks}
@@ -607,7 +604,7 @@ def request_sister_visura(
         requests = get_batch_requests(db, batch.id)
         runtime_batch_id = str(batch.id)
         runtime_request_id = str(requests[0].id) if requests else None
-    runtime_ref = f"{runtime_batch_id}:{runtime_request_id}" if runtime_batch_id and runtime_request_id else runtime_batch_id
+    runtime_ref = f"{runtime_batch_id}:{runtime_request_id}" if runtime_request_id else runtime_batch_id
     snapshot.sister_visura_status = "requested"
     snapshot.sister_visura_request_id = runtime_ref or data.get("request_id")
     snapshot.sister_visura_error = None
