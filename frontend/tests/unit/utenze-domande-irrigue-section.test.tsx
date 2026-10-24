@@ -184,6 +184,51 @@ describe("UtenzeDomandeIrrigueSection helpers", () => {
     expect(summary.availableYears).toEqual([2026, 2025, 2024]);
     expect(summary.latestActivityAt).toBe("2026-06-01T10:00:00.000Z");
   });
+
+  test("sums each area total independently across domande and keeps the latest activity", () => {
+    const summary = summarizeSubjectDomandeIrrigue([
+      buildDomanda({
+        anno: 2024,
+        tot_sup_irr_mq: "100,25",
+        tot_sup_richiesta_mq: null,
+        tot_sup_bonus_mq: "abc",
+        tot_sup_malus_mq: "0",
+        data_agg: "2025-01-01T00:00:00Z",
+        particelle: [buildDetail(), buildDetail()],
+      }),
+      buildDomanda({
+        anno: 2024,
+        tot_sup_irr_mq: "",
+        tot_sup_richiesta_mq: "-20.5",
+        tot_sup_bonus_mq: null,
+        tot_sup_malus_mq: "3.5",
+        data_agg: "2023-01-01T00:00:00Z",
+        particelle: [],
+      }),
+      buildDomanda({
+        anno: 2026,
+        tot_sup_irr_mq: "0.75",
+        tot_sup_richiesta_mq: "1,5",
+        tot_sup_bonus_mq: "",
+        tot_sup_malus_mq: null,
+        data_agg: null,
+        data_rett: null,
+        data_ins: null,
+        particelle: [buildDetail()],
+      }),
+    ]);
+
+    expect(summary).toEqual({
+      domandeCount: 3,
+      particelleCount: 3,
+      totalSupIrrMq: 101,
+      totalSupRichiestaMq: -19,
+      totalBonusMq: null,
+      totalMalusMq: 3.5,
+      availableYears: [2026, 2024],
+      latestActivityAt: "2025-01-01T00:00:00.000Z",
+    });
+  });
 });
 
 describe("UtenzeDomandeIrrigueSection", () => {

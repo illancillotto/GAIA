@@ -72,46 +72,29 @@ export function domandaStatusClassName(status: string | null): string {
   return "bg-sky-50 text-sky-700 ring-sky-200";
 }
 
+type DomandaAreaTotalField = "tot_sup_irr_mq" | "tot_sup_richiesta_mq" | "tot_sup_bonus_mq" | "tot_sup_malus_mq";
+
+function sumDomandaArea(items: CatDomandaIrrigua[], field: DomandaAreaTotalField): number | null {
+  let total = 0;
+  let hasValue = false;
+  for (const domanda of items) {
+    const value = parseDomandaDecimal(domanda[field]);
+    if (value != null) {
+      hasValue = true;
+      total += value;
+    }
+  }
+  return hasValue ? total : null;
+}
+
 export function summarizeSubjectDomandeIrrigue(items: CatDomandaIrrigua[]): SubjectDomandeIrrigueSummary {
   let particelleCount = 0;
-  let totalSupIrrMq = 0;
-  let totalSupRichiestaMq = 0;
-  let totalBonusMq = 0;
-  let totalMalusMq = 0;
-  let hasSupIrr = false;
-  let hasSupRichiesta = false;
-  let hasBonus = false;
-  let hasMalus = false;
   let latestTimestamp = 0;
   const years = new Set<number>();
 
   for (const domanda of items) {
     particelleCount += domanda.particelle.length;
     years.add(domanda.anno);
-
-    const supIrr = parseDomandaDecimal(domanda.tot_sup_irr_mq);
-    if (supIrr != null) {
-      hasSupIrr = true;
-      totalSupIrrMq += supIrr;
-    }
-
-    const supRichiesta = parseDomandaDecimal(domanda.tot_sup_richiesta_mq);
-    if (supRichiesta != null) {
-      hasSupRichiesta = true;
-      totalSupRichiestaMq += supRichiesta;
-    }
-
-    const bonus = parseDomandaDecimal(domanda.tot_sup_bonus_mq);
-    if (bonus != null) {
-      hasBonus = true;
-      totalBonusMq += bonus;
-    }
-
-    const malus = parseDomandaDecimal(domanda.tot_sup_malus_mq);
-    if (malus != null) {
-      hasMalus = true;
-      totalMalusMq += malus;
-    }
 
     const activityDate = domanda.data_agg ?? domanda.data_rett ?? domanda.data_ins;
     if (activityDate) {
@@ -125,10 +108,10 @@ export function summarizeSubjectDomandeIrrigue(items: CatDomandaIrrigua[]): Subj
   return {
     domandeCount: items.length,
     particelleCount,
-    totalSupIrrMq: hasSupIrr ? totalSupIrrMq : null,
-    totalSupRichiestaMq: hasSupRichiesta ? totalSupRichiestaMq : null,
-    totalBonusMq: hasBonus ? totalBonusMq : null,
-    totalMalusMq: hasMalus ? totalMalusMq : null,
+    totalSupIrrMq: sumDomandaArea(items, "tot_sup_irr_mq"),
+    totalSupRichiestaMq: sumDomandaArea(items, "tot_sup_richiesta_mq"),
+    totalBonusMq: sumDomandaArea(items, "tot_sup_bonus_mq"),
+    totalMalusMq: sumDomandaArea(items, "tot_sup_malus_mq"),
     availableYears: Array.from(years).sort((left, right) => right - left),
     latestActivityAt: latestTimestamp > 0 ? new Date(latestTimestamp).toISOString() : null,
   };
