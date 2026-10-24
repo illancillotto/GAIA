@@ -946,6 +946,44 @@ def test_load_popup_titolare_returns_none_without_identities(db: Session) -> Non
     assert gis_service._load_popup_titolare(db, anonymous.id) is None
 
 
+def test_load_popup_titolare_reads_owners_only_of_the_latest_25_utenze(db: Session) -> None:
+    particella = _particella(db)
+    beyond_limit = _utenza(db, particella.id, anno_campagna=1999, cco="CCO-OUT")
+    _intestatario(db, beyond_limit.id, denominazione="Fuori limite", anno_riferimento=2030)
+    for year in range(2000, 2025):
+        _utenza(db, particella.id, anno_campagna=year, cco=f"CCO-{year}")
+    _utenza(db, particella.id, anno_campagna=2025, cco="CCO-LAST", codice_fiscale=TAX_CODE)
+    db.commit()
+    session = PgRecordingSession(db)
+
+    titolare = gis_service._load_popup_titolare(session, particella.id)  # type: ignore[arg-type]
+
+    assert titolare is not None
+    assert titolare.model_dump() == {
+        "subject_id": None,
+        "subject_display_name": None,
+        "cco": "CCO-LAST",
+        "codice_fiscale": TAX_CODE,
+        "partita_iva": None,
+        "denominazione": None,
+        "titoli": None,
+        "source": "utenza",
+    }
+    assert [statement.kind for statement in session.statements] == ["orm", "orm"]
+    utenze_sql, intestatari_sql = (_flat(statement.sql) for statement in session.statements)
+    assert "FROM cat_utenze_irrigue" in utenze_sql
+    assert utenze_sql.endswith(
+        "ORDER BY cat_utenze_irrigue.anno_campagna DESC, cat_utenze_irrigue.created_at DESC "
+        "LIMIT %(param_1)s"
+    )
+    assert "FROM cat_utenza_intestatari" in intestatari_sql
+    assert "cat_utenza_intestatari.utenza_id IN (__[POSTCOMPILE_utenza_id_1])" in intestatari_sql
+    assert intestatari_sql.endswith(
+        "ORDER BY cat_utenza_intestatari.anno_riferimento DESC, "
+        "cat_utenza_intestatari.data_agg DESC, cat_utenza_intestatari.collected_at DESC"
+    )
+
+
 def test_popup_titolare_from_anagrafica_owner_variants() -> None:
     subject_id = uuid.uuid4()
     company = gis_service._popup_titolare_from_anagrafica_owner(

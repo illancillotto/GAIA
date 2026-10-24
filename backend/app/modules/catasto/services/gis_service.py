@@ -733,11 +733,10 @@ def _load_popup_titolare(db: Session, particella_uuid: uuid.UUID) -> ParticellaP
             continue
         if not (intestatario.denominazione or intestatario.codice_fiscale or intestatario.partita_iva):
             continue
-        utenza_for_intestatario = utenze_by_id.get(intestatario.utenza_id)
         return ParticellaPopupTitolare(
             subject_id=str(intestatario.subject_id) if intestatario.subject_id is not None else None,
             subject_display_name=intestatario.denominazione,
-            cco=utenza_for_intestatario.cco if utenza_for_intestatario is not None else None,
+            cco=utenze_by_id[intestatario.utenza_id].cco,
             codice_fiscale=intestatario.codice_fiscale,
             partita_iva=intestatario.partita_iva,
             denominazione=intestatario.denominazione,
