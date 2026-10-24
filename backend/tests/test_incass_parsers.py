@@ -1473,3 +1473,50 @@ def test_collapsed_info_text_fallback_matches_column_parsing() -> None:
         ]
 
     assert rows_key(fallback_result) == rows_key(column_result)
+
+
+_DOM_ZERO_SUMMARY_CASES = [
+    # (tokens, expected (distretto, foglio, particella, sub, sup_cata, manut, ist) or None)
+    (["0", "7", "6", "1323", "2.491", "9,09"], ("7", "6", "1323", None, "2491", "9.09", None)),
+    (
+        ["0", "7", "6", "1323", "2.491", "9,09", "6,49"],
+        ("7", "6", "1323", None, "2491", "9.09", "6.49"),
+    ),
+    (
+        ["0", "7", "6", "1323", "A", "491", "1.234,56"],
+        ("7", "6", "1323", "A", "491", "1234.56", None),
+    ),
+    (
+        ["0", "7", "6", "13A", "B2", "1.000", "0,50", "12,00"],
+        ("7", "6", "13A", "B2", "1000", "0.50", "12.00"),
+    ),
+    ([], None),
+    (["0"], None),
+    (["0", "7", "6", "1323", "2.491"], None),
+    (["0", "7", "6", "1323", "A", "2.491"], None),
+    (["1", "7", "6", "1323", "2.491", "9,09"], None),
+    (["0", "7", "x", "1323", "2.491", "9,09"], None),
+    (["0", "7", "6", "13-2", "2.491", "9,09"], None),
+    (["0", "7", "6", "1323", "ABCD", "2.491", "9,09"], None),
+    (["0", "7", "6", "1323", "2491,0", "9,09"], None),
+    (["0", "7", "6", "1323", "2.491", "9,09", "6,49", "1,00"], None),
+    (["0", "7", "6", "1323", "2.491", "9,09", "x"], None),
+    (["0", "7", "6", "1323", "2.491", "9.09"], None),
+    (["0", "7", "6", "1323", "2.491", "9,09", "6,49", "1,00", "2,00"], None),
+]
+
+
+@pytest.mark.parametrize(("tokens", "expected"), _DOM_ZERO_SUMMARY_CASES)
+def test_dom_zero_summary_row_tokens_table(tokens: list[str], expected: tuple | None) -> None:
+    row = _parse_dom_zero_summary_row_tokens(tokens)
+    if expected is None:
+        assert row is None
+        return
+    dis, fog, part, sub, cata, manut, ist = expected
+    assert row is not None
+    assert row.kind == "summary"
+    assert (row.distretto, row.foglio, row.particella, row.subalterno) == (dis, fog, part, sub)
+    assert row.domanda_irrigua is None
+    assert row.sup_catastale_are == Decimal(cata)
+    assert row.importo_manut == Decimal(manut)
+    assert row.importo_ist == (Decimal(ist) if ist is not None else None)

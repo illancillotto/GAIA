@@ -492,10 +492,11 @@ def _parse_dom_zero_summary_row_tokens(values: list[str]) -> _IncassRow | None:
         return None
     index = 4
     sub: str | None = None
-    if index < len(values) and _looks_like_subalterno(values[index]):
+    # len(values) >= 6 e index <= 5: values[index] esiste sempre, nessun bound check.
+    if _looks_like_subalterno(values[index]):
         sub = values[index]
         index += 1
-    if index >= len(values) or not _RE_INTERO_PUNTATO.match(values[index]):
+    if not _RE_INTERO_PUNTATO.match(values[index]):
         return None
     cata = values[index]
     amounts = values[index + 1:]
