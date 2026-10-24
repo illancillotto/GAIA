@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon, RefreshIcon, ServerIcon } from "@/components/ui/icons";
 import { getNetworkAlerts, getNetworkDashboard, getNetworkDevices, getNetworkFirewallLogCoverage, getNetworkFirewalls, triggerNetworkScan } from "@/lib/api";
-import { formatIpWithReference, getNetworkDeviceAdminUrl } from "@/lib/network-device-utils";
+import { formatIpWithReference, getDeviceDisplayLabel, getNetworkDeviceAdminUrl } from "@/lib/network-device-utils";
 import type { NetworkAlert, NetworkDashboardSummary, NetworkDevice, NetworkFirewallLogCoverageSummary } from "@/types/api";
 
 const emptySummary: NetworkDashboardSummary = {
@@ -341,7 +341,7 @@ function DashboardContent({ token }: { token: string }) {
                   className="flex w-full items-center justify-between rounded-lg border border-gray-100 px-4 py-3 text-left transition hover:bg-gray-50"
                 >
                   <div>
-                    <p className="text-sm font-medium text-gray-900">{device.resolved_label || device.display_name || device.hostname || device.ip_address}</p>
+                    <p className="text-sm font-medium text-gray-900">{getDeviceDisplayLabel(device)}</p>
                     <p className="mt-1 text-xs text-gray-500">{formatIpWithReference(device)} · {device.mac_address || "MAC n/d"}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {device.assigned_user?.is_placeholder_profile ? <Badge variant="warning">Profilo placeholder</Badge> : null}
@@ -387,7 +387,7 @@ function DashboardContent({ token }: { token: string }) {
                   className="flex w-full items-center justify-between rounded-lg border border-amber-100 bg-amber-50/40 px-4 py-3 text-left transition hover:bg-amber-50"
                 >
                   <div>
-                    <p className="text-sm font-medium text-gray-900">{device.resolved_label || device.display_name || device.hostname || device.ip_address}</p>
+                    <p className="text-sm font-medium text-gray-900">{getDeviceDisplayLabel(device)}</p>
                     <p className="mt-1 text-xs text-gray-500">{formatIpWithReference(device)} · {device.device_type || "tipo n/d"}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Badge variant="warning">Senza utente</Badge>
@@ -437,7 +437,7 @@ function DashboardContent({ token }: { token: string }) {
                   className="flex w-full items-center justify-between rounded-lg border border-gray-100 px-4 py-3 text-left transition hover:bg-gray-50"
                 >
                   <div>
-                    <p className="text-sm font-medium text-gray-900">{device.resolved_label || device.display_name || device.hostname || device.ip_address}</p>
+                    <p className="text-sm font-medium text-gray-900">{getDeviceDisplayLabel(device)}</p>
                     <p className="mt-1 text-xs text-gray-500">{formatIpWithReference(device)} · {device.mac_address || "MAC n/d"} · {device.device_type || "tipo n/d"}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {device.assigned_user?.is_placeholder_profile ? <Badge variant="warning">Profilo placeholder</Badge> : null}

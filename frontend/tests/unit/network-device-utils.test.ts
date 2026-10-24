@@ -4,6 +4,7 @@ import {
   buildDeviceTrackingKey,
   buildNetworkTrackingKey,
   formatIpWithReference,
+  getDeviceDisplayLabel,
   getDeviceReferenceLabel,
   getNetworkDeviceAdminUrl,
   isPrivateNetworkIp,
@@ -244,6 +245,17 @@ describe("device reference helpers", () => {
         assigned_user: null,
       }),
     ).toBeNull();
+  });
+});
+
+describe("getDeviceDisplayLabel", () => {
+  test.each([
+    { resolved_label: "Printer", display_name: "HP", hostname: "hp.local", expected: "Printer" },
+    { resolved_label: "", display_name: "HP", hostname: "hp.local", expected: "HP" },
+    { resolved_label: "", display_name: null, hostname: "hp.local", expected: "hp.local" },
+    { resolved_label: "", display_name: null, hostname: null, expected: "10.0.0.5" },
+  ])("returns $expected as the first non-empty label", ({ resolved_label, display_name, hostname, expected }) => {
+    expect(getDeviceDisplayLabel({ ip_address: "10.0.0.5", resolved_label, display_name, hostname })).toBe(expected);
   });
 });
 
