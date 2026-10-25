@@ -15666,3 +15666,43 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1590 -> 1580, Warning 2660 -> 2660, violation
   4250 -> 4240, callable cognitive >200 7 -> 7, somma cognitive 72810 -> 72694. Goal
   globale non raggiunto.
+
+## 2026-10-25 - Ondata 85 (gate mirati, prime applicazioni K667)
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - U692 catasto candidati particella (ripresa di R661, IMPROVED, esce da error 21/28 ->
+    14/20): punteggio base deciso una volta; tollerata da K667 (`file_loc_complexity_trade`
+    754 -> 760, -8/-6);
+  - U694 workspace Capacitas Terreni (ripresa della variante di R659, IMPROVED, la callback
+    esce da error): guardia `result &&` ridondante; tollerata da K667 (3094 -> 3096) e K581;
+  - U693 contatto di spedizione inCASS (ripresa di R670, IMPROVED; esce la cognitive):
+    ramo telefono applicato una volta;
+  - R699 wiki similarita delle richieste (IMPROVED, esce da error 31/25 -> 15/14): sei
+    controlli "presente e uguale" in un helper; tollerata da K667 (545 -> 549);
+  - R702 wiki parser degli eventi di streaming (IMPROVED, esce da error 38/19 -> 17/11);
+  - R696 sync Bonifica job scaduti (IMPROVED, -2 error): due blocchi identici in un helper;
+  - R700 terreni payload del certificato (IMPROVED, -2 error): due ordinamenti identici;
+  - R698 resolver live anagrafica Capacitas (IMPROVED, `enrich_match` esce da error):
+    blocco del certificato duplicato in due metodi;
+  - R695 presenze formula dei minuti extra (IMPROVED, -2 error): tre copie identiche in
+    `lib/presenze-extra-minutes.ts`;
+  - R703 report finale sync Bonifica (IMPROVED, -1 error), R701 transazioni flotta
+    (IMPROVED piccolo);
+  - T697 (TEST_ONLY): causa del flaky ricorrente `elaborazioni-archive-workspace` (timer di
+    revoca reale lasciato pendente da un test precedente) corretta nei test; date fisse
+    nel test degli analytics del supporto Wiki.
+- Bug preesistente documentato, non corretto (change funzionale dedicata): il resolver
+  live Capacitas di base chiama metodi che esistono solo nella sottoclasse authoritative
+  (ricerca massiva live e popup GIS con certificato con intestatari -> AttributeError).
+- Scoperta: `app/presenze/export/page.tsx` ha un `v8 ignore` sull'intera pagina; la sua
+  coverage reale non e misurata.
+- Gate (clone privato INT72, gate mirati): backend mirato 4039 passati, 26 skip e 3
+  fallimenti noti (contaminazione degli stub dei test Ruolo, 31/31 isolato); frontend
+  8584/8585 con il solo flaky `riordino-issue-panel-r434` (19/19 isolato x3); smoke, tsc,
+  eslint, quality-test, complexity-check, next build, ratchet merge-base e branch a zero
+  finding; lint-backend con il solo residuo `ruolo/repositories.py`; Graphify catasto,
+  wiki, operazioni, presenze, frontend e backend exit 0.
+- Metriche di repository: Error 1580 -> 1563, Warning 2660 -> 2670, violation
+  4240 -> 4233, callable cognitive >200 7 -> 7, somma cognitive 72694 -> 72544. Goal
+  globale non raggiunto.
