@@ -106,6 +106,17 @@ def _field_value_from_container(container) -> str | None:
     return text or None
 
 
+def _label_target_value(target_field) -> str:
+    if target_field.name == "textarea":
+        value = target_field.get_text(strip=False).strip()
+    elif target_field.name == "select":
+        selected = target_field.find("option", selected=True)
+        value = clean_html_text(selected.get_text()) if selected else ""
+    else:
+        value = target_field.get("value") or target_field.get("placeholder") or ""
+    return clean_html_text(value)
+
+
 def _extract_labeled_values(html: str) -> dict[str, str]:
     soup = BeautifulSoup(html, "html.parser")
     result: dict[str, str] = {}
@@ -122,15 +133,7 @@ def _extract_labeled_values(html: str) -> dict[str, str]:
         if target_field is None:
             continue
 
-        if target_field.name == "textarea":
-            value = target_field.get_text(strip=False).strip()
-        elif target_field.name == "select":
-            selected = target_field.find("option", selected=True)
-            value = clean_html_text(selected.get_text()) if selected else ""
-        else:
-            value = target_field.get("value") or target_field.get("placeholder") or ""
-
-        value = clean_html_text(value)
+        value = _label_target_value(target_field)
         if value:
             result[label_text.lower()] = value
 
