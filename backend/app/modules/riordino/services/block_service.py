@@ -884,12 +884,12 @@ def create_phase2_practice_from_block(db: Session, block_id: UUID, data: dict, c
             phase.status = PhaseStatus.in_progress.value
             phase.started_at = now
 
-    for snapshot in sorted(snapshots, key=lambda item: (item.foglio or "", item.particella or "")):
+    for snapshot in sorted(snapshots, key=lambda item: (item.foglio, item.particella)):
         db.add(
             RiordinoParcelLink(
                 practice_id=practice.id,
-                foglio=snapshot.foglio or "",
-                particella=snapshot.particella or "",
+                foglio=snapshot.foglio,
+                particella=snapshot.particella,
                 source="riordino_block",
                 notes=(
                     f"Snapshot {snapshot.national_cadastral_reference}; "
