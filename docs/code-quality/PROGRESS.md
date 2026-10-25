@@ -15903,3 +15903,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   Graphify code a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT79 vs INT78): Error 1497 -> 1494, Warning 2705 -> 2703, somma cognitive
   71934 -> 71893, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 93 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta, review indipendente per R792;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - escono da error: R799 riepilogo VPN bypass (sei `or 0` su COUNT, quattro query identiche
+    in un helper con SQL byte-identico; 26/21/86 -> 14/9/66), R792 client ANPR (gestione errori
+    di C030/C004 e dati richiesta deduplicati, differenziale di 140 scenari byte-identico; C030
+    esce, C004 da 3 a 1 error; nota: funcName/lineno dei log ora puntano all'helper), R794
+    metadati SNMP (mappa OID e fallback ridondanti; 30/16 -> 22/13), R793 traffico per
+    dispositivo (ternario ripetuto 5 volte in un helper; con nota: decisioni per chiamata
+    nell'helper), R802 guida liquidazione banca ore (sei condizioni ridondanti; esce cyclomatic
+    e LOC, cognitive 30 resta: REORGANIZED per regola ondata 5);
+  - riduzioni dentro la fascia: R791 ricerca GIS per denominazione (quattro rami morti,
+    `tax_pattern` sempre valorizzato, SQL byte-identico), R795 dettaglio mezzo, R796 pagina del
+    modulo Rete (guscio ripetuto nei due rami), R800 rifornimenti WhiteCompany (codice morto);
+  - solo test: R798 DataTable condivisa e R801 explainer anomalie Catasto (coverage 32% -> 100%);
+  - parcheggiate in attesa di decisione utente: R797 campanella notifiche Riordino ed estrazione
+    dell'intestazione di R798 (estrazioni neutre di pannelli/intestazioni).
+- Gate INT80 (giro completo): backend 14532 passati / 449 skip / 2 falliti in
+  `test_elaborazioni_posta_online.py`, test dipendente dall'ora (la suite e girata alle 23:57 e il
+  test assume che l'ora corrente sia fuori dalla finestra 23-1); nessun file Posta Online toccato,
+  bug preesistente del test da correggere a parte. Frontend 8673/8673, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT80 vs INT79): Error 1494 -> 1483, Warning 2703 -> 2712, somma cognitive
+  71893 -> 71848, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
