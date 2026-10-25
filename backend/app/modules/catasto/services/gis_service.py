@@ -34,6 +34,7 @@ from app.modules.catasto.schemas.gis_schemas import (
     FoglioAggr,
     GisExportFormat,
     GisFilters,
+    GisParticellaRef,
     GisResolveItemResult,
     GisResolveRefsRequest,
     GisResolveRefsResponse,
@@ -1659,6 +1660,17 @@ def _parse_preview(data: list[dict[str, Any]] | None) -> list[ParticellaGisSumma
     return [ParticellaGisSummary(**row) for row in data]
 
 
+def _resolve_item_inputs(row: GisParticellaRef, idx: int) -> dict[str, Any]:
+    return {
+        "row_index": row.row_index if row.row_index is not None else idx,
+        "comune_input": row.comune,
+        "sezione_input": row.sezione,
+        "foglio_input": row.foglio,
+        "particella_input": row.particella,
+        "sub_input": row.sub,
+    }
+
+
 def resolve_particelle_refs(db: Session, body: GisResolveRefsRequest) -> GisResolveRefsResponse:
     items = body.items[: body.limit]
     results: list[GisResolveItemResult] = []
@@ -1674,12 +1686,7 @@ def resolve_particelle_refs(db: Session, body: GisResolveRefsRequest) -> GisReso
         if not comune_norm or not foglio_norm or not particella_norm:
             results.append(
                 GisResolveItemResult(
-                    row_index=row.row_index if row.row_index is not None else idx,
-                    comune_input=row.comune,
-                    sezione_input=row.sezione,
-                    foglio_input=row.foglio,
-                    particella_input=row.particella,
-                    sub_input=row.sub,
+                    **_resolve_item_inputs(row, idx),
                     esito="INVALID_ROW",
                     message="Campi obbligatori mancanti (comune/foglio/particella).",
                 )
@@ -1719,12 +1726,7 @@ def resolve_particelle_refs(db: Session, body: GisResolveRefsRequest) -> GisReso
         if len(matches) == 0:
             results.append(
                 GisResolveItemResult(
-                    row_index=row.row_index if row.row_index is not None else idx,
-                    comune_input=row.comune,
-                    sezione_input=row.sezione,
-                    foglio_input=row.foglio,
-                    particella_input=row.particella,
-                    sub_input=row.sub,
+                    **_resolve_item_inputs(row, idx),
                     esito="NOT_FOUND",
                     message="Nessuna particella trovata.",
                 )
@@ -1734,12 +1736,7 @@ def resolve_particelle_refs(db: Session, body: GisResolveRefsRequest) -> GisReso
         if len(matches) > 1:
             results.append(
                 GisResolveItemResult(
-                    row_index=row.row_index if row.row_index is not None else idx,
-                    comune_input=row.comune,
-                    sezione_input=row.sezione,
-                    foglio_input=row.foglio,
-                    particella_input=row.particella,
-                    sub_input=row.sub,
+                    **_resolve_item_inputs(row, idx),
                     esito="MULTIPLE_MATCHES",
                     message=f"Trovate {len(matches)} particelle. Specifica meglio comune/sezione/sub.",
                 )
@@ -1750,12 +1747,7 @@ def resolve_particelle_refs(db: Session, body: GisResolveRefsRequest) -> GisReso
         found_ids.append(pid)
         results.append(
             GisResolveItemResult(
-                row_index=row.row_index if row.row_index is not None else idx,
-                comune_input=row.comune,
-                sezione_input=row.sezione,
-                foglio_input=row.foglio,
-                particella_input=row.particella,
-                sub_input=row.sub,
+                **_resolve_item_inputs(row, idx),
                 esito="FOUND",
                 message="OK",
                 particella_id=pid,

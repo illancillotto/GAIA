@@ -2281,3 +2281,56 @@ def test_resolve_particelle_refs_skips_geometry_when_disabled_or_nothing_found(d
     assert without_geometry.results[0].particella_id == str(particella.id)
     assert (nothing_found.not_found, nothing_found.geojson) == (1, None)
     assert session.statements == []
+
+
+def test_resolve_particelle_refs_echoes_inputs_for_every_outcome(db: Session) -> None:
+    _particella(db, foglio="5", particella="50")
+    _particella(db, foglio="9", particella="1")
+    _particella(db, foglio="9", particella="1", subalterno="1")
+    db.commit()
+    body = GisResolveRefsRequest(
+        items=[
+            GisParticellaRef(comune=" ", sezione="A", foglio="5", particella="50", sub="3"),
+            GisParticellaRef(comune="ARBOREA", foglio="6", particella="60", sub="4", row_index=7),
+            GisParticellaRef(comune="ARBOREA", foglio="9", particella="1"),
+            GisParticellaRef(comune="ARBOREA", foglio="005", particella="050", row_index=0),
+        ],
+        include_geometry=False,
+    )
+
+    response = gis_service.resolve_particelle_refs(PgRecordingSession(db), body)  # type: ignore[arg-type]
+
+    echoed = [
+        (
+            r.row_index,
+            r.comune_input,
+            r.sezione_input,
+            r.foglio_input,
+            r.particella_input,
+            r.sub_input,
+            r.esito,
+        )
+        for r in response.results
+    ]
+    assert echoed == [
+        (0, " ", "A", "5", "50", "3", "INVALID_ROW"),
+        (7, "ARBOREA", None, "6", "60", "4", "NOT_FOUND"),
+        (2, "ARBOREA", None, "9", "1", None, "MULTIPLE_MATCHES"),
+        (0, "ARBOREA", None, "005", "050", None, "FOUND"),
+    ]
+    echoed_fields = {
+        "row_index",
+        "comune_input",
+        "sezione_input",
+        "foglio_input",
+        "particella_input",
+        "sub_input",
+        "esito",
+        "message",
+    }
+    assert [r.model_fields_set for r in response.results] == [
+        echoed_fields,
+        echoed_fields,
+        echoed_fields,
+        echoed_fields | {"particella_id"},
+    ]
