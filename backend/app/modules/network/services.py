@@ -610,15 +610,9 @@ def _resolve_http_metadata(ip_address: str, open_ports: Iterable[int]) -> Enrich
         return EnrichmentMetadata()
 
     ports = set(open_ports)
-    candidates: list[tuple[str, int]] = []
-    if 80 in ports:
-        candidates.append(("http", 80))
-    if 443 in ports:
-        candidates.append(("https", 443))
-    if not candidates:
-        return EnrichmentMetadata()
-
-    for scheme, port in candidates:
+    for scheme, port in (("http", 80), ("https", 443)):
+        if port not in ports:
+            continue
         base_url = f"{scheme}://{ip_address}:{port}/"
         try:
             with httpx.Client(
@@ -648,14 +642,14 @@ def _resolve_http_metadata(ip_address: str, open_ports: Iterable[int]) -> Enrich
         vendor, model_name, operating_system = _classify_http_identity(title, server, device_name)
 
         metadata_sources: dict[str, str] = {}
-        if title:
-            metadata_sources["http_title"] = title
-        if device_name:
-            metadata_sources["http_device_name"] = device_name
-        if server:
-            metadata_sources["http_server"] = server
-        if refresh_target:
-            metadata_sources["http_refresh_target"] = refresh_target
+        for source_key, source_value in (
+            ("http_title", title),
+            ("http_device_name", device_name),
+            ("http_server", server),
+            ("http_refresh_target", refresh_target),
+        ):
+            if source_value:
+                metadata_sources[source_key] = source_value
         if metadata_sources:
             metadata_sources["http"] = f"{scheme}:{port}"
 
