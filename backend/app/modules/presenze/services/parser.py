@@ -61,9 +61,25 @@ def normalize_portal_key(value: object | None) -> str:
     return (normalized or "").casefold()
 
 
+def _normalized_text_map(value: object) -> dict[str, str]:
+    if not isinstance(value, dict):
+        return {}
+    return {
+        normalize_portal_text(key) or "": normalize_portal_text(item) or ""
+        for key, item in value.items()
+        if normalize_portal_text(key) and normalize_portal_text(item)
+    }
+
+
+def _normalized_text_row(item: dict[Any, Any]) -> dict[str, str]:
+    return {str(key): normalize_portal_text(value) or "" for key, value in item.items() if normalize_portal_text(value)}
+
+
+def _detail_dict_items(daily_row: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    return [item for item in (daily_row.get(key) or []) if isinstance(item, dict)]
+
+
 def extract_detail_payload(daily_row: dict[str, Any]) -> dict[str, Any]:
-    summary_map = daily_row.get("detail_day_summary") if isinstance(daily_row.get("detail_day_summary"), dict) else {}
-    totals_map = daily_row.get("detail_day_totals") if isinstance(daily_row.get("detail_day_totals"), dict) else {}
     return {
         "title": normalize_portal_text(daily_row.get("detail_title")),
         "status": normalize_portal_text(daily_row.get("detail_status")),
@@ -73,27 +89,11 @@ def extract_detail_payload(daily_row: dict[str, Any]) -> dict[str, Any]:
         "schedule_type": normalize_portal_text(daily_row.get("detail_schedule_type")),
         "theoretical_hours": normalize_portal_text(daily_row.get("detail_theoretical_hours")),
         "absence_hours": normalize_portal_text(daily_row.get("detail_absence_hours")),
-        "day_summary": {
-            normalize_portal_text(key) or "": normalize_portal_text(value) or ""
-            for key, value in summary_map.items()
-            if normalize_portal_text(key) and normalize_portal_text(value)
-        },
-        "day_totals": {
-            normalize_portal_text(key) or "": normalize_portal_text(value) or ""
-            for key, value in totals_map.items()
-            if normalize_portal_text(key) and normalize_portal_text(value)
-        },
-        "requests": [
-            {str(key): normalize_portal_text(value) or "" for key, value in item.items() if normalize_portal_text(value)}
-            for item in (daily_row.get("detail_requests") or [])
-            if isinstance(item, dict)
-        ],
-        "anomalies": [
-            {str(key): normalize_portal_text(value) or "" for key, value in item.items() if normalize_portal_text(value)}
-            for item in (daily_row.get("detail_anomalies") or [])
-            if isinstance(item, dict)
-        ],
-        "punch_rows": [_normalize_detail_punch_row(item) for item in (daily_row.get("detail_punch_rows") or []) if isinstance(item, dict)],
+        "day_summary": _normalized_text_map(daily_row.get("detail_day_summary")),
+        "day_totals": _normalized_text_map(daily_row.get("detail_day_totals")),
+        "requests": [_normalized_text_row(item) for item in _detail_dict_items(daily_row, "detail_requests")],
+        "anomalies": [_normalized_text_row(item) for item in _detail_dict_items(daily_row, "detail_anomalies")],
+        "punch_rows": [_normalize_detail_punch_row(item) for item in _detail_dict_items(daily_row, "detail_punch_rows")],
         "text": normalize_portal_text(daily_row.get("detail_text")),
         "error": normalize_portal_text(daily_row.get("detail_error")),
     }
@@ -107,7 +107,7 @@ def _first_present_alias(normalized: dict[str, str], aliases: tuple[str, ...]) -
 
 
 def _normalize_detail_punch_row(item: dict[str, Any]) -> dict[str, str]:
-    normalized = {str(key): normalize_portal_text(value) or "" for key, value in item.items() if normalize_portal_text(value)}
+    normalized = _normalized_text_row(item)
     # Values are non-empty, so the first present alias wins; re-setting an existing canonical key is a no-op.
     time_value = _first_present_alias(normalized, ("Ora", "ora", "Orario", "orario", "col_1"))
     direction = _first_present_alias(normalized, ("EU", "eu", "Verso", "verso", "col_2"))
