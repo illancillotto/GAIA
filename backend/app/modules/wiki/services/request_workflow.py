@@ -127,6 +127,10 @@ def build_request_dedupe_key(
     )
 
 
+def _present_and_equal(left: str | None, right: str | None) -> bool:
+    return bool(left) and left == right
+
+
 def request_similarity(source: WikiRequest, candidate: WikiRequest) -> tuple[float, str]:
     source_tokens = request_tokens(
         source.user_question,
@@ -145,20 +149,22 @@ def request_similarity(source: WikiRequest, candidate: WikiRequest) -> tuple[flo
 
     overlap = len(source_tokens & candidate_tokens)
     score = overlap / max(1, min(len(source_tokens), len(candidate_tokens)))
+    same_module = _present_and_equal(source.module_key, candidate.module_key)
+    same_entity = _present_and_equal(source.context_entity_key, candidate.context_entity_key)
     if source.request_type == candidate.request_type:
         score += 0.12
-    if source.module_key and source.module_key == candidate.module_key:
+    if same_module:
         score += 0.10
-    if source.page_path and source.page_path == candidate.page_path:
+    if _present_and_equal(source.page_path, candidate.page_path):
         score += 0.08
-    if source.context_entity_key and source.context_entity_key == candidate.context_entity_key:
+    if same_entity:
         score += 0.16
 
-    if source.dedupe_key and source.dedupe_key == candidate.dedupe_key:
+    if _present_and_equal(source.dedupe_key, candidate.dedupe_key):
         return 1.0, "contesto e testo quasi identici"
-    if source.context_entity_key and source.context_entity_key == candidate.context_entity_key:
+    if same_entity:
         return min(score, 0.98), "stessa entità e sintomi simili"
-    if source.module_key and source.module_key == candidate.module_key and overlap >= 2:
+    if same_module and overlap >= 2:
         return min(score, 0.95), "stesso modulo con lessico sovrapponibile"
     if overlap >= 3:
         return min(score, 0.9), "descrizione molto simile"
