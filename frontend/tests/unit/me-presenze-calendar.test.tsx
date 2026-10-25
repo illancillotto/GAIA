@@ -216,4 +216,62 @@ describe("PresenzeMonthlyCalendar", () => {
 
     expect(onOpenDailyRecord).toHaveBeenCalledWith("compiled");
   });
+
+  test.each([
+    {
+      name: "null minutes and km fall back to zero",
+      overrides: {},
+      metrics: ["Ord 0.0 h", "Extra 0.0 h", "Ass 0.0 h", "KM 0"],
+    },
+    {
+      name: "zero minutes stay zero",
+      overrides: { ordinary_minutes: 0, effective_extra_minutes: 0, absence_minutes: 0, km_value: 0 },
+      metrics: ["Ord 0.0 h", "Extra 0.0 h", "Ass 0.0 h", "KM 0"],
+    },
+    {
+      name: "minutes are rendered as hours with one decimal",
+      overrides: { ordinary_minutes: 90, effective_extra_minutes: 45, absence_minutes: 125, km_value: 7.5 },
+      metrics: ["Ord 1.5 h", "Extra 0.8 h", "Ass 2.1 h", "KM 7.5"],
+    },
+  ])("renders the metric chips when $name", ({ overrides, metrics }) => {
+    render(
+      <PresenzeMonthlyCalendar
+        monthStart="2026-08-01"
+        today="2026-08-05"
+        onOpenDailyRecord={vi.fn()}
+        records={[dailyRecord({ id: "metrics", work_date: "2026-08-05", ...overrides })]}
+      />,
+    );
+
+    const cell = screen.getByRole("button", { name: "Apri dettaglio presenze mer 05/08/2026" });
+    for (const metric of metrics) {
+      expect(within(cell).getByText(metric)).toBeInTheDocument();
+    }
+  });
+
+  test.each([
+    { name: "entry and exit", entry_time: "08:00", exit_time: "12:00", label: "08:00-12:00" },
+    { name: "entry only", entry_time: "08:00", exit_time: null, label: "08:00---:--" },
+    { name: "exit only", entry_time: null, exit_time: "12:00", label: "--:---12:00" },
+    { name: "empty strings", entry_time: "", exit_time: "", label: "--:-----:--" },
+    { name: "neither", entry_time: null, exit_time: null, label: "--:-----:--" },
+  ])("renders the punch chip for $name", ({ entry_time, exit_time, label }) => {
+    render(
+      <PresenzeMonthlyCalendar
+        monthStart="2026-08-01"
+        today="2026-08-05"
+        onOpenDailyRecord={vi.fn()}
+        records={[
+          dailyRecord({
+            id: "punch",
+            work_date: "2026-08-05",
+            punches: [{ id: "p", daily_record_id: "punch", sequence: 1, entry_time, exit_time, terminal_label: null }],
+          }),
+        ]}
+      />,
+    );
+
+    const cell = screen.getByRole("button", { name: "Apri dettaglio presenze mer 05/08/2026" });
+    expect(within(cell).getByText(label)).toBeInTheDocument();
+  });
 });

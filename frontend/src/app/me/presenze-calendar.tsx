@@ -43,6 +43,10 @@ function formatHours(minutes: number): string {
   return `${(minutes / 60).toFixed(1)} h`;
 }
 
+function punchTimeLabel(value: string | null): string {
+  return value || "--:--";
+}
+
 function formatDateLabel(value: string): string {
   return new Intl.DateTimeFormat("it-IT", {
     weekday: "short",
@@ -172,7 +176,7 @@ export function PresenzeMonthlyCalendar({ monthStart, records, onOpenDailyRecord
                   <div className="mt-2 flex flex-wrap gap-1">
                     {record.punches.slice(0, 2).map((punch) => (
                       <span key={punch.id} className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] text-gray-600">
-                        {punch.entry_time || "--:--"}-{punch.exit_time || "--:--"}
+                        {punchTimeLabel(punch.entry_time)}-{punchTimeLabel(punch.exit_time)}
                       </span>
                     ))}
                     {record.punches.length > 2 ? <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] text-gray-500">+{record.punches.length - 2}</span> : null}
