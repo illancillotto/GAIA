@@ -520,8 +520,6 @@ def _load_latest_ruolo_rows(db: Session, particella_ids: list) -> dict:
         ).all()
         grouped: dict[UUID, list] = {}
         for row in rows:
-            if row.particella_id is None:  # pragma: no cover - guarded by the SQL predicate above.
-                continue
             grouped.setdefault(row.particella_id, []).append(row)
 
         for particella_id, grouped_rows in grouped.items():
@@ -555,9 +553,9 @@ def _load_latest_ruolo_rows(db: Session, particella_ids: list) -> dict:
                 (_decimal_or_none(row.sup_catastale_ha) for row in year_rows if _has_positive_decimal(_decimal_or_none(row.sup_catastale_ha))),
                 default=None,
             )
-            importo_manut = sum((_decimal_or_none(row.importo_manut) or Decimal("0") for row in year_rows), Decimal("0"))
-            importo_irrig = sum((_decimal_or_none(row.importo_irrig) or Decimal("0") for row in year_rows), Decimal("0"))
-            importo_ist = sum((_decimal_or_none(row.importo_ist) or Decimal("0") for row in year_rows), Decimal("0"))
+            importo_manut = sum((_decimal_or_zero(row.importo_manut) for row in year_rows), Decimal("0"))
+            importo_irrig = sum((_decimal_or_zero(row.importo_irrig) for row in year_rows), Decimal("0"))
+            importo_ist = sum((_decimal_or_zero(row.importo_ist) for row in year_rows), Decimal("0"))
             rows_by_particella[particella_id] = _PreferredRuoloRow(
                 particella_id=particella_id,
                 coltura=next(iter(distinct_colture.values())) if len(distinct_colture) == 1 else preferred_row.coltura,
