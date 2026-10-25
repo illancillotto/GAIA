@@ -2202,3 +2202,122 @@ async def test_run_daily_job_loop_stop_conditions_preserve_selection_and_counter
         10,
     )
     assert job_run.notes == "job completed"
+
+
+_SHARED_PREFIX_ENTRYPOINTS = [
+    pytest.param(sync_single_subject, id="sync_single_subject"),
+    pytest.param(verify_single_subject_death_date, id="verify_single_subject_death_date"),
+]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("entrypoint", _SHARED_PREFIX_ENTRYPOINTS)
+async def test_shared_subject_prefix_logs_c030_and_stops_on_not_found(db_session: Session, entrypoint) -> None:
+    subject = _create_person_subject(db_session, "RSSMRA80A01H501X", stato_anpr="deceased")
+    client = AsyncMock()
+    client.c030_get_anpr_id = AsyncMock(
+        return_value=C030Result(
+            success=False,
+            anpr_id=None,
+            id_operazione_anpr="op-c030-prefix",
+            esito="not_found",
+            error_detail="EN122 | E | Soggetto non registrato in ANPR",
+            id_operazione_client="client-c030-prefix",
+        )
+    )
+    client.c004_check_death = AsyncMock()
+
+    result = await entrypoint(str(subject.id), db_session, "manual-test", object(), client)
+
+    db_session.expire_all()
+    person = db_session.get(AnagraficaPerson, subject.id)
+    logs = db_session.scalars(select(AnprCheckLog).where(AnprCheckLog.subject_id == subject.id)).all()
+
+    assert (result.subject_id, result.success, result.esito, result.anpr_id, result.calls_made) == (
+        str(subject.id),
+        False,
+        "not_found",
+        None,
+        1,
+    )
+    assert result.message == _build_result_message("not_found", "EN122 | E | Soggetto non registrato in ANPR")
+    assert person is not None
+    assert (person.stato_anpr, person.anpr_id, person.last_anpr_check_at) == ("not_found_anpr", None, None)
+    assert person.last_c030_check_at is not None
+    assert len(logs) == 1
+    log = logs[0]
+    assert (
+        log.call_type,
+        log.id_operazione_client,
+        log.id_operazione_anpr,
+        log.esito,
+        log.error_detail,
+        log.data_decesso_anpr,
+        log.triggered_by,
+    ) == (
+        "C030",
+        "client-c030-prefix",
+        "op-c030-prefix",
+        "not_found",
+        "EN122 | E | Soggetto non registrato in ANPR",
+        None,
+        "manual-test",
+    )
+    assert log.created_at.replace(tzinfo=None) == person.last_c030_check_at.replace(tzinfo=None)
+    client.c030_get_anpr_id.assert_awaited_once_with("RSSMRA80A01H501X", str(subject.id).split("-")[0])
+    client.c004_check_death.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("entrypoint", "expected_calls", "expected_infer_awaits"),
+    [
+        pytest.param(sync_single_subject, 2, 0, id="sync_single_subject-c030+c004"),
+        pytest.param(verify_single_subject_death_date, 3, 1, id="verify_single_subject_death_date-c030+inference"),
+    ],
+)
+async def test_shared_subject_prefix_stores_anpr_id_and_counts_c030_call(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch, entrypoint, expected_calls: int, expected_infer_awaits: int
+) -> None:
+    subject = _create_person_subject(db_session, "RSSMRA80A01H501Y", stato_anpr="deceased")
+    client = AsyncMock()
+    client.c030_get_anpr_id = AsyncMock(
+        return_value=C030Result(
+            success=True,
+            anpr_id="ANPR-PREFIX",
+            id_operazione_anpr="op-c030-ok",
+            esito="anpr_id_found",
+            error_detail=None,
+            id_operazione_client="client-c030-ok",
+        )
+    )
+    client.c004_check_death = AsyncMock(
+        return_value=C004Result(
+            success=True,
+            esito="deceased",
+            data_decesso=date(2024, 3, 1),
+            id_operazione_anpr="op-c004",
+            error_detail=None,
+            id_operazione_client="client-c004",
+            raw_response={},
+        )
+    )
+    infer_mock = AsyncMock(return_value=(date(2024, 3, 1), 2))
+    monkeypatch.setattr("app.modules.utenze.anpr.service._infer_death_date_by_exclusion", infer_mock)
+
+    result = await entrypoint(str(subject.id), db_session, "manual-test", object(), client)
+
+    db_session.expire_all()
+    person = db_session.get(AnagraficaPerson, subject.id)
+    c030_logs = db_session.scalars(
+        select(AnprCheckLog).where(AnprCheckLog.subject_id == subject.id, AnprCheckLog.call_type == "C030")
+    ).all()
+
+    assert (result.success, result.esito, result.anpr_id, result.data_decesso) == (True, "deceased", "ANPR-PREFIX", date(2024, 3, 1))
+    assert result.calls_made == expected_calls
+    assert infer_mock.await_count == expected_infer_awaits
+    assert person is not None
+    assert (person.anpr_id, person.stato_anpr, person.data_decesso) == ("ANPR-PREFIX", "deceased", date(2024, 3, 1))
+    assert len(c030_logs) == 1
+    assert (c030_logs[0].esito, c030_logs[0].triggered_by) == ("anpr_id_found", "manual-test")
+    client.c030_get_anpr_id.assert_awaited_once_with("RSSMRA80A01H501Y", str(subject.id).split("-")[0])

@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 import anyio
@@ -511,15 +511,20 @@ async def refresh_capacitas_deceased_flags(
     )
 
 
-async def sync_single_subject(
+class _AnprPersonContext(NamedTuple):
+    subject: AnagraficaSubject
+    person: AnagraficaPerson
+    now: datetime
+    subject_id_short: str
+    calls_made: int
+
+
+async def _load_person_with_anpr_id(
     subject_id: str,
     db: AsyncSession,
     triggered_by: str,
-    auth: Any,
     client: AnprClient,
-    *,
-    resolve_death_date: bool = True,
-) -> AnprSyncResult:
+) -> _AnprPersonContext | AnprSyncResult:
     stmt = (
         select(AnagraficaSubject, AnagraficaPerson)
         .join(AnagraficaPerson, AnagraficaPerson.subject_id == AnagraficaSubject.id)
@@ -581,6 +586,23 @@ async def sync_single_subject(
             )
 
         person.anpr_id = c030_result.anpr_id
+
+    return _AnprPersonContext(subject, person, now, subject_id_short, calls_made)
+
+
+async def sync_single_subject(
+    subject_id: str,
+    db: AsyncSession,
+    triggered_by: str,
+    auth: Any,
+    client: AnprClient,
+    *,
+    resolve_death_date: bool = True,
+) -> AnprSyncResult:
+    loaded = await _load_person_with_anpr_id(subject_id, db, triggered_by, client)
+    if isinstance(loaded, AnprSyncResult):
+        return loaded
+    subject, person, now, subject_id_short, calls_made = loaded
 
     c004_result = await _run_c004_check_and_log(
         db,
@@ -651,65 +673,10 @@ async def verify_single_subject_death_date(
     client: AnprClient,
 ) -> AnprSyncResult:
     del auth
-    stmt = (
-        select(AnagraficaSubject, AnagraficaPerson)
-        .join(AnagraficaPerson, AnagraficaPerson.subject_id == AnagraficaSubject.id)
-        .where(AnagraficaSubject.id == uuid.UUID(subject_id))
-        .where(AnagraficaSubject.subject_type == AnagraficaSubjectType.PERSON.value)
-    )
-    row = (await _maybe_await(db.execute(stmt))).one_or_none()
-    if row is None:
-        return AnprSyncResult(
-            subject_id=subject_id,
-            success=False,
-            esito="error",
-            calls_made=0,
-            message="Soggetto non trovato o non persona fisica",
-        )
-
-    subject, person = row
-    if not person.codice_fiscale:
-        return AnprSyncResult(
-            subject_id=subject_id,
-            success=False,
-            esito="error",
-            calls_made=0,
-            message="Codice fiscale mancante",
-        )
-
-    now = datetime.now(UTC)
-    subject_id_short = str(subject.id).split("-")[0]
-    calls_made = 0
-
-    if not person.anpr_id:
-        c030_result = await client.c030_get_anpr_id(person.codice_fiscale, subject_id_short)
-        calls_made += 1
-        person.last_c030_check_at = now
-        db.add(
-            AnprCheckLog(
-                subject_id=subject.id,
-                call_type="C030",
-                id_operazione_client=c030_result.id_operazione_client,
-                id_operazione_anpr=c030_result.id_operazione_anpr,
-                esito=c030_result.esito,
-                error_detail=c030_result.error_detail,
-                data_decesso_anpr=None,
-                triggered_by=triggered_by,
-                created_at=now,
-            )
-        )
-        if c030_result.esito != "anpr_id_found":
-            person.stato_anpr = _map_person_status(c030_result.esito)
-            await _maybe_await(db.commit())
-            return AnprSyncResult(
-                subject_id=subject_id,
-                success=False,
-                esito=c030_result.esito,
-                anpr_id=None,
-                calls_made=calls_made,
-                message=_build_result_message(c030_result.esito, c030_result.error_detail),
-            )
-        person.anpr_id = c030_result.anpr_id
+    loaded = await _load_person_with_anpr_id(subject_id, db, triggered_by, client)
+    if isinstance(loaded, AnprSyncResult):
+        return loaded
+    subject, person, now, subject_id_short, calls_made = loaded
 
     if person.stato_anpr != "deceased":
         await _maybe_await(db.commit())
