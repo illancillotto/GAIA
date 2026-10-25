@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import logging
@@ -481,15 +482,18 @@ def _sync_entity_rows(
     raise RuntimeError(f"Entity `{entity}` non supportata")
 
 
-def _load_entity_job(
+def _iter_entity_jobs(
     db: Session,
     job_ids_by_entity: dict[str, str],
-    entity: str,
-) -> WCSyncJob | None:
-    job_id = job_ids_by_entity.get(entity)
-    if not job_id:
-        return None
-    return db.get(WCSyncJob, uuid.UUID(job_id))
+    entities: list[str],
+) -> Iterator[tuple[str, WCSyncJob]]:
+    for entity in entities:
+        job_id = job_ids_by_entity.get(entity)
+        if not job_id:
+            continue
+        job = db.get(WCSyncJob, uuid.UUID(job_id))
+        if job is not None:
+            yield entity, job
 
 
 def _mark_job_failed(job: WCSyncJob, exc: Exception) -> None:
@@ -534,11 +538,7 @@ async def _run_bonifica_sync_background(
         mark_credential_used(db, credential.id, authenticated_url=session.authenticated_url)
         clients = _build_bonifica_clients(manager)
 
-        for entity in entities:
-            job = _load_entity_job(db, job_ids_by_entity, entity)
-            if job is None:
-                continue
-
+        for entity, job in _iter_entity_jobs(db, job_ids_by_entity, entities):
             job.status = "running"
             db.commit()
 
@@ -556,10 +556,7 @@ async def _run_bonifica_sync_background(
         logger.exception("Bonifica sync bootstrap failed before entity execution")
         if credential_id is not None:
             mark_credential_error(db, credential_id, str(exc))
-        for entity in entities:
-            job = _load_entity_job(db, job_ids_by_entity, entity)
-            if job is None:
-                continue
+        for _entity, job in _iter_entity_jobs(db, job_ids_by_entity, entities):
             _mark_job_failed(job, exc)
         db.commit()
     finally:
