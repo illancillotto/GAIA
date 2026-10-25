@@ -168,6 +168,23 @@ SUMMARY_CASES = [
         ],
         id="missing-finish-uses-utc-now-unsupported-total",
     ),
+    pytest.param(
+        {"records_synced": 5, "records_skipped": None, "records_errors": 0},
+        {},
+        [
+            ("entity", "reports"),
+            ("outcome", "completed"),
+            ("generated_at", "2026-07-28T09:00:30+00:00"),
+            ("duration_seconds", 30.0),
+            ("records_synced", 5),
+            ("records_skipped", 0),
+            ("records_errors", 0),
+            ("range_used", {"date_from": None, "date_to": None}),
+            ("source_total", None),
+            ("error_preview", None),
+        ],
+        id="r716-mixed-record-counters-defaulted-per-field",
+    ),
 ]
 
 
