@@ -61,14 +61,15 @@ function parseWikiErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+function isWikiStreamEventName(value: unknown): value is WikiChatStreamChunk["event"] {
+  return value === "meta" || value === "delta" || value === "done" || value === "error";
+}
+
 export function parseWikiStreamEventBlock(block: string): WikiChatStreamChunk | null {
   const lines = block
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  if (lines.length === 0) {
-    return null;
-  }
 
   let declaredEvent: WikiChatStreamChunk["event"] | null = null;
   const dataLines: string[] = [];
@@ -76,7 +77,7 @@ export function parseWikiStreamEventBlock(block: string): WikiChatStreamChunk | 
   for (const line of lines) {
     if (line.startsWith("event:")) {
       const value = line.slice("event:".length).trim();
-      if (value === "meta" || value === "delta" || value === "done" || value === "error") {
+      if (isWikiStreamEventName(value)) {
         declaredEvent = value;
       }
       continue;
@@ -94,9 +95,8 @@ export function parseWikiStreamEventBlock(block: string): WikiChatStreamChunk | 
   if (
     rawPayload &&
     typeof rawPayload === "object" &&
-    "event" in rawPayload &&
     "data" in rawPayload &&
-    (rawPayload.event === "meta" || rawPayload.event === "delta" || rawPayload.event === "done" || rawPayload.event === "error")
+    isWikiStreamEventName(rawPayload.event)
   ) {
     return rawPayload as WikiChatStreamChunk;
   }
