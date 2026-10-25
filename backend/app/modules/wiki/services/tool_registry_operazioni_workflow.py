@@ -3,6 +3,22 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
+from app.modules.operazioni.models.activities import (
+    ActivityApproval,
+    ActivityCatalog,
+    OperatorActivity,
+)
+from app.modules.operazioni.models.organizational import Team
+from app.modules.operazioni.models.vehicles import (
+    FleetUnresolvedTransaction,
+    Vehicle,
+    VehicleAssignment,
+    VehicleFuelLog,
+    VehicleMaintenance,
+    VehicleMaintenanceType,
+    VehicleUsageSession,
+)
+from app.modules.operazioni.routes.reports import get_case
 from app.modules.wiki.schemas import WikiChatResponse
 from app.modules.wiki.services.policy import WikiToolMeta
 from app.modules.wiki.services.response_composer import build_live_data_response
@@ -16,8 +32,17 @@ from app.modules.wiki.services.system_logic import (
     explain_operazioni_unresolved_transaction_reason,
     explain_operazioni_usage_session_status,
 )
-from app.modules.wiki.services.tool_registry_common import WikiToolDefinition, contains_any, has_uuid, parse_uuid, score_terms
-from app.modules.wiki.services.tool_registry_operazioni_common import find_vehicle_by_id, match_vehicle
+from app.modules.wiki.services.tool_registry_common import (
+    WikiToolDefinition,
+    contains_any,
+    has_uuid,
+    parse_uuid,
+    score_terms,
+)
+from app.modules.wiki.services.tool_registry_operazioni_common import (
+    find_vehicle_by_id,
+    match_vehicle,
+)
 
 
 def _match_operazioni_case(question: str) -> int:
@@ -319,8 +344,6 @@ def _explain_operazioni_unresolved_transaction_reason(db: Session, current_user:
 
 
 def _find_operazioni_case_by_id(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
-    from app.modules.operazioni.routes.reports import get_case
-
     case_id = parse_uuid(question)
     if case_id is None:
         return build_live_data_response(
@@ -353,9 +376,6 @@ def _find_operazioni_case_by_id(db: Session, current_user: ApplicationUser, ques
 
 
 def _find_operazioni_assignment_by_id(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
-    from app.modules.operazioni.models.organizational import Team
-    from app.modules.operazioni.models.vehicles import Vehicle, VehicleAssignment
-
     assignment_id = parse_uuid(question)
     if assignment_id is None:
         return build_live_data_response(
@@ -397,15 +417,16 @@ def _find_operazioni_assignment_by_id(db: Session, current_user: ApplicationUser
         "is_open": assignment.end_at is None,
     }
     target_label = operator.username if operator is not None else team.name if team is not None else "destinatario non risolto"
+    vehicle_label = vehicle.code if vehicle is not None else assignment.vehicle_id
     answer = (
         "Lookup assegnazione mezzo Operazioni: "
-        f"mezzo {vehicle.code if vehicle is not None else assignment.vehicle_id}, "
+        f"mezzo {vehicle_label}, "
         f"target {'operatore' if assignment.assignment_target_type == 'operator' else 'team'} {target_label}, "
         f"stato {'aperta' if assignment.end_at is None else 'chiusa'}, "
         f"inizio {assignment.start_at.isoformat()}, fine {assignment.end_at.isoformat() if assignment.end_at is not None else 'n/d'}."
     )
     excerpt = (
-        f"Assignment {assignment.id}, vehicle {vehicle.code if vehicle is not None else assignment.vehicle_id}, "
+        f"Assignment {assignment.id}, vehicle {vehicle_label}, "
         f"target {assignment.assignment_target_type}, open {assignment.end_at is None}."
     )
     return build_live_data_response(
@@ -419,8 +440,6 @@ def _find_operazioni_assignment_by_id(db: Session, current_user: ApplicationUser
 
 
 def _find_operazioni_maintenance_by_id(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
-    from app.modules.operazioni.models.vehicles import Vehicle, VehicleMaintenance, VehicleMaintenanceType
-
     maintenance_id = parse_uuid(question)
     if maintenance_id is None:
         return build_live_data_response(
@@ -462,15 +481,16 @@ def _find_operazioni_maintenance_by_id(db: Session, current_user: ApplicationUse
         "cost_amount": float(maintenance.cost_amount) if maintenance.cost_amount is not None else None,
         "notes": maintenance.notes,
     }
+    vehicle_label = vehicle.code if vehicle is not None else maintenance.vehicle_id
     answer = (
         "Lookup manutenzione Operazioni: "
-        f"{maintenance.title}, mezzo {vehicle.code if vehicle is not None else maintenance.vehicle_id}, "
+        f"{maintenance.title}, mezzo {vehicle_label}, "
         f"stato {maintenance.status}, tipo {maintenance_type.name if maintenance_type is not None else 'n/d'}, "
         f"programmata {maintenance.scheduled_for.isoformat() if maintenance.scheduled_for is not None else 'n/d'}, "
         f"completata {maintenance.completed_at.isoformat() if maintenance.completed_at is not None else 'no'}."
     )
     excerpt = (
-        f"Maintenance {maintenance.id}, vehicle {vehicle.code if vehicle is not None else maintenance.vehicle_id}, "
+        f"Maintenance {maintenance.id}, vehicle {vehicle_label}, "
         f"status {maintenance.status}, type {maintenance_type.code if maintenance_type is not None else 'n/d'}."
     )
     return build_live_data_response(
@@ -484,9 +504,6 @@ def _find_operazioni_maintenance_by_id(db: Session, current_user: ApplicationUse
 
 
 def _find_operazioni_usage_session_by_id(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
-    from app.modules.operazioni.models.organizational import Team
-    from app.modules.operazioni.models.vehicles import Vehicle, VehicleUsageSession
-
     session_id = parse_uuid(question)
     if session_id is None:
         return build_live_data_response(
@@ -555,10 +572,6 @@ def _find_operazioni_usage_session_by_id(db: Session, current_user: ApplicationU
 
 
 def _find_operazioni_activity_by_id(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
-    from app.modules.operazioni.models.activities import ActivityCatalog, OperatorActivity
-    from app.modules.operazioni.models.organizational import Team
-    from app.modules.operazioni.models.vehicles import Vehicle
-
     activity_id = parse_uuid(question)
     if activity_id is None:
         return build_live_data_response(
@@ -635,8 +648,6 @@ def _find_operazioni_activity_by_id(db: Session, current_user: ApplicationUser, 
 
 
 def _find_operazioni_activity_approval_by_id(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
-    from app.modules.operazioni.models.activities import ActivityApproval, ActivityCatalog, OperatorActivity
-
     approval_id = parse_uuid(question)
     if approval_id is None:
         return build_live_data_response(
@@ -696,8 +707,6 @@ def _find_operazioni_activity_approval_by_id(db: Session, current_user: Applicat
 
 
 def _find_operazioni_fuel_log_by_id(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
-    from app.modules.operazioni.models.vehicles import Vehicle, VehicleFuelLog
-
     fuel_log_id = parse_uuid(question)
     if fuel_log_id is None:
         return build_live_data_response(
@@ -735,21 +744,18 @@ def _find_operazioni_fuel_log_by_id(db: Session, current_user: ApplicationUser, 
         "station_name": fuel_log.station_name,
         "notes": fuel_log.notes,
     }
+    vehicle_label = vehicle.code if vehicle is not None else fuel_log.vehicle_id
+    station_label = fuel_log.station_name or "n/d"
+    cost_label = f"costo {float(fuel_log.total_cost):.2f} euro" if fuel_log.total_cost is not None else "costo non registrato"
     answer = (
         "Lookup fuel log Operazioni: "
-        f"mezzo {vehicle.code if vehicle is not None else fuel_log.vehicle_id}, "
+        f"mezzo {vehicle_label}, "
         f"rifornimento {fuel_log.fueled_at.isoformat()}, litri {float(fuel_log.liters):.3f}, "
-        f"costo {float(fuel_log.total_cost):.2f} euro, stazione {fuel_log.station_name or 'n/d'}."
-        if fuel_log.total_cost is not None
-        else
-        "Lookup fuel log Operazioni: "
-        f"mezzo {vehicle.code if vehicle is not None else fuel_log.vehicle_id}, "
-        f"rifornimento {fuel_log.fueled_at.isoformat()}, litri {float(fuel_log.liters):.3f}, "
-        f"costo non registrato, stazione {fuel_log.station_name or 'n/d'}."
+        f"{cost_label}, stazione {station_label}."
     )
     excerpt = (
-        f"Fuel log {fuel_log.id}, vehicle {vehicle.code if vehicle is not None else fuel_log.vehicle_id}, "
-        f"liters {float(fuel_log.liters):.3f}, station {fuel_log.station_name or 'n/d'}."
+        f"Fuel log {fuel_log.id}, vehicle {vehicle_label}, "
+        f"liters {float(fuel_log.liters):.3f}, station {station_label}."
     )
     return build_live_data_response(
         answer=answer,
@@ -762,8 +768,6 @@ def _find_operazioni_fuel_log_by_id(db: Session, current_user: ApplicationUser, 
 
 
 def _find_operazioni_unresolved_transaction_by_id(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
-    from app.modules.operazioni.models.vehicles import FleetUnresolvedTransaction
-
     unresolved_id = parse_uuid(question)
     if unresolved_id is None:
         return build_live_data_response(
@@ -807,14 +811,16 @@ def _find_operazioni_unresolved_transaction_by_id(db: Session, current_user: App
         "resolved_at": row.resolved_at.isoformat() if row.resolved_at is not None else None,
         "created_at": row.created_at.isoformat(),
     }
+    card_code = row.card_code or "n/d"
+    operator_name = row.operator_name or "n/d"
     answer = (
         "Lookup transazione non risolta Operazioni: "
-        f"stato {row.status}, motivo {row.reason_type}, tessera {row.card_code or 'n/d'}, "
-        f"operatore {row.operator_name or 'n/d'}, rifornimento {row.fueled_at_iso or 'n/d'}."
+        f"stato {row.status}, motivo {row.reason_type}, tessera {card_code}, "
+        f"operatore {operator_name}, rifornimento {row.fueled_at_iso or 'n/d'}."
     )
     excerpt = (
         f"Unresolved {row.id}, status {row.status}, reason_type {row.reason_type}, "
-        f"card {row.card_code or 'n/d'}, operator {row.operator_name or 'n/d'}."
+        f"card {card_code}, operator {operator_name}."
     )
     return build_live_data_response(
         answer=answer,
