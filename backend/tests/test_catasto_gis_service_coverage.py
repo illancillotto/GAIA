@@ -814,6 +814,38 @@ def test_search_by_denominazione_matches_partial_tax_codes(db: Session) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("query", "tax_pattern"),
+    [
+        ("rossi", "%ROSSI%"),
+        ("x", "%X%"),
+        ("0312\u00a02560927", "%03122560927%"),
+        ("\u2003ab\u3000c_d%\t", "%ABC\\_D\\%%"),
+        ("stra\u00dfe", "%STRASSE%"),
+    ],
+)
+def test_search_by_denominazione_always_filters_by_tax_pattern(
+    db: Session, monkeypatch: pytest.MonkeyPatch, query: str, tax_pattern: str
+) -> None:
+    statements: list[Any] = []
+
+    def capture(_db: Session, statement: Any) -> list[str]:
+        statements.append(statement)
+        return []
+
+    monkeypatch.setattr(gis_service, "_particella_id_strings", capture)
+
+    assert gis_service._search_particelle_by_denominazione(db, query, 10) == []
+
+    utenze, intestatari, particelle = statements
+    for statement, expected_tax_clauses in ((utenze, 1), (intestatari, 2), (particelle, 0)):
+        compiled = statement.compile(dialect=postgresql.dialect())
+        assert list(compiled.params.values()).count(tax_pattern) == expected_tax_clauses
+        assert str(compiled).count("upper(replace(coalesce(") == expected_tax_clauses
+    for statement in (utenze, intestatari):
+        assert "false" not in str(statement.compile(dialect=postgresql.dialect()))
+
+
 def test_search_by_tax_code_limits_after_ruolo_priority(db: Session) -> None:
     plain = _particella(db, foglio="1")
     with_ruolo = _particella(db, foglio="2")

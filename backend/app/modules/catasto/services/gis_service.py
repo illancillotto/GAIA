@@ -8,7 +8,7 @@ import re
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
@@ -439,8 +439,9 @@ def _search_particelle_by_denominazione(db: Session, query: str, limit: int) -> 
 
     pattern = f"%{_escape_ilike(normalized)}%"
     starts_pattern = f"{_escape_ilike(normalized)}%"
-    normalized_tax = _normalize_tax_code(query)
-    tax_pattern = f"%{_escape_ilike(normalized_tax)}%" if normalized_tax else None
+    # Never None here: `normalized` is non-empty and str.strip()/`\s` share one whitespace set.
+    normalized_tax = cast(str, _normalize_tax_code(query))
+    tax_pattern = f"%{_escape_ilike(normalized_tax)}%"
     candidate_limit = min(max(limit * 6, limit), GIS_SEARCH_MAX_CANDIDATES)
     ids: list[str] = []
 
@@ -456,7 +457,7 @@ def _search_particelle_by_denominazione(db: Session, query: str, limit: int) -> 
                 CatUtenzaIrrigua.foglio.ilike(pattern, escape="\\"),
                 func.upper(func.replace(func.coalesce(CatUtenzaIrrigua.codice_fiscale, ""), " ", "")).ilike(
                     tax_pattern, escape="\\"
-                ) if tax_pattern else False,
+                ),
             ),
         )
         .order_by(
@@ -478,10 +479,10 @@ def _search_particelle_by_denominazione(db: Session, query: str, limit: int) -> 
                 CatUtenzaIntestatario.comune_residenza.ilike(pattern, escape="\\"),
                 func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.codice_fiscale, ""), " ", "")).ilike(
                     tax_pattern, escape="\\"
-                ) if tax_pattern else False,
+                ),
                 func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.partita_iva, ""), " ", "")).ilike(
                     tax_pattern, escape="\\"
-                ) if tax_pattern else False,
+                ),
             ),
         )
         .order_by(
