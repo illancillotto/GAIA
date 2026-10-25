@@ -273,31 +273,20 @@ def _page_module_key(path: str) -> str | None:
 def _build_navigation_catalog(module_key: str | None, page_path: str | None) -> str:
     effective_module = (module_key or "").strip().lower() or _page_module_key(page_path)
     current_path = _normalize_page_path(page_path)
-    selected_paths: list[str] = []
-    seen_paths: set[str] = set()
-
-    for path in _CANONICAL_NAVIGATION_PAGES:
-        normalized_path = _normalize_page_path(path)
-        if normalized_path is None or normalized_path in seen_paths:
-            continue
-        path_module = _page_module_key(normalized_path)
-        if effective_module and path_module == effective_module:
-            selected_paths.append(normalized_path)
-            seen_paths.add(normalized_path)
-
-    if current_path and current_path in PAGE_HINTS and current_path not in seen_paths:
-        selected_paths.append(current_path)
-        seen_paths.add(current_path)
-
-    for path in sorted(PAGE_HINTS):
-        normalized_path = _normalize_page_path(path)
-        if normalized_path is None or normalized_path in seen_paths:
-            continue
-        selected_paths.append(normalized_path)
-        seen_paths.add(normalized_path)
+    module_pages = (
+        [path for path in _CANONICAL_NAVIGATION_PAGES if _page_module_key(path) == effective_module]
+        if effective_module
+        else []
+    )
+    candidates = [
+        *map(_normalize_page_path, module_pages),
+        current_path,
+        *map(_normalize_page_path, sorted(PAGE_HINTS)),
+    ]
 
     lines: list[str] = []
-    for path in selected_paths:
+    # First occurrence wins; paths without a hint (None included) produce no line.
+    for path in dict.fromkeys(candidates):
         hint = PAGE_HINTS.get(path)
         if hint is None:
             continue
