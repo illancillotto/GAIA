@@ -975,6 +975,47 @@ def test_resolve_fleet_transactions(db: Session) -> None:
     assert logs[1].liters == Decimal("10.500")
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("abc", None),
+        ("0", Decimal("0")),
+        ("12,5", Decimal("12.5")),
+        (" 7.25 ", Decimal("7.25")),
+    ],
+)
+def test_resolve_fleet_transactions_optional_amounts(
+    db: Session, raw: str | None, expected: Decimal | None
+) -> None:
+    user = _user(db)
+    vehicle = _vehicle(db, user, "VEH-1")
+
+    def resolution() -> svc.ResolvedTransaction:
+        return svc.ResolvedTransaction(
+            vehicle_id=vehicle.id,
+            fueled_at_iso="2026-05-01T09:00:00",
+            liters="5",
+            total_cost=raw,
+            odometer_km=raw,
+            card_code=None,
+            station_name=None,
+            notes_extra=None,
+        )
+
+    first = svc.resolve_fleet_transactions(db=db, current_user=user, resolutions=[resolution()])
+    assert (first.imported, first.skipped, first.errors) == (1, 0, [])
+    log = db.scalars(select(VehicleFuelLog)).one()
+    assert (log.total_cost, log.odometer_km) == (expected, expected)
+
+    # Same optional amounts again: the duplicate lookup matches the stored values.
+    again = svc.resolve_fleet_transactions(db=db, current_user=user, resolutions=[resolution()])
+    assert (again.imported, again.skipped, again.errors) == (0, 1, [])
+    assert db.scalars(select(VehicleFuelLog)).one().id == log.id
+
+
 def test_skip_unresolved_transaction(db: Session) -> None:
     user = _user(db)
     pending = FleetUnresolvedTransaction(

@@ -680,8 +680,8 @@ def resolve_fleet_transactions(
             continue
 
         liters = _to_decimal(res.liters)
-        total_cost = _to_decimal(res.total_cost) if res.total_cost else None
-        odometer_km = _to_decimal(res.odometer_km) if res.odometer_km else None
+        total_cost = _to_decimal(res.total_cost)
+        odometer_km = _to_decimal(res.odometer_km)
         if liters is None or liters == 0:
             skipped += 1
             errors.append(f"volume non valido per riga con mezzo {res.vehicle_id}")
