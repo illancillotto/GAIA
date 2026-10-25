@@ -132,15 +132,16 @@ function buildYearSummaries(
         return left.punto_consegna.localeCompare(right.punto_consegna, "it");
       });
       const uniquePoints = new Set(sortedItems.map((item) => `${item.punto_consegna}::${item.matricola ?? ""}`)).size;
-      const totalConsumption = sortedItems.reduce((sum, item) => sum + (readingConsumption(item) ?? 0), 0);
       const warningCount = sortedItems.filter((item) => item.validation_status === "warning").length;
       const validatedCount = sortedItems.filter(isManuallyValidated).length;
       const latestDate = sortedItems.find((item) => item.data_lettura)?.data_lettura ?? null;
+      let totalConsumption = 0;
       let tariffCost = 0;
       let tariffCoverage = 0;
       for (const reading of sortedItems) {
-        const consumption = readingConsumption(reading);
-        if (consumption == null || consumption <= 0) continue;
+        const consumption = readingConsumption(reading) ?? 0;
+        totalConsumption += consumption;
+        if (consumption <= 0) continue;
         const distretto = reading.distretto_id ? distrettiById.get(reading.distretto_id) : undefined;
         const rule = DISTRETTO_TARIFF_RULES.find((candidate) => candidate.match(distretto));
         if (!rule) continue;
