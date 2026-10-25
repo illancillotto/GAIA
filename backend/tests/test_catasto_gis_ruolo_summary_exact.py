@@ -324,3 +324,54 @@ def test_exact_summary_uses_fallback_when_no_year_matches(
 
     assert gis_service._load_particella_ruolo_summary(db, particella) is None
     assert calls == [CURRENT_YEAR]
+
+
+@pytest.mark.parametrize(
+    ("importi", "expected_totale"),
+    [
+        ((None, None, None), None),
+        ((0, None, None), 0.0),
+        ((None, 0.2, None), 0.2),
+        ((0.1, 0.2, 0.4), 0.7),
+        ((10.1, 2.2, 0.3), 12.6),
+    ],
+)
+def test_exact_and_fallback_row_totale_share_the_same_rule(
+    db, monkeypatch: pytest.MonkeyPatch, importi: tuple, expected_totale: float | None
+) -> None:
+    manut, irrig, ist = importi
+    particella = _add_particella(db)
+    exact_partita_id = _add_partita(
+        db, codice_partita="000000001/00000", codice_cnc="CNC-A", anno=2025
+    )
+    _add_riga(
+        db,
+        partita_id=exact_partita_id,
+        parcel_id=_add_parcel(db),
+        cat_particella_id=particella.id,
+        anno=2025,
+        importo_manut=manut,
+        importo_irrig=irrig,
+        importo_ist=ist,
+    )
+    fallback_partita_id = _add_partita(
+        db, codice_partita="000000002/00000", codice_cnc="CNC-B", anno=2025
+    )
+    db.flush()
+    fallback_partita = db.get(RuoloPartita, fallback_partita_id)
+    fallback_partita.importo_0648 = manut
+    fallback_partita.importo_0668 = irrig
+    fallback_partita.importo_0985 = ist
+    db.commit()
+    monkeypatch.setattr(
+        gis_service, "_load_particella_tax_identifiers", lambda session, uuid_: ["03122560927"]
+    )
+
+    exact = gis_service._load_particella_ruolo_summary(db, particella)
+    fallback = gis_service._load_particella_ruolo_summary_fallback(db, particella, CURRENT_YEAR)
+
+    assert exact is not None and exact.source_mode == "exact"
+    assert fallback is not None and fallback.source_mode == "subject_comune_fallback"
+    assert [item.importo_totale_euro for item in exact.items] == [expected_totale]
+    assert [item.importo_totale_euro for item in fallback.items] == [expected_totale]
+    assert exact.importo_totale_euro == fallback.importo_totale_euro == expected_totale

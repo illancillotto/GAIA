@@ -872,10 +872,7 @@ def _load_particella_ruolo_summary(db: Session, particella: CatParticella) -> Pa
         importo_manut = _to_float(ruolo_particella.importo_manut, 2)
         importo_irrig = _to_float(ruolo_particella.importo_irrig, 2)
         importo_ist = _to_float(ruolo_particella.importo_ist, 2)
-        importo_totale_raw = None
-        if importo_manut is not None or importo_irrig is not None or importo_ist is not None:
-            importo_totale_raw = (importo_manut or 0) + (importo_irrig or 0) + (importo_ist or 0)
-        importo_totale = _to_float(importo_totale_raw, 2)
+        importo_totale = _popup_importo_totale(importo_manut, importo_irrig, importo_ist)
 
         items.append(
             ParticellaPopupRuoloItem(
@@ -908,6 +905,14 @@ def _load_particella_ruolo_summary(db: Session, particella: CatParticella) -> Pa
         importo_totale_euro=_optional_total([item.importo_totale_euro for item in items], 2),
         items=items,
     )
+
+
+def _popup_importo_totale(
+    importo_manut: float | None, importo_irrig: float | None, importo_ist: float | None
+) -> float | None:
+    if importo_manut is None and importo_irrig is None and importo_ist is None:
+        return None
+    return _to_float((importo_manut or 0) + (importo_irrig or 0) + (importo_ist or 0), 2)
 
 
 def _optional_total(values: list[float | None], digits: int) -> float | None:
@@ -972,10 +977,7 @@ def _load_particella_ruolo_summary_fallback(
         importo_manut = _to_float(partita.importo_0648, 2)
         importo_irrig = _to_float(partita.importo_0668, 2)
         importo_ist = _to_float(partita.importo_0985, 2)
-        importo_totale_raw = None
-        if importo_manut is not None or importo_irrig is not None or importo_ist is not None:
-            importo_totale_raw = (importo_manut or 0) + (importo_irrig or 0) + (importo_ist or 0)
-        importo_totale = _to_float(importo_totale_raw, 2)
+        importo_totale = _popup_importo_totale(importo_manut, importo_irrig, importo_ist)
 
         items.append(
             ParticellaPopupRuoloItem(
