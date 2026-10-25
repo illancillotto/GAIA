@@ -407,6 +407,23 @@ async def build_capacitas_candidates(
     ]
 
 
+def _capacitas_refresh_item(
+    candidate: AnprCapacitasCandidate,
+    status: str,
+    message: str,
+    capacitas_deceduto: bool | None = None,
+) -> AnprCapacitasRefreshItemResult:
+    return AnprCapacitasRefreshItemResult(
+        subject_id=candidate.subject_id,
+        codice_fiscale=candidate.codice_fiscale,
+        age_years=candidate.age_years,
+        stato_anpr_before=candidate.stato_anpr,
+        capacitas_deceduto=capacitas_deceduto,
+        status=status,
+        message=message,
+    )
+
+
 async def refresh_capacitas_deceased_flags(
     db: AsyncSession,
     *,
@@ -444,14 +461,8 @@ async def refresh_capacitas_deceased_flags(
             if person is None:
                 failed += 1
                 items.append(
-                    AnprCapacitasRefreshItemResult(
-                        subject_id=candidate.subject_id,
-                        codice_fiscale=candidate.codice_fiscale,
-                        age_years=candidate.age_years,
-                        stato_anpr_before=candidate.stato_anpr,
-                        capacitas_deceduto=None,
-                        status="missing_subject",
-                        message="Soggetto non trovato in anagrafica locale.",
+                    _capacitas_refresh_item(
+                        candidate, "missing_subject", "Soggetto non trovato in anagrafica locale."
                     )
                 )
                 continue
@@ -470,29 +481,16 @@ async def refresh_capacitas_deceased_flags(
                 else:
                     unchanged += 1
                 items.append(
-                    AnprCapacitasRefreshItemResult(
-                        subject_id=candidate.subject_id,
-                        codice_fiscale=candidate.codice_fiscale,
-                        age_years=candidate.age_years,
-                        stato_anpr_before=candidate.stato_anpr,
-                        capacitas_deceduto=capacitas_deceduto,
-                        status="checked",
-                        message=f"Capacitas rows matched: {len(matching_rows)}",
+                    _capacitas_refresh_item(
+                        candidate,
+                        "checked",
+                        f"Capacitas rows matched: {len(matching_rows)}",
+                        capacitas_deceduto,
                     )
                 )
             except Exception as exc:
                 failed += 1
-                items.append(
-                    AnprCapacitasRefreshItemResult(
-                        subject_id=candidate.subject_id,
-                        codice_fiscale=candidate.codice_fiscale,
-                        age_years=candidate.age_years,
-                        stato_anpr_before=candidate.stato_anpr,
-                        capacitas_deceduto=None,
-                        status="failed",
-                        message=str(exc),
-                    )
-                )
+                items.append(_capacitas_refresh_item(candidate, "failed", str(exc)))
         await _maybe_await(db.commit())
         mark_credential_used(db, credential.id)
     except Exception as exc:

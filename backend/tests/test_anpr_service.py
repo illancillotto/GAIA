@@ -2394,3 +2394,146 @@ async def test_shared_subject_prefix_stores_anpr_id_and_counts_c030_call(
     assert len(c030_logs) == 1
     assert (c030_logs[0].esito, c030_logs[0].triggered_by) == ("anpr_id_found", "manual-test")
     client.c030_get_anpr_id.assert_awaited_once_with("RSSMRA80A01H501Y", str(subject.id).split("-")[0])
+
+
+_CAPACITAS_MISSING_ID = "00000000-0000-4000-8000-000000000766"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("cf_plan", "expected_items", "expected_counts", "expected_flag"),
+    [
+        (
+            [("SYNDEC80A01H501U", ["syn dec80a01h501u|Deceduta", "OTHER|S"]), ("MISSING", [])],
+            [
+                (115, True, "checked", "Capacitas rows matched: 1"),
+                (116, None, "missing_subject", "Soggetto non trovato in anagrafica locale."),
+            ],
+            (1, 0, 1),
+            True,
+        ),
+        (
+            [("SYNALV80A01H501U", ["SYNALV80A01H501U|N", "SYNALV80A01H501U|"]), ("SYNERR", None)],
+            [
+                (115, False, "checked", "Capacitas rows matched: 2"),
+                (116, None, "failed", "synthetic capacitas failure"),
+            ],
+            (0, 1, 1),
+            False,
+        ),
+        (
+            [("SYNNONE80A01H501U", ["OTHER|S"])],
+            [(115, False, "checked", "Capacitas rows matched: 0")],
+            (0, 1, 0),
+            False,
+        ),
+    ],
+)
+async def test_refresh_capacitas_deceased_flags_item_payloads_and_counters(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    cf_plan: list[tuple[str, list[str] | None]],
+    expected_items: list[tuple[int, bool | None, str, str]],
+    expected_counts: tuple[int, int, int],
+    expected_flag: bool,
+) -> None:
+    subject = _create_person_subject(
+        db_session, cf_plan[0][0], data_nascita=date(1910, 1, 1), stato_anpr="alive"
+    )
+    candidates = []
+    for index, (cf, rows) in enumerate(cf_plan):
+        subject_id = _CAPACITAS_MISSING_ID if rows == [] else str(subject.id)
+        candidates.append(AnprCapacitasCandidate(subject_id, cf, 115 + index, f"stato-{index}"))
+    monkeypatch.setattr(
+        "app.modules.utenze.anpr.service.build_capacitas_candidates",
+        AsyncMock(return_value=candidates),
+    )
+    credential = SimpleNamespace(id=21, username="synthetic-user")
+    monkeypatch.setattr(
+        "app.modules.utenze.anpr.service.pick_credential",
+        lambda db, credential_id: (credential, "pwd"),
+    )
+    events: list[str] = []
+    monkeypatch.setattr(
+        "app.modules.utenze.anpr.service.mark_credential_used",
+        lambda db, cid: events.append(f"used:{cid}"),
+    )
+    monkeypatch.setattr(
+        "app.modules.utenze.anpr.service.mark_credential_error",
+        lambda db, cid, msg: events.append("error"),
+    )
+
+    class FakeManager:
+        def __init__(self, username: str, password: str) -> None:
+            events.append(f"init:{username}:{password}")
+
+        async def login(self) -> None:
+            events.append("login")
+
+        async def activate_app(self, app_name: str) -> None:
+            events.append(f"activate:{app_name}")
+
+        async def close(self) -> None:
+            events.append("close")
+
+    plan = dict(cf_plan)
+
+    class FakeClient:
+        def __init__(self, manager) -> None:
+            events.append("client")
+
+        async def search_by_cf(self, codice_fiscale: str):
+            events.append(f"search:{codice_fiscale}")
+            rows = plan[codice_fiscale]
+            if rows is None:
+                raise RuntimeError("synthetic capacitas failure")
+            parsed = [row.split("|") for row in rows]
+            return SimpleNamespace(
+                rows=[
+                    SimpleNamespace(codice_fiscale=cf, deceduto=dec or None) for cf, dec in parsed
+                ]
+            )
+
+    monkeypatch.setattr("app.modules.utenze.anpr.service.CapacitasSessionManager", FakeManager)
+    monkeypatch.setattr("app.modules.utenze.anpr.service.InVoltureClient", FakeClient)
+    original_get = db_session.get
+    monkeypatch.setattr(
+        db_session, "get", lambda model, key: original_get(model, uuid.UUID(str(key)))
+    )
+    original_commit = db_session.commit
+    monkeypatch.setattr(
+        db_session, "commit", lambda: (events.append("commit"), original_commit())[1]
+    )
+
+    result = await refresh_capacitas_deceased_flags(db_session)
+
+    assert [item.model_dump() for item in result.items] == [
+        {
+            "subject_id": candidates[index].subject_id,
+            "codice_fiscale": candidates[index].codice_fiscale,
+            "age_years": age,
+            "stato_anpr_before": f"stato-{index}",
+            "capacitas_deceduto": deceduto,
+            "status": status,
+            "message": message,
+        }
+        for index, (age, deceduto, status, message) in enumerate(expected_items)
+    ]
+    assert (result.marked_deceased, result.unchanged, result.failed) == expected_counts
+    assert result.processed == len(candidates)
+    searched = [f"search:{cf}" for cf, rows in cf_plan if rows != []]
+    assert events == [
+        "init:synthetic-user:pwd",
+        "login",
+        "activate:involture",
+        "client",
+        *searched,
+        "commit",
+        "used:21",
+        "close",
+    ]
+    db_session.expire_all()
+    person = db_session.get(AnagraficaPerson, subject.id)
+    assert person is not None
+    assert person.capacitas_deceduto is expected_flag
+    assert person.capacitas_last_check_at is not None
