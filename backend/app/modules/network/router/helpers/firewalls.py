@@ -16,6 +16,7 @@ from app.modules.network.router.helpers.tracking import (
     _extract_firewall_event_parsed,
     _find_tracked_subject,
     _get_active_tracked_subject_map,
+    _tracked_subject_id,
 )
 from app.modules.network.schemas import (
     NetworkAlertResponse,
@@ -119,10 +120,10 @@ def _serialize_firewall_event(event: object, db: Session) -> NetworkFirewallEven
         "protocol": event.protocol,
         "raw_payload": metadata_sources_to_dict(event.raw_payload),
         "observed_at": event.observed_at,
-        "tracked_src_ip_subject_id": tracked_src.id if tracked_src else None,
-        "tracked_dst_ip_subject_id": tracked_dst.id if tracked_dst else None,
-        "tracked_domain_subject_id": tracked_domain.id if tracked_domain else None,
-        "tracked_url_subject_id": tracked_url.id if tracked_url else None,
+        "tracked_src_ip_subject_id": _tracked_subject_id(tracked_src),
+        "tracked_dst_ip_subject_id": _tracked_subject_id(tracked_dst),
+        "tracked_domain_subject_id": _tracked_subject_id(tracked_domain),
+        "tracked_url_subject_id": _tracked_subject_id(tracked_url),
     }
     return NetworkFirewallEventResponse.model_validate(payload)
 

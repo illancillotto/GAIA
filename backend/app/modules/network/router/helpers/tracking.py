@@ -264,6 +264,10 @@ def _find_tracked_subject(
     return tracked_subjects.get(_tracked_subject_key(entity_type, normalized_value))
 
 
+def _tracked_subject_id(subject: NetworkTrackedSubject | None) -> int | None:
+    return subject.id if subject else None
+
+
 def _match_tracked_subject_against_event(
     subject: NetworkTrackedSubject,
     event: NetworkFirewallEvent,

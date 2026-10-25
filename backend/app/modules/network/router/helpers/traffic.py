@@ -24,6 +24,7 @@ from app.modules.network.router.helpers.tracking import (
     _extract_firewall_event_parsed,
     _find_tracked_subject,
     _get_active_tracked_subject_map,
+    _tracked_subject_id,
 )
 from app.modules.network.schemas import (
     NetworkDeviceTrafficEventSummary,
@@ -123,10 +124,6 @@ def _resolve_peer_label(ip_address: str | None) -> str | None:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return None
-
-
-def _tracked_subject_id(subject: NetworkTrackedSubject | None) -> int | None:
-    return subject.id if subject else None
 
 
 def _build_device_traffic_summary(db: Session, device: NetworkDevice, *, window_hours: int = 24) -> NetworkDeviceTrafficSummary:
