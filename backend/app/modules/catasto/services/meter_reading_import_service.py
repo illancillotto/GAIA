@@ -284,6 +284,10 @@ def prepare_meter_readings_import(
     )
 
 
+def _text_key(value: Any) -> str:
+    return str(value or "")
+
+
 def _desired_anomaly_type(item: PreparedMeterReadingItem) -> str | None:
     if item.payload.get("record_kind") != "meter_reading":
         return None
@@ -321,11 +325,11 @@ def _sync_meter_reading_anomalies(
     existing_by_key: dict[tuple[str, str, int], CatAnomalia] = {}
     for anomalia in existing:
         dati_json = anomalia.dati_json if isinstance(anomalia.dati_json, dict) else {}
-        if str(dati_json.get("distretto_id") or "") != str(target_distretto_id or ""):
+        if _text_key(dati_json.get("distretto_id")) != _text_key(target_distretto_id):
             continue
         key = (
             anomalia.tipo,
-            str(dati_json.get("punto_consegna") or "").strip().upper(),
+            _text_key(dati_json.get("punto_consegna")).strip().upper(),
             int(dati_json.get("row_number") or 0),
         )
         existing_by_key[key] = anomalia
@@ -335,7 +339,7 @@ def _sync_meter_reading_anomalies(
         anomaly_type = _desired_anomaly_type(item)
         if anomaly_type is None:
             continue
-        point = str(item.payload.get("punto_consegna") or "").strip().upper()
+        point = _text_key(item.payload.get("punto_consegna")).strip().upper()
         key = (anomaly_type, point, item.row_number)
         desired_keys.add(key)
         if key in existing_by_key:
@@ -357,7 +361,7 @@ def _sync_meter_reading_anomalies(
                     "normalized_record_type": item.payload.get("normalized_record_type"),
                     "operational_state": item.payload.get("operational_state"),
                     "codice_fiscale": item.payload.get("codice_fiscale"),
-                    "distretto_id": str(prepared.distretto.id) if prepared.distretto else None,
+                    "distretto_id": target_distretto_id,
                     "distretto_numero": prepared.distretto.num_distretto if prepared.distretto else None,
                     "distretto_nome": prepared.distretto.nome_distretto if prepared.distretto else None,
                 },
