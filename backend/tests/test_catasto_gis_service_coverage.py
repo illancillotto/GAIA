@@ -1587,6 +1587,43 @@ def test_get_popup_data_reports_fields_cleared_by_live_sync(
     assert session.commits == 1
 
 
+def test_get_popup_data_lists_every_missing_field_in_order_and_floats_surfaces(
+    db: Session, capacitas_live: dict[str, Any]
+) -> None:
+    """Pins the full missing_fields order (same simulated live-sync state as above) and the
+    Decimal -> float conversion of both surfaces, with num_distretto passed through as stored."""
+    particella = _particella(
+        db,
+        nome_comune="  ",
+        num_distretto="",
+        superficie_mq=Decimal("10.25"),
+        superficie_grafica_mq=Decimal("0"),
+    )
+    db.commit()
+
+    def clear_cadastral_key(target: CatParticella) -> None:
+        target.codice_catastale = " "
+        target.foglio = ""
+        target.particella = "  "
+
+    capacitas_live["scenario"] = LiveScenario(owners=[], dirty=True, on_enrich=clear_cadastral_key)
+
+    popup = asyncio.run(gis_service.get_popup_data(db, str(particella.id)))
+
+    assert popup.missing_fields == [
+        "comune",
+        "codice catastale",
+        "foglio",
+        "particella",
+        "distretto",
+        "titolare",
+    ]
+    assert (popup.nome_comune, popup.num_distretto) == ("  ", "")
+    assert (popup.superficie_mq, popup.superficie_grafica_mq) == (10.25, 0.0)
+    assert type(popup.superficie_mq) is float
+    assert type(popup.superficie_grafica_mq) is float
+
+
 # --------------------------------------------------------------------------- delivery points
 
 

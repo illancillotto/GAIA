@@ -1152,6 +1152,16 @@ def _has_valid_gis_key(particella: CatParticella) -> bool:
     )
 
 
+# Popup completeness check: (CatParticella attribute, label reported in missing_fields), in display order.
+_POPUP_REQUIRED_FIELDS = (
+    ("nome_comune", "comune"),
+    ("codice_catastale", "codice catastale"),
+    ("foglio", "foglio"),
+    ("particella", "particella"),
+    ("num_distretto", "distretto"),
+)
+
+
 async def get_popup_data(db: Session, particella_id: str) -> ParticellaPopupData:
     particella_uuid = _parse_uuid(particella_id, field_name="particella_id")
     particella = db.get(CatParticella, particella_uuid)
@@ -1178,17 +1188,9 @@ async def get_popup_data(db: Session, particella_id: str) -> ParticellaPopupData
     if titolare is None:
         titolare = await _load_popup_titolare_capacitas_live(db, particella)
     swapped_capacitas = _load_popup_swapped_capacitas(db, particella_uuid)
-    missing_fields: list[str] = []
-    if _norm_str(particella.nome_comune) is None:
-        missing_fields.append("comune")
-    if _norm_str(particella.codice_catastale) is None:
-        missing_fields.append("codice catastale")
-    if _norm_str(particella.foglio) is None:
-        missing_fields.append("foglio")
-    if _norm_str(particella.particella) is None:
-        missing_fields.append("particella")
-    if _norm_str(particella.num_distretto) is None:
-        missing_fields.append("distretto")
+    missing_fields = [
+        label for attr, label in _POPUP_REQUIRED_FIELDS if _norm_str(getattr(particella, attr)) is None
+    ]
     if titolare is None:
         missing_fields.append("titolare")
     return ParticellaPopupData(
@@ -1201,8 +1203,8 @@ async def get_popup_data(db: Session, particella_id: str) -> ParticellaPopupData
         foglio=particella.foglio,
         particella=particella.particella,
         subalterno=particella.subalterno,
-        superficie_mq=float(particella.superficie_mq) if particella.superficie_mq is not None else None,
-        superficie_grafica_mq=float(particella.superficie_grafica_mq) if particella.superficie_grafica_mq is not None else None,
+        superficie_mq=_to_float(particella.superficie_mq),
+        superficie_grafica_mq=_to_float(particella.superficie_grafica_mq),
         source_type=particella.source_type,
         is_current=bool(particella.is_current),
         suppressed=bool(particella.suppressed),
