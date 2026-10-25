@@ -533,9 +533,6 @@ def _ensure_subject_person(
     latest_row: CapacitasStoricoAnagraficaRow,
     latest_detail: CapacitasAnagraficaDetail,
 ) -> tuple[AnagraficaSubject, AnagraficaPerson]:
-    if subject is not None and person is not None:
-        return subject, person
-
     normalized_cf = _normalize_cf(latest_detail.codice_fiscale or latest_row.codice_fiscale)
     if person is None and normalized_cf:
         person = db.scalar(select(AnagraficaPerson).where(AnagraficaPerson.codice_fiscale == normalized_cf))
