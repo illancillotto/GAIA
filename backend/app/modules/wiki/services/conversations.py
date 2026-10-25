@@ -134,6 +134,25 @@ def _hours_between(start: datetime | None, end: datetime | None) -> float | None
     return max((end - start).total_seconds() / 3600, 0)
 
 
+def _average_hours(deltas: list[float | None]) -> float:
+    hours = [delta for delta in deltas if delta is not None]
+    return round(sum(hours) / len(hours), 2) if hours else 0
+
+
+def _most_common_key(counter: Counter[str]) -> str | None:
+    return counter.most_common(1)[0][0] if counter else None
+
+
+def _load_review_config(db: Session) -> WikiConversationReviewConfig:
+    config = get_or_create_wiki_conversation_governance_config(db)
+    review_config = WikiConversationReviewConfig(
+        fallback_heavy_threshold=config.fallback_heavy_threshold,
+        no_match_repeated_threshold=config.no_match_repeated_threshold,
+        high_latency_ms_threshold=config.high_latency_ms_threshold,
+    )
+    return review_config
+
+
 def _record_conversation_event(
     db: Session,
     *,
@@ -449,12 +468,7 @@ def sync_conversation_review_state(
     audit_stats: _ConversationAuditStats | None = None,
 ) -> None:
     stats = audit_stats or _build_conversation_audit_stats(db)
-    config = get_or_create_wiki_conversation_governance_config(db)
-    review_config = WikiConversationReviewConfig(
-        fallback_heavy_threshold=config.fallback_heavy_threshold,
-        no_match_repeated_threshold=config.no_match_repeated_threshold,
-        high_latency_ms_threshold=config.high_latency_ms_threshold,
-    )
+    review_config = _load_review_config(db)
     derived_reason = _derive_review_reason_with_config(conversation, stats, review_config=review_config)
     if conversation.review_reason != "manual_flag":
         conversation.review_reason = derived_reason
@@ -579,12 +593,7 @@ def get_wiki_conversation(
     ).all()
     audit_stats = _build_conversation_audit_stats(db)
     event_stats = _build_conversation_event_stats(db)
-    config = get_or_create_wiki_conversation_governance_config(db)
-    review_config = WikiConversationReviewConfig(
-        fallback_heavy_threshold=config.fallback_heavy_threshold,
-        no_match_repeated_threshold=config.no_match_repeated_threshold,
-        high_latency_ms_threshold=config.high_latency_ms_threshold,
-    )
+    review_config = _load_review_config(db)
     return _to_read(
         conversation,
         audit_stats=audit_stats,
@@ -648,12 +657,7 @@ def list_wiki_conversations(
     count_map = {row.conversation_id: int(row.message_count or 0) for row in rows}
     audit_stats = _build_conversation_audit_stats(db)
     event_stats = _build_conversation_event_stats(db)
-    config = get_or_create_wiki_conversation_governance_config(db)
-    review_config = WikiConversationReviewConfig(
-        fallback_heavy_threshold=config.fallback_heavy_threshold,
-        no_match_repeated_threshold=config.no_match_repeated_threshold,
-        high_latency_ms_threshold=config.high_latency_ms_threshold,
-    )
+    review_config = _load_review_config(db)
 
     summaries = [
         _to_summary_read(
@@ -694,12 +698,7 @@ def summarize_wiki_conversations(
     conversations = db.scalars(query).all()
     audit_stats = _build_conversation_audit_stats(db)
     event_stats = _build_conversation_event_stats(db)
-    config = get_or_create_wiki_conversation_governance_config(db)
-    review_config = WikiConversationReviewConfig(
-        fallback_heavy_threshold=config.fallback_heavy_threshold,
-        no_match_repeated_threshold=config.no_match_repeated_threshold,
-        high_latency_ms_threshold=config.high_latency_ms_threshold,
-    )
+    review_config = _load_review_config(db)
     summary_items = [
         _to_summary_read(item, audit_stats=audit_stats, event_stats=event_stats, review_config=review_config, message_count=0)
         for item in conversations
@@ -715,8 +714,8 @@ def summarize_wiki_conversations(
     backlog_by_owner: Counter[str] = Counter()
     aging_buckets: Counter[str] = Counter()
     now = _utc_now()
-    review_hours: list[float] = []
-    resolve_hours: list[float] = []
+    review_hours: list[float | None] = []
+    resolve_hours: list[float | None] = []
 
     for item in summary_items:
         if item.last_mode:
@@ -729,31 +728,27 @@ def summarize_wiki_conversations(
         backlog_by_priority[item.priority] += 1
         backlog_by_owner[_normalize_owner_key(item.assigned_to)] += 1
         aging_buckets[_aging_bucket(now, item.created_at)] += 1
-        review_delta = _hours_between(item.created_at, item.last_reviewed_at)
-        if review_delta is not None:
-            review_hours.append(review_delta)
-        resolve_delta = _hours_between(item.created_at, item.resolved_at)
-        if resolve_delta is not None:
-            resolve_hours.append(resolve_delta)
+        review_hours.append(_hours_between(item.created_at, item.last_reviewed_at))
+        resolve_hours.append(_hours_between(item.created_at, item.resolved_at))
 
     def counts_to_reads(counter: Counter[str]) -> list[WikiMetricCountRead]:
         return [WikiMetricCountRead(key=key, count=count) for key, count in sorted(counter.items(), key=lambda pair: (-pair[1], pair[0]))]
 
     return WikiConversationSummaryMetricsRead(
         total=len(summary_items),
-        open_count=sum(1 for item in summary_items if item.status == "open"),
-        in_review_count=sum(1 for item in summary_items if item.status == "in_review"),
-        waiting_user_count=sum(1 for item in summary_items if item.status == "waiting_user"),
-        resolved_count=sum(1 for item in summary_items if item.status == "resolved"),
+        open_count=len(open_items),
+        in_review_count=backlog_by_status["in_review"],
+        waiting_user_count=backlog_by_status["waiting_user"],
+        resolved_count=backlog_by_status["resolved"],
         needs_review_count=len(review_items),
-        high_priority_count=sum(1 for item in summary_items if item.priority == "high"),
+        high_priority_count=backlog_by_priority["high"],
         unassigned_review_count=sum(1 for item in review_items if not item.assigned_to),
         open_denied_count=sum(1 for item in open_items if item.denied_count > 0),
         open_fallback_count=sum(1 for item in open_items if item.fallback_count > 0),
-        avg_time_to_review_hours=round(sum(review_hours) / len(review_hours), 2) if review_hours else 0,
-        avg_time_to_resolve_hours=round(sum(resolve_hours) / len(resolve_hours), 2) if resolve_hours else 0,
-        top_mode=(mode_counts.most_common(1)[0][0] if mode_counts else None),
-        top_tool=(tool_counts.most_common(1)[0][0] if tool_counts else None),
+        avg_time_to_review_hours=_average_hours(review_hours),
+        avg_time_to_resolve_hours=_average_hours(resolve_hours),
+        top_mode=_most_common_key(mode_counts),
+        top_tool=_most_common_key(tool_counts),
         top_review_reasons=counts_to_reads(review_reason_counts)[:5],
         backlog_by_status=counts_to_reads(backlog_by_status),
         backlog_by_priority=counts_to_reads(backlog_by_priority),
