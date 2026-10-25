@@ -140,10 +140,6 @@ def _build_inferred_tracked_subjects(
                 "allowed_events": 0,
                 "blocked_events": 0,
                 "suspicious_events": 0,
-                "vpn_suspected_events": 0,
-                "proxy_suspected_events": 0,
-                "tor_suspected_events": 0,
-                "encrypted_dns_events": 0,
                 "bytes_in": 0,
                 "bytes_out": 0,
                 "last_observed_at": event.observed_at,
@@ -159,15 +155,8 @@ def _build_inferred_tracked_subjects(
         if "deny" in lowered_type or "denied" in lowered_type or "block" in lowered_type or "drop" in lowered_type:
             bucket["blocked_events"] += 1
         bucket["suspicious_events"] += 1
+        # event_detection_tags never repeats a tag within one event, so each count equals the events carrying it.
         bucket["detection_counter"].update(detection_tags)
-        for tag, counter_key in (
-            ("vpn_suspected", "vpn_suspected_events"),
-            ("proxy_suspected", "proxy_suspected_events"),
-            ("tor_suspected", "tor_suspected_events"),
-            ("encrypted_dns", "encrypted_dns_events"),
-        ):
-            if tag in detection_tags:
-                bucket[counter_key] += 1
         if len(bucket["events"]) < 10:
             src_label, dst_label = _resolve_firewall_event_endpoint_labels(
                 db,
@@ -312,10 +301,10 @@ def _build_inferred_tracked_subjects(
                     allowed_events=item["allowed_events"],
                     blocked_events=item["blocked_events"],
                     suspicious_events=item["suspicious_events"],
-                    vpn_suspected_events=item["vpn_suspected_events"],
-                    proxy_suspected_events=item["proxy_suspected_events"],
-                    tor_suspected_events=item["tor_suspected_events"],
-                    encrypted_dns_events=item["encrypted_dns_events"],
+                    vpn_suspected_events=item["detection_counter"]["vpn_suspected"],
+                    proxy_suspected_events=item["detection_counter"]["proxy_suspected"],
+                    tor_suspected_events=item["detection_counter"]["tor_suspected"],
+                    encrypted_dns_events=item["detection_counter"]["encrypted_dns"],
                     bytes_in=item["bytes_in"],
                     bytes_out=item["bytes_out"],
                     last_observed_at=item["last_observed_at"],
