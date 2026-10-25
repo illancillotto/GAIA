@@ -1094,6 +1094,31 @@ describe("Gaia users page", () => {
     expect(deleteButton).toHaveAttribute("title", "Eliminazione utente disabilitata");
   });
 
+  test.each([
+    { name: "super admin in create mode", viewerRole: "super_admin", target: null, editOnly: false, deleteAction: false },
+    { name: "super admin editing another user", viewerRole: "super_admin", target: { id: 7, username: "altro-utente" }, editOnly: true, deleteAction: true },
+    { name: "super admin editing their own account", viewerRole: "super_admin", target: { id: 1, username: "se-stesso" }, editOnly: true, deleteAction: false },
+    { name: "admin editing a standard user", viewerRole: "admin", target: { id: 7, username: "utente-standard" }, editOnly: true, deleteAction: false },
+  ])("shows edit-only editor blocks and delete action for $name", async ({ viewerRole, target, editOnly, deleteAction }) => {
+    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: viewerRole });
+    mocks.listAllApplicationUsers.mockResolvedValue(target ? [buildUser(target)] : []);
+
+    render(<GaiaUsersPage />);
+
+    if (target) {
+      fireEvent.click(await screen.findByRole("button", { name: target.username }));
+    }
+    const title = editOnly ? "Modifica utente GAIA" : "Nuovo utente GAIA";
+    const editor = (await screen.findByText(title)).closest("article") as HTMLElement;
+
+    for (const editOnlyText of ["Storico accessi", "Attività GAIA recente", "GaTe Mobile"]) {
+      expect(within(editor).queryByText(editOnlyText) !== null).toBe(editOnly);
+    }
+    expect(within(editor).queryByRole("button", { name: "Invia mail di accesso" }) !== null).toBe(editOnly);
+    expect(within(editor).queryAllByText(target?.username ?? "__nessun-utente__").length).toBe(editOnly ? 1 : 0);
+    expect(within(editor).queryByRole("button", { name: "Elimina utente" }) !== null).toBe(deleteAction);
+  });
+
   test("closes the inline edit form action and clears selection state", async () => {
     mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ username: "utente-chiudi" })]);
 
