@@ -591,4 +591,82 @@ describe("CatastoDistrettiPage", () => {
     fireEvent.click(spotlightCard as HTMLElement);
     expect(await screen.findByTestId("distretto-gis-preview")).toHaveTextContent("GIS 01 Sinis Nord Est");
   });
+  test.each([
+    {
+      label: "a rejected KPI request",
+      kpiResult: new Error("kpi missing"),
+      expected: { priority: 0, coverage: 0, valore: 0, coverageCell: "—Nessun indicatore", rankedWithKpi: false },
+    },
+    {
+      label: "a populated KPI",
+      kpiResult: kpi({
+        anomalie_error: 3,
+        totale_anomalie: 7,
+        totale_utenze: 9,
+        importo_totale_0648: "120.5",
+        importo_totale_0985: "30",
+        superficie_irrigabile_mq: "25000",
+      }),
+      expected: { priority: 3184, coverage: 2.5, valore: 150.5, coverageCell: "2,5 ha12 particelle", rankedWithKpi: true },
+    },
+    {
+      label: "a KPI with null counters and empty amounts",
+      kpiResult: kpi({
+        anomalie_error: null,
+        totale_anomalie: null,
+        totale_utenze: null,
+        importo_totale_0648: "",
+        importo_totale_0985: null,
+        superficie_irrigabile_mq: "",
+      }),
+      expected: { priority: 0, coverage: 0, valore: 0, coverageCell: "0,0 ha12 particelle", rankedWithKpi: true },
+    },
+    {
+      label: "a KPI with non numeric amounts",
+      kpiResult: kpi({ importo_totale_0648: "abc", importo_totale_0985: "1", superficie_irrigabile_mq: "xyz" }),
+      expected: { priority: 29, coverage: Number.NaN, valore: Number.NaN, coverageCell: "0,0 ha12 particelle", rankedWithKpi: true },
+    },
+  ])("derives the table row metrics from $label", async ({ kpiResult, expected }) => {
+    mocks.catastoListDistretti.mockResolvedValue([distretto("dx", "8", "Canaletta")]);
+    if (kpiResult instanceof Error) {
+      mocks.catastoGetDistrettoKpi.mockRejectedValue(kpiResult);
+    } else {
+      mocks.catastoGetDistrettoKpi.mockResolvedValue(kpiResult);
+    }
+    render(<CatastoDistrettiPage />);
+    await screen.findByText("1 distretti");
+
+    const accessors = Object.fromEntries(mocks.table.accessorValues);
+    expect(accessors["dx:distretto"]).toBe("8");
+    expect(accessors["dx:priority"]).toBe(expected.priority);
+    expect(accessors["dx:coverage"]).toBe(expected.coverage);
+    expect(accessors["dx:valore"]).toBe(expected.valore);
+    expect(cellText("dx", "coverage")).toBe(expected.coverageCell);
+    expect(mocks.chart.barData.slice(-2)[0]).toHaveLength(expected.rankedWithKpi ? 1 : 0);
+  });
+
+  test.each([
+    { label: "no import history", history: [], anno: "2026", notice: null, kpiYears: [2026] },
+    { label: "an older latest import", history: [2024, 2025], anno: "2025", notice: "L'anno corrente (2026) non risulta ancora caricato. Mostro i dati dell'anno 2025.", kpiYears: [2025] },
+    { label: "the current year imported", history: [2026], anno: "2026", notice: null, kpiYears: [2026] },
+    { label: "a future year imported", history: [2027], anno: "2027", notice: null, kpiYears: [2027] },
+  ])("resolves the campaign year and notice with $label", async ({ history, anno, notice, kpiYears }) => {
+    mocks.catastoGetImportHistory.mockResolvedValue(
+      history.map((year, index) => ({ id: index + 1, filename: `${year}.xlsx`, status: "completed", anno_campagna: year })),
+    );
+    render(<CatastoDistrettiPage />);
+
+    expect(await screen.findByText(`anno ${anno}`)).toBeInTheDocument();
+    await screen.findByText("1 distretti");
+    if (notice) {
+      expect(screen.getByText(notice)).toBeInTheDocument();
+    } else {
+      expect(screen.queryByText(/non risulta ancora caricato/)).not.toBeInTheDocument();
+    }
+    expect(mocks.catastoListDistretti).toHaveBeenCalledTimes(anno === "2026" ? 1 : 2);
+    expect(mocks.catastoGetImportHistory).toHaveBeenCalledTimes(anno === "2026" ? 1 : 2);
+    expect(mocks.catastoGetDistrettoKpi.mock.calls.map((call) => call.slice(1))).toEqual(
+      kpiYears.map((year) => ["distretto-1", year]),
+    );
+  });
 });
