@@ -773,10 +773,7 @@ def km_analytics(
 
     # Top vehicles
     vehicle_ids = {s.vehicle_id for s in sessions if s.vehicle_id}
-    vehicles_map: dict = {}
-    if vehicle_ids:
-        for v in db.scalars(select(Vehicle).where(Vehicle.id.in_(vehicle_ids))).all():
-            vehicles_map[v.id] = v
+    vehicles_map = _rows_by_id(db, Vehicle, vehicle_ids)
 
     km_by_vehicle: dict = defaultdict(float)
     count_by_vehicle: dict = defaultdict(int)
@@ -791,11 +788,7 @@ def km_analytics(
             label=_vehicle_display_label(vehicles_map.get(vid), str(vid)),
             total_km=round(km_by_vehicle[vid], 1),
             session_count=count_by_vehicle[vid],
-            avg_km_per_session=(
-                round(km_by_vehicle[vid] / count_by_vehicle[vid], 1)
-                if count_by_vehicle[vid] > 0
-                else None
-            ),
+            avg_km_per_session=round(km_by_vehicle[vid] / count_by_vehicle[vid], 1),
         )
         for vid in top_v
     ]
@@ -823,11 +816,7 @@ def km_analytics(
             label=label,
             total_km=round(km_by_key[key], 1),
             session_count=count_by_key[key],
-            avg_km_per_session=(
-                round(km_by_key[key] / count_by_key[key], 1)
-                if count_by_key[key] > 0
-                else None
-            ),
+            avg_km_per_session=round(km_by_key[key] / count_by_key[key], 1),
         ))
 
     total_km = sum(_session_distance_km(s) for s in sessions)
