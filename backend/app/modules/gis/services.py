@@ -1187,6 +1187,12 @@ def _get_shapefile_import(db: Session, import_id: UUID) -> GisShapefileImport:
     return item
 
 
+def _get_admin_shapefile_import(db: Session, import_id: UUID, current_user: ApplicationUser) -> GisShapefileImport:
+    if not is_gis_admin(current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="GIS admin role required")
+    return _get_shapefile_import(db, import_id)
+
+
 def _ensure_shapefile_import_access(item: GisShapefileImport, current_user: ApplicationUser) -> None:
     if not is_gis_admin(current_user) and item.uploaded_by_user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="GIS shapefile import access denied")
@@ -1391,9 +1397,7 @@ def create_change_requests_from_shapefile_import(
 
 
 def validate_shapefile_import(db: Session, import_id: UUID, current_user: ApplicationUser) -> GisShapefileImportResponse:
-    if not is_gis_admin(current_user):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="GIS admin role required")
-    item = _get_shapefile_import(db, import_id)
+    item = _get_admin_shapefile_import(db, import_id, current_user)
     if item.status == GisShapefileImportStatus.rejected.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="GIS shapefile import is rejected")
     if item.status == GisShapefileImportStatus.published.value:
@@ -1417,9 +1421,7 @@ def validate_shapefile_import(db: Session, import_id: UUID, current_user: Applic
 
 
 def reject_shapefile_import(db: Session, import_id: UUID, current_user: ApplicationUser) -> GisShapefileImportResponse:
-    if not is_gis_admin(current_user):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="GIS admin role required")
-    item = _get_shapefile_import(db, import_id)
+    item = _get_admin_shapefile_import(db, import_id, current_user)
     if item.status == GisShapefileImportStatus.published.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="GIS shapefile import is already published")
     if item.status != GisShapefileImportStatus.rejected.value:
@@ -1442,9 +1444,7 @@ def reject_shapefile_import(db: Session, import_id: UUID, current_user: Applicat
 
 
 def publish_shapefile_import(db: Session, import_id: UUID, current_user: ApplicationUser) -> GisShapefileImportResponse:
-    if not is_gis_admin(current_user):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="GIS admin role required")
-    item = _get_shapefile_import(db, import_id)
+    item = _get_admin_shapefile_import(db, import_id, current_user)
     if item.status == GisShapefileImportStatus.rejected.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="GIS shapefile import is rejected")
     if item.status == GisShapefileImportStatus.published.value:
