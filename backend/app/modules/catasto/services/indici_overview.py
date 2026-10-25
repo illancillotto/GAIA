@@ -97,6 +97,14 @@ def _decimal_or_none(value: object | None) -> Decimal | None:
     return Decimal(str(value))
 
 
+def _decimal_or_zero(value: object | None) -> Decimal:
+    return _decimal_or_none(value) or Decimal("0")
+
+
+def _str_or_none(value: object | None) -> str | None:
+    return str(value) if value is not None else None
+
+
 def _has_text(value: str | None) -> bool:
     return value is not None and bool(value.strip())
 
@@ -234,10 +242,10 @@ def _add_ruolo_reconciliation_row(
     )
     if cat_particella_id is not None:
         accumulator.cat_particella_ids.add(cat_particella_id)
-    accumulator.superficie_irrigata_ha += _decimal_or_none(superficie_irrigata_ha) or Decimal("0")
-    accumulator.importo_ruolo_manutenzione += _decimal_or_none(importo_manutenzione) or Decimal("0")
-    accumulator.importo_ruolo_irrigazione += _decimal_or_none(importo_irrigazione) or Decimal("0")
-    accumulator.importo_ruolo_istituzionale += _decimal_or_none(importo_istituzionale) or Decimal("0")
+    accumulator.superficie_irrigata_ha += _decimal_or_zero(superficie_irrigata_ha)
+    accumulator.importo_ruolo_manutenzione += _decimal_or_zero(importo_manutenzione)
+    accumulator.importo_ruolo_irrigazione += _decimal_or_zero(importo_irrigazione)
+    accumulator.importo_ruolo_istituzionale += _decimal_or_zero(importo_istituzionale)
 
 
 def build_ruolo_reconciliation(db: Session, anno_riferimento: int | None) -> CatIndiceRuoloReconciliationResponse:
@@ -413,10 +421,10 @@ def build_ruolo_excluded_particelle(db: Session, anno_riferimento: int | None) -
 
         item = grouped[group_key]
         item["righe_ruolo_count"] = int(item["righe_ruolo_count"]) + 1
-        item["superficie_irrigata_ha"] = Decimal(item["superficie_irrigata_ha"]) + (_decimal_or_none(row.sup_irrigata_ha) or Decimal("0"))
-        item["importo_ruolo_manutenzione"] = Decimal(item["importo_ruolo_manutenzione"]) + (_decimal_or_none(row.importo_manut) or Decimal("0"))
-        item["importo_ruolo_irrigazione"] = Decimal(item["importo_ruolo_irrigazione"]) + (_decimal_or_none(row.importo_irrig) or Decimal("0"))
-        item["importo_ruolo_istituzionale"] = Decimal(item["importo_ruolo_istituzionale"]) + (_decimal_or_none(row.importo_ist) or Decimal("0"))
+        item["superficie_irrigata_ha"] = Decimal(item["superficie_irrigata_ha"]) + _decimal_or_zero(row.sup_irrigata_ha)
+        item["importo_ruolo_manutenzione"] = Decimal(item["importo_ruolo_manutenzione"]) + _decimal_or_zero(row.importo_manut)
+        item["importo_ruolo_irrigazione"] = Decimal(item["importo_ruolo_irrigazione"]) + _decimal_or_zero(row.importo_irrig)
+        item["importo_ruolo_istituzionale"] = Decimal(item["importo_ruolo_istituzionale"]) + _decimal_or_zero(row.importo_ist)
         if _has_text(row.codice_cnc):
             item["avvisi"].add(row.codice_cnc.strip())  # type: ignore[union-attr]
         if _has_text(row.nominativo_raw):
@@ -436,14 +444,14 @@ def build_ruolo_excluded_particelle(db: Session, anno_riferimento: int | None) -
                 key="|".join(group_key),
                 reason_key=reason_key,
                 reason_label=reason_label,
-                comune_nome=str(item["comune_nome"]) if item["comune_nome"] is not None else None,
+                comune_nome=_str_or_none(item["comune_nome"]),
                 foglio=str(item["foglio"]),
                 particella=str(item["particella"]),
-                subalterno=str(item["subalterno"]) if item["subalterno"] is not None else None,
+                subalterno=_str_or_none(item["subalterno"]),
                 righe_ruolo_count=int(item["righe_ruolo_count"]),
                 cat_particella_id=item["cat_particella_id"],
                 catasto_is_current=item["catasto_is_current"],
-                catasto_num_distretto=str(item["catasto_num_distretto"]) if item["catasto_num_distretto"] is not None else None,
+                catasto_num_distretto=_str_or_none(item["catasto_num_distretto"]),
                 superficie_irrigata_ha=Decimal(item["superficie_irrigata_ha"]),
                 importo_ruolo=importo_manutenzione + importo_irrigazione + importo_istituzionale,
                 importo_ruolo_manutenzione=importo_manutenzione,
