@@ -1,20 +1,20 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import socket
 import sys
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 
 from app.services.backup_encryption import (
-    BackupEncryptionError,
     DEFAULT_PASSPHRASE_ENV_VAR,
+    BackupEncryptionError,
     decrypt_file,
     strip_encrypted_suffix,
 )
@@ -366,6 +366,11 @@ def _resolve_decryption_passphrase(manifest: BackupManifest) -> str:
     return passphrase
 
 
+def _ensure_matches(label: str, expected: str | int, actual: str | int) -> None:
+    if actual != expected:
+        raise TransferError(f"{label} non coerente: atteso {expected}, ottenuto {actual}")
+
+
 def download_dump(output_dir: str, remote_root: str, manifest_path: str) -> str:
     local_output_dir = Path(output_dir).resolve()
     local_output_dir.mkdir(parents=True, exist_ok=True)
@@ -385,13 +390,8 @@ def download_dump(output_dir: str, remote_root: str, manifest_path: str) -> str:
     finally:
         client.close()
 
-    local_sha256 = _sha256_file(local_dump_path)
-    if local_sha256 != manifest.sha256:
-        raise TransferError(f"SHA256 locale non coerente: atteso {manifest.sha256}, ottenuto {local_sha256}")
-    if local_dump_path.stat().st_size != manifest.size_bytes:
-        raise TransferError(
-            f"Dimensione locale non coerente: atteso {manifest.size_bytes}, ottenuto {local_dump_path.stat().st_size}"
-        )
+    _ensure_matches("SHA256 locale", manifest.sha256, _sha256_file(local_dump_path))
+    _ensure_matches("Dimensione locale", manifest.size_bytes, local_dump_path.stat().st_size)
 
     if not manifest.encryption:
         print(f"==> Download NAS completato: {local_dump_path}", file=sys.stderr)
@@ -409,16 +409,9 @@ def download_dump(output_dir: str, remote_root: str, manifest_path: str) -> str:
 
     try:
         if manifest.plaintext_sha256:
-            local_plaintext_sha256 = _sha256_file(decrypted_dump_path)
-            if local_plaintext_sha256 != manifest.plaintext_sha256:
-                raise TransferError(
-                    f"SHA256 plaintext non coerente: atteso {manifest.plaintext_sha256}, ottenuto {local_plaintext_sha256}"
-                )
-        if manifest.plaintext_size_bytes is not None and decrypted_dump_path.stat().st_size != manifest.plaintext_size_bytes:
-            raise TransferError(
-                "Dimensione plaintext non coerente: "
-                f"atteso {manifest.plaintext_size_bytes}, ottenuto {decrypted_dump_path.stat().st_size}"
-            )
+            _ensure_matches("SHA256 plaintext", manifest.plaintext_sha256, _sha256_file(decrypted_dump_path))
+        if manifest.plaintext_size_bytes is not None:
+            _ensure_matches("Dimensione plaintext", manifest.plaintext_size_bytes, decrypted_dump_path.stat().st_size)
     except Exception:
         decrypted_dump_path.unlink(missing_ok=True)
         raise
