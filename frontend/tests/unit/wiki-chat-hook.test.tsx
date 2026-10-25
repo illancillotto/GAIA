@@ -367,6 +367,42 @@ describe("useWikiChat hook", () => {
     expect(result.current.responsePhase).toBe("idle");
   });
 
+  test("stops at a separated error chunk and ignores the events after it", async () => {
+    const fetchMock = stubFetch({
+      "/api/wiki/chat/stream": () =>
+        sseResponse([
+          event("delta", { text: "Parziale" }) +
+            event("error", { status_code: 422, detail: "Domanda non valida" }) +
+            event("delta", { text: "Ignorato" }),
+        ]),
+    });
+    const { result } = renderHook(() => useWikiChat());
+    await act(async () => {
+      await result.current.sendMessage("Domanda");
+    });
+    expect(result.current.error).toBe("Domanda non valida");
+    expect(assistant(result)).toMatchObject({ content: "Si è verificato un errore: Domanda non valida", found: false });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain("/api/wiki/chat");
+  });
+
+  test("delivers separated chunks before the trailing chunk", async () => {
+    stubFetch({
+      "/api/wiki/chat/stream": () =>
+        sseResponse([
+          event("meta", { mode: "docs_only", conversation_id: "c-8" }) +
+            event("delta", { text: "Testo" }) +
+            'data: {"event":"done","data":{"answer":"Finale"}}',
+        ]),
+    });
+    const { result } = renderHook(() => useWikiChat());
+    await act(async () => {
+      await result.current.sendMessage("Domanda");
+    });
+    expect(assistant(result)).toMatchObject({ content: "Finale", mode: "docs_only", conversationId: "c-8" });
+    expect(result.current.conversationId).toBe("c-8");
+    expect(result.current.responsePhase).toBe("idle");
+  });
+
   test("falls back after a trailing error chunk without status and detail", async () => {
     stubFetch({
       "/api/wiki/chat/stream": () => sseResponse(['data: {"event":"error","data":{}}']),

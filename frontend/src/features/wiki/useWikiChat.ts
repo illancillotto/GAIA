@@ -170,6 +170,19 @@ async function streamWikiChat(
   let buffer = "";
   let hasChunks = false;
 
+  const emitEventBlock = (eventBlock: string) => {
+    const chunk = parseWikiStreamEventBlock(eventBlock);
+    if (!chunk) {
+      return;
+    }
+    hasChunks = true;
+    onChunk(chunk);
+    if (chunk.event === "error") {
+      const statusCode = typeof chunk.data.status_code === "number" ? chunk.data.status_code : 500;
+      throw new WikiApiError(statusCode, chunk.data.detail ?? "Errore stream Wiki");
+    }
+  };
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) {
@@ -182,29 +195,12 @@ async function streamWikiChat(
     buffer = events.pop()!;
 
     for (const eventBlock of events) {
-      const chunk = parseWikiStreamEventBlock(eventBlock);
-      if (!chunk) {
-        continue;
-      }
-      hasChunks = true;
-      onChunk(chunk);
-      if (chunk.event === "error") {
-        const statusCode = typeof chunk.data.status_code === "number" ? chunk.data.status_code : 500;
-        throw new WikiApiError(statusCode, chunk.data.detail ?? "Errore stream Wiki");
-      }
+      emitEventBlock(eventBlock);
     }
   }
 
   buffer += decoder.decode();
-  const trailingChunk = parseWikiStreamEventBlock(buffer);
-  if (trailingChunk) {
-    hasChunks = true;
-    onChunk(trailingChunk);
-    if (trailingChunk.event === "error") {
-      const statusCode = typeof trailingChunk.data.status_code === "number" ? trailingChunk.data.status_code : 500;
-      throw new WikiApiError(statusCode, trailingChunk.data.detail ?? "Errore stream Wiki");
-    }
-  }
+  emitEventBlock(buffer);
 
   if (!hasChunks) {
     throw new WikiStreamUnavailableError();
