@@ -5,7 +5,7 @@ import io
 import json
 import re
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,7 +14,7 @@ from uuid import UUID
 from zipfile import BadZipFile, ZipFile
 
 from fastapi import HTTPException, status
-from sqlalchemy import nullslast, select, text
+from sqlalchemy import RowMapping, nullslast, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -1217,6 +1217,32 @@ def _source_import_feature_seq(change_request: GisChangeRequest, import_id: UUID
     return feature_seq if isinstance(feature_seq, int) else None
 
 
+def _fetch_staging_rows(db: Session, item: GisShapefileImport, *, limit: int, offset: int) -> Sequence[RowMapping]:
+    qualified = _qualified_table(item.staging_schema, item.staging_table)
+    try:
+        return (
+            db.execute(
+                text(
+                    f"""
+                    SELECT feature_seq, attributes_json, geometry_json, geometry_type, source_srid
+                    FROM {qualified}
+                    ORDER BY feature_seq
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                {"limit": limit, "offset": offset},
+            )
+            .mappings()
+            .all()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="GIS shapefile import staging table is not available") from exc
+
+
+def _staging_geometry(row: RowMapping) -> Any:
+    return json.loads(row["geometry_json"]) if row["geometry_json"] is not None else None
+
+
 def get_shapefile_import(db: Session, import_id: UUID, current_user: ApplicationUser) -> GisShapefileImportResponse:
     item = _get_shapefile_import(db, import_id)
     _ensure_shapefile_import_access(item, current_user)
@@ -1236,31 +1262,13 @@ def preview_shapefile_import(
     if item.status not in {GisShapefileImportStatus.validated.value, GisShapefileImportStatus.published.value}:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="GIS shapefile import must be validated before preview")
 
-    qualified = _qualified_table(item.staging_schema, item.staging_table)
-    try:
-        rows = (
-            db.execute(
-                text(
-                    f"""
-                    SELECT feature_seq, attributes_json, geometry_json, geometry_type, source_srid
-                    FROM {qualified}
-                    ORDER BY feature_seq
-                    LIMIT :limit OFFSET :offset
-                    """
-                ),
-                {"limit": limit, "offset": offset},
-            )
-            .mappings()
-            .all()
-        )
-    except SQLAlchemyError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="GIS shapefile import staging table is not available") from exc
+    rows = _fetch_staging_rows(db, item, limit=limit, offset=offset)
 
     features = [
         GisShapefileImportPreviewFeature(
             feature_seq=row["feature_seq"],
             attributes=json.loads(row["attributes_json"]),
-            geometry=json.loads(row["geometry_json"]) if row["geometry_json"] is not None else None,
+            geometry=_staging_geometry(row),
             geometry_type=row["geometry_type"],
             source_srid=row["source_srid"],
         )
@@ -1299,25 +1307,7 @@ def create_change_requests_from_shapefile_import(
             detail="GIS import change request requires an official PostGIS target layer",
         )
 
-    qualified = _qualified_table(item.staging_schema, item.staging_table)
-    try:
-        rows = (
-            db.execute(
-                text(
-                    f"""
-                    SELECT feature_seq, attributes_json, geometry_json, geometry_type, source_srid
-                    FROM {qualified}
-                    ORDER BY feature_seq
-                    LIMIT :limit OFFSET :offset
-                    """
-                ),
-                {"limit": body.limit, "offset": body.offset},
-            )
-            .mappings()
-            .all()
-        )
-    except SQLAlchemyError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="GIS shapefile import staging table is not available") from exc
+    rows = _fetch_staging_rows(db, item, limit=body.limit, offset=body.offset)
 
     existing_change_requests = db.scalars(
         select(GisChangeRequest).where(GisChangeRequest.layer_id == target_layer.id)
@@ -1339,7 +1329,7 @@ def create_change_requests_from_shapefile_import(
             response_items.append(existing)
             existing_count += 1
             continue
-        geometry = json.loads(row["geometry_json"]) if row["geometry_json"] is not None else None
+        geometry = _staging_geometry(row)
         if geometry is None:
             skipped_count += 1
             continue

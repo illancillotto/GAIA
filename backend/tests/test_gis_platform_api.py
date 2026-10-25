@@ -1901,6 +1901,44 @@ def test_shapefile_import_preview_reports_missing_staging_table() -> None:
     assert preview.json()["detail"] == "GIS shapefile import staging table is not available"
 
 
+def test_shapefile_import_preview_keeps_null_geometry_and_offset_window() -> None:
+    admin_headers = auth_headers("gis-admin")
+    created = client.post(
+        "/gis/imports/shapefile",
+        headers=admin_headers,
+        data={
+            "workspace": "rete",
+            "target_layer_name": "rete_null_preview",
+            "target_layer_title": "Rete null preview",
+            "source_srid": "4326",
+        },
+        files={"file": ("rete.zip", build_point_shapefile_zip(), "application/zip")},
+    )
+    assert created.status_code == 201
+    payload = created.json()
+    with TestingSessionLocal() as db:
+        db.execute(text(f"UPDATE \"{payload['staging_table']}\" SET geometry_json = NULL WHERE feature_seq = 2"))
+        db.commit()
+
+    window = client.get(f"/gis/imports/{payload['id']}/preview?limit=5&offset=1", headers=admin_headers)
+    beyond = client.get(f"/gis/imports/{payload['id']}/preview?limit=5&offset=2", headers=admin_headers)
+
+    assert window.status_code == 200
+    window_payload = window.json()
+    assert window_payload["returned_count"] == 1
+    assert window_payload["limit"] == 5
+    assert window_payload["offset"] == 1
+    assert window_payload["has_more"] is False
+    assert [feature["feature_seq"] for feature in window_payload["features"]] == [2]
+    assert window_payload["features"][0]["geometry"] is None
+    assert window_payload["features"][0]["attributes"]["name"] == "feature-2"
+    assert window_payload["features"][0]["geometry_type"] == "Point"
+    assert beyond.status_code == 200
+    assert beyond.json()["returned_count"] == 0
+    assert beyond.json()["features"] == []
+    assert beyond.json()["has_more"] is False
+
+
 def test_create_change_requests_from_shapefile_import_targets_official_layer() -> None:
     admin_headers = auth_headers("gis-admin")
     target_layer = create_layer(
