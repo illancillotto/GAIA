@@ -292,18 +292,20 @@ def _validate_entity_dependencies(db: Session, entities: list[str]) -> None:
     )
 
 
+def _assume_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
 def _build_job_report_summary(
     job: WCSyncJob,
     *,
     source_total: int | None = None,
     error_detail: str | None = None,
 ) -> dict[str, object]:
-    started_at = job.started_at
-    finished_at = job.finished_at or datetime.now(timezone.utc)
-    if started_at.tzinfo is None:
-        started_at = started_at.replace(tzinfo=timezone.utc)
-    if finished_at.tzinfo is None:
-        finished_at = finished_at.replace(tzinfo=timezone.utc)
+    started_at = _assume_utc(job.started_at)
+    finished_at = _assume_utc(job.finished_at or datetime.now(timezone.utc))
     duration_seconds = max(0.0, round((finished_at - started_at).total_seconds(), 3))
     params = job.params_json or {}
     effective_source_total = source_total
@@ -605,9 +607,7 @@ def _expire_stale_running_jobs(db: Session) -> None:
     expired_at = now
     for job in stale_jobs:
         active_status = job.status
-        started_at = job.started_at
-        if started_at.tzinfo is None:
-            started_at = started_at.replace(tzinfo=timezone.utc)
+        started_at = _assume_utc(job.started_at)
 
         if started_at < _BACKEND_PROCESS_STARTED_AT:
             orphaned_detail = (
