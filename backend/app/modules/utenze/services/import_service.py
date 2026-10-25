@@ -1435,12 +1435,7 @@ def _sync_subject_details(db: Session, subject: AnagraficaSubject, subject_previ
             source_ref=subject.source_external_id,
             collected_at=subject.imported_at or datetime.now(UTC),
         )
-        person = existing_person or AnagraficaPerson(
-            subject_id=subject.id,
-            cognome=subject_preview.cognome or "",
-            nome=subject_preview.nome or "",
-            codice_fiscale=codice_fiscale,
-        )
+        person = existing_person or AnagraficaPerson(subject_id=subject.id)
         person.cognome = person_data["cognome"]
         person.nome = person_data["nome"]
         person.codice_fiscale = person_data["codice_fiscale"]
@@ -1452,11 +1447,7 @@ def _sync_subject_details(db: Session, subject: AnagraficaSubject, subject_previ
         partita_iva = subject_preview.partita_iva or f"MISSING-PI-{str(subject.id)[:8]}".upper()
         if existing_person is not None:
             db.delete(existing_person)
-        company = existing_company or AnagraficaCompany(
-            subject_id=subject.id,
-            ragione_sociale=subject_preview.ragione_sociale or subject.source_name_raw,
-            partita_iva=partita_iva,
-        )
+        company = existing_company or AnagraficaCompany(subject_id=subject.id)
         company.ragione_sociale = subject_preview.ragione_sociale or subject.source_name_raw
         company.partita_iva = partita_iva
         db.add(company)
