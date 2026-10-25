@@ -15824,3 +15824,28 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT76 vs INT75): Error 1528 -> 1510, Warning 2690 -> 2700, somma cognitive
   72176 -> 72052, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-25 - Ondata 90 (giro completo)
+
+- Slice committate (review del coordinatore, modifiche di poche righe con prova scritta;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R760 rete, vendor nmap (IMPROVED, error del file 17 -> 15): espressione identica nei gemelli
+    in un helper; +3 LOC file nel tetto K667; R766 refresh flag decessi ANPR
+    (REORGANIZED_AND_CHARACTERIZED: costruzione del risultato deduplicata, esce solo il LOC,
+    cognitive 31 resta error);
+  - riduzioni reali dentro la fascia error: R755 indici ruolo piu recenti (63/26 -> 48/19),
+    R756 statistiche audit conversazioni Wiki (38/22 -> 29/16, stato derivato dai contatori),
+    R757 sync dettagli soggetto Utenze (44/31 -> 35/25, argomenti di costruttori sovrascritti),
+    R759 matching soggetti Terreni (helper esistente, if/elif con stesso corpo), R761 GIS
+    risoluzione riferimenti particelle (input ripetuti per 4 esiti), R762 GIS filtri dei layer
+    base (-3 decisioni), R764 upsert particelle AdE, R765 piano di orchestrazione Wiki (-1),
+    R763 periodi disponibili di Operazioni (solo warning; nessun callable in error libero);
+  - solo test: R758 metriche runtime delle elaborazioni (runtime parcheggiato: +1 LOC su un
+    callable gia in error LOC, 82 -> 83, non tollerato da K581; il ratchet non lo rileva solo
+    perche la baseline del branch e ferma a prima di R742).
+- Gate INT77 (giro completo): backend 14437 passati / 449 skip, frontend 8609/8609, smoke, tsc,
+  eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify code dei
+  moduli toccati a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT77 vs INT76): Error 1510 -> 1507, Warning 2700 -> 2701, somma cognitive
+  72052 -> 71974, callable oltre 200 invariati a 7. Resa bassa: i callable rimasti in error sui
+  file gia lavorati hanno poche decisioni ridondanti. Obiettivo non raggiunto.
