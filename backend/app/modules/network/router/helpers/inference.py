@@ -365,13 +365,11 @@ def _build_inferred_assigned_arp_subjects(
         if key in active_subjects:
             continue
         resolved_label = _resolve_device_label(device)[0]
-        notes = (
-            f"Device rilevato via ARP e associato a {resolved_label}"
-            if device.assigned_user_id is not None
-            else "Device rilevato via ARP"
-        )
+        notes = f"Device rilevato via ARP e associato a {resolved_label}"
         if search:
             needle = search.strip().lower()
+            assigned_user = device.assigned_user
+            user_names = (assigned_user.full_name, assigned_user.username) if assigned_user else ()
             haystack = " ".join(
                 filter(
                     None,
@@ -380,8 +378,7 @@ def _build_inferred_assigned_arp_subjects(
                         device.hostname,
                         device.display_name,
                         resolved_label,
-                        device.assigned_user.full_name if device.assigned_user else None,
-                        device.assigned_user.username if device.assigned_user else None,
+                        *user_names,
                         notes,
                     ],
                 )
