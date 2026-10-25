@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 from shapely.geometry import shape
-from sqlalchemy import and_, case, desc, func, or_, select, text
+from sqlalchemy import Select, and_, case, desc, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.models.catasto import CatastoParcel
@@ -357,6 +357,11 @@ def export_particelle(db: Session, id_list: list[str], fmt: GisExportFormat) -> 
     return _export_csv(db, id_list)
 
 
+def _particella_id_strings(db: Session, statement: Select[Any]) -> list[str]:
+    rows = db.execute(statement).scalars().all()
+    return [str(particella_id) for particella_id in rows if particella_id is not None]
+
+
 def _search_particelle_by_tax_code(db: Session, query: str, limit: int) -> list[str]:
     normalized = _normalize_tax_code(query)
     if normalized is None:
@@ -365,43 +370,35 @@ def _search_particelle_by_tax_code(db: Session, query: str, limit: int) -> list[
     candidate_limit = min(max(limit * 4, limit), GIS_SEARCH_MAX_CANDIDATES)
     ids: list[str] = []
 
-    utenza_rows = (
-        db.execute(
-            select(CatUtenzaIrrigua.particella_id)
-            .where(
-                CatUtenzaIrrigua.particella_id.is_not(None),
-                func.upper(func.replace(func.coalesce(CatUtenzaIrrigua.codice_fiscale, ""), " ", "")) == normalized,
-            )
-            .order_by(desc(CatUtenzaIrrigua.anno_campagna), desc(CatUtenzaIrrigua.created_at))
-            .limit(candidate_limit)
+    ids += _particella_id_strings(
+        db,
+        select(CatUtenzaIrrigua.particella_id)
+        .where(
+            CatUtenzaIrrigua.particella_id.is_not(None),
+            func.upper(func.replace(func.coalesce(CatUtenzaIrrigua.codice_fiscale, ""), " ", "")) == normalized,
         )
-        .scalars()
-        .all()
+        .order_by(desc(CatUtenzaIrrigua.anno_campagna), desc(CatUtenzaIrrigua.created_at))
+        .limit(candidate_limit),
     )
-    ids.extend(str(particella_id) for particella_id in utenza_rows if particella_id is not None)
 
-    intestatario_rows = (
-        db.execute(
-            select(CatUtenzaIrrigua.particella_id)
-            .join(CatUtenzaIntestatario, CatUtenzaIntestatario.utenza_id == CatUtenzaIrrigua.id)
-            .where(
-                CatUtenzaIrrigua.particella_id.is_not(None),
-                or_(
-                    func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.codice_fiscale, ""), " ", "")) == normalized,
-                    func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.partita_iva, ""), " ", "")) == normalized,
-                ),
-            )
-            .order_by(
-                desc(CatUtenzaIntestatario.anno_riferimento),
-                desc(CatUtenzaIntestatario.collected_at),
-                desc(CatUtenzaIrrigua.anno_campagna),
-            )
-            .limit(candidate_limit)
+    ids += _particella_id_strings(
+        db,
+        select(CatUtenzaIrrigua.particella_id)
+        .join(CatUtenzaIntestatario, CatUtenzaIntestatario.utenza_id == CatUtenzaIrrigua.id)
+        .where(
+            CatUtenzaIrrigua.particella_id.is_not(None),
+            or_(
+                func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.codice_fiscale, ""), " ", "")) == normalized,
+                func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.partita_iva, ""), " ", "")) == normalized,
+            ),
         )
-        .scalars()
-        .all()
+        .order_by(
+            desc(CatUtenzaIntestatario.anno_riferimento),
+            desc(CatUtenzaIntestatario.collected_at),
+            desc(CatUtenzaIrrigua.anno_campagna),
+        )
+        .limit(candidate_limit),
     )
-    ids.extend(str(particella_id) for particella_id in intestatario_rows if particella_id is not None)
 
     current_ids = _filter_current_particella_ids(db, ids, candidate_limit)
     prioritized_ids = _prioritize_ruolo_particella_ids(db, current_ids)
@@ -447,88 +444,76 @@ def _search_particelle_by_denominazione(db: Session, query: str, limit: int) -> 
     candidate_limit = min(max(limit * 6, limit), GIS_SEARCH_MAX_CANDIDATES)
     ids: list[str] = []
 
-    utenza_rows = (
-        db.execute(
-            select(CatUtenzaIrrigua.particella_id)
-            .where(
-                CatUtenzaIrrigua.particella_id.is_not(None),
-                or_(
-                    CatUtenzaIrrigua.denominazione.ilike(pattern, escape="\\"),
-                    CatUtenzaIrrigua.nome_comune.ilike(pattern, escape="\\"),
-                    CatUtenzaIrrigua.particella.ilike(pattern, escape="\\"),
-                    CatUtenzaIrrigua.foglio.ilike(pattern, escape="\\"),
-                    func.upper(func.replace(func.coalesce(CatUtenzaIrrigua.codice_fiscale, ""), " ", "")).ilike(
-                        tax_pattern, escape="\\"
-                    ) if tax_pattern else False,
-                ),
-            )
-            .order_by(
-                case((CatUtenzaIrrigua.denominazione.ilike(starts_pattern, escape="\\"), 0), else_=1),
-                desc(CatUtenzaIrrigua.anno_campagna),
-                desc(CatUtenzaIrrigua.created_at),
-            )
-            .limit(candidate_limit)
+    ids += _particella_id_strings(
+        db,
+        select(CatUtenzaIrrigua.particella_id)
+        .where(
+            CatUtenzaIrrigua.particella_id.is_not(None),
+            or_(
+                CatUtenzaIrrigua.denominazione.ilike(pattern, escape="\\"),
+                CatUtenzaIrrigua.nome_comune.ilike(pattern, escape="\\"),
+                CatUtenzaIrrigua.particella.ilike(pattern, escape="\\"),
+                CatUtenzaIrrigua.foglio.ilike(pattern, escape="\\"),
+                func.upper(func.replace(func.coalesce(CatUtenzaIrrigua.codice_fiscale, ""), " ", "")).ilike(
+                    tax_pattern, escape="\\"
+                ) if tax_pattern else False,
+            ),
         )
-        .scalars()
-        .all()
+        .order_by(
+            case((CatUtenzaIrrigua.denominazione.ilike(starts_pattern, escape="\\"), 0), else_=1),
+            desc(CatUtenzaIrrigua.anno_campagna),
+            desc(CatUtenzaIrrigua.created_at),
+        )
+        .limit(candidate_limit),
     )
-    ids.extend(str(particella_id) for particella_id in utenza_rows if particella_id is not None)
 
-    intestatario_rows = (
-        db.execute(
-            select(CatUtenzaIrrigua.particella_id)
-            .join(CatUtenzaIntestatario, CatUtenzaIntestatario.utenza_id == CatUtenzaIrrigua.id)
-            .where(
-                CatUtenzaIrrigua.particella_id.is_not(None),
-                or_(
-                    CatUtenzaIntestatario.denominazione.ilike(pattern, escape="\\"),
-                    CatUtenzaIntestatario.comune_residenza.ilike(pattern, escape="\\"),
-                    func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.codice_fiscale, ""), " ", "")).ilike(
-                        tax_pattern, escape="\\"
-                    ) if tax_pattern else False,
-                    func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.partita_iva, ""), " ", "")).ilike(
-                        tax_pattern, escape="\\"
-                    ) if tax_pattern else False,
-                ),
-            )
-            .order_by(
-                case((CatUtenzaIntestatario.denominazione.ilike(starts_pattern, escape="\\"), 0), else_=1),
-                desc(CatUtenzaIntestatario.anno_riferimento),
-                desc(CatUtenzaIntestatario.collected_at),
-            )
-            .limit(candidate_limit)
+    ids += _particella_id_strings(
+        db,
+        select(CatUtenzaIrrigua.particella_id)
+        .join(CatUtenzaIntestatario, CatUtenzaIntestatario.utenza_id == CatUtenzaIrrigua.id)
+        .where(
+            CatUtenzaIrrigua.particella_id.is_not(None),
+            or_(
+                CatUtenzaIntestatario.denominazione.ilike(pattern, escape="\\"),
+                CatUtenzaIntestatario.comune_residenza.ilike(pattern, escape="\\"),
+                func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.codice_fiscale, ""), " ", "")).ilike(
+                    tax_pattern, escape="\\"
+                ) if tax_pattern else False,
+                func.upper(func.replace(func.coalesce(CatUtenzaIntestatario.partita_iva, ""), " ", "")).ilike(
+                    tax_pattern, escape="\\"
+                ) if tax_pattern else False,
+            ),
         )
-        .scalars()
-        .all()
+        .order_by(
+            case((CatUtenzaIntestatario.denominazione.ilike(starts_pattern, escape="\\"), 0), else_=1),
+            desc(CatUtenzaIntestatario.anno_riferimento),
+            desc(CatUtenzaIntestatario.collected_at),
+        )
+        .limit(candidate_limit),
     )
-    ids.extend(str(particella_id) for particella_id in intestatario_rows if particella_id is not None)
 
-    particella_rows = (
-        db.execute(
-            select(CatParticella.id)
-            .where(
-                CatParticella.is_current.is_(True),
-                CatParticella.suppressed.is_(False),
-                or_(
-                    CatParticella.nome_comune.ilike(pattern, escape="\\"),
-                    func.coalesce(CatParticella.cfm, "").ilike(pattern, escape="\\"),
-                    CatParticella.particella.ilike(pattern, escape="\\"),
-                    CatParticella.foglio.ilike(pattern, escape="\\"),
-                    func.coalesce(CatParticella.codice_catastale, "").ilike(pattern, escape="\\"),
-                ),
-            )
-            .order_by(
-                case((CatParticella.nome_comune.ilike(starts_pattern, escape="\\"), 0), else_=1),
-                CatParticella.nome_comune.asc().nullslast(),
-                CatParticella.foglio.asc(),
-                CatParticella.particella.asc(),
-            )
-            .limit(candidate_limit)
+    ids += _particella_id_strings(
+        db,
+        select(CatParticella.id)
+        .where(
+            CatParticella.is_current.is_(True),
+            CatParticella.suppressed.is_(False),
+            or_(
+                CatParticella.nome_comune.ilike(pattern, escape="\\"),
+                func.coalesce(CatParticella.cfm, "").ilike(pattern, escape="\\"),
+                CatParticella.particella.ilike(pattern, escape="\\"),
+                CatParticella.foglio.ilike(pattern, escape="\\"),
+                func.coalesce(CatParticella.codice_catastale, "").ilike(pattern, escape="\\"),
+            ),
         )
-        .scalars()
-        .all()
+        .order_by(
+            case((CatParticella.nome_comune.ilike(starts_pattern, escape="\\"), 0), else_=1),
+            CatParticella.nome_comune.asc().nullslast(),
+            CatParticella.foglio.asc(),
+            CatParticella.particella.asc(),
+        )
+        .limit(candidate_limit),
     )
-    ids.extend(str(particella_id) for particella_id in particella_rows if particella_id is not None)
 
     return _filter_current_particella_ids(db, ids, limit)
 
