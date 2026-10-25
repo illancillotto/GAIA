@@ -6,7 +6,7 @@ import re
 import shlex
 import uuid
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Protocol
@@ -583,34 +583,7 @@ def create_import_snapshot(
                     warning_count=_subject_warning_count(subject),
                     documents_created=len(subject.documents),
                     documents_updated=0,
-                    payload_json={
-                        "folder_name": subject.folder_name,
-                        "letter": subject.letter,
-                        "nas_folder_path": subject.nas_folder_path,
-                        "source_name_raw": subject.source_name_raw,
-                        "subject_type": subject.subject_type,
-                        "requires_review": subject.requires_review,
-                        "confidence": subject.confidence,
-                        "cognome": subject.cognome,
-                        "nome": subject.nome,
-                        "codice_fiscale": subject.codice_fiscale,
-                        "ragione_sociale": subject.ragione_sociale,
-                        "partita_iva": subject.partita_iva,
-                        "warnings": list(subject.warnings),
-                        "documents": [
-                            {
-                                "filename": document.filename,
-                                "relative_path": document.relative_path,
-                                "nas_path": document.nas_path,
-                                "extension": document.extension,
-                                "is_pdf": document.is_pdf,
-                                "doc_type": document.doc_type,
-                                "classification_source": document.classification_source,
-                                "warnings": list(document.warnings),
-                            }
-                            for document in subject.documents
-                        ],
-                    },
+                    payload_json=asdict(subject),
                     started_at=generated_at,
                     completed_at=generated_at,
                 )
