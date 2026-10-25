@@ -526,8 +526,8 @@ def _build_match(
         stato_ruolo=stato_ruolo,
         stato_cnc=stato_cnc,
         intestatari=intestatari,
-        anomalie_count=int(anomalie_count or 0),
-        anomalie_top=[{"tipo": t, "count": int(c or 0)} for (t, c) in anomalie_types],
+        anomalie_count=int(anomalie_count),
+        anomalie_top=[{"tipo": t, "count": int(c)} for (t, c) in anomalie_types],
     )
 
 
