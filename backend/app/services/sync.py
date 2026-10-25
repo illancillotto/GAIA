@@ -1,7 +1,7 @@
 import shlex
-from logging import getLogger
-from hashlib import sha256
 from collections.abc import Callable
+from hashlib import sha256
+from logging import getLogger
 
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,11 @@ from app.models.nas_user import NasUser
 from app.models.permission_entry import PermissionEntry
 from app.models.share import Share
 from app.models.snapshot import Snapshot
-from app.schemas.permissions import PermissionCalculationRequest, PermissionEntryInput, PermissionUserInput
+from app.schemas.permissions import (
+    PermissionCalculationRequest,
+    PermissionEntryInput,
+    PermissionUserInput,
+)
 from app.schemas.sync import (
     ParsedAclEntry,
     ParsedNasGroup,
@@ -302,8 +306,8 @@ def _assign_share_parents(db: Session) -> None:
 def _build_permission_entries_by_share(
     preview: SyncPreviewResponse,
     payload: SyncPreviewRequest,
-) -> tuple[list[PermissionEntryInput], int]:
-    permission_entries: list[PermissionEntryInput] = []
+) -> tuple[list[tuple[PermissionEntryInput, ParsedAclEntry]], int]:
+    permission_entries: list[tuple[PermissionEntryInput, ParsedAclEntry]] = []
     share_acl_pairs_used = min(len(preview.shares), len(payload.acl_texts))
 
     for index in range(share_acl_pairs_used):
@@ -317,15 +321,14 @@ def _build_permission_entries_by_share(
                 continue
 
             subject_type, subject_name = normalized_subject
-            permission_entries.append(
-                PermissionEntryInput(
-                    share_name=share_name,
-                    subject_type=subject_type,
-                    subject_name=subject_name,
-                    permission_level=permission_level,
-                    is_deny=acl_entry.effect == "deny",
-                )
+            entry_input = PermissionEntryInput(
+                share_name=share_name,
+                subject_type=subject_type,
+                subject_name=subject_name,
+                permission_level=permission_level,
+                is_deny=acl_entry.effect == "deny",
             )
+            permission_entries.append((entry_input, acl_entry))
 
     return permission_entries, share_acl_pairs_used
 
@@ -373,30 +376,22 @@ def apply_sync_payload(db: Session, payload: SyncPreviewRequest) -> SyncApplyRes
     }
     _assign_share_parents(db)
 
-    permission_entries_input, share_acl_pairs_used = _build_permission_entries_by_share(preview, payload)
+    permission_entries, share_acl_pairs_used = _build_permission_entries_by_share(preview, payload)
+    permission_entries_input = [entry_input for entry_input, _acl_entry in permission_entries]
 
-    for index in range(share_acl_pairs_used):
-        share_name = preview.shares[index].name
-        share = shares_by_name[share_name]
-        for acl_entry in parse_acl_output(payload.acl_texts[index]):
-            normalized_subject = _normalize_subject(acl_entry.subject)
-            permission_level = _normalize_permission_level(acl_entry.permissions)
-            if normalized_subject is None or permission_level is None:
-                continue
-
-            subject_type, subject_name = normalized_subject
-            db.add(
-                PermissionEntry(
-                    snapshot_id=snapshot.id,
-                    share_id=share.id,
-                    subject_type=subject_type,
-                    subject_name=subject_name,
-                    permission_level=permission_level,
-                    is_deny=acl_entry.effect == "deny",
-                    source_system="sync_apply",
-                    raw_reference=_serialize_acl_reference(share_name, acl_entry),
-                )
+    for entry_input, acl_entry in permission_entries:
+        db.add(
+            PermissionEntry(
+                snapshot_id=snapshot.id,
+                share_id=shares_by_name[entry_input.share_name].id,
+                subject_type=entry_input.subject_type,
+                subject_name=entry_input.subject_name,
+                permission_level=entry_input.permission_level,
+                is_deny=entry_input.is_deny,
+                source_system="sync_apply",
+                raw_reference=_serialize_acl_reference(entry_input.share_name, acl_entry),
             )
+        )
 
     permission_users = _build_permission_users(preview.users, preview.groups)
     effective_permissions_preview = calculate_effective_permissions(
