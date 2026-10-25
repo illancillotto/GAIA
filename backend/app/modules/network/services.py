@@ -814,6 +814,11 @@ def _fallback_hosts() -> list[DiscoveredHost]:
     return hosts
 
 
+def _scanned_vendor_or_enriched(vendor_map: object, enrichment: EnrichmentMetadata) -> str | None:
+    scanned_vendor = next(iter(vendor_map.values()), None) if isinstance(vendor_map, dict) else None
+    return scanned_vendor or enrichment.vendor
+
+
 def _run_nmap_arp_scan(network_range: str) -> list[DiscoveredHost]:
     if nmap is None or shutil.which("nmap") is None:
         return []
@@ -837,7 +842,7 @@ def _run_nmap_arp_scan(network_range: str) -> list[DiscoveredHost]:
                 ip_address=host,
                 mac_address=_normalize_mac(addresses.get("mac")),
                 hostname=_preferred_hostname(next(iter(hostname_entries), {}).get("name"), enrichment),
-                vendor=(next(iter(vendor_map.values()), None) if isinstance(vendor_map, dict) else None) or enrichment.vendor,
+                vendor=_scanned_vendor_or_enriched(vendor_map, enrichment),
                 device_type="unknown-host",
                 operating_system=enrichment.operating_system,
                 open_ports=[],
@@ -876,7 +881,7 @@ def _run_nmap_scan(network_range: str, ports: str) -> list[DiscoveredHost]:
                 ip_address=host,
                 mac_address=_normalize_mac(addresses.get("mac")),
                 hostname=_preferred_hostname(next(iter(hostname_entries), {}).get("name"), enrichment),
-                vendor=(next(iter(vendor_map.values()), None) if isinstance(vendor_map, dict) else None) or enrichment.vendor,
+                vendor=_scanned_vendor_or_enriched(vendor_map, enrichment),
                 device_type=_guess_device_type(tcp_ports),
                 operating_system=enrichment.operating_system or _guess_operating_system(tcp_ports),
                 open_ports=tcp_ports,
