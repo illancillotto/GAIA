@@ -49,6 +49,21 @@ function formatHaFromMq(value: string | number): string {
   return new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(ha);
 }
 
+function surfaceHaColumn(
+  header: string,
+  id: string,
+  field: "superficie_mq" | "superficie_grafica_mq",
+): ColumnDef<CatParticella> {
+  return {
+    header,
+    id,
+    cell: ({ row }) => {
+      const mq = row.original[field];
+      return <span className="text-sm text-gray-700">{mq ? `${formatHaFromMq(mq)} ha` : "—"}</span>;
+    },
+  };
+}
+
 function parseComuneFilter(value: string): { comune?: number; codiceCatastale?: string; nomeComune?: string } {
   const trimmed = value.trim();
   if (!trimmed) return {};
@@ -258,24 +273,8 @@ export function ParticelleSearchWorkspace({ mode = "all" }: ParticelleSearchWork
         accessorKey: "num_distretto",
         cell: ({ row }) => <span className="text-sm text-gray-700">{row.original.num_distretto ?? "—"}</span>,
       },
-      {
-        header: "Sup. catastale (ha)",
-        id: "supCatastale",
-        cell: ({ row }) => (
-          <span className="text-sm text-gray-700">
-            {row.original.superficie_mq ? `${formatHaFromMq(row.original.superficie_mq)} ha` : "—"}
-          </span>
-        ),
-      },
-      {
-        header: "Sup. grafica (ha)",
-        id: "supGrafica",
-        cell: ({ row }) => (
-          <span className="text-sm text-gray-700">
-            {row.original.superficie_grafica_mq ? `${formatHaFromMq(row.original.superficie_grafica_mq)} ha` : "—"}
-          </span>
-        ),
-      },
+      surfaceHaColumn("Sup. catastale (ha)", "supCatastale", "superficie_mq"),
+      surfaceHaColumn("Sup. grafica (ha)", "supGrafica", "superficie_grafica_mq"),
       {
         header: "CF / P.IVA",
         id: "utenzaCf",
