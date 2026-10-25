@@ -213,23 +213,25 @@ def _build_bank_hours_collaborator_detail(
         [collaborator.id],
         date_to=date_to,
     )
+    # The loader already applies date_to in SQL, so only the date_from window is filtered here.
+    snapshots_until_date_to = snapshots_by_collaborator.get(collaborator.id, [])
+    adjustments_until_date_to = adjustments_by_collaborator.get(collaborator.id, [])
     snapshots = [
         item
-        for item in snapshots_by_collaborator.get(collaborator.id, [])
-        if (date_from is None or item.period_start >= date_from) and (date_to is None or item.period_end <= date_to)
+        for item in snapshots_until_date_to
+        if date_from is None or item.period_start >= date_from
     ]
     adjustments = [
         item
-        for item in adjustments_by_collaborator.get(collaborator.id, [])
-        if (date_from is None or item.adjustment_date >= date_from) and (date_to is None or item.adjustment_date <= date_to)
+        for item in adjustments_until_date_to
+        if date_from is None or item.adjustment_date >= date_from
     ]
-    latest_snapshot = snapshots_by_collaborator.get(collaborator.id, [])[-1] if snapshots_by_collaborator.get(collaborator.id) else None
     approved_adjustment_minutes = sum(
         item.delta_minutes
-        for item in adjustments_by_collaborator.get(collaborator.id, [])
-        if item.approval_status == "approved" and (date_to is None or item.adjustment_date <= date_to)
+        for item in adjustments_until_date_to
+        if item.approval_status == "approved"
     )
-    imported_balance_minutes = (latest_snapshot.saldo_totale_minutes or 0) if latest_snapshot is not None else 0
+    imported_balance_minutes = (snapshots_until_date_to[-1].saldo_totale_minutes or 0) if snapshots_until_date_to else 0
     effective_balance_minutes = imported_balance_minutes + approved_adjustment_minutes
     available_debit_minutes = max(effective_balance_minutes, 0)
     guidance_config = get_bank_hours_guidance_config(db)

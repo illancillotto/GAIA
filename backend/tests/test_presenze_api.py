@@ -38,6 +38,7 @@ from app.modules.presenze.models import (
     OrganizationTeam,
     OrganizationTeamMembership,
     OrganizationTeamSupervisorAssignment,
+    PresenzeBankHoursAdjustment,
     PresenzeBankHoursGuidanceConfigRevision,
     PresenzeCollaborator,
     PresenzeCollaboratorScheduleAssignment,
@@ -2593,6 +2594,64 @@ def test_presenze_bank_hours_guidance_routes_derived_profile_to_review_by_defaul
     assert body["liquidation_guidance"]["liquidable_minutes"] == 0
     assert body["liquidation_guidance"]["review_minutes"] == 335
     assert body["liquidation_guidance"]["reason_code"] == "partial_review"
+
+
+@pytest.mark.parametrize(
+    ("window", "expected"),
+    [
+        ("date_from=2026-05-01&date_to=2026-05-31", (200, -25, ["May"], ["2026-05-20", "2026-05-15"])),
+        ("date_from=2026-05-01", (900, 15, ["June", "May"], ["2026-06-15", "2026-05-20", "2026-05-15"])),
+        ("date_to=2026-05-31", (200, -25, ["May", "April"], ["2026-05-20", "2026-05-15", "2026-04-10"])),
+        ("date_from=2026-05-02&date_to=2026-05-30", (100, -25, [], ["2026-05-20", "2026-05-15"])),
+        ("date_to=2026-03-31", (0, 0, [], [])),
+    ],
+)
+def test_presenze_bank_hours_detail_balance_ignores_rows_after_date_to(window: str, expected) -> None:
+    admin = _create_user("bank_hours_date_to_admin")
+    token = _login(admin.username)
+    db = TestingSessionLocal()
+    try:
+        collaborator = PresenzeCollaborator(employee_code="1854", name="Collaboratore Sintetico", company_code="53")
+        db.add(collaborator)
+        db.flush()
+        collaborator_id = str(collaborator.id)
+        for label, start, end, balance in (
+            ("April", date(2026, 4, 1), date(2026, 4, 30), 100),
+            ("May", date(2026, 5, 1), date(2026, 5, 31), 200),
+            ("June", date(2026, 6, 1), date(2026, 6, 30), 900),
+        ):
+            db.add(PresenzeEventSummary(
+                collaborator_id=collaborator.id, period_start=start, period_end=end,
+                description=f"Banca ore {label}", saldo_totale_minutes=balance,
+            ))
+        for when, status, delta, kind in (
+            (date(2026, 4, 10), "approved", 5, "correction"),
+            (date(2026, 5, 15), "pending", 999, "correction"),
+            (date(2026, 5, 20), "approved", -30, "liquidation"),
+            (date(2026, 6, 15), "approved", 40, "correction"),
+        ):
+            db.add(PresenzeBankHoursAdjustment(
+                collaborator_id=collaborator.id, adjustment_date=when, approval_status=status,
+                delta_minutes=delta, kind=kind, reason="Rettifica sintetica",
+            ))
+        db.commit()
+    finally:
+        db.close()
+
+    detail = client.get(
+        f"/presenze/bank-hours/collaborators/{collaborator_id}?{window}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert detail.status_code == 200
+    body = detail.json()
+    imported, approved, snapshot_labels, adjustment_dates = expected
+    assert body["imported_balance_minutes"] == imported
+    assert body["approved_adjustment_minutes"] == approved
+    assert body["effective_balance_minutes"] == imported + approved
+    assert body["available_debit_minutes"] == max(imported + approved, 0)
+    assert [item["description"] for item in body["snapshots"]] == [f"Banca ore {label}" for label in snapshot_labels]
+    assert [item["adjustment_date"] for item in body["adjustments"]] == adjustment_dates
 
 
 def test_presenze_bank_hours_review_rejects_adjustment_beyond_available_balance() -> None:

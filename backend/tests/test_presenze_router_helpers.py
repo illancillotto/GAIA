@@ -2581,6 +2581,14 @@ def _bank_hours_balance_fixture(*, latest_balance: int | None = 300):
     return collaborator, snapshots, adjustments
 
 
+def _bank_hours_context_until(collaborator_id, snapshots, adjustments, date_to):
+    """Mirror the date_to filter applied by the SQL queries of `_load_bank_hours_context`."""
+    return (
+        {collaborator_id: [item for item in snapshots if date_to is None or item.period_end <= date_to]},
+        {collaborator_id: [item for item in adjustments if date_to is None or item.adjustment_date <= date_to]},
+    )
+
+
 def _patch_bank_hours_detail_dependencies(monkeypatch, snapshots_by_collaborator, adjustments_by_collaborator, *, standard_daily_minutes=420):
     from app.modules.presenze.router.helpers import bank_hours as bank_hours_helpers
 
@@ -2611,33 +2619,34 @@ def _bank_hours_rows_until(rows, date_to, attribute: str) -> list:
 
 
 @pytest.mark.parametrize(
-    ("date_from", "date_to", "expected_snapshots", "expected_adjustments", "expected_approved"),
+    ("date_from", "date_to", "expected_snapshots", "expected_adjustments", "expected_imported", "expected_approved"),
     [
-        (date(2026, 5, 1), date(2026, 5, 31), ["S2"], ["A2", "A3", "A4"], -65),
-        (date(2026, 5, 1), None, ["S3", "S2"], ["A1", "A2", "A3", "A4"], -35),
-        (None, date(2026, 5, 31), ["S2", "S1"], ["A2", "A3", "A4", "A5"], -65),
-        (None, None, ["S3", "S2", "S1"], ["A1", "A2", "A3", "A4", "A5"], -35),
-        (date(2026, 5, 2), date(2026, 5, 30), [], ["A3"], -45),
-        (date(2026, 7, 1), None, [], [], -35),
+        (date(2026, 5, 1), date(2026, 5, 31), ["S2"], ["A2", "A3", "A4"], 200, -65),
+        (date(2026, 5, 1), None, ["S3", "S2"], ["A1", "A2", "A3", "A4"], 300, -35),
+        (None, date(2026, 5, 31), ["S2", "S1"], ["A2", "A3", "A4", "A5"], 200, -65),
+        (None, None, ["S3", "S2", "S1"], ["A1", "A2", "A3", "A4", "A5"], 300, -35),
+        (date(2026, 5, 2), date(2026, 5, 30), [], ["A3"], 100, -45),
+        (date(2026, 7, 1), None, [], [], 300, -35),
     ],
 )
 def test_bank_hours_collaborator_detail_balance_follows_date_window(
-    monkeypatch: pytest.MonkeyPatch, date_from, date_to, expected_snapshots, expected_adjustments, expected_approved
+    monkeypatch: pytest.MonkeyPatch, date_from, date_to, expected_snapshots, expected_adjustments,
+    expected_imported, expected_approved,
 ) -> None:
     collaborator, snapshots, adjustments = _bank_hours_balance_fixture()
     helpers, guidance_calls = _patch_bank_hours_detail_dependencies(
-        monkeypatch, {collaborator.id: snapshots}, {collaborator.id: adjustments}
+        monkeypatch, *_bank_hours_context_until(collaborator.id, snapshots, adjustments, date_to)
     )
 
     detail = helpers._build_bank_hours_collaborator_detail(
         _QueuedDb(), collaborator, date_from=date_from, date_to=date_to
     )
 
-    expected_effective = 300 + expected_approved
+    expected_effective = expected_imported + expected_approved
     assert detail["collaborator"] is collaborator
     assert detail["contract_profile_source"] == "explicit"
     assert (detail["date_from"], detail["date_to"]) == (date_from, date_to)
-    assert detail["imported_balance_minutes"] == 300
+    assert detail["imported_balance_minutes"] == expected_imported
     assert detail["approved_adjustment_minutes"] == expected_approved
     assert detail["effective_balance_minutes"] == expected_effective
     assert detail["available_debit_minutes"] == expected_effective
@@ -2699,24 +2708,22 @@ def test_bank_hours_collaborator_detail_balance_edge_cases(
 
 
 @pytest.mark.parametrize(
-    ("date_from", "date_to"),
+    ("date_from", "date_to", "expected_latest_start"),
     [
-        (date(2026, 5, 1), date(2026, 5, 31)),
-        (date(2026, 5, 1), None),
-        (None, date(2026, 5, 31)),
-        (None, None),
-        (date(2026, 5, 2), date(2026, 5, 30)),
+        (date(2026, 5, 1), date(2026, 5, 31), date(2026, 5, 1)),
+        (date(2026, 5, 1), None, date(2026, 6, 1)),
+        (None, date(2026, 5, 31), date(2026, 5, 1)),
+        (None, None, date(2026, 6, 1)),
+        (date(2026, 5, 2), date(2026, 5, 30), date(2026, 4, 1)),
     ],
 )
 @pytest.mark.parametrize("latest_balance", [300, None, -400])
 def test_bank_hours_dashboard_and_detail_share_balance_projection(
-    monkeypatch: pytest.MonkeyPatch, date_from, date_to, latest_balance
+    monkeypatch: pytest.MonkeyPatch, date_from, date_to, expected_latest_start, latest_balance
 ) -> None:
     collaborator, snapshots, adjustments = _bank_hours_balance_fixture(latest_balance=latest_balance)
-    snapshots = _bank_hours_rows_until(snapshots, date_to, "period_end")
-    adjustments = _bank_hours_rows_until(adjustments, date_to, "adjustment_date")
     helpers, _guidance_calls = _patch_bank_hours_detail_dependencies(
-        monkeypatch, {collaborator.id: snapshots}, {collaborator.id: adjustments}
+        monkeypatch, *_bank_hours_context_until(collaborator.id, snapshots, adjustments, date_to)
     )
 
     dashboard = helpers._build_bank_hours_dashboard(
@@ -2735,7 +2742,7 @@ def test_bank_hours_dashboard_and_detail_share_balance_projection(
         detail["effective_balance_minutes"], detail["available_debit_minutes"], detail["available_debit_days"],
     )
     assert item.manual_adjustment_count == len(detail["adjustments"])
-    assert item.latest_snapshot_period_start == snapshots[-1].period_start
+    assert item.latest_snapshot_period_start == expected_latest_start
     assert item.imported_prev_balance_minutes == 1
     assert item.imported_accrued_minutes == 2 * len(detail["snapshots"])
     assert item.imported_used_minutes == 3 * len(detail["snapshots"])
