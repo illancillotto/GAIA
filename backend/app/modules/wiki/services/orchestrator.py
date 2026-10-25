@@ -183,16 +183,16 @@ def _build_orchestration_plan(
     semantic_route = semantic_route or fast_route
     normalized_question = semantic_route.normalized_query if semantic_route is not None else question
     intent = semantic_route.intent if semantic_route is not None else classify_intent(question)
-    preferred_module_key = semantic_route.module_hint if semantic_route is not None else None
-    selected_capability = (
-        select_capability(
+    if semantic_route is not None:
+        preferred_module_key = semantic_route.module_hint
+        selected_capability = select_capability(
             task_type=semantic_route.task_type,
             module_hint=preferred_module_key,
             extracted_slots=semantic_route.extracted_slots,
         )
-        if semantic_route is not None
-        else None
-    )
+    else:
+        preferred_module_key = None
+        selected_capability = None
     matched_tool = (
         find_matching_tool(normalized_question, intent, preferred_module_key=preferred_module_key)
         if intent in {"live_data", "logic"}
