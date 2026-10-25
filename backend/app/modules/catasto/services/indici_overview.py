@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -248,6 +249,21 @@ def _add_ruolo_reconciliation_row(
     accumulator.importo_ruolo_istituzionale += _decimal_or_zero(importo_istituzionale)
 
 
+def _merge_ruolo_reconciliation_accumulators(
+    accumulators: Iterable[_RuoloReconciliationAccumulator],
+) -> _RuoloReconciliationAccumulator:
+    merged = _RuoloReconciliationAccumulator()
+    for accumulator in accumulators:
+        merged.righe_ruolo_count += accumulator.righe_ruolo_count
+        merged.particelle_ruolo_keys.update(accumulator.particelle_ruolo_keys)
+        merged.cat_particella_ids.update(accumulator.cat_particella_ids)
+        merged.superficie_irrigata_ha += accumulator.superficie_irrigata_ha
+        merged.importo_ruolo_manutenzione += accumulator.importo_ruolo_manutenzione
+        merged.importo_ruolo_irrigazione += accumulator.importo_ruolo_irrigazione
+        merged.importo_ruolo_istituzionale += accumulator.importo_ruolo_istituzionale
+    return merged
+
+
 def build_ruolo_reconciliation(db: Session, anno_riferimento: int | None) -> CatIndiceRuoloReconciliationResponse:
     if anno_riferimento is None:
         return CatIndiceRuoloReconciliationResponse()
@@ -280,9 +296,8 @@ def build_ruolo_reconciliation(db: Session, anno_riferimento: int | None) -> Cat
     }
 
     for row in rows:
-        bucket_key = _ruolo_exclusion_reason_key(row) or "inclusa"
-
-        bucket = included if bucket_key == "inclusa" else excluded_by_reason[bucket_key]
+        reason_key = _ruolo_exclusion_reason_key(row)
+        bucket = included if reason_key is None else excluded_by_reason[reason_key]
         _add_ruolo_reconciliation_row(
             bucket,
             comune_nome=row.comune_nome,
@@ -296,25 +311,8 @@ def build_ruolo_reconciliation(db: Session, anno_riferimento: int | None) -> Cat
             importo_istituzionale=row.importo_ist,
         )
 
-    excluded = _RuoloReconciliationAccumulator()
-    for reason_accumulator in excluded_by_reason.values():
-        excluded.righe_ruolo_count += reason_accumulator.righe_ruolo_count
-        excluded.particelle_ruolo_keys.update(reason_accumulator.particelle_ruolo_keys)
-        excluded.cat_particella_ids.update(reason_accumulator.cat_particella_ids)
-        excluded.superficie_irrigata_ha += reason_accumulator.superficie_irrigata_ha
-        excluded.importo_ruolo_manutenzione += reason_accumulator.importo_ruolo_manutenzione
-        excluded.importo_ruolo_irrigazione += reason_accumulator.importo_ruolo_irrigazione
-        excluded.importo_ruolo_istituzionale += reason_accumulator.importo_ruolo_istituzionale
-
-    total = _RuoloReconciliationAccumulator()
-    for accumulator in (included, excluded):
-        total.righe_ruolo_count += accumulator.righe_ruolo_count
-        total.particelle_ruolo_keys.update(accumulator.particelle_ruolo_keys)
-        total.cat_particella_ids.update(accumulator.cat_particella_ids)
-        total.superficie_irrigata_ha += accumulator.superficie_irrigata_ha
-        total.importo_ruolo_manutenzione += accumulator.importo_ruolo_manutenzione
-        total.importo_ruolo_irrigazione += accumulator.importo_ruolo_irrigazione
-        total.importo_ruolo_istituzionale += accumulator.importo_ruolo_istituzionale
+    excluded = _merge_ruolo_reconciliation_accumulators(excluded_by_reason.values())
+    total = _merge_ruolo_reconciliation_accumulators((included, excluded))
 
     reasons = []
     for key, (label, description) in _RUOLO_RECONCILIATION_REASONS.items():
