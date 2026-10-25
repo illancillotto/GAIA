@@ -554,11 +554,7 @@ def execute_ade_sync_run(
 
 
 def upsert_ade_parcels(db: Session, features: list[AdeParcelFeature], *, run_id: str | None = None) -> dict[str, int]:
-    if not features:
-        return {"upserted": 0, "with_geometry": 0}
-
     fetched_at = datetime.now(UTC)
-    upserted = 0
     with_geometry = 0
     for feature in features:
         ref = feature.cadastral_reference
@@ -656,8 +652,7 @@ def upsert_ade_parcels(db: Session, features: list[AdeParcelFeature], *, run_id:
                 "fetched_at": fetched_at,
             },
         )
-        upserted += 1
-    return {"upserted": upserted, "with_geometry": with_geometry}
+    return {"upserted": len(features), "with_geometry": with_geometry}
 
 
 def sync_ade_parcels_bbox(
