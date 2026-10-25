@@ -119,33 +119,25 @@ def _origin_signal_counts(db: Session, requests: list[WikiRequest]) -> tuple[int
         .group_by(WikiToolAuditLog.conversation_id)
         .all()
     )
+    # MAX(CASE ... ELSE 0) su un gruppo GROUP BY (mai vuoto) non e mai NULL.
     by_conversation = {
-        row.conversation_id: (
-            int(row.has_no_match or 0),
-            int(row.has_guardrail or 0),
-            int(row.has_docs_only or 0),
-        )
+        row.conversation_id: (int(row.has_no_match), int(row.has_guardrail), int(row.has_docs_only))
         for row in rows
     }
     no_match_count = 0
     guardrail_count = 0
     docs_only_count = 0
-    seen_no_match: set[uuid.UUID] = set()
-    seen_guardrail: set[uuid.UUID] = set()
-    seen_docs: set[uuid.UUID] = set()
-    for item in requests:
-        if not item.conversation_id or item.conversation_id not in by_conversation:
+    # Ogni richiesta (per id) conta una sola volta; None non e mai chiave (IN esclude NULL).
+    for item in {item.id: item for item in requests}.values():
+        if item.conversation_id not in by_conversation:
             continue
         has_no_match, has_guardrail, has_docs_only = by_conversation[item.conversation_id]
-        if has_no_match and item.id not in seen_no_match:
+        if has_no_match:
             no_match_count += 1
-            seen_no_match.add(item.id)
-        if has_guardrail and item.id not in seen_guardrail:
+        if has_guardrail:
             guardrail_count += 1
-            seen_guardrail.add(item.id)
-        if has_docs_only and item.id not in seen_docs:
+        if has_docs_only:
             docs_only_count += 1
-            seen_docs.add(item.id)
     return no_match_count, guardrail_count, docs_only_count
 
 
@@ -498,6 +490,7 @@ def get_wiki_support_analytics_series(
         .order_by(metric_date.asc())
         .all()
     )
+    # COUNT e SUM(CASE ... ELSE 0) su un gruppo non vuoto non sono mai NULL.
     items: list[WikiSupportAnalyticsSeriesPointRead] = []
     for row in rows:
         metric_date_value = row.metric_date if isinstance(row.metric_date, date) else date.fromisoformat(str(row.metric_date))
@@ -505,16 +498,16 @@ def get_wiki_support_analytics_series(
             WikiSupportAnalyticsSeriesPointRead(
                 metric_date=metric_date_value,
                 period_label=metric_date_value.strftime("%d/%m"),
-                created_count=int(row.created_count or 0),
-                resolved_count=int(row.resolved_count or 0),
-                open_count=int(row.open_count or 0),
-                feature_request_count=int(row.feature_request_count or 0),
-                bug_report_count=int(row.bug_report_count or 0),
-                help_request_count=int(row.help_request_count or 0),
-                access_issue_count=int(row.access_issue_count or 0),
-                data_issue_count=int(row.data_issue_count or 0),
-                urgent_count=int(row.urgent_count or 0),
-                high_severity_count=int(row.high_severity_count or 0),
+                created_count=int(row.created_count),
+                resolved_count=int(row.resolved_count),
+                open_count=int(row.open_count),
+                feature_request_count=int(row.feature_request_count),
+                bug_report_count=int(row.bug_report_count),
+                help_request_count=int(row.help_request_count),
+                access_issue_count=int(row.access_issue_count),
+                data_issue_count=int(row.data_issue_count),
+                urgent_count=int(row.urgent_count),
+                high_severity_count=int(row.high_severity_count),
             )
         )
     return WikiSupportAnalyticsSeriesResponse(days=days, items=items)
