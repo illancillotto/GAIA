@@ -193,8 +193,12 @@ def _build_comune_candidates(
     )
 
 
+def _text_or_empty(value: str | None) -> str:
+    return value or ""
+
+
 def _cadastral_key(value: str | None) -> str:
-    return (value or "").strip().upper()
+    return _text_or_empty(value).strip().upper()
 
 
 def _build_particella_candidates(db: Session, utenza: CatUtenzaIrrigua) -> list[CatAnomaliaParticellaCandidateResponse]:
@@ -206,8 +210,10 @@ def _build_particella_candidates(db: Session, utenza: CatUtenzaIrrigua) -> list[
         CatParticella.foglio == utenza.foglio,
         CatParticella.particella == utenza.particella,
     )
+    base_score = 0
     if utenza.cod_comune_capacitas is not None:
         query = query.where(CatParticella.cod_comune_capacitas == utenza.cod_comune_capacitas)
+        base_score = 5
     elif utenza.nome_comune:
         query = query.where(CatParticella.nome_comune.ilike(utenza.nome_comune.strip()))
 
@@ -222,7 +228,7 @@ def _build_particella_candidates(db: Session, utenza: CatUtenzaIrrigua) -> list[
 
     candidates: list[CatAnomaliaParticellaCandidateResponse] = []
     for row in rows:
-        score = 5 if utenza.cod_comune_capacitas is not None else 0
+        score = base_score
         if _cadastral_key(utenza.sezione_catastale) == _cadastral_key(row.sezione_catastale):
             score += 3
         if _cadastral_key(utenza.subalterno) == _cadastral_key(row.subalterno):
@@ -248,7 +254,7 @@ def _build_particella_candidates(db: Session, utenza: CatUtenzaIrrigua) -> list[
 
     return sorted(
         candidates,
-        key=lambda item: (-item.match_score, item.nome_comune or "", item.sezione_catastale or "", item.subalterno or ""),
+        key=lambda item: (-item.match_score, _text_or_empty(item.nome_comune), _text_or_empty(item.sezione_catastale), _text_or_empty(item.subalterno)),
     )
 
 
