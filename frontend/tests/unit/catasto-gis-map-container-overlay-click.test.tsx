@@ -590,6 +590,30 @@ describe("MapContainer overlay marker click", () => {
     expect(map.easeTo).toHaveBeenCalledTimes(3);
   });
 
+  test.each([
+    { name: "null map distretto falls back to the filter", distretto: null, num: "07", selectedIds: ["p-1"], expected: ["==", ["get", "num_distretto"], "07"], literal: ["p-1"] },
+    { name: "map distretto wins over the filter", distretto: "03", num: "07", selectedIds: [], expected: ["==", ["get", "num_distretto"], "03"], literal: [] },
+    { name: "empty map distretto does not fall back", distretto: "", num: "07", selectedIds: [], expected: null, literal: [] },
+    { name: "empty filter distretto clears the filter", distretto: undefined, num: "", selectedIds: ["p-1", "p-2"], expected: null, literal: ["p-1", "p-2"] },
+    { name: "missing distretto clears the filter", distretto: undefined, num: undefined, selectedIds: [], expected: null, literal: [] },
+  ])("applies the distretto and selection filters: $name", async ({ distretto, num, selectedIds, expected, literal }) => {
+    const props = { token: "token", onGeometryDrawn: vi.fn(), onSelectionCleared: vi.fn(), drawSignal: 0, clearSignal: 0 };
+    const mapLayers = distretto === undefined ? undefined : { distretto };
+    const filters = num === undefined ? {} : { num_distretto: num };
+    render(<MapContainer {...props} selectedIds={selectedIds} filters={filters} mapLayers={mapLayers} />);
+    const map = mocks.lastMap!;
+    const filterCalls: unknown[][] = [];
+    vi.spyOn(map, "setFilter").mockImplementation((...args: unknown[]) => { filterCalls.push(args); });
+
+    await act(async () => { await map.emit("load"); });
+
+    const byLayer = (id: string) => filterCalls.filter(([layerId]) => layerId === id).map(([, filter]) => filter);
+    expect(byLayer("distretti-fill")).toEqual([expected]);
+    expect(byLayer("distretti-outline")).toEqual([expected]);
+    expect(byLayer("particelle-selected-outline")).toEqual([["in", ["get", "id"], ["literal", literal]]]);
+    expect(filterCalls.map(([layerId]) => layerId).slice(0, 2)).toEqual(["distretti-fill", "distretti-outline"]);
+  });
+
   test("maps basemap and overlay visibility flags to layout visibility values", async () => {
     const props = { token: "token", onGeometryDrawn: vi.fn(), onSelectionCleared: vi.fn(), drawSignal: 0, clearSignal: 0, selectedIds: [], filters: {} };
     const polygon: GeoJSON.FeatureCollection = {

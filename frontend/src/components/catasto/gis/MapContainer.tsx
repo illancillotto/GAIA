@@ -1140,10 +1140,11 @@ export default function MapContainer({
       map.setLayoutProperty("delivery-points-without-meter", "visibility", pointLayersVisibility.deliveryPointsWithoutMeter);
     }
 
-    const distretto = (mapLayers?.distretto ?? filters.num_distretto ?? null) || null;
+    const distretto = (mapLayers?.distretto ?? filters.num_distretto) || null;
     if (map.getLayer("distretti-fill")) {
-      map.setFilter("distretti-fill", distretto ? ["==", ["get", "num_distretto"], distretto] : null);
-      map.setFilter("distretti-outline", distretto ? ["==", ["get", "num_distretto"], distretto] : null);
+      const distrettoFilter: ExpressionSpecification | null = distretto ? ["==", ["get", "num_distretto"], distretto] : null;
+      map.setFilter("distretti-fill", distrettoFilter);
+      map.setFilter("distretti-outline", distrettoFilter);
     }
 
     if (map.getLayer("particelle-fill")) {
@@ -1175,10 +1176,7 @@ export default function MapContainer({
     const highlight = mapLayers?.highlightSelected ?? true;
     if (map.getLayer("particelle-selected-outline")) {
       map.setLayoutProperty("particelle-selected-outline", "visibility", layerVisibility(highlight));
-      map.setFilter(
-        "particelle-selected-outline",
-        selectedIds.length > 0 ? ["in", ["get", "id"], ["literal", selectedIds]] : ["in", ["get", "id"], ["literal", []]],
-      );
+      map.setFilter("particelle-selected-outline", ["in", ["get", "id"], ["literal", selectedIds]]);
     }
   }, [basemap, filters.num_distretto, mapLayers, mapReadyVersion, selectedIds]);
 
