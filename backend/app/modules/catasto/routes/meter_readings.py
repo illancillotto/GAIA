@@ -112,7 +112,7 @@ def _serialize_reading(
 ) -> CatMeterReadingResponse:
     raw_messages = item.validation_messages if isinstance(item.validation_messages, list) else []
     raw_audits = list(item.manual_audits or []) if include_audits else []
-    audit_user_map = _audit_user_map(db, raw_audits) if raw_audits else {}
+    audit_user_map = _audit_user_map(db, raw_audits)
     effective_consumption = effective_consumption_mc(
         consumo_mc=item.consumo_mc,
         lettura_iniziale=item.lettura_iniziale,
@@ -174,7 +174,7 @@ def _serialize_reading(
                 id=audit.id,
                 meter_reading_id=audit.meter_reading_id,
                 changed_by=audit.changed_by,
-                changed_by_display_name=audit_user_map.get(audit.changed_by) if audit.changed_by is not None else None,
+                changed_by_display_name=audit_user_map.get(audit.changed_by),
                 change_note=audit.change_note,
                 previous_values=audit.previous_values,
                 new_values=audit.new_values,
