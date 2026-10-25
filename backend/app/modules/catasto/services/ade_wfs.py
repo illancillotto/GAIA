@@ -1198,16 +1198,7 @@ def get_ade_alignment_report(db: Session, run_id: str, *, geometry_threshold_m: 
     if db.bind is None or db.bind.dialect.name != "postgresql":
         raise ValueError("Report allineamento AdE disponibile solo su PostgreSQL/PostGIS.")
 
-    try:
-        run_uuid = UUID(str(run_id))
-    except ValueError as exc:
-        raise ValueError("Run AdE non valido.") from exc
-
-    run = db.get(CatAdeSyncRun, run_uuid)
-    if run is None:
-        raise ValueError("Run AdE non trovato.")
-    if run.status != "completed":
-        raise ValueError("Report disponibile solo per run AdE completati.")
+    run = _require_completed_ade_run(db, run_id, "Report disponibile solo per run AdE completati.")
 
     bbox = run.request_bbox_json
     params = {
