@@ -85,7 +85,8 @@ function renderEventMeta(item: WhiteRefuelEventItem): React.ReactNode {
   const parts: Array<React.ReactNode> = [
     <span key="wc">{`White #${item.wc_id}`}</span>,
     <span key="dt">{formatDateTime(item.fueled_at)}</span>,
-    <span key="odo" title={anomaly ? item.source_issue ?? undefined : undefined} className={anomaly ? "underline decoration-dotted underline-offset-2" : undefined}>
+    // `anomaly` implies a non-empty `source_issue` (see hasOdometerAnomaly).
+    <span key="odo" title={anomaly ? item.source_issue! : undefined} className={anomaly ? "underline decoration-dotted underline-offset-2" : undefined}>
       {odometerText}
     </span>,
     item.fuel_card_code ? <span key="card">{`Carta ${item.fuel_card_code}`}</span> : null,
@@ -176,11 +177,10 @@ function WhiteRefuelsContent() {
   }, [loadData]);
 
   const metrics = useMemo(() => {
-    const matched = items.filter((item) => Boolean(item.matched_fuel_log_id)).length;
-    const unmatched = items.length - matched;
+    const unmatched = items.filter((item) => !item.matched_fuel_log_id).length;
     const withCard = items.filter((item) => Boolean(item.fuel_card_code)).length;
     const withIssue = items.filter((item) => Boolean(item.source_issue)).length;
-    return { matched, unmatched, withCard, withIssue };
+    return { unmatched, withCard, withIssue };
   }, [items]);
 
   return (
