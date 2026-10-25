@@ -885,7 +885,7 @@ export default function MapContainer({
           overlayMapKeysRef.current,
           (layerId) => map.getLayer(layerId) != null,
         );
-        /* c8 ignore end */
+        /* c8 ignore stop */
         const clickPadding = 6;
         const features = map.queryRenderedFeatures(
           [
@@ -925,7 +925,7 @@ export default function MapContainer({
             properties: clickableFeature.properties as Record<string, unknown>,
             geometry: (clickableFeature.geometry as GeoJSON.Geometry | undefined) ?? null,
           }));
-          /* c8 ignore end */
+          /* c8 ignore stop */
           return;
         }
         const isDeliveryPointLayer = layerId === "delivery-points-with-meter" || layerId === "delivery-points-without-meter";
@@ -988,7 +988,7 @@ export default function MapContainer({
     return () => {
       window.removeEventListener("focus", handleWindowFocus);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      if (resizeRafRef.current != null) {
+      /* c8 ignore else -- irraggiungibile: con la mappa creata l'effetto resize ha sempre richiesto un frame. */ if (resizeRafRef.current != null) {
         window.cancelAnimationFrame(resizeRafRef.current);
         resizeRafRef.current = null;
       }
@@ -1000,7 +1000,7 @@ export default function MapContainer({
   }, []);
 
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    /* c8 ignore if -- irraggiungibile: deps [] e il div con ref e sempre montato al primo commit. */ if (!mapContainerRef.current) return;
     const map = mapRef.current;
     if (!map) return;
 
@@ -1018,7 +1018,7 @@ export default function MapContainer({
     observer.observe(container);
     return () => {
       observer.disconnect();
-      if (resizeRafRef.current != null) {
+      /* c8 ignore if -- difensivo: il cleanup dell'effetto mappa (precedente) azzera sempre resizeRafRef. */ if (resizeRafRef.current != null) {
         window.cancelAnimationFrame(resizeRafRef.current);
         resizeRafRef.current = null;
       }
@@ -1337,7 +1337,7 @@ export default function MapContainer({
         map.on("mouseleave", ids.centroidId, () => {
           map.getCanvas().style.cursor = "";
         });
-        /* c8 ignore end */
+        /* c8 ignore stop */
       } else {
         map.setPaintProperty(ids.centroidId, "circle-color", ["coalesce", ["get", "__overlayColor"], color]);
         map.setPaintProperty(ids.centroidId, "circle-opacity", circleOpacityExpr);
@@ -1386,7 +1386,7 @@ export default function MapContainer({
     let frameId = 0;
     const tick = () => {
       const now = Date.now();
-      const activeLayers = pulsingLayers.filter((layer) => (layer.pulseUntil ?? 0) > now);
+      const activeLayers = pulsingLayers.filter(/* c8 ignore next -- irraggiungibile `?? 0`: pulseUntil nullo e gia escluso dal filtro sopra (Date.now() >= 0). */ (layer) => (layer.pulseUntil ?? 0) > now);
       if (activeLayers.length === 0) {
         for (const layer of pulsingLayers) resetLayerStyle(layer);
         return;
