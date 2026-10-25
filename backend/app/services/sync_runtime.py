@@ -69,6 +69,12 @@ def _pid_exists(pid: int) -> bool:
     return True
 
 
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value
+
+
 def reconcile_stale_sync_jobs(db: Session) -> None:
     stale_jobs = db.execute(select(SyncJob).where(SyncJob.status.in_(("pending", "running")))).scalars().all()
     changed = False
@@ -82,14 +88,12 @@ def reconcile_stale_sync_jobs(db: Session) -> None:
             changed = True
             continue
         reference_at = job.started_at if job.status == "running" else job.created_at
-        if reference_at and reference_at.tzinfo is None:
-            reference_at = reference_at.replace(tzinfo=UTC)
         timeout_error_detail = _STALE_TIMEOUT_ERROR_DETAILS.get(job.status)
         if (
             timeout_error_detail
             and (job.status == "pending" or job.worker_pid is None)
             and reference_at
-            and now - reference_at > timedelta(minutes=settings.sync_live_pending_timeout_minutes)
+            and now - _as_utc(reference_at) > timedelta(minutes=settings.sync_live_pending_timeout_minutes)
         ):
             job.status = "failed"
             job.finished_at = now
