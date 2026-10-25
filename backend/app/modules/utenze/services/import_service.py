@@ -1609,34 +1609,21 @@ def _score_subject_folder_candidate(db: Session, subject: AnagraficaSubject, fol
 
     person = db.get(AnagraficaPerson, subject.id)
     company = db.get(AnagraficaCompany, subject.id)
-    score = 0
-
-    for identifier in _subject_identifiers(db, subject):
-        normalized_identifier = _normalize_match_value(identifier)
-        if normalized_identifier and normalized_identifier in normalized_folder:
-            score += 30
-
+    weighted_values = [(identifier, 30) for identifier in _subject_identifiers(db, subject)]
     if person is not None:
-        surname = _normalize_match_value(person.cognome)
-        name = _normalize_match_value(person.nome)
-        fiscal_code = _normalize_match_value(person.codice_fiscale)
-        if fiscal_code and fiscal_code in normalized_folder:
-            score += 500
-        if surname and surname in normalized_folder:
-            score += 150
-        if name and name in normalized_folder:
-            score += 80
+        weighted_values += [(person.codice_fiscale, 500), (person.cognome, 150), (person.nome, 80)]
     elif company is not None:
-        company_name = _normalize_match_value(company.ragione_sociale)
-        vat = _normalize_match_value(company.partita_iva)
-        tax_code = _normalize_match_value(company.codice_fiscale)
-        if vat and vat in normalized_folder:
-            score += 500
-        if tax_code and tax_code in normalized_folder:
-            score += 250
-        if company_name and company_name in normalized_folder:
-            score += 180
+        weighted_values += [
+            (company.partita_iva, 500),
+            (company.codice_fiscale, 250),
+            (company.ragione_sociale, 180),
+        ]
 
+    score = 0
+    for value, weight in weighted_values:
+        normalized_value = _normalize_match_value(value)
+        if normalized_value and normalized_value in normalized_folder:
+            score += weight
     return score
 
 
