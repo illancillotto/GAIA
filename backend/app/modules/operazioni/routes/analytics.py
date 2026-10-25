@@ -927,12 +927,7 @@ def work_hours_analytics(
 
     # By operator
     user_ids = {a.operator_user_id for a in activities if a.operator_user_id}
-    users_map: dict = {}
-    if user_ids:
-        for u in db.scalars(
-            select(ApplicationUser).where(ApplicationUser.id.in_(user_ids))
-        ).all():
-            users_map[u.id] = u
+    users_map = _rows_by_id(db, ApplicationUser, user_ids)
 
     hours_by_user: dict = defaultdict(float)
     count_by_user: dict = defaultdict(int)
@@ -954,10 +949,7 @@ def work_hours_analytics(
 
     # By team (via team_membership in the period)
     team_ids = {a.team_id for a in activities if a.team_id}
-    teams_map: dict = {}
-    if team_ids:
-        for t in db.scalars(select(Team).where(Team.id.in_(team_ids))).all():
-            teams_map[t.id] = t
+    teams_map = _rows_by_id(db, Team, team_ids)
 
     hours_by_team: dict = defaultdict(float)
     members_by_team: dict = defaultdict(set)
@@ -979,12 +971,7 @@ def work_hours_analytics(
 
     # By activity category
     catalog_ids = {a.activity_catalog_id for a in activities if a.activity_catalog_id}
-    catalog_map: dict = {}
-    if catalog_ids:
-        for c in db.scalars(
-            select(ActivityCatalog).where(ActivityCatalog.id.in_(catalog_ids))
-        ).all():
-            catalog_map[c.id] = c
+    catalog_map = _rows_by_id(db, ActivityCatalog, catalog_ids)
 
     hours_by_cat: dict = defaultdict(float)
     count_by_cat: dict = defaultdict(int)
