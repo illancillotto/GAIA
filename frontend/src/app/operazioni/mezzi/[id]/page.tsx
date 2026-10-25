@@ -359,7 +359,7 @@ function MezzoDetailContent({ vehicleId }: { vehicleId: string }) {
       setVehicle(data);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore caricamento mezzo");
+      setError(errorMessageOr(e, "Errore caricamento mezzo"));
     } finally {
       setLoading(false);
     }
