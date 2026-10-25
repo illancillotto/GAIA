@@ -449,6 +449,50 @@ def test_gps_viewer_falls_back_to_summary_endpoints(db: Session) -> None:
 
 
 @pytest.mark.parametrize(
+    ("summary_kw", "expected_points"),
+    [
+        (
+            {"start_latitude": Decimal("1"), "start_longitude": Decimal("2")},
+            [{"latitude": 1.0, "longitude": 2.0, "timestamp": T0.isoformat()}],
+        ),
+        (
+            {"ended_at": T1, "end_latitude": Decimal("3"), "end_longitude": Decimal("4")},
+            [{"latitude": 3.0, "longitude": 4.0, "timestamp": T1.isoformat()}],
+        ),
+    ],
+)
+def test_gps_viewer_single_summary_endpoint(
+    db: Session, summary_kw: dict, expected_points: list[dict]
+) -> None:
+    result = _viewer(db, raw_payload_json=[], **summary_kw)
+    assert result["points"] == expected_points
+    assert (result["point_count"], result["viewer_mode"], result["uses_raw_payload"]) == (
+        1,
+        "segment",
+        False,
+    )
+    point = expected_points[0]
+    assert result["bounds"] == {
+        "min_latitude": point["latitude"],
+        "max_latitude": point["latitude"],
+        "min_longitude": point["longitude"],
+        "max_longitude": point["longitude"],
+    }
+
+
+def test_gps_handlers_share_the_same_summary_payload(db: Session) -> None:
+    catalog = _catalog(db, "A")
+    summary = _summary(db, provider_name="prov", total_duration_seconds=60)
+    activity = _activity(db, catalog, gps_track_summary_id=summary.id)
+    db.commit()
+
+    plain = routes.get_activity_gps_summary(activity_id=activity.id, current_user=USER, db=db)
+    viewer = routes.get_activity_gps_viewer(activity_id=activity.id, current_user=USER, db=db)
+    assert plain["id"] == str(summary.id) and plain["provider_name"] == "prov"
+    assert viewer["summary"] == plain
+
+
+@pytest.mark.parametrize(
     ("data", "expected_status", "decision"),
     [
         ({}, "approved", "approved"),

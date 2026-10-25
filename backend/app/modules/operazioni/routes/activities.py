@@ -407,12 +407,7 @@ def list_activity_attachments(
     ]
 
 
-@router.get("/{activity_id}/gps-summary", response_model=dict | None)
-def get_activity_gps_summary(
-    activity_id: UUID,
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
-    db: Annotated[Session, Depends(get_db)],
-):
+def _get_linked_gps_summary(db: Session, activity_id: UUID) -> GpsTrackSummary | None:
     activity = db.get(OperatorActivity, activity_id)
     if not activity:
         raise HTTPException(
@@ -420,8 +415,16 @@ def get_activity_gps_summary(
         )
     if not activity.gps_track_summary_id:
         return None
+    return db.get(GpsTrackSummary, activity.gps_track_summary_id)
 
-    summary = db.get(GpsTrackSummary, activity.gps_track_summary_id)
+
+@router.get("/{activity_id}/gps-summary", response_model=dict | None)
+def get_activity_gps_summary(
+    activity_id: UUID,
+    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    summary = _get_linked_gps_summary(db, activity_id)
     if not summary:
         return None
 
@@ -434,15 +437,7 @@ def get_activity_gps_viewer(
     current_user: Annotated[ApplicationUser, Depends(require_active_user)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    activity = db.get(OperatorActivity, activity_id)
-    if not activity:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found"
-        )
-    if not activity.gps_track_summary_id:
-        return None
-
-    summary = db.get(GpsTrackSummary, activity.gps_track_summary_id)
+    summary = _get_linked_gps_summary(db, activity_id)
     if not summary:
         return None
 
