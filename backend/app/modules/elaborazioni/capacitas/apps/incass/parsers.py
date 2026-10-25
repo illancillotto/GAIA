@@ -550,16 +550,17 @@ def _parse_detail_row_tokens(values: list[str]) -> _IncassRow | None:
     dom, dis, fog, part = values[:4]
     index = 4
     sub: str | None = None
-    if index < len(values) and _looks_like_subalterno(values[index]):
+    # len(values) >= 6 e index <= 5: values[index] esiste sempre, nessun bound check.
+    if _looks_like_subalterno(values[index]):
         sub = values[index]
         index += 1
-    if index >= len(values) or not _RE_INTERO_PUNTATO.match(values[index]):
+    if not _RE_INTERO_PUNTATO.match(values[index]):
         return None
     cata = values[index]
     index += 1
-    sup_irr: str | None = None
+    sup_irrigata_ha: Decimal | None = None
     if index < len(values) and _RE_INTERO_PUNTATO.match(values[index]):
-        sup_irr = values[index]
+        sup_irrigata_ha = _parse_incass_domanda_surface_ha(values[index])
         index += 1
     if index >= len(values):
         return None
@@ -568,19 +569,19 @@ def _parse_detail_row_tokens(values: list[str]) -> _IncassRow | None:
         return None
     index += 1
 
-    amounts: list[str] = []
+    amounts: list[Decimal | None] = []
     for token in values[index:]:
         if _RE_IMPORTO_EURO.match(token):
-            amounts.append(token)
+            amounts.append(_parse_italian_decimal(token))
         elif len(token) <= 2:
             # Classe/flag della coltura (es. "1", "I" in "MAIS 1 I").
             continue
         else:
             return None
 
-    manut: str | None = None
-    irrig: str | None = None
-    ist: str | None = None
+    manut: Decimal | None = None
+    irrig: Decimal | None = None
+    ist: Decimal | None = None
     if len(amounts) == 1:
         # Invariante verificata sulle modali reali: la riga domanda porta
         # un solo importo, sempre nella colonna Irrig. (tributo 0668).
@@ -601,11 +602,11 @@ def _parse_detail_row_tokens(values: list[str]) -> _IncassRow | None:
         distretto=dis,
         subalterno=sub,
         sup_catastale_are=_parse_italian_decimal(cata),
-        sup_irrigata_ha=_parse_incass_domanda_surface_ha(sup_irr) if sup_irr else None,
+        sup_irrigata_ha=sup_irrigata_ha,
         coltura=coltura,
-        importo_manut=_parse_italian_decimal(manut) if manut else None,
-        importo_irrig=_parse_italian_decimal(irrig) if irrig else None,
-        importo_ist=_parse_italian_decimal(ist) if ist else None,
+        importo_manut=manut,
+        importo_irrig=irrig,
+        importo_ist=ist,
     )
 
 
