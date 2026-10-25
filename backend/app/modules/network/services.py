@@ -670,10 +670,8 @@ async def _resolve_snmp_metadata_async(ip_address: str) -> EnrichmentMetadata:
     if get_cmd is None or UdpTransportTarget is None or not communities:
         return EnrichmentMetadata()
 
-    oid_map = {
-        "1.3.6.1.2.1.1.5.0": "snmp_name",
-        "1.3.6.1.2.1.1.1.0": "sys_descr",
-    }
+    sys_name_oid = "1.3.6.1.2.1.1.5.0"
+    sys_descr_oid = "1.3.6.1.2.1.1.1.0"
 
     for community in communities:
         try:
@@ -687,7 +685,7 @@ async def _resolve_snmp_metadata_async(ip_address: str) -> EnrichmentMetadata:
                 CommunityData(community, mpModel=1),
                 transport,
                 ContextData(),
-                *[ObjectType(ObjectIdentity(oid)) for oid in oid_map],
+                *[ObjectType(ObjectIdentity(oid)) for oid in (sys_name_oid, sys_descr_oid)],
             )
         except Exception:
             continue
@@ -695,15 +693,13 @@ async def _resolve_snmp_metadata_async(ip_address: str) -> EnrichmentMetadata:
         if error_indication or error_status:
             continue
 
-        values: dict[str, str] = {}
+        values: dict[str, str | None] = {}
         for name, value in var_binds:
-            key = oid_map.get(str(name))
-            if key:
-                values[key] = _safe_text(str(value)) or ""
+            values[str(name)] = _safe_text(str(value))
 
-        vendor, model_name, operating_system = _classify_snmp_descr(values.get("sys_descr"))
+        vendor, model_name, operating_system = _classify_snmp_descr(values.get(sys_descr_oid))
         return EnrichmentMetadata(
-            snmp_name=_safe_text(values.get("snmp_name")),
+            snmp_name=_safe_text(values.get(sys_name_oid)),
             vendor=vendor,
             model_name=model_name,
             operating_system=operating_system,
