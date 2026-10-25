@@ -196,6 +196,30 @@ describe("MapContainer click dispatch", () => {
     expect(mocks.getPopup).not.toHaveBeenCalled();
   });
 
+  test.each([
+    [
+      "with geometry",
+      { id: "o-1", layer: { id: "overlay-k-fill" }, properties: { id: "o-1", __overlayFeatureClickMode: "overlay", __overlayLayerKey: "k", __overlayName: "K" }, geometry },
+      { layer_key: "k", layer_name: "K", properties: { id: "o-1", __overlayFeatureClickMode: "overlay", __overlayLayerKey: "k", __overlayName: "K" }, geometry },
+    ],
+    [
+      "without geometry",
+      { id: "o-2", properties: { id: "o-2", __overlayFeatureClickMode: "overlay", __overlayLayerKey: 3 } },
+      { layer_key: "3", layer_name: null, properties: { id: "o-2", __overlayFeatureClickMode: "overlay", __overlayLayerKey: 3 }, geometry: null },
+    ],
+    [
+      "with null geometry",
+      { id: "o-3", properties: { id: "o-3", __overlayFeatureClickMode: "overlay", __overlayLayerKey: "k" }, geometry: null },
+      { layer_key: "k", layer_name: null, properties: { id: "o-3", __overlayFeatureClickMode: "overlay", __overlayLayerKey: "k" }, geometry: null },
+    ],
+    ["without a layer key", { id: "o-4", properties: { id: "o-4", __overlayFeatureClickMode: "overlay" }, geometry }, null],
+  ])("dispatches overlay-mode features with an id as overlay clicks (%s)", async (_label, feature, expected) => {
+    await clickWith([feature]);
+    expect(mocks.log).toEqual([["particella", null], ["deliveryPoint", null], ["overlay", expected]]);
+    expect(mocks.getPopup).not.toHaveBeenCalled();
+    expect(mocks.getDeliveryPointPopup).not.toHaveBeenCalled();
+  });
+
   test("tolerates missing handlers on DUI 2026 and id-less overlay clicks", async () => {
     await clickWith([{ properties: { id: 0, __overlayLayerKey: "k" } }], {});
     await clickWith([{ id: "d-1", layer: { id: "dui-2026-fill" }, properties: {} }], {});

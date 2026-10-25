@@ -910,11 +910,12 @@ export default function MapContainer({
           handlersRef.current.onDeliveryPointClick?.(null);
           return;
         }
-        const layerId = clickableFeature?.layer?.id ?? null;
-        if (layerId === "dui-2026-fill" && clickableFeature) {
+        const layerId = clickableFeature?.layer?.id;
+        if (layerId === "dui-2026-fill") {
           handlersRef.current.onParticellaClick?.(null);
           handlersRef.current.onDeliveryPointClick?.(null);
-          handlersRef.current.onOverlayFeatureClick?.(overlayFeatureClick(clickableFeature, "dui-2026-live", "DUI 2026"));
+          // Non-null: a truthy `id` is read from `clickableFeature`, so the feature exists past the `!id` return.
+          handlersRef.current.onOverlayFeatureClick?.(overlayFeatureClick(clickableFeature!, "dui-2026-live", "DUI 2026"));
           return;
         }
         if (clickableFeature?.properties?.__overlayFeatureClickMode === "overlay") {
@@ -923,7 +924,7 @@ export default function MapContainer({
           handlersRef.current.onDeliveryPointClick?.(null);
           handlersRef.current.onOverlayFeatureClick?.(buildOverlayFeatureClickPayload({
             properties: clickableFeature.properties as Record<string, unknown>,
-            geometry: (clickableFeature.geometry as GeoJSON.Geometry | undefined) ?? null,
+            geometry: clickableFeature.geometry as GeoJSON.Geometry | undefined,
           }));
           /* c8 ignore stop */
           return;
