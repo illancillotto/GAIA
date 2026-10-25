@@ -310,7 +310,7 @@ def analytics_summary(
         (
             float(s.route_distance_km)
             if s.route_distance_km is not None
-            else max(0.0, float(s.end_odometer_km or 0) - float(s.start_odometer_km or 0))
+            else max(0.0, float(s.end_odometer_km or 0) - float(s.start_odometer_km))
         )
         for s in sessions
         if s.status != "open"
@@ -347,7 +347,7 @@ def analytics_summary(
         session_seconds = sum(
             (s.ended_at - s.started_at).total_seconds()
             for s in sessions
-            if s.status != "open" and s.ended_at is not None and s.started_at is not None
+            if s.status != "open" and s.ended_at is not None
         )
         total_work_hours = round(session_seconds / 3600, 1)
         work_hours_source = "session"
@@ -357,7 +357,7 @@ def analytics_summary(
         select(
             __import__("sqlalchemy", fromlist=["func"]).func.count(VehicleUsageSession.id)
         ).where(VehicleUsageSession.status == "open")
-    ) or 0
+    )
 
     # Anomaly count (proxy: unmatched refuels + orphan sessions)
     unmatched = db.scalar(
@@ -368,7 +368,7 @@ def analytics_summary(
             WCRefuelEvent.fueled_at >= dt_from,
             WCRefuelEvent.fueled_at <= dt_to,
         )
-    ) or 0
+    )
     orphan_cutoff = datetime.now(tz=UTC) - timedelta(hours=24)
     orphan_sessions = db.scalar(
         select(
@@ -377,7 +377,7 @@ def analytics_summary(
             VehicleUsageSession.status == "open",
             VehicleUsageSession.started_at <= orphan_cutoff.replace(tzinfo=None),
         )
-    ) or 0
+    )
     anomaly_count = unmatched + orphan_sessions
 
     avg_consumption = None
