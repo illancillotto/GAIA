@@ -679,8 +679,6 @@ function DetailContent({
         const arrayBuffer = await blob.arrayBuffer();
         const result = await mammoth.convertToHtml({ arrayBuffer });
         setPreviewHtml(result.value);
-        setPreviewKind("docx");
-        return;
       }
 
       if (nextPreviewKind === "spreadsheet") {
@@ -700,15 +698,11 @@ function DetailContent({
           };
         });
         setSpreadsheetPreview(sheets);
-        setPreviewKind("spreadsheet");
-        return;
       }
 
       if (nextPreviewKind === "text") {
         const textContent = await blob.text();
         setTextPreview(textContent);
-        setPreviewKind("text");
-        return;
       }
 
       setPreviewKind(nextPreviewKind);
