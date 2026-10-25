@@ -15795,3 +15795,32 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   file Ruolo, verde da solo; Ruolo verde da solo); lint-backend solo con il residuo ammesso.
 - Metriche (report INT75 vs INT74): Error 1539 -> 1528, Warning 2685 -> 2690, somma cognitive
   72305 -> 72176, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-25 - Ondata 89 (gate mirati)
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R751 wiki riepilogo conversazioni (IMPROVED, error del file 10 -> 6): cinque conteggi
+    letti dai Counter gia calcolati sullo stesso insieme, gemelli in helper, config di review
+    caricata da un solo helper (review indipendente ACCEPT_WITH_NOTES, differenziale 1920 casi);
+  - R746 terreni intestatari (IMPROVED, error del file 34 -> 29): cache + fetch dello storico
+    anagrafico identico nei due gemelli in un helper; +1 LOC file nel tetto K667;
+  - R753 GIS totale per riga del riepilogo ruolo (IMPROVED, i gemelli escono da error):
+    blocco identico in un helper; gran parte del calo nasce dalla penalita dei BoolOp nel loop;
+  - R743 sync NAS/accessi (IMPROVED, esce da error; coverage del file 85% -> 100%): loop ACL
+    duplicato riusa l'helper esistente; R744 script trasferimento dump NAS (IMPROVED, esce da
+    error): quattro controlli confronta-e-solleva in un helper con messaggi identici;
+  - R754 indici ruolo esclusi (ACCEPT_WITH_NOTES, esce da error 35/24 -> 17/13): 11 espressioni
+    identiche in due helper nominati; le decisioni per campo restano a runtime negli helper;
+    +4 LOC file tollerate da K667;
+  - R752 matching anagrafica (`or 0` su COUNT mai NULL, esce la cognitive), R748 matching
+    rifornimenti WhiteCompany (-4 decisioni reali, resta error), R745 riepiloghi letture
+    contatori (consumo calcolato una volta), R750 catalogo GIS (-1 ternario), R747 metadati
+    HTTP di rete (con nota: tabelle con decisioni per campo a runtime; resta error).
+- Bloccata: R749 pagina operatori di Operazioni (coverage: due guardie di gating
+  irraggiungibili, decisione utente A/B pendente da R324); runtime parcheggiato.
+- Gate INT76 (mirati): backend mirato 3396 passati / 3 skip, frontend 8604/8604, smoke, tsc,
+  eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT76 vs INT75): Error 1528 -> 1510, Warning 2690 -> 2700, somma cognitive
+  72176 -> 72052, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
