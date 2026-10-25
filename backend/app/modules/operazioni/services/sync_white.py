@@ -121,17 +121,8 @@ def sync_white_reports(
                 "category_id": category.id,
                 "severity_id": severity.id,
             }
-            if report_created_at is not None:
-                report_payload["created_at"] = report_created_at
-                report_payload["server_received_at"] = report_created_at
-
-            report = FieldReport(**report_payload)
-            db.add(report)
-            db.flush()
-
             case_payload = {
                 "case_number": f"CAS-WHITE-{row.external_code}",
-                "source_report_id": report.id,
                 "title": row.report_type_name,
                 "description": row.description,
                 "category_id": category.id,
@@ -141,9 +132,15 @@ def sync_white_reports(
                 "updated_by_user_id": current_user.id,
             }
             if report_created_at is not None:
+                report_payload["created_at"] = report_created_at
+                report_payload["server_received_at"] = report_created_at
                 case_payload["created_at"] = report_created_at
 
-            case = InternalCase(**case_payload)
+            report = FieldReport(**report_payload)
+            db.add(report)
+            db.flush()
+
+            case = InternalCase(**case_payload, source_report_id=report.id)
             db.add(case)
             db.flush()
             report.internal_case_id = case.id
