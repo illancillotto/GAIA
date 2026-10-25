@@ -1658,6 +1658,145 @@ def test_vpn_summary_counts_every_detection_category(monkeypatch: pytest.MonkeyP
     assert result.encrypted_dns_subjects == 1
 
 
+VPN_SUMMARY_COUNT_SQL = [
+    (
+        "SELECT count(*) AS count_1 \nFROM network_alerts \n"
+        "WHERE network_alerts.status = ? AND network_alerts.alert_type IN (?, ?, ?, ?, ?)",
+        (
+            "open",
+            "VPN_BYPASS_SUSPECTED",
+            "VPN_BYPASS_TRANSIENT_DEVICE",
+            "ARP_EPHEMERAL_DEVICE",
+            "ARP_MAC_CHANGE_SUSPECTED",
+            "ARP_IP_ROTATION_SUSPECTED",
+        ),
+    ),
+    *[
+        (
+            "SELECT count(*) AS count_1 \nFROM network_alerts \n"
+            "WHERE network_alerts.status = ? AND network_alerts.alert_type = ?",
+            ("open", alert_type),
+        )
+        for alert_type in (
+            "VPN_BYPASS_TRANSIENT_DEVICE",
+            "ARP_EPHEMERAL_DEVICE",
+            "ARP_MAC_CHANGE_SUSPECTED",
+            "ARP_IP_ROTATION_SUSPECTED",
+        )
+    ],
+    ("SELECT count(*) AS count_1 \nFROM network_detection_watchlist", ()),
+]
+
+
+def _vpn_summary_with_captured_counts(
+    monkeypatch: pytest.MonkeyPatch, db: Session
+) -> tuple[object, list[tuple[str, tuple]]]:
+    from sqlalchemy import event
+
+    from app.modules.network.router.routes import tracking as tracking_routes
+
+    monkeypatch.setattr(tracking_routes, "get_tracked_subjects", lambda **_kwargs: [])
+    captured: list[tuple[str, tuple]] = []
+
+    def _capture(_conn, _cursor, statement, parameters, _context, _executemany) -> None:
+        if statement.startswith("SELECT count(*)"):
+            captured.append((statement, tuple(parameters)))
+
+    event.listen(engine, "before_cursor_execute", _capture)
+    try:
+        user = SimpleNamespace(module_rete=True, is_super_admin=False)
+        result = tracking_routes.get_vpn_bypass_summary(user, db, window_hours=24)
+    finally:
+        event.remove(engine, "before_cursor_execute", _capture)
+    return result, captured
+
+
+def test_vpn_summary_counts_are_zero_integers_on_empty_tables(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.network.models import NetworkDetectionWatchlist
+    from app.modules.network.router.routes import tracking as tracking_routes
+
+    monkeypatch.setattr(tracking_routes, "_ensure_detection_watchlist_seeded", lambda _db: None)
+    db = TestingSessionLocal()
+    try:
+        db.query(NetworkAlert).delete()
+        db.query(NetworkDetectionWatchlist).delete()
+        db.commit()
+
+        result, captured = _vpn_summary_with_captured_counts(monkeypatch, db)
+    finally:
+        db.close()
+
+    assert captured == VPN_SUMMARY_COUNT_SQL
+    assert result.model_dump() == {
+        "total_subjects": 0,
+        "vpn_subjects": 0,
+        "proxy_subjects": 0,
+        "tor_subjects": 0,
+        "encrypted_dns_subjects": 0,
+        "total_suspicious_events": 0,
+        "open_alerts": 0,
+        "transient_device_alerts": 0,
+        "arp_ephemeral_alerts": 0,
+        "arp_identity_alerts": 0,
+        "arp_spoofing_alerts": 0,
+        "watchlist_rules": 0,
+    }
+    for field_name in ("open_alerts", "transient_device_alerts", "arp_ephemeral_alerts", "watchlist_rules"):
+        assert type(getattr(result, field_name)) is int
+
+
+def test_vpn_summary_alert_counters_count_only_open_alerts_of_each_type(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy import select
+
+    from app.modules.network.models import NetworkDetectionWatchlist
+
+    alert_rows = [
+        ("VPN_BYPASS_SUSPECTED", "open", 1),
+        ("VPN_BYPASS_SUSPECTED", "resolved", 2),
+        ("VPN_BYPASS_TRANSIENT_DEVICE", "open", 2),
+        ("VPN_BYPASS_TRANSIENT_DEVICE", "resolved", 1),
+        ("ARP_EPHEMERAL_DEVICE", "open", 3),
+        ("ARP_MAC_CHANGE_SUSPECTED", "open", 1),
+        ("ARP_MAC_CHANGE_SUSPECTED", "acknowledged", 1),
+        ("ARP_IP_ROTATION_SUSPECTED", "open", 4),
+        ("UNKNOWN_DEVICE", "open", 5),
+    ]
+    db = TestingSessionLocal()
+    try:
+        db.query(NetworkAlert).delete()
+        for alert_type, alert_status, copies in alert_rows:
+            for index in range(copies):
+                db.add(
+                    NetworkAlert(
+                        alert_type=alert_type,
+                        severity="warning",
+                        status=alert_status,
+                        title=f"{alert_type} {alert_status} {index}",
+                        message="synthetic",
+                    )
+                )
+        db.commit()
+
+        result, captured = _vpn_summary_with_captured_counts(monkeypatch, db)
+        watchlist_rows = len(db.scalars(select(NetworkDetectionWatchlist)).all())
+    finally:
+        db.close()
+
+    assert captured == VPN_SUMMARY_COUNT_SQL
+    assert watchlist_rows > 0
+    assert (
+        result.open_alerts,
+        result.transient_device_alerts,
+        result.arp_ephemeral_alerts,
+        result.arp_identity_alerts,
+        result.arp_spoofing_alerts,
+        result.watchlist_rules,
+    ) == (11, 2, 3, 1, 4, watchlist_rows)
+    assert (result.total_subjects, result.total_suspicious_events) == (0, 0)
+
+
 # F06: tracking, detection watchlist e segnali VPN/proxy sono riservati ad admin e super_admin.
 TRACKING_ENDPOINTS = [
     ("get", "/network/tracking", None),

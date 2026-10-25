@@ -295,6 +295,16 @@ def patch_detection_watchlist_rule(
     return NetworkDetectionWatchlistRuleRead.model_validate(item)
 
 
+def _count_open_alerts_of_type(db: Session, alert_type: str) -> int:
+    # COUNT(*) without GROUP BY always returns exactly one non-NULL row.
+    return db.scalar(
+        select(func.count()).select_from(NetworkAlert).where(
+            NetworkAlert.status == "open",
+            NetworkAlert.alert_type == alert_type,
+        )
+    )
+
+
 @router.get("/vpn-bypass/summary", response_model=NetworkVpnBypassSummary)
 def get_vpn_bypass_summary(
     current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
@@ -343,32 +353,12 @@ def get_vpn_bypass_summary(
                 "ARP_IP_ROTATION_SUSPECTED",
             ]),
         )
-    ) or 0
-    transient_device_alerts = db.scalar(
-        select(func.count()).select_from(NetworkAlert).where(
-            NetworkAlert.status == "open",
-            NetworkAlert.alert_type == "VPN_BYPASS_TRANSIENT_DEVICE",
-        )
-    ) or 0
-    arp_ephemeral_alerts = db.scalar(
-        select(func.count()).select_from(NetworkAlert).where(
-            NetworkAlert.status == "open",
-            NetworkAlert.alert_type == "ARP_EPHEMERAL_DEVICE",
-        )
-    ) or 0
-    arp_identity_alerts = db.scalar(
-        select(func.count()).select_from(NetworkAlert).where(
-            NetworkAlert.status == "open",
-            NetworkAlert.alert_type == "ARP_MAC_CHANGE_SUSPECTED",
-        )
-    ) or 0
-    arp_spoofing_alerts = db.scalar(
-        select(func.count()).select_from(NetworkAlert).where(
-            NetworkAlert.status == "open",
-            NetworkAlert.alert_type == "ARP_IP_ROTATION_SUSPECTED",
-        )
-    ) or 0
-    watchlist_rules = db.scalar(select(func.count()).select_from(NetworkDetectionWatchlist)) or 0
+    )
+    transient_device_alerts = _count_open_alerts_of_type(db, "VPN_BYPASS_TRANSIENT_DEVICE")
+    arp_ephemeral_alerts = _count_open_alerts_of_type(db, "ARP_EPHEMERAL_DEVICE")
+    arp_identity_alerts = _count_open_alerts_of_type(db, "ARP_MAC_CHANGE_SUSPECTED")
+    arp_spoofing_alerts = _count_open_alerts_of_type(db, "ARP_IP_ROTATION_SUSPECTED")
+    watchlist_rules = db.scalar(select(func.count()).select_from(NetworkDetectionWatchlist))
     return NetworkVpnBypassSummary(
         total_subjects=suspicious_subjects,
         vpn_subjects=vpn_subjects,
