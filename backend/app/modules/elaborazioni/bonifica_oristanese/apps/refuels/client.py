@@ -187,7 +187,7 @@ class BonificaRefuelsClient(BonificaDatatableClient):
         results = payload.get("results") or []
         normalized_code = clean_html_text(vehicle_code) or vehicle_code
 
-        fallback_match: dict[str, Any] | None = None
+        fallback_match: dict[str, Any] = {}
         for item in results:
             if not isinstance(item, dict):
                 continue
@@ -198,15 +198,13 @@ class BonificaRefuelsClient(BonificaDatatableClient):
                 filter_id = item.get("id")
                 if isinstance(filter_id, int):
                     return BonificaVehicleSearchResult(vehicle_filter_id=filter_id, vehicle_code=text)
-            if fallback_match is None:
+            if not fallback_match:
                 fallback_match = item
 
-        if fallback_match is None:
-            return None
         filter_id = fallback_match.get("id")
-        text = clean_html_text(str(fallback_match.get("text") or normalized_code)) or normalized_code
         if not isinstance(filter_id, int):
             return None
+        text = clean_html_text(str(fallback_match.get("text") or normalized_code)) or normalized_code
         return BonificaVehicleSearchResult(vehicle_filter_id=filter_id, vehicle_code=text)
 
     def _parse_refuel_list_rows(self, rows: list[object], *, source_issue: str | None) -> list[BonificaRefuelRow]:

@@ -411,6 +411,36 @@ def test_search_vehicle_exact_match_and_request_params() -> None:
             },
             BonificaVehicleSearchResult(4, "ZZ1"),
         ),
+        ({"results": []}, None),
+        ({"results": ["non-dict", {"isVehicle": 0, "text": "AB123", "id": 3}]}, None),
+        ({"results": [{"isVehicle": 1, "text": "ZZ1", "id": None}]}, None),
+        (
+            {
+                "results": [
+                    {"isVehicle": 1, "text": "ZZ1", "id": "4"},
+                    {"isVehicle": 1, "text": "ZZ2", "id": 8},
+                ]
+            },
+            None,
+        ),
+        (
+            {
+                "results": [
+                    {"isVehicle": 1, "text": "ZZ1", "id": "4"},
+                    {"isVehicle": 1, "text": "ab123", "id": 8},
+                ]
+            },
+            BonificaVehicleSearchResult(8, "ab123"),
+        ),
+        (
+            {
+                "results": [
+                    {"isVehicle": 1, "text": "AB123", "id": "4"},
+                    {"isVehicle": 1, "text": "ZZ2", "id": 8},
+                ]
+            },
+            None,
+        ),
     ],
 )
 def test_search_vehicle_fallbacks(
