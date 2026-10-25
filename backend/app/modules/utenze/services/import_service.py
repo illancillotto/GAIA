@@ -1231,7 +1231,7 @@ def process_import_job(
 
         return ImportRunResult(
             job_id=job.id,
-            letter=job.letter or (resolved_service._normalize_letter(letter) if letter else "ALL"),
+            letter=job.letter or scope,
             status=job.status,
             total_folders=job.total_folders,
             imported_ok=job.imported_ok,
