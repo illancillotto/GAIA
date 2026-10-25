@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import {
   ElaborazioneArchiveWorkspace,
@@ -172,6 +172,21 @@ function setDetails(map: Record<string, ElaborazioneBatchDetail | Error>): void 
     const value = map[batchId] ?? new Error(`missing detail ${batchId}`);
     return value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
   });
+}
+
+// triggerDownload revokes its object URL with a real 1s window.setTimeout. Left pending, that callback
+// fires during a later test and hits the shared revokeObjectURL mock (e.g. a spurious "blob:size-3"),
+// so every 1s timer started by the test is cancelled when the test finishes.
+function spyOnDownloadRevokeTimers() {
+  const originalSetTimeout = window.setTimeout;
+  const revokeTimerIds: number[] = [];
+  const spy = vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+    const id = originalSetTimeout.call(window, handler, timeout, ...args);
+    if (timeout === 1000) revokeTimerIds.push(id);
+    return id;
+  }) as typeof window.setTimeout);
+  onTestFinished(() => revokeTimerIds.forEach((id) => window.clearTimeout(id)));
+  return spy;
 }
 
 function rowFor(name: string): HTMLElement {
@@ -397,7 +412,7 @@ describe("ElaborazioneArchiveWorkspace batch table", () => {
       b1: detail(batch({ id: "b1", name: "Lotto" }), [visuraRequest({ id: "r1", artifact_dir: "/a", status: "processing" })]),
       b2: detail(batch({ id: "b2", name: null }), [visuraRequest({ id: "r2", document_id: "doc-2", status: "pending" })]),
     });
-    const timeoutSpy = vi.spyOn(window, "setTimeout");
+    const timeoutSpy = spyOnDownloadRevokeTimers();
     render(<ElaborazioneArchiveWorkspaceContent initialView="batches" embedded />);
     await waitFor(() => expect(within(rowFor("Lotto")).getByRole("button", { name: "Scarica artifact" })).toBeEnabled());
     expect(within(rowFor("Lotto")).queryByRole("button", { name: /PDF/ })).not.toBeInTheDocument();
@@ -722,7 +737,7 @@ describe("ElaborazioneArchiveWorkspace documents view", () => {
       documentItem({ id: "d1", filename: "uno.pdf", subalterno: "4" }),
       documentItem({ id: "d2", filename: "due.pdf" }),
     ]);
-    const timeoutSpy = vi.spyOn(window, "setTimeout");
+    const timeoutSpy = spyOnDownloadRevokeTimers();
     render(<ElaborazioneArchiveWorkspaceContent initialView="documents" embedded />);
 
     await waitFor(() => expect(screen.getByLabelText("Seleziona documento uno.pdf")).toBeInTheDocument());

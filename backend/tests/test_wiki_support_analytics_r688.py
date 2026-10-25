@@ -75,8 +75,24 @@ def _headers(username: str, role: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
+# Data fissa: le attese sono costanti di modulo e il runtime legge ``date.today()`` a ogni
+# richiesta; con il clock reale una mezzanotte fra import e richiesta sfaserebbe i bucket.
+_FIXED_TODAY = date(2026, 3, 10)
+
+
+class _FrozenDate(date):
+    @classmethod
+    def today(cls) -> date:
+        return _FIXED_TODAY
+
+
+@pytest.fixture
+def _frozen_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(support_analytics, "date", _FrozenDate)
+
+
 def _day(offset: int) -> date:
-    return date.today() - timedelta(days=offset)
+    return _FIXED_TODAY - timedelta(days=offset)
 
 
 def _request(offset: int, **fields: object) -> WikiRequest:
@@ -241,6 +257,7 @@ _DAY_7 = _point(7, created_count=1, open_count=1, bug_report_count=1, urgent_cou
         ({"days": 7, "delivery_status": "triaged"}, {"days": 7, "items": []}),
     ],
 )
+@pytest.mark.usefixtures("_frozen_today")
 def test_series_payload_buckets_counts_and_filters(
     params: dict[str, object], expected: dict[str, object]
 ) -> None:
@@ -406,6 +423,7 @@ def test_origin_signal_counts_count_each_request_once() -> None:
         db.close()
 
 
+@pytest.mark.usefixtures("_frozen_today")
 def test_summary_and_insights_expose_origin_signal_counts() -> None:
     headers = _headers("origin_admin", "admin")
     _seed_origin_logs()
