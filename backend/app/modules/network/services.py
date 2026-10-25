@@ -1535,16 +1535,15 @@ def get_network_dashboard_summary(db: Session) -> dict[str, object]:
     active_device_predicate = NetworkDevice.lifecycle_state != "retired"
 
     return {
-        "total_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate)) or 0,
-        "online_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate, NetworkDevice.status == "online")) or 0,
-        "offline_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate, NetworkDevice.status == "offline")) or 0,
-        "open_alerts": db.scalar(select(func.count(NetworkAlert.id)).where(NetworkAlert.status == "open")) or 0,
-        "firewalls_online": db.scalar(select(func.count(NetworkFirewall.id)).where(NetworkFirewall.status == "online")) or 0,
+        "total_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate)),
+        "online_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate, NetworkDevice.status == "online")),
+        "offline_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate, NetworkDevice.status == "offline")),
+        "open_alerts": db.scalar(select(func.count(NetworkAlert.id)).where(NetworkAlert.status == "open")),
+        "firewalls_online": db.scalar(select(func.count(NetworkFirewall.id)).where(NetworkFirewall.status == "online")),
         "scans_last_24h": db.scalar(
             select(func.count(NetworkScan.id)).where(NetworkScan.started_at >= now - timedelta(hours=24))
-        )
-        or 0,
-        "floor_plans": db.scalar(select(func.count(FloorPlan.id))) or 0,
+        ),
+        "floor_plans": db.scalar(select(func.count(FloorPlan.id))),
         "latest_scan_at": latest_scan_at,
     }
 
