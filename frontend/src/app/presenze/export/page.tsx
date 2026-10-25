@@ -31,6 +31,7 @@ import {
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
+import { effectiveExtraMinutes } from "@/lib/presenze-extra-minutes";
 import type { CurrentUser, PresenzeCollaborator, PresenzeDailyRecord, PresenzeStraordinariPreviewResponse, PresenzeSyncJob } from "@/types/api";
 
 import { ExportJobCard, ExportSpinner, formatMonthLabel } from "./export-job-card";
@@ -135,14 +136,6 @@ function buildMonthDays(monthValue: string): DayColumn[] {
     });
   }
   return days;
-}
-
-function effectiveExtraMinutes(record: PresenzeDailyRecord): number {
-  return (
-    record.effective_extra_minutes ??
-    (record.effective_straordinario_minutes ?? record.straordinario_minutes ?? 0) +
-      (record.effective_mpe_minutes ?? record.mpe_minutes ?? 0)
-  );
 }
 
 function classifyCell(record: PresenzeDailyRecord): CellKind {

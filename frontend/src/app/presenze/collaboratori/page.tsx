@@ -21,6 +21,7 @@ import {
   usersForPresenzeCollaboratorMappingSorted,
 } from "@/lib/presenze-collaborator-mapping";
 import { getStoredAccessToken } from "@/lib/auth";
+import { effectiveExtraMinutes } from "@/lib/presenze-extra-minutes";
 import type { ApplicationUser, CurrentUser, PresenzeCollaborator, PresenzeDailyRecord } from "@/types/api";
 import { CollaboratorMappingPanel } from "./mapping-panel";
 
@@ -299,10 +300,7 @@ export default function PresenzeCollaboratoriPage() {
       collaborators.map((item) => {
         const collaboratorRecords = recordsByCollaborator.get(item.id) ?? [];
         const ordinaryMinutes = collaboratorRecords.reduce((sum, record) => sum + (record.ordinary_minutes ?? 0), 0);
-        const extraMinutes = collaboratorRecords.reduce(
-          (sum, record) => sum + (record.effective_extra_minutes ?? (record.effective_straordinario_minutes ?? record.straordinario_minutes ?? 0) + (record.effective_mpe_minutes ?? record.mpe_minutes ?? 0)),
-          0,
-        );
+        const extraMinutes = collaboratorRecords.reduce((sum, record) => sum + effectiveExtraMinutes(record), 0);
         const suggestion = suggestionsByCollaborator.get(item.id)!;
         return {
           id: item.id,

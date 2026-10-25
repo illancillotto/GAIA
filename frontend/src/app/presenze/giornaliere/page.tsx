@@ -25,6 +25,7 @@ import {
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
+import { effectiveExtraMinutes } from "@/lib/presenze-extra-minutes";
 import type {
   CurrentUser,
   PresenzeAccessContext,
@@ -439,14 +440,6 @@ function formatTrasfertaDisplay(minutes: number | null, montano: boolean): strin
   }
   if (minutes == null || minutes <= 0) return "Nessuna";
   return formatHours(minutes);
-}
-
-function effectiveExtraMinutes(record: PresenzeDailyRecord): number {
-  return (
-    record.effective_extra_minutes ??
-    (record.effective_straordinario_minutes ?? record.straordinario_minutes ?? 0) +
-      (record.effective_mpe_minutes ?? record.mpe_minutes ?? 0)
-  );
 }
 
 function effectiveOrdinaryMinutes(record: PresenzeDailyRecord): number {
