@@ -15633,3 +15633,36 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Gate (clone INT70): quality-test 442 passati, coverage 100% delle righe nuove, 23/24
   mutanti uccisi (unico superstite equivalente), ratchet merge-base e branch a zero finding,
   complexity-check exit 0, lint-backend con il solo residuo `ruolo/repositories.py`.
+
+## 2026-10-25 - Ondata 84 (giro completo)
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R688 wiki analytics del supporto (IMPROVED, error del file 8 -> 4): tredici `or 0` su
+    aggregati con `ELSE 0` in GROUP BY, mai NULL, piu deduplica per id;
+  - R690 catasto confronto righe distretti (IMPROVED) 20/35 -> 3/2: blocco num duplicato
+    in un helper, otto case numerici identici fusi in un `default` tipato da TypeScript
+    (l'uscita dalla fascia error dipende anche da questa fusione);
+  - R684 terreni candidati frazione (IMPROVED -7/-8, resta error a cyclomatic 15): tre fasi
+    di matching identiche a meno dell'estrattore in un unico ciclo;
+  - R685 riordino promozione fase 2 (IMPROVED per il tool 31/22 -> 19/14; stima onesta -4/-4,
+    che lascerebbe error): quattro `or ""` morti dopo il filtro su foglio e particella;
+  - R687 organigramma validazione snapshot (IMPROVED; esce la cognitive, cyclomatic 17
+    resta error): quattro guardie identiche "lista non vuota -> 400" in un helper;
+  - R689 presenze copertura sabato catasto (IMPROVED -10/-5 sui due file): logica
+    ferie/permesso duplicata condivisa con `inaz_absences`; payload verso GaTe invariato;
+  - R683 elaborazioni sync Bonifica (IMPROVED con riserva: -3 cognitive, cyclomatic neutro):
+    caricamento lazy dei job per entita in un generatore;
+  - R681 presenze collaboratori e R686 operazioni carte carburante (IMPROVED, -1 decisione
+    reale ciascuna);
+  - R680, R682, R691 (TEST_ONLY): riduzioni runtime parcheggiate (nesting non tollerato,
+    cambio funzionale scartato, +7 LOC oltre il tetto K667).
+- Gate (clone privato INT71, giro completo): backend 11766 passati e 449 skip; frontend
+  8515/8516 con il solo flaky ricorrente `elaborazioni-archive-workspace` (gia in INT56 e
+  INT59, 34/34 isolato x5, nessun file dell'ondata lo tocca); smoke, tsc, eslint,
+  quality-test, complexity-check, next build, ratchet merge-base e branch a zero finding;
+  lint-backend con il solo residuo `ruolo/repositories.py`; Graphify catasto, presenze,
+  wiki, operazioni, organigramma, riordino, frontend e backend exit 0.
+- Metriche di repository: Error 1590 -> 1580, Warning 2660 -> 2660, violation
+  4250 -> 4240, callable cognitive >200 7 -> 7, somma cognitive 72810 -> 72694. Goal
+  globale non raggiunto.
