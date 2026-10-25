@@ -15614,3 +15614,22 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1596 -> 1590, Warning 2659 -> 2660, violation
   4255 -> 4250, callable cognitive >200 7 -> 7, somma cognitive 72856 -> 72810. Goal
   globale non raggiunto.
+
+## 2026-10-25 - K667 scambio LOC file (tooling, decisione utente "Scambio LOC file")
+
+- Nuova tolleranza del ratchet `file_loc_complexity_trade`: su un file gia in violation LOC
+  a livello file sono ammesse fino a +5 righe non-import (conteggio K606) solo se nella
+  stessa change almeno un callable del file esce dalla fascia error su cognitive o
+  cyclomatic, nessun callable entra in fascia error e scendono sia `cognitive_sum` sia
+  `cyclomatic_sum`; la fascia LOC del file non cambia, useState/useEffect mai tollerati.
+- L'evidenza e calcolata rianalizzando il sorgente del file al base ref (git show con SHA
+  completo), non sui numeri della baseline versionata, cosi conta solo la change; sorgente
+  assente, non analizzabile o identita dei callable ambigua -> finding.
+- Review indipendente avversariale ACCEPT_WITH_NOTES: rinomine, scambi, split e callable
+  nuovi in error danno finding; +5 tollerato, +6 no. Note: `check` e `baseline` usano il
+  `source_commit` della baseline (su baseline non sincronizzata possono assorbire crescita
+  entro il tetto +5; il gate autorevole resta `ratchet` sul merge-base); "esce dalla fascia
+  error" e valutato per singola metrica.
+- Gate (clone INT70): quality-test 442 passati, coverage 100% delle righe nuove, 23/24
+  mutanti uccisi (unico superstite equivalente), ratchet merge-base e branch a zero finding,
+  complexity-check exit 0, lint-backend con il solo residuo `ruolo/repositories.py`.
