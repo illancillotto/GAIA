@@ -519,6 +519,18 @@ def _build_certificato_semantic_payload(certificato: CapacitasTerrenoCertificato
     )
 
 
+_INTESTATARI_SORT_FIELDS = ("idxana", "idxesa", "codice_fiscale", "denominazione", "titoli")
+_TERRENI_SORT_FIELDS = ("external_row_id", "foglio", "particella", "sub", "riordino_code")
+
+
+def _sorted_dict_items(items: object, sort_fields: tuple[str, ...]) -> list[dict[str, object]]:
+    """Keep only dict items, sorted by the stringified sort fields (falsy values as "")."""
+    return sorted(
+        [item for item in (items or []) if isinstance(item, dict)],
+        key=lambda item: tuple(str(item.get(field) or "") for field in sort_fields),
+    )
+
+
 def _normalize_certificato_semantic_payload(payload: dict[str, object]) -> dict[str, object]:
     return {
         "cco": payload.get("cco"),
@@ -532,34 +544,8 @@ def _normalize_certificato_semantic_payload(payload: dict[str, object]) -> dict[
         "utenza_code": payload.get("utenza_code"),
         "utenza_status": payload.get("utenza_status"),
         "ruolo_status": payload.get("ruolo_status"),
-        "intestatari": sorted(
-            [
-                item
-                for item in (payload.get("intestatari") or [])
-                if isinstance(item, dict)
-            ],
-            key=lambda item: (
-                str(item.get("idxana") or ""),
-                str(item.get("idxesa") or ""),
-                str(item.get("codice_fiscale") or ""),
-                str(item.get("denominazione") or ""),
-                str(item.get("titoli") or ""),
-            ),
-        ),
-        "terreni": sorted(
-            [
-                item
-                for item in (payload.get("terreni") or [])
-                if isinstance(item, dict)
-            ],
-            key=lambda item: (
-                str(item.get("external_row_id") or ""),
-                str(item.get("foglio") or ""),
-                str(item.get("particella") or ""),
-                str(item.get("sub") or ""),
-                str(item.get("riordino_code") or ""),
-            ),
-        ),
+        "intestatari": _sorted_dict_items(payload.get("intestatari"), _INTESTATARI_SORT_FIELDS),
+        "terreni": _sorted_dict_items(payload.get("terreni"), _TERRENI_SORT_FIELDS),
     }
 
 
