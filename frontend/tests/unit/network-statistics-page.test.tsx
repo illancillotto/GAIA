@@ -222,6 +222,41 @@ describe("NetworkStatisticsPage — admin", () => {
     expect(mocks.createSubject).toHaveBeenCalledTimes(4);
   });
 
+  test("marks only the clicked toggle as busy for each traffic list", async () => {
+    render(<NetworkStatisticsPage />);
+    await screen.findByText("Stato rete e anagrafica dispositivi");
+    await waitFor(() => expect(mocks.listSubjects).toHaveBeenCalled());
+
+    const cases: Array<[string, number, number]> = [
+      ["Top domini navigati", 0, 2],
+      ["Top destinazioni esterne", 1, 3],
+      ["Top sorgenti interne", 0, 1],
+    ];
+    for (const [title, index, total] of cases) {
+      let resolve: (subject: NetworkTrackedSubject) => void = () => undefined;
+      mocks.createSubject.mockReturnValueOnce(new Promise<NetworkTrackedSubject>((done) => (resolve = done)));
+      fireEvent.click(within(getCard(title)).getAllByRole("button", { name: /Traccia/ })[index]);
+
+      const busyButton = await within(getCard(title)).findByRole("button", { name: "..." });
+      expect(busyButton).toBeDisabled();
+      expect(within(getCard(title)).queryAllByRole("button", { name: /Traccia/ })).toHaveLength(total - 1);
+      expect(screen.getAllByRole("button", { name: "..." })).toHaveLength(1);
+
+      resolve(trackedSubject({ id: 70 + index, entity_type: "domain", normalized_value: "busy.example" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "..." })).not.toBeInTheDocument());
+    }
+  });
+
+  test("marks a device as tracked from the tracked subject map", async () => {
+    mocks.listSubjects.mockResolvedValue([trackedSubject({ id: 3, entity_type: "device", normalized_value: "7", device_id: 7 })]);
+    render(<NetworkStatisticsPage />);
+    await screen.findByText("Stato rete e anagrafica dispositivi");
+
+    const sources = getCard("Top sorgenti interne");
+    await waitFor(() => expect(within(sources).getByTitle("Elemento gia tracciato")).toBeInTheDocument());
+    expect(within(getCard("Top destinazioni esterne")).queryByTitle("Elemento gia tracciato")).not.toBeInTheDocument();
+  });
+
   test("shows tracking load and create errors", async () => {
     mocks.listSubjects.mockRejectedValueOnce(new Error("Tracking non disponibile"));
     mocks.createSubject.mockRejectedValueOnce(new Error("Creazione negata"));

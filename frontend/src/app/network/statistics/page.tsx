@@ -76,6 +76,30 @@ function CountList({ title, items }: { title: string; items: NetworkStatisticsCo
   );
 }
 
+type TrafficTrackPayload =
+  | { entity_type: "device"; device_id: number; label?: string | null }
+  | { entity_type: "ip" | "domain" | "url"; value: string; label?: string | null };
+
+function trafficTrackTarget(
+  entityType: "device" | "ip" | "domain",
+  item: NetworkStatisticsTrafficItem,
+): { key: string; payload: TrafficTrackPayload } | null {
+  if (entityType === "device") {
+    return item.device_id
+      ? { key: buildDeviceTrackingKey(item.device_id), payload: { entity_type: "device", device_id: item.device_id, label: item.label } }
+      : null;
+  }
+  if (entityType === "ip") {
+    return item.ip_address
+      ? {
+          key: buildNetworkTrackingKey("ip", item.ip_address),
+          payload: { entity_type: "ip", value: item.ip_address, label: item.label !== item.ip_address ? item.label : null },
+        }
+      : null;
+  }
+  return { key: buildNetworkTrackingKey("domain", item.label), payload: { entity_type: "domain", value: item.label } };
+}
+
 function TrafficList({
   title,
   items,
@@ -86,12 +110,7 @@ function TrafficList({
 }: {
   title: string;
   items: NetworkStatisticsTrafficItem[];
-  onTrack: (
-    key: string,
-    payload:
-      | { entity_type: "device"; device_id: number; label?: string | null }
-      | { entity_type: "ip" | "domain" | "url"; value: string; label?: string | null },
-  ) => void;
+  onTrack: (key: string, payload: TrafficTrackPayload) => void;
   trackingBusyKey: string | null;
   trackedSubjectMap: Map<string, NetworkTrackedSubject>;
   entityType: "device" | "ip" | "domain";
@@ -103,68 +122,36 @@ function TrafficList({
         {items.length === 0 ? (
           <p className="text-sm text-gray-500">Nessun traffico osservato nel periodo selezionato.</p>
         ) : (
-          items.map((item) => (
-            <div key={`${title}-${item.label}-${item.ip_address || "na"}`} className="rounded-xl border border-gray-100 px-4 py-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-gray-900">{item.label}</p>
-                  {item.ip_address ? <p className="mt-1 text-xs text-gray-500">{formatIpWithLabel(item.ip_address, item.label)}</p> : null}
+          items.map((item) => {
+            const trackTarget = trafficTrackTarget(entityType, item);
+            return (
+              <div key={`${title}-${item.label}-${item.ip_address || "na"}`} className="rounded-xl border border-gray-100 px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-gray-900">{item.label}</p>
+                    {item.ip_address ? <p className="mt-1 text-xs text-gray-500">{formatIpWithLabel(item.ip_address, item.label)}</p> : null}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {trackTarget ? (
+                      <NetworkTrackToggle
+                        compact
+                        tracked={Boolean(item.tracked_subject_id || trackedSubjectMap.get(trackTarget.key))}
+                        label="Traccia"
+                        busy={trackingBusyKey === trackTarget.key}
+                        onClick={() => onTrack(trackTarget.key, trackTarget.payload)}
+                      />
+                    ) : null}
+                    <Badge variant="info">{item.events_count} eventi</Badge>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {entityType === "device" && item.device_id ? (
-                    <NetworkTrackToggle
-                      compact
-                      tracked={Boolean(item.tracked_subject_id || trackedSubjectMap.get(buildDeviceTrackingKey(item.device_id)))}
-                      label="Traccia"
-                      busy={trackingBusyKey === buildDeviceTrackingKey(item.device_id)}
-                      onClick={() =>
-                        onTrack(buildDeviceTrackingKey(item.device_id!), {
-                          entity_type: "device",
-                          device_id: item.device_id!,
-                          label: item.label,
-                        })
-                      }
-                    />
-                  ) : null}
-                  {entityType === "ip" && item.ip_address ? (
-                    <NetworkTrackToggle
-                      compact
-                      tracked={Boolean(item.tracked_subject_id || trackedSubjectMap.get(buildNetworkTrackingKey("ip", item.ip_address)))}
-                      label="Traccia"
-                      busy={trackingBusyKey === buildNetworkTrackingKey("ip", item.ip_address)}
-                      onClick={() =>
-                        onTrack(buildNetworkTrackingKey("ip", item.ip_address!), {
-                          entity_type: "ip",
-                          value: item.ip_address!,
-                          label: item.label !== item.ip_address ? item.label : null,
-                        })
-                      }
-                    />
-                  ) : null}
-                  {entityType === "domain" ? (
-                    <NetworkTrackToggle
-                      compact
-                      tracked={Boolean(item.tracked_subject_id || trackedSubjectMap.get(buildNetworkTrackingKey("domain", item.label)))}
-                      label="Traccia"
-                      busy={trackingBusyKey === buildNetworkTrackingKey("domain", item.label)}
-                      onClick={() =>
-                        onTrack(buildNetworkTrackingKey("domain", item.label), {
-                          entity_type: "domain",
-                          value: item.label,
-                        })
-                      }
-                    />
-                  ) : null}
-                  <Badge variant="info">{item.events_count} eventi</Badge>
+                <div className="mt-2 flex flex-wrap gap-3 text-xs text-gray-500">
+                  <span>In {formatBytes(item.bytes_in)}</span>
+                  <span>Out {formatBytes(item.bytes_out)}</span>
+                  <span>Tot {formatBytes(item.bytes_total)}</span>
                 </div>
               </div>
-              <div className="mt-2 flex flex-wrap gap-3 text-xs text-gray-500">
-                <span>In {formatBytes(item.bytes_in)}</span>
-                <span>Out {formatBytes(item.bytes_out)}</span>
-                <span>Tot {formatBytes(item.bytes_total)}</span>
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </article>
