@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timezone
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -25,7 +26,6 @@ from app.modules.organigramma.schemas import (
     OrgVisibilityOverrideSnapshot,
     StructureKindLiteral,
 )
-
 
 router = APIRouter(prefix="/io", tags=["organigramma/io"])
 
@@ -54,7 +54,7 @@ def export_organigramma_json(
 
     return OrganigrammaSnapshot(
         schema_version=1,
-        exported_at=datetime.now(timezone.utc),
+        exported_at=datetime.now(UTC),
         exported_by_user_id=current_user.id,
         exported_by_username=current_user.username,
         units=[OrgUnitSnapshot.model_validate(unit) for unit in units],
@@ -257,11 +257,7 @@ def _validate_snapshot(
 
     unit_ids = {unit.id for unit in snapshot.units}
     missing_parent_ids = sorted({unit.parent_id for unit in snapshot.units if unit.parent_id is not None and unit.parent_id not in unit_ids})
-    if missing_parent_ids:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Snapshot contains unknown parent unit references: {', '.join(str(item) for item in missing_parent_ids)}",
-        )
+    _raise_bad_request_if_any("Snapshot contains unknown parent unit references: ", missing_parent_ids)
 
     referenced_user_ids: set[int] = set()
     referenced_unit_ids: set[UUID] = set(unit_ids)
@@ -281,11 +277,7 @@ def _validate_snapshot(
         item[0] for item in db.execute(select(ApplicationUser.id).where(ApplicationUser.id.in_(referenced_user_ids))).all()
     }
     missing_user_ids = sorted(referenced_user_ids - existing_user_ids)
-    if missing_user_ids:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Snapshot references unknown users: {', '.join(str(item) for item in missing_user_ids)}",
-        )
+    _raise_bad_request_if_any("Snapshot references unknown users: ", missing_user_ids)
 
     missing_assignment_unit_ids = sorted(
         {
@@ -301,20 +293,17 @@ def _validate_snapshot(
         },
         key=str,
     )
-    if missing_assignment_unit_ids:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "Snapshot references unknown org units: "
-                + ", ".join(str(item) for item in missing_assignment_unit_ids)
-            ),
-        )
+    _raise_bad_request_if_any("Snapshot references unknown org units: ", missing_assignment_unit_ids)
 
 
 def _raise_if_duplicates(entity_name: str, values: list[UUID]) -> None:
     duplicates = [value for value, count in Counter(values).items() if count > 1]
-    if duplicates:
+    _raise_bad_request_if_any(f"Snapshot contains duplicate {entity_name} ids: ", duplicates)
+
+
+def _raise_bad_request_if_any(message_prefix: str, items: Sequence[object]) -> None:
+    if items:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Snapshot contains duplicate {entity_name} ids: {', '.join(str(item) for item in duplicates)}",
+            detail=message_prefix + ", ".join(str(item) for item in items),
         )
