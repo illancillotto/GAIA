@@ -125,6 +125,10 @@ def _resolve_peer_label(ip_address: str | None) -> str | None:
     return None
 
 
+def _tracked_subject_id(subject: NetworkTrackedSubject | None) -> int | None:
+    return subject.id if subject else None
+
+
 def _build_device_traffic_summary(db: Session, device: NetworkDevice, *, window_hours: int = 24) -> NetworkDeviceTrafficSummary:
     window_start = datetime.now(timezone.utc) - timedelta(hours=window_hours)  # noqa: UP017 - preserve legacy AST
     tracked_subjects = _get_active_tracked_subject_map(db)
@@ -195,9 +199,9 @@ def _build_device_traffic_summary(db: Session, device: NetworkDevice, *, window_
                     bytes_in=bytes_in,
                     bytes_out=bytes_out,
                     observed_at=event.observed_at,
-                    tracked_peer_ip_subject_id=tracked_peer_ip_subject.id if tracked_peer_ip_subject else None,
-                    tracked_peer_label_subject_id=tracked_domain_subject.id if tracked_domain_subject else None,
-                    tracked_url_subject_id=tracked_url_subject.id if tracked_url_subject else None,
+                    tracked_peer_ip_subject_id=_tracked_subject_id(tracked_peer_ip_subject),
+                    tracked_peer_label_subject_id=_tracked_subject_id(tracked_domain_subject),
+                    tracked_url_subject_id=_tracked_subject_id(tracked_url_subject),
                 )
             )
 
@@ -208,10 +212,8 @@ def _build_device_traffic_summary(db: Session, device: NetworkDevice, *, window_
             events_count=values["events_count"],
             bytes_in=values["bytes_in"],
             bytes_out=values["bytes_out"],
-            tracked_subject_id=(
-                tracked_subject.id
-                if (tracked_subject := _find_tracked_subject(tracked_subjects, entity_type="ip", value=ip_address))
-                else None
+            tracked_subject_id=_tracked_subject_id(
+                _find_tracked_subject(tracked_subjects, entity_type="ip", value=ip_address)
             ),
         )
         for ip_address, values in sorted(
@@ -287,7 +289,7 @@ def _add_event_to_traffic_entry(
     entry["bytes_in"] += bytes_in
     entry["bytes_out"] += bytes_out
     entry["bytes_total"] += bytes_in + bytes_out
-    entry["tracked_subject_id"] = tracked_subject.id if tracked_subject else None
+    entry["tracked_subject_id"] = _tracked_subject_id(tracked_subject)
 
 
 def _build_network_statistics_summary(db: Session, *, window_hours: int = 24) -> NetworkStatisticsSummary:
