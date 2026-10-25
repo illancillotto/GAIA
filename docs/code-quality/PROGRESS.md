@@ -15849,3 +15849,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche (report INT77 vs INT76): Error 1510 -> 1507, Warning 2700 -> 2701, somma cognitive
   72052 -> 71974, callable oltre 200 invariati a 7. Resa bassa: i callable rimasti in error sui
   file gia lavorati hanno poche decisioni ridondanti. Obiettivo non raggiunto.
+
+## 2026-10-25 - Ondata 91 (gate mirati)
+
+- Criterio: callable in error mai toccati da slice precedenti, scelti tra i piu vicini alla
+  soglia (spesso solo LOC 80-98); compattazione vietata, righe tolte solo con deduplica reale
+  o codice morto con prova.
+- Slice committate (review del coordinatore, prova scritta per ogni ramo tolto; ratchet
+  merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - escono da error: R773 statistiche di rete `TrafficList` (tre toggle gemelli in uno, LOC 94
+    -> 57), R774 anteprima blob Utenze (22 campi segnaposto mai letti, LOC 90 -> 66), R775
+    colonne ricerca particelle (factory per le due colonne superficie, LOC 92 -> 76), R768 layer
+    segnalazioni WhiteCompany (query id condivisa con SQL byte-identico, guardia morta; LOC 84
+    -> 77), R769 sync segnalazioni WhiteCompany (doppio controllo sul timestamp, 25/81 ->
+    22/79), R777 import griglia consorzio (cognitive 27 -> 23), R776 soggetti ARP inferiti
+    (cognitive/cyclomatic escono, LOC resta), R771 copertura log firewall (cyclomatic esce);
+  - riduzione senza uscita: R767 serializzazione letture contatori (-2 decisioni, LOC 82 resta);
+  - solo test: R772 pannello delivery richieste Wiki (coverage del file 43% -> 100%; runtime
+    parcheggiato: deduplica reale ma +18 LOC su file senza violation, oltre la regola +1/+3);
+  - nessuna modifica sicura: R770 colonne archivio elaborazioni, R778 sync tile DUI (righe di
+    SQL intoccabile).
+- Bug preesistente emerso e non corretto (change funzionale separata): nell'import griglia
+  consorzio Capacitas, con autoflush disattivato `rows_imported` non conta le righe aggiunte
+  dopo l'ultimo flush.
+- Gate INT78 (mirati): backend mirato 650 passati, frontend 8621/8621, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT78 vs INT77): Error 1507 -> 1497, Warning 2701 -> 2705, somma cognitive
+  71974 -> 71934, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
