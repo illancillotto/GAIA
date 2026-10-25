@@ -15706,3 +15706,32 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1580 -> 1563, Warning 2660 -> 2670, violation
   4240 -> 4233, callable cognitive >200 7 -> 7, somma cognitive 72694 -> 72544. Goal
   globale non raggiunto.
+
+## 2026-10-25 - Ondata 86 (gate mirati)
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R712 wiki tipo di payload (IMPROVED, error del file 2 -> 0): catena di 30 if in due
+    tabelle dati (chiavi esatte e prefissi), senza sovrapposizioni fissate da test;
+  - R707 presenze righe timbrature INAZ (IMPROVED, esce da error 30/28 -> 6/7; riduzione
+    effettiva piu modesta del tool): alias in un helper, payload verso GaTe identico;
+  - R704 rifornimenti Bonifica valore dei campi (IMPROVED, esce da error 35/19 -> 18/13);
+  - R711 wiki catalogo di navigazione (IMPROVED; la cognitive esce davvero da error, la
+    cyclomatic onesta resta 15 per il filtro della comprehension non contato);
+  - R709 parser letture contatori tipo record (IMPROVED con nota: 2 decisioni reali piu
+    una tabella ordinata; cyclomatic onesta ~22, quindi l'uscita da error dipende dalla
+    tabella; +4 LOC su file senza violation accettati dal coordinatore);
+  - R715 servizio ANPR (IMPROVED, error del file 16 -> 13), R713 AdE WFS (gemelli
+    preview/apply), R714 analytics di Operazioni, R706 anomalie letture contatori,
+    R710 parser inCASS, R705 refetch certificati Terreni, R708 profilo contrattuale:
+    deduplicazioni e rami ridondanti tolti; diversi callable restano in fascia error.
+- Note registrate: R710 cambia il tipo di eccezione solo su un token teorico di ~1,36 MB
+  (irraggiungibile da HTML Capacitas).
+- Gate (clone privato INT73, gate mirati): backend mirato 2771 passati e 23 skip, frontend
+  8593/8593, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; lint-backend con il solo residuo
+  `ruolo/repositories.py`; Graphify catasto, presenze, wiki, operazioni, utenze, frontend
+  e backend exit 0.
+- Metriche di repository: Error 1563 -> 1549, Warning 2670 -> 2677, violation
+  4233 -> 4226, callable cognitive >200 7 -> 7, somma cognitive 72544 -> 72376. Goal
+  globale non raggiunto.
