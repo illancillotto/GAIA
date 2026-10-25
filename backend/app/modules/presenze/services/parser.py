@@ -99,18 +99,24 @@ def extract_detail_payload(daily_row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _first_present_alias(normalized: dict[str, str], aliases: tuple[str, ...]) -> str | None:
+    for alias in aliases:
+        if alias in normalized:
+            return normalized[alias]
+    return None
+
+
 def _normalize_detail_punch_row(item: dict[str, Any]) -> dict[str, str]:
     normalized = {str(key): normalize_portal_text(value) or "" for key, value in item.items() if normalize_portal_text(value)}
-    time_value = normalized.get("Ora") or normalized.get("ora") or normalized.get("Orario") or normalized.get("orario") or normalized.get("col_1")
-    direction = normalized.get("EU") or normalized.get("eu") or normalized.get("Verso") or normalized.get("verso") or normalized.get("col_2")
-    terminal_label = (
-        normalized.get("Term") or normalized.get("term") or normalized.get("kterminali") or normalized.get("Kterminali") or normalized.get("col_4")
-    )
-    if time_value and "Ora" not in normalized:
+    # Values are non-empty, so the first present alias wins; re-setting an existing canonical key is a no-op.
+    time_value = _first_present_alias(normalized, ("Ora", "ora", "Orario", "orario", "col_1"))
+    direction = _first_present_alias(normalized, ("EU", "eu", "Verso", "verso", "col_2"))
+    terminal_label = _first_present_alias(normalized, ("Term", "term", "kterminali", "Kterminali", "col_4"))
+    if time_value:
         normalized["Ora"] = time_value
-    if direction and "EU" not in normalized:
+    if direction:
         normalized["EU"] = direction
-    if terminal_label and "Term" not in normalized:
+    if terminal_label:
         normalized["Term"] = terminal_label
     return normalized
 
