@@ -15579,3 +15579,38 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1612 -> 1596, Warning 2650 -> 2659, violation
   4262 -> 4255, callable cognitive >200 7 -> 7, somma cognitive 73000 -> 72856. Goal
   globale non raggiunto.
+
+## 2026-10-25 - Ondata 83 (gate mirati)
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R668 network riepilogo dashboard (IMPROVED) cyclomatic 15 -> 1: sette `or 0` su COUNT
+    aggregati senza GROUP BY, che restituiscono sempre un intero;
+  - R669 elaborazioni storico anagrafica (IMPROVED; esce la cognitive, cyclomatic 16 resta
+    error): fast path ridondante in `_ensure_subject_person`;
+  - R672 catasto popup GIS (IMPROVED, stima onesta -5/-4; resta error a cyclomatic 15):
+    cinque controlli identici sui campi mancanti in una tabella, superfici con `_to_float`;
+  - R674 elaborazioni sync Bonifica (IMPROVED, un error in meno): fallback UTC per datetime
+    naive scritto tre volte, ora in un helper;
+  - R675 rifornimenti Bonifica ricerca veicolo (IMPROVED piccolo, resta error);
+  - R676 presenze qualita operativa non operai (IMPROVED, resta error a cyclomatic 20):
+    normalizzazione "richiesta accolta" e return duplicati;
+  - R677 operazioni viewer GPS (IMPROVED, resta error 20/29): lettura del riepilogo GPS
+    collegato condivisa fra le due route;
+  - R678 presenze calendario personale (IMPROVED, -1 decisione reale; esce la cognitive);
+  - R671 presenze configurazione: REORGANIZED_AND_CHARACTERIZED. Il riepilogo template e
+    spostato verbatim in un componente; la callback esce dalla fascia error per
+    estrazione e il calo dell'aggregato e doppio conteggio del tool, non debito eliminato;
+  - R670 e R673 (TEST_ONLY): riduzioni runtime parcheggiate per crescita LOC su file gia
+    oltre soglia (R670 candidata alla regola K667, R673 no: il callable resta error);
+  - T679 catasto `MapContainer.tsx` (TEST_ONLY): tre `/* c8 ignore end */` (marker non
+    riconosciuto) corretti in `stop`, quattro esclusioni motivate su codice
+    irraggiungibile, 21 test; coverage reale 87% / 81% -> 100% / 100%.
+- Gate (clone privato INT69, gate mirati): backend mirato 1931 passati e 14 skip, frontend
+  8415/8415, smoke, tsc, eslint, quality-test, complexity-check, next build, ratchet
+  merge-base e branch a zero finding; lint-backend con il solo residuo ammesso
+  `ruolo/repositories.py`; Graphify network, presenze, catasto, operazioni, frontend e
+  backend exit 0.
+- Metriche di repository: Error 1596 -> 1590, Warning 2659 -> 2660, violation
+  4255 -> 4250, callable cognitive >200 7 -> 7, somma cognitive 72856 -> 72810. Goal
+  globale non raggiunto.
