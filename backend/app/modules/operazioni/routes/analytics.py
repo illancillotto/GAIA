@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from calendar import monthrange
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -223,10 +224,7 @@ def available_periods(
 
     all_dates: list[datetime] = [d for d in fuel_dates + session_dates + activity_dates if d]
 
-    if not all_dates:
-        return {"years": [], "quarters": [], "months": []}
-
-    # Collect unique (year, month) pairs
+    # Collect unique (year, month) pairs; no dated rows yields three empty lists
     ym_set: set[tuple[int, int]] = set()
     for d in all_dates:
         ym_set.add((d.year, d.month))
@@ -249,13 +247,7 @@ def available_periods(
             "quarter": q,
             "label": f"{QUARTER_LABELS[q]} {y}",
             "from_date": date(y, QUARTER_MONTHS[q][0], 1).isoformat(),
-            "to_date": date(
-                y,
-                QUARTER_MONTHS[q][1],
-                (date(y, QUARTER_MONTHS[q][1] + 1, 1) - timedelta(days=1)).day
-                if QUARTER_MONTHS[q][1] < 12
-                else 31,
-            ).isoformat(),
+            "to_date": date(y, QUARTER_MONTHS[q][1], monthrange(y, QUARTER_MONTHS[q][1])[1]).isoformat(),
         }
         for y, q in sorted(quarters_set, reverse=True)
     ]
@@ -271,11 +263,7 @@ def available_periods(
             "month": m,
             "label": f"{MONTH_NAMES_IT[m]} {y}",
             "from_date": date(y, m, 1).isoformat(),
-            "to_date": (
-                date(y, m + 1, 1) - timedelta(days=1)
-                if m < 12
-                else date(y, 12, 31)
-            ).isoformat(),
+            "to_date": date(y, m, monthrange(y, m)[1]).isoformat(),
         }
         for y, m in sorted(ym_set, reverse=True)
     ]
