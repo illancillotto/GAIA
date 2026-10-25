@@ -174,11 +174,11 @@ def run_capacitas_consorzio_grid_import(db: Session, options: CapacitasGridImpor
         if occupancy_classification and len(samples[occupancy_classification]) < 50:
             samples[occupancy_classification].append(report)
 
-        if options.apply and snapshot is not None and row.row_number not in existing_snapshot_row_numbers:
+        if snapshot is not None and row.row_number not in existing_snapshot_row_numbers:
             db.add(_grid_row_model(snapshot.id, row, report))
             imported_rows += 1
 
-    if options.apply and snapshot is not None:
+    if snapshot is not None:
         snapshot.rows_total = len(rows)
         snapshot.rows_imported = int(
             db.scalar(select(func.count(CatCapacitasGridRow.id)).where(CatCapacitasGridRow.snapshot_id == snapshot.id))

@@ -824,3 +824,39 @@ def test_dry_run_processes_rows_beyond_the_sample_limit(tmp_path: Path) -> None:
 
     assert summary["rows_total"] == 51
     db.close()
+
+
+def test_run_snapshot_lifecycle_tracks_dry_run_new_and_partially_existing_snapshot(tmp_path: Path) -> None:
+    rows = [{"FOGLIO": "11", "PARTIC": "21", "SUB": "1"}, {"FOGLIO": "12", "PARTIC": "22", "SUB": None}]
+    xlsx_path = _write_grid(tmp_path / "grid.xlsx", rows)
+    db = TestingSessionLocal()
+
+    dry = _run(db, xlsx_path, tmp_path / "dry", apply=False)
+    first = _run(db, xlsx_path, tmp_path / "first", apply=True)
+    snapshot = db.scalars(select(CatCapacitasGridSnapshot)).one()
+    first_counters_json = dict(snapshot.counters_json)
+    first_rows_imported = snapshot.rows_imported
+    db.delete(db.scalars(select(CatCapacitasGridRow).where(CatCapacitasGridRow.row_number == 3)).one())
+    db.commit()
+    second = _run(db, xlsx_path, tmp_path / "second", apply=True)
+
+    assert dry["mode"] == "dry-run"
+    assert dry["counters"]["raw_rows_inserted"] == 0
+    assert "snapshot_existing" not in dry["counters"]
+    assert first["mode"] == "apply"
+    assert first["counters"]["raw_rows_inserted"] == 2
+    assert "snapshot_existing" not in first["counters"]
+    assert "raw_rows_inserted" not in first_counters_json
+    # autoflush=False (as in app.core.database): the count misses grid rows added after the last flush.
+    assert first_rows_imported == 1
+    assert second["counters"]["raw_rows_inserted"] == 1
+    assert second["counters"]["snapshot_existing"] == 1
+    assert second["rows_total"] == 2
+    db.refresh(snapshot)
+    assert snapshot.rows_total == 2
+    assert snapshot.rows_imported == 1
+    assert snapshot.counters_json["snapshot_existing"] == 1
+    assert "raw_rows_inserted" not in snapshot.counters_json
+    assert sorted(db.scalars(select(CatCapacitasGridRow.row_number)).all()) == [2, 3]
+    assert len(db.scalars(select(CatCapacitasGridSnapshot)).all()) == 1
+    db.close()
