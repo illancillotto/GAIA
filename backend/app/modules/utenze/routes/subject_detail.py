@@ -18,7 +18,9 @@ from app.modules.utenze.routes.support import (
 )
 from app.modules.utenze.schemas import (
     AnagraficaAuditLogResponse,
+    AnagraficaCompanyPayload,
     AnagraficaCompanyResponse,
+    AnagraficaPersonPayload,
     AnagraficaPersonResponse,
     AnagraficaPersonSnapshotResponse,
     AnagraficaSubjectDetailResponse,
@@ -51,41 +53,20 @@ def _build_subject_detail(db: Session, subject_id: uuid.UUID) -> AnagraficaSubje
     company_response = None
     if person is not None:
         person_response = AnagraficaPersonResponse.model_validate(
-                {
-                    "subject_id": str(person.subject_id),
-                    "cognome": person.cognome,
-                    "nome": person.nome,
-                    "codice_fiscale": person.codice_fiscale,
-                    "data_nascita": person.data_nascita,
-                    "comune_nascita": person.comune_nascita,
-                    "indirizzo": person.indirizzo,
-                    "comune_residenza": person.comune_residenza,
-                    "cap": person.cap,
-                    "email": person.email,
-                    "telefono": person.telefono,
-                    "note": person.note,
-                    "anpr_id": person.anpr_id,
-                    "stato_anpr": person.stato_anpr,
-                    "data_decesso": person.data_decesso,
-                    "luogo_decesso_comune": person.luogo_decesso_comune,
-                    "created_at": person.created_at,
-                    "updated_at": person.updated_at,
-                }
-            )
+            {
+                "subject_id": str(person.subject_id),
+                **AnagraficaPersonPayload.model_validate(person, from_attributes=True).model_dump(),
+                "created_at": person.created_at,
+                "updated_at": person.updated_at,
+            }
+        )
     if company is not None:
         company_response = AnagraficaCompanyResponse.model_validate(
             {
                 "subject_id": str(company.subject_id),
-                "ragione_sociale": company.ragione_sociale,
-                "partita_iva": company.partita_iva,
-                "codice_fiscale": company.codice_fiscale,
-                "forma_giuridica": company.forma_giuridica,
-                "sede_legale": company.sede_legale,
-                "comune_sede": company.comune_sede,
-                "cap": company.cap,
-                "email_pec": company.email_pec,
-                "telefono": company.telefono,
-                "note": company.note,
+                **AnagraficaCompanyPayload.model_validate(
+                    company, from_attributes=True
+                ).model_dump(),
                 "created_at": company.created_at,
                 "updated_at": company.updated_at,
             }
