@@ -252,10 +252,9 @@ def _resolve_matching_wc_refuel_event(
         .where(WCRefuelEvent.matched_fuel_log_id.is_(None))
         .where(WCRefuelEvent.vehicle_id == vehicle.id)
     ).all()
-    if not candidates:
-        return None
 
-    assigned_operator = operator_lookup.get(card_operator_id) if card_operator_id else None
+    # Keys are operator ids, so a missing card operator (None) finds nothing.
+    assigned_operator = operator_lookup.get(card_operator_id)
     assigned_keys = set()
     if assigned_operator is not None:
         for candidate in (
@@ -277,9 +276,10 @@ def _resolve_matching_wc_refuel_event(
         score = 0
         if card_operator_id and event.wc_operator_id == card_operator_id:
             score += 100
-        elif card_operator_id and event.wc_operator_id is None:
+        elif event.wc_operator_id is None:
+            # assigned_keys is empty without a card operator and never holds None.
             operator_key = _normalize_operator_name(event.operator_name)
-            if operator_key and operator_key in assigned_keys:
+            if operator_key in assigned_keys:
                 score += 70
 
         if event.odometer_km is not None:

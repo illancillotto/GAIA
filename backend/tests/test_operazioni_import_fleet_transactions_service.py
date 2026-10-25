@@ -462,6 +462,64 @@ def test_resolve_matching_event_ties_prefer_closest_then_highest_wc_id(db: Sessi
     assert svc._resolve_matching_wc_refuel_event(db, **kwargs).wc_id == twin.wc_id
 
 
+@pytest.mark.parametrize(
+    ("card_operator", "name_event_fields", "expected"),
+    [
+        # No card operator: a name matching a known operator earns no bonus,
+        # so the closer anonymous event wins on proximity.
+        (None, {"operator_name": "Rossi Mario"}, "near"),
+        # Card operator known: the name key (any order) earns the +70 bonus.
+        ("rossi", {"operator_name": "rossi  mario"}, "named"),
+        ("rossi", {"operator_name": "m.rossi"}, "named"),
+        # Missing or symbol-only names never match a key.
+        ("rossi", {"operator_name": None}, "near"),
+        ("rossi", {"operator_name": " -- "}, "near"),
+        # Operator without any name, username or email: no keys at all.
+        ("blank", {"operator_name": "--"}, "near"),
+        ("blank", {"operator_name": None}, "near"),
+        # Card operator not in the lookup: no keys, the id never matches.
+        ("unknown", {"operator_name": "Rossi Mario"}, "near"),
+        # Event bound to another operator id: the name is ignored.
+        ("rossi", {"operator_name": "Rossi Mario", "wc_operator_id": "other"}, "near"),
+    ],
+)
+def test_resolve_matching_event_name_bonus_requires_card_operator(
+    db: Session,
+    card_operator: str | None,
+    name_event_fields: dict[str, Any],
+    expected: str,
+) -> None:
+    user = _user(db)
+    vehicle = _vehicle(db, user, "VEH-1")
+    operators = {
+        "rossi": _operator(db, 1, first_name="Mario", last_name="Rossi", username="m.rossi"),
+        "blank": _operator(db, 2),
+        "other": _operator(db, 3, last_name="Verdi"),
+    }
+    lookup = svc._build_operator_lookup(db)
+    fields = dict(name_event_fields)
+    if "wc_operator_id" in fields:
+        fields["wc_operator_id"] = operators[fields["wc_operator_id"]].id
+    events = {
+        "named": _event(db, 30, datetime(2026, 3, 31, 10, 0), vehicle_id=vehicle.id, **fields),
+        "near": _event(db, 31, datetime(2026, 3, 31, 16, 40), vehicle_id=vehicle.id),
+    }
+    card_operator_id = {None: None, "unknown": uuid.uuid4()}.get(card_operator)
+    if card_operator in operators:
+        card_operator_id = operators[card_operator].id
+
+    matched = svc._resolve_matching_wc_refuel_event(
+        db,
+        vehicle=vehicle,
+        fueled_at=FUELED_AT,
+        card_operator_id=card_operator_id,
+        operator_lookup=lookup,
+    )
+
+    assert matched is not None
+    assert matched.wc_id == events[expected].wc_id
+
+
 # --------------------------------------------------------------------------- fuel card fallback
 
 
