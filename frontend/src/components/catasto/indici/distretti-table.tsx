@@ -101,53 +101,32 @@ export function compareNullableNumber(left: number | null, right: number | null)
   return left - right;
 }
 
-export function compareDistrettoRows(left: DistrettoTableRow, right: DistrettoTableRow, sort: DistrettoSortState): number {
-  let result = 0;
-  switch (sort.key) {
+function compareDistrettoNum(left: string, right: string): number {
+  const [lg, ln, ls] = distrettoSortValue(left);
+  const [rg, rn, rs] = distrettoSortValue(right);
+  return lg - rg || ln - rn || ls.localeCompare(rs, "it", { numeric: true, sensitivity: "base" });
+}
+
+function compareDistrettoColumn(left: DistrettoTableRow, right: DistrettoTableRow, key: DistrettoSortKey): number {
+  switch (key) {
     case "indice":
-      result = left.indiceLabel.localeCompare(right.indiceLabel, "it", { numeric: true, sensitivity: "base" });
-      break;
-    case "num": {
-      const [lg, ln, ls] = distrettoSortValue(left.num);
-      const [rg, rn, rs] = distrettoSortValue(right.num);
-      result = lg - rg || ln - rn || ls.localeCompare(rs, "it", { numeric: true, sensitivity: "base" });
-      break;
-    }
+      return left.indiceLabel.localeCompare(right.indiceLabel, "it", { numeric: true, sensitivity: "base" });
+    case "num":
+      return compareDistrettoNum(left.num, right.num);
     case "nome":
-      result = left.nome.localeCompare(right.nome, "it", { numeric: true, sensitivity: "base" });
-      break;
+      return left.nome.localeCompare(right.nome, "it", { numeric: true, sensitivity: "base" });
     case "haRiferimento":
-      result = compareNullableNumber(left.haRiferimento, right.haRiferimento);
-      break;
-    case "particelle":
-      result = left.particelle - right.particelle;
-      break;
-    case "aRuolo":
-      result = left.aRuolo - right.aRuolo;
-      break;
-    case "conAnagrafica":
-      result = left.conAnagrafica - right.conAnagrafica;
-      break;
-    case "supIrrigata":
-      result = left.supIrrigata - right.supIrrigata;
-      break;
-    case "importoRuolo":
-      result = left.importoRuolo - right.importoRuolo;
-      break;
-    case "importoRuoloManutenzione":
-      result = left.importoRuoloManutenzione - right.importoRuoloManutenzione;
-      break;
-    case "importoRuoloIrrigazione":
-      result = left.importoRuoloIrrigazione - right.importoRuoloIrrigazione;
-      break;
-    case "importoRuoloIstituzionale":
-      result = left.importoRuoloIstituzionale - right.importoRuoloIstituzionale;
-      break;
+      return compareNullableNumber(left.haRiferimento, right.haRiferimento);
+    default:
+      // The remaining keys are the numeric metric columns: same subtraction for each of them.
+      return left[key] - right[key];
   }
+}
+
+export function compareDistrettoRows(left: DistrettoTableRow, right: DistrettoTableRow, sort: DistrettoSortState): number {
+  let result = compareDistrettoColumn(left, right, sort.key);
   if (result === 0) {
-    const [lg, ln, ls] = distrettoSortValue(left.num);
-    const [rg, rn, rs] = distrettoSortValue(right.num);
-    result = lg - rg || ln - rn || ls.localeCompare(rs, "it", { numeric: true, sensitivity: "base" });
+    result = compareDistrettoNum(left.num, right.num);
   }
   return sort.direction === "asc" ? result : -result;
 }
