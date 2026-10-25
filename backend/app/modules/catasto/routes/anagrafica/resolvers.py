@@ -163,26 +163,7 @@ class _CapacitasLiveResolver:
         match.cert_ccs = cert_params[4]
         certificato = await self._fetch_certificato(*cert_params)
         if certificato is not None:
-            match.stato_ruolo = certificato.ruolo_status or match.stato_ruolo
-            match.stato_cnc = certificato.utenza_status or match.stato_cnc
-        if certificato is None or not certificato.intestatari:
-            return match
-
-        resolved: list[CatIntestatarioResponse] = []
-        seen: set[str] = set()
-        for intestatario in certificato.intestatari:
-            item = await self._resolve_intestatario(intestatario)
-            if item is None:
-                continue
-            key = _normalize_cf(item.codice_fiscale) or str(item.id)
-            if key in seen:
-                continue
-            seen.add(key)
-            resolved.append(item)
-
-        if resolved:
-            match.intestatari = resolved
-            match.presente_in_catasto_consorzio = True
+            await self._apply_certificato(match, certificato)
         return match
 
     def _should_skip_live_sync(self, match: CatAnagraficaMatch) -> bool:
@@ -502,9 +483,11 @@ class _CapacitasLiveResolver:
         match.cert_ccs = cert_ccs
 
         certificato = await self._fetch_certificato(cco, cert_com, cert_pvc, cert_fra, match.cert_ccs)
-        if certificato is None:
-            return match
+        if certificato is not None:
+            await self._apply_certificato(match, certificato)
+        return match
 
+    async def _apply_certificato(self, match: CatAnagraficaMatch, certificato: CapacitasTerrenoCertificato) -> None:
         match.stato_ruolo = certificato.ruolo_status or match.stato_ruolo
         match.stato_cnc = certificato.utenza_status or match.stato_cnc
 
@@ -523,7 +506,6 @@ class _CapacitasLiveResolver:
         if resolved:
             match.intestatari = resolved
             match.presente_in_catasto_consorzio = True
-        return match
 
     def _resolve_cert_params(
         self,
