@@ -35,6 +35,7 @@ from app.modules.presenze.services.daily_details import (
     normalized_daily_absence_cause,
     normalized_daily_detail,
 )
+from app.modules.presenze.services.inaz_absences import allowed_cause_absence_minutes
 from app.modules.presenze.services.meal_vouchers import meal_voucher_values
 from app.modules.presenze.services.operai_daily_policy import effective_extra_values
 from app.modules.presenze.services.operational_quality import (
@@ -640,8 +641,7 @@ def _build_catasto_saturday_coverage_counts(
         punches_by_record_id.setdefault(punch.daily_record_id, []).append(punch)
     for record in saturday_records:
         worked_minutes = complete_punch_minutes(punches_by_record_id.get(record.id, [])) or 0
-        cause = record.resolved_absence_cause.strip().lower() if isinstance(record.resolved_absence_cause, str) else None
-        absence_coverage = max(record.justified_minutes or 0, record.absence_minutes or 0) if cause in {"ferie", "permesso"} else 0
+        absence_coverage = allowed_cause_absence_minutes(record, ("ferie", "permesso"))
         if max(worked_minutes, absence_coverage) > 0:
             counts[(record.collaborator_id, record.work_date.year, record.work_date.month)] += 1
     return counts

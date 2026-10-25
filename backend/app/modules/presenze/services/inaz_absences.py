@@ -81,6 +81,13 @@ def covered_inaz_absence_minutes(
     union_minutes = union_leave_minutes(record)
     if union_minutes is not None:
         return min(union_minutes, expected_minutes)
+    return allowed_cause_absence_minutes(record, allowed_causes)
+
+
+def allowed_cause_absence_minutes(
+    record: PresenzeDailyRecord, allowed_causes: tuple[str, ...]
+) -> int:
+    """INAZ absence minutes when the resolved cause (trimmed, lowercased) is allowed, else zero."""
     cause = record.resolved_absence_cause
     normalized = cause.strip().lower() if isinstance(cause, str) else None
     if normalized not in allowed_causes:
