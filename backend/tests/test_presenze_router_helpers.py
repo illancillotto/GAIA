@@ -16,9 +16,11 @@ from app.core.database import Base
 from app.models.application_user import ApplicationUser
 from app.modules.presenze import router
 from app.modules.presenze.models import (
+    PresenzeBankHoursAdjustment,
     PresenzeCollaborator,
     PresenzeCollaboratorScheduleAssignment,
     PresenzeDailyRecord,
+    PresenzeEventSummary,
     PresenzeImportJob,
     PresenzeScheduleRule,
     PresenzeScheduleTemplate,
@@ -2603,6 +2605,11 @@ def _patch_bank_hours_detail_dependencies(monkeypatch, snapshots_by_collaborator
     return bank_hours_helpers, guidance_calls
 
 
+def _bank_hours_rows_until(rows, date_to, attribute: str) -> list:
+    """Mirror the SQL ``<= date_to`` filter applied by ``_load_bank_hours_context``."""
+    return [row for row in rows if date_to is None or getattr(row, attribute) <= date_to]
+
+
 @pytest.mark.parametrize(
     ("date_from", "date_to", "expected_snapshots", "expected_adjustments", "expected_approved"),
     [
@@ -2706,6 +2713,8 @@ def test_bank_hours_dashboard_and_detail_share_balance_projection(
     monkeypatch: pytest.MonkeyPatch, date_from, date_to, latest_balance
 ) -> None:
     collaborator, snapshots, adjustments = _bank_hours_balance_fixture(latest_balance=latest_balance)
+    snapshots = _bank_hours_rows_until(snapshots, date_to, "period_end")
+    adjustments = _bank_hours_rows_until(adjustments, date_to, "adjustment_date")
     helpers, _guidance_calls = _patch_bank_hours_detail_dependencies(
         monkeypatch, {collaborator.id: snapshots}, {collaborator.id: adjustments}
     )
@@ -2726,7 +2735,7 @@ def test_bank_hours_dashboard_and_detail_share_balance_projection(
         detail["effective_balance_minutes"], detail["available_debit_minutes"], detail["available_debit_days"],
     )
     assert item.manual_adjustment_count == len(detail["adjustments"])
-    assert item.latest_snapshot_period_start == date(2026, 6, 1)
+    assert item.latest_snapshot_period_start == snapshots[-1].period_start
     assert item.imported_prev_balance_minutes == 1
     assert item.imported_accrued_minutes == 2 * len(detail["snapshots"])
     assert item.imported_used_minutes == 3 * len(detail["snapshots"])
@@ -2761,6 +2770,8 @@ def test_bank_hours_dashboard_adjustment_fields_follow_date_window(
         adjustment(date(2026, 5, 15), "approved", -30, "liquidation"),
         adjustment(date(2026, 4, 20), "pending", 3),
     ]
+    snapshots = _bank_hours_rows_until(snapshots, date_to, "period_end")
+    adjustments = _bank_hours_rows_until(adjustments, date_to, "adjustment_date")
     helpers, _guidance_calls = _patch_bank_hours_detail_dependencies(
         monkeypatch, {collaborator.id: snapshots}, {collaborator.id: adjustments}
     )
@@ -2774,10 +2785,95 @@ def test_bank_hours_dashboard_adjustment_fields_follow_date_window(
         item.approved_adjustment_minutes, item.pending_adjustment_count, item.manual_adjustment_count,
         item.liquidation_minutes_total, item.last_adjustment_date, item.last_adjustment_status,
     ) == expected
-    assert item.effective_balance_minutes == 300 + expected[0]
+    assert item.effective_balance_minutes == snapshots[-1].saldo_totale_minutes + expected[0]
     assert dashboard.approved_adjustment_total_minutes == expected[0]
     assert dashboard.pending_adjustments_total == expected[1]
     assert dashboard.liquidation_total_minutes == expected[3]
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to", "expected_snapshot", "expected_scoped", "expected_adjustments"),
+    [
+        (date(2026, 5, 1), date(2026, 5, 31), (12, 200, date(2026, 5, 1), date(2026, 5, 31)), (2, 3), (-40, 1, 4, 40, date(2026, 5, 31), "pending")),
+        (date(2026, 5, 1), None, (13, 300, date(2026, 6, 1), date(2026, 6, 30)), (4, 6), (-50, 2, 6, 50, date(2026, 6, 15), "approved")),
+        (None, date(2026, 5, 31), (12, 200, date(2026, 5, 1), date(2026, 5, 31)), (4, 6), (-40, 2, 5, 40, date(2026, 5, 31), "pending")),
+        (None, None, (13, 300, date(2026, 6, 1), date(2026, 6, 30)), (6, 9), (-50, 3, 7, 50, date(2026, 6, 15), "approved")),
+        (date(2026, 5, 2), date(2026, 5, 30), (11, 100, date(2026, 4, 1), date(2026, 4, 30)), (0, 0), (-30, 0, 2, 30, date(2026, 5, 20), "rejected")),
+        (date(2026, 7, 1), None, (13, 300, date(2026, 6, 1), date(2026, 6, 30)), (0, 0), (-50, 0, 0, 50, None, None)),
+    ],
+)
+def test_bank_hours_dashboard_real_loader_scopes_rows_until_date_to(
+    date_from, date_to, expected_snapshot, expected_scoped, expected_adjustments
+) -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    Base.metadata.create_all(
+        bind=engine,
+        tables=[
+            ApplicationUser.__table__,
+            PresenzeCollaborator.__table__,
+            PresenzeScheduleTemplate.__table__,
+            PresenzeCollaboratorScheduleAssignment.__table__,
+            PresenzeImportJob.__table__,
+            PresenzeEventSummary.__table__,
+            PresenzeBankHoursAdjustment.__table__,
+        ],
+    )
+
+    with SessionLocal() as db:
+        collaborator = PresenzeCollaborator(
+            employee_code="1854", company_code="53", name="Collaboratore", contract_kind="operaio", standard_daily_minutes=420,
+        )
+        db.add(collaborator)
+        db.flush()
+        for prev, start, end, balance in (
+            (11, date(2026, 4, 1), date(2026, 4, 30), 100),
+            (12, date(2026, 5, 1), date(2026, 5, 31), 200),
+            (13, date(2026, 6, 1), date(2026, 6, 30), 300),
+        ):
+            db.add(PresenzeEventSummary(
+                collaborator_id=collaborator.id, period_start=start, period_end=end, description="Banca ore CBO",
+                residuo_prec_minutes=prev, spettante_minutes=2, fruito_minutes=3, saldo_totale_minutes=balance,
+            ))
+        for offset, (when, status, delta, kind) in enumerate((
+            (date(2026, 6, 15), "approved", -10, "liquidation"),
+            (date(2026, 6, 10), "pending", 7, "correction"),
+            (date(2026, 5, 31), "pending", 5, "correction"),
+            (date(2026, 5, 31), "approved", -10, "liquidation"),
+            (date(2026, 5, 20), "rejected", 100, "liquidation"),
+            (date(2026, 5, 15), "approved", -30, "liquidation"),
+            (date(2026, 4, 20), "pending", 3, "correction"),
+        )):
+            db.add(PresenzeBankHoursAdjustment(
+                collaborator_id=collaborator.id, adjustment_date=when, approval_status=status, delta_minutes=delta,
+                kind=kind, reason="sintetico", created_at=datetime(2026, 7, 1, 12, 0, 59 - offset, tzinfo=UTC),
+            ))
+        db.commit()
+
+        dashboard = router._build_bank_hours_dashboard(db, date_from=date_from, date_to=date_to, q=None)
+
+    [item] = dashboard.items
+    imported_balance = expected_snapshot[1]
+    approved, pending, _manual, liquidation, _last_date, _last_status = expected_adjustments
+    effective = imported_balance + approved
+    assert (
+        item.imported_prev_balance_minutes, item.imported_balance_minutes,
+        item.latest_snapshot_period_start, item.latest_snapshot_period_end,
+    ) == expected_snapshot
+    assert (item.imported_accrued_minutes, item.imported_used_minutes) == expected_scoped
+    assert (
+        item.approved_adjustment_minutes, item.pending_adjustment_count, item.manual_adjustment_count,
+        item.liquidation_minutes_total, item.last_adjustment_date, item.last_adjustment_status,
+    ) == expected_adjustments
+    assert (item.effective_balance_minutes, item.available_debit_minutes, item.available_debit_days) == (
+        effective, effective, round(effective / 420, 2),
+    )
+    assert (item.contract_kind, item.standard_daily_minutes, item.contract_profile_source) == ("operaio", 420, "explicit")
+    assert (
+        dashboard.collaborators_total, dashboard.imported_balance_total_minutes, dashboard.approved_adjustment_total_minutes,
+        dashboard.effective_balance_total_minutes, dashboard.liquidation_total_minutes,
+        dashboard.pending_adjustments_total, dashboard.negative_balance_total,
+    ) == (1, imported_balance, approved, effective, liquidation, pending, 0)
 
 
 class _StatementRecordingDb(_QueuedDb):
