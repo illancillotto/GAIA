@@ -569,18 +569,14 @@ def _build_person_payload(
     detail: CapacitasAnagraficaDetail,
     history_row: CapacitasStoricoAnagraficaRow,
 ) -> dict[str, object | None]:
-    cognome, nome = _split_denominazione(
-        detail.denominazione or history_row.denominazione,
-        fallback_cognome=detail.cognome,
-        fallback_nome=detail.nome,
-    )
+    cognome, nome = _split_denominazione(detail.denominazione or history_row.denominazione)
     indirizzo = _compose_address(
         detail.residenza_toponimo,
         detail.residenza_indirizzo,
         detail.residenza_civico,
         detail.residenza_sub,
     )
-    note_parts = [value.strip() for value in detail.note if value and value.strip()]
+    note_parts = [value.strip() for value in detail.note if value.strip()]
     return {
         "cognome": detail.cognome or cognome,
         "nome": detail.nome or nome,
