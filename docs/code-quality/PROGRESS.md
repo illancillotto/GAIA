@@ -15735,3 +15735,34 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche di repository: Error 1563 -> 1549, Warning 2670 -> 2677, violation
   4233 -> 4226, callable cognitive >200 7 -> 7, somma cognitive 72544 -> 72376. Goal
   globale non raggiunto.
+
+## 2026-10-25 - Ondata 87 (giro completo)
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R720 presenze dettaglio INAZ (IMPROVED, error del file 2 -> 0): `extract_detail_payload`
+    31/32 -> 3/4 con tre helper che deduplicano blocchi identici; payload verso GaTe identico
+    per ogni input JSON (review indipendente ACCEPT_WITH_NOTES);
+  - R725 utenze sync consorziati (IMPROVED, esce da error 29 -> 24): guardia `not created`
+    irraggiungibile, il default `review_status` e applicato solo all'INSERT;
+  - R729 GIS click sulla mappa (IMPROVED, error del file 20 -> 17): tre decisioni ridondanti;
+    il calo aggregato e amplificato dal doppio conteggio nei callable genitori;
+  - R727 terreni snapshot certificato (IMPROVED, esce la cognitive 27 -> 23, cyclomatic 22
+    resta error); R718 AdE report di allineamento (terzo gemello della guardia sul run
+    completato); R719 analytics km di Operazioni (guardie morte e lookup per id condiviso);
+    R728 wiki evento `done` dello stream in un helper; R723 storico anagrafica Capacitas
+    (fallback inutili, resta error);
+  - R722 job di sync obsoleti (IMPROVED -1 decisione reale; con nota: l'uscita della
+    cognitive dalla fascia error 29 -> 23 dipende in parte dall'helper `_as_utc`, senza il
+    quale sarebbe 25; cyclomatic 15 resta error);
+  - R721 rifornimenti Bonifica (REORGANIZED_AND_CHARACTERIZED): lettura del campo collegato
+    alla label spostata invariata in un helper coeso; `_extract_labeled_values` esce da error
+    solo per estrazione, nessuna decisione tolta;
+  - R716 e R717 solo test: runtime di R716 respinto (comprehension con `getattr` su nomi di
+    colonna, nessuna decisione tolta); runtime di R717 bloccato dal fix I001 obbligato sugli
+    import locali, che fa crescere i callable oltre K581 e il file oltre K667.
+- Gate INT74 (giro completo): backend 14264 passati / 449 skip, frontend 8597/8597, smoke,
+  tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify code
+  dei moduli toccati a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT74 vs INT73): Error 1549 -> 1539, Warning 2677 -> 2685, somma cognitive
+  72376 -> 72305, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
