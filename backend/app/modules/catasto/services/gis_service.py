@@ -968,15 +968,6 @@ def _load_particella_ruolo_summary_fallback(
         return None
 
     items: list[ParticellaPopupRuoloItem] = []
-    total_importo_manut = 0.0
-    total_importo_irrig = 0.0
-    total_importo_ist = 0.0
-    total_importo = 0.0
-    has_importo_manut = False
-    has_importo_irrig = False
-    has_importo_ist = False
-    has_importo = False
-
     for partita, codice_cnc, anno_tributario in rows:
         importo_manut = _to_float(partita.importo_0648, 2)
         importo_irrig = _to_float(partita.importo_0668, 2)
@@ -985,19 +976,6 @@ def _load_particella_ruolo_summary_fallback(
         if importo_manut is not None or importo_irrig is not None or importo_ist is not None:
             importo_totale_raw = (importo_manut or 0) + (importo_irrig or 0) + (importo_ist or 0)
         importo_totale = _to_float(importo_totale_raw, 2)
-
-        if importo_manut is not None:
-            has_importo_manut = True
-            total_importo_manut += importo_manut
-        if importo_irrig is not None:
-            has_importo_irrig = True
-            total_importo_irrig += importo_irrig
-        if importo_ist is not None:
-            has_importo_ist = True
-            total_importo_ist += importo_ist
-        if importo_totale is not None:
-            has_importo = True
-            total_importo += importo_totale
 
         items.append(
             ParticellaPopupRuoloItem(
@@ -1018,10 +996,10 @@ def _load_particella_ruolo_summary_fallback(
         source_note="Dettaglio particelle assente nel file ruolo; match inferito per soggetto e comune.",
         n_righe=len(items),
         n_subalterni=0,
-        importo_manut_euro_totale=round(total_importo_manut, 2) if has_importo_manut else None,
-        importo_irrig_euro_totale=round(total_importo_irrig, 2) if has_importo_irrig else None,
-        importo_ist_euro_totale=round(total_importo_ist, 2) if has_importo_ist else None,
-        importo_totale_euro=round(total_importo, 2) if has_importo else None,
+        importo_manut_euro_totale=_optional_total([item.importo_manut_euro for item in items], 2),
+        importo_irrig_euro_totale=_optional_total([item.importo_irrig_euro for item in items], 2),
+        importo_ist_euro_totale=_optional_total([item.importo_ist_euro for item in items], 2),
+        importo_totale_euro=_optional_total([item.importo_totale_euro for item in items], 2),
         items=items,
     )
 

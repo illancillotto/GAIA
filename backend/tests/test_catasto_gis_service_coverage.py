@@ -1312,6 +1312,51 @@ def test_ruolo_summary_fallback_by_subject_and_comune(db: Session) -> None:
     ]
 
 
+def test_ruolo_summary_fallback_totals_accumulate_per_column_in_row_order(db: Session) -> None:
+    particella = _particella(db)
+    _utenza(db, particella.id, codice_fiscale=TAX_CODE)
+    _avviso_partita(db, codice_partita="000000001/00000", importo_0648=Decimal("0.1"))
+    _avviso_partita(
+        db,
+        codice_partita="000000002/00000",
+        importo_0648=Decimal("0.2"),
+        importo_0668=Decimal("1.005"),
+    )
+    _avviso_partita(db, codice_partita="000000003/00000")
+    _avviso_partita(db, codice_partita="000000004/00000", importo_0648=Decimal("0.7"))
+    db.commit()
+
+    summary = gis_service._load_particella_ruolo_summary(db, particella)
+
+    assert summary is not None
+    assert (
+        summary.source_mode,
+        summary.n_righe,
+        summary.sup_catastale_ha_totale,
+        summary.sup_irrigata_ha_totale,
+    ) == ("subject_comune_fallback", 4, None, None)
+    assert (
+        summary.importo_manut_euro_totale,
+        summary.importo_irrig_euro_totale,
+        summary.importo_ist_euro_totale,
+        summary.importo_totale_euro,
+    ) == (1.0, 1.0, None, 2.0)
+    assert [
+        (
+            item.codice_partita,
+            item.importo_manut_euro,
+            item.importo_irrig_euro,
+            item.importo_totale_euro,
+        )
+        for item in summary.items
+    ] == [
+        ("000000001/00000", 0.1, None, 0.1),
+        ("000000002/00000", 0.2, 1.0, 1.2),
+        ("000000003/00000", None, None, None),
+        ("000000004/00000", 0.7, None, 0.7),
+    ]
+
+
 def test_ruolo_summary_fallback_returns_none_without_match(db: Session) -> None:
     no_identifiers = _particella(db, foglio="1")
     no_comune = _particella(db, foglio="2", nome_comune="  ")
