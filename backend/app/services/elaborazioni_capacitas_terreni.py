@@ -1402,10 +1402,11 @@ async def _resolve_batch_frazione_candidates(
     if not comune_value:
         raise RuntimeError("Riga batch non valida: serve 'comune' oppure 'frazione_id'.")
 
-    override = _SECTION_LOOKUP_COMUNE_OVERRIDES.get((_normalize_lookup_label(comune_value), (sezione or "").strip().casefold()))
-    lookup_comune_value = override[0] if override is not None else comune_value
-    preferred_ids_override = override[1] if override is not None else None
-    cache_key = f"{_normalize_lookup_label(comune_value)}|{(sezione or '').strip().casefold()}"
+    comune_key = _normalize_lookup_label(comune_value)
+    sezione_key = (sezione or "").strip().casefold()
+    override = _SECTION_LOOKUP_COMUNE_OVERRIDES.get((comune_key, sezione_key))
+    lookup_comune_value, preferred_ids_override = override if override is not None else (comune_value, None)
+    cache_key = f"{comune_key}|{sezione_key}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
@@ -1413,50 +1414,23 @@ async def _resolve_batch_frazione_candidates(
     options = await client.search_frazioni(lookup_comune_value)
     if not options:
         raise RuntimeError(f"Nessuna frazione Capacitas trovata per comune '{lookup_comune_value}'.")
-    if len(options) == 1:
-        cache[cache_key] = _apply_section_frazione_hints(
-            comune_value,
-            sezione,
-            [options[0].id],
-            preferred_ids_override=preferred_ids_override,
-        )
-        return cache[cache_key]
 
+    matched_ids = [options[0].id] if len(options) == 1 else []
     lookup_comune_key = _normalize_lookup_label(lookup_comune_value)
-    exact_matches = [option for option in options if _normalize_lookup_label(option.display) == lookup_comune_key]
-    if exact_matches:
+    # Stages in priority order, first non-empty wins: exact label; comune part (right of *,
+    # or label minus numeric prefix: "03 CABRAS", "11 ORISTANO*ORISTANO"); frazione part
+    # (left of *), for the reverse lookup when the user inputs a frazione name.
+    label_extractors = [str, _extract_lookup_comune, _extract_lookup_frazione]
+    while not matched_ids and label_extractors:
+        extract_label = label_extractors.pop(0)
+        matched_ids = [
+            option.id for option in options if _normalize_lookup_label(extract_label(option.display)) == lookup_comune_key
+        ]
+    if matched_ids:
         cache[cache_key] = _apply_section_frazione_hints(
             comune_value,
             sezione,
-            [option.id for option in exact_matches],
-            preferred_ids_override=preferred_ids_override,
-        )
-        return cache[cache_key]
-
-    # Match on the comune part (right of *, or label minus numeric prefix).
-    # Handles "03 CABRAS" (no *) and "11 ORISTANO*ORISTANO" alike.
-    comune_matches = [
-        option for option in options if _normalize_lookup_label(_extract_lookup_comune(option.display)) == lookup_comune_key
-    ]
-    if comune_matches:
-        cache[cache_key] = _apply_section_frazione_hints(
-            comune_value,
-            sezione,
-            [option.id for option in comune_matches],
-            preferred_ids_override=preferred_ids_override,
-        )
-        return cache[cache_key]
-
-    # Fallback: match on the frazione part (left of *, or label minus numeric prefix).
-    # Covers the reverse lookup when the user inputs a frazione name rather than the comune.
-    frazione_matches = [
-        option for option in options if _normalize_lookup_label(_extract_lookup_frazione(option.display)) == lookup_comune_key
-    ]
-    if frazione_matches:
-        cache[cache_key] = _apply_section_frazione_hints(
-            comune_value,
-            sezione,
-            [option.id for option in frazione_matches],
+            matched_ids,
             preferred_ids_override=preferred_ids_override,
         )
         return cache[cache_key]
