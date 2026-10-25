@@ -178,7 +178,7 @@ function DetailContent({
   const [isSavingNasPath, setIsSavingNasPath] = useState(false);
   const [isLoadingNasStatus, setIsLoadingNasStatus] = useState(false);
   const [isManualUploadModalOpen, setIsManualUploadModalOpen] = useState(false);
-  const [previewDocument, setPreviewDocument] = useState<AnagraficaDocument | null>(null);
+  const [previewDocument, setPreviewDocument] = useState<Pick<AnagraficaDocument, "filename"> | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
@@ -647,38 +647,14 @@ function DetailContent({
   }, [previewUrl]);
 
   async function openPreviewFromBlob(
-    document: { filename: string; extension?: string | null; is_pdf: boolean; doc_type: string; classification_source: string },
+    document: { filename: string; extension?: string | null; is_pdf: boolean },
     blobPromise: Promise<Blob>,
   ) {
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
     }
 
-    setPreviewDocument({
-      id: null,
-      filename: document.filename,
-      relative_path: "",
-      nas_path: "",
-      extension: document.extension ?? getExtensionFromFilename(document.filename),
-      is_pdf: document.is_pdf,
-      doc_type: document.doc_type,
-      classification_source: document.classification_source,
-      smart_category: "cadastral",
-      smart_category_label: "Visure e catasto",
-      smart_priority: 60,
-      smart_confidence: 0.85,
-      smart_reason: "anteprima documento tecnico",
-      content_classification_status: "not_started",
-      content_category: null,
-      content_category_label: null,
-      content_confidence: null,
-      content_reason: null,
-      content_excerpt: null,
-      content_classification_source: null,
-      content_classified_at: null,
-      content_classification_error: null,
-      warnings: [],
-    });
+    setPreviewDocument({ filename: document.filename });
     setPreviewUrl(null);
     setPreviewError(null);
     setIsLoadingPreview(true);
@@ -757,8 +733,6 @@ function DetailContent({
         filename: document.filename,
         extension: getExtensionFromFilename(document.filename),
         is_pdf: isPdfFilename(document.filename),
-        doc_type: "visura",
-        classification_source: "catasto",
       },
       downloadCatastoDocumentBlob(token, document.id),
     );
