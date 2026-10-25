@@ -127,17 +127,19 @@ function isoDateOrNull(value: string): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
+function numberFromNumeric(value: unknown): number | null {
+  if (typeof value === "number") {
+    return value;
+  }
+  return typeof value === "string" ? Number(value) : null;
+}
+
 function renderStatusDetail(status: BonificaSyncEntityStatus): string {
   const params = status.params_json ?? {};
   const detailParts: string[] = [];
   const dateFrom = typeof params.date_from === "string" ? params.date_from : null;
   const dateTo = typeof params.date_to === "string" ? params.date_to : null;
-  const sourceTotal =
-    typeof params.source_total === "number"
-      ? params.source_total
-      : typeof params.source_total === "string"
-        ? Number(params.source_total)
-        : null;
+  const sourceTotal = numberFromNumeric(params.source_total);
 
   if (dateFrom || dateTo) {
     detailParts.push(`Range ${dateFrom ?? "?"} → ${dateTo ?? "?"}`);
@@ -168,13 +170,7 @@ function getSkippedTooltip(status: BonificaSyncEntityStatus): string | undefined
 }
 
 function getSourceTotal(status: BonificaSyncEntityStatus): number | null {
-  const rawValue = status.params_json?.source_total;
-  const parsed =
-    typeof rawValue === "number"
-      ? rawValue
-      : typeof rawValue === "string"
-        ? Number(rawValue)
-        : null;
+  const parsed = numberFromNumeric(status.params_json?.source_total);
   if (parsed == null || !Number.isFinite(parsed) || parsed < 0) {
     return null;
   }
@@ -221,28 +217,17 @@ function getEntityFinalReport(status: BonificaSyncEntityStatus): EntityFinalRepo
   }
   const summaryRecord = summary as Record<string, unknown>;
 
-  const sourceTotalRaw = "source_total" in summaryRecord ? summaryRecord.source_total : null;
-  const sourceTotal =
-    typeof sourceTotalRaw === "number"
-      ? sourceTotalRaw
-      : typeof sourceTotalRaw === "string"
-        ? Number(sourceTotalRaw)
-        : null;
-  const rangeUsedRaw = "range_used" in summaryRecord ? summaryRecord.range_used : null;
+  const sourceTotal = numberFromNumeric(summaryRecord.source_total);
+  const rangeUsedRaw = summaryRecord.range_used;
   const rangeUsed =
     rangeUsedRaw && typeof rangeUsedRaw === "object" ? (rangeUsedRaw as Record<string, unknown>) : null;
-  const errorPreviewRaw = "error_preview" in summaryRecord ? summaryRecord.error_preview : null;
+  const errorPreviewRaw = summaryRecord.error_preview;
 
   return {
     entity: typeof summaryRecord.entity === "string" ? summaryRecord.entity : status.entity,
     outcome: typeof summaryRecord.outcome === "string" ? summaryRecord.outcome : status.status,
     generatedAt: typeof summaryRecord.generated_at === "string" ? summaryRecord.generated_at : status.last_finished_at,
-    durationSeconds:
-      typeof summaryRecord.duration_seconds === "number"
-        ? summaryRecord.duration_seconds
-        : typeof summaryRecord.duration_seconds === "string"
-          ? Number(summaryRecord.duration_seconds)
-          : null,
+    durationSeconds: numberFromNumeric(summaryRecord.duration_seconds),
     recordsSynced:
       typeof summaryRecord.records_synced === "number" ? summaryRecord.records_synced : status.records_synced ?? 0,
     recordsSkipped:
