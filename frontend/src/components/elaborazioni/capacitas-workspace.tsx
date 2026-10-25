@@ -2635,14 +2635,16 @@ export function ElaborazioniCapacitasWorkspace({
                         <td>
                           <div className="flex flex-wrap items-center gap-2">
                             {result ? (
-                              <button className="btn-secondary" onClick={() => setTerreniCompletedJobModal(job)} type="button">
-                                Dettagli
-                              </button>
-                            ) : null}
-                            {result && result.failed_items > 0 ? (
-                              <button className="btn-secondary text-amber-700" onClick={() => setTerreniJobErrorsModal(job)} type="button">
-                                Errori
-                              </button>
+                              <>
+                                <button className="btn-secondary" onClick={() => setTerreniCompletedJobModal(job)} type="button">
+                                  Dettagli
+                                </button>
+                                {result.failed_items > 0 ? (
+                                  <button className="btn-secondary text-amber-700" onClick={() => setTerreniJobErrorsModal(job)} type="button">
+                                    Errori
+                                  </button>
+                                ) : null}
+                              </>
                             ) : null}
                             <CapacitasJobActions
                               job={job}
