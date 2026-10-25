@@ -15766,3 +15766,32 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   dei moduli toccati a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT74 vs INT73): Error 1549 -> 1539, Warning 2677 -> 2685, somma cognitive
   72376 -> 72305, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-25 - Ondata 88 (gate mirati)
+
+- Slice committate (review indipendente o del coordinatore per le modifiche di poche righe;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R730 wiki finder Operazioni per id (IMPROVED, error del file 8 -> 6): 12 import locali di
+    moduli gia caricati all'import portati a livello di modulo (stessi moduli, tabelle e mapper
+    da ogni punto di ingresso, nessun ciclo; review indipendente ACCEPT_WITH_NOTES), poi la
+    deduplica parcheggiata di R717/R597; righe non-import 848 -> 837;
+  - R741 utenze punteggio cartelle soggetto (IMPROVED 53/26 -> 12/9, error del file 10 -> 8):
+    sette blocchi identici in una tabella (valore, peso); l'uscita da error dipende dalla tabella;
+  - R742 metriche runtime delle elaborazioni (IMPROVED, `build_block` esce da error, error del
+    file 10 -> 8): filtri, durate e medie duplicati in tre helper;
+  - R739 wiki stream della chat (IMPROVED, esce da error 31/15 -> 14/11): gestione evento SSE
+    duplicata fra loop e buffer finale;
+  - R731 analytics di Operazioni (IMPROVED, esce la cognitive): `or 0` su COUNT e controlli su
+    colonne NOT NULL; R737 GIS staging shapefile (deduplica, error del file 11 -> 10); R736 GIS
+    riepilogo ruolo di riserva (helper esistente); R734 inferenza data di decesso ANPR e R740
+    sync soggetti inCASS (decisioni ridondanti, restano error);
+  - solo test: R732 orchestrator Wiki (runtime oltre il tetto LOC del file, catena di retrieval
+    non identica) e R738 pagina utenti GAIA (runtime bloccato da `ambiguous_identity` sul
+    ratchet merge-base, come R196: decisione utente pendente); R733 `_search_vehicle` senza
+    modifica sicura (ogni candidato cambia il comportamento).
+- Gate INT75 (mirati): frontend 8603/8603, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend mirato con 22 fallimenti in
+  `test_gis_platform_api.py` dovuti alla contaminazione nota degli stub Ruolo (verde senza i 3
+  file Ruolo, verde da solo; Ruolo verde da solo); lint-backend solo con il residuo ammesso.
+- Metriche (report INT75 vs INT74): Error 1539 -> 1528, Warning 2685 -> 2690, somma cognitive
+  72305 -> 72176, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
