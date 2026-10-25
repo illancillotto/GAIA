@@ -15877,3 +15877,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT78 vs INT77): Error 1507 -> 1497, Warning 2701 -> 2705, somma cognitive
   71974 -> 71934, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-25 - Ondata 92 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - escono da error: R779 ricerca particelle per denominazione (blocco query+id ripetuto 5
+    volte in un helper, SQL PostgreSQL byte-identico; LOC 91 -> 79), R785 snapshot import
+    anagrafico (payload ricopiato campo per campo -> `asdict`, stesso ordine; LOC 100 -> 73;
+    nota: il payload ora segue lo schema del dataclass);
+  - riduzioni reali dentro la fascia: R781 riconciliazione ruolo (due loop di merge identici,
+    sentinella inutile; 99 -> 83), R782 import shapefile GIS (guardia admin + lookup identica
+    in tre funzioni), R780 archivio elaborazioni (4 blocchi "omit key" identici), R788 miniapp
+    Operazioni (guardia SSR morta in un effect client);
+  - riorganizzazioni dichiarate: R783 lista richieste Wiki (riga della lista spostata verbatim
+    nel componente coeso `WikiRequestsListItem`, precedente R671; esce dalla fascia solo per
+    estrazione) e R790 anteprima documenti Utenze (tre `setPreviewKind` + `return` ridondanti);
+  - solo test: R786 controlli job automatici (runtime parcheggiato: target resta in error e la
+    cyclomatic onesta del file sale) e R787 pagina scansioni di rete (al 100%);
+  - nessuna modifica sicura: R784 ricerca utenze (deduplica che alza le somme del file), R789
+    riepilogo AdE della dashboard (63 righe su 107 sono SQL letterale).
+- Gate INT79 (mirati): backend mirato 541 passati, frontend 8643/8644 con l'unico fallimento nel
+  flaky noto `riordino-issue-panel-r434` (19/19 isolato per 5 volte, nessun file Riordino
+  toccato), smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e
+  Graphify code a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT79 vs INT78): Error 1497 -> 1494, Warning 2705 -> 2703, somma cognitive
+  71934 -> 71893, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
