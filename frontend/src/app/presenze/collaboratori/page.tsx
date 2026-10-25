@@ -62,7 +62,7 @@ function formatHours(minutes: number): string {
   return `${(minutes / 60).toFixed(1)} h`;
 }
 
-function buildSuggestedLabel(user: ApplicationUser | null): string {
+function buildSuggestedLabel(user: ApplicationUser | undefined): string {
   if (!user) return "Nessun suggerimento";
   const identity = user.full_name?.trim() || user.username;
   return `${identity} · ${user.email}`;
@@ -322,7 +322,7 @@ export default function PresenzeCollaboratoriPage() {
           mapped: item.application_user_id != null,
           mappedUser: item.application_user_id != null ? userMap.get(item.application_user_id)?.username ?? `#${item.application_user_id}` : "—",
           suggestedUserId: suggestion.userId,
-          suggestedUserLabel: buildSuggestedLabel(userMap.get(suggestion.userId ?? -1) ?? null),
+          suggestedUserLabel: buildSuggestedLabel(userMap.get(suggestion.userId ?? -1)),
           suggestionConfidence: suggestion.confidence,
         };
       }),
