@@ -180,6 +180,10 @@ def _most_frequent_key(counts: dict[str, int]) -> str:
     return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[0][0]
 
 
+def _top_keys(counts_by_conversation: dict[uuid.UUID, Counter[str]]) -> dict[uuid.UUID, str]:
+    return {conversation_id: _most_frequent_key(counts) for conversation_id, counts in counts_by_conversation.items()}
+
+
 def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
     audit_rows = db.execute(
         select(
@@ -210,13 +214,11 @@ def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
     no_match_count_map: dict[uuid.UUID, int] = {}
     latency_totals: dict[uuid.UUID, int] = {}
     consecutive_no_match_count: dict[uuid.UUID, int] = {}
-    tracking_latest_streak: set[uuid.UUID] = set()
 
     for row in audit_rows:
         conversation_id = row.conversation_id
         if conversation_id not in last_mode_map:
             last_mode_map[conversation_id] = row.mode
-            tracking_latest_streak.add(conversation_id)
         top_tool_counts.setdefault(conversation_id, Counter())[row.tool_name] += 1
         if row.module_key:
             top_module_counts.setdefault(conversation_id, Counter())[row.module_key] += 1
@@ -232,23 +234,16 @@ def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
             fallback_count_map[conversation_id] = fallback_count_map.get(conversation_id, 0) + 1
         if not bool(row.found):
             no_match_count_map[conversation_id] = no_match_count_map.get(conversation_id, 0) + 1
-            if conversation_id in tracking_latest_streak:
-                consecutive_no_match_count[conversation_id] = consecutive_no_match_count.get(conversation_id, 0) + 1
-        elif conversation_id in tracking_latest_streak:
-            tracking_latest_streak.remove(conversation_id)
-        latency_totals[conversation_id] = latency_totals.get(conversation_id, 0) + int(row.latency_ms or 0)
+            # The newest-first streak is still open while every row seen so far is a miss.
+            if no_match_count_map[conversation_id] == top_tool_counts[conversation_id].total():
+                consecutive_no_match_count[conversation_id] = no_match_count_map[conversation_id]
+        latency_totals[conversation_id] = latency_totals.get(conversation_id, 0) + int(row.latency_ms)
 
     return _ConversationAuditStats(
         last_mode=last_mode_map,
-        top_tool_name={
-            conversation_id: _most_frequent_key(counts) for conversation_id, counts in top_tool_counts.items()
-        },
-        top_module={
-            conversation_id: _most_frequent_key(counts) for conversation_id, counts in top_module_counts.items()
-        },
-        top_intent={
-            conversation_id: _most_frequent_key(counts) for conversation_id, counts in top_intent_counts.items()
-        },
+        top_tool_name=_top_keys(top_tool_counts),
+        top_module=_top_keys(top_module_counts),
+        top_intent=_top_keys(top_intent_counts),
         latest_entity_key=latest_entity_key,
         latest_context_article=latest_context_article,
         denied_count=denied_count_map,
