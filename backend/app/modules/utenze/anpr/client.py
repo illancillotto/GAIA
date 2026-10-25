@@ -45,6 +45,14 @@ class C004Result:
     calls_used: int = 1
 
 
+@dataclass(slots=True)
+class _CallFailure:
+    esito: str
+    id_operazione_anpr: str | None
+    error_detail: str
+    raw_response: dict | None
+
+
 class AnprClient:
     def __init__(self, auth_manager: PdndAuthManager | None = None, base_url: str | None = None) -> None:
         self.auth_manager = auth_manager or PdndAuthManager()
@@ -84,47 +92,25 @@ class AnprClient:
             "criteriRicerca": {
                 "codiceFiscale": codice_fiscale,
             },
-            "datiRichiesta": {
-                "dataRiferimentoRichiesta": effective_reference_date.isoformat(),
-                "motivoRichiesta": f"GAIA-CHECK-{subject_id_short}",
-                "casoUso": "C030",
-            },
+            "datiRichiesta": self._dati_richiesta(
+                effective_reference_date, subject_id_short, "C030"
+            ),
         }
 
-        try:
-            response = await self._post_json(
-                "/C030-servizioAccertamentoIdUnicoNazionale/v1/anpr-service-e002",
-                request_payload,
-                motivo_richiesta=f"GAIA-CHECK-{subject_id_short}",
-                purpose_id=purpose_id,
-            )
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 404:
-                return C030Result(
-                    success=False,
-                    anpr_id=None,
-                    id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
-                    esito="not_found",
-                    error_detail=self._extract_problem_detail(exc.response),
-                    id_operazione_client=id_operazione_client,
-                )
-            logger.exception("ANPR C030 HTTP error for subject=%s", subject_id_short)
+        response = await self._post_case(
+            "C030",
+            "/C030-servizioAccertamentoIdUnicoNazionale/v1/anpr-service-e002",
+            request_payload,
+            subject_id_short=subject_id_short,
+            purpose_id=purpose_id,
+        )
+        if isinstance(response, _CallFailure):
             return C030Result(
                 success=False,
                 anpr_id=None,
-                id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
-                esito="error",
-                error_detail=self._extract_problem_detail(exc.response),
-                id_operazione_client=id_operazione_client,
-            )
-        except httpx.RequestError as exc:
-            logger.exception("ANPR C030 request error for subject=%s", subject_id_short)
-            return C030Result(
-                success=False,
-                anpr_id=None,
-                id_operazione_anpr=None,
-                esito="error",
-                error_detail=str(exc),
+                id_operazione_anpr=response.id_operazione_anpr,
+                esito=response.esito,
+                error_detail=response.error_detail,
                 id_operazione_client=id_operazione_client,
             )
 
@@ -196,51 +182,27 @@ class AnprClient:
                     "dataEvento": effective_death_event_date.isoformat(),
                 }
             },
-            "datiRichiesta": {
-                "dataRiferimentoRichiesta": effective_reference_date.isoformat(),
-                "motivoRichiesta": f"GAIA-CHECK-{subject_id_short}",
-                "casoUso": "C004",
-            },
+            "datiRichiesta": self._dati_richiesta(
+                effective_reference_date, subject_id_short, "C004"
+            ),
         }
 
-        try:
-            response = await self._post_json(
-                "/C004-servizioVerificaDichDecesso/v1/anpr-service-e002",
-                request_payload,
-                motivo_richiesta=f"GAIA-CHECK-{subject_id_short}",
-                purpose_id=purpose_id,
-            )
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 404:
-                return C004Result(
-                    success=False,
-                    esito="not_found",
-                    data_decesso=None,
-                    id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
-                    error_detail=self._extract_problem_detail(exc.response),
-                    id_operazione_client=id_operazione_client,
-                    raw_response=self._safe_json(exc.response),
-                )
-            logger.exception("ANPR C004 HTTP error for subject=%s", subject_id_short)
+        response = await self._post_case(
+            "C004",
+            "/C004-servizioVerificaDichDecesso/v1/anpr-service-e002",
+            request_payload,
+            subject_id_short=subject_id_short,
+            purpose_id=purpose_id,
+        )
+        if isinstance(response, _CallFailure):
             return C004Result(
                 success=False,
-                esito="error",
+                esito=response.esito,
                 data_decesso=None,
-                id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
-                error_detail=self._extract_problem_detail(exc.response),
+                id_operazione_anpr=response.id_operazione_anpr,
+                error_detail=response.error_detail,
                 id_operazione_client=id_operazione_client,
-                raw_response=self._safe_json(exc.response),
-            )
-        except httpx.RequestError as exc:
-            logger.exception("ANPR C004 request error for subject=%s", subject_id_short)
-            return C004Result(
-                success=False,
-                esito="error",
-                data_decesso=None,
-                id_operazione_anpr=None,
-                error_detail=str(exc),
-                id_operazione_client=id_operazione_client,
-                raw_response=None,
+                raw_response=response.raw_response,
             )
 
         payload = self._safe_json(response)
@@ -282,6 +244,52 @@ class AnprClient:
             id_operazione_client=id_operazione_client,
             raw_response=payload,
         )
+
+    @staticmethod
+    def _dati_richiesta(
+        reference_date: date, subject_id_short: str, caso_uso: str
+    ) -> dict[str, str]:
+        return {
+            "dataRiferimentoRichiesta": reference_date.isoformat(),
+            "motivoRichiesta": f"GAIA-CHECK-{subject_id_short}",
+            "casoUso": caso_uso,
+        }
+
+    async def _post_case(
+        self,
+        caso_uso: str,
+        path: str,
+        payload: dict,
+        *,
+        subject_id_short: str,
+        purpose_id: str | None,
+    ) -> httpx.Response | _CallFailure:
+        try:
+            return await self._post_json(
+                path,
+                payload,
+                motivo_richiesta=f"GAIA-CHECK-{subject_id_short}",
+                purpose_id=purpose_id,
+            )
+        except httpx.HTTPStatusError as exc:
+            esito = "not_found"
+            if exc.response.status_code != 404:
+                # Concatenation keeps the per-case literal log template (record.msg) unchanged.
+                logger.exception(
+                    "ANPR " + caso_uso + " HTTP error for subject=%s", subject_id_short
+                )
+                esito = "error"
+            return _CallFailure(
+                esito=esito,
+                id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
+                error_detail=self._extract_problem_detail(exc.response),
+                raw_response=self._safe_json(exc.response),
+            )
+        except httpx.RequestError as exc:
+            logger.exception("ANPR " + caso_uso + " request error for subject=%s", subject_id_short)
+            return _CallFailure(
+                esito="error", id_operazione_anpr=None, error_detail=str(exc), raw_response=None
+            )
 
     async def _post_json(self, path: str, payload: dict, *, motivo_richiesta: str, purpose_id: str | None) -> httpx.Response:
         endpoint_url = f"{self.base_url}{path}"
