@@ -1117,6 +1117,108 @@ def test_build_bank_hours_liquidation_guidance_covers_missing_profile_threshold_
     assert any("quota del saldo resta in banca ore" in note for note in partial_keep.notes)
 
 
+_GUIDANCE_NOTE_NO_BALANCE = (
+    "Il collaboratore non ha saldo banca ore disponibile da liquidare nel periodo selezionato."
+)
+_GUIDANCE_NOTE_NO_OVERTIME = (
+    "Nel periodo selezionato non risultano minuti di straordinario candidabili a liquidazione automatica."
+)
+_GUIDANCE_NOTE_DERIVED = (
+    "Il profilo contrattuale e derivato dal template e la configurazione corrente richiede revisione HR "
+    "prima di liquidare."
+)
+_GUIDANCE_NOTE_MISSING = (
+    "Il profilo contrattuale non e completo: prima di liquidare conviene confermare operaio/impiegato "
+    "e orario standard."
+)
+_GUIDANCE_NOTE_OK = (
+    "La proposta usa il minore tra saldo banca ore disponibile e straordinario del periodo classificato "
+    "dal motore CCNL."
+)
+_GUIDANCE_NOTE_THRESHOLD_60 = (
+    "La proposta resta sotto la soglia minima configurata di 60 minuti e viene rimessa a revisione HR."
+)
+_GUIDANCE_NOTE_UNCOVERED = (
+    "Una quota del saldo resta in banca ore perche non trova copertura nello straordinario del periodo "
+    "selezionato."
+)
+_GUIDANCE_NOTE_PARTIAL_REVIEW = (
+    "Una parte del saldo resta in banca ore, mentre la quota candidata richiede validazione HR."
+)
+_GUIDANCE_NOTE_NIGHT_12 = "Nel periodo e presente notturno con soglia Art. 82 valorizzata al 12%."
+
+
+@pytest.mark.parametrize(
+    (
+        "available",
+        "overtime",
+        "source",
+        "allow_derived",
+        "night_rate",
+        "expected",
+    ),
+    [
+        (-5, 90, "missing", False, None, (0, 0, 0, True, "no_available_balance", [_GUIDANCE_NOTE_NO_BALANCE])),
+        (0, 90, "explicit", False, 12, (0, 0, 0, False, "no_available_balance", [_GUIDANCE_NOTE_NO_BALANCE, _GUIDANCE_NOTE_NIGHT_12])),
+        (120, 0, "missing", False, None, (0, 120, 0, True, "no_overtime_candidate", [_GUIDANCE_NOTE_NO_OVERTIME])),
+        (120, 90, "missing", False, None, (0, 30, 90, True, "partial_review", [_GUIDANCE_NOTE_MISSING, _GUIDANCE_NOTE_PARTIAL_REVIEW])),
+        (90, 90, "missing", True, None, (0, 0, 90, True, "missing_profile", [_GUIDANCE_NOTE_MISSING])),
+        (30, 90, "missing", False, 12, (0, 0, 30, True, "missing_profile", [_GUIDANCE_NOTE_MISSING, _GUIDANCE_NOTE_NIGHT_12])),
+        (120, 30, "derived", False, None, (0, 90, 30, True, "partial_review", [_GUIDANCE_NOTE_DERIVED, _GUIDANCE_NOTE_PARTIAL_REVIEW])),
+        (20, 30, "derived", False, None, (0, 0, 20, True, "missing_profile", [_GUIDANCE_NOTE_DERIVED])),
+        (120, 30, "derived", True, None, (0, 90, 30, False, "partial_review", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_THRESHOLD_60, _GUIDANCE_NOTE_UNCOVERED])),
+        (120, 90, "explicit", False, 12, (90, 30, 0, False, "ok", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_UNCOVERED, _GUIDANCE_NOTE_NIGHT_12])),
+        (90, 120, "explicit", False, None, (90, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (60, 60, "explicit", False, None, (60, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (59, 120, "explicit", False, None, (0, 0, 59, False, "partial_review", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_THRESHOLD_60])),
+        (200, 59, "explicit", False, 12, (0, 141, 59, False, "partial_review", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_THRESHOLD_60, _GUIDANCE_NOTE_UNCOVERED, _GUIDANCE_NOTE_NIGHT_12])),
+    ],
+)
+def test_bank_hours_liquidation_guidance_reason_minutes_and_note_order(
+    available: int,
+    overtime: int,
+    source: str,
+    allow_derived: bool,
+    night_rate: int | None,
+    expected: tuple[int, int, int, bool, str, list[str]],
+) -> None:
+    config = SimpleNamespace(
+        allow_derived_profile=allow_derived,
+        include_overtime_day=True,
+        include_overtime_night=False,
+        include_overtime_festive=False,
+        include_overtime_festive_night=False,
+        min_suggested_minutes=60,
+    )
+    summary = PresenzeBankHoursCompensationSummaryResponse(
+        overtime_day_minutes_total=overtime,
+        ordinary_night_bonus_rate=night_rate,
+    )
+
+    guidance = router._build_bank_hours_liquidation_guidance(
+        available_debit_minutes=available,
+        standard_daily_minutes=60,
+        contract_profile_source=source,
+        compensation_summary=summary,
+        guidance_config=config,
+    )
+
+    liquidable, keep, review, requires_review, reason_code, notes = expected
+    assert guidance.available_minutes == available
+    assert guidance.candidate_minutes_from_overtime == overtime
+    assert guidance.liquidable_minutes == liquidable
+    assert guidance.suggested_minutes == liquidable
+    assert guidance.suggested_days == round(liquidable / 60, 2)
+    assert guidance.keep_in_bank_minutes == keep
+    assert guidance.review_minutes == review
+    assert guidance.requires_profile_review is requires_review
+    assert guidance.reason_code == reason_code
+    assert guidance.notes == notes
+    assert guidance.min_suggested_minutes == 60
+    assert guidance.allow_derived_profile is allow_derived
+    assert guidance.included_overtime_buckets == ["overtime_day"]
+
+
 def test_serialize_daily_record_exposes_detail_punch_rows() -> None:
     record_id = uuid.uuid4()
     collaborator_id = uuid.uuid4()

@@ -423,30 +423,22 @@ def _build_bank_hours_liquidation_guidance(
             notes.append("Il profilo contrattuale e derivato dal template e la configurazione corrente richiede revisione HR prima di liquidare.")
         else:
             notes.append("Il profilo contrattuale non e completo: prima di liquidare conviene confermare operaio/impiegato e orario standard.")
+        if keep_in_bank_minutes > 0:
+            reason_code = "partial_review"
+            notes.append("Una parte del saldo resta in banca ore, mentre la quota candidata richiede validazione HR.")
     else:
         liquidable_minutes = min(available_debit_minutes, candidate_minutes_from_overtime)
         keep_in_bank_minutes = max(available_debit_minutes - liquidable_minutes, 0)
         notes.append("La proposta usa il minore tra saldo banca ore disponibile e straordinario del periodo classificato dal motore CCNL.")
-
-    if 0 < liquidable_minutes < guidance_config.min_suggested_minutes:
-        review_minutes += liquidable_minutes
-        liquidable_minutes = 0
-        reason_code = "partial_review"
-        notes.append(
-            f"La proposta resta sotto la soglia minima configurata di {guidance_config.min_suggested_minutes} minuti e viene rimessa a revisione HR."
-        )
-
-    if (
-        not requires_profile_review
-        and available_debit_minutes > 0
-        and candidate_minutes_from_overtime > 0
-        and candidate_minutes_from_overtime < available_debit_minutes
-    ):
-        notes.append("Una quota del saldo resta in banca ore perche non trova copertura nello straordinario del periodo selezionato.")
-
-    if requires_profile_review and review_minutes > 0 and available_debit_minutes > review_minutes:
-        reason_code = "partial_review"
-        notes.append("Una parte del saldo resta in banca ore, mentre la quota candidata richiede validazione HR.")
+        if liquidable_minutes < guidance_config.min_suggested_minutes:
+            review_minutes = liquidable_minutes
+            liquidable_minutes = 0
+            reason_code = "partial_review"
+            notes.append(
+                f"La proposta resta sotto la soglia minima configurata di {guidance_config.min_suggested_minutes} minuti e viene rimessa a revisione HR."
+            )
+        if keep_in_bank_minutes > 0:
+            notes.append("Una quota del saldo resta in banca ore perche non trova copertura nello straordinario del periodo selezionato.")
 
     if compensation_summary.ordinary_night_bonus_rate is not None:
         notes.append(
