@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 ANPR_TIMEOUT_SECONDS = 30.0
 _RESPONSE_MAP_VALIDATED = False
 _INFO_TEXT_KEYS = ("chiave", "valoreTesto", "dettaglio")
+_DEATH_NEEDLES = ["decesso", "deced", "morto", "morte"]
 
 
 @dataclass(slots=True)
@@ -422,7 +423,7 @@ class AnprClient:
                 or ("verifica" in chiave and "dato non corrispondente" in dettaglio)
             ):
                 return True
-            if valore in {"A", "S"} and cls._is_death_related_text(" ".join(str(value) for value in item.values() if value is not None)):
+            if valore in {"A", "S"} and cls._contains_any(item, _DEATH_NEEDLES):
                 return True
         return False
 
@@ -438,7 +439,7 @@ class AnprClient:
     @classmethod
     def _is_death_related_text(cls, value: str) -> bool:
         normalized = value.strip().lower()
-        return cls._contains_text(normalized, ["decesso", "deced", "morto", "morte"])
+        return cls._contains_text(normalized, _DEATH_NEEDLES)
 
     @staticmethod
     def _extract_death_date(anomalies: list[dict], info_items: list[dict]) -> date | None:

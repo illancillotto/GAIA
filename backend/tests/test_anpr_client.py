@@ -531,6 +531,15 @@ async def test_post_json_and_build_headers_cover_transport_and_verify(monkeypatc
         ([{"chiave": "data morte", "valore": False, "valoreTesto": 0, "dettaglio": []}], False),
         ([{"chiave": ["data morte"], "valore": "N", "valoreTesto": "si"}], True),
         ([{"chiave": "stato", "valore": ["S"], "dettaglio": "morte"}], False),
+        # Death text outside chiave: case, nesting, non-string values and value boundaries.
+        ([{"chiave": "stato", "valore": "S", "nota": "  SOGGETTO MORTO  "}], True),
+        ([{"chiave": "stato", "valore": "A", "extra": {"Esito": "DECEDUTO"}}], True),
+        ([{"chiave": "stato", "valore": "S", "a": "mor", "b": "to"}], False),
+        ([{"chiave": "stato", "valore": "S", "a": "dece", "b": "sso"}], False),
+        ([{"chiave": "stato", "valore": "S", "nota": None, "codice": 7}], False),
+        ([{"chiave": "stato", "valore": "S", "nota": "ΑΣ morte"}], True),
+        ([{"chiave": "stato", "valore": "S", "nota": "ΑΣ"}], False),
+        ([{"valore": "S", "chiave": "stato", "flag": False, "n": 0, "x": "Morte"}], True),
         # Any matching item wins, regardless of position.
         ([{"chiave": "stato", "valore": "N"}, {"chiave": "data morte", "valore": "S"}], True),
         ([{"chiave": "data morte", "valore": "N"}, {"chiave": "stato", "valore": "S"}], False),
