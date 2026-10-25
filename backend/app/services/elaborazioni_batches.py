@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -849,6 +850,26 @@ def sync_batch_counters(
     return False
 
 
+def _is_at_or_after(value: datetime | None, cutoff: datetime) -> bool:
+    moment = _as_utc(value)
+    return moment is not None and moment >= cutoff
+
+
+def _elapsed_values(intervals: Iterable[tuple[datetime | None, datetime | None]], unit_seconds: int) -> list[float]:
+    values: list[float] = []
+    for start, end in intervals:
+        started_at = _as_utc(start)
+        ended_at = _as_utc(end)
+        if started_at is None or ended_at is None:
+            continue
+        values.append(max((ended_at - started_at).total_seconds() / unit_seconds, 0.0))
+    return values
+
+
+def _rounded_average(values: list[float]) -> float | None:
+    return round(sum(values) / len(values), 2) if values else None
+
+
 def get_runtime_metrics_for_user(db: Session, user_id: int) -> dict[str, object]:
     now = datetime.now(UTC)
     requests = list(
@@ -861,48 +882,22 @@ def get_runtime_metrics_for_user(db: Session, user_id: int) -> dict[str, object]
     for batch in batches:
         sync_batch_counters(db, batch)
 
-    terminal_statuses = {
-        ElaborazioneRichiestaStatus.COMPLETED.value,
-        ElaborazioneRichiestaStatus.FAILED.value,
-        ElaborazioneRichiestaStatus.SKIPPED.value,
-        ElaborazioneRichiestaStatus.NOT_FOUND.value,
-    }
-
     def build_block(lookback_hours: int | None = None) -> dict[str, object]:
         relevant_requests = requests
         relevant_batches = batches
         if lookback_hours is not None:
             cutoff = now - timedelta(hours=lookback_hours)
-            relevant_requests = [
-                item for item in requests
-                if _as_utc(item.processed_at) is not None and _as_utc(item.processed_at) >= cutoff
-            ]
-            relevant_batches = [
-                item for item in batches
-                if _as_utc(item.completed_at) is not None and _as_utc(item.completed_at) >= cutoff
-            ]
+            relevant_requests = [item for item in requests if _is_at_or_after(item.processed_at, cutoff)]
+            relevant_batches = [item for item in batches if _is_at_or_after(item.completed_at, cutoff)]
 
         completed = sum(1 for item in relevant_requests if item.status == ElaborazioneRichiestaStatus.COMPLETED.value)
         failed = sum(1 for item in relevant_requests if item.status == ElaborazioneRichiestaStatus.FAILED.value)
         skipped = sum(1 for item in relevant_requests if item.status == ElaborazioneRichiestaStatus.SKIPPED.value)
         not_found = sum(1 for item in relevant_requests if item.status == ElaborazioneRichiestaStatus.NOT_FOUND.value)
-        processed = sum(1 for item in relevant_requests if item.status in terminal_statuses)
+        processed = completed + failed + skipped + not_found
 
-        request_durations: list[float] = []
-        for item in relevant_requests:
-            created_at = _as_utc(item.created_at)
-            processed_at = _as_utc(item.processed_at)
-            if created_at is None or processed_at is None:
-                continue
-            request_durations.append(max((processed_at - created_at).total_seconds(), 0.0))
-
-        batch_durations: list[float] = []
-        for item in relevant_batches:
-            started_at = _as_utc(item.started_at)
-            completed_at = _as_utc(item.completed_at)
-            if started_at is None or completed_at is None:
-                continue
-            batch_durations.append(max((completed_at - started_at).total_seconds() / 60, 0.0))
+        request_durations = _elapsed_values(((item.created_at, item.processed_at) for item in relevant_requests), 1)
+        batch_durations = _elapsed_values(((item.started_at, item.completed_at) for item in relevant_batches), 60)
 
         throughput = None
         if lookback_hours:
@@ -927,8 +922,8 @@ def get_runtime_metrics_for_user(db: Session, user_id: int) -> dict[str, object]
             "processed_requests": processed,
             "success_rate": success_rate,
             "throughput_per_hour": throughput,
-            "average_batch_duration_minutes": round(sum(batch_durations) / len(batch_durations), 2) if batch_durations else None,
-            "average_request_duration_seconds": round(sum(request_durations) / len(request_durations), 2) if request_durations else None,
+            "average_batch_duration_minutes": _rounded_average(batch_durations),
+            "average_request_duration_seconds": _rounded_average(request_durations),
             "latest_processed_at": latest_processed_at,
         }
 
