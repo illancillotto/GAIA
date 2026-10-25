@@ -161,6 +161,35 @@ def test_infer_record_type(item: dict[str, object], expected: str | None) -> Non
 
 
 @pytest.mark.parametrize(
+    ("item", "expected"),
+    [
+        ({"record_type": "  ", "tipologia_idrante": "sfiato"}, "SFIATO"),
+        ({"record_type": "nan", "tipologia_idrante": "sfiato"}, "SFIATO"),
+        ({"record_type": "X", "tipologia_idrante": "dismesso"}, "X"),
+        ({"tipologia_idrante": "sfiato dismesso"}, "DISMESSO"),
+        ({"tipologia_idrante": "da censire", "note": "dismesso"}, "DISMESSO"),
+        ({"tipologia_idrante": "sfiato", "note": "da installare"}, "DA CENSIRE"),
+        ({"tipologia_idrante": "inaccessibile sfiato"}, "DA CENSIRE"),
+        ({"tipologia_idrante": "saracinesca sfiato"}, "SFIATO"),
+        ({"tipologia_idrante": "predisposizione saracinesca"}, "SARACINESCA"),
+        ({"tipologia_idrante": "idrovalvola predisposizione"}, "PREDISPOSIZIONE"),
+        ({"tipologia_idrante": "vasca idrovalvola"}, "IDROVALVOLA"),
+        ({"tipologia_idrante": "colonnina flangiata vasca"}, "DIRAMATORE"),
+        ({"tipologia_idrante": "flangiato DN 100", "punto_consegna": "diramatore"}, "DIRAMATORE"),
+        ({"tipologia_idrante": "sfiato", "punto_consegna": "diramatore"}, "SFIATO"),
+        ({"tipologia_idrante": "da installare"}, None),
+        ({"note": "sfiato non trovato"}, None),
+        ({"punto_consegna": "vasca"}, None),
+        ({"codice_fiscale": "X"}, "CONT_NO_TES"),
+        ({"consumo_mc": 0}, "CONT_NO_TES"),
+        ({"matricola": None, "dui": ""}, None),
+    ],
+)
+def test_infer_record_type_rule_priority(item: dict[str, object], expected: str | None) -> None:
+    assert mrp._infer_record_type(item) == expected
+
+
+@pytest.mark.parametrize(
     ("filename", "expected"),
     [
         ("D02-Santa Maria letture 2024.xlsx", ("2", 2024)),

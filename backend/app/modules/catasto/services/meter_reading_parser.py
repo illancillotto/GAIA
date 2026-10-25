@@ -234,6 +234,24 @@ def _detect_header_row(sheet) -> int:
     return best_row
 
 
+# Ordered by priority: the first group with a keyword contained in TIPOLOGIA wins.
+_TIPOLOGIA_RECORD_TYPES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("NON TROVATO", "DA CENSIRE", "DA VERIFICARE", "INACESS", "INACCESS"), "DA CENSIRE"),
+    (("SFIATO",), "SFIATO"),
+    (("SARACIN",), "SARACINESCA"),
+    (("PREDISPOSIZ",), "PREDISPOSIZIONE"),
+    (("IDROVALVOLA", "LINEA SOTTERRANEA"), "IDROVALVOLA"),
+    (("DIRAMAT", "VASCA"), "DIRAMATORE"),
+)
+
+
+def _tipologia_record_type(tipologia: str) -> str | None:
+    for keywords, record_type in _TIPOLOGIA_RECORD_TYPES:
+        if any(keyword in tipologia for keyword in keywords):
+            return record_type
+    return None
+
+
 def _infer_record_type(item: dict[str, Any]) -> str | None:
     existing = _clean_string(item.get("record_type"))
     if existing:
@@ -248,28 +266,19 @@ def _infer_record_type(item: dict[str, Any]) -> str | None:
 
     if "DISMESS" in tipologia or "DISMESS" in note:
         return "DISMESSO"
-    if "NON TROVATO" in tipologia or "DA CENSIRE" in tipologia or "DA VERIFICARE" in tipologia or "DA INSTALLARE" in note:
+    if "DA INSTALLARE" in note:
         return "DA CENSIRE"
-    if "INACESS" in tipologia or "INACCESS" in tipologia:
-        return "DA CENSIRE"
-    if "SFIATO" in tipologia:
-        return "SFIATO"
-    if "SARACIN" in tipologia:
-        return "SARACINESCA"
-    if "PREDISPOSIZ" in tipologia:
-        return "PREDISPOSIZIONE"
-    if "IDROVALVOLA" in tipologia or "LINEA SOTTERRANEA" in tipologia:
-        return "IDROVALVOLA"
-    if "DIRAMAT" in tipologia or "VASCA" in tipologia:
-        return "DIRAMATORE"
+    tipologia_record_type = _tipologia_record_type(tipologia)
+    if tipologia_record_type:
+        return tipologia_record_type
     if "DIRAMAT" in normalize_header(item.get("punto_consegna")):
         return "DIRAMATORE"
     if _is_hydrant_closure_type(_clean_string(item.get("tipologia_idrante"))):
         return "CHIUSURA_IDRANTE"
-    if "FLANGI" in tipologia and not has_meter_signals:
-        return "CHIUSURA_IDRANTE"
     if has_meter_signals:
         return "CONT_NO_TES"
+    if "FLANGI" in tipologia:
+        return "CHIUSURA_IDRANTE"
     return None
 
 
