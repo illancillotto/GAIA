@@ -85,8 +85,8 @@ scambio gia accettato dal ratchet.
 Decisione utente: "Escludi righe import". Su un file gia oltre la soglia LOC
 file (warning 500), toccarlo obbliga lo style gate a correggere gli I001
 preesistenti e `ruff` spezza gli import su piu righe; la crescita che ne nasce
-non e codice. `compare()` (`legacy_file_findings` /
-`file_loc_import_tolerance` in `tools/code_quality/complexity.py`) tollera una
+non e codice. `compare()` (`legacy_file_findings` / `file_loc_tolerance` /
+`file_loc_snapshot_deltas` in `tools/code_quality/complexity.py`) tollera una
 crescita di `loc` a livello file solo se:
 
 - la LOC del file al netto delle righe di import non cresce. Righe di import
@@ -115,7 +115,8 @@ valido, non contiene il file, la LOC riletta non coincide con quella registrata
 (es. baseline sincronizzata dopo il commit di origine), il sorgente corrente non
 coincide con il report, o il parser TS/JS segnala errori recuperati, la crescita
 resta `legacy_file_metric_regression`. Una crescita mista resta finding se la
-parte non-import cresce; il matching baseline non cambia.
+parte non-import cresce (salvo lo scambio LOC file descritto sotto); il
+matching baseline non cambia.
 
 La metrica `loc` riportata, le soglie, gli altri metric file (`useState`,
 `useEffect`) e i callable (per i quali resta solo lo scambio K581) non
@@ -126,6 +127,69 @@ Come per lo scambio K581, la regola vale per `ratchet`, `check`, `changed` e per
 il controllo di `complexity-baseline` (tutti passano da `compare()`): la
 baseline puo quindi sincronizzare una crescita della LOC file fatta di sole
 righe di import gia accettata dal ratchet.
+
+#### Scambio LOC file (decisione utente 2026-10-25)
+
+Decisione utente: "Scambio LOC file". Dopo la regola sulle righe di import, un
+file gia in violation LOC a livello file non poteva crescere di nessuna riga
+non-import, neppure quando la change toglieva un callable dalla fascia error
+(es. un helper estratto che aggiunge 2-4 righe al file). `compare()`
+(`file_loc_tolerance` / `file_complexity_trade` in
+`tools/code_quality/complexity.py`) tollera per `legacy_file_metric_regression`
+sulla sola metrica `loc` una crescita solo se:
+
+- la crescita al netto delle righe di import top-level (`non_import_delta`) e
+  compresa fra `+1` e `+5`. Le righe di import sono escluse prima, con lo
+  stesso metodo, le stesse guardie sugli a-capo e la stessa rilettura dei
+  sorgenti della regola precedente (baseline via
+  `git show <baseline.source_commit>:<path>`, LOC registrata riprodotta); una
+  crescita fatta solo di import (`non_import_delta <= 0`) resta
+  `file_loc_import_lines`;
+- l'evidenza di complessita e attribuita alla sola change: le metriche correnti
+  sono confrontate con quelle del sorgente del file al base ref, rianalizzato
+  con lo stesso analizzatore del report (`git show <commit>:<path>`, poi
+  `scan_python`/`scan_js`), non con i numeri della baseline versionata, che puo
+  essere stale (es. `anomalie.py`, gia rifattorizzato dopo il `source_commit`
+  della baseline). Il commit e il merge-base per `ratchet` e `changed`; `check`
+  e `baseline`, che non hanno un base ref, usano il `source_commit` della
+  baseline (per `baseline` e esattamente il tratto che viene sincronizzato).
+  Sono accettati solo SHA completi a 40 caratteri;
+- i callable sono abbinati per nome fra sorgente al base ref e corrente. Un nome
+  ripetuto e ammesso solo se il gruppo e invariato (stesse metriche primarie
+  prima e dopo, nessuna evidenza); ogni altra ripetizione e ambigua;
+- almeno un callable presente in entrambi esce dalla fascia error: al base ref
+  `cognitive` o `cyclomatic` era `>=` della soglia error e ora quella stessa
+  metrica e sotto soglia error;
+- la somma di `cognitive` e quella di `cyclomatic` dei callable del file
+  scendono entrambe rispetto al sorgente al base ref;
+- nessun callable del file entra nella fascia error su nessuna metrica primaria
+  (`cyclomatic`, `cognitive`, `loc`, `nesting`, `params`): un callable assente
+  al base ref conta come nuovo; un callable gia in error al base ref sulla
+  stessa metrica non blocca lo scambio;
+- la fascia di severita LOC del file non cambia (warning resta warning, error
+  resta error).
+
+Ogni dubbio resta finding (fail-closed): sorgente di baseline assente o non
+coerente, a-capo ambigui, sorgente al base ref assente o non analizzabile, base
+ref non verificabile, identita dei callable ambigua, `+6` o piu righe non-import, nessun callable uscito dalla fascia
+error, uno dei due aggregati invariato o in salita, nuova violation error in un
+callable del file, cambio di fascia. Le altre metriche file (`useState`,
+`useEffect`) non sono mai tollerate; i callable restano governati solo dalle
+regole esistenti (K581 resta l'unica tolleranza per i callable, e i finding
+callable della stessa change restano tali); soglie, metriche riportate e
+matching baseline non cambiano. Lo scambio non e una riduzione: la slice resta
+classificata con le regole ordinarie.
+
+Il tollerato compare in `tolerated` con `reason: file_loc_complexity_trade`,
+`path`, `metric` (`loc`), `baseline`, `value`, `delta` (crescita totale, import
+inclusi, rispetto alla baseline), `non_import_delta` (rispetto alla baseline),
+`callables_out_of_error` (simboli usciti dalla fascia error nella change),
+`cognitive_sum_delta` e `cyclomatic_sum_delta` (entrambi negativi, rispetto al
+sorgente al base ref), senza cambiare l'exit code. Fascia LOC e limite `+5`
+restano misurati sulla baseline come la regola sulle righe di import. Come K581 e la regola sulle righe di
+import, vale per `ratchet`, `check`, `changed` e per il controllo di
+`complexity-baseline` (tutti passano da `compare()`): la baseline puo quindi
+sincronizzare uno scambio LOC file gia accettato dal ratchet.
 
 ## Schema minimo della baseline
 

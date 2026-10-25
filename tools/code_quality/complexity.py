@@ -11,6 +11,7 @@ import argparse
 import ast
 import dataclasses
 import fnmatch
+import functools
 import hashlib
 import json
 import re
@@ -18,7 +19,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -69,6 +70,8 @@ PRIMARY = ("cyclomatic", "cognitive", "loc", "nesting", "params")
 LOC_TRADE_MAX_DELTA = 3
 LOC_TRADE_METRICS = ("cognitive", "cyclomatic")
 FILE_LOC_IMPORT_REASON = "file_loc_import_lines"
+FILE_LOC_TRADE_REASON = "file_loc_complexity_trade"
+FILE_LOC_TRADE_MAX_DELTA = 5
 PY_NON_AST_LINE_BREAKS = re.compile("[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
 
 
@@ -1348,19 +1351,17 @@ def file_loc_severity(value: int) -> str | None:
     return violation["severity"] if violation else None
 
 
-def file_loc_import_tolerance(
+def file_loc_snapshot_deltas(
     path: str,
     baseline_value: int,
     value: int,
     baseline: dict[str, Any],
     source_paths: dict[str, Path] | None,
-) -> dict[str, Any] | None:
-    """User decision 2026-10-24 ("Escludi righe import"): the file-level LOC
-    ratchet ignores growth made only of top-level import lines. Both snapshots
-    are re-read (baseline at its ``source_commit``) and must reproduce the
-    recorded LOC; the LOC outside import lines must not grow and the severity
-    band must not change. Any missing or inconsistent source is conservative:
-    no tolerance, the regression stays a finding."""
+) -> tuple[int, int] | None:
+    """Growth of the file LOC outside and on top-level import lines, from both
+    source snapshots (baseline at its ``source_commit``). Each snapshot must
+    reproduce the recorded LOC; any missing or inconsistent source is
+    conservative and gives ``None``."""
     commit = baseline.get("source_commit", "")
     if not valid_provenance_source(commit, path):
         return None
@@ -1378,18 +1379,122 @@ def file_loc_import_tolerance(
         return None
     if (base_loc, loc) != (baseline_value, value):
         return None
-    if loc - imports > base_loc - base_imports:
+    return (loc - imports) - (base_loc - base_imports), imports - base_imports
+
+
+def in_error_band(c: dict[str, Any], metric: str) -> bool:
+    return int(c.get(metric, 0) or 0) >= CALLABLE_THRESHOLDS[metric]["error"]
+
+
+def base_source_calls(path: str, commit: str) -> list[dict[str, Any]] | None:
+    """Callables of ``path`` at ``commit``, measured by the same analyzer as the
+    report; ``None`` when the commit is unverifiable or the source unreadable."""
+    if not valid_provenance_source(commit, path):
         return None
-    if file_loc_severity(value) != file_loc_severity(baseline_value):
+    try:
+        previous = subprocess.run(
+            ["git", "--no-replace-objects", "show", f"{commit}:{path}"],
+            cwd=ROOT,
+            capture_output=True,
+            check=True,
+        ).stdout
+        with tempfile.TemporaryDirectory(prefix="gaia-file-loc-trade-") as directory:
+            snapshot = Path(directory) / ("snapshot" + Path(path).suffix)
+            snapshot.write_bytes(previous)
+            scanner = scan_python if snapshot.suffix == ".py" else scan_js
+            calls, _ = scanner(snapshot)
+    except (OSError, ValueError, SyntaxError, RuntimeError, subprocess.CalledProcessError):
         return None
-    return {
-        "reason": FILE_LOC_IMPORT_REASON,
+    return [call.to_dict() for call in calls]
+
+
+def paired_callables(
+    base_calls: list[dict[str, Any]], calls: list[dict[str, Any]]
+) -> list[tuple[dict[str, Any] | None, dict[str, Any]]] | None:
+    """Current callables paired by name with their base source callable (or
+    ``None`` when new). Repeated names pass only as an unchanged group (same
+    primary metrics before and after), which brings no evidence; any other
+    repetition is ambiguous and gives ``None``."""
+    before, after = defaultdict(list), defaultdict(list)
+    for call in base_calls:
+        before[call["name"]].append(call)
+    for call in calls:
+        after[call["name"]].append(call)
+    pairs = []
+    for name, current in after.items():
+        previous = before.get(name, [])
+        if len(current) == 1 and len(previous) <= 1:
+            pairs.append((previous[0] if previous else None, current[0]))
+        elif sorted(map(metric_tuple, current)) != sorted(map(metric_tuple, previous)):
+            return None
+    return pairs
+
+
+def file_complexity_trade(
+    path: str, commit: str, calls: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """Evidence for the file LOC trade (user decision 2026-10-25), attributed to
+    the change alone: the current callables are compared with the file source at
+    the base commit, analyzed again. No callable enters the error band on any
+    primary metric, at least one callable leaves it on cognitive or cyclomatic,
+    and both file aggregates drop."""
+    base_calls = base_source_calls(path, commit)
+    pairs = None if base_calls is None else paired_callables(base_calls, calls)
+    if pairs is None:
+        return None
+    out_of_error = []
+    for b, c in pairs:
+        if any(in_error_band(c, m) and not (b and in_error_band(b, m)) for m in PRIMARY):
+            return None
+        if b and any(in_error_band(b, m) and not in_error_band(c, m) for m in LOC_TRADE_METRICS):
+            out_of_error.append(c["name"])
+    sums = {}
+    for metric in LOC_TRADE_METRICS:
+        delta = sum(c[metric] for c in calls) - sum(c[metric] for c in base_calls)
+        if delta >= 0:
+            return None
+        sums[f"{metric}_sum_delta"] = delta
+    if not out_of_error:
+        return None
+    return {"callables_out_of_error": sorted(out_of_error), **sums}
+
+
+def file_loc_tolerance(
+    path: str,
+    baseline_value: int,
+    value: int,
+    baseline: dict[str, Any],
+    source_paths: dict[str, Path] | None,
+    trade: Callable[[], dict[str, Any] | None],
+) -> dict[str, Any] | None:
+    """User decisions on the file LOC ratchet. 2026-10-24 ("Escludi righe
+    import"): growth made only of top-level import lines is ignored.
+    2026-10-25 ("Scambio LOC file"): the LOC outside import lines may grow by
+    1..5 when ``trade`` proves the complexity exchange. The severity band never
+    changes; every other case stays a finding."""
+    deltas = file_loc_snapshot_deltas(path, baseline_value, value, baseline, source_paths)
+    if deltas is None or file_loc_severity(value) != file_loc_severity(baseline_value):
+        return None
+    non_import_delta, import_delta = deltas
+    allowance = {
         "path": path,
         "metric": "loc",
         "baseline": baseline_value,
         "value": value,
         "delta": value - baseline_value,
-        "import_delta": imports - base_imports,
+    }
+    if non_import_delta <= 0:
+        return {"reason": FILE_LOC_IMPORT_REASON, **allowance, "import_delta": import_delta}
+    if non_import_delta > FILE_LOC_TRADE_MAX_DELTA:
+        return None
+    evidence = trade()
+    if not evidence:
+        return None
+    return {
+        "reason": FILE_LOC_TRADE_REASON,
+        **allowance,
+        "non_import_delta": non_import_delta,
+        **evidence,
     }
 
 
@@ -1400,6 +1505,7 @@ def legacy_file_findings(
     baseline: dict[str, Any],
     source_paths: dict[str, Path] | None,
     tolerated: list[dict[str, Any]] | None,
+    trade: Callable[[], dict[str, Any] | None],
 ) -> list[dict[str, Any]]:
     findings = []
     for metric, thresholds in FILE_THRESHOLDS.items():
@@ -1408,8 +1514,8 @@ def legacy_file_findings(
         if baseline_value < thresholds["warning"] or value <= baseline_value:
             continue
         if metric == "loc":
-            allowance = file_loc_import_tolerance(
-                path, baseline_value, value, baseline, source_paths
+            allowance = file_loc_tolerance(
+                path, baseline_value, value, baseline, source_paths, trade
             )
             if allowance:
                 if tolerated is not None:
@@ -1436,6 +1542,7 @@ def compare(
     *,
     source_paths: dict[str, Path] | None = None,
     tolerated: list[dict[str, Any]] | None = None,
+    base_commit: str | None = None,
 ) -> tuple[int, list[dict[str, Any]]]:
     if report.get("parse_errors") or report.get("exception_errors"):
         return 2, [
@@ -1494,6 +1601,10 @@ def compare(
         if not b:
             continue
         findings.extend(legacy_metric_findings(c, b, tolerated))
+    trade_commit = base_commit or baseline.get("source_commit", "")
+    calls_by_path = defaultdict(list)
+    for c in report["callables"]:
+        calls_by_path[c["path"]].append(c)
     baseline_files = baseline.get("files", {})
     for path, metrics in report.get("files", {}).items():
         if changed_only is not None and path not in changed_only:
@@ -1504,8 +1615,11 @@ def compare(
                 if violation["severity"] == "error" and not violation.get("excepted"):
                     findings.append({"reason": "new_file_violation", "path": path, **violation})
             continue
+        trade = functools.partial(file_complexity_trade, path, trade_commit, calls_by_path[path])
         findings.extend(
-            legacy_file_findings(path, metrics, base_metrics, baseline, source_paths, tolerated)
+            legacy_file_findings(
+                path, metrics, base_metrics, baseline, source_paths, tolerated, trade
+            )
         )
     return (1 if findings else 0), findings
 
@@ -1663,7 +1777,7 @@ def cmd_changed(args):
         print(str(exc), file=sys.stderr)
         return 2
     code, findings = compare(
-        r, b, changed_only=changed, added_lines=added_lines_since(base, changed)
+        r, b, changed_only=changed, added_lines=added_lines_since(base, changed), base_commit=base
     )
     print(
         json.dumps(
@@ -1706,7 +1820,12 @@ def cmd_ratchet(args):
     tolerated = []
     added = added_lines_since(base, changed)
     code, findings = compare(
-        report, baseline, changed_only=changed, added_lines=added, tolerated=tolerated
+        report,
+        baseline,
+        changed_only=changed,
+        added_lines=added,
+        tolerated=tolerated,
+        base_commit=base,
     )
     print(
         json.dumps(
