@@ -1029,26 +1029,26 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
                       </Link>
                     ) : null}
                     {layer.can_view ? (
-                      <button
-                        className="btn-secondary"
-                        type="button"
-                        onClick={() => toggleAnnotationPanel(layer)}
-                      >
-                        {annotationsLayerId === layer.id
-                          ? "Chiudi note"
-                          : "Apri note"}
-                      </button>
-                    ) : null}
-                    {layer.can_view ? (
-                      <button
-                        className="btn-secondary"
-                        type="button"
-                        onClick={() => toggleChangeRequestPanel(layer)}
-                      >
-                        {changeRequestsLayerId === layer.id
-                          ? "Chiudi modifiche"
-                          : "Proponi/vedi modifiche"}
-                      </button>
+                      <>
+                        <button
+                          className="btn-secondary"
+                          type="button"
+                          onClick={() => toggleAnnotationPanel(layer)}
+                        >
+                          {annotationsLayerId === layer.id
+                            ? "Chiudi note"
+                            : "Apri note"}
+                        </button>
+                        <button
+                          className="btn-secondary"
+                          type="button"
+                          onClick={() => toggleChangeRequestPanel(layer)}
+                        >
+                          {changeRequestsLayerId === layer.id
+                            ? "Chiudi modifiche"
+                            : "Proponi/vedi modifiche"}
+                        </button>
+                      </>
                     ) : null}
                   </div>
                 </div>

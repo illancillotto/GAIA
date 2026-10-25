@@ -847,6 +847,19 @@ describe("GisCatalogPage", () => {
     expect(
       screen.getAllByRole("button", { name: "Proponi/vedi modifiche" }),
     ).toHaveLength(1);
+    const actionSummary = (title: string) =>
+      Array.from(
+        (
+          screen.getByText(title).closest("article") as HTMLElement
+        ).querySelectorAll(":scope > div > div")[1].children,
+        (node) => `${node.tagName}:${node.textContent}`,
+      );
+    expect(actionSummary("Layer riservato")).toEqual(["A:Apri mappa"]);
+    expect(actionSummary("Layer note read-only")).toEqual([
+      "A:Apri mappa",
+      "BUTTON:Apri note",
+      "BUTTON:Proponi/vedi modifiche",
+    ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Apri note" }));
 
