@@ -1296,16 +1296,11 @@ def get_whitecompany_reports_layer(
         FieldReport.longitude <= Decimal("180"),
     ]
 
-    filtered_ids_query = (
-        select(FieldReport.id)
-        .join(FieldReportCategory, FieldReport.category_id == FieldReportCategory.id)
-        .where(*conditions)
+    ids_query = select(FieldReport.id).join(
+        FieldReportCategory, FieldReport.category_id == FieldReportCategory.id
     )
-    mapped_ids_query = (
-        select(FieldReport.id)
-        .join(FieldReportCategory, FieldReport.category_id == FieldReportCategory.id)
-        .where(*mapped_conditions)
-    )
+    filtered_ids_query = ids_query.where(*conditions)
+    mapped_ids_query = ids_query.where(*mapped_conditions)
     total = int(db.scalar(select(func.count()).select_from(filtered_ids_query.subquery())) or 0)
     mapped = int(db.scalar(select(func.count()).select_from(mapped_ids_query.subquery())) or 0)
 
@@ -1321,8 +1316,6 @@ def get_whitecompany_reports_layer(
     for report, category in rows:
         lon = _to_float(report.longitude)
         lat = _to_float(report.latitude)
-        if lon is None or lat is None:  # pragma: no cover - guarded by mapped_conditions.
-            continue
         features.append(
             {
                 "type": "Feature",
