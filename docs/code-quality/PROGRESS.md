@@ -15930,3 +15930,34 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT80 vs INT79): Error 1494 -> 1483, Warning 2703 -> 2712, somma cognitive
   71893 -> 71848, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 94 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta, review indipendente per R804;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R804 e R814 banca ore (dashboard 80/50 -> 69/43, dettaglio collaboratore 25 -> 12 di
+    cyclomatic, esce da error): filtri `date_to` in memoria ridondanti con quelli SQL del loader,
+    unica fonte, inclusivi e su colonne `Date NOT NULL`; due test con mock impossibili adeguati
+    (precedente R614) e compensati da test sul loader reale che uccidono i mutanti; conflitto di
+    test fra le due slice risolto mantenendo l'atteso letterale;
+  - R810 import letture contatori (handler di batch duplicato; cyclomatic esce), R806 ore di
+    lavoro Operazioni (cognitive esce), R803 soggetti inferiti di rete (contatori per tag
+    ridondanti con il counter delle detection), R807 dettaglio soggetto Utenze (dict ricopiati
+    dagli schemi Payload; nota: payload accoppiato allo schema), R812 verifica decesso ANPR
+    (helper esistente), R811 eventi firewall (helper condiviso spostato, non duplicato), R813
+    pannello analisi GIS (pulsanti di export da una lista), R808 job di import (espressione gia
+    calcolata);
+  - solo test: R809 finder sessioni d'uso Wiki (runtime parcheggiato: +1 LOC su file in
+    violation senza uscita da error; i ratchet lo assorbono solo per la baseline del branch
+    ferma a prima di R730, la regola e applicata sul sorgente);
+  - nessuna modifica sicura: R805 pagina modulo Operazioni (candidato: bootstrap di sessione
+    duplicato fra le pagine modulo).
+- Baseline del branch non sincronizzata: `make complexity-baseline` assorbirebbe anche le
+  crescite tollerate; decisione lasciata all'utente.
+- Gate INT81 (mirati): backend mirato 1973 passati con 1 fallimento nel test dipendente da
+  data/fuso `test_registry_claim_auto_schedules_and_reads_aware_scheduled_timestamp` (fallisce
+  allo stesso modo sull'originale, file non toccati); frontend 8674/8674, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT81 vs INT80): Error 1483 -> 1480, Warning 2712 -> 2714, somma cognitive
+  71848 -> 71804, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
