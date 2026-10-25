@@ -2892,4 +2892,304 @@ describe("Presenze collaborator detail", () => {
       '<span class="text-xs text-gray-500">Effettivo extra: 0.00 h</span><button class="btn-primary" type="button">Salva rettifiche</button>',
     );
   });
+
+  describe("R708 characterizes handleSaveContractProfile", () => {
+    type ProfileSaveCase = {
+      name: string;
+      embedded?: boolean;
+      profile?: string;
+      group?: string;
+      minutes?: string;
+      from?: string;
+      to?: string;
+      notes?: string;
+      assignments?: Array<{
+        template_id: number;
+        valid_from: string | null;
+        valid_to: string | null;
+        notes: string | null;
+      }>;
+      expectedTemplate?: string;
+      expectedUpdate: Record<string, unknown> | null;
+      expectedCreate: Record<string, unknown> | null;
+      expectedError?: string;
+    };
+
+    const profileSaveCases: ProfileSaveCase[] = [
+      {
+        name: "operai with group creates the auto-loaded template",
+        group: "agrario",
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "agrario",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: {
+          template_id: 10,
+          valid_from: null,
+          valid_to: null,
+          notes: "Auto-caricato dal profilo GAIA_OPERAI",
+        },
+      },
+      {
+        name: "operai without group stops before any API call",
+        group: "",
+        expectedUpdate: null,
+        expectedCreate: null,
+        expectedError:
+          "Per il profilo GAIA_OPERAI devi indicare il gruppo operaio.",
+      },
+      {
+        name: "impiegati with blank minutes sends null minutes and trimmed notes",
+        embedded: true,
+        profile: "GAIA_IMPIEGATI",
+        minutes: "   ",
+        from: "2026-07-01",
+        notes: "  nota manuale  ",
+        expectedTemplate: "12",
+        expectedUpdate: {
+          contract_kind: "impiegato",
+          operai_group: null,
+          standard_daily_minutes: null,
+        },
+        expectedCreate: {
+          template_id: 12,
+          valid_from: "2026-07-01",
+          valid_to: null,
+          notes: "nota manuale",
+        },
+      },
+      {
+        name: "empty profile never creates an assignment",
+        embedded: true,
+        profile: "",
+        minutes: "300",
+        expectedUpdate: {
+          contract_kind: null,
+          operai_group: null,
+          standard_daily_minutes: 300,
+        },
+        expectedCreate: null,
+      },
+      {
+        name: "equivalent dated assignment with the custom note is skipped",
+        group: "catasto_magazzino",
+        from: "2026-07-01",
+        to: "2026-12-31",
+        notes: " nota ",
+        assignments: [
+          {
+            template_id: 10,
+            valid_from: "2026-07-01",
+            valid_to: "2026-12-31",
+            notes: "nota",
+          },
+        ],
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "catasto_magazzino",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: null,
+      },
+      {
+        name: "assignment differing only by end date is still created",
+        group: "agrario",
+        from: "2026-07-01",
+        to: "2026-12-31",
+        assignments: [
+          {
+            template_id: 10,
+            valid_from: "2026-07-01",
+            valid_to: null,
+            notes: "Auto-caricato dal profilo GAIA_OPERAI",
+          },
+        ],
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "agrario",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: {
+          template_id: 10,
+          valid_from: "2026-07-01",
+          valid_to: "2026-12-31",
+          notes: "Auto-caricato dal profilo GAIA_OPERAI",
+        },
+      },
+      {
+        name: "assignment differing only by start date is still created",
+        group: "agrario",
+        from: "2026-08-01",
+        assignments: [
+          {
+            template_id: 10,
+            valid_from: null,
+            valid_to: null,
+            notes: "Auto-caricato dal profilo GAIA_OPERAI",
+          },
+        ],
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "agrario",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: {
+          template_id: 10,
+          valid_from: "2026-08-01",
+          valid_to: null,
+          notes: "Auto-caricato dal profilo GAIA_OPERAI",
+        },
+      },
+      {
+        name: "assignment of another template does not count as equivalent",
+        group: "agrario",
+        assignments: [
+          {
+            template_id: 11,
+            valid_from: null,
+            valid_to: null,
+            notes: "Auto-caricato dal profilo GAIA_OPERAI",
+          },
+        ],
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "agrario",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: {
+          template_id: 10,
+          valid_from: null,
+          valid_to: null,
+          notes: "Auto-caricato dal profilo GAIA_OPERAI",
+        },
+      },
+    ];
+
+    test.each(profileSaveCases)("$name", async (testCase) => {
+      navigationState.searchParams = testCase.embedded ? "embedded=1" : "";
+      mocks.listPresenzeCollaboratorScheduleAssignments.mockResolvedValue(
+        (testCase.assignments ?? []).map((assignment, index) => ({
+          id: index + 1,
+          collaborator_id: "collab-1",
+          ...assignment,
+          created_at: "2026-06-04T09:00:00Z",
+          updated_at: "2026-06-04T09:00:00Z",
+          template: null,
+        })),
+      );
+      mocks.createPresenzeCollaboratorScheduleAssignment.mockResolvedValue({
+        id: 50,
+        collaborator_id: "collab-1",
+        template_id: 10,
+        valid_from: null,
+        valid_to: null,
+        notes: null,
+        created_at: "2026-06-04T09:00:00Z",
+        updated_at: "2026-06-04T09:00:00Z",
+        template: null,
+      });
+
+      render(<PresenzeCollaboratoreDetailPage />);
+      expect(
+        await screen.findByText("Profilo GAIA e template orari"),
+      ).toBeInTheDocument();
+      if (testCase.profile !== undefined) {
+        fireEvent.change(screen.getByLabelText("Profilo GAIA"), {
+          target: { value: testCase.profile },
+        });
+      }
+      if (testCase.group !== undefined) {
+        fireEvent.change(screen.getByLabelText("Gruppo operai"), {
+          target: { value: testCase.group },
+        });
+      }
+      if (testCase.minutes !== undefined) {
+        fireEvent.change(screen.getByLabelText(/Standard giornaliero/), {
+          target: { value: testCase.minutes },
+        });
+      }
+      if (testCase.from !== undefined) {
+        fireEvent.change(screen.getByLabelText("Dal"), {
+          target: { value: testCase.from },
+        });
+      }
+      if (testCase.to !== undefined) {
+        fireEvent.change(screen.getByLabelText("Al"), {
+          target: { value: testCase.to },
+        });
+      }
+      if (testCase.notes !== undefined) {
+        fireEvent.change(screen.getAllByLabelText("Note")[0], {
+          target: { value: testCase.notes },
+        });
+      }
+      if (testCase.expectedTemplate !== undefined) {
+        await waitFor(() => {
+          expect(getTemplateSelect()).toHaveValue(testCase.expectedTemplate);
+        });
+      }
+      const loadsBeforeSave =
+        mocks.listPresenzeCollaboratorScheduleAssignments.mock.calls.length;
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Salva profilo GAIA" }),
+      );
+
+      if (testCase.expectedError !== undefined) {
+        expect(
+          await screen.findByText(testCase.expectedError),
+        ).toBeInTheDocument();
+      } else {
+        await waitFor(() => {
+          expect(
+            mocks.listPresenzeCollaboratorScheduleAssignments,
+          ).toHaveBeenCalledTimes(loadsBeforeSave + 1);
+        });
+      }
+      expect(
+        screen.getByRole("button", { name: "Salva profilo GAIA" }),
+      ).not.toBeDisabled();
+
+      if (testCase.expectedUpdate === null) {
+        expect(
+          mocks.updatePresenzeCollaboratorContractProfile,
+        ).not.toHaveBeenCalled();
+      } else {
+        expect(
+          mocks.updatePresenzeCollaboratorContractProfile.mock.calls,
+        ).toEqual([["token", "collab-1", testCase.expectedUpdate]]);
+      }
+      if (testCase.expectedCreate === null) {
+        expect(
+          mocks.createPresenzeCollaboratorScheduleAssignment,
+        ).not.toHaveBeenCalled();
+      } else {
+        expect(
+          mocks.createPresenzeCollaboratorScheduleAssignment.mock.calls,
+        ).toEqual([["token", "collab-1", testCase.expectedCreate]]);
+        const updateOrder =
+          mocks.updatePresenzeCollaboratorContractProfile.mock
+            .invocationCallOrder[0];
+        const createOrder =
+          mocks.createPresenzeCollaboratorScheduleAssignment.mock
+            .invocationCallOrder[0];
+        const reloadOrder =
+          mocks.listPresenzeCollaboratorScheduleAssignments.mock
+            .invocationCallOrder[loadsBeforeSave];
+        expect(updateOrder).toBeLessThan(createOrder);
+        expect(createOrder).toBeLessThan(reloadOrder);
+      }
+      const expectedNotifications =
+        testCase.embedded && testCase.expectedError === undefined ? 1 : 0;
+      expect(
+        mocks.notifyPresenzeCollaboratorDetailUpdated,
+      ).toHaveBeenCalledTimes(expectedNotifications);
+    });
+  });
 });

@@ -559,14 +559,14 @@ export default function PresenzeCollaboratoreDetailPage() {
       let contractKind: PresenzeCollaborator["contract_kind"] = null;
       let operaiGroup: PresenzeCollaborator["operai_group"] = null;
       if (gaiaProfileCode === "GAIA_OPERAI") {
-        contractKind = "operaio";
-        operaiGroup = operaiGroupValue || null;
-        if (!operaiGroup) {
+        if (!operaiGroupValue) {
           setError(
             "Per il profilo GAIA_OPERAI devi indicare il gruppo operaio.",
           );
           return;
         }
+        contractKind = "operaio";
+        operaiGroup = operaiGroupValue;
       } else if (gaiaProfileCode === "GAIA_IMPIEGATI") {
         contractKind = "impiegato";
       }
@@ -581,17 +581,16 @@ export default function PresenzeCollaboratoreDetailPage() {
         gaiaProfileCode && assignmentTemplateId
           ? Number(assignmentTemplateId)
           : null;
-      const hasEquivalentAssignment =
-        selectedTemplateId != null &&
-        assignments.some(
-          (assignment) =>
-            assignment.template_id === selectedTemplateId &&
-            (assignment.valid_from ?? "") === (assignmentValidFrom || "") &&
-            (assignment.valid_to ?? "") === (assignmentValidTo || "") &&
-            (assignment.notes ?? "") ===
-              (assignmentNotes.trim() ||
-                `Auto-caricato dal profilo ${gaiaProfileCode}`),
-        );
+      const profileAssignmentNotes =
+        assignmentNotes.trim() ||
+        `Auto-caricato dal profilo ${gaiaProfileCode}`;
+      const hasEquivalentAssignment = assignments.some(
+        (assignment) =>
+          assignment.template_id === selectedTemplateId &&
+          (assignment.valid_from ?? "") === assignmentValidFrom &&
+          (assignment.valid_to ?? "") === assignmentValidTo &&
+          (assignment.notes ?? "") === profileAssignmentNotes,
+      );
       if (selectedTemplateId != null && !hasEquivalentAssignment) {
         await createPresenzeCollaboratorScheduleAssignment(
           token,
@@ -600,9 +599,7 @@ export default function PresenzeCollaboratoreDetailPage() {
             template_id: selectedTemplateId,
             valid_from: assignmentValidFrom || null,
             valid_to: assignmentValidTo || null,
-            notes:
-              assignmentNotes.trim() ||
-              `Auto-caricato dal profilo ${gaiaProfileCode}`,
+            notes: profileAssignmentNotes,
           },
         );
       }
