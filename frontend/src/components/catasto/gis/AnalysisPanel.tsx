@@ -2,11 +2,19 @@
 
 import type { GisSelectResult } from "@/types/gis";
 
+type ExportFormat = "geojson" | "csv" | "xlsx";
+
 interface AnalysisPanelProps {
   result: GisSelectResult | null;
   isLoading: boolean;
-  onExport: (format: "geojson" | "csv" | "xlsx") => void;
+  onExport: (format: ExportFormat) => void;
 }
+
+const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
+  { format: "csv", label: "CSV" },
+  { format: "xlsx", label: "Excel" },
+  { format: "geojson", label: "GeoJSON" },
+];
 
 function formatNumber(value: number, digits = 1): string {
   return value.toLocaleString("it-IT", {
@@ -109,27 +117,16 @@ export default function AnalysisPanel({ result, isLoading, onExport }: AnalysisP
       <section className="border-t border-gray-100 pt-3">
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Esporta selezione</h3>
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => onExport("csv")}
-            className="flex-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-          >
-            CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => onExport("xlsx")}
-            className="flex-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-          >
-            Excel
-          </button>
-          <button
-            type="button"
-            onClick={() => onExport("geojson")}
-            className="flex-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-          >
-            GeoJSON
-          </button>
+          {EXPORT_OPTIONS.map(({ format, label }) => (
+            <button
+              key={format}
+              type="button"
+              onClick={() => onExport(format)}
+              className="flex-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <p className="mt-2 text-[11px] leading-5 text-gray-500">
           `CSV` e `Excel` includono i campi utili al reimport GIS. `GeoJSON` e pensato per uso cartografico diretto.

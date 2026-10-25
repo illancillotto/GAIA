@@ -47,6 +47,35 @@ describe("AnalysisPanel", () => {
     );
   });
 
+  test("keeps the export buttons in order with the same type and classes", () => {
+    render(
+      <AnalysisPanel
+        isLoading={false}
+        onExport={vi.fn()}
+        result={{
+          n_particelle: 0,
+          superficie_ha: 0,
+          per_foglio: [],
+          per_distretto: [],
+          particelle: [],
+          truncated: false,
+        }}
+      />,
+    );
+
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual(["CSV", "Excel", "GeoJSON"]);
+    for (const button of buttons) {
+      expect(button).toHaveAttribute("type", "button");
+      expect(button).toHaveAttribute(
+        "class",
+        "flex-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50",
+      );
+    }
+    expect(buttons[0].parentElement).toHaveAttribute("class", "flex gap-2");
+    expect(buttons[0].parentElement?.children).toHaveLength(3);
+  });
+
   test("renders aggregates, truncation notice and hidden fogli summary", () => {
     render(
       <AnalysisPanel
