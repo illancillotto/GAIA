@@ -590,6 +590,19 @@ def _finalize_job(
     db.flush()
 
 
+def _mark_active_job_expired(job: WCSyncJob, detail: str, expired_at: datetime) -> None:
+    job.status = "failed"
+    job.finished_at = expired_at
+    job.records_synced = job.records_synced or 0
+    job.records_skipped = job.records_skipped or 0
+    job.records_errors = max(job.records_errors or 0, 1)
+    job.error_detail = f"{job.error_detail}\n{detail}".strip() if job.error_detail else detail
+    job.params_json = {
+        **(job.params_json or {}),
+        "report_summary": _build_job_report_summary(job, error_detail=job.error_detail),
+    }
+
+
 def _expire_stale_running_jobs(db: Session) -> None:
     now = datetime.now(timezone.utc)
     stale_jobs = db.scalars(
@@ -612,16 +625,7 @@ def _expire_stale_running_jobs(db: Session) -> None:
                 f"{active_status}; "
                 "il task runtime originale non e piu attivo. Rilanciare dal frontend."
             )
-            job.status = "failed"
-            job.finished_at = expired_at
-            job.records_synced = job.records_synced or 0
-            job.records_skipped = job.records_skipped or 0
-            job.records_errors = max(job.records_errors or 0, 1)
-            job.error_detail = f"{job.error_detail}\n{orphaned_detail}".strip() if job.error_detail else orphaned_detail
-            job.params_json = {
-                **(job.params_json or {}),
-                "report_summary": _build_job_report_summary(job, error_detail=job.error_detail),
-            }
+            _mark_active_job_expired(job, orphaned_detail, expired_at)
             continue
 
         stale_job_minutes = _stale_job_minutes_for_entity(job.entity)
@@ -633,16 +637,7 @@ def _expire_stale_running_jobs(db: Session) -> None:
             f"{active_status} oltre la soglia "
             f"di {stale_job_minutes} minuti."
         )
-        job.status = "failed"
-        job.finished_at = expired_at
-        job.records_synced = job.records_synced or 0
-        job.records_skipped = job.records_skipped or 0
-        job.records_errors = max(job.records_errors or 0, 1)
-        job.error_detail = f"{job.error_detail}\n{stale_detail}".strip() if job.error_detail else stale_detail
-        job.params_json = {
-            **(job.params_json or {}),
-            "report_summary": _build_job_report_summary(job, error_detail=job.error_detail),
-        }
+        _mark_active_job_expired(job, stale_detail, expired_at)
     db.commit()
 
 
