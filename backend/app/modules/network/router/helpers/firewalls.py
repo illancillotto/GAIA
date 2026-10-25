@@ -197,7 +197,7 @@ def _build_firewall_log_coverage_summary(
     for row in event_rows.mappings():
         event_type = row["event_type"]
         observed_at = row["last_observed_at"]
-        events_count = int(row["events_count"] or 0)
+        events_count = int(row["events_count"])
         family = _classify_sophos_log_family_from_values(event_type=event_type, parsed=None)
         bucket = grouped.setdefault(
             family,
@@ -205,7 +205,6 @@ def _build_firewall_log_coverage_summary(
                 "count": 0,
                 "last_observed_at": None,
                 "examples": [],
-                "example_seen": set(),
             },
         )
         total_events += events_count
@@ -213,9 +212,8 @@ def _build_firewall_log_coverage_summary(
         bucket["count"] += events_count
         if bucket["last_observed_at"] is None or observed_at > bucket["last_observed_at"]:
             bucket["last_observed_at"] = observed_at
-        if event_type not in bucket["example_seen"] and len(bucket["examples"]) < 3:
+        if len(bucket["examples"]) < 3:
             bucket["examples"].append(event_type)
-            bucket["example_seen"].add(event_type)
 
     expected_keys = {family_key for family_key, _ in _EXPECTED_SOPHOS_LOG_FAMILIES}
     expected_families = [
