@@ -754,7 +754,7 @@ async def _match_or_create_subject_from_history_row(
     subject_kind = infer_subject_kind(
         codice_fiscale=normalized_cf,
         partita_iva=normalized_piva,
-        denominazione=detail.denominazione or history_row.denominazione or intestatario.denominazione,
+        denominazione=_history_denominazione(detail, history_row, intestatario),
         is_persona_fisica=detail.is_persona_fisica,
     )
     person: AnagraficaPerson | None = None
@@ -798,7 +798,7 @@ async def _match_or_create_subject_from_history_row(
             status=AnagraficaSubjectStatus.ACTIVE.value,
             source_system="capacitas",
             source_external_id=history_row.idxana or intestatario.idxana,
-            source_name_raw=detail.denominazione or history_row.denominazione or intestatario.denominazione or normalized_piva or normalized_cf,
+            source_name_raw=_history_denominazione(detail, history_row, intestatario) or normalized_piva or normalized_cf,
             requires_review=False,
         )
         db.add(subject)
@@ -814,7 +814,7 @@ async def _match_or_create_subject_from_history_row(
             status=AnagraficaSubjectStatus.ACTIVE.value,
             source_system="capacitas",
             source_external_id=history_row.idxana or intestatario.idxana,
-            source_name_raw=detail.denominazione or history_row.denominazione or intestatario.denominazione or normalized_cf,
+            source_name_raw=_history_denominazione(detail, history_row, intestatario) or normalized_cf,
             requires_review=False,
         )
         db.add(subject)
@@ -859,7 +859,7 @@ async def _match_or_create_subject_from_history_row(
     if history_row.idxana or intestatario.idxana:
         subject.source_external_id = history_row.idxana or intestatario.idxana
     if not subject.source_name_raw:
-        subject.source_name_raw = detail.denominazione or history_row.denominazione or intestatario.denominazione
+        subject.source_name_raw = _history_denominazione(detail, history_row, intestatario)
     return subject
 
 
@@ -1147,9 +1147,7 @@ def _match_or_create_subject_from_intestatario(
         company.comune_sede = intestatario.comune_residenza or company.comune_sede
         company.cap = intestatario.cap or company.cap
 
-    if subject.source_system == "capacitas" and intestatario.idxana:
-        subject.source_external_id = intestatario.idxana
-    elif subject.source_external_id is None and intestatario.idxana:
+    if (subject.source_system == "capacitas" or subject.source_external_id is None) and intestatario.idxana:
         subject.source_external_id = intestatario.idxana
 
     if not subject.source_name_raw and intestatario.denominazione:
