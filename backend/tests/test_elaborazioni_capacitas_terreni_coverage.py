@@ -408,6 +408,173 @@ def test_refetch_certificati_throttles_between_certificati(
     assert sorted(call["cco"] for call in client.certificato_calls) == ["0A1", "0A2"]
 
 
+class _RefetchRecorder:
+    """Records sync/commit/rollback/sleep in call order around refetch_certificati."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, db: Session, *, failing: set[str]) -> None:
+        self.events: list[tuple[object, ...]] = []
+        self.calls: list[dict[str, object]] = []
+        self._failing = failing
+        original_commit = db.commit
+        original_rollback = db.rollback
+
+        def commit() -> None:
+            self.events.append(("commit",))
+            original_commit()
+
+        def rollback() -> None:
+            self.events.append(("rollback",))
+            original_rollback()
+
+        async def fake_sleep(delay: float) -> None:
+            self.events.append(("sleep", delay))
+
+        monkeypatch.setattr(db, "commit", commit)
+        monkeypatch.setattr(db, "rollback", rollback)
+        monkeypatch.setattr(terreni.asyncio, "sleep", fake_sleep)
+        monkeypatch.setattr(terreni, "sync_certificato_snapshot", self.sync)
+
+    async def sync(self, db: Session, client: object, **kwargs: object) -> None:
+        self.calls.append({"client": client, **kwargs})
+        self.events.append(("sync", kwargs["cco"]))
+        if kwargs["cco"] in self._failing:
+            raise RuntimeError("synthetic Capacitas failure")
+
+
+def _refetch_cert(
+    db: Session,
+    *,
+    cco: str,
+    minutes: int,
+    com: str | None = "289",
+    pvc: str | None = "097",
+    fra: str | None = None,
+    ccs: str | None = None,
+) -> CatCapacitasCertificato:
+    cert = CatCapacitasCertificato(
+        cco=cco,
+        com=com,
+        pvc=pvc,
+        fra=fra,
+        ccs=ccs,
+        collected_at=COLLECTED_AT + timedelta(minutes=minutes),
+    )
+    db.add(cert)
+    db.flush()
+    return cert
+
+
+def test_refetch_certificati_without_candidates_has_no_side_effects(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_intestatario = _refetch_cert(db, cco="0B0", minutes=0)
+    db.add(
+        CatCapacitasIntestatario(
+            certificato_id=with_intestatario.id, denominazione="Rossi", collected_at=COLLECTED_AT
+        )
+    )
+    _refetch_cert(db, cco="0B1", minutes=1, com=None)
+    _refetch_cert(db, cco="0B2", minutes=2, pvc=None)
+    db.commit()
+    recorder = _RefetchRecorder(monkeypatch, db, failing=set())
+
+    refetched = asyncio.run(
+        terreni.refetch_certificati_senza_intestatari(db, FakeClient(), throttle_ms=30)
+    )
+
+    assert refetched == 0
+    assert recorder.events == []
+    assert recorder.calls == []
+
+
+def test_refetch_certificati_call_sequence_targets_and_shared_caches(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _refetch_cert(db, cco="0C1", minutes=30, com="289", pvc="097", fra="38", ccs="00001")
+    _refetch_cert(db, cco="0C2", minutes=20, com="165", pvc="097")
+    _refetch_cert(db, cco="0C3", minutes=10, com="289", pvc="098", fra="x")
+    _refetch_cert(db, cco="0C4", minutes=0)
+    older = _utenza(db, cco="0C1", anno=2024, com=289, fra=38)
+    newer = _utenza(db, cco="0C1", anno=2025, com=289, fra=38)
+    _utenza(db, cco="0C1", anno=2026, com=289, fra=31)
+    only = _utenza(db, cco="0C3", anno=2023, com=289, fra=None)
+    db.commit()
+    newer_id, only_id = newer.id, only.id
+    assert older.id != newer_id
+    recorder = _RefetchRecorder(monkeypatch, db, failing={"0C2"})
+    client = FakeClient()
+    storico_cache: dict[str, list[CapacitasStoricoAnagraficaRow]] = {}
+    detail_cache: dict[str, CapacitasAnagraficaDetail] = {}
+
+    refetched = asyncio.run(
+        terreni.refetch_certificati_senza_intestatari(
+            db,
+            client,
+            limit=3,
+            throttle_ms=25,
+            storico_cache=storico_cache,
+            anagrafica_detail_cache=detail_cache,
+        )
+    )
+
+    assert refetched == 2
+    assert recorder.events == [
+        ("sync", "0C1"),
+        ("commit",),
+        ("sleep", 0.025),
+        ("sync", "0C2"),
+        ("rollback",),
+        ("sleep", 0.025),
+        ("sync", "0C3"),
+        ("commit",),
+    ]
+    expected_args = [
+        ("0C1", "289", "097", "38", "00001", [newer_id]),
+        ("0C2", "165", "097", "", "", None),
+        ("0C3", "289", "098", "x", "", [only_id]),
+    ]
+    for call, (*expected, target_ids) in zip(recorder.calls, expected_args, strict=True):
+        assert call["client"] is client
+        assert [call[key] for key in ("cco", "com", "pvc", "fra", "ccs")] == expected
+        targets = call["target_utenze"]
+        assert (None if targets is None else [item.id for item in targets]) == target_ids
+        assert call["storico_cache"] is storico_cache
+        assert call["anagrafica_detail_cache"] is detail_cache
+    assert len({call["collected_at"] for call in recorder.calls}) == 1
+    assert set(recorder.calls[0]) == {
+        "client",
+        "cco",
+        "com",
+        "pvc",
+        "fra",
+        "ccs",
+        "collected_at",
+        "target_utenze",
+        "storico_cache",
+        "anagrafica_detail_cache",
+    }
+
+
+def test_refetch_certificati_defaults_share_fresh_caches_and_skip_throttle(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _refetch_cert(db, cco="0D1", minutes=1)
+    _refetch_cert(db, cco="0D2", minutes=0)
+    db.commit()
+    recorder = _RefetchRecorder(monkeypatch, db, failing={"0D1", "0D2"})
+
+    refetched = asyncio.run(terreni.refetch_certificati_senza_intestatari(db, FakeClient()))
+
+    assert refetched == 0
+    assert recorder.events == [("sync", "0D1"), ("rollback",), ("sync", "0D2"), ("rollback",)]
+    first, second = recorder.calls
+    assert first["storico_cache"] == {}
+    assert first["anagrafica_detail_cache"] == {}
+    assert first["storico_cache"] is second["storico_cache"]
+    assert first["anagrafica_detail_cache"] is second["anagrafica_detail_cache"]
+    assert first["target_utenze"] is None
+
+
 # --------------------------------------------------------------------------- sync_terreni_batch
 
 

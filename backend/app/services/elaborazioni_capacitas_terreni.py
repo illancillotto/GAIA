@@ -357,8 +357,6 @@ async def refetch_certificati_senza_intestatari(
             .limit(limit)
         ).all()
     )
-    if not empty_certs:
-        return 0
 
     effective_storico_cache = storico_cache if storico_cache is not None else {}
     effective_anagrafica_cache = anagrafica_detail_cache if anagrafica_detail_cache is not None else {}
@@ -373,8 +371,7 @@ async def refetch_certificati_senza_intestatari(
                 com=cert.com,
                 fra=cert.fra,
             )
-            target_utenza = target_utenze_for_context[0] if target_utenze_for_context else None
-            target_utenze = [target_utenza] if target_utenza is not None else None
+            target_utenze = [target_utenze_for_context[0]] if target_utenze_for_context else None
             await sync_certificato_snapshot(
                 db,
                 client,
