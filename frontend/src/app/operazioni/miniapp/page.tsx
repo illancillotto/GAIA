@@ -18,8 +18,6 @@ function MiniAppContent() {
   const [isOnline, setIsOnline] = useState(true);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
     const syncStatus = () => setIsOnline(window.navigator.onLine);
     syncStatus();
     window.addEventListener("online", syncStatus);
