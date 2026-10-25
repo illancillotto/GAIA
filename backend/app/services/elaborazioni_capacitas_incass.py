@@ -525,7 +525,6 @@ async def _sync_incass_subject(
             detail_info_text = detail.info_text
             detail_info_html = detail.info_html
             detail_payload = detail.model_dump(mode="json")
-            pdf_links_json = [pdf.model_dump(mode="json") for pdf in detail.pdf_links]
             pdf_links_json, notice_pdfs_downloaded = await _download_notice_pdfs(
                 client=client,
                 db=db,
