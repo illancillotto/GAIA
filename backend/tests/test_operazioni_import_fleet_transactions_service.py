@@ -518,6 +518,31 @@ def test_fallback_card_and_operator_failures(db: Session) -> None:
     )
 
 
+def test_fallback_last_resort_picks_latest_assignment_with_operator(db: Session) -> None:
+    older = _operator(db, 1, last_name="Older")
+    newer = _operator(db, 2, last_name="Newer")
+    card = _card(db, "PAN-A", codice="CARD.1")
+    # No assignment covers FUELED_AT and the card has no current operator.
+    _card_assignment(db, card, older.id, datetime(2025, 1, 1), datetime(2025, 6, 1))
+    _card_assignment(db, card, newer.id, datetime(2026, 5, 1))
+    # The most recent row has no operator: the last-resort query skips it.
+    _card_assignment(db, card, None, datetime(2026, 7, 1))
+    assert _as_tuple(_fallback(db, "CARD.1")) == (
+        None,
+        "no_vehicle",
+        "operatore WC 'Newer' non collegato a utente GAIA",
+        "Newer",
+        str(newer.id),
+    )
+
+    # A covering assignment without operator wins over the current card operator,
+    # so the last resort takes the latest assignment with one, even a future one.
+    current = _card(db, "PAN-B", codice="CARD.2", current_wc_operator_id=older.id)
+    _card_assignment(db, current, None, datetime(2026, 1, 1))
+    _card_assignment(db, current, newer.id, datetime(2026, 8, 1))
+    assert _fallback(db, "CARD.2").wc_operator_id == str(newer.id)
+
+
 def test_fallback_operator_name_variants_without_gaia_user(db: Session) -> None:
     full = _operator(db, 1, first_name="Mario", last_name="Rossi", username="m.rossi")
     only_username = _operator(db, 2, username="solo.user")

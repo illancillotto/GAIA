@@ -320,11 +320,10 @@ def _match_vehicle_via_fuel_card(
             .where(FuelCardAssignmentHistory.wc_operator_id.isnot(None))
             .order_by(FuelCardAssignmentHistory.start_at.desc())
         )
-        if latest_assignment is not None:
-            wc_operator_id = latest_assignment.wc_operator_id
-
-    if wc_operator_id is None:
-        return _FallbackResult(None, "no_card_operator", f"tessera {ident_raw} senza operatore assegnato", None, None)
+        if latest_assignment is None:
+            return _FallbackResult(None, "no_card_operator", f"tessera {ident_raw} senza operatore assegnato", None, None)
+        # Never None: the query filters on wc_operator_id IS NOT NULL.
+        wc_operator_id = latest_assignment.wc_operator_id
 
     wc_operator = db.scalar(select(WCOperator).where(WCOperator.id == wc_operator_id))
     if wc_operator is None:
