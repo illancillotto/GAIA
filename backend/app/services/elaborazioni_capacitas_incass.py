@@ -753,17 +753,19 @@ def _apply_mailing_contact_to_subject(
     company = db.get(AnagraficaCompany, subject_id)
     contact_type = (contact.type or "").strip().upper()
     is_pec = contact_type == "PEC" or "pec" in email.lower()
+    record: AnagraficaCompany | AnagraficaPerson
     if company is not None:
         if is_pec or not company.email_pec:
             company.email_pec = email
-        if contact.phone and not company.telefono:
-            company.telefono = contact.phone
-        return
-    if person is not None:
+        record = company
+    else:
+        if person is None:
+            return
         if is_pec or not person.email:
             person.email = email
-        if contact.phone and not person.telefono:
-            person.telefono = contact.phone
+        record = person
+    if contact.phone and not record.telefono:
+        record.telefono = contact.phone
 
 
 def _serialize_mailing_receipts(
