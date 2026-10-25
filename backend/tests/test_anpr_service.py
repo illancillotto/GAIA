@@ -1050,6 +1050,79 @@ async def test_infer_death_date_by_exclusion_honors_explicit_max_calls(
         service_module._run_c004_check_and_log = original
 
 
+_INFER_TODAY = date(2026, 7, 8)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("birth_offset_days", "death_offset_days", "max_calls", "expected_backoff_offsets", "expected_offset", "expected_calls", "expected_warning"),
+    [
+        # birth_date None: two deceased backoff probes, then alive, then bisection to the exact death date.
+        (None, 1000, 20, [366, 732, 1464], 1000, 12, None),
+        # birth_date older than the probes: deceased on a probe different from birth_date keeps backing off,
+        # then the probe is clamped to birth_date (alive) and bisection runs.
+        (1100, 900, 20, [366, 732, 1100], 900, 12, None),
+        # birth_date None and every probe deceased: the backoff exhausts the budget without an alive bound.
+        (None, 99999, 3, [366, 732, 1464], None, 3, "could not find alive lower bound"),
+    ],
+)
+async def test_infer_death_date_by_exclusion_backoff_and_bisection_sequence(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    birth_offset_days: int | None,
+    death_offset_days: int,
+    max_calls: int,
+    expected_backoff_offsets: list[int],
+    expected_offset: int | None,
+    expected_calls: int,
+    expected_warning: str | None,
+) -> None:
+    import app.modules.utenze.anpr.service as service_module
+
+    class FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return _INFER_TODAY
+
+    monkeypatch.setattr(service_module, "date", FrozenDate)
+    death_date = _INFER_TODAY - timedelta(days=death_offset_days)
+    birth_date = None if birth_offset_days is None else _INFER_TODAY - timedelta(days=birth_offset_days)
+    probes: list[tuple[date, date]] = []
+
+    async def fake_run_c004(*args, **kwargs):
+        probes.append((kwargs["reference_date"], kwargs["death_event_date"]))
+        esito = "deceased" if kwargs["reference_date"] >= death_date else "alive"
+        return SimpleNamespace(esito=esito, calls_used=1)
+
+    monkeypatch.setattr(service_module, "_run_c004_check_and_log", fake_run_c004)
+    caplog.set_level("WARNING", logger=service_module.logger.name)
+
+    inferred, calls = await _infer_death_date_by_exclusion(
+        db_session,
+        client=AsyncMock(),
+        subject_uuid=uuid.uuid4(),
+        anpr_id="ANPR-SYNTH",
+        subject_id_short="synth",
+        triggered_by="test",
+        created_at=datetime(2026, 7, 8, 12, 0, tzinfo=UTC),
+        birth_date=birth_date,
+        max_calls=max_calls,
+    )
+
+    expected = None if expected_offset is None else _INFER_TODAY - timedelta(days=expected_offset)
+    assert inferred == expected
+    assert calls == expected_calls == len(probes)
+    assert all(reference == event for reference, event in probes)
+    backoff = [_INFER_TODAY - timedelta(days=offset) for offset in expected_backoff_offsets]
+    assert [reference for reference, _ in probes[: len(backoff)]] == backoff
+    warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    if expected_warning is None:
+        assert warnings == []
+    else:
+        assert len(warnings) == 1 and expected_warning in warnings[0]
+
+
 @pytest.mark.anyio
 async def test_persist_unexpected_subject_error_updates_person_and_also_handles_missing_person(db_session: Session) -> None:
     subject = _create_person_subject(db_session, "ERRPERS80A01H501U")

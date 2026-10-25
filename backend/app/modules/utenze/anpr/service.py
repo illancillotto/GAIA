@@ -137,7 +137,7 @@ async def _infer_death_date_by_exclusion(
     call_budget = max_calls or ANPR_DEATH_INFERENCE_MAX_CALLS
 
     backoff_years = 1
-    while low is None and extra_calls < call_budget:
+    while extra_calls < call_budget:
         probe_date = today - timedelta(days=backoff_years * 366)
         if birth_date is not None and probe_date < birth_date:
             probe_date = birth_date
@@ -159,7 +159,7 @@ async def _infer_death_date_by_exclusion(
             break
         if probe.esito == "deceased":
             high = probe_date
-            if birth_date is not None and probe_date == birth_date:
+            if probe_date == birth_date:
                 logger.warning(
                     "ANPR death-date inference hit birth-date lower limit for subject=%s reference_date=%s",
                     subject_id_short,
