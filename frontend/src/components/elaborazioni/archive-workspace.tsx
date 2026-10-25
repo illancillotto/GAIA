@@ -105,6 +105,13 @@ function pickRecordKeys<T>(current: Record<string, T>, keys: Set<string>): Recor
   return sameKeys ? current : next;
 }
 
+function omitRecordKey<T>(current: Record<string, T>, key: string): Record<string, T> {
+  if (!current[key]) return current;
+  const next = { ...current };
+  delete next[key];
+  return next;
+}
+
 export function ElaborazioneArchiveWorkspace({ initialView }: { initialView: ArchiveView }) {
   return <ElaborazioneArchiveWorkspaceContent initialView={initialView} embedded={false} />;
 }
@@ -242,23 +249,13 @@ export function ElaborazioneArchiveWorkspaceContent({
             return { ...current, [request.id]: url };
           });
           setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "image/png" }));
-          setArtifactPreviewFailedIds((current) => {
-            if (!current[request.id]) return current;
-            const next = { ...current };
-            delete next[request.id];
-            return next;
-          });
+          setArtifactPreviewFailedIds((current) => omitRecordKey(current, request.id));
         })
         .catch(() => {
           setArtifactPreviewFailedIds((current) => ({ ...current, [request.id]: true }));
         })
         .finally(() => {
-          setArtifactPreviewLoadingIds((current) => {
-            if (!current[request.id]) return current;
-            const next = { ...current };
-            delete next[request.id];
-            return next;
-          });
+          setArtifactPreviewLoadingIds((current) => omitRecordKey(current, request.id));
         });
     });
   }, [artifactPreviewFailedIds, artifactPreviewLoadingIds, artifactPreviewUrls, batchDetails]);
@@ -407,23 +404,13 @@ export function ElaborazioneArchiveWorkspaceContent({
           return { ...current, [request.id]: url };
         });
         setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "application/pdf" }));
-        setArtifactPreviewFailedIds((current) => {
-          if (!current[request.id]) return current;
-          const next = { ...current };
-          delete next[request.id];
-          return next;
-        });
+        setArtifactPreviewFailedIds((current) => omitRecordKey(current, request.id));
       } catch (previewError) {
         setBatchError(errorMessageOr(previewError, "Errore caricamento preview PDF"));
         setArtifactPreviewFailedIds((current) => ({ ...current, [request.id]: true }));
         return;
       } finally {
-        setArtifactPreviewLoadingIds((current) => {
-          if (!current[request.id]) return current;
-          const next = { ...current };
-          delete next[request.id];
-          return next;
-        });
+        setArtifactPreviewLoadingIds((current) => omitRecordKey(current, request.id));
       }
     }
 
