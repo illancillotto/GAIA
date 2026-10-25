@@ -151,7 +151,7 @@ def sync_white_consorziati(*, db: Session, rows: list[BonificaUserRow]) -> White
 
             _apply_wc_fields(staging, row)
 
-            if not created and staging.review_status == "rejected":
+            if staging.review_status == "rejected":
                 db.flush()
                 skipped += 1
                 continue
