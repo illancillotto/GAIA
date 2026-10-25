@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -711,6 +711,67 @@ def test_sync_certificato_uses_cached_history_and_can_skip_snapshot_intestatari(
     assert snapshot.cco == "0A1"
     assert client.history_calls == []
     assert db.scalar(select(CatCapacitasIntestatario).limit(1)) is None
+
+
+@pytest.mark.parametrize(
+    ("ruolo_status", "partita_status", "expected"),
+    [
+        ("Iscrivibile a ruolo", "Attiva", "Iscrivibile a ruolo"),
+        (None, "Attiva", "Attiva"),
+        ("", "Attiva", "Attiva"),
+        (None, None, None),
+    ],
+)
+def test_sync_certificato_snapshot_ruolo_status_on_create_reuse_and_change(
+    db: Session, ruolo_status: str | None, partita_status: str | None, expected: str | None
+) -> None:
+    def certificato(partita_code: str) -> CapacitasTerrenoCertificato:
+        return CapacitasTerrenoCertificato(
+            cco="0A1",
+            com="289",
+            pvc="097",
+            fra="38",
+            ccs="00000",
+            partita_code=partita_code,
+            ruolo_status=ruolo_status,
+            partita_status=partita_status,
+            raw_html=f"<html>{partita_code}</html>",
+        )
+
+    def sync(client: FakeClient, collected_at: datetime) -> CatCapacitasCertificato:
+        _, snapshot = asyncio.run(
+            terreni.sync_certificato_snapshot(
+                db,
+                client,
+                cco="0A1",
+                com="289",
+                pvc="097",
+                fra="38",
+                ccs="00000",
+                collected_at=collected_at,
+                persist_snapshot_intestatari=False,
+            )
+        )
+        db.flush()
+        return snapshot
+
+    created = sync(FakeClient(certificato=certificato("P1")), COLLECTED_AT)
+    reused = sync(FakeClient(certificato=certificato("P1")), COLLECTED_AT + timedelta(hours=1))
+    changed = sync(FakeClient(certificato=certificato("P2")), COLLECTED_AT + timedelta(hours=2))
+
+    assert reused.id == created.id
+    assert changed.id != created.id
+    assert (reused.ruolo_status, reused.partita_code, reused.collected_at) == (
+        expected,
+        "P1",
+        COLLECTED_AT + timedelta(hours=1),
+    )
+    assert (changed.ruolo_status, changed.partita_code, changed.raw_html) == (
+        expected,
+        "P2",
+        "<html>P2</html>",
+    )
+    assert db.scalar(select(func.count()).select_from(CatCapacitasCertificato)) == 2
 
 
 def test_persist_utenza_intestatari_uses_storico_and_detail_caches(db: Session) -> None:

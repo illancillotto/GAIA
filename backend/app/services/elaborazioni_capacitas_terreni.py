@@ -284,16 +284,15 @@ async def sync_certificato_snapshot(
         fra=normalized_fra,
         ccs=normalized_ccs,
     )
-    existing_semantic_payload = (
-        _normalize_certificato_semantic_payload(certificato_snapshot.parsed_json or {})
-        if certificato_snapshot is not None
-        else None
-    )
-    if certificato_snapshot is not None and existing_semantic_payload == semantic_payload:
+    ruolo_status = certificato.ruolo_status or certificato.partita_status
+    if (
+        certificato_snapshot is not None
+        and _normalize_certificato_semantic_payload(certificato_snapshot.parsed_json or {}) == semantic_payload
+    ):
         certificato_snapshot.partita_code = certificato.partita_code
         certificato_snapshot.utenza_code = certificato.utenza_code
         certificato_snapshot.utenza_status = certificato.utenza_status
-        certificato_snapshot.ruolo_status = certificato.ruolo_status or certificato.partita_status
+        certificato_snapshot.ruolo_status = ruolo_status
         certificato_snapshot.raw_html = certificato.raw_html
         certificato_snapshot.collected_at = effective_collected_at
         db.execute(
@@ -309,7 +308,7 @@ async def sync_certificato_snapshot(
             partita_code=certificato.partita_code,
             utenza_code=certificato.utenza_code,
             utenza_status=certificato.utenza_status,
-            ruolo_status=certificato.ruolo_status or certificato.partita_status,
+            ruolo_status=ruolo_status,
             raw_html=certificato.raw_html,
             parsed_json=parsed_certificato,
             collected_at=effective_collected_at,
