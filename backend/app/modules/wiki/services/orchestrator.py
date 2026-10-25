@@ -591,14 +591,18 @@ def _execute_docs_plan(
     return response
 
 
+def _serialize_done_chunk(response: WikiChatResponse) -> WikiChatStreamChunk:
+    return _serialize_stream_chunk(
+        "done",
+        {"answer": response.answer, "conversation_id": str(response.conversation_id) if response.conversation_id is not None else None},
+    )
+
+
 def _yield_synthetic_stream(response: WikiChatResponse) -> Iterator[WikiChatStreamChunk]:
     yield _serialize_stream_chunk("meta", _build_stream_meta(response))
     for piece in _chunk_answer(response.answer):
         yield _serialize_stream_chunk("delta", {"text": piece})
-    yield _serialize_stream_chunk(
-        "done",
-        {"answer": response.answer, "conversation_id": str(response.conversation_id) if response.conversation_id is not None else None},
-    )
+    yield _serialize_done_chunk(response)
 
 
 def answer_with_orchestration(
@@ -707,7 +711,7 @@ def stream_with_orchestration(
     if not prepared.found:
         response = answer_with_orchestration(db, current_user, question, context_article, plan.conversation.id, module_key, page_path)
         yield _serialize_stream_chunk("meta", _build_stream_meta(response))
-        yield _serialize_stream_chunk("done", {"answer": response.answer, "conversation_id": str(response.conversation_id) if response.conversation_id is not None else None})
+        yield _serialize_done_chunk(response)
         return
 
     sources = [item.model_dump(mode="json") for item in prepared.sources]
@@ -767,7 +771,4 @@ def stream_with_orchestration(
         context_article=effective_context_article,
         fallback_reason=fallback_reason,
     )
-    yield _serialize_stream_chunk(
-        "done",
-        {"answer": response.answer, "conversation_id": str(response.conversation_id) if response.conversation_id is not None else None},
-    )
+    yield _serialize_done_chunk(response)
