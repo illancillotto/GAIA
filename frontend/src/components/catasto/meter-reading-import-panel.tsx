@@ -25,36 +25,41 @@ export function MeterReadingImportPanel() {
     return { filename: file.name, preview };
   }
 
-  async function handleValidateAll() {
+  async function runFileBatch(
+    kind: "validate" | "import",
+    startMessage: string,
+    failureMessage: string,
+    processFiles: (token: string) => Promise<void>,
+  ) {
     const token = getStoredAccessToken();
     if (!token) return;
     try {
-      setBusy("validate");
+      setBusy(kind);
       setError(null);
       setMessages([]);
-      setProgressMessage("Validazione file in corso...");
-      const results: MeterReadingImportReportItem[] = [];
-      for (const file of selectedFiles) {
-        setProgressMessage(`Validazione ${file.name}...`);
-        results.push(await validateSingleFile(token, file));
-      }
-      setPreviews(results);
+      setProgressMessage(startMessage);
+      await processFiles(token);
     } catch (e) {
-      setError(errorMessageOr(e, "Validazione fallita"));
+      setError(errorMessageOr(e, failureMessage));
     } finally {
       setProgressMessage(null);
       setBusy(null);
     }
   }
 
+  async function handleValidateAll() {
+    await runFileBatch("validate", "Validazione file in corso...", "Validazione fallita", async (token) => {
+      const results: MeterReadingImportReportItem[] = [];
+      for (const file of selectedFiles) {
+        setProgressMessage(`Validazione ${file.name}...`);
+        results.push(await validateSingleFile(token, file));
+      }
+      setPreviews(results);
+    });
+  }
+
   async function handleImportAll() {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    try {
-      setBusy("import");
-      setError(null);
-      setMessages([]);
-      setProgressMessage("Import file in corso...");
+    await runFileBatch("import", "Import file in corso...", "Import fallito", async (token) => {
       const importMessages: string[] = [];
       const nextPreviews: MeterReadingImportReportItem[] = [];
       for (const file of selectedFiles) {
@@ -67,12 +72,7 @@ export function MeterReadingImportPanel() {
       }
       setMessages(importMessages);
       setPreviews(nextPreviews);
-    } catch (e) {
-      setError(errorMessageOr(e, "Import fallito"));
-    } finally {
-      setProgressMessage(null);
-      setBusy(null);
-    }
+    });
   }
 
   return (
