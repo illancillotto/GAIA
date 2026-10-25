@@ -1494,6 +1494,20 @@ def _normalize_apply_categories(categories: list[str] | None) -> list[str]:
     return normalize_ade_apply_categories(categories)
 
 
+def _require_completed_ade_run(
+    db: Session, run_id: str, not_completed_message: str
+) -> CatAdeSyncRun:
+    try:
+        run_uuid = UUID(str(run_id))
+    except ValueError as exc:
+        raise ValueError("Run AdE non valido.") from exc
+
+    run = _require_ade_sync_run(db, run_uuid, "Run AdE non trovato.")
+    if run.status != "completed":
+        raise ValueError(not_completed_message)
+    return run
+
+
 def preview_ade_alignment_apply(
     db: Session,
     run_id: str,
@@ -1504,16 +1518,7 @@ def preview_ade_alignment_apply(
     if db.bind is None or db.bind.dialect.name != "postgresql":
         raise ValueError("Preview applicazione AdE disponibile solo su PostgreSQL/PostGIS.")
 
-    try:
-        run_uuid = UUID(str(run_id))
-    except ValueError as exc:
-        raise ValueError("Run AdE non valido.") from exc
-
-    run = db.get(CatAdeSyncRun, run_uuid)
-    if run is None:
-        raise ValueError("Run AdE non trovato.")
-    if run.status != "completed":
-        raise ValueError("Preview disponibile solo per run AdE completati.")
+    run = _require_completed_ade_run(db, run_id, "Preview disponibile solo per run AdE completati.")
 
     selected_categories = _normalize_apply_categories(categories)
     bbox = run.request_bbox_json
@@ -1774,16 +1779,9 @@ def apply_ade_alignment(
     if db.bind is None or db.bind.dialect.name != "postgresql":
         raise ValueError("Applicazione allineamento AdE disponibile solo su PostgreSQL/PostGIS.")
 
-    try:
-        run_uuid = UUID(str(run_id))
-    except ValueError as exc:
-        raise ValueError("Run AdE non valido.") from exc
-
-    run = db.get(CatAdeSyncRun, run_uuid)
-    if run is None:
-        raise ValueError("Run AdE non trovato.")
-    if run.status != "completed":
-        raise ValueError("Applicazione disponibile solo per run AdE completati.")
+    run = _require_completed_ade_run(
+        db, run_id, "Applicazione disponibile solo per run AdE completati."
+    )
 
     selected_categories = normalize_ade_apply_categories(categories)
     if "mancanti_in_ade" in selected_categories and not allow_suppress_missing:

@@ -1168,6 +1168,27 @@ def test_apply_ade_alignment_validates_run_and_suppression_flag(db: Session) -> 
     assert db.query(CatAdeAlignmentAuditRun).count() == 0
 
 
+@pytest.mark.parametrize(
+    ("function", "kwargs"),
+    [
+        (ade_wfs.preview_ade_alignment_apply, {}),
+        (ade_wfs.apply_ade_alignment, {"confirm": True}),
+    ],
+)
+def test_preview_and_apply_chain_invalid_run_id_error(
+    db: Session, function: Any, kwargs: dict[str, Any]
+) -> None:
+    session = PgRecordingSession(db)
+
+    with pytest.raises(ValueError, match=re.escape("Run AdE non valido.")) as excinfo:
+        function(session, "bad", **kwargs)
+
+    assert isinstance(excinfo.value.__cause__, ValueError)
+    assert str(excinfo.value.__cause__) != "Run AdE non valido."
+    assert session.statements == []
+    assert session.commits == 0
+
+
 def _candidate_row(operation: str, category: str, **overrides: Any) -> dict[str, Any]:
     row: dict[str, Any] = {
         "operation": operation,
