@@ -545,6 +545,23 @@ def _normalize_certificato_semantic_payload(payload: dict[str, object]) -> dict[
     }
 
 
+async def _cached_history_rows(
+    client: InVoltureClient,
+    idxana: str | None,
+    storico_cache: dict[str, list[CapacitasStoricoAnagraficaRow]],
+) -> list[CapacitasStoricoAnagraficaRow]:
+    if not idxana:
+        return []
+    history_rows = storico_cache.get(idxana, [])
+    if not history_rows:
+        try:
+            history_rows = await client.fetch_anagrafica_history(idxana=idxana)
+        except Exception:
+            history_rows = []
+        storico_cache[idxana] = history_rows
+    return history_rows
+
+
 async def _persist_capacitas_intestatari(
     db: Session,
     client: InVoltureClient,
@@ -570,15 +587,7 @@ async def _persist_capacitas_intestatari(
         # across every utenza that happens to share the same certificate context.
         utenze = candidate_utenze if len(candidate_utenze) == 1 else []
     for intestatario in certificato.intestatari:
-        history_rows: list[CapacitasStoricoAnagraficaRow] = []
-        if intestatario.idxana:
-            history_rows = storico_cache.get(intestatario.idxana, [])
-            if not history_rows:
-                try:
-                    history_rows = await client.fetch_anagrafica_history(idxana=intestatario.idxana)
-                except Exception:
-                    history_rows = []
-                storico_cache[intestatario.idxana] = history_rows
+        history_rows = await _cached_history_rows(client, intestatario.idxana, storico_cache)
 
         subject = (
             _find_existing_subject_from_intestatario(db, intestatario)
@@ -637,14 +646,8 @@ async def _persist_utenza_intestatari_from_history(
         return fallback_subject
 
     history_rows: list[CapacitasStoricoAnagraficaRow] = prefetched_history_rows or []
-    if not history_rows and intestatario.idxana:
-        history_rows = storico_cache.get(intestatario.idxana, [])
-        if not history_rows:
-            try:
-                history_rows = await client.fetch_anagrafica_history(idxana=intestatario.idxana)
-            except Exception:
-                history_rows = []
-            storico_cache[intestatario.idxana] = history_rows
+    if not history_rows:
+        history_rows = await _cached_history_rows(client, intestatario.idxana, storico_cache)
 
     resolved_subject = fallback_subject
     for utenza in utenze:
