@@ -83,29 +83,26 @@ def _first_text(fields: dict[str, str | list[str] | bool], candidates: tuple[str
 
 
 def _field_value_from_container(container) -> str | None:
-    for selector in ("input", "select", "textarea"):
-        field = container.find(selector)
-        if field is None:
-            continue
-        if field.name == "textarea":
-            value = field.get_text(strip=False).strip()
-            return value or None
-        if field.name == "select":
-            selected = field.find("option", selected=True)
-            if selected is not None:
-                return clean_html_text(selected.get_text()) or selected.get("value") or None
-            first_option = field.find("option")
-            if first_option is not None:
-                return clean_html_text(first_option.get_text()) or first_option.get("value") or None
-            continue
+    field = container.find("input")
+    if field is not None:
         value = field.get("value")
         if value:
             return value
         placeholder = field.get("placeholder")
         if placeholder:
             return placeholder
-
-    text = clean_html_text(container.get_text(" ", strip=True))
+    field = container.find("select")
+    if field is not None:
+        option = field.find("option", selected=True)
+        if option is None:
+            option = field.find("option")
+        if option is not None:
+            return clean_html_text(option.get_text()) or option.get("value") or None
+    field = container.find("textarea")
+    if field is not None:
+        text = field.get_text(strip=False).strip()
+    else:
+        text = clean_html_text(container.get_text(" ", strip=True))
     return text or None
 
 
