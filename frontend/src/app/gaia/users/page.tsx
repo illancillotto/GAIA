@@ -794,7 +794,7 @@ export default function GaiaUsersPage() {
           ) : null}
         </div>
 
-        {isEditMode && selectedUser ? (
+        {isEditMode ? (
           <div className="mb-3 rounded-2xl border border-[#dfe7dc] bg-[#f8fbf8] p-3">
             <div className="flex items-center gap-3">
               <Avatar label={selectedUser.username} />
@@ -887,7 +887,7 @@ export default function GaiaUsersPage() {
             </label>
           ) : null}
 
-          {isEditMode && selectedUser ? (
+          {isEditMode ? (
             <div className="rounded-2xl border border-gray-100 bg-gray-50 p-4 lg:col-span-6">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <p className="text-sm font-medium text-gray-800">Storico accessi</p>
@@ -912,11 +912,11 @@ export default function GaiaUsersPage() {
             </div>
           ) : null}
 
-          {isEditMode && selectedUser ? (
+          {isEditMode ? (
             <UserPresenceActivityCard selectedUser={selectedUser} selectedRow={rows.find((row) => row.id === selectedUser.id)} />
           ) : null}
 
-          {isEditMode && selectedUser ? (
+          {isEditMode ? (
             <div className="rounded-2xl border border-[#dfe7dc] bg-[#f8fbf8] p-4 lg:col-span-6">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
@@ -1125,7 +1125,7 @@ export default function GaiaUsersPage() {
             <button className="btn-primary" disabled={isSubmitting} onClick={() => void handleSubmit()} type="button">
               {isSubmitting ? "Salvataggio..." : isEditMode ? "Salva modifiche" : "Crea e apri permessi sezione"}
             </button>
-            {isEditMode && currentUser?.role === "super_admin" && selectedUser && selectedUser.id !== currentUser.id ? (
+            {isEditMode && currentUser?.role === "super_admin" && selectedUser.id !== currentUser.id ? (
               <button
                 className="btn-secondary disabled:cursor-not-allowed disabled:opacity-60"
                 disabled
