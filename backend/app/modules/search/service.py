@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -271,23 +272,7 @@ def _search_catasto(db: Session, query: str, limit: int) -> list[OperationalSear
         .order_by(CatParticella.nome_comune, CatParticella.foglio, CatParticella.particella)
         .limit(limit)
     ).all()
-    for particella in particelle:
-        title = _clean_parts(particella.nome_comune, f"F. {particella.foglio}", f"P. {particella.particella}", particella.subalterno)
-        hits.append(
-            OperationalSearchResult(
-                id=str(particella.id),
-                module="catasto",
-                type="particella",
-                title=title,
-                subtitle="Catasto · Particella",
-                description=_clean_parts(particella.cfm, particella.nome_distretto),
-                href=f"/catasto/particelle/{particella.id}",
-                score=_score(query, [particella.foglio, particella.particella, particella.subalterno, particella.nome_comune, particella.cfm]),
-                metadata={"foglio": particella.foglio, "particella": particella.particella, "comune": particella.nome_comune},
-            )
-        )
 
-    seen_particella_ids = {item.id for item in particelle}
     utenze_particelle = db.scalars(
         select(CatParticella)
         .join(CatUtenzaIrrigua, CatUtenzaIrrigua.particella_id == CatParticella.id)
@@ -313,24 +298,6 @@ def _search_catasto(db: Session, query: str, limit: int) -> list[OperationalSear
         .order_by(CatUtenzaIrrigua.anno_campagna.desc(), CatParticella.nome_comune, CatParticella.foglio, CatParticella.particella)
         .limit(limit)
     ).all()
-    for particella in utenze_particelle:
-        if particella.id in seen_particella_ids:
-            continue
-        seen_particella_ids.add(particella.id)
-        title = _clean_parts(particella.nome_comune, f"F. {particella.foglio}", f"P. {particella.particella}", particella.subalterno)
-        hits.append(
-            OperationalSearchResult(
-                id=str(particella.id),
-                module="catasto",
-                type="particella",
-                title=title,
-                subtitle="Catasto · Particella",
-                description=_clean_parts(particella.cfm, particella.nome_distretto),
-                href=f"/catasto/particelle/{particella.id}",
-                score=_score(query, [particella.foglio, particella.particella, particella.subalterno, particella.nome_comune, particella.cfm]),
-                metadata={"foglio": particella.foglio, "particella": particella.particella, "comune": particella.nome_comune},
-            )
-        )
 
     intestatari_particelle = db.scalars(
         select(CatParticella)
@@ -356,7 +323,9 @@ def _search_catasto(db: Session, query: str, limit: int) -> list[OperationalSear
         .order_by(CatUtenzaIntestatario.anno_riferimento.desc().nullslast(), CatParticella.nome_comune, CatParticella.foglio, CatParticella.particella)
         .limit(limit)
     ).all()
-    for particella in intestatari_particelle:
+
+    seen_particella_ids: set[UUID] = set()
+    for particella in (*particelle, *utenze_particelle, *intestatari_particelle):
         if particella.id in seen_particella_ids:
             continue
         seen_particella_ids.add(particella.id)
