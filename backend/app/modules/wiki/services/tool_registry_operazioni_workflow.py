@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
@@ -375,6 +377,13 @@ def _find_operazioni_case_by_id(db: Session, current_user: ApplicationUser, ques
     )
 
 
+def _vehicle_reference(db: Session, vehicle_id: UUID) -> tuple[str | None, str | None, str | UUID]:
+    vehicle = db.get(Vehicle, vehicle_id)
+    if vehicle is None:
+        return None, None, vehicle_id
+    return vehicle.code, vehicle.name, vehicle.code
+
+
 def _find_operazioni_assignment_by_id(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
     assignment_id = parse_uuid(question)
     if assignment_id is None:
@@ -396,14 +405,14 @@ def _find_operazioni_assignment_by_id(db: Session, current_user: ApplicationUser
             excerpt=f"Assignment {assignment_id} non presente nel dominio Operazioni.",
         )
 
-    vehicle = db.get(Vehicle, assignment.vehicle_id)
+    vehicle_code, vehicle_name, vehicle_label = _vehicle_reference(db, assignment.vehicle_id)
     operator = db.get(ApplicationUser, assignment.operator_user_id) if assignment.operator_user_id is not None else None
     team = db.get(Team, assignment.team_id) if assignment.team_id is not None else None
     payload = {
         "id": str(assignment.id),
         "vehicle_id": str(assignment.vehicle_id),
-        "vehicle_code": vehicle.code if vehicle is not None else None,
-        "vehicle_name": vehicle.name if vehicle is not None else None,
+        "vehicle_code": vehicle_code,
+        "vehicle_name": vehicle_name,
         "assignment_target_type": assignment.assignment_target_type,
         "operator_user_id": assignment.operator_user_id,
         "operator_username": operator.username if operator is not None else None,
@@ -417,7 +426,6 @@ def _find_operazioni_assignment_by_id(db: Session, current_user: ApplicationUser
         "is_open": assignment.end_at is None,
     }
     target_label = operator.username if operator is not None else team.name if team is not None else "destinatario non risolto"
-    vehicle_label = vehicle.code if vehicle is not None else assignment.vehicle_id
     answer = (
         "Lookup assegnazione mezzo Operazioni: "
         f"mezzo {vehicle_label}, "
@@ -460,13 +468,13 @@ def _find_operazioni_maintenance_by_id(db: Session, current_user: ApplicationUse
             excerpt=f"Maintenance {maintenance_id} non presente nel dominio Operazioni.",
         )
 
-    vehicle = db.get(Vehicle, maintenance.vehicle_id)
+    vehicle_code, vehicle_name, vehicle_label = _vehicle_reference(db, maintenance.vehicle_id)
     maintenance_type = db.get(VehicleMaintenanceType, maintenance.maintenance_type_id) if maintenance.maintenance_type_id is not None else None
     payload = {
         "id": str(maintenance.id),
         "vehicle_id": str(maintenance.vehicle_id),
-        "vehicle_code": vehicle.code if vehicle is not None else None,
-        "vehicle_name": vehicle.name if vehicle is not None else None,
+        "vehicle_code": vehicle_code,
+        "vehicle_name": vehicle_name,
         "maintenance_type_id": str(maintenance.maintenance_type_id) if maintenance.maintenance_type_id is not None else None,
         "maintenance_type_code": maintenance_type.code if maintenance_type is not None else None,
         "maintenance_type_name": maintenance_type.name if maintenance_type is not None else None,
@@ -481,17 +489,17 @@ def _find_operazioni_maintenance_by_id(db: Session, current_user: ApplicationUse
         "cost_amount": float(maintenance.cost_amount) if maintenance.cost_amount is not None else None,
         "notes": maintenance.notes,
     }
-    vehicle_label = vehicle.code if vehicle is not None else maintenance.vehicle_id
+    type_name_label, type_code_label = (maintenance_type.name, maintenance_type.code) if maintenance_type is not None else ("n/d", "n/d")
     answer = (
         "Lookup manutenzione Operazioni: "
         f"{maintenance.title}, mezzo {vehicle_label}, "
-        f"stato {maintenance.status}, tipo {maintenance_type.name if maintenance_type is not None else 'n/d'}, "
+        f"stato {maintenance.status}, tipo {type_name_label}, "
         f"programmata {maintenance.scheduled_for.isoformat() if maintenance.scheduled_for is not None else 'n/d'}, "
         f"completata {maintenance.completed_at.isoformat() if maintenance.completed_at is not None else 'no'}."
     )
     excerpt = (
         f"Maintenance {maintenance.id}, vehicle {vehicle_label}, "
-        f"status {maintenance.status}, type {maintenance_type.code if maintenance_type is not None else 'n/d'}."
+        f"status {maintenance.status}, type {type_code_label}."
     )
     return build_live_data_response(
         answer=answer,
