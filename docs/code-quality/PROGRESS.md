@@ -16103,3 +16103,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche (report INT85 vs INT84): Error 1460 -> 1454, Warning 2714 -> 2717, somma cognitive
   71657 -> 71526, callable con cognitive oltre 200 da 7 a 6 (`DetailContent` del dettaglio
   Utenze scende a 187). Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 99 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R845 lookup Operazioni del Wiki: `_vehicle_reference` riusato per sessioni d'uso e attivita
+    (supera il runtime parcheggiato di R809), etichette calcolate una volta; l'attivita esce da
+    error sulla cognitive; file +2 righe entro K667;
+  - R846 checkpoint di ripresa Poste Online nel worker: quattro default `or []` ridondanti e
+    conteggio ripetuto in `_list_count`; cyclomatic 21 -> 9;
+  - R848 client ANPR: purpose id normalizzato in un helper condiviso, `or None` morto dopo un
+    testo di anomalia mai vuoto, costruttore dell'esito unificato; `c004_check_death` esce da
+    error; file di autenticazione non toccati;
+  - R849 pool credenziali SISTER nel worker: secondo controllo di completamento irraggiungibile
+    (nessun `await` fra i due controlli); concorrenza invariata; cognitive esce da error;
+  - R850 spiegazione anomalie Catasto (REORGANIZED con dedup reale): sezioni gemelle in un
+    componente, corpo del dialog estratto; DOM identico anche con distretto "08";
+  - nessuna modifica sicura: R847 calendario presenze personale (variante parcheggiata bloccata
+    dal ratchet per +1 cyclomatic su `formatHours`).
+- Gate INT86 (giro completo): backend 14619 passati; frontend 8647/8714 con 67 fallimenti per
+  timeout sotto carico su 12 file non toccati, tutti verdi rilanciati con due worker (973/973);
+  test del worker file per file verdi tranne 4 file SISTER che falliscono per l'ambiente (browser
+  Playwright assente, modulo `scripts` non importabile) e non importano i moduli toccati;
+  smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify
+  code a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT86 vs INT85): Error 1454 -> 1449, Warning 2717 -> 2718, somma cognitive
+  71526 -> 71499, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
