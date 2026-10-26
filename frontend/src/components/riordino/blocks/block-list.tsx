@@ -3,26 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { BlockCreatePanel, type BlockFormState } from "@/components/riordino/blocks/block-create-panel";
 import { RiordinoStatusBadge } from "@/components/riordino/shared/status-badge";
 import { errorMessageOr } from "@/lib/presentation";
 import { createRiordinoBlock, listRiordinoBlocks, previewRiordinoBlockSelection } from "@/lib/riordino-api";
 import type { RiordinoBlock, RiordinoBlockCreateInput, RiordinoBlockSelectionPreview } from "@/types/riordino";
-
-type BlockFormState = {
-  title: string;
-  description: string;
-  municipality: string;
-  selection_type: RiordinoBlockCreateInput["selection_type"];
-  codice_catastale: string;
-  administrative_unit: string;
-  foglio: string;
-  grid_code: string;
-  lot_code: string;
-  ade_particella_ids: string;
-  parcel_refs: string;
-  coordinator_user_id: string;
-  operator_user_ids: string;
-};
 
 const initialForm: BlockFormState = {
   title: "",
@@ -82,6 +67,38 @@ function buildPayload(form: BlockFormState): RiordinoBlockCreateInput {
     ade_particella_ids: parseIdList(form.ade_particella_ids),
     parcel_refs: parseParcelRefs(form.parcel_refs),
   };
+}
+
+function RiordinoBlockCard({ block }: { block: RiordinoBlock }) {
+  return (
+    <Link
+      href={`/riordino/blocchi/${block.id}`}
+      className="group rounded-3xl border border-[#d7e3d5] bg-gradient-to-br from-[#fbf8ef] to-white p-5 transition hover:-translate-y-0.5 hover:border-[#9dbb95] hover:shadow-lg"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#617c55]">{block.code}</p>
+          <h3 className="mt-2 text-lg font-semibold text-gray-950 group-hover:text-[#1d4e35]">{block.title}</h3>
+          <p className="mt-1 text-sm text-gray-500">{block.municipality ?? "Comune non specificato"}</p>
+        </div>
+        <RiordinoStatusBadge value={block.status} />
+      </div>
+      <div className="mt-5 grid grid-cols-3 gap-3 text-sm">
+        <div className="rounded-2xl bg-white/75 px-3 py-2">
+          <p className="text-xs text-gray-500">Particelle</p>
+          <p className="text-lg font-semibold text-gray-950">{block.parcel_count}</p>
+        </div>
+        <div className="rounded-2xl bg-white/75 px-3 py-2">
+          <p className="text-xs text-gray-500">Disall.</p>
+          <p className="text-lg font-semibold text-amber-700">{block.mismatch_count}</p>
+        </div>
+        <div className="rounded-2xl bg-white/75 px-3 py-2">
+          <p className="text-xs text-gray-500">Criterio</p>
+          <p className="truncate text-sm font-semibold text-gray-900">{block.selection_type}</p>
+        </div>
+      </div>
+    </Link>
+  );
 }
 
 export function RiordinoBlockList({ token, limit }: { token: string; limit?: number }) {
@@ -149,89 +166,15 @@ export function RiordinoBlockList({ token, limit }: { token: string; limit?: num
 
   return (
     <article className="panel-card">
-      <div className="mb-6 rounded-[28px] border border-[#d7e3d5] bg-[#fbf8ef] p-5">
-        <div className="mb-4">
-          <p className="section-title">Nuovo blocco operativo</p>
-          <p className="section-copy">Crea blocchi da particelle AdE per comune, foglio/lotto, lista ID AdE o riferimenti catastali.</p>
-        </div>
-        {formError ? <p className="mb-3 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{formError}</p> : null}
-        <div className="grid gap-3 lg:grid-cols-3">
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Titolo</span>
-            <input className="mt-1 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Comune label</span>
-            <input className="mt-1 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.municipality} onChange={(event) => setForm({ ...form, municipality: event.target.value })} />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Criterio</span>
-            <select className="mt-1 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.selection_type} onChange={(event) => setForm({ ...form, selection_type: event.target.value as BlockFormState["selection_type"] })}>
-              <option value="municipality">Comune</option>
-              <option value="lot">Foglio / lotto</option>
-              <option value="parcel_list">Lista particelle</option>
-              <option value="gis_selection">Selezione GIS</option>
-            </select>
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Codice catastale</span>
-            <input className="mt-1 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.codice_catastale} onChange={(event) => setForm({ ...form, codice_catastale: event.target.value })} />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Administrative unit</span>
-            <input className="mt-1 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.administrative_unit} onChange={(event) => setForm({ ...form, administrative_unit: event.target.value })} />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Foglio</span>
-            <input className="mt-1 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.foglio} onChange={(event) => setForm({ ...form, foglio: event.target.value })} />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Maglia</span>
-            <input className="mt-1 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.grid_code} onChange={(event) => setForm({ ...form, grid_code: event.target.value })} />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Lotto</span>
-            <input className="mt-1 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.lot_code} onChange={(event) => setForm({ ...form, lot_code: event.target.value })} />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">ID coordinatore</span>
-            <input className="mt-1 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.coordinator_user_id} onChange={(event) => setForm({ ...form, coordinator_user_id: event.target.value })} />
-          </label>
-          <label className="block text-sm lg:col-span-2">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">ID AdE particelle</span>
-            <textarea className="mt-1 min-h-20 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.ade_particella_ids} onChange={(event) => setForm({ ...form, ade_particella_ids: event.target.value })} placeholder="UUID separati da virgola o spazio" />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Operatori</span>
-            <textarea className="mt-1 min-h-20 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.operator_user_ids} onChange={(event) => setForm({ ...form, operator_user_ids: event.target.value })} placeholder="ID separati da virgola" />
-          </label>
-          <label className="block text-sm lg:col-span-3">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Riferimenti particelle</span>
-            <textarea className="mt-1 min-h-20 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.parcel_refs} onChange={(event) => setForm({ ...form, parcel_refs: event.target.value })} placeholder="Una riga per particella: H501;1;10" />
-          </label>
-          <label className="block text-sm lg:col-span-3">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Descrizione</span>
-            <textarea className="mt-1 min-h-20 w-full rounded-2xl border border-gray-200 px-3 py-2" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
-          </label>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" className="btn-secondary disabled:opacity-50" disabled={formBusy !== null} onClick={() => void runPreview()}>
-            {formBusy === "preview" ? "Preview..." : "Preview selezione"}
-          </button>
-          <button type="button" className="btn-primary disabled:opacity-50" disabled={formBusy !== null} onClick={() => void submitBlock()}>
-            {formBusy === "create" ? "Creazione..." : "Crea blocco"}
-          </button>
-        </div>
-        {preview ? (
-          <div className="mt-4 grid gap-3 text-sm md:grid-cols-5">
-            <div className="rounded-2xl bg-white px-3 py-2"><span className="text-gray-500">Particelle</span><p className="text-xl font-semibold">{preview.parcel_count}</p></div>
-            <div className="rounded-2xl bg-white px-3 py-2"><span className="text-gray-500">Allineate</span><p className="text-xl font-semibold text-emerald-700">{preview.matched_count}</p></div>
-            <div className="rounded-2xl bg-white px-3 py-2"><span className="text-gray-500">Disall.</span><p className="text-xl font-semibold text-amber-700">{preview.mismatch_count}</p></div>
-            <div className="rounded-2xl bg-white px-3 py-2"><span className="text-gray-500">Ambigue</span><p className="text-xl font-semibold text-orange-700">{preview.ambiguous_count}</p></div>
-            <div className="rounded-2xl bg-white px-3 py-2"><span className="text-gray-500">Chiavi mancanti</span><p className="text-xl font-semibold text-red-700">{preview.sister_missing_keys_count}</p></div>
-          </div>
-        ) : null}
-      </div>
+      <BlockCreatePanel
+        form={form}
+        onFormChange={setForm}
+        formError={formError}
+        formBusy={formBusy}
+        preview={preview}
+        onPreview={() => void runPreview()}
+        onSubmit={() => void submitBlock()}
+      />
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="section-title">Blocchi di riordino</p>
@@ -250,34 +193,7 @@ export function RiordinoBlockList({ token, limit }: { token: string; limit?: num
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {items.map((block) => (
-            <Link
-              key={block.id}
-              href={`/riordino/blocchi/${block.id}`}
-              className="group rounded-3xl border border-[#d7e3d5] bg-gradient-to-br from-[#fbf8ef] to-white p-5 transition hover:-translate-y-0.5 hover:border-[#9dbb95] hover:shadow-lg"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#617c55]">{block.code}</p>
-                  <h3 className="mt-2 text-lg font-semibold text-gray-950 group-hover:text-[#1d4e35]">{block.title}</h3>
-                  <p className="mt-1 text-sm text-gray-500">{block.municipality ?? "Comune non specificato"}</p>
-                </div>
-                <RiordinoStatusBadge value={block.status} />
-              </div>
-              <div className="mt-5 grid grid-cols-3 gap-3 text-sm">
-                <div className="rounded-2xl bg-white/75 px-3 py-2">
-                  <p className="text-xs text-gray-500">Particelle</p>
-                  <p className="text-lg font-semibold text-gray-950">{block.parcel_count}</p>
-                </div>
-                <div className="rounded-2xl bg-white/75 px-3 py-2">
-                  <p className="text-xs text-gray-500">Disall.</p>
-                  <p className="text-lg font-semibold text-amber-700">{block.mismatch_count}</p>
-                </div>
-                <div className="rounded-2xl bg-white/75 px-3 py-2">
-                  <p className="text-xs text-gray-500">Criterio</p>
-                  <p className="truncate text-sm font-semibold text-gray-900">{block.selection_type}</p>
-                </div>
-              </div>
-            </Link>
+            <RiordinoBlockCard key={block.id} block={block} />
           ))}
         </div>
       )}
