@@ -28,7 +28,7 @@ import {
   updateUtenzeSubject,
   uploadUtenzeSubjectDocument,
 } from "@/lib/api";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import { cn } from "@/lib/cn";
 import { buildPaymentNoticeSummary, type PaymentNoticeStatus } from "@/lib/utenze-payment-notices-summary";
 import { buildSubjectDocumentListView, SUBJECT_DOCUMENTS_COLLAPSED_LIMIT } from "@/lib/utenze-subject-documents";
@@ -247,7 +247,7 @@ function DetailContent({
         setSubject(response);
         setLoadError(null);
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Errore caricamento dettaglio soggetto");
+        setLoadError(errorMessageOr(error, "Errore caricamento dettaglio soggetto"));
       }
     }
 
@@ -402,7 +402,7 @@ function DetailContent({
         router.push(`/elaborazioni/batches/${batch.id}`);
       }
     } catch (error) {
-      setSubjectVisuraError(error instanceof Error ? error.message : "Errore avvio visura per soggetto");
+      setSubjectVisuraError(errorMessageOr(error, "Errore avvio visura per soggetto"));
     } finally {
       setIsRequestingSubjectVisura(false);
     }
@@ -421,7 +421,7 @@ function DetailContent({
         matched_folder_name: null,
         total_files_in_nas: 0,
         pending_files_in_nas: 0,
-        message: error instanceof Error ? error.message : "Verifica NAS non disponibile",
+        message: errorMessageOr(error, "Verifica NAS non disponibile"),
       });
     } finally {
       setIsLoadingNasStatus(false);
@@ -450,7 +450,7 @@ function DetailContent({
       setSubject(response);
       setSaveMessage("Scheda soggetto aggiornata.");
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore salvataggio soggetto");
+      setSaveError(errorMessageOr(error, "Errore salvataggio soggetto"));
     } finally {
       setIsSaving(false);
     }
@@ -461,7 +461,7 @@ function DetailContent({
       await updateUtenzeDocument(token, documentId, { doc_type: docType });
       await reloadSubject();
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore aggiornamento documento");
+      setSaveError(errorMessageOr(error, "Errore aggiornamento documento"));
     }
   }
 
@@ -474,7 +474,7 @@ function DetailContent({
       await reloadSubject();
       setSaveMessage("Classificazione contenutistica documento aggiornata.");
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore classificazione contenuto documento");
+      setSaveError(errorMessageOr(error, "Errore classificazione contenuto documento"));
     } finally {
       setClassifyingContentDocumentId(null);
     }
@@ -493,7 +493,7 @@ function DetailContent({
         `Import NAS completato da ${result.matched_folder_name}: ${result.created_documents} documenti creati, ${result.updated_documents} aggiornati.`,
       );
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore import documenti da NAS");
+      setSaveError(errorMessageOr(error, "Errore import documenti da NAS"));
     } finally {
       setIsImportingFromNas(false);
     }
@@ -509,7 +509,7 @@ function DetailContent({
         setSelectedNasPath(response[0].nas_folder_path);
       }
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore caricamento cartelle NAS candidate");
+      setSaveError(errorMessageOr(error, "Errore caricamento cartelle NAS candidate"));
     } finally {
       setIsLoadingNasCandidates(false);
     }
@@ -535,7 +535,7 @@ function DetailContent({
       await loadNasImportStatus();
       setSaveMessage("Percorso NAS salvato sulla scheda soggetto.");
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore salvataggio percorso NAS");
+      setSaveError(errorMessageOr(error, "Errore salvataggio percorso NAS"));
     } finally {
       setIsSavingNasPath(false);
     }
@@ -564,7 +564,7 @@ function DetailContent({
           : `${manualUploadItems.length} documenti caricati manualmente e associati al soggetto.`,
       );
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore caricamento manuale documento");
+      setSaveError(errorMessageOr(error, "Errore caricamento manuale documento"));
     } finally {
       setIsUploadingManualDocument(false);
     }
@@ -588,7 +588,7 @@ function DetailContent({
       setDeletePassword("");
       setSaveMessage("Documento eliminato.");
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore eliminazione documento");
+      setSaveError(errorMessageOr(error, "Errore eliminazione documento"));
     } finally {
       setIsDeletingDocument(false);
     }
@@ -707,7 +707,7 @@ function DetailContent({
 
       setPreviewKind(nextPreviewKind);
     } catch (error) {
-      setPreviewError(error instanceof Error ? error.message : "Errore caricamento anteprima documento");
+      setPreviewError(errorMessageOr(error, "Errore caricamento anteprima documento"));
     } finally {
       setIsLoadingPreview(false);
     }
