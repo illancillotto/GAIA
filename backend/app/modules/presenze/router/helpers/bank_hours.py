@@ -132,7 +132,8 @@ def _build_bank_hours_dashboard(
         snapshots = snapshots_by_collaborator.get(collaborator.id, [])
         # _load_bank_hours_context already keeps only rows up to date_to.
         scoped_snapshots = [item for item in snapshots if date_from is None or item.period_start >= date_from]
-        latest_snapshot = snapshots[-1] if snapshots else None
+        # One presence check: an empty transient summary yields the same 0/None defaults.
+        latest_snapshot = snapshots[-1] if snapshots else PresenzeEventSummary()
         adjustments = adjustments_by_collaborator.get(collaborator.id, [])
         approved_adjustments = [item for item in adjustments if item.approval_status == "approved"]
         scoped_adjustments = [item for item in adjustments if date_from is None or item.adjustment_date >= date_from]
@@ -140,10 +141,10 @@ def _build_bank_hours_dashboard(
         pending_adjustment_count = sum(1 for item in scoped_adjustments if item.approval_status == "pending")
         manual_adjustment_count = len(scoped_adjustments)
         liquidation_minutes_total = sum(-item.delta_minutes for item in approved_adjustments if item.kind == "liquidation")
-        imported_prev_balance_minutes = (latest_snapshot.residuo_prec_minutes or 0) if latest_snapshot is not None else 0
+        imported_prev_balance_minutes = latest_snapshot.residuo_prec_minutes or 0
         imported_accrued_minutes = sum((item.spettante_minutes or 0) for item in scoped_snapshots)
         imported_used_minutes = sum((item.fruito_minutes or 0) for item in scoped_snapshots)
-        imported_balance_minutes = (latest_snapshot.saldo_totale_minutes or 0) if latest_snapshot is not None else 0
+        imported_balance_minutes = latest_snapshot.saldo_totale_minutes or 0
         effective_balance_minutes = imported_balance_minutes + approved_adjustment_minutes
         available_debit_minutes = max(effective_balance_minutes, 0)
         item = PresenzeBankHoursBalanceItemResponse(
@@ -166,8 +167,8 @@ def _build_bank_hours_dashboard(
             liquidation_minutes_total=liquidation_minutes_total,
             manual_adjustment_count=manual_adjustment_count,
             pending_adjustment_count=pending_adjustment_count,
-            latest_snapshot_period_start=latest_snapshot.period_start if latest_snapshot is not None else None,
-            latest_snapshot_period_end=latest_snapshot.period_end if latest_snapshot is not None else None,
+            latest_snapshot_period_start=latest_snapshot.period_start,
+            latest_snapshot_period_end=latest_snapshot.period_end,
             last_adjustment_date=scoped_adjustments[0].adjustment_date if scoped_adjustments else None,
             last_adjustment_status=scoped_adjustments[0].approval_status if scoped_adjustments else None,
         )

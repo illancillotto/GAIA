@@ -1590,6 +1590,81 @@ def test_bank_hours_dashboard_totals_follow_filtered_items(
     assert dashboard.date_to == date(2026, 5, 31)
 
 
+def _bank_snapshot(start: date, end: date, *, prev: int | None, accrued: int | None, used: int | None, total: int | None):
+    return SimpleNamespace(
+        period_start=start, period_end=end, residuo_prec_minutes=prev,
+        spettante_minutes=accrued, fruito_minutes=used, saldo_totale_minutes=total,
+    )
+
+
+@pytest.mark.parametrize(
+    ("snapshots", "date_from", "expected"),
+    [
+        ([], None, (0, 0, 0, 0, None, None)),
+        ([], date(2026, 5, 1), (0, 0, 0, 0, None, None)),
+        (
+            [_bank_snapshot(date(2026, 5, 1), date(2026, 5, 31), prev=None, accrued=None, used=None, total=None)],
+            None,
+            (0, 0, 0, 0, date(2026, 5, 1), date(2026, 5, 31)),
+        ),
+        (
+            [
+                _bank_snapshot(date(2026, 4, 1), date(2026, 4, 30), prev=5, accrued=30, used=10, total=25),
+                _bank_snapshot(date(2026, 5, 1), date(2026, 5, 31), prev=25, accrued=40, used=15, total=50),
+            ],
+            None,
+            (25, 70, 25, 50, date(2026, 5, 1), date(2026, 5, 31)),
+        ),
+        (
+            [
+                _bank_snapshot(date(2026, 4, 1), date(2026, 4, 30), prev=5, accrued=30, used=10, total=25),
+                _bank_snapshot(date(2026, 5, 1), date(2026, 5, 31), prev=25, accrued=40, used=15, total=50),
+            ],
+            date(2026, 5, 1),
+            (25, 40, 15, 50, date(2026, 5, 1), date(2026, 5, 31)),
+        ),
+        (
+            [_bank_snapshot(date(2026, 4, 1), date(2026, 4, 30), prev=7, accrued=30, used=10, total=-12)],
+            date(2026, 5, 1),
+            (7, 0, 0, -12, date(2026, 4, 1), date(2026, 4, 30)),
+        ),
+    ],
+)
+def test_bank_hours_dashboard_latest_snapshot_fields(
+    monkeypatch: pytest.MonkeyPatch, snapshots, date_from: date | None, expected
+) -> None:
+    collaborator = SimpleNamespace(
+        id=uuid.uuid4(), employee_code="1854", name="Collaboratore", company_code="53", application_user_id=None
+    )
+    monkeypatch.setattr(router, "_load_latest_template_codes_by_collaborator", lambda *_args: {})
+    monkeypatch.setattr(
+        router, "_load_bank_hours_context", lambda *_args, **_kwargs: ({collaborator.id: snapshots}, {})
+    )
+    monkeypatch.setattr(
+        router, "_resolve_collaborator_contract_profile",
+        lambda *_args, **_kwargs: (SimpleNamespace(contract_kind="operaio", standard_daily_minutes=420), "explicit"),
+    )
+
+    dashboard = router._build_bank_hours_dashboard(
+        _QueuedDb([collaborator]), date_from=date_from, date_to=None, q=None
+    )
+
+    [item] = dashboard.items
+    assert (
+        item.imported_prev_balance_minutes, item.imported_accrued_minutes, item.imported_used_minutes,
+        item.imported_balance_minutes, item.latest_snapshot_period_start, item.latest_snapshot_period_end,
+    ) == expected
+    assert item.effective_balance_minutes == expected[3]
+    assert item.available_debit_minutes == max(expected[3], 0)
+    assert dashboard.imported_balance_total_minutes == expected[3]
+    assert dashboard.negative_balance_total == int(expected[3] < 0)
+    payload = item.model_dump()
+    assert type(payload["imported_prev_balance_minutes"]) is int
+    assert type(payload["imported_balance_minutes"]) is int
+    keys = list(payload)
+    assert keys.index("latest_snapshot_period_start") + 1 == keys.index("latest_snapshot_period_end")
+
+
 def test_recovery_and_bank_hours_dashboard_filter_and_aggregate_paths(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
