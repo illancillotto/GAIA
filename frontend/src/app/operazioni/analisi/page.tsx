@@ -24,6 +24,7 @@ import {
   getAnalyticsAvailablePeriods,
   getUnresolvedTransactions,
   getOperatorDetail,
+  type AnalyticsParams,
   type OperatorDetailResponse,
   type PersistedUnresolvedRow,
 } from "@/features/operazioni/api/client";
@@ -1132,19 +1133,29 @@ function CarburantePanel({ params }: { params: { from_date?: string; to_date?: s
   );
 }
 
-function KmPanel({ params }: { params: { from_date?: string; to_date?: string; granularity: "day" | "week" | "month" } }) {
-  const [data, setData] = useState<KmData | null>(null);
+// Shared loading state of the panels that fetch one analytics endpoint by period and granularity.
+function useGranularAnalytics<T>(
+  fetcher: (params: AnalyticsParams) => Promise<T>,
+  params: { from_date?: string; to_date?: string; granularity: "day" | "week" | "month" },
+) {
+  const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { from_date, to_date, granularity } = params;
 
   useEffect(() => {
     setLoading(true);
-    getAnalyticsKm({ from_date, to_date, granularity })
+    fetcher({ from_date, to_date, granularity })
       .then(setData)
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [from_date, to_date, granularity]);
+  }, [fetcher, from_date, to_date, granularity]);
+
+  return { data, loading, error };
+}
+
+function KmPanel({ params }: { params: { from_date?: string; to_date?: string; granularity: "day" | "week" | "month" } }) {
+  const { data, loading, error } = useGranularAnalytics<KmData>(getAnalyticsKm, params);
 
   if (loading) return <div className="grid gap-4 md:grid-cols-2"><LoadingCard /><LoadingCard /></div>;
   if (error || !data) return <p className="text-sm text-rose-600">{error ?? "Errore caricamento"}</p>;
@@ -1238,18 +1249,7 @@ function KmPanel({ params }: { params: { from_date?: string; to_date?: string; g
 }
 
 function OrePanel({ params }: { params: { from_date?: string; to_date?: string; granularity: "day" | "week" | "month" } }) {
-  const [data, setData] = useState<WorkHoursData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const { from_date, to_date, granularity } = params;
-
-  useEffect(() => {
-    setLoading(true);
-    getAnalyticsWorkHours({ from_date, to_date, granularity })
-      .then(setData)
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [from_date, to_date, granularity]);
+  const { data, loading, error } = useGranularAnalytics<WorkHoursData>(getAnalyticsWorkHours, params);
 
   if (loading) return <div className="grid gap-4 md:grid-cols-2"><LoadingCard /><LoadingCard /></div>;
   if (error || !data) return <p className="text-sm text-rose-600">{error ?? "Errore caricamento"}</p>;

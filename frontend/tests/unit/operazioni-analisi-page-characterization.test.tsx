@@ -329,6 +329,30 @@ describe("CarburantePanel", () => {
 });
 
 describe("KmPanel and OrePanel", () => {
+  test.each([
+    ["Chilometri", "getAnalyticsKm"],
+    ["Ore lavoro", "getAnalyticsWorkHours"],
+  ] as const)("%s loads once per filter change with the selected period", async (tab, api) => {
+    renderPage();
+    await openTab(new RegExp(`^${tab}`));
+    const [fromInput, toInput] = screen.getAllByDisplayValue(/\d{4}-\d{2}-\d{2}/);
+    await waitFor(() => expect(mocks[api]).toHaveBeenCalledTimes(1));
+    expect(mocks[api]).toHaveBeenLastCalledWith({
+      from_date: (fromInput as HTMLInputElement).value,
+      to_date: (toInput as HTMLInputElement).value,
+      granularity: "month",
+    });
+
+    fireEvent.change(fromInput, { target: { value: "2026-01-01" } });
+    await waitFor(() => expect(mocks[api]).toHaveBeenCalledTimes(2));
+    fireEvent.change(toInput, { target: { value: "2026-02-01" } });
+    await waitFor(() => expect(mocks[api]).toHaveBeenCalledTimes(3));
+    fireEvent.change(screen.getByDisplayValue("Mensile"), { target: { value: "week" } });
+    await waitFor(() => expect(mocks[api]).toHaveBeenCalledTimes(4));
+    expect(mocks[api]).toHaveBeenLastCalledWith({ from_date: "2026-01-01", to_date: "2026-02-01", granularity: "week" });
+    expect(screen.queryByText("Errore caricamento")).not.toBeInTheDocument();
+  });
+
   test("renders km extremes, durations, charts and tables", async () => {
     const session = { session_id: "s", vehicle_label: "Fiat Panda", started_at: "", ended_at: "", km: 12 };
     mocks.getAnalyticsKm.mockResolvedValue({
