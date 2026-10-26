@@ -13,7 +13,8 @@ import {
   hasIncompleteParcelKey,
   selectParcelRoleBadge,
 } from "./parcel-popup-presentation";
-import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectOverlayLayerFillToggle, selectOverlayLayerPersistenceBadge } from "./overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectOverlayLayerPersistenceBadge } from "./overlay-popup-presentation";
+import { OverlayLayerImportStats, OverlayLayerStyleControls } from "./overlay-layer-panels";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -2001,24 +2002,7 @@ export default function CatastoGisPage() {
                               Visibile
                             </label>
                           </div>
-                          {layer.importStats ? (
-                            <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px]">
-                              <div className="rounded-xl bg-emerald-50/70 px-2 py-2">
-                                <div className="font-semibold text-emerald-700">{layer.importStats.found.toLocaleString("it-IT")}</div>
-                                <div className="text-emerald-900/45">trovate</div>
-                              </div>
-                              <div className="rounded-xl bg-indigo-50/70 px-2 py-2">
-                                <div className="font-semibold text-indigo-700">{layer.importStats.withGeometry.toLocaleString("it-IT")}</div>
-                                <div className="text-indigo-900/45">in mappa</div>
-                              </div>
-                              <div className="rounded-xl bg-amber-50/80 px-2 py-2">
-                                <div className="font-semibold text-amber-700">
-                                  {(layer.importStats.notFound + layer.importStats.multiple + layer.importStats.invalid).toLocaleString("it-IT")}
-                                </div>
-                                <div className="text-amber-900/45">scarti</div>
-                              </div>
-                            </div>
-                          ) : null}
+                          {layer.importStats ? <OverlayLayerImportStats importStats={layer.importStats} /> : null}
                           <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
                             <input
                               value={layer.name}
@@ -2034,38 +2018,7 @@ export default function CatastoGisPage() {
                               title="Colore layer"
                             />
                           </div>
-                          <div className="mt-3 rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-2">
-                            <button
-                              type="button"
-                              onClick={() => updateOverlayLayer(layer.layer_key, (item) => ({ ...item, showFill: !(item.showFill ?? true) }))}
-                              className={`mb-2.5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-all ${
-                                selectOverlayLayerFillToggle(layer.showFill).buttonClassName
-                              }`}
-                            >
-                              <span className={`h-1.5 w-1.5 rounded-full transition-colors ${selectOverlayLayerFillToggle(layer.showFill).dotClassName}`} />
-                              Riempimento
-                            </button>
-                            <div className="flex items-center justify-between text-[11px] text-gray-500">
-                              <span className="font-medium text-gray-600">Opacità</span>
-                              <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-gray-700 shadow-sm">
-                                {Math.round(layer.opacity * 100)}%
-                              </span>
-                            </div>
-                            <input
-                              type="range"
-                              min="5"
-                              max="100"
-                              step="5"
-                              value={Math.round(layer.opacity * 100)}
-                              onChange={(e) =>
-                                updateOverlayLayer(layer.layer_key, (item) => ({
-                                  ...item,
-                                  opacity: Number(e.target.value) / 100,
-                                }))
-                              }
-                              className="w-full accent-emerald-600"
-                            />
-                          </div>
+                          <OverlayLayerStyleControls layer={layer} updateOverlayLayer={updateOverlayLayer} />
                           <div className="mt-3 grid grid-cols-2 gap-2">
                             <button
                               type="button"
