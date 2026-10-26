@@ -5,14 +5,14 @@ import * as XLSX from "xlsx";
 
 import type { CatIndiceBreakdownSummary, CatIndiceGroupSummary, CatIndiceOverview } from "@/types/catasto";
 
+import { DISTRETTI_INDICE_FILTER_ALL, DistrettiIndiceFilter } from "./distretti-indice-filter";
+
 const INDEX_COLORS: Record<string, string> = {
   alta_pressione: "#14532d",
   bassa_pressione: "#1d4ed8",
   canaletta: "#ea580c",
   non_classificato: "#64748b",
 };
-
-const DISTRETTI_INDICE_FILTER_ALL = "__all__";
 
 const DISTRETTO_CODE_ALIASES: Record<string, string> = {
   "291": "29a",
@@ -249,6 +249,25 @@ function formatEuro(value: number): string {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(value);
 }
 
+type DistrettoMetricColumn = {
+  key: Exclude<keyof DistrettoTableTotals, "haRiferimento">;
+  label: string;
+  format: (value: number) => string;
+  cellClassName: string;
+  totalClassName: string;
+};
+
+const DISTRETTO_METRIC_COLUMNS: DistrettoMetricColumn[] = [
+  { key: "particelle", label: "Particelle", format: formatInteger, cellClassName: "px-3 py-2.5 text-right text-slate-700", totalClassName: "px-3 py-3 text-right" },
+  { key: "aRuolo", label: "A ruolo", format: formatInteger, cellClassName: "px-3 py-2.5 text-right text-slate-700", totalClassName: "px-3 py-3 text-right" },
+  { key: "conAnagrafica", label: "Con anagrafica", format: formatInteger, cellClassName: "px-3 py-2.5 text-right text-slate-700", totalClassName: "px-3 py-3 text-right" },
+  { key: "supIrrigata", label: "Sup. irrigata (ha)", format: formatHa, cellClassName: "px-3 py-2.5 text-right text-slate-700", totalClassName: "px-3 py-3 text-right" },
+  { key: "importoRuolo", label: "Importo ruolo", format: formatEuro, cellClassName: "px-4 py-2.5 text-right font-semibold text-[#1d4e35]", totalClassName: "px-4 py-3 text-right text-[#1d4e35]" },
+  { key: "importoRuoloManutenzione", label: "0648 Manut.", format: formatEuro, cellClassName: "px-3 py-2.5 text-right text-slate-700", totalClassName: "px-3 py-3 text-right" },
+  { key: "importoRuoloIrrigazione", label: "0668 Irrig.", format: formatEuro, cellClassName: "px-3 py-2.5 text-right text-slate-700", totalClassName: "px-3 py-3 text-right" },
+  { key: "importoRuoloIstituzionale", label: "0985 Ist.", format: formatEuro, cellClassName: "px-4 py-2.5 text-right text-slate-700", totalClassName: "px-4 py-3 text-right" },
+];
+
 function SortableHeader({
   label,
   sortKey,
@@ -289,6 +308,76 @@ function getNextSort(current: DistrettoSortState, sortKey: DistrettoSortKey): Di
     key: sortKey,
     direction: current.key === sortKey && current.direction === "asc" ? "desc" : "asc",
   };
+}
+
+function DistrettiTableGrid({
+  isLoading,
+  rows,
+  totals,
+  sort,
+  onSort,
+}: {
+  isLoading: boolean;
+  rows: DistrettoTableRow[];
+  totals: DistrettoTableTotals;
+  sort: DistrettoSortState;
+  onSort: (key: DistrettoSortKey) => void;
+}) {
+  return (
+    <div className="mt-6 overflow-x-auto rounded-3xl border border-[#d7e4da]">
+      {isLoading ? (
+        <div className="bg-gray-50 px-4 py-5 text-sm text-gray-500">Caricamento quadro distretti...</div>
+      ) : rows.length === 0 ? (
+        <div className="bg-gray-50 px-4 py-5 text-sm text-gray-500">Nessun distretto disponibile.</div>
+      ) : (
+        <table className="w-full min-w-[1120px] text-sm">
+          <thead>
+            <tr className="bg-[#f7fbf8] text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5f7d68]">
+              <SortableHeader label="Indice" sortKey="indice" currentSort={sort} onSort={onSort} />
+              <SortableHeader label="N°" sortKey="num" currentSort={sort} onSort={onSort} />
+              <SortableHeader label="Nome" sortKey="nome" currentSort={sort} onSort={onSort} />
+              <SortableHeader label="Ha riferimento" sortKey="haRiferimento" currentSort={sort} align="right" onSort={onSort} />
+              {DISTRETTO_METRIC_COLUMNS.map((column) => (
+                <SortableHeader key={column.key} label={column.label} sortKey={column.key} currentSort={sort} align="right" onSort={onSort} />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={`${row.indiceKey}-${row.num}`} className="border-t border-[#eef4ef] bg-white">
+                <td className="px-4 py-2.5">
+                  <span className="inline-flex items-center gap-2 text-sm text-slate-800">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: INDEX_COLORS[row.indiceKey] ?? INDEX_COLORS.non_classificato }}
+                    />
+                    {row.indiceLabel}
+                  </span>
+                </td>
+                <td className="px-3 py-2.5 font-semibold text-slate-900">{row.num}</td>
+                <td className="px-3 py-2.5 text-slate-800">{row.nome}</td>
+                <td className="px-3 py-2.5 text-right text-slate-700">{row.haRiferimento != null ? formatHa(row.haRiferimento) : "—"}</td>
+                {DISTRETTO_METRIC_COLUMNS.map((column) => (
+                  <td key={column.key} className={column.cellClassName}>{column.format(row[column.key])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-[#d7e4da] bg-[#f7fbf8] font-semibold text-slate-900">
+              <td className="px-4 py-3" colSpan={3}>
+                Totale ({formatInteger(rows.length)} distretti)
+              </td>
+              <td className="px-3 py-3 text-right">{formatHa(totals.haRiferimento)}</td>
+              {DISTRETTO_METRIC_COLUMNS.map((column) => (
+                <td key={column.key} className={column.totalClassName}>{column.format(totals[column.key])}</td>
+              ))}
+            </tr>
+          </tfoot>
+        </table>
+      )}
+    </div>
+  );
 }
 
 export function DistrettiIndiciTable({
@@ -340,49 +429,7 @@ export function DistrettiIndiciTable({
           </p>
         </div>
         <div className="flex max-w-full flex-col items-stretch gap-3 sm:items-end">
-          <div>
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5f7d68]">Filtra per indice</p>
-            <div
-              className="rounded-[1.75rem] border border-[#d7e4da] bg-[#f7fbf8] p-1.5 shadow-sm"
-              role="radiogroup"
-              aria-label="Filtra per indice"
-            >
-              <div className="flex max-w-full flex-wrap gap-1">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={indiceFilter === DISTRETTI_INDICE_FILTER_ALL}
-                  className={
-                    indiceFilter === DISTRETTI_INDICE_FILTER_ALL
-                      ? "rounded-full bg-[#1d4e35] px-3.5 py-2 text-xs font-semibold text-white shadow-sm"
-                      : "rounded-full px-3.5 py-2 text-xs font-semibold text-[#5f7d68] transition hover:bg-white hover:text-[#1d4e35]"
-                  }
-                  onClick={() => setIndiceFilter(DISTRETTI_INDICE_FILTER_ALL)}
-                >
-                  Tutti
-                </button>
-                {indiceOptions.map((item) => {
-                  const isSelected = indiceFilter === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      className={
-                        isSelected
-                          ? "rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-[#1d4e35] shadow-sm ring-1 ring-[#1d4e35]/15"
-                          : "rounded-full px-3.5 py-2 text-xs font-semibold text-[#5f7d68] transition hover:bg-white hover:text-[#1d4e35]"
-                      }
-                      onClick={() => setIndiceFilter(item.key)}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <DistrettiIndiceFilter options={indiceOptions} value={indiceFilter} onChange={setIndiceFilter} />
           <button
             type="button"
             className="rounded-full border border-[#1d4e35] bg-[#1d4e35] px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#163c29] disabled:cursor-not-allowed disabled:opacity-50"
@@ -403,74 +450,7 @@ export function DistrettiIndiciTable({
         </span>
       </div>
 
-      <div className="mt-6 overflow-x-auto rounded-3xl border border-[#d7e4da]">
-        {isLoading ? (
-          <div className="bg-gray-50 px-4 py-5 text-sm text-gray-500">Caricamento quadro distretti...</div>
-        ) : rows.length === 0 ? (
-          <div className="bg-gray-50 px-4 py-5 text-sm text-gray-500">Nessun distretto disponibile.</div>
-        ) : (
-          <table className="w-full min-w-[1120px] text-sm">
-            <thead>
-              <tr className="bg-[#f7fbf8] text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5f7d68]">
-                <SortableHeader label="Indice" sortKey="indice" currentSort={sort} onSort={handleSort} />
-                <SortableHeader label="N°" sortKey="num" currentSort={sort} onSort={handleSort} />
-                <SortableHeader label="Nome" sortKey="nome" currentSort={sort} onSort={handleSort} />
-                <SortableHeader label="Ha riferimento" sortKey="haRiferimento" currentSort={sort} align="right" onSort={handleSort} />
-                <SortableHeader label="Particelle" sortKey="particelle" currentSort={sort} align="right" onSort={handleSort} />
-                <SortableHeader label="A ruolo" sortKey="aRuolo" currentSort={sort} align="right" onSort={handleSort} />
-                <SortableHeader label="Con anagrafica" sortKey="conAnagrafica" currentSort={sort} align="right" onSort={handleSort} />
-                <SortableHeader label="Sup. irrigata (ha)" sortKey="supIrrigata" currentSort={sort} align="right" onSort={handleSort} />
-                <SortableHeader label="Importo ruolo" sortKey="importoRuolo" currentSort={sort} align="right" onSort={handleSort} />
-                <SortableHeader label="0648 Manut." sortKey="importoRuoloManutenzione" currentSort={sort} align="right" onSort={handleSort} />
-                <SortableHeader label="0668 Irrig." sortKey="importoRuoloIrrigazione" currentSort={sort} align="right" onSort={handleSort} />
-                <SortableHeader label="0985 Ist." sortKey="importoRuoloIstituzionale" currentSort={sort} align="right" onSort={handleSort} />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={`${row.indiceKey}-${row.num}`} className="border-t border-[#eef4ef] bg-white">
-                  <td className="px-4 py-2.5">
-                    <span className="inline-flex items-center gap-2 text-sm text-slate-800">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: INDEX_COLORS[row.indiceKey] ?? INDEX_COLORS.non_classificato }}
-                      />
-                      {row.indiceLabel}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 font-semibold text-slate-900">{row.num}</td>
-                  <td className="px-3 py-2.5 text-slate-800">{row.nome}</td>
-                  <td className="px-3 py-2.5 text-right text-slate-700">{row.haRiferimento != null ? formatHa(row.haRiferimento) : "—"}</td>
-                  <td className="px-3 py-2.5 text-right text-slate-700">{formatInteger(row.particelle)}</td>
-                  <td className="px-3 py-2.5 text-right text-slate-700">{formatInteger(row.aRuolo)}</td>
-                  <td className="px-3 py-2.5 text-right text-slate-700">{formatInteger(row.conAnagrafica)}</td>
-                  <td className="px-3 py-2.5 text-right text-slate-700">{formatHa(row.supIrrigata)}</td>
-                  <td className="px-4 py-2.5 text-right font-semibold text-[#1d4e35]">{formatEuro(row.importoRuolo)}</td>
-                  <td className="px-3 py-2.5 text-right text-slate-700">{formatEuro(row.importoRuoloManutenzione)}</td>
-                  <td className="px-3 py-2.5 text-right text-slate-700">{formatEuro(row.importoRuoloIrrigazione)}</td>
-                  <td className="px-4 py-2.5 text-right text-slate-700">{formatEuro(row.importoRuoloIstituzionale)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-[#d7e4da] bg-[#f7fbf8] font-semibold text-slate-900">
-                <td className="px-4 py-3" colSpan={3}>
-                  Totale ({formatInteger(rows.length)} distretti)
-                </td>
-                <td className="px-3 py-3 text-right">{formatHa(totals.haRiferimento)}</td>
-                <td className="px-3 py-3 text-right">{formatInteger(totals.particelle)}</td>
-                <td className="px-3 py-3 text-right">{formatInteger(totals.aRuolo)}</td>
-                <td className="px-3 py-3 text-right">{formatInteger(totals.conAnagrafica)}</td>
-                <td className="px-3 py-3 text-right">{formatHa(totals.supIrrigata)}</td>
-                <td className="px-4 py-3 text-right text-[#1d4e35]">{formatEuro(totals.importoRuolo)}</td>
-                <td className="px-3 py-3 text-right">{formatEuro(totals.importoRuoloManutenzione)}</td>
-                <td className="px-3 py-3 text-right">{formatEuro(totals.importoRuoloIrrigazione)}</td>
-                <td className="px-4 py-3 text-right">{formatEuro(totals.importoRuoloIstituzionale)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        )}
-      </div>
+      <DistrettiTableGrid isLoading={isLoading} rows={rows} totals={totals} sort={sort} onSort={handleSort} />
     </article>
   );
 }
