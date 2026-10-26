@@ -532,15 +532,15 @@ def _find_operazioni_usage_session_by_id(db: Session, current_user: ApplicationU
             excerpt=f"Usage session {session_id} non presente nel dominio Operazioni.",
         )
 
-    vehicle = db.get(Vehicle, session.vehicle_id)
+    vehicle_code, vehicle_name, vehicle_label = _vehicle_reference(db, session.vehicle_id)
     started_by = db.get(ApplicationUser, session.started_by_user_id)
     actual_driver = db.get(ApplicationUser, session.actual_driver_user_id) if session.actual_driver_user_id is not None else None
     team = db.get(Team, session.team_id) if session.team_id is not None else None
     payload = {
         "id": str(session.id),
         "vehicle_id": str(session.vehicle_id),
-        "vehicle_code": vehicle.code if vehicle is not None else None,
-        "vehicle_name": vehicle.name if vehicle is not None else None,
+        "vehicle_code": vehicle_code,
+        "vehicle_name": vehicle_name,
         "started_by_user_id": session.started_by_user_id,
         "started_by_username": started_by.username if started_by is not None else None,
         "actual_driver_user_id": session.actual_driver_user_id,
@@ -561,12 +561,12 @@ def _find_operazioni_usage_session_by_id(db: Session, current_user: ApplicationU
     }
     answer = (
         "Lookup sessione d'uso Operazioni: "
-        f"mezzo {vehicle.code if vehicle is not None else session.vehicle_id}, stato {session.status}, "
+        f"mezzo {vehicle_label}, stato {session.status}, "
         f"driver {actual_driver.username if actual_driver is not None else started_by.username if started_by is not None else 'n/d'}, "
         f"avvio {session.started_at.isoformat()}, fine {session.ended_at.isoformat() if session.ended_at is not None else 'n/d'}."
     )
     excerpt = (
-        f"Usage session {session.id}, vehicle {vehicle.code if vehicle is not None else session.vehicle_id}, "
+        f"Usage session {session.id}, vehicle {vehicle_label}, "
         f"status {session.status}, driver {actual_driver.username if actual_driver is not None else 'n/d'}."
     )
     return build_live_data_response(
@@ -601,7 +601,7 @@ def _find_operazioni_activity_by_id(db: Session, current_user: ApplicationUser, 
         )
 
     catalog = db.get(ActivityCatalog, activity.activity_catalog_id)
-    vehicle = db.get(Vehicle, activity.vehicle_id) if activity.vehicle_id is not None else None
+    vehicle_code, vehicle_name, _ = _vehicle_reference(db, activity.vehicle_id) if activity.vehicle_id is not None else (None, None, None)
     operator = db.get(ApplicationUser, activity.operator_user_id)
     reviewer = db.get(ApplicationUser, activity.reviewed_by_user_id) if activity.reviewed_by_user_id is not None else None
     team = db.get(Team, activity.team_id) if activity.team_id is not None else None
@@ -616,8 +616,8 @@ def _find_operazioni_activity_by_id(db: Session, current_user: ApplicationUser, 
         "team_id": str(activity.team_id) if activity.team_id is not None else None,
         "team_name": team.name if team is not None else None,
         "vehicle_id": str(activity.vehicle_id) if activity.vehicle_id is not None else None,
-        "vehicle_code": vehicle.code if vehicle is not None else None,
-        "vehicle_name": vehicle.name if vehicle is not None else None,
+        "vehicle_code": vehicle_code,
+        "vehicle_name": vehicle_name,
         "vehicle_usage_session_id": str(activity.vehicle_usage_session_id) if activity.vehicle_usage_session_id is not None else None,
         "status": activity.status,
         "started_at": activity.started_at.isoformat(),
@@ -633,17 +633,19 @@ def _find_operazioni_activity_by_id(db: Session, current_user: ApplicationUser, 
         "review_note": activity.review_note,
         "server_received_at": activity.server_received_at.isoformat() if activity.server_received_at is not None else None,
     }
+    catalog_label = catalog.code if catalog is not None else activity.activity_catalog_id
+    operator_label = operator.username if operator is not None else activity.operator_user_id
     answer = (
         "Lookup attività Operazioni: "
         f"{catalog.name if catalog is not None else 'Attività'} "
-        f"({catalog.code if catalog is not None else activity.activity_catalog_id}), "
-        f"stato {activity.status}, operatore {operator.username if operator is not None else activity.operator_user_id}, "
-        f"mezzo {vehicle.code if vehicle is not None else 'n/d'}, "
+        f"({catalog_label}), "
+        f"stato {activity.status}, operatore {operator_label}, "
+        f"mezzo {vehicle_code if vehicle_code is not None else 'n/d'}, "
         f"review {activity.review_outcome or 'non presente'}."
     )
     excerpt = (
-        f"Activity {activity.id}, catalog {catalog.code if catalog is not None else activity.activity_catalog_id}, "
-        f"status {activity.status}, operator {operator.username if operator is not None else activity.operator_user_id}."
+        f"Activity {activity.id}, catalog {catalog_label}, "
+        f"status {activity.status}, operator {operator_label}."
     )
     return build_live_data_response(
         answer=answer,
