@@ -350,15 +350,16 @@ def _load_workbook_with_fallback(file_bytes: bytes):
     try:
         return load_workbook(filename=BytesIO(file_bytes), read_only=True, data_only=True)
     except Exception as exc:
-        repaired = _sanitize_stylesheet_font_family(file_bytes)
-        if repaired is not None:
-            try:
-                return load_workbook(filename=BytesIO(repaired), read_only=True, data_only=True)
-            except Exception:
-                pass
-        raise MeterReadingsParseError(
-            "File Excel non leggibile. Salvare nuovamente il file come .xlsx da Excel o LibreOffice e riprovare."
-        ) from exc
+        load_error = exc
+    repaired = _sanitize_stylesheet_font_family(file_bytes)
+    if repaired is not None:
+        try:
+            return load_workbook(filename=BytesIO(repaired), read_only=True, data_only=True)
+        except Exception:
+            pass
+    raise MeterReadingsParseError(
+        "File Excel non leggibile. Salvare nuovamente il file come .xlsx da Excel o LibreOffice e riprovare."
+    ) from load_error
 
 
 _FIELD_VALUE_PARSERS: dict[str, Callable[[Any], Any]] = {

@@ -271,6 +271,83 @@ def test_load_workbook_with_fallback_errors() -> None:
     assert str(exc_info.value) == UNREADABLE_MESSAGE
 
 
+class _LoadWorkbookSpy:
+    def __init__(self, real_load_workbook: object) -> None:
+        self.real_load_workbook = real_load_workbook
+        self.payloads: list[bytes] = []
+        self.options: list[dict[str, object]] = []
+        self.errors: list[Exception] = []
+
+    def __call__(self, *, filename: BytesIO, **kwargs: object) -> object:
+        self.payloads.append(filename.getvalue())
+        self.options.append(kwargs)
+        try:
+            return self.real_load_workbook(filename=filename, **kwargs)
+        except Exception as exc:
+            self.errors.append(exc)
+            raise
+
+
+def _spy_load_workbook(monkeypatch: pytest.MonkeyPatch) -> _LoadWorkbookSpy:
+    spy = _LoadWorkbookSpy(mrp.load_workbook)
+    monkeypatch.setattr(mrp, "load_workbook", spy)
+    return spy
+
+
+def test_load_workbook_with_fallback_tries_original_then_repaired_bytes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workbook = Workbook()
+    workbook.active.append(["MATRICOLA"])
+    valid = _workbook_bytes(workbook)
+    broken = _rewrite_zip(
+        valid,
+        {STYLES_PATH: lambda payload: re.sub(rb'<family val="\d+"', b'<family val="99"', payload)},
+    )
+    real_sanitize = mrp._sanitize_stylesheet_font_family
+    sanitized: list[bytes] = []
+
+    def sanitize_spy(file_bytes: bytes) -> bytes | None:
+        sanitized.append(file_bytes)
+        return real_sanitize(file_bytes)
+
+    monkeypatch.setattr(mrp, "_sanitize_stylesheet_font_family", sanitize_spy)
+    spy = _spy_load_workbook(monkeypatch)
+    options = {"read_only": True, "data_only": True}
+
+    assert mrp._load_workbook_with_fallback(valid).sheetnames == ["Sheet"]
+    assert (spy.payloads, spy.options, spy.errors, sanitized) == ([valid], [options], [], [])
+
+    spy = _spy_load_workbook(monkeypatch)
+    assert mrp._load_workbook_with_fallback(broken).sheetnames == ["Sheet"]
+    assert sanitized == [broken]
+    assert spy.payloads == [broken, real_sanitize(broken)]
+    assert spy.options == [options, options]
+    assert len(spy.errors) == 1
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_loads"),
+    [
+        (b"not an excel file", 1),
+        (_zip_with({STYLES_PATH: _styles_xml('<family val="20"/>')}), 2),
+    ],
+)
+def test_load_workbook_with_fallback_chains_the_first_load_error(
+    monkeypatch: pytest.MonkeyPatch, payload: bytes, expected_loads: int
+) -> None:
+    spy = _spy_load_workbook(monkeypatch)
+
+    with pytest.raises(mrp.MeterReadingsParseError) as exc_info:
+        mrp._load_workbook_with_fallback(payload)
+
+    assert str(exc_info.value) == UNREADABLE_MESSAGE
+    assert spy.payloads[0] == payload
+    assert len(spy.payloads) == len(spy.errors) == expected_loads
+    assert exc_info.value.__cause__ is spy.errors[0]
+    assert exc_info.value.__suppress_context__ is True
+
+
 def test_parse_repairs_out_of_range_font_family() -> None:
     workbook = Workbook()
     sheet = workbook.active
