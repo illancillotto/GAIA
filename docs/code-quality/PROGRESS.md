@@ -15988,3 +15988,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   code a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT82 vs INT81): Error 1480 -> 1473, Warning 2714 -> 2712, somma cognitive
   71804 -> 71738, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 96 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R827 archivio Elaborazioni: updater delle URL di preview duplicato in `storePreviewUrl`
+    (revoke e identita dello stato invariati) e `ArtifactActionButton` per i tre pulsanti
+    (ripresa di R825); file +1 riga entro K667, il blocco azioni batch esce da error, somme del
+    file in calo;
+  - R829 dettaglio pratica Operazioni: catena di 6 azioni in una tabella `Record<CaseAction>`
+    (tsc garantisce la copertura), `runCaseAction` nesting 5 -> 1;
+  - R830 parser letture contatori: fallback del workbook fuori dall'`except` (traceback e
+    `__cause__` invariati, `__context__` non piu impostato, nessun consumer lo legge);
+  - R831 helper di rete: quattro copie identiche della serializzazione di `scan_history` in un
+    solo helper, nessun ciclo d'import; `ensure_candidate` esce da error;
+  - R832 banca ore: un solo controllo di presenza dello snapshot con un `PresenzeEventSummary`
+    transient come oggetto vuoto (mai aggiunto alla sessione); nota: da rivedere se il modello
+    acquisisce default Python nel costruttore;
+  - respinta: R828 dettaglio batch (tabella di 7 stati con 5 voci uguali: decisione spostata nei
+    dati, non tolta).
+- Gate INT83 (giro completo): backend 14595 passati e 449 skipped; frontend 8682/8684 con 2
+  fallimenti in `operazioni-operatori-page-r324.test.tsx` (file non toccato, 23/23 rilanciato
+  da solo due volte: instabile sotto carico); smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo
+  con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT83 vs INT82): Error 1473 -> 1468, Warning 2712 -> 2708, somma cognitive
+  71738 -> 71670, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
