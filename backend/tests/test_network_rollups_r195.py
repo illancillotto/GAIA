@@ -26,7 +26,7 @@ from app.modules.network.models import (
     NetworkTrackedSubject,
 )
 from app.modules.network.telemetry_rollups import (
-    _find_tracked_subject,
+    _find_tracked_subject_id,
     _normalize_tracked_value,
     build_network_statistics_summary_from_rollups,
     prune_network_firewall_events,
@@ -513,8 +513,8 @@ def test_summary_reads_stored_rows_and_device_inventory(db, frozen_now) -> None:
 def test_tracked_subject_lookup_edge_cases() -> None:
     assert _normalize_tracked_value("url", " https://Example.org/A ") == "https://Example.org/A"
     assert _normalize_tracked_value("other", " X ") == "X"
-    assert _find_tracked_subject({}, entity_type="ip", value="") is None
-    assert _find_tracked_subject({}, entity_type="ip", value=None) is None
+    assert _find_tracked_subject_id({}, entity_type="ip", value="") is None
+    assert _find_tracked_subject_id({}, entity_type="ip", value=None) is None
 
 
 def test_upsert_rollup_entry_keeps_first_non_empty_attributes_and_sums_counters() -> None:
