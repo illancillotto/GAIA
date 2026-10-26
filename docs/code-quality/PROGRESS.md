@@ -16151,3 +16151,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT87 vs INT86): Error 1449 -> 1445, Warning 2718 -> 2720, somma cognitive
   71499 -> 71465, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 101 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R859 pagina analisi Operazioni: blocco di caricamento identico (tre `useState` e un
+    `useEffect`) di `KmPanel` e `OrePanel` in un hook locale `useGranularAnalytics`, ordine degli
+    hook invariato e numero di chiamate fissato da test; `OrePanel` esce da error, il file
+    perde un `useEffect` e uno `useState`;
+  - REORGANIZED con DOM identico: R860 contatori di import e controlli di stile della card
+    overlay della mappa GIS Catasto, R861 pannelli della pagina di reset password (campo
+    password unico e card di esito comune; validazioni, API e redirect restano nella pagina;
+    nota: aggregato +71 righe e +5 cyclomatic per le firme dei componenti), R862 intestazione e
+    collezione della pagina mezzi Operazioni (con dedup reali: opzioni del filtro da
+    `statusLabels`, conteggio per stato in un helper, `?? ""` morto); i callable obiettivo
+    escono da error e i file sorgente scendono.
+- Gate INT88 (mirati, solo frontend): frontend 8736/8736, smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo
+  con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT88 vs INT87): Error 1445 -> 1441, Warning 2720 -> 2723, somma cognitive
+  71465 -> 71462, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
