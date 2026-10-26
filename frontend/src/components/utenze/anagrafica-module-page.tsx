@@ -53,40 +53,23 @@ export function AnagraficaModulePage({
     );
   }
 
-  if (!currentUser.enabled_modules.includes("utenze")) {
-    if (isEmbedded) {
-      return (
-        <section className="min-h-full bg-white p-6">
-          <article className="rounded-xl border border-red-100 bg-red-50 p-5">
-            <p className="text-sm font-medium text-red-700">Accesso non autorizzato</p>
-            <p className="mt-2 text-sm text-gray-600">Il tuo account non ha il modulo GAIA Utenze abilitato.</p>
-          </article>
-        </section>
-      );
-    }
-
-    return (
-      <AppShell currentUser={currentUser} onLogout={handleLogout} grantedSectionKeys={grantedSectionKeys}>
-        <Topbar pageTitle={title} breadcrumb={breadcrumb} actions={actions} />
-        <section className="page-body">
-          <div className="mb-6">
-            <h2 className="page-heading">{title}</h2>
-            <p className="mt-1 text-sm text-gray-500">{description}</p>
-          </div>
-          <article className="panel-card">
-            <p className="text-sm font-medium text-red-700">Accesso non autorizzato</p>
-            <p className="mt-2 text-sm text-gray-600">Il tuo account non ha il modulo GAIA Utenze abilitato.</p>
-          </article>
-        </section>
-      </AppShell>
-    );
-  }
+  const hasUtenzeModule = currentUser.enabled_modules.includes("utenze");
+  const deniedMessage = (
+    <>
+      <p className="text-sm font-medium text-red-700">Accesso non autorizzato</p>
+      <p className="mt-2 text-sm text-gray-600">Il tuo account non ha il modulo GAIA Utenze abilitato.</p>
+    </>
+  );
 
   if (isEmbedded) {
-    return (
+    return hasUtenzeModule ? (
       <main className="min-h-full bg-white p-4">
         <div className="page-stack">{children({ token, currentUser, grantedSectionKeys })}</div>
       </main>
+    ) : (
+      <section className="min-h-full bg-white p-6">
+        <article className="rounded-xl border border-red-100 bg-red-50 p-5">{deniedMessage}</article>
+      </section>
     );
   }
 
@@ -98,7 +81,11 @@ export function AnagraficaModulePage({
           <h2 className="page-heading">{title}</h2>
           <p className="mt-1 text-sm text-gray-500">{description}</p>
         </div>
-        <div className="page-stack">{children({ token, currentUser, grantedSectionKeys })}</div>
+        {hasUtenzeModule ? (
+          <div className="page-stack">{children({ token, currentUser, grantedSectionKeys })}</div>
+        ) : (
+          <article className="panel-card">{deniedMessage}</article>
+        )}
       </section>
     </AppShell>
   );
