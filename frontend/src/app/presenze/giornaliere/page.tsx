@@ -6,7 +6,7 @@ import { InazSyncControl } from "@/components/presenze/inaz-sync-control";
 
 import Link from "next/link";
 import { patchPresenzeEditor } from "@/lib/presenze-editor-state";
-import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { ProtectedPage } from "@/components/app/protected-page";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +38,9 @@ import { collaboratorProfileFilterKey, selectMonthlyCollaboratorRows } from "./c
 import type { DayFocusFilter, ProfileFilterKey } from "./collaborator-rows";
 import { buildMonthlyRecordInsights } from "./monthly-record-insights";
 import { dailyCellIndicators, dayCellClassName, kmInputPresentation } from "./daily-cell-model";
-import type { CollaboratorMonthTotals, MonthlyRecordFacts } from "./monthly-record-insights";
+import type { MonthlyRecordFacts } from "./monthly-record-insights";
+import { buildMonthlyOperationalSummary, collaboratorProfileBadgeLabel, formatAbsenceCause, formatHoursCompact, operaiGroupBadgeVariant } from "./collaborator-summary-model";
+import { CollaboratorRowHeader } from "./collaborator-row-header";
 import { ANOMALY_PANEL_FILTER_ACTIVE_CLASSES, ANOMALY_PANEL_FILTER_DESCRIPTIONS, ANOMALY_PANEL_FILTER_LABELS, ANOMALY_PANEL_GROUPING_LABELS, anomalyPanelComparisons, anomalyPanelCounts as countAnomalyPanelRecords, anomalyPanelFilterCount, buildAnomalyDayGroups, buildAnomalyCollaboratorGroups, filterAnomalyPanelRecords, pickFirstAnomalyPanelRecord } from "./anomaly-panel-model";
 import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup, AnomalyPanelFilter, AnomalyPanelGrouping } from "./anomaly-panel-model";
 import { defaultContractProfileEditorState, normalizeContractProfileForKind } from "./contract-profile-editor-model";
@@ -149,33 +151,9 @@ function saturdayOrdinalInMonth(isoDate: string): number {
   return Math.floor((day - 1) / 7) + 1;
 }
 
-function formatSaturdayOrdinal(ordinal: number): string {
-  return `${ordinal}°`;
-}
-
-function collaboratorSaturdayPolicyLabel(collaborator: PresenzeCollaborator): string | null {
-  if (collaborator.operai_group === "agrario") return "Sabati GAIA 1° · 3°";
-  if (collaborator.operai_group === "catasto_magazzino") return "Sabati GAIA alterni / scambiabili";
-  return null;
-}
-
 function todayIso(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
-function collaboratorProfileBadgeLabel(collaborator: PresenzeCollaborator): string {
-  if (collaborator.contract_kind === "impiegato") return "Impiegato";
-  if (collaborator.operai_group === "agrario") return "Operaio agrario";
-  if (collaborator.operai_group === "catasto_magazzino") return "Operaio catasto / magazzino";
-  if (collaborator.contract_kind === "operaio") return "Operaio da classificare";
-  return "Profilo non impostato";
-}
-
-function operaiGroupBadgeVariant(value: PresenzeCollaborator["operai_group"] | null | undefined): "success" | "info" | "neutral" {
-  if (value === "agrario") return "success";
-  if (value === "catasto_magazzino") return "info";
-  return "neutral";
 }
 
 function contractKindOptionLabel(value: ContractProfileEditorState["contractKind"]): string {
@@ -361,45 +339,6 @@ function monthBounds(monthValue: string): { start: string; end: string } {
 function formatHours(minutes: number | null | undefined): string {
   if (minutes == null) return "—";
   return `${(minutes / 60).toFixed(2)} h`;
-}
-
-function formatHoursCompact(minutes: number | null | undefined): string {
-  if (!minutes) return "0";
-  const value = minutes / 60;
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
-}
-
-function buildMonthlyOperationalSummary(totals: CollaboratorMonthTotals) {
-  const absenceEntries = Array.from(totals.absencesByCause.entries()).sort((left, right) => right[1] - left[1]);
-  const saturdaySummary = totals.saturdayEntries.length
-    ? totals.saturdayEntries.sort((left, right) => left.ordinal - right.ordinal)
-        .map((entry) => `${formatSaturdayOrdinal(entry.ordinal)} ${entry.label}`).join(" · ")
-    : "";
-  const saturdayBorder = totals.extra > 0 || absenceEntries.length > 0 ? "border-b border-slate-100" : "";
-  const supplements = [
-    ...(totals.extra > 0 ? [{
-      key: "extra", label: "Extra", value: `${formatHoursCompact(totals.extra)}h`,
-      gridLabelClass: "border-b border-slate-100 px-2 py-1.5 font-medium text-emerald-700",
-      gridValueClass: "border-b border-l border-slate-100 px-2 py-1.5 text-right font-semibold text-emerald-700",
-      modalClass: "flex items-center justify-between rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs",
-      modalLabelClass: "font-medium text-emerald-700", modalValueClass: "font-semibold text-emerald-800",
-    }] : []),
-    ...(saturdaySummary ? [{
-      key: "saturday", label: "Sabati mese", value: saturdaySummary,
-      gridLabelClass: `${saturdayBorder} px-2 py-1.5 font-medium text-violet-700`,
-      gridValueClass: `${saturdayBorder} border-l border-slate-100 px-2 py-1.5 text-right font-semibold text-violet-800`,
-      modalClass: "flex items-center justify-between gap-3 rounded-xl border border-violet-100 bg-violet-50 px-3 py-2 text-xs",
-      modalLabelClass: "font-medium text-violet-700", modalValueClass: "text-right font-semibold text-violet-800",
-    }] : []),
-  ];
-  const absences = absenceEntries.map(([cause, minutes], index) => {
-    const tone = absenceCauseSummaryTone(cause);
-    const label = formatAbsenceCause(cause);
-    const value = `${formatHoursCompact(minutes)}h`;
-    const border = index < absenceEntries.length - 1 ? "border-b border-slate-100" : "";
-    return { cause, tone, label, value, border };
-  });
-  return { supplements, absences };
 }
 
 function formatMinutesInput(minutes: number | null): string {
@@ -678,33 +617,6 @@ function renderDayFocusBadge(
       {count}{presentation.suffix}
     </button>
   );
-}
-
-function formatAbsenceCause(cause: string | null | undefined): string {
-  if (!cause) return "—";
-  const labels: Record<string, string> = {
-    ferie: "Ferie",
-    permesso: "Permesso",
-    malattia: "Malattia",
-    riposo: "Riposo",
-    festivita: "Festivita",
-    banca_ore: "Banca ore",
-    assenza_da_giustificare: "Assenza da giustificare",
-  };
-  return labels[cause] ?? cause.replaceAll("_", " ");
-}
-
-function absenceCauseSummaryTone(cause: string): { label: string; value: string } {
-  const tones: Record<string, { label: string; value: string }> = {
-    ferie: { label: "text-amber-700", value: "text-amber-800" },
-    permesso: { label: "text-sky-700", value: "text-sky-800" },
-    malattia: { label: "text-slate-600", value: "text-slate-700" },
-    riposo: { label: "text-violet-700", value: "text-violet-800" },
-    festivita: { label: "text-fuchsia-700", value: "text-fuchsia-800" },
-    banca_ore: { label: "text-cyan-700", value: "text-cyan-800" },
-    assenza_da_giustificare: { label: "text-rose-700", value: "text-rose-800" },
-  };
-  return tones[cause] ?? { label: "text-slate-600", value: "text-slate-700" };
 }
 
 function formatRequestDescription(value: string | null | undefined): string {
@@ -2064,60 +1976,15 @@ export default function PresenzeGiornalierePage() {
               <tbody>
                 {visibleCollaboratorRows.map((collaborator, rowIndex) => {
                   const totals = monthTotals.get(collaborator.id)!;
-                  const { supplements, absences } = buildMonthlyOperationalSummary(totals);
-                  const saturdayPolicyLabel = collaboratorSaturdayPolicyLabel(collaborator);
                   const rowTone = rowIndex % 2 === 0 ? "bg-white" : "bg-slate-50/60";
                   return (
                     <tr key={collaborator.id} className={`group ${rowTone}`}>
-                      <th className={`sticky left-0 z-10 w-[16rem] min-w-[16rem] border-b border-r border-slate-200 px-4 py-3 text-left align-top shadow-[8px_0_16px_-18px_rgba(15,23,42,0.9)] transition group-hover:bg-emerald-50/40 ${rowTone}`}>
-                        <button
-                          type="button"
-                          onClick={() => setCollaboratorModalId(collaborator.id)}
-                          className="block text-left text-[15px] font-semibold leading-tight text-slate-950 hover:underline"
-                        >
-                          {collaborator.name}
-                        </button>
-                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
-                          <span className="font-semibold text-slate-500">{collaborator.employee_code}</span>
-                          <span className="text-slate-500">{collaboratorProfileBadgeLabel(collaborator)}</span>
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-1 text-[10px]">
-                          <Badge variant={operaiGroupBadgeVariant(collaborator.operai_group)}>
-                            {collaboratorProfileBadgeLabel(collaborator)}
-                          </Badge>
-                          <span className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-600">Lavorate ord. {formatHoursCompact(totals.ordinary)}h</span>
-                          {saturdayPolicyLabel ? (
-                            <span className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-700">
-                              {saturdayPolicyLabel}
-                            </span>
-                          ) : null}
-                          {totals.km > 0 ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-700">{totals.km} km</span> : null}
-                          {totals.trasferta > 0 ? <span className="rounded bg-sky-100 px-1.5 py-0.5 text-sky-700">Trasf {formatHoursCompact(totals.trasferta)}h</span> : null}
-                          {totals.anomalies > 0 ? <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-700">{totals.anomalies} ⚠</span> : null}
-                        </div>
-                        {supplements.length + absences.length > 0 ? (
-                          <div className="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-white/80 text-[10px]">
-                            <div className="grid grid-cols-[minmax(0,1fr)_5.75rem]">
-                              {supplements.map((entry) => (
-                                <Fragment key={entry.key}>
-                                  <div className={entry.gridLabelClass}>{entry.label}</div>
-                                  <div className={entry.gridValueClass}>{entry.value}</div>
-                                </Fragment>
-                              ))}
-                              {absences.map((entry) => (
-                                <div key={entry.cause} className="contents">
-                                  <div className={`${entry.border} px-2 py-1.5 font-medium ${entry.tone.label}`}>
-                                    {entry.label}
-                                  </div>
-                                  <div className={`${entry.border} border-l border-slate-100 px-2 py-1.5 text-right font-semibold ${entry.tone.value}`}>
-                                    {entry.value}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
-                      </th>
+                      <CollaboratorRowHeader
+                        collaborator={collaborator}
+                        totals={totals}
+                        rowTone={rowTone}
+                        onOpen={setCollaboratorModalId}
+                      />
                       {days.map((column) => {
                         const record = recordIndex.get(`${collaborator.id}|${column.iso}`);
                         if (!record) {
