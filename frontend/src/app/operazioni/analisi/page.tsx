@@ -1154,19 +1154,54 @@ function useGranularAnalytics<T>(
   return { data, loading, error };
 }
 
+function fmtDuration(min: number) {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (h <= 0) return `${m} min`;
+  if (m === 0) return `${h} h`;
+  return `${h} h ${m} min`;
+}
+
+// Longest/shortest session card of the km panel.
+function KmSessionCard({ title, session }: { title: string; session?: KmSessionExtremeItem | null }) {
+  return (
+    <SectionCard title={title}>
+      {!session ? (
+        <p className="py-6 text-center text-sm text-gray-400">Nessun dato disponibile</p>
+      ) : (
+        <div className="space-y-1 text-sm text-gray-700">
+          <p><span className="text-gray-400">Mezzo</span> {session.vehicle_label}</p>
+          <p><span className="text-gray-400">Operatore</span> {session.operator_label ?? "—"}</p>
+          <p><span className="text-gray-400">Durata</span> {fmtDuration(session.duration_minutes)}</p>
+          <p><span className="text-gray-400">Km</span> {Number(session.km).toLocaleString("it-IT")} km</p>
+        </div>
+      )}
+    </SectionCard>
+  );
+}
+
+// Top vehicles/operators by km card: same columns, only the label header differs.
+function KmTopTableCard({ title, labelHeader, rows }: { title: string; labelHeader: string; rows: KmTopItem[] }) {
+  return (
+    <SectionCard title={title}>
+      <TopTable
+        rows={rows}
+        columns={[
+          { key: "label", label: labelHeader },
+          { key: "total_km", label: "Km", align: "right", format: (v) => `${Number(v).toLocaleString("it-IT")} km` },
+          { key: "avg_km_per_session", label: "Km/sessione", align: "right", format: (v) => (v == null ? "—" : `${Number(v).toLocaleString("it-IT")} km`) },
+          { key: "session_count", label: "Sessioni", align: "right" },
+        ]}
+      />
+    </SectionCard>
+  );
+}
+
 function KmPanel({ params }: { params: { from_date?: string; to_date?: string; granularity: "day" | "week" | "month" } }) {
   const { data, loading, error } = useGranularAnalytics<KmData>(getAnalyticsKm, params);
 
   if (loading) return <div className="grid gap-4 md:grid-cols-2"><LoadingCard /><LoadingCard /></div>;
   if (error || !data) return <p className="text-sm text-rose-600">{error ?? "Errore caricamento"}</p>;
-
-  function fmtDuration(min: number) {
-    const h = Math.floor(min / 60);
-    const m = min % 60;
-    if (h <= 0) return `${m} min`;
-    if (m === 0) return `${h} h`;
-    return `${h} h ${m} min`;
-  }
 
   return (
     <div className="space-y-4">
@@ -1176,31 +1211,8 @@ function KmPanel({ params }: { params: { from_date?: string; to_date?: string; g
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <SectionCard title="Sessione più lunga">
-          {!data.longest_session ? (
-            <p className="py-6 text-center text-sm text-gray-400">Nessun dato disponibile</p>
-          ) : (
-            <div className="space-y-1 text-sm text-gray-700">
-              <p><span className="text-gray-400">Mezzo</span> {data.longest_session.vehicle_label}</p>
-              <p><span className="text-gray-400">Operatore</span> {data.longest_session.operator_label ?? "—"}</p>
-              <p><span className="text-gray-400">Durata</span> {fmtDuration(data.longest_session.duration_minutes)}</p>
-              <p><span className="text-gray-400">Km</span> {Number(data.longest_session.km).toLocaleString("it-IT")} km</p>
-            </div>
-          )}
-        </SectionCard>
-
-        <SectionCard title="Sessione più corta">
-          {!data.shortest_session ? (
-            <p className="py-6 text-center text-sm text-gray-400">Nessun dato disponibile</p>
-          ) : (
-            <div className="space-y-1 text-sm text-gray-700">
-              <p><span className="text-gray-400">Mezzo</span> {data.shortest_session.vehicle_label}</p>
-              <p><span className="text-gray-400">Operatore</span> {data.shortest_session.operator_label ?? "—"}</p>
-              <p><span className="text-gray-400">Durata</span> {fmtDuration(data.shortest_session.duration_minutes)}</p>
-              <p><span className="text-gray-400">Km</span> {Number(data.shortest_session.km).toLocaleString("it-IT")} km</p>
-            </div>
-          )}
-        </SectionCard>
+        <KmSessionCard title="Sessione più lunga" session={data.longest_session} />
+        <KmSessionCard title="Sessione più corta" session={data.shortest_session} />
       </div>
 
       <SectionCard title="Chilometri percorsi per periodo">
@@ -1220,29 +1232,8 @@ function KmPanel({ params }: { params: { from_date?: string; to_date?: string; g
       </SectionCard>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <SectionCard title="Top veicoli per km">
-          <TopTable
-            rows={data.top_vehicles}
-            columns={[
-              { key: "label", label: "Targa / Mezzo" },
-              { key: "total_km", label: "Km", align: "right", format: (v) => `${Number(v).toLocaleString("it-IT")} km` },
-              { key: "avg_km_per_session", label: "Km/sessione", align: "right", format: (v) => (v == null ? "—" : `${Number(v).toLocaleString("it-IT")} km`) },
-              { key: "session_count", label: "Sessioni", align: "right" },
-            ]}
-          />
-        </SectionCard>
-
-        <SectionCard title="Top operatori per km">
-          <TopTable
-            rows={data.top_operators}
-            columns={[
-              { key: "label", label: "Operatore" },
-              { key: "total_km", label: "Km", align: "right", format: (v) => `${Number(v).toLocaleString("it-IT")} km` },
-              { key: "avg_km_per_session", label: "Km/sessione", align: "right", format: (v) => (v == null ? "—" : `${Number(v).toLocaleString("it-IT")} km`) },
-              { key: "session_count", label: "Sessioni", align: "right" },
-            ]}
-          />
-        </SectionCard>
+        <KmTopTableCard title="Top veicoli per km" labelHeader="Targa / Mezzo" rows={data.top_vehicles} />
+        <KmTopTableCard title="Top operatori per km" labelHeader="Operatore" rows={data.top_operators} />
       </div>
     </div>
   );
