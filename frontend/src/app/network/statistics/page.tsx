@@ -28,6 +28,12 @@ import type {
 
 const WINDOW_OPTIONS = [24, 72, 168];
 
+const TRAFFIC_LISTS = [
+  { title: "Top domini navigati", field: "top_domains", entityType: "domain" },
+  { title: "Top destinazioni esterne", field: "top_destinations", entityType: "ip" },
+  { title: "Top sorgenti interne", field: "top_source_devices", entityType: "device" },
+] as const;
+
 function formatBytes(value: number) {
   if (!Number.isFinite(value) || value <= 0) {
     return "0 B";
@@ -200,7 +206,7 @@ function StatisticsContent({ token }: { token: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [windowHours, setWindowHours] = useState<number>(() => {
-    const raw = Number(searchParams.get("window") || 24);
+    const raw = Number(searchParams.get("window"));
     return WINDOW_OPTIONS.includes(raw) ? raw : 24;
   });
   const [stats, setStats] = useState<NetworkStatisticsSummary | null>(null);
@@ -242,6 +248,7 @@ function StatisticsContent({ token }: { token: string }) {
     }
     return `${stats.total_events} eventi Sophos, ${stats.unique_domains} domini e ${stats.unique_external_peers} peer esterni nella finestra selezionata.`;
   }, [stats]);
+  const hasBlockedEvents = (stats?.blocked_events ?? 0) > 0;
 
   return (
     <div className="page-stack">
@@ -264,7 +271,7 @@ function StatisticsContent({ token }: { token: string }) {
             <ModuleWorkspaceNoticeCard
               title="Sintesi traffico"
               description={overviewNotice}
-              tone={stats && stats.blocked_events > 0 ? "warning" : "success"}
+              tone={hasBlockedEvents ? "warning" : "success"}
             />
           </>
         }
@@ -274,7 +281,7 @@ function StatisticsContent({ token }: { token: string }) {
           <ModuleWorkspaceKpiTile label="Online" value={stats?.online_devices ?? "—"} hint="raggiungibili" variant="emerald" />
           <ModuleWorkspaceKpiTile label="Senza utente" value={stats?.unassigned_devices ?? "—"} hint="da assegnare" variant={(stats?.unassigned_devices ?? 0) > 0 ? "amber" : "default"} />
           <ModuleWorkspaceKpiTile label="Eventi Sophos" value={stats?.total_events ?? "—"} hint={`ultime ${windowHours}h`} variant="default" />
-          <ModuleWorkspaceKpiTile label="Blocchi" value={stats?.blocked_events ?? "—"} hint="deny / block / drop" variant={(stats?.blocked_events ?? 0) > 0 ? "amber" : "default"} />
+          <ModuleWorkspaceKpiTile label="Blocchi" value={stats?.blocked_events ?? "—"} hint="deny / block / drop" variant={hasBlockedEvents ? "amber" : "default"} />
         </ModuleWorkspaceKpiRow>
       </ModuleWorkspaceHero>
 
@@ -355,30 +362,17 @@ function StatisticsContent({ token }: { token: string }) {
           </section>
 
           <section className="grid gap-6 xl:grid-cols-3">
-            <TrafficList
-              title="Top domini navigati"
-              items={stats.top_domains}
-              entityType="domain"
-              onTrack={handleTrack}
-              trackedSubjectMap={trackedSubjectMap}
-              trackingBusyKey={trackingBusyKey}
-            />
-            <TrafficList
-              title="Top destinazioni esterne"
-              items={stats.top_destinations}
-              entityType="ip"
-              onTrack={handleTrack}
-              trackedSubjectMap={trackedSubjectMap}
-              trackingBusyKey={trackingBusyKey}
-            />
-            <TrafficList
-              title="Top sorgenti interne"
-              items={stats.top_source_devices}
-              entityType="device"
-              onTrack={handleTrack}
-              trackedSubjectMap={trackedSubjectMap}
-              trackingBusyKey={trackingBusyKey}
-            />
+            {TRAFFIC_LISTS.map(({ title, field, entityType }) => (
+              <TrafficList
+                key={title}
+                title={title}
+                items={stats[field]}
+                entityType={entityType}
+                onTrack={handleTrack}
+                trackedSubjectMap={trackedSubjectMap}
+                trackingBusyKey={trackingBusyKey}
+              />
+            ))}
           </section>
 
           <TimelineCard items={stats.hourly_timeline} />

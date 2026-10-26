@@ -357,6 +357,55 @@ describe("NetworkStatisticsPage — statistics rendering", () => {
   });
 });
 
+describe("NetworkStatisticsPage — blocked events tone and traffic list order", () => {
+  function noticeCard(title: string): HTMLElement {
+    return screen.getByText(title).parentElement as HTMLElement;
+  }
+
+  function kpiTile(label: string): HTMLElement {
+    return screen.getByText(label).parentElement as HTMLElement;
+  }
+
+  test.each([
+    { name: "blocked and unassigned devices", blocked: 20, unassigned: 5, tone: "bg-amber-50", blockedBorder: "border-amber-200/80", unassignedBorder: "border-amber-200/80" },
+    { name: "no blocked events, unassigned devices", blocked: 0, unassigned: 3, tone: "bg-emerald-50", blockedBorder: "border-white/70", unassignedBorder: "border-amber-200/80" },
+    { name: "blocked events, no unassigned devices", blocked: 1, unassigned: 0, tone: "bg-amber-50", blockedBorder: "border-amber-200/80", unassignedBorder: "border-white/70" },
+  ])("uses the expected tone and KPI variants with $name", async ({ blocked, unassigned, tone, blockedBorder, unassignedBorder }) => {
+    mocks.getStatistics.mockResolvedValue(buildStats({ blocked_events: blocked, unassigned_devices: unassigned }));
+    render(<NetworkStatisticsPage />);
+    await screen.findByText("Stato rete e anagrafica dispositivi");
+
+    expect(noticeCard("Sintesi traffico")).toHaveClass(tone);
+    expect(kpiTile("Blocchi")).toHaveClass(blockedBorder);
+    expect(kpiTile("Senza utente")).toHaveClass(unassignedBorder);
+    expect(within(kpiTile("Blocchi")).getByText(String(blocked))).toBeInTheDocument();
+  });
+
+  test("uses success tone and default KPI variants when statistics are missing", async () => {
+    mocks.getStatistics.mockRejectedValueOnce(new Error("Statistiche KO"));
+    render(<NetworkStatisticsPage />);
+    await screen.findByText("Statistiche KO");
+
+    expect(noticeCard("Sintesi traffico")).toHaveClass("bg-emerald-50");
+    expect(kpiTile("Blocchi")).toHaveClass("border-white/70");
+    expect(kpiTile("Senza utente")).toHaveClass("border-white/70");
+    expect(within(kpiTile("Blocchi")).getByText("—")).toBeInTheDocument();
+  });
+
+  test("renders the traffic lists in order with their own items", async () => {
+    render(<NetworkStatisticsPage />);
+    await screen.findByText("Stato rete e anagrafica dispositivi");
+
+    const titles = ["Top domini navigati", "Top destinazioni esterne", "Top sorgenti interne"];
+    const cards = titles.map((title) => getCard(title));
+    const section = cards[0].parentElement as HTMLElement;
+    expect(Array.from(section.children)).toEqual(cards);
+    expect(within(cards[0]).getByText("example.com")).toBeInTheDocument();
+    expect(within(cards[1]).getByText("dns.cloud")).toBeInTheDocument();
+    expect(within(cards[2]).getByText("pc-01")).toBeInTheDocument();
+  });
+});
+
 describe("NetworkStatisticsPage — window selection and URL sync", () => {
   test("reads a valid window from the query string and keeps it in the URL", async () => {
     mocks.search = "window=72&foo=bar";
@@ -374,6 +423,15 @@ describe("NetworkStatisticsPage — window selection and URL sync", () => {
 
     expect(mocks.getStatistics).toHaveBeenCalledWith("token", { windowHours: 24 });
     expect(mocks.replace).toHaveBeenCalledWith("/network/statistics", { scroll: false });
+  });
+
+  test.each(["", "window=", "window=0", "window=abc", "foo=bar"])("defaults to 24h when the query string is %j", async (search) => {
+    mocks.search = search;
+    render(<NetworkStatisticsPage />);
+    await screen.findByText("Stato rete e anagrafica dispositivi");
+
+    expect(mocks.getStatistics).toHaveBeenCalledWith("token", { windowHours: 24 });
+    expect(screen.getByRole("combobox")).toHaveValue("24");
   });
 
   test("select and pills change the window and reload data", async () => {
