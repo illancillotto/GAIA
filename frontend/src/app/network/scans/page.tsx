@@ -47,6 +47,51 @@ function ScanMetricCard({
   );
 }
 
+function ScanCard({ scan }: { scan: NetworkScan }) {
+  return (
+    <article className="panel-card overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {getScanTypeBadge(scan.scan_type)}
+            <NetworkStatusBadge status={scan.status} />
+          </div>
+          <div>
+            <p className="text-lg font-semibold text-gray-900">Snapshot #{scan.id}</p>
+            <p className="mt-1 text-sm text-gray-500">
+              {getScanTypeLabel(scan.scan_type)} · Range {scan.network_range}
+            </p>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-gray-100 bg-gray-50/80 px-4 py-3 text-right">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">Avviato da</p>
+          <p className="mt-2 text-sm font-medium text-gray-900">{scan.initiated_by || "scheduler"}</p>
+          <p className="mt-1 text-xs text-gray-500">{new Date(scan.started_at).toLocaleString("it-IT")}</p>
+        </div>
+      </div>
+
+      <div className="mt-5 grid gap-4 md:grid-cols-3 xl:grid-cols-6">
+        <ScanMetricCard label="Host scanditi" value={scan.hosts_scanned} />
+        <ScanMetricCard label="Host attivi" value={scan.active_hosts} tone="success" />
+        <ScanMetricCard label="Aggiornati" value={scan.discovered_devices} />
+        <ScanMetricCard label="Nuovi" value={scan.delta.new_devices_count} tone={scan.delta.new_devices_count > 0 ? "warning" : "default"} />
+        <ScanMetricCard label="Scomparsi" value={scan.delta.missing_devices_count} tone={scan.delta.missing_devices_count > 0 ? "warning" : "default"} />
+        <ScanMetricCard label="Modificati" value={scan.delta.changed_devices_count} tone={scan.delta.changed_devices_count > 0 ? "warning" : "default"} />
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+          <span className="rounded-full bg-gray-100 px-3 py-1">Snapshot coerente dello stato rete</span>
+          <span className="rounded-full bg-gray-100 px-3 py-1">Delta calcolato rispetto alla scansione precedente</span>
+        </div>
+        <Link href={`/network/scans/${scan.id}`} className="inline-flex items-center rounded-full bg-[#1D4E35] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#163b29]">
+          Apri dettaglio
+        </Link>
+      </div>
+    </article>
+  );
+}
+
 function ScansContent({ token }: { token: string }) {
   const [scans, setScans] = useState<NetworkScan[]>([]);
   const [isTriggeringScan, setIsTriggeringScan] = useState(false);
@@ -107,48 +152,7 @@ function ScansContent({ token }: { token: string }) {
         </article>
       ) : null}
 
-      {scans.map((scan) => (
-        <article key={scan.id} className="panel-card overflow-hidden">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {getScanTypeBadge(scan.scan_type)}
-                <NetworkStatusBadge status={scan.status} />
-              </div>
-              <div>
-                <p className="text-lg font-semibold text-gray-900">Snapshot #{scan.id}</p>
-                <p className="mt-1 text-sm text-gray-500">
-                  {getScanTypeLabel(scan.scan_type)} · Range {scan.network_range}
-                </p>
-              </div>
-            </div>
-            <div className="rounded-2xl border border-gray-100 bg-gray-50/80 px-4 py-3 text-right">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">Avviato da</p>
-              <p className="mt-2 text-sm font-medium text-gray-900">{scan.initiated_by || "scheduler"}</p>
-              <p className="mt-1 text-xs text-gray-500">{new Date(scan.started_at).toLocaleString("it-IT")}</p>
-            </div>
-          </div>
-
-          <div className="mt-5 grid gap-4 md:grid-cols-3 xl:grid-cols-6">
-            <ScanMetricCard label="Host scanditi" value={scan.hosts_scanned} />
-            <ScanMetricCard label="Host attivi" value={scan.active_hosts} tone="success" />
-            <ScanMetricCard label="Aggiornati" value={scan.discovered_devices} />
-            <ScanMetricCard label="Nuovi" value={scan.delta.new_devices_count} tone={scan.delta.new_devices_count > 0 ? "warning" : "default"} />
-            <ScanMetricCard label="Scomparsi" value={scan.delta.missing_devices_count} tone={scan.delta.missing_devices_count > 0 ? "warning" : "default"} />
-            <ScanMetricCard label="Modificati" value={scan.delta.changed_devices_count} tone={scan.delta.changed_devices_count > 0 ? "warning" : "default"} />
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-              <span className="rounded-full bg-gray-100 px-3 py-1">Snapshot coerente dello stato rete</span>
-              <span className="rounded-full bg-gray-100 px-3 py-1">Delta calcolato rispetto alla scansione precedente</span>
-            </div>
-            <Link href={`/network/scans/${scan.id}`} className="inline-flex items-center rounded-full bg-[#1D4E35] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#163b29]">
-              Apri dettaglio
-            </Link>
-          </div>
-        </article>
-      ))}
+      {scans.map((scan) => <ScanCard key={scan.id} scan={scan} />)}
 
       {scans.length === 0 && !loadError ? (
         <article className="panel-card text-sm text-gray-500">Nessuna scansione disponibile.</article>
