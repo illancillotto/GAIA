@@ -452,6 +452,10 @@ def _result_json(value: Any) -> dict[str, Any]:
     return dict(value) if isinstance(value, dict) else {}
 
 
+def _list_count(value: Any) -> int:
+    return len(value) if isinstance(value, list) else 0
+
+
 def _result_resume_state(value: Any) -> dict[str, Any] | None:
     state = _result_json(value).get(_RESUME_STATE_KEY)
     if not isinstance(state, dict):
@@ -507,18 +511,15 @@ def _write_resume_checkpoint(
         logger.warning("Job Poste Online %s: checkpoint resume non scrivibile: %s", job_id, path, exc_info=True)
         return
     now = datetime.now(UTC)
-    details = scrape_payload.get("details") or []
-    contacts = scrape_payload.get("contacts") or []
-    archive_ids = scrape_payload.get("archive_ids") or []
-    errors = scrape_payload.get("errors") or []
+    archive_ids = scrape_payload.get("archive_ids")
     state = {
         "stage": stage,
         "path": str(path),
         "updated_at": now.isoformat(),
-        "archive_ids_count": len(archive_ids) if isinstance(archive_ids, list) else 0,
-        "details_count": len(details) if isinstance(details, list) else 0,
-        "contacts_count": len(contacts) if isinstance(contacts, list) else 0,
-        "errors_count": len(errors) if isinstance(errors, list) else 0,
+        "archive_ids_count": _list_count(archive_ids),
+        "details_count": _list_count(scrape_payload.get("details")),
+        "contacts_count": _list_count(scrape_payload.get("contacts")),
+        "errors_count": _list_count(scrape_payload.get("errors")),
     }
     with session_factory() as db:
         job = db.get(PostaOnlineRegisteredMailSyncJob, job_id)

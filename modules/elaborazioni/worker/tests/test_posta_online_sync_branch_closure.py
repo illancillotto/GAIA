@@ -437,3 +437,66 @@ def test_checkpoint_copies_discovered_ids_into_job_payload(monkeypatch, tmp_path
     )
     assert job.payload_json["shipment_ids"] == ["1234", "5678"]
     assert job.result_json["resume_state"]["archive_ids_count"] == 2
+
+
+@pytest.mark.parametrize(
+    ("scrape_payload", "expected_counts", "expected_shipment_ids"),
+    [
+        ({}, (0, 0, 0, 0), None),
+        (
+            {"archive_ids": None, "details": None, "contacts": None, "errors": None},
+            (0, 0, 0, 0),
+            None,
+        ),
+        (
+            {"archive_ids": [], "details": "", "contacts": {}, "errors": 0},
+            (0, 0, 0, 0),
+            None,
+        ),
+        (
+            {"archive_ids": ("11", "22"), "details": {"a": 1}, "contacts": "abc", "errors": 3},
+            (0, 0, 0, 0),
+            ["11", "22"],
+        ),
+        (
+            {"archive_ids": ["11"], "details": [1, 2], "contacts": [1, 2, 3], "errors": [1, 2, 3, 4]},
+            (1, 2, 3, 4),
+            ["11"],
+        ),
+    ],
+)
+def test_checkpoint_counts_only_list_values(
+    monkeypatch, tmp_path, scrape_payload, expected_counts, expected_shipment_ids
+) -> None:
+    monkeypatch.setattr(posta_online_sync, "POSTA_ONLINE_RESUME_STORAGE_PATH", tmp_path)
+    job = _registered_job()
+    db = FakeDb([job])
+    posta_online_sync._write_resume_checkpoint(
+        session_factory=SessionFactory([db]), job_id=9, scrape_payload=scrape_payload,
+        stage="scraped", started_at=datetime(2026, 1, 2, tzinfo=UTC),
+    )
+    state = job.result_json["resume_state"]
+    assert list(state) == [
+        "stage", "path", "updated_at",
+        "archive_ids_count", "details_count", "contacts_count", "errors_count",
+    ]
+    assert state["stage"] == "scraped"
+    assert state["path"] == str(tmp_path / "job-9-scrape-payload.json")
+    counts = (state["archive_ids_count"], state["details_count"], state["contacts_count"], state["errors_count"])
+    assert counts == expected_counts
+    assert job.result_json["started_at"] == "2026-01-02T00:00:00+00:00"
+    assert job.payload_json.get("shipment_ids") == expected_shipment_ids
+    assert db.commits == 1
+
+
+def test_checkpoint_keeps_existing_shipment_ids(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(posta_online_sync, "POSTA_ONLINE_RESUME_STORAGE_PATH", tmp_path)
+    job = _registered_job(result_json={"started_at": "earlier"})
+    job.payload_json = {"credential_id": 7, "shipment_ids": ["99"]}
+    posta_online_sync._write_resume_checkpoint(
+        session_factory=SessionFactory([FakeDb([job])]), job_id=9,
+        scrape_payload={"archive_ids": ["11"]}, stage="scraping", started_at=datetime.now(UTC),
+    )
+    assert job.payload_json["shipment_ids"] == ["99"]
+    assert job.result_json["started_at"] == "earlier"
+    assert job.result_json["resume_state"]["archive_ids_count"] == 1
