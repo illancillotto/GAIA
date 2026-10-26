@@ -13,6 +13,7 @@ import { UtenzeModulePage } from "@/components/utenze/utenze-module-page";
 import { useOverlayCloseButtonRef } from "@/components/utenze/use-overlay-close-button-ref";
 import { UtenzeDocumentPreviewBody, type SpreadsheetPreviewSheet } from "@/components/utenze/utenze-document-preview-body";
 import { DocumentClassificationBadges, DocumentContentNotes, DocumentFileSummary } from "@/components/utenze/utenze-document-row-parts";
+import { DocumentRowActions } from "@/components/utenze/utenze-document-row-actions";
 import {
   createElaborazioneRichiesta,
   classifyUtenzeDocumentContent,
@@ -1563,46 +1564,19 @@ function DetailContent({
                           ))}
                         </select>
                         <DocumentClassificationBadges document={document} />
-                        <div className="flex items-center justify-end gap-3">
-                          {document.id ? (
-                            <button
-                              className="text-sm font-medium text-amber-700 transition hover:text-amber-800 disabled:cursor-wait disabled:opacity-60"
-                              type="button"
-                              disabled={classifyingContentDocumentId === document.id}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                void handleDocumentContentClassification(document.id as string);
-                              }}
-                            >
-                              {classifyingContentDocumentId === document.id ? "Analisi..." : "Analizza contenuto"}
-                            </button>
-                          ) : null}
-                          <button
-                            className="text-sm font-medium text-[#1D4E35] transition hover:text-[#163a29]"
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void handlePreviewDocument(document);
-                            }}
-                          >
-                            Preview
-                          </button>
-                          {isEditMode && document.id ? (
-                            <button
-                              className="text-sm font-medium text-red-600 transition hover:text-red-700"
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setSaveError(null);
-                                setSaveMessage(null);
-                                setDeleteDocumentTarget(document);
-                                setDeletePassword("");
-                              }}
-                            >
-                              Rimuovi
-                            </button>
-                          ) : null}
-                        </div>
+                        <DocumentRowActions
+                          document={document}
+                          isEditMode={isEditMode}
+                          classifyingContentDocumentId={classifyingContentDocumentId}
+                          onClassifyContent={(documentId) => void handleDocumentContentClassification(documentId)}
+                          onPreview={() => void handlePreviewDocument(document)}
+                          onRemove={() => {
+                            setSaveError(null);
+                            setSaveMessage(null);
+                            setDeleteDocumentTarget(document);
+                            setDeletePassword("");
+                          }}
+                        />
                       </div>
                       <DocumentContentNotes document={document} />
                     </div>
