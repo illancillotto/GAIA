@@ -16172,3 +16172,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT88 vs INT87): Error 1445 -> 1441, Warning 2720 -> 2723, somma cognitive
   71465 -> 71462, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 102 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati; DOM identico con `cmp`):
+  - R857 catalogo GIS: card richiesta di modifica in `change-request-card.tsx` con barra azioni
+    separata e pulsanti di stato deduplicati; callback 144 -> 14, `page.tsx` -156 righe;
+  - R864 anteprima GIS del distretto: intestazione KPI e mappa in un modulo di sezioni (hook nel
+    padre, `num_distretto` invariato); 145 -> 100, resta error (le estrazioni non UI restanti
+    sono fuori dalle estrazioni ammesse);
+  - R865 tabella indici distretti: otto colonne metriche identiche generate da
+    `DISTRETTO_METRIC_COLUMNS` (dedup reale) e filtro in un modulo proprio; 176 -> 67;
+  - R866 blocchi Riordino: dodici campi del form in `BlockFormField` (dedup reale) e pannello di
+    creazione in un modulo proprio; 195 -> 94, resta error;
+  - R867 giornaliere Presenze: otto helper di riepilogo byte-identici in
+    `collaborator-summary-model.ts` e intestazione della riga in `collaborator-row-header.tsx`;
+    callback 110 -> 65, `page.tsx` -125 righe; due nuove voci `identity_tie_settled` verificate a
+    mano sul sorgente baseline (stessi callback);
+  - bloccata: R863 card del job attivo Capacitas (`ambiguous_identity` su un callback
+    `ArrowFunctionExpression` omonimo, non coperto da K815; runtime parcheggiato).
+- Gate INT89 (giro completo): backend 14619 passati; frontend 8735/8736 con un timeout sotto
+  carico in `catasto-gis-page.test.tsx` (file non toccato, 78/78 rilanciato da solo due volte);
+  smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify
+  code a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT89 vs INT88): Error 1441 -> 1437, Warning 2723 -> 2725, somma cognitive
+  71462 -> 71438, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
