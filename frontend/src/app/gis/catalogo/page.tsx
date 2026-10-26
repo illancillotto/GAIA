@@ -34,6 +34,7 @@ import type {
   GisCatalogLayerFilters,
 } from "@/types/gis";
 
+import { GisAnnotationCard } from "./annotation-card";
 import {
   CatalogLayerSummary,
   CatalogSearchControls,
@@ -1174,102 +1175,15 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
                         </p>
                       ) : (
                         annotations.map((annotation) => (
-                          <div
+                          <GisAnnotationCard
                             key={annotation.id}
-                            className="rounded-2xl border border-[#edf2ee] bg-[#fbfdfb] p-4"
-                          >
-                            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="rounded-full bg-[#EAF3E8] px-2.5 py-1 text-xs font-semibold text-[#1D4E35]">
-                                    {annotationStatusLabels[annotation.status]}
-                                  </span>
-                                  <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-500">
-                                    {annotation.feature_id ||
-                                      "feature non associata"}
-                                  </span>
-                                </div>
-                                <p className="mt-3 text-sm font-semibold text-gray-950">
-                                  {annotation.title}
-                                </p>
-                                <p className="mt-1 text-sm text-gray-600">
-                                  {annotation.body}
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap gap-2">
-                                {layer.can_annotate &&
-                                annotation.status !== "closed" &&
-                                annotation.status !== "rejected" ? (
-                                  <>
-                                    <button
-                                      className="btn-secondary"
-                                      type="button"
-                                      onClick={() => editAnnotation(annotation)}
-                                    >
-                                      Modifica
-                                    </button>
-                                    <button
-                                      className="btn-secondary"
-                                      type="button"
-                                      disabled={
-                                        annotationBusy ===
-                                        `status:${annotation.id}:in_review`
-                                      }
-                                      onClick={() =>
-                                        void changeAnnotationStatus(
-                                          layer,
-                                          annotation.id,
-                                          "in_review",
-                                        )
-                                      }
-                                    >
-                                      In revisione
-                                    </button>
-                                  </>
-                                ) : null}
-                                {layer.can_approve &&
-                                annotation.status !== "closed" &&
-                                annotation.status !== "rejected" ? (
-                                  <>
-                                    <button
-                                      className="btn-secondary"
-                                      type="button"
-                                      disabled={
-                                        annotationBusy ===
-                                        `status:${annotation.id}:closed`
-                                      }
-                                      onClick={() =>
-                                        void changeAnnotationStatus(
-                                          layer,
-                                          annotation.id,
-                                          "closed",
-                                        )
-                                      }
-                                    >
-                                      Chiudi
-                                    </button>
-                                    <button
-                                      className="btn-secondary"
-                                      type="button"
-                                      disabled={
-                                        annotationBusy ===
-                                        `status:${annotation.id}:rejected`
-                                      }
-                                      onClick={() =>
-                                        void changeAnnotationStatus(
-                                          layer,
-                                          annotation.id,
-                                          "rejected",
-                                        )
-                                      }
-                                    >
-                                      Rigetta
-                                    </button>
-                                  </>
-                                ) : null}
-                              </div>
-                            </div>
-                          </div>
+                            annotation={annotation}
+                            layer={layer}
+                            statusLabel={annotationStatusLabels[annotation.status]}
+                            annotationBusy={annotationBusy}
+                            onEdit={editAnnotation}
+                            onChangeStatus={changeAnnotationStatus}
+                          />
                         ))
                       )}
                     </div>
