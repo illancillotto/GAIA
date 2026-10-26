@@ -55,6 +55,165 @@ ORDER BY
     fetched_at DESC,
     id DESC
 """
+ADE_ALIGNMENT_AUDIT_CANDIDATES_SQL = f"""
+            WITH scope AS (
+                SELECT ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326) AS geom
+            ),
+            ade AS ({ADE_RUN_SCOPE_SQL}),
+            ade_matches AS (
+                SELECT
+                    a.id AS ade_id,
+                    COUNT(p.id) AS match_count,
+                    MAX(p.id::text)::uuid AS particella_id
+                FROM ade a
+                LEFT JOIN cat_particelle p
+                  ON p.is_current IS TRUE
+                 AND p.codice_catastale = a.codice_catastale
+                 AND {ADE_SECTION_MATCH_SQL}
+                 AND p.foglio = a.foglio
+                 AND p.particella = a.particella
+                GROUP BY a.id
+            ),
+            classified_ade AS (
+                SELECT
+                    a.*,
+                    m.particella_id,
+                    CASE
+                        WHEN m.match_count = 0 THEN 'nuove_in_ade'
+                        WHEN m.match_count > 1 THEN 'match_ambiguo'
+                        WHEN a.geometry IS NOT NULL
+                         AND p.geometry IS NOT NULL
+                         AND ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632)) > :threshold_m
+                            THEN 'geometrie_variate'
+                        ELSE 'allineate'
+                    END AS category
+                FROM ade a
+                JOIN ade_matches m ON m.ade_id = a.id
+                LEFT JOIN cat_particelle p ON p.id = m.particella_id
+            ),
+            missing_gaia AS (
+                SELECT p.*
+                FROM cat_particelle p, scope
+                WHERE p.is_current IS TRUE
+                  AND p.geometry IS NOT NULL
+                  AND ST_Intersects(p.geometry, scope.geom)
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM ade a
+                      WHERE a.codice_catastale = p.codice_catastale
+                        AND {ADE_SECTION_MATCH_SQL}
+                        AND a.foglio = p.foglio
+                        AND a.particella = p.particella
+                  )
+            )
+            SELECT *
+            FROM (
+                SELECT
+                    'update_geometry' AS operation,
+                    a.category,
+                    p.id::text AS particella_id,
+                    p.comune_id::text AS comune_id,
+                    COALESCE(a.national_cadastral_reference, p.national_code) AS national_cadastral_reference,
+                    p.codice_catastale,
+                    p.sezione_catastale,
+                    p.foglio,
+                    p.particella,
+                    ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632)) AS distance_m,
+                    p.national_code AS before_national_cadastral_reference,
+                    p.source_type AS before_source_type,
+                    p.suppressed AS before_suppressed,
+                    p.superficie_mq AS before_superficie_mq,
+                    p.superficie_grafica_mq AS before_superficie_grafica_mq,
+                    p.valid_from AS before_valid_from,
+                    p.valid_to AS before_valid_to,
+                    COALESCE(a.national_cadastral_reference, p.national_code) AS after_national_cadastral_reference,
+                    'ade_wfs' AS after_source_type,
+                    p.suppressed AS after_suppressed,
+                    CASE WHEN a.geometry IS NULL THEN p.superficie_mq ELSE ST_Area(ST_Transform(a.geometry, 32632)) END AS after_superficie_mq,
+                    CASE WHEN a.geometry IS NULL THEN p.superficie_grafica_mq ELSE ST_Area(ST_Transform(a.geometry, 32632)) END AS after_superficie_grafica_mq,
+                    p.valid_from AS after_valid_from,
+                    p.valid_to AS after_valid_to
+                FROM classified_ade a
+                JOIN cat_particelle p ON p.id = a.particella_id
+                WHERE a.category = 'geometrie_variate'
+                  AND a.category = ANY(:selected_categories)
+                  AND a.geometry IS NOT NULL
+                  AND p.geometry IS NOT NULL
+
+                UNION ALL
+
+                SELECT
+                    'insert_new' AS operation,
+                    a.category,
+                    NULL::text AS particella_id,
+                    c.id::text AS comune_id,
+                    a.national_cadastral_reference,
+                    a.codice_catastale,
+                    a.sezione_catastale,
+                    a.foglio,
+                    a.particella,
+                    NULL::double precision AS distance_m,
+                    NULL::text AS before_national_cadastral_reference,
+                    NULL::text AS before_source_type,
+                    NULL::boolean AS before_suppressed,
+                    NULL::numeric AS before_superficie_mq,
+                    NULL::numeric AS before_superficie_grafica_mq,
+                    NULL::date AS before_valid_from,
+                    NULL::date AS before_valid_to,
+                    a.national_cadastral_reference AS after_national_cadastral_reference,
+                    'ade_wfs' AS after_source_type,
+                    FALSE AS after_suppressed,
+                    CASE WHEN a.geometry IS NULL THEN NULL ELSE ST_Area(ST_Transform(a.geometry, 32632)) END AS after_superficie_mq,
+                    CASE WHEN a.geometry IS NULL THEN NULL ELSE ST_Area(ST_Transform(a.geometry, 32632)) END AS after_superficie_grafica_mq,
+                    CURRENT_DATE AS after_valid_from,
+                    NULL::date AS after_valid_to
+                FROM classified_ade a
+                JOIN cat_comuni c ON c.codice_catastale = a.codice_catastale
+                WHERE a.category = 'nuove_in_ade'
+                  AND a.category = ANY(:selected_categories)
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM cat_particelle p
+                      WHERE p.is_current IS TRUE
+                        AND p.codice_catastale = a.codice_catastale
+                        AND {ADE_SECTION_MATCH_SQL}
+                        AND p.foglio = a.foglio
+                        AND p.particella = a.particella
+                  )
+
+                UNION ALL
+
+                SELECT
+                    'suppress_missing' AS operation,
+                    'mancanti_in_ade' AS category,
+                    p.id::text AS particella_id,
+                    p.comune_id::text AS comune_id,
+                    p.national_code AS national_cadastral_reference,
+                    p.codice_catastale,
+                    p.sezione_catastale,
+                    p.foglio,
+                    p.particella,
+                    NULL::double precision AS distance_m,
+                    p.national_code AS before_national_cadastral_reference,
+                    p.source_type AS before_source_type,
+                    p.suppressed AS before_suppressed,
+                    p.superficie_mq AS before_superficie_mq,
+                    p.superficie_grafica_mq AS before_superficie_grafica_mq,
+                    p.valid_from AS before_valid_from,
+                    p.valid_to AS before_valid_to,
+                    p.national_code AS after_national_cadastral_reference,
+                    'ade_wfs' AS after_source_type,
+                    TRUE AS after_suppressed,
+                    p.superficie_mq AS after_superficie_mq,
+                    p.superficie_grafica_mq AS after_superficie_grafica_mq,
+                    p.valid_from AS after_valid_from,
+                    p.valid_to AS after_valid_to
+                FROM missing_gaia p
+                WHERE 'mancanti_in_ade' = ANY(:selected_categories)
+                  AND p.suppressed IS NOT TRUE
+            ) AS candidates
+            ORDER BY operation, codice_catastale, foglio, particella
+            """
 
 NS = {
     "wfs": "http://www.opengis.net/wfs/2.0",
@@ -798,170 +957,7 @@ def _collect_ade_alignment_audit_candidates(
     db: Session,
     params: dict[str, Any],
 ) -> list[AdeAlignmentAuditCandidate]:
-    rows = db.execute(
-        text(
-            f"""
-            WITH scope AS (
-                SELECT ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326) AS geom
-            ),
-            ade AS ({ADE_RUN_SCOPE_SQL}),
-            ade_matches AS (
-                SELECT
-                    a.id AS ade_id,
-                    COUNT(p.id) AS match_count,
-                    MAX(p.id::text)::uuid AS particella_id
-                FROM ade a
-                LEFT JOIN cat_particelle p
-                  ON p.is_current IS TRUE
-                 AND p.codice_catastale = a.codice_catastale
-                 AND {ADE_SECTION_MATCH_SQL}
-                 AND p.foglio = a.foglio
-                 AND p.particella = a.particella
-                GROUP BY a.id
-            ),
-            classified_ade AS (
-                SELECT
-                    a.*,
-                    m.particella_id,
-                    CASE
-                        WHEN m.match_count = 0 THEN 'nuove_in_ade'
-                        WHEN m.match_count > 1 THEN 'match_ambiguo'
-                        WHEN a.geometry IS NOT NULL
-                         AND p.geometry IS NOT NULL
-                         AND ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632)) > :threshold_m
-                            THEN 'geometrie_variate'
-                        ELSE 'allineate'
-                    END AS category
-                FROM ade a
-                JOIN ade_matches m ON m.ade_id = a.id
-                LEFT JOIN cat_particelle p ON p.id = m.particella_id
-            ),
-            missing_gaia AS (
-                SELECT p.*
-                FROM cat_particelle p, scope
-                WHERE p.is_current IS TRUE
-                  AND p.geometry IS NOT NULL
-                  AND ST_Intersects(p.geometry, scope.geom)
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM ade a
-                      WHERE a.codice_catastale = p.codice_catastale
-                        AND {ADE_SECTION_MATCH_SQL}
-                        AND a.foglio = p.foglio
-                        AND a.particella = p.particella
-                  )
-            )
-            SELECT *
-            FROM (
-                SELECT
-                    'update_geometry' AS operation,
-                    a.category,
-                    p.id::text AS particella_id,
-                    p.comune_id::text AS comune_id,
-                    COALESCE(a.national_cadastral_reference, p.national_code) AS national_cadastral_reference,
-                    p.codice_catastale,
-                    p.sezione_catastale,
-                    p.foglio,
-                    p.particella,
-                    ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632)) AS distance_m,
-                    p.national_code AS before_national_cadastral_reference,
-                    p.source_type AS before_source_type,
-                    p.suppressed AS before_suppressed,
-                    p.superficie_mq AS before_superficie_mq,
-                    p.superficie_grafica_mq AS before_superficie_grafica_mq,
-                    p.valid_from AS before_valid_from,
-                    p.valid_to AS before_valid_to,
-                    COALESCE(a.national_cadastral_reference, p.national_code) AS after_national_cadastral_reference,
-                    'ade_wfs' AS after_source_type,
-                    p.suppressed AS after_suppressed,
-                    CASE WHEN a.geometry IS NULL THEN p.superficie_mq ELSE ST_Area(ST_Transform(a.geometry, 32632)) END AS after_superficie_mq,
-                    CASE WHEN a.geometry IS NULL THEN p.superficie_grafica_mq ELSE ST_Area(ST_Transform(a.geometry, 32632)) END AS after_superficie_grafica_mq,
-                    p.valid_from AS after_valid_from,
-                    p.valid_to AS after_valid_to
-                FROM classified_ade a
-                JOIN cat_particelle p ON p.id = a.particella_id
-                WHERE a.category = 'geometrie_variate'
-                  AND a.category = ANY(:selected_categories)
-                  AND a.geometry IS NOT NULL
-                  AND p.geometry IS NOT NULL
-
-                UNION ALL
-
-                SELECT
-                    'insert_new' AS operation,
-                    a.category,
-                    NULL::text AS particella_id,
-                    c.id::text AS comune_id,
-                    a.national_cadastral_reference,
-                    a.codice_catastale,
-                    a.sezione_catastale,
-                    a.foglio,
-                    a.particella,
-                    NULL::double precision AS distance_m,
-                    NULL::text AS before_national_cadastral_reference,
-                    NULL::text AS before_source_type,
-                    NULL::boolean AS before_suppressed,
-                    NULL::numeric AS before_superficie_mq,
-                    NULL::numeric AS before_superficie_grafica_mq,
-                    NULL::date AS before_valid_from,
-                    NULL::date AS before_valid_to,
-                    a.national_cadastral_reference AS after_national_cadastral_reference,
-                    'ade_wfs' AS after_source_type,
-                    FALSE AS after_suppressed,
-                    CASE WHEN a.geometry IS NULL THEN NULL ELSE ST_Area(ST_Transform(a.geometry, 32632)) END AS after_superficie_mq,
-                    CASE WHEN a.geometry IS NULL THEN NULL ELSE ST_Area(ST_Transform(a.geometry, 32632)) END AS after_superficie_grafica_mq,
-                    CURRENT_DATE AS after_valid_from,
-                    NULL::date AS after_valid_to
-                FROM classified_ade a
-                JOIN cat_comuni c ON c.codice_catastale = a.codice_catastale
-                WHERE a.category = 'nuove_in_ade'
-                  AND a.category = ANY(:selected_categories)
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM cat_particelle p
-                      WHERE p.is_current IS TRUE
-                        AND p.codice_catastale = a.codice_catastale
-                        AND {ADE_SECTION_MATCH_SQL}
-                        AND p.foglio = a.foglio
-                        AND p.particella = a.particella
-                  )
-
-                UNION ALL
-
-                SELECT
-                    'suppress_missing' AS operation,
-                    'mancanti_in_ade' AS category,
-                    p.id::text AS particella_id,
-                    p.comune_id::text AS comune_id,
-                    p.national_code AS national_cadastral_reference,
-                    p.codice_catastale,
-                    p.sezione_catastale,
-                    p.foglio,
-                    p.particella,
-                    NULL::double precision AS distance_m,
-                    p.national_code AS before_national_cadastral_reference,
-                    p.source_type AS before_source_type,
-                    p.suppressed AS before_suppressed,
-                    p.superficie_mq AS before_superficie_mq,
-                    p.superficie_grafica_mq AS before_superficie_grafica_mq,
-                    p.valid_from AS before_valid_from,
-                    p.valid_to AS before_valid_to,
-                    p.national_code AS after_national_cadastral_reference,
-                    'ade_wfs' AS after_source_type,
-                    TRUE AS after_suppressed,
-                    p.superficie_mq AS after_superficie_mq,
-                    p.superficie_grafica_mq AS after_superficie_grafica_mq,
-                    p.valid_from AS after_valid_from,
-                    p.valid_to AS after_valid_to
-                FROM missing_gaia p
-                WHERE 'mancanti_in_ade' = ANY(:selected_categories)
-                  AND p.suppressed IS NOT TRUE
-            ) AS candidates
-            ORDER BY operation, codice_catastale, foglio, particella
-            """
-        ),
-        params,
-    ).mappings().all()
+    rows = db.execute(text(ADE_ALIGNMENT_AUDIT_CANDIDATES_SQL), params).mappings().all()
 
     candidates: list[AdeAlignmentAuditCandidate] = []
     for row in rows:
