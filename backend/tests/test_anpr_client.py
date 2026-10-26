@@ -547,3 +547,83 @@ async def test_post_json_and_build_headers_cover_transport_and_verify(monkeypatc
 )
 def test_has_deceased_info_characterization(info_items: list[dict], expected: bool) -> None:
     assert AnprClient._has_deceased_info(info_items) is expected
+
+
+_C004_DEATH_INFO = {"chiave": "data decesso", "valoreTesto": "si", "valoreData": "2024-02-03"}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        (
+            {
+                "idOperazioneANPR": "c-1",
+                "listaAnomalie": [{"tipoErroreAnomalia": "soggetto cancellato"}],
+            },
+            ("cancelled", None, "soggetto cancellato"),
+        ),
+        (
+            {
+                "idOperazioneANPR": "c-2",
+                "listaAnomalie": [{"stato": "cancellato", "valoreErroreAnomalia": "2024-01-01"}],
+            },
+            ("cancelled", None, "2024-01-01"),
+        ),
+        (
+            # Without the anomaly text fields the detail falls back to the default text, never None.
+            {"idOperazioneANPR": "c-3", "listaAnomalie": [{"stato": "cancellato"}]},
+            ("cancelled", None, "ANPR anomaly"),
+        ),
+        (
+            {
+                "idOperazioneANPR": "d-1",
+                "listaAnomalie": [
+                    {
+                        "testoErroreAnomalia": "soggetto deceduto",
+                        "valoreErroreAnomalia": "2023-05-06",
+                    }
+                ],
+            },
+            ("deceased", date(2023, 5, 6), None),
+        ),
+        (
+            {
+                "idOperazioneANPR": "d-2",
+                "listaSoggetti": {"datiSoggetto": [{"infoSoggettoEnte": [_C004_DEATH_INFO]}]},
+            },
+            ("deceased", date(2024, 2, 3), None),
+        ),
+        (
+            {
+                "idOperazioneANPR": "a-1",
+                "listaSoggetti": {
+                    "datiSoggetto": [
+                        {"infoSoggettoEnte": [{"chiave": "x", "valoreData": "2022-07-08"}]}
+                    ]
+                },
+            },
+            ("alive", date(2022, 7, 8), None),
+        ),
+        ({"idOperazioneANPR": "a-2"}, ("alive", None, None)),
+    ],
+)
+async def test_c004_check_death_success_outcomes_characterization(
+    monkeypatch: pytest.MonkeyPatch, payload: dict, expected: tuple
+) -> None:
+    client = AnprClient(auth_manager=AuthStub(), base_url="https://anpr.example.test")
+
+    async def fake_post_json(*args, **kwargs):
+        return httpx.Response(200, json=payload)
+
+    monkeypatch.setattr(client, "_post_json", fake_post_json)
+    monkeypatch.setattr(client, "_build_operation_id", lambda: "op-client")
+
+    result = await client.c004_check_death("123456789", "SUBJ123")
+
+    assert (result.esito, result.data_decesso, result.error_detail) == expected
+    assert result.success is True
+    assert result.id_operazione_anpr == payload["idOperazioneANPR"]
+    assert result.id_operazione_client == "op-client"
+    assert result.raw_response == payload
+    assert result.calls_used == 1

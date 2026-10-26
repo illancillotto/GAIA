@@ -86,7 +86,7 @@ class AnprClient:
         reference_date: date | None = None,
     ) -> C030Result:
         id_operazione_client = self._build_operation_id()
-        purpose_id = (settings.purpose_id_c030 or "").strip() or None
+        purpose_id = self._configured_purpose_id(settings.purpose_id_c030)
         effective_reference_date = reference_date or date.today()
         request_payload = {
             "idOperazioneClient": id_operazione_client,
@@ -170,7 +170,7 @@ class AnprClient:
         death_event_date: date | None = None,
     ) -> C004Result:
         id_operazione_client = self._build_operation_id()
-        purpose_id = (settings.purpose_id_c004 or "").strip() or None
+        purpose_id = self._configured_purpose_id(settings.purpose_id_c004)
         effective_reference_date = reference_date or date.today()
         effective_death_event_date = death_event_date or effective_reference_date
         request_payload = {
@@ -220,31 +220,25 @@ class AnprClient:
                 esito="cancelled",
                 data_decesso=None,
                 id_operazione_anpr=payload.get("idOperazioneANPR"),
-                error_detail=self._anomalies_to_text(anomalies) or None,
+                error_detail=self._anomalies_to_text(anomalies),
                 id_operazione_client=id_operazione_client,
                 raw_response=payload,
             )
 
-        if self._has_deceased_anomaly(anomalies) or self._has_deceased_info(info_items):
-            return C004Result(
-                success=True,
-                esito="deceased",
-                data_decesso=data_decesso,
-                id_operazione_anpr=payload.get("idOperazioneANPR"),
-                error_detail=None,
-                id_operazione_client=id_operazione_client,
-                raw_response=payload,
-            )
-
+        deceased = self._has_deceased_anomaly(anomalies) or self._has_deceased_info(info_items)
         return C004Result(
             success=True,
-            esito="alive",
+            esito="deceased" if deceased else "alive",
             data_decesso=data_decesso,
             id_operazione_anpr=payload.get("idOperazioneANPR"),
             error_detail=None,
             id_operazione_client=id_operazione_client,
             raw_response=payload,
         )
+
+    @staticmethod
+    def _configured_purpose_id(value: str | None) -> str | None:
+        return (value or "").strip() or None
 
     @staticmethod
     def _dati_richiesta(
