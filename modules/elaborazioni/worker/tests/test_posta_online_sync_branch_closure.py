@@ -123,6 +123,61 @@ def test_credential_success_and_failure_when_final_job_disappears(monkeypatch) -
     assert errors == [(7, "login failed")]
 
 
+@pytest.mark.parametrize("payload_json", [None, ["credential_id", 99], "credential_id=99"])
+def test_credential_test_non_dict_payload_falls_back_to_job_and_credential(
+    monkeypatch, payload_json
+) -> None:
+    monkeypatch.setattr(posta_online_sync, "decrypt_posta_online_password", lambda _value: "secret")
+    used: list[int] = []
+    monkeypatch.setattr(
+        posta_online_sync,
+        "mark_credential_used",
+        lambda _db, credential_id: used.append(credential_id),
+    )
+    requested_ids: list[object] = []
+    configs: list[object] = []
+
+    class RecordingDb(FakeDb):
+        def get(self, model, identifier):
+            requested_ids.append((model.__name__, identifier))
+            return super().get(model, identifier)
+
+    class RecordingClient(Client):
+        def __init__(self, config):
+            configs.append(config)
+            super().__init__(config)
+
+    job = _credential_job()
+    job.payload_json = payload_json
+    final_job = _credential_job()
+    final_db = RecordingDb([final_job])
+    run(
+        posta_online_sync.run_posta_online_credential_test_job_by_id(
+            job_id=3,
+            session_factory=SessionFactory([RecordingDb([job, _credential()]), final_db]),
+            headless=False,
+            _client_class=RecordingClient,
+        )
+    )
+
+    assert job.payload_json == payload_json
+    assert requested_ids == [
+        ("PostaOnlineRegisteredMailSyncJob", 3),
+        ("PostaOnlineCredential", 7),
+        ("PostaOnlineRegisteredMailSyncJob", 3),
+    ]
+    assert [(config.min_delay_ms, config.max_delay_ms, config.headless) for config in configs] == [
+        (1, 2, False)
+    ]
+    assert used == [7]
+    assert final_db.commits == 1
+    assert final_job.status == "succeeded"
+    assert final_job.error_detail is None
+    assert list(final_job.result_json) == ["ok", "error", "checked_at", "started_at"]
+    assert final_job.result_json["ok"] is True
+    assert final_job.result_json["error"] is None
+
+
 def _registered_job(*, result_json=None):
     return SimpleNamespace(
         payload_json={"credential_id": 7},

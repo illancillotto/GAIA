@@ -83,7 +83,7 @@ async def run_posta_online_credential_test_job_by_id(
         if job is None:
             logger.warning("Job test Poste Online %s non trovato", job_id)
             return
-        payload = job.payload_json if isinstance(job.payload_json, dict) else {}
+        payload = _result_json(job.payload_json)
         credential_id = int(payload.get("credential_id") or job.credential_id or 0)
         credential = db.get(PostaOnlineCredential, credential_id)
         if credential is None:
