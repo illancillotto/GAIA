@@ -681,7 +681,7 @@ export default function GaiaUsersPage() {
     setSuccessMessage(null);
 
     try {
-      if (isEditMode && selectedUser) {
+      if (isEditMode) {
         await updateApplicationUser(token, selectedUser.id, {
           email: formState.email,
           password: formState.password.trim().length > 0 ? formState.password : undefined,
