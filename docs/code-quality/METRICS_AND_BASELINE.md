@@ -356,6 +356,106 @@ dal diff all'aggiunto, il prestito resta possibile (preesistente). Un hotspot
 riscritto su ogni riga con un fratello omonimo aggiunto nella stessa change
 puo fallire come nuovo (fail-closed); separare l'aggiunta in un'altra change.
 
+## Pareggio di identita fra callback omonime — K815 (decisione utente 2026-10-26)
+
+Se, dopo R16/R39/R146, il matching resta `ambiguous_identity` per un callable
+anonimo o una callback (per esempio `useEffect[0]<callback>`), il ratchet non
+sceglie un owner: prova a chiudere il pareggio per l'intero gruppo di callable
+con stesso path e nome, su uno snapshot sorgente validato (`source_commit`
+verificabile e scansione dei due snapshot identica ai report). Senza snapshot
+valido il rifiuto resta. La regola entra solo dove il matcher precedente dava
+exit `2`: gli esiti `0` e `1` non cambiano.
+
+1. **Callable conservati.** Un callable corrente il cui span si mappa riga per
+   riga, nel diff validato, sullo span di un callable baseline con lo stesso
+   fingerprint e conservato. I conservati dividono i due snapshot in slot
+   ordinati, uguali da entrambi i lati (il mapping del diff e monotono).
+2. **Identita provata dal contenuto.** Un callable corrente modificato e lo
+   stesso callable baseline modificato solo se valgono tutte le condizioni:
+   - almeno una riga e invariata nel diff, sta dentro entrambi gli span e ha un
+     testo presente in un solo span omonimo per snapshot, conservati compresi;
+   - nessuna riga del corrente presente in un altro span baseline modificato
+     manca all'owner;
+   - nessuna riga dell'owner presente in un altro span corrente modificato
+     manca al corrente;
+   - stesso slot;
+   - nessun altro callable modificato del lato opposto ha il fingerprint di uno
+     dei due;
+   - il corrente non e interamente aggiunto nel diff dal merge-base;
+   - il corrente non ha violation error-level non eccettuate: una riscrittura
+     che conserva una riga non eredita mai un budget error-level.
+
+   Le condizioni rendono l'abbinamento iniettivo. La coppia viene poi
+   confrontata come ogni owner: una crescita produce
+   `legacy_metric_regression` (exit `1`), si applica K581.
+3. **Pareggio irrilevante.** Ogni altro callable corrente modificato potrebbe
+   discendere da qualsiasi callable baseline modificato non provato, oppure
+   essere nuovo. Il pareggio si chiude solo se:
+   - ogni slot contiene al massimo un callable non provato per lato, oppure le
+     tuple di metriche correnti dello slot sono un sotto-multinsieme di quelle
+     baseline dello slot (ogni corrente consuma una tupla identica distinta, come
+     per i gruppi equivalenti);
+   - un fingerprint portato da un solo callable non provato per lato tiene i
+     due nello stesso slot;
+   - per **ogni** assegnazione possibile nessuna metrica primaria cresce: ogni
+     corrente non provato e `<=` ogni baseline non provato su tutte le metriche
+     PRIMARY, senza tolleranza K581;
+   - nessun corrente non provato ha violation error-level non eccettuate.
+
+   Questi callable non ricevono un owner: il verdetto e lo stesso per ogni
+   identita.
+
+Se un passo fallisce, il finding resta `ambiguous_identity` (exit `2`). Ogni
+chiusura compare nella lista `tolerated` con reason `identity_tie_settled`,
+path, simbolo, numero di conservati, coppie provate `[riga corrente, riga
+baseline]` e numero di callable chiusi come irrilevanti. Baseline, soglie ed
+eccezioni non cambiano. Il ratchet resta read-only.
+
+Restano exit `2` (test `tests/code_quality/test_complexity_identity_tie.py` e
+harness avversariale K815, che comprende tutti gli scenari T01):
+
+- scambi di slot con crescita, compreso il controesempio T01
+  `v3_swap_dup_among_homonyms`: righe duplicate in un terzo omonimo, quindi
+  nessuna prova di contenuto, e A' piu grande del budget di A;
+- scambi con righe deps lasciate nello slot vecchio;
+- rotazioni con crescita;
+- corpi riscritti strutturalmente identici a un omonimo di un altro slot;
+- contenuto che contraddice il fingerprint;
+- nuovi callable error-level senza prova;
+- riscritture error-level che conservano una riga dell'owner
+  (`v2_rewrite_over_threshold_keeps_one_line`);
+- piu callable non provati nello stesso slot con tuple diverse, anche se il
+  verdetto non cambierebbe (forma R226);
+- snapshot non verificabile.
+
+Limiti noti (review indipendente K815):
+
+- copia con crescita (`copy_grow_replaces_b`): se B viene sostituito da una copia di
+  A con rami in piu, ma sotto il budget di B, il pareggio si chiude a exit `0`; non
+  nasconde crescita di un callable esistente (la copia e un callable nuovo sotto
+  soglia error oppure B riscritto nel proprio budget) e il matcher precedente dava
+  gia `0` senza spostamento di righe;
+- le maschere per distanza gia note da T01 (crescita dei parametri di
+  `useCallback`, scambi con identita affidata ai soli commenti) restano fuori da
+  K815: davano gia exit `0` prima e richiedono una change separata;
+- il primo uso reale di `identity_tie_settled` va verificato leggendo `tolerated`.
+
+Limiti residui:
+
+- *Identita per contenuto.* Un corpo sotto soglia error riscritto che conserva
+  solo righe distintive dell'owner del proprio slot, e nessuna di altri omonimi
+  modificati, e trattato come quell'owner e confrontato con il suo budget.
+  Equivale alla riscrittura sul posto gia accettata dal matcher per distanza
+  (`author_rewrite_over_threshold_target`).
+- *Convenzioni ereditate.* La regola usa le identita per fingerprint gia
+  ammesse dal matcher (prenotazione per fingerprint univoco). Le maschere
+  preesistenti che il matcher risolve per distanza con exit `0`
+  (`swap_mask_no_shift`, N4) non sono toccate, perche la regola non entra in
+  quei casi.
+- *Prudenza sugli error-level.* Un callable corrente error-level modificato
+  blocca il pareggio anche se scende: non e mai provato per contenuto e non
+  puo essere irrilevante.
+
 ## Debt laundering da bloccare
 
 - rinominare un simbolo per farlo apparire nuovo o sparito;

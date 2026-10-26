@@ -503,8 +503,15 @@ def test_comparison_reads_one_snapshot_despite_anchor_context_race(tool, source_
     monkeypatch.setattr(Path, "read_bytes", read)
     assert tool.compare(report, baseline) == (0, [])
     assert len(reads) == 1
-    assert tool.compare(report, baseline)[0] == 2
+    # K815: the racing anchors still refuse the R16 proof on the fresh read;
+    # the two edited handlers share one slot and identical metrics, so the
+    # tie cannot change the verdict and is settled without an owner.
+    tolerated = []
+    assert tool.compare(report, baseline, tolerated=tolerated) == (0, [])
     assert len(reads) == 2
+    assert [(t["reason"], t["content_proven"], t["immaterial_current"]) for t in tolerated] == [
+        ("identity_tie_settled", [], 2)
+    ]
 
 
 def test_comparison_context_keeps_refusal_and_consumed_owner(tool, source_case, monkeypatch):

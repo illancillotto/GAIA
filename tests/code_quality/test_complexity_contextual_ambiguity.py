@@ -195,6 +195,13 @@ def rightful(baseline):
     return baseline_call(baseline, 13)
 
 
+def settled(tool, report, baseline):
+    # K815: compare once more collecting the settled identity tie evidence.
+    tolerated = []
+    code, findings = tool.compare(report, baseline, tolerated=tolerated)
+    return code, findings, [t for t in tolerated if t["reason"] == "identity_tie_settled"]
+
+
 def summary(findings):
     return sorted(
         (f["reason"], f.get("symbol"), f.get("metric"), f.get("baseline"), f.get("value"))
@@ -253,16 +260,27 @@ def test_real_regression_in_the_tied_callable_is_measured_against_the_rightful_o
         ('name="selection"', 'name="changed"'),
     ],
 )
-def test_broken_exterior_fence_keeps_the_ambiguity(tool, case, damage):
+def test_broken_exterior_fence_falls_back_to_the_content_proof(tool, case, damage):
+    # K815: the R146 fence still refuses; the handler keeps its distinctive
+    # unchanged line in its slot, so the tie is settled by content and a real
+    # regression is measured against the rightful owner.
     baseline, run = case
     code, findings, report = run(SLICE.replace(*damage))
     current = tied(tool, report, baseline)
     assert contextual_proof(tool, current, report, baseline) is None
-    assert code == 2
-    assert findings[0]["reason"] == "ambiguous_identity"
+    assert (code, findings) == (0, [])
+    assert settled(tool, report, baseline)[2][0]["content_proven"] == [[TIED, 13]]
+    code, findings, _ = run(SLICE.replace(*damage).replace("choose(value)", REGRESSION))
+    assert code == 1
+    assert ("legacy_metric_regression", "Program<anonymous>", "cognitive", 1, 2) in summary(
+        findings
+    )
 
 
-def test_added_copy_inside_the_fenced_slot_keeps_the_ambiguity(tool, case):
+def test_added_copy_inside_the_fenced_slot_is_settled_only_as_a_clean_new_callable(tool, case):
+    # K815: the original handler is proven by its distinctive line; the copy
+    # shares nothing distinctive, so it is new: clean it passes, error-level it
+    # keeps the refusal.
     baseline, run = case
     inside = SLICE.replace(
         '        className="selection-control"\n',
@@ -271,6 +289,15 @@ def test_added_copy_inside_the_fenced_slot_keeps_the_ambiguity(tool, case):
     code, findings, report = run(inside)
     current = tied(tool, report, baseline)
     assert contextual_proof(tool, current, report, baseline) is None
+    assert (code, findings) == (0, [])
+    evidence = settled(tool, report, baseline)[2][0]
+    assert (evidence["content_proven"], evidence["immaterial_current"]) == ([[TIED, 13]], 1)
+    heavy = "".join(f"value{n} && " for n in range(26)) + "value"
+    code, findings, _ = run(
+        inside.replace(
+            "onBlur={() =>\n          choose(value)", f"onBlur={{() =>\n          choose({heavy})"
+        )
+    )
     assert code == 2
     assert findings[0]["reason"] == "ambiguous_identity"
 
@@ -319,11 +346,13 @@ def test_owner_claimed_by_a_sibling_guess_is_not_lent(tool, case):
     current = tied(tool, report, baseline)
     assert contextual_proof(tool, current, report, baseline) is rightful(baseline)
     assert tool.contextual_ambiguity_owner(current, report, baseline, context()) is None
-    assert code == 2
-    assert findings[0]["reason"] == "ambiguous_identity"
+    # K815: the sibling shares no line with the owner: proven new, the handler
+    # proven by content, nothing grows.
+    assert (code, findings) == (0, [])
+    assert settled(tool, report, baseline)[2][0]["content_proven"] == [[TIED, 13]]
 
 
-def test_added_renderer_guessing_the_owner_keeps_the_ambiguity(tool, case):
+def test_added_renderer_guessing_the_owner_is_settled_as_new(tool, case):
     baseline, run = case
     renderer = "const renderX = () => <i onClick={() => {\n  choose(value);\n}} />;\n"
     shifted = "const SHIFT_0 = 0;\nconst SHIFT_1 = 1;\nconst SHIFT_2 = 2;\n"
@@ -333,8 +362,10 @@ def test_added_renderer_guessing_the_owner_keeps_the_ambiguity(tool, case):
     assert guessed is rightful(baseline)
     current = tied(tool, report, baseline)
     assert contextual_proof(tool, current, report, baseline) is rightful(baseline)
-    assert code == 2
-    assert findings[0]["reason"] == "ambiguous_identity"
+    # K815: the added renderer callbacks share no line with the owner; the
+    # handler is proven by content, the renderer callbacks are new and clean.
+    assert (code, findings) == (0, [])
+    assert settled(tool, report, baseline)[2][0]["content_proven"] == [[TIED, 13]]
 
 
 def test_owner_already_lent_in_this_comparison_is_not_lent_twice(tool, case):

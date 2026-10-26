@@ -83,6 +83,13 @@ def test_source_contradicted_nearest_owner_is_corrected(tool, positional_case):
     assert tool.compare(report, baseline) == (0, [])
 
 
+def settled_evidence(tool, report, baseline):
+    # K815: the settled identity tie evidence of one comparison.
+    tolerated = []
+    result = tool.compare(report, baseline, tolerated=tolerated)
+    return result, [t for t in tolerated if t["reason"] == "identity_tie_settled"]
+
+
 def snapshot(tool, positional_case):
     source, baseline, report, current, _ = positional_case
     path = current["path"]
@@ -191,8 +198,13 @@ def test_stale_metric_is_not_source_bound_or_waived(tool, positional_case, metri
 
 
 @pytest.mark.parametrize("side", ["before", "after"])
-def test_positively_contradicted_owner_without_safe_fence_is_ambiguous(tool, positional_case, side):
-    source, baseline, _, current, _ = positional_case
+def test_positively_contradicted_owner_without_safe_fence_needs_the_content_proof(
+    tool, positional_case, side
+):
+    # K815: without a safe R146 fence the tie is settled only by content: the
+    # handler keeps its distinctive unchanged line, so a real regression is
+    # measured against the rightful owner instead of being refused.
+    source, baseline, _, current, rightful = positional_case
     text = source.read_text()
     if side == "before":
         text = text.replace("export function Screen()", "function Screen()")
@@ -202,9 +214,16 @@ def test_positively_contradicted_owner_without_safe_fence_is_ambiguous(tool, pos
         text = text.replace('className="selection-control"', 'className="changed"')
     source.write_text(text)
     report = tool.scan([current["path"]])
-    code, findings = tool.compare(report, baseline)
-    assert code == 2
-    assert findings[0]["reason"] == "ambiguous_identity"
+    (code, findings), evidence = settled_evidence(tool, report, baseline)
+    assert (code, findings) == (0, [])
+    assert evidence[0]["content_proven"] == [[current["line"], 5]]
+    source.write_text(text.replace("choose(value)", "choose(value && other ? value : null)"))
+    code, findings = tool.compare(tool.scan([current["path"]]), baseline)
+    assert code == 1
+    assert [(f["metric"], f["baseline"]) for f in findings if f["symbol"] == current["name"]] == [
+        ("cyclomatic", rightful["cyclomatic"]),
+        ("cognitive", rightful["cognitive"]),
+    ]
 
 
 def test_owner_reservation_prevents_slot_theft(tool, positional_case):
@@ -463,7 +482,9 @@ def test_route_reuses_one_accepted_snapshot_then_fresh_compare_reads_again(
     monkeypatch.setattr(type(source), "read_bytes", read)
     assert tool.compare(report, baseline) == (0, [])
     assert len(reads) == 1
-    assert tool.compare(report, baseline)[0] == 2
+    # K815: the refused R146 snapshot of the fresh compare still settles the
+    # tie by content, from the same single read.
+    assert settled_evidence(tool, report, baseline)[1][0]["content_proven"]
     assert len(reads) == 2
 
 
@@ -563,7 +584,11 @@ def test_real_boundary_peer_is_not_an_exterior_fence(tool, positional_case):
     assert any(
         call["line"] == trailing and call["name"] == current["name"] for call in report["callables"]
     )
-    assert tool.compare(report, baseline)[0] == 2
+    # K815: the peer is not an R146 fence, but it is kept verbatim and the
+    # handler is proven by content in its slot.
+    (code, findings), evidence = settled_evidence(tool, report, baseline)
+    assert (code, findings) == (0, [])
+    assert evidence[0]["content_proven"] == [[current["line"], 5]]
 
 
 def test_duplicate_context_label_does_not_establish_new_owner(tool, comment_case):
@@ -572,7 +597,11 @@ def test_duplicate_context_label_does_not_establish_new_owner(tool, comment_case
     assert [
         tool.source_callable_signature(call) for call in tool.scan([current["path"]])["callables"]
     ] == [tool.source_callable_signature(call) for call in report["callables"]]
-    assert tool.compare(report, baseline)[0] == 2
+    # K815: the duplicated label breaks the R146 fence only; the content proof
+    # binds the edited callable to its rightful owner.
+    (code, findings), evidence = settled_evidence(tool, report, baseline)
+    assert (code, findings) == (0, [])
+    assert evidence[0]["content_proven"] == [[current["line"], 3]]
 
 
 def test_real_nesting_regression_is_not_transferred_to_larger_neighbor(tool, positional_case):

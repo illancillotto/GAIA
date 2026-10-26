@@ -1251,6 +1251,144 @@ def shared_budget_borrowers(resolved, equivalent_fingerprints, report, baseline,
     return borrowers
 
 
+def held_source_pairs(old, new, mapping):
+    # Same-name callables kept verbatim: the current span maps line by line,
+    # through the validated source diff, onto a baseline span with the same
+    # fingerprint. The mapping is injective and monotone, so pairs never cross.
+    held_old, held_new = [], []
+    for survivor in new:
+        start, end = survivor["line"], survivor["end_line"]
+        for owner in old:
+            if (owner.get("fingerprint") == survivor.get("fingerprint")
+                    and owner["end_line"] - owner["line"] == end - start
+                    and all(mapping.get(line) == owner["line"] + line - start
+                            for line in range(start, end + 1))):
+                held_old.append(owner)
+                held_new.append(survivor)
+                break
+    return held_old, held_new
+
+
+def has_error_violation(call):
+    return any(v["severity"] == "error" and not v.get("excepted")
+               for v in call.get("violations", []))
+
+
+def source_slot(call, held):
+    # Kept callables split both snapshots into the same ordered slots.
+    return sum(kept["line"] < call["line"] for kept in held)
+
+
+def span_texts(lines, call):
+    # Stripped non-empty line texts of one callable span.
+    return {lines[number - 1].strip() for number in range(call["line"], call["end_line"] + 1)} - {""}
+
+
+def anchored_pair(current, owner, occurrences, mapping, after):
+    # An unchanged line of the validated diff, inside both spans, whose text
+    # occurs in exactly one same-name span of each snapshot.
+    for line in range(current["line"], current["end_line"] + 1):
+        text = after[line - 1].strip()
+        if (occurrences[0][text] == occurrences[1][text] == 1
+                and owner["line"] <= mapping.get(line, 0) <= owner["end_line"]):
+            return True
+    return False
+
+
+def content_proven_pairs(group, rest, held, snapshot, added_lines):
+    """A changed current callable is proven to be a changed baseline one by
+    content and position together: one of its lines is an unchanged line of
+    the validated source diff inside both spans whose text occurs in no other
+    same-name span of either snapshot, kept ones included; no text it shares
+    with any changed baseline span is missing from the owner, and no text the
+    owner shares with any changed current span is missing from it; both sit in
+    the same slot; no other changed callable on the opposite side has the
+    fingerprint of either one. A wholly added callable proves nothing, and an
+    error-level one is never proven by content (a rewrite keeping one line must
+    not inherit an error budget). These conditions make the pairing injective."""
+    (old, new), (old_rest, new_rest) = group, rest
+    mapping, before, after = snapshot
+    occurrences = [Counter(), Counter()]
+    for side, (lines, calls) in enumerate(((before, old), (after, new))):
+        for call in calls:
+            occurrences[side].update(span_texts(lines, call))
+    old_union = set().union(*(span_texts(before, call) for call in old_rest))
+    new_union = set().union(*(span_texts(after, call) for call in new_rest))
+    pairs = []
+    for current in new_rest:
+        mine = span_texts(after, current)
+        for owner in old_rest:
+            theirs = span_texts(before, owner)
+            if (anchored_pair(current, owner, occurrences, mapping, after)
+                    and mine & old_union <= theirs and theirs & new_union <= mine
+                    and source_slot(owner, held[0]) == source_slot(current, held[1])
+                    and not any(other is not current and other.get("fingerprint")
+                                == owner.get("fingerprint") for other in new_rest)
+                    and not any(other is not owner and other.get("fingerprint")
+                                == current.get("fingerprint") for other in old_rest)
+                    and not callable_is_wholly_added(current, added_lines)
+                    and not has_error_violation(current)):
+                pairs.append((current, owner))
+    return pairs
+
+
+def slots_stay_consistent(held_old, held_new, old_rest, new_rest):
+    # Unproven changed callables keep their positions: a slot holds at most
+    # one per side, or its current metric tuples are a sub-multiset of its
+    # baseline ones (each consumes a distinct identical tuple, as for an
+    # equivalent group); a fingerprint carried by exactly one unproven callable
+    # per side keeps both in one slot, so structure never contradicts position.
+    slots = defaultdict(lambda: (Counter(), Counter()))
+    homes = defaultdict(lambda: ([], []))
+    for side, (held, rest) in enumerate(((held_old, old_rest), (held_new, new_rest))):
+        for call in rest:
+            slot = source_slot(call, held)
+            slots[slot][side][metric_tuple(call)] += 1
+            homes[call.get("fingerprint")][side].append(slot)
+    return (all((before.total() <= 1 and after.total() <= 1) or after <= before
+                for before, after in slots.values())
+            and all(len(before) != 1 or len(after) != 1 or before == after
+                    for before, after in homes.values()))
+
+
+def settle_identity_tie(current, report, baseline, context):
+    """User decision 2026-10-26: an ``ambiguous_identity`` tie among the
+    same-name callables of one path is settled, never guessed, on a verifiable
+    source snapshot. Callables kept verbatim are proven by the diff; a changed
+    one is proven by distinctive content (``content_proven_pairs``) and then
+    measured against that owner as usual. Every other changed current callable
+    may descend from any other changed baseline one, or be new: their slots
+    stay consistent (``slots_stay_consistent``) and no such assignment may let
+    a primary metric grow or an error-level violation appear. Otherwise the tie
+    stays a refusal."""
+    snapshot = source_snapshot_calls(current, report, baseline, context)
+    if snapshot is None or not snapshot[2]:
+        return None
+    old_calls, new_calls, mapping, before, after = snapshot
+    old = [call for call in old_calls if call["name"] == current["name"]]
+    new = [call for call in new_calls if call["name"] == current["name"]]
+    held = held_source_pairs(old, new, mapping)
+    old_rest = [call for call in old if not any(call is kept for kept in held[0])]
+    new_rest = [call for call in new if not any(call is kept for kept in held[1])]
+    pairs = content_proven_pairs((old, new), (old_rest, new_rest), held,
+                                 (mapping, before, after), context["added_lines"])
+    proven = {id(call) for pair in pairs for call in pair}
+    old_open = [call for call in old_rest if id(call) not in proven]
+    new_open = [call for call in new_rest if id(call) not in proven]
+    if not slots_stay_consistent(held[0], held[1], old_open, new_open):
+        return None
+    for call in new_open:
+        if has_error_violation(call) or any(
+            call[m] > owner.get(m, 0) for owner in old_open for m in PRIMARY
+        ):
+            return None
+    evidence = {"reason": "identity_tie_settled", "path": current["path"],
+                "symbol": current["name"], "kept": len(held[1]),
+                "content_proven": [[call["line"], owner["line"]] for call, owner in pairs],
+                "immaterial_baseline": len(old_open), "immaterial_current": len(new_open)}
+    return evidence, pairs, {id(call) for call in new_rest}
+
+
 def loc_severity(value: int) -> str | None:
     violation = violation_dict("loc", value, CALLABLE_THRESHOLDS["loc"])
     return violation["severity"] if violation else None
@@ -1565,9 +1703,9 @@ def compare(
         base_by_fp[c.get("fingerprint")].append((k, c))
     source_context = {"source_paths": source_paths, "added_lines": added_lines,
                       "snapshots": {}, "owners": set()}
-    resolved, equivalent_fingerprints = [], set()
+    resolved, equivalent_fingerprints, immaterial = [], set(), set()
     for c in report["callables"]:
-        if changed_only is not None and c["path"] not in changed_only:
+        if (changed_only is not None and c["path"] not in changed_only) or id(c) in immaterial:
             continue
         resolution = resolve_baseline_callable(
             c, report, base, base_by_fp, added_lines
@@ -1576,7 +1714,16 @@ def compare(
             c, report, baseline, resolution, source_context
         )
         if ambiguity:
-            return 2, [ambiguity]
+            settled = None
+            if ambiguity["reason"] == "ambiguous_identity":
+                settled = settle_identity_tie(c, report, baseline, source_context)
+            if settled is None:
+                return 2, [ambiguity]
+            if tolerated is not None:
+                tolerated.append(settled[0])
+            immaterial |= settled[2]
+            resolved = [pair for pair in resolved if id(pair[0]) not in immaterial] + settled[1]
+            continue
         if equivalent_group:
             equivalent_fingerprints.add((c["path"], c.get("fingerprint")))
             continue
