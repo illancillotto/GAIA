@@ -19,7 +19,10 @@ from app.modules.network.models import (
     NetworkScanDevice,
     NetworkTrackedSubject,
 )
-from app.modules.network.router.helpers.devices import _resolve_device_label
+from app.modules.network.router.helpers.devices import (
+    _resolve_device_label,
+    _serialize_scan_history,
+)
 from app.modules.network.router.helpers.endpoints import (
     _extract_event_traffic,
     _resolve_firewall_event_endpoint_labels,
@@ -495,18 +498,7 @@ def _serialize_tracked_subject(
         created_at=subject.created_at,
         updated_at=subject.updated_at,
         activity_summary=_build_tracked_subject_activity_summary(db, subject, window_hours=window_hours) if include_activity_summary else None,
-        scan_history=[
-            {
-                "scan_id": item.scan_id,
-                "observed_at": item.observed_at,
-                "status": item.status,
-                "hostname": item.hostname,
-                "ip_address": item.ip_address,
-                "mac_address": item.mac_address,
-                "open_ports": item.open_ports,
-            }
-            for item in scan_history
-        ],
+        scan_history=_serialize_scan_history(scan_history),
     )
 
 

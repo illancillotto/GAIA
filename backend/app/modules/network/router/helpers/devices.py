@@ -38,6 +38,21 @@ def _resolve_device_label(device: NetworkDevice) -> tuple[str, str]:
     return device.ip_address, "ip_address"
 
 
+def _serialize_scan_history(items: list[NetworkScanDevice]) -> list[dict[str, Any]]:
+    return [
+        {
+            "scan_id": item.scan_id,
+            "observed_at": item.observed_at,
+            "status": item.status,
+            "hostname": item.hostname,
+            "ip_address": item.ip_address,
+            "mac_address": item.mac_address,
+            "open_ports": item.open_ports,
+        }
+        for item in items
+    ]
+
+
 def _serialize_device(
     device: NetworkDevice,
     *,
@@ -78,18 +93,7 @@ def _serialize_device(
         "assigned_user": _serialize_assigned_user(device.assigned_user) if device.assigned_user else None,
         "retired_at": device.retired_at,
         "positions": [DevicePositionResponse.model_validate(position) for position in positions or []],
-        "scan_history": [
-            {
-                "scan_id": item.scan_id,
-                "observed_at": item.observed_at,
-                "status": item.status,
-                "hostname": item.hostname,
-                "ip_address": item.ip_address,
-                "mac_address": item.mac_address,
-                "open_ports": item.open_ports,
-            }
-            for item in scan_history or []
-        ],
+        "scan_history": _serialize_scan_history(scan_history or []),
         "traffic_summary": traffic_summary,
     }
     return NetworkDeviceResponse.model_validate(payload)
