@@ -16072,3 +16072,34 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche (report INT84 vs INT83): Error 1468 -> 1460, Warning 2708 -> 2714 (callable usciti
   da error che restano warning e due warning nuove dichiarate), somma cognitive 71670 -> 71657,
   callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 98 (gate mirati, prime riprese sbloccate da K815)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R839 pagina analisi Operazioni: tre rami morti con prova sui chiamanti (prop `actions` mai
+    passata, suffix sempre passato con tipo ristretto, fallback su un array letterale chiuso;
+    lasciati i fallback su chiavi dall'API) e runtime parcheggiato di R835; DOM identico su 96
+    dump, il callback delle anomalie esce da error, file -5 righe;
+  - U840 utenti GAIA (ripresa R738): 5 condizioni `&& selectedUser` ridondanti con la modalita
+    di modifica; gating di eliminazione invariato;
+  - U841 dettaglio soggetto Utenze (ripresa H05d): 12 siti su `errorMessageOr` con fallback
+    byte-identici; `DetailContent` cognitive 211 -> 187;
+  - U842 workspace Organigramma (riprese R632, R576, R202): messaggi di conteggio condivisi
+    (differenziale su 20003 snapshot), nome del viewer calcolato una volta, tre guard
+    `typeof window` dentro `useEffect` morte (le guard nel render restano); due callable
+    escono da error, file -2 righe;
+  - U843 workspace Capacitas (ripresa H02d): card inCASS in `capacitas-incass-job-result.tsx`
+    (REORGANIZED, DOM identico su 5 scenari), workspace -72 righe;
+  - U844 richieste Wiki (ripresa R230): quattro updater identici della preview in
+    `replacePreviewUrl`.
+- Primo uso reale di K815: ogni voce `identity_tie_settled` e stata verificata a mano sul
+  sorgente baseline (U844 dal coordinatore, le altre dagli autori): le coppie provate per
+  contenuto e i pareggi irrilevanti sono gli stessi effetti prima e dopo.
+- Gate INT85 (mirati, solo frontend): frontend 8713/8714 con il fallimento instabile noto di
+  `riordino-issue-panel-r434.test.tsx` (19/19 rilanciato da solo); smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT85 vs INT84): Error 1460 -> 1454, Warning 2714 -> 2717, somma cognitive
+  71657 -> 71526, callable con cognitive oltre 200 da 7 a 6 (`DetailContent` del dettaglio
+  Utenze scende a 187). Obiettivo non raggiunto.
