@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { SearchIcon } from "@/components/ui/icons";
+import { DataTableHead } from "@/components/table/data-table-head";
 import { Pagination } from "@/components/table/pagination";
 
 type DataTableProps<TData> = {
@@ -90,36 +91,7 @@ export function DataTable<TData extends object>({
         <>
           <div className="overflow-x-auto">
             <table className="data-table">
-              <thead>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <tr key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => (
-                      <th key={header.id}>
-                        {header.isPlaceholder
-                          ? null
-                          : (
-                            <button
-                              type="button"
-                              onClick={disableSorting ? undefined : header.column.getToggleSortingHandler()}
-                              className={!disableSorting && header.column.getCanSort() ? "flex items-center gap-2 text-left" : "text-left"}
-                            >
-                              <span>{flexRender(header.column.columnDef.header, header.getContext())}</span>
-                              {!disableSorting && header.column.getCanSort() ? (
-                                <span className="text-xs text-gray-400">
-                                  {header.column.getIsSorted() === "asc"
-                                    ? "↑"
-                                    : header.column.getIsSorted() === "desc"
-                                    ? "↓"
-                                    : "↕"}
-                                </span>
-                              ) : null}
-                            </button>
-                          )}
-                      </th>
-                    ))}
-                  </tr>
-                ))}
-              </thead>
+              <DataTableHead headerGroups={table.getHeaderGroups()} disableSorting={disableSorting} />
               <tbody>
                 {rows.map((row) => (
                   <tr
