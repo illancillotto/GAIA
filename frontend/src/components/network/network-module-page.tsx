@@ -1,13 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { Topbar } from "@/components/layout/topbar";
-import { clearStoredAccessToken, getStoredAccessToken } from "@/lib/auth";
-import { getCurrentUser, getMyPermissions, isAuthError, SESSION_BOOTSTRAP_TIMEOUT_MS } from "@/lib/api";
+import { useModuleSession } from "@/lib/use-module-session";
 import type { CurrentUser } from "@/types/api";
 
 type NetworkModulePageProps = {
@@ -25,59 +23,8 @@ export function NetworkModulePage({
   actions,
   children,
 }: NetworkModulePageProps) {
-  const router = useRouter();
-  const [token, setToken] = useState<string | null>(null);
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
-  const [grantedSectionKeys, setGrantedSectionKeys] = useState<string[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [isCheckingSession, setIsCheckingSession] = useState(true);
-
-  useEffect(() => {
-    async function loadSession() {
-      const accessToken = getStoredAccessToken();
-
-      if (!accessToken) {
-        setToken(null);
-        setCurrentUser(null);
-        setGrantedSectionKeys([]);
-        setLoadError(null);
-        setIsCheckingSession(false);
-        router.replace("/login");
-        return;
-      }
-
-      try {
-        const [user, permissionSummary] = await Promise.all([
-          getCurrentUser(accessToken, { timeoutMs: SESSION_BOOTSTRAP_TIMEOUT_MS }),
-          getMyPermissions(accessToken, { timeoutMs: SESSION_BOOTSTRAP_TIMEOUT_MS }),
-        ]);
-        setToken(accessToken);
-        setCurrentUser(user);
-        setGrantedSectionKeys(permissionSummary.granted_keys);
-        setLoadError(null);
-      } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Errore imprevisto");
-        if (isAuthError(error)) {
-          clearStoredAccessToken();
-          setCurrentUser(null);
-          setGrantedSectionKeys([]);
-          router.replace("/login");
-        }
-      } finally {
-        setIsCheckingSession(false);
-      }
-    }
-
-    void loadSession();
-  }, [router]);
-
-  function handleLogout(): void {
-    clearStoredAccessToken();
-    setToken(null);
-    setCurrentUser(null);
-    setGrantedSectionKeys([]);
-    router.replace("/login");
-  }
+  const { token, currentUser, grantedSectionKeys, loadError, isCheckingSession, logout: handleLogout } =
+    useModuleSession();
 
   if (isCheckingSession || !currentUser || !token) {
     return (
