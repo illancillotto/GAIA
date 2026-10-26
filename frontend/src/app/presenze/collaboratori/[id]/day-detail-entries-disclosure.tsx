@@ -1,4 +1,8 @@
-import { sectionSummaryLabel } from "@/lib/presenze-collaboratore-detail-helpers";
+import {
+  formatDetailEntries,
+  sectionSummaryLabel,
+} from "@/lib/presenze-collaboratore-detail-helpers";
+import type { PresenzeDailyRecord } from "@/types/api";
 
 type DayDetailEntriesDisclosureProps = {
   title: string;
@@ -39,4 +43,32 @@ export function DayDetailEntriesDisclosure({
       </div>
     </details>
   );
+}
+
+/**
+ * Riepilogo e totali della giornata, mostrati solo se almeno una delle due
+ * sezioni ha delle voci.
+ */
+export function DailyRecordDayDetails({
+  record,
+}: {
+  record: PresenzeDailyRecord;
+}) {
+  const daySummaryEntries = formatDetailEntries(record.detail_day_summary);
+  const dayTotalEntries = formatDetailEntries(record.detail_day_totals);
+
+  return daySummaryEntries.length > 0 || dayTotalEntries.length > 0 ? (
+    <div className="mt-3 grid gap-3 xl:grid-cols-2">
+      <DayDetailEntriesDisclosure
+        title="Riepilogo giornata"
+        entries={daySummaryEntries}
+        emptyLabel="Nessun riepilogo disponibile."
+      />
+      <DayDetailEntriesDisclosure
+        title="Totali giornata"
+        entries={dayTotalEntries}
+        emptyLabel="Nessun totale disponibile."
+      />
+    </div>
+  ) : null;
 }

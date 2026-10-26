@@ -3192,4 +3192,84 @@ describe("Presenze collaborator detail", () => {
       ).toHaveBeenCalledTimes(expectedNotifications);
     });
   });
+
+  test("R869 keeps daily override edits scoped to their own cartellino record", async () => {
+    mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+      collaborator: createCollaborator(),
+      items: [
+        createDailyRecord({ id: "rec-1", km_value: 5, manual_note: "Prima" }),
+        createDailyRecord({ id: "rec-2", trasferta_montano: true }),
+      ],
+    });
+    mocks.updatePresenzeDailyRecord.mockImplementation(
+      async (_token: string, recordId: string) =>
+        createDailyRecord({ id: recordId }),
+    );
+
+    render(<PresenzeCollaboratoreDetailPage />);
+
+    const saveButtons = await screen.findAllByRole("button", {
+      name: "Salva rettifiche",
+    });
+    expect(saveButtons).toHaveLength(2);
+    const kmInputs = screen.getAllByLabelText("KM");
+    expect(kmInputs.map((input) => (input as HTMLInputElement).value)).toEqual(
+      ["5", ""],
+    );
+
+    fireEvent.change(kmInputs[1], { target: { value: "9" } });
+    fireEvent.change(screen.getAllByPlaceholderText("Minuti")[1], {
+      target: { value: "20" },
+    });
+    fireEvent.click(screen.getAllByLabelText("Comune montano")[1]);
+    fireEvent.click(
+      screen.getAllByLabelText("Segna reperibilita per l'intera giornata")[1],
+    );
+    fireEvent.change(screen.getAllByLabelText("MPE override")[1], {
+      target: { value: "12" },
+    });
+    expect(kmInputs.map((input) => (input as HTMLInputElement).value)).toEqual(
+      ["5", "9"],
+    );
+
+    fireEvent.click(saveButtons[0]);
+    await waitFor(() => {
+      expect(mocks.updatePresenzeDailyRecord).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(saveButtons[1]);
+    await waitFor(() => {
+      expect(mocks.updatePresenzeDailyRecord).toHaveBeenCalledTimes(2);
+    });
+
+    expect(mocks.updatePresenzeDailyRecord.mock.calls).toEqual([
+      [
+        "token",
+        "rec-1",
+        {
+          km_value: 5,
+          trasferta_minutes: null,
+          trasferta_montano: false,
+          reperibilita_unit: "none",
+          reperibilita_quantity: null,
+          override_straordinario_minutes: null,
+          override_mpe_minutes: null,
+          manual_note: "Prima",
+        },
+      ],
+      [
+        "token",
+        "rec-2",
+        {
+          km_value: 9,
+          trasferta_minutes: 20,
+          trasferta_montano: false,
+          reperibilita_unit: "days",
+          reperibilita_quantity: 1,
+          override_straordinario_minutes: null,
+          override_mpe_minutes: 12,
+          manual_note: null,
+        },
+      ],
+    ]);
+  });
 });

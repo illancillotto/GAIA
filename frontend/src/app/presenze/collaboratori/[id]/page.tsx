@@ -32,7 +32,6 @@ import {
   findTemplateByCode,
   firstDetailPreview,
   formatContractKind,
-  formatDetailEntries,
   formatHours,
   formatMonthRangeLabel,
   formatOperaiGroup,
@@ -57,13 +56,16 @@ import type {
 } from "@/types/api";
 
 import {
+  DailyOverrideEditor,
+  type DailyOverrideForm,
+} from "./daily-override-editor";
+import {
   DailyRecordHeading,
   DailyRecordPunches,
-  DailyRecordRecoveryNotes,
   DailyRecordRequestDetails,
   DailyRecordScheduleDetails,
 } from "./daily-record-overview";
-import { DayDetailEntriesDisclosure } from "./day-detail-entries-disclosure";
+import { DailyRecordDayDetails } from "./day-detail-entries-disclosure";
 import { DetailItemsDisclosure } from "./detail-items-disclosure";
 
 type TabKey = "calendar" | "summary";
@@ -137,18 +139,7 @@ export default function PresenzeCollaboratoreDetailPage() {
   const [assignmentValidTo, setAssignmentValidTo] = useState("");
   const [assignmentNotes, setAssignmentNotes] = useState("");
   const [dailyOverrides, setDailyOverrides] = useState<
-    Record<
-      string,
-      {
-        km_value: string;
-        trasferta_minutes: string;
-        trasferta_montano: boolean;
-        reperibilita_giornaliera: boolean;
-        override_straordinario_minutes: string;
-        override_mpe_minutes: string;
-        manual_note: string;
-      }
-    >
+    Record<string, DailyOverrideForm>
   >({});
   const [error, setError] = useState<string | null>(null);
   const [mappingNotice, setMappingNotice] = useState<{
@@ -512,6 +503,20 @@ export default function PresenzeCollaboratoreDetailPage() {
     } finally {
       setSavingMapping(false);
     }
+  }
+
+  function handleDailyOverrideChange<K extends keyof DailyOverrideForm>(
+    recordId: string,
+    field: K,
+    value: DailyOverrideForm[K],
+  ) {
+    setDailyOverrides((current) => ({
+      ...current,
+      [recordId]: {
+        ...current[recordId],
+        [field]: value,
+      },
+    }));
   }
 
   async function handleSaveDailyOverride(recordId: string) {
@@ -1162,12 +1167,6 @@ export default function PresenzeCollaboratoreDetailPage() {
               {tab === "calendar" ? (
                 <div className="space-y-3">
                   {records.map((record) => {
-                    const daySummaryEntries = formatDetailEntries(
-                      record.detail_day_summary,
-                    );
-                    const dayTotalEntries = formatDetailEntries(
-                      record.detail_day_totals,
-                    );
                     const requestPreview = firstDetailPreview(
                       record.detail_requests,
                     );
@@ -1184,21 +1183,7 @@ export default function PresenzeCollaboratoreDetailPage() {
                         <DailyRecordScheduleDetails record={record} />
                         <DailyRecordRequestDetails record={record} />
                         <DailyRecordPunches record={record} />
-                        {daySummaryEntries.length > 0 ||
-                        dayTotalEntries.length > 0 ? (
-                          <div className="mt-3 grid gap-3 xl:grid-cols-2">
-                            <DayDetailEntriesDisclosure
-                              title="Riepilogo giornata"
-                              entries={daySummaryEntries}
-                              emptyLabel="Nessun riepilogo disponibile."
-                            />
-                            <DayDetailEntriesDisclosure
-                              title="Totali giornata"
-                              entries={dayTotalEntries}
-                              emptyLabel="Nessun totale disponibile."
-                            />
-                          </div>
-                        ) : null}
+                        <DailyRecordDayDetails record={record} />
                         {record.detail_requests.length > 0 ||
                         record.detail_anomalies.length > 0 ||
                         record.detail_error ? (
@@ -1236,148 +1221,12 @@ export default function PresenzeCollaboratoreDetailPage() {
                           </div>
                         ) : null}
                         {canEdit ? (
-                          <div className="mt-3 rounded-xl border border-gray-100 bg-white px-3 py-3">
-                            <p className="mb-3 font-medium text-gray-900">
-                              Rettifiche operative
-                            </p>
-                            <div className="grid gap-3 lg:grid-cols-5">
-                              <label className="block text-sm font-medium text-gray-700">
-                                KM
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].km_value}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        km_value: event.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </label>
-                              <div className="block text-sm font-medium text-gray-700">
-                                Trasferta
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].trasferta_minutes}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        trasferta_minutes: event.target.value,
-                                      },
-                                    }))
-                                  }
-                                  placeholder="Minuti"
-                                />
-                                <label className="mt-2 flex items-center gap-2 text-sm font-medium text-gray-700">
-                                  <input
-                                    type="checkbox"
-                                    checked={dailyOverrides[record.id].trasferta_montano}
-                                    onChange={(event) =>
-                                      setDailyOverrides((current) => ({
-                                        ...current,
-                                        [record.id]: {
-                                          ...current[record.id],
-                                          trasferta_montano:
-                                            event.target.checked,
-                                        },
-                                      }))
-                                    }
-                                  />
-                                  <span>Comune montano</span>
-                                </label>
-                              </div>
-                              <label className="block text-sm font-medium text-gray-700">
-                                Reperibilita giornaliera
-                                <label className="mt-2 flex items-center gap-2 text-sm font-medium text-gray-700">
-                                  <input
-                                    type="checkbox"
-                                    checked={dailyOverrides[record.id].reperibilita_giornaliera}
-                                    onChange={(event) =>
-                                      setDailyOverrides((current) => ({
-                                        ...current,
-                                        [record.id]: {
-                                          ...current[record.id],
-                                          reperibilita_giornaliera:
-                                            event.target.checked,
-                                        },
-                                      }))
-                                    }
-                                  />
-                                  <span>
-                                    Segna reperibilita per l&apos;intera
-                                    giornata
-                                  </span>
-                                </label>
-                              </label>
-                              <label className="block text-sm font-medium text-gray-700">
-                                Straordinario override
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].override_straordinario_minutes}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        override_straordinario_minutes:
-                                          event.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </label>
-                              <label className="block text-sm font-medium text-gray-700">
-                                MPE override
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].override_mpe_minutes}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        override_mpe_minutes:
-                                          event.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </label>
-                              <label className="block text-sm font-medium text-gray-700">
-                                Note
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].manual_note}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        manual_note: event.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </label>
-                            </div>
-                            <div className="mt-3 flex flex-wrap items-center gap-3">
-                              <DailyRecordRecoveryNotes record={record} />
-                              <button
-                                className="btn-primary"
-                                type="button"
-                                onClick={() =>
-                                  void handleSaveDailyOverride(record.id)
-                                }
-                              >
-                                Salva rettifiche
-                              </button>
-                            </div>
-                          </div>
+                          <DailyOverrideEditor
+                            record={record}
+                            form={dailyOverrides[record.id]}
+                            onFieldChange={handleDailyOverrideChange}
+                            onSave={handleSaveDailyOverride}
+                          />
                         ) : null}
                       </div>
                     );
