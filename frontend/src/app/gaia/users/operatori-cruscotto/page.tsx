@@ -64,8 +64,8 @@ type SelectedOperatorBundle = {
 
 type OperatorHealthRow = {
   operator: OperatorListItem;
-  gaiaUser: ApplicationUser | null;
-  collaborator: PresenzeCollaborator | null;
+  gaiaUser: ApplicationUser | undefined;
+  collaborator: PresenzeCollaborator | undefined;
   devices: NetworkDevice[];
   anomalyScore: number;
   flags: string[];
@@ -234,8 +234,8 @@ function buildHealthRows(
 ): OperatorHealthRow[] {
   return operators.map((operator) => {
     // Le tre mappe non hanno mai chiavi null/undefined: per un operatore non collegato get() restituisce undefined.
-    const gaiaUser = gaiaUserMap.get(operator.gaia_user_id as number) ?? null;
-    const collaborator = collaboratorByUserId.get(operator.gaia_user_id as number) ?? null;
+    const gaiaUser = gaiaUserMap.get(operator.gaia_user_id as number);
+    const collaborator = collaboratorByUserId.get(operator.gaia_user_id as number);
     const devices = devicesByUserId.get(operator.gaia_user_id as number) ?? [];
     const blockedEvents = devices.reduce((sum, device) => sum + (device.traffic_summary?.blocked_events ?? 0), 0);
     const flags: string[] = [];
