@@ -71,6 +71,58 @@ ROLE_MATCH_COLOR = "#0F766E"
 ROLE_MISSING_COLOR = "#D97706"
 DUI_TILE_LAYER = "cat_dui_2026_current"
 DUI_2026_TILE_LAYER = DUI_TILE_LAYER
+_DUI_TILE_INSERT_SQL = """
+        INSERT INTO cat_dui_2026_current (
+          id,
+          source_path,
+          source_filename,
+          source_date,
+          source_updated_at,
+          domanda_irrigua,
+          codice_fiscale,
+          intestatario,
+          telefono,
+          sup_grafica_mq,
+          coltura,
+          tipo_domanda,
+          data_domanda,
+          contatore,
+          telerilev,
+          operatore,
+          point_x,
+          point_y,
+          in_ruolo_2025,
+          ruolo_2025_match_count,
+          source_payload_json,
+          geometry,
+          synced_at
+        )
+        VALUES (
+          :id,
+          :source_path,
+          :source_filename,
+          CAST(:source_date AS date),
+          CAST(:source_updated_at AS timestamptz),
+          :domanda_irrigua,
+          :codice_fiscale,
+          :intestatario,
+          :telefono,
+          :sup_grafica_mq,
+          :coltura,
+          :tipo_domanda,
+          :data_domanda,
+          :contatore,
+          :telerilev,
+          :operatore,
+          :point_x,
+          :point_y,
+          :in_ruolo_2025,
+          :ruolo_2025_match_count,
+          CAST(:source_payload_json AS jsonb),
+          ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(:geometry_geojson), 4326)))::geometry(MULTIPOLYGON, 4326),
+          now()
+        )
+        """
 
 
 @dataclass(frozen=True)
@@ -481,61 +533,6 @@ def _sync_dui_tile_table(db: Session, dataset: dict[str, Any], ruolo_2025_counts
         return
 
     db.execute(text("DELETE FROM cat_dui_2026_current"))
-    insert_sql = text(
-        """
-        INSERT INTO cat_dui_2026_current (
-          id,
-          source_path,
-          source_filename,
-          source_date,
-          source_updated_at,
-          domanda_irrigua,
-          codice_fiscale,
-          intestatario,
-          telefono,
-          sup_grafica_mq,
-          coltura,
-          tipo_domanda,
-          data_domanda,
-          contatore,
-          telerilev,
-          operatore,
-          point_x,
-          point_y,
-          in_ruolo_2025,
-          ruolo_2025_match_count,
-          source_payload_json,
-          geometry,
-          synced_at
-        )
-        VALUES (
-          :id,
-          :source_path,
-          :source_filename,
-          CAST(:source_date AS date),
-          CAST(:source_updated_at AS timestamptz),
-          :domanda_irrigua,
-          :codice_fiscale,
-          :intestatario,
-          :telefono,
-          :sup_grafica_mq,
-          :coltura,
-          :tipo_domanda,
-          :data_domanda,
-          :contatore,
-          :telerilev,
-          :operatore,
-          :point_x,
-          :point_y,
-          :in_ruolo_2025,
-          :ruolo_2025_match_count,
-          CAST(:source_payload_json AS jsonb),
-          ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(:geometry_geojson), 4326)))::geometry(MULTIPOLYGON, 4326),
-          now()
-        )
-        """
-    )
-
     rows: list[dict[str, Any]] = []
     for index, feature in enumerate(dataset["geojson"]["features"], start=1):
         geometry = feature.get("geometry")
@@ -571,7 +568,7 @@ def _sync_dui_tile_table(db: Session, dataset: dict[str, Any], ruolo_2025_counts
             }
         )
     if rows:
-        db.execute(insert_sql, rows)
+        db.execute(text(_DUI_TILE_INSERT_SQL), rows)
     db.commit()
 
 
