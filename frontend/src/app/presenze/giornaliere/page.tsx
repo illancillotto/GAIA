@@ -2063,8 +2063,8 @@ export default function PresenzeGiornalierePage() {
               </thead>
               <tbody>
                 {visibleCollaboratorRows.map((collaborator, rowIndex) => {
-                  const totals = monthTotals.get(collaborator.id);
-                  const { supplements, absences } = buildMonthlyOperationalSummary(totals!);
+                  const totals = monthTotals.get(collaborator.id)!;
+                  const { supplements, absences } = buildMonthlyOperationalSummary(totals);
                   const saturdayPolicyLabel = collaboratorSaturdayPolicyLabel(collaborator);
                   const rowTone = rowIndex % 2 === 0 ? "bg-white" : "bg-slate-50/60";
                   return (
@@ -2085,15 +2085,15 @@ export default function PresenzeGiornalierePage() {
                           <Badge variant={operaiGroupBadgeVariant(collaborator.operai_group)}>
                             {collaboratorProfileBadgeLabel(collaborator)}
                           </Badge>
-                          <span className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-600">Lavorate ord. {formatHoursCompact(totals?.ordinary)}h</span>
+                          <span className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-600">Lavorate ord. {formatHoursCompact(totals.ordinary)}h</span>
                           {saturdayPolicyLabel ? (
                             <span className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-700">
                               {saturdayPolicyLabel}
                             </span>
                           ) : null}
-                          {totals && totals.km > 0 ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-700">{totals.km} km</span> : null}
-                          {totals && totals.trasferta > 0 ? <span className="rounded bg-sky-100 px-1.5 py-0.5 text-sky-700">Trasf {formatHoursCompact(totals.trasferta)}h</span> : null}
-                          {totals && totals.anomalies > 0 ? <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-700">{totals.anomalies} ⚠</span> : null}
+                          {totals.km > 0 ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-700">{totals.km} km</span> : null}
+                          {totals.trasferta > 0 ? <span className="rounded bg-sky-100 px-1.5 py-0.5 text-sky-700">Trasf {formatHoursCompact(totals.trasferta)}h</span> : null}
+                          {totals.anomalies > 0 ? <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-700">{totals.anomalies} ⚠</span> : null}
                         </div>
                         {supplements.length + absences.length > 0 ? (
                           <div className="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-white/80 text-[10px]">

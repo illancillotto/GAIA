@@ -1783,6 +1783,22 @@ describe("Presenze giornaliere workspace", () => {
     expect(within(summary).getByText("1.5h")).toBeInTheDocument();
   });
 
+  test("shows the row km, travel and anomaly badges only for positive monthly totals", async () => {
+    await renderMayMatrix([
+      matrixRecord({ km_value: 0, trasferta_minutes: 0 }),
+      matrixRecord({ id: "podda", collaborator_id: "collab-2", km_value: 7, trasferta_minutes: 45, operational_status: "blocking", operational_missing_minutes: 120 }),
+    ]);
+    const quietRow = screen.getByRole("button", { name: "AMADU SALVATORE", exact: true }).closest("th")!;
+    expect(within(quietRow).getByText(/^Lavorate ord\. /)).toBeInTheDocument();
+    expect(within(quietRow).queryByText(/ km$/)).not.toBeInTheDocument();
+    expect(within(quietRow).queryByText(/^Trasf /)).not.toBeInTheDocument();
+    expect(within(quietRow).queryByText(/⚠$/)).not.toBeInTheDocument();
+    const busyRow = screen.getByRole("button", { name: "PODDA RAIMONDO", exact: true }).closest("th")!;
+    expect(within(busyRow).getByText("7 km")).toBeInTheDocument();
+    expect(within(busyRow).getByText("Trasf 0.8h")).toBeInTheDocument();
+    expect(within(busyRow).getByText("1 ⚠")).toBeInTheDocument();
+  });
+
   test("retains the first nonempty global schedule label and the first code in a frequency tie", async () => {
     await renderMayMatrix([
       matrixRecord({ schedule_code: "FIRST", detail_programmed_schedule: "" }),
