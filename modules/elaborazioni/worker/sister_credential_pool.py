@@ -5,10 +5,14 @@ import logging
 import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
 from app.models.catasto import (
@@ -23,9 +27,6 @@ from app.services.elaborazioni_credential_schedule import (
     credential_is_available,
     next_credential_availability,
 )
-from sqlalchemy import delete, select, update
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 _REJECTED_CREDENTIAL_MARKERS = (
     "credenziali sister rifiutate",
@@ -207,18 +208,18 @@ def credential_is_runnable(
                 bool(profile.get("schedule_enabled")),
                 profile.get("availability_schedule"),
             )
-            return _is_available(credential, datetime.now(timezone.utc), override)
-        return _is_available(credential, datetime.now(timezone.utc))
+            return _is_available(credential, datetime.now(UTC), override)
+        return _is_available(credential, datetime.now(UTC))
 
 
 def _as_utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
 def acquire_credential_lease(
     session_factory: Callable[[], Session], credential: CatastoCredential, batch_id: UUID
 ) -> bool:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expires_at = now + timedelta(seconds=_CREDENTIAL_LEASE_SECONDS)
     try:
         with session_factory() as db:
@@ -252,7 +253,7 @@ def acquire_credential_lease(
 def renew_credential_lease(
     session_factory: Callable[[], Session], credential: CatastoCredential, batch_id: UUID
 ) -> bool:
-    expires_at = datetime.now(timezone.utc) + timedelta(seconds=_CREDENTIAL_LEASE_SECONDS)
+    expires_at = datetime.now(UTC) + timedelta(seconds=_CREDENTIAL_LEASE_SECONDS)
     with session_factory() as db:
         result = db.execute(
             update(CatastoCredentialLease)
@@ -432,7 +433,7 @@ def load_active_credential_pool(
     batch: CatastoBatch,
     at: datetime | None = None,
 ) -> ActiveSisterCredentialPool:
-    now = at or datetime.now(timezone.utc)
+    now = at or datetime.now(UTC)
     if batch.credential_id is not None:
         return _load_pinned_pool(db, batch, now)
     return _load_shared_pool(db, batch, now)
@@ -519,8 +520,6 @@ async def run_dynamic_credential_pool(
                 start_runner(credential)
             if added_credentials:
                 on_credentials_added()
-        if all(task.done() for task in runner_tasks.values()):
-            break
 
     await asyncio.gather(*runner_tasks.values())
 
@@ -538,7 +537,7 @@ def announce_expanded_credential_pool(
 
 
 def next_processable_batch_id(db: Session, at: datetime | None = None) -> UUID | None:
-    now = at or datetime.now(timezone.utc)
+    now = at or datetime.now(UTC)
     batches = db.scalars(
         select(CatastoBatch)
         .where(CatastoBatch.status == CatastoBatchStatus.PROCESSING.value)
@@ -555,7 +554,7 @@ def mark_batch_waiting_for_schedule(
     pool: ActiveSisterCredentialPool,
     at: datetime | None = None,
 ) -> None:
-    now = at or datetime.now(timezone.utc)
+    now = at or datetime.now(UTC)
     if pool.active_credential_count and pool.next_availability is not None:
         _SCHEDULED_BATCH_RESUME_AT[batch.id] = min(pool.next_availability, now + timedelta(minutes=1))
         resume_label = pool.next_availability.astimezone(ZoneInfo("Europe/Rome")).strftime("%d/%m alle %H:%M")
@@ -653,7 +652,7 @@ def _pause_batch_for_rejected_credentials(
         if batch is None or batch.status == CatastoBatchStatus.CANCELLED.value:
             return
         batch.status = CatastoBatchStatus.FAILED.value
-        batch.completed_at = datetime.now(timezone.utc)
+        batch.completed_at = datetime.now(UTC)
         batch.current_operation = (
             f"Nessuna delle {credential_count} credenziali SISTER e' disponibile o autenticabile; "
             "riattivare o aggiornare il pool e riprendere il batch"
