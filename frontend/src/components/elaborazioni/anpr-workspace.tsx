@@ -10,7 +10,7 @@ import { ChevronRightIcon, RefreshIcon, SearchIcon } from "@/components/ui/icons
 import { getElaborazioneAnprSummary } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { formatDateTime } from "@/lib/presentation";
-import type { ElaborazioneAnprSummary } from "@/types/api";
+import type { ElaborazioneAnprRunItem, ElaborazioneAnprSummary } from "@/types/api";
 
 function formatDateValue(value: string | null): string {
   if (!value) return "—";
@@ -45,6 +45,63 @@ const EMPTY_ANPR_SUMMARY: ElaborazioneAnprSummary = {
   error_subjects: [],
   recent_runs: [],
 };
+
+function AnprRunRecordsRow({ run }: { run: ElaborazioneAnprRunItem }) {
+  return (
+    <tr className="bg-[#fafcf9]">
+      <td className="px-3 py-4" colSpan={8}>
+        {!run.records.length ? (
+          <div className="rounded-2xl border border-dashed border-[#d9dfd6] bg-white px-4 py-3 text-sm text-gray-500">
+            Nessun record elaborato registrato per questo batch.
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-[#e3e9e0] bg-white">
+            <table className="min-w-full divide-y divide-gray-100 text-sm">
+              <thead>
+                <tr className="text-left text-[11px] uppercase tracking-[0.18em] text-gray-400">
+                  <th className="px-3 py-3 font-semibold">Soggetto</th>
+                  <th className="px-3 py-3 font-semibold">CF</th>
+                  <th className="px-3 py-3 font-semibold">Ultimo evento</th>
+                  <th className="px-3 py-3 font-semibold">Esito</th>
+                  <th className="px-3 py-3 font-semibold">Chiamate</th>
+                  <th className="px-3 py-3 font-semibold">Tipi</th>
+                  <th className="px-3 py-3 font-semibold">Errore</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {run.records.map((record) => (
+                  <tr key={record.id} className="align-top text-gray-700">
+                    <td className="px-3 py-3">
+                      <div className="font-medium text-gray-900">{record.display_name}</div>
+                      <div className="mt-1 text-xs text-gray-500">{formatDateValue(record.data_nascita)}</div>
+                    </td>
+                    <td className="px-3 py-3 font-mono text-xs">{record.codice_fiscale}</td>
+                    <td className="px-3 py-3">{formatDateTime(record.last_event_at)}</td>
+                    <td className="px-3 py-3">
+                      <span
+                        className={[
+                          "rounded-full px-2 py-1 text-[11px] font-semibold",
+                          record.final_esito === "error" ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-700",
+                        ].join(" ")}
+                      >
+                        {formatRunRecordEsito(record.final_esito)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3">{record.calls_made}</td>
+                    <td className="px-3 py-3 text-xs text-gray-500">{record.call_types.join(", ")}</td>
+                    <td className="max-w-md px-3 py-3 text-xs leading-5 text-gray-600">
+                      {record.error_detail || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </td>
+    </tr>
+  );
+}
 
 export function ElaborazioniAnprWorkspace({ embedded = false }: { embedded?: boolean }) {
   const [summary, setSummary] = useState<ElaborazioneAnprSummary | null>(null);
@@ -167,60 +224,7 @@ export function ElaborazioniAnprWorkspace({ embedded = false }: { embedded?: boo
                           <td className="px-3 py-3">{run.deceased_found}</td>
                           <td className="px-3 py-3">{run.errors}</td>
                         </tr>
-                        {isExpanded ? (
-                          <tr className="bg-[#fafcf9]">
-                            <td className="px-3 py-4" colSpan={8}>
-                              {!run.records.length ? (
-                                <div className="rounded-2xl border border-dashed border-[#d9dfd6] bg-white px-4 py-3 text-sm text-gray-500">
-                                  Nessun record elaborato registrato per questo batch.
-                                </div>
-                              ) : (
-                                <div className="overflow-x-auto rounded-2xl border border-[#e3e9e0] bg-white">
-                                  <table className="min-w-full divide-y divide-gray-100 text-sm">
-                                    <thead>
-                                      <tr className="text-left text-[11px] uppercase tracking-[0.18em] text-gray-400">
-                                        <th className="px-3 py-3 font-semibold">Soggetto</th>
-                                        <th className="px-3 py-3 font-semibold">CF</th>
-                                        <th className="px-3 py-3 font-semibold">Ultimo evento</th>
-                                        <th className="px-3 py-3 font-semibold">Esito</th>
-                                        <th className="px-3 py-3 font-semibold">Chiamate</th>
-                                        <th className="px-3 py-3 font-semibold">Tipi</th>
-                                        <th className="px-3 py-3 font-semibold">Errore</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-100">
-                                      {run.records.map((record) => (
-                                        <tr key={record.id} className="align-top text-gray-700">
-                                          <td className="px-3 py-3">
-                                            <div className="font-medium text-gray-900">{record.display_name}</div>
-                                            <div className="mt-1 text-xs text-gray-500">{formatDateValue(record.data_nascita)}</div>
-                                          </td>
-                                          <td className="px-3 py-3 font-mono text-xs">{record.codice_fiscale}</td>
-                                          <td className="px-3 py-3">{formatDateTime(record.last_event_at)}</td>
-                                          <td className="px-3 py-3">
-                                            <span
-                                              className={[
-                                                "rounded-full px-2 py-1 text-[11px] font-semibold",
-                                                record.final_esito === "error" ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-700",
-                                              ].join(" ")}
-                                            >
-                                              {formatRunRecordEsito(record.final_esito)}
-                                            </span>
-                                          </td>
-                                          <td className="px-3 py-3">{record.calls_made}</td>
-                                          <td className="px-3 py-3 text-xs text-gray-500">{record.call_types.join(", ")}</td>
-                                          <td className="max-w-md px-3 py-3 text-xs leading-5 text-gray-600">
-                                            {record.error_detail || "—"}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        ) : null}
+                        {isExpanded ? <AnprRunRecordsRow run={run} /> : null}
                       </Fragment>
                     );
                   })}
