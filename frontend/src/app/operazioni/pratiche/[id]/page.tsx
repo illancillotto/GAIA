@@ -61,6 +61,16 @@ const caseActionButtons: { action: CaseAction; label: string; className: string;
   { action: "reopen", label: "Riapri", className: "btn-secondary", statuses: ["closed", "resolved"] },
 ];
 
+// API call behind each transition; "assign" also receives the current user as assignee.
+const caseActionRequests: Record<CaseAction, (caseId: string, data: Record<string, unknown>) => Promise<unknown>> = {
+  assign: assignCase,
+  acknowledge: acknowledgeCase,
+  start: startCase,
+  resolve: resolveCase,
+  close: closeCase,
+  reopen: reopenCase,
+};
+
 function PraticaDetailContent({ caseId, currentUserId, context }: { caseId: string; currentUserId: number; context: string | null }) {
   const [caseData, setCaseData] = useState<Record<string, unknown> | null>(null);
   const [events, setEvents] = useState<Record<string, unknown>[]>([]);
@@ -134,19 +144,8 @@ function PraticaDetailContent({ caseId, currentUserId, context }: { caseId: stri
           ? { resolution_note: actionNote, note: actionNote }
           : { note: actionNote };
 
-      if (action === "assign") {
-        await assignCase(caseId, { assigned_to_user_id: currentUserId, ...notePayload });
-      } else if (action === "acknowledge") {
-        await acknowledgeCase(caseId, notePayload);
-      } else if (action === "start") {
-        await startCase(caseId, notePayload);
-      } else if (action === "resolve") {
-        await resolveCase(caseId, notePayload);
-      } else if (action === "close") {
-        await closeCase(caseId, notePayload);
-      } else {
-        await reopenCase(caseId, notePayload);
-      }
+      const payload = action === "assign" ? { assigned_to_user_id: currentUserId, ...notePayload } : notePayload;
+      await caseActionRequests[action](caseId, payload);
 
       setActionNote("");
       await loadCase();
