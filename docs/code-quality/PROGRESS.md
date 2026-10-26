@@ -16198,3 +16198,28 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   code a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT89 vs INT88): Error 1441 -> 1437, Warning 2723 -> 2725, somma cognitive
   71462 -> 71438, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 103 (gate mirati) e pausa della campagna
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R868 pagina analisi Operazioni: due coppie di card identiche salvo dati in `KmSessionCard` e
+    `KmTopTableCard`; `KmPanel` 85/15/14 -> 36/7/6, esce da error, somme del file in calo;
+  - R871 ricerca Catasto: tre costruzioni identiche del risultato particella e due controlli di
+    deduplica in un unico ciclo con un solo insieme di id (ordine di query e risultati e SQL
+    compilato PostgreSQL/SQLite invariati); `_search_catasto` 168/11/9 -> 135/6/5, resta error;
+    `_search_ruolo` e gli helper condivisi non toccati;
+  - REORGANIZED: R870 SQL dei candidati di audit ADE in una costante di modulo (testo e SQL
+    compilato byte-identici), callable 184 -> 25; R869 riga giornaliera del collaboratore Presenze
+    (setter delle rettifiche deduplicati, editor in `daily-override-editor.tsx`, dettaglio della
+    giornata estratto; DOM identico su 55 test), callback 220 -> 64.
+- Gate INT90 (mirati): backend mirato verde, frontend 8737/8737, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT90 vs INT89): Error 1437 -> 1434, Warning 2725 -> 2724, somma cognitive
+  71438 -> 71425, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+- Campagna in pausa su richiesta dell'utente. Restano parcheggiati con runtime conservato nello
+  swarm: R863 (card job attivo Capacitas, `ambiguous_identity` non coperto da K815), R847
+  (calendario presenze personale, +1 cyclomatic su `formatHours` bloccato dal ratchet), R226
+  (vincolo di slot K815, decisione dell'utente). Baseline del branch ancora non sincronizzata
+  (decisione dell'utente).
