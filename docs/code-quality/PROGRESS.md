@@ -16015,3 +16015,60 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT83 vs INT82): Error 1473 -> 1468, Warning 2712 -> 2708, somma cognitive
   71738 -> 71670, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-26 - K815 pareggio di identita fra callback omonime (tooling, decisione utente)
+
+- Il ratchet non ferma piu ogni modifica a file con callback anonime omonime (per esempio
+  `useEffect[0]<callback>` in `gaia/users/page.tsx`, `organigramma-workspace.tsx`,
+  `capacitas-workspace.tsx`) quando la baseline del merge-base e piu vecchia del file. Un
+  `ambiguous_identity` viene chiuso per l'intero gruppo (path + nome) solo su snapshot
+  sorgente validato:
+  - callable conservati riga per riga, che definiscono slot ordinati;
+  - identita provata dal contenuto: riga distintiva invariata nel diff, nessuna riga
+    contraria, stesso slot, nessun fingerprint contraddittorio, non error-level. La coppia
+    viene poi misurata come owner ordinario;
+  - pareggio irrilevante: ogni assegnazione possibile lascia tutte le metriche PRIMARY non
+    crescenti e nessuna violation error-level, con slot coerenti.
+
+  In ogni altro caso resta exit 2. La regola entra solo dove il matcher dava gia exit 2. La
+  chiusura e riportata in `tolerated` (`identity_tie_settled`). Regola e limiti sono in
+  `METRICS_AND_BASELINE.md` (sezione K815).
+- Prove: controesempio T01 `v3_swap_dup_among_homonyms` ancora a exit 2; harness avversariale
+  dell'autore (58 scenari) e review indipendente (46 scenari a mano e 2400 casi casuali):
+  nessun esito 0 o 1 cambia, nessun passaggio da 2 a 0 nasconde crescita o un nuovo
+  error-level; 31/31 mutanti mirati uccisi; coverage del tooling 100%.
+- Limiti documentati dalla review: copia con crescita sotto il budget dell'owner sostituito
+  (non nasconde crescita di un callable esistente); maschere per distanza preesistenti
+  (crescita dei parametri di `useCallback`, scambi con identita affidata ai soli commenti)
+  fuori perimetro, da trattare in una change separata.
+- Diff parcheggiati sbloccati sul ratchet merge-base: R738, H05d, R632, R576, R202, R230,
+  R196, H02d (capacitas-workspace). Resta bloccato R226: due callback chiuse in una nello
+  stesso slot con tuple diverse (sbloccabile solo allentando il vincolo di slot, decisione
+  dell'utente).
+
+## 2026-10-26 - Ondata 97 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R833 pagina modulo Anagrafica: cornice AppShell/Topbar/intestazione scritta una volta fra
+    ramo autorizzato e negato (DOM identico su 6 stati), LOC 80 -> 68;
+  - R834 test credenziale Poste Online nel worker: helper `_result_json` gia esistente al posto
+    del controllo duplicato, cyclomatic esce da error;
+  - R836 cruscotto operatori: tolti due `?? null` ridondanti sui lookup (consumatori solo
+    laschi); una riscrittura `!x?.length` proposta dall'autore e stata ripristinata dal
+    coordinatore perche compattazione non contata dal tool; il callback esce da error;
+  - R837 workspace ANPR: riga espansa dei record in `AnprRunRecordsRow` (REORGANIZED, DOM
+    identico), callback esce da error LOC; nuove warning dichiarate;
+  - R838 lookup Operazioni del Wiki: risoluzione del mezzo condivisa in `_vehicle_reference`,
+    entrambi i lookup escono da error; file +4 righe entro K667;
+  - solo test: R835 pagina analisi Operazioni (branch 28.9% -> 99.35%; runtime ripreso da R839
+    dopo la rimozione di tre rami morti).
+- Gate INT84 (mirati): backend mirato, frontend 8707/8707, smoke, tsc, eslint, quality-test
+  (490), complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; test Poste
+  Online del worker verdi file per file (in un unico processo `test_posta_online_cooldown.py`
+  fallisce per contaminazione d'ordine del modulo `worker`, motivo per cui `make test-worker`
+  esegue i file separatamente); lint-backend solo con il residuo ammesso
+  `ruolo/repositories.py`.
+- Metriche (report INT84 vs INT83): Error 1468 -> 1460, Warning 2708 -> 2714 (callable usciti
+  da error che restano warning e due warning nuove dichiarate), somma cognitive 71670 -> 71657,
+  callable oltre 200 invariati a 7. Obiettivo non raggiunto.
