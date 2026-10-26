@@ -159,31 +159,26 @@ function SectionCard({ title, children }: { title: string; children: React.React
 
 function SectionCardHeader({
   title,
-  actions,
 }: {
   title: string;
-  actions?: React.ReactNode;
 }) {
   return (
     <div className="mb-4 flex items-center justify-between gap-3">
       <h3 className="text-sm font-semibold text-gray-800">{title}</h3>
-      {actions ? <div className="shrink-0">{actions}</div> : null}
     </div>
   );
 }
 
 function SectionShell({
   title,
-  actions,
   children,
 }: {
   title: string;
-  actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-      <SectionCardHeader title={title} actions={actions} />
+      <SectionCardHeader title={title} />
       {children}
     </div>
   );
@@ -249,7 +244,7 @@ function InlineHelp({ text }: { text: string }) {
   );
 }
 
-function formatOperatorMetricNumber(value: string | null | undefined, suffix?: string): string {
+function formatOperatorMetricNumber(value: string | null | undefined, suffix: string): string {
   if (value == null || value === "") {
     return "—";
   }
@@ -261,7 +256,7 @@ function formatOperatorMetricNumber(value: string | null | undefined, suffix?: s
     minimumFractionDigits: Number.isInteger(parsed) ? 0 : 1,
     maximumFractionDigits: Number.isInteger(parsed) ? 0 : 1,
   });
-  return suffix ? `${formatted} ${suffix}` : formatted;
+  return `${formatted} ${suffix}`;
 }
 
 function formatOperatorCurrency(value: string | null | undefined): string {
@@ -1416,7 +1411,7 @@ function AnomaliePanel({ params }: { params: { from_date?: string; to_date?: str
               onClick={() => setTypeFilter(t)}
               className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${typeFilter === t ? "bg-gray-800 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
             >
-              {t ? ANOMALY_LABELS[t] ?? t : "Tutte"}
+              {t ? ANOMALY_LABELS[t] : "Tutte"}
             </button>
           ))}
         </div>
@@ -1432,7 +1427,7 @@ function AnomaliePanel({ params }: { params: { from_date?: string; to_date?: str
             {data.items.map((item) => {
               const chips = anomalyDetailChips(item);
               const details = item.details as Record<string, unknown>;
-              const linkedOperatorId = typeof details.operator_id === "string" && details.operator_id ? details.operator_id : null;
+              const orphanOperatorId = item.type === "orphan_session" && typeof details.operator_id === "string" ? details.operator_id : "";
               const linkedOperatorName = typeof details.operator_name === "string" ? details.operator_name : null;
               return (
                 <div key={item.id} className="flex items-start gap-3 rounded-xl border border-gray-100 bg-gray-50 p-3">
@@ -1449,7 +1444,7 @@ function AnomaliePanel({ params }: { params: { from_date?: string; to_date?: str
                       {item.entity_label ? ` · ${item.entity_label}` : ""}
                       {" · "}{new Date(item.detected_at).toLocaleDateString("it-IT")}
                     </p>
-                    {(chips.length > 0 || (item.type === "orphan_session" && linkedOperatorId)) && (
+                    {(chips.length > 0 || orphanOperatorId !== "") && (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {chips.map((chip) =>
                           chip.href ? (
@@ -1470,10 +1465,10 @@ function AnomaliePanel({ params }: { params: { from_date?: string; to_date?: str
                             </span>
                           )
                         )}
-                        {item.type === "orphan_session" && linkedOperatorId ? (
+                        {orphanOperatorId !== "" ? (
                           <button
                             type="button"
-                            onClick={() => setOperatorModal({ id: linkedOperatorId, name: linkedOperatorName })}
+                            onClick={() => setOperatorModal({ id: orphanOperatorId, name: linkedOperatorName })}
                             className="rounded-full border border-[#d5e2d8] bg-white px-3 py-1 text-xs font-semibold text-[#1D4E35] transition hover:bg-[#edf5f0]"
                           >
                             Visualizza operatore
