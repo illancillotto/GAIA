@@ -15961,3 +15961,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT81 vs INT80): Error 1483 -> 1480, Warning 2712 -> 2714, somma cognitive
   71848 -> 71804, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 95 (gate mirati)
+
+- Regole nuove (decisioni utente 2026-10-26): estrazioni neutre ammesse solo per unita coese
+  (pannello, card, intestazione, SQL letterale in costante di modulo), classificate
+  REORGANIZED_AND_CHARACTERIZED con prova di identita (DOM confrontato con `cmp`, SQL compilato
+  byte-identico su PostgreSQL e SQLite); regola LOC file invariata (+1/+3 su file senza violation).
+- Slice committate (review del coordinatore con prova scritta, review indipendente per R824;
+  ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - REORGANIZED: U816 pannello notifiche Riordino, U817 intestazione DataTable (con dedup reale
+    di `!disableSorting && getCanSort()`), U818 card delle scansioni di rete, R820 INSERT delle
+    tile DUI e R821 SQL dell'allineamento ADE in costanti di modulo, R822 risposta audit log del
+    soggetto Utenze condivisa (query lasciate separate, LIMIT diverso);
+  - IMPROVED: R823 id del soggetto tracciato nei rollup di telemetria (riuso dell'helper del
+    router rifiutato per ciclo d'import), R824 bootstrap di sessione delle pagine modulo
+    Rete/Operazioni/Anagrafica in `useModuleSession` (ordine degli effect invariato; nota: hook
+    coperto solo tramite le pagine, 51 LOC), R826 contenuto statistiche di rete (condizioni
+    equivalenti unificate, fallback `|| 24` ridondante);
+  - bloccate: R819 pannelli della miniapp Operazioni (+5 LOC file oltre +1/+3), R825 pulsante
+    azione artifact dell'archivio (+6 LOC oltre il tetto K667, ripresa nell'ondata 96).
+- Gate INT82 (mirati): backend mirato con 22 fallimenti in `test_gis_platform_api.py` dovuti
+  alla contaminazione nota degli stub dei test Ruolo nello stesso processo; rilanciati separati
+  2340 test non Ruolo e 33 test Ruolo passano e il file GIS da solo passa; frontend 8684/8684,
+  smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify
+  code a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT82 vs INT81): Error 1480 -> 1473, Warning 2714 -> 2712, somma cognitive
+  71804 -> 71738, callable oltre 200 invariati a 7. Obiettivo non raggiunto.
