@@ -27,7 +27,6 @@ import type {
   GisCatalogChangeRequest,
   GisCatalogChangeRequestSaveInput,
   GisCatalogChangeRequestStatus,
-  GisCatalogChangeRequestType,
   GisCatalogDashboardResponse,
   GisCatalogHealthStatus,
   GisCatalogLayer,
@@ -42,6 +41,10 @@ import {
   layerMatchesCatalogFilters,
 } from "./catalog-essential";
 import { ConfirmationDialog } from "./catalog-dialog";
+import {
+  GisChangeRequestCard,
+  type PendingConfirmation,
+} from "./change-request-card";
 import {
   GuidedAnnotationComposer,
   GuidedChangeRequestComposer,
@@ -73,16 +76,6 @@ type ChangeRequestFilterState = {
 
 type ChangeRequestFormState = {
   reviewNotes: string;
-};
-
-type PendingConfirmation = {
-  title: string;
-  description: string;
-  consequences: string[];
-  confirmLabel: string;
-  successMessage: string;
-  tone: "primary" | "destructive";
-  action: () => Promise<boolean>;
 };
 
 const initialFilters: FilterState = {
@@ -143,13 +136,6 @@ const changeRequestStatusLabels: Record<GisCatalogChangeRequestStatus, string> =
     rejected: "Rigettata",
     applied: "Applicata",
   };
-
-const changeRequestTypeLabels: Record<GisCatalogChangeRequestType, string> = {
-  attribute_update: "Modifica attributi",
-  geometry_update: "Modifica geometria",
-  feature_create: "Nuovo elemento",
-  feature_delete: "Eliminazione elemento",
-};
 
 function toApiFilters(filters: FilterState): GisCatalogLayerFilters {
   const apiFilters: GisCatalogLayerFilters = {};
@@ -213,22 +199,6 @@ function toChangeRequestApiFilters(
     layerId: layer.id,
     status: filters.status === "all" ? undefined : filters.status,
   };
-}
-
-function prettyJson(value: Record<string, unknown>): string {
-  return JSON.stringify(value, null, 2);
-}
-
-function changeRequestPayloadLabel(
-  changeRequest: GisCatalogChangeRequest,
-): string {
-  const labels: Record<GisCatalogChangeRequestType, string> = {
-    attribute_update: "Diff attributi",
-    geometry_update: "Diff geometria",
-    feature_create: "Nuova feature",
-    feature_delete: "Feature da eliminare",
-  };
-  return `${labels[changeRequest.change_type]}\n${prettyJson(changeRequest.payload)}`;
 }
 
 function layerActionLabels(layer: GisCatalogLayer): string[] {
@@ -1274,150 +1244,20 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
                           Nessuna change request nel filtro corrente.
                         </p>
                       ) : (
-                        changeRequests.map((changeRequest) => {
-                          const reviewable =
-                            changeRequest.status === "submitted" ||
-                            changeRequest.status === "needs_changes";
-                          return (
-                            <div
-                              key={changeRequest.id}
-                              className="rounded-2xl border border-[#e3eadf] bg-white p-4"
-                            >
-                              <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-                                <div>
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="rounded-full bg-[#EAF3E8] px-2.5 py-1 text-xs font-semibold text-[#1D4E35]">
-                                      {
-                                        changeRequestStatusLabels[
-                                          changeRequest.status
-                                        ]
-                                      }
-                                    </span>
-                                    <span className="rounded-full bg-[#eef3f9] px-2.5 py-1 text-xs font-semibold text-[#315d80]">
-                                      {
-                                        changeRequestTypeLabels[
-                                          changeRequest.change_type
-                                        ]
-                                      }
-                                    </span>
-                                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-500">
-                                      {changeRequest.feature_id ||
-                                        "nuova feature"}
-                                    </span>
-                                  </div>
-                                  <p className="mt-3 text-sm font-semibold text-gray-950">
-                                    {changeRequest.justification ||
-                                      "Richiesta senza motivazione"}
-                                  </p>
-                                  <pre className="mt-2 max-h-52 overflow-auto rounded-xl bg-[#17231d] p-3 text-xs text-[#d7eadb]">
-                                    {changeRequestPayloadLabel(changeRequest)}
-                                  </pre>
-                                  {changeRequest.review_notes ? (
-                                    <p className="mt-2 text-xs font-medium text-gray-500">
-                                      Review: {changeRequest.review_notes}
-                                    </p>
-                                  ) : null}
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                  {layer.can_edit && reviewable ? (
-                                    <button
-                                      className="btn-secondary"
-                                      type="button"
-                                      onClick={() =>
-                                        editChangeRequest(changeRequest)
-                                      }
-                                    >
-                                      Modifica richiesta
-                                    </button>
-                                  ) : null}
-                                  {layer.can_approve && reviewable ? (
-                                    <>
-                                      <button
-                                        className="btn-secondary"
-                                        type="button"
-                                        disabled={
-                                          changeRequestBusy ===
-                                          `status:${changeRequest.id}:needs_changes`
-                                        }
-                                        onClick={() =>
-                                          void changeChangeRequestStatus(
-                                            changeRequest.id,
-                                            "needs_changes",
-                                          )
-                                        }
-                                      >
-                                        Richiedi modifiche
-                                      </button>
-                                      <button
-                                        className="btn-secondary"
-                                        type="button"
-                                        disabled={
-                                          changeRequestBusy ===
-                                          `status:${changeRequest.id}:approved`
-                                        }
-                                        onClick={() =>
-                                          void changeChangeRequestStatus(
-                                            changeRequest.id,
-                                            "approved",
-                                          )
-                                        }
-                                      >
-                                        Approva
-                                      </button>
-                                      <button
-                                        className="btn-secondary"
-                                        type="button"
-                                        disabled={
-                                          changeRequestBusy ===
-                                          `status:${changeRequest.id}:rejected`
-                                        }
-                                        onClick={() =>
-                                          void changeChangeRequestStatus(
-                                            changeRequest.id,
-                                            "rejected",
-                                          )
-                                        }
-                                      >
-                                        Rigetta richiesta
-                                      </button>
-                                    </>
-                                  ) : null}
-                                  {layer.can_approve &&
-                                  changeRequest.status === "approved" ? (
-                                    <button
-                                      className="btn-secondary"
-                                      type="button"
-                                      disabled={
-                                        changeRequestBusy ===
-                                        `status:${changeRequest.id}:applied`
-                                      }
-                                      onClick={() =>
-                                        openConfirmation({
-                                          title: "Applicare questa modifica?",
-                                          description: `${changeRequestTypeLabels[changeRequest.change_type]} sulla mappa ${layer.title}.`,
-                                          consequences: [
-                                            "La richiesta passerà allo stato Applicata e l'operazione sarà auditata.",
-                                            "Sui layer con modifica controllata i dati PostGIS possono cambiare; sul Catasto l'apply resta senza scrittura.",
-                                          ],
-                                          confirmLabel: "Conferma applicazione",
-                                          successMessage: `Modifica applicata sulla mappa ${layer.title}.`,
-                                          tone: "destructive",
-                                          action: () =>
-                                            changeChangeRequestStatus(
-                                              changeRequest.id,
-                                              "applied",
-                                            ),
-                                        })
-                                      }
-                                    >
-                                      Applica richiesta
-                                    </button>
-                                  ) : null}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })
+                        changeRequests.map((changeRequest) => (
+                          <GisChangeRequestCard
+                            key={changeRequest.id}
+                            changeRequest={changeRequest}
+                            layer={layer}
+                            statusLabel={
+                              changeRequestStatusLabels[changeRequest.status]
+                            }
+                            changeRequestBusy={changeRequestBusy}
+                            onEdit={editChangeRequest}
+                            onChangeStatus={changeChangeRequestStatus}
+                            onConfirm={openConfirmation}
+                          />
+                        ))
                       )}
                     </div>
                   </section>
