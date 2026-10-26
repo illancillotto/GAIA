@@ -731,4 +731,63 @@ describe("WikiRequestsPage", () => {
       expect(screen.getByText("Tempo medio").parentElement).toHaveTextContent("n/d");
     });
   });
+
+  describe("screenshot preview replacement characterization", () => {
+    test("every artifact outcome revokes exactly the previous preview url", async () => {
+      let counter = 0;
+      const createObjectURL = vi.fn(() => `blob:preview-${++counter}`);
+      const revokeObjectURL = vi.fn();
+      vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL });
+      const artifactsByRequest: Record<string, WikiRequestArtifact[] | Error> = {
+        r1: [screenshotArtifact],
+        r2: [{ ...screenshotArtifact, id: "artifact-r2" }],
+        r3: [{ ...screenshotArtifact, id: "meta", artifact_type: "ui_snapshot" }],
+        r4: new Error("artifacts"),
+      };
+      mocks.getWikiRequestArtifacts.mockImplementation(async (_token: string, requestId: string) => {
+        const outcome = artifactsByRequest[requestId];
+        if (outcome instanceof Error) {
+          throw outcome;
+        }
+        return outcome;
+      });
+      const preview = () => screen.getByTestId("detail-preview").textContent;
+      const view = await renderLoaded(<WikiRequestsPage />);
+
+      await waitFor(() => expect(preview()).toBe("blob:preview-1"));
+      expect(revokeObjectURL.mock.calls).toEqual([]);
+
+      act(() => props("list").onSelect("r2"));
+      await waitFor(() => expect(preview()).toBe("blob:preview-2"));
+      expect(mocks.downloadWikiRequestArtifact).toHaveBeenLastCalledWith("token", "r2", "artifact-r2");
+      expect(revokeObjectURL.mock.calls).toEqual([["blob:preview-1"], ["blob:preview-1"]]);
+
+      act(() => props("list").onSelect("r3"));
+      await waitFor(() => expect(preview()).toBe(""));
+      await waitFor(() => expect(props("detail").artifactsLoading).toBe(false));
+      expect(props("detail").artifacts).toEqual(artifactsByRequest.r3);
+      expect(revokeObjectURL.mock.calls.slice(2)).toEqual([["blob:preview-2"], ["blob:preview-2"]]);
+
+      act(() => props("list").onSelect("r1"));
+      await waitFor(() => expect(preview()).toBe("blob:preview-3"));
+      expect(revokeObjectURL).toHaveBeenCalledTimes(4);
+
+      act(() => props("list").onSelect("r4"));
+      await waitFor(() => expect(preview()).toBe(""));
+      await waitFor(() => expect(props("detail").artifactsLoading).toBe(false));
+      expect(props("detail").artifacts).toEqual([]);
+      expect(revokeObjectURL.mock.calls.slice(4)).toEqual([["blob:preview-3"], ["blob:preview-3"]]);
+
+      act(() => props("list").onSelect("r1"));
+      await waitFor(() => expect(preview()).toBe("blob:preview-4"));
+      act(() => props("list").onSelect("ghost"));
+      await waitFor(() => expect(preview()).toBe("blob:preview-5"));
+      expect(screen.getByTestId("list").dataset.selected).toBe("r1");
+      expect(revokeObjectURL.mock.calls.slice(6)).toEqual([["blob:preview-4"], ["blob:preview-4"]]);
+
+      view.unmount();
+      expect(revokeObjectURL.mock.calls.slice(8)).toEqual([["blob:preview-5"]]);
+      expect(createObjectURL).toHaveBeenCalledTimes(5);
+    });
+  });
 });

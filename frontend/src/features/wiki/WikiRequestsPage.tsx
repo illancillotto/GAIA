@@ -203,6 +203,13 @@ function formatDateTime(value: string): string {
   }
 }
 
+function replacePreviewUrl(nextUrl: string | null) {
+  return (current: string | null): string | null => {
+    if (current) URL.revokeObjectURL(current);
+    return nextUrl;
+  };
+}
+
 function averageResolutionHours(items: WikiRequest[]): string {
   const resolved = items
     .filter((item) => item.status === "resolved")
@@ -402,10 +409,7 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
     async function loadArtifacts() {
       if (!selectedRequest) {
         setArtifacts([]);
-        setScreenshotPreviewUrl((current) => {
-          if (current) URL.revokeObjectURL(current);
-          return null;
-        });
+        setScreenshotPreviewUrl(replacePreviewUrl(null));
         return;
       }
       const token = getStoredAccessToken();
@@ -421,22 +425,13 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
         if (screenshotArtifact) {
           const blob = await downloadWikiRequestArtifact(token, selectedRequest.id, screenshotArtifact.id);
           const previewUrl = URL.createObjectURL(blob);
-          setScreenshotPreviewUrl((current) => {
-            if (current) URL.revokeObjectURL(current);
-            return previewUrl;
-          });
+          setScreenshotPreviewUrl(replacePreviewUrl(previewUrl));
         } else {
-          setScreenshotPreviewUrl((current) => {
-            if (current) URL.revokeObjectURL(current);
-            return null;
-          });
+          setScreenshotPreviewUrl(replacePreviewUrl(null));
         }
       } catch {
         setArtifacts([]);
-        setScreenshotPreviewUrl((current) => {
-          if (current) URL.revokeObjectURL(current);
-          return null;
-        });
+        setScreenshotPreviewUrl(replacePreviewUrl(null));
       } finally {
         setArtifactsLoading(false);
       }
