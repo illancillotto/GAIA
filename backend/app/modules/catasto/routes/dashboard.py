@@ -79,45 +79,21 @@ def _empty_ade_alignment_summary(message: str = "Controllo allineamento AdE non 
     )
 
 
-def _get_ade_alignment_summary(db: Session) -> CatDashboardAdeAlignmentSummary:
-    if db.bind is None or db.bind.dialect.name != "postgresql":
-        return _empty_ade_alignment_summary(
-            message="Controllo allineamento AdE disponibile su PostgreSQL/PostGIS.",
-        )
-
-    tables_exist = db.execute(
-        text(
-            """
+_ADE_STAGING_TABLES_SQL = """
             SELECT
                 to_regclass('public.cat_ade_particelle') IS NOT NULL AS particelle_exists,
                 to_regclass('public.cat_ade_sync_runs') IS NOT NULL AS runs_exists
             """
-        )
-    ).one()
-    if not tables_exist.particelle_exists or not tables_exist.runs_exists:
-        return _empty_ade_alignment_summary(
-            message="Staging AdE non ancora inizializzato.",
-        )
 
-    latest_run = db.execute(
-        text(
-            """
+_ADE_LATEST_COMPLETED_RUN_SQL = """
             SELECT id, completed_at
             FROM cat_ade_sync_runs
             WHERE status = 'completed'
             ORDER BY completed_at DESC NULLS LAST, started_at DESC
             LIMIT 1
             """
-        )
-    ).first()
-    if latest_run is None:
-        return _empty_ade_alignment_summary(
-            message="Nessun download AdE completato.",
-        )
 
-    row = db.execute(
-        text(
-            """
+_ADE_ALIGNMENT_COUNTS_SQL = """
             WITH staged AS (
                 SELECT
                     COUNT(*) AS staged_particelle,
@@ -168,7 +144,28 @@ def _get_ade_alignment_summary(db: Session) -> CatDashboardAdeAlignmentSummary:
                 geometry_changed.geometrie_variate
             FROM staged, geometry_changed
             """
-        ),
+
+
+def _get_ade_alignment_summary(db: Session) -> CatDashboardAdeAlignmentSummary:
+    if db.bind is None or db.bind.dialect.name != "postgresql":
+        return _empty_ade_alignment_summary(
+            message="Controllo allineamento AdE disponibile su PostgreSQL/PostGIS.",
+        )
+
+    tables_exist = db.execute(text(_ADE_STAGING_TABLES_SQL)).one()
+    if not tables_exist.particelle_exists or not tables_exist.runs_exists:
+        return _empty_ade_alignment_summary(
+            message="Staging AdE non ancora inizializzato.",
+        )
+
+    latest_run = db.execute(text(_ADE_LATEST_COMPLETED_RUN_SQL)).first()
+    if latest_run is None:
+        return _empty_ade_alignment_summary(
+            message="Nessun download AdE completato.",
+        )
+
+    row = db.execute(
+        text(_ADE_ALIGNMENT_COUNTS_SQL),
         {"run_id": latest_run.id},
     ).one()
 
