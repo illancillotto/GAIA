@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 
-import { CreateUnitModal, ReplaceImportConfirmModal, AddOverrideModal } from "@/features/organigramma/organigramma-workspace";
+import { CreateUnitModal, AddOverrideModal } from "@/features/organigramma/organigramma-workspace";
+import { ReplaceImportConfirmModal } from "@/features/organigramma/organigramma-replace-import-modal";
 import type { ApplicationUser, OrgUnitTreeNode } from "@/types/api";
 
 const parent: OrgUnitTreeNode = {
@@ -83,6 +84,42 @@ describe("replacement confirmation modal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Annulla" }));
     fireEvent.click(screen.getByRole("dialog").firstElementChild!);
     expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    {
+      name: "blocking errors and warnings",
+      summary: { units: 4, assignments: 7, overrides: 2, schemaVersion: 3, errors: ["Unità duplicata", "Parent mancante"], warnings: ["Utente sconosciuto"] },
+      stats: [["Schema", "3"], ["Unità", "4"], ["Assegnazioni", "7"], ["Override", "2"]],
+      errorsBox: true,
+      warningsBox: true,
+    },
+    {
+      name: "a clean file without schema version",
+      summary: { units: 0, assignments: 1, overrides: 0, schemaVersion: null, errors: [], warnings: [] },
+      stats: [["Schema", "n/d"], ["Unità", "0"], ["Assegnazioni", "1"], ["Override", "0"]],
+      errorsBox: false,
+      warningsBox: false,
+    },
+  ])("renders the snapshot analysis for $name", ({ summary, stats, errorsBox, warningsBox }) => {
+    render(<ReplaceImportConfirmModal entityLabel="struttura" filename="snapshot.json" summary={summary} confirmText="SOSTITUISCI" busy={false} onChangeConfirmText={vi.fn()} onClose={vi.fn()} onConfirm={vi.fn()} />);
+    expect(screen.getByText("snapshot.json")).toBeInTheDocument();
+    for (const [label, value] of stats) {
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent(value);
+    }
+    const errorsTitle = screen.queryByText("Problemi bloccanti nel file JSON");
+    const warningsTitle = screen.queryByText("Avvisi da verificare");
+    expect(Boolean(errorsTitle)).toBe(errorsBox);
+    expect(Boolean(warningsTitle)).toBe(warningsBox);
+    if (errorsTitle) {
+      expect(Array.from(errorsTitle.parentElement!.querySelectorAll("li"), (item) => item.textContent)).toEqual(summary.errors);
+      expect(errorsTitle.parentElement).toHaveTextContent("Correggi il file prima di usare la modalità replace.");
+    }
+    if (warningsTitle) {
+      expect(Array.from(warningsTitle.parentElement!.querySelectorAll("li"), (item) => item.textContent)).toEqual(summary.warnings);
+      expect(warningsTitle.parentElement).not.toHaveTextContent("Correggi il file");
+    }
+    expect(screen.getByRole("button", { name: "Conferma replace" })).toHaveProperty("disabled", errorsBox);
   });
 });
 
