@@ -16130,3 +16130,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   code a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT86 vs INT85): Error 1454 -> 1449, Warning 2717 -> 2718, somma cognitive
   71526 -> 71499, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-26 - Ondata 100 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati; ogni `identity_tie_settled` sui
+  file toccati verificato a mano sul sorgente baseline):
+  - U851 utenti GAIA: condizione `&& selectedUser` ridondante anche in `handleSubmit` (follow-up
+    U840); stima onesta -1 decisione, `handleSubmit` resta al limite della warning cognitive;
+  - R854 giornaliere Presenze: tre `totals &&` e un `totals?.` morti nella riga collaboratore
+    (`totals` e gia letto prima del JSX); cyclomatic 14 -> 11, la LOC del callable resta error
+    (estrazione della riga bloccata: +15 righe su file in violation senza uscita da error);
+  - REORGANIZED con DOM identico: R852 azioni della riga documento Utenze, R853 card annotazione
+    del catalogo GIS (con dedup reale di condizione e pulsanti), R855 modale di sostituzione
+    dell'import Organigramma in un modulo proprio (card statistiche da lista, riquadri errori e
+    avvisi unificati), R856 form ed esito dell'import letture contatori; i quattro callable
+    escono da error, i file sorgente scendono e le warning nuove sono dichiarate.
+- Gate INT87 (mirati, solo frontend): frontend 8723/8723, smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo
+  con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT87 vs INT86): Error 1449 -> 1445, Warning 2718 -> 2720, somma cognitive
+  71499 -> 71465, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
