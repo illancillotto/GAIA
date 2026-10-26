@@ -237,6 +237,34 @@ describe("Organigramma page", () => {
     }
   });
 
+  test("keeps the schema view when the location hash is not the simulator deep link", async () => {
+    const previousHash = window.location.hash;
+    window.location.hash = "#altro";
+    try {
+      render(<OrganigrammaPage />);
+      expect(await screen.findByText("Schema organigramma")).toBeInTheDocument();
+      expect(screen.queryByText("Insieme effettivo di unità")).not.toBeInTheDocument();
+      expect(mocks.getOrgVisibility).not.toHaveBeenCalled();
+    } finally {
+      window.location.hash = previousHash;
+    }
+  });
+
+  test("neither restores nor persists schema preferences for a session user without id", async () => {
+    const key = "gaia.organigramma.schema-prefs.organigramma.0";
+    const stored = JSON.stringify({ canvasMode: "guided", guidedDensity: "compact", orientation: "horizontal" });
+    localStorage.setItem(key, stored);
+    mocks.getCurrentUser.mockResolvedValue({ ...users[0], id: 0, module_organigramma: true, enabled_modules: ["organigramma"] });
+    try {
+      render(<OrganigrammaPage />);
+      expect(await screen.findByText("Schema organigramma")).toBeInTheDocument();
+      expect(screen.getByText("vista verticale")).toBeInTheDocument();
+      expect(localStorage.getItem(key)).toBe(stored);
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
   test("does not interpret an authentication failure as an empty override catalog", async () => {
     const failure = new Error("Sessione scaduta");
     mocks.isAuthError.mockReturnValue(true);

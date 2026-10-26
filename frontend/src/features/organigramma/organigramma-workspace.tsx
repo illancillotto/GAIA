@@ -117,6 +117,10 @@ function getOrganigrammaSchemaPrefsKey(userId: number, entityKey: string): strin
   return `${ORGANIGRAMMA_SCHEMA_PREFS_KEY}.${entityKey}.${userId}`;
 }
 
+function pushCountMessage(messages: string[], count: number, message: string): void {
+  if (count > 0) messages.push(`${count} ${message}`);
+}
+
 function analyzeOrganigrammaSnapshot(snapshot: OrganigrammaSnapshot): ImportSnapshotAnalysis {
   const units = snapshot.units ?? [];
   const assignments = snapshot.assignments ?? [];
@@ -134,21 +138,15 @@ function analyzeOrganigrammaSnapshot(snapshot: OrganigrammaSnapshot): ImportSnap
   }
 
   const orphanParents = units.filter((unit) => unit.parent_id && !unitIds.has(unit.parent_id));
-  if (orphanParents.length) {
-    errors.push(`${orphanParents.length} unità con parent_id non presente nello snapshot.`);
-  }
+  pushCountMessage(errors, orphanParents.length, "unità con parent_id non presente nello snapshot.");
 
   const assignmentMissingUnits = assignments.filter((assignment) => !unitIds.has(assignment.org_unit_id));
-  if (assignmentMissingUnits.length) {
-    errors.push(`${assignmentMissingUnits.length} assegnazioni puntano a unità mancanti.`);
-  }
+  pushCountMessage(errors, assignmentMissingUnits.length, "assegnazioni puntano a unità mancanti.");
 
   const overrideMissingUnits = overrides.filter(
     (override) => override.target_type === "org_unit" && override.target_org_unit_id && !unitIds.has(override.target_org_unit_id),
   );
-  if (overrideMissingUnits.length) {
-    errors.push(`${overrideMissingUnits.length} override puntano a unità mancanti.`);
-  }
+  pushCountMessage(errors, overrideMissingUnits.length, "override puntano a unità mancanti.");
 
   const rootUnits = units.filter((unit) => unit.parent_id == null);
   if (rootUnits.length === 0 && units.length > 0) {
@@ -159,9 +157,7 @@ function analyzeOrganigrammaSnapshot(snapshot: OrganigrammaSnapshot): ImportSnap
   }
 
   const inactiveAssignments = assignments.filter((assignment) => assignment.active === false).length;
-  if (inactiveAssignments > 0) {
-    warnings.push(`${inactiveAssignments} assegnazioni risultano già inattive nel file.`);
-  }
+  pushCountMessage(warnings, inactiveAssignments, "assegnazioni risultano già inattive nel file.");
 
   return {
     units: units.length,
@@ -1642,7 +1638,7 @@ export function OrganigrammaWorkspace({
   const supportsWhiteCompany = structureKind === "organigramma";
 
   useEffect(() => {
-    if (typeof window !== "undefined" && window.location.hash === "#chi-vede-chi") {
+    if (window.location.hash === "#chi-vede-chi") {
       setView("chi-vede-chi");
     }
   }, []);
@@ -2020,7 +2016,7 @@ export function OrganigrammaWorkspace({
       setSchemaEditEnabled(false);
       return;
     }
-    if (typeof window === "undefined" || !currentUser?.id) return;
+    if (!currentUser?.id) return;
     try {
       const raw = window.localStorage.getItem(getOrganigrammaSchemaPrefsKey(currentUser.id, entityKey));
       if (!raw) return;
@@ -2040,7 +2036,7 @@ export function OrganigrammaWorkspace({
   }, [currentUser?.id, entityKey, forceStandardOnOpen, forcedGuidedDensityOnOpen]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !currentUser?.id) return;
+    if (!currentUser?.id) return;
     const payload: OrganigrammaSchemaPreferences = {
       canvasMode: schemaCanvasMode,
       guidedDensity: guidedSchemaDensity,
@@ -3437,22 +3433,25 @@ function OverridePanel({ overrides, canManage, onAdd }: { overrides: OrgVisibili
         <p className="mt-3 text-[12.5px] text-[#9a6a2f]">Nessuna eccezione configurata.</p>
       ) : (
         <ul className="mt-3 flex flex-col gap-2.5">
-          {overrides.map((o) => (
-            <li key={o.id} className={cn("rounded-xl border bg-white/70 p-3", o.status === "scaduto" || o.status === "disattivato" ? "border-[#e2e2e2] opacity-80" : "border-[#f0ddba]")}>
-              <div className="flex flex-wrap items-center gap-2">
-                <Avatar name={o.viewer?.full_name ?? o.viewer?.username ?? "?"} size={28} tone="amber" />
-                <span className="text-[13px] font-semibold">{o.viewer?.full_name ?? o.viewer?.username ?? `#${o.viewer_user_id}`}</span>
-                <span className="text-[#b45309]">→</span>
-                <span className="text-[12.5px] font-medium text-[#3a4a3f]">{o.target_label ?? (o.target_type === "org_unit" ? "unità" : "utente")}</span>
-                <Pill className="border-[#e7c89a] bg-[#fdf3e3] text-[#b45309]">scope: {SCOPE_LABEL[o.scope]}</Pill>
-                {o.status ? <Pill className={OVERRIDE_STATUS_PILL[o.status]}>{o.status}</Pill> : null}
-              </div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#9a6a2f]">
-                <span className="italic text-[#7c3d06]">{o.motivo ? `“${o.motivo}”` : ""}</span>
-                <span>{formatDate(o.valid_from)} → {o.valid_to ? formatDate(o.valid_to) : "senza scadenza"}</span>
-              </div>
-            </li>
-          ))}
+          {overrides.map((o) => {
+            const viewerName = o.viewer?.full_name ?? o.viewer?.username;
+            return (
+              <li key={o.id} className={cn("rounded-xl border bg-white/70 p-3", o.status === "scaduto" || o.status === "disattivato" ? "border-[#e2e2e2] opacity-80" : "border-[#f0ddba]")}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Avatar name={viewerName ?? "?"} size={28} tone="amber" />
+                  <span className="text-[13px] font-semibold">{viewerName ?? `#${o.viewer_user_id}`}</span>
+                  <span className="text-[#b45309]">→</span>
+                  <span className="text-[12.5px] font-medium text-[#3a4a3f]">{o.target_label ?? (o.target_type === "org_unit" ? "unità" : "utente")}</span>
+                  <Pill className="border-[#e7c89a] bg-[#fdf3e3] text-[#b45309]">scope: {SCOPE_LABEL[o.scope]}</Pill>
+                  {o.status ? <Pill className={OVERRIDE_STATUS_PILL[o.status]}>{o.status}</Pill> : null}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#9a6a2f]">
+                  <span className="italic text-[#7c3d06]">{o.motivo ? `“${o.motivo}”` : ""}</span>
+                  <span>{formatDate(o.valid_from)} → {o.valid_to ? formatDate(o.valid_to) : "senza scadenza"}</span>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
