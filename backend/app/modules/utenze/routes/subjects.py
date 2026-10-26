@@ -27,7 +27,10 @@ from app.modules.utenze.models import (
     AnagraficaXlsxImportBatch,
     AnagraficaXlsxImportBatchStatus,
 )
-from app.modules.utenze.routes.subject_detail import _build_subject_detail
+from app.modules.utenze.routes.subject_detail import (
+    _build_audit_log_response,
+    _build_subject_detail,
+)
 from app.modules.utenze.routes.support import (
     _apply_subject_payload,
     _build_document_response,
@@ -230,17 +233,7 @@ def get_subject_audit_log(
         .order_by(AnagraficaAuditLog.changed_at.desc())
         .limit(limit)
     ).all()
-    return [
-        AnagraficaAuditLogResponse.model_validate({
-            "id": str(e.id),
-            "subject_id": str(e.subject_id),
-            "changed_by_user_id": e.changed_by_user_id,
-            "action": e.action,
-            "diff_json": e.diff_json,
-            "changed_at": e.changed_at,
-        })
-        for e in entries
-    ]
+    return [_build_audit_log_response(e) for e in entries]
 
 @router.get("/subjects/{subject_id}", response_model=AnagraficaSubjectDetailResponse)
 def get_subject(

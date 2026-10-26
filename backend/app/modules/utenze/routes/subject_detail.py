@@ -27,6 +27,19 @@ from app.modules.utenze.schemas import (
 )
 
 
+def _build_audit_log_response(item: AnagraficaAuditLog) -> AnagraficaAuditLogResponse:
+    return AnagraficaAuditLogResponse.model_validate(
+        {
+            "id": str(item.id),
+            "subject_id": str(item.subject_id),
+            "changed_by_user_id": item.changed_by_user_id,
+            "action": item.action,
+            "diff_json": item.diff_json,
+            "changed_at": item.changed_at,
+        }
+    )
+
+
 # Preserve reviewed legacy callable layout for the merge-base LOC ratchet.
 # fmt: off
 def _build_subject_detail(db: Session, subject_id: uuid.UUID) -> AnagraficaSubjectDetailResponse:
@@ -113,19 +126,7 @@ def _build_subject_detail(db: Session, subject_id: uuid.UUID) -> AnagraficaSubje
         ],
         company=company_response,
         documents=[_build_document_response(item) for item in documents],
-        audit_log=[
-            AnagraficaAuditLogResponse.model_validate(
-                {
-                    "id": str(item.id),
-                    "subject_id": str(item.subject_id),
-                    "changed_by_user_id": item.changed_by_user_id,
-                    "action": item.action,
-                    "diff_json": item.diff_json,
-                    "changed_at": item.changed_at,
-                }
-            )
-            for item in audit_entries
-        ],
+        audit_log=[_build_audit_log_response(item) for item in audit_entries],
         catasto_documents=catasto_documents,
     )
 # fmt: on
