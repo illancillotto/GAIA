@@ -89,6 +89,19 @@ function getArtifactActionClassName(disabled = false): string {
   ].join(" ");
 }
 
+function ArtifactActionButton({ busy, busyLabel, idleLabel, onClick }: { busy: boolean; busyLabel: string; idleLabel: string; onClick: () => void }) {
+  return (
+    <button
+      className={getArtifactActionClassName(busy)}
+      disabled={busy}
+      onClick={onClick}
+      type="button"
+    >
+      {busy ? busyLabel : idleLabel}
+    </button>
+  );
+}
+
 function isArtifactPreviewEligible(request: ElaborazioneBatchDetail["requests"][number]): boolean {
   return (
     Boolean(request.artifact_dir && ["not_found", "failed"].includes(request.status)) ||
@@ -110,6 +123,15 @@ function omitRecordKey<T>(current: Record<string, T>, key: string): Record<strin
   const next = { ...current };
   delete next[key];
   return next;
+}
+
+// Keeps an already stored preview URL and revokes the new duplicate one.
+function storePreviewUrl(current: Record<string, string>, key: string, url: string): Record<string, string> {
+  if (current[key]) {
+    URL.revokeObjectURL(url);
+    return current;
+  }
+  return { ...current, [key]: url };
 }
 
 export function ElaborazioneArchiveWorkspace({ initialView }: { initialView: ArchiveView }) {
@@ -241,13 +263,7 @@ export function ElaborazioneArchiveWorkspaceContent({
       void fetchElaborazioneRequestArtifactPreviewBlob(token, request.id)
         .then((blob) => {
           const url = URL.createObjectURL(blob);
-          setArtifactPreviewUrls((current) => {
-            if (current[request.id]) {
-              URL.revokeObjectURL(url);
-              return current;
-            }
-            return { ...current, [request.id]: url };
-          });
+          setArtifactPreviewUrls((current) => storePreviewUrl(current, request.id, url));
           setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "image/png" }));
           setArtifactPreviewFailedIds((current) => omitRecordKey(current, request.id));
         })
@@ -396,13 +412,7 @@ export function ElaborazioneArchiveWorkspaceContent({
         // Reached only from the "Preview PDF" button rendered for completed requests with a document_id.
         const blob = await downloadCatastoDocumentBlob(token, request.document_id!);
         const url = URL.createObjectURL(blob);
-        setArtifactPreviewUrls((current) => {
-          if (current[request.id]) {
-            URL.revokeObjectURL(url);
-            return current;
-          }
-          return { ...current, [request.id]: url };
-        });
+        setArtifactPreviewUrls((current) => storePreviewUrl(current, request.id, url));
         setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "application/pdf" }));
         setArtifactPreviewFailedIds((current) => omitRecordKey(current, request.id));
       } catch (previewError) {
@@ -726,14 +736,12 @@ export function ElaborazioneArchiveWorkspaceContent({
                             return (
                               <>
                                 {request.artifact_dir ? (
-                                  <button
-                                    className={getArtifactActionClassName(artifactBusyRequestId === request.id)}
-                                    disabled={artifactBusyRequestId === request.id}
+                                  <ArtifactActionButton
+                                    busy={artifactBusyRequestId === request.id}
+                                    busyLabel="Download artifact..."
+                                    idleLabel="Scarica artifact"
                                     onClick={() => void handleDownloadRequestArtifacts(request.id)}
-                                    type="button"
-                                  >
-                                    {artifactBusyRequestId === request.id ? "Download artifact..." : "Scarica artifact"}
-                                  </button>
+                                  />
                                 ) : null}
                                 {artifactPreviewLoadingIds[request.id] ? <span className="text-[11px] text-gray-400">Caricamento preview...</span> : null}
                                 {artifactPreviewUrls[request.id] ? (
@@ -746,24 +754,20 @@ export function ElaborazioneArchiveWorkspaceContent({
                                   </button>
                                 ) : null}
                                 {request.status === "completed" && request.document_id && !artifactPreviewUrls[request.id] ? (
-                                  <button
-                                    className={getArtifactActionClassName(artifactPreviewLoadingIds[request.id])}
-                                    disabled={artifactPreviewLoadingIds[request.id]}
+                                  <ArtifactActionButton
+                                    busy={artifactPreviewLoadingIds[request.id]}
+                                    busyLabel="Caricamento PDF..."
+                                    idleLabel="Preview PDF"
                                     onClick={() => void handleOpenPreviewModal(request)}
-                                    type="button"
-                                  >
-                                    {artifactPreviewLoadingIds[request.id] ? "Caricamento PDF..." : "Preview PDF"}
-                                  </button>
+                                  />
                                 ) : null}
                                 {request.document_id ? (
-                                  <button
-                                    className={getArtifactActionClassName(downloadingId === request.document_id)}
-                                    disabled={downloadingId === request.document_id}
+                                  <ArtifactActionButton
+                                    busy={downloadingId === request.document_id}
+                                    busyLabel="Download PDF..."
+                                    idleLabel="Scarica PDF"
                                     onClick={() => void handleDownload(downloadPdfItem)}
-                                    type="button"
-                                  >
-                                    {downloadingId === request.document_id ? "Download PDF..." : "Scarica PDF"}
-                                  </button>
+                                  />
                                 ) : null}
                               </>
                             );
