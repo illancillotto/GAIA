@@ -43,6 +43,19 @@ _EXPECTED_SOPHOS_LOG_FAMILIES: list[tuple[str, str]] = [
 ]
 
 
+# Ordered (family, event_type prefixes, (field, token) substring checks): the first family
+# whose prefix or substring check matches wins, so the order of the rules is significant.
+_SOPHOS_LOG_FAMILY_RULES: tuple[tuple[str, tuple[str, ...], tuple[tuple[str, str], ...]], ...] = (
+    ("firewall", ("firewall.",), (("log_type", "firewall"),)),
+    ("vpn", (), (("event_type", "vpn"), ("log_type", "vpn"), ("log_component", "vpn"))),
+    ("ips", (), (("event_type", "ips"), ("log_type", "intrusion"), ("log_type", "ips"), ("log_component", "ips"))),
+    ("authentication", (), (("event_type", "auth"), ("log_type", "authentication"), ("log_component", "authentication"))),
+    ("system", ("system_health.", "event.gui."), (("log_type", "system"), ("log_component", "system"))),
+    ("content_filtering", ("content_filtering.",), ()),
+    ("anti-virus", (), (("event_type", "anti-virus"),)),
+)
+
+
 def _serialize_alert(alert: NetworkAlert) -> NetworkAlertResponse:
     return NetworkAlertResponse.model_validate(
         {
@@ -152,22 +165,17 @@ def _classify_sophos_log_family_from_values(*, event_type: str, parsed: dict[str
     parsed = parsed if isinstance(parsed, dict) else {}
     log_type = str(parsed.get("log_type") or "").strip().lower()
     log_component = str(parsed.get("log_component") or "").strip().lower()
-    event_type = event_type.lower()
+    return _classify_normalized_sophos_log_family(event_type.lower(), log_type, log_component)
 
-    if event_type.startswith("firewall.") or "firewall" in log_type:
-        return "firewall"
-    if "vpn" in event_type or "vpn" in log_type or "vpn" in log_component:
-        return "vpn"
-    if "ips" in event_type or "intrusion" in log_type or "ips" in log_type or "ips" in log_component:
-        return "ips"
-    if "auth" in event_type or "authentication" in log_type or "authentication" in log_component:
-        return "authentication"
-    if event_type.startswith(("system_health.", "event.gui.")) or "system" in log_type or "system" in log_component:
-        return "system"
-    if event_type.startswith("content_filtering."):
-        return "content_filtering"
-    if event_type.startswith("anti-virus.") or "anti-virus" in event_type:
-        return "anti-virus"
+
+def _classify_normalized_sophos_log_family(event_type: str, log_type: str, log_component: str) -> str:
+    fields = {"event_type": event_type, "log_type": log_type, "log_component": log_component}
+    for family, prefixes, substring_checks in _SOPHOS_LOG_FAMILY_RULES:
+        if event_type.startswith(prefixes):
+            return family
+        for field, token in substring_checks:
+            if token in fields[field]:
+                return family
     return event_type.split(".", 1)[0] if "." in event_type else event_type or "other"
 
 
