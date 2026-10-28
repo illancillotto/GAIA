@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -113,6 +114,14 @@ def register_vpn_login_device(
     fingerprint = build_vpn_device_fingerprint(client_device_id=client_device_id, user_agent=user_agent)
     user_agent_hash = hash_user_agent(user_agent)
     now = _now()
+    record_session = partial(
+        _record_session,
+        db,
+        user=user,
+        client_ip=client_ip,
+        device_fingerprint=fingerprint,
+        user_agent=user_agent,
+    )
     device = db.scalar(
         select(NetworkVpnDevice).where(
             NetworkVpnDevice.user_id == user.id,
@@ -122,15 +131,8 @@ def register_vpn_login_device(
 
     if device is not None:
         if device.status in {REVOKED_DEVICE_STATUS, BLOCKED_DEVICE_STATUS}:
-            session = _record_session(
-                db,
-                user=user,
-                event_type="login_blocked",
-                client_ip=client_ip,
-                device_fingerprint=fingerprint,
-                user_agent=user_agent,
-                device=device,
-                blocked_reason=f"device_{device.status}",
+            session = record_session(
+                event_type="login_blocked", device=device, blocked_reason=f"device_{device.status}"
             )
             db.commit()
             raise VpnDeviceRevoked(f"Dispositivo VPN {device.status}")
@@ -142,15 +144,7 @@ def register_vpn_login_device(
         device.last_client_ip = _clean_optional(client_ip, limit=64)
         device.last_seen_at = now
         db.add(device)
-        session = _record_session(
-            db,
-            user=user,
-            event_type="login_allowed",
-            client_ip=client_ip,
-            device_fingerprint=fingerprint,
-            user_agent=user_agent,
-            device=device,
-        )
+        session = record_session(event_type="login_allowed", device=device)
         db.commit()
         db.refresh(device)
         db.refresh(session)
@@ -158,13 +152,8 @@ def register_vpn_login_device(
 
     active_count = count_active_vpn_devices(db, user_id=user.id)
     if enforcement_enabled and active_count >= normalized_max_devices:
-        session = _record_session(
-            db,
-            user=user,
+        session = record_session(
             event_type="login_blocked",
-            client_ip=client_ip,
-            device_fingerprint=fingerprint,
-            user_agent=user_agent,
             blocked_reason=f"max_active_devices:{normalized_max_devices}",
         )
         db.commit()
@@ -188,15 +177,7 @@ def register_vpn_login_device(
     )
     db.add(device)
     db.flush()
-    session = _record_session(
-        db,
-        user=user,
-        event_type="login_allowed",
-        client_ip=client_ip,
-        device_fingerprint=fingerprint,
-        user_agent=user_agent,
-        device=device,
-    )
+    session = record_session(event_type="login_allowed", device=device)
     db.commit()
     db.refresh(device)
     db.refresh(session)
