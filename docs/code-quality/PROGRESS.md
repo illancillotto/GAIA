@@ -16324,3 +16324,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `ruolo/repositories.py`.
 - Metriche (report INT94 vs INT93): Error 1422 -> 1417, Warning 2730 -> 2733, somma cognitive
   71404 -> 71368, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-28 - Ondata 109 (gate mirati)
+
+- Residuo vicino alla soglia esaurito: l'ondata lavora su callable in error mai tentati.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R897 elenco segnalazioni Operazioni: fallback morti su `count(*)` (sempre intero) e su
+    `page_size` (validato `ge=1`); `list_reports` cyclomatic 16 -> 13, SQL PG/SQLite byte-identico
+    su 5184 combinazioni;
+  - R898 export audit Wiki: fallback morti su colonne `nullable=False`; `export_tool_calls`
+    cyclomatic 15 -> 10, export e SQL byte-identici;
+  - R899 import shapefile GIS: audit di staging duplicato in tre funzioni condiviso, parametro
+    `source_srid` ridondante rimosso; `create_shapefile_import` 88 -> 79 LOC (params resta error);
+  - R900 rifornimenti del mezzo Operazioni: stato di storno valutato una volta, fallback di tono e
+    di costo ridondanti rimossi, tabella in un modulo dedicato; `FuelLogsPanel` 111/15 -> 76/6;
+  - R901 override organigramma: coppia target da una sola scelta binaria, opzioni e campi del form
+    deduplicati; `AddOverrideModal` cyclomatic 17 -> 12, resta error LOC (spostamento della
+    modale bloccato da un falso abbinamento del ratchet con la route mockup ancora in main);
+  - R902 firewall Sophos: quattro aggiornamenti con condizione identica in un helper esplicito e
+    ramo di creazione confluito nella coda comune; `upsert_network_firewall` cyclomatic 17 -> 9.
+- Gate INT95 (mirati): backend mirato verde, frontend 8754/8754, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code (frontend,
+  operazioni, wiki, network, organigramma, backend) a exit 0; lint-backend solo con il residuo
+  ammesso `ruolo/repositories.py`.
+- Metriche (report INT95 vs INT94): Error 1417 -> 1410, Warning 2733 -> 2732, somma cognitive
+  71368 -> 71331, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
