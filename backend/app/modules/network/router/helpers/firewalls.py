@@ -171,6 +171,14 @@ def _classify_sophos_log_family_from_values(*, event_type: str, parsed: dict[str
     return event_type.split(".", 1)[0] if "." in event_type else event_type or "other"
 
 
+def _empty_log_family_bucket() -> dict[str, Any]:
+    return {
+        "count": 0,
+        "last_observed_at": None,
+        "examples": [],
+    }
+
+
 def _build_firewall_log_coverage_summary(
     db: Session,
     *,
@@ -194,21 +202,12 @@ def _build_firewall_log_coverage_summary(
 
     grouped: dict[str, dict[str, Any]] = {}
     event_type_counts: Counter[str] = Counter()
-    total_events = 0
     for row in event_rows.mappings():
         event_type = row["event_type"]
         observed_at = row["last_observed_at"]
         events_count = int(row["events_count"])
         family = _classify_sophos_log_family_from_values(event_type=event_type, parsed=None)
-        bucket = grouped.setdefault(
-            family,
-            {
-                "count": 0,
-                "last_observed_at": None,
-                "examples": [],
-            },
-        )
-        total_events += events_count
+        bucket = grouped.setdefault(family, _empty_log_family_bucket())
         event_type_counts[event_type] += events_count
         bucket["count"] += events_count
         if bucket["last_observed_at"] is None or observed_at > bucket["last_observed_at"]:
@@ -216,19 +215,20 @@ def _build_firewall_log_coverage_summary(
         if len(bucket["examples"]) < 3:
             bucket["examples"].append(event_type)
 
-    expected_keys = {family_key for family_key, _ in _EXPECTED_SOPHOS_LOG_FAMILIES}
-    expected_families = [
-        NetworkFirewallLogFamilyStatus(
-            family_key=family_key,
-            label=label,
-            expected=True,
-            observed_count=int(grouped.get(family_key, {}).get("count", 0)),
-            last_observed_at=grouped.get(family_key, {}).get("last_observed_at"),
-            status="ok" if grouped.get(family_key, {}).get("count", 0) > 0 else "missing",
-            examples=list(grouped.get(family_key, {}).get("examples", [])),
+    expected_families: list[NetworkFirewallLogFamilyStatus] = []
+    for family_key, label in _EXPECTED_SOPHOS_LOG_FAMILIES:
+        bucket = grouped.pop(family_key, _empty_log_family_bucket())
+        expected_families.append(
+            NetworkFirewallLogFamilyStatus(
+                family_key=family_key,
+                label=label,
+                expected=True,
+                observed_count=int(bucket["count"]),
+                last_observed_at=bucket["last_observed_at"],
+                status="ok" if bucket["count"] > 0 else "missing",
+                examples=list(bucket["examples"]),
+            )
         )
-        for family_key, label in _EXPECTED_SOPHOS_LOG_FAMILIES
-    ]
     additional_families = [
         NetworkFirewallLogFamilyStatus(
             family_key=family_key,
@@ -240,13 +240,12 @@ def _build_firewall_log_coverage_summary(
             examples=list(data["examples"]),
         )
         for family_key, data in sorted(grouped.items(), key=lambda item: item[1]["count"], reverse=True)
-        if family_key not in expected_keys
     ]
     return NetworkFirewallLogCoverageSummary(
         firewall_id=firewall.id,
         window_hours=window_hours,
         generated_at=datetime.now(UTC),
-        total_events=total_events,
+        total_events=sum(event_type_counts.values()),
         expected_families=expected_families,
         additional_families=additional_families,
         missing_expected_families=[item.family_key for item in expected_families if item.status == "missing"],
