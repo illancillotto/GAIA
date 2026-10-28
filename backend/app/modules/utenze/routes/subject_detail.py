@@ -1,4 +1,5 @@
 import uuid
+from typing import TypeVar
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,6 +27,8 @@ from app.modules.utenze.schemas import (
     AnagraficaSubjectDetailResponse,
 )
 
+_DetailResponseT = TypeVar("_DetailResponseT", AnagraficaPersonResponse, AnagraficaCompanyResponse)
+
 
 def _build_audit_log_response(item: AnagraficaAuditLog) -> AnagraficaAuditLogResponse:
     return AnagraficaAuditLogResponse.model_validate(
@@ -36,6 +39,23 @@ def _build_audit_log_response(item: AnagraficaAuditLog) -> AnagraficaAuditLogRes
             "action": item.action,
             "diff_json": item.diff_json,
             "changed_at": item.changed_at,
+        }
+    )
+
+
+def _build_detail_response(
+    row: AnagraficaPerson | AnagraficaCompany | None,
+    payload_model: type[AnagraficaPersonPayload] | type[AnagraficaCompanyPayload],
+    response_model: type[_DetailResponseT],
+) -> _DetailResponseT | None:
+    if row is None:
+        return None
+    return response_model.model_validate(
+        {
+            "subject_id": str(row.subject_id),
+            **payload_model.model_validate(row, from_attributes=True).model_dump(),
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
         }
     )
 
@@ -62,28 +82,12 @@ def _build_subject_detail(db: Session, subject_id: uuid.UUID) -> AnagraficaSubje
         .where(AnagraficaPersonSnapshot.subject_id == subject_id)
         .order_by(AnagraficaPersonSnapshot.collected_at.desc())
     ).all()
-    person_response = None
-    company_response = None
-    if person is not None:
-        person_response = AnagraficaPersonResponse.model_validate(
-            {
-                "subject_id": str(person.subject_id),
-                **AnagraficaPersonPayload.model_validate(person, from_attributes=True).model_dump(),
-                "created_at": person.created_at,
-                "updated_at": person.updated_at,
-            }
-        )
-    if company is not None:
-        company_response = AnagraficaCompanyResponse.model_validate(
-            {
-                "subject_id": str(company.subject_id),
-                **AnagraficaCompanyPayload.model_validate(
-                    company, from_attributes=True
-                ).model_dump(),
-                "created_at": company.created_at,
-                "updated_at": company.updated_at,
-            }
-        )
+    person_response = _build_detail_response(
+        person, AnagraficaPersonPayload, AnagraficaPersonResponse
+    )
+    company_response = _build_detail_response(
+        company, AnagraficaCompanyPayload, AnagraficaCompanyResponse
+    )
     catasto_documents = _build_catasto_correlations(db, person)
     return AnagraficaSubjectDetailResponse(
         id=str(subject.id),
