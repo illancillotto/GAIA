@@ -2257,6 +2257,23 @@ def test_publish_validated_shapefile_import_creates_read_only_staging_layer() ->
         audit_events = db.scalars(select(GisAuditLog.event_type).order_by(GisAuditLog.created_at, GisAuditLog.event_type)).all()
         assert "shapefile_import.published" in audit_events
         assert "layer.created_from_shapefile_import" in audit_events
+        permissions = db.scalars(
+            select(GisLayerPermission).where(GisLayerPermission.layer_id == UUID(payload["published_layer_id"]))
+        ).all()
+        assert [
+            (
+                permission.principal_type,
+                permission.principal_key,
+                permission.user_id,
+                permission.can_view,
+                permission.can_annotate,
+                permission.can_edit,
+                permission.can_approve,
+                permission.can_manage,
+                permission.granted_by_user_id is not None,
+            )
+            for permission in permissions
+        ] == [("role", ApplicationUserRole.VIEWER.value, None, True, False, False, False, False, True)]
     finally:
         db.close()
 

@@ -1499,17 +1499,12 @@ def publish_shapefile_import(db: Session, import_id: UUID, current_user: Applica
     except IntegrityError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="GIS layer target already exists") from exc
 
-    viewer_flags = ACCESS_LEVEL_FLAGS[GisAccessLevel.viewer]
     db.add(
         GisLayerPermission(
             layer_id=layer.id,
             principal_type="role",
             principal_key=ApplicationUserRole.VIEWER.value,
-            can_view=viewer_flags["can_view"],
-            can_annotate=viewer_flags["can_annotate"],
-            can_edit=viewer_flags["can_edit"],
-            can_approve=viewer_flags["can_approve"],
-            can_manage=viewer_flags["can_manage"],
+            **ACCESS_LEVEL_FLAGS[GisAccessLevel.viewer],
             granted_by_user_id=current_user.id,
         )
     )
