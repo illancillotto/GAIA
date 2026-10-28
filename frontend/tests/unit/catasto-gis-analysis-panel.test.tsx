@@ -134,4 +134,55 @@ describe("AnalysisPanel", () => {
 
     expect(screen.queryByText(/Altri .* fogli non mostrati/)).not.toBeInTheDocument();
   });
+
+  test("renders the fogli table and keeps distretto codes as received", () => {
+    render(
+      <AnalysisPanel
+        isLoading={false}
+        onExport={vi.fn()}
+        result={{
+          n_particelle: 15000,
+          superficie_ha: 2,
+          per_foglio: [
+            { foglio: "12", n_particelle: 12345, superficie_ha: 0.05 },
+            { foglio: "7", n_particelle: 3, superficie_ha: 10000 },
+          ],
+          per_distretto: [
+            { num_distretto: "8", nome_distretto: "Otto", n_particelle: 12000, superficie_ha: 1.25 },
+            { num_distretto: "08", nome_distretto: null, n_particelle: 2, superficie_ha: 0.75 },
+          ],
+          particelle: [],
+          truncated: false,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("15.000")).toBeInTheDocument();
+    expect(screen.getByText("2,0")).toBeInTheDocument();
+    expect(screen.queryByText(/Preview limitata/)).not.toBeInTheDocument();
+
+    const rows = screen.getAllByRole("row");
+    expect(rows.map((row) => Array.from(row.children, (cell) => cell.textContent))).toEqual([
+      ["Foglio", "N.", "Ha"],
+      ["12", "12.345", "0,1"],
+      ["7", "3", "10.000,0"],
+    ]);
+    expect(screen.queryByText(/fogli non mostrati/)).not.toBeInTheDocument();
+
+    const distrettoSection = screen.getByRole("heading", { name: "Per distretto" }).parentElement as HTMLElement;
+    const distrettoRows = distrettoSection.querySelectorAll(".justify-between");
+    expect(Array.from(distrettoRows, (row) => row.textContent)).toEqual([
+      "8Otto12.000 part. - 1,3 ha",
+      "082 part. - 0,8 ha",
+    ]);
+    expect(distrettoRows[0].querySelector(".font-mono")).toHaveTextContent(/^8$/);
+    expect(distrettoRows[1].querySelector(".font-mono")).toHaveTextContent(/^08$/);
+    expect(distrettoRows[1].querySelector(".ml-1")).toBeNull();
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "Selezione attiva",
+      "Per foglio",
+      "Per distretto",
+      "Esporta selezione",
+    ]);
+  });
 });
