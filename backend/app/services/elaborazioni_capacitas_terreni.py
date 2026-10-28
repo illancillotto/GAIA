@@ -1423,6 +1423,13 @@ async def _resolve_batch_frazione_candidates(
     )
 
 
+def _fill_missing_unit_fields(unit: CatConsorzioUnit, values: dict[str, uuid.UUID | int | str | None]) -> None:
+    # Only fields still None are written, in mapping order; a None value leaves the field None.
+    for field_name, value in values.items():
+        if getattr(unit, field_name) is None:
+            setattr(unit, field_name, value)
+
+
 def _find_or_create_unit(db: Session, row: CapacitasTerrenoRow) -> CatConsorzioUnit | None:
     if not row.foglio or not row.particella:
         return None
@@ -1438,35 +1445,24 @@ def _find_or_create_unit(db: Session, row: CapacitasTerrenoRow) -> CatConsorzioU
             CatConsorzioUnit.sezione_catastale == row.sez,
         )
     )
+    # Same values for the backfill of an existing unit and for a new one.
+    resolved_values: dict[str, uuid.UUID | int | str | None] = {
+        "particella_id": particella.id if particella else None,
+        "comune_id": comune.id if comune else None,
+        "cod_comune_capacitas": comune.cod_comune_capacitas if comune else None,
+        "source_comune_id": source_comune.id if source_comune else None,
+        "source_cod_comune_capacitas": source_comune.cod_comune_capacitas if source_comune else None,
+        "source_codice_catastale": row.belfiore,
+        "source_comune_label": source_comune.nome_comune if source_comune else None,
+        "comune_resolution_mode": resolution_mode,
+    }
     if unit is not None:
-        if unit.particella_id is None and particella is not None:
-            unit.particella_id = particella.id
-        if unit.comune_id is None and comune is not None:
-            unit.comune_id = comune.id
-        if unit.cod_comune_capacitas is None and comune is not None:
-            unit.cod_comune_capacitas = comune.cod_comune_capacitas
-        if unit.source_comune_id is None and source_comune is not None:
-            unit.source_comune_id = source_comune.id
-        if unit.source_cod_comune_capacitas is None and source_comune is not None:
-            unit.source_cod_comune_capacitas = source_comune.cod_comune_capacitas
-        if unit.source_codice_catastale is None:
-            unit.source_codice_catastale = row.belfiore
-        if unit.source_comune_label is None and source_comune is not None:
-            unit.source_comune_label = source_comune.nome_comune
-        if unit.comune_resolution_mode is None:
-            unit.comune_resolution_mode = resolution_mode
+        _fill_missing_unit_fields(unit, resolved_values)
         unit.source_last_seen = date.today()
         return unit
 
     unit = CatConsorzioUnit(
-        particella_id=particella.id if particella else None,
-        comune_id=comune.id if comune else None,
-        cod_comune_capacitas=comune.cod_comune_capacitas if comune else None,
-        source_comune_id=source_comune.id if source_comune else None,
-        source_cod_comune_capacitas=source_comune.cod_comune_capacitas if source_comune else None,
-        source_codice_catastale=row.belfiore,
-        source_comune_label=source_comune.nome_comune if source_comune else None,
-        comune_resolution_mode=resolution_mode,
+        **resolved_values,
         sezione_catastale=row.sez,
         foglio=row.foglio,
         particella=row.particella,
