@@ -19,6 +19,18 @@ function asRecordArray(value: unknown): Array<Record<string, unknown>> {
   return value.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null);
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+function asNumber(value: unknown): number | null {
+  return typeof value === "number" ? value : null;
+}
+
+function formatNumberOrNull(value: unknown): string | null {
+  return typeof value === "number" ? formatValue(value) : null;
+}
+
 function renderPill(label: string, value: unknown, suffix = "") {
   if (value === null || value === undefined || value === "") {
     return null;
@@ -81,36 +93,23 @@ function renderAnalyticsPreview(payload: Record<string, unknown>) {
 
 function renderOperationalPreview(payload: Record<string, unknown>) {
   const alerts = asRecordArray(payload.alerts).slice(0, 3);
-  const activeAlertCount = typeof payload.active_alert_count === "number" ? payload.active_alert_count : null;
+  const activeAlertCount = asNumber(payload.active_alert_count);
   const highestLevel = typeof payload.highest_level === "string" ? payload.highest_level : null;
-  const percentageUsed =
-    typeof payload.metric === "object" && payload.metric !== null
-      ? (payload.metric as Record<string, unknown>).percentage_used
-      : payload.percentage_used;
-  const operatorsCount = typeof payload.operators_count === "number" ? payload.operators_count : null;
-  const catalogsCount = typeof payload.catalogs_count === "number" ? payload.catalogs_count : null;
-  const worksetsCount = typeof payload.worksets_count === "number" ? payload.worksets_count : null;
-  const recordsSynced = typeof payload.records_synced === "number" ? payload.records_synced : null;
-  const recordsErrors = typeof payload.records_errors === "number" ? payload.records_errors : null;
+  const metric = asRecord(payload.metric);
+  const percentageUsed = metric ? metric.percentage_used : payload.percentage_used;
+  const operatorsCount = asNumber(payload.operators_count);
+  const catalogsCount = asNumber(payload.catalogs_count);
+  const worksetsCount = asNumber(payload.worksets_count);
+  const recordsSynced = asNumber(payload.records_synced);
+  const recordsErrors = asNumber(payload.records_errors);
   const jobStatus = typeof payload.status === "string" ? payload.status : null;
-  const vehicles =
-    typeof payload.vehicles === "object" && payload.vehicles !== null
-      ? (payload.vehicles as Record<string, unknown>)
-      : null;
-  const activities =
-    typeof payload.activities === "object" && payload.activities !== null
-      ? (payload.activities as Record<string, unknown>)
-      : null;
-  const cases =
-    typeof payload.cases === "object" && payload.cases !== null
-      ? (payload.cases as Record<string, unknown>)
-      : null;
-  const pendingCount = typeof payload.count === "number" ? payload.count : null;
-  const worksetTypeCounts =
-    typeof payload.workset_type_counts === "object" && payload.workset_type_counts !== null
-      ? Object.entries(payload.workset_type_counts as Record<string, unknown>).slice(0, 3)
-      : [];
-  const quota = typeof percentageUsed === "number" ? percentageUsed : null;
+  const vehicles = asRecord(payload.vehicles);
+  const activities = asRecord(payload.activities);
+  const cases = asRecord(payload.cases);
+  const pendingCount = asNumber(payload.count);
+  const worksetTypeRecord = asRecord(payload.workset_type_counts);
+  const worksetTypeCounts = worksetTypeRecord ? Object.entries(worksetTypeRecord).slice(0, 3) : [];
+  const quota = asNumber(percentageUsed);
 
   const summaryValues = [
     activeAlertCount,
@@ -142,9 +141,9 @@ function renderOperationalPreview(payload: Record<string, unknown>) {
     ["Synced", recordsSynced],
     ["Errori", recordsErrors],
     ["Pending", pendingCount],
-    ["Mezzi", typeof vehicles?.total === "number" ? formatValue(vehicles.total) : null],
-    ["Attività in corso", typeof activities?.in_progress === "number" ? formatValue(activities.in_progress) : null],
-    ["Case aperti", typeof cases?.open === "number" ? formatValue(cases.open) : null],
+    ["Mezzi", formatNumberOrNull(vehicles?.total)],
+    ["Attività in corso", formatNumberOrNull(activities?.in_progress)],
+    ["Case aperti", formatNumberOrNull(cases?.open)],
   ];
 
   return (
