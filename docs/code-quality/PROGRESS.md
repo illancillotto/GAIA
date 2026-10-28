@@ -16248,3 +16248,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   ammesso `ruolo/repositories.py`; nessun file Python toccato.
 - Metriche (report INT91 vs INT90): Error 1434 -> 1431, Warning 2724 -> 2726, somma cognitive
   71425 -> 71418, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-28 - Ondata 105 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R880 intestatari Catasto: la condizione "codice fiscale non vuoto e diverso da 16 caratteri"
+    era valutata due volte; il tipo viene calcolato una volta e la ragione sociale lo riusa;
+    `_intestatario_response_from_utenza_row` cyclomatic 15 -> 13, esce da error (caso al limite
+    di 15 caratteri aggiunto ai test);
+  - REORGANIZED (DOM identico verificato con cmp, unita UI coese spostate byte-identiche):
+    R877 coda pratiche Operazioni (`PraticheContent` 99 -> 76); R878 pannelli di link rapidi
+    della mini app (`MiniAppContent` 100 -> 40); R879 riepilogo delivery delle richieste Wiki
+    (89 -> 74); R881 pannelli di dettaglio dello staging bonifica Utenze (`Detail` 96 -> 67).
+    Tutti escono da error; aggregato cognitive invariato, cyclomatic +1 per componente nuovo.
+- Gate INT92 (giro completo): backend completo e frontend 8750/8750 senza autori in parallelo,
+  smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify
+  code (frontend, catasto) a exit 0; lint-backend solo con il residuo ammesso
+  `ruolo/repositories.py`.
+- Metriche (report INT92 vs INT91): Error 1431 -> 1426, Warning 2726 -> 2728, somma cognitive
+  71418 -> 71416, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
