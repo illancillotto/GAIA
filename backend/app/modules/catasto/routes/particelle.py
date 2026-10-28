@@ -40,6 +40,7 @@ from app.modules.elaborazioni.capacitas.session import CapacitasSessionManager
 from app.modules.ruolo.models import RuoloParticella
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson, AnagraficaPersonSnapshot
 from app.modules.utenze.schemas import AnagraficaPersonResponse, AnagraficaPersonSnapshotResponse
+from app.modules.utenze.services.person_history_service import person_to_snapshot_payload
 from app.schemas.catasto_phase1 import (
     CatAnomaliaResponse,
     CatConsorzioOccupancyResponse,
@@ -131,6 +132,11 @@ def _is_visible_owner_title(value: str | None) -> bool:
     if not normalized:
         return True
     return _ZERO_SHARE_TITLE_RE.search(normalized) is None
+
+
+def _comune_nome(db: Session, comune_id: UUID | None) -> str | None:
+    comune_record = db.get(CatComune, comune_id) if comune_id else None
+    return comune_record.nome_comune if comune_record else None
 
 
 def _build_subject_display_name(
@@ -588,8 +594,8 @@ def get_particella_consorzio(
 
     payload_units: list[CatConsorzioUnitSummaryResponse] = []
     for unit in units:
-        comune_record = db.get(CatComune, unit.comune_id) if unit.comune_id else None
-        source_comune_record = db.get(CatComune, unit.source_comune_id) if unit.source_comune_id else None
+        comune_label = _comune_nome(db, unit.comune_id)
+        source_comune_resolved_label = _comune_nome(db, unit.source_comune_id)
         utenza_ids = [occ.utenza_id for occ in unit.occupancies if occ.utenza_id]
         intestatari_proprietari: list[CatUtenzaIntestatarioResponse] = []
         if utenza_ids:
@@ -605,9 +611,10 @@ def get_particella_consorzio(
             for row in intestatari_rows:
                 if not _is_visible_owner_title(row.titoli):
                     continue
-                person = db.get(AnagraficaPerson, row.subject_id) if row.subject_id else None
+                person: AnagraficaPerson | None = None
                 person_snapshots = []
                 if row.subject_id:
+                    person = db.get(AnagraficaPerson, row.subject_id)
                     person_snapshots = (
                         db.execute(
                             select(AnagraficaPersonSnapshot)
@@ -628,17 +635,7 @@ def get_particella_consorzio(
                             AnagraficaPersonResponse.model_validate(
                                 {
                                     "subject_id": str(person.subject_id),
-                                    "cognome": person.cognome,
-                                    "nome": person.nome,
-                                    "codice_fiscale": person.codice_fiscale,
-                                    "data_nascita": person.data_nascita,
-                                    "comune_nascita": person.comune_nascita,
-                                    "indirizzo": person.indirizzo,
-                                    "comune_residenza": person.comune_residenza,
-                                    "cap": person.cap,
-                                    "email": person.email,
-                                    "telefono": person.telefono,
-                                    "note": person.note,
+                                    **person_to_snapshot_payload(person),
                                     "created_at": person.created_at,
                                     "updated_at": person.updated_at,
                                 }
@@ -679,8 +676,8 @@ def get_particella_consorzio(
         payload_units.append(
             CatConsorzioUnitSummaryResponse(
                 **base_payload,
-                comune_label=comune_record.nome_comune if comune_record else None,
-                source_comune_resolved_label=source_comune_record.nome_comune if source_comune_record else None,
+                comune_label=comune_label,
+                source_comune_resolved_label=source_comune_resolved_label,
                 occupancies=[CatConsorzioOccupancyResponse.model_validate(occ) for occ in unit.occupancies],
                 intestatari_proprietari=intestatari_proprietari,
             )
