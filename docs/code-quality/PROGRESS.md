@@ -16290,3 +16290,37 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT93 vs INT92): Error 1426 -> 1422, Warning 2728 -> 2730, somma cognitive
   71416 -> 71404, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-28 - Ondate 107 e 108 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R887 utenti GAIA: badge di ruolo, stato e visibilita presenza duplicati fra tabella ed
+    editor/card condivisi; cella presenza in `user-table-cells.tsx`; callback delle colonne
+    91 -> 69, esce da error (DOM identico su 34 test);
+  - R888 copertura log firewall: totale eventi derivato dai conteggi per tipo, una sola lettura
+    per famiglia attesa (chiavi uniche) che rende superfluo il filtro delle famiglie aggiuntive;
+    82 -> 73, esce da error;
+  - R889 worker export xlsm Presenze: finalizzazione duplicata fra successo e fallimento in due
+    helper (ordine delle chiavi e delle scritture invariato); `main` 82 -> 78, esce da error;
+  - R891 dettaglio soggetto Utenze: costruzione persona/azienda con un solo helper tipizzato;
+    JSON e query byte-identici su 5 casi; 87 -> 71, esce da error;
+  - R892 soggetti ARP inferiti: dieci campi scritti due volte condivisi (dict non tipizzato,
+    compromesso dichiarato); 84 -> 75, esce da error;
+  - R893 export xlsm Presenze: controllo finale "nessuna riga" irraggiungibile rimosso con prova
+    (righe filtrate sugli stessi collaboratori del ciclo); resta error su LOC (87);
+  - R894 pubblicazione import shapefile GIS: flag del permesso viewer letti dalla tabella dei
+    livelli di accesso invece che copiati uno a uno; 93 -> 88, resta error;
+  - R895 riepilogo traffico dispositivo: accumuli per peer e lookup del soggetto tracciato
+    duplicati rimossi riusando l'helper esistente; 97 -> 93, resta error;
+  - TEST_ONLY: R896 aggiornamento conversazioni Wiki (17 test di caratterizzazione); runtime
+    respinto dal coordinatore perche l'uscita da error nasceva solo dallo spostamento di due
+    `or` in un wrapper.
+- Bloccata: R890 colonne documenti dell'archivio Elaborazioni (estrazione +10 LOC su file in
+  violation, K667 non applicabile).
+- Gate INT94 (giro completo): backend completo e frontend 8751/8751, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code (frontend,
+  network, presenze, utenze, wiki, backend) a exit 0; lint-backend solo con il residuo ammesso
+  `ruolo/repositories.py`.
+- Metriche (report INT94 vs INT93): Error 1422 -> 1417, Warning 2730 -> 2733, somma cognitive
+  71404 -> 71368, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
