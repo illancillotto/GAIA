@@ -16223,3 +16223,28 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   (calendario presenze personale, +1 cyclomatic su `formatHours` bloccato dal ratchet), R226
   (vincolo di slot K815, decisione dell'utente). Baseline del branch ancora non sincronizzata
   (decisione dell'utente).
+
+## 2026-10-28 - Ripresa della campagna e ondata 104 (gate mirati)
+
+- Ripresa su richiesta dell'utente dopo la pulizia dei cloni swarm delle sessioni precedenti
+  (evidenze e modifiche non committate conservate come diff nello swarm).
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R873 pagina segnalazioni Operazioni: quattro `reports.filter` duplicati ridotti a due conteggi
+    calcolati una volta e i due ternari sulla stessa condizione in una tabella di stato; registro
+    in `report-register.tsx`; `SegnalazioniContent` 90/12/13 -> 64/4/5, esce da error;
+  - R876 letture contatori Utenze: controllo ridondante su `distretto_id` prima della lettura
+    della mappa dei distretti (chiavi sempre UUID non nulli, `get(null)` restituisce `undefined`
+    come il ramo rimosso); `buildYearSummaries` cyclomatic 15 -> 14, esce da error;
+  - REORGANIZED (DOM identico verificato con cmp): R872 tabella delle transazioni non risolte
+    della pagina analisi (modale 86 -> 60, caratterizzazione nuova); R874 intestazione della
+    modale workspace Catasto (94 -> 83, resta error: il corpo dipende da stato, ref ed effect).
+- Bloccata: R875 `_serialize_reading` letture contatori (estrazione degli audit con identita
+  JSON/SQL dimostrata ma +5 LOC su file senza violation, oltre il tetto +1/+3; runtime conservato
+  nello swarm).
+- Gate INT91 (mirati): frontend 8750/8750 con 2 worker (51 timeout sotto carico nel giro
+  parallelo, tutti verdi in riesecuzione), smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo con il residuo
+  ammesso `ruolo/repositories.py`; nessun file Python toccato.
+- Metriche (report INT91 vs INT90): Error 1434 -> 1431, Warning 2724 -> 2726, somma cognitive
+  71425 -> 71418, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
