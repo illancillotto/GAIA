@@ -499,29 +499,6 @@ def test_final_resolver_branch_combinations(monkeypatch: pytest.MonkeyPatch) -> 
 
     asyncio.run(exercise())
 
-    now = datetime.now(UTC)
-    rows = [
-        SimpleNamespace(sub="", row_visual_state="current", anno="2", collected_at=now),
-        SimpleNamespace(sub="", row_visual_state="black", anno="1", collected_at=now),
-    ]
-    resolver = resolvers._CapacitasLiveResolver(_DB(results=[_Result(all_values=rows)]))
-    monkeypatch.setattr(
-        resolver, "_build_live_only_match_from_row", lambda *args, **kwargs: _match()
-    )
-    assert (
-        len(
-            resolver._build_live_matches_from_search_key(
-                search_key="key",
-                input_comune="Uras",
-                lookup_comune="Uras",
-                foglio="1",
-                particella="2",
-                sub=None,
-            )
-        )
-        == 1
-    )
-
     subject = SimpleNamespace(id=uuid4(), source_external_id="idx", source_name_raw="Name")
     person = SimpleNamespace(subject_id=subject.id)
     db = _DB(gets={(authoritative.AnagraficaSubject, subject.id): subject}, scalars=[person])
@@ -1448,30 +1425,6 @@ def test_live_resolver_find_and_local_search_rows(monkeypatch: pytest.MonkeyPatc
 
     asyncio.run(exercise())
 
-    now = datetime.now(UTC)
-    rows = [
-        SimpleNamespace(sub="", row_visual_state="black", anno="1", collected_at=now),
-        SimpleNamespace(sub="", row_visual_state="current", anno="2", collected_at=now),
-        SimpleNamespace(sub="A", row_visual_state="other", anno=None, collected_at=None),
-    ]
-    resolver = resolvers._CapacitasLiveResolver(_DB(results=[_Result(all_values=rows)]))
-    monkeypatch.setattr(
-        resolver, "_build_live_only_match_from_row", lambda *args, **kwargs: _match()
-    )
-    assert (
-        len(
-            resolver._build_live_matches_from_search_key(
-                search_key="key",
-                input_comune="Uras",
-                lookup_comune="Uras",
-                foglio="1",
-                particella="2",
-                sub=None,
-            )
-        )
-        == 2
-    )
-
 
 def test_live_sync_failure_and_success_variants(monkeypatch: pytest.MonkeyPatch) -> None:
     async def exercise() -> None:
@@ -2300,19 +2253,6 @@ def test_last_missing_statement_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert (
         intestatari._is_usable_certificato_snapshot(SimpleNamespace(parsed_json="invalid")) is False
-    )
-
-    resolver = resolvers._CapacitasLiveResolver(_DB(results=[_Result(all_values=[])]))
-    assert (
-        resolver._build_live_matches_from_search_key(
-            search_key="none",
-            input_comune="Uras",
-            lookup_comune="Uras",
-            foglio="1",
-            particella="2",
-            sub=None,
-        )
-        == []
     )
 
 

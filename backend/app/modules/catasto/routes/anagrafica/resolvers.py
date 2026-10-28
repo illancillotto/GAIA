@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
-from sqlalchemy import desc, func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.catasto_phase1 import (
@@ -223,49 +223,6 @@ class _CapacitasLiveResolver:
                     continue
                 seen_keys.add(key)
                 matches.append(match)
-        return matches
-
-    def _build_live_matches_from_search_key(
-        self,
-        *,
-        search_key: str,
-        input_comune: str,
-        lookup_comune: str,
-        foglio: str,
-        particella: str,
-        sub: str | None,
-    ) -> list[CatAnagraficaMatch]:
-        rows = self._db.execute(
-            select(CatCapacitasTerrenoRow)
-            .where(
-                CatCapacitasTerrenoRow.search_key == search_key,
-                CatCapacitasTerrenoRow.foglio == foglio,
-                CatCapacitasTerrenoRow.particella == particella,
-                func.coalesce(CatCapacitasTerrenoRow.sub, "") == (sub or ""),
-            )
-            .order_by(desc(CatCapacitasTerrenoRow.collected_at))
-        ).scalars().all()
-        if not rows:
-            return []
-
-        def rank(row: CatCapacitasTerrenoRow) -> tuple[int, int, str]:
-            state = (row.row_visual_state or "").strip().casefold()
-            return (
-                2 if "current" in state else int("black" in state),
-                _safe_int(row.anno),
-                row.collected_at.isoformat() if row.collected_at else "",
-            )
-
-        best_by_sub: dict[str, CatCapacitasTerrenoRow] = {}
-        for row in rows:
-            key = _norm_str(row.sub) or ""
-            current = best_by_sub.get(key)
-            if current is None or rank(row) > rank(current):
-                best_by_sub[key] = row
-
-        matches: list[CatAnagraficaMatch] = []
-        for row in best_by_sub.values():
-            matches.append(self._build_live_only_match_from_row(row, input_comune=input_comune, lookup_comune=lookup_comune))
         return matches
 
     def _build_live_only_match_from_row(
