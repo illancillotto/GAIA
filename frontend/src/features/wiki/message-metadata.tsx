@@ -271,58 +271,51 @@ function renderBusinessPreview(payload: Record<string, unknown>) {
   return renderPillsAndLines(pills, lines);
 }
 
+type PayloadPreviewRenderer = (payload: Record<string, unknown>) => ReactNode;
+
+const PAYLOAD_PREVIEW_RENDERERS = new Map<string | null | undefined, PayloadPreviewRenderer>([
+  ["operazioni_analytics_summary", renderAnalyticsPreview],
+  ["operazioni_analytics_top_fuel_vehicles", renderAnalyticsPreview],
+  ["operazioni_analytics_top_km_operators", renderAnalyticsPreview],
+  ["operazioni_analytics_work_hours_by_team", renderAnalyticsPreview],
+  ["operazioni_storage_status", renderOperationalPreview],
+  ["operazioni_mobile_sync_status", renderOperationalPreview],
+  ["operazioni_autodoc_sync_status", renderOperationalPreview],
+  ["operazioni_dashboard_summary", renderOperationalPreview],
+  ["operazioni_pending_approvals", renderOperationalPreview],
+  ["accessi_dashboard_summary", renderBusinessPreview],
+  ["accessi_nas_user_detail", renderBusinessPreview],
+  ["accessi_share_detail", renderBusinessPreview],
+  ["catasto_dashboard_summary", renderBusinessPreview],
+  ["catasto_particella_detail", renderBusinessPreview],
+  ["ruolo_dashboard_summary", renderBusinessPreview],
+  ["ruolo_subject_detail", renderBusinessPreview],
+  ["utenze_stats", renderBusinessPreview],
+  ["utenze_subject_detail", renderBusinessPreview],
+  ["riordino_practice_detail", renderBusinessPreview],
+  ["operazioni_case_detail", renderWorkflowPreview],
+  ["operazioni_assignment_detail", renderWorkflowPreview],
+  ["operazioni_maintenance_detail", renderWorkflowPreview],
+  ["operazioni_usage_session_detail", renderWorkflowPreview],
+  ["operazioni_activity_detail", renderWorkflowPreview],
+  ["operazioni_activity_approval_detail", renderWorkflowPreview],
+  ["operazioni_fuel_log_detail", renderWorkflowPreview],
+  ["operazioni_unresolved_transaction_detail", renderWorkflowPreview],
+]);
+
 export function EvidencePayloadPreview({ evidence }: { evidence: WikiEvidence }) {
   if (!evidence.payload) {
     return null;
   }
   const payload = evidence.payload;
-  if (typeof payload !== "object" || payload === null) {
+  if (typeof payload !== "object") {
     return null;
   }
-  if (
-    evidence.payload_kind === "operazioni_analytics_summary" ||
-    evidence.payload_kind === "operazioni_analytics_top_fuel_vehicles" ||
-    evidence.payload_kind === "operazioni_analytics_top_km_operators" ||
-    evidence.payload_kind === "operazioni_analytics_work_hours_by_team"
-  ) {
-    return renderAnalyticsPreview(payload);
+  const renderPayloadPreview = PAYLOAD_PREVIEW_RENDERERS.get(evidence.payload_kind);
+  if (!renderPayloadPreview) {
+    return null;
   }
-  if (
-    evidence.payload_kind === "operazioni_storage_status" ||
-    evidence.payload_kind === "operazioni_mobile_sync_status" ||
-    evidence.payload_kind === "operazioni_autodoc_sync_status" ||
-    evidence.payload_kind === "operazioni_dashboard_summary" ||
-    evidence.payload_kind === "operazioni_pending_approvals"
-  ) {
-    return renderOperationalPreview(payload);
-  }
-  if (
-    evidence.payload_kind === "accessi_dashboard_summary" ||
-    evidence.payload_kind === "accessi_nas_user_detail" ||
-    evidence.payload_kind === "accessi_share_detail" ||
-    evidence.payload_kind === "catasto_dashboard_summary" ||
-    evidence.payload_kind === "catasto_particella_detail" ||
-    evidence.payload_kind === "ruolo_dashboard_summary" ||
-    evidence.payload_kind === "ruolo_subject_detail" ||
-    evidence.payload_kind === "utenze_stats" ||
-    evidence.payload_kind === "utenze_subject_detail" ||
-    evidence.payload_kind === "riordino_practice_detail"
-  ) {
-    return renderBusinessPreview(payload);
-  }
-  if (
-    evidence.payload_kind === "operazioni_case_detail" ||
-    evidence.payload_kind === "operazioni_assignment_detail" ||
-    evidence.payload_kind === "operazioni_maintenance_detail" ||
-    evidence.payload_kind === "operazioni_usage_session_detail" ||
-    evidence.payload_kind === "operazioni_activity_detail" ||
-    evidence.payload_kind === "operazioni_activity_approval_detail" ||
-    evidence.payload_kind === "operazioni_fuel_log_detail" ||
-    evidence.payload_kind === "operazioni_unresolved_transaction_detail"
-  ) {
-    return renderWorkflowPreview(payload);
-  }
-  return null;
+  return renderPayloadPreview(payload);
 }
 
 export function ModeBadge({ mode }: { mode: WikiChatMessage["mode"] }) {

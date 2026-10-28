@@ -473,3 +473,58 @@ describe("Wiki metadata badges", () => {
     );
   });
 });
+
+describe("Wiki preview payload kind dispatch", () => {
+  test.each([
+    ["null kind", null],
+    ["undefined kind", undefined],
+    ["empty kind", ""],
+    ["prototype key toString", "toString"],
+    ["prototype key constructor", "constructor"],
+    ["prototype key __proto__", "__proto__"],
+    ["case mismatch", "OPERAZIONI_STORAGE_STATUS"],
+    ["prefix of a known kind", "operazioni_analytics"],
+  ])("renders nothing for %s", (_label, payloadKind) => {
+    const { container } = render(
+      <EvidencePayloadPreview
+        evidence={{
+          type: "live_data",
+          label: "Preview",
+          source_key: "preview.key",
+          payload_kind: payloadKind,
+          payload: { status: "open", total_km: 3, operators_count: 2, foglio: 1 },
+        }}
+      />,
+    );
+    expect(container.childElementCount).toBe(0);
+    expect(container.innerHTML).toBe("");
+  });
+
+  test.each([
+    ["operazioni_analytics_summary", ["Km: 3"]],
+    ["operazioni_storage_status", ["Operatori: 2", "Job: open"]],
+    ["catasto_particella_detail", ["Foglio: 1", "Stato: open"]],
+    ["operazioni_case_detail", ["Stato: open"]],
+  ])("routes %s to its own preview family", (payloadKind, expectedPills) => {
+    const root = previewRoot(
+      renderPreview(payloadKind, { status: "open", total_km: 3, operators_count: 2, foglio: 1 }),
+    );
+    expect(Array.from(pillRow(root).children).map((pill) => pill.textContent)).toEqual(expectedPills);
+  });
+
+  test.each([
+    ["empty object", {}],
+    ["array payload", [] as unknown as WikiEvidence["payload"]],
+    ["numeric payload", 5 as unknown as WikiEvidence["payload"]],
+    ["empty string payload", "" as unknown as WikiEvidence["payload"]],
+  ])("renders nothing for %s in every family", (_label, payload) => {
+    for (const payloadKind of [
+      "operazioni_analytics_summary",
+      "operazioni_storage_status",
+      "catasto_particella_detail",
+      "operazioni_case_detail",
+    ]) {
+      expect(renderPreview(payloadKind, payload).childElementCount).toBe(0);
+    }
+  });
+});
