@@ -12,6 +12,7 @@ import {
   hasUnsavedSectionDraftChanges,
   type SectionOverrideValue,
 } from "./section-permissions";
+import { formatPresenceRecency, getRoleBadgeVariant, PresenceVisibilityBadge, UserPresenceCell, UserStatusBadge } from "./user-table-cells";
 import { ProtectedPage } from "@/components/app/protected-page";
 import { DataTable } from "@/components/table/data-table";
 import { Avatar } from "@/components/ui/avatar";
@@ -166,12 +167,6 @@ function formatGateMobileConsoleRoleLabel(role: string | null | undefined): stri
   return "Ruolo non assegnato";
 }
 
-function formatPresenceRecency(minutes: number): string {
-  if (minutes <= 0) return "Attivo adesso";
-  if (minutes === 1) return "Attivo 1 min fa";
-  return `Attivo ${minutes} min fa`;
-}
-
 function UserPresenceActivityCard({ selectedUser, selectedRow }: { selectedUser: ApplicationUser; selectedRow?: GaiaUserRow }) {
   return (
     <div className="rounded-2xl border border-[#dfe7dc] bg-[#f8fbf8] p-4 lg:col-span-6">
@@ -181,9 +176,7 @@ function UserPresenceActivityCard({ selectedUser, selectedRow }: { selectedUser:
           <p className="mt-1 text-xs leading-5 text-gray-500">Presenza applicativa basata su heartbeat negli ultimi 15 minuti.</p>
         </div>
         {selectedRow?.presenceMinutesSinceLastSeen != null ? (
-          <Badge variant={selectedRow.presenceVisible ? "success" : "neutral"}>
-            {selectedRow.presenceVisible ? "Scheda visibile" : "In background"}
-          </Badge>
+          <PresenceVisibilityBadge visible={selectedRow.presenceVisible} />
         ) : (
           <Badge variant="neutral">Nessun segnale recente</Badge>
         )}
@@ -573,7 +566,7 @@ export default function GaiaUsersPage() {
         header: "Ruolo",
         accessorKey: "role",
         cell: ({ row }) => (
-          <Badge variant={row.original.role === "super_admin" ? "danger" : row.original.role === "admin" ? "warning" : "info"}>
+          <Badge variant={getRoleBadgeVariant(row.original.role)}>
             {getRoleLabel(row.original.role)}
           </Badge>
         ),
@@ -581,11 +574,7 @@ export default function GaiaUsersPage() {
       {
         header: "Stato",
         accessorKey: "isActive",
-        cell: ({ row }) => (
-          <Badge variant={row.original.isActive ? "success" : "neutral"}>
-            {row.original.isActive ? "Attivo" : "Inattivo"}
-          </Badge>
-        ),
+        cell: ({ row }) => <UserStatusBadge isActive={row.original.isActive} />,
       },
       {
         header: "Moduli",
@@ -620,25 +609,7 @@ export default function GaiaUsersPage() {
       {
         header: "Presenza GAIA",
         accessorKey: "presenceMinutesSinceLastSeen",
-        cell: ({ row }) => (
-          row.original.presenceMinutesSinceLastSeen == null ? (
-            <div className="text-sm text-gray-500">
-              <p>Nessun segnale</p>
-              <p className="text-xs text-gray-400">Fuori finestra 15 min</p>
-            </div>
-          ) : (
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant={row.original.presenceVisible ? "success" : "neutral"}>
-                  {row.original.presenceVisible ? "Scheda visibile" : "In background"}
-                </Badge>
-                {row.original.presenceModule ? <Badge variant="info">{row.original.presenceModule}</Badge> : null}
-              </div>
-              <p className="text-xs text-gray-500">{formatPresenceRecency(row.original.presenceMinutesSinceLastSeen)}</p>
-              <p className="truncate text-xs text-gray-400">{row.original.presenceRouteLabel || row.original.presencePath || "n/d"}</p>
-            </div>
-          )
-        ),
+        cell: ({ row }) => <UserPresenceCell row={row.original} />,
       },
       {
         header: "Accessi",
@@ -803,8 +774,8 @@ export default function GaiaUsersPage() {
                 <p className="truncate text-xs text-gray-500">{selectedUser.email}</p>
               </div>
               <div className="ml-auto flex flex-wrap gap-2">
-                <Badge variant={selectedUser.is_active ? "success" : "neutral"}>{selectedUser.is_active ? "Attivo" : "Inattivo"}</Badge>
-                <Badge variant={selectedUser.role === "super_admin" ? "danger" : selectedUser.role === "admin" ? "warning" : "info"}>
+                <UserStatusBadge isActive={selectedUser.is_active} />
+                <Badge variant={getRoleBadgeVariant(selectedUser.role)}>
                   {getRoleLabel(selectedUser.role)}
                 </Badge>
               </div>
