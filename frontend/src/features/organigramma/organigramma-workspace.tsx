@@ -30,6 +30,7 @@ import {
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { cn } from "@/lib/cn";
+import { errorMessageOr } from "@/lib/presentation";
 import { computeAutoCollapsedIds, computeTreeInclusion, filterTreeByRootIds, fitScrollableContentToViewport, flattenTree, scheduleScrollableContentFit, unitPath } from "@/lib/organigramma";
 import { TYPE_FILTERS, TYPE_META } from "@/features/organigramma/organigramma-config";
 import { isInvalidSectorParent, nextChildUnitType } from "@/features/organigramma/organigramma-assignment";
@@ -3191,12 +3192,12 @@ export function CreateUnitModal({
   const [nome, setNome] = useState("");
   const [tipo, setTipo] = useState<OrgUnitType>(defaultType);
   const [parentId, setParentId] = useState<string | "">(defaultParentId ?? "");
-  const [responsibleUserId, setResponsibleUserId] = useState<number | "">("");
+  const [responsibleUserId, setResponsibleUserId] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const inputCls = "w-full rounded-xl border border-[#e6ebe5] bg-[#fbfcfa] px-3 py-2 text-[13px] outline-none focus:border-[#1D9E75] focus:ring-2 focus:ring-[#1D9E75]/30";
   const parentUnit = useMemo(
-    () => (parentId ? units.find((unit) => unit.id === parentId) ?? null : null),
+    () => (parentId ? units.find((unit) => unit.id === parentId) : null),
     [parentId, units],
   );
 
@@ -3232,7 +3233,7 @@ export function CreateUnitModal({
         responsibleUserId === "" ? null : Number(responsibleUserId),
       );
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "Errore di creazione");
+      setErr(errorMessageOr(error, "Errore di creazione"));
       setSaving(false);
     }
   }
@@ -3246,41 +3247,37 @@ export function CreateUnitModal({
           <h3 className="font-serif text-[18px] font-semibold text-[#1D4E35]">Nuova unità organizzativa</h3>
         </div>
         <form className="mt-4 flex flex-col gap-3" onSubmit={submit}>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Nome</span>
+          <OverrideField label="Nome">
             <input className={inputCls} value={nome} onChange={(event) => setNome(event.target.value)} placeholder="Es. Settore Manutenzione Sud" />
-          </label>
+          </OverrideField>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Tipo</span>
+            <OverrideField label="Tipo">
               <select className={inputCls} value={tipo} onChange={(event) => setTipo(event.target.value as OrgUnitType)}>
                 {TYPE_FILTERS.filter((item) => item.value !== "all").map((item) => (
                   <option key={item.value} value={item.value}>{item.label}</option>
                 ))}
               </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Unità padre</span>
+            </OverrideField>
+            <OverrideField label="Unità padre">
               <select className={inputCls} value={parentId} onChange={(event) => setParentId(event.target.value)}>
                 <option value="">Radice</option>
                 {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.nome}</option>)}
               </select>
-            </label>
+            </OverrideField>
           </div>
           {tipo === "settore" ? (
             <div className="rounded-xl border border-[#d6dfef] bg-[#f7f9fd] px-3 py-2 text-[12px] text-[#2f5da8]">
               I nuovi settori sono pensati per essere agganciati a una direzione o a un distretto. Seleziona il padre corretto per generare subito il sotto-albero operativo.
             </div>
           ) : null}
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Responsabile iniziale</span>
-            <select className={inputCls} value={responsibleUserId} onChange={(event) => setResponsibleUserId(event.target.value ? Number(event.target.value) : "")}>
+          <OverrideField label="Responsabile iniziale">
+            <select className={inputCls} value={responsibleUserId} onChange={(event) => setResponsibleUserId(event.target.value)}>
               <option value="">Nessuno</option>
               {unassignedUsers.map((user) => (
                 <option key={user.id} value={user.id}>{user.full_name ?? user.username}</option>
               ))}
             </select>
-          </label>
+          </OverrideField>
           {err ? <p className="text-[12px] text-[#ba1a1a]">{err}</p> : null}
           <div className="mt-1 flex items-center justify-end gap-2">
             <button type="button" onClick={onClose} className="rounded-xl border border-[#e6ebe5] px-3.5 py-2 text-[12.5px] font-medium text-[#3a4a3f] hover:bg-[#f5f9f4]">Annulla</button>

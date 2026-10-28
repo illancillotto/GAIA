@@ -63,6 +63,29 @@ describe("unit creation modal", () => {
     await waitFor(() => expect(create).toHaveBeenCalledWith({ nome: "Settore", tipo: "settore", parent_id: "missing", source: "manuale", is_active: true }, null));
   });
 
+  test("rejects a sector under a reparto and sends the selected responsible as a number", async () => {
+    const reparto: OrgUnitTreeNode = { ...parent, id: "reparto", nome: "Reparto", tipo: "reparto", parent_id: "parent" };
+    const other = { id: 7, full_name: "Mario Rossi", username: "mrossi" } as ApplicationUser;
+    const create = vi.fn().mockResolvedValue(undefined);
+    render(<CreateUnitModal units={[parent, reparto]} unassignedUsers={[user, other]} defaultParentId="reparto" defaultType="settore" onClose={vi.fn()} onCreate={create} />);
+    expect(screen.getByText(/I nuovi settori sono pensati/)).toBeInTheDocument();
+    expect(screen.getAllByRole("option", { name: "Mario Rossi" })).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Settore" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crea unità" }));
+    expect(screen.getByText("Un settore non può essere creato sotto un reparto o una squadra.")).toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Unità padre"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Responsabile iniziale"), { target: { value: "7" } });
+    expect(screen.getByLabelText("Responsabile iniziale")).toHaveValue("7");
+    fireEvent.click(screen.getByRole("button", { name: "Crea unità" }));
+    expect(screen.getByRole("button", { name: "Creazione…" })).toBeDisabled();
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]![1]).toBe(7);
+    expect(Object.keys(create.mock.calls[0]![0])).toEqual(["nome", "tipo", "parent_id", "source", "is_active"]);
+    expect(create.mock.calls[0]![0]).toMatchObject({ tipo: "settore", parent_id: null });
+    expect(screen.queryByText("Un settore non può essere creato sotto un reparto o una squadra.")).not.toBeInTheDocument();
+  });
+
 });
 
 describe("replacement confirmation modal", () => {
