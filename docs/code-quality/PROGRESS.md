@@ -16449,3 +16449,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   network, catasto) a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT99 vs INT98): Error 1390 -> 1384, Warning 2738 -> 2739, somma cognitive
   71235 -> 71130, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-28 - Ondata 114 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R930 resolver Capacitas live del Catasto: fallback su unita e particella morti (le righe live
+    non hanno `unit_id`, unico chiamante dopo R905); `_build_live_only_match_from_row` 34/36 ->
+    10/9, `resolvers.py` sotto la soglia LOC del file;
+  - R926 anteprima operativa Wiki: 16 controlli di tipo identici per campo in tre helper;
+    `renderOperationalPreview` cyclomatic 32 -> 13, DOM identico su 4866 payload;
+  - R928 creazione soggetto tracciato network: riattivazione duplicata in un helper, doppia
+    valutazione del valore fusa, fallback morti rimossi; cyclomatic 29 -> 12;
+  - R927 corrispondenza evento/soggetto tracciato: riuso del parser hostname esistente (spostato
+    byte-identico in `endpoints.py`), confronti sorgente/destinazione condivisi; 27 -> 12, 0
+    differenze su 2.374.400 casi;
+  - R931 unita Capacitas terreni: valori risolti calcolati una volta per creazione e
+    completamento; cognitive 56 -> 16 (cyclomatic 36 -> 16, resta error di un punto);
+  - R929 stream della chat Wiki: eventi error e done gestiti per primi, controllo ridondante e
+    aggiornamenti duplicati rimossi; cyclomatic 24 -> 20, resta error.
+- Gate INT100 (giro completo): frontend 8818/8818, smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code (frontend, wiki, network,
+  catasto, backend) a exit 0. Backend completo con 2 fallimenti in
+  `test_elaborazioni_posta_online.py`, modulo non toccato: i test impostano la finestra oraria
+  della credenziale 1-22 e `_is_in_allowed_hours` usa l'ora corrente, quindi falliscono quando la
+  suite gira dopo le 23 (test dipendente dall'orologio, da rendere deterministico in una change
+  separata). lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT100 vs INT99): Error 1384 -> 1374, Warning 2739 -> 2745, somma cognitive
+  71130 -> 70979, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
