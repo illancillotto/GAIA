@@ -146,7 +146,7 @@ def _build_device_traffic_summary(db: Session, device: NetworkDevice, *, window_
         return NetworkDeviceTrafficSummary(window_hours=window_hours)
 
     peer_totals: dict[str, dict[str, Any]] = defaultdict(
-        lambda: {"events_count": 0, "bytes_in": 0, "bytes_out": 0, "labels": defaultdict(int)}
+        lambda: {"events_count": 0, "bytes_in": 0, "bytes_out": 0, "bytes_total": 0, "labels": defaultdict(int)}
     )
     recent_events: list[NetworkDeviceTrafficEventSummary] = []
     total_bytes_in = 0
@@ -176,9 +176,7 @@ def _build_device_traffic_summary(db: Session, device: NetworkDevice, *, window_
 
         if peer_ip:
             peer_entry = peer_totals[peer_ip]
-            peer_entry["events_count"] += 1
-            peer_entry["bytes_in"] += bytes_in
-            peer_entry["bytes_out"] += bytes_out
+            _add_event_to_traffic_entry(peer_entry, bytes_in, bytes_out, tracked_peer_ip_subject)
             if peer_label_hint:
                 peer_entry["labels"][peer_label_hint] += 1
 
@@ -209,9 +207,7 @@ def _build_device_traffic_summary(db: Session, device: NetworkDevice, *, window_
             events_count=values["events_count"],
             bytes_in=values["bytes_in"],
             bytes_out=values["bytes_out"],
-            tracked_subject_id=_tracked_subject_id(
-                _find_tracked_subject(tracked_subjects, entity_type="ip", value=ip_address)
-            ),
+            tracked_subject_id=values["tracked_subject_id"],
         )
         for ip_address, values in sorted(
             peer_totals.items(),
