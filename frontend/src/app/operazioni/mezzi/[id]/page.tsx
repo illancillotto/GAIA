@@ -16,6 +16,9 @@ import { getVehicle, getVehicleFuelLogs, queueSingleVehicleAutodocSync, updateVe
 import { cn } from "@/lib/cn";
 import { errorMessageOr } from "@/lib/presentation";
 
+import { FuelLogsTable, isStorno } from "./fuel-logs-table";
+import { fmtDate, fmtNum } from "./vehicle-format";
+
 interface VehicleDetail {
   id: string;
   code: string;
@@ -62,15 +65,6 @@ const statusTone: Record<string, string> = {
   out_of_service: "bg-gray-100 text-gray-600",
 };
 
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
-function fmtNum(val: string | null, decimals = 2) {
-  if (val === null || val === undefined) return "—";
-  return Number(val).toLocaleString("it-IT", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-}
-
 function fmtNullable(value: string | null | undefined) {
   if (!value || !String(value).trim()) return "—";
   return value;
@@ -83,10 +77,6 @@ function isAutodocUrl(value: string) {
   } catch {
     return false;
   }
-}
-
-function isStorno(log: VehicleFuelLogItem) {
-  return Number(log.liters) < 0;
 }
 
 // ─── Fuel log panel ────────────────────────────────────────────────────────
@@ -118,7 +108,8 @@ function FuelLogsPanel({ vehicleId }: { vehicleId: string }) {
   const storni = items.filter(isStorno);
   const rifornimenti = items.filter((l) => !isStorno(l));
   const totLiters = items.reduce((s, l) => s + Number(l.liters), 0);
-  const totCost = items.reduce((s, l) => s + Number(l.total_cost ?? 0), 0);
+  // total_cost is `string | null` and always serialized by the API: Number(null) === 0.
+  const totCost = items.reduce((s, l) => s + Number(l.total_cost), 0);
 
   return (
     <OperazioniCollectionPanel
@@ -137,55 +128,20 @@ function FuelLogsPanel({ vehicleId }: { vehicleId: string }) {
           {/* summary strip */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              { label: "Litri netti", value: `${fmtNum(String(totLiters))} L` },
-              { label: "Costo netto", value: `€ ${fmtNum(String(totCost))}` },
-              { label: "Rifornimenti", value: String(rifornimenti.length) },
+              { label: "Litri netti", value: `${fmtNum(String(totLiters))} L`, tone: "text-gray-900" },
+              { label: "Costo netto", value: `€ ${fmtNum(String(totCost))}`, tone: "text-gray-900" },
+              { label: "Rifornimenti", value: String(rifornimenti.length), tone: "text-gray-900" },
               { label: "Storni", value: String(storni.length), tone: storni.length > 0 ? "text-amber-700" : "text-gray-900" },
             ].map(({ label, value, tone }) => (
               <div key={label} className="rounded-[16px] border border-[#e4e8e2] bg-white px-3 py-2.5">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500">{label}</p>
-                <p className={cn("mt-1.5 text-lg font-semibold", tone ?? "text-gray-900")}>{value}</p>
+                <p className={cn("mt-1.5 text-lg font-semibold", tone)}>{value}</p>
               </div>
             ))}
           </div>
 
           {/* log table */}
-          <div className="overflow-x-auto rounded-[16px] border border-[#e6ebe5]">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-[#e6ebe5] bg-[#f9faf8]">
-                  {["Data", "Litri", "Costo", "Km", "Stazione", ""].map((h) => (
-                    <th key={h} className="px-3 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f0f3ef]">
-                {items.map((log) => {
-                  const storno = isStorno(log);
-                  return (
-                    <tr key={log.id} className={cn("bg-white hover:bg-[#f9faf8]", storno && "bg-amber-50 hover:bg-amber-50")}>
-                      <td className="px-3 py-2.5 text-gray-700 whitespace-nowrap">{fmtDate(log.fueled_at)}</td>
-                      <td className={cn("px-3 py-2.5 font-mono font-semibold", storno ? "text-amber-700" : "text-gray-900")}>
-                        {fmtNum(log.liters)} L
-                      </td>
-                      <td className={cn("px-3 py-2.5 font-mono", storno ? "text-amber-700" : "text-gray-700")}>
-                        {log.total_cost ? `€ ${fmtNum(log.total_cost)}` : "—"}
-                      </td>
-                      <td className="px-3 py-2.5 text-gray-500">{log.odometer_km ? `${fmtNum(log.odometer_km, 0)} km` : "—"}</td>
-                      <td className="px-3 py-2.5 text-gray-500 max-w-[140px] truncate">{log.station_name ?? "—"}</td>
-                      <td className="px-3 py-2.5">
-                        {storno && (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
-                            Storno
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <FuelLogsTable items={items} />
 
           {/* pagination */}
           {totalPages > 1 && (

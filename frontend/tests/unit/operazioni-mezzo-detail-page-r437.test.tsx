@@ -533,12 +533,19 @@ describe("FuelLogsPanel", () => {
     const first = within(rows[0]).getAllByRole("cell").map((c) => c.textContent);
     expect(first.slice(1)).toEqual(["40,50 L", "€ 80,10", "12.000 km", "Q8 Oristano", ""]);
     expect(rows[0]).not.toHaveClass("bg-amber-50");
+    expect(rows[0]).toHaveClass("bg-white");
+    const firstCells = within(rows[0]).getAllByRole("cell");
+    expect(firstCells[1]).toHaveClass("text-gray-900");
+    expect(firstCells[2]).toHaveClass("text-gray-700");
 
     const second = within(rows[1]).getAllByRole("cell");
     expect(second.slice(1).map((c) => c.textContent)).toEqual(["-10,00 L", "€ -20,00", "—", "—", "Storno"]);
     expect(rows[1]).toHaveClass("bg-amber-50");
     expect(second[1]).toHaveClass("text-amber-700");
     expect(second[2]).toHaveClass("text-amber-700");
+    expect(rows[1]).not.toHaveClass("bg-white");
+    expect(panel.getByText("Rifornimenti")).toHaveClass("text-gray-500");
+    expect(rifornimenti).toHaveClass("text-gray-900");
 
     const third = within(rows[2]).getAllByRole("cell").map((c) => c.textContent);
     expect(third.slice(1)).toEqual(["— L", "—", "0 km", "Q8 Oristano", ""]);
