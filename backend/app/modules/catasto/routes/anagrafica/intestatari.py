@@ -98,11 +98,12 @@ def _intestatario_response_from_utenza_row(
 
     codice_fiscale = _normalize_cf(row.codice_fiscale) or ""
     cognome, nome = _split_denominazione(row.denominazione) if codice_fiscale else (None, None)
+    tipo = "PF" if len(codice_fiscale) == 16 else "PG" if codice_fiscale else None
     return CatIntestatarioResponse(
         id=row.subject_id or row.id,
         codice_fiscale=codice_fiscale,
         denominazione=row.denominazione,
-        tipo="PF" if len(codice_fiscale) == 16 else "PG" if codice_fiscale else None,
+        tipo=tipo,
         cognome=cognome,
         nome=nome,
         data_nascita=row.data_nascita,
@@ -112,7 +113,7 @@ def _intestatario_response_from_utenza_row(
         cap=row.cap,
         email=None,
         telefono=None,
-        ragione_sociale=row.denominazione if codice_fiscale and len(codice_fiscale) != 16 else None,
+        ragione_sociale=row.denominazione if tipo == "PG" else None,
         source="capacitas",
         last_verified_at=row.data_agg or row.collected_at,
         deceduto=row.deceduto,

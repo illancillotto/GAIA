@@ -103,6 +103,17 @@ def _expected(**updates: object) -> dict[str, object]:
             },
         ),
         (
+            {"codice_fiscale": "1" * 15, "denominazione": "Beta"},
+            {
+                "codice_fiscale": "1" * 15,
+                "denominazione": "Beta",
+                "tipo": "PG",
+                "cognome": "Beta",
+                "nome": "N/D",
+                "ragione_sociale": "Beta",
+            },
+        ),
+        (
             {"codice_fiscale": "x" * 17, "denominazione": "Alfa Beta Srl", "data_agg": None},
             {
                 "codice_fiscale": "X" * 17,
