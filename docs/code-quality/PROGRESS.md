@@ -16399,3 +16399,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `ruolo/repositories.py`.
 - Metriche (report INT97 vs INT96): Error 1399 -> 1395, Warning 2733 -> 2735, somma cognitive
   71260 -> 71246, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-28 - Ondata 112 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R919 serie metriche conversazioni Wiki: campi copiati uno a uno sostituiti da gruppi con
+    trattamento identico, medie con l'helper esistente, scelta settimana/mese una volta; SQL e
+    risultati byte-identici; 135/18 -> 60/14, esce da error, file senza piu violation LOC;
+  - R917 export shapefile GIS: audit e commit dell'esito scritti una volta (probe sintetico
+    byte-identico); 87 -> 79 LOC, esce da error; dichiarata la sola perdita del `__context__`
+    implicito se l'audit del ramo fallito solleva;
+  - R918 "chi vede chi" organigramma: fallback morto e nome ripetuto rimossi, pannello del
+    risultato separato nello stesso file; `WhoSeesWho` 105/19 -> 44/5;
+  - R916 elenco attivita Operazioni: stessi fallback morti di R897 (cyclomatic 22 -> 19, resta
+    error);
+  - TEST_ONLY: R920 upsert degli avvisi inCASS (nessuna riduzione sicura sotto la soglia);
+    R915 route di import Catasto (coverage 87% -> 99%).
+- Difetto preesistente trovato da R915 e segnalato all'utente, non corretto: `import_routes.py`
+  usa `io.BytesIO` senza importare `io`, quindi l'export Excel dei distretti di un batch risponde
+  sempre 500 (anche su main). La correzione e un cambio funzionale e resta in attesa di decisione.
+- Gate INT98 (mirati): backend mirato verde, frontend 8790/8790, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code (frontend,
+  catasto, operazioni, organigramma, wiki, backend) a exit 0; lint-backend solo con il residuo
+  ammesso `ruolo/repositories.py`.
+- Metriche (report INT98 vs INT97): Error 1395 -> 1390, Warning 2735 -> 2738, somma cognitive
+  71246 -> 71235, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
