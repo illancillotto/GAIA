@@ -7,16 +7,15 @@ import {
   OperazioniCollectionHero,
   OperazioniCollectionPanel,
   OperazioniHeroNotice,
-  OperazioniList,
-  OperazioniListLink,
   OperazioniMetricStrip,
 } from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { MetricCard } from "@/components/ui/metric-card";
-import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon } from "@/components/ui/icons";
 import { getReports } from "@/features/operazioni/api/client";
 import { errorMessageOr } from "@/lib/presentation";
+
+import { SegnalazioniReportRegister } from "./report-register";
 
 function SegnalazioniContent() {
   const [reports, setReports] = useState<Record<string, unknown>[]>([]);
@@ -41,6 +40,9 @@ function SegnalazioniContent() {
     void loadData();
   }, [loadData]);
 
+  const linkedCount = reports.filter((r) => r.internal_case_id).length;
+  const unlinkedCount = reports.filter((r) => !r.internal_case_id).length;
+
   return (
     <div className="page-stack">
       <OperazioniCollectionHero
@@ -54,7 +56,7 @@ function SegnalazioniContent() {
         ) : (
           <OperazioniHeroNotice
             title="Situazione attuale"
-            description={`${reports.filter((r) => r.internal_case_id).length} segnalazioni già collegate a pratica, ${reports.filter((r) => !r.internal_case_id).length} ancora da agganciare.`}
+            description={`${linkedCount} segnalazioni già collegate a pratica, ${unlinkedCount} ancora da agganciare.`}
           />
         )}
         <div className="rounded-2xl border border-white/80 bg-white/75 px-4 py-3">
@@ -71,8 +73,8 @@ function SegnalazioniContent() {
 
       <OperazioniMetricStrip>
         <MetricCard label="Segnalazioni totali" value={total} sub="Tutte le segnalazioni registrate" />
-        <MetricCard label="Con pratica" value={reports.filter((r) => r.internal_case_id).length} sub="Segnalazioni con pratica collegata" variant="success" />
-        <MetricCard label="Senza pratica" value={reports.filter((r) => !r.internal_case_id).length} sub="Da collegare a pratica" variant="warning" />
+        <MetricCard label="Con pratica" value={linkedCount} sub="Segnalazioni con pratica collegata" variant="success" />
+        <MetricCard label="Senza pratica" value={unlinkedCount} sub="Da collegare a pratica" variant="warning" />
       </OperazioniMetricStrip>
 
       <OperazioniCollectionPanel
@@ -80,35 +82,7 @@ function SegnalazioniContent() {
         description="Elenco operativo con numero segnalazione, data e stato di presa in carico amministrativa."
         count={reports.length}
       >
-        <div className="mt-1">
-          {isLoading ? (
-            <p className="text-sm text-gray-500">Caricamento segnalazioni in corso.</p>
-          ) : reports.length === 0 ? (
-            <EmptyState
-              icon={AlertTriangleIcon}
-              title="Nessuna segnalazione"
-              description="Non risultano segnalazioni registrate."
-            />
-          ) : (
-            <OperazioniList>
-              {reports.map((report) => (
-                <OperazioniListLink
-                  key={String(report.id)}
-                  href={`/operazioni/segnalazioni/${report.id as string}`}
-                  title={String(report.title ?? "Senza titolo")}
-                  meta={`${String(report.report_number ?? "Segnalazione senza numero")}${report.created_at ? ` · ${new Date(report.created_at as string).toLocaleDateString("it-IT")}` : ""}`}
-                  status={report.internal_case_id ? "Con pratica" : "Senza pratica"}
-                  statusTone={report.internal_case_id ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}
-                  aside={
-                    <span className="rounded-full border border-[#e2e6e1] bg-[#f6f7f4] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5d695f]">
-                      {String(report.status ?? "submitted")}
-                    </span>
-                  }
-                />
-              ))}
-            </OperazioniList>
-          )}
-        </div>
+        <SegnalazioniReportRegister isLoading={isLoading} reports={reports} />
       </OperazioniCollectionPanel>
     </div>
   );
