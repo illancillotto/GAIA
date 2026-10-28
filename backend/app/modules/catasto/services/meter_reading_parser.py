@@ -111,19 +111,18 @@ def resolve_header_alias(header: Any, *, target_year: int | None = None) -> str 
     if alias:
         return alias
 
-    if "PUNTO DI CONSEGNA" in normalized or normalized == "PUNTO_CONS":
+    if "PUNTO DI CONSEGNA" in normalized:
         return "punto_consegna"
-    if "TIPOLOGIA" in normalized and ("IDRANTE" in normalized or "IDRTE" in normalized or normalized == "TIPOLOGIA"):
+    if "TIPOLOGIA" in normalized and ("IDRANTE" in normalized or "IDRTE" in normalized):
         return "tipologia_idrante"
     if "CODICE CONTATORE" in normalized:
         return "matricola"
-    year_match = re.search(r"\b(20\d{2})\b", normalized)
-    header_year = int(year_match.group(1)) if year_match else None
 
     if normalized.startswith("LETTURA INIZ") or normalized.startswith("LETTURE INIZIALI") or normalized.startswith("LETTURA INTERMEDIA"):
         return "lettura_iniziale"
     if normalized.startswith("LETTURA FINALE"):
-        if target_year is not None and header_year is not None and header_year < target_year:
+        year_match = re.search(r"\b(20\d{2})\b", normalized)
+        if target_year is not None and year_match and int(year_match.group(1)) < target_year:
             return "lettura_iniziale"
         return "lettura_finale"
     if normalized == "LETTURA":
@@ -132,7 +131,7 @@ def resolve_header_alias(header: Any, *, target_year: int | None = None) -> str 
         return "consumo_mc"
     if normalized.startswith("DATA LETTURA"):
         return "data_lettura"
-    if normalized.startswith("OPERATORE LETTURA") or normalized == "OPERATORE":
+    if normalized.startswith("OPERATORE LETTURA"):
         return "operatore_lettura"
     if "CODICE FISC" in normalized or normalized.startswith("CODICEF"):
         return "codice_fiscale"

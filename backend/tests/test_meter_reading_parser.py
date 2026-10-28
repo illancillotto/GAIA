@@ -81,6 +81,26 @@ def _styles_xml(families: str) -> bytes:
         ("TITOLARE DOMANDA IRRIGUA X", None, "dui"),
         ("COLONNA SCONOSCIUTA", None, None),
         (None, None, None),
+        # R924: exact aliases that also appear in the fallback chain.
+        ("punto_cons", None, "punto_consegna"),
+        ("PUNTO_CONS 2024", None, "punto_consegna"),
+        ("Tipologia", None, "tipologia_idrante"),
+        ("TIPOLOGIA 2025", None, "tipologia_idrante"),
+        ("TIPOLOGIA IDRÀNTE", None, None),
+        ("Operatore", None, "operatore_lettura"),
+        ("OPERATORE 2024", None, "operatore_lettura"),
+        ("OPERATORE X", None, None),
+        ("OPERATORE INTERVENTO", None, "operatore_intervento"),
+        ("MATRIC.", None, "matricola"),
+        ("DATA LETTURA\n2025", None, "data_lettura"),
+        # R924: header year versus target year on the final reading.
+        ("LETTURA FINALE 2026", 2025, "lettura_finale"),
+        ("Lettura finale  2024 x", 2025, "lettura_iniziale"),
+        ("LETTURA FINALE 1999", 2025, "lettura_finale"),
+        ("LETTURA FINALE20240", 2025, "lettura_finale"),
+        ("LETTURA 2025", None, None),
+        ("UTENTE2", None, None),
+        ("UTENTE12345", None, None),
     ],
 )
 def test_resolve_header_alias(
