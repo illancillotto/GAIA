@@ -36,6 +36,7 @@ from app.modules.network.schemas import (
     NetworkTrackedSubjectResponse,
 )
 from app.modules.network.services import (
+    _coerce_utc,
     get_device_scan_history,
     metadata_sources_to_dict,
 )
@@ -68,41 +69,41 @@ def _build_arp_timeline(
             select(NetworkDevice).where(NetworkDevice.id.in_({row.device_id for row in rows if row.device_id is not None}))
         ).all()
     }
-    grouped: dict[str, list[NetworkScanDevice]] = defaultdict(list)
+    grouped: dict[tuple[str, str], list[NetworkScanDevice]] = defaultdict(list)
     for row in rows:
-        scope_key = f"device:{row.device_id}" if row.device_id is not None else f"ip:{row.ip_address}"
-        grouped[scope_key].append(row)
+        scope = ("device", f"device:{row.device_id}") if row.device_id is not None else ("ip", f"ip:{row.ip_address}")
+        grouped[scope].append(row)
 
     timeline: list[NetworkArpTimelineItem] = []
-    for scope_key, items in grouped.items():
+    for (scope_type, scope_key), items in grouped.items():
         items_desc = sorted(items, key=lambda item: (item.observed_at, item.id), reverse=True)
         items_asc = list(reversed(items_desc))
-        distinct_ips = list(dict.fromkeys(item.ip_address for item in items_desc if item.ip_address))
-        distinct_macs = list(dict.fromkeys(item.mac_address for item in items_desc if item.mac_address))
+        ip_counts = Counter(item.ip_address for item in items_desc if item.ip_address)
+        mac_counts = Counter(item.mac_address for item in items_desc if item.mac_address)
         rapid_reappearances = 0
+        online_appearances = 0
         previous_online_at: datetime | None = None
         for item in items_asc:
-            observed_at = item.observed_at if item.observed_at.tzinfo is not None else item.observed_at.replace(tzinfo=UTC)
+            observed_at = _coerce_utc(item.observed_at)
             if item.status == "online":
+                online_appearances += 1
                 if previous_online_at and observed_at - previous_online_at <= timedelta(hours=2):
                     rapid_reappearances += 1
                 previous_online_at = observed_at
         suspicious_reasons: list[str] = []
-        if len(distinct_macs) > 1:
+        if len(mac_counts) > 1:
             suspicious_reasons.append("same_ip_multiple_macs")
-        if len(distinct_ips) > 1 and items_desc[0].mac_address:
+        if len(ip_counts) > 1 and items_desc[0].mac_address:
             suspicious_reasons.append("same_mac_multiple_ips")
         if rapid_reappearances > 1:
             suspicious_reasons.append("rapid_reappearances")
 
-        device = devices_by_id.get(items_desc[0].device_id) if items_desc[0].device_id is not None else None
+        device = devices_by_id.get(items_desc[0].device_id)
         resolved_label = _resolve_device_label(device)[0] if device is not None else items_desc[0].display_name or items_desc[0].hostname or items_desc[0].ip_address
-        ip_counts = Counter(item.ip_address for item in items_desc if item.ip_address)
-        mac_counts = Counter(item.mac_address for item in items_desc if item.mac_address)
         timeline.append(
             NetworkArpTimelineItem(
                 scope_key=scope_key,
-                scope_type="device" if items_desc[0].device_id is not None else "ip",
+                scope_type=scope_type,
                 device_id=items_desc[0].device_id,
                 resolved_label=resolved_label,
                 primary_ip_address=ip_counts.most_common(1)[0][0] if ip_counts else None,
@@ -110,10 +111,10 @@ def _build_arp_timeline(
                 first_observed_at=items_asc[0].observed_at,
                 last_observed_at=items_desc[0].observed_at,
                 observations_count=len(items_desc),
-                online_appearances=sum(1 for item in items_desc if item.status == "online"),
-                offline_appearances=sum(1 for item in items_desc if item.status != "online"),
-                distinct_ip_addresses=distinct_ips,
-                distinct_mac_addresses=distinct_macs,
+                online_appearances=online_appearances,
+                offline_appearances=len(items_desc) - online_appearances,
+                distinct_ip_addresses=list(ip_counts),
+                distinct_mac_addresses=list(mac_counts),
                 rapid_reappearances=rapid_reappearances,
                 suspicious_reasons=suspicious_reasons,
                 observations=[
