@@ -7,7 +7,6 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Any
-from urllib.parse import urlparse
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -19,7 +18,10 @@ from app.modules.network.models import (
     NetworkTrackedSubject,
 )
 from app.modules.network.router.helpers.devices import _resolve_device_label
-from app.modules.network.router.helpers.endpoints import _extract_event_traffic
+from app.modules.network.router.helpers.endpoints import (
+    _extract_event_traffic,
+    _parsed_peer_hostname,
+)
 from app.modules.network.router.helpers.tracking import (
     _extract_firewall_event_parsed,
     _find_tracked_subject,
@@ -48,17 +50,6 @@ _BLOCKED_EVENT_TYPE_TOKENS = ("deny", "denied", "block", "drop")
 
 # Keep extracted callable formatting stable for complexity-baseline matching.
 # fmt: off
-
-def _parsed_peer_hostname(parsed: dict[str, Any]) -> str | None:
-    domain = parsed.get("domain")
-    if isinstance(domain, str) and domain.strip():
-        return domain.strip()
-
-    url = parsed.get("url")
-    if isinstance(url, str) and url.strip():
-        return urlparse(url.strip()).hostname
-    return None
-
 
 def _extract_peer_hint(event: NetworkFirewallEvent, *, peer_ip: str | None) -> str | None:
     raw_payload = metadata_sources_to_dict(event.raw_payload) or {}

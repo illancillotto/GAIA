@@ -25,6 +25,7 @@ from app.modules.network.router.helpers.devices import (
 )
 from app.modules.network.router.helpers.endpoints import (
     _extract_event_traffic,
+    _parsed_peer_hostname,
     _resolve_firewall_event_endpoint_labels,
 )
 from app.modules.network.schemas import (
@@ -271,6 +272,22 @@ def _tracked_subject_id(subject: NetworkTrackedSubject | None) -> int | None:
     return subject.id if subject else None
 
 
+def _event_endpoint_match(event: NetworkFirewallEvent, ip_value: str) -> tuple[str, str] | None:
+    if event.src_ip == ip_value:
+        return "src_ip", ip_value
+    if event.dst_ip == ip_value:
+        return "dst_ip", ip_value
+    return None
+
+
+def _event_touches_tracked_device(subject: NetworkTrackedSubject, event: NetworkFirewallEvent) -> bool:
+    if not subject.device_id:
+        return False
+    if event.device_id == subject.device_id:
+        return True
+    return _event_endpoint_match(event, subject.value) is not None
+
+
 def _match_tracked_subject_against_event(
     subject: NetworkTrackedSubject,
     event: NetworkFirewallEvent,
@@ -278,26 +295,15 @@ def _match_tracked_subject_against_event(
     parsed: dict[str, Any],
 ) -> tuple[str, str] | None:
     if subject.entity_type == "device":
-        if subject.device_id and (event.device_id == subject.device_id or event.src_ip == subject.value or event.dst_ip == subject.value):
+        if _event_touches_tracked_device(subject, event):
             return "device", subject.value
         return None
     if subject.entity_type == "ip":
-        if event.src_ip == subject.normalized_value:
-            return "src_ip", subject.normalized_value
-        if event.dst_ip == subject.normalized_value:
-            return "dst_ip", subject.normalized_value
-        return None
+        return _event_endpoint_match(event, subject.normalized_value)
     if subject.entity_type == "domain":
-        domain = parsed.get("domain")
-        candidate = None
-        if isinstance(domain, str) and domain.strip():
-            candidate = domain.strip().lower()
-        else:
-            raw_url = parsed.get("url")
-            if isinstance(raw_url, str) and raw_url.strip():
-                candidate = (urlparse(raw_url.strip()).hostname or "").lower()
-        if candidate and candidate == subject.normalized_value:
-            return "domain", candidate
+        hostname = _parsed_peer_hostname(parsed)
+        if hostname and hostname.lower() == subject.normalized_value:
+            return "domain", hostname.lower()
         return None
     if subject.entity_type == "url":
         raw_url = parsed.get("url")

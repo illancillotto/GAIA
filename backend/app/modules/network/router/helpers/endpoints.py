@@ -1,4 +1,5 @@
 from typing import Any
+from urllib.parse import urlparse
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -69,6 +70,17 @@ def _extract_event_traffic(event: NetworkFirewallEvent, *, device_ip: str) -> tu
     if event.dst_ip == device_ip:
         return bytes_sent, bytes_received, event.src_ip
     return 0, 0, event.dst_ip or event.src_ip
+
+
+def _parsed_peer_hostname(parsed: dict[str, Any]) -> str | None:
+    domain = parsed.get("domain")
+    if isinstance(domain, str) and domain.strip():
+        return domain.strip()
+
+    url = parsed.get("url")
+    if isinstance(url, str) and url.strip():
+        return urlparse(url.strip()).hostname
+    return None
 
 
 # fmt: on
