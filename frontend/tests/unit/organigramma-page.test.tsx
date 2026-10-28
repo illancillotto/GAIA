@@ -220,6 +220,7 @@ describe("Organigramma page", () => {
     ]} />);
     expect(await screen.findByText("Assegnazioni · 1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Utente #1" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Utente #1" }).nextElementSibling).toBeEmptyDOMElement();
     expect(screen.getByText("riporta a msanna")).toBeInTheDocument();
     expect(screen.getByText("da ?")).toBeInTheDocument();
     expect(screen.queryByText("Mario Sanna")).not.toBeInTheDocument();
@@ -556,6 +557,7 @@ describe("Organigramma page", () => {
     expect(await within(dialog).findByText("Assegnazioni · 1")).toBeInTheDocument();
     expect(mocks.getOrgAssignments).toHaveBeenCalledWith("token", { userId: 1, structureKind: "organigramma" });
     expect(within(dialog).getByText("Percorso organizzativo")).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "Mario Sanna" }).nextElementSibling).toHaveTextContent(/^m@x\.it$/);
     expect(within(dialog).getByText(/riporta a Mario Sanna/)).toBeInTheDocument();
     expect(within(dialog).getByText("da ?")).toBeInTheDocument();
     expect(within(dialog).getByText("da msanna")).toBeInTheDocument();

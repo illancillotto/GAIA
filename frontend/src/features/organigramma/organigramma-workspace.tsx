@@ -3604,11 +3604,9 @@ export function PersonDrawer({
     if (!token) return;
     let active = true;
     void getOrgAssignments(token, { userId, structureKind })
+      .catch(() => [])
       .then((a) => {
         if (active) setAssignments(a);
-      })
-      .catch(() => {
-        if (active) setAssignments([]);
       });
     return () => {
       active = false;
@@ -3638,7 +3636,7 @@ export function PersonDrawer({
             <Avatar name={person?.full_name ?? `#${userId}`} size={46} />
             <div>
               <h3 className="font-serif text-[18px] font-semibold">{person?.full_name ?? person?.username ?? `Utente #${userId}`}</h3>
-              <div className="text-[12px] text-[#5f6d61]">{person?.email ?? ""}</div>
+              <div className="text-[12px] text-[#5f6d61]">{person?.email}</div>
             </div>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-[#5f6d61] hover:bg-[#f3f3f3]" aria-label="Chiudi">✕</button>
@@ -3648,51 +3646,57 @@ export function PersonDrawer({
           {assignments == null ? (
             <div className="text-[12.5px] text-[#5f6d61]">Caricamento…</div>
           ) : (
-            <>
-              <section className="rounded-2xl border border-[#e6ebe5] bg-white p-3.5">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Assegnazioni · {assignments.length}</div>
-                {assignments.length ? (
-                  <ul className="mt-2 flex flex-col gap-2">
-                    {assignments.map((a) => (
-                      <li key={a.id} className="rounded-xl border border-[#e6ebe5] p-2.5 text-[12.5px]">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold">{unitsById.get(a.org_unit_id)?.nome ?? a.org_unit_id}</span>
-                          <StatusBadge active={a.active} />
-                        </div>
-                        <div className="mt-1 text-[#3a4a3f]">{a.title ?? "—"}</div>
-                        <div className="mt-0.5 text-[11.5px] text-[#5f6d61]">
-                          {a.manager ? <>riporta a {a.manager.full_name ?? a.manager.username}</> : "vertice"}
-                        </div>
-                        <div className="mt-1.5"><SourceBadge source={a.source} /></div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="mt-2 text-[12.5px] text-[#5f6d61]">Nessuna assegnazione.</div>
-                )}
-              </section>
-
-              {path.length ? (
-                <section className="rounded-2xl border border-[#e6ebe5] bg-white p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Percorso organizzativo</div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1 text-[12px] text-[#1D4E35]">
-                    {path.map((p, i) => (
-                      <span key={p.id} className="inline-flex items-center gap-1">
-                        {i > 0 ? <ChevronRightIcon className="h-3 w-3 text-[#9fb0a3]" /> : null}
-                        <span className={i === path.length - 1 ? "font-semibold" : ""}>{p.nome}</span>
-                      </span>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-
-              <OverrideMini title="Override in uscita (è viewer)" items={outgoing} empty="Nessuna eccezione assegnata." render={(o) => o.target_label ?? ""} />
-              <OverrideMini title="Override in entrata (la riguardano)" items={incoming} empty="Nessuna eccezione la riguarda." render={(o) => `da ${o.viewer?.full_name ?? o.viewer?.username ?? "?"}`} />
-            </>
+            <PersonDrawerDetails assignments={assignments} unitsById={unitsById} path={path} outgoing={outgoing} incoming={incoming} />
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function PersonDrawerDetails({ assignments, unitsById, path, outgoing, incoming }: { assignments: OrgAssignment[]; unitsById: Map<string, OrgUnitTreeNode>; path: OrgUnitTreeNode[]; outgoing: OrgVisibilityOverride[]; incoming: OrgVisibilityOverride[] }) {
+  return (
+    <>
+      <section className="rounded-2xl border border-[#e6ebe5] bg-white p-3.5">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Assegnazioni · {assignments.length}</div>
+        {assignments.length ? (
+          <ul className="mt-2 flex flex-col gap-2">
+            {assignments.map((a) => (
+              <li key={a.id} className="rounded-xl border border-[#e6ebe5] p-2.5 text-[12.5px]">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold">{unitsById.get(a.org_unit_id)?.nome ?? a.org_unit_id}</span>
+                  <StatusBadge active={a.active} />
+                </div>
+                <div className="mt-1 text-[#3a4a3f]">{a.title ?? "—"}</div>
+                <div className="mt-0.5 text-[11.5px] text-[#5f6d61]">
+                  {a.manager ? <>riporta a {a.manager.full_name ?? a.manager.username}</> : "vertice"}
+                </div>
+                <div className="mt-1.5"><SourceBadge source={a.source} /></div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-2 text-[12.5px] text-[#5f6d61]">Nessuna assegnazione.</div>
+        )}
+      </section>
+
+      {path.length ? (
+        <section className="rounded-2xl border border-[#e6ebe5] bg-white p-3.5">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Percorso organizzativo</div>
+          <div className="mt-2 flex flex-wrap items-center gap-1 text-[12px] text-[#1D4E35]">
+            {path.map((p, i) => (
+              <span key={p.id} className="inline-flex items-center gap-1">
+                {i > 0 ? <ChevronRightIcon className="h-3 w-3 text-[#9fb0a3]" /> : null}
+                <span className={i === path.length - 1 ? "font-semibold" : ""}>{p.nome}</span>
+              </span>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <OverrideMini title="Override in uscita (è viewer)" items={outgoing} empty="Nessuna eccezione assegnata." render={(o) => o.target_label ?? ""} />
+      <OverrideMini title="Override in entrata (la riguardano)" items={incoming} empty="Nessuna eccezione la riguarda." render={(o) => `da ${o.viewer?.full_name ?? o.viewer?.username ?? "?"}`} />
+    </>
   );
 }
 
