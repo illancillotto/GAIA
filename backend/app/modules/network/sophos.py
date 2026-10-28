@@ -1,19 +1,24 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import json
 import logging
 import re
 import shlex
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.network.detection import default_watchlist_items, event_detection_tags
-from app.modules.network.models import NetworkAlert, NetworkDetectionWatchlist, NetworkDevice, NetworkFirewall, NetworkFirewallEvent
+from app.modules.network.models import (
+    NetworkAlert,
+    NetworkDetectionWatchlist,
+    NetworkDevice,
+    NetworkFirewall,
+    NetworkFirewallEvent,
+)
 
-UTC = timezone.utc
 _KV_PATTERN = re.compile(r"([A-Za-z0-9_]+)=(\".*?\"|'.*?'|\S+)")
 _SEVERITY_WEIGHTS = {"info": 0, "warning": 1, "danger": 2, "critical": 3}
 _SYSLOG_PREFIX_PATTERN = re.compile(
@@ -147,6 +152,13 @@ def _find_network_device(db: Session, *, src_ip: str | None, dst_ip: str | None)
     )
 
 
+def _overwrite_with_truthy_values(firewall: NetworkFirewall, **values: str | None) -> None:
+    # Empty or missing inputs never clear stored values; a new row already holds the inputs.
+    for field, value in values.items():
+        if value:
+            setattr(firewall, field, value)
+
+
 def upsert_network_firewall(
     db: Session,
     *,
@@ -178,18 +190,14 @@ def upsert_network_firewall(
             management_ip=management_ip,
             model_name=model_name,
             serial_number=serial_number,
-            metadata_sources=_json_dumps(metadata_sources),
-            status="online",
-            last_seen_at=observed_at,
         )
-        db.add(firewall)
-        db.flush()
-        return firewall
-
-    firewall.name = name or firewall.name
-    firewall.management_ip = management_ip or firewall.management_ip
-    firewall.model_name = model_name or firewall.model_name
-    firewall.serial_number = serial_number or firewall.serial_number
+    _overwrite_with_truthy_values(
+        firewall,
+        name=name,
+        management_ip=management_ip,
+        model_name=model_name,
+        serial_number=serial_number,
+    )
     merged_metadata = _json_loads(firewall.metadata_sources)
     if metadata_sources:
         merged_metadata.update(metadata_sources)
