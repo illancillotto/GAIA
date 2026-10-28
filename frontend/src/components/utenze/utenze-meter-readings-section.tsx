@@ -142,7 +142,7 @@ function buildYearSummaries(
         const consumption = readingConsumption(reading) ?? 0;
         totalConsumption += consumption;
         if (consumption <= 0) continue;
-        const distretto = reading.distretto_id ? distrettiById.get(reading.distretto_id) : undefined;
+        const distretto = distrettiById.get(reading.distretto_id);
         const rule = DISTRETTO_TARIFF_RULES.find((candidate) => candidate.match(distretto));
         if (!rule) continue;
         tariffCost += consumption * rule.euroPerMc * rule.multiplier;
