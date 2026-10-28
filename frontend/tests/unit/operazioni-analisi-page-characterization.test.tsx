@@ -328,6 +328,32 @@ describe("CarburantePanel", () => {
   });
 });
 
+describe("UnresolvedTransactionsModal table", () => {
+  test("renders headers and formats plate, date, liters and reason per row", async () => {
+    mocks.getAnalyticsFuel.mockResolvedValue({ ...emptyFuel, top_operators: [vehicle("unknown", { total_km: 1 })] });
+    mocks.getUnresolvedTransactions.mockResolvedValue({
+      items: [
+        { id: "u1", targa: null, fueled_at_iso: null, liters: null, reason_detail: "Tessera sconosciuta" },
+        { id: "u2", targa: "AB123CD", fueled_at_iso: "2026-03-04T10:00:00Z", liters: 33, reason_detail: "Targa assente" },
+        { id: "u3", targa: "ZZ999ZZ", fueled_at_iso: "2026-11-20T12:00:00Z", liters: 0, reason_detail: "Litri nulli" },
+      ],
+      total: 3, page: 1, page_size: 10,
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "risolvi anomalie" }));
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Targa", "Data", "Litri", "Motivo"]);
+    const cells = within(table).getAllByRole("row").slice(1).map((tr) => within(tr).getAllByRole("cell").map((td) => td.textContent));
+    expect(cells).toEqual([
+      ["—", "—", "—", "Tessera sconosciuta"],
+      ["AB123CD", "04/03/2026", "33 L", "Targa assente"],
+      ["ZZ999ZZ", "20/11/2026", "—", "Litri nulli"],
+    ]);
+    expect(screen.getByText("3 in attesa")).toBeInTheDocument();
+    expect(screen.queryByText(/Mostrate le prime 10/)).not.toBeInTheDocument();
+  });
+});
+
 describe("KmPanel and OrePanel", () => {
   test.each([
     ["Chilometri", "getAnalyticsKm"],
