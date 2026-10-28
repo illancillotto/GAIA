@@ -16268,3 +16268,25 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `ruolo/repositories.py`.
 - Metriche (report INT92 vs INT91): Error 1431 -> 1426, Warning 2726 -> 2728, somma cognitive
   71418 -> 71416, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-28 - Ondata 106 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R884 popup GIS Catasto: ramo morto su `subject_id` in `_popup_titolare_from_anagrafica_owner`
+    (tutti i produttori di `match.intestatari` costruiscono `CatIntestatarioResponse`, schema senza
+    `subject_id`); cyclomatic 15 -> 14, esce da error; aggiornata un'asserzione preesistente che
+    usava un input fuori contratto;
+  - REORGANIZED (DOM identico verificato con cmp, unita UI coese spostate byte-identiche):
+    R882 sezioni "Per foglio" e "Per distretto" del pannello di analisi GIS (107 -> 63, distretti
+    "8" e "08" distinti); R883 intestazione della pagina rifornimenti White (109 -> 79); R886 cella
+    dettagli delle richieste batch Elaborazioni (callback cyclomatic 15 -> 5, due nuove warning
+    dichiarate sulla cella, nessuna decisione tolta);
+  - TEST_ONLY: R885 estrazione dei nomi RDAP nel modulo network (32 casi, nessuna rete; il
+    callable resta in error perche ogni guardia del parsing vCard e viva).
+- Gate INT93 (mirati): backend mirato verde, frontend 8748/8751 con 3 timeout sotto carico
+  (r16 e r862, 24/24 da soli), smoke, tsc, eslint, quality-test, complexity-check, entrambi i
+  ratchet, next build e Graphify code (frontend, catasto, network) a exit 0; lint-backend solo
+  con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT93 vs INT92): Error 1426 -> 1422, Warning 2728 -> 2730, somma cognitive
+  71416 -> 71404, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
