@@ -16350,3 +16350,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   ammesso `ruolo/repositories.py`.
 - Metriche (report INT95 vs INT94): Error 1417 -> 1410, Warning 2733 -> 2732, somma cognitive
   71368 -> 71331, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-28 - Ondata 110 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R905 resolver Capacitas live del Catasto: rimosso `_build_live_matches_from_search_key`, senza
+    chiamanti runtime (verificato con grep, nessun accesso dinamico); percorso live
+    `find_live_only_matches` caratterizzato con fake sintetici, nessun login; `resolvers.py`
+    -39 LOC, errori del file 5 -> 3;
+  - R907 alert network: predicato "caso bypass" identico in due punti condiviso, valori ripetuti
+    calcolati una volta, card e gestione caso in un componente dedicato; `AlertCardList`
+    133/23 -> 18/2 (8 decisioni reali tolte, uscita favorita anche dall'estrazione);
+  - R908 transazioni non risolte: stato vuoto dalla stessa somma mostrata nel badge, struttura
+    delle tabelle e cella operatore condivise; `AnomaliePanel` 140/17 -> 71/7;
+  - R903 elenco conversazioni Wiki: fallback morto su `count(*)` raggruppato; cyclomatic
+    18 -> 16, resta error;
+  - R904 registrazione dispositivo VPN: argomenti ripetuti di `_record_session` legati una volta
+    (dedup di argomenti, non di decisioni); 99 -> 79 LOC;
+  - REORGANIZED: R906 pagina di attivazione account (errore costruito una volta, pannelli coesi in
+    un modulo dedicato; 138/15 -> 68/13, DOM identico su 7 stati).
+- Gate INT96 (mirati): backend mirato verde, frontend 8787/8788 con una caduta instabile nota
+  (r862 sotto carico, 11/11 da sola per tre volte), smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code (frontend, wiki, network,
+  catasto, operazioni) a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT96 vs INT95): Error 1410 -> 1399, Warning 2732 -> 2733, somma cognitive
+  71331 -> 71260, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
