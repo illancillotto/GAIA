@@ -92,7 +92,7 @@ def _resolve_peer_label(ip_address: str | None) -> str | None:
     except OSError:
         pass
 
-    if parsed_ip.is_private or parsed_ip.is_loopback or parsed_ip.is_link_local or parsed_ip.is_multicast:
+    if parsed_ip.is_private or parsed_ip.is_multicast:
         return None
 
     try:
