@@ -25,6 +25,19 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _merged_progress(params: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    return {**dict(params.get("progress") or {}), **fields}
+
+
+def _write_job_artifacts(
+    artifact_dir: Path, job: PresenzeSyncJob, progress: dict[str, Any], **summary: Any
+) -> None:
+    _write_json(artifact_dir / "progress.json", progress)
+    _write_json(
+        artifact_dir / "summary.json", {"job_id": str(job.id), "status": job.status, **summary}
+    )
+
+
 def _mark_job_cancelled(job_id: str) -> None:
     db = SessionLocal()
     try:
@@ -60,29 +73,21 @@ def _mark_job_failed(job_id: str, exc: Exception) -> None:
             job.error_detail = str(exc)
             job.finished_at = datetime.now(UTC)
             params = dict(job.params_json or {})
-            params["progress"] = {
-                **dict(params.get("progress") or {}),
-                "state": "failed",
-                "finished_at": job.finished_at.isoformat(),
-                "last_event": "job_failed",
-                "last_event_at": datetime.now(UTC).isoformat(),
-                "error": str(exc),
-            }
+            params["progress"] = _merged_progress(
+                params,
+                state="failed",
+                finished_at=job.finished_at.isoformat(),
+                last_event="job_failed",
+                last_event_at=datetime.now(UTC).isoformat(),
+                error=str(exc),
+            )
             job.params_json = params
             db.add(job)
             db.commit()
 
             artifact_dir = get_sync_artifact_dir(str(job.id))
             artifact_dir.mkdir(parents=True, exist_ok=True)
-            _write_json(artifact_dir / "progress.json", params["progress"])
-            _write_json(
-                artifact_dir / "summary.json",
-                {
-                    "job_id": str(job.id),
-                    "status": job.status,
-                    "error": str(exc),
-                },
-            )
+            _write_job_artifacts(artifact_dir, job, params["progress"], error=str(exc))
 
 
 def _parse_period_start(raw_value: str | None) -> date:
@@ -111,7 +116,6 @@ def main() -> int:
         artifact_dir = get_sync_artifact_dir(str(job.id))
         artifact_dir.mkdir(parents=True, exist_ok=True)
         progress_path = artifact_dir / "progress.json"
-        summary_path = artifact_dir / "summary.json"
         output_path = artifact_dir / "giornaliere_export.xlsm"
 
         job.status = "running"
@@ -147,13 +151,13 @@ def main() -> int:
         finished_at = datetime.now(UTC)
         final_params = dict(job.params_json or {})
         final_params["resolved_employee_kind"] = resolved_employee_kind
-        final_params["progress"] = {
-            **dict(final_params.get("progress") or {}),
-            "state": "completed",
-            "finished_at": finished_at.isoformat(),
-            "last_event": "job_completed",
-            "last_event_at": finished_at.isoformat(),
-        }
+        final_params["progress"] = _merged_progress(
+            final_params,
+            state="completed",
+            finished_at=finished_at.isoformat(),
+            last_event="job_completed",
+            last_event_at=finished_at.isoformat(),
+        )
         job.status = "completed"
         job.finished_at = finished_at
         job.error_detail = None
@@ -161,16 +165,13 @@ def main() -> int:
         db.add(job)
         db.commit()
 
-        _write_json(progress_path, final_params["progress"])
-        _write_json(
-            summary_path,
-            {
-                "job_id": str(job.id),
-                "status": job.status,
-                "period_start": params.get("period_start"),
-                "resolved_employee_kind": resolved_employee_kind,
-                "output_path": str(output_path),
-            },
+        _write_job_artifacts(
+            artifact_dir,
+            job,
+            final_params["progress"],
+            period_start=params.get("period_start"),
+            resolved_employee_kind=resolved_employee_kind,
+            output_path=str(output_path),
         )
         return 0
     except Exception as exc:
