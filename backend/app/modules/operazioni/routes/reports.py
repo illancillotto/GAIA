@@ -80,7 +80,7 @@ def list_reports(
         )
 
     count_q = select(func.count()).select_from(query.subquery())
-    total = db.scalar(count_q) or 0
+    total = db.scalar(count_q)
     items = db.scalars(
         query.order_by(FieldReport.created_at.desc())
         .offset((page - 1) * page_size)
@@ -103,7 +103,7 @@ def list_reports(
         "total": total,
         "page": page,
         "page_size": page_size,
-        "total_pages": math.ceil(total / page_size) if page_size else 0,
+        "total_pages": math.ceil(total / page_size),
     }
 
 
