@@ -16,6 +16,7 @@ import { getVehicle, getVehicleFuelLogs, queueSingleVehicleAutodocSync, updateVe
 import { cn } from "@/lib/cn";
 import { errorMessageOr } from "@/lib/presentation";
 
+import { AutodocLinkControls, AutodocSavedData, AutodocSyncNote } from "./autodoc-panel-sections";
 import { FuelLogsTable, isStorno } from "./fuel-logs-table";
 import { fmtDate, fmtNum } from "./vehicle-format";
 
@@ -230,69 +231,29 @@ function AutodocPanel({
     }
   }
 
+  const autodocEntries = Object.entries(vehicle.autodoc_data ?? {});
+
   return (
     <OperazioniCollectionPanel
       title="AUTODOC"
       description="Collegamento rapido alla scheda tecnica del mezzo su AUTODOC e sync asincrona tramite worker browser dedicato."
-      count={vehicle.autodoc_data ? Object.keys(vehicle.autodoc_data).length : 0}
+      count={autodocEntries.length}
     >
       <div className="space-y-4">
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto_auto]">
-          <input
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            placeholder="https://www.auto-doc.it/ricambi-auto/..."
-            className="min-w-0 rounded-2xl border border-[#d8dfd8] bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-[#1D4E35]"
-          />
-          <button type="button" className="btn-primary" disabled={saving} onClick={() => void handleSave()}>
-            {saving ? "Salvataggio..." : "Salva link"}
-          </button>
-          {vehicle.autodoc_url ? (
-            <a href={vehicle.autodoc_url} target="_blank" rel="noreferrer" className="btn-secondary text-center">
-              Apri AUTODOC
-            </a>
-          ) : (
-            <button type="button" className="btn-secondary" disabled>
-              Apri AUTODOC
-            </button>
-          )}
-        </div>
+        <AutodocLinkControls
+          url={url}
+          autodocUrl={vehicle.autodoc_url}
+          saving={saving}
+          syncing={syncing}
+          onUrlChange={setUrl}
+          onSave={handleSave}
+          onSync={handleSync}
+        />
 
-        <div className="flex flex-wrap gap-3">
-          <button type="button" className="btn-primary" disabled={syncing || !vehicle.autodoc_url} onClick={() => void handleSync()}>
-            {syncing ? "Accodamento..." : "Sincronizza dettagli automezzo"}
-          </button>
-        </div>
-
-        <div className="rounded-2xl border border-[#e6ebe5] bg-[#f8faf8] p-4 text-sm text-gray-600">
-          <p className="font-medium text-gray-900">Nota tecnica</p>
-          <p className="mt-1">
-            La sincronizzazione passa da un worker browser Playwright dedicato, perché le richieste server-to-server dirette verso AUTODOC vengono bloccate da Cloudflare con pagina
-            {" "}
-            <span className="font-medium">Just a moment…</span>.
-            In questa prima versione il worker sincronizza i mezzi che hanno gia un link AUTODOC salvato.
-          </p>
-          {vehicle.autodoc_synced_at ? (
-            <p className="mt-2 text-xs text-gray-500">Ultimo tentativo sync: {fmtDate(vehicle.autodoc_synced_at)}</p>
-          ) : null}
-          {vehicle.autodoc_sync_error ? <p className="mt-2 text-xs text-amber-700">{vehicle.autodoc_sync_error}</p> : null}
-        </div>
+        <AutodocSyncNote syncedAt={vehicle.autodoc_synced_at} syncError={vehicle.autodoc_sync_error} />
 
         {vehicle.autodoc_title || vehicle.autodoc_data ? (
-          <div className="rounded-2xl border border-[#e6ebe5] bg-white p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-500">Dati AUTODOC salvati</p>
-            {vehicle.autodoc_title ? <p className="mt-2 text-sm font-semibold text-gray-900">{vehicle.autodoc_title}</p> : null}
-            {vehicle.autodoc_data && Object.keys(vehicle.autodoc_data).length > 0 ? (
-              <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-                {Object.entries(vehicle.autodoc_data).map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-[#edf1ec] bg-[#fbfcfa] px-3 py-2">
-                    <dt className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500">{label}</dt>
-                    <dd className="mt-1 text-sm text-gray-900">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-          </div>
+          <AutodocSavedData title={vehicle.autodoc_title} entries={autodocEntries} />
         ) : null}
 
         {message ? <p className="text-sm text-[#1D4E35]">{message}</p> : null}
