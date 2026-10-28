@@ -16425,3 +16425,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   ammesso `ruolo/repositories.py`.
 - Metriche (report INT98 vs INT97): Error 1395 -> 1390, Warning 2735 -> 2738, somma cognitive
   71246 -> 71235, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-28 - Ondata 113 (gate mirati)
+
+- Ondata sui callable piu complessi rimasti (cyclomatic 30-40). Slice committate (review del
+  coordinatore con prova scritta; ratchet merge-base e branch a zero finding; coverage 100%
+  full-file sui runtime toccati, network senza eccezioni):
+  - R921 anteprime delle evidenze Wiki: 27 uguaglianze esatte sul tipo di payload in una tabella
+    tipo -> renderer, un controllo morto rimosso; `EvidencePayloadPreview` 31/54 -> 4/3, DOM
+    identico su 35 tipi x 15 payload;
+  - R923 famiglie dei log Sophos: ramo ridondante rimosso e sette regole della stessa forma in una
+    tabella ordinata (vince la prima corrispondenza); cyclomatic 33 -> 6, 0 differenze su
+    2.653.274 confronti esaustivi;
+  - R925 arricchimento dispositivi network: tre blocchi identici in un ciclo e aggiornamenti con la
+    stessa condizione in due helper espliciti; `_collect_enrichment` 32/43 -> 11/15;
+  - R924 alias delle intestazioni delle letture contatori: tre confronti irraggiungibili e un
+    controllo dell'anno ripetuto rimossi; 40/50 -> 34/42, resta error (0 differenze su 755.279
+    confronti);
+  - R922 etichetta del peer di traffico: controlli loopback/link-local gia inclusi in
+    `is_private` (verificato su Python 3.12 e 3.14); 32 -> 30, resta error.
+- Gate INT99 (mirati): backend mirato verde, frontend 8806/8806, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code (frontend, wiki,
+  network, catasto) a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT99 vs INT98): Error 1390 -> 1384, Warning 2738 -> 2739, somma cognitive
+  71235 -> 71130, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
