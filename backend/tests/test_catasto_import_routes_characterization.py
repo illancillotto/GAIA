@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -692,3 +693,233 @@ def test_import_report_applies_tipo_filter_only_when_given(
         filtered,
     )
     assert "ORDER BY cat_anomalie.created_at DESC" in page_sql
+
+
+# --- distretti Excel export / analysis filters ---------------------------------------------------
+
+EXPORT_ITEMS = [
+    _item("MATCHED", 1),
+    _item("NOT_FOUND", 2),
+    _item("ALREADY_ALIGNED", 3),
+    _item("COMUNE_NOT_FOUND", 4),
+    _item("INVALID_ROW", 5),
+    _item("DUPLICATE_CONFLICT", 6),
+    _item("NOT_FOUND", 7),
+]
+EXPORT_ITEMS[2].num_distretto = "8"
+
+
+class _ExportReached(Exception):
+    def __init__(self, items: list[Any]) -> None:
+        super().__init__("export reached")
+        self.items = items
+
+
+def _capture_export(items: list[Any]) -> bytes:
+    raise _ExportReached(items)
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected_rows"),
+    [
+        ("all", [1, 2, 3, 4, 5, 6, 7]),
+        ("matched", [1, 3]),
+        ("without_match", [2, 7]),
+        ("unresolved", [4, 5]),
+    ],
+)
+def test_export_distretti_excel_batch_filters_items_by_scope(
+    monkeypatch: pytest.MonkeyPatch, scope: str, expected_rows: list[int]
+) -> None:
+    received: list[Any] = []
+
+    def analyze(db: Any, data: bytes) -> tuple[dict[str, Any], list[Any]]:
+        received.append(data)
+        return {}, list(EXPORT_ITEMS)
+
+    monkeypatch.setattr(routes, "load_batch_source_file_bytes", lambda batch: b"xlsx-bytes")
+    monkeypatch.setattr(routes, "analyze_distretti_excel_file", analyze)
+    monkeypatch.setattr(routes, "export_distretti_excel_analysis_xlsx", _capture_export)
+
+    with pytest.raises(_ExportReached) as exc_info:
+        routes.export_distretti_excel_batch(BATCH_ID, scope, FakeSession(_batch()), None)
+
+    assert received == [b"xlsx-bytes"]
+    assert [item.row_number for item in exc_info.value.items] == expected_rows
+    assert [item.num_distretto for item in exc_info.value.items] == [
+        "8" if row == 3 else "08" for row in expected_rows
+    ]
+
+
+@pytest.mark.parametrize(
+    ("tipo", "expected_rows"),
+    [("NOT_FOUND", [2, 7]), ("ALREADY_ALIGNED", [3]), ("UNKNOWN", [])],
+)
+def test_distretti_excel_analysis_filters_by_tipo_after_counting(
+    monkeypatch: pytest.MonkeyPatch, tipo: str, expected_rows: list[int]
+) -> None:
+    monkeypatch.setattr(routes, "load_batch_source_file_bytes", lambda batch: b"xlsx")
+    monkeypatch.setattr(
+        routes, "analyze_distretti_excel_file", lambda db, data: ({}, list(EXPORT_ITEMS))
+    )
+
+    response = routes.get_distretti_excel_analysis(
+        BATCH_ID, tipo, 1, 50, FakeSession(_batch()), None
+    )
+
+    assert response.total == len(expected_rows)
+    assert [item.row_number for item in response.items] == expected_rows
+    assert response.counters == {
+        "MATCHED": 1,
+        "NOT_FOUND": 2,
+        "ALREADY_ALIGNED": 1,
+        "COMUNE_NOT_FOUND": 1,
+        "INVALID_ROW": 1,
+        "DUPLICATE_CONFLICT": 1,
+    }
+
+
+# --- capacitas preview / distretti Excel upload ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected_name"), [(None, "capacitas.xlsx"), ("ruolo.xls", "ruolo.xls")]
+)
+def test_preview_capacitas_delegates_to_service(
+    monkeypatch: pytest.MonkeyPatch, filename: str | None, expected_name: str
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    def preview(db: Any, *, file_bytes: bytes, filename: str) -> str:
+        calls.append((db, file_bytes, filename))
+        return "preview"
+
+    monkeypatch.setattr(routes, "preview_capacitas_excel", preview)
+    db = FakeSession()
+
+    assert routes.preview_capacitas(_upload(filename), db, None) == "preview"
+    assert calls == [(db, b"payload", expected_name)]
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected_name"),
+    [(None, "distretti.xlsx"), ("Zona.XLS", "Zona.XLS"), ("zona.xlsx", "zona.xlsx")],
+)
+def test_upload_distretti_excel_stores_source_and_queues_runner(
+    monkeypatch: pytest.MonkeyPatch, filename: str | None, expected_name: str
+) -> None:
+    stored: list[tuple[Any, ...]] = []
+
+    def store(batch_id: uuid.UUID, name: str, data: bytes) -> str:
+        stored.append((batch_id, name, data))
+        return "/storage/source.xlsx"
+
+    monkeypatch.setattr(routes, "store_distretti_excel_source", store)
+    db, tasks = FakeSession(), BackgroundTasks()
+
+    response = routes.upload_distretti_excel(tasks, _upload(filename), db, SimpleNamespace(id=9))
+
+    batch = db.added[0]
+    assert (response.batch_id, response.status) == (batch.id, "processing")
+    assert stored == [(batch.id, expected_name, b"payload")]
+    assert (batch.filename, batch.tipo, batch.status, batch.created_by) == (
+        expected_name,
+        "distretti_excel",
+        "processing",
+        9,
+    )
+    assert (batch.righe_totali, batch.righe_importate, batch.righe_anomalie) == (0, 0, 0)
+    assert batch.report_json == {"source_file_path": "/storage/source.xlsx"}
+    assert db.calls == ["add", "commit"]
+    assert (tasks.tasks[0].func, tasks.tasks[0].args) == (
+        routes._run_distretti_excel_import,
+        (batch.id, b"payload", expected_name, 9),
+    )
+
+
+# --- status / history / summary ------------------------------------------------------------------
+
+
+def test_import_status_returns_existing_batch() -> None:
+    batch = _batch()
+
+    assert routes.get_import_status(BATCH_ID, FakeSession(batch), None) is batch
+
+
+@pytest.mark.parametrize(
+    ("status_filter", "tipo", "expected_filters"),
+    [
+        (None, None, (False, False)),
+        ("", "", (False, False)),
+        ("failed", None, (True, False)),
+        (None, "shapefile", (False, True)),
+        ("completed", "distretti_excel", (True, True)),
+    ],
+)
+def test_import_history_applies_optional_filters(
+    status_filter: str | None, tipo: str | None, expected_filters: tuple[bool, bool]
+) -> None:
+    db = FakeSession()
+    batches = [_batch()]
+
+    def execute(statement: Any) -> _Result:
+        db.executed.append(statement)
+        return _Result(batches)
+
+    db.execute = execute
+
+    assert routes.get_import_history(status_filter, tipo, 7, db, None) == batches
+    sql = str(db.executed[0])
+    assert (
+        "cat_import_batches.status =" in sql,
+        "cat_import_batches.tipo =" in sql,
+    ) == expected_filters
+    assert "ORDER BY cat_import_batches.created_at DESC" in sql
+    assert db.executed[0]._limit == 7
+
+
+COMPLETED_AT = datetime(2026, 10, 1, 8, 30, tzinfo=UTC)
+
+
+class _RowResult:
+    def __init__(self, row: tuple[Any, ...]) -> None:
+        self.row = row
+
+    def one(self) -> tuple[Any, ...]:
+        return self.row
+
+
+@pytest.mark.parametrize(
+    ("tipo", "row", "expected", "filtered"),
+    [
+        (None, (None, None, None, None, None, None), (None, 0, 0, 0, 0, 0, None), False),
+        ("", (5, 1, 2, 1, 1, COMPLETED_AT), ("", 5, 1, 2, 1, 1, COMPLETED_AT), False),
+        ("shapefile", (3, 0, 3, 0, 0, None), ("shapefile", 3, 0, 3, 0, 0, None), True),
+    ],
+)
+def test_import_summary_counts_batches_by_status(
+    tipo: str | None,
+    row: tuple[Any, ...],
+    expected: tuple[Any, ...],
+    filtered: bool,
+) -> None:
+    db = FakeSession()
+
+    def execute(statement: Any) -> _RowResult:
+        db.executed.append(statement)
+        return _RowResult(row)
+
+    db.execute = execute
+
+    response = routes.get_import_summary(tipo, db, None)
+
+    assert (
+        response.tipo,
+        response.totale_batch,
+        response.processing_batch,
+        response.completed_batch,
+        response.failed_batch,
+        response.replaced_batch,
+        response.ultimo_completed_at,
+    ) == expected
+    assert ("cat_import_batches.tipo =" in str(db.executed[0])) is filtered
