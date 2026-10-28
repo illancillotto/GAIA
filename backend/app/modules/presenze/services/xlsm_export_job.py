@@ -149,9 +149,6 @@ def generate_xlsm_export(
             )
         )
 
-    if not export_rows:
-        raise ValueError("No daily rows found for the selected period")
-
     resolved_employee_kind = resolve_export_employee_kind(employee_kind, resolved_contract_kinds)
     compile_workbook(
         template=template,

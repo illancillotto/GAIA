@@ -266,13 +266,16 @@ def test_generate_xlsm_export_keeps_explicit_kind_when_profile_has_no_kind(
 ) -> None:
     calls = _install_export_fakes(monkeypatch, tmp_path, None)
     collaborator = _collaborator(db, "001")
-    _collaborator(db, "002")
+    unselected = _collaborator(db, "002")
     db.add(PresenzeDailyRecord(collaborator_id=collaborator.id, work_date=date(2026, 5, 31)))
+    db.add(PresenzeDailyRecord(collaborator_id=unselected.id, work_date=date(2026, 5, 4)))
     db.flush()
 
     assert _export(db, tmp_path, [collaborator.id], kind="speciali") == "SPECIALI"
     assert calls["profiles"] == [(None, None, None, [None])]
     assert collaborator.contract_kind is None
+    assert calls["context"]["collaborator_ids"] == [collaborator.id]
+    assert [row.collaborator for row in calls["workbook"]["rows"]] == [collaborator]
 
 
 def test_generate_xlsm_export_rejects_empty_scopes(
@@ -282,31 +285,5 @@ def test_generate_xlsm_export_rejects_empty_scopes(
     with pytest.raises(ValueError, match="No collaborators found for the selected export scope"):
         _export(db, tmp_path, [uuid.uuid4()])
     _collaborator(db, "001")
-    with pytest.raises(ValueError, match="No daily rows found for the selected period"):
-        _export(db, tmp_path, None)
-
-
-class _ScriptedDb:
-    """Session stub returning daily rows that belong to no selected collaborator.
-
-    The real queries cannot produce this shape (daily rows are filtered by the selected
-    collaborator ids); the stub pins the defensive ``not export_rows`` guard.
-    """
-
-    def __init__(self, *row_sets: list) -> None:
-        self.row_sets = list(row_sets)
-
-    def execute(self, _statement: Any) -> Any:
-        rows = self.row_sets.pop(0)
-        return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: rows))
-
-
-def test_generate_xlsm_export_guards_rows_without_matching_collaborator(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _install_export_fakes(monkeypatch, tmp_path, None)
-    collaborator = SimpleNamespace(id=uuid.uuid4())
-    stray_row = SimpleNamespace(id=uuid.uuid4(), collaborator_id=uuid.uuid4())
-    db = _ScriptedDb([collaborator], [stray_row], [], [], [])
     with pytest.raises(ValueError, match="No daily rows found for the selected period"):
         _export(db, tmp_path, None)
