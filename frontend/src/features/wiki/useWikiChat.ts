@@ -377,11 +377,31 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
             if (streamController.signal.aborted) {
               return;
             }
-            if (!firstChunkCaptured && (chunk.event === "meta" || chunk.event === "delta")) {
-              firstChunkCaptured = true;
-              measureFirstChunk(startedAt);
+            if (chunk.event === "error") {
+              return;
             }
-            if (chunk.event === "meta") {
+            if (chunk.event === "done") {
+              setResponsePhase("idle");
+              patchAssistant((message) => ({
+                ...message,
+                content: chunk.data.answer ?? message.content,
+                conversationId: chunk.data.conversation_id ?? message.conversationId ?? conversationId ?? null,
+              }));
+            } else {
+              // parseWikiStreamEventBlock emits only meta/delta/done/error: here the chunk is meta or delta.
+              if (!firstChunkCaptured) {
+                firstChunkCaptured = true;
+                measureFirstChunk(startedAt);
+              }
+              if (chunk.event === "delta") {
+                const text = chunk.data.text ?? "";
+                setResponsePhase("streaming");
+                patchAssistant((message) => ({
+                  ...message,
+                  content: message.content ? `${message.content} ${text}`.trim() : text,
+                }));
+                return;
+              }
               if (chunk.data.stream_mode === "provider") {
                 setResponsePhase("streaming");
               } else if (chunk.data.mode === "docs_only") {
@@ -397,31 +417,9 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
                 tool_calls: chunk.data.tool_calls,
                 conversationId: chunk.data.conversation_id ?? conversationId ?? null,
               });
-              if (chunk.data.conversation_id) {
-                setConversationId(chunk.data.conversation_id);
-              }
-              return;
             }
-
-            if (chunk.event === "delta") {
-              setResponsePhase("streaming");
-              patchAssistant((message) => ({
-                ...message,
-                content: message.content ? `${message.content} ${chunk.data.text ?? ""}`.trim() : (chunk.data.text ?? ""),
-              }));
-              return;
-            }
-
-            if (chunk.event === "done") {
-              setResponsePhase("idle");
-              patchAssistant((message) => ({
-                ...message,
-                content: chunk.data.answer ?? message.content,
-                conversationId: chunk.data.conversation_id ?? message.conversationId ?? conversationId ?? null,
-              }));
-              if (chunk.data.conversation_id) {
-                setConversationId(chunk.data.conversation_id);
-              }
+            if (chunk.data.conversation_id) {
+              setConversationId(chunk.data.conversation_id);
             }
           }, streamController.signal);
         } catch (streamError) {
