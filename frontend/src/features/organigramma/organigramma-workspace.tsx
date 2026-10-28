@@ -3355,7 +3355,6 @@ function WhoSeesWho({
   visibility: OrgVisibilityResult | null;
   onOpenPerson: (id: number) => void;
 }) {
-  const overrideCount = visibility?.units.filter((u) => u.via === "override").length ?? 0;
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
       <div className="rounded-2xl border border-[#e6ebe5] bg-gradient-to-b from-white to-[#fbfcfa] p-4 shadow-[0_14px_40px_rgba(15,23,42,0.06)]">
@@ -3380,69 +3379,7 @@ function WhoSeesWho({
 
       <div className="flex flex-col gap-4">
         {visibility ? (
-          <>
-            <div className="rounded-2xl border border-[#e6ebe5] bg-gradient-to-b from-white to-[#fbfcfa] p-4 shadow-[0_14px_40px_rgba(15,23,42,0.06)]">
-              <div className="flex flex-wrap items-center gap-3">
-                <Avatar name={visibility.viewer.full_name ?? visibility.viewer.username} size={44} />
-                <div className="min-w-0">
-                  <div className="font-serif text-[18px] font-semibold">{visibility.viewer.full_name ?? visibility.viewer.username}</div>
-                  <div className="text-[12px] text-[#5f6d61]">{visibility.full ? "super_admin · vede l'intera struttura" : `RBAC: ${visibility.viewer.rbac_role}`}</div>
-                </div>
-              </div>
-              <div className="mt-4 grid grid-cols-3 gap-3">
-                <Metric value={visibility.units.length} label="Unità visibili" tone="green" />
-                <Metric value={overrideCount} label="da Override" tone="amber" />
-                <Metric value={visibility.people.length} label="Persone visibili" tone="teal" />
-              </div>
-              <div className="mt-4 flex flex-wrap items-center gap-4 text-[11.5px] text-[#5f6d61]">
-                <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full border border-[#bcd9bf] bg-[#D3EAD4]" /> Da gerarchia (cascata)</span>
-                <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full border border-[#e7c89a] bg-[#fdebd0]" /> Da override (eccezione)</span>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[#e6ebe5] bg-white p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Insieme effettivo di unità</div>
-              {visibility.units.length ? (
-                <ul className="mt-3 flex flex-col gap-1.5">
-                  {visibility.units.map((u) => (
-                    <li key={u.org_unit_id} className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2", u.via === "override" ? "border-[#f0ddba] bg-[#fffdf8]" : "border-[#dceadf] bg-[#f3faf5]")}>
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: u.via === "override" ? "#e7a93f" : "#1D9E75" }} />
-                      <span className="text-[13px] font-semibold">{u.nome}</span>
-                      <TypeChip tipo={u.tipo} />
-                      {u.via === "override" ? (
-                        <Pill className="border-[#e7c89a] bg-[#fdf3e3] text-[#b45309]">override{u.scope ? ` · ${SCOPE_LABEL[u.scope]}` : ""}</Pill>
-                      ) : (
-                        <Pill className="border-[#bfe5d6] bg-[#e0f3ec] text-[#0f6a4e]">gerarchia</Pill>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="mt-3 rounded-xl border border-dashed border-[#d8e3d9] bg-[#fafdf9] p-6 text-center text-[12.5px] text-[#5f6d61]">Nessun perimetro gerarchico né override attivi.</div>
-              )}
-            </div>
-
-            <div className="rounded-2xl border border-[#e6ebe5] bg-white p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Persone visibili · {visibility.people.length}</div>
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {visibility.people.map((p) => (
-                  <button
-                    key={p.user_id}
-                    type="button"
-                    onClick={() => onOpenPerson(p.user_id)}
-                    className={cn("flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors hover:shadow-[0_8px_24px_rgba(15,23,42,0.06)]", p.via === "override" ? "border-[#f0ddba] bg-[#fffdf8]" : "border-[#e6ebe5] bg-white")}
-                  >
-                    <Avatar name={p.full_name} size={30} tone={p.via === "override" ? "amber" : "green"} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12.5px] font-semibold">{p.full_name ?? `#${p.user_id}`}</span>
-                      <span className="block truncate text-[11px] text-[#5f6d61]">{p.title ?? "—"}</span>
-                    </span>
-                    <span className={cn("h-2 w-2 shrink-0 rounded-full", p.via === "override" ? "bg-[#e7a93f]" : "bg-[#1D9E75]")} />
-                  </button>
-                ))}
-              </div>
-            </div>
-          </>
+          <VisibilityResultPanel visibility={visibility} onOpenPerson={onOpenPerson} />
         ) : (
           <div className="rounded-2xl border border-[#e6ebe5] bg-white p-8 text-center text-[12.5px] text-[#5f6d61]">Seleziona un utente per calcolarne la visibilità effettiva.</div>
         )}
@@ -3450,6 +3387,76 @@ function WhoSeesWho({
     </div>
   );
 }
+
+function VisibilityResultPanel({ visibility, onOpenPerson }: { visibility: OrgVisibilityResult; onOpenPerson: (id: number) => void }) {
+  const viewerName = visibility.viewer.full_name ?? visibility.viewer.username;
+  return (
+    <>
+      <div className="rounded-2xl border border-[#e6ebe5] bg-gradient-to-b from-white to-[#fbfcfa] p-4 shadow-[0_14px_40px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-wrap items-center gap-3">
+          <Avatar name={viewerName} size={44} />
+          <div className="min-w-0">
+            <div className="font-serif text-[18px] font-semibold">{viewerName}</div>
+            <div className="text-[12px] text-[#5f6d61]">{visibility.full ? "super_admin · vede l'intera struttura" : `RBAC: ${visibility.viewer.rbac_role}`}</div>
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-3">
+          <Metric value={visibility.units.length} label="Unità visibili" tone="green" />
+          <Metric value={visibility.units.filter((u) => u.via === "override").length} label="da Override" tone="amber" />
+          <Metric value={visibility.people.length} label="Persone visibili" tone="teal" />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-4 text-[11.5px] text-[#5f6d61]">
+          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full border border-[#bcd9bf] bg-[#D3EAD4]" /> Da gerarchia (cascata)</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full border border-[#e7c89a] bg-[#fdebd0]" /> Da override (eccezione)</span>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#e6ebe5] bg-white p-4">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Insieme effettivo di unità</div>
+        {visibility.units.length ? (
+          <ul className="mt-3 flex flex-col gap-1.5">
+            {visibility.units.map((u) => (
+              <li key={u.org_unit_id} className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2", u.via === "override" ? "border-[#f0ddba] bg-[#fffdf8]" : "border-[#dceadf] bg-[#f3faf5]")}>
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: u.via === "override" ? "#e7a93f" : "#1D9E75" }} />
+                <span className="text-[13px] font-semibold">{u.nome}</span>
+                <TypeChip tipo={u.tipo} />
+                {u.via === "override" ? (
+                  <Pill className="border-[#e7c89a] bg-[#fdf3e3] text-[#b45309]">override{u.scope ? ` · ${SCOPE_LABEL[u.scope]}` : ""}</Pill>
+                ) : (
+                  <Pill className="border-[#bfe5d6] bg-[#e0f3ec] text-[#0f6a4e]">gerarchia</Pill>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-3 rounded-xl border border-dashed border-[#d8e3d9] bg-[#fafdf9] p-6 text-center text-[12.5px] text-[#5f6d61]">Nessun perimetro gerarchico né override attivi.</div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-[#e6ebe5] bg-white p-4">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Persone visibili · {visibility.people.length}</div>
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {visibility.people.map((p) => (
+            <button
+              key={p.user_id}
+              type="button"
+              onClick={() => onOpenPerson(p.user_id)}
+              className={cn("flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors hover:shadow-[0_8px_24px_rgba(15,23,42,0.06)]", p.via === "override" ? "border-[#f0ddba] bg-[#fffdf8]" : "border-[#e6ebe5] bg-white")}
+            >
+              <Avatar name={p.full_name} size={30} tone={p.via === "override" ? "amber" : "green"} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12.5px] font-semibold">{p.full_name ?? `#${p.user_id}`}</span>
+                <span className="block truncate text-[11px] text-[#5f6d61]">{p.title ?? "—"}</span>
+              </span>
+              <span className={cn("h-2 w-2 shrink-0 rounded-full", p.via === "override" ? "bg-[#e7a93f]" : "bg-[#1D9E75]")} />
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
 
 function Metric({ value, label, tone }: { value: number; label: string; tone: "green" | "amber" | "teal" }) {
   const map = {

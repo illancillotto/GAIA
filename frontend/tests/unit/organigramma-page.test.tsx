@@ -395,6 +395,49 @@ describe("Organigramma page", () => {
     expect(screen.getByText("Persone visibili · 1")).toBeInTheDocument();
   });
 
+  test("renders the effective visibility summary, unit rows and people with their origin tones", async () => {
+    mocks.getOrgVisibility.mockResolvedValue({
+      ...visibility, full: false,
+      viewer: { ...visibility.viewer, full_name: null, username: "msanna", rbac_role: "admin" },
+      units: [
+        visibility.units[0],
+        { ...visibility.units[0], org_unit_id: "u2", nome: "Settore Idraulico", via: "override", scope: null },
+        { ...visibility.units[0], org_unit_id: "u3", nome: "Settore Irriguo", via: "override", scope: "full" },
+      ],
+      people: [
+        { user_id: 1, full_name: "Mario Sanna", title: "Direttore Generale", org_unit_id: "u1", via: "gerarchia", scope: "read" },
+        { user_id: 3, full_name: "Luca Piras", title: null, org_unit_id: "u2", via: "override", scope: "read" },
+      ],
+    });
+    await openVisibility();
+
+    const heading = await screen.findByText("RBAC: admin");
+    expect(heading.previousElementSibling).toHaveTextContent("msanna");
+    expect(screen.getByText("Unità visibili").previousElementSibling).toHaveTextContent("3");
+    expect(screen.getByText("da Override").previousElementSibling).toHaveTextContent("2");
+    expect(screen.getByText("Persone visibili").previousElementSibling).toHaveTextContent("2");
+    expect(screen.getByText("Persone visibili · 2")).toBeInTheDocument();
+
+    const rows = screen.getByText("Insieme effettivo di unità").nextElementSibling!.querySelectorAll("li");
+    expect([...rows].map((row) => row.textContent)).toEqual([
+      expect.stringContaining("gerarchia"),
+      expect.stringMatching(/override$/),
+      expect.stringContaining("override · Completo"),
+    ]);
+    expect(rows[0]).toHaveClass("border-[#dceadf]", "bg-[#f3faf5]");
+    expect(rows[1]).toHaveClass("border-[#f0ddba]", "bg-[#fffdf8]");
+    expect((rows[0].firstElementChild as HTMLElement).style.background).toBe("rgb(29, 158, 117)");
+    expect((rows[1].firstElementChild as HTMLElement).style.background).toBe("rgb(231, 169, 63)");
+
+    const hierarchyPerson = screen.getByRole("button", { name: /Direttore Generale/ });
+    const overridePerson = screen.getByRole("button", { name: /Luca Piras/ });
+    expect(hierarchyPerson).toHaveClass("border-[#e6ebe5]", "bg-white");
+    expect(hierarchyPerson.lastElementChild).toHaveClass("bg-[#1D9E75]");
+    expect(overridePerson).toHaveClass("border-[#f0ddba]", "bg-[#fffdf8]");
+    expect(overridePerson.lastElementChild).toHaveClass("bg-[#e7a93f]");
+    expect(within(overridePerson).getByText("—")).toBeInTheDocument();
+  });
+
   test("shows an empty effective perimeter and recovers from visibility API errors", async () => {
     mocks.getOrgVisibility.mockRejectedValueOnce(new Error("Visibilità indisponibile"));
     mocks.getOrgVisibility.mockResolvedValue({ ...visibility, full: false, units: [], people: [] });
