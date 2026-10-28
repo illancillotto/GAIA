@@ -289,6 +289,35 @@ describe("NetworkAlertsPage cards", () => {
     );
   });
 
+  test("disables only the pending case save and keeps edited classification and notes in the saved payload", async () => {
+    let resolveUpdate!: (value: NetworkAlert) => void;
+    mocks.updateAlert.mockReturnValueOnce(new Promise((resolve) => (resolveUpdate = resolve)));
+    await renderPage([
+      makeAlert({ id: 10, alert_type: "VPN_BYPASS_SUSPECTED", title: "Caso A", verification_notes: "Nota A" }),
+      makeAlert({ id: 11, alert_type: "ARP_EPHEMERAL_DEVICE", title: "Caso B" }),
+    ]);
+
+    const card = alertCard("Caso A");
+    const [, classification] = within(card).getAllByRole("combobox");
+    fireEvent.change(classification, { target: { value: "tolerated" } });
+    expect(within(card).getByRole("textbox")).toHaveValue("Nota A");
+    fireEvent.click(within(card).getByRole("button", { name: "Salva gestione caso" }));
+
+    expect(mocks.updateAlert).toHaveBeenCalledWith("token", 10, {
+      assigned_to_user_id: null,
+      verification_status: "tolerated",
+      verification_notes: "Nota A",
+    });
+    expect(within(alertCard("Caso A")).getByRole("button", { name: "Salva gestione caso" })).toBeDisabled();
+    expect(within(alertCard("Caso A")).getByRole("button", { name: "Segna risolto" })).toBeDisabled();
+    expect(within(alertCard("Caso B")).getByRole("button", { name: "Salva gestione caso" })).not.toBeDisabled();
+
+    await act(async () => {
+      resolveUpdate(makeAlert({ id: 10, alert_type: "VPN_BYPASS_SUSPECTED", title: "Caso A", verification_status: "tolerated" }));
+    });
+    expect(within(alertCard("Caso A")).getByRole("button", { name: "Salva gestione caso" })).not.toBeDisabled();
+  });
+
   test("saves an untouched case without notes as an empty string", async () => {
     mocks.updateAlert.mockResolvedValue(makeAlert({ id: 9, alert_type: "VPN_BYPASS_SUSPECTED", title: "Caso vuoto" }));
     await renderPage([makeAlert({ id: 9, alert_type: "VPN_BYPASS_SUSPECTED", title: "Caso vuoto", status: "resolved" })]);

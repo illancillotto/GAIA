@@ -1,60 +1,23 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { useAppShellContext } from "@/components/layout/app-shell-context";
+import { AlertCard, type AlertCardProps, type AlertVerificationStatus, isBypassCaseAlert } from "@/components/network/network-alert-card";
 import { NetworkModulePage } from "@/components/network/network-module-page";
-import { NetworkStatusBadge } from "@/components/network/network-status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon } from "@/components/ui/icons";
 import { getNetworkAlerts, listNetworkDeviceAssignees, updateNetworkAlert } from "@/lib/api";
 import { canAccessNetworkTracking } from "@/lib/network-tracking-access";
 import type { NetworkAlert, NetworkAssignedUserSummary } from "@/types/api";
 
-type AlertVerificationStatus =
-  | "pending"
-  | "investigating"
-  | "confirmed"
-  | "false_positive"
-  | "tolerated";
-
-type AlertBucketProps = {
+type AlertBucketProps = Omit<AlertCardProps, "alert"> & {
   alerts: NetworkAlert[];
   emptyTitle: string;
   emptyDescription: string;
-  pendingAlertId: number | null;
-  assignees: NetworkAssignedUserSummary[];
-  draftAssignments: Record<number, string>;
-  draftVerificationStatuses: Record<number, AlertVerificationStatus>;
-  draftNotes: Record<number, string>;
-  onAlertUpdate: (alertId: number, payload: { status?: "resolved" | "ignored"; assigned_to_user_id?: number | null; verification_status?: AlertVerificationStatus; verification_notes?: string | null }) => void;
-  onDraftAssignmentChange: (alertId: number, value: string) => void;
-  onDraftVerificationStatusChange: (alertId: number, value: AlertVerificationStatus) => void;
-  onDraftNotesChange: (alertId: number, value: string) => void;
 };
 
-function AlertCardList({
-  alerts,
-  emptyTitle,
-  emptyDescription,
-  pendingAlertId,
-  assignees,
-  draftAssignments,
-  draftVerificationStatuses,
-  draftNotes,
-  onAlertUpdate,
-  onDraftAssignmentChange,
-  onDraftVerificationStatusChange,
-  onDraftNotesChange,
-}: AlertBucketProps) {
-  const isBypassCaseAlert = (alert: NetworkAlert) =>
-    alert.alert_type === "VPN_BYPASS_SUSPECTED"
-    || alert.alert_type === "VPN_BYPASS_TRANSIENT_DEVICE"
-    || alert.alert_type === "ARP_EPHEMERAL_DEVICE"
-    || alert.alert_type === "ARP_MAC_CHANGE_SUSPECTED"
-    || alert.alert_type === "ARP_IP_ROTATION_SUSPECTED";
-
+function AlertCardList({ alerts, emptyTitle, emptyDescription, ...cardProps }: AlertBucketProps) {
   if (alerts.length === 0) {
     return (
       <EmptyState
@@ -68,103 +31,7 @@ function AlertCardList({
   return (
     <div className="space-y-4">
       {alerts.map((alert) => (
-        <article key={alert.id} className="panel-card">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-gray-900">{alert.title}</p>
-              <p className="mt-1 text-sm text-gray-500">{alert.message || "Nessun dettaglio ulteriore."}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <NetworkStatusBadge status={alert.severity} />
-              <NetworkStatusBadge status={alert.status} />
-            </div>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-gray-400">
-            <span>Tipo: {alert.alert_type}</span>
-            <span>Creato: {new Date(alert.created_at).toLocaleString("it-IT")}</span>
-            {alert.assigned_to_full_name || alert.assigned_to_username ? <span>Owner: {alert.assigned_to_full_name || alert.assigned_to_username}</span> : null}
-            <span>Verifica: {alert.verification_status}</span>
-            {alert.status === "open" ? (
-              <>
-                <button
-                  type="button"
-                  className="font-medium text-[#1D4E35]"
-                  disabled={pendingAlertId === alert.id}
-                  onClick={() => onAlertUpdate(alert.id, { status: "resolved" })}
-                >
-                  Segna risolto
-                </button>
-                <button
-                  type="button"
-                  className="font-medium text-gray-500"
-                  disabled={pendingAlertId === alert.id}
-                  onClick={() => onAlertUpdate(alert.id, { status: "ignored" })}
-                >
-                  Ignora
-                </button>
-              </>
-            ) : null}
-            {alert.scan_id ? (
-              <Link href={`/network/scans/${alert.scan_id}`} className="font-medium text-[#1D4E35]">
-                Snapshot #{alert.scan_id}
-              </Link>
-            ) : null}
-          </div>
-          {isBypassCaseAlert(alert) ? (
-            <div className="mt-4 grid gap-3 rounded-2xl border border-[#E6F0EA] bg-[#FAFCFA] p-4 md:grid-cols-2">
-              <label className="text-sm text-gray-700">
-                Assegnatario
-                <select className="form-control mt-1" value={draftAssignments[alert.id] ?? String(alert.assigned_to_user_id ?? "")} onChange={(event) => onDraftAssignmentChange(alert.id, event.target.value)}>
-                  <option value="">Non assegnato</option>
-                  {assignees.map((assignee) => (
-                    <option key={assignee.id} value={String(assignee.id)}>
-                      {assignee.full_name || assignee.username}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-sm text-gray-700">
-                Classificazione
-                <select
-                  className="form-control mt-1"
-                  value={draftVerificationStatuses[alert.id] ?? alert.verification_status}
-                  onChange={(event) => onDraftVerificationStatusChange(alert.id, event.target.value as AlertVerificationStatus)}
-                >
-                  <option value="pending">pending</option>
-                  <option value="investigating">investigating</option>
-                  <option value="confirmed">confirmed</option>
-                  <option value="false_positive">false_positive</option>
-                  <option value="tolerated">tolerated</option>
-                </select>
-              </label>
-              <label className="md:col-span-2 text-sm text-gray-700">
-                Note verifica
-                <textarea
-                  className="form-control mt-1 min-h-[88px]"
-                  value={draftNotes[alert.id] ?? alert.verification_notes ?? ""}
-                  onChange={(event) => onDraftNotesChange(alert.id, event.target.value)}
-                  placeholder="Esito verifica, motivo del falso positivo o decisione di tolleranza."
-                />
-              </label>
-              <div className="md:col-span-2 flex justify-end">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  disabled={pendingAlertId === alert.id}
-                  onClick={() =>
-                    onAlertUpdate(alert.id, {
-                      assigned_to_user_id: draftAssignments[alert.id] ? Number(draftAssignments[alert.id]) : null,
-                      verification_status: draftVerificationStatuses[alert.id] ?? alert.verification_status,
-                      verification_notes: draftNotes[alert.id] ?? alert.verification_notes ?? "",
-                    })
-                  }
-                >
-                  Salva gestione caso
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </article>
+        <AlertCard key={alert.id} alert={alert} {...cardProps} />
       ))}
     </div>
   );
@@ -180,14 +47,7 @@ function VpnBypassCaseKpis({ alerts, onSelect }: { alerts: NetworkAlert[]; onSel
     return null;
   }
 
-  const vpnBypassAlerts = alerts.filter(
-    (alert) =>
-      alert.alert_type === "VPN_BYPASS_SUSPECTED"
-      || alert.alert_type === "VPN_BYPASS_TRANSIENT_DEVICE"
-      || alert.alert_type === "ARP_EPHEMERAL_DEVICE"
-      || alert.alert_type === "ARP_MAC_CHANGE_SUSPECTED"
-      || alert.alert_type === "ARP_IP_ROTATION_SUSPECTED",
-  );
+  const vpnBypassAlerts = alerts.filter(isBypassCaseAlert);
   const unassignedVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.assigned_to_user_id === null);
   const investigatingVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.verification_status === "investigating");
   const confirmedVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.verification_status === "confirmed");
