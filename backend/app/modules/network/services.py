@@ -728,6 +728,20 @@ def _resolve_snmp_metadata(ip_address: str) -> EnrichmentMetadata:
         return EnrichmentMetadata()
 
 
+def _overwrite_with_truthy_values(metadata: EnrichmentMetadata, **values: str | None) -> None:
+    # Same as `field = value or field`: empty or missing values never clear what is already set.
+    for field, value in values.items():
+        if value:
+            setattr(metadata, field, value)
+
+
+def _fill_missing_values(metadata: EnrichmentMetadata, **values: str | None) -> None:
+    # Same as `field = field or value`: a lower-priority source only fills fields still empty.
+    for field, value in values.items():
+        if not getattr(metadata, field):
+            setattr(metadata, field, value)
+
+
 def _collect_enrichment(ip_address: str, open_ports: Iterable[int]) -> EnrichmentMetadata:
     metadata = EnrichmentMetadata(
         dns_name=_resolve_dns_name(ip_address),
@@ -735,43 +749,39 @@ def _collect_enrichment(ip_address: str, open_ports: Iterable[int]) -> Enrichmen
         netbios_name=_resolve_netbios_name(ip_address),
         metadata_sources={},
     )
-    if metadata.dns_name:
-        metadata.metadata_sources["dns"] = metadata.dns_name
-    if metadata.mdns_name:
-        metadata.metadata_sources["mdns"] = metadata.mdns_name
-    if metadata.netbios_name:
-        metadata.metadata_sources["netbios"] = metadata.netbios_name
+    for source_key, source_name in (("dns", metadata.dns_name), ("mdns", metadata.mdns_name), ("netbios", metadata.netbios_name)):
+        if source_name:
+            metadata.metadata_sources[source_key] = source_name
 
     if 161 in set(open_ports):
         snmp_data = _resolve_snmp_metadata(ip_address)
-        metadata.snmp_name = snmp_data.snmp_name or metadata.snmp_name
-        metadata.vendor = snmp_data.vendor or metadata.vendor
-        metadata.model_name = snmp_data.model_name or metadata.model_name
-        metadata.operating_system = snmp_data.operating_system or metadata.operating_system
+        _overwrite_with_truthy_values(
+            metadata,
+            snmp_name=snmp_data.snmp_name,
+            vendor=snmp_data.vendor,
+            model_name=snmp_data.model_name,
+            operating_system=snmp_data.operating_system,
+        )
         if snmp_data.metadata_sources:
             metadata.metadata_sources.update(snmp_data.metadata_sources)
 
     if 80 in set(open_ports) or 443 in set(open_ports):
         http_data = _resolve_http_metadata(ip_address, open_ports)
-        metadata.http_title = http_data.http_title or metadata.http_title
-        metadata.http_server = http_data.http_server or metadata.http_server
-        metadata.vendor = metadata.vendor or http_data.vendor
-        metadata.model_name = metadata.model_name or http_data.model_name
-        metadata.operating_system = metadata.operating_system or http_data.operating_system
+        _overwrite_with_truthy_values(metadata, http_title=http_data.http_title, http_server=http_data.http_server)
+        _fill_missing_values(
+            metadata,
+            vendor=http_data.vendor,
+            model_name=http_data.model_name,
+            operating_system=http_data.operating_system,
+        )
         if http_data.metadata_sources:
             metadata.metadata_sources.update(http_data.metadata_sources)
 
-    metadata.hostname_source = (
-        "snmp"
-        if metadata.snmp_name
-        else "netbios"
-        if metadata.netbios_name
-        else "mdns"
-        if metadata.mdns_name
-        else "dns"
-        if metadata.dns_name
-        else None
-    )
+    # Highest priority first; hostname_source is still None here.
+    for hostname_source, hostname in (("snmp", metadata.snmp_name), ("netbios", metadata.netbios_name), ("mdns", metadata.mdns_name), ("dns", metadata.dns_name)):
+        if hostname:
+            metadata.hostname_source = hostname_source
+            break
 
     return metadata
 
