@@ -490,7 +490,6 @@ def _create_staging_table(
     schema_name: str | None,
     table_name: str,
     validated: GisValidatedShapefile,
-    source_srid: int,
 ) -> None:
     qualified = _qualified_table(schema_name, table_name)
     if schema_name is not None:
@@ -522,7 +521,7 @@ def _create_staging_table(
             "attributes_json": json.dumps(attributes, ensure_ascii=False, sort_keys=True),
             "geometry_json": json.dumps(geometry, ensure_ascii=False, sort_keys=True) if geometry is not None else None,
             "geometry_type": geometry.get("type") if geometry is not None else None,
-            "source_srid": source_srid,
+            "source_srid": validated.source_srid,
         }
         for index, (attributes, geometry) in enumerate(validated.records, start=1)
     ]
@@ -1090,6 +1089,20 @@ def set_layer_active(db: Session, layer_id: UUID, is_active: bool, current_user:
     return _layer_response(layer, _admin_flags())
 
 
+def _write_shapefile_import_staging_audit(
+    db: Session, item: GisShapefileImport, actor: ApplicationUser, event_type: str
+) -> None:
+    _write_audit(
+        db,
+        event_type=event_type,
+        actor=actor,
+        layer_id=None,
+        target_type="shapefile_import",
+        target_id=item.id,
+        payload={"staging_schema": item.staging_schema, "staging_table": item.staging_table},
+    )
+
+
 def create_shapefile_import(
     db: Session,
     *,
@@ -1142,7 +1155,6 @@ def create_shapefile_import(
         schema_name=staging_schema,
         table_name=staging_table,
         validated=validated,
-        source_srid=validated.source_srid,
     )
     item.staging_schema = staging_schema
     item.staging_table = staging_table
@@ -1166,15 +1178,7 @@ def create_shapefile_import(
         target_id=item.id,
         payload={"workspace": item.workspace, "target_layer_name": item.target_layer_name, "feature_count": item.feature_count},
     )
-    _write_audit(
-        db,
-        event_type="shapefile_import.validated",
-        actor=current_user,
-        layer_id=None,
-        target_type="shapefile_import",
-        target_id=item.id,
-        payload={"staging_schema": item.staging_schema, "staging_table": item.staging_table},
-    )
+    _write_shapefile_import_staging_audit(db, item, current_user, "shapefile_import.validated")
     db.commit()
     db.refresh(item)
     return _shapefile_import_response(item)
@@ -1406,15 +1410,7 @@ def validate_shapefile_import(db: Session, import_id: UUID, current_user: Applic
         item.status = GisShapefileImportStatus.validated.value
         item.validated_at = datetime.now(UTC)
         db.flush()
-        _write_audit(
-            db,
-            event_type="shapefile_import.validated",
-            actor=current_user,
-            layer_id=None,
-            target_type="shapefile_import",
-            target_id=item.id,
-            payload={"staging_schema": item.staging_schema, "staging_table": item.staging_table},
-        )
+        _write_shapefile_import_staging_audit(db, item, current_user, "shapefile_import.validated")
         db.commit()
         db.refresh(item)
     return _shapefile_import_response(item)
@@ -1429,15 +1425,7 @@ def reject_shapefile_import(db: Session, import_id: UUID, current_user: Applicat
         item.status = GisShapefileImportStatus.rejected.value
         item.rejected_at = datetime.now(UTC)
         db.flush()
-        _write_audit(
-            db,
-            event_type="shapefile_import.rejected",
-            actor=current_user,
-            layer_id=None,
-            target_type="shapefile_import",
-            target_id=item.id,
-            payload={"staging_schema": item.staging_schema, "staging_table": item.staging_table},
-        )
+        _write_shapefile_import_staging_audit(db, item, current_user, "shapefile_import.rejected")
         db.commit()
         db.refresh(item)
     return _shapefile_import_response(item)

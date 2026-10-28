@@ -2406,7 +2406,6 @@ def test_shapefile_staging_helpers_cover_schema_qualified_tables() -> None:
         schema_name=schema_name,
         table_name=table_name,
         validated=validated,
-        source_srid=4326,
     )
     gis_services._drop_staging_table(fake_db, schema_name=schema_name, table_name=table_name)
 
