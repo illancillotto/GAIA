@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ProtectedPage } from "@/components/app/protected-page";
 import { ElaborazioneBatchProgress } from "@/components/elaborazioni/batch-progress";
+import { BatchRequestDetailsCell } from "@/components/elaborazioni/batch-request-details-cell";
 import { batchRequestCredentialName, latestBatchRequests } from "@/components/elaborazioni/batch-statistics";
 import { ElaborazioneCaptchaDialog } from "@/components/elaborazioni/captcha-dialog";
 import {
@@ -456,15 +457,6 @@ export function ElaborazioneBatchDetailWorkspace({
     return request.current_operation;
   }
 
-  function getArtifactActionClassName(disabled = false): string {
-    return [
-      "inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold transition",
-      disabled
-        ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400"
-        : "border-[#cfe0d5] bg-[#f3f8f4] text-[#1D4E35] hover:border-[#1D4E35] hover:bg-[#e8f2eb]",
-    ].join(" ");
-  }
-
   const canCancelBatch = batch != null && !["completed", "cancelled"].includes(batch.status);
   const canRetryFailedBatch = batch != null && batch.failed_items > 0 && batch.status !== "processing";
   const canStartBatch = batch != null && ["pending", "failed", "cancelled"].includes(batch.status);
@@ -649,47 +641,14 @@ export function ElaborazioneBatchDetailWorkspace({
                               : "—"}
                       </td>
                       <td className="text-xs text-gray-500">{batchRequestCredentialName(request.sister_credential_id, batch.statistics)}</td>
-                      <td className="text-xs text-gray-500">
-                        <ElaborazioneOperationMessage value={request.error_message} />
-                        {request.artifact_dir ? (
-                          <div className="mt-2">
-                            <div className="flex flex-wrap gap-3">
-                              <button
-                                className={getArtifactActionClassName(artifactBusyRequestId === request.id)}
-                                disabled={artifactBusyRequestId === request.id}
-                                onClick={() => void handleDownloadRequestArtifacts(request.id)}
-                                type="button"
-                              >
-                                {artifactBusyRequestId === request.id ? "Download artifact..." : "Scarica artifact"}
-                              </button>
-                              {artifactPreviewLoadingIds[request.id] ? (
-                                <span className="text-[11px] text-gray-400">Caricamento preview...</span>
-                              ) : null}
-                              {artifactPreviewUrls[request.id] ? (
-                                <button
-                                  className={getArtifactActionClassName()}
-                                  onClick={() => void handleOpenPreviewModal(request)}
-                                  type="button"
-                                >
-                                  {request.status === "completed" ? "Preview PDF" : "Preview screenshot"}
-                                </button>
-                              ) : null}
-                            </div>
-                          </div>
-                        ) : null}
-                        {request.status === "completed" && request.document_id && (!request.artifact_dir || !artifactPreviewUrls[request.id]) ? (
-                          <div className="mt-2">
-                            <button
-                              className={getArtifactActionClassName(artifactPreviewLoadingIds[request.id])}
-                              disabled={artifactPreviewLoadingIds[request.id]}
-                              onClick={() => void handleOpenPreviewModal(request)}
-                              type="button"
-                            >
-                              {artifactPreviewLoadingIds[request.id] ? "Caricamento PDF..." : "Preview PDF"}
-                            </button>
-                          </div>
-                        ) : null}
-                      </td>
+                      <BatchRequestDetailsCell
+                        request={request}
+                        artifactBusy={artifactBusyRequestId === request.id}
+                        previewLoading={artifactPreviewLoadingIds[request.id]}
+                        previewUrl={artifactPreviewUrls[request.id]}
+                        onDownloadArtifacts={handleDownloadRequestArtifacts}
+                        onOpenPreview={handleOpenPreviewModal}
+                      />
                     </tr>
                   ))}
                   {filteredRequests.length === 0 ? (
