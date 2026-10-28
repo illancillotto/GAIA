@@ -756,7 +756,7 @@ def _popup_titolare_from_anagrafica_owner(owner: Any) -> ParticellaPopupTitolare
     if not (codice_fiscale or display_name):
         return None
     return ParticellaPopupTitolare(
-        subject_id=str(getattr(owner, "subject_id", None)) if getattr(owner, "subject_id", None) is not None else None,
+        subject_id=None,  # owners are CatIntestatarioResponse, which has no subject_id field
         subject_display_name=display_name,
         cco=None,
         codice_fiscale=codice_fiscale,

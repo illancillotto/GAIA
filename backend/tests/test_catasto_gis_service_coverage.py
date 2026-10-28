@@ -1017,15 +1017,12 @@ def test_load_popup_titolare_reads_owners_only_of_the_latest_25_utenze(db: Sessi
 
 
 def test_popup_titolare_from_anagrafica_owner_variants() -> None:
-    subject_id = uuid.uuid4()
     company = gis_service._popup_titolare_from_anagrafica_owner(
-        SimpleNamespace(
-            codice_fiscale=f" {VAT_CODE} ", ragione_sociale="Laore Sardegna", subject_id=subject_id
-        )
+        SimpleNamespace(codice_fiscale=f" {VAT_CODE} ", ragione_sociale="Laore Sardegna")
     )
     assert company is not None
     assert company.model_dump() == {
-        "subject_id": str(subject_id),
+        "subject_id": None,
         "subject_display_name": "Laore Sardegna",
         "cco": None,
         "codice_fiscale": VAT_CODE,
