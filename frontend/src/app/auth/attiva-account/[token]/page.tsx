@@ -3,6 +3,12 @@
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import {
+  ActivationAlreadyActivated,
+  ActivationDone,
+  ActivationFormCard,
+  ActivationInvalidLink,
+} from "@/components/auth/account-activation-panels";
 import { getApiBaseUrl } from "@/lib/api";
 
 type ActivationInfo = {
@@ -13,11 +19,15 @@ type ActivationInfo = {
   already_activated: boolean;
 };
 
+function inviteError(payload: { detail?: unknown } | null, res: Response): Error {
+  return new Error(String(payload?.detail ?? res.statusText ?? "Errore"));
+}
+
 async function fetchActivationInfo(token: string): Promise<ActivationInfo> {
   const res = await fetch(`${getApiBaseUrl()}/auth/user-invite/${token}`, { cache: "no-store" });
   if (!res.ok) {
     const payload = await res.json().catch(() => null);
-    throw new Error(String(payload?.detail ?? res.statusText ?? "Errore"));
+    throw inviteError(payload, res);
   }
   return res.json() as Promise<ActivationInfo>;
 }
@@ -31,7 +41,7 @@ async function submitActivation(token: string, password: string) {
   });
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(String(payload?.detail ?? res.statusText ?? "Errore"));
+    throw inviteError(payload, res);
   }
   return payload as { user_id: number; username: string; message: string };
 }
@@ -79,48 +89,15 @@ export default function AccountActivationPage() {
   }
 
   if (done) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f5f7f4] p-6">
-        <div className="w-full max-w-sm rounded-[28px] border border-emerald-100 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-semibold text-gray-900">Account attivato</h1>
-          <p className="mt-2 text-sm text-gray-600">Puoi ora accedere a GAIA con password o Google.</p>
-          <button
-            onClick={() => router.push("/login")}
-            className="mt-6 w-full rounded-full bg-[#1D4E35] py-3 text-sm font-semibold text-white transition hover:bg-[#163d2a]"
-          >
-            Vai al login
-          </button>
-        </div>
-      </div>
-    );
+    return <ActivationDone onGoToLogin={() => router.push("/login")} />;
   }
 
   if (loadError) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f5f7f4] p-6">
-        <div className="w-full max-w-sm rounded-[28px] border border-rose-100 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-semibold text-gray-900">Link non valido</h1>
-          <p className="mt-2 text-sm text-gray-600">{loadError}</p>
-        </div>
-      </div>
-    );
+    return <ActivationInvalidLink message={loadError} />;
   }
 
   if (info?.already_activated) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f5f7f4] p-6">
-        <div className="w-full max-w-sm rounded-[28px] border border-gray-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-semibold text-gray-900">Account già attivato</h1>
-          <p className="mt-2 text-sm text-gray-600">Questo link non è più utilizzabile. Accedi normalmente.</p>
-          <button
-            onClick={() => router.push("/login")}
-            className="mt-6 w-full rounded-full bg-[#1D4E35] py-3 text-sm font-semibold text-white transition hover:bg-[#163d2a]"
-          >
-            Vai al login
-          </button>
-        </div>
-      </div>
-    );
+    return <ActivationAlreadyActivated onGoToLogin={() => router.push("/login")} />;
   }
 
   if (!info) {
@@ -132,56 +109,16 @@ export default function AccountActivationPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#f5f7f4] p-6">
-      <div className="w-full max-w-sm rounded-[28px] border border-[#e6ebe5] bg-white p-8 shadow-sm">
-        <div className="mb-6 text-center">
-          <h1 className="text-xl font-semibold text-gray-900">Attiva il tuo account GAIA</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Username <strong>{info.username}</strong> • {info.email}
-          </p>
-        </div>
-
-        <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
-          <div>
-            <label className="label-caption mb-1 block">Nuova password</label>
-            <input
-              type="password"
-              className="form-control w-full"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Minimo 8 caratteri"
-              required
-              autoComplete="new-password"
-            />
-          </div>
-          <div>
-            <label className="label-caption mb-1 block">Conferma password</label>
-            <input
-              type="password"
-              className="form-control w-full"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              placeholder="Ripeti la password"
-              required
-              autoComplete="new-password"
-            />
-          </div>
-
-          {submitError ? (
-            <p className="rounded-[14px] border border-rose-100 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-              {submitError}
-            </p>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-full bg-[#1D4E35] py-3 text-sm font-semibold text-white transition hover:bg-[#163d2a] disabled:opacity-50"
-          >
-            {submitting ? "Attivazione in corso..." : "Attiva account"}
-          </button>
-        </form>
-      </div>
-    </div>
+    <ActivationFormCard
+      username={info.username}
+      email={info.email}
+      password={password}
+      confirmPassword={confirmPassword}
+      submitError={submitError}
+      submitting={submitting}
+      onPasswordChange={setPassword}
+      onConfirmPasswordChange={setConfirmPassword}
+      onSubmit={handleSubmit}
+    />
   );
 }
