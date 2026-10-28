@@ -971,64 +971,66 @@ def _upsert_utenza_intestatario_link(
     subject: AnagraficaSubject | None,
     collected_at: datetime,
 ) -> None:
+    # Certificate values first; a historic row replaces them under a single check.
+    link = CatUtenzaIntestatario(
+        utenza_id=utenza.id,
+        subject_id=subject.id if subject else None,
+        idxana=intestatario.idxana,
+        idxesa=intestatario.idxesa,
+        anno_riferimento=utenza.anno_campagna,
+        data_agg=collected_at,
+        codice_fiscale=intestatario.codice_fiscale,
+        denominazione=intestatario.denominazione,
+        data_nascita=intestatario.data_nascita,
+        luogo_nascita=intestatario.luogo_nascita,
+        residenza=intestatario.residenza,
+        comune_residenza=intestatario.comune_residenza,
+        cap=intestatario.cap,
+        titoli=intestatario.titoli,
+        deceduto=intestatario.deceduto,
+        collected_at=collected_at,
+        raw_payload_json=intestatario.model_dump(exclude_none=True, mode="json"),
+    )
+    if history_row is not None:
+        if history_row.idxana:
+            link.idxana = history_row.idxana
+        link.history_id = history_row.history_id
+        link.anno_riferimento = _to_int(history_row.anno)
+        link.data_agg = _parse_datetime_value(history_row.data_agg)
+        link.at = history_row.at
+        link.site = history_row.site
+        link.voltura = history_row.voltura
+        link.op = history_row.op
+        link.sn = history_row.sn
+        if history_row.codice_fiscale:
+            link.codice_fiscale = history_row.codice_fiscale
+        link.partita_iva = history_row.partita_iva
+        if history_row.denominazione:
+            link.denominazione = history_row.denominazione
+        link.data_nascita = _parse_date_ddmmyyyy(history_row.data_nascita)
+        link.luogo_nascita = history_row.luogo_nascita
+        link.sesso = history_row.sesso
+        link.raw_payload_json = history_row.model_dump(by_alias=True, exclude_none=True, mode="json")
     existing = db.scalar(
         select(CatUtenzaIntestatario).where(
             CatUtenzaIntestatario.utenza_id == utenza.id,
-            CatUtenzaIntestatario.history_id == (history_row.history_id if history_row else None),
-            CatUtenzaIntestatario.idxana == (history_row.idxana if history_row and history_row.idxana else intestatario.idxana),
+            CatUtenzaIntestatario.history_id == link.history_id,
+            CatUtenzaIntestatario.idxana == link.idxana,
         )
     )
     if existing is not None:
         return
-
-    residenza = intestatario.residenza
-    comune_residenza = intestatario.comune_residenza
-    cap = intestatario.cap
-    if history_row is not None:
+    if history_row is not None and subject is not None:
         # When available, use the historic detail-backed view already normalized in GAIA.
-        detail_residenza = None
-        if subject is not None:
-            person = db.get(AnagraficaPerson, subject.id)
-            if person is not None:
-                detail_residenza = person.indirizzo
-                comune_residenza = person.comune_residenza or comune_residenza
-                cap = person.cap or cap
-        if detail_residenza:
-            residenza = detail_residenza
-
-    db.add(
-        CatUtenzaIntestatario(
-            utenza_id=utenza.id,
-            subject_id=subject.id if subject else None,
-            idxana=history_row.idxana if history_row and history_row.idxana else intestatario.idxana,
-            idxesa=intestatario.idxesa,
-            history_id=history_row.history_id if history_row else None,
-            anno_riferimento=_to_int(history_row.anno) if history_row else utenza.anno_campagna,
-            data_agg=_parse_datetime_value(history_row.data_agg) if history_row else collected_at,
-            at=history_row.at if history_row else None,
-            site=history_row.site if history_row else None,
-            voltura=history_row.voltura if history_row else None,
-            op=history_row.op if history_row else None,
-            sn=history_row.sn if history_row else None,
-            codice_fiscale=history_row.codice_fiscale if history_row and history_row.codice_fiscale else intestatario.codice_fiscale,
-            partita_iva=history_row.partita_iva if history_row else None,
-            denominazione=history_row.denominazione if history_row and history_row.denominazione else intestatario.denominazione,
-            data_nascita=_parse_date_ddmmyyyy(history_row.data_nascita) if history_row else intestatario.data_nascita,
-            luogo_nascita=history_row.luogo_nascita if history_row else intestatario.luogo_nascita,
-            sesso=history_row.sesso if history_row else None,
-            residenza=residenza,
-            comune_residenza=comune_residenza,
-            cap=cap,
-            titoli=intestatario.titoli,
-            deceduto=intestatario.deceduto,
-            collected_at=collected_at,
-            raw_payload_json=(
-                history_row.model_dump(by_alias=True, exclude_none=True, mode="json")
-                if history_row
-                else intestatario.model_dump(exclude_none=True, mode="json")
-            ),
-        )
-    )
+        person = db.get(AnagraficaPerson, subject.id)
+        if person is not None:
+            if person.indirizzo:
+                link.residenza = person.indirizzo
+            if person.comune_residenza:
+                link.comune_residenza = person.comune_residenza
+            if person.cap:
+                link.cap = person.cap
+    db.add(link)
 
 
 def _match_or_create_subject_from_intestatario(
