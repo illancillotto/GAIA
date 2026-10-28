@@ -2173,20 +2173,10 @@ def _execute_shapefile_export(
         db.rollback()
         export = db.get(GisLayerExport, export_id)
         export.status = "failed"
-        export.metadata_json = {
-            **metadata,
-            "error": {"type": type(exc).__name__, "message": str(exc)},
-        }
-        _write_audit(
-            db,
-            event_type="export.failed",
-            actor=actor,
-            layer_id=layer.id,
-            target_type="export",
-            target_id=export.id,
-            payload={"nas_path": export.nas_path, "version_label": export.version_label, "error": export.metadata_json["error"]},
-        )
-        db.commit()
+        error = {"type": type(exc).__name__, "message": str(exc)}
+        export.metadata_json = {**metadata, "error": error}
+        outcome_event_type = "export.failed"
+        outcome_payload = {"nas_path": export.nas_path, "version_label": export.version_label, "error": error}
     else:
         export = db.get(GisLayerExport, export_id)
         export.status = "completed"
@@ -2198,22 +2188,24 @@ def _execute_shapefile_export(
             "manifest": artifact.manifest,
             "published_atomically": True,
         }
-        _write_audit(
-            db,
-            event_type="export.completed",
-            actor=actor,
-            layer_id=layer.id,
-            target_type="export",
-            target_id=export.id,
-            payload={
-                "nas_path": str(artifact.path),
-                "version_label": export.version_label,
-                "checksum_sha256": export.checksum_sha256,
-                "row_count": artifact.row_count,
-            },
-        )
-        db.commit()
+        outcome_event_type = "export.completed"
+        outcome_payload = {
+            "nas_path": str(artifact.path),
+            "version_label": export.version_label,
+            "checksum_sha256": export.checksum_sha256,
+            "row_count": artifact.row_count,
+        }
 
+    _write_audit(
+        db,
+        event_type=outcome_event_type,
+        actor=actor,
+        layer_id=layer.id,
+        target_type="export",
+        target_id=export.id,
+        payload=outcome_payload,
+    )
+    db.commit()
     db.refresh(export)
     return export
 
