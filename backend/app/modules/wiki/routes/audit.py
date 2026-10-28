@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from uuid import UUID
-from typing import Annotated
 import csv
 from io import StringIO
+from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
@@ -17,8 +17,8 @@ from app.modules.wiki.schemas import (
     WikiAuditLatencyByModeRead,
     WikiToolAuditLogDetailResponse,
     WikiToolAuditLogListResponse,
-    WikiToolAuditLogRelatedResponse,
     WikiToolAuditLogRead,
+    WikiToolAuditLogRelatedResponse,
     WikiToolAuditSummaryResponse,
 )
 from app.modules.wiki.services.audit_read_models import (
@@ -146,7 +146,7 @@ def export_tool_calls(
     for item in items:
         writer.writerow(
             [
-                item.created_at.isoformat() if item.created_at else "",
+                item.created_at.isoformat(),
                 item.username,
                 item.role,
                 item.intent,
@@ -158,8 +158,8 @@ def export_tool_calls(
                 item.entity_key or "",
                 item.entity_label or "",
                 item.fallback_reason or "",
-                int(item.success or 0),
-                int(item.found or 0),
+                int(item.success),
+                int(item.found),
                 item.latency_ms,
                 item.docs_source_count,
                 item.evidence_count,
