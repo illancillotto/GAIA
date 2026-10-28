@@ -16477,3 +16477,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   separata). lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT100 vs INT99): Error 1384 -> 1374, Warning 2739 -> 2745, somma cognitive
   71130 -> 70979, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 115 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R932 legame utenza-intestatario Capacitas terreni: 19 verifiche dello storico ridotte a un
+    solo ramo, chiave di esistenza letta dal legame costruito; SQL byte-identico su 17 casi;
+    cyclomatic 37 -> 14;
+  - R933 scheda persona organigramma: esito delle assegnazioni gestito una volta, dettagli in un
+    pannello nello stesso file; `PersonDrawer` 104/25 -> 64/12 (2 decisioni reali, il resto spostato);
+  - R936 dettaglio consorzio della particella Catasto: soggetto controllato una volta, lookup del
+    comune condiviso, campi persona dall'helper di snapshot esistente (stessi 11 campi, nessun dato
+    ANPR); JSON e SQL byte-identici; cyclomatic 16 -> 11, cognitive resta error;
+  - R935 ricorsi riordino: predicato "ricorso aperto" e campo del form condivisi, riga della lista in
+    un modulo dedicato; cyclomatic 23 -> 13, resta error LOC;
+  - R934 transazioni non risolte: etichette dei tab da dati, tabella delle righe in un modulo
+    dedicato; cyclomatic 15 -> 9, resta error LOC;
+  - R937 timeline ARP network: contatori gia calcolati riusati, conteggi online/offline nel ciclo
+    esistente, `_coerce_utc` condiviso; -7 decisioni (33 -> 26), resta error.
+- Difetto preesistente trovato da R937 e non corretto: l'ordinamento finale della timeline ARP
+  solleva TypeError quando i gruppi mescolano timestamp naive e aware.
+- Gate INT101 (mirati): frontend 8818/8818, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0. Backend mirato: 11 fallimenti in
+  `test_catasto_particelle_detail_routes.py` e `test_import_shapefile_staging.py` per la nota
+  contaminazione degli stub Ruolo nei set mirati; entrambi i file verdi da soli. lint-backend solo
+  con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT101 vs INT100): Error 1374 -> 1367, Warning 2745 -> 2751, somma cognitive
+  70979 -> 70912, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
