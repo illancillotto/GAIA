@@ -16376,3 +16376,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   catasto, operazioni) a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT96 vs INT95): Error 1410 -> 1399, Warning 2732 -> 2733, somma cognitive
   71331 -> 71260, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-28 - Ondata 111 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R910 letture contatori Catasto: ternari "all" -> None ridondanti e condizioni dei conteggi
+    ricopiate a mano sostituite dagli helper di filtro esistenti; SQL byte-identico su 92
+    combinazioni; `list_meter_readings` 84/15 -> 79/13, esce da error (params resta);
+  - R911 creazione unita organigramma: fallback e conversione ridondanti rimossi, helper e campo
+    condivisi riusati; `CreateUnitModal` cyclomatic 16 -> 13, resta error LOC;
+  - R909 elenco pratiche Operazioni: stessi fallback morti tolti da R897 (warning 13 -> 10);
+  - REORGANIZED: R912 pannello AUTODOC del mezzo (null-check unico, sezioni coese in un modulo
+    dedicato, DOM identico su 59 stati; cyclomatic 22 -> 13, resta error LOC);
+  - TEST_ONLY: R913 esecuzione del piano di tool Wiki (runtime respinto: compensava una riga
+    con un inline solo per restare nel tetto LOC); R914 link al certificato RPT Capacitas
+    (riduzione reale parcheggiata finche `capacitas_routes.py` non arriva al 100% di coverage).
+- Gate INT97 (giro completo): backend completo, frontend 8788/8789 con una caduta instabile nota
+  (riordino-issue-panel-r434, 19/19 da sola per tre volte), smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code (frontend, operazioni,
+  catasto, organigramma, wiki, backend) a exit 0; lint-backend solo con il residuo ammesso
+  `ruolo/repositories.py`.
+- Metriche (report INT97 vs INT96): Error 1399 -> 1395, Warning 2733 -> 2735, somma cognitive
+  71260 -> 71246, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
