@@ -366,37 +366,29 @@ def _build_inferred_assigned_arp_subjects(
             ).lower()
             if needle not in haystack:
                 continue
+        # Fields shared verbatim by the response and the transient subject fed to the activity summary.
+        subject_fields: dict[str, Any] = {
+            "entity_type": "device",
+            "normalized_value": str(device.id),
+            "value": device.ip_address,
+            "label": None,
+            "notes": notes,
+            "is_active": True,
+            "device_id": device.id,
+            "created_by_user_id": None,
+            "created_at": device.first_seen_at,
+            "updated_at": device.last_seen_at,
+        }
         items.append(
             NetworkTrackedSubjectResponse(
                 id=_synthetic_subject_id("device", str(device.id)),
-                entity_type="device",
-                normalized_value=str(device.id),
-                value=device.ip_address,
-                label=None,
+                **subject_fields,
                 resolved_label=resolved_label,
-                notes=notes,
-                is_active=True,
-                device_id=device.id,
                 device_label=resolved_label,
-                created_by_user_id=None,
                 created_by_username=None,
-                created_at=device.first_seen_at,
-                updated_at=device.last_seen_at,
                 activity_summary=_build_tracked_subject_activity_summary(
                     db,
-                    NetworkTrackedSubject(
-                        id=0,
-                        entity_type="device",
-                        normalized_value=str(device.id),
-                        value=device.ip_address,
-                        label=None,
-                        notes=notes,
-                        is_active=True,
-                        device_id=device.id,
-                        created_by_user_id=None,
-                        created_at=device.first_seen_at,
-                        updated_at=device.last_seen_at,
-                    ),
+                    NetworkTrackedSubject(id=0, **subject_fields),
                     window_hours=window_hours,
                 ),
                 scan_history=_serialize_scan_history(get_device_scan_history(db, device.id, limit=8)),

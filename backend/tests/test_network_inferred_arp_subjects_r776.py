@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -169,3 +170,73 @@ def test_arp_subjects_entity_type_filter(
     _seed(db)
 
     assert [item.device_id for item in _build(db, entity_type=entity_type)] == expected_ids
+
+
+def test_arp_subjects_pass_transient_subject_before_scan_history(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _seed(db)
+    calls: list[tuple[str, object]] = []
+    real_summary = inference._build_tracked_subject_activity_summary
+    real_history = inference.get_device_scan_history
+
+    def spy_summary(session: Session, subject: object, **kwargs: object) -> object:
+        calls.append(("summary", subject))
+        return real_summary(session, subject, **kwargs)
+
+    def spy_history(session: Session, device_id: int, **kwargs: object) -> object:
+        calls.append(("history", (device_id, kwargs)))
+        return real_history(session, device_id, **kwargs)
+
+    monkeypatch.setattr(inference, "_build_tracked_subject_activity_summary", spy_summary)
+    monkeypatch.setattr(inference, "get_device_scan_history", spy_history)
+
+    _build(db)
+
+    assert [kind for kind, _ in calls] == ["summary", "history"] * 3
+    assert [calls[index][1] for index in (1, 3, 5)] == [
+        (3, {"limit": 8}),
+        (2, {"limit": 8}),
+        (1, {"limit": 8}),
+    ]
+    subject = calls[4][1]
+    assert isinstance(subject, inference.NetworkTrackedSubject)
+    assert sa_inspect(subject).transient
+    assert subject not in db
+    assert {
+        column: getattr(subject, column)
+        for column in (
+            "id",
+            "entity_type",
+            "normalized_value",
+            "value",
+            "label",
+            "notes",
+            "is_active",
+            "device_id",
+            "created_by_user_id",
+        )
+    } == {
+        "id": 0,
+        "entity_type": "device",
+        "normalized_value": "1",
+        "value": "10.0.0.1",
+        "label": None,
+        "notes": "Device rilevato via ARP e associato a Mario Rossi",
+        "is_active": True,
+        "device_id": 1,
+        "created_by_user_id": None,
+    }
+    assert subject.created_at.replace(tzinfo=UTC) == NOW - timedelta(days=1)
+    assert subject.updated_at.replace(tzinfo=UTC) == NOW - timedelta(minutes=5)
+
+
+def test_find_internal_device_by_ip_queries_the_device_table(db: Session) -> None:
+    _seed(db)
+
+    found = inference._find_internal_device_by_ip(db, "10.0.0.3")
+
+    assert found is not None
+    assert found.id == 3
+    assert inference._find_internal_device_by_ip(db, "192.0.2.1") is None
+    assert inference._find_internal_device_by_ip(db, "") is None
