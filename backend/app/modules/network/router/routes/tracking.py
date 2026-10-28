@@ -104,6 +104,22 @@ def get_tracked_subjects(
     return items
 
 
+def _reactivate_tracked_subject(
+    db: Session,
+    subject: NetworkTrackedSubject,
+    payload: NetworkTrackedSubjectCreateRequest,
+) -> NetworkTrackedSubjectResponse:
+    if payload.label is not None:
+        subject.label = payload.label or None
+    if payload.notes is not None:
+        subject.notes = payload.notes or None
+    subject.is_active = True
+    db.add(subject)
+    db.commit()
+    db.refresh(subject)
+    return _serialize_tracked_subject(db, subject, include_activity_summary=False)
+
+
 @router.post("/tracking", response_model=NetworkTrackedSubjectResponse, status_code=status.HTTP_201_CREATED)
 def create_tracked_subject(
     payload: NetworkTrackedSubjectCreateRequest,
@@ -113,8 +129,6 @@ def create_tracked_subject(
     _require_network_module(current_user)
 
     device: NetworkDevice | None = None
-    value = payload.value.strip() if payload.value else None
-    normalized_value = value
     if payload.entity_type == "device":
         device = db.get(NetworkDevice, payload.device_id)
         if device is None:
@@ -132,18 +146,11 @@ def create_tracked_subject(
             reconciled_subject, _ = _reconcile_legacy_ip_tracked_subject(db, legacy_subject)
             db.commit()
             db.refresh(reconciled_subject)
-            if payload.label is not None:
-                reconciled_subject.label = payload.label or None
-            if payload.notes is not None:
-                reconciled_subject.notes = payload.notes or None
-            reconciled_subject.is_active = True
-            db.add(reconciled_subject)
-            db.commit()
-            db.refresh(reconciled_subject)
-            return _serialize_tracked_subject(db, reconciled_subject, include_activity_summary=False)
+            return _reactivate_tracked_subject(db, reconciled_subject, payload)
     else:
-        if value is None:
+        if not payload.value:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Missing tracking value")
+        value = payload.value.strip()
         normalized_value = _normalize_tracked_value(payload.entity_type, value)
 
     existing = db.scalar(
@@ -153,23 +160,15 @@ def create_tracked_subject(
         )
     )
     if existing is not None:
-        if payload.label is not None:
-            existing.label = payload.label or None
-        if payload.notes is not None:
-            existing.notes = payload.notes or None
-        existing.is_active = True
         if device is not None:
             existing.device_id = device.id
             existing.value = device.ip_address
-        db.add(existing)
-        db.commit()
-        db.refresh(existing)
-        return _serialize_tracked_subject(db, existing, include_activity_summary=False)
+        return _reactivate_tracked_subject(db, existing, payload)
 
     subject = NetworkTrackedSubject(
         entity_type=payload.entity_type,
-        normalized_value=normalized_value or "",
-        value=value or "",
+        normalized_value=normalized_value,
+        value=value,
         label=payload.label or None,
         notes=payload.notes or None,
         is_active=True,

@@ -2444,3 +2444,225 @@ def test_alert_update_with_unknown_assignee_returns_not_found_first() -> None:
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Assigned user not found"
+
+
+# R928: caratterizzazione di POST /network/tracking (validazione, normalizzazione, duplicati).
+@pytest.mark.parametrize(
+    ("body", "expected_status", "expected_detail"),
+    [
+        ({"entity_type": "mac", "value": "aa:bb"}, 422, None),
+        ({"entity_type": "device"}, 422, None),
+        ({"entity_type": "domain"}, 422, None),
+        ({"entity_type": "ip", "value": ""}, 422, None),
+        ({"entity_type": "ip", "value": "   "}, 422, None),
+        ({"entity_type": "url", "value": " \t "}, 422, None),
+        ({"entity_type": "device", "device_id": 999999}, 404, "Device not found"),
+        ({"entity_type": "ip", "value": " 999.1.1.1 "}, 422, "Invalid IP address: 999.1.1.1"),
+        ({"entity_type": "domain", "value": " ... "}, 422, "Invalid domain value"),
+    ],
+)
+def test_create_tracked_subject_rejects_invalid_input(
+    body: dict[str, object], expected_status: int, expected_detail: str | None
+) -> None:
+    response = client.post("/network/tracking", headers=auth_headers(), json=body)
+
+    assert response.status_code == expected_status
+    if expected_detail is None:
+        assert isinstance(response.json()["detail"], list)
+        assert "Missing tracking value" not in response.text
+    else:
+        assert response.json()["detail"] == expected_detail
+    db = TestingSessionLocal()
+    assert db.query(NetworkTrackedSubject).count() == 0
+    db.close()
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (
+            {"entity_type": "ip", "value": "  10.0.0.1 ", "label": "", "notes": ""},
+            ("ip", "10.0.0.1", "10.0.0.1", None, None, None),
+        ),
+        (
+            {"entity_type": "ip", "value": "2001:DB8::1", "label": "V6", "notes": "n"},
+            ("ip", "2001:db8::1", "2001:DB8::1", "V6", "n", None),
+        ),
+        (
+            {"entity_type": "domain", "value": " https://Sub.Example.COM./path "},
+            ("domain", "sub.example.com", "https://Sub.Example.COM./path", None, None, None),
+        ),
+        (
+            {"entity_type": "domain", "value": "Example.ORG."},
+            ("domain", "example.org", "Example.ORG.", None, None, None),
+        ),
+        (
+            {"entity_type": "url", "value": " https://x.test/A?b=1 ", "label": "U"},
+            ("url", "https://x.test/A?b=1", "https://x.test/A?b=1", "U", None, None),
+        ),
+        (
+            {"entity_type": "device", "device_id": 2, "value": "ignored", "label": "Dev"},
+            ("device", "2", "192.168.1.20", "Dev", None, 2),
+        ),
+    ],
+)
+def test_create_tracked_subject_normalizes_new_rows(
+    body: dict[str, object], expected: tuple[object, ...]
+) -> None:
+    response = client.post("/network/tracking", headers=auth_headers(), json=body)
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert (
+        payload["entity_type"],
+        payload["normalized_value"],
+        payload["value"],
+        payload["label"],
+        payload["notes"],
+        payload["device_id"],
+    ) == expected
+    assert payload["is_active"] is True
+    assert payload["activity_summary"] is None
+    assert payload["created_by_username"] == "network-admin"
+    db = TestingSessionLocal()
+    rows = db.query(NetworkTrackedSubject).all()
+    assert [(row.id, row.normalized_value, row.created_by_user_id) for row in rows] == [
+        (payload["id"], expected[1], payload["created_by_user_id"])
+    ]
+    db.close()
+
+
+@pytest.mark.parametrize(
+    ("update", "expected_label", "expected_notes"),
+    [
+        ({}, "Old label", "Old notes"),
+        ({"label": "", "notes": ""}, None, None),
+        ({"label": "New", "notes": None}, "New", "Old notes"),
+        ({"label": None, "notes": "New notes"}, "Old label", "New notes"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("seed", "body"),
+    [
+        (
+            {"entity_type": "domain", "normalized_value": "dup.example", "value": "DUP.example"},
+            {"entity_type": "domain", "value": "https://DUP.example/x"},
+        ),
+        (
+            {"entity_type": "device", "normalized_value": "1", "value": "10.9.9.9"},
+            {"entity_type": "device", "device_id": 1},
+        ),
+        (
+            {"entity_type": "ip", "normalized_value": "192.168.1.10", "value": "192.168.1.10"},
+            {"entity_type": "device", "device_id": 1},
+        ),
+    ],
+)
+def test_create_tracked_subject_reactivates_existing_row(
+    seed: dict[str, str],
+    body: dict[str, object],
+    update: dict[str, object],
+    expected_label: str | None,
+    expected_notes: str | None,
+) -> None:
+    db = TestingSessionLocal()
+    seeded = NetworkTrackedSubject(**seed, label="Old label", notes="Old notes", is_active=False)
+    db.add(seeded)
+    db.commit()
+    seeded_id = seeded.id
+    db.close()
+
+    response = client.post("/network/tracking", headers=auth_headers(), json={**body, **update})
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["id"] == seeded_id
+    assert payload["label"] == expected_label
+    assert payload["notes"] == expected_notes
+    assert payload["is_active"] is True
+    assert payload["activity_summary"] is None
+    assert payload["created_by_user_id"] is None
+    db = TestingSessionLocal()
+    rows = db.query(NetworkTrackedSubject).all()
+    assert len(rows) == 1
+    row = rows[0]
+    if body["entity_type"] == "device":
+        assert (row.entity_type, row.normalized_value, row.value, row.device_id) == (
+            "device",
+            "1",
+            "192.168.1.10",
+            1,
+        )
+    else:
+        assert (row.entity_type, row.normalized_value, row.value, row.device_id) == (
+            "domain",
+            "dup.example",
+            "DUP.example",
+            None,
+        )
+    db.close()
+
+
+def test_create_tracked_subject_merges_legacy_ip_into_existing_device_subject() -> None:
+    db = TestingSessionLocal()
+    canonical = NetworkTrackedSubject(
+        entity_type="device", normalized_value="1", value="old", is_active=False, device_id=1
+    )
+    legacy = NetworkTrackedSubject(
+        entity_type="ip",
+        normalized_value="192.168.1.10",
+        value="192.168.1.10",
+        label="Legacy label",
+        notes="Legacy notes",
+        is_active=False,
+    )
+    db.add_all([canonical, legacy])
+    db.commit()
+    canonical_id = canonical.id
+    db.close()
+
+    response = client.post(
+        "/network/tracking",
+        headers=auth_headers(),
+        json={"entity_type": "device", "device_id": 1, "notes": "Fresh"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["id"] == canonical_id
+    assert response.json()["label"] == "Legacy label"
+    assert response.json()["notes"] == "Fresh"
+    db = TestingSessionLocal()
+    rows = db.query(NetworkTrackedSubject).all()
+    assert [(row.id, row.entity_type, row.value, row.is_active) for row in rows] == [
+        (canonical_id, "device", "192.168.1.10", True)
+    ]
+    db.close()
+
+
+def test_create_tracked_subject_reactivates_public_legacy_ip_without_reconciling() -> None:
+    db = TestingSessionLocal()
+    device = db.get(NetworkDevice, 2)
+    device.ip_address = "8.8.8.8"
+    db.add(
+        NetworkTrackedSubject(
+            entity_type="ip", normalized_value="8.8.8.8", value="8.8.8.8", is_active=False
+        )
+    )
+    db.commit()
+    db.close()
+
+    response = client.post(
+        "/network/tracking",
+        headers=auth_headers(),
+        json={"entity_type": "device", "device_id": 2, "label": "Public"},
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert (payload["entity_type"], payload["value"], payload["device_id"]) == (
+        "ip",
+        "8.8.8.8",
+        None,
+    )
+    assert payload["label"] == "Public"
+    assert payload["is_active"] is True
