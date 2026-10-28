@@ -336,30 +336,25 @@ def list_meter_readings(
         base_query = base_query.where(CatMeterReading.source == source)
 
     record_tab_counts = {
-        "meter": _count_query(db, base_query.where(CatMeterReading.record_kind == "meter_reading")),
-        "other": _count_query(db, base_query.where(or_(CatMeterReading.record_kind != "meter_reading", CatMeterReading.record_kind.is_(None)))),
+        "meter": _count_query(db, _apply_record_tab_filter(base_query, "meter")),
+        "other": _count_query(db, _apply_record_tab_filter(base_query, "other")),
     }
     tab_query = _apply_record_tab_filter(base_query, record_tab)
     operational_counts = {
         "all": _count_query(db, tab_query),
-        "unlinked": _count_query(db, tab_query.where(CatMeterReading.subject_id.is_(None))),
-        "activities": _count_query(db, tab_query.where(CatMeterReading.record_kind == "operator_activity")),
-        "dismissed": _count_query(db, tab_query.where(CatMeterReading.record_kind == "dismissed_point")),
-        "lowBattery": _count_query(
-            db,
-            tab_query.where(func.coalesce(cast(CatMeterReading.validation_messages, String), "[]").ilike('%"code": "BATTERIA_BASSA"%')),
-        ),
+        "unlinked": _count_query(db, _apply_operational_filter(tab_query, "unlinked")),
+        "activities": _count_query(db, _apply_operational_filter(tab_query, "activities")),
+        "dismissed": _count_query(db, _apply_operational_filter(tab_query, "dismissed")),
+        "lowBattery": _count_query(db, _apply_operational_filter(tab_query, "lowBattery")),
     }
-    selected_operational_filter = None if operational_filter in {None, "all"} else operational_filter
-    operational_query = _apply_operational_filter(tab_query, selected_operational_filter)
+    operational_query = _apply_operational_filter(tab_query, operational_filter)
     validation_counts = {
         "all": _count_query(db, operational_query),
-        "valid": _count_query(db, operational_query.where(CatMeterReading.validation_status == "valid")),
-        "warning": _count_query(db, operational_query.where(CatMeterReading.validation_status == "warning")),
-        "error": _count_query(db, operational_query.where(CatMeterReading.validation_status == "error")),
+        "valid": _count_query(db, _apply_validation_filter(operational_query, "valid")),
+        "warning": _count_query(db, _apply_validation_filter(operational_query, "warning")),
+        "error": _count_query(db, _apply_validation_filter(operational_query, "error")),
     }
-    selected_validation_filter = None if validation_filter in {None, "all"} else validation_filter
-    query = _apply_validation_filter(operational_query, selected_validation_filter)
+    query = _apply_validation_filter(operational_query, validation_filter)
     total = _count_query(db, query)
     rows = db.execute(
         query.order_by(CatMeterReading.anno.desc(), CatMeterReading.punto_consegna.asc())

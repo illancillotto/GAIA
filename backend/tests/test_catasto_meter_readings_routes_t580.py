@@ -16,7 +16,7 @@ from uuid import UUID
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -772,3 +772,109 @@ def test_map_delivery_point_success_returns_mapping(
     )
     assert (body["change_note"], body["created_by"], body["updated_by"]) == ("allineo", 1, 1)
     assert body["updated_readings_count"] == 3
+
+
+# --- list counts across filter combinations (R910) ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("query", "record_tab_counts", "operational_counts", "validation_counts", "expected_points"),
+    [
+        (
+            "?record_tab=other",
+            {"meter": 1, "other": 3},
+            {"all": 3, "unlinked": 2, "activities": 1, "dismissed": 1, "lowBattery": 0},
+            {"all": 3, "valid": 2, "warning": 0, "error": 1},
+            ["PC-002", "PC-003", "PC-004"],
+        ),
+        (
+            "?record_tab=meter&operational_filter=lowBattery&validation_filter=warning",
+            {"meter": 1, "other": 3},
+            {"all": 1, "unlinked": 0, "activities": 0, "dismissed": 0, "lowBattery": 1},
+            {"all": 1, "valid": 0, "warning": 1, "error": 0},
+            ["PC-001"],
+        ),
+        (
+            "?operational_filter=unlinked&validation_filter=valid",
+            {"meter": 1, "other": 3},
+            {"all": 4, "unlinked": 2, "activities": 1, "dismissed": 1, "lowBattery": 1},
+            {"all": 2, "valid": 1, "warning": 0, "error": 1},
+            ["PC-004"],
+        ),
+        (
+            "?anno=2025&operational_filter=all&validation_filter=all",
+            {"meter": 1, "other": 2},
+            {"all": 3, "unlinked": 1, "activities": 1, "dismissed": 1, "lowBattery": 1},
+            {"all": 3, "valid": 1, "warning": 1, "error": 1},
+            ["PC-001", "PC-002", "PC-003"],
+        ),
+        (
+            "?has_warnings=true&validation_filter=valid",
+            {"meter": 1, "other": 0},
+            {"all": 1, "unlinked": 0, "activities": 0, "dismissed": 0, "lowBattery": 1},
+            {"all": 1, "valid": 0, "warning": 1, "error": 0},
+            [],
+        ),
+    ],
+)
+def test_list_meter_readings_counts_follow_selected_filters(
+    client: TestClient,
+    query: str,
+    record_tab_counts: dict[str, int],
+    operational_counts: dict[str, int],
+    validation_counts: dict[str, int],
+    expected_points: list[str],
+) -> None:
+    body = client.get(f"{BASE}{query}").json()
+
+    assert body["record_tab_counts"] == record_tab_counts
+    assert body["operational_counts"] == operational_counts
+    assert body["validation_counts"] == validation_counts
+    assert [item["punto_consegna"] for item in body["items"]] == expected_points
+    assert body["total"] == len(expected_points)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "?record_tab=all",
+        "?operational_filter=bogus",
+        "?validation_filter=bogus",
+        "?page=0",
+        "?page_size=201",
+    ],
+)
+def test_list_meter_readings_rejects_out_of_pattern_query(client: TestClient, query: str) -> None:
+    assert client.get(f"{BASE}{query}").status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("query", "filtered_statements"),
+    [
+        ("", 12),
+        ("?record_tab=meter&operational_filter=dismissed&validation_filter=error", 12),
+    ],
+)
+def test_list_meter_readings_statement_sequence(
+    client: TestClient, session_factory: sessionmaker[Session], query: str, filtered_statements: int
+) -> None:
+    statements: list[str] = []
+    engine = session_factory.kw["bind"]
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        response = client.get(f"{BASE}{query}", params={"page": 2, "page_size": 1})
+        assert response.status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    counts = [sql for sql in statements if sql.startswith("SELECT count(*)")]
+    assert len(counts) == filtered_statements
+    rows_sql = statements[len(counts)]
+    assert rows_sql.endswith(
+        "ORDER BY catasto_meter_readings.anno DESC, catasto_meter_readings.punto_consegna ASC\n"
+        " LIMIT ? OFFSET ?"
+    )
