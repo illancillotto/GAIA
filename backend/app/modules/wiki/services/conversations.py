@@ -649,7 +649,7 @@ def list_wiki_conversations(
         )
         .group_by(WikiConversationMessage.conversation_id)
     ).all()
-    count_map = {row.conversation_id: int(row.message_count or 0) for row in rows}
+    count_map = {row.conversation_id: int(row.message_count) for row in rows}
     audit_stats = _build_conversation_audit_stats(db)
     event_stats = _build_conversation_event_stats(db)
     review_config = _load_review_config(db)
