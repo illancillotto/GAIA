@@ -10,9 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.catasto_phase1 import (
-    CatCapacitasTerrenoRow,
     CatComune,
-    CatConsorzioUnit,
     CatParticella,
     CatUtenzaIrrigua,
 )
@@ -227,15 +225,13 @@ class _CapacitasLiveResolver:
 
     def _build_live_only_match_from_row(
         self,
-        row: CatCapacitasTerrenoRow | CapacitasTerrenoRow,
+        row: CapacitasTerrenoRow,
         *,
         input_comune: str,
         lookup_comune: str,
     ) -> CatAnagraficaMatch:
-        unit_id = getattr(row, "unit_id", None)
-        unit = self._db.get(CatConsorzioUnit, unit_id) if unit_id else None
-        particella_record = self._db.get(CatParticella, unit.particella_id) if unit and unit.particella_id else None
-        comune_record = self._resolve_live_comune(row, unit, particella_record)
+        # Live rows have no unit_id: no consorzio unit or local particella can be resolved.
+        comune_record = self._resolve_live_comune(row)
 
         superficie_mq = _normalize_live_surface(row)
 
@@ -245,7 +241,7 @@ class _CapacitasLiveResolver:
         cert_ccs = _normalize_ccs(row.ccs)
         intestatari = _load_intestatari_from_cert_context(
             self._db,
-            cco=row.cco or "",
+            cco=row.cco,
             com=cert_com,
             pvc=cert_pvc,
             fra=cert_fra,
@@ -259,41 +255,28 @@ class _CapacitasLiveResolver:
             fra=cert_fra,
             ccs=cert_ccs,
         )
-        note = None
         if input_comune.strip().casefold() != lookup_comune.strip().casefold():
             note = f"Dati recuperati da Capacitas cercando il comune alternativo '{lookup_comune}'"
-        elif comune_record is None or particella_record is None:
+        else:
             note = "Dati recuperati da Capacitas live: particella non risolta nel catasto locale"
 
         return CatAnagraficaMatch(
-            particella_id=(particella_record.id if particella_record is not None else unit.id if unit is not None else uuid4()),
-            unit_id=unit.id if unit is not None else None,
-            comune_id=(particella_record.comune_id if particella_record is not None else comune_record.id if comune_record is not None else None),
-            comune=(
-                particella_record.nome_comune
-                if particella_record is not None
-                else comune_record.nome_comune if comune_record is not None else lookup_comune
-            ),
-            cod_comune_capacitas=(
-                particella_record.cod_comune_capacitas
-                if particella_record is not None
-                else unit.cod_comune_capacitas if unit is not None else _safe_int(row.com) if row.com else None
-            ),
-            codice_catastale=(
-                particella_record.codice_catastale
-                if particella_record is not None
-                else comune_record.codice_catastale if comune_record is not None else row.belfiore
-            ),
+            particella_id=uuid4(),
+            unit_id=None,
+            comune_id=comune_record.id if comune_record is not None else None,
+            comune=comune_record.nome_comune if comune_record is not None else lookup_comune,
+            cod_comune_capacitas=_safe_int(row.com),
+            codice_catastale=comune_record.codice_catastale if comune_record is not None else row.belfiore,
             foglio=row.foglio or "",
             particella=row.particella or "",
             subalterno=_norm_str(row.sub),
-            num_distretto=particella_record.num_distretto if particella_record is not None else None,
-            nome_distretto=particella_record.nome_distretto if particella_record is not None else None,
+            num_distretto=None,
+            nome_distretto=None,
             superficie_mq=superficie_mq,
-            superficie_grafica_mq=particella_record.superficie_grafica_mq if particella_record is not None else None,
-            presente_in_catasto_consorzio=bool(unit is not None or particella_record is not None),
+            superficie_grafica_mq=None,
+            presente_in_catasto_consorzio=False,
             utenza_latest=CatAnagraficaUtenzaSummary(
-                id=(unit.id if unit is not None else uuid4()),
+                id=uuid4(),
                 cco=row.cco,
                 anno_campagna=_safe_int(row.anno),
                 stato="capacitas_live",
@@ -316,11 +299,7 @@ class _CapacitasLiveResolver:
             note=note,
         )
 
-    def _resolve_live_comune(self, row, unit, particella_record) -> CatComune | None:
-        if getattr(particella_record, "comune_id", None) is not None:
-            return self._db.get(CatComune, particella_record.comune_id)
-        if getattr(unit, "comune_id", None) is not None:
-            return self._db.get(CatComune, unit.comune_id)
+    def _resolve_live_comune(self, row: CapacitasTerrenoRow) -> CatComune | None:
         if row.com and row.com.isdigit():
             return self._db.scalar(select(CatComune).where(CatComune.cod_comune_capacitas == int(row.com)).limit(1))
         if row.belfiore:

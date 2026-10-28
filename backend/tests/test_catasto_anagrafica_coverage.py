@@ -2007,51 +2007,6 @@ def test_live_only_match_resolution_variants(monkeypatch: pytest.MonkeyPatch) ->
     )._build_live_only_match_from_row(belfiore, input_comune="Arborea", lookup_comune="Terralba")
     assert value.note is not None and value.superficie_mq == 12
 
-    unit_id, particella_id, comune_id = uuid4(), uuid4(), uuid4()
-    unit = SimpleNamespace(id=unit_id, particella_id=particella_id, comune_id=comune_id)
-    particella = SimpleNamespace(
-        id=particella_id,
-        comune_id=comune_id,
-        cod_comune_capacitas=1,
-        nome_comune="Uras",
-        codice_catastale="L496",
-        foglio="1",
-        particella="2",
-        subalterno=None,
-        num_distretto="1",
-        nome_distretto="D",
-        superficie_mq=None,
-        superficie_grafica_mq=None,
-    )
-    row = SimpleNamespace(
-        unit_id=unit_id,
-        com="1",
-        pvc="2",
-        fra="3",
-        ccs="4",
-        cco=None,
-        foglio="1",
-        particella="2",
-        sub=None,
-        belfiore=None,
-        superficie_mq=None,
-        superficie=None,
-        anno=None,
-    )
-    db = _DB(
-        gets={
-            (resolvers.CatConsorzioUnit, unit_id): unit,
-            (resolvers.CatParticella, particella_id): particella,
-            (resolvers.CatComune, comune_id): comune,
-        }
-    )
-    assert (
-        resolvers._CapacitasLiveResolver(db)
-        ._build_live_only_match_from_row(row, input_comune="Uras", lookup_comune="Uras")
-        .particella_id
-        == particella_id
-    )
-
 
 def test_authoritative_idx_lookup_and_upsert_existing(monkeypatch: pytest.MonkeyPatch) -> None:
     subject = SimpleNamespace(id=uuid4(), source_external_id=None, source_name_raw=None)
@@ -2417,39 +2372,6 @@ def test_matching_refresh_without_owners_or_particella(monkeypatch: pytest.Monke
 def test_live_only_unit_comune_and_remaining_authoritative_branches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    unit_id, comune_id = uuid4(), uuid4()
-    unit = SimpleNamespace(
-        id=unit_id, particella_id=None, comune_id=comune_id, cod_comune_capacitas=1
-    )
-    comune = SimpleNamespace(id=comune_id, nome_comune="Uras", codice_catastale="L496")
-    row = SimpleNamespace(
-        unit_id=unit_id,
-        com="1",
-        pvc="2",
-        fra="3",
-        ccs="4",
-        cco=None,
-        foglio="1",
-        particella="2",
-        sub=None,
-        belfiore=None,
-        superficie_mq=None,
-        superficie=None,
-        anno=None,
-    )
-    monkeypatch.setattr(
-        resolvers, "_load_cert_status_from_context", lambda *args, **kwargs: (None, None)
-    )
-    value = resolvers._CapacitasLiveResolver(
-        _DB(
-            gets={
-                (resolvers.CatConsorzioUnit, unit_id): unit,
-                (resolvers.CatComune, comune_id): comune,
-            }
-        )
-    )._build_live_only_match_from_row(row, input_comune="Uras", lookup_comune="Uras")
-    assert value.comune == "Uras"
-
     async def exercise() -> None:
         resolver = resolvers._CapacitasLiveResolver(_DB())
         target = _match(utenza=CatAnagraficaUtenzaSummary(id=uuid4(), cco="1"))
