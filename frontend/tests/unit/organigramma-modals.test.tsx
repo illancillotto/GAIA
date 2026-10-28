@@ -140,4 +140,32 @@ describe("override creation modal", () => {
     fireEvent.click(screen.getByRole("dialog").firstElementChild!);
     expect(close).toHaveBeenCalledTimes(2);
   });
+  test.each([
+    ["org_unit", {}, { target_org_unit_id: "parent", target_user_id: null, valid_from: null, valid_to: null }],
+    ["user", { "Valido da": "2026-10-02", "Valido fino a": "2026-10-09" }, {
+      target_org_unit_id: null, target_user_id: 1, valid_from: "2026-10-02T00:00:00.000Z", valid_to: "2026-10-09T00:00:00.000Z",
+    }],
+  ] as const)("sends the %s target payload with stable key order", async (targetType, dates, expected) => {
+    const create = vi.fn().mockResolvedValue(undefined);
+    render(<AddOverrideModal users={[user]} units={[parent]} onClose={vi.fn()} onCreate={create} />);
+    fireEvent.change(screen.getByLabelText("Tipo target"), { target: { value: targetType } });
+    for (const [label, value] of Object.entries(dates)) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Crea eccezione" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    const payload = create.mock.calls[0][0];
+    expect(Object.keys(payload)).toEqual([
+      "viewer_user_id", "target_type", "target_org_unit_id", "target_user_id", "scope", "motivo", "valid_from", "valid_to",
+    ]);
+    expect(payload).toEqual({ viewer_user_id: 1, target_type: targetType, scope: "read", motivo: null, ...expected });
+    expect(screen.getByRole("button", { name: "Salvataggio…" })).toBeDisabled();
+  });
+  test("lists the three scopes in order and the same users for viewer and user target", () => {
+    const second = { id: 2, full_name: "Anna Cabras", username: "acabras" } as ApplicationUser;
+    render(<AddOverrideModal users={[user, second]} units={[parent]} onClose={vi.fn()} onCreate={vi.fn()} />);
+    const optionTexts = (label: string) => Array.from(screen.getByLabelText(label).querySelectorAll("option"), (o) => [o.value, o.textContent]);
+    expect(optionTexts("Scope")).toEqual([["read", "Lettura"], ["approve", "Approvazione"], ["full", "Completo"]]);
+    expect(optionTexts("Viewer (utente)")).toEqual([["1", "operatore"], ["2", "Anna Cabras"]]);
+    fireEvent.change(screen.getByLabelText("Tipo target"), { target: { value: "user" } });
+    expect(optionTexts("Target")).toEqual(optionTexts("Viewer (utente)"));
+  });
 });

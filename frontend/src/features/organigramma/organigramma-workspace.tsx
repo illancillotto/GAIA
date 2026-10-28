@@ -9,6 +9,7 @@ import * as layoutController from "@/features/organigramma/organigramma-layout-c
 import * as loadingController from "@/features/organigramma/organigramma-loading-controller";
 import type { ImportSnapshotAnalysis } from "@/features/organigramma/organigramma-snapshot-context";
 import { ReplaceImportConfirmModal } from "@/features/organigramma/organigramma-replace-import-modal";
+import { dateInputToIso, OverrideField } from "@/features/organigramma/organigramma-override-form";
 
 import { getOrgReference } from "@/app/organigramma/reference-data";
 import {
@@ -3479,10 +3480,11 @@ export function AddOverrideModal({
   onClose: () => void;
   onCreate: (payload: OrgVisibilityOverrideCreateInput) => Promise<void>;
 }) {
-  const [viewerUserId, setViewerUserId] = useState<number | "">(users[0]?.id ?? "");
+  const firstUserId = users[0]?.id ?? "";
+  const [viewerUserId, setViewerUserId] = useState<number | "">(firstUserId);
   const [targetType, setTargetType] = useState<"user" | "org_unit">("org_unit");
   const [targetOrgUnitId, setTargetOrgUnitId] = useState<string>(units[0]?.id ?? "");
-  const [targetUserId, setTargetUserId] = useState<number | "">(users[0]?.id ?? "");
+  const [targetUserId, setTargetUserId] = useState<number | "">(firstUserId);
   const [scope, setScope] = useState<OrgOverrideScope>("read");
   const [motivo, setMotivo] = useState("");
   const [validFrom, setValidFrom] = useState("");
@@ -3491,6 +3493,7 @@ export function AddOverrideModal({
   const [err, setErr] = useState<string | null>(null);
 
   const inputCls = "w-full rounded-xl border border-[#e6ebe5] bg-[#fbfcfa] px-3 py-2 text-[13px] outline-none focus:border-[#1D9E75] focus:ring-2 focus:ring-[#1D9E75]/30";
+  const userOptions = users.map((u) => <option key={u.id} value={u.id}>{u.full_name ?? u.username}</option>);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -3501,12 +3504,13 @@ export function AddOverrideModal({
       await onCreate({
         viewer_user_id: Number(viewerUserId),
         target_type: targetType,
-        target_org_unit_id: targetType === "org_unit" ? targetOrgUnitId : null,
-        target_user_id: targetType === "user" ? Number(targetUserId) : null,
+        ...(targetType === "org_unit"
+          ? { target_org_unit_id: targetOrgUnitId, target_user_id: null }
+          : { target_org_unit_id: null, target_user_id: Number(targetUserId) }),
         scope,
         motivo: motivo || null,
-        valid_from: validFrom ? new Date(validFrom).toISOString() : null,
-        valid_to: validTo ? new Date(validTo).toISOString() : null,
+        valid_from: dateInputToIso(validFrom),
+        valid_to: dateInputToIso(validTo),
       });
     } catch (error) {
       setErr(error instanceof Error ? error.message : "Errore");
@@ -3523,54 +3527,45 @@ export function AddOverrideModal({
           <h3 className="font-serif text-[16px] font-semibold text-[#7c3d06]">Nuova eccezione di visibilità</h3>
         </div>
         <form className="mt-4 flex flex-col gap-3" onSubmit={submit}>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Viewer (utente)</span>
+          <OverrideField label="Viewer (utente)">
             <select className={inputCls} value={viewerUserId} onChange={(e) => setViewerUserId(Number(e.target.value))}>
-              {users.map((u) => <option key={u.id} value={u.id}>{u.full_name ?? u.username}</option>)}
+              {userOptions}
             </select>
-          </label>
+          </OverrideField>
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Tipo target</span>
+            <OverrideField label="Tipo target">
               <select className={inputCls} value={targetType} onChange={(e) => setTargetType(e.target.value as "user" | "org_unit")}>
                 <option value="org_unit">Unità organizzativa</option>
                 <option value="user">Utente</option>
               </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Scope</span>
+            </OverrideField>
+            <OverrideField label="Scope">
               <select className={inputCls} value={scope} onChange={(e) => setScope(e.target.value as OrgOverrideScope)}>
-                <option value="read">Lettura</option>
-                <option value="approve">Approvazione</option>
-                <option value="full">Completo</option>
+                {Object.entries(SCOPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
-            </label>
+            </OverrideField>
           </div>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Target</span>
+          <OverrideField label="Target">
             {targetType === "org_unit" ? (
               <select className={inputCls} value={targetOrgUnitId} onChange={(e) => setTargetOrgUnitId(e.target.value)}>
                 {units.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
               </select>
             ) : (
               <select className={inputCls} value={targetUserId} onChange={(e) => setTargetUserId(Number(e.target.value))}>
-                {users.map((u) => <option key={u.id} value={u.id}>{u.full_name ?? u.username}</option>)}
+                {userOptions}
               </select>
             )}
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Motivo</span>
+          </OverrideField>
+          <OverrideField label="Motivo">
             <input className={inputCls} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Es. Sostituzione ferie" />
-          </label>
+          </OverrideField>
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Valido da</span>
+            <OverrideField label="Valido da">
               <input type="date" className={inputCls} value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5f6d61]">Valido fino a</span>
+            </OverrideField>
+            <OverrideField label="Valido fino a">
               <input type="date" className={inputCls} value={validTo} onChange={(e) => setValidTo(e.target.value)} />
-            </label>
+            </OverrideField>
           </div>
           {err ? <p className="text-[12px] text-[#ba1a1a]">{err}</p> : null}
           <div className="mt-1 flex items-center justify-end gap-2">
