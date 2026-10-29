@@ -5,58 +5,36 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   OperazioniBreadcrumb,
-  OperazioniCollectionPanel,
   OperazioniDetailHero,
   OperazioniHeroNotice,
-  OperazioniList,
-  OperazioniListLink,
   OperazioniMetricStrip,
   OperazioniToolbar,
 } from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
-import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon, DocumentIcon, RefreshIcon } from "@/components/ui/icons";
 import { MetricCard } from "@/components/ui/metric-card";
 import { getActivities, getCases, getReports } from "@/features/operazioni/api/client";
+import { errorMessageOr } from "@/lib/presentation";
 
-type ActivityItem = {
-  id: string;
-  status?: string | null;
-  started_at?: string | null;
-  ended_at?: string | null;
+import {
+  type ActivityItem,
+  type CaseItem,
+  type ReportItem,
+  renderActivityLink,
+  renderCaseLink,
+  renderReportLink,
+} from "./personal-list-links";
+import { PersonalListPanel } from "./personal-list-panel";
+
+const connectionCopy = {
+  online: { status: "Online", tone: "bg-emerald-50 text-emerald-700" },
+  offline: { status: "Offline", tone: "bg-amber-50 text-amber-700" },
 };
 
-type ReportItem = {
-  id: string;
-  title?: string | null;
-  report_number?: string | null;
-  status?: string | null;
-  created_at?: string | null;
-};
-
-type CaseItem = {
-  id: string;
-  case_number?: string | null;
-  title?: string | null;
-  status?: string | null;
-  created_at?: string | null;
-};
-
-const activityStatusLabels: Record<string, string> = {
-  in_progress: "In corso",
-  submitted: "In revisione",
-  approved: "Approvata",
-  rejected: "Respinta",
-};
-
-const caseStatusLabels: Record<string, string> = {
-  open: "Aperta",
-  assigned: "Assegnata",
-  acknowledged: "Presa in carico",
-  in_progress: "In lavorazione",
-  resolved: "Risolta",
-  closed: "Chiusa",
-};
+function itemsOf<T>(payload: unknown): T[] {
+  const items = (payload as { items?: T[] }).items;
+  return Array.isArray(items) ? items : [];
+}
 
 function filterBySearch<T>(items: T[], normalizedSearch: string, fields: (keyof T)[]): T[] {
   if (!normalizedSearch) {
@@ -100,11 +78,11 @@ function ListePersonaliContent({ currentUserId }: { currentUserId: number }) {
         getReports({ page_size: "6", reporter_user_id: String(currentUserId) }),
         getCases({ page_size: "6", assigned_to_user_id: String(currentUserId) }),
       ]);
-      setActivities(Array.isArray((activitiesData as { items?: ActivityItem[] }).items) ? (activitiesData as { items: ActivityItem[] }).items : []);
-      setReports(Array.isArray((reportsData as { items?: ReportItem[] }).items) ? (reportsData as { items: ReportItem[] }).items : []);
-      setCases(Array.isArray((casesData as { items?: CaseItem[] }).items) ? (casesData as { items: CaseItem[] }).items : []);
+      setActivities(itemsOf<ActivityItem>(activitiesData));
+      setReports(itemsOf<ReportItem>(reportsData));
+      setCases(itemsOf<CaseItem>(casesData));
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento liste personali");
+      setError(errorMessageOr(loadError, "Errore caricamento liste personali"));
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -116,6 +94,7 @@ function ListePersonaliContent({ currentUserId }: { currentUserId: number }) {
   }, [loadData]);
 
   const normalizedSearch = search.trim().toLowerCase();
+  const isFiltered = normalizedSearch !== "";
 
   const filteredActivities = useMemo(() => filterBySearch(activities, normalizedSearch, ["id", "status", "started_at"]), [activities, normalizedSearch]);
   const filteredReports = useMemo(() => filterBySearch(reports, normalizedSearch, ["id", "title", "report_number", "status"]), [reports, normalizedSearch]);
@@ -124,6 +103,7 @@ function ListePersonaliContent({ currentUserId }: { currentUserId: number }) {
   const showActivities = focus === "" || focus === "activities";
   const showReports = focus === "" || focus === "reports";
   const showCases = focus === "" || focus === "cases";
+  const connection = isOnline ? connectionCopy.online : connectionCopy.offline;
 
   return (
     <div className="page-stack">
@@ -139,8 +119,8 @@ function ListePersonaliContent({ currentUserId }: { currentUserId: number }) {
         eyebrow="My workset"
         title="Attività, segnalazioni e pratiche direttamente legate all'operatore corrente."
         description="Vista compatta per leggere subito cosa è in corso, cosa è stato segnalato e quali pratiche risultano assegnate."
-        status={isOnline ? "Online" : "Offline"}
-        statusTone={isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}
+        status={connection.status}
+        statusTone={connection.tone}
       >
         <OperazioniHeroNotice
           title="Perimetro dati"
@@ -188,92 +168,53 @@ function ListePersonaliContent({ currentUserId }: { currentUserId: number }) {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        {showActivities ? <OperazioniCollectionPanel
-          title="Attività in corso"
-          description="Attività ancora aperte per l'operatore corrente."
-          count={filteredActivities.length}
-        >
-          {isLoading ? (
-            <p className="text-sm text-gray-500">Caricamento attività.</p>
-          ) : filteredActivities.length === 0 ? (
-            <EmptyState
-              icon={RefreshIcon}
-              title="Nessuna attività aperta"
-              description={normalizedSearch ? "Nessuna attività corrisponde ai filtri correnti." : "Non risultano attività in corso per l'utente corrente."}
-            />
-          ) : (
-            <OperazioniList>
-              {filteredActivities.map((activity) => (
-                <OperazioniListLink
-                  key={activity.id}
-                  href={`/operazioni/attivita/${activity.id}?context=miniapp`}
-                  title={`Attività ${activity.id.slice(0, 8)}…`}
-                  meta={activity.started_at ? `Avviata il ${new Date(activity.started_at).toLocaleString("it-IT")}` : "Avvio non disponibile"}
-                  status={activityStatusLabels[String(activity.status ?? "")] || String(activity.status ?? "In corso")}
-                  statusTone="bg-amber-50 text-amber-700"
-                />
-              ))}
-            </OperazioniList>
-          )}
-        </OperazioniCollectionPanel> : null}
+        {showActivities ? (
+          <PersonalListPanel
+            title="Attività in corso"
+            description="Attività ancora aperte per l'operatore corrente."
+            loadingLabel="Caricamento attività."
+            emptyTitle="Nessuna attività aperta"
+            filteredEmptyDescription="Nessuna attività corrisponde ai filtri correnti."
+            emptyDescription="Non risultano attività in corso per l'utente corrente."
+            icon={RefreshIcon}
+            items={filteredActivities}
+            isLoading={isLoading}
+            isFiltered={isFiltered}
+            renderItem={renderActivityLink}
+          />
+        ) : null}
 
-        {showReports ? <OperazioniCollectionPanel
-          title="Segnalazioni inviate"
-          description="Ultime segnalazioni create dall'operatore."
-          count={filteredReports.length}
-        >
-          {isLoading ? (
-            <p className="text-sm text-gray-500">Caricamento segnalazioni.</p>
-          ) : filteredReports.length === 0 ? (
-            <EmptyState
-              icon={AlertTriangleIcon}
-              title="Nessuna segnalazione"
-              description={normalizedSearch ? "Nessuna segnalazione corrisponde ai filtri correnti." : "L'utente corrente non ha ancora inviato segnalazioni."}
-            />
-          ) : (
-            <OperazioniList>
-              {filteredReports.map((report) => (
-                <OperazioniListLink
-                  key={report.id}
-                  href={`/operazioni/segnalazioni/${report.id}?context=miniapp`}
-                  title={String(report.title ?? "Segnalazione")}
-                  meta={`${String(report.report_number ?? "Numero non disponibile")}${report.created_at ? ` · ${new Date(report.created_at).toLocaleDateString("it-IT")}` : ""}`}
-                  status={String(report.status ?? "Registrata")}
-                  statusTone="bg-sky-50 text-sky-700"
-                />
-              ))}
-            </OperazioniList>
-          )}
-        </OperazioniCollectionPanel> : null}
+        {showReports ? (
+          <PersonalListPanel
+            title="Segnalazioni inviate"
+            description="Ultime segnalazioni create dall'operatore."
+            loadingLabel="Caricamento segnalazioni."
+            emptyTitle="Nessuna segnalazione"
+            filteredEmptyDescription="Nessuna segnalazione corrisponde ai filtri correnti."
+            emptyDescription="L'utente corrente non ha ancora inviato segnalazioni."
+            icon={AlertTriangleIcon}
+            items={filteredReports}
+            isLoading={isLoading}
+            isFiltered={isFiltered}
+            renderItem={renderReportLink}
+          />
+        ) : null}
 
-        {showCases ? <OperazioniCollectionPanel
-          title="Pratiche assegnate"
-          description="Pratiche attualmente assegnate all'operatore."
-          count={filteredCases.length}
-        >
-          {isLoading ? (
-            <p className="text-sm text-gray-500">Caricamento pratiche.</p>
-          ) : filteredCases.length === 0 ? (
-            <EmptyState
-              icon={DocumentIcon}
-              title="Nessuna pratica assegnata"
-              description={normalizedSearch ? "Nessuna pratica corrisponde ai filtri correnti." : "Non risultano pratiche assegnate all'utente corrente."}
-            />
-          ) : (
-            <OperazioniList>
-              {filteredCases.map((item) => (
-                <OperazioniListLink
-                  key={item.id}
-                  href={`/operazioni/pratiche/${item.id}?context=miniapp`}
-                  title={String(item.title ?? item.case_number ?? "Pratica")}
-                  meta={`${String(item.case_number ?? "Numero non disponibile")}${item.created_at ? ` · ${new Date(item.created_at).toLocaleDateString("it-IT")}` : ""}`}
-                  status={caseStatusLabels[String(item.status ?? "")] || String(item.status ?? "Assegnata")}
-                  statusTone="bg-rose-50 text-rose-700"
-                />
-              ))}
-            </OperazioniList>
-          )}
-        </OperazioniCollectionPanel> : null}
+        {showCases ? (
+          <PersonalListPanel
+            title="Pratiche assegnate"
+            description="Pratiche attualmente assegnate all'operatore."
+            loadingLabel="Caricamento pratiche."
+            emptyTitle="Nessuna pratica assegnata"
+            filteredEmptyDescription="Nessuna pratica corrisponde ai filtri correnti."
+            emptyDescription="Non risultano pratiche assegnate all'utente corrente."
+            icon={DocumentIcon}
+            items={filteredCases}
+            isLoading={isLoading}
+            isFiltered={isFiltered}
+            renderItem={renderCaseLink}
+          />
+        ) : null}
       </div>
 
       <div className="flex flex-wrap gap-3">
