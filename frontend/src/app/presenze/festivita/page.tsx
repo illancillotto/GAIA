@@ -16,11 +16,15 @@ import { getStoredAccessToken } from "@/lib/auth";
 import { errorMessageOr } from "@/lib/presentation";
 import type { PresenzeHoliday } from "@/types/api";
 
-type HolidayFormState = {
-  holidayDate: string;
-  label: string;
-  companyCode: string;
-  holidayKind: "ordinary" | "suppressed" | "working_override";
+import { HolidayEditorCard, type HolidayFormState } from "./holiday-editor-card";
+
+type HolidayAction<T> = {
+  setBusy: (value: T) => void;
+  busy: T;
+  idle: T;
+  invalidMessage: string | null;
+  errorFallback: string;
+  run: (token: string) => Promise<void>;
 };
 
 const EMPTY_FORM: HolidayFormState = {
@@ -30,10 +34,6 @@ const EMPTY_FORM: HolidayFormState = {
   holidayKind: "ordinary",
 };
 
-const HOLIDAY_EDITOR_COPY =
-  "Usa il bootstrap per caricare il calendario base dell'anno e aggiungi eccezioni globali o per `company_code`.";
-const HOLIDAY_EDITOR_EDIT_COPY =
-  "I campi sotto sono compilati dalla voce selezionata. Salva o annulla per uscire dalla modifica.";
 const HOLIDAY_SAVE_SUCCESS: Record<HolidayFormState["holidayKind"], { created: string; updated: string }> = {
   ordinary: { created: "Giornata festiva aggiunta.", updated: "Giornata festiva aggiornata." },
   suppressed: { created: "Festivita soppressa aggiunta.", updated: "Festivita soppressa aggiornata." },
@@ -66,14 +66,6 @@ function holidayFormFromItem(item: PresenzeHoliday): HolidayFormState {
     companyCode: item.company_code ?? "",
     holidayKind: item.holiday_kind,
   };
-}
-
-function holidayEditorTitle(isEditing: boolean): string {
-  return isEditing ? "Modifica festivita" : "Calendario festivita";
-}
-
-function holidayEditorCopy(isEditing: boolean): string {
-  return isEditing ? HOLIDAY_EDITOR_EDIT_COPY : HOLIDAY_EDITOR_COPY;
 }
 
 function holidayCardClassName(baseClassName: string, isEditing: boolean): string {
@@ -225,78 +217,83 @@ export default function PresenzeFestivitaPage() {
     dateInputRef.current?.focus();
   }
 
-  async function handleSubmit() {
+  async function runHolidayAction<T>(action: HolidayAction<T>) {
     const token = getStoredAccessToken();
     if (!token) return;
-    if (!form.holidayDate || !form.label.trim()) {
-      setError("Compila almeno data ed etichetta.");
+    if (action.invalidMessage) {
+      setError(action.invalidMessage);
       return;
     }
-
-    setSaving(true);
+    action.setBusy(action.busy);
     setError(null);
     setSuccess(null);
-
     try {
-      const payload = {
-        holiday_date: form.holidayDate,
-        label: form.label.trim(),
-        company_code: form.companyCode.trim() || null,
-        holiday_kind: form.holidayKind,
-      };
-
-      if (editingId == null) {
-        await createPresenzeHoliday(token, payload);
-        setSuccess(HOLIDAY_SAVE_SUCCESS[form.holidayKind].created);
-      } else {
-        await updatePresenzeHoliday(token, editingId, payload);
-        setSuccess(HOLIDAY_SAVE_SUCCESS[form.holidayKind].updated);
-      }
-
-      resetForm();
+      await action.run(token);
       await loadHolidays();
-    } catch (submitError) {
-      setError(errorMessageOr(submitError, "Errore salvataggio festivita"));
+    } catch (actionError) {
+      setError(errorMessageOr(actionError, action.errorFallback));
     } finally {
-      setSaving(false);
+      action.setBusy(action.idle);
     }
   }
 
-  async function handleBootstrap() {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    setBootstrapping(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      const result = await bootstrapPresenzeHolidays(token, normalizeYear(year));
-      setSuccess(`Bootstrap completato: ${result.created} voci inserite o recuperate.`);
-      await loadHolidays();
-    } catch (bootstrapError) {
-      setError(errorMessageOr(bootstrapError, "Errore bootstrap festivita"));
-    } finally {
-      setBootstrapping(false);
-    }
-  }
+  function handleSubmit() {
+    return runHolidayAction({
+      setBusy: setSaving,
+      busy: true,
+      idle: false,
+      invalidMessage: form.holidayDate && form.label.trim() ? null : "Compila almeno data ed etichetta.",
+      errorFallback: "Errore salvataggio festivita",
+      run: async (token) => {
+        const payload = {
+          holiday_date: form.holidayDate,
+          label: form.label.trim(),
+          company_code: form.companyCode.trim() || null,
+          holiday_kind: form.holidayKind,
+        };
 
-  async function handleDelete(holidayId: number) {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    setBusyDeleteId(holidayId);
-    setError(null);
-    setSuccess(null);
-    try {
-      await deletePresenzeHoliday(token, holidayId);
-      if (editingId === holidayId) {
+        if (editingId == null) {
+          await createPresenzeHoliday(token, payload);
+          setSuccess(HOLIDAY_SAVE_SUCCESS[form.holidayKind].created);
+        } else {
+          await updatePresenzeHoliday(token, editingId, payload);
+          setSuccess(HOLIDAY_SAVE_SUCCESS[form.holidayKind].updated);
+        }
+
         resetForm();
-      }
-      setSuccess("Voce eliminata.");
-      await loadHolidays();
-    } catch (deleteError) {
-      setError(errorMessageOr(deleteError, "Errore eliminazione festivita"));
-    } finally {
-      setBusyDeleteId(null);
-    }
+      },
+    });
+  }
+
+  function handleBootstrap() {
+    return runHolidayAction({
+      setBusy: setBootstrapping,
+      busy: true,
+      idle: false,
+      invalidMessage: null,
+      errorFallback: "Errore bootstrap festivita",
+      run: async (token) => {
+        const result = await bootstrapPresenzeHolidays(token, normalizeYear(year));
+        setSuccess(`Bootstrap completato: ${result.created} voci inserite o recuperate.`);
+      },
+    });
+  }
+
+  function handleDelete(holidayId: number) {
+    return runHolidayAction({
+      setBusy: setBusyDeleteId,
+      busy: holidayId,
+      idle: null,
+      invalidMessage: null,
+      errorFallback: "Errore eliminazione festivita",
+      run: async (token) => {
+        await deletePresenzeHoliday(token, holidayId);
+        if (editingId === holidayId) {
+          resetForm();
+        }
+        setSuccess("Voce eliminata.");
+      },
+    });
   }
 
   const isEditing = editingId != null;
@@ -312,82 +309,20 @@ export default function PresenzeFestivitaPage() {
         {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
         {success ? <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{success}</div> : null}
 
-        <article className="panel-card scroll-mt-24 space-y-5" id="festivita-editor" ref={formCardRef}>
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="section-title">{holidayEditorTitle(isEditing)}</p>
-              <p className="section-copy">{holidayEditorCopy(isEditing)}</p>
-            </div>
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="block text-sm font-medium text-gray-700">
-                Anno
-                <input className="form-control mt-1 w-32" value={year} onChange={(event) => setYear(event.target.value)} />
-              </label>
-              <button className="btn-secondary" type="button" disabled={bootstrapping} onClick={() => void handleBootstrap()}>
-                {bootstrapping ? "Bootstrap..." : "Bootstrap anno"}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-4">
-            <label className="block text-sm font-medium text-gray-700">
-              Data
-              <input
-                className="form-control mt-1"
-                type="date"
-                value={form.holidayDate}
-                onChange={(event) => setForm((current) => ({ ...current, holidayDate: event.target.value }))}
-                ref={dateInputRef}
-              />
-            </label>
-            <label className="block text-sm font-medium text-gray-700">
-              Etichetta
-              <input
-                className="form-control mt-1"
-                value={form.label}
-                onChange={(event) => setForm((current) => ({ ...current, label: event.target.value }))}
-                placeholder="Es. Santo Patrono"
-              />
-            </label>
-            <label className="block text-sm font-medium text-gray-700">
-              Company code
-              <input
-                className="form-control mt-1"
-                value={form.companyCode}
-                onChange={(event) => setForm((current) => ({ ...current, companyCode: event.target.value }))}
-                placeholder="Vuoto = globale"
-              />
-            </label>
-            <label className="block text-sm font-medium text-gray-700">
-              Tipo giornata
-              <select
-                className="form-control mt-1"
-                value={form.holidayKind}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    holidayKind: event.target.value as HolidayFormState["holidayKind"],
-                  }))
-                }
-              >
-                <option value="ordinary">Festivita ordinaria</option>
-                <option value="suppressed">Festivita soppressa</option>
-                <option value="working_override">Override lavorativo</option>
-              </select>
-            </label>
-          </div>
-
-          <div className="flex flex-wrap gap-3">
-            <button className="btn-primary" type="button" disabled={saving} onClick={() => void handleSubmit()}>
-              {saving ? "Salvataggio..." : isEditing ? "Salva modifica" : "Aggiungi voce"}
-            </button>
-            {isEditing ? (
-              <button className="btn-secondary" type="button" onClick={resetForm}>
-                Annulla modifica
-              </button>
-            ) : null}
-          </div>
-        </article>
+        <HolidayEditorCard
+          formCardRef={formCardRef}
+          dateInputRef={dateInputRef}
+          year={year}
+          setYear={setYear}
+          bootstrapping={bootstrapping}
+          onBootstrap={handleBootstrap}
+          form={form}
+          setForm={setForm}
+          saving={saving}
+          isEditing={isEditing}
+          onSubmit={handleSubmit}
+          onCancel={resetForm}
+        />
 
         <div className="grid gap-6 xl:grid-cols-3">
           <HolidayKindColumn
