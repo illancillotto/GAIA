@@ -392,34 +392,32 @@ def import_meter_readings(
     if prepared.distretto is None and not prepared.is_generic_project:
         raise ValueError("Distretto non risolto.")
 
+    distretto_key = prepared.distretto.id if prepared.distretto else None
+    import_scope = (
+        CatMeterReading.anno == prepared.anno,
+        CatMeterReading.distretto_id == distretto_key,
+    )
     if mode == "import":
         existing = db.execute(
-            select(func.count()).select_from(CatMeterReading).where(
-                CatMeterReading.anno == prepared.anno,
-                CatMeterReading.distretto_id == (prepared.distretto.id if prepared.distretto else None),
-            )
+            select(func.count()).select_from(CatMeterReading).where(*import_scope)
         ).scalar_one()
         if existing:
             raise ValueError("Esistono già letture per distretto e anno selezionati.")
     elif mode == "replace":
-        db.execute(
-            delete(CatMeterReading).where(
-                CatMeterReading.anno == prepared.anno,
-                CatMeterReading.distretto_id == (prepared.distretto.id if prepared.distretto else None),
-            )
-        )
+        db.execute(delete(CatMeterReading).where(*import_scope))
 
     file_hash = hashlib.sha256(file_bytes).hexdigest()
+    discarded_rows = sum(1 for item in prepared.items if item.validation_status == "error")
     import_record = CatMeterReadingImport(
-        distretto_id=prepared.distretto.id if prepared.distretto else None,
+        distretto_id=distretto_key,
         anno=prepared.anno,
         filename_originale=filename,
         file_hash=file_hash,
         stato="completed",
         totale_righe=len(prepared.items),
-        righe_importate=sum(1 for item in prepared.items if item.validation_status != "error"),
+        righe_importate=len(prepared.items) - discarded_rows,
         righe_con_warning=sum(1 for item in prepared.items if item.validation_status == "warning"),
-        righe_scartate=sum(1 for item in prepared.items if item.validation_status == "error"),
+        righe_scartate=discarded_rows,
         uploaded_by=uploaded_by,
         processed_at=datetime.now(UTC),
         error_report=[
@@ -442,7 +440,7 @@ def import_meter_readings(
             continue
         cache_key = _meter_reading_cache_key(
             anno=prepared.anno,
-            distretto_id=prepared.distretto.id if prepared.distretto else None,
+            distretto_id=distretto_key,
             punto_consegna=item.payload["punto_consegna"],
             matricola=item.payload.get("matricola"),
         )
@@ -451,14 +449,14 @@ def import_meter_readings(
             existing = _find_existing_meter_reading(
                 db,
                 anno=prepared.anno,
-                distretto_id=prepared.distretto.id if prepared.distretto else None,
+                distretto_id=distretto_key,
                 punto_consegna=item.payload["punto_consegna"],
                 matricola=item.payload.get("matricola"),
             )
 
         target = existing or CatMeterReading(
             anno=prepared.anno,
-            distretto_id=prepared.distretto.id if prepared.distretto else None,
+            distretto_id=distretto_key,
             punto_consegna=item.payload["punto_consegna"],
         )
         target.import_id = import_record.id
