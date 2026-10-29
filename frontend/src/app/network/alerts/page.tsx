@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon } from "@/components/ui/icons";
 import { getNetworkAlerts, listNetworkDeviceAssignees, updateNetworkAlert } from "@/lib/api";
 import { canAccessNetworkTracking } from "@/lib/network-tracking-access";
+import { errorMessageOr } from "@/lib/presentation";
 import type { NetworkAlert, NetworkAssignedUserSummary } from "@/types/api";
 
 type AlertBucketProps = Omit<AlertCardProps, "alert"> & {
@@ -117,7 +118,7 @@ function AlertsContent({ token }: { token: string }) {
         setAssignees(assigneesResponse);
         setLoadError(null);
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Errore nel caricamento alert");
+        setLoadError(errorMessageOr(error, "Errore nel caricamento alert"));
       }
     }
 
@@ -134,7 +135,7 @@ function AlertsContent({ token }: { token: string }) {
       setAlerts((items) => items.map((item) => (item.id === alertId ? updated : item)));
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore aggiornamento alert");
+      setLoadError(errorMessageOr(error, "Errore aggiornamento alert"));
     } finally {
       setPendingAlertId(null);
     }
@@ -168,20 +169,18 @@ function AlertsContent({ token }: { token: string }) {
     [alerts],
   );
   const normalizedSearch = search.trim().toLowerCase();
+  const fieldFilters = [
+    [severityFilter, "severity"],
+    [typeFilter, "alert_type"],
+    [verificationFilter, "verification_status"],
+  ] as const;
+  // assigned_to_user_id e number | null: String(id ?? "") e "" solo per gli alert non assegnati.
+  const expectedAssignee = assigneeFilter === "unassigned" ? "" : assigneeFilter;
   const filteredAlerts = alerts.filter((alert) => {
-    if (severityFilter && alert.severity !== severityFilter) {
+    if (fieldFilters.some(([value, field]) => value && alert[field] !== value)) {
       return false;
     }
-    if (typeFilter && alert.alert_type !== typeFilter) {
-      return false;
-    }
-    if (verificationFilter && alert.verification_status !== verificationFilter) {
-      return false;
-    }
-    if (assigneeFilter === "unassigned" && alert.assigned_to_user_id !== null) {
-      return false;
-    }
-    if (assigneeFilter && assigneeFilter !== "unassigned" && String(alert.assigned_to_user_id ?? "") !== assigneeFilter) {
+    if (assigneeFilter && String(alert.assigned_to_user_id ?? "") !== expectedAssignee) {
       return false;
     }
     if (!normalizedSearch) {
@@ -196,6 +195,17 @@ function AlertsContent({ token }: { token: string }) {
 
   const activeAlerts = filteredAlerts.filter((alert) => alert.status === "open");
   const archivedAlerts = filteredAlerts.filter((alert) => alert.status === "resolved");
+  const alertCardProps: Omit<AlertCardProps, "alert"> = {
+    pendingAlertId,
+    assignees,
+    draftAssignments,
+    draftVerificationStatuses,
+    draftNotes,
+    onAlertUpdate: (alertId, payload) => void handleAlertUpdate(alertId, payload),
+    onDraftAssignmentChange: handleDraftAssignmentChange,
+    onDraftVerificationStatusChange: handleDraftVerificationStatusChange,
+    onDraftNotesChange: handleDraftNotesChange,
+  };
 
   return (
     <div className="page-stack">
@@ -271,15 +281,7 @@ function AlertsContent({ token }: { token: string }) {
             alerts={activeAlerts}
             emptyTitle="Nessun alert in corso"
             emptyDescription="Non ci sono eventi aperti con i filtri correnti."
-            pendingAlertId={pendingAlertId}
-            assignees={assignees}
-            draftAssignments={draftAssignments}
-            draftVerificationStatuses={draftVerificationStatuses}
-            draftNotes={draftNotes}
-            onAlertUpdate={(alertId, payload) => void handleAlertUpdate(alertId, payload)}
-            onDraftAssignmentChange={handleDraftAssignmentChange}
-            onDraftVerificationStatusChange={handleDraftVerificationStatusChange}
-            onDraftNotesChange={handleDraftNotesChange}
+            {...alertCardProps}
           />
         </section>
 
@@ -299,15 +301,7 @@ function AlertsContent({ token }: { token: string }) {
             alerts={archivedAlerts}
             emptyTitle="Nessun alert archiviato"
             emptyDescription="Non ci sono alert risolti con i filtri correnti."
-            pendingAlertId={pendingAlertId}
-            assignees={assignees}
-            draftAssignments={draftAssignments}
-            draftVerificationStatuses={draftVerificationStatuses}
-            draftNotes={draftNotes}
-            onAlertUpdate={(alertId, payload) => void handleAlertUpdate(alertId, payload)}
-            onDraftAssignmentChange={handleDraftAssignmentChange}
-            onDraftVerificationStatusChange={handleDraftVerificationStatusChange}
-            onDraftNotesChange={handleDraftNotesChange}
+            {...alertCardProps}
           />
         </section>
       </div>
