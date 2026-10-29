@@ -16581,3 +16581,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT104 vs INT103): Error 1355 -> 1348, Warning 2753 -> 2757, somma cognitive
   70802 -> 70726, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 119 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R957 configurazione riordino: form e riga duplicati fra tipologie documento e issue in
+    componenti condivisi (-6 decisioni); cyclomatic 23 -> 11, resta error LOC;
+  - R958 sync terreni Capacitas della richiesta: cinque fallback morti (sotto guardie `is not
+    None` e su un set sempre creato); SQL e chiamate fake identici; cyclomatic 38 -> 28, resta error;
+  - R959 import storico anagrafica Capacitas: conversione dell'id calcolata una volta, guardie di
+    uguaglianza superflue rimosse (stesso stato e stesso SQL), ritorni uniti; cognitive 30 -> 24;
+  - REORGANIZED: R956 dettaglio unita organigramma (un controllo duplicato, pannello di
+    riferimento nello stesso file; cyclomatic 19 -> 14, resta error LOC);
+  - TEST_ONLY: R960 bootstrap della struttura organizzativa da WhiteCompany (coverage del file
+    68% -> 100%; l'unica modifica possibile non era una riduzione reale e aumentava il nesting);
+    R961 dati di recapito inCASS (tutte le decisioni vive, l'estrazione eccederebbe K667).
+- Gate INT105 (mirati): backend mirato verde, frontend 8840/8840, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT105 vs INT104): Error 1348 -> 1345, Warning 2757 -> 2758, somma cognitive
+  70726 -> 70684, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
