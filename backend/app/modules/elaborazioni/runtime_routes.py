@@ -1,27 +1,35 @@
 from __future__ import annotations
 
 import asyncio
+import zipfile
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
-from datetime import datetime
 from typing import Annotated
 from uuid import UUID
-import zipfile
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import and_, func, select
-from sqlalchemy.orm import aliased
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.api.deps import require_active_user, require_role
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
-from app.modules.utenze.anpr.models import AnprCheckLog, AnprJobRun, AnprSyncConfig
 from app.modules.ruolo.models import RuoloAvviso
-from app.modules.utenze.models import AnagraficaPerson, AnagraficaSubject
 from app.modules.shared.http_shared import (
     build_batch_detail_response,
     build_connection_test_response,
@@ -31,16 +39,17 @@ from app.modules.shared.http_shared import (
     get_websocket_token,
     websocket_db_session,
 )
+from app.modules.utenze.anpr.models import AnprCheckLog, AnprJobRun, AnprSyncConfig
+from app.modules.utenze.models import AnagraficaPerson, AnagraficaSubject
 from app.schemas.elaborazioni import (
-    ElaborazioneAutoJobControlResponse,
-    ElaborazioneAutoJobControlUpdateRequest,
-    ElaborazioneBatchDetailResponse,
-    ElaborazioneBatchResponse,
     ElaborazioneAnprErrorSubjectItemResponse,
     ElaborazioneAnprRunItemResponse,
     ElaborazioneAnprRunRecordItemResponse,
     ElaborazioneAnprSummaryResponse,
-    ElaborazioneRuntimeMetricsResponse,
+    ElaborazioneAutoJobControlResponse,
+    ElaborazioneAutoJobControlUpdateRequest,
+    ElaborazioneBatchDetailResponse,
+    ElaborazioneBatchResponse,
     ElaborazioneCaptchaSolveRequest,
     ElaborazioneCaptchaSummaryResponse,
     ElaborazioneCredentialCreateRequest,
@@ -50,18 +59,19 @@ from app.schemas.elaborazioni import (
     ElaborazioneCredentialTestResponse,
     ElaborazioneCredentialUpdateRequest,
     ElaborazioneOperationResponse,
-    ElaborazioneRuoloAutoSyncItemResponse,
-    ElaborazioneRuoloAutoSyncStatusResponse,
-    ElaborazioneRuoloAutoSyncConfigResponse,
-    ElaborazioneRuoloAutoSyncConfigUpdateRequest,
     ElaborazioneRichiestaCreateRequest,
     ElaborazioneRichiestaResponse,
+    ElaborazioneRuntimeMetricsResponse,
+    ElaborazioneRuoloAutoSyncConfigResponse,
+    ElaborazioneRuoloAutoSyncConfigUpdateRequest,
+    ElaborazioneRuoloAutoSyncStatusResponse,
 )
+from app.services.auth import get_current_user_from_token
+from app.services.catasto_documents import list_documents_for_batch
 from app.services.elaborazioni_auto_jobs import (
     list_elaborazione_auto_job_controls,
     update_elaborazione_auto_job_control,
 )
-from app.services.auth import get_current_user_from_token
 from app.services.elaborazioni_batches import (
     BatchConflictError,
     BatchNotFoundError,
@@ -102,7 +112,6 @@ from app.services.elaborazioni_credentials import (
     queue_credentials_connection_test,
     update_credential,
 )
-from app.services.catasto_documents import list_documents_for_batch
 from app.services.elaborazioni_ruolo_autosync import (
     build_ruolo_autosync_status,
     get_ruolo_autosync_config,
@@ -917,7 +926,6 @@ async def batch_updates_websocket(websocket: WebSocket, batch_id: UUID) -> None:
     await websocket.accept()
     last_batch_signature: tuple[object, ...] | None = None
     last_request_state: dict[str, dict[str, object]] = {}
-    terminal_sent = False
 
     try:
         while True:
@@ -973,7 +981,7 @@ async def batch_updates_websocket(websocket: WebSocket, batch_id: UUID) -> None:
                             }
                         )
 
-                if batch.status in {"completed", "failed", "cancelled"} and not terminal_sent:
+                if batch.status in {"completed", "failed", "cancelled"}:
                     await websocket.send_json(
                         {
                             "type": "batch_completed",
@@ -984,13 +992,10 @@ async def batch_updates_websocket(websocket: WebSocket, batch_id: UUID) -> None:
                             "not_found": batch.not_found_items,
                         }
                     )
-                    terminal_sent = True
+                    return
 
                 last_batch_signature = batch_signature
                 last_request_state = request_state
-
-            if terminal_sent:
-                return
 
             await asyncio.sleep(settings.catasto_websocket_poll_seconds)
     except WebSocketDisconnect:
