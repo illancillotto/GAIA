@@ -16626,3 +16626,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT106 vs INT105): Error 1345 -> 1331, Warning 2758 -> 2762, somma cognitive
   70684 -> 70491, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 121 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R972 liste personali della mini app: tre pannelli identici salvo dati in un componente,
+    testi online/offline da una tabella, controllo degli elementi condiviso (-10 decisioni);
+    `ListePersonaliContent` 42/42 -> 12/13, resta error LOC;
+  - R969 analisi Excel dei distretti: confronto distretto+nome e costruzione degli esiti condivisi,
+    condizione ridondante rimossa; 0 differenze su 300 workbook (esiti, DB, log, SQL);
+    cyclomatic 28 -> 19, resta error;
+  - R968 pagina alert network: tre filtri della stessa forma in una tabella, filtro owner con un
+    solo confronto, props delle liste condivise; cyclomatic 22 -> 14, resta error LOC;
+  - R971 abbinamento carte carburante: flusso comune di assegna/ignora condiviso, rami e fallback
+    morti rimossi; cognitive 30 -> 22 (cyclomatic resta error);
+  - R973 gruppi NAS: badge con condizioni ripetute unificati, ricerca vuota ridondante rimossa,
+    card del gruppo in un modulo; cyclomatic 33 -> 24, resta error;
+  - R970 domande irrigue del Catasto: classe di stato riusata da R955, guardia morta rimossa,
+    sezioni in un modulo; `CatastoDomandeIrriguePage` 204/32 -> 75/6.
+- Gate INT107 (mirati): backend mirato verde, frontend 8853/8853, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT107 vs INT106): Error 1331 -> 1323, Warning 2762 -> 2765, somma cognitive
+  70491 -> 70352, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
