@@ -16532,3 +16532,28 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT102 vs INT101): Error 1367 -> 1360, Warning 2751 -> 2755, somma cognitive
   70912 -> 70869, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 117 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R947 pannello chat Wiki: quattro blocchi con la stessa condizione sul ruolo raggruppati,
+    pulsanti da dati, controllo ridondante e due props mai lette rimossi, sezioni in un modulo;
+    `ChatPanel` 178/24 -> 76/8, `WikiPage.tsx` sotto la soglia LOC del file (DOM identico su 576
+    scenari);
+  - R949 visualizzatore traccia GPS: fallback morti e cinque fallback di riepilogo identici
+    condivisi, timeline in un modulo; cyclomatic 22 -> 9, resta error LOC;
+  - R945 dettaglio operatore Operazioni: lookup veicoli condiviso, tre fallback morti sui conteggi,
+    carte carburante riusate; JSON e SQL byte-identici; cognitive 35 -> 19 (cyclomatic resta error);
+  - R946 nuova segnalazione della mini app: testi online/offline da una tabella, riferimenti del
+    payload calcolati una volta, select condivisa; cognitive 27 -> 18 (cyclomatic resta error);
+  - R948 import letture contatori: chiave del distretto e filtro dell'import calcolati una volta,
+    conteggi per complemento; cyclomatic 29 -> 23, resta error;
+  - R944 insight di supporto Wiki: fallback mai letto rimosso (-1 su ogni metrica); la
+    deduplica dei sei blocchi di soglia resta bloccata dal limite LOC del file.
+- Gate INT103 (giro completo): backend completo verde, frontend 8830/8830, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code (frontend, wiki,
+  operazioni, catasto, backend) a exit 0; lint-backend solo con il residuo ammesso
+  `ruolo/repositories.py`.
+- Metriche (report INT103 vs INT102): Error 1360 -> 1355, Warning 2755 -> 2753, somma cognitive
+  70869 -> 70802, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
