@@ -16,18 +16,15 @@ import { storeGisTileRevision } from "@/lib/catasto-gis-cache";
 import { errorMessageOr } from "@/lib/presentation";
 import type { CatDeliveryPointsImportConfig, CatDeliveryPointsImportRunResponse } from "@/types/catasto";
 
+import { ImportRunStats } from "./import-run-stats";
+
 function formatDateTime(value: string | null): string {
   if (!value) return "Mai";
   return new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
-  return (
-    <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold text-slate-950">{value}</p>
-    </article>
-  );
+function failedImportMessage(run: CatDeliveryPointsImportRunResponse): string {
+  return run.error_message ?? "Errore import punti di consegna.";
 }
 
 function isActiveImport(status: string | undefined): boolean {
@@ -86,7 +83,7 @@ export default function CatastoDeliveryPointsConfigPage() {
         .then((response) => {
           setLastRun(response);
           if (response.status === "failed") {
-            setError(response.error_message ?? "Errore import punti di consegna.");
+            setError(failedImportMessage(response));
             setImporting(false);
             return;
           }
@@ -138,7 +135,7 @@ export default function CatastoDeliveryPointsConfigPage() {
       keepImporting = isActiveImport(response.status);
       setLastRun(response);
       if (response.status === "failed") {
-        setError(response.error_message ?? "Errore import punti di consegna.");
+        setError(failedImportMessage(response));
       } else {
         setError(null);
       }
@@ -172,6 +169,8 @@ export default function CatastoDeliveryPointsConfigPage() {
       setCacheRefreshing(false);
     }
   }
+
+  const configLocked = loading || saving;
 
   return (
     <CatastoPage
@@ -210,7 +209,7 @@ export default function CatastoDeliveryPointsConfigPage() {
               <input
                 id="delivery-points-root-path"
                 className="form-control mt-2"
-                disabled={loading || saving}
+                disabled={configLocked}
                 onChange={(event) => setRootPath(event.target.value)}
                 placeholder="/mnt/nas-catasto/PUNTI_CONSEGNA 2026_DEF"
                 value={rootPath}
@@ -231,7 +230,7 @@ export default function CatastoDeliveryPointsConfigPage() {
           </div>
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <button className="btn-primary" disabled={loading || saving} onClick={() => void handleSave()} type="button">
+            <button className="btn-primary" disabled={configLocked} onClick={() => void handleSave()} type="button">
               {saving ? "Salvataggio..." : "Salva configurazione"}
             </button>
             <button
@@ -277,12 +276,7 @@ export default function CatastoDeliveryPointsConfigPage() {
               </div>
             ) : null}
             {lastRun.status === "completed" ? (
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <StatCard label="Punti processati" value={(lastRun.points_processed ?? 0).toLocaleString("it-IT")} />
-                <StatCard label="Canali processati" value={(lastRun.canals_processed ?? 0).toLocaleString("it-IT")} />
-                <StatCard label="Letture collegate" value={(lastRun.meter_readings_linked ?? 0).toLocaleString("it-IT")} />
-                <StatCard label="Letture non collegate" value={(lastRun.meter_readings_unlinked ?? 0).toLocaleString("it-IT")} />
-              </div>
+              <ImportRunStats run={lastRun} />
             ) : null}
             <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600 shadow-sm">
               <p className="font-semibold text-slate-900">Origine elaborata</p>

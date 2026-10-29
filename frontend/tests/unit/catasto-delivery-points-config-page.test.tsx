@@ -730,4 +730,43 @@ describe("Catasto delivery points config page", () => {
 
     await screen.findByText("Errore import punti di consegna.");
   });
+
+  test("renders completed import counters in order with their labels and it-IT formatting", async () => {
+    mocks.getConfig.mockResolvedValue({
+      root_path: "/mnt/nas/current",
+      expected_with_meter_dir: "with-meter",
+      expected_without_meter_dir: "without-meter",
+      updated_by: "admin",
+      updated_at: "2026-07-06T10:00:00Z",
+    });
+    mocks.runImport.mockResolvedValue({
+      job_id: "00000000-0000-0000-0000-000000000007",
+      status: "completed",
+      root_path: "/mnt/nas/current",
+      requested_by: "admin",
+      error_message: null,
+      points_processed: 12345,
+      canals_processed: null,
+      meter_readings_linked: 7,
+      meter_readings_unlinked: 10010,
+      started_at: "2026-07-06T10:00:00Z",
+      completed_at: "2026-07-06T10:01:00Z",
+      created_at: "2026-07-06T10:00:00Z",
+      updated_at: "2026-07-06T10:01:00Z",
+    });
+
+    render(<CatastoDeliveryPointsConfigPage />);
+
+    await screen.findByDisplayValue("/mnt/nas/current");
+    fireEvent.click(screen.getByRole("button", { name: "Importa dal NAS" }));
+
+    await screen.findByText("Punti processati");
+    const cards = screen.getAllByRole("article").map((card) => Array.from(card.children).map((node) => node.textContent));
+    expect(cards).toEqual([
+      ["Punti processati", "12.345"],
+      ["Canali processati", "0"],
+      ["Letture collegate", "7"],
+      ["Letture non collegate", "10.010"],
+    ]);
+  });
 });
