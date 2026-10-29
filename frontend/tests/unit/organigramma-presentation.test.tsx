@@ -65,6 +65,79 @@ describe("recursive tree presentation contract", () => {
   });
 });
 
+describe("recursive tree drag and recursion contract", () => {
+  const leaf = (id: string, nome: string): OrgUnitTreeNode => ({ ...node, id, nome, children: [], child_count: 0 });
+  const forest: OrgUnitTreeNode = { ...node, id: "root", nome: "Radice", child_count: 2, children: [
+    { ...leaf("mid", "Ramo"), child_count: 1, children: [leaf("deep", "Foglia")] }, leaf("side", "Laterale")] };
+
+  function treeProps(overrides: Partial<React.ComponentProps<typeof TreeNode>> = {}): React.ComponentProps<typeof TreeNode> {
+    return { node: forest, depth: 1, expanded: new Set(["root", "mid"]), selectedId: null, showProvenance: true, includeIds: null,
+      matchIds: new Set(), draggingNodeId: null, draggingUserId: null, canManage: false, canAssignPeople: false,
+      userDropMode: "member", onToggle: vi.fn(), onSelect: vi.fn(), onDragStart: vi.fn(), onDragEnd: vi.fn(), onMove: vi.fn(),
+      onAssignUser: vi.fn(), ...overrides };
+  }
+
+  test.each([
+    { name: "move onto another node", draggingNodeId: "mid", draggingUserId: null, canManage: true, canAssignPeople: false, accepts: true, move: true, assign: false, hover: true },
+    { name: "move onto itself", draggingNodeId: "root", draggingUserId: null, canManage: true, canAssignPeople: false, accepts: false, move: false, assign: false, hover: false },
+    { name: "move without structure rights", draggingNodeId: "mid", draggingUserId: null, canManage: false, canAssignPeople: false, accepts: false, move: false, assign: false, hover: false },
+    { name: "no drag in progress", draggingNodeId: null, draggingUserId: null, canManage: true, canAssignPeople: true, accepts: false, move: false, assign: false, hover: false },
+    { name: "operator assignment", draggingNodeId: null, draggingUserId: 0, canManage: false, canAssignPeople: true, accepts: true, move: false, assign: true, hover: false },
+    { name: "assignment wins over a node move", draggingNodeId: "mid", draggingUserId: 7, canManage: true, canAssignPeople: true, accepts: true, move: false, assign: true, hover: true },
+    { name: "operator drag without assignment rights", draggingNodeId: null, draggingUserId: 7, canManage: true, canAssignPeople: false, accepts: false, move: false, assign: false, hover: false },
+  ])("handles a drop for $name", ({ draggingNodeId, draggingUserId, canManage, canAssignPeople, accepts, move, assign, hover }) => {
+    const props = treeProps({ draggingNodeId, draggingUserId, canManage, canAssignPeople, userDropMode: "manager" });
+    render(<ul><TreeNode {...props} /></ul>);
+    const row = screen.getByTestId("tree-node-root");
+    expect(row.className.includes("hover:border-[#1D9E75]")).toBe(hover);
+    expect(row.className.includes("opacity-60")).toBe(draggingNodeId === "root");
+    expect(fireEvent.dragOver(row)).toBe(!accepts);
+    expect(fireEvent.drop(row)).toBe(!accepts);
+    expect(props.onMove).toHaveBeenCalledTimes(move ? 1 : 0);
+    if (move) expect(props.onMove).toHaveBeenCalledWith("mid", "root");
+    expect(props.onAssignUser).toHaveBeenCalledTimes(assign ? 1 : 0);
+    if (assign) expect(props.onAssignUser).toHaveBeenCalledWith(draggingUserId, "root", "manager");
+  });
+
+  test("forwards every prop to nested levels and keeps the children order", () => {
+    const props = treeProps({ selectedId: "deep", matchIds: new Set(["side"]), draggingNodeId: "side", canManage: true, canAssignPeople: true });
+    render(<ul><TreeNode {...props} /></ul>);
+    expect(screen.getAllByRole("treeitem").map((item) => item.dataset.testid)).toEqual(["tree-node-root", "tree-node-mid", "tree-node-deep", "tree-node-side"]);
+    expect(screen.getAllByRole("group").map((group) => group.style.marginLeft)).toEqual(["32px", "16px"]);
+    expect(screen.getByTestId("tree-node-root").style.marginLeft).toBe("16px");
+    expect(screen.getByTestId("tree-node-mid").style.marginLeft).toBe("0px");
+    expect(screen.getByTestId("tree-node-deep")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tree-node-deep")).not.toHaveAttribute("aria-expanded");
+    expect(screen.getByTestId("tree-node-mid")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("tree-node-side").className).toContain("bg-[#f1faf4]");
+    expect(screen.getByTestId("tree-node-side").className).toContain("opacity-60");
+    expect(screen.getByTestId("tree-node-deep").getAttribute("draggable")).toBe("true");
+    expect(screen.getAllByText("Manuale")).toHaveLength(4);
+    fireEvent.drop(screen.getByTestId("tree-node-deep"));
+    expect(props.onMove).toHaveBeenCalledWith("side", "deep");
+    fireEvent.keyDown(screen.getByTestId("tree-node-mid"), { key: "ArrowLeft" });
+    expect(props.onToggle).toHaveBeenCalledWith("mid");
+    fireEvent.click(screen.getByTestId("tree-node-deep"));
+    expect(props.onSelect).toHaveBeenCalledWith("deep");
+    fireEvent.dragStart(screen.getByTestId("tree-node-deep"));
+    expect(props.onDragStart).toHaveBeenCalledWith("deep");
+    fireEvent.dragEnd(screen.getByTestId("tree-node-deep"));
+    expect(props.onDragEnd).toHaveBeenCalledTimes(1);
+  });
+
+  test("filters nested children and opens the levels kept by the search", () => {
+    render(<ul><TreeNode {...treeProps({ expanded: new Set(), includeIds: new Set(["root", "mid", "deep"]) })} /></ul>);
+    expect(screen.getAllByRole("treeitem").map((item) => item.dataset.testid)).toEqual(["tree-node-root", "tree-node-mid", "tree-node-deep"]);
+    expect(screen.getAllByRole("button", { name: "Comprimi" })).toHaveLength(3);
+  });
+
+  test("collapses nested levels that are not expanded", () => {
+    render(<ul><TreeNode {...treeProps({ expanded: new Set(["root"]) })} /></ul>);
+    expect(screen.getAllByRole("treeitem").map((item) => item.dataset.testid)).toEqual(["tree-node-root", "tree-node-mid", "tree-node-side"]);
+    expect(screen.getByTestId("tree-node-mid")).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
 describe("assignment inbox data enrichment", () => {
   test("supports a selected node before its assignment summary and searches unnamed operators by username", () => {
     const operator = { id: 1, username: "operatore", full_name: null, is_active: true } as ApplicationUser;
