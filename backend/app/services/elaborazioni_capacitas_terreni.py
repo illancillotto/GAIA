@@ -1314,11 +1314,12 @@ async def _sync_batch_item_with_candidates(
     *,
     throttle_ms: int = 0,
 ) -> CapacitasTerreniSyncResponse:
+    # Same comune label for the ambiguity error and the final not-found error.
+    comune_value = (item.comune or "").strip() or "n/d"
     # When frazione is explicit (single candidate) skip ambiguity check entirely.
     if len(frazione_candidates) > 1:
         hits = await _probe_frazioni_for_item(client, item, frazione_candidates)
         if len(hits) > 1:
-            comune_value = (item.comune or "").strip() or "n/d"
             raise CapacitasFrazioneAmbiguaError(
                 f"Particella {item.foglio}/{item.particella} trovata in {len(hits)} frazioni distinte "
                 f"per comune '{comune_value}': richiede risoluzione manuale.",
@@ -1364,7 +1365,6 @@ async def _sync_batch_item_with_candidates(
             db.rollback()
             raise
 
-    comune_value = (item.comune or "").strip() or "n/d"
     raise RuntimeError(
         f"Particella {item.foglio}/{item.particella}"
         f"{('/' + item.sub) if item.sub else ''} non trovata in nessuna delle {len(frazione_candidates)} "
