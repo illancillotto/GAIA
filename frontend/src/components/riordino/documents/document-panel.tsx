@@ -4,10 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { DocumentIcon } from "@/components/ui/icons";
+import { RiordinoDocumentListItem } from "@/components/riordino/documents/document-list-item";
+import { RiordinoDocumentUploadForm } from "@/components/riordino/documents/document-upload-form";
 import { RiordinoConfirmDialog } from "@/components/riordino/shared/confirm-dialog";
-import { formatRiordinoDate, formatRiordinoFileSize, formatRiordinoLabel } from "@/components/riordino/shared/format";
 import { deleteRiordinoDocument, downloadRiordinoDocument, listRiordinoDocumentTypes, uploadRiordinoDocument } from "@/lib/riordino-api";
 import { ApiError } from "@/lib/api";
+import { errorMessageOr } from "@/lib/presentation";
 import type { RiordinoDocument, RiordinoDocumentTypeConfig, RiordinoPhase } from "@/types/riordino";
 
 type RiordinoDocumentPanelProps = {
@@ -22,7 +24,7 @@ function resolveActionError(currentError: unknown, fallback: string): string {
   if (currentError instanceof ApiError && currentError.status === 409) {
     return "Dati modificati da un altro utente. Ricarica la pratica e riprova.";
   }
-  return currentError instanceof Error ? currentError.message : fallback;
+  return errorMessageOr(currentError, fallback);
 }
 
 export function RiordinoDocumentPanel({ token, practiceId, phases, documents, onUpdated }: RiordinoDocumentPanelProps) {
@@ -36,7 +38,7 @@ export function RiordinoDocumentPanel({ token, practiceId, phases, documents, on
   const [confirmDelete, setConfirmDelete] = useState<RiordinoDocument | null>(null);
   const [documentTypes, setDocumentTypes] = useState<RiordinoDocumentTypeConfig[]>([]);
 
-  const selectedPhase = useMemo(() => phases.find((phase) => phase.id === phaseId) ?? null, [phaseId, phases]);
+  const selectedPhase = useMemo(() => phases.find((phase) => phase.id === phaseId), [phaseId, phases]);
   const steps = selectedPhase?.steps ?? [];
   const availableDocumentTypes = useMemo(
     () => documentTypes.filter((item) => item.is_active),
@@ -52,10 +54,11 @@ export function RiordinoDocumentPanel({ token, practiceId, phases, documents, on
           if (items.length === 0) {
             return current;
           }
-          if (items.some((item) => item.code === current && item.is_active)) {
+          const activeItems = items.filter((item) => item.is_active);
+          if (activeItems.some((item) => item.code === current)) {
             return current;
           }
-          const firstActive = items.find((item) => item.is_active) ?? items[0];
+          const firstActive = activeItems[0] ?? items[0];
           return firstActive.code;
         });
       } catch (currentError) {
@@ -65,6 +68,11 @@ export function RiordinoDocumentPanel({ token, practiceId, phases, documents, on
 
     void loadDocumentTypes();
   }, [token]);
+
+  function handlePhaseChange(value: string) {
+    setPhaseId(value);
+    setStepId("");
+  }
 
   async function handleUpload() {
     setBusy(true);
@@ -129,66 +137,36 @@ export function RiordinoDocumentPanel({ token, practiceId, phases, documents, on
             <EmptyState icon={DocumentIcon} title="Nessun documento" description="I documenti caricati per la pratica compariranno qui." />
           ) : (
             documents.map((document) => (
-              <div key={document.id} className="rounded-2xl border border-gray-100 px-4 py-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-gray-900">{document.original_filename}</p>
-                  {document.deleted_at ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">eliminato</span> : null}
-                </div>
-                <p className="mt-1 text-sm text-gray-600">
-                  {formatRiordinoLabel(document.document_type)} • {formatRiordinoFileSize(document.file_size_bytes)} • {formatRiordinoDate(document.uploaded_at, true)}
-                </p>
-                {document.notes ? <p className="mt-2 text-sm text-gray-600">{document.notes}</p> : null}
-                {!document.deleted_at ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button className="btn-secondary" disabled={busy} onClick={() => void handleDownload(document.id, document.original_filename)} type="button">
-                      Scarica
-                    </button>
-                    <button className="btn-secondary" disabled={busy} onClick={() => setConfirmDelete(document)} type="button">
-                      Soft delete
-                    </button>
-                  </div>
-                ) : null}
-              </div>
+              <RiordinoDocumentListItem
+                key={document.id}
+                document={document}
+                busy={busy}
+                onDownload={() => void handleDownload(document.id, document.original_filename)}
+                onDelete={() => setConfirmDelete(document)}
+              />
             ))
           )}
         </div>
       </article>
 
-      <article className="panel-card">
-        <p className="section-title">Carica documento</p>
-        <div className="mt-4 grid gap-3">
-          <select className="form-control" value={documentType} onChange={(event) => setDocumentType(event.target.value)}>
-            {availableDocumentTypes.map((item) => (
-              <option key={item.id} value={item.code}>{item.label}</option>
-            ))}
-          </select>
-          <select
-            className="form-control"
-            value={phaseId}
-            onChange={(event) => {
-              setPhaseId(event.target.value);
-              setStepId("");
-            }}
-          >
-            <option value="">Fase opzionale</option>
-            {phases.map((phase) => (
-              <option key={phase.id} value={phase.id}>{phase.phase_code}</option>
-            ))}
-          </select>
-          <select className="form-control" value={stepId} onChange={(event) => setStepId(event.target.value)} disabled={!phaseId}>
-            <option value="">Step opzionale</option>
-            {steps.map((step) => (
-              <option key={step.id} value={step.id}>{step.code} · {step.title}</option>
-            ))}
-          </select>
-          <input className="form-control" type="file" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-          <textarea className="form-control min-h-24" placeholder="Note documento" value={notes} onChange={(event) => setNotes(event.target.value)} />
-          <button className="btn-primary" disabled={busy || file === null} onClick={() => void handleUpload()} type="button">
-            Carica documento
-          </button>
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-        </div>
-      </article>
+      <RiordinoDocumentUploadForm
+        documentTypes={availableDocumentTypes}
+        documentType={documentType}
+        onDocumentTypeChange={setDocumentType}
+        phases={phases}
+        phaseId={phaseId}
+        onPhaseChange={handlePhaseChange}
+        steps={steps}
+        stepId={stepId}
+        onStepChange={setStepId}
+        onFileChange={setFile}
+        notes={notes}
+        onNotesChange={setNotes}
+        busy={busy}
+        file={file}
+        error={error}
+        onUpload={() => void handleUpload()}
+      />
 
       <RiordinoConfirmDialog
         open={confirmDelete !== null}
