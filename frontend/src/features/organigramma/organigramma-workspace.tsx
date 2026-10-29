@@ -11,7 +11,7 @@ import type { ImportSnapshotAnalysis } from "@/features/organigramma/organigramm
 import { ReplaceImportConfirmModal } from "@/features/organigramma/organigramma-replace-import-modal";
 import { dateInputToIso, OverrideField } from "@/features/organigramma/organigramma-override-form";
 
-import { getOrgReference } from "@/app/organigramma/reference-data";
+import { getOrgReference, type OrgReferenceSheet } from "@/app/organigramma/reference-data";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -2818,41 +2818,7 @@ function UnitDetail({
         </div>
       </div>
 
-      {reference ? (
-        <div className="rounded-2xl border border-[#d6dfef] bg-[#f7f9fd] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Riferimento consorzio 2026</div>
-              <div className="mt-1 text-[14px] font-semibold text-[#10233e]">{reference.title}</div>
-              <div className="text-[12px] text-[#5c6d82]">{reference.sourceLabel}</div>
-            </div>
-            <Pill className="border-[#c4d3ea] bg-white text-[#2f5da8]">atteso {reference.totalHeadcount} addetti</Pill>
-          </div>
-          <div className="mt-3 grid grid-cols-1 gap-2.5 xl:grid-cols-2">
-            {reference.rows.map((row) => {
-              const actual = actualByChildLabel.get(normalizeLabel(row.label)) ?? 0;
-              const delta = actual - row.expectedHeadcount;
-              return (
-                <div key={row.label} className="rounded-xl border border-[#dbe4f1] bg-white p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-semibold text-[#10233e]">{row.label}</div>
-                      {row.note ? <div className="mt-0.5 text-[11.5px] text-[#5c6d82]">{row.note}</div> : null}
-                    </div>
-                    <Pill className="border-[#e6ebe5] bg-[#fbfcfa] text-[#3a4a3f]">attesi {row.expectedHeadcount}</Pill>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
-                    <Pill className="border-[#d5e2d8] bg-[#edf5f0] text-[#1D4E35]">attuali {actual}</Pill>
-                    <Pill className={delta === 0 ? "border-[#bfe5d6] bg-[#e0f3ec] text-[#0f6a4e]" : delta > 0 ? "border-[#e7c89a] bg-[#fdf3e3] text-[#b45309]" : "border-[#e6d3d3] bg-[#fdf2f2] text-[#9a3b3b]"}>
-                      delta {delta > 0 ? `+${delta}` : delta}
-                    </Pill>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
+      {reference ? <UnitReferencePanel reference={reference} actualByChildLabel={actualByChildLabel} /> : null}
 
       <div>
         <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Persone assegnate direttamente · {directAssignments.length}</div>
@@ -2884,6 +2850,45 @@ function UnitDetail({
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function UnitReferencePanel({ reference, actualByChildLabel }: { reference: OrgReferenceSheet; actualByChildLabel: Map<string, number> }) {
+  return (
+    <div className="rounded-2xl border border-[#d6dfef] bg-[#f7f9fd] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Riferimento consorzio 2026</div>
+          <div className="mt-1 text-[14px] font-semibold text-[#10233e]">{reference.title}</div>
+          <div className="text-[12px] text-[#5c6d82]">{reference.sourceLabel}</div>
+        </div>
+        <Pill className="border-[#c4d3ea] bg-white text-[#2f5da8]">atteso {reference.totalHeadcount} addetti</Pill>
+      </div>
+      <div className="mt-3 grid grid-cols-1 gap-2.5 xl:grid-cols-2">
+        {reference.rows.map((row) => {
+          const actual = actualByChildLabel.get(normalizeLabel(row.label)) ?? 0;
+          const delta = actual - row.expectedHeadcount;
+          const deltaPill = delta > 0 ? { className: "border-[#e7c89a] bg-[#fdf3e3] text-[#b45309]", label: `+${delta}` } : { className: delta === 0 ? "border-[#bfe5d6] bg-[#e0f3ec] text-[#0f6a4e]" : "border-[#e6d3d3] bg-[#fdf2f2] text-[#9a3b3b]", label: delta };
+          return (
+            <div key={row.label} className="rounded-xl border border-[#dbe4f1] bg-white p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-[#10233e]">{row.label}</div>
+                  {row.note ? <div className="mt-0.5 text-[11.5px] text-[#5c6d82]">{row.note}</div> : null}
+                </div>
+                <Pill className="border-[#e6ebe5] bg-[#fbfcfa] text-[#3a4a3f]">attesi {row.expectedHeadcount}</Pill>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+                <Pill className="border-[#d5e2d8] bg-[#edf5f0] text-[#1D4E35]">attuali {actual}</Pill>
+                <Pill className={deltaPill.className}>
+                  delta {deltaPill.label}
+                </Pill>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

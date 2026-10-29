@@ -1329,6 +1329,10 @@ describe("Organigramma page", () => {
     expect(screen.getByText("delta 0")).toBeInTheDocument();
     expect(screen.getByText("delta +1")).toBeInTheDocument();
     expect(screen.getByText("delta -24")).toBeInTheDocument();
+    expect(screen.getByText("delta 0")).toHaveClass("border-[#bfe5d6]", "bg-[#e0f3ec]", "text-[#0f6a4e]");
+    expect(screen.getByText("delta +1")).toHaveClass("border-[#e7c89a]", "bg-[#fdf3e3]", "text-[#b45309]");
+    expect(screen.getByText("delta -24")).toHaveClass("border-[#e6d3d3]", "bg-[#fdf2f2]", "text-[#9a3b3b]");
+    expect(screen.getByText("attuali 7")).toHaveClass("text-[#1D4E35]");
     fireEvent.click(screen.getByTestId("tree-node-catasto"));
     mocks.getOrgUnit.mockResolvedValue({ ...detail, unit: { ...detail.unit, id: "catasto", nome: "Catasto" }, assignments, responsabile: null });
     fireEvent.click(screen.getByTestId("tree-node-u1"));
