@@ -397,7 +397,8 @@ test("catasto anagrafica bulk export normalizes foglio+sezione and exposes ruolo
 
 test("catasto particelle page exposes solo a ruolo toggle", () => {
   const particellePage = read("src/app/catasto/particelle/page.tsx");
-  const particelleWorkspace = read("src/components/catasto/particelle-search-workspace.tsx");
+  const particelleWorkspace =
+    read("src/components/catasto/particelle-search-workspace.tsx") + read("src/components/catasto/particelle-search-results.tsx");
   const catastoApi = read("src/lib/api/catasto.ts");
 
   assert.match(particellePage, /ParticelleSearchWorkspace/);
