@@ -143,13 +143,14 @@ def _infer_event_type(payload: dict[str, str]) -> str:
     return event_type or "sophos.syslog"
 
 
-def _find_network_device(db: Session, *, src_ip: str | None, dst_ip: str | None) -> NetworkDevice | None:
+def _find_network_device_id(db: Session, *, src_ip: str | None, dst_ip: str | None) -> int | None:
     candidates = [ip for ip in (src_ip, dst_ip) if ip]
     if not candidates:
         return None
-    return db.scalar(
+    device = db.scalar(
         select(NetworkDevice).where(or_(NetworkDevice.ip_address.in_(candidates), NetworkDevice.dns_name.in_(candidates))).limit(1)
     )
+    return device.id if device else None
 
 
 def _overwrite_with_truthy_values(firewall: NetworkFirewall, **values: str | None) -> None:
@@ -238,10 +239,10 @@ def ingest_sophos_syslog(
     dst_ip = parsed.get("dst_ip")
     severity = _normalize_severity(parsed.get("priority"))
     event_type = _infer_event_type(parsed)
-    device = _find_network_device(db, src_ip=src_ip, dst_ip=dst_ip)
+    device_id = _find_network_device_id(db, src_ip=src_ip, dst_ip=dst_ip)
     event = NetworkFirewallEvent(
         firewall_id=firewall.id,
-        device_id=device.id if device else None,
+        device_id=device_id,
         source="sophos_syslog",
         event_type=event_type,
         severity=severity,
@@ -268,7 +269,7 @@ def ingest_sophos_syslog(
         recent_suspicious_events = db.scalars(
             select(NetworkFirewallEvent)
             .where(
-                NetworkFirewallEvent.device_id == (device.id if device else None),
+                NetworkFirewallEvent.device_id == device_id,
                 NetworkFirewallEvent.observed_at >= window_start,
             )
             .order_by(NetworkFirewallEvent.observed_at.desc())
@@ -277,7 +278,7 @@ def ingest_sophos_syslog(
         watchlist_entries = _active_watchlist_entries(db)
         for recent_event in recent_suspicious_events:
             recent_payload = _json_loads(recent_event.raw_payload)
-            parsed_recent = recent_payload.get("parsed") if isinstance(recent_payload, dict) and isinstance(recent_payload.get("parsed"), dict) else {}
+            parsed_recent = recent_payload.get("parsed") if isinstance(recent_payload.get("parsed"), dict) else {}
             if event_detection_tags(
                 recent_event.event_type,
                 recent_event.message,
@@ -288,7 +289,7 @@ def ingest_sophos_syslog(
                 suspicious_count += 1
         existing_security_alert = db.scalar(
             select(NetworkAlert).where(
-                NetworkAlert.device_id == (device.id if device else None),
+                NetworkAlert.device_id == device_id,
                 NetworkAlert.alert_type == "VPN_BYPASS_SUSPECTED",
                 NetworkAlert.status == "open",
                 NetworkAlert.title == "Possibile bypass blocchi rete",
@@ -297,7 +298,7 @@ def ingest_sophos_syslog(
         if suspicious_count >= _VPN_BYPASS_ALERT_THRESHOLD and existing_security_alert is None:
             db.add(
                 NetworkAlert(
-                    device_id=device.id if device else None,
+                    device_id=device_id,
                     scan_id=None,
                     alert_type="VPN_BYPASS_SUSPECTED",
                     severity="danger",
@@ -311,7 +312,7 @@ def ingest_sophos_syslog(
         existing_alert = db.scalar(
             select(NetworkAlert).where(
                 NetworkAlert.scan_id.is_(None),
-                NetworkAlert.device_id == (device.id if device else None),
+                NetworkAlert.device_id == device_id,
                 NetworkAlert.alert_type == "FIREWALL_EVENT",
                 NetworkAlert.status == "open",
                 NetworkAlert.title == f"Evento firewall {severity}: {event_type}",
@@ -320,10 +321,10 @@ def ingest_sophos_syslog(
         if existing_alert is None:
             db.add(
                 NetworkAlert(
-                    device_id=device.id if device else None,
+                    device_id=device_id,
                     scan_id=None,
                     alert_type="FIREWALL_EVENT",
-                    severity="danger" if severity == "danger" else "critical",
+                    severity=severity,
                     status="open",
                     title=f"Evento firewall {severity}: {event_type}",
                     message=event.message,

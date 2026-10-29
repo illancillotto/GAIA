@@ -434,8 +434,8 @@ def test_normalize_severity(value, expected):
     assert sophos._normalize_severity(value) == expected
 
 
-def test_find_network_device_without_candidates_returns_none(plain_db):
-    assert sophos._find_network_device(plain_db, src_ip=None, dst_ip="") is None
+def test_find_network_device_id_without_candidates_returns_none(plain_db):
+    assert sophos._find_network_device_id(plain_db, src_ip=None, dst_ip="") is None
 
 
 def test_ingest_vpn_window_skips_untagged_recent_events_and_reuses_open_alerts(plain_db):
