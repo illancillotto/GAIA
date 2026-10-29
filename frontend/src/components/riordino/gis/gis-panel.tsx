@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ParticellaGisDialog } from "@/components/catasto/gis/ParticellaGisDialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GridIcon } from "@/components/ui/icons";
-import { formatRiordinoDate, formatRiordinoLabel } from "@/components/riordino/shared/format";
+import { RiordinoGisLinkListItem, RiordinoGisParcelListItem } from "@/components/riordino/gis/gis-list-items";
 import { catastoGetParticellaGeojson } from "@/lib/api/catasto";
 import { errorMessageOr } from "@/lib/presentation";
 import { createRiordinoGisLink, updateRiordinoGisLink } from "@/lib/riordino-api";
@@ -30,8 +30,6 @@ type RiordinoGisPanelProps = {
   parcels: RiordinoParcelLink[];
   onUpdated: () => Promise<void>;
 };
-
-const SYNC_STATUSES = ["manual", "pending", "synced"];
 
 function extractLonLat(feature: GeoJSONFeature | null): { lon: number; lat: number } | null {
   const centroid = feature?.properties?.["centroid"];
@@ -172,10 +170,21 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
   const selectedParcelGeojson = selectedParcel?.cat_particella_id ? parcelGeojson[selectedParcel.cat_particella_id] ?? null : null;
   const selectedParcelCentroid = extractLonLat(selectedParcelGeojson);
 
-  async function handleCreate() {
+  async function runGisAction(request: () => Promise<unknown>, fallback: string) {
     setBusy(true);
     setError(null);
     try {
+      await request();
+      await onUpdated();
+    } catch (currentError) {
+      setError(errorMessageOr(currentError, fallback));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleCreate() {
+    return runGisAction(async () => {
       await createRiordinoGisLink(token, practiceId, {
         layer_name: layerName,
         feature_id: featureId || null,
@@ -186,27 +195,12 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
       setFeatureId("");
       setGeometryRef("");
       setNotes("");
-      await onUpdated();
-    } catch (currentError) {
-      setError(errorMessageOr(currentError, "Impossibile creare il link GIS"));
-    } finally {
-      setBusy(false);
-    }
+    }, "Impossibile creare il link GIS");
   }
 
-  async function handleSyncUpdate(linkId: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      await updateRiordinoGisLink(token, practiceId, linkId, {
-        sync_status: syncStatusById[linkId] || "manual",
-      });
-      await onUpdated();
-    } catch (currentError) {
-      setError(errorMessageOr(currentError, "Impossibile aggiornare il link GIS"));
-    } finally {
-      setBusy(false);
-    }
+  function handleSyncUpdate(linkId: string) {
+    const payload = { sync_status: syncStatusById[linkId] || "manual" };
+    return runGisAction(() => updateRiordinoGisLink(token, practiceId, linkId, payload), "Impossibile aggiornare il link GIS");
   }
 
   return (
@@ -259,36 +253,14 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
               <EmptyState icon={GridIcon} title="Nessuna particella" description="Le particelle collegate alla pratica compariranno qui." />
             ) : (
               <div className="space-y-2">
-                {parcels.map((parcel) => {
-                  const canOpenGis = Boolean(parcel.cat_particella_id && parcelGeojson[parcel.cat_particella_id]);
-                  return (
-                    <div key={parcel.id} className="rounded-xl border border-gray-200 bg-white px-3 py-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-gray-900">
-                            Fg.{parcel.foglio} Part.{parcel.particella}
-                            {parcel.subalterno ? ` Sub.${parcel.subalterno}` : ""}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500">
-                            {parcel.cat_particella_nome_comune ?? "Comune n/d"} · Distretto {parcel.cat_particella_num_distretto ?? "—"}
-                          </p>
-                        </div>
-                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-600">
-                          {formatRiordinoLabel(parcel.cat_particella_match_status ?? "unmatched")}
-                        </span>
-                      </div>
-                      {parcel.cat_particella_match_reason ? <p className="mt-2 text-xs text-amber-700">{formatRiordinoLabel(parcel.cat_particella_match_reason)}</p> : null}
-                      <button
-                        type="button"
-                        className="btn-secondary mt-3 !px-3 !py-1.5 text-xs"
-                        disabled={!canOpenGis}
-                        onClick={() => setSelectedParcel(parcel)}
-                      >
-                        Apri in mappa
-                      </button>
-                    </div>
-                  );
-                })}
+                {parcels.map((parcel) => (
+                  <RiordinoGisParcelListItem
+                    key={parcel.id}
+                    parcel={parcel}
+                    parcelGeojson={parcelGeojson}
+                    onOpen={() => setSelectedParcel(parcel)}
+                  />
+                ))}
               </div>
             )}
           </div>
@@ -304,30 +276,14 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
             <EmptyState icon={GridIcon} title="Nessun link GIS" description="I riferimenti GIS manuali compariranno qui." />
           ) : (
             links.map((link) => (
-              <div key={link.id} className="rounded-2xl border border-gray-100 px-4 py-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-gray-900">{link.layer_name}</p>
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">{formatRiordinoLabel(link.sync_status)}</span>
-                </div>
-                <p className="mt-1 text-sm text-gray-600">
-                  Feature {link.feature_id || "—"} • Geometry {link.geometry_ref || "—"} • Sync {formatRiordinoDate(link.last_synced_at, true)}
-                </p>
-                {link.notes ? <p className="mt-2 text-sm text-gray-600">{link.notes}</p> : null}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <select
-                    className="form-control max-w-[220px]"
-                    value={syncStatusById[link.id] ?? link.sync_status}
-                    onChange={(event) => setSyncStatusById((current) => ({ ...current, [link.id]: event.target.value }))}
-                  >
-                    {SYNC_STATUSES.map((status) => (
-                      <option key={status} value={status}>{formatRiordinoLabel(status)}</option>
-                    ))}
-                  </select>
-                  <button className="btn-secondary" disabled={busy} onClick={() => void handleSyncUpdate(link.id)} type="button">
-                    Aggiorna sync
-                  </button>
-                </div>
-              </div>
+              <RiordinoGisLinkListItem
+                key={link.id}
+                link={link}
+                syncStatus={syncStatusById[link.id]}
+                busy={busy}
+                onSyncStatusChange={(value) => setSyncStatusById((current) => ({ ...current, [link.id]: value }))}
+                onSyncUpdate={() => void handleSyncUpdate(link.id)}
+              />
             ))
           )}
         </div>
@@ -349,7 +305,7 @@ export function RiordinoGisPanel({ token, practiceId, links, parcels, onUpdated 
       </div>
 
       <ParticellaGisDialog
-        open={Boolean(selectedParcel && selectedParcelMatch)}
+        open={selectedParcelMatch !== null}
         match={selectedParcelMatch}
         geojson={selectedParcelGeojson}
         centroid={selectedParcelCentroid}

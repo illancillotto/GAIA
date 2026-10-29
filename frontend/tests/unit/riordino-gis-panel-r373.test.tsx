@@ -466,4 +466,38 @@ describe("RiordinoGisPanel (R373 characterization)", () => {
     await waitFor(() => expect(create).not.toBeDisabled());
     expect(onUpdated).toHaveBeenCalledTimes(1);
   });
+  test("refreshes after the API call and reports a failed refresh", async () => {
+    const order: string[] = [];
+    mocks.createLink.mockImplementation(async () => {
+      order.push("create");
+    });
+    mocks.updateLink.mockImplementation(async () => {
+      order.push("update");
+    });
+    const onUpdated = vi.fn(async () => {
+      order.push("refresh");
+    });
+    renderPanel({ links: [link({})], onUpdated });
+    await waitFor(() => expect(screen.getByText("0/0 con geometria")).toBeInTheDocument());
+
+    fireEvent.change(screen.getByPlaceholderText("Layer name"), { target: { value: "Layer Z" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crea link GIS" }));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Aggiorna sync" }));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledTimes(2));
+    expect(order).toEqual(["create", "refresh", "update", "refresh"]);
+
+    onUpdated.mockRejectedValueOnce(new Error("Refresh fallito"));
+    fireEvent.click(screen.getByRole("button", { name: "Aggiorna sync" }));
+    expect(await screen.findByText("Refresh fallito")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Aggiorna sync" })).not.toBeDisabled());
+
+    onUpdated.mockRejectedValueOnce("refresh");
+    fireEvent.change(screen.getByPlaceholderText("Layer name"), { target: { value: "Layer W" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crea link GIS" }));
+    expect(await screen.findByText("Impossibile creare il link GIS")).toBeInTheDocument();
+    expect(screen.queryByText("Refresh fallito")).toBeNull();
+    expect(screen.getByPlaceholderText("Layer name")).toHaveValue("");
+    expect(mocks.createLink).toHaveBeenCalledTimes(2);
+  });
 });
