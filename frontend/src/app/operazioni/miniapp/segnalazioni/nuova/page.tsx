@@ -12,20 +12,24 @@ import {
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { createReport, getReportCategories, getReportSeverities, getTeams, getVehicles } from "@/features/operazioni/api/client";
 import { generateDraftId, markDraftPending, saveDraft } from "@/features/operazioni/utils/offline-drafts";
+import { errorMessageOr } from "@/lib/presentation";
 
-type LookupItem = { id: string; code?: string; name?: string };
+import { asLookupItems, type LookupItem, LookupSelect } from "./lookup-select";
 
-function asLookupItems(value: unknown): LookupItem[] {
-  return Array.isArray(value) ? (value as LookupItem[]) : [];
-}
-
-function LookupOptions({ items }: { items: LookupItem[] }) {
-  return items.map((item) => (
-    <option key={item.id} value={item.id}>
-      {item.name ?? item.code ?? item.id}
-    </option>
-  ));
-}
+const connectionCopy = {
+  online: {
+    status: "Online",
+    tone: "bg-emerald-50 text-emerald-700",
+    notice: "La segnalazione genera subito la pratica interna correlata.",
+    submitLabel: "Invia segnalazione",
+  },
+  offline: {
+    status: "Offline",
+    tone: "bg-amber-50 text-amber-700",
+    notice: "La segnalazione verra salvata come bozza locale in attesa di sincronizzazione.",
+    submitLabel: "Salva bozza offline",
+  },
+};
 
 function NuovaSegnalazioneContent() {
   const [categories, setCategories] = useState<LookupItem[]>([]);
@@ -69,18 +73,21 @@ function NuovaSegnalazioneContent() {
         setTeams(asLookupItems(teamsData));
         setVehicles(asLookupItems((vehiclesData as { items?: unknown }).items));
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento lookup");
+        setError(errorMessageOr(loadError, "Errore caricamento lookup"));
       }
     }
     void loadLookups();
   }, []);
+
+  const connection = isOnline ? connectionCopy.online : connectionCopy.offline;
+  const reportReferences = { category_id: categoryId, severity_id: severityId, team_id: teamId || null, vehicle_id: vehicleId || null };
 
   async function saveOfflineDraft() {
     const draftId = generateDraftId();
     await saveDraft({
       id: draftId,
       type: "report",
-      data: { category_id: categoryId, severity_id: severityId, team_id: teamId || null, vehicle_id: vehicleId || null, title, description: description || null },
+      data: { ...reportReferences, title, description: description || null },
     });
     await markDraftPending(draftId);
     setFeedback("Segnalazione salvata in bozza locale e marcata per sincronizzazione.");
@@ -100,7 +107,7 @@ function NuovaSegnalazioneContent() {
     }
     try {
       setIsSubmitting(true);
-      const response = await createReport({ category_id: categoryId, severity_id: severityId, team_id: teamId || null, vehicle_id: vehicleId || null, title: title.trim(), description: description.trim() || null });
+      const response = await createReport({ ...reportReferences, title: title.trim(), description: description.trim() || null });
       const reportNumber = String(((response as { report?: { report_number?: string } }).report?.report_number) ?? "");
       setFeedback(`Segnalazione creata ${reportNumber}.`);
       setCategoryId("");
@@ -110,7 +117,7 @@ function NuovaSegnalazioneContent() {
       setTitle("");
       setDescription("");
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Errore creazione segnalazione");
+      setError(errorMessageOr(submitError, "Errore creazione segnalazione"));
     } finally {
       setIsSubmitting(false);
     }
@@ -119,42 +126,18 @@ function NuovaSegnalazioneContent() {
   return (
     <div className="page-stack">
       <OperazioniBreadcrumb items={[{ label: "Operazioni", href: "/operazioni" }, { label: "Mini-app", href: "/operazioni/miniapp" }, { label: "Nuova segnalazione" }]} />
-      <OperazioniDetailHero eyebrow="Field report" title="Nuova segnalazione dal campo" description="Crea una segnalazione con il minimo set di metadati per generare subito la pratica interna o salvarla offline." status={isOnline ? "Online" : "Offline"} statusTone={isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}>
-        <OperazioniHeroNotice title="Esito atteso" description={isOnline ? "La segnalazione genera subito la pratica interna correlata." : "La segnalazione verra salvata come bozza locale in attesa di sincronizzazione."} />
+      <OperazioniDetailHero eyebrow="Field report" title="Nuova segnalazione dal campo" description="Crea una segnalazione con il minimo set di metadati per generare subito la pratica interna o salvarla offline." status={connection.status} statusTone={connection.tone}>
+        <OperazioniHeroNotice title="Esito atteso" description={connection.notice} />
       </OperazioniDetailHero>
       <OperazioniCollectionPanel title="Nuova segnalazione" description="Categoria, gravità, contesto operativo e descrizione sintetica del problema." count={categories.length}>
         <form className="grid gap-4" onSubmit={(event) => void handleSubmit(event)}>
           <div className="grid gap-4 md:grid-cols-2">
-            <label className="block">
-              <span className="label-caption">Categoria</span>
-              <select className="form-control mt-2" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-                <option value="">Seleziona categoria</option>
-                <LookupOptions items={categories} />
-              </select>
-            </label>
-            <label className="block">
-              <span className="label-caption">Gravità</span>
-              <select className="form-control mt-2" value={severityId} onChange={(event) => setSeverityId(event.target.value)}>
-                <option value="">Seleziona gravità</option>
-                <LookupOptions items={severities} />
-              </select>
-            </label>
+            <LookupSelect label="Categoria" placeholder="Seleziona categoria" value={categoryId} onChange={setCategoryId} items={categories} />
+            <LookupSelect label="Gravità" placeholder="Seleziona gravità" value={severityId} onChange={setSeverityId} items={severities} />
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            <label className="block">
-              <span className="label-caption">Team</span>
-              <select className="form-control mt-2" value={teamId} onChange={(event) => setTeamId(event.target.value)}>
-                <option value="">Nessun team</option>
-                <LookupOptions items={teams} />
-              </select>
-            </label>
-            <label className="block">
-              <span className="label-caption">Mezzo</span>
-              <select className="form-control mt-2" value={vehicleId} onChange={(event) => setVehicleId(event.target.value)}>
-                <option value="">Nessun mezzo</option>
-                <LookupOptions items={vehicles} />
-              </select>
-            </label>
+            <LookupSelect label="Team" placeholder="Nessun team" value={teamId} onChange={setTeamId} items={teams} />
+            <LookupSelect label="Mezzo" placeholder="Nessun mezzo" value={vehicleId} onChange={setVehicleId} items={vehicles} />
           </div>
           <label className="block">
             <span className="label-caption">Titolo</span>
@@ -168,7 +151,7 @@ function NuovaSegnalazioneContent() {
           {feedback ? <p className="text-sm text-emerald-700">{feedback}</p> : null}
           <div className="flex flex-wrap gap-3">
             <button type="submit" className="btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? "Invio..." : isOnline ? "Invia segnalazione" : "Salva bozza offline"}
+              {isSubmitting ? "Invio..." : connection.submitLabel}
             </button>
             <Link href="/operazioni/miniapp/bozze" className="btn-secondary">
               Apri bozze locali
