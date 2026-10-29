@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { MeterReadingAuditHistory } from "@/components/catasto/meter-reading-audit-history";
 import { RiordinoConfirmDialog } from "@/components/riordino/shared/confirm-dialog";
 import { catastoPatchMeterReading, catastoValidateMeterReading } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
@@ -40,35 +41,11 @@ function buildEditState(reading: CatMeterReading): EditState {
   };
 }
 
-function formatFieldLabel(field: string): string {
-  const labels: Record<string, string> = {
-    punto_consegna: "Punto consegna",
-    matricola: "Matricola",
-    record_type: "Tipo record",
-    tipologia_idrante: "Tipologia apparato",
-    codice_fiscale: "Codice fiscale",
-    intervento_da_eseguire: "Intervento da eseguire",
-    note: "Note",
-  };
-  return labels[field] ?? field.replaceAll("_", " ");
-}
-
-function formatAuditValue(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
-  if (Array.isArray(value)) return value.map((item) => formatAuditValue(item)).join(", ");
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
-}
-
 const VALIDATION_MESSAGE_TONES: Record<CatMeterReadingValidationMessage["level"], string> = {
   error: "bg-rose-50 text-rose-800",
   warning: "bg-amber-50 text-amber-800",
   info: "bg-slate-100 text-slate-700",
 };
-
-function getChangedFieldNames(reading: CatMeterReading): string[] {
-  return Object.keys(reading.manual_corrections ?? {});
-}
 
 export function MeterReadingDetailDrawer({
   reading,
@@ -101,47 +78,51 @@ export function MeterReadingDetailDrawer({
   const currentReading = reading;
   const currentForm = form;
 
-  async function submitEdits() {
+  async function runMutation(
+    request: (token: string) => Promise<CatMeterReading>,
+    closeMode: () => void,
+    fallbackMessage: string,
+  ) {
     const token = getStoredAccessToken();
     if (!token) return;
     try {
       setSaving(true);
       setSaveError(null);
-      const updated = await catastoPatchMeterReading(token, currentReading.id, {
-        punto_consegna: currentForm.punto_consegna,
-        matricola: currentForm.matricola,
-        record_type: currentForm.record_type,
-        tipologia_idrante: currentForm.tipologia_idrante,
-        codice_fiscale: currentForm.codice_fiscale,
-        intervento_da_eseguire: currentForm.intervento_da_eseguire,
-        note: currentForm.note,
-        change_note: currentForm.change_note || null,
-      });
-      setIsEditing(false);
+      const updated = await request(token);
+      closeMode();
       setForm(buildEditState(updated));
       onUpdated(updated);
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Salvataggio correzione fallito");
+      setSaveError(error instanceof Error ? error.message : fallbackMessage);
     } finally {
       setSaving(false);
     }
   }
 
-  async function submitValidation() {
-    const token = getStoredAccessToken();
-    if (!token) return;
-    try {
-      setSaving(true);
-      setSaveError(null);
-      const updated = await catastoValidateMeterReading(token, currentReading.id);
-      setShowValidateConfirm(false);
-      setForm(buildEditState(updated));
-      onUpdated(updated);
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Validazione lettura fallita");
-    } finally {
-      setSaving(false);
-    }
+  function submitEdits() {
+    return runMutation(
+      (token) =>
+        catastoPatchMeterReading(token, currentReading.id, {
+          punto_consegna: currentForm.punto_consegna,
+          matricola: currentForm.matricola,
+          record_type: currentForm.record_type,
+          tipologia_idrante: currentForm.tipologia_idrante,
+          codice_fiscale: currentForm.codice_fiscale,
+          intervento_da_eseguire: currentForm.intervento_da_eseguire,
+          note: currentForm.note,
+          change_note: currentForm.change_note || null,
+        }),
+      () => setIsEditing(false),
+      "Salvataggio correzione fallito",
+    );
+  }
+
+  function submitValidation() {
+    return runMutation(
+      (token) => catastoValidateMeterReading(token, currentReading.id),
+      () => setShowValidateConfirm(false),
+      "Validazione lettura fallita",
+    );
   }
 
   const canValidate = !isEditing && currentReading.validation_status === "warning";
@@ -285,59 +266,7 @@ export function MeterReadingDetailDrawer({
           </div>
         ) : null}
 
-        {currentReading.manual_audits.length > 0 ? (
-          <div className="mt-6">
-            <div className="flex items-center justify-between gap-3">
-              <p className="section-title">Storico correzioni</p>
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                {currentReading.manual_audits.length} eventi
-              </span>
-            </div>
-            {getChangedFieldNames(currentReading).length > 0 ? (
-              <p className="mt-2 text-xs text-slate-500">
-                Override attivi: {getChangedFieldNames(currentReading).map((field) => formatFieldLabel(field)).join(", ")}
-              </p>
-            ) : null}
-            <div className="mt-3 space-y-3">
-              {currentReading.manual_audits.map((audit) => {
-                const previousValues = audit.previous_values && !Array.isArray(audit.previous_values) ? audit.previous_values : {};
-                const newValues = audit.new_values && !Array.isArray(audit.new_values) ? audit.new_values : {};
-                const changedFields = Object.keys(newValues).filter((field) => previousValues[field] !== newValues[field]);
-                return (
-                  <div key={audit.id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">{audit.changed_by_display_name ?? "Operatore non identificato"}</p>
-                        <p className="mt-1 text-xs text-slate-500">{new Date(audit.changed_at).toLocaleString("it-IT")}</p>
-                      </div>
-                      <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700">
-                        {changedFields.length} campi
-                      </span>
-                    </div>
-                    {audit.change_note ? <p className="mt-3 rounded-xl bg-white px-3 py-2 text-sm text-slate-700">{audit.change_note}</p> : null}
-                    <div className="mt-3 space-y-2">
-                      {changedFields.map((field) => (
-                        <div key={field} className="rounded-xl bg-white px-3 py-3">
-                          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">{formatFieldLabel(field)}</p>
-                          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                            <div>
-                              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Prima</p>
-                              <p className="mt-1 text-sm text-slate-700">{formatAuditValue(previousValues[field])}</p>
-                            </div>
-                            <div>
-                              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Dopo</p>
-                              <p className="mt-1 text-sm font-medium text-slate-900">{formatAuditValue(newValues[field])}</p>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
+        <MeterReadingAuditHistory reading={currentReading} />
       </aside>
       <RiordinoConfirmDialog
         open={showValidateConfirm}
