@@ -5,17 +5,23 @@ import { useRouter } from "next/navigation";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { FolderIcon, SearchIcon } from "@/components/ui/icons";
-import { ElaborazioneOperationMessage } from "@/components/elaborazioni/operation-message";
-import { BatchStatisticsInline, shouldRetainBatchDetail } from "@/components/elaborazioni/batch-statistics";
+import { shouldRetainBatchDetail } from "@/components/elaborazioni/batch-statistics";
 import { ElaborazionePanelHeader } from "@/components/elaborazioni/module-chrome";
+import { RecentBatchRow } from "@/components/elaborazioni/recent-batch-row";
 import { useRecentBatchesOpenHandler } from "@/components/elaborazioni/recent-batches-open-context";
-import { ElaborazioneStatusBadge } from "@/components/elaborazioni/status-badge";
 import { getElaborazioneBatch, getElaborazioneBatches, retryFailedElaborazioneBatch, startElaborazioneBatch } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { errorMessageOr, formatDateTime } from "@/lib/presentation";
+import { errorMessageOr } from "@/lib/presentation";
 import type { ElaborazioneBatch, ElaborazioneBatchDetail } from "@/types/api";
 
 const RECENT_BATCHES_REFRESH_INTERVAL_MS = 30000;
+
+type BatchAction = {
+  request: (token: string, batchId: string) => Promise<ElaborazioneBatch>;
+  setBusyId: (batchId: string | null) => void;
+  errorFallback: string;
+  clearErrorOnSuccess: boolean;
+};
 
 type RecentBatchesPanelProps = {
   limit?: number;
@@ -30,19 +36,6 @@ export function RecentBatchesPanel({ limit = 6, onOpenBatch }: RecentBatchesPane
   const [error, setError] = useState<string | null>(null);
   const [retryBusyId, setRetryBusyId] = useState<string | null>(null);
   const [startBusyId, setStartBusyId] = useState<string | null>(null);
-
-  function getActionClassName(disabled = false): string {
-    return [
-      "inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold transition",
-      disabled
-        ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400"
-        : "border-[#cfe0d5] bg-[#f3f8f4] text-[#1D4E35] hover:border-[#1D4E35] hover:bg-[#e8f2eb]",
-    ].join(" ");
-  }
-
-  function isReleasedBatch(batch: ElaborazioneBatch): boolean {
-    return batch.status === "cancelled" && batch.current_operation === "Release requested by user" && batch.skipped_items > 0;
-  }
 
   const recentBatches = useMemo(() => {
     const isRunning = (status: ElaborazioneBatch["status"]): boolean => status === "pending" || status === "processing";
@@ -143,39 +136,42 @@ export function RecentBatchesPanel({ limit = 6, onOpenBatch }: RecentBatchesPane
     });
   }, [batchDetails, recentBatches]);
 
-  async function handleRetryBatch(batch: ElaborazioneBatch): Promise<void> {
+  async function runBatchAction(batch: ElaborazioneBatch, action: BatchAction): Promise<void> {
     const token = getStoredAccessToken();
     if (!token) {
       return;
     }
 
-    setRetryBusyId(batch.id);
+    action.setBusyId(batch.id);
     try {
-      const updatedBatch = await retryFailedElaborazioneBatch(token, batch.id);
+      const updatedBatch = await action.request(token, batch.id);
       setBatches((current) => current.map((item) => (item.id === updatedBatch.id ? updatedBatch : item)));
-    } catch (retryError) {
-      setError(errorMessageOr(retryError, "Errore retry batch"));
+      if (action.clearErrorOnSuccess) {
+        setError(null);
+      }
+    } catch (actionError) {
+      setError(errorMessageOr(actionError, action.errorFallback));
     } finally {
-      setRetryBusyId(null);
+      action.setBusyId(null);
     }
   }
 
-  async function handleStartBatch(batch: ElaborazioneBatch): Promise<void> {
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
+  function handleRetryBatch(batch: ElaborazioneBatch): Promise<void> {
+    return runBatchAction(batch, {
+      request: retryFailedElaborazioneBatch,
+      setBusyId: setRetryBusyId,
+      errorFallback: "Errore retry batch",
+      clearErrorOnSuccess: false,
+    });
+  }
 
-    setStartBusyId(batch.id);
-    try {
-      const updatedBatch = await startElaborazioneBatch(token, batch.id);
-      setBatches((current) => current.map((item) => (item.id === updatedBatch.id ? updatedBatch : item)));
-      setError(null);
-    } catch (startError) {
-      setError(errorMessageOr(startError, "Errore ripresa batch"));
-    } finally {
-      setStartBusyId(null);
-    }
+  function handleStartBatch(batch: ElaborazioneBatch): Promise<void> {
+    return runBatchAction(batch, {
+      request: startElaborazioneBatch,
+      setBusyId: setStartBusyId,
+      errorFallback: "Errore ripresa batch",
+      clearErrorOnSuccess: true,
+    });
   }
 
   function handleOpenBatch(batchId: string): void {
@@ -224,51 +220,16 @@ export function RecentBatchesPanel({ limit = 6, onOpenBatch }: RecentBatchesPane
             </thead>
             <tbody>
               {recentBatches.map((batch) => (
-                <tr key={batch.id}>
-                  <td className="font-medium text-gray-900">{batch.name ?? batch.id}</td>
-                  <td><ElaborazioneStatusBadge status={batch.status} /></td>
-                  <td>{batch.total_items}</td>
-                  <td><div className="flex flex-wrap gap-2 text-xs text-gray-600">
-                      <span>ok {batch.completed_items}</span>
-                      <span>ko {batch.failed_items}</span>
-                      {batch.not_found_items > 0 ? <span>n.d. {batch.not_found_items}</span> : null}
-                      {batch.skipped_items > 0 ? <span>skip {batch.skipped_items}</span> : null}
-                    </div><div className="mt-2"><BatchStatisticsInline statistics={batchDetails[batch.id]?.statistics} /></div>
-                  </td>
-                  <td><ElaborazioneOperationMessage value={batch.current_operation} /></td>
-                  <td>{formatDateTime(batch.created_at)}</td>
-                  <td>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button
-                        className={getActionClassName()}
-                        onClick={() => handleOpenBatch(batch.id)}
-                        type="button"
-                      >
-                        Apri
-                      </button>
-                      {isReleasedBatch(batch) ? (
-                        <button
-                          className={getActionClassName(startBusyId === batch.id)}
-                          disabled={startBusyId === batch.id}
-                          onClick={() => void handleStartBatch(batch)}
-                          type="button"
-                        >
-                          {startBusyId === batch.id ? "Ripresa..." : "Riprendi"}
-                        </button>
-                      ) : null}
-                      {batch.current_operation === "Retry queued" || (batch.status === "failed" && batch.failed_items > 0) ? (
-                        <button
-                          className={getActionClassName(retryBusyId === batch.id)}
-                          disabled={retryBusyId === batch.id}
-                          onClick={() => void handleRetryBatch(batch)}
-                          type="button"
-                        >
-                          {retryBusyId === batch.id ? "Riprovo..." : "Riprova"}
-                        </button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
+                <RecentBatchRow
+                  key={batch.id}
+                  batch={batch}
+                  detail={batchDetails[batch.id]}
+                  startBusy={startBusyId === batch.id}
+                  retryBusy={retryBusyId === batch.id}
+                  onOpen={handleOpenBatch}
+                  onStart={handleStartBatch}
+                  onRetry={handleRetryBatch}
+                />
               ))}
             </tbody>
           </table>

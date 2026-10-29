@@ -362,6 +362,66 @@ describe("RecentBatchesPanel open action", () => {
     expect(mocks.startElaborazioneBatch).not.toHaveBeenCalled();
   });
 
+  test("disables the start and retry actions with busy labels while requests are pending", async () => {
+    mocks.getElaborazioneBatches.mockResolvedValue([
+      buildBatch("released-batch", {
+        status: "cancelled",
+        current_operation: "Release requested by user",
+        skipped_items: 3,
+      }),
+      buildBatch("failed-batch", { status: "failed", failed_items: 2, current_operation: "Errore runtime" }),
+    ]);
+    mocks.startElaborazioneBatch.mockReturnValue(new Promise<ElaborazioneBatch>(() => {}));
+    mocks.retryFailedElaborazioneBatch.mockReturnValue(new Promise<ElaborazioneBatch>(() => {}));
+
+    render(<RecentBatchesPanel />);
+
+    const startButton = await screen.findByRole("button", { name: "Riprendi" });
+    const retryButton = screen.getByRole("button", { name: "Riprova" });
+    expect(startButton).toBeEnabled();
+    expect(startButton.className).toContain("bg-[#f3f8f4]");
+    expect(retryButton).toBeEnabled();
+
+    fireEvent.click(startButton);
+
+    const startBusy = await screen.findByRole("button", { name: "Ripresa..." });
+    expect(startBusy).toBeDisabled();
+    expect(startBusy.className).toContain("cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400");
+    expect(screen.getByRole("button", { name: "Riprova" })).toBeEnabled();
+    screen.getAllByRole("button", { name: "Apri" }).forEach((openButton) => {
+      expect(openButton).toBeEnabled();
+      expect(openButton.className).not.toContain("cursor-not-allowed");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Riprova" }));
+
+    const retryBusy = await screen.findByRole("button", { name: "Riprovo..." });
+    expect(retryBusy).toBeDisabled();
+    expect(retryBusy.className).toContain("cursor-not-allowed");
+    expect(mocks.startElaborazioneBatch).toHaveBeenCalledTimes(1);
+    expect(mocks.retryFailedElaborazioneBatch).toHaveBeenCalledWith("token", "failed-batch");
+  });
+
+  test("hides start and retry actions when their conditions are not met", async () => {
+    mocks.getElaborazioneBatches.mockResolvedValue([
+      buildBatch("cancelled-without-skips", {
+        status: "cancelled",
+        current_operation: "Release requested by user",
+        skipped_items: 0,
+      }),
+      buildBatch("cancelled-other-operation", { status: "cancelled", current_operation: "Cancelled", skipped_items: 2 }),
+      buildBatch("failed-without-items", { status: "failed", failed_items: 0, current_operation: "Errore runtime" }),
+      buildBatch("completed-with-failures", { status: "completed", failed_items: 3 }),
+    ]);
+
+    render(<RecentBatchesPanel />);
+
+    expect(await screen.findByText("Batch failed-without-items")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Apri" })).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Riprendi" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Riprova" })).not.toBeInTheDocument();
+  });
+
   test("refreshes active batches on the polling interval and visibility events", async () => {
     vi.useFakeTimers();
     mocks.getElaborazioneBatches
