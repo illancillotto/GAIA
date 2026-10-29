@@ -22,6 +22,7 @@ import {
   markDraftPending,
   updateDraftSyncStatus,
 } from "@/features/operazioni/utils/offline-drafts";
+import { errorMessageOr } from "@/lib/presentation";
 
 const statusLabels: Record<string, string> = {
   draft: "Bozza locale",
@@ -36,6 +37,18 @@ const statusTone: Record<string, string> = {
   synced: "bg-emerald-50 text-emerald-700",
   error: "bg-rose-50 text-rose-700",
 };
+
+const retrySyncAction = { idle: "Sincronizza", busy: "Sincronizzazione..." };
+
+const syncActionLabels: Partial<Record<DraftRecord["syncStatus"], { idle: string; busy: string }>> = {
+  pending: retrySyncAction,
+  error: retrySyncAction,
+  draft: { idle: "Invia ora", busy: "Invia ora" },
+};
+
+function isRetryableDraft(draft: DraftRecord) {
+  return draft.syncStatus === "pending" || draft.syncStatus === "error";
+}
 
 function BozzeContent() {
   const [drafts, setDrafts] = useState<DraftRecord[]>([]);
@@ -115,7 +128,7 @@ function BozzeContent() {
       await loadData();
       return true;
     } catch (syncError) {
-      const message = syncError instanceof Error ? syncError.message : "Errore sincronizzazione bozza";
+      const message = errorMessageOr(syncError, "Errore sincronizzazione bozza");
       await updateDraftSyncStatus(draft.id, "error", message);
       setError(message);
       await loadData();
@@ -126,7 +139,7 @@ function BozzeContent() {
   }, [loadData]);
 
   const syncPendingDrafts = useCallback(async (mode: "manual" | "auto" = "manual") => {
-    const queue = drafts.filter((draft) => draft.syncStatus === "pending" || draft.syncStatus === "error");
+    const queue = drafts.filter(isRetryableDraft);
     if (queue.length === 0) {
       setFeedback("Non ci sono bozze in attesa da sincronizzare.");
       return;
@@ -171,11 +184,13 @@ function BozzeContent() {
     if (!isOnline || wasOnline || autoSyncInFlightRef.current) {
       return;
     }
-    if (!drafts.some((draft) => draft.syncStatus === "pending" || draft.syncStatus === "error")) {
+    if (!drafts.some(isRetryableDraft)) {
       return;
     }
     void syncPendingDrafts("auto");
   }, [drafts, isOnline, syncPendingDrafts]);
+
+  const errorCount = drafts.filter((d) => d.syncStatus === "error").length;
 
   async function removeDraft(id: string) {
     await deleteDraft(id);
@@ -210,7 +225,7 @@ function BozzeContent() {
         <MetricCard label="Bozze totali" value={drafts.length} sub="Tutte le bozze salvate localmente" />
         <MetricCard label="In attesa" value={pendingCount} sub="Da sincronizzare" variant={pendingCount > 0 ? "warning" : "default"} />
         <MetricCard label="Sincronizzate" value={drafts.filter((d) => d.syncStatus === "synced").length} sub="Inviate con successo" variant="success" />
-        <MetricCard label="Con errori" value={drafts.filter((d) => d.syncStatus === "error").length} sub="Da ritentare" variant={drafts.filter((d) => d.syncStatus === "error").length > 0 ? "danger" : "default"} />
+        <MetricCard label="Con errori" value={errorCount} sub="Da ritentare" variant={errorCount > 0 ? "danger" : "default"} />
       </OperazioniMetricStrip>
 
       <OperazioniCollectionPanel
@@ -231,47 +246,40 @@ function BozzeContent() {
         ) : (
           <div className="max-h-[32rem] overflow-y-auto pr-1">
             <div className="space-y-3">
-              {drafts.map((draft) => (
-                <div key={draft.id} className="rounded-[24px] border border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] px-4 py-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-gray-900">{draft.type === "activity" ? "Attività" : "Segnalazione"}</p>
-                      <p className="mt-1 text-xs leading-5 text-gray-500">
-                        {new Date(draft.updatedAt).toLocaleString("it-IT")}
-                        {draft.syncError ? ` · ${draft.syncError}` : ""}
-                      </p>
+              {drafts.map((draft) => {
+                const syncAction = syncActionLabels[draft.syncStatus];
+                return (
+                  <div key={draft.id} className="rounded-[24px] border border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] px-4 py-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-gray-900">{draft.type === "activity" ? "Attività" : "Segnalazione"}</p>
+                        <p className="mt-1 text-xs leading-5 text-gray-500">
+                          {new Date(draft.updatedAt).toLocaleString("it-IT")}
+                          {draft.syncError ? ` · ${draft.syncError}` : ""}
+                        </p>
+                      </div>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone[draft.syncStatus] || "bg-gray-100 text-gray-600"}`}>
+                        {statusLabels[draft.syncStatus]}
+                      </span>
                     </div>
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone[draft.syncStatus] || "bg-gray-100 text-gray-600"}`}>
-                      {statusLabels[draft.syncStatus]}
-                    </span>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    {(draft.syncStatus === "pending" || draft.syncStatus === "error") ? (
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        disabled={!isOnline || syncingIds.includes(draft.id)}
-                        onClick={() => void syncDraft(draft)}
-                      >
-                        {syncingIds.includes(draft.id) ? "Sincronizzazione..." : "Sincronizza"}
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      {syncAction ? (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          disabled={!isOnline || syncingIds.includes(draft.id)}
+                          onClick={() => void syncDraft(draft)}
+                        >
+                          {syncingIds.includes(draft.id) ? syncAction.busy : syncAction.idle}
+                        </button>
+                      ) : null}
+                      <button type="button" className="btn-secondary" onClick={() => void removeDraft(draft.id)}>
+                        Elimina
                       </button>
-                    ) : null}
-                    {draft.syncStatus === "draft" ? (
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        disabled={!isOnline || syncingIds.includes(draft.id)}
-                        onClick={() => void syncDraft(draft)}
-                      >
-                        Invia ora
-                      </button>
-                    ) : null}
-                    <button type="button" className="btn-secondary" onClick={() => void removeDraft(draft.id)}>
-                      Elimina
-                    </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
