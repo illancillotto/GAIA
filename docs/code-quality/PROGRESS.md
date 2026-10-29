@@ -16557,3 +16557,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `ruolo/repositories.py`.
 - Metriche (report INT103 vs INT102): Error 1360 -> 1355, Warning 2755 -> 2753, somma cognitive
   70869 -> 70802, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 118 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R951 import JSON dell'organigramma: tre blocchi di upsert della stessa forma in un helper
+    guidato dai campi; SQL e righe byte-identici su 21 scenari; route 172/17 -> 53/5;
+  - R952 riepilogo ANPR delle utenze: sette fallback morti su totali gia `coalesce`/`count`;
+    cyclomatic 27 -> 13, cognitive 30 -> 16, resta error LOC; nessuna chiamata ANPR;
+  - R953 parser del partitario inCASS: filtro inutile, controlli di esistenza e flag ridondanti
+    rimossi, fusione duplicata in un helper; 0 differenze su 20.014 documenti; cyclomatic
+    36 -> 27, resta error;
+  - R954 ingestione syslog Sophos: id del dispositivo calcolato una volta, controlli morti rimossi;
+    0 differenze su 1.170.992 statement SQL; cyclomatic 36 -> 27, resta error;
+  - REORGANIZED: R955 sezione domande irrigue delle utenze (piccole deduplicazioni, card in un
+    modulo; 174/26 -> 77/12, cyclomatic onesto invariato);
+  - TEST_ONLY: R950 nodo dell'albero dell'organigramma (riduzione reale parcheggiata: il ratchet
+    del merge-base segnala `ambiguous_identity` sugli handler anonimi, stesso limite di R863).
+- Gate INT104 (mirati): backend mirato verde, frontend 8840/8840 con 2 worker (59 cadute per
+  timeout con load average di sistema intorno a 19 nel giro pieno), smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT104 vs INT103): Error 1355 -> 1348, Warning 2753 -> 2757, somma cognitive
+  70802 -> 70726, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
