@@ -12,6 +12,7 @@ import {
   hasUnsavedSectionDraftChanges,
   type SectionOverrideValue,
 } from "./section-permissions";
+import { ModuleComponentCard, ModuleComponentsFilters } from "./module-components-modal-parts";
 import { formatPresenceRecency, getRoleBadgeVariant, PresenceVisibilityBadge, UserPresenceCell, UserStatusBadge } from "./user-table-cells";
 import { ProtectedPage } from "@/components/app/protected-page";
 import { DataTable } from "@/components/table/data-table";
@@ -1461,6 +1462,23 @@ function ModuleComponentsModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [requestClose]);
 
+  const busy = saving || permissionsLoading;
+  const closeButton = (
+    <button className="btn-secondary" type="button" onClick={requestClose}>
+      Chiudi
+    </button>
+  );
+  const saveButton = (
+    <button
+      className="btn-primary"
+      type="button"
+      disabled={!canEditSectionOverrides || !showUnsavedChanges || busy}
+      onClick={onSave}
+    >
+      {saving ? "Salvataggio..." : "Salva"}
+    </button>
+  );
+
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center bg-[#0f1720]/40 px-4 py-8">
       <button aria-label="Chiudi componenti modulo" className="absolute inset-0" type="button" onClick={requestClose} />
@@ -1473,54 +1491,31 @@ function ModuleComponentsModal({
               <p className="mt-2 max-w-2xl text-sm text-gray-600">{moduleDescription}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Badge variant={enabled ? "success" : "neutral"}>
-                {enabled ? "Modulo abilitato" : "Modulo disattivato"}
-              </Badge>
+              {enabled ? (
+                <Badge variant="success">Modulo abilitato</Badge>
+              ) : (
+                <Badge variant="neutral">Modulo disattivato</Badge>
+              )}
               <Badge variant="neutral">{sections.length} componenti</Badge>
               {showUnsavedChanges ? <Badge variant="warning">Modifiche non salvate</Badge> : null}
-              <Badge variant={canEditSectionOverrides ? "warning" : "neutral"}>
-                {canEditSectionOverrides ? "Permessi modificabili" : "Sola lettura"}
-              </Badge>
-              <button className="btn-secondary" type="button" onClick={requestClose}>
-                Chiudi
-              </button>
-              <button
-                className="btn-primary"
-                type="button"
-                disabled={!canEditSectionOverrides || !showUnsavedChanges || saving || permissionsLoading}
-                onClick={onSave}
-              >
-                {saving ? "Salvataggio..." : "Salva"}
-              </button>
+              {canEditSectionOverrides ? (
+                <Badge variant="warning">Permessi modificabili</Badge>
+              ) : (
+                <Badge variant="neutral">Sola lettura</Badge>
+              )}
+              {closeButton}
+              {saveButton}
             </div>
           </div>
 
-          <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-            <label className="text-xs font-medium uppercase tracking-[0.14em] text-gray-400">
-              Cerca componente
-              <input
-                className="form-control mt-1"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Label, chiave o modulo"
-              />
-            </label>
-            <label className="flex items-center gap-3 rounded-2xl border border-gray-100 bg-white px-3 py-3 text-sm font-medium text-gray-700">
-              <input
-                type="checkbox"
-                checked={overrideOnly}
-                onChange={(event) => setOverrideOnly(event.target.checked)}
-              />
-              Mostra solo override
-            </label>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-2 text-xs text-gray-500">
-            <Badge variant="neutral">{visibleSections.length} componenti visibili</Badge>
-            {overrideOnly ? <Badge variant="warning">Solo override</Badge> : null}
-            {searchTerm.trim() ? <Badge variant="info">Ricerca: {searchTerm.trim()}</Badge> : null}
-            {!enabled ? <Badge variant="neutral">Attiva il modulo per rendere effettivi i permessi</Badge> : null}
-          </div>
+          <ModuleComponentsFilters
+            enabled={enabled}
+            overrideOnly={overrideOnly}
+            searchTerm={searchTerm}
+            setOverrideOnly={setOverrideOnly}
+            setSearchTerm={setSearchTerm}
+            visibleCount={visibleSections.length}
+          />
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -1532,56 +1527,19 @@ function ModuleComponentsModal({
             </div>
           ) : (
             <div className="grid gap-3 lg:grid-cols-2">
-              {visibleSections.map((section) => {
-                const currentValue = sectionDraft[section.id] ?? "inherit";
-                const resolved = resolvedPermissions.find((item) => item.section_key === section.key);
-                return (
-                  <div
-                    key={section.id}
-                    className={cn(
-                      "rounded-2xl border px-4 py-4",
-                      sectionOverridesById.has(section.id)
-                        ? "border-[#f1d7a8] bg-[#fffaf1]"
-                        : "border-gray-100 bg-gray-50",
-                    )}
-                  >
-                    <div className="flex flex-col gap-3">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-gray-800">{section.label}</p>
-                        <p className="mt-1 text-xs leading-5 text-gray-500">{section.description || section.key}</p>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          <Badge variant={resolved?.is_granted ? "success" : "neutral"}>
-                            {resolved?.is_granted ? "Effettiva: concessa" : "Effettiva: non concessa"}
-                          </Badge>
-                          {sectionOverridesById.has(section.id) ? (
-                            <Badge variant="warning">Override utente</Badge>
-                          ) : (
-                            <Badge variant="info">Ereditata da ruolo</Badge>
-                          )}
-                        </div>
-                      </div>
-                      <label className="text-xs font-medium uppercase tracking-[0.14em] text-gray-400">
-                        Permesso
-                        <select
-                          className="form-control mt-1"
-                          value={currentValue}
-                          disabled={!canEditSectionOverrides || saving || !enabled}
-                          onChange={(event) =>
-                            setSectionDraft((current) => ({
-                              ...current,
-                              [section.id]: event.target.value as SectionOverrideValue,
-                            }))
-                          }
-                        >
-                          <option value="inherit">Ereditato</option>
-                          <option value="grant">Consenti</option>
-                          <option value="deny">Nega</option>
-                        </select>
-                      </label>
-                    </div>
-                  </div>
-                );
-              })}
+              {visibleSections.map((section) => (
+                <ModuleComponentCard
+                  key={section.id}
+                  canEditSectionOverrides={canEditSectionOverrides}
+                  draftValue={sectionDraft[section.id]}
+                  enabled={enabled}
+                  hasOverride={sectionOverridesById.has(section.id)}
+                  resolved={resolvedPermissions.find((item) => item.section_key === section.key)}
+                  saving={saving}
+                  section={section}
+                  setSectionDraft={setSectionDraft}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -1594,25 +1552,16 @@ function ModuleComponentsModal({
                 : "Nessuna modifica locale in sospeso."}
             </p>
             <div className="flex flex-wrap gap-3">
-              <button className="btn-secondary" type="button" onClick={requestClose}>
-                Chiudi
-              </button>
+              {closeButton}
               <button
                 className="btn-secondary"
-                disabled={saving || permissionsLoading}
+                disabled={busy}
                 onClick={() => setSectionDraft(buildSectionDraftFromOverrides(Array.from(sectionOverridesById.values())))}
                 type="button"
               >
                 Ripristina draft
               </button>
-              <button
-                className="btn-primary"
-                type="button"
-                disabled={!canEditSectionOverrides || !showUnsavedChanges || saving || permissionsLoading}
-                onClick={onSave}
-              >
-                {saving ? "Salvataggio..." : "Salva"}
-              </button>
+              {saveButton}
             </div>
           </div>
         </div>

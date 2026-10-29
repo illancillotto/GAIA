@@ -1374,4 +1374,116 @@ describe("Gaia users page", () => {
       "/operazioni/attivita?operator_user_id=7",
     );
   });
+
+  test("pins module components modal header, rows and footer controls", async () => {
+    const pendingSave = createDeferred<ReturnType<typeof buildPermissionsView>>();
+    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "super_admin" });
+    mocks.listSectionCatalog.mockResolvedValue([
+      buildSection({ id: 101, module: "accessi", key: "accessi.users", label: "Utenti", description: "Gestione utenti" }),
+      buildSection({ id: 102, module: "accessi", key: "accessi.audit", label: "Audit", description: "Audit accessi" }),
+    ]);
+    mocks.listAllApplicationUsers.mockResolvedValue([
+      buildUser({ username: "utente-modale", module_accessi: true, enabled_modules: ["accessi"] }),
+    ]);
+    mocks.updateApplicationUserPermissions.mockReturnValueOnce(pendingSave.promise);
+
+    render(<GaiaUsersPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "utente-modale" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Apri componenti (2)" }));
+    await waitFor(() => expect(screen.getAllByLabelText("Permesso")).toHaveLength(2));
+    const modal = within(screen.getByLabelText("Chiudi componenti modulo").parentElement!);
+    const saveButtons = () => modal.getAllByRole("button", { name: /^(Salva|Salvataggio\.\.\.)$/ }) as HTMLButtonElement[];
+
+    expect(modal.getAllByRole("button", { name: "Chiudi" })).toHaveLength(2);
+    expect(saveButtons()).toHaveLength(2);
+    expect(saveButtons().map((button) => [button.textContent, button.disabled])).toEqual([
+      ["Salva", true],
+      ["Salva", true],
+    ]);
+    expect((modal.getByRole("button", { name: "Ripristina draft" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(modal.getByText("Modulo abilitato")).toBeInTheDocument();
+    expect(modal.getByText("2 componenti")).toBeInTheDocument();
+    expect(modal.getByText("2 componenti visibili")).toBeInTheDocument();
+    expect(modal.getByText("Permessi modificabili")).toBeInTheDocument();
+    expect(modal.queryByText("Modifiche non salvate")).not.toBeInTheDocument();
+    expect(modal.queryByText("Attiva il modulo per rendere effettivi i permessi")).not.toBeInTheDocument();
+    expect(modal.getByText("Nessuna modifica locale in sospeso.")).toBeInTheDocument();
+
+    const usersCard = modal.getByText("Utenti").closest(".rounded-2xl") as HTMLElement;
+    const auditCard = modal.getByText("Audit").closest(".rounded-2xl") as HTMLElement;
+    expect(usersCard.className).toContain("border-[#f1d7a8] bg-[#fffaf1]");
+    expect(auditCard.className).toContain("border-gray-100 bg-gray-50");
+    expect(within(usersCard).getByText("Effettiva: concessa")).toBeInTheDocument();
+    expect(within(usersCard).getByText("Override utente")).toBeInTheDocument();
+    expect(within(usersCard).getByText("Gestione utenti")).toBeInTheDocument();
+    expect(within(auditCard).getByText("Effettiva: non concessa")).toBeInTheDocument();
+    expect(within(auditCard).getByText("Ereditata da ruolo")).toBeInTheDocument();
+    const selects = modal.getAllByLabelText("Permesso") as HTMLSelectElement[];
+    expect(selects.map((select) => [select.value, select.disabled])).toEqual([
+      ["grant", false],
+      ["inherit", false],
+    ]);
+    expect(Array.from(selects[1].options).map((option) => [option.value, option.textContent])).toEqual([
+      ["inherit", "Ereditato"],
+      ["grant", "Consenti"],
+      ["deny", "Nega"],
+    ]);
+
+    fireEvent.change(selects[1], { target: { value: "deny" } });
+    expect(modal.getByText("Modifiche non salvate")).toBeInTheDocument();
+    expect(modal.getByText("Ci sono modifiche locali non ancora salvate.")).toBeInTheDocument();
+    expect(saveButtons().map((button) => button.disabled)).toEqual([false, false]);
+
+    fireEvent.click(saveButtons()[0]);
+    await waitFor(() => expect(saveButtons().map((button) => button.textContent)).toEqual(["Salvataggio...", "Salvataggio..."]));
+    expect(saveButtons().map((button) => button.disabled)).toEqual([true, true]);
+    expect((modal.getByRole("button", { name: "Ripristina draft" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((modal.getAllByLabelText("Permesso") as HTMLSelectElement[]).map((select) => select.disabled)).toEqual([true, true]);
+    expect(mocks.updateApplicationUserPermissions).toHaveBeenCalledWith("token", 7, [
+      { section_id: 101, is_granted: true },
+      { section_id: 102, is_granted: false },
+    ]);
+
+    await act(async () => {
+      pendingSave.resolve(buildPermissionsView());
+    });
+    expect(await screen.findByText("Permessi di sezione aggiornati per utente-modale.")).toBeInTheDocument();
+    expect(saveButtons().map((button) => [button.textContent, button.disabled])).toEqual([
+      ["Salva", true],
+      ["Salva", true],
+    ]);
+
+    fireEvent.click(modal.getAllByRole("button", { name: "Chiudi" })[0]);
+    await waitFor(() => expect(screen.queryByText("Componenti modulo")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Apri componenti (2)" }));
+    const reopened = within((await screen.findByLabelText("Chiudi componenti modulo")).parentElement!);
+    fireEvent.click(reopened.getAllByRole("button", { name: "Chiudi" })[1]);
+    await waitFor(() => expect(screen.queryByText("Componenti modulo")).not.toBeInTheDocument());
+  });
+
+  test("disables component permission selects for readonly editors and disabled modules", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "admin" });
+    mocks.listSectionCatalog.mockResolvedValue([
+      buildSection({ id: 101, module: "accessi", key: "accessi.users", label: "Utenti" }),
+    ]);
+    mocks.listAllApplicationUsers.mockResolvedValue([
+      buildUser({ username: "admin-sola-lettura", role: "admin", module_accessi: false }),
+    ]);
+
+    render(<GaiaUsersPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "admin-sola-lettura" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Apri componenti (1)" }));
+    const select = (await screen.findByLabelText("Permesso")) as HTMLSelectElement;
+    const modal = within(screen.getByLabelText("Chiudi componenti modulo").parentElement!);
+
+    expect(select.disabled).toBe(true);
+    expect(modal.getByText("Modulo disattivato")).toBeInTheDocument();
+    expect(modal.getByText("Sola lettura")).toBeInTheDocument();
+    expect(modal.getByText("Effettiva: concessa")).toBeInTheDocument();
+    expect(modal.getByText("Override utente")).toBeInTheDocument();
+    expect((modal.getByRole("button", { name: "Ripristina draft" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((modal.getAllByRole("button", { name: "Salva" }) as HTMLButtonElement[]).map((button) => button.disabled)).toEqual([true, true]);
+  });
 });
