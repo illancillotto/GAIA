@@ -185,6 +185,44 @@ describe("AnalisiContent header, KPI and quick filters", () => {
   });
 });
 
+describe("AnalisiContent quick filter chips per type", () => {
+  test("shows only the chips of the selected type and applies each period with its granularity", async () => {
+    mocks.getAnalyticsAvailablePeriods.mockResolvedValue({
+      years: [2024, 2025],
+      quarters: [{ year: 2025, quarter: 1, label: "Q1 2025", from_date: "2025-01-01", to_date: "2025-03-31" }],
+      months: [{ year: 2025, month: 4, label: "Aprile 2025", from_date: "2025-04-01", to_date: "2025-04-30" }],
+    });
+    renderPage();
+    const monthChip = await screen.findByRole("button", { name: "Aprile 2025" });
+    expect(screen.getByRole("button", { name: "Mese" })).toHaveClass("bg-gray-800");
+    expect(screen.getByRole("button", { name: "Anno" })).toHaveClass("text-gray-500");
+    expect(screen.queryByRole("button", { name: "Q1 2025" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "2024" })).not.toBeInTheDocument();
+    expect(monthChip.parentElement?.children).toHaveLength(1);
+
+    fireEvent.click(monthChip);
+    await waitFor(() => {
+      expect(mocks.getAnalyticsFuel).toHaveBeenLastCalledWith({ from_date: "2025-04-01", to_date: "2025-04-30", granularity: "day" });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Anno" }));
+    expect(screen.queryByRole("button", { name: "Aprile 2025" })).not.toBeInTheDocument();
+    const yearChips = screen.getByRole("button", { name: "2024" }).parentElement?.children;
+    expect(Array.from(yearChips ?? []).map((chip) => chip.textContent)).toEqual(["2024", "2025"]);
+    expect(screen.getByRole("button", { name: "2024" })).toHaveClass("bg-gray-100");
+
+    fireEvent.click(screen.getByRole("button", { name: "2024" }));
+    await waitFor(() => {
+      expect(mocks.getAnalyticsFuel).toHaveBeenLastCalledWith({ from_date: "2024-01-01", to_date: "2024-12-31", granularity: "month" });
+    });
+    expect(screen.getByRole("button", { name: "2024" })).toHaveClass("bg-blue-600");
+    expect(screen.getByRole("button", { name: "2025" })).toHaveClass("bg-gray-100");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mese" }));
+    expect(screen.getByRole("button", { name: "Aprile 2025" })).toHaveClass("bg-gray-100");
+  });
+});
+
 describe("Panels loading errors", () => {
   test.each([
     ["Carburante", "getAnalyticsFuel"],

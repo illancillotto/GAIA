@@ -10,11 +10,7 @@ import {
 
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { MetricCard } from "@/components/ui/metric-card";
-import {
-  AlertTriangleIcon,
-  TruckIcon,
-  UsersIcon,
-} from "@/components/ui/icons";
+import { AlertTriangleIcon } from "@/components/ui/icons";
 import {
   getAnalyticsSummary,
   getAnalyticsFuel,
@@ -30,6 +26,16 @@ import {
 } from "@/features/operazioni/api/client";
 
 import {
+  AnalisiFiltersCard,
+  AnalisiKpiStrip,
+  AnalisiTabBar,
+  type ActiveQuickFilter,
+  type AvailablePeriods,
+  type QuickFilterType,
+  type Summary,
+  type Tab,
+} from "./analisi-content-sections";
+import {
   ConsumptionExplorerLayout,
   ConsumptionRowCard,
   formatEuro,
@@ -43,12 +49,6 @@ import {
 import { OperatorQuickModalDetail } from "./operator-quick-modal-sections";
 import { UnresolvedTransactionsTable } from "./unresolved-transactions-table";
 
-// ─── Period types ─────────────────────────────────────────────────────────────
-
-interface QuarterPeriod { year: number; quarter: number; label: string; from_date: string; to_date: string }
-interface MonthPeriod { year: number; month: number; label: string; from_date: string; to_date: string }
-interface AvailablePeriods { years: number[]; quarters: QuarterPeriod[]; months: MonthPeriod[] }
-
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface TimeSeriesPoint { period: string; value: number }
@@ -58,11 +58,6 @@ interface WorkHoursTeamItem { team_id: string; team_name: string; total_hours: n
 interface WorkHoursCategoryItem { category: string; total_hours: number; activity_count: number; [key: string]: unknown }
 interface AnomalyItem { id: string; type: string; severity: string; description: string; entity_id: string | null; entity_label: string | null; detected_at: string; details: Record<string, unknown> }
 
-interface Summary {
-  period_label: string; total_km: number; total_liters: number;
-  total_fuel_cost: number; total_work_hours: number; work_hours_source?: string;
-  active_sessions: number; anomaly_count: number; avg_consumption_l_per_100km: number | null;
-}
 interface FuelData { time_series: TimeSeriesPoint[]; cost_series: TimeSeriesPoint[]; top_vehicles: FuelTopItem[]; top_operators: FuelTopItem[]; total_liters: number; total_cost: number; avg_liters_per_refuel: number; storno_count?: number; storno_liters?: number; storno_cost?: number }
 interface KmSessionExtremeItem { session_id: string; vehicle_label: string; operator_label?: string | null; started_at: string; ended_at: string; duration_minutes: number; km: number }
 interface KmData {
@@ -139,8 +134,6 @@ function anomalyDetailChips(item: AnomalyItem): { label: string; value: string; 
   }
   return chips;
 }
-
-type Tab = "carburante" | "km" | "ore" | "anomalie";
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -1017,9 +1010,6 @@ function AnomaliePanel({ params }: { params: { from_date?: string; to_date?: str
 
 // ─── Main page content ────────────────────────────────────────────────────────
 
-type QuickFilterType = "year" | "quarter" | "month";
-interface ActiveQuickFilter { type: QuickFilterType; key: string }
-
 function AnalisiContent() {
   const today = new Date();
   const defaultFrom = new Date(today.getFullYear(), today.getMonth() - 2, 1).toISOString().split("T")[0];
@@ -1064,188 +1054,28 @@ function AnalisiContent() {
     setActiveQuickFilter(null);
   }
 
-  const tabs: { id: Tab; label: string; icon: React.FC<{ className?: string }> }[] = [
-    { id: "carburante", label: "Carburante", icon: TruckIcon },
-    { id: "km", label: "Chilometri", icon: TruckIcon },
-    { id: "ore", label: "Ore lavoro", icon: UsersIcon },
-    { id: "anomalie", label: "Anomalie", icon: AlertTriangleIcon },
-  ];
-
   return (
     <div className="page-stack">
-      {/* Header / filters */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-        {/* Row 1: title + date controls */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold text-gray-900">Analisi operazioni</h2>
-            {summary && !summaryLoading && (
-              <p className="mt-0.5 text-xs text-gray-500">{summary.period_label}</p>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 text-sm">
-              <label className="text-gray-500">Dal</label>
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => handleManualDateChange("from", e.target.value)}
-                className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <label className="text-gray-500">Al</label>
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => handleManualDateChange("to", e.target.value)}
-                className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <select
-              value={granularity}
-              onChange={(e) => setGranularity(e.target.value as "day" | "week" | "month")}
-              className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="day">Giornaliero</option>
-              <option value="week">Settimanale</option>
-              <option value="month">Mensile</option>
-            </select>
-          </div>
-        </div>
+      <AnalisiFiltersCard
+        summary={summary}
+        summaryLoading={summaryLoading}
+        fromDate={fromDate}
+        toDate={toDate}
+        granularity={granularity}
+        periods={periods}
+        quickFilterType={quickFilterType}
+        activeQuickFilter={activeQuickFilter}
+        onManualDateChange={handleManualDateChange}
+        onGranularityChange={setGranularity}
+        onQuickFilterTypeChange={setQuickFilterType}
+        onApplyQuickFilter={applyQuickFilter}
+      />
 
-        {/* Row 2: quick filters */}
-        {periods && (periods.years.length > 0 || periods.quarters.length > 0 || periods.months.length > 0) && (
-          <div className="mt-4 border-t border-gray-100 pt-4">
-            {/* Type selector */}
-            <div className="mb-3 flex items-center gap-1">
-              {(["year", "quarter", "month"] as QuickFilterType[]).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setQuickFilterType(t)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    quickFilterType === t
-                      ? "bg-gray-800 text-white"
-                      : "text-gray-500 hover:text-gray-800"
-                  }`}
-                >
-                  {t === "year" ? "Anno" : t === "quarter" ? "Trimestre" : "Mese"}
-                </button>
-              ))}
-            </div>
-
-            {/* Period chips */}
-            <div className="flex flex-wrap gap-1.5">
-              {quickFilterType === "year" && periods.years.map((y) => {
-                const key = `year-${y}`;
-                const isActive = activeQuickFilter?.key === key;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => applyQuickFilter(`${y}-01-01`, `${y}-12-31`, key, "year", "month")}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                      isActive
-                        ? "bg-blue-600 text-white"
-                        : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                    }`}
-                  >
-                    {y}
-                  </button>
-                );
-              })}
-
-              {quickFilterType === "quarter" && periods.quarters.map((q) => {
-                const key = `q-${q.year}-${q.quarter}`;
-                const isActive = activeQuickFilter?.key === key;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => applyQuickFilter(q.from_date, q.to_date, key, "quarter", "month")}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                      isActive
-                        ? "bg-blue-600 text-white"
-                        : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                    }`}
-                  >
-                    {q.label}
-                  </button>
-                );
-              })}
-
-              {quickFilterType === "month" && periods.months.map((m) => {
-                const key = `m-${m.year}-${m.month}`;
-                const isActive = activeQuickFilter?.key === key;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => applyQuickFilter(m.from_date, m.to_date, key, "month", "day")}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                      isActive
-                        ? "bg-blue-600 text-white"
-                        : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-      </div>
-
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-        {summaryLoading ? (
-          Array.from({ length: 7 }).map((_, i) => (
-            <div key={i} className="h-20 animate-pulse rounded-2xl border border-gray-200 bg-white" />
-          ))
-        ) : summary ? (
-          <>
-            <MetricCard label="Km totali" value={`${summary.total_km.toLocaleString("it-IT")} km`} />
-            <MetricCard label="Litri totali" value={`${summary.total_liters.toLocaleString("it-IT")} L`} />
-            <MetricCard label="Spesa carburante" value={`€ ${summary.total_fuel_cost.toLocaleString("it-IT", { minimumFractionDigits: 0 })}`} variant="info" />
-            <MetricCard
-              label="Ore lavoro"
-              value={`${summary.total_work_hours.toLocaleString("it-IT")} h`}
-              sub={summary.work_hours_source === "session" ? "Da sessioni veicolo" : undefined}
-            />
-            <MetricCard label="Sessioni attive" value={summary.active_sessions} variant={summary.active_sessions > 0 ? "warning" : "default"} />
-            <MetricCard label="Anomalie" value={summary.anomaly_count} variant={summary.anomaly_count > 0 ? "danger" : "success"} />
-            <MetricCard
-              label="L/100km"
-              value={summary.avg_consumption_l_per_100km !== null ? `${summary.avg_consumption_l_per_100km}` : "—"}
-              sub="Consumo medio"
-              variant="info"
-            />
-          </>
-        ) : null}
-      </div>
+      <AnalisiKpiStrip summary={summary} summaryLoading={summaryLoading} />
 
       {/* Tabs */}
       <div className="rounded-2xl border border-gray-200 bg-white shadow-sm">
-        <div className="flex border-b border-gray-100">
-          {tabs.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              onClick={() => setActiveTab(id)}
-              className={`flex items-center gap-2 px-5 py-3 text-sm font-medium transition-colors ${
-                activeTab === id
-                  ? "border-b-2 border-blue-600 text-blue-600"
-                  : "text-gray-500 hover:text-gray-800"
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {label}
-              {id === "anomalie" && summary && summary.anomaly_count > 0 && (
-                <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
-                  {summary.anomaly_count}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
+        <AnalisiTabBar activeTab={activeTab} summary={summary} onTabChange={setActiveTab} />
         <div className="p-5">
           {activeTab === "carburante" && <CarburantePanel params={params} />}
           {activeTab === "km" && <KmPanel params={params} />}
