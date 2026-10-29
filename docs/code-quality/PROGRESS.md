@@ -16701,3 +16701,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `ruolo/repositories.py`.
 - Metriche (report INT109 vs INT108): Error 1315 -> 1309, Warning 2762 -> 2765, somma cognitive
   70235 -> 70128, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 124
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R990 configurazione ANPR: stato dei campi e contatori job condivisi (-13 cyclomatic sui file),
+    pannelli in un modulo; cyclomatic 42 -> 13, resta error LOC; nessuna chiamata ANPR, nessun
+    segreto mostrato, moduli anpr/auth non toccati;
+  - R991 indici del Catasto: controlli di affidabilita ridondanti rimossi e 7 ternari sulla stessa
+    condizione uniti, dettaglio selezione e formatter in moduli; cyclomatic 58 -> 37, resta error;
+  - R987 anteprima di allineamento ADE: 10 conversioni identiche dei contatori costruite da liste
+    di campi, SQL in costanti di modulo come R870 (testo, compilato PG/SQLite e risultato
+    byte-identici); cyclomatic 26 -> 12;
+  - R989 dettaglio pratica del riordino: avvio/completamento fase con lo stesso flusso condivisi,
+    intestazione e card di fase in un modulo; cognitive 44 -> 24;
+  - R986 festivita delle Presenze: azioni di salvataggio/bootstrap/eliminazione con lo stesso flusso
+    condivise, editor in un modulo; cyclomatic 20 -> 13, resta error LOC; mapping GAIA-INAZ non
+    coinvolto;
+  - R988 utenti NAS: controllo di ricerca vuota ridondante rimosso, badge di stato unito; cognitive
+    29 -> 23; estrazione delle celle di riga parcheggiata per ambiguous_identity (stesso limite del
+    matcher su handler anonimi di R950/R863).
+- Gate INT110 (giro rapido): backend mirato e frontend 8887/8887 verdi, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT110 vs INT109): Error 1309 -> 1301, Warning 2765 -> 2774, somma cognitive
+  70128 -> 70055, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
