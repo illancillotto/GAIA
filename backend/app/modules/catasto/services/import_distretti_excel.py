@@ -114,6 +114,32 @@ class DistrettoExcelAnalysisItem:
     current_nome_distretti: list[str | None]
 
 
+def _has_same_distretto(current: DistrettoExcelRow | CatParticella, candidate: DistrettoExcelRow) -> bool:
+    return current.num_distretto == candidate.num_distretto and current.nome_distretto == candidate.nome_distretto
+
+
+def _candidate_analysis_item(
+    candidate: DistrettoExcelRow, esito: str, message: str, matches: list[CatParticella]
+) -> DistrettoExcelAnalysisItem:
+    return DistrettoExcelAnalysisItem(
+        row_number=candidate.row_number,
+        comune_input=candidate.comune_raw,
+        sezione_input=candidate.sezione,
+        foglio_input=candidate.foglio,
+        particella_input=candidate.particella,
+        sub_input=None,
+        comune_resolved=candidate.comune_nome,
+        sezione_resolved=candidate.sezione,
+        num_distretto=candidate.num_distretto,
+        nome_distretto=candidate.nome_distretto,
+        esito=esito,
+        message=message,
+        particella_ids=[str(item.id) for item in matches],
+        current_num_distretti=[item.num_distretto for item in matches],
+        current_nome_distretti=[item.nome_distretto for item in matches],
+    )
+
+
 def _normalize_comune_key(value: str) -> str:
     return value.strip().upper()
 
@@ -285,7 +311,7 @@ def analyze_distretti_excel_file(db: Session, file_bytes: bytes) -> tuple[dict[s
             continue
 
         comune = resolved_comune.comune
-        if sezione is None and resolved_comune.derived_sezione is not None:
+        if sezione is None:
             sezione = resolved_comune.derived_sezione
 
         key = (comune.id, sezione, foglio, particella)
@@ -304,7 +330,7 @@ def analyze_distretti_excel_file(db: Session, file_bytes: bytes) -> tuple[dict[s
         previous = row_candidates.get(key)
         if previous is not None:
             duplicate_collapsed += 1
-            if previous.num_distretto != candidate.num_distretto or previous.nome_distretto != candidate.nome_distretto:
+            if not _has_same_distretto(previous, candidate):
                 duplicate_conflicts += 1
                 analysis_items.append(
                     DistrettoExcelAnalysisItem(
@@ -339,34 +365,12 @@ def analyze_distretti_excel_file(db: Session, file_bytes: bytes) -> tuple[dict[s
         if not matches:
             without_match += 1
             analysis_items.append(
-                DistrettoExcelAnalysisItem(
-                    row_number=candidate.row_number,
-                    comune_input=candidate.comune_raw,
-                    sezione_input=candidate.sezione,
-                    foglio_input=candidate.foglio,
-                    particella_input=candidate.particella,
-                    sub_input=None,
-                    comune_resolved=candidate.comune_nome,
-                    sezione_resolved=candidate.sezione,
-                    num_distretto=candidate.num_distretto,
-                    nome_distretto=candidate.nome_distretto,
-                    esito="NOT_FOUND",
-                    message="Nessuna particella corrente trovata.",
-                    particella_ids=[],
-                    current_num_distretti=[],
-                    current_nome_distretti=[],
-                )
+                _candidate_analysis_item(candidate, "NOT_FOUND", "Nessuna particella corrente trovata.", matches)
             )
             continue
 
         matched += 1
-        current_nums = [item.num_distretto for item in matches]
-        current_names = [item.nome_distretto for item in matches]
-        all_aligned = all(
-            item.num_distretto == candidate.num_distretto and item.nome_distretto == candidate.nome_distretto
-            for item in matches
-        )
-        if all_aligned:
+        if all(_has_same_distretto(item, candidate) for item in matches):
             aligned += len(matches)
             status = "ALREADY_ALIGNED"
             message = "Particella già allineata al distretto."
@@ -375,25 +379,7 @@ def analyze_distretti_excel_file(db: Session, file_bytes: bytes) -> tuple[dict[s
             status = "MATCHED"
             message = "Particella trovata; distretto diverso da aggiornare."
 
-        analysis_items.append(
-            DistrettoExcelAnalysisItem(
-                row_number=candidate.row_number,
-                comune_input=candidate.comune_raw,
-                sezione_input=candidate.sezione,
-                foglio_input=candidate.foglio,
-                particella_input=candidate.particella,
-                sub_input=None,
-                comune_resolved=candidate.comune_nome,
-                sezione_resolved=candidate.sezione,
-                num_distretto=candidate.num_distretto,
-                nome_distretto=candidate.nome_distretto,
-                esito=status,
-                message=message,
-                particella_ids=[str(item.id) for item in matches],
-                current_num_distretti=current_nums,
-                current_nome_distretti=current_names,
-            )
-        )
+        analysis_items.append(_candidate_analysis_item(candidate, status, message, matches))
 
     summary = {
         "righe_totali": len(dataframe),
@@ -522,7 +508,7 @@ def import_distretti_excel(
                 preview_anomalies.append({"riga": row_number, "tipo": "DIST-COMUNE-NOT-FOUND", "comune": comune_raw})
             continue
         comune = resolved_comune.comune
-        if sezione is None and resolved_comune.derived_sezione is not None:
+        if sezione is None:
             sezione = resolved_comune.derived_sezione
 
         key = (comune.id, sezione, foglio, particella)
@@ -542,7 +528,7 @@ def import_distretti_excel(
         previous = row_candidates.get(key)
         if previous is not None:
             duplicate_collapsed += 1
-            if previous.num_distretto != candidate.num_distretto or previous.nome_distretto != candidate.nome_distretto:
+            if not _has_same_distretto(previous, candidate):
                 duplicate_conflicts += 1
                 if len(preview_anomalies) < 50:
                     preview_anomalies.append(
@@ -610,10 +596,7 @@ def import_distretti_excel(
                 distretti_aggiornati += 1
 
             for particella_record in matches:
-                if (
-                    particella_record.num_distretto == row_data.num_distretto
-                    and particella_record.nome_distretto == row_data.nome_distretto
-                ):
+                if _has_same_distretto(particella_record, row_data):
                     particelle_invariate += 1
                     continue
 
