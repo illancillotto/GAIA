@@ -1097,6 +1097,76 @@ def test_preview_ade_alignment_apply_reports_counters_without_writing(
     assert "ANY(%(selected_categories)s)" in session.statements[1].sql
 
 
+PREVIEW_COUNTER_KEYS = [
+    "insert_new",
+    "update_geometry",
+    "suppress_missing",
+    "skipped_ambiguous",
+    "skipped_not_selected",
+]
+PREVIEW_IMPACT_KEYS = [
+    "affected_particelle",
+    "utenze_collegate",
+    "consorzio_units_collegate",
+    "saved_selection_items",
+    "ruolo_particelle_collegate",
+]
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "expected_value"),
+    [
+        (None, 0),
+        (0, 0),
+        (7, 7),
+        (Decimal("12"), 12),
+        (2**40, 2**40),
+    ],
+)
+def test_preview_ade_alignment_apply_normalizes_every_count_to_int_in_order(
+    db: Session, raw_value: Any, expected_value: int
+) -> None:
+    run = _make_run(db)
+    summary = SimpleNamespace(
+        **dict.fromkeys(PREVIEW_COUNTER_KEYS + PREVIEW_IMPACT_KEYS, raw_value)
+    )
+    samples = [
+        {"category": "nuove_in_ade", "particella": "1"},
+        {"category": "nuove_in_ade", "particella": "2"},
+    ]
+    session = PgRecordingSession(db, [FakeResult(one=summary), FakeResult(rows=samples)])
+
+    preview = ade_wfs.preview_ade_alignment_apply(session, str(run.id))
+
+    assert list(preview) == [
+        "run_id",
+        "status",
+        "selected_categories",
+        "geometry_threshold_m",
+        "counters",
+        "impact",
+        "warnings",
+        "samples",
+    ]
+    assert preview["selected_categories"] == []
+    assert preview["geometry_threshold_m"] == 1.0
+    assert list(preview["counters"]) == PREVIEW_COUNTER_KEYS
+    assert list(preview["impact"]) == PREVIEW_IMPACT_KEYS
+    for value in [*preview["counters"].values(), *preview["impact"].values()]:
+        assert type(value) is int
+        assert value == expected_value
+    assert preview["samples"] == samples
+    assert all(type(item) is dict for item in preview["samples"])
+    assert len(preview["warnings"]) == 2
+    assert session.remaining_results == 0
+    assert session.commits == 0
+    summary_sql, samples_sql = (statement.sql for statement in session.statements)
+    assert "AS ruolo_particelle_collegate" in summary_sql
+    assert "LIMIT 50" not in summary_sql
+    assert "ORDER BY category, codice_catastale, foglio, particella" in samples_sql
+    assert "LIMIT 50" in samples_sql
+
+
 def test_preview_ade_alignment_apply_rejects_unknown_category_before_sql(db: Session) -> None:
     run = _make_run(db)
     session = PgRecordingSession(db)

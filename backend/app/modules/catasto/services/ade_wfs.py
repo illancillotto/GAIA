@@ -214,6 +214,208 @@ ADE_ALIGNMENT_AUDIT_CANDIDATES_SQL = f"""
             ) AS candidates
             ORDER BY operation, codice_catastale, foglio, particella
             """
+ADE_ALIGNMENT_PREVIEW_SUMMARY_SQL = f"""
+            WITH scope AS (
+                SELECT ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326) AS geom
+            ),
+            ade AS ({ADE_RUN_SCOPE_SQL}),
+            ade_matches AS (
+                SELECT
+                    a.id AS ade_id,
+                    COUNT(p.id) AS match_count,
+                    MAX(p.id::text)::uuid AS particella_id
+                FROM ade a
+                LEFT JOIN cat_particelle p
+                  ON p.is_current IS TRUE
+                 AND p.codice_catastale = a.codice_catastale
+                 AND {ADE_SECTION_MATCH_SQL}
+                 AND p.foglio = a.foglio
+                 AND p.particella = a.particella
+                GROUP BY a.id
+            ),
+            classified_ade AS (
+                SELECT
+                    a.id AS ade_id,
+                    m.particella_id,
+                    CASE
+                        WHEN m.match_count = 0 THEN 'nuove_in_ade'
+                        WHEN m.match_count > 1 THEN 'match_ambiguo'
+                        WHEN a.geometry IS NOT NULL
+                         AND p.geometry IS NOT NULL
+                         AND ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632)) > :threshold_m
+                            THEN 'geometrie_variate'
+                        ELSE 'allineate'
+                    END AS category
+                FROM ade a
+                JOIN ade_matches m ON m.ade_id = a.id
+                LEFT JOIN cat_particelle p ON p.id = m.particella_id
+            ),
+            missing_gaia AS (
+                SELECT p.id AS particella_id, 'mancanti_in_ade' AS category
+                FROM cat_particelle p, scope
+                WHERE p.is_current IS TRUE
+                  AND p.geometry IS NOT NULL
+                  AND ST_Intersects(p.geometry, scope.geom)
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM ade a
+                      WHERE a.codice_catastale = p.codice_catastale
+                        AND {ADE_SECTION_MATCH_SQL}
+                        AND a.foglio = p.foglio
+                        AND a.particella = p.particella
+                  )
+            ),
+            existing_actions AS (
+                SELECT particella_id
+                FROM classified_ade
+                WHERE category = 'geometrie_variate'
+                  AND category = ANY(:selected_categories)
+                  AND particella_id IS NOT NULL
+                UNION
+                SELECT particella_id
+                FROM missing_gaia
+                WHERE category = ANY(:selected_categories)
+            ),
+            affected AS (
+                SELECT p.*
+                FROM cat_particelle p
+                JOIN existing_actions action ON action.particella_id = p.id
+            )
+            SELECT
+                COUNT(*) FILTER (WHERE category = 'nuove_in_ade' AND category = ANY(:selected_categories)) AS insert_new,
+                COUNT(*) FILTER (WHERE category = 'geometrie_variate' AND category = ANY(:selected_categories)) AS update_geometry,
+                (SELECT COUNT(*) FROM missing_gaia WHERE category = ANY(:selected_categories)) AS suppress_missing,
+                COUNT(*) FILTER (WHERE category = 'match_ambiguo') AS skipped_ambiguous,
+                (
+                    COUNT(*) FILTER (
+                        WHERE category IN ('nuove_in_ade', 'geometrie_variate')
+                    AND category <> ALL(:selected_categories)
+                    )
+                    + (SELECT COUNT(*) FROM missing_gaia WHERE category <> ALL(:selected_categories))
+                ) AS skipped_not_selected,
+                (SELECT COUNT(DISTINCT id) FROM affected) AS affected_particelle,
+                (
+                    SELECT COUNT(*)
+                    FROM cat_utenze_irrigue u
+                    JOIN affected p ON p.id = u.particella_id
+                ) AS utenze_collegate,
+                (
+                    SELECT COUNT(*)
+                    FROM cat_consorzio_units cu
+                    JOIN affected p ON p.id = cu.particella_id
+                ) AS consorzio_units_collegate,
+                (
+                    SELECT COUNT(*)
+                    FROM cat_gis_saved_selection_items si
+                    JOIN affected p ON p.id = si.particella_id
+                ) AS saved_selection_items,
+                (
+                    SELECT COUNT(*)
+                    FROM ruolo_particelle rp
+                    JOIN catasto_parcels cp ON cp.id = rp.catasto_parcel_id
+                    JOIN affected p
+                      ON cp.comune_codice = p.codice_catastale
+                     AND cp.foglio = p.foglio
+                     AND cp.particella = p.particella
+                     AND (
+                        COALESCE(p.subalterno, '') = ''
+                        OR COALESCE(cp.subalterno, '') = p.subalterno
+                     )
+                ) AS ruolo_particelle_collegate
+            FROM classified_ade
+            """
+ADE_ALIGNMENT_PREVIEW_SAMPLES_SQL = f"""
+            WITH scope AS (
+                SELECT ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326) AS geom
+            ),
+            ade AS ({ADE_RUN_SCOPE_SQL}),
+            ade_matches AS (
+                SELECT
+                    a.id AS ade_id,
+                    COUNT(p.id) AS match_count,
+                    MAX(p.id::text)::uuid AS particella_id
+                FROM ade a
+                LEFT JOIN cat_particelle p
+                  ON p.is_current IS TRUE
+                 AND p.codice_catastale = a.codice_catastale
+                 AND {ADE_SECTION_MATCH_SQL}
+                 AND p.foglio = a.foglio
+                 AND p.particella = a.particella
+                GROUP BY a.id
+            ),
+            classified_ade AS (
+                SELECT
+                    CASE
+                        WHEN m.match_count = 0 THEN 'nuove_in_ade'
+                        WHEN m.match_count > 1 THEN 'match_ambiguo'
+                        WHEN a.geometry IS NOT NULL
+                         AND p.geometry IS NOT NULL
+                         AND ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632)) > :threshold_m
+                            THEN 'geometrie_variate'
+                        ELSE 'allineate'
+                    END AS category,
+                    a.national_cadastral_reference,
+                    a.codice_catastale,
+                    a.foglio,
+                    a.particella,
+                    p.id::text AS particella_id,
+                    CASE
+                        WHEN a.geometry IS NOT NULL AND p.geometry IS NOT NULL
+                        THEN ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632))
+                        ELSE NULL
+                    END AS distance_m
+                FROM ade a
+                JOIN ade_matches m ON m.ade_id = a.id
+                LEFT JOIN cat_particelle p ON p.id = m.particella_id
+            ),
+            missing_gaia AS (
+                SELECT
+                    'mancanti_in_ade' AS category,
+                    p.national_code AS national_cadastral_reference,
+                    p.codice_catastale,
+                    p.foglio,
+                    p.particella,
+                    p.id::text AS particella_id,
+                    NULL::double precision AS distance_m
+                FROM cat_particelle p, scope
+                WHERE p.is_current IS TRUE
+                  AND p.geometry IS NOT NULL
+                  AND ST_Intersects(p.geometry, scope.geom)
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM ade a
+                      WHERE a.codice_catastale = p.codice_catastale
+                        AND {ADE_SECTION_MATCH_SQL}
+                        AND a.foglio = p.foglio
+                        AND a.particella = p.particella
+                  )
+            ),
+            selected AS (
+                SELECT * FROM classified_ade
+                WHERE category = ANY(:selected_categories)
+                UNION ALL
+                SELECT * FROM missing_gaia
+                WHERE category = ANY(:selected_categories)
+            )
+            SELECT *
+            FROM selected
+            ORDER BY category, codice_catastale, foglio, particella
+            LIMIT 50
+            """
+ADE_PREVIEW_COUNTER_FIELDS = (
+    "insert_new",
+    "update_geometry",
+    "suppress_missing",
+    "skipped_ambiguous",
+    "skipped_not_selected",
+)
+ADE_PREVIEW_IMPACT_FIELDS = (
+    "affected_particelle",
+    "utenze_collegate",
+    "consorzio_units_collegate",
+    "saved_selection_items",
+    "ruolo_particelle_collegate",
+)
 
 NS = {
     "wfs": "http://www.opengis.net/wfs/2.0",
@@ -1514,205 +1716,9 @@ def preview_ade_alignment_apply(
         "max_lat": bbox["max_lat"],
     }
 
-    summary = db.execute(
-        text(
-            f"""
-            WITH scope AS (
-                SELECT ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326) AS geom
-            ),
-            ade AS ({ADE_RUN_SCOPE_SQL}),
-            ade_matches AS (
-                SELECT
-                    a.id AS ade_id,
-                    COUNT(p.id) AS match_count,
-                    MAX(p.id::text)::uuid AS particella_id
-                FROM ade a
-                LEFT JOIN cat_particelle p
-                  ON p.is_current IS TRUE
-                 AND p.codice_catastale = a.codice_catastale
-                 AND {ADE_SECTION_MATCH_SQL}
-                 AND p.foglio = a.foglio
-                 AND p.particella = a.particella
-                GROUP BY a.id
-            ),
-            classified_ade AS (
-                SELECT
-                    a.id AS ade_id,
-                    m.particella_id,
-                    CASE
-                        WHEN m.match_count = 0 THEN 'nuove_in_ade'
-                        WHEN m.match_count > 1 THEN 'match_ambiguo'
-                        WHEN a.geometry IS NOT NULL
-                         AND p.geometry IS NOT NULL
-                         AND ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632)) > :threshold_m
-                            THEN 'geometrie_variate'
-                        ELSE 'allineate'
-                    END AS category
-                FROM ade a
-                JOIN ade_matches m ON m.ade_id = a.id
-                LEFT JOIN cat_particelle p ON p.id = m.particella_id
-            ),
-            missing_gaia AS (
-                SELECT p.id AS particella_id, 'mancanti_in_ade' AS category
-                FROM cat_particelle p, scope
-                WHERE p.is_current IS TRUE
-                  AND p.geometry IS NOT NULL
-                  AND ST_Intersects(p.geometry, scope.geom)
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM ade a
-                      WHERE a.codice_catastale = p.codice_catastale
-                        AND {ADE_SECTION_MATCH_SQL}
-                        AND a.foglio = p.foglio
-                        AND a.particella = p.particella
-                  )
-            ),
-            existing_actions AS (
-                SELECT particella_id
-                FROM classified_ade
-                WHERE category = 'geometrie_variate'
-                  AND category = ANY(:selected_categories)
-                  AND particella_id IS NOT NULL
-                UNION
-                SELECT particella_id
-                FROM missing_gaia
-                WHERE category = ANY(:selected_categories)
-            ),
-            affected AS (
-                SELECT p.*
-                FROM cat_particelle p
-                JOIN existing_actions action ON action.particella_id = p.id
-            )
-            SELECT
-                COUNT(*) FILTER (WHERE category = 'nuove_in_ade' AND category = ANY(:selected_categories)) AS insert_new,
-                COUNT(*) FILTER (WHERE category = 'geometrie_variate' AND category = ANY(:selected_categories)) AS update_geometry,
-                (SELECT COUNT(*) FROM missing_gaia WHERE category = ANY(:selected_categories)) AS suppress_missing,
-                COUNT(*) FILTER (WHERE category = 'match_ambiguo') AS skipped_ambiguous,
-                (
-                    COUNT(*) FILTER (
-                        WHERE category IN ('nuove_in_ade', 'geometrie_variate')
-                    AND category <> ALL(:selected_categories)
-                    )
-                    + (SELECT COUNT(*) FROM missing_gaia WHERE category <> ALL(:selected_categories))
-                ) AS skipped_not_selected,
-                (SELECT COUNT(DISTINCT id) FROM affected) AS affected_particelle,
-                (
-                    SELECT COUNT(*)
-                    FROM cat_utenze_irrigue u
-                    JOIN affected p ON p.id = u.particella_id
-                ) AS utenze_collegate,
-                (
-                    SELECT COUNT(*)
-                    FROM cat_consorzio_units cu
-                    JOIN affected p ON p.id = cu.particella_id
-                ) AS consorzio_units_collegate,
-                (
-                    SELECT COUNT(*)
-                    FROM cat_gis_saved_selection_items si
-                    JOIN affected p ON p.id = si.particella_id
-                ) AS saved_selection_items,
-                (
-                    SELECT COUNT(*)
-                    FROM ruolo_particelle rp
-                    JOIN catasto_parcels cp ON cp.id = rp.catasto_parcel_id
-                    JOIN affected p
-                      ON cp.comune_codice = p.codice_catastale
-                     AND cp.foglio = p.foglio
-                     AND cp.particella = p.particella
-                     AND (
-                        COALESCE(p.subalterno, '') = ''
-                        OR COALESCE(cp.subalterno, '') = p.subalterno
-                     )
-                ) AS ruolo_particelle_collegate
-            FROM classified_ade
-            """
-        ),
-        params,
-    ).one()
+    summary = db.execute(text(ADE_ALIGNMENT_PREVIEW_SUMMARY_SQL), params).one()
 
-    samples = db.execute(
-        text(
-            f"""
-            WITH scope AS (
-                SELECT ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326) AS geom
-            ),
-            ade AS ({ADE_RUN_SCOPE_SQL}),
-            ade_matches AS (
-                SELECT
-                    a.id AS ade_id,
-                    COUNT(p.id) AS match_count,
-                    MAX(p.id::text)::uuid AS particella_id
-                FROM ade a
-                LEFT JOIN cat_particelle p
-                  ON p.is_current IS TRUE
-                 AND p.codice_catastale = a.codice_catastale
-                 AND {ADE_SECTION_MATCH_SQL}
-                 AND p.foglio = a.foglio
-                 AND p.particella = a.particella
-                GROUP BY a.id
-            ),
-            classified_ade AS (
-                SELECT
-                    CASE
-                        WHEN m.match_count = 0 THEN 'nuove_in_ade'
-                        WHEN m.match_count > 1 THEN 'match_ambiguo'
-                        WHEN a.geometry IS NOT NULL
-                         AND p.geometry IS NOT NULL
-                         AND ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632)) > :threshold_m
-                            THEN 'geometrie_variate'
-                        ELSE 'allineate'
-                    END AS category,
-                    a.national_cadastral_reference,
-                    a.codice_catastale,
-                    a.foglio,
-                    a.particella,
-                    p.id::text AS particella_id,
-                    CASE
-                        WHEN a.geometry IS NOT NULL AND p.geometry IS NOT NULL
-                        THEN ST_HausdorffDistance(ST_Transform(a.geometry, 32632), ST_Transform(p.geometry, 32632))
-                        ELSE NULL
-                    END AS distance_m
-                FROM ade a
-                JOIN ade_matches m ON m.ade_id = a.id
-                LEFT JOIN cat_particelle p ON p.id = m.particella_id
-            ),
-            missing_gaia AS (
-                SELECT
-                    'mancanti_in_ade' AS category,
-                    p.national_code AS national_cadastral_reference,
-                    p.codice_catastale,
-                    p.foglio,
-                    p.particella,
-                    p.id::text AS particella_id,
-                    NULL::double precision AS distance_m
-                FROM cat_particelle p, scope
-                WHERE p.is_current IS TRUE
-                  AND p.geometry IS NOT NULL
-                  AND ST_Intersects(p.geometry, scope.geom)
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM ade a
-                      WHERE a.codice_catastale = p.codice_catastale
-                        AND {ADE_SECTION_MATCH_SQL}
-                        AND a.foglio = p.foglio
-                        AND a.particella = p.particella
-                  )
-            ),
-            selected AS (
-                SELECT * FROM classified_ade
-                WHERE category = ANY(:selected_categories)
-                UNION ALL
-                SELECT * FROM missing_gaia
-                WHERE category = ANY(:selected_categories)
-            )
-            SELECT *
-            FROM selected
-            ORDER BY category, codice_catastale, foglio, particella
-            LIMIT 50
-            """
-        ),
-        params,
-    ).mappings().all()
+    samples = db.execute(text(ADE_ALIGNMENT_PREVIEW_SAMPLES_SQL), params).mappings().all()
 
     warnings = [
         "Preview non applica modifiche a cat_particelle.",
@@ -1726,20 +1732,8 @@ def preview_ade_alignment_apply(
         "status": "preview",
         "selected_categories": selected_categories,
         "geometry_threshold_m": geometry_threshold_m,
-        "counters": {
-            "insert_new": int(summary.insert_new or 0),
-            "update_geometry": int(summary.update_geometry or 0),
-            "suppress_missing": int(summary.suppress_missing or 0),
-            "skipped_ambiguous": int(summary.skipped_ambiguous or 0),
-            "skipped_not_selected": int(summary.skipped_not_selected or 0),
-        },
-        "impact": {
-            "affected_particelle": int(summary.affected_particelle or 0),
-            "utenze_collegate": int(summary.utenze_collegate or 0),
-            "consorzio_units_collegate": int(summary.consorzio_units_collegate or 0),
-            "saved_selection_items": int(summary.saved_selection_items or 0),
-            "ruolo_particelle_collegate": int(summary.ruolo_particelle_collegate or 0),
-        },
+        "counters": {name: int(getattr(summary, name) or 0) for name in ADE_PREVIEW_COUNTER_FIELDS},
+        "impact": {name: int(getattr(summary, name) or 0) for name in ADE_PREVIEW_IMPACT_FIELDS},
         "warnings": warnings,
         "samples": [dict(item) for item in samples],
     }
