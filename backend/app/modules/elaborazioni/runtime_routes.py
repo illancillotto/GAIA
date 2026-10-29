@@ -363,18 +363,18 @@ def get_utenze_anpr_summary(
         ]
 
     return ElaborazioneAnprSummaryResponse(
-        calls_today=int(calls_today or 0),
+        calls_today=int(calls_today),
         configured_daily_limit=configured_daily_limit,
         hard_daily_limit=settings.anpr_daily_call_hard_limit,
         effective_daily_limit=effective_daily_limit,
         batch_size=settings.anpr_job_batch_size,
         ruolo_year=ruolo_year,
-        total_runs=int(totals_row[0] or 0),
-        total_subjects_selected=int(totals_row[1] or 0),
-        total_subjects_processed=int(totals_row[2] or 0),
-        total_deceased_found=int(totals_row[3] or 0),
-        total_errors=int(totals_row[4] or 0),
-        total_calls_used=int(totals_row[5] or 0),
+        total_runs=int(totals_row[0]),
+        total_subjects_selected=int(totals_row[1]),
+        total_subjects_processed=int(totals_row[2]),
+        total_deceased_found=int(totals_row[3]),
+        total_errors=int(totals_row[4]),
+        total_calls_used=int(totals_row[5]),
         total_error_subjects=total_error_subjects,
         error_subjects=error_subjects,
         recent_runs=[
