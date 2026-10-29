@@ -130,7 +130,7 @@ describe("MiniAppNuovaAttivitaPage", () => {
     expect(screen.getByText("Creazione rapida di una nuova attività operativa da mini-app.")).toBeInTheDocument();
     expect(screen.getByTestId("module-breadcrumb")).toHaveTextContent("Mini-app");
     expect(screen.getByText("Avvio attività dal campo")).toBeInTheDocument();
-    expect(screen.getByText("Online")).toBeInTheDocument();
+    expect(screen.getByText("Online")).toHaveClass("bg-emerald-50", "text-emerald-700");
     expect(screen.getByText("L'attività viene inviata subito al backend.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Apri bozze locali" })).toHaveAttribute("href", "/operazioni/miniapp/bozze");
     expect(mocks.getVehicles).toHaveBeenCalledWith({ page_size: "100" });
@@ -299,7 +299,7 @@ describe("MiniAppNuovaAttivitaPage", () => {
     setOnline(false);
     await renderLoaded();
 
-    expect(screen.getByText("Offline")).toBeInTheDocument();
+    expect(screen.getByText("Offline")).toHaveClass("bg-amber-50", "text-amber-700");
     expect(screen.getByText("L'attività verra salvata come bozza locale in attesa di sincronizzazione.")).toBeInTheDocument();
     expect(submitButton()).toHaveTextContent("Salva bozza offline");
 

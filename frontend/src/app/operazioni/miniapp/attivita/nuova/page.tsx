@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+import { asLookupItems, type LookupItem, LookupSelect } from "@/app/operazioni/miniapp/segnalazioni/nuova/lookup-select";
 import {
   OperazioniBreadcrumb,
   OperazioniCollectionPanel,
@@ -12,6 +13,7 @@ import {
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { getActivityCatalog, getTeams, getVehicles, startActivity } from "@/features/operazioni/api/client";
 import { generateDraftId, markDraftPending, saveDraft } from "@/features/operazioni/utils/offline-drafts";
+import { errorMessageOr } from "@/lib/presentation";
 
 type CatalogItem = {
   id: string;
@@ -22,7 +24,20 @@ type CatalogItem = {
   requires_note: boolean;
 };
 
-type LookupItem = { id: string; code?: string; name?: string };
+const connectionCopy = {
+  online: {
+    status: "Online",
+    tone: "bg-emerald-50 text-emerald-700",
+    notice: "L'attività viene inviata subito al backend.",
+    submitLabel: "Avvia attività",
+  },
+  offline: {
+    status: "Offline",
+    tone: "bg-amber-50 text-amber-700",
+    notice: "L'attività verra salvata come bozza locale in attesa di sincronizzazione.",
+    submitLabel: "Salva bozza offline",
+  },
+};
 
 function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -57,16 +72,17 @@ function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
           getVehicles({ page_size: "100" }).catch(() => ({ items: [] })),
         ]);
         setCatalog(Array.isArray(catalogData) ? (catalogData as CatalogItem[]) : []);
-        setTeams(Array.isArray(teamsData) ? (teamsData as LookupItem[]) : []);
-        setVehicles(Array.isArray((vehiclesData as { items?: LookupItem[] }).items) ? ((vehiclesData as { items: LookupItem[] }).items) : []);
+        setTeams(asLookupItems(teamsData));
+        setVehicles(asLookupItems((vehiclesData as { items?: unknown }).items));
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento lookup");
+        setError(errorMessageOr(loadError, "Errore caricamento lookup"));
       }
     }
     void loadLookups();
   }, []);
 
   const selectedCatalog = useMemo(() => catalog.find((item) => item.id === activityCatalogId) ?? null, [activityCatalogId, catalog]);
+  const connection = isOnline ? connectionCopy.online : connectionCopy.offline;
 
   function buildActivityPayload() {
     return {
@@ -122,7 +138,7 @@ function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
       setVehicleId("");
       setTextNote("");
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Errore avvio attività");
+      setError(errorMessageOr(submitError, "Errore avvio attività"));
     } finally {
       setIsSubmitting(false);
     }
@@ -141,12 +157,12 @@ function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
         eyebrow="Quick start"
         title="Avvio attività dal campo"
         description="Compila il minimo necessario per aprire una nuova attività o salvarla in locale quando sei offline."
-        status={isOnline ? "Online" : "Offline"}
-        statusTone={isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}
+        status={connection.status}
+        statusTone={connection.tone}
       >
         <OperazioniHeroNotice
           title="Comportamento invio"
-          description={isOnline ? "L'attività viene inviata subito al backend." : "L'attività verra salvata come bozza locale in attesa di sincronizzazione."}
+          description={connection.notice}
         />
       </OperazioniDetailHero>
       <OperazioniCollectionPanel title="Nuova attività" description="Catalogo, team, mezzo e nota iniziale in un form adatto all'uso operativo." count={catalog.length}>
@@ -163,28 +179,8 @@ function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
             </select>
           </label>
           <div className="grid gap-4 md:grid-cols-2">
-            <label className="block">
-              <span className="label-caption">Team</span>
-              <select className="form-control mt-2" value={teamId} onChange={(event) => setTeamId(event.target.value)}>
-                <option value="">Nessun team</option>
-                {teams.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name ?? item.code ?? item.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="label-caption">Mezzo</span>
-              <select className="form-control mt-2" value={vehicleId} onChange={(event) => setVehicleId(event.target.value)}>
-                <option value="">Nessun mezzo</option>
-                {vehicles.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name ?? item.code ?? item.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LookupSelect label="Team" placeholder="Nessun team" value={teamId} onChange={setTeamId} items={teams} />
+            <LookupSelect label="Mezzo" placeholder="Nessun mezzo" value={vehicleId} onChange={setVehicleId} items={vehicles} />
           </div>
           <label className="block">
             <span className="label-caption">Nota iniziale</span>
@@ -194,7 +190,7 @@ function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
           {feedback ? <p className="text-sm text-emerald-700">{feedback}</p> : null}
           <div className="flex flex-wrap gap-3">
             <button type="submit" className="btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? "Invio..." : isOnline ? "Avvia attività" : "Salva bozza offline"}
+              {isSubmitting ? "Invio..." : connection.submitLabel}
             </button>
             <Link href="/operazioni/miniapp/bozze" className="btn-secondary">
               Apri bozze locali
