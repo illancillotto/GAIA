@@ -386,6 +386,7 @@ async def _import_single_item(
         raise CapacitasAnagraficaHistoryImportError("Lo storico anagrafico e supportato solo per soggetti persona.")
     if not resolved.idxana:
         raise CapacitasAnagraficaHistoryImportError("Impossibile determinare IDXANA per il soggetto richiesto.")
+    subject_id = str(item.subject_id) if item.subject_id else None
 
     history_rows = storico_cache.get(resolved.idxana)
     if history_rows is None:
@@ -395,7 +396,7 @@ async def _import_single_item(
 
     if not history_rows:
         return CapacitasAnagraficaHistoryImportItemResult(
-            subject_id=str(item.subject_id) if item.subject_id else None,
+            subject_id=subject_id,
             resolved_subject_id=str(resolved.subject.id) if resolved.subject is not None else None,
             idxana=resolved.idxana,
             status="skipped",
@@ -440,34 +441,27 @@ async def _import_single_item(
         if imported:
             imported_records += 1
 
-    if subject.source_external_id != resolved.idxana:
-        subject.source_external_id = resolved.idxana
-    if subject.source_system != "capacitas":
-        subject.source_system = "capacitas"
+    subject.source_external_id = resolved.idxana
+    subject.source_system = "capacitas"
 
     db.commit()
     db.refresh(subject)
 
     if imported_records == 0:
-        return CapacitasAnagraficaHistoryImportItemResult(
-            subject_id=str(item.subject_id) if item.subject_id else None,
-            resolved_subject_id=str(subject.id),
-            idxana=resolved.idxana,
-            status="skipped",
-            history_records_total=len(history_rows),
-            skipped_records=len(history_rows),
-            message="Storico gia importato.",
-        )
-
+        status = "skipped"
+        message = "Storico gia importato."
+    else:
+        status = "imported"
+        message = f"Importati {imported_records} record storici."
     return CapacitasAnagraficaHistoryImportItemResult(
-        subject_id=str(item.subject_id) if item.subject_id else None,
+        subject_id=subject_id,
         resolved_subject_id=str(subject.id),
         idxana=resolved.idxana,
-        status="imported",
+        status=status,
         history_records_total=len(history_rows),
         imported_records=imported_records,
         skipped_records=len(history_rows) - imported_records,
-        message=f"Importati {imported_records} record storici.",
+        message=message,
     )
 
 
