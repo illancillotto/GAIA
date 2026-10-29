@@ -14,9 +14,35 @@ import {
 } from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { downloadAttachment, getAttachmentPreviewData, getReport, getReportAttachments } from "@/features/operazioni/api/client";
+import { errorMessageOr } from "@/lib/presentation";
+
+import { ReportAttachmentList, ReportOperatorPathPanel } from "./report-detail-sections";
+
+type PreviewState = { title: string; url: string | null; mimeType: string; textContent?: string | null };
 
 function miniappContextQuery(context: string | null): string {
   return context === "miniapp" ? "?context=miniapp" : "";
+}
+
+// Detail text: only null/undefined fall back, so 0 and "" are printed as they are.
+function textOr(value: unknown, fallback: string): string {
+  return value != null ? String(value) : fallback;
+}
+
+// Operator, team and vehicle references: every falsy id (0 and "" included) shows "—".
+function idText(value: unknown): string {
+  return value ? `ID ${String(value)}` : "—";
+}
+
+// Report timestamps in it-IT local format: every falsy value ("" included) shows "—".
+function dateTimeText(value: unknown): string {
+  return value ? new Date(value as string).toLocaleString("it-IT") : "—";
+}
+
+function revokePreviewUrl(previewState: PreviewState | null) {
+  if (previewState?.url) {
+    URL.revokeObjectURL(previewState.url);
+  }
 }
 
 function SegnalazioneDetailContent({ reportId, context }: { reportId: string; context: string | null }) {
@@ -24,7 +50,7 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
   const [attachments, setAttachments] = useState<Record<string, unknown>[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [previewState, setPreviewState] = useState<{ title: string; url: string | null; mimeType: string; textContent?: string | null } | null>(null);
+  const [previewState, setPreviewState] = useState<PreviewState | null>(null);
 
   const loadReport = useCallback(async () => {
     try {
@@ -34,7 +60,7 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
       setAttachments(Array.isArray(attachmentsData) ? attachmentsData : []);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore caricamento segnalazione");
+      setError(errorMessageOr(e, "Errore caricamento segnalazione"));
     } finally {
       setLoading(false);
     }
@@ -46,17 +72,13 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
 
   useEffect(() => {
     return () => {
-      if (previewState?.url) {
-        URL.revokeObjectURL(previewState.url);
-      }
+      revokePreviewUrl(previewState);
     };
   }, [previewState]);
 
   async function openAttachmentPreview(attachment: Record<string, unknown>) {
     try {
-      if (previewState?.url) {
-        URL.revokeObjectURL(previewState.url);
-      }
+      revokePreviewUrl(previewState);
       const data = await getAttachmentPreviewData(String(attachment.id));
       const url = data.textContent != null ? null : URL.createObjectURL(data.blob);
       setPreviewState({
@@ -66,14 +88,21 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
         textContent: data.textContent ?? null,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore anteprima allegato");
+      setError(errorMessageOr(e, "Errore anteprima allegato"));
     }
   }
 
+  function downloadReportAttachment(attachment: Record<string, unknown>) {
+    void downloadAttachment(
+      String(attachment.id),
+      textOr(attachment.original_filename, "attachment"),
+    ).catch((e) =>
+      setError(errorMessageOr(e, "Errore download allegato")),
+    );
+  }
+
   function closePreview() {
-    if (previewState?.url) {
-      URL.revokeObjectURL(previewState.url);
-    }
+    revokePreviewUrl(previewState);
     setPreviewState(null);
   }
 
@@ -89,21 +118,23 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
     );
   }
 
+  const caseHref = `/operazioni/pratiche/${report.internal_case_id as string}${miniappContextQuery(context)}`;
+
   return (
     <div className="page-stack">
       <OperazioniBreadcrumb
         items={[
           { label: "Operazioni", href: "/operazioni" },
           { label: "Segnalazioni", href: "/operazioni/segnalazioni" },
-          { label: String(report.report_number ?? "Dettaglio") },
+          { label: textOr(report.report_number, "Dettaglio") },
         ]}
       />
 
       <OperazioniDetailHero
         eyebrow="Field report"
-        title={String(report.title ?? "Segnalazione")}
+        title={textOr(report.title, "Segnalazione")}
         description="Scheda di lettura rapida per numero segnalazione, stato corrente e collegamento alla pratica interna."
-        status={String(report.status ?? "submitted")}
+        status={textOr(report.status, "submitted")}
         statusTone="bg-amber-50 text-amber-700"
       >
         {report.internal_case_id != null ? (
@@ -126,25 +157,25 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
       >
         <OperazioniInfoGrid
           items={[
-            { label: "Numero", value: String(report.report_number ?? "—") },
+            { label: "Numero", value: textOr(report.report_number, "—") },
             {
               label: "Data creazione",
-              value: report.created_at ? new Date(report.created_at as string).toLocaleString("it-IT") : "—",
+              value: dateTimeText(report.created_at),
             },
             {
               label: "Pratica",
               value:
                 report.internal_case_id != null ? (
-                  <Link href={`/operazioni/pratiche/${report.internal_case_id as string}${miniappContextQuery(context)}`} className="text-[#1D4E35] hover:underline">
+                  <Link href={caseHref} className="text-[#1D4E35] hover:underline">
                     Apri pratica collegata
                   </Link>
                 ) : (
                   "Non collegata"
                 ),
             },
-            { label: "Operatore", value: report.reporter_user_id ? `ID ${String(report.reporter_user_id)}` : "—" },
-            { label: "Team", value: report.team_id ? `ID ${String(report.team_id)}` : "—" },
-            { label: "Mezzo", value: report.vehicle_id ? `ID ${String(report.vehicle_id)}` : "—" },
+            { label: "Operatore", value: idText(report.reporter_user_id) },
+            { label: "Team", value: idText(report.team_id) },
+            { label: "Mezzo", value: idText(report.vehicle_id) },
           ]}
         />
         {report.description ? (
@@ -172,11 +203,11 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
             },
             {
               label: "Latitudine",
-              value: report.latitude != null ? String(report.latitude) : "—",
+              value: textOr(report.latitude, "—"),
             },
             {
               label: "Longitudine",
-              value: report.longitude != null ? String(report.longitude) : "—",
+              value: textOr(report.longitude, "—"),
             },
             {
               label: "Accuratezza GPS",
@@ -184,81 +215,16 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
             },
             {
               label: "Ricezione server",
-              value: report.server_received_at ? new Date(report.server_received_at as string).toLocaleString("it-IT") : "—",
+              value: dateTimeText(report.server_received_at),
             },
           ]}
         />
         {attachments.length > 0 ? (
-          <div className="mt-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Allegati</p>
-            <div className="mt-3 space-y-3">
-              {attachments.map((attachment) => (
-                <div key={String(attachment.id)} className="rounded-[24px] border border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] px-4 py-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-gray-900">{String(attachment.original_filename ?? "Allegato")}</p>
-                      <p className="mt-1 truncate text-xs leading-5 text-gray-500">
-                        {String(attachment.mime_type ?? "tipo sconosciuto")}
-                        {attachment.file_size_bytes != null ? ` · ${String(attachment.file_size_bytes)} bytes` : ""}
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">
-                      {String(attachment.attachment_type ?? "file")}
-                    </span>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() =>
-                        void openAttachmentPreview(attachment)
-                      }
-                    >
-                      Anteprima
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() =>
-                        void downloadAttachment(
-                          String(attachment.id),
-                          String(attachment.original_filename ?? "attachment"),
-                        ).catch((e) =>
-                          setError(e instanceof Error ? e.message : "Errore download allegato"),
-                        )
-                      }
-                    >
-                      Scarica
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ReportAttachmentList attachments={attachments} onPreview={openAttachmentPreview} onDownload={downloadReportAttachment} />
         ) : null}
       </OperazioniCollectionPanel>
 
-      <OperazioniCollectionPanel
-        title="Percorso operatore"
-        description="Navigazione rapida per rientrare nella mini-app o continuare sulla pratica generata."
-        count={report.internal_case_id != null ? (context === "miniapp" ? 3 : 2) : context === "miniapp" ? 2 : 1}
-      >
-        <div className="flex flex-wrap gap-3">
-          {report.internal_case_id != null ? (
-            <Link href={`/operazioni/pratiche/${report.internal_case_id as string}${miniappContextQuery(context)}`} className="btn-primary">
-              Apri pratica collegata
-            </Link>
-          ) : null}
-          {context === "miniapp" ? (
-            <Link href="/operazioni/miniapp/liste" className="btn-secondary">
-              Torna a liste personali
-            </Link>
-          ) : null}
-          <Link href="/operazioni/miniapp" className="btn-secondary">
-            Apri mini-app
-          </Link>
-        </div>
-      </OperazioniCollectionPanel>
+      <ReportOperatorPathPanel hasLinkedCase={report.internal_case_id != null} caseHref={caseHref} isMiniapp={context === "miniapp"} />
 
       <div className="flex flex-wrap gap-3">
         <Link href="/operazioni/segnalazioni" className="btn-secondary">
