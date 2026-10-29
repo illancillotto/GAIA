@@ -359,6 +359,31 @@ def _build_sync_items(db: Session, particelle: list[CatParticella]) -> list[Part
     return items
 
 
+def _particella_item_outcome(
+    item: ParticellaSyncItem, status: str, message: str
+) -> dict[str, object]:
+    return {
+        "particella_id": str(item.particella_id),
+        "label": item.label,
+        "status": status,
+        "message": message,
+    }
+
+
+def _record_particella_sync(
+    particella: CatParticella,
+    *,
+    synced_at: datetime,
+    job_id: int,
+    status: str,
+    error: str | None,
+) -> None:
+    particella.capacitas_last_sync_at = synced_at
+    particella.capacitas_last_sync_status = status
+    particella.capacitas_last_sync_error = error
+    particella.capacitas_last_sync_job_id = job_id
+
+
 async def _sync_particella_item(
     db: Session,
     client: InVoltureClient,
@@ -371,25 +396,15 @@ async def _sync_particella_item(
     current_time = datetime.now(UTC)
     particella = db.get(CatParticella, item.particella_id)
     if particella is None:
-        return {
-            "particella_id": str(item.particella_id),
-            "label": item.label,
-            "status": "failed",
-            "message": "Particella non trovata durante la sync.",
-        }
+        return _particella_item_outcome(item, "failed", "Particella non trovata durante la sync.")
 
     if not item.comune_label:
-        particella.capacitas_last_sync_at = current_time
-        particella.capacitas_last_sync_status = "skipped"
-        particella.capacitas_last_sync_error = "Comune non disponibile sulla particella."
-        particella.capacitas_last_sync_job_id = job_id
+        message = "Comune non disponibile sulla particella."
+        _record_particella_sync(
+            particella, synced_at=current_time, job_id=job_id, status="skipped", error=message
+        )
         db.commit()
-        return {
-            "particella_id": str(item.particella_id),
-            "label": item.label,
-            "status": "skipped",
-            "message": "Comune non disponibile sulla particella.",
-        }
+        return _particella_item_outcome(item, "skipped", message)
 
     try:
         # Invalid local cadastral data must be recorded per item, not abort the batch.
@@ -416,72 +431,48 @@ async def _sync_particella_item(
             await client.relogin()
             sync_result = await sync_terreni_batch(db, client, batch_request)
 
-        item_result = sync_result.items[0] if sync_result.items else None
-        particella.capacitas_last_sync_at = current_time
-        particella.capacitas_last_sync_job_id = job_id
-        if item_result is None:
-            particella.capacitas_last_sync_status = "failed"
-            particella.capacitas_last_sync_error = "Nessun item result restituito dal sync."
+        # sync_terreni_batch returns one result per requested item or raises.
+        item_result = sync_result.items[0]
+        sync_error = None
+        if not item_result.ok:
             item_status = "failed"
-            item_message = "Nessun item result restituito dal sync."
-        elif not item_result.ok:
-            particella.capacitas_last_sync_status = "failed"
-            particella.capacitas_last_sync_error = item_result.error
-            item_status = "failed"
+            sync_error = item_result.error
             item_message = item_result.error or "Errore sync particella."
         elif item_result.total_rows <= 0:
-            particella.capacitas_last_sync_status = "skipped"
-            particella.capacitas_last_sync_error = None
             item_status = "skipped"
             item_message = "Nessun risultato Capacitas per la particella."
         else:
-            particella.capacitas_last_sync_status = "synced"
-            particella.capacitas_last_sync_error = None
             item_status = "synced"
             item_message = (
                 f"{item_result.total_rows} righe, "
                 f"{item_result.imported_certificati} certificati, "
                 f"{item_result.imported_details} dettagli"
             )
+        _record_particella_sync(
+            particella, synced_at=current_time, job_id=job_id, status=item_status, error=sync_error
+        )
         db.commit()
-        return {
-            "particella_id": str(item.particella_id),
-            "label": item.label,
-            "status": item_status,
-            "message": item_message,
-        }
+        return _particella_item_outcome(item, item_status, item_message)
     except CapacitasFrazioneAmbiguaError as exc:
         db.rollback()
         particella = db.get(CatParticella, item.particella_id)
         if particella is not None:
-            particella.capacitas_last_sync_at = current_time
-            particella.capacitas_last_sync_status = "anomalia"
-            particella.capacitas_last_sync_error = str(exc)
-            particella.capacitas_last_sync_job_id = job_id
+            _record_particella_sync(
+                particella, synced_at=current_time, job_id=job_id, status="anomalia", error=str(exc)
+            )
             particella.capacitas_anomaly_type = "frazione_ambigua"
             particella.capacitas_anomaly_data = {"candidates": exc.candidates}
             db.commit()
-        return {
-            "particella_id": str(item.particella_id),
-            "label": item.label,
-            "status": "anomalia",
-            "message": str(exc),
-        }
+        return _particella_item_outcome(item, "anomalia", str(exc))
     except Exception as exc:
         db.rollback()
         particella = db.get(CatParticella, item.particella_id)
         if particella is not None:
-            particella.capacitas_last_sync_at = current_time
-            particella.capacitas_last_sync_status = "failed"
-            particella.capacitas_last_sync_error = str(exc)
-            particella.capacitas_last_sync_job_id = job_id
+            _record_particella_sync(
+                particella, synced_at=current_time, job_id=job_id, status="failed", error=str(exc)
+            )
             db.commit()
-        return {
-            "particella_id": str(item.particella_id),
-            "label": item.label,
-            "status": "failed",
-            "message": str(exc),
-        }
+        return _particella_item_outcome(item, "failed", str(exc))
 
 
 async def sync_single_particella(

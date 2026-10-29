@@ -167,7 +167,6 @@ async def test_sync_item_missing_comune_and_all_result_states(
     )["status"] == "skipped"
 
     results = [
-        SimpleNamespace(items=[]),
         SimpleNamespace(items=[SimpleNamespace(ok=False, error=None)]),
         SimpleNamespace(items=[SimpleNamespace(ok=True, total_rows=0)]),
         SimpleNamespace(
@@ -176,9 +175,7 @@ async def test_sync_item_missing_comune_and_all_result_states(
             ]
         ),
     ]
-    for expected, sync_result in zip(
-        ("failed", "failed", "skipped", "synced"), results, strict=True
-    ):
+    for expected, sync_result in zip(("failed", "skipped", "synced"), results, strict=True):
         monkeypatch.setattr(service, "sync_terreni_batch", AsyncMock(return_value=sync_result))
         db = _db_with_get(SimpleNamespace())
         response = await service._sync_particella_item(
