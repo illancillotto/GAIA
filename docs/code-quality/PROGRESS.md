@@ -16602,3 +16602,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT105 vs INT104): Error 1348 -> 1345, Warning 2757 -> 2758, somma cognitive
   70726 -> 70684, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 120 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R962 esploratori dei consumi della pagina analisi: explorer per mezzo e per operatore
+    identici salvo testi e dati condividono filtro, layout, riga e dettaglio; 19 `?? null` morti;
+    entrambi escono da error (166/29 -> 57/3 e 201/35 -> 74/6), `page.tsx` -277 LOC, aggregato
+    cognitive -104 e cyclomatic -71 (DOM identico su 13 stati);
+  - R966 anteprima import Excel Capacitas: elemento della differenza costruito una volta sotto un
+    solo controllo del limite; output identico su 400 scenari; cyclomatic 38 -> 28, resta error;
+  - R967 componenti dei moduli degli utenti GAIA: pulsante Salva unico, stato occupato e coppie di
+    ternari condivisi (-8 decisioni), card e filtri in un modulo; cyclomatic 30 -> 12;
+  - R963 accessi VPN network: guardia ridondante e controllo doppio rimossi, liste in un modulo;
+    cyclomatic 25 -> 11, resta error LOC;
+  - R964 nuova attivita della mini app: testi online/offline da una tabella e select condivisa con
+    la pagina gemella; cognitive 34 -> 21 (cyclomatic resta error);
+  - REORGANIZED: R965 workspace ANPR (scelta del colore dei KPI condivisa, sezioni in un modulo;
+    217/24 -> 39/5, nessuna chiamata ANPR).
+- Gate INT106 (giro completo): backend completo e frontend 8852/8852 verdi, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT106 vs INT105): Error 1345 -> 1331, Warning 2758 -> 2762, somma cognitive
+  70684 -> 70491, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
