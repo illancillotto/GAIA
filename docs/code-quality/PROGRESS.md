@@ -16505,3 +16505,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT101 vs INT100): Error 1374 -> 1367, Warning 2745 -> 2751, somma cognitive
   70979 -> 70912, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 116 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R943 sync della singola particella Capacitas: ramo "nessun risultato" morto (il batch restituisce
+    sempre un risultato per item o rilancia), scritture dei campi di sync ed esiti in helper
+    condivisi; trace SQL e chiamate al client fake identici su 11 scenari; cyclomatic 16 -> 14,
+    cognitive e LOC restano error;
+  - R942 websocket degli aggiornamenti batch: flag dell'ultimo messaggio superfluo sostituito da un
+    return; cyclomatic 21 -> 18, cognitive 64 -> 55, resta error; `runtime_routes.py` al 100% con
+    test sulla sequenza completa dei messaggi;
+  - R938 candidati del batch terreni Capacitas: etichetta del comune calcolata una volta;
+    cognitive 46 -> 38, resta error;
+  - REORGANIZED con riduzioni reali: R939 workspace AUTODOC (pulsanti coda condivisi, sezioni in
+    un modulo; 140/17 -> 65/6); R940 modale rapida operatore della pagina analisi (righe profilo e
+    tile condivise, card in un modulo; 174/21 -> 78/11, `page.tsx` -147 LOC); R941 pannello
+    documenti riordino (3 decisioni reali, riga e form in moduli dedicati; cyclomatic 22 -> 14).
+- Difetto preesistente trovato da R942 e non corretto: se `sync_batch_counters` corregge i
+  contatori esegue un commit e le richieste lette subito dopo risultano scadute, quindi il
+  websocket cade con `DetachedInstanceError`.
+- Gate INT102 (mirati): backend mirato verde, frontend 8818/8819 con una caduta instabile nota
+  (operazioni-operatori-page-r324, 23/23 da sola per tre volte), smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT102 vs INT101): Error 1367 -> 1360, Warning 2751 -> 2755, somma cognitive
+  70912 -> 70869, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
