@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { FuelCardsUnmatchedCardButton } from "@/components/operazioni/fuel-cards-unmatched-card-button";
 import { assignFuelCard, getUnmatchedFuelCards, ignoreFuelCardDriver } from "@/features/operazioni/api/client";
-import { cn } from "@/lib/cn";
 import { errorMessageOr } from "@/lib/presentation";
 
 type FuelCardItem = {
@@ -89,7 +89,7 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
     const normalized = operatorSearch.trim().toLowerCase();
     return [...operators]
       .map((op) => ({ value: op.id, label: operatorLabel(op) }))
-      .filter((opt) => (normalized ? opt.label.toLowerCase().includes(normalized) : true))
+      .filter((opt) => opt.label.toLowerCase().includes(normalized))
       .sort((a, b) => a.label.localeCompare(b.label, "it"));
   }, [operatorSearch, operators]);
 
@@ -145,47 +145,44 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
   if (!open) return null;
 
   // Invariante: handleAssign/handleIgnore sono invocati solo dai bottoni del ramo `selected ? (...)` dello stesso render.
-  async function handleAssign(): Promise<void> {
-    if (!selectedOperatorId) {
-      setError("Seleziona un operatore per completare l'assegnazione.");
-      return;
-    }
+  const trimmedNote = note.trim() ? note.trim() : null;
+
+  async function runCardAction(action: () => Promise<void>, failureMessage: string): Promise<void> {
     setIsSaving(true);
     setError(null);
     try {
-      await assignFuelCard(selected!.id, {
-        wc_operator_id: selectedOperatorId,
-        driver_raw: selected!.driver ?? null,
-        note: note.trim() ? note.trim() : null,
-      });
+      await action();
       setDidUpdate(true);
       setSelected(null);
       setSelectedOperatorId("");
       setNote("");
       await loadData();
     } catch (err) {
-      setError(errorMessageOr(err, "Assegnazione non riuscita"));
+      setError(errorMessageOr(err, failureMessage));
     } finally {
       setIsSaving(false);
     }
   }
 
-  async function handleIgnore(): Promise<void> {
-    setIsSaving(true);
-    setError(null);
-    try {
-      await ignoreFuelCardDriver(selected!.id, note.trim() ? note.trim() : null);
-      setDidUpdate(true);
-      setSelected(null);
-      setSelectedOperatorId("");
-      setOperatorSearch("");
-      setNote("");
-      await loadData();
-    } catch (err) {
-      setError(errorMessageOr(err, "Operazione non riuscita"));
-    } finally {
-      setIsSaving(false);
+  async function handleAssign(): Promise<void> {
+    if (!selectedOperatorId) {
+      setError("Seleziona un operatore per completare l'assegnazione.");
+      return;
     }
+    await runCardAction(async () => {
+      await assignFuelCard(selected!.id, {
+        wc_operator_id: selectedOperatorId,
+        driver_raw: selected!.driver,
+        note: trimmedNote,
+      });
+    }, "Assegnazione non riuscita");
+  }
+
+  async function handleIgnore(): Promise<void> {
+    await runCardAction(async () => {
+      await ignoreFuelCardDriver(selected!.id, trimmedNote);
+      setOperatorSearch("");
+    }, "Operazione non riuscita");
   }
 
   return (
@@ -223,29 +220,14 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
             ) : (
               <div className="max-h-[28rem] overflow-y-auto pr-1">
                 <div className="space-y-3">
-                  {items.map((card) => {
-                    const isSelected = selected?.id === card.id;
-                    return (
-                      <button
-                        key={card.id}
-                        type="button"
-                        className={cn(
-                          "w-full rounded-[24px] border px-4 py-4 text-left transition",
-                          isSelected
-                            ? "border-[#1D4E35]/30 bg-[#edf5f0]"
-                            : "border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] hover:-translate-y-0.5 hover:border-[#c9d6cd] hover:shadow-sm",
-                        )}
-                        onClick={() => setSelected(card)}
-                      >
-                        <p className="text-sm font-semibold text-gray-900">PAN {card.pan}</p>
-                        <p className="mt-1 truncate text-xs text-gray-500">
-                          Driver: {card.driver || "—"}
-                          {card.codice ? ` · Codice ${card.codice}` : ""}
-                          {card.sigla ? ` · ${card.sigla}` : ""}
-                        </p>
-                      </button>
-                    );
-                  })}
+                  {items.map((card) => (
+                    <FuelCardsUnmatchedCardButton
+                      key={card.id}
+                      card={card}
+                      isSelected={selected?.id === card.id}
+                      onSelect={() => setSelected(card)}
+                    />
+                  ))}
                 </div>
               </div>
             )}

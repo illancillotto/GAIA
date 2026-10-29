@@ -160,6 +160,22 @@ describe("FuelCardsUnmatchedWizard", () => {
     expect(screen.queryByText("Suggerimento:")).not.toBeInTheDocument();
   });
 
+  test("highlights only the selected card in the list", async () => {
+    renderWizard();
+    await waitLoaded(1);
+    const exactButton = screen.getByText("PAN PAN-c-exact").closest("button") as HTMLButtonElement;
+    const weakButton = screen.getByText("PAN PAN-c-weak").closest("button") as HTMLButtonElement;
+    expect(exactButton).toHaveAttribute("type", "button");
+    expect(exactButton).not.toHaveClass("bg-[#edf5f0]");
+    expect(weakButton).toHaveClass("hover:shadow-sm");
+
+    fireEvent.click(exactButton);
+    expect(exactButton).toHaveClass("border-[#1D4E35]/30", "bg-[#edf5f0]");
+    expect(exactButton).not.toHaveClass("hover:shadow-sm");
+    expect(weakButton).not.toHaveClass("bg-[#edf5f0]");
+    expect(screen.getByText("Driver: Sconosciuto Tizio")).toBeInTheDocument();
+  });
+
   test("suggests operators by containment and token overlap", async () => {
     mocks.getUnmatchedFuelCards.mockResolvedValueOnce({
       items: [
