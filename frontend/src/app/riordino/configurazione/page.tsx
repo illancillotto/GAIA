@@ -19,6 +19,8 @@ import { getStoredAccessToken } from "@/lib/auth";
 import { errorMessageOr } from "@/lib/presentation";
 import type { RiordinoDocumentTypeConfig, RiordinoIssueTypeConfig } from "@/types/riordino";
 
+import { ConfigTypeFormFields, ConfigTypeRow } from "./config-type-parts";
+
 const ISSUE_CATEGORIES = ["administrative", "technical", "cadastral", "documentary", "gis"];
 const ISSUE_SEVERITIES = ["low", "medium", "high", "blocking"];
 const EMPTY_DOCUMENT_FORM = { code: "", label: "", description: "", sort_order: 0, is_active: true };
@@ -143,49 +145,20 @@ export default function RiordinoConfigPage() {
       <div className="grid gap-4 xl:grid-cols-2">
         <article className="panel-card">
           <p className="section-title">Tipologie documento</p>
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <input className="form-control" placeholder="Codice" value={documentForm.code} onChange={(event) => setDocumentForm((current) => ({ ...current, code: event.target.value }))} />
-            <input className="form-control" placeholder="Etichetta" value={documentForm.label} onChange={(event) => setDocumentForm((current) => ({ ...current, label: event.target.value }))} />
-            <textarea className="form-control min-h-24 md:col-span-2" placeholder="Descrizione" value={documentForm.description} onChange={(event) => setDocumentForm((current) => ({ ...current, description: event.target.value }))} />
-            <input className="form-control" type="number" placeholder="Sort order" value={documentForm.sort_order} onChange={(event) => setDocumentForm((current) => ({ ...current, sort_order: Number(event.target.value) || 0 }))} />
-            <label className="flex items-center gap-2 text-sm text-gray-600">
-              <input type="checkbox" checked={documentForm.is_active} onChange={(event) => setDocumentForm((current) => ({ ...current, is_active: event.target.checked }))} />
-              Attiva
-            </label>
-            <button className="btn-primary md:col-span-2" disabled={busy || !documentForm.code.trim() || !documentForm.label.trim()} onClick={() => void handleCreateDocumentType()} type="button">
-              Crea tipologia documento
-            </button>
-          </div>
+          <ConfigTypeFormFields form={documentForm} setForm={setDocumentForm} busy={busy} createLabel="Crea tipologia documento" onCreate={() => void handleCreateDocumentType()} />
           <div className="mt-4 space-y-3">
             {documentTypes.map((item) => (
-              <div key={item.id} className="rounded-xl border border-gray-100 px-4 py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-gray-900">{item.label}</p>
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">{item.code}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs ${item.is_active ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-600"}`}>
-                    {item.is_active ? "attiva" : "disattiva"}
-                  </span>
-                </div>
+              <ConfigTypeRow key={item.id} item={item} busy={busy} onToggle={() => void handleToggleDocumentType(item)} onDelete={() => void handleDeleteDocumentType(item.id)}>
                 <p className="mt-1 text-sm text-gray-500">{item.description || "Nessuna descrizione"} • ordine {item.sort_order}</p>
                 <p className="mt-1 text-xs text-gray-400">Aggiornata il {formatRiordinoDate(item.updated_at, true)}</p>
-                <div className="mt-3 flex gap-2">
-                  <button className="btn-secondary" disabled={busy} onClick={() => void handleToggleDocumentType(item)} type="button">
-                    {item.is_active ? "Disattiva" : "Attiva"}
-                  </button>
-                  <button className="btn-secondary" disabled={busy} onClick={() => void handleDeleteDocumentType(item.id)} type="button">
-                    Elimina
-                  </button>
-                </div>
-              </div>
+              </ConfigTypeRow>
             ))}
           </div>
         </article>
 
         <article className="panel-card">
           <p className="section-title">Tipologie issue</p>
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <input className="form-control" placeholder="Codice" value={issueForm.code} onChange={(event) => setIssueForm((current) => ({ ...current, code: event.target.value }))} />
-            <input className="form-control" placeholder="Etichetta" value={issueForm.label} onChange={(event) => setIssueForm((current) => ({ ...current, label: event.target.value }))} />
+          <ConfigTypeFormFields form={issueForm} setForm={setIssueForm} busy={busy} createLabel="Crea tipologia issue" onCreate={() => void handleCreateIssueType()}>
             <select className="form-control" value={issueForm.category} onChange={(event) => setIssueForm((current) => ({ ...current, category: event.target.value }))}>
               {ISSUE_CATEGORIES.map((item) => (
                 <option key={item} value={item}>{formatRiordinoLabel(item)}</option>
@@ -196,39 +169,15 @@ export default function RiordinoConfigPage() {
                 <option key={item} value={item}>{formatRiordinoLabel(item)}</option>
               ))}
             </select>
-            <textarea className="form-control min-h-24 md:col-span-2" placeholder="Descrizione" value={issueForm.description} onChange={(event) => setIssueForm((current) => ({ ...current, description: event.target.value }))} />
-            <input className="form-control" type="number" placeholder="Sort order" value={issueForm.sort_order} onChange={(event) => setIssueForm((current) => ({ ...current, sort_order: Number(event.target.value) || 0 }))} />
-            <label className="flex items-center gap-2 text-sm text-gray-600">
-              <input type="checkbox" checked={issueForm.is_active} onChange={(event) => setIssueForm((current) => ({ ...current, is_active: event.target.checked }))} />
-              Attiva
-            </label>
-            <button className="btn-primary md:col-span-2" disabled={busy || !issueForm.code.trim() || !issueForm.label.trim()} onClick={() => void handleCreateIssueType()} type="button">
-              Crea tipologia issue
-            </button>
-          </div>
+          </ConfigTypeFormFields>
           <div className="mt-4 space-y-3">
             {issueTypes.map((item) => (
-              <div key={item.id} className="rounded-xl border border-gray-100 px-4 py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-gray-900">{item.label}</p>
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">{item.code}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs ${item.is_active ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-600"}`}>
-                    {item.is_active ? "attiva" : "disattiva"}
-                  </span>
-                </div>
+              <ConfigTypeRow key={item.id} item={item} busy={busy} onToggle={() => void handleToggleIssueType(item)} onDelete={() => void handleDeleteIssueType(item.id)}>
                 <p className="mt-1 text-sm text-gray-500">
                   {formatRiordinoLabel(item.category)} • severita default {formatRiordinoLabel(item.default_severity)} • ordine {item.sort_order}
                 </p>
                 <p className="mt-1 text-sm text-gray-500">{item.description || "Nessuna descrizione"}</p>
-                <div className="mt-3 flex gap-2">
-                  <button className="btn-secondary" disabled={busy} onClick={() => void handleToggleIssueType(item)} type="button">
-                    {item.is_active ? "Disattiva" : "Attiva"}
-                  </button>
-                  <button className="btn-secondary" disabled={busy} onClick={() => void handleDeleteIssueType(item.id)} type="button">
-                    Elimina
-                  </button>
-                </div>
-              </div>
+              </ConfigTypeRow>
             ))}
           </div>
         </article>
