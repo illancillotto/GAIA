@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { type ReadonlyURLSearchParams, useSearchParams } from "next/navigation";
 import { Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { getEffectivePermissions, getNasGroups, getNasUsersForUsersSection } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { getAnomalousPermissions } from "@/lib/permissions";
-import { getPermissionLevel } from "@/lib/presentation";
+import { errorMessageOr, getPermissionLevel } from "@/lib/presentation";
 import type { EffectivePermission, NasGroup, NasUser } from "@/types/api";
 
 type ActivityFilter = "all" | "active" | "inactive";
@@ -36,6 +36,10 @@ type UserRow = {
   lastSeenSnapshotId: number | null;
 };
 
+function searchTermFrom(searchParams: ReadonlyURLSearchParams): string {
+  return searchParams.get("q")?.trim() ?? "";
+}
+
 function UsersPageContent() {
   const searchParams = useSearchParams();
   const [users, setUsers] = useState<NasUser[]>([]);
@@ -43,7 +47,7 @@ function UsersPageContent() {
   const [permissions, setPermissions] = useState<EffectivePermission[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
-  const [searchTerm, setSearchTerm] = useState(searchParams.get("q")?.trim() ?? "");
+  const [searchTerm, setSearchTerm] = useState(searchTermFrom(searchParams));
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const [groupFilter, setGroupFilter] = useState("all");
   const [pageSize, setPageSize] = useState<10 | 30 | 100>(30);
@@ -51,7 +55,7 @@ function UsersPageContent() {
   const deferredSearchTerm = useDeferredValue(searchTerm);
 
   useEffect(() => {
-    setSearchTerm(searchParams.get("q")?.trim() ?? "");
+    setSearchTerm(searchTermFrom(searchParams));
   }, [searchParams]);
 
   useEffect(() => {
@@ -88,7 +92,7 @@ function UsersPageContent() {
         setPermissions(permissionItems);
         setError(null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento utenti");
+        setError(errorMessageOr(loadError, "Errore caricamento utenti"));
       }
     }
 
@@ -155,8 +159,6 @@ function UsersPageContent() {
       if (activityFilter !== "all" && row.isActive !== (activityFilter === "active")) return false;
       if (groupFilter !== "all" && !row.groupNames.includes(groupFilter)) return false;
 
-      if (!normalizedSearch) return true;
-
       return [row.username, row.fullName, row.sourceUid].some((value) =>
         value.toLowerCase().includes(normalizedSearch),
       );
@@ -214,9 +216,7 @@ function UsersPageContent() {
         header: "Stato",
         accessorKey: "isActive",
         cell: ({ row }) => (
-          <Badge variant={row.original.isActive ? "success" : "neutral"}>
-            {row.original.isActive ? "Attivo" : "Inattivo"}
-          </Badge>
+          row.original.isActive ? <Badge variant="success">Attivo</Badge> : <Badge variant="neutral">Inattivo</Badge>
         ),
       },
     ],
