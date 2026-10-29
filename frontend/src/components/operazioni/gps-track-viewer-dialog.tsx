@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { mountGpsTrackMap, type GpsTrackPoint } from "@/components/operazioni/gps-track-map";
+import { formatCoordinate, formatTimestamp, GpsTrackTimeline } from "@/components/operazioni/gps-track-timeline";
 
 type GpsBounds = {
   min_latitude: number | null;
@@ -32,15 +33,15 @@ type OperazioniGpsTrackViewerDialogProps = {
   onClose: () => void;
 };
 
-function formatCoordinate(value: number | null | undefined) {
-  if (value == null) {
-    return "—";
-  }
-  return value.toFixed(6);
-}
+const BOUNDS_FIELDS = [
+  ["Lat min", "min_latitude"],
+  ["Lat max", "max_latitude"],
+  ["Lon min", "min_longitude"],
+  ["Lon max", "max_longitude"],
+] as const;
 
-function formatTimestamp(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleString("it-IT") : "Timestamp non disponibile";
+function formatSummaryValue(value: string | number | null | undefined, suffix: string) {
+  return value == null ? "—" : `${value}${suffix}`;
 }
 
 export function OperazioniGpsTrackViewerDialog({
@@ -67,10 +68,10 @@ export function OperazioniGpsTrackViewerDialog({
     return null;
   }
 
-  const startPoint = points[0] ?? null;
-  const endPoint = points.at(-1) ?? null;
-  const samplePoints =
-    points.length <= 12 ? points : [...points.slice(0, 6), ...points.slice(Math.max(points.length - 6, 6))];
+  const endpoints: [string, GpsTrackPoint | undefined][] = [
+    ["Start", points[0]],
+    ["End", points.at(-1)],
+  ];
 
   return (
     <div className="fixed inset-0 z-[125] flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true">
@@ -130,18 +131,18 @@ export function OperazioniGpsTrackViewerDialog({
                   <div className="flex items-center justify-between gap-4">
                     <span>Distanza</span>
                     <span className="font-semibold text-gray-900">
-                      {summary?.total_distance_km != null ? `${summary.total_distance_km} km` : "—"}
+                      {formatSummaryValue(summary?.total_distance_km, " km")}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <span>Durata</span>
                     <span className="font-semibold text-gray-900">
-                      {summary?.total_duration_seconds != null ? `${summary.total_duration_seconds} sec` : "—"}
+                      {formatSummaryValue(summary?.total_duration_seconds, " sec")}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <span>Provider</span>
-                    <span className="truncate font-semibold text-gray-900">{summary?.provider_name ?? "—"}</span>
+                    <span className="truncate font-semibold text-gray-900">{formatSummaryValue(summary?.provider_name, "")}</span>
                   </div>
                 </div>
               </div>
@@ -149,73 +150,29 @@ export function OperazioniGpsTrackViewerDialog({
               <div className="rounded-[24px] border border-[#e6ebe5] bg-white p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Coordinate</p>
                 <div className="mt-3 space-y-3 text-sm text-gray-700">
-                  <div>
-                    <p className="font-semibold text-gray-900">Start</p>
-                    <p className="mt-1">
-                      {formatCoordinate(startPoint?.latitude)} / {formatCoordinate(startPoint?.longitude)}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-500">{formatTimestamp(startPoint?.timestamp)}</p>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-gray-900">End</p>
-                    <p className="mt-1">
-                      {formatCoordinate(endPoint?.latitude)} / {formatCoordinate(endPoint?.longitude)}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-500">{formatTimestamp(endPoint?.timestamp)}</p>
-                  </div>
+                  {endpoints.map(([label, point]) => (
+                    <div key={label}>
+                      <p className="font-semibold text-gray-900">{label}</p>
+                      <p className="mt-1">
+                        {formatCoordinate(point?.latitude)} / {formatCoordinate(point?.longitude)}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">{formatTimestamp(point?.timestamp)}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              <div className="rounded-[24px] border border-[#e6ebe5] bg-white p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Timeline punti</p>
-                <div className="mt-3 space-y-3">
-                  {samplePoints.length > 0 ? (
-                    samplePoints.map((point, index) => (
-                      <div key={`${point.latitude}-${point.longitude}-${point.timestamp ?? index}`} className="rounded-xl border border-[#edf1eb] bg-[#fcfdfb] px-3 py-3 text-sm text-gray-700">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="font-semibold text-gray-900">Punto {index + 1}</p>
-                            <p className="mt-1">
-                              {formatCoordinate(point.latitude)} / {formatCoordinate(point.longitude)}
-                            </p>
-                          </div>
-                          <span className="rounded-full bg-[#eef4ef] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4f6a55]">
-                            {index === 0 ? "Start" : index === samplePoints.length - 1 ? "End" : "Track"}
-                          </span>
-                        </div>
-                        <p className="mt-2 text-xs text-gray-500">{formatTimestamp(point.timestamp)}</p>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-sm text-gray-500">Nessun punto disponibile nel viewer GPS.</p>
-                  )}
-                  {points.length > samplePoints.length ? (
-                    <p className="text-xs text-gray-500">
-                      Timeline campionata: {samplePoints.length} punti mostrati su {points.length} disponibili.
-                    </p>
-                  ) : null}
-                </div>
-              </div>
+              <GpsTrackTimeline points={points} />
 
               <div className="rounded-[24px] border border-[#e6ebe5] bg-white p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Bounds</p>
                 <div className="mt-3 grid gap-3 text-sm text-gray-700 sm:grid-cols-2">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.12em] text-gray-500">Lat min</p>
-                    <p className="mt-1 font-semibold text-gray-900">{formatCoordinate(bounds?.min_latitude)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.12em] text-gray-500">Lat max</p>
-                    <p className="mt-1 font-semibold text-gray-900">{formatCoordinate(bounds?.max_latitude)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.12em] text-gray-500">Lon min</p>
-                    <p className="mt-1 font-semibold text-gray-900">{formatCoordinate(bounds?.min_longitude)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.12em] text-gray-500">Lon max</p>
-                    <p className="mt-1 font-semibold text-gray-900">{formatCoordinate(bounds?.max_longitude)}</p>
-                  </div>
+                  {BOUNDS_FIELDS.map(([label, field]) => (
+                    <div key={field}>
+                      <p className="text-xs uppercase tracking-[0.12em] text-gray-500">{label}</p>
+                      <p className="mt-1 font-semibold text-gray-900">{formatCoordinate(bounds?.[field])}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -224,11 +181,11 @@ export function OperazioniGpsTrackViewerDialog({
                 <div className="mt-3 space-y-3 text-sm text-gray-700">
                   <div className="flex items-center justify-between gap-4">
                     <span>Source type</span>
-                    <span className="font-semibold text-gray-900">{summary?.source_type ?? "—"}</span>
+                    <span className="font-semibold text-gray-900">{formatSummaryValue(summary?.source_type, "")}</span>
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <span>Track ID</span>
-                    <span className="truncate font-semibold text-gray-900">{summary?.provider_track_id ?? "—"}</span>
+                    <span className="truncate font-semibold text-gray-900">{formatSummaryValue(summary?.provider_track_id, "")}</span>
                   </div>
                 </div>
               </div>
