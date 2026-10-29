@@ -54,6 +54,10 @@ describe("MeStraordinariPage", () => {
   });
 
   test("loads preview, edits motivation and downloads the Excel module", async () => {
+    const downloadedFilenames: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      downloadedFilenames.push(this.download);
+    });
     render(<MeStraordinariPage />);
 
     await waitFor(() =>
@@ -72,7 +76,18 @@ describe("MeStraordinariPage", () => {
       }, expect.stringMatching(/^\d{4}-\d{2}-01$/)),
     );
     expect(URL.createObjectURL).toHaveBeenCalled();
+    expect(downloadedFilenames).toEqual(["richiesta-straordinari-2026-07.xlsx"]);
     expect(screen.getByText(/Excel generato/)).toBeInTheDocument();
+  });
+
+  test("shows the loading heading without collaborator details until the preview arrives", () => {
+    mocks.previewMeStraordinariPeriodRequest.mockReturnValueOnce(new Promise(() => {}));
+
+    render(<MeStraordinariPage />);
+
+    expect(screen.getByRole("heading", { level: 3, name: "Caricamento" })).toBeInTheDocument();
+    expect(screen.queryByText(/matricola/)).not.toBeInTheDocument();
+    expect(screen.getByText("Caricamento giornate con straordinario...")).toBeInTheDocument();
   });
 
   test("shows an empty state when there are no overtime candidates", async () => {

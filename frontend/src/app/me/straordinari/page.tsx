@@ -9,24 +9,11 @@ import { DocumentIcon } from "@/components/ui/icons";
 import { getStoredAccessToken } from "@/lib/auth";
 import { downloadMeStraordinariPeriodRequest, previewMeStraordinariPeriodRequest } from "@/lib/me-straordinari-api";
 import type { MeStraordinariPeriodPreviewResponse } from "@/lib/me-straordinari-api";
+import { errorMessageOr } from "@/lib/presentation";
 import type { MeStraordinariPreviewItem } from "@/types/api";
 
-type DraftItem = {
-  recordId: string;
-  workDate: string;
-  startTime: string | null;
-  endTime: string | null;
-  durationMinutes: number;
-  durationLabel: string;
-  originalDurationMinutes: number;
-  pauseDeductionMinutes: number;
-  lunchBreakMinutes: number | null;
-  durationAdjustmentReason: string | null;
-  selected: boolean;
-  motivation: string;
-};
-
-type PauseFilter = "all" | "adjusted" | "plain";
+import { DraftItemsPanel, formatDurationLabel, isAlignedToPostPauseBand, matchesPauseFilter } from "./draft-items-panel";
+import type { DraftItem, PauseFilter } from "./draft-items-panel";
 
 function currentMonthValue(reference = new Date()): string {
   return `${reference.getFullYear()}-${String(reference.getMonth() + 1).padStart(2, "0")}`;
@@ -40,19 +27,7 @@ function formatMonthLabel(value: string): string {
   return new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric" }).format(new Date(`${value}T00:00:00`));
 }
 
-function formatDateLabel(value: string): string {
-  return new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(`${value}T00:00:00`));
-}
-
-function formatDurationLabel(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  return `${String(hours).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
-}
-
-function buildFilename(preview: MeStraordinariPeriodPreviewResponse | null, format: "xlsx" | "pdf"): string {
-  /* v8 ignore next -- defensive fallback; download buttons are only enabled after preview load. */
-  if (!preview) return `richiesta-straordinari.${format}`;
+function buildFilename(preview: MeStraordinariPeriodPreviewResponse, format: "xlsx" | "pdf"): string {
   const month = preview.period_start.slice(0, 7);
   return `richiesta-straordinari-${month}.${format}`;
 }
@@ -89,10 +64,6 @@ function draftItemFromPreviewItem(item: MeStraordinariPreviewItem): DraftItem {
     selected: true,
     motivation: item.motivation,
   };
-}
-
-function isAlignedToPostPauseBand(item: DraftItem): boolean {
-  return item.pauseDeductionMinutes === 0 && item.originalDurationMinutes !== item.durationMinutes;
 }
 
 function HeroSummary({ selectedMinutesLabel }: { selectedMinutesLabel: string }) {
@@ -185,7 +156,7 @@ export default function MeStraordinariPage() {
         setDraftItems(result.items.map(draftItemFromPreviewItem));
         setError(null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento richiesta straordinari");
+        setError(errorMessageOr(loadError, "Errore caricamento richiesta straordinari"));
       } finally {
         setIsLoading(false);
       }
@@ -198,15 +169,7 @@ export default function MeStraordinariPage() {
   const adjustedItemsCount = useMemo(() => draftItems.filter((item) => item.pauseDeductionMinutes > 0).length, [draftItems]);
   const alignedItemsCount = useMemo(() => draftItems.filter(isAlignedToPostPauseBand).length, [draftItems]);
   const monthOptions = useMemo(() => buildMonthOptions(preview, selectedMonth), [preview, selectedMonth]);
-  const visibleDraftItems = useMemo(
-    () =>
-      draftItems.filter((item) => {
-        if (pauseFilter === "adjusted") return item.pauseDeductionMinutes > 0;
-        if (pauseFilter === "plain") return item.pauseDeductionMinutes === 0 && item.originalDurationMinutes === item.durationMinutes;
-        return true;
-      }),
-    [draftItems, pauseFilter],
-  );
+  const visibleDraftItems = useMemo(() => draftItems.filter((item) => matchesPauseFilter(item, pauseFilter)), [draftItems, pauseFilter]);
   const selectedMinutesLabel = useMemo(() => {
     if (!preview) return "00:00";
     const total = selectedItems.reduce((sum, item) => sum + item.durationMinutes, 0);
@@ -239,10 +202,11 @@ export default function MeStraordinariPage() {
           motivation: item.motivation,
         })),
       }, monthStartFromValue(selectedMonth));
-      downloadBlob(blob, buildFilename(preview, format));
+      // Invariant: selected rows exist only after a preview load (setPreview and setDraftItems run together).
+      downloadBlob(blob, buildFilename(preview!, format));
       setSuccess(format === "pdf" ? "PDF generato. Se la conversione non e disponibile usa il file Excel." : "Excel generato: puoi stamparlo o inoltrarlo al caposettore.");
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore generazione modulo straordinari");
+      setError(errorMessageOr(downloadError, "Errore generazione modulo straordinari"));
     } finally {
       setIsDownloading(null);
     }
@@ -265,14 +229,16 @@ export default function MeStraordinariPage() {
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
               <p className="section-kicker">Periodo modulo</p>
-              <h3 className="mt-1 text-xl font-semibold text-gray-900">
-                {preview ? formatMonthLabel(preview.period_start) : "Caricamento"}
-              </h3>
               {preview ? (
-                <p className="mt-1 text-sm text-gray-500">
-                  {preview.collaborator.name} · matricola {preview.collaborator.employee_code}
-                </p>
-              ) : null}
+                <>
+                  <h3 className="mt-1 text-xl font-semibold text-gray-900">{formatMonthLabel(preview.period_start)}</h3>
+                  <p className="mt-1 text-sm text-gray-500">
+                    {preview.collaborator.name} · matricola {preview.collaborator.employee_code}
+                  </p>
+                </>
+              ) : (
+                <h3 className="mt-1 text-xl font-semibold text-gray-900">Caricamento</h3>
+              )}
             </div>
             <PeriodActions
               isDownloading={isDownloading}
@@ -292,82 +258,14 @@ export default function MeStraordinariPage() {
               <EmptyState icon={DocumentIcon} title={`Nessuno straordinario per ${formatMonthLabel(selectedMonth)}`} description="Non risultano giornate candidate per compilare il modulo." />
             </div>
           ) : (
-            <>
-              <div className="mt-5 rounded-2xl border border-amber-100 bg-amber-50/70 px-4 py-3 text-sm text-amber-900">
-                <span className="font-semibold">Filtro pausa:</span> le giornate con entrata al mattino e uscita pomeridiana/serale senza pausa da almeno 30 minuti vengono rettificate
-                automaticamente. Pausa detratta: {adjustedItemsCount}. Allineate alla fascia post-pausa: {alignedItemsCount}.
-              </div>
-
-              <div className="mt-4 flex flex-wrap gap-2">
-                {[
-                  ["all", "Tutte"],
-                  ["adjusted", "Solo pausa detratta"],
-                  ["plain", "Senza rettifica"],
-                ].map(([value, label]) => (
-                  <button key={value} className={pauseFilter === value ? "btn-primary" : "btn-secondary"} type="button" onClick={() => setPauseFilter(value as PauseFilter)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              {visibleDraftItems.length === 0 ? (
-                <div className="mt-6">
-                  <EmptyState icon={DocumentIcon} title="Nessuna riga per questo filtro" description="Cambia filtro per rivedere le altre giornate candidate." />
-                </div>
-              ) : (
-                <div className="mt-6 overflow-hidden rounded-2xl border border-gray-100">
-                  <div className="grid grid-cols-[44px_150px_110px_1fr] gap-3 border-b border-gray-100 bg-gray-50 px-4 py-3 text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
-                    <span />
-                    <span>Data</span>
-                    <span>Ore</span>
-                    <span>Motivazione</span>
-                  </div>
-                  {visibleDraftItems.map((item) => (
-                    <div key={item.recordId} className="grid grid-cols-[44px_150px_110px_1fr] gap-3 border-b border-gray-100 px-4 py-3 last:border-b-0">
-                      <input
-                        aria-label={`Includi ${formatDateLabel(item.workDate)}`}
-                        checked={item.selected}
-                        className="mt-2 h-4 w-4"
-                        type="checkbox"
-                        onChange={(event) => updateDraftItem(item.recordId, { selected: event.target.checked })}
-                      />
-                      <div>
-                        <p className="text-sm font-semibold text-gray-900">{formatDateLabel(item.workDate)}</p>
-                        <p className="mt-1 text-xs text-gray-500">
-                          {item.startTime && item.endTime ? `${item.startTime}-${item.endTime}` : "Orario da verificare"}
-                        </p>
-                      </div>
-                      <div className="pt-2">
-                        <p className="text-sm font-semibold text-emerald-800">{item.durationLabel}</p>
-                        {item.pauseDeductionMinutes > 0 ? (
-                          <p className="mt-1 text-xs font-medium text-amber-700">
-                            Da {formatDurationLabel(item.originalDurationMinutes)}, pausa -{formatDurationLabel(item.pauseDeductionMinutes)}
-                          </p>
-                        ) : null}
-                        {isAlignedToPostPauseBand(item) ? (
-                          <p className="mt-1 text-xs font-medium text-sky-700">
-                            Da {formatDurationLabel(item.originalDurationMinutes)} a {item.durationLabel}
-                          </p>
-                        ) : null}
-                        {item.lunchBreakMinutes !== null && item.pauseDeductionMinutes === 0 ? (
-                          <p className="mt-1 text-xs text-gray-500">Pausa rilevata: {formatDurationLabel(item.lunchBreakMinutes)}</p>
-                        ) : null}
-                      </div>
-                      <div>
-                        {item.durationAdjustmentReason ? <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">{item.durationAdjustmentReason}</p> : null}
-                        <textarea
-                          aria-label={`Motivazione ${formatDateLabel(item.workDate)}`}
-                          className="form-control min-h-[74px]"
-                          value={item.motivation}
-                          placeholder="Es. intervento urgente, reperibilità, chiusura servizio..."
-                          onChange={(event) => updateDraftItem(item.recordId, { motivation: event.target.value })}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
+            <DraftItemsPanel
+              adjustedItemsCount={adjustedItemsCount}
+              alignedItemsCount={alignedItemsCount}
+              items={visibleDraftItems}
+              onPauseFilterChange={setPauseFilter}
+              onUpdate={updateDraftItem}
+              pauseFilter={pauseFilter}
+            />
           )}
         </article>
       </section>
