@@ -191,7 +191,7 @@ async def sync_terreni_for_request(
         counters.rows += 1
 
         if fetch_certificati and row.cco and row.com and row.pvc and row.fra is not None and row.ccs is not None:
-            cache_key = (row.cco, row.com, row.pvc, row.fra or "", row.ccs or "")
+            cache_key = (row.cco, row.com, row.pvc, row.fra, row.ccs)
             if cache_key not in certificato_cache:
                 target_utenza = _find_utenza_for_terreno_row(db, row)
                 certificato_cache[cache_key] = await sync_certificato_snapshot(
@@ -200,8 +200,8 @@ async def sync_terreni_for_request(
                     cco=row.cco,
                     com=row.com,
                     pvc=row.pvc,
-                    fra=row.fra or "",
-                    ccs=row.ccs or "",
+                    fra=row.fra,
+                    ccs=row.ccs,
                     collected_at=collected_at,
                     target_utenze=[target_utenza] if target_utenza is not None else None,
                     storico_cache=storico_cache,
@@ -236,7 +236,7 @@ async def sync_terreni_for_request(
         imported_rows=counters.rows,
         imported_certificati=counters.certificati,
         imported_details=counters.details,
-        linked_units=len(counters.units or set()),
+        linked_units=len(counters.units),
         linked_occupancies=counters.occupancies,
         search_key=search_key,
     )
