@@ -7,7 +7,7 @@ import { createWikiRequestWithArtifacts, getMyWikiRequests, getWikiArticles } fr
 import { getStoredAccessToken } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { buildWikiRequestPayload, captureWikiRequestArtifacts, prepareWikiSupportHref } from "./request-support";
-import { EvidenceBadge, ModeBadge, ToolCallBadge } from "./message-metadata";
+import { ChatMessageItem, ChatScopeHeader } from "./chat-panel-sections";
 import type { WikiArticleGroup, WikiChatMessage, WikiChatResponsePhase, WikiRequest } from "./types";
 import { useWikiChat } from "./useWikiChat";
 
@@ -52,12 +52,10 @@ const PHASE_LABELS: Record<Exclude<WikiChatResponsePhase, "idle">, string> = {
 };
 
 function ChatPanel({
-  pathname,
   contextArticle,
   scope,
   onScopeChange,
   messages,
-  conversationId,
   loading,
   responsePhase,
   timeToFirstChunkMs,
@@ -66,12 +64,10 @@ function ChatPanel({
   onQuickRequest,
   onOpenSupport,
 }: {
-  pathname: string;
   contextArticle: string | undefined;
   scope: "article" | "codebase";
   onScopeChange: (scope: "article" | "codebase") => void;
   messages: WikiChatMessage[];
-  conversationId: string | null;
   loading: boolean;
   responsePhase: WikiChatResponsePhase;
   timeToFirstChunkMs: number | null;
@@ -91,38 +87,7 @@ function ChatPanel({
 
   return (
     <div className="flex h-full min-h-[28rem] flex-col">
-      <div className="border-b border-gray-100 pb-4">
-        <p className="label-caption text-[#1D4E35]">Assistente</p>
-        <p className="mt-1 text-sm font-semibold text-gray-900">Chat documentale</p>
-        <div className="mt-3 inline-flex rounded-xl border border-gray-200 bg-[#f7f8f5] p-1">
-          <button
-            type="button"
-            onClick={() => onScopeChange("article")}
-            className={cn(
-              "rounded-lg px-3 py-1.5 text-xs font-medium transition",
-              scope === "article" ? "bg-white text-[#1D4E35] shadow-sm" : "text-gray-500 hover:text-gray-700"
-            )}
-          >
-            Documento selezionato
-          </button>
-          <button
-            type="button"
-            onClick={() => onScopeChange("codebase")}
-            className={cn(
-              "rounded-lg px-3 py-1.5 text-xs font-medium transition",
-              scope === "codebase" ? "bg-white text-[#1D4E35] shadow-sm" : "text-gray-500 hover:text-gray-700"
-            )}
-          >
-            Intera codebase
-          </button>
-        </div>
-        {scope === "article" && contextArticle ? (
-          <p className="mt-1 truncate text-xs text-gray-500">Contesto: {contextArticle}</p>
-        ) : null}
-        {scope === "codebase" ? (
-          <p className="mt-1 text-xs text-gray-500">Ricerca su documentazione e codice indicizzati.</p>
-        ) : null}
-      </div>
+      <ChatScopeHeader scope={scope} contextArticle={contextArticle} onScopeChange={onScopeChange} />
 
       <div className="mt-4 flex-1 space-y-3 overflow-y-auto rounded-xl border border-gray-100 bg-[#fafaf7] p-4">
         {messages.length === 0 ? (
@@ -131,74 +96,7 @@ function ChatPanel({
           </p>
         ) : null}
         {messages.map((msg) => (
-          <div key={msg.id} className={cn("flex flex-col gap-1", msg.role === "user" ? "items-end" : "items-start")}>
-            <div
-              className={cn(
-                "max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-relaxed",
-                msg.role === "user"
-                  ? "rounded-br-sm bg-[#1D4E35] text-white"
-                  : "rounded-bl-sm bg-gray-100 text-gray-900"
-              )}
-            >
-              {msg.content}
-            </div>
-            {msg.role === "assistant" ? (
-              <div className="flex max-w-[90%] flex-wrap gap-1 px-1">
-                <ModeBadge mode={msg.mode} />
-                {msg.tool_calls?.map((toolCall, index) => (
-                  <ToolCallBadge key={`${toolCall.tool_name}-${index}`} toolCall={toolCall} />
-                ))}
-              </div>
-            ) : null}
-            {msg.role === "assistant" && msg.sources && msg.sources.length > 0 ? (
-              <div className="flex flex-wrap gap-1 px-1">
-                {msg.sources.map((s, i) => (
-                  <span
-                    key={i}
-                    className="rounded border border-green-200 bg-green-50 px-1.5 py-0.5 text-xs text-green-700"
-                  >
-                    {s.source_file.split("/").pop()}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-            {msg.role === "assistant" && msg.evidences && msg.evidences.length > 0 ? (
-              <div className="grid max-w-[90%] gap-1.5 px-1">
-                {msg.evidences.map((evidence, index) => (
-                  <EvidenceBadge key={`${evidence.source_key}-${index}`} evidence={evidence} />
-                ))}
-              </div>
-            ) : null}
-            {msg.role === "assistant" && msg.found === false ? (
-              <div className="ml-1 flex max-w-[90%] flex-wrap gap-2 pt-1">
-                <button
-                  onClick={() => onQuickRequest("help_request", msg.content)}
-                  className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
-                >
-                  Chiedi supporto
-                </button>
-                <button
-                  onClick={() => onQuickRequest("bug_report", msg.content)}
-                  className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100"
-                >
-                  Segnala problema
-                </button>
-                <button
-                  onClick={() => onQuickRequest("feature_request", msg.content)}
-                  className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-800 hover:bg-sky-100"
-                >
-                  Richiedi funzionalità
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenSupport("help_request", msg.content)}
-                  className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-[#1D4E35] hover:text-[#1D4E35]"
-                >
-                  Apri supporto completo
-                </button>
-              </div>
-            ) : null}
-          </div>
+          <ChatMessageItem key={msg.id} msg={msg} onQuickRequest={onQuickRequest} onOpenSupport={onOpenSupport} />
         ))}
         {loading ? (
           <div className="flex items-start">
@@ -365,12 +263,10 @@ export function WikiPage() {
 
         <article className="panel-card min-w-0 xl:sticky xl:top-4">
           <ChatPanel
-            pathname={pathname}
             contextArticle={selected?.source_file}
             scope={chatScope}
             onScopeChange={setChatScope}
             messages={messages}
-            conversationId={conversationId}
             loading={loading}
             responsePhase={responsePhase}
             timeToFirstChunkMs={timeToFirstChunkMs}
