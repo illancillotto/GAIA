@@ -1,10 +1,9 @@
 "use client";
 
-import Draggable from "react-draggable";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { FloorPlanDetailPanel } from "@/components/network/floor-plan-detail-panel";
 import { NetworkModulePage } from "@/components/network/network-module-page";
-import { NetworkStatusBadge } from "@/components/network/network-status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FolderIcon } from "@/components/ui/icons";
 import {
@@ -14,7 +13,6 @@ import {
   getNetworkFloorPlans,
   updateNetworkDevicePosition,
 } from "@/lib/api";
-import { formatIpWithReference } from "@/lib/network-device-utils";
 import { errorMessageOr } from "@/lib/presentation";
 import type { NetworkDevice, NetworkFloorPlan, NetworkFloorPlanDetail } from "@/types/api";
 
@@ -181,103 +179,14 @@ function FloorPlanContent({ token }: { token: string }) {
             </div>
           </article>
 
-          <article className="panel-card">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
-                <p className="section-title">{planDetail.name}</p>
-                <p className="section-copy">
-                  {planDetail.building || "Edificio n/d"} · Piano {planDetail.floor_label}
-                </p>
-              </div>
-              <p className="text-xs text-gray-400">Drag-and-drop con persistenza su database</p>
-            </div>
-
-            <div className="relative h-[540px] overflow-hidden rounded-xl border border-gray-100 bg-[linear-gradient(135deg,#F7FAF8_0%,#EDF3EE_100%)]">
-              {planDetail.image_url ? (
-                <div
-                  aria-label={planDetail.name}
-                  className="absolute inset-0 bg-contain bg-center bg-no-repeat opacity-45"
-                  style={{ backgroundImage: `url(${planDetail.image_url})` }}
-                />
-              ) : null}
-              {planDetail.svg_content ? (
-                <div className="absolute inset-0 opacity-40" dangerouslySetInnerHTML={{ __html: planDetail.svg_content }} />
-              ) : null}
-
-              {planDetail.positions.map((position) => {
-                const device = deviceMap.get(position.device_id);
-                if (!device) {
-                  return null;
-                }
-
-                return (
-                  <Draggable
-                    key={`${position.id}-${position.x}-${position.y}`}
-                    defaultPosition={{ x: position.x, y: position.y }}
-                    onStop={(_, data) => {
-                      void handlePositionSave(position.device_id, data.x, data.y, position.label);
-                    }}
-                  >
-                    <div className="absolute left-0 top-0 cursor-move">
-                      <div
-                        className={`group relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-white shadow ${
-                          device.status === "online" ? "bg-green-600" : "bg-red-600"
-                        }`}
-                      >
-                        <span className="sr-only">{device.resolved_label || device.hostname || device.ip_address}</span>
-                        <div className="pointer-events-none absolute left-7 top-1/2 hidden w-56 -translate-y-1/2 rounded-lg border border-gray-200 bg-white p-3 text-xs shadow-lg group-hover:block">
-                          <p className="font-medium text-gray-900">{device.resolved_label || device.display_name || device.hostname || device.ip_address}</p>
-                          <p className="mt-1 text-gray-500">{formatIpWithReference(device)}</p>
-                          <p className="mt-1 text-gray-500">{position.label || "Posizione non etichettata"}</p>
-                          {isSavingPosition === position.device_id ? <p className="mt-2 text-[#1D4E35]">Salvataggio…</p> : null}
-                        </div>
-                      </div>
-                    </div>
-                  </Draggable>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {planDetail.positions.map((position) => {
-                const device = deviceMap.get(position.device_id);
-                if (!device) {
-                  return null;
-                }
-
-                return (
-                  <div key={position.id} className="rounded-lg border border-gray-100 px-4 py-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-medium text-gray-900">{device.resolved_label || device.display_name || device.hostname || device.ip_address}</p>
-                      <NetworkStatusBadge status={device.status} />
-                    </div>
-                    <p className="mt-1 text-xs text-gray-500">{formatIpWithReference(device)}</p>
-                    <p className="mt-2 text-xs text-gray-500">{position.label || "Posizione non etichettata"}</p>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-6">
-              <p className="section-title">Dispositivi non posizionati</p>
-              <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {unpositionedDevices.map((device) => (
-                  <button
-                    key={device.id}
-                    type="button"
-                    className="rounded-lg border border-dashed border-gray-200 px-4 py-3 text-left transition hover:bg-gray-50"
-                    onClick={() => void handleAddDevice(device.id)}
-                  >
-                    <p className="text-sm font-medium text-gray-900">{device.resolved_label || device.display_name || device.hostname || device.ip_address}</p>
-                    <p className="mt-1 text-xs text-gray-500">{formatIpWithReference(device)}</p>
-                  </button>
-                ))}
-                {unpositionedDevices.length === 0 ? (
-                  <p className="text-sm text-gray-500">Tutti i dispositivi caricati risultano già posizionati su questa planimetria.</p>
-                ) : null}
-              </div>
-            </div>
-          </article>
+          <FloorPlanDetailPanel
+            planDetail={planDetail}
+            deviceMap={deviceMap}
+            unpositionedDevices={unpositionedDevices}
+            isSavingPosition={isSavingPosition}
+            onPositionSave={handlePositionSave}
+            onAddDevice={handleAddDevice}
+          />
         </div>
       )}
     </div>
