@@ -16650,3 +16650,28 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT107 vs INT106): Error 1331 -> 1323, Warning 2762 -> 2765, somma cognitive
   70491 -> 70352, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 122 (gate mirati)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R976 letture contatori delle utenze: testo della fonte del costo, tono degli avvisi e fallback
+    dei risultati condivisi (-5 decisioni), card annuale in un modulo; cyclomatic 33 -> 13, resta
+    error LOC;
+  - R978 planimetria network: tre catene dell'etichetta del dispositivo sostituite dall'helper
+    esistente (stesso ordine), posizioni calcolate una volta, pannello dettaglio in un modulo;
+    cognitive 40 -> 19 (cyclomatic resta error);
+  - R975 batch recenti Elaborazioni: flusso comune di riprova/avvio e pulsante condiviso, riga in
+    un modulo; cognitive 38 -> 24 (cyclomatic resta error);
+  - R979 dettaglio lettura contatore: flusso comune di salvataggio e validazione, storico correzioni
+    in un modulo; cognitive 34 -> 22 (cyclomatic resta error);
+  - R977 bozze della mini app: pulsante di sincronizzazione unico da una tabella di stato,
+    predicato e conteggio condivisi; cyclomatic 42 -> 36, resta error;
+  - REORGANIZED: R974 contenuto della pagina analisi (filtri rapidi condivisi, sezioni in un modulo;
+    221/31 -> 67/6, aggregato quasi invariato).
+- Gate INT108 (mirati): frontend 8845/8856 nel giro pieno per 11 timeout sotto carico, tutti verdi
+  da soli (145/145, compresi i due file toccati dall'ondata); smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; nessun file Python
+  toccato; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT108 vs INT107): Error 1323 -> 1315, Warning 2765 -> 2762, somma cognitive
+  70352 -> 70235, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
