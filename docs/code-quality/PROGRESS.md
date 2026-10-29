@@ -16675,3 +16675,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   toccato; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT108 vs INT107): Error 1323 -> 1315, Warning 2765 -> 2762, somma cognitive
   70352 -> 70235, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-29 - Ondata 123 (giro completo)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati, network senza eccezioni):
+  - R985 ricerca particelle del Catasto: filtri iniziali calcolati una volta, conversioni testo e
+    ternari doppi condivisi (-6 decisioni), colonne e risultati in un modulo; cyclomatic 38 -> 12,
+    resta error LOC; il test smoke che controllava i testi nel sorgente del workspace ora legge
+    anche il modulo in cui quei testi sono stati spostati (stesse asserzioni);
+  - R980 straordinari personali: guardia morta sul nome file, ternari e messaggi d'errore condivisi,
+    tabella delle righe in un modulo; cyclomatic 29 -> 14, resta error LOC;
+  - R984 dettaglio segnalazione Operazioni: helper di testo/data/id condivisi, pulizie di anteprima
+    unificate, allegati e percorso operatore in un modulo; cognitive 53 -> 24;
+  - R981 pannello GIS del riordino: azioni create/sync condivise e condizione ridondante rimossa,
+    righe in un modulo; cognitive 33 -> 21;
+  - R982 configurazione punti di consegna: card statistiche da una tabella, messaggio di errore e
+    stato di blocco condivisi (-5 decisioni); cyclomatic 42 -> 35, resta error;
+  - TEST_ONLY: R983 impostazioni Sophos (riduzione 55 -> 14 parcheggiata: la guardia di
+    autorizzazione irraggiungibile in `handleSave` impedisce il 100% di coverage senza eccezioni,
+    stessa decisione utente di R749/R324).
+- Gate INT109 (giro completo): backend completo verde, frontend 8878/8878, smoke 18/18 dopo
+  l'adeguamento del test al modulo estratto da R985, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo con il residuo ammesso
+  `ruolo/repositories.py`.
+- Metriche (report INT109 vs INT108): Error 1315 -> 1309, Warning 2762 -> 2765, somma cognitive
+  70235 -> 70128, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
