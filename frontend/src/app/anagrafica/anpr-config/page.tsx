@@ -9,18 +9,20 @@ import {
   triggerUtenzeAnprJob,
   updateUtenzeAnprConfig,
 } from "@/lib/api";
-import { errorMessageOr, formatDateTime } from "@/lib/presentation";
+import { errorMessageOr } from "@/lib/presentation";
 import type { AnprJobTriggerResult, AnprSyncConfig, AnprSyncConfigUpdateInput, CurrentUser } from "@/types/api";
+
+import { AnprConfigFormCard, AnprJobStatusCard, type ConfigFormState } from "./anpr-config-panels";
 
 const POLLING_INTERVAL_MS = 30_000;
 
-type ConfigFormState = {
-  max_calls_per_day: number;
-  job_enabled: boolean;
-  job_cron: string;
-  lookback_years: number;
-  retry_not_found_days: number;
-};
+const CONFIG_FORM_FIELDS: (keyof ConfigFormState)[] = [
+  "max_calls_per_day",
+  "job_enabled",
+  "job_cron",
+  "lookback_years",
+  "retry_not_found_days",
+];
 
 function buildFormState(config: AnprSyncConfig): ConfigFormState {
   return {
@@ -32,22 +34,8 @@ function buildFormState(config: AnprSyncConfig): ConfigFormState {
   };
 }
 
-function clampFormNumber(rawValue: string, max: number): number {
-  return Math.min(max, Math.max(1, Number(rawValue) || 1));
-}
-
 function isAdminRole(role: string): boolean {
   return role === "admin" || role === "super_admin";
-}
-
-function hasRecordedRun(status: AnprJobTriggerResult | null): boolean {
-  if (!status) {
-    return false;
-  }
-  if (status.message === "job idle" && status.subjects_processed === 0 && status.deceased_found === 0 && status.errors === 0 && status.calls_used === 0) {
-    return false;
-  }
-  return true;
 }
 
 export default function AnprConfigPage() {
@@ -72,6 +60,7 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
   const [error, setError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const isAdmin = isAdminRole(currentUser.role);
+  const jobEnabled = formState?.job_enabled ?? false;
 
   useEffect(() => {
     if (!isAdmin) {
@@ -123,13 +112,7 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
     if (!config || !formState) {
       return false;
     }
-    return (
-      config.max_calls_per_day !== formState.max_calls_per_day ||
-      config.job_enabled !== formState.job_enabled ||
-      config.job_cron !== formState.job_cron ||
-      config.lookback_years !== formState.lookback_years ||
-      config.retry_not_found_days !== formState.retry_not_found_days
-    );
+    return CONFIG_FORM_FIELDS.some((field) => config[field] !== formState[field]);
   }, [config, formState]);
 
   function updateFormState(patch: Partial<ConfigFormState>) {
@@ -207,166 +190,25 @@ function AnprConfigWorkspace({ token, currentUser }: { token: string; currentUse
             ) : null}
 
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-              <article className="panel-card">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="section-title">Configurazione job</p>
-                    <p className="section-copy mt-1">Parametri operativi del job giornaliero di verifica decessi su PDND/ANPR.</p>
-                  </div>
-                  <a
-                    className="text-sm font-medium text-[#1D4E35] underline underline-offset-4"
-                    href="https://crontab.guru/"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Apri crontab.guru
-                  </a>
-                </div>
+              <AnprConfigFormCard
+                config={config}
+                formState={formState}
+                jobEnabled={jobEnabled}
+                isDirty={isDirty}
+                isLoading={isLoading}
+                isSaving={isSaving}
+                onUpdate={updateFormState}
+                onSave={handleSave}
+              />
 
-                <div className="mt-5 grid gap-4 md:grid-cols-2">
-                  <label className="block text-sm font-medium text-gray-700">
-                    Max chiamate/giorno
-                    <input
-                      className="form-control mt-1"
-                      type="number"
-                      min={1}
-                      max={10000}
-                      value={formState?.max_calls_per_day ?? ""}
-                      onChange={(event) =>
-                        updateFormState({ max_calls_per_day: clampFormNumber(event.target.value, 10000) })
-                      }
-                      disabled={isLoading || isSaving}
-                    />
-                  </label>
-
-                  <label className="flex items-center gap-3 rounded-xl border border-[#d8e2d8] bg-[#f8fbf7] px-4 py-3 text-sm font-medium text-gray-700 md:self-end">
-                    <input
-                      type="checkbox"
-                      checked={formState?.job_enabled ?? false}
-                      onChange={(event) =>
-                        updateFormState({ job_enabled: event.target.checked })
-                      }
-                      disabled={isLoading || isSaving}
-                    />
-                    Job abilitato
-                  </label>
-
-                  <label className="block text-sm font-medium text-gray-700 md:col-span-2">
-                    Cron job
-                    <input
-                      className="form-control mt-1"
-                      type="text"
-                      placeholder="0 2 * * *"
-                      value={formState?.job_cron ?? ""}
-                      onChange={(event) =>
-                        updateFormState({ job_cron: event.target.value })
-                      }
-                      disabled={isLoading || isSaving}
-                    />
-                  </label>
-
-                  <label className="block text-sm font-medium text-gray-700">
-                    Lookback anni
-                    <input
-                      className="form-control mt-1"
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={formState?.lookback_years ?? ""}
-                      onChange={(event) =>
-                        updateFormState({ lookback_years: clampFormNumber(event.target.value, 10) })
-                      }
-                      disabled={isLoading || isSaving}
-                    />
-                  </label>
-
-                  <label className="block text-sm font-medium text-gray-700">
-                    Retry not found (giorni)
-                    <input
-                      className="form-control mt-1"
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={formState?.retry_not_found_days ?? ""}
-                      onChange={(event) =>
-                        updateFormState({ retry_not_found_days: clampFormNumber(event.target.value, 365) })
-                      }
-                      disabled={isLoading || isSaving}
-                    />
-                  </label>
-                </div>
-
-                <div className="mt-5 flex flex-wrap items-center gap-3">
-                  <button
-                    className="btn-primary"
-                    type="button"
-                    onClick={() => void handleSave()}
-                    disabled={isLoading || isSaving || !formState || !isDirty}
-                  >
-                    {isSaving ? "Salvataggio..." : "Salva configurazione"}
-                  </button>
-                  <p className="text-sm text-gray-500">
-                    {config?.updated_at ? `Ultimo aggiornamento: ${formatDateTime(config.updated_at)}` : "Configurazione di default attiva."}
-                  </p>
-                </div>
-              </article>
-
-              <article className="panel-card">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="section-title">Stato job</p>
-                    <p className="section-copy mt-1">Monitoraggio dell’ultima esecuzione disponibile, con polling automatico ogni 30 secondi.</p>
-                  </div>
-                  <button
-                    className="btn-secondary"
-                    type="button"
-                    onClick={() => void refreshJobStatus()}
-                    disabled={isLoading || isTriggering}
-                  >
-                    Aggiorna
-                  </button>
-                </div>
-
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-[#d8e2d8] bg-[#f8fbf7] px-4 py-3 sm:col-span-2">
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Ultima esecuzione</p>
-                    <p className="mt-1 text-sm text-gray-800">
-                      {hasRecordedRun(jobStatus) ? formatDateTime(jobStatus!.started_at) : "Nessuna esecuzione registrata"}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-500">{jobStatus?.message ?? "Stato non disponibile"}</p>
-                  </div>
-                  <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Soggetti verificati</p>
-                    <p className="mt-1 text-2xl font-semibold text-gray-900">{jobStatus?.subjects_processed ?? 0}</p>
-                  </div>
-                  <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Deceduti trovati</p>
-                    <p className="mt-1 text-2xl font-semibold text-gray-900">{jobStatus?.deceased_found ?? 0}</p>
-                  </div>
-                  <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Errori</p>
-                    <p className="mt-1 text-2xl font-semibold text-gray-900">{jobStatus?.errors ?? 0}</p>
-                  </div>
-                  <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Chiamate usate</p>
-                    <p className="mt-1 text-2xl font-semibold text-gray-900">{jobStatus?.calls_used ?? 0}</p>
-                  </div>
-                </div>
-
-                <div className="mt-5 flex flex-wrap items-center gap-3">
-                  <button
-                    className="btn-primary"
-                    type="button"
-                    onClick={() => void handleTrigger()}
-                    disabled={isLoading || isTriggering || !formState?.job_enabled}
-                  >
-                    {isTriggering ? "Avvio in corso..." : "Esegui ora"}
-                  </button>
-                  {!formState?.job_enabled ? (
-                    <p className="text-sm text-amber-700">Abilita il job per poter avviare l’esecuzione manuale.</p>
-                  ) : null}
-                </div>
-              </article>
+              <AnprJobStatusCard
+                jobStatus={jobStatus}
+                jobEnabled={jobEnabled}
+                isLoading={isLoading}
+                isTriggering={isTriggering}
+                onRefresh={refreshJobStatus}
+                onTrigger={handleTrigger}
+              />
             </div>
     </>
   );
