@@ -6,9 +6,9 @@ import { RiordinoAppealPanel } from "@/components/riordino/appeals/appeal-panel"
 import { RiordinoDocumentPanel } from "@/components/riordino/documents/document-panel";
 import { RiordinoGisPanel } from "@/components/riordino/gis/gis-panel";
 import { RiordinoIssuePanel } from "@/components/riordino/issues/issue-panel";
+import { RiordinoPracticePhaseCard, RiordinoPracticeSummaryCard } from "@/components/riordino/practice-detail/practice-detail-cards";
 import { RiordinoConfirmDialog } from "@/components/riordino/shared/confirm-dialog";
-import { formatRiordinoDate, formatRiordinoLabel } from "@/components/riordino/shared/format";
-import { RiordinoStatusBadge } from "@/components/riordino/shared/status-badge";
+import { formatRiordinoLabel } from "@/components/riordino/shared/format";
 import { RiordinoTimelinePanel } from "@/components/riordino/timeline/timeline-panel";
 import { RiordinoStepCard } from "@/components/riordino/workflow/step-card";
 import { RiordinoWorkflowStepper } from "@/components/riordino/workflow/workflow-stepper";
@@ -53,6 +53,11 @@ const exportTargets = {
   dossier: { download: downloadRiordinoPracticeDossier, suffix: "dossier.zip", fallback: "Impossibile esportare il dossier ZIP" },
 } as const;
 
+const phaseActions = {
+  start: { run: (token: string, practiceId: string, phaseId: string) => startRiordinoPhase(token, practiceId, phaseId), fallback: "Impossibile avviare la fase" },
+  complete: { run: (token: string, practiceId: string, phaseId: string) => completeRiordinoPhase(token, practiceId, phaseId, {}), fallback: "Impossibile completare la fase" },
+} as const;
+
 export function RiordinoPracticeDetailView({ token, practiceId }: { token: string; practiceId: string }) {
   const [practice, setPractice] = useState<RiordinoPracticeDetail | null>(null);
   const [appeals, setAppeals] = useState<RiordinoAppeal[]>([]);
@@ -63,7 +68,7 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
   const [parcels, setParcels] = useState<RiordinoParcelLink[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("documents");
-  const [phaseBusy, setPhaseBusy] = useState<"start" | "complete" | null>(null);
+  const [phaseBusy, setPhaseBusy] = useState<keyof typeof phaseActions | null>(null);
   const [phaseError, setPhaseError] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState<keyof typeof exportTargets | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -93,7 +98,7 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
       return "Dati modificati da un altro utente. Ricarica la pratica e riprova.";
     }
 
-    return error instanceof Error ? error.message : fallback;
+    return errorMessageOr(error, fallback);
   }
 
   const refreshWorkspace = useCallback(async () => {
@@ -117,7 +122,7 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
       setLoadError(null);
       setWorkspaceNotice(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore nel caricamento pratica");
+      setLoadError(errorMessageOr(error, "Errore nel caricamento pratica"));
     }
   }, [practiceId, token]);
 
@@ -126,29 +131,16 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
   }, [refreshWorkspace]);
 
   // The confirm dialogs render only after the `!practice || !currentPhase` guard below, so currentPhase is set here.
-  async function handleStartPhase() {
-    setPhaseBusy("start");
+  async function handlePhaseAction(kind: keyof typeof phaseActions) {
+    const action = phaseActions[kind];
+    setPhaseBusy(kind);
     setPhaseError(null);
     try {
-      await startRiordinoPhase(token, practiceId, currentPhase!.id);
+      await action.run(token, practiceId, currentPhase!.id);
       await refreshWorkspace();
       setConfirmAction(null);
     } catch (error) {
-      setPhaseError(resolveActionError(error, "Impossibile avviare la fase"));
-    } finally {
-      setPhaseBusy(null);
-    }
-  }
-
-  async function handleCompletePhase() {
-    setPhaseBusy("complete");
-    setPhaseError(null);
-    try {
-      await completeRiordinoPhase(token, practiceId, currentPhase!.id, {});
-      await refreshWorkspace();
-      setConfirmAction(null);
-    } catch (error) {
-      setPhaseError(resolveActionError(error, "Impossibile completare la fase"));
+      setPhaseError(resolveActionError(error, action.fallback));
     } finally {
       setPhaseBusy(null);
     }
@@ -189,81 +181,17 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
         </article>
       ) : null}
 
-      <article className="panel-card">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h3 className="page-heading">{practice.code}</h3>
-              <RiordinoStatusBadge value={practice.status} />
-              <RiordinoStatusBadge value={practice.current_phase} />
-            </div>
-            <p className="mt-2 text-base text-gray-700">{practice.title}</p>
-            {practice.description ? <p className="mt-1 text-sm text-gray-500">{practice.description}</p> : null}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:min-w-[360px]">
-            <div className="rounded-2xl bg-[#F4F7F5] px-4 py-3">
-              <p className="text-xs uppercase tracking-widest text-gray-400">Comune / Lotto</p>
-              <p className="mt-1 text-sm font-medium text-gray-900">{practice.municipality} • {practice.grid_code}/{practice.lot_code}</p>
-            </div>
-            <div className="rounded-2xl bg-[#F4F7F5] px-4 py-3">
-              <p className="text-xs uppercase tracking-widest text-gray-400">Conteggi</p>
-              <p className="mt-1 text-sm font-medium text-gray-900">
-                {practice.documents_count} doc • {practice.issues_count} issue • {practice.appeals_count} ricorsi
-              </p>
-            </div>
-            <div className="rounded-2xl bg-[#F4F7F5] px-4 py-3">
-              <p className="text-xs uppercase tracking-widest text-gray-400">Apertura</p>
-              <p className="mt-1 text-sm font-medium text-gray-900">{formatRiordinoDate(practice.opened_at, true)}</p>
-            </div>
-            <div className="rounded-2xl bg-[#F4F7F5] px-4 py-3">
-              <p className="text-xs uppercase tracking-widest text-gray-400">Responsabile</p>
-              <p className="mt-1 text-sm font-medium text-gray-900">Utente #{practice.owner_user_id}</p>
-            </div>
-          </div>
-        </div>
-      </article>
+      <RiordinoPracticeSummaryCard practice={practice} />
 
-      <article className="panel-card">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="section-title">Fase corrente: {formatRiordinoLabel(currentPhase.phase_code)}</p>
-              <RiordinoStatusBadge value={currentPhase.status} />
-              {currentPhase.steps.some((step) => {
-                if (!step.due_at || step.status === "done" || step.status === "skipped") {
-                  return false;
-                }
-
-                const dueAt = new Date(step.due_at).getTime();
-                return !Number.isNaN(dueAt) && dueAt - Date.now() <= 7 * 24 * 60 * 60 * 1000;
-              }) ? <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">Scadenza imminente</span> : null}
-            </div>
-            <p className="mt-1 text-sm text-gray-500">
-              Avvio {formatRiordinoDate(currentPhase.started_at, true)} • Chiusura {formatRiordinoDate(currentPhase.completed_at, true)}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button className="btn-secondary" disabled={exportBusy !== null} onClick={() => void handleExport("summary")} type="button">
-              {exportBusy === "summary" ? "Export CSV..." : "Esporta riepilogo CSV"}
-            </button>
-            <button className="btn-secondary" disabled={exportBusy !== null} onClick={() => void handleExport("dossier")} type="button">
-              {exportBusy === "dossier" ? "Export ZIP..." : "Esporta dossier ZIP"}
-            </button>
-            {currentPhase.status === "not_started" ? (
-              <button className="btn-secondary" disabled={phaseBusy !== null} onClick={() => setConfirmAction("start-phase")} type="button">
-                {phaseBusy === "start" ? "Avvio..." : "Avvia fase"}
-              </button>
-            ) : null}
-            {currentPhase.status !== "completed" ? (
-              <button className="btn-primary" disabled={phaseBusy !== null} onClick={() => setConfirmAction("complete-phase")} type="button">
-                {phaseBusy === "complete" ? "Chiusura..." : "Completa fase"}
-              </button>
-            ) : null}
-          </div>
-        </div>
-        {phaseError ? <p className="mt-3 text-sm text-red-600">{phaseError}</p> : null}
-        {exportError ? <p className="mt-3 text-sm text-red-600">{exportError}</p> : null}
-      </article>
+      <RiordinoPracticePhaseCard
+        phase={currentPhase}
+        exportBusy={exportBusy}
+        exportError={exportError}
+        phaseBusy={phaseBusy}
+        phaseError={phaseError}
+        onExport={handleExport}
+        onConfirmRequest={setConfirmAction}
+      />
 
       <RiordinoWorkflowStepper phase={currentPhase} />
 
@@ -319,7 +247,7 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
         confirmLabel="Avvia fase"
         busy={phaseBusy === "start"}
         onCancel={() => setConfirmAction(null)}
-        onConfirm={handleStartPhase}
+        onConfirm={() => handlePhaseAction("start")}
       />
       <RiordinoConfirmDialog
         open={confirmAction === "complete-phase"}
@@ -328,7 +256,7 @@ export function RiordinoPracticeDetailView({ token, practiceId }: { token: strin
         confirmLabel="Completa fase"
         busy={phaseBusy === "complete"}
         onCancel={() => setConfirmAction(null)}
-        onConfirm={handleCompletePhase}
+        onConfirm={() => handlePhaseAction("complete")}
       />
     </div>
   );
