@@ -114,38 +114,39 @@ def parse_incass_partitario_dialog(
 ) -> CapacitasInCassPartitarioDetail | None:
     # La modale è testo monospace a colonne fisse: le righe raw (spaziatura
     # preservata) guidano il parse posizionale, quelle collassate i match testuali.
+    # Ogni riga raw contiene almeno un carattere non-spazio, quindi nessuna
+    # riga collassata e vuota.
     raw_lines = _extract_partitario_raw_lines(html_content)
     collapsed_lines = [" ".join(raw.split()).strip() for raw in raw_lines]
-    nonempty_lines = [line for line in collapsed_lines if line]
-    if not nonempty_lines:
+    if not collapsed_lines:
         return None
 
     partite: list[CapacitasInCassPartitarioPartita] = []
     current_partita: CapacitasInCassPartitarioPartita | None = None
     header_spec: list[tuple[str, int, int]] | None = None
+    # Vero solo tra un header particelle e la prima riga che chiude la tabella
+    # (consumi, separatore/Legenda, rateizzazione, nuova partita).
     in_particelle_table = False
-    in_consumi_block = False
     in_rateizzazione_summary = False
     pending_summary: _IncassRow | None = None
 
     def _flush_pending_summary() -> None:
         nonlocal pending_summary
-        if pending_summary is not None and current_partita is not None:
-            current_partita.particelle.append(_row_to_parcel(pending_summary))
+        # Un riepilogo pendente nasce solo dentro una partita, che e l'ultima di partite.
+        if pending_summary is not None:
+            partite[-1].particelle.append(_row_to_parcel(pending_summary))
         pending_summary = None
 
     for raw_line, line in zip(raw_lines, collapsed_lines, strict=False):
         m_partita = _RE_PARTITARIO_PARTITA.match(line)
         if m_partita:
             _flush_pending_summary()
-            if current_partita is not None:
-                partite.append(current_partita)
             current_partita = CapacitasInCassPartitarioPartita(
                 codice_partita=m_partita.group(1).strip(),
                 comune_nome=_normalize_partita_comune_nome(m_partita.group(2).strip()),
             )
+            partite.append(current_partita)
             in_particelle_table = False
-            in_consumi_block = False
             in_rateizzazione_summary = False
             continue
 
@@ -166,7 +167,6 @@ def parse_incass_partitario_dialog(
         if _looks_like_partitario_rateizzazione_summary(line):
             _flush_pending_summary()
             in_particelle_table = False
-            in_consumi_block = False
             in_rateizzazione_summary = True
             continue
 
@@ -183,24 +183,22 @@ def parse_incass_partitario_dialog(
         if _looks_like_partitario_header(line):
             header_spec = _parse_partitario_header_spec(raw_line)
             in_particelle_table = True
-            in_consumi_block = False
             continue
         if _looks_like_consumption_summary(line):
             # Da qui fino a Legenda/nuova partita ci sono solo righe consumi
             # (qualunque sia l'anno): mai interpretarle come particelle.
             _flush_pending_summary()
-            in_consumi_block = True
+            in_particelle_table = False
             continue
         if _looks_like_consumption_header(line):
             continue
         if _looks_like_partitario_separator(line) or line.upper().startswith("LEGENDA"):
             _flush_pending_summary()
             in_particelle_table = False
-            in_consumi_block = False
             continue
         if line.upper().startswith("ANNO TRIB"):
             continue
-        if not in_particelle_table or in_consumi_block:
+        if not in_particelle_table:
             continue
 
         row: _IncassRow | None = None
@@ -217,19 +215,14 @@ def parse_incass_partitario_dialog(
             continue
 
         if pending_summary is not None and _is_same_parcel(pending_summary, row):
-            row.importo_manut = pending_summary.importo_manut
-            row.importo_ist = pending_summary.importo_ist
-            row.subalterno = row.subalterno or pending_summary.subalterno
+            _merge_summary_into_detail(pending_summary, row)
             pending_summary = None
-        else:
-            _flush_pending_summary()
+        _flush_pending_summary()
         current_partita.particelle.append(_row_to_parcel(row))
 
     _flush_pending_summary()
-    if current_partita is not None:
-        partite.append(current_partita)
 
-    normalized_text = _normalize_partitario_text(nonempty_lines)
+    normalized_text = _normalize_partitario_text(collapsed_lines)
     return CapacitasInCassPartitarioDetail(
         avviso=avviso,
         info_html=html_content,
@@ -624,11 +617,15 @@ def _parse_combined_row_tokens(values: list[str]) -> _IncassRow | None:
             continue
         if not _is_same_parcel(summary, detail):
             continue
-        detail.importo_manut = summary.importo_manut
-        detail.importo_ist = summary.importo_ist
-        detail.subalterno = detail.subalterno or summary.subalterno
+        _merge_summary_into_detail(summary, detail)
         return detail
     return None
+
+
+def _merge_summary_into_detail(summary: _IncassRow, detail: _IncassRow) -> None:
+    detail.importo_manut = summary.importo_manut
+    detail.importo_ist = summary.importo_ist
+    detail.subalterno = detail.subalterno or summary.subalterno
 
 
 def _is_same_parcel(summary: _IncassRow, detail: _IncassRow) -> bool:
