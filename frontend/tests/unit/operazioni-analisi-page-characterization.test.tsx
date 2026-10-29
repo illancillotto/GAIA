@@ -615,6 +615,29 @@ describe("OperatorQuickModal", () => {
     expect(screen.getByText("Panda · Eni")).toBeInTheDocument();
   });
 
+  test("keeps profile rows, summary tiles and fuel tiles in order", async () => {
+    mocks.getOperatorDetail.mockResolvedValue(operatorDetail({
+      recent_fuel_logs: [
+        { id: "f1", vehicle_label: "Panda", fueled_at: null, liters: "35", total_cost: null, odometer_km: null, station_name: "Eni" },
+        { id: "f2", vehicle_label: "Doblo", fueled_at: null, liters: "1", total_cost: null, odometer_km: null, station_name: null },
+      ],
+    }));
+    await openModal();
+    const profile = (await screen.findByText("Profilo")).parentElement as HTMLElement;
+    expect(Array.from(profile.querySelectorAll("div.space-y-2 > p"), (row) => row.textContent)).toEqual([
+      "Ruolo: —", "Email: —", "Username: —", "Stato: Disabilitato",
+    ]);
+    const summary = screen.getByText("Sintesi").parentElement as HTMLElement;
+    expect(Array.from(summary.querySelectorAll("div.grid > div"), (tile) => tile.textContent)).toEqual([
+      "Km12,5 km", "Litri—", "Costo—", "Mezzo più usatoIveco Daily",
+    ]);
+    const fuel = screen.getByText("Ultimo rifornimento").closest(".p-4") as HTMLElement;
+    expect(Array.from(fuel.querySelectorAll("div.grid > div"), (tile) => tile.textContent)).toEqual([
+      "Data—", "Litri35 L", "Costo—", "Km carburante0 km", "ContestoPanda · Eni",
+    ]);
+    expect(within(fuel).getByText("2 record")).toBeInTheDocument();
+  });
+
   test("shows an Error message from the detail request", async () => {
     mocks.getOperatorDetail.mockRejectedValue(new Error("rete giu"));
     await openModal();

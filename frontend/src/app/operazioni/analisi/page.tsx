@@ -29,6 +29,7 @@ import {
   type PersistedUnresolvedRow,
 } from "@/features/operazioni/api/client";
 
+import { OperatorQuickModalDetail } from "./operator-quick-modal-sections";
 import { UnresolvedTransactionsTable } from "./unresolved-transactions-table";
 
 // ─── Period types ─────────────────────────────────────────────────────────────
@@ -247,62 +248,6 @@ function InlineHelp({ text }: { text: string }) {
   );
 }
 
-function formatOperatorMetricNumber(value: string | null | undefined, suffix: string): string {
-  if (value == null || value === "") {
-    return "—";
-  }
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) {
-    return "—";
-  }
-  const formatted = parsed.toLocaleString("it-IT", {
-    minimumFractionDigits: Number.isInteger(parsed) ? 0 : 1,
-    maximumFractionDigits: Number.isInteger(parsed) ? 0 : 1,
-  });
-  return `${formatted} ${suffix}`;
-}
-
-function formatOperatorCurrency(value: string | null | undefined): string {
-  if (value == null || value === "") {
-    return "—";
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed)
-    ? new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 2 }).format(parsed)
-    : "—";
-}
-
-function formatOperatorDateTime(value: string | null | undefined): string {
-  if (!value) {
-    return "—";
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return "—";
-  }
-  return parsed.toLocaleString("it-IT", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatOperatorFuelOdometer(value: string | null | undefined): string {
-  if (value == null || value === "") {
-    return "0 km";
-  }
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) {
-    return "0 km";
-  }
-  return `${parsed.toLocaleString("it-IT", {
-    minimumFractionDigits: Number.isInteger(parsed) ? 0 : 1,
-    maximumFractionDigits: Number.isInteger(parsed) ? 0 : 1,
-  })} km`;
-}
-
 function OperatorQuickModal({
   open,
   operatorId,
@@ -357,8 +302,6 @@ function OperatorQuickModal({
     return null;
   }
 
-  const latestFuelLog = detail?.recent_fuel_logs[0] ?? null;
-
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
       <div className="flex w-full max-w-3xl flex-col overflow-hidden rounded-[24px] border border-gray-200 bg-white shadow-xl">
@@ -381,105 +324,7 @@ function OperatorQuickModal({
           ) : !detail ? (
             <div className="rounded-2xl border border-[#e4e8e2] bg-white px-4 py-5 text-sm text-gray-500">Dettaglio non disponibile.</div>
           ) : (
-            <div className="space-y-4">
-              <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-                <div className="rounded-2xl border border-[#e4e8e2] bg-white p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Profilo</p>
-                  <div className="mt-3 space-y-2 text-sm text-gray-600">
-                    <p><span className="font-medium text-gray-900">Ruolo:</span> {detail.operator.role ?? "—"}</p>
-                    <p><span className="font-medium text-gray-900">Email:</span> {detail.operator.email ?? "—"}</p>
-                    <p><span className="font-medium text-gray-900">Username:</span> {detail.operator.username ?? "—"}</p>
-                    <p><span className="font-medium text-gray-900">Stato:</span> {detail.operator.enabled ? "Abilitato" : "Disabilitato"}</p>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {detail.current_fuel_cards.length > 0 ? detail.current_fuel_cards.map((card) => (
-                      <span key={card.id} className="rounded-full border border-[#d5e2d8] bg-[#edf5f0] px-3 py-1 text-xs font-semibold text-[#1D4E35]">
-                        {card.codice || card.pan}
-                      </span>
-                    )) : (
-                      <span className="text-xs text-gray-500">Nessuna fuel card assegnata.</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#e4e8e2] bg-white p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Sintesi</p>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-xl border border-[#eef2ec] bg-[#fafbf8] px-3 py-2.5">
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-gray-500">Km</p>
-                      <p className="mt-1 text-lg font-semibold text-gray-900">{formatOperatorMetricNumber(detail.stats.total_km_travelled, "km")}</p>
-                    </div>
-                    <div className="rounded-xl border border-[#eef2ec] bg-[#fafbf8] px-3 py-2.5">
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-gray-500">Litri</p>
-                      <p className="mt-1 text-lg font-semibold text-gray-900">{formatOperatorMetricNumber(detail.stats.total_liters, "L")}</p>
-                    </div>
-                    <div className="rounded-xl border border-[#eef2ec] bg-[#fafbf8] px-3 py-2.5">
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-gray-500">Costo</p>
-                      <p className="mt-1 text-lg font-semibold text-gray-900">{formatOperatorCurrency(detail.stats.total_fuel_cost)}</p>
-                    </div>
-                    <div className="rounded-xl border border-[#eef2ec] bg-[#fafbf8] px-3 py-2.5">
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-gray-500">Mezzo più usato</p>
-                      <p className="mt-1 text-sm font-semibold text-gray-900">{detail.stats.most_used_vehicle?.vehicle_label ?? "—"}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-[#e4e8e2] bg-white p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Ultimo rifornimento</p>
-                    <p className="mt-1 text-xs text-gray-500">Dati carburante utili anche se la sessione mezzo non è stata ancora chiusa.</p>
-                  </div>
-                  <span className="rounded-full border border-[#d5e2d8] bg-[#edf5f0] px-3 py-1 text-xs font-semibold text-[#1D4E35]">
-                    {detail.recent_fuel_logs.length} record
-                  </span>
-                </div>
-                {latestFuelLog ? (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <div className="rounded-xl border border-[#eef2ec] bg-[#fafbf8] px-3 py-2.5">
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-gray-500">Data</p>
-                      <p className="mt-1 text-sm font-semibold text-gray-900">{formatOperatorDateTime(latestFuelLog.fueled_at)}</p>
-                    </div>
-                    <div className="rounded-xl border border-[#eef2ec] bg-[#fafbf8] px-3 py-2.5">
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-gray-500">Litri</p>
-                      <p className="mt-1 text-lg font-semibold text-gray-900">{formatOperatorMetricNumber(latestFuelLog.liters, "L")}</p>
-                    </div>
-                    <div className="rounded-xl border border-[#eef2ec] bg-[#fafbf8] px-3 py-2.5">
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-gray-500">Costo</p>
-                      <p className="mt-1 text-lg font-semibold text-gray-900">{formatOperatorCurrency(latestFuelLog.total_cost)}</p>
-                    </div>
-                    <div className="rounded-xl border border-[#eef2ec] bg-[#fafbf8] px-3 py-2.5">
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-gray-500">Km carburante</p>
-                      <p className="mt-1 text-lg font-semibold text-gray-900">{formatOperatorFuelOdometer(latestFuelLog.odometer_km)}</p>
-                    </div>
-                    <div className="rounded-xl border border-[#eef2ec] bg-white px-3 py-2.5 sm:col-span-2 lg:col-span-4">
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-gray-500">Contesto</p>
-                      <p className="mt-1 text-sm text-gray-700">
-                        {latestFuelLog.vehicle_label}
-                        {latestFuelLog.station_name ? ` · ${latestFuelLog.station_name}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-4 rounded-xl border border-dashed border-[#d5e2d8] bg-[#fafbf8] px-4 py-4 text-sm text-gray-500">
-                    Nessun rifornimento disponibile per questo operatore.
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end gap-3">
-                <Link
-                  href={`/operazioni/operatori?operatorId=${operatorId}&from=analisi`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={onClose}
-                  className="btn-primary text-sm"
-                >
-                  Apri pagina operatore
-                </Link>
-              </div>
-            </div>
+            <OperatorQuickModalDetail detail={detail} operatorId={operatorId} onClose={onClose} />
           )}
         </div>
       </div>
