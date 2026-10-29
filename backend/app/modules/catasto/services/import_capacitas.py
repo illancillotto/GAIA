@@ -272,45 +272,32 @@ def preview_capacitas_excel(
     for key, (row, incoming_payload) in incoming_rows.items():
         active_entry = active_rows.get(key)
         if active_entry is None:
+            change_type = "new"
+            changed_fields: list[str] = []
             nuove += 1
-            if len(preview_items) < 50:
-                preview_items.append(
-                    CatCapacitasImportPreviewDiffItemResponse(
-                        key=key,
-                        change_type="new",
-                        cco=_clean_optional_string(row.get("cco")),
-                        cod_comune_capacitas=int(row.get("cod_comune_capacitas")) if pd.notna(row.get("cod_comune_capacitas")) else None,
-                        foglio=str(row.get("foglio") or "") or None,
-                        particella=str(row.get("particella") or "") or None,
-                        subalterno=_clean_optional_string(row.get("subalterno")),
-                        codice_fiscale=_clean_optional_string(row.get("codice_fiscale")),
-                        denominazione=_clean_optional_string(row.get("denominazione")),
-                        changed_fields=[],
-                    )
-                )
-            continue
-
-        _, active_payload = active_entry
-        changed_fields = sorted(field for field, value in incoming_payload.items() if active_payload.get(field) != value)
-        if changed_fields:
-            modificate += 1
-            if len(preview_items) < 50:
-                preview_items.append(
-                    CatCapacitasImportPreviewDiffItemResponse(
-                        key=key,
-                        change_type="changed",
-                        cco=_clean_optional_string(row.get("cco")),
-                        cod_comune_capacitas=int(row.get("cod_comune_capacitas")) if pd.notna(row.get("cod_comune_capacitas")) else None,
-                        foglio=str(row.get("foglio") or "") or None,
-                        particella=str(row.get("particella") or "") or None,
-                        subalterno=_clean_optional_string(row.get("subalterno")),
-                        codice_fiscale=_clean_optional_string(row.get("codice_fiscale")),
-                        denominazione=_clean_optional_string(row.get("denominazione")),
-                        changed_fields=changed_fields,
-                    )
-                )
         else:
-            invariate += 1
+            _, active_payload = active_entry
+            changed_fields = sorted(field for field, value in incoming_payload.items() if active_payload.get(field) != value)
+            if not changed_fields:
+                invariate += 1
+                continue
+            change_type = "changed"
+            modificate += 1
+        if len(preview_items) < 50:
+            preview_items.append(
+                CatCapacitasImportPreviewDiffItemResponse(
+                    key=key,
+                    change_type=change_type,
+                    cco=_clean_optional_string(row.get("cco")),
+                    cod_comune_capacitas=int(row.get("cod_comune_capacitas")) if pd.notna(row.get("cod_comune_capacitas")) else None,
+                    foglio=str(row.get("foglio") or "") or None,
+                    particella=str(row.get("particella") or "") or None,
+                    subalterno=_clean_optional_string(row.get("subalterno")),
+                    codice_fiscale=_clean_optional_string(row.get("codice_fiscale")),
+                    denominazione=_clean_optional_string(row.get("denominazione")),
+                    changed_fields=changed_fields,
+                )
+            )
 
     for key, (utenza, _) in active_rows.items():
         if key in incoming_rows:
