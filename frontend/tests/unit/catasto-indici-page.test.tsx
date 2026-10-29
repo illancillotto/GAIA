@@ -596,4 +596,74 @@ describe("Catasto indici page", () => {
       ["5. 293 · Terralba Est", "5 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
     ]);
   });
+
+  test.each([
+    {
+      name: "reliable ruolo metrics with reference hectares",
+      overview: { ...rankingOverview(true), items: [{ ...rankingOverview(true).items[0], hectares_reference_total: "6", particelle_con_anagrafica_count: 3 }] },
+      cards: [
+        ["Particelle", "9", "Particelle correnti nell'indice"],
+        ["Sup. irrigata", "3,0 ha", "Somma dalle righe ruolo collegate"],
+        ["Importo ruolo", "1000 €", "Manut. 0 € · Irrig. 0 € · Ist. 0 €"],
+        ["Ha riferimento", "6,0 ha", "Valore dal quadro distretti fornito"],
+        ["EUR / ha medio", "333 €", "Importo ruolo medio per ettaro irrigato"],
+        ["Ha / particella", "0,3 ha", "Media sulle 9 particelle con ruolo"],
+        ["Copertura anagrafica", "33,3%", "3 particelle con anagrafica collegata"],
+        ["Ha ruolo / riferimento", "50,0%", "Rapporto tra ettari irrigati e quadro di riferimento distretti"],
+      ],
+    },
+    {
+      name: "reliable ruolo metrics without importo, ruolo particelle or reference",
+      overview: { ...rankingOverview(true), items: [{ ...rankingOverview(true).items[0], importo_ruolo: "0", ruolo_particelle_count: 0 }] },
+      cards: [
+        ["Particelle", "9", "Particelle correnti nell'indice"],
+        ["Sup. irrigata", "3,0 ha", "Somma dalle righe ruolo collegate"],
+        ["Importo ruolo", "0 €", "Manut. 0 € · Irrig. 0 € · Ist. 0 €"],
+        ["Ha riferimento", "—", "Valore dal quadro distretti fornito"],
+        ["EUR / ha medio", "—", "Importo ruolo medio per ettaro irrigato"],
+        ["Ha / particella", "—", "Media sulle 0 particelle con ruolo"],
+        ["Copertura anagrafica", "0,0%", "0 particelle con anagrafica collegata"],
+        ["Ha ruolo / riferimento", "—", "Rapporto tra ettari irrigati e quadro di riferimento distretti"],
+      ],
+    },
+    {
+      name: "unreliable ruolo metrics",
+      overview: { ...rankingOverview(false), items: [{ ...rankingOverview(false).items[0], hectares_reference_total: "6", ruolo_metrics_invalid_count: 4 }] },
+      cards: [
+        ["Particelle", "9", "Particelle correnti nell'indice"],
+        ["Sup. irrigata", "Dato non affidabile", "Valore sospeso: dataset ruolo 2025 incoerente"],
+        ["Importo ruolo", "Dato non affidabile", "Dipende dalle righe ruolo non affidabili"],
+        ["Ha riferimento", "6,0 ha", "Valore dal quadro distretti fornito"],
+        ["EUR / ha medio", "—", "Non calcolabile su dataset ruolo non affidabile"],
+        ["Ha / particella", "—", "Dato sospeso su 4 righe incoerenti"],
+        ["Copertura anagrafica", "—", "0 particelle con anagrafica collegata"],
+        ["Ha ruolo / riferimento", "—", "Non calcolabile su dataset ruolo non affidabile"],
+      ],
+    },
+    {
+      name: "no selected indice",
+      overview: { ...rankingOverview(true), items: [] },
+      cards: [
+        ["Particelle", "0", "Particelle correnti nell'indice"],
+        ["Sup. irrigata", "Dato non affidabile", "Valore sospeso: dataset ruolo 2025 incoerente"],
+        ["Importo ruolo", "Dato non affidabile", "Dipende dalle righe ruolo non affidabili"],
+        ["Ha riferimento", "—", "Valore dal quadro distretti fornito"],
+        ["EUR / ha medio", "—", "Non calcolabile su dataset ruolo non affidabile"],
+        ["Ha / particella", "—", "Dato sospeso su 0 righe incoerenti"],
+        ["Copertura anagrafica", "—", "0 particelle con anagrafica collegata"],
+        ["Ha ruolo / riferimento", "—", "Non calcolabile su dataset ruolo non affidabile"],
+      ],
+    },
+  ])("renders the selection detail cards for $name", async ({ overview, cards }) => {
+    mocks.catastoGetIndiciOverview.mockResolvedValue(overview);
+
+    render(<CatastoIndiciPage />);
+
+    await waitFor(() => expect(screen.queryByText("Caricamento quadro distretti...")).not.toBeInTheDocument());
+    const detail = screen.getByText("Dettaglio selezione").closest("article") as HTMLElement;
+    const rendered = Array.from(detail.querySelectorAll(".metric-card")).map((card) =>
+      Array.from(card.querySelectorAll("p")).map((node) => node.textContent?.replace(/\s+/g, " ")),
+    );
+    expect(rendered).toEqual(cards);
+  });
 });
