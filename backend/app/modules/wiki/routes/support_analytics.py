@@ -224,7 +224,6 @@ def _build_support_insights(
     feature_rate = feature_requests / total_requests
     bug_rate = bug_reports / total_requests
     linked_ticket_rate = linked_ticket_requests / total_requests
-    feature_ticket_rate = (linked_ticket_requests / feature_requests) if feature_requests else 0
 
     if duplicate_rate >= 0.25:
         insights.append(
@@ -315,14 +314,14 @@ def _build_support_insights(
             )
         )
 
-    if feature_requests >= 3 and feature_ticket_rate < 0.5:
+    if feature_requests >= 3 and linked_ticket_requests / feature_requests < 0.5:
         insights.append(
             WikiSupportInsightRead(
                 insight_type="delivery_bridge_gap",
                 severity="warning",
                 title="Bridge delivery ancora poco tracciato",
                 description="Una parte rilevante delle feature request non è ancora collegata a ticket esterni o a uno stato di delivery esplicito.",
-                metric_value=f"{round(feature_ticket_rate * 100)}%",
+                metric_value=f"{round(linked_ticket_requests / feature_requests * 100)}%",
                 action_hint="Collega le richieste prodotto a ticket esterni e aggiorna il delivery status per rendere il backlog governabile fino al rilascio.",
             )
         )
