@@ -12,27 +12,25 @@ import { DocumentIcon } from "@/components/ui/icons";
 import { getAvvisiBySubject } from "@/lib/ruolo-api";
 import { catastoGetMeterReadingsBySubject, catastoListDistretti } from "@/lib/api/catasto";
 import { getUtenzeSubjectPaymentNotices } from "@/lib/api";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CatDistretto, CatMeterReading } from "@/types/catasto";
 import type { AnagraficaPaymentNotice } from "@/types/api";
 import type { RuoloAvvisoListItemResponse } from "@/types/ruolo";
 import { parseNumeric } from "./number-format";
+import { UtenzeMeterReadingYearCard } from "./utenze-meter-reading-year-card";
+import {
+  costSourceText,
+  formatConsumption,
+  formatEuro,
+  isManuallyValidated,
+  readingConsumption,
+  warningTone,
+  type YearSummary,
+} from "./utenze-meter-readings-format";
 
 type Props = {
   subjectId: string;
   token: string;
-};
-
-type YearSummary = {
-  year: number;
-  items: CatMeterReading[];
-  totalConsumption: number;
-  uniquePoints: number;
-  warningCount: number;
-  validatedCount: number;
-  latestDate: string | null;
-  associatedCost: number | null;
-  costSource: "tariff_rules" | "ruolo_0985" | "payment_notices" | null;
-  tariffCoverage: number;
 };
 
 type SelectedCost = { source: YearSummary["costSource"]; cost: number | null };
@@ -47,32 +45,8 @@ const DISTRETTO_TARIFF_RULES = [
   },
 ] as const;
 
-function formatEuro(value: number | null): string {
-  if (value == null) return "-";
-  return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 2 }).format(value);
-}
-
-function formatConsumption(value: number | null): string {
-  if (value == null) return "-";
-  return `${new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 }).format(value)} mc`;
-}
-
-function readingConsumption(item: CatMeterReading): number | null {
-  const explicitConsumption = parseNumeric(item.consumo_effettivo_mc ?? item.consumo_mc);
-  if (explicitConsumption != null) {
-    return explicitConsumption;
-  }
-  const start = parseNumeric(item.lettura_iniziale);
-  const end = parseNumeric(item.lettura_finale);
-  if (start == null || end == null || end < start) {
-    return null;
-  }
-  return end - start;
-}
-
-function formatPerCubicMeter(cost: number | null, consumption: number): string {
-  if (cost == null || consumption <= 0) return "-";
-  return `${new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 2 }).format(cost / consumption)}/mc`;
+function settledValueOr<T>(result: PromiseSettledResult<T>, fallback: T): T {
+  return result.status === "fulfilled" ? result.value : fallback;
 }
 
 function buildRoleCostByYear(avvisi: RuoloAvvisoListItemResponse[]): Map<number, number> {
@@ -98,13 +72,6 @@ function buildNoticeCostByYear(notices: AnagraficaPaymentNotice[]): Map<number, 
 
 function readingTimestamp(item: CatMeterReading): number {
   return item.data_lettura ? new Date(item.data_lettura).getTime() : 0;
-}
-
-function isManuallyValidated(item: CatMeterReading): boolean {
-  return item.manual_audits.some((audit) => {
-    const newValues = audit.new_values && !Array.isArray(audit.new_values) ? audit.new_values : null;
-    return newValues?.validation_status === "valid";
-  });
 }
 
 function buildYearSummaries(
@@ -173,18 +140,6 @@ function buildYearSummaries(
     .sort((left, right) => right.year - left.year);
 }
 
-function statusTone(item: CatMeterReading): string {
-  if (item.validation_status === "error") return "bg-rose-50 text-rose-700";
-  if (item.validation_status === "warning") return "bg-amber-50 text-amber-700";
-  return "bg-emerald-50 text-emerald-700";
-}
-
-function statusLabel(item: CatMeterReading): string {
-  if (item.validation_status === "error") return "Errore";
-  if (item.validation_status === "warning") return "Warning";
-  return "Valida";
-}
-
 export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
   const [readings, setReadings] = useState<CatMeterReading[]>([]);
   const [distretti, setDistretti] = useState<CatDistretto[]>([]);
@@ -218,11 +173,7 @@ export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
           throw readingsResult.reason;
         }
 
-        if (noticesResult.status === "fulfilled") {
-          setPaymentNotices(noticesResult.value);
-        } else {
-          setPaymentNotices([]);
-        }
+        setPaymentNotices(settledValueOr(noticesResult, []));
 
         if (ruoloResult.status === "fulfilled") {
           setRuoloAvvisi(ruoloResult.value);
@@ -236,13 +187,9 @@ export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
           }
         }
 
-        if (distrettiResult.status === "fulfilled") {
-          setDistretti(distrettiResult.value);
-        } else {
-          setDistretti([]);
-        }
+        setDistretti(settledValueOr(distrettiResult, []));
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento letture contatori soggetto");
+        setError(errorMessageOr(loadError, "Errore caricamento letture contatori soggetto"));
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -333,15 +280,7 @@ export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
             compact
             eyebrow="Costo ultimo anno"
             value={formatEuro(latestYear.associatedCost)}
-            description={
-              latestYear.costSource === "tariff_rules"
-                ? `Tariffa distrettuale stimata - medio ${formatPerCubicMeter(latestYear.associatedCost, latestYear.totalConsumption)}`
-                : latestYear.costSource === "ruolo_0985"
-                ? `Voce Ruolo 0985 - medio ${formatPerCubicMeter(latestYear.associatedCost, latestYear.totalConsumption)}`
-                : latestYear.costSource === "payment_notices"
-                  ? `Fallback carico avvisi - medio ${formatPerCubicMeter(latestYear.associatedCost, latestYear.totalConsumption)}`
-                  : "Nessun costo economico disponibile"
-            }
+            description={costSourceText(latestYear).heroDescription}
             tone="warning"
           />
           <ModuleWorkspaceMiniStat
@@ -355,7 +294,7 @@ export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
             eyebrow="Warning aperti"
             value={totalWarnings}
             description="Somma delle letture ancora in warning nello storico disponibile"
-            tone={totalWarnings > 0 ? "warning" : "default"}
+            tone={warningTone(totalWarnings)}
           />
         </div>
       </ModuleWorkspaceHero>
@@ -368,81 +307,7 @@ export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
 
       <div className="space-y-3">
         {yearSummaries.map((summary) => (
-          <article key={summary.year} className="rounded-[24px] border border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] px-4 py-4 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-lg font-semibold text-gray-900">{summary.year}</p>
-                  {summary.year === latestYear.year ? (
-                    <span className="rounded-full bg-[#eef3ec] px-2.5 py-1 text-xs font-medium text-[#1D4E35]">Anno piu recente</span>
-                  ) : null}
-                </div>
-                <p className="mt-1 text-sm text-gray-500">
-                  {summary.latestDate ? `Ultima lettura ${summary.latestDate}` : "Data ultima lettura non disponibile"}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs uppercase tracking-[0.16em] text-gray-400">Costo associato</p>
-                <p className="mt-1 text-sm font-semibold text-gray-900">{formatEuro(summary.associatedCost)}</p>
-                <p className="mt-1 text-xs text-gray-500">
-                  {summary.costSource === "tariff_rules"
-                    ? `Fonte tariffa distrettuale (${summary.tariffCoverage}/${summary.items.length} letture)`
-                    : summary.costSource === "ruolo_0985"
-                    ? "Fonte Ruolo 0985"
-                    : summary.costSource === "payment_notices"
-                      ? "Fallback avvisi pagamento"
-                      : "Nessuna fonte economica"}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 grid gap-3 md:grid-cols-4">
-              <ModuleWorkspaceMiniStat compact eyebrow="Consumo" value={formatConsumption(summary.totalConsumption)} description="Totale annuo delle letture contatore." tone="success" />
-              <ModuleWorkspaceMiniStat compact eyebrow="Punti/contatori" value={summary.uniquePoints} description={`${summary.items.length} letture registrate nell'anno.`} />
-              <ModuleWorkspaceMiniStat compact eyebrow="Warning" value={summary.warningCount} description="Letture ancora da confermare o correggere." tone={summary.warningCount > 0 ? "warning" : "default"} />
-              <ModuleWorkspaceMiniStat compact eyebrow="Validate manualmente" value={summary.validatedCount} description={`Medio ${formatPerCubicMeter(summary.associatedCost, summary.totalConsumption)}`} />
-            </div>
-
-            <div className="mt-4 space-y-3">
-              {summary.items.map((item) => (
-                <div key={item.id} className="rounded-2xl border border-gray-100 bg-white px-4 py-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-gray-900">{item.punto_consegna}</p>
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusTone(item)}`}>{statusLabel(item)}</span>
-                        {isManuallyValidated(item) ? (
-                          <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700">Validata manualmente</span>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 text-xs text-gray-500">
-                        Matricola {item.matricola || "-"} - {item.data_lettura || "Data non disponibile"} - {item.tariffa || "Tariffa non disponibile"}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xs uppercase tracking-[0.16em] text-gray-400">Consumo</p>
-                      <p className="mt-1 text-sm font-semibold text-gray-900">{formatConsumption(readingConsumption(item))}</p>
-                    </div>
-                  </div>
-                  {(item.intervento_da_eseguire || item.validation_messages.length > 0) ? (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {item.intervento_da_eseguire ? (
-                        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">Intervento: {item.intervento_da_eseguire}</span>
-                      ) : null}
-                      {item.validation_messages
-                        .filter((message) => message.level === "warning")
-                        .slice(0, 2)
-                        .map((message) => (
-                          <span key={`${item.id}-${message.code}`} className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">
-                            {message.message}
-                          </span>
-                        ))}
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </article>
+          <UtenzeMeterReadingYearCard key={summary.year} summary={summary} isLatest={summary.year === latestYear.year} />
         ))}
       </div>
 
