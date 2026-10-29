@@ -29,6 +29,17 @@ import {
   type PersistedUnresolvedRow,
 } from "@/features/operazioni/api/client";
 
+import {
+  ConsumptionExplorerLayout,
+  ConsumptionRowCard,
+  formatEuro,
+  formatLiters,
+  OPERATOR_EXPLORER_COPY,
+  selectConsumptionRows,
+  UnknownOperatorLabel,
+  VEHICLE_EXPLORER_COPY,
+  type FuelTopItem,
+} from "./consumption-explorer-sections";
 import { OperatorQuickModalDetail } from "./operator-quick-modal-sections";
 import { UnresolvedTransactionsTable } from "./unresolved-transactions-table";
 
@@ -41,25 +52,6 @@ interface AvailablePeriods { years: number[]; quarters: QuarterPeriod[]; months:
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface TimeSeriesPoint { period: string; value: number }
-interface FuelStationUsageItem { station_name: string; refuel_count: number; total_liters: number; total_cost: number }
-interface FuelRelatedUsageItem { id: string; label: string; refuel_count: number; total_liters: number; total_cost: number; avg_price_per_liter?: number | null; avg_refuel_cost?: number | null; avg_liters_per_refuel?: number | null; [key: string]: unknown }
-interface FuelTopItem {
-  id: string;
-  label: string;
-  total_liters: number;
-  total_cost: number;
-  refuel_count: number;
-  total_km?: number | null;
-  avg_consumption_l_per_100km?: number | null;
-  consumption_coefficient?: number | null;
-  consumption_judgement?: string | null;
-  avg_price_per_liter?: number | null;
-  avg_refuel_cost?: number | null;
-  avg_liters_per_refuel?: number | null;
-  top_stations?: FuelStationUsageItem[];
-  related?: FuelRelatedUsageItem[];
-  [key: string]: unknown
-}
 interface KmTopItem { id: string; label: string; total_km: number; session_count: number; avg_km_per_session?: number | null; [key: string]: unknown }
 interface WorkHoursOperatorItem { operator_id: string; operator_name: string; total_hours: number; activity_count: number; [key: string]: unknown }
 interface WorkHoursTeamItem { team_id: string; team_name: string; total_hours: number; operator_count: number; [key: string]: unknown }
@@ -237,17 +229,6 @@ function LoadingCard() {
   );
 }
 
-function InlineHelp({ text }: { text: string }) {
-  return (
-    <span
-      title={text}
-      className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-gray-300 bg-white text-[10px] font-semibold text-gray-500 cursor-help"
-    >
-      ?
-    </span>
-  );
-}
-
 function OperatorQuickModal({
   open,
   operatorId,
@@ -399,35 +380,6 @@ function UnresolvedTransactionsModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function formatLiters(value: number | null | undefined): string {
-  return value == null ? "—" : `${Number(value).toLocaleString("it-IT", { maximumFractionDigits: 2 })} L`;
-}
-
-function formatKilometers(value: number | null | undefined): string {
-  return value == null
-    ? "—"
-    : `${Number(value).toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
-}
-
-function formatEuro(value: number | null | undefined, digits = 2): string {
-  return value == null ? "—" : `€ ${Number(value).toLocaleString("it-IT", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
-}
-
-function formatConsumption(value: number | null | undefined): string {
-  return value == null ? "—" : Number(value).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function consumptionTone(judgement: string | null | undefined): string {
-  if (judgement === "OK") return "border-emerald-200 bg-emerald-50 text-emerald-700";
-  if (judgement === "Alto") return "border-amber-200 bg-amber-50 text-amber-700";
-  if (judgement) return "border-rose-200 bg-rose-50 text-rose-700";
-  return "border-gray-200 bg-white text-gray-500";
-}
-
-function asNumber(value: number | null | undefined): number {
-  return value ?? Number.NEGATIVE_INFINITY;
-}
-
 function VehicleConsumptionExplorer({ rows }: { rows: FuelTopItem[] }) {
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -438,166 +390,54 @@ function VehicleConsumptionExplorer({ rows }: { rows: FuelTopItem[] }) {
     return <p className="py-4 text-center text-sm text-gray-400">Nessun dato disponibile</p>;
   }
 
-  const normalizedSearch = search.trim().toLowerCase();
-  const filteredRows = normalizedSearch
-    ? rows.filter((row) => row.label.toLowerCase().includes(normalizedSearch))
-    : rows;
-  const sortedRows = [...filteredRows].sort((a, b) => {
-    switch (sortBy) {
-      case "name_asc":
-        return a.label.localeCompare(b.label, "it");
-      case "km_desc":
-        return asNumber((b.total_km as number | null | undefined) ?? null) - asNumber((a.total_km as number | null | undefined) ?? null);
-      case "cost_desc":
-        return asNumber(b.total_cost) - asNumber(a.total_cost);
-      case "refuels_desc":
-        return b.refuel_count - a.refuel_count;
-      case "consumption_desc":
-        return asNumber((b.avg_consumption_l_per_100km as number | null | undefined) ?? null) - asNumber((a.avg_consumption_l_per_100km as number | null | undefined) ?? null);
-      case "liters_desc":
-      default:
-        return asNumber(b.total_liters) - asNumber(a.total_liters);
-    }
-  });
-  const visibleRows = showAll || normalizedSearch ? sortedRows : sortedRows.slice(0, 6);
+  const { filteredRows, visibleRows } = selectConsumptionRows(rows, search, sortBy, showAll);
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-xs text-gray-500">
-          <span>Ogni riga mostra il riepilogo consumo; espandi per vedere le stazioni più usate.</span>
-          <InlineHelp text="L/100km indica i litri consumati ogni 100 km. Consumo confronta il valore rilevato con un riferimento atteso per quel tipo di mezzo. €/L è il costo medio per litro, € medio il costo medio per rifornimento, L medi i litri medi per rifornimento." />
-        </p>
-        {rows.length > 6 ? (
-          <button
-            type="button"
-            onClick={() => setShowAll((current) => !current)}
-            className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
-          >
-            {showAll ? "Mostra meno" : `Mostra tutti (${rows.length})`}
-          </button>
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[#e8ede7] bg-[#f8faf8] px-3 py-3">
-        <label className="min-w-[220px] flex-1">
-          <span className="sr-only">Cerca veicolo</span>
-          <input
-            type="text"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cerca targa o mezzo"
-            className="w-full rounded-full border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-[#9db7a5] focus:ring-2 focus:ring-[#dbe9de]"
+    <ConsumptionExplorerLayout
+      copy={VEHICLE_EXPLORER_COPY}
+      totalCount={rows.length}
+      showAll={showAll}
+      onToggleShowAll={() => setShowAll((current) => !current)}
+      search={search}
+      onSearchChange={setSearch}
+      sortBy={sortBy}
+      onSortChange={setSortBy}
+      resultCount={filteredRows.length}
+      visibleCount={visibleRows.length}
+    >
+      {visibleRows.map((row, index) => {
+        const stationRows = (row.top_stations ?? []).map((station) => ({
+          station: station.station_name,
+          total_liters: station.total_liters,
+          total_cost: station.total_cost,
+          refuel_count: station.refuel_count,
+        }));
+        return (
+          <ConsumptionRowCard
+            key={row.id}
+            copy={VEHICLE_EXPLORER_COPY}
+            row={row}
+            index={index}
+            isExpanded={Boolean(expanded[row.id])}
+            onToggle={() => setExpanded((current) => ({ ...current, [row.id]: !current[row.id] }))}
+            labelContent={<p className="truncate text-[13px] font-semibold text-gray-900">{row.label}</p>}
+            extraStatValue={formatLiters(row.avg_liters_per_refuel)}
+            detailCount={stationRows.length}
+            detailTable={
+              <TopTable
+                rows={stationRows}
+                columns={[
+                  { key: "station", label: "Stazione" },
+                  { key: "total_liters", label: "Litri", align: "right", format: (v) => formatLiters(Number(v)) },
+                  { key: "total_cost", label: "Costo", align: "right", format: (v) => formatEuro(Number(v)) },
+                  { key: "refuel_count", label: "Riforn.", align: "right" },
+                ]}
+              />
+            }
           />
-        </label>
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-gray-500">
-            <span>Ordina</span>
-            <select
-              value={sortBy}
-              onChange={(event) => setSortBy(event.target.value)}
-              className="rounded-full border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 outline-none transition focus:border-[#9db7a5] focus:ring-2 focus:ring-[#dbe9de]"
-            >
-              <option value="liters_desc">Litri ↓</option>
-              <option value="km_desc">Km ↓</option>
-              <option value="consumption_desc">L/100km ↓</option>
-              <option value="cost_desc">Costo ↓</option>
-              <option value="refuels_desc">Rifornimenti ↓</option>
-              <option value="name_asc">Nome A-Z</option>
-            </select>
-          </label>
-          <span className="text-xs text-gray-500">
-            {filteredRows.length} risultati
-          </span>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        {visibleRows.map((row, index) => {
-          const stationRows = (row.top_stations ?? []).map((station) => ({
-            station: station.station_name,
-            total_liters: station.total_liters,
-            total_cost: station.total_cost,
-            refuel_count: station.refuel_count,
-          }));
-          const isExpanded = Boolean(expanded[row.id]);
-          return (
-            <div key={row.id} className="overflow-hidden rounded-[20px] border border-[#e4e8e2] bg-[linear-gradient(180deg,_#ffffff,_#fafcf9)] shadow-sm">
-              <button
-                type="button"
-                onClick={() => setExpanded((current) => ({ ...current, [row.id]: !current[row.id] }))}
-                className="w-full px-3.5 py-2.5 text-left transition hover:bg-[#f7faf7]"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#edf5f0] px-1.5 text-[10px] font-semibold text-[#1D4E35]">
-                        {index + 1}
-                      </span>
-                      <p className="truncate text-[13px] font-semibold text-gray-900">{row.label}</p>
-                      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${consumptionTone(row.consumption_judgement as string | null | undefined)}`}>
-                        {row.consumption_judgement ?? "—"}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap gap-1 text-[10px] text-gray-500">
-                      <span title="Litri totali riforniti dal mezzo nel periodo selezionato." className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">{formatLiters(row.total_liters)}</span>
-                      <span title="Chilometri percorsi dal mezzo nel periodo, stimati dalle sessioni chiuse." className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">{formatKilometers((row.total_km as number | null | undefined) ?? null)}</span>
-                      <span title="Consumo medio espresso in litri ogni 100 chilometri." className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">L/100km {formatConsumption((row.avg_consumption_l_per_100km as number | null | undefined) ?? null)}</span>
-                      <span className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">{formatEuro(row.total_cost)}</span>
-                      <span title="Numero totale di rifornimenti registrati per il mezzo nel periodo." className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">{row.refuel_count} riforn.</span>
-                    </div>
-                  </div>
-                  <div className="grid shrink-0 grid-cols-2 gap-1 text-right text-[10px] text-gray-500 sm:grid-cols-3">
-                    <div className="rounded-lg border border-[#eef2ec] bg-white px-2 py-1">
-                      <p className="flex items-center justify-end gap-1">€/L <InlineHelp text="Costo medio per litro calcolato sui rifornimenti del mezzo nel periodo." /></p>
-                      <p className="mt-0.5 font-semibold text-gray-900">{formatEuro(row.avg_price_per_liter ?? null, 3)}</p>
-                    </div>
-                    <div className="rounded-lg border border-[#eef2ec] bg-white px-2 py-1">
-                      <p className="flex items-center justify-end gap-1">€ medio <InlineHelp text="Costo medio di ciascun rifornimento del mezzo nel periodo." /></p>
-                      <p className="mt-0.5 font-semibold text-gray-900">{formatEuro(row.avg_refuel_cost ?? null)}</p>
-                    </div>
-                    <div className="col-span-2 rounded-lg border border-[#eef2ec] bg-white px-2 py-1 sm:col-span-1">
-                      <p className="flex items-center justify-end gap-1">L medi <InlineHelp text="Litri medi caricati per ogni rifornimento del mezzo nel periodo." /></p>
-                      <p className="mt-0.5 font-semibold text-gray-900">{formatLiters(row.avg_liters_per_refuel ?? null)}</p>
-                    </div>
-                  </div>
-                </div>
-              </button>
-
-              {isExpanded ? (
-                <div className="border-t border-[#eef2ec] bg-[#f8fbf8] px-4 py-4">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">
-                      <span>Stazioni di servizio più usate</span>
-                      <InlineHelp text="Mostra i distributori più frequenti per il mezzo selezionato, ordinati per utilizzo nel periodo." />
-                    </p>
-                    <span className="text-xs text-gray-500">{stationRows.length} stazioni</span>
-                  </div>
-                  {stationRows.length === 0 ? (
-                    <p className="text-sm text-gray-400">Nessuna stazione associata nel periodo.</p>
-                  ) : (
-                    <TopTable
-                      rows={stationRows}
-                      columns={[
-                        { key: "station", label: "Stazione" },
-                        { key: "total_liters", label: "Litri", align: "right", format: (v) => formatLiters(Number(v)) },
-                        { key: "total_cost", label: "Costo", align: "right", format: (v) => formatEuro(Number(v)) },
-                        { key: "refuel_count", label: "Riforn.", align: "right" },
-                      ]}
-                    />
-                  )}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-        {visibleRows.length === 0 ? (
-          <div className="rounded-[18px] border border-dashed border-[#d8dfd8] bg-[#f8faf8] px-4 py-6 text-center text-sm text-gray-500">
-            Nessun veicolo trovato con il filtro corrente.
-          </div>
-        ) : null}
-      </div>
-    </div>
+        );
+      })}
+    </ConsumptionExplorerLayout>
   );
 }
 
@@ -617,195 +457,65 @@ function OperatorConsumptionExplorer({
     return <p className="py-4 text-center text-sm text-gray-400">Nessun dato disponibile</p>;
   }
 
-  const normalizedSearch = search.trim().toLowerCase();
-  const filteredRows = normalizedSearch
-    ? rows.filter((row) => row.label.toLowerCase().includes(normalizedSearch))
-    : rows;
-  const sortedRows = [...filteredRows].sort((a, b) => {
-    switch (sortBy) {
-      case "name_asc":
-        return a.label.localeCompare(b.label, "it");
-      case "km_desc":
-        return asNumber((b.total_km as number | null | undefined) ?? null) - asNumber((a.total_km as number | null | undefined) ?? null);
-      case "cost_desc":
-        return asNumber(b.total_cost) - asNumber(a.total_cost);
-      case "refuels_desc":
-        return b.refuel_count - a.refuel_count;
-      case "consumption_desc":
-        return asNumber((b.avg_consumption_l_per_100km as number | null | undefined) ?? null) - asNumber((a.avg_consumption_l_per_100km as number | null | undefined) ?? null);
-      case "liters_desc":
-      default:
-        return asNumber(b.total_liters) - asNumber(a.total_liters);
-    }
-  });
-  const visibleRows = showAll || normalizedSearch ? sortedRows : sortedRows.slice(0, 6);
+  const { filteredRows, visibleRows } = selectConsumptionRows(rows, search, sortBy, showAll);
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-xs text-gray-500">
-          <span>Righe espandibili con il riepilogo consumo e il dettaglio mezzi usati per ciascun operatore.</span>
-          <InlineHelp text="Relazioni uso mostra i mezzi associati all'operatore nel periodo e i relativi consumi. Le metriche L/100km, €/L, € medio e L medi sono calcolate sui rifornimenti attribuiti all'operatore." />
-        </p>
-        {rows.length > 6 ? (
-          <button
-            type="button"
-            onClick={() => setShowAll((current) => !current)}
-            className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
-          >
-            {showAll ? "Mostra meno" : `Mostra tutti (${rows.length})`}
-          </button>
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[#e8ede7] bg-[#f8faf8] px-3 py-3">
-        <label className="min-w-[220px] flex-1">
-          <span className="sr-only">Cerca operatore</span>
-          <input
-            type="text"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cerca operatore"
-            className="w-full rounded-full border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-[#9db7a5] focus:ring-2 focus:ring-[#dbe9de]"
+    <ConsumptionExplorerLayout
+      copy={OPERATOR_EXPLORER_COPY}
+      totalCount={rows.length}
+      showAll={showAll}
+      onToggleShowAll={() => setShowAll((current) => !current)}
+      search={search}
+      onSearchChange={setSearch}
+      sortBy={sortBy}
+      onSortChange={setSortBy}
+      resultCount={filteredRows.length}
+      visibleCount={visibleRows.length}
+    >
+      {visibleRows.map((row, index) => {
+        const isUnknown = row.id === "unknown";
+        const relatedRows = (row.related ?? []).map((related) => ({
+          label: related.label,
+          total_liters: related.total_liters,
+          total_cost: related.total_cost,
+          avg_price_per_liter: related.avg_price_per_liter,
+          avg_liters_per_refuel: related.avg_liters_per_refuel,
+          refuel_count: related.refuel_count,
+        }));
+        return (
+          <ConsumptionRowCard
+            key={row.id}
+            copy={OPERATOR_EXPLORER_COPY}
+            row={row}
+            index={index}
+            isExpanded={Boolean(expanded[row.id])}
+            onToggle={() => setExpanded((current) => ({ ...current, [row.id]: !current[row.id] }))}
+            labelContent={
+              isUnknown ? (
+                <UnknownOperatorLabel onResolveClick={onResolveClick} />
+              ) : (
+                <p className="truncate text-[13px] font-semibold text-gray-900">{row.label}</p>
+              )
+            }
+            extraStatValue={relatedRows.length}
+            detailCount={relatedRows.length}
+            detailTable={
+              <TopTable
+                rows={relatedRows}
+                columns={[
+                  { key: "label", label: "Mezzo" },
+                  { key: "total_liters", label: "Litri", align: "right", format: (v) => formatLiters(Number(v)) },
+                  { key: "total_cost", label: "Costo", align: "right", format: (v) => formatEuro(Number(v)) },
+                  { key: "avg_price_per_liter", label: "€/L", align: "right", format: (v) => (v == null ? "—" : formatEuro(Number(v), 3)) },
+                  { key: "avg_liters_per_refuel", label: "L medi", align: "right", format: (v) => (v == null ? "—" : formatLiters(Number(v))) },
+                  { key: "refuel_count", label: "Riforn.", align: "right" },
+                ]}
+              />
+            }
           />
-        </label>
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-gray-500">
-            <span>Ordina</span>
-            <select
-              value={sortBy}
-              onChange={(event) => setSortBy(event.target.value)}
-              className="rounded-full border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 outline-none transition focus:border-[#9db7a5] focus:ring-2 focus:ring-[#dbe9de]"
-            >
-              <option value="liters_desc">Litri ↓</option>
-              <option value="km_desc">Km ↓</option>
-              <option value="consumption_desc">L/100km ↓</option>
-              <option value="cost_desc">Costo ↓</option>
-              <option value="refuels_desc">Rifornimenti ↓</option>
-              <option value="name_asc">Nome A-Z</option>
-            </select>
-          </label>
-          <span className="text-xs text-gray-500">
-            {filteredRows.length} risultati
-          </span>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        {visibleRows.map((row, index) => {
-          const isUnknown = row.id === "unknown";
-          const relatedRows = (row.related ?? []).map((related) => ({
-            label: related.label,
-            total_liters: related.total_liters,
-            total_cost: related.total_cost,
-            avg_price_per_liter: related.avg_price_per_liter ?? null,
-            avg_liters_per_refuel: related.avg_liters_per_refuel ?? null,
-            refuel_count: related.refuel_count,
-          }));
-          const isExpanded = Boolean(expanded[row.id]);
-          return (
-            <div key={row.id} className="overflow-hidden rounded-[20px] border border-[#e4e8e2] bg-[linear-gradient(180deg,_#ffffff,_#fafcf9)] shadow-sm">
-              <button
-                type="button"
-                onClick={() => setExpanded((current) => ({ ...current, [row.id]: !current[row.id] }))}
-                className="w-full px-3.5 py-2.5 text-left transition hover:bg-[#f7faf7]"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#eef2ff] px-1.5 text-[10px] font-semibold text-[#3650a6]">
-                        {index + 1}
-                      </span>
-                      {isUnknown ? (
-                        <span className="inline-flex flex-wrap items-baseline gap-1.5">
-                          <span className="text-sm font-semibold italic text-gray-500">Non identificato</span>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onResolveClick();
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                onResolveClick();
-                              }
-                            }}
-                            className="text-[11px] text-amber-600 underline underline-offset-2 hover:text-amber-800"
-                          >
-                            risolvi anomalie
-                          </span>
-                        </span>
-                      ) : (
-                        <p className="truncate text-[13px] font-semibold text-gray-900">{row.label}</p>
-                      )}
-                      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${consumptionTone(row.consumption_judgement as string | null | undefined)}`}>
-                        {row.consumption_judgement ?? "—"}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap gap-1 text-[10px] text-gray-500">
-                      <span title="Litri totali attribuiti all'operatore nel periodo selezionato." className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">{formatLiters(row.total_liters)}</span>
-                      <span title="Chilometri associati all'operatore nel periodo, stimati dalle sessioni chiuse." className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">{formatKilometers((row.total_km as number | null | undefined) ?? null)}</span>
-                      <span title="Consumo medio espresso in litri ogni 100 chilometri per l'operatore." className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">L/100km {formatConsumption((row.avg_consumption_l_per_100km as number | null | undefined) ?? null)}</span>
-                      <span className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">{formatEuro(row.total_cost)}</span>
-                      <span title="Numero totale di rifornimenti attribuiti all'operatore nel periodo." className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5">{row.refuel_count} riforn.</span>
-                    </div>
-                  </div>
-                  <div className="grid shrink-0 grid-cols-2 gap-1 text-right text-[10px] text-gray-500 sm:grid-cols-3">
-                    <div className="rounded-lg border border-[#eef2ec] bg-white px-2 py-1">
-                      <p className="flex items-center justify-end gap-1">€/L <InlineHelp text="Costo medio per litro dei rifornimenti attribuiti all'operatore." /></p>
-                      <p className="mt-0.5 font-semibold text-gray-900">{formatEuro(row.avg_price_per_liter ?? null, 3)}</p>
-                    </div>
-                    <div className="rounded-lg border border-[#eef2ec] bg-white px-2 py-1">
-                      <p className="flex items-center justify-end gap-1">€ medio <InlineHelp text="Costo medio per rifornimento attribuito all'operatore nel periodo." /></p>
-                      <p className="mt-0.5 font-semibold text-gray-900">{formatEuro(row.avg_refuel_cost ?? null)}</p>
-                    </div>
-                    <div className="col-span-2 rounded-lg border border-[#eef2ec] bg-white px-2 py-1 sm:col-span-1">
-                      <p className="flex items-center justify-end gap-1">Mezzi <InlineHelp text="Numero di mezzi associati all'operatore nel dettaglio espandibile." /></p>
-                      <p className="mt-0.5 font-semibold text-gray-900">{relatedRows.length}</p>
-                    </div>
-                  </div>
-                </div>
-              </button>
-
-              {isExpanded ? (
-                <div className="border-t border-[#eef2ec] bg-[#f8fbf8] px-4 py-4">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">
-                      <span>Relazioni uso (operatore → mezzi)</span>
-                      <InlineHelp text="Dettaglio dei mezzi usati dall'operatore con consumi, prezzo medio e frequenza rifornimenti nel periodo." />
-                    </p>
-                    <span className="text-xs text-gray-500">{relatedRows.length} mezzi</span>
-                  </div>
-                  {relatedRows.length === 0 ? (
-                    <p className="text-sm text-gray-400">Nessun mezzo associabile nel periodo.</p>
-                  ) : (
-                    <TopTable
-                      rows={relatedRows}
-                      columns={[
-                        { key: "label", label: "Mezzo" },
-                        { key: "total_liters", label: "Litri", align: "right", format: (v) => formatLiters(Number(v)) },
-                        { key: "total_cost", label: "Costo", align: "right", format: (v) => formatEuro(Number(v)) },
-                        { key: "avg_price_per_liter", label: "€/L", align: "right", format: (v) => (v == null ? "—" : formatEuro(Number(v), 3)) },
-                        { key: "avg_liters_per_refuel", label: "L medi", align: "right", format: (v) => (v == null ? "—" : formatLiters(Number(v))) },
-                        { key: "refuel_count", label: "Riforn.", align: "right" },
-                      ]}
-                    />
-                  )}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-        {visibleRows.length === 0 ? (
-          <div className="rounded-[18px] border border-dashed border-[#d8dfd8] bg-[#f8faf8] px-4 py-6 text-center text-sm text-gray-500">
-            Nessun operatore trovato con il filtro corrente.
-          </div>
-        ) : null}
-      </div>
-    </div>
+        );
+      })}
+    </ConsumptionExplorerLayout>
   );
 }
 
