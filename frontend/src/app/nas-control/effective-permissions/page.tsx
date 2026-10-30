@@ -15,7 +15,7 @@ import { useDomainData } from "@/hooks/use-domain-data";
 import { calculatePermissionPreview, getEffectivePermissions } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { errorMessageOr, getPermissionLevel } from "@/lib/presentation";
-import type { EffectivePermission, EffectivePermissionPreview } from "@/types/api";
+import type { EffectivePermission, EffectivePermissionPreview, NasGroup, NasUser } from "@/types/api";
 
 type AccessFilter = "all" | "read" | "write" | "denied";
 
@@ -28,6 +28,10 @@ type PermissionRow = {
   isDenied: boolean;
   sourceSummary: string;
 };
+
+function subjectCandidatesFor(subjectType: string, groups: NasGroup[], users: NasUser[]): string[] {
+  return subjectType === "group" ? groups.map((group) => group.name) : users.map((user) => user.username);
+}
 
 export default function EffectivePermissionsPage() {
   const [permissions, setPermissions] = useState<EffectivePermission[]>([]);
@@ -76,10 +80,8 @@ export default function EffectivePermissionsPage() {
   }, [users, shares, groups, username, shareName, groupsInput]);
 
   useEffect(() => {
-    const candidates = subjectType === "group" ? groups.map((group) => group.name) : users.map((user) => user.username);
-    if (!subjectName && candidates[0]) {
-      setSubjectName(candidates[0]);
-    } else if (subjectName && !candidates.includes(subjectName) && candidates[0]) {
+    const candidates = subjectCandidatesFor(subjectType, groups, users);
+    if (candidates[0] && (!subjectName || !candidates.includes(subjectName))) {
       setSubjectName(candidates[0]);
     }
   }, [subjectType, users, groups, subjectName]);
@@ -115,8 +117,6 @@ export default function EffectivePermissionsPage() {
       if (accessFilter === "read" && !row.canRead) return false;
       if (accessFilter === "write" && !row.canWrite) return false;
       if (accessFilter === "denied" && !row.isDenied) return false;
-
-      if (!normalizedSearch) return true;
 
       return [row.nasUser, row.share, row.sourceSummary].some((value) =>
         value.toLowerCase().includes(normalizedSearch),
@@ -186,27 +186,21 @@ export default function EffectivePermissionsPage() {
         header: "Read",
         accessorKey: "canRead",
         cell: ({ row }) => (
-          <span className={row.original.canRead ? "font-medium text-green-600" : "text-gray-300"}>
-            {row.original.canRead ? "✓" : "—"}
-          </span>
+          row.original.canRead ? <span className="font-medium text-green-600">✓</span> : <span className="text-gray-300">—</span>
         ),
       },
       {
         header: "Write",
         accessorKey: "canWrite",
         cell: ({ row }) => (
-          <span className={row.original.canWrite ? "font-medium text-green-600" : "text-gray-300"}>
-            {row.original.canWrite ? "✓" : "—"}
-          </span>
+          row.original.canWrite ? <span className="font-medium text-green-600">✓</span> : <span className="text-gray-300">—</span>
         ),
       },
       {
         header: "Deny",
         accessorKey: "isDenied",
         cell: ({ row }) => (
-          <span className={row.original.isDenied ? "font-medium text-red-500" : "text-gray-300"}>
-            {row.original.isDenied ? "✗" : "—"}
-          </span>
+          row.original.isDenied ? <span className="font-medium text-red-500">✗</span> : <span className="text-gray-300">—</span>
         ),
       },
       {
@@ -329,13 +323,11 @@ export default function EffectivePermissionsPage() {
             <label className="text-sm font-medium text-gray-700">
               Soggetto
               <select className="form-control mt-1" value={subjectName} onChange={(event) => setSubjectName(event.target.value)}>
-                {(subjectType === "group" ? groups.map((group) => group.name) : users.map((user) => user.username)).map(
-                  (value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ),
-                )}
+                {subjectCandidatesFor(subjectType, groups, users).map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
               </select>
             </label>
 

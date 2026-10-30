@@ -202,6 +202,24 @@ describe("EffectivePermissionsPage characterization (R320)", () => {
     ]);
   });
 
+  test("keeps the subject while candidates are missing and realigns only when it leaves the list", async () => {
+    const { rerender } = render(<EffectivePermissionsPage />);
+    await waitFor(() => expect(screen.getByLabelText("Soggetto")).toHaveValue("administrators"));
+    fireEvent.change(screen.getByLabelText("Soggetto"), { target: { value: "contabilita" } });
+
+    mockUseDomainData.mockReturnValue(domain({ groups: [] }));
+    rerender(<EffectivePermissionsPage />);
+    await waitFor(() => expect(within(screen.getByLabelText("Soggetto")).queryAllByRole("option")).toEqual([]));
+
+    mockUseDomainData.mockReturnValue(domain({ groups: [{ id: 12, name: "ufficio" }, { id: 11, name: "contabilita" }] }));
+    rerender(<EffectivePermissionsPage />);
+    await waitFor(() => expect(screen.getByLabelText("Soggetto")).toHaveValue("contabilita"));
+
+    mockUseDomainData.mockReturnValue(domain({ groups: [{ id: 12, name: "ufficio" }] }));
+    rerender(<EffectivePermissionsPage />);
+    await waitFor(() => expect(screen.getByLabelText("Soggetto")).toHaveValue("ufficio"));
+  });
+
   test("submits the preview payload and renders results", async () => {
     mockCalculatePermissionPreview.mockResolvedValue([
       { username: "lbianchi", share_name: "Progetti", can_read: true, can_write: false, is_denied: true, source_summary: "user:lbianchi:read:deny" },
