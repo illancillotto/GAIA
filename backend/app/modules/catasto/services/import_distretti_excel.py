@@ -140,6 +140,11 @@ def _candidate_analysis_item(
     )
 
 
+def _append_preview_anomaly(preview_anomalies: list[dict[str, Any]], anomaly: dict[str, Any]) -> None:
+    if len(preview_anomalies) < 50:
+        preview_anomalies.append(anomaly)
+
+
 def _normalize_comune_key(value: str) -> str:
     return value.strip().upper()
 
@@ -495,17 +500,16 @@ def import_distretti_excel(
 
         if not comune_raw or not foglio or not particella or not num_distretto:
             skipped_missing_fields += 1
-            if len(preview_anomalies) < 50:
-                preview_anomalies.append(
-                    {"riga": row_number, "tipo": "DIST-ROW-MISSING", "comune": comune_raw, "foglio": foglio, "particella": particella}
-                )
+            _append_preview_anomaly(
+                preview_anomalies,
+                {"riga": row_number, "tipo": "DIST-ROW-MISSING", "comune": comune_raw, "foglio": foglio, "particella": particella},
+            )
             continue
 
         resolved_comune = _resolve_comune(comune_raw, comuni_by_capacitas, comuni_by_catastale, comuni_by_name)
         if resolved_comune is None:
             skipped_invalid_comune += 1
-            if len(preview_anomalies) < 50:
-                preview_anomalies.append({"riga": row_number, "tipo": "DIST-COMUNE-NOT-FOUND", "comune": comune_raw})
+            _append_preview_anomaly(preview_anomalies, {"riga": row_number, "tipo": "DIST-COMUNE-NOT-FOUND", "comune": comune_raw})
             continue
         comune = resolved_comune.comune
         if sezione is None:
@@ -530,26 +534,26 @@ def import_distretti_excel(
             duplicate_collapsed += 1
             if not _has_same_distretto(previous, candidate):
                 duplicate_conflicts += 1
-                if len(preview_anomalies) < 50:
-                    preview_anomalies.append(
-                        {
-                            "riga": row_number,
-                            "tipo": "DIST-DUPLICATE-CONFLICT",
-                            "comune": comune.nome_comune,
-                            "foglio": foglio,
-                            "particella": particella,
-                            "distretto_prev": previous.num_distretto,
-                            "distretto_new": candidate.num_distretto,
-                        }
-                    )
+                _append_preview_anomaly(
+                    preview_anomalies,
+                    {
+                        "riga": row_number,
+                        "tipo": "DIST-DUPLICATE-CONFLICT",
+                        "comune": comune.nome_comune,
+                        "foglio": foglio,
+                        "particella": particella,
+                        "distretto_prev": previous.num_distretto,
+                        "distretto_new": candidate.num_distretto,
+                    },
+                )
         row_candidates[key] = candidate
         involved_comuni_ids.add(comune.id)
         comuni_rilevati.add(comune.nome_comune)
         distretti_rilevati.add(num_distretto)
 
-    unique_rows = list(row_candidates.values())
+    total_unique = len(row_candidates)
     if log_callback:
-        log_callback(f"Righe Excel lette: {len(dataframe):,}; chiavi univoche particella: {len(unique_rows):,}")
+        log_callback(f"Righe Excel lette: {len(dataframe):,}; chiavi univoche particella: {total_unique:,}")
 
     particelle_by_key = _load_current_particelle_by_key(db, involved_comuni_ids)
 
@@ -562,23 +566,21 @@ def import_distretti_excel(
     distretti_creati = 0
     distretti_aggiornati = 0
 
-    total_unique = len(unique_rows)
-    for index, row_data in enumerate(unique_rows, start=1):
-        key = (row_data.comune_id, row_data.sezione, row_data.foglio, row_data.particella)
+    for index, (key, row_data) in enumerate(row_candidates.items(), start=1):
         matches = particelle_by_key.get(key)
         if not matches:
             rows_without_match += 1
-            if len(preview_anomalies) < 50:
-                preview_anomalies.append(
-                    {
-                        "riga": row_data.row_number,
-                        "tipo": "DIST-PARTICELLA-NOT-FOUND",
-                        "comune": row_data.comune_nome or row_data.comune_raw,
-                        "sezione": row_data.sezione,
-                        "foglio": row_data.foglio,
-                        "particella": row_data.particella,
-                    }
-                )
+            _append_preview_anomaly(
+                preview_anomalies,
+                {
+                    "riga": row_data.row_number,
+                    "tipo": "DIST-PARTICELLA-NOT-FOUND",
+                    "comune": row_data.comune_nome or row_data.comune_raw,
+                    "sezione": row_data.sezione,
+                    "foglio": row_data.foglio,
+                    "particella": row_data.particella,
+                },
+            )
         else:
             matched_rows += 1
             distretto = find_distretto_by_code(distretti_by_num, row_data.num_distretto)
