@@ -1205,3 +1205,201 @@ def test_fallback_event_without_code_falls_through_to_farther_event(db: Session)
     _event(db, 12, datetime(2026, 3, 1), wc_operator_id=operator.id, vehicle_code="ff 111 ff")
 
     assert _as_tuple(_fallback(db, "CARD.1")) == ("VEH-FAR", None, None, "Beta", str(operator.id))
+
+
+# ------------------------------------------------- manual resolution: per-row outcome table
+
+
+_RESOLVE_DEFAULT_NOTES = "Import manuale transazioni flotte (risolto da wizard)"
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected_counts", "expected_error", "expected_log", "pending_status"),
+    [
+        # Each skip path keeps its own message; a duplicate is skipped without one.
+        ({"vehicle_id": "missing"}, (0, 1), "mezzo {missing} non trovato", None, "pending"),
+        ({"fueled_at_iso": ""}, (0, 1), "data non valida: ", None, "pending"),
+        (
+            {"liters": None},
+            (0, 1),
+            "volume non valido per riga con mezzo {vehicle}",
+            None,
+            "pending",
+        ),
+        (
+            {"liters": "0,00"},
+            (0, 1),
+            "volume non valido per riga con mezzo {vehicle}",
+            None,
+            "pending",
+        ),
+        ({"fueled_at_iso": "2026-01-01T08:00:00", "liters": "3"}, (0, 1), None, None, "pending"),
+        # Negative volumes are not rejected; empty station and notes fall back to None / default.
+        ({"liters": "-2"}, (1, 0), None, (Decimal("-2"), None, _RESOLVE_DEFAULT_NOTES), "pending"),
+        (
+            {"station_name": "", "notes_extra": ""},
+            (1, 0),
+            None,
+            (Decimal("5"), None, _RESOLVE_DEFAULT_NOTES),
+            "pending",
+        ),
+        (
+            {"station_name": "Imp", "notes_extra": "N" * 1200},
+            (1, 0),
+            None,
+            (Decimal("5"), "Imp", "N" * 1000),
+            "pending",
+        ),
+        # The unresolved row is marked only for a valid id of an existing row.
+        (
+            {"unresolved_id": ""},
+            (1, 0),
+            None,
+            (Decimal("5"), None, _RESOLVE_DEFAULT_NOTES),
+            "pending",
+        ),
+        (
+            {"unresolved_id": "pending"},
+            (1, 0),
+            None,
+            (Decimal("5"), None, _RESOLVE_DEFAULT_NOTES),
+            "resolved",
+        ),
+        (
+            {"vehicle_id": "missing", "unresolved_id": "pending"},
+            (0, 1),
+            "mezzo {missing} non trovato",
+            None,
+            "pending",
+        ),
+    ],
+)
+def test_resolve_fleet_transactions_row_outcome_table(
+    db: Session,
+    fields: dict[str, Any],
+    expected_counts: tuple[int, int],
+    expected_error: str | None,
+    expected_log: tuple[Any, ...] | None,
+    pending_status: str,
+) -> None:
+    user = _user(db)
+    vehicle = _vehicle(db, user, "VEH-1")
+    pending = FleetUnresolvedTransaction(
+        import_ref="ref", status="pending", row_index=1, reason_type="no_vehicle", reason_detail="x"
+    )
+    db.add(pending)
+    db.add(
+        VehicleFuelLog(
+            vehicle_id=vehicle.id,
+            recorded_by_user_id=user.id,
+            fueled_at=datetime(2026, 1, 1, 8, 0),
+            liters=Decimal("3"),
+        )
+    )
+    db.commit()
+    missing = uuid.uuid4()
+    aliases = {"missing": missing, "pending": str(pending.id)}
+    base: dict[str, Any] = {
+        "vehicle_id": vehicle.id,
+        "fueled_at_iso": "2026-05-01T09:00:00",
+        "liters": "5",
+        "total_cost": None,
+        "odometer_km": None,
+        "card_code": None,
+        "station_name": None,
+        "notes_extra": None,
+    }
+    base.update(
+        {
+            key: aliases.get(value, value) if isinstance(value, str) else value
+            for key, value in fields.items()
+        }
+    )
+
+    result = svc.resolve_fleet_transactions(
+        db=db, current_user=user, resolutions=[svc.ResolvedTransaction(**base)]
+    )
+
+    assert (result.imported, result.skipped) == expected_counts
+    expected_errors = (
+        []
+        if expected_error is None
+        else [expected_error.format(missing=missing, vehicle=vehicle.id)]
+    )
+    assert result.errors == expected_errors
+    new_logs = db.scalars(
+        select(VehicleFuelLog).where(VehicleFuelLog.fueled_at != datetime(2026, 1, 1, 8, 0))
+    ).all()
+    assert [(log.liters, log.station_name, log.notes) for log in new_logs] == (
+        [] if expected_log is None else [expected_log]
+    )
+    assert all(log.recorded_by_user_id == user.id for log in new_logs)
+    db.refresh(pending)
+    assert pending.status == pending_status
+    if pending_status == "resolved":
+        assert (pending.resolved_vehicle_id, pending.resolved_by_user_id) == (vehicle.id, user.id)
+    else:
+        assert (pending.resolved_vehicle_id, pending.resolved_at) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("unresolved_id", "lookup_error", "expected_gets"),
+    [
+        (None, None, ["Vehicle"]),
+        ("", None, ["Vehicle"]),
+        ("not-a-uuid", None, ["Vehicle"]),
+        ("valid", None, ["Vehicle", "FleetUnresolvedTransaction"]),
+        ("valid", RuntimeError("lookup failed"), ["Vehicle", "FleetUnresolvedTransaction"]),
+    ],
+)
+def test_resolve_fleet_transactions_lookups_writes_and_single_commit(
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    unresolved_id: str | None,
+    lookup_error: Exception | None,
+    expected_gets: list[str],
+) -> None:
+    user = _user(db)
+    vehicle = _vehicle(db, user, "VEH-1")
+    gets: list[str] = []
+    original_get = db.get
+
+    def get(entity: Any, ident: Any, *args: Any, **kwargs: Any) -> Any:
+        gets.append(entity.__name__)
+        if lookup_error is not None and entity is FleetUnresolvedTransaction:
+            raise lookup_error
+        return original_get(entity, ident, *args, **kwargs)
+
+    monkeypatch.setattr(db, "get", get)
+    writes = _record_writes(db, monkeypatch)
+    resolution = svc.ResolvedTransaction(
+        vehicle_id=vehicle.id,
+        fueled_at_iso="2026-05-01T09:00:00",
+        liters="5",
+        total_cost=None,
+        odometer_km=None,
+        card_code=None,
+        station_name=None,
+        notes_extra=None,
+        unresolved_id=str(uuid.uuid4()) if unresolved_id == "valid" else unresolved_id,
+    )
+
+    result = svc.resolve_fleet_transactions(db=db, current_user=user, resolutions=[resolution])
+
+    # Any failure while marking the unresolved row is swallowed: the fuel log still counts.
+    assert (result.imported, result.skipped, result.errors) == (1, 0, [])
+    assert gets == expected_gets
+    # No explicit flush: the only one is issued by Session.commit itself.
+    assert writes == ["add:VehicleFuelLog", "commit", "flush"]
+
+
+def test_resolve_fleet_transactions_empty_input_still_commits(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = _user(db)
+    writes = _record_writes(db, monkeypatch)
+
+    result = svc.resolve_fleet_transactions(db=db, current_user=user, resolutions=[])
+
+    assert (result.imported, result.skipped, result.errors) == (0, 0, [])
+    assert writes == ["commit"]
