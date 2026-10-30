@@ -742,4 +742,51 @@ describe("Presenze banca ore page", () => {
     expect(screen.getByLabelText("Tipo")).toHaveValue("correction");
     expect(screen.getByLabelText("Motivo")).toHaveValue("");
   });
+
+  test("reloads dashboard and detail only after a successful save or review and clears stale messages", async () => {
+    mocks.getPresenzeBankHoursCollaboratorDetail.mockResolvedValue(buildDetail({ adjustments: [buildAdjustment()] }));
+    await renderLoaded();
+    await screen.findByRole("button", { name: "Approva" });
+    await waitFor(() => expect(mocks.getPresenzeBankHoursDashboard).toHaveBeenCalledTimes(2));
+    const dashboardCalls = mocks.getPresenzeBankHoursDashboard.mock.calls.length;
+    const detailCalls = mocks.getPresenzeBankHoursCollaboratorDetail.mock.calls.length;
+
+    mocks.reviewPresenzeBankHoursAdjustment.mockRejectedValueOnce(new Error("Non autorizzato"));
+    fireEvent.click(screen.getByRole("button", { name: "Approva" }));
+    expect(await screen.findByText("Non autorizzato")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approva" })).not.toBeDisabled();
+    expect(mocks.getPresenzeBankHoursDashboard).toHaveBeenCalledTimes(dashboardCalls);
+    expect(mocks.getPresenzeBankHoursCollaboratorDetail).toHaveBeenCalledTimes(detailCalls);
+
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-05-03" } });
+    fireEvent.change(screen.getByLabelText("Ore"), { target: { value: "2,5" } });
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: " Carico " } });
+    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "credit" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crea movimento" }));
+    expect(await screen.findByText("Rettifica banca ore creata.")).toBeInTheDocument();
+    expect(screen.queryByText("Non autorizzato")).not.toBeInTheDocument();
+    expect(mocks.createPresenzeBankHoursAdjustment).toHaveBeenCalledWith("token", {
+      collaborator_id: "collab-1",
+      adjustment_date: "2026-05-03",
+      delta_minutes: 150,
+      kind: "credit",
+      reason: "Carico",
+      note: null,
+    });
+    await waitFor(() => expect(mocks.getPresenzeBankHoursDashboard).toHaveBeenCalledTimes(dashboardCalls + 1));
+    expect(mocks.getPresenzeBankHoursCollaboratorDetail).toHaveBeenCalledTimes(detailCalls + 1);
+    expect(mocks.getPresenzeBankHoursCollaboratorDetail).toHaveBeenLastCalledWith("token", "collab-1", {
+      dateFrom: expect.any(String),
+      dateTo: expect.any(String),
+    });
+
+    expect(screen.getByText("Notturno totale").nextElementSibling).toHaveTextContent("4h");
+    expect(screen.getByText("Straord. diurno").nextElementSibling).toHaveTextContent("2h");
+    expect(screen.getByText("Straord. notturno").nextElementSibling).toHaveTextContent("0h");
+    expect(screen.getByText("Straord. fest. nott.").nextElementSibling).toHaveTextContent("0h");
+    expect(screen.getByText("Notti nel periodo").nextElementSibling).toHaveTextContent("1");
+    expect(screen.getByText("Picco mensile notti").nextElementSibling).toHaveTextContent("1");
+    expect(screen.getByText("10%")).toHaveClass("text-amber-700");
+    expect(screen.getByText("Disponibile:").parentElement).toHaveTextContent("Tipo attivo: CorrezioneDisponibile: 10hGiorni equivalenti: 1.43 gg");
+  });
 });

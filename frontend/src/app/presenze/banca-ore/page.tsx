@@ -23,15 +23,8 @@ import type {
   PresenzeBankHoursDashboardResponse,
   PresenzeCollaborator,
 } from "@/types/api";
-
-type AdjustmentFormState = {
-  id: string | null;
-  adjustmentDate: string;
-  kind: "credit" | "debit" | "liquidation" | "correction";
-  deltaHours: string;
-  reason: string;
-  note: string;
-};
+import { AdjustmentFormFields } from "./adjustment-form-fields";
+import type { AdjustmentFormState } from "./adjustment-form-fields";
 
 const EMPTY_FORM: AdjustmentFormState = {
   id: null,
@@ -194,7 +187,7 @@ export default function PresenzeBankHoursPage() {
 
   const loadDetail = useCallback(async (collaboratorId: string) => {
     const token = getStoredAccessToken();
-    if (!token || !collaboratorId) return;
+    if (!token) return;
     setDetailLoading(true);
     try {
       const response = await getPresenzeBankHoursCollaboratorDetail(token, collaboratorId, { dateFrom, dateTo });
@@ -521,37 +514,15 @@ export default function PresenzeBankHoursPage() {
                   </div>
                 </div>
               ) : null}
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="block text-sm font-medium text-gray-700">
-                  Data
-                  <input className="form-control mt-1" type="date" value={form.adjustmentDate} onChange={(event) => setForm((current) => ({ ...current, adjustmentDate: event.target.value }))} />
-                </label>
-                <label className="block text-sm font-medium text-gray-700">
-                  Tipo
-                  <select className="form-control mt-1" value={form.kind} onChange={(event) => setForm((current) => ({ ...current, kind: event.target.value as AdjustmentFormState["kind"] }))}>
-                    <option value="credit">Carico</option>
-                    <option value="debit">Scarico</option>
-                    <option value="liquidation">Liquidazione</option>
-                    <option value="correction">Correzione</option>
-                  </select>
-                </label>
-                <label className="block text-sm font-medium text-gray-700">
-                  Ore
-                  <input className="form-control mt-1" value={form.deltaHours} onChange={(event) => setForm((current) => ({ ...current, deltaHours: event.target.value }))} placeholder="Es. 3.5 oppure -1.25 per correzione" />
-                </label>
-                <label className="block text-sm font-medium text-gray-700">
-                  Motivo
-                  <input className="form-control mt-1" value={form.reason} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Es. Liquidazione straordinario aprile" />
-                </label>
-                <label className="block text-sm font-medium text-gray-700 md:col-span-2">
-                  Nota
-                  <textarea className="form-control mt-1 min-h-24" value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} />
-                </label>
-              </div>
+              <AdjustmentFormFields form={form} setForm={setForm} />
               <div className="mt-3 rounded-2xl border border-gray-100 bg-gray-50 px-4 py-3 text-sm text-gray-600">
                 Tipo attivo: <span className="font-medium text-gray-900">{adjustmentKindLabel(form.kind)}</span>
-                {detail ? <span className="ml-3">Disponibile: <span className="font-medium text-gray-900">{formatMinutes(detail.available_debit_minutes)}</span></span> : null}
-                {detail ? <span className="ml-3">Giorni equivalenti: <span className="font-medium text-gray-900">{formatStandardDays(detail.available_debit_days)}</span></span> : null}
+                {detail ? (
+                  <>
+                    <span className="ml-3">Disponibile: <span className="font-medium text-gray-900">{formatMinutes(detail.available_debit_minutes)}</span></span>
+                    <span className="ml-3">Giorni equivalenti: <span className="font-medium text-gray-900">{formatStandardDays(detail.available_debit_days)}</span></span>
+                  </>
+                ) : null}
               </div>
               {detail ? (
                 <div className={`mt-3 rounded-2xl border px-4 py-3 text-sm ${detail.liquidation_guidance.requires_profile_review ? "border-amber-200 bg-amber-50 text-amber-800" : "border-sky-100 bg-sky-50 text-sky-800"}`}>
