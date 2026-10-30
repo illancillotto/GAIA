@@ -21,6 +21,7 @@ import {
 import { getStoredAccessToken } from "@/lib/auth";
 import type { WikiConversationContextLink, WikiToolAuditLog, WikiToolAuditSummary } from "@/types/api";
 import { buildWikiContextHref } from "./context-links";
+import { WikiAuditCountList } from "./WikiAuditCountList";
 import {
   buildWikiAuditStats,
   formatWikiAuditBoolean,
@@ -248,6 +249,9 @@ export function WikiAuditPage() {
   const topDeniedTools = summary?.top_denied_tools ?? pageStats.topDeniedTools;
   const latencyByMode = summary?.latency_by_mode ?? [];
   const dailyCounts = summary?.daily_counts ?? [];
+  const docsOnlyCount = summary?.docs_only_count ?? pageStats.docsCount;
+  const noMatchCount = summary?.no_match_count ?? pageStats.noMatchCount;
+  const avgLatencyMs = summary?.avg_latency_ms ?? pageStats.avgLatencyMs;
   const activeFilters = [
     deferredUsernameFilter ? `Utente: ${deferredUsernameFilter}` : null,
     deferredToolFilter ? `Tool: ${deferredToolFilter}` : null,
@@ -394,17 +398,17 @@ export function WikiAuditPage() {
               </div>
               <div className="rounded-2xl border border-white/70 bg-white/80 p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-400">Fallback docs</p>
-                <p className="mt-3 text-2xl font-semibold text-gray-950">{(summary?.docs_only_count ?? pageStats.docsCount).toLocaleString("it-IT")}</p>
+                <p className="mt-3 text-2xl font-semibold text-gray-950">{docsOnlyCount.toLocaleString("it-IT")}</p>
                 <p className="mt-1 text-xs text-gray-500">Risposte documentali pure senza lettura live.</p>
               </div>
               <div className="rounded-2xl border border-white/70 bg-white/80 p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-400">No match</p>
-                <p className="mt-3 text-2xl font-semibold text-gray-950">{(summary?.no_match_count ?? pageStats.noMatchCount).toLocaleString("it-IT")}</p>
+                <p className="mt-3 text-2xl font-semibold text-gray-950">{noMatchCount.toLocaleString("it-IT")}</p>
                 <p className="mt-1 text-xs text-gray-500">Dialoghi in cui il contesto non era abbastanza forte.</p>
               </div>
               <div className="rounded-2xl border border-white/70 bg-white/80 p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-400">Latenza media</p>
-                <p className="mt-3 text-2xl font-semibold text-gray-950">{formatWikiAuditLatency(summary?.avg_latency_ms ?? pageStats.avgLatencyMs)}</p>
+                <p className="mt-3 text-2xl font-semibold text-gray-950">{formatWikiAuditLatency(avgLatencyMs)}</p>
                 <p className="mt-1 text-xs text-gray-500">Tempo medio risposta sul dataset filtrato.</p>
               </div>
             </div>
@@ -449,63 +453,23 @@ export function WikiAuditPage() {
         <MetricCard
           label="Live / Logic / Hybrid"
           value={`${summary?.live_count ?? pageStats.liveCount} / ${summary?.logic_count ?? pageStats.logicCount} / ${summary?.hybrid_count ?? pageStats.hybridCount}`}
-          sub={`Latenza media ${formatWikiAuditLatency(summary?.avg_latency_ms ?? pageStats.avgLatencyMs)}`}
+          sub={`Latenza media ${formatWikiAuditLatency(avgLatencyMs)}`}
           variant="info"
         />
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="No match" value={(summary?.no_match_count ?? pageStats.noMatchCount).toLocaleString("it-IT")} sub="Risposte senza match utile" variant="warning" />
-        <MetricCard label="Docs only" value={(summary?.docs_only_count ?? pageStats.docsCount).toLocaleString("it-IT")} sub="Fallback documentali puri" />
+        <MetricCard label="No match" value={noMatchCount.toLocaleString("it-IT")} sub="Risposte senza match utile" variant="warning" />
+        <MetricCard label="Docs only" value={docsOnlyCount.toLocaleString("it-IT")} sub="Fallback documentali puri" />
         <MetricCard label="Top intent" value={summary?.top_intents[0]?.key ?? pageStats.topIntents[0]?.key ?? "n/d"} sub={`Ricorrenze ${summary?.top_intents[0]?.count ?? pageStats.topIntents[0]?.count ?? 0}`} />
         <MetricCard label="Top tool" value={summary?.top_tools[0]?.key ?? pageStats.topTools[0]?.key ?? "n/d"} sub={`Ricorrenze ${summary?.top_tools[0]?.count ?? pageStats.topTools[0]?.count ?? 0}`} />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-3">
-        <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Top tool</p>
-          <div className="mt-3 space-y-2">
-            {topTools.length > 0 ? topTools.map((item) => (
-              <div key={item.key} className="flex items-center justify-between rounded-xl bg-[#f7f8f5] px-3 py-2 text-sm">
-                <span className="truncate font-medium text-[#1D4E35]">{item.key}</span>
-                <span className="text-gray-500">{item.count}</span>
-              </div>
-            )) : <p className="text-sm text-gray-500">Nessun dato nella pagina corrente.</p>}
-          </div>
-        </article>
-        <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Top moduli</p>
-          <div className="mt-3 space-y-2">
-            {topModules.length > 0 ? topModules.map((item) => (
-              <div key={item.key} className="flex items-center justify-between rounded-xl bg-[#f7f8f5] px-3 py-2 text-sm">
-                <span className="truncate font-medium text-[#1D4E35]">{item.key}</span>
-                <span className="text-gray-500">{item.count}</span>
-              </div>
-            )) : <p className="text-sm text-gray-500">Nessun dato nella pagina corrente.</p>}
-          </div>
-        </article>
-        <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Top intent</p>
-          <div className="mt-3 space-y-2">
-            {topIntents.length > 0 ? topIntents.map((item) => (
-              <div key={item.key} className="flex items-center justify-between rounded-xl bg-[#f7f8f5] px-3 py-2 text-sm">
-                <span className="truncate font-medium text-[#1D4E35]">{item.key}</span>
-                <span className="text-gray-500">{item.count}</span>
-              </div>
-            )) : <p className="text-sm text-gray-500">Nessun dato nel dataset filtrato.</p>}
-          </div>
-        </article>
-        <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Denied frequenti</p>
-          <div className="mt-3 space-y-2">
-            {topDeniedTools.length > 0 ? topDeniedTools.map((item) => (
-              <div key={item.key} className="flex items-center justify-between rounded-xl bg-[#fff6f6] px-3 py-2 text-sm">
-                <span className="truncate font-medium text-rose-700">{item.key}</span>
-                <span className="text-rose-500">{item.count}</span>
-              </div>
-            )) : <p className="text-sm text-gray-500">Nessun denied nel dataset filtrato.</p>}
-          </div>
-        </article>
+        <WikiAuditCountList title="Top tool" items={topTools} emptyText="Nessun dato nella pagina corrente." tone="neutral" />
+        <WikiAuditCountList title="Top moduli" items={topModules} emptyText="Nessun dato nella pagina corrente." tone="neutral" />
+        <WikiAuditCountList title="Top intent" items={topIntents} emptyText="Nessun dato nel dataset filtrato." tone="neutral" />
+        <WikiAuditCountList title="Denied frequenti" items={topDeniedTools} emptyText="Nessun denied nel dataset filtrato." tone="danger" />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-2">
