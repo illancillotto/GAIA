@@ -107,6 +107,24 @@ def _extract_track_points(raw_payload: object) -> list[dict]:
     return points
 
 
+def _summary_endpoint_points(summary: GpsTrackSummary) -> list[dict]:
+    points: list[dict] = []
+    endpoints = (
+        (summary.start_latitude, summary.start_longitude, summary.started_at),
+        (summary.end_latitude, summary.end_longitude, summary.ended_at),
+    )
+    for latitude, longitude, recorded_at in endpoints:
+        if latitude is not None and longitude is not None:
+            points.append(
+                {
+                    "latitude": float(latitude),
+                    "longitude": float(longitude),
+                    "timestamp": recorded_at.isoformat() if recorded_at else None,
+                }
+            )
+    return points
+
+
 def _serialize_linked_meter_reading(reading: CatMeterReading) -> dict:
     return {
         "id": str(reading.id),
@@ -443,44 +461,26 @@ def get_activity_gps_viewer(
 
     points = _extract_track_points(summary.raw_payload_json)
     if not points:
-        synthetic_points = []
-        if summary.start_latitude is not None and summary.start_longitude is not None:
-            synthetic_points.append(
-                {
-                    "latitude": float(summary.start_latitude),
-                    "longitude": float(summary.start_longitude),
-                    "timestamp": summary.started_at.isoformat()
-                    if summary.started_at
-                    else None,
-                }
-            )
-        if summary.end_latitude is not None and summary.end_longitude is not None:
-            synthetic_points.append(
-                {
-                    "latitude": float(summary.end_latitude),
-                    "longitude": float(summary.end_longitude),
-                    "timestamp": summary.ended_at.isoformat()
-                    if summary.ended_at
-                    else None,
-                }
-            )
-        points = synthetic_points
+        points = _summary_endpoint_points(summary)
 
-    latitudes = [point["latitude"] for point in points]
-    longitudes = [point["longitude"] for point in points]
+    bounds = dict.fromkeys(("min_latitude", "max_latitude", "min_longitude", "max_longitude"))
+    if points:
+        latitudes = [point["latitude"] for point in points]
+        longitudes = [point["longitude"] for point in points]
+        bounds.update(
+            min_latitude=min(latitudes),
+            max_latitude=max(latitudes),
+            min_longitude=min(longitudes),
+            max_longitude=max(longitudes),
+        )
 
     return {
         "summary": _build_gps_summary_payload(summary),
         "points": points,
-        "bounds": {
-            "min_latitude": min(latitudes) if latitudes else None,
-            "max_latitude": max(latitudes) if latitudes else None,
-            "min_longitude": min(longitudes) if longitudes else None,
-            "max_longitude": max(longitudes) if longitudes else None,
-        },
+        "bounds": bounds,
         "viewer_mode": "track" if len(points) > 2 else "segment",
         "point_count": len(points),
-        "uses_raw_payload": bool(summary.raw_payload_json and len(points) > 2),
+        "uses_raw_payload": len(points) > 2,
     }
 
 
