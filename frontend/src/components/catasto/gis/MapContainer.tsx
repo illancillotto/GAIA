@@ -44,7 +44,7 @@ import {
   GIS_TILE_REVISION_UPDATED_EVENT,
   getStoredGisTileRevision,
 } from "@/lib/catasto-gis-cache";
-import type { DeliveryPointPopupData, GisBasemap, GisFilters, GisMapOverlayLayer, GisOverlayFeatureClick, ParticellaPopupData } from "@/types/gis";
+import type { DeliveryPointPopupData, GisBasemap, GisFilters, GisMapOverlayLayer, GisOverlayFeatureClick, ParticellaPopupData, ParticellaPopupSwappedCapacitas } from "@/types/gis";
 import {
   canCreateWebGL2Context,
   isGPUInitializationError,
@@ -1463,27 +1463,13 @@ function buildPopupHtml(data: ParticellaPopupData): string {
     data.n_anomalie_aperte > 0
       ? `<span style="color:#DC2626;font-weight:600">${data.n_anomalie_aperte} anomalie aperte</span>`
       : `<span style="color:#059669;font-weight:600">Nessuna anomalia aperta</span>`;
-  const swapped = data.swapped_capacitas;
-  const swappedHtml = swapped
-    ? `
-      <div style="margin-top:8px;border:1px solid #FDBA74;background:#FFF7ED;border-radius:10px;padding:8px;color:#9A3412">
-        <div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase">Comune Capacitas diverso</div>
-        <div style="margin-top:3px">
-          In GAIA: <strong>${escapeHtml(data.nome_comune || data.codice_catastale || "-")}</strong> ·
-          Capacitas/Ruolo: <strong>${escapeHtml(swapped.source_comune_nome || swapped.source_codice_catastale || "-")}</strong>
-        </div>
-        <div style="font-size:12px">
-          Rif. sorgente ${escapeHtml(swapped.source_foglio || "-")}/${escapeHtml(swapped.source_particella || "-")}${swapped.source_subalterno ? `/${escapeHtml(swapped.source_subalterno)}` : ""}
-          ${swapped.anno_tributario_latest ? ` · anno ${escapeHtml(String(swapped.anno_tributario_latest))}` : ""}
-        </div>
-      </div>
-    `
-    : "";
+  const comune = escapeHtml(data.nome_comune || data.codice_catastale || "-");
+  const swappedHtml = data.swapped_capacitas ? buildSwappedCapacitasHtml(data.swapped_capacitas, comune) : "";
 
   return `
     <div style="font-family:system-ui,sans-serif;font-size:13px;line-height:1.5;color:#111827">
       <div style="font-weight:700;margin-bottom:4px">${escapeHtml(data.cfm || "Particella")}</div>
-      <div>Comune: ${escapeHtml(data.nome_comune || data.codice_catastale || "-")}</div>
+      <div>Comune: ${comune}</div>
       <div>Foglio: ${escapeHtml(data.foglio || "-")} - Part.: ${escapeHtml(data.particella || "-")}${data.subalterno ? ` - Sub: ${escapeHtml(data.subalterno)}` : ""}</div>
       <div>Superficie: ${escapeHtml(superficieText)}</div>
       <div>Distretto: ${escapeHtml(data.num_distretto || "-")}${data.nome_distretto ? ` (${escapeHtml(data.nome_distretto)})` : ""}</div>
@@ -1496,6 +1482,22 @@ function buildPopupHtml(data: ParticellaPopupData): string {
       </div>
     </div>
   `;
+}
+
+function buildSwappedCapacitasHtml(swapped: ParticellaPopupSwappedCapacitas, comune: string): string {
+  return `
+      <div style="margin-top:8px;border:1px solid #FDBA74;background:#FFF7ED;border-radius:10px;padding:8px;color:#9A3412">
+        <div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase">Comune Capacitas diverso</div>
+        <div style="margin-top:3px">
+          In GAIA: <strong>${comune}</strong> ·
+          Capacitas/Ruolo: <strong>${escapeHtml(swapped.source_comune_nome || swapped.source_codice_catastale || "-")}</strong>
+        </div>
+        <div style="font-size:12px">
+          Rif. sorgente ${escapeHtml(swapped.source_foglio || "-")}/${escapeHtml(swapped.source_particella || "-")}${swapped.source_subalterno ? `/${escapeHtml(swapped.source_subalterno)}` : ""}
+          ${swapped.anno_tributario_latest ? ` · anno ${escapeHtml(String(swapped.anno_tributario_latest))}` : ""}
+        </div>
+      </div>
+    `;
 }
 
 function escapeHtml(value: string): string {

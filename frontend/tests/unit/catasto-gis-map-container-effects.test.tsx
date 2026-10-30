@@ -445,3 +445,122 @@ describe("MapContainer particella popup html", () => {
     for (const fragment of excluded) expect(html).not.toContain(fragment);
   });
 });
+
+type PopupSlots = {
+  title?: string;
+  comune?: string;
+  foglio?: string;
+  superficie?: string;
+  distretto?: string;
+  anomalie?: string;
+  swapped?: string;
+  href?: string;
+};
+
+const NO_ANOMALIE = '<span style="color:#059669;font-weight:600">Nessuna anomalia aperta</span>';
+
+function expectedSwappedHtml(gaia: string, capacitas: string, rif: string, anno: string): string {
+  return [
+    "",
+    '      <div style="margin-top:8px;border:1px solid #FDBA74;background:#FFF7ED;border-radius:10px;padding:8px;color:#9A3412">',
+    '        <div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase">Comune Capacitas diverso</div>',
+    '        <div style="margin-top:3px">',
+    `          In GAIA: <strong>${gaia}</strong> ·`,
+    `          Capacitas/Ruolo: <strong>${capacitas}</strong>`,
+    "        </div>",
+    '        <div style="font-size:12px">',
+    `          Rif. sorgente ${rif}`,
+    `          ${anno}`,
+    "        </div>",
+    "      </div>",
+    "    ",
+  ].join("\n");
+}
+
+function expectedPopupHtml(slots: PopupSlots): string {
+  return [
+    "",
+    '    <div style="font-family:system-ui,sans-serif;font-size:13px;line-height:1.5;color:#111827">',
+    `      <div style="font-weight:700;margin-bottom:4px">${slots.title ?? "Particella"}</div>`,
+    `      <div>Comune: ${slots.comune ?? "-"}</div>`,
+    `      <div>Foglio: ${slots.foglio ?? "- - Part.: -"}</div>`,
+    `      <div>Superficie: ${slots.superficie ?? "-"}</div>`,
+    `      <div>Distretto: ${slots.distretto ?? "-"}</div>`,
+    `      <div style="margin-top:4px">${slots.anomalie ?? NO_ANOMALIE}</div>`,
+    `      ${slots.swapped ?? ""}`,
+    '      <div style="margin-top:8px">',
+    `        <a href="/catasto/particelle/${slots.href ?? "p%2F1"}" target="_blank" rel="noopener noreferrer" style="color:#4F46E5;font-weight:600;text-decoration:none">`,
+    "          Apri scheda completa",
+    "        </a>",
+    "      </div>",
+    "    </div>",
+    "  ",
+  ].join("\n");
+}
+
+describe("MapContainer particella popup html (exact output)", () => {
+  beforeEach(() => {
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { configurable: true, value: () => ({}) });
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    mocks.maps.length = 0;
+    mocks.popupHtml.length = 0;
+  });
+
+  const EMPTY_SWAP = { n_righe_ruolo: 0 };
+
+  test.each<[string, Partial<ParticellaPopupData>, PopupSlots]>([
+    ["all optional fields absent", {}, {}],
+    ["all optional fields null", {
+      cfm: null, nome_comune: null, codice_catastale: null, foglio: null, particella: null, subalterno: null,
+      superficie_mq: null, superficie_grafica_mq: null, num_distretto: null, nome_distretto: null, swapped_capacitas: null,
+    }, {}],
+    ["all optional strings empty", {
+      cfm: "", nome_comune: "", codice_catastale: "", foglio: "", particella: "", subalterno: "",
+      num_distretto: "", nome_distretto: "",
+    }, {}],
+    ["comune from nome", { nome_comune: "Arborea", codice_catastale: "A357" }, { comune: "Arborea" }],
+    ["comune from code when nome empty", { nome_comune: "", codice_catastale: "A357" }, { comune: "A357" }],
+    ["comune from code when nome null", { nome_comune: null, codice_catastale: "A357" }, { comune: "A357" }],
+    ["escaped comune", { nome_comune: `<a&'">` }, { comune: "&lt;a&amp;&#039;&quot;&gt;" }],
+    ["escaped title and id", { id: "a b/<c>", cfm: "<CFM & 'x'>" }, { title: "&lt;CFM &amp; &#039;x&#039;&gt;", href: "a%20b%2F%3Cc%3E" }],
+    ["foglio, particella and sub", { foglio: "12", particella: "34", subalterno: "5" }, { foglio: "12 - Part.: 34 - Sub: 5" }],
+    ["sub without foglio", { subalterno: "<5>" }, { foglio: "- - Part.: - - Sub: &lt;5&gt;" }],
+    ["zero surface", { superficie_mq: 0, superficie_grafica_mq: 99 }, { superficie: "0 mq" }],
+    ["four digits without grouping", { superficie_mq: 1234 }, { superficie: "1234 mq" }],
+    ["graphic surface fallback", { superficie_mq: null, superficie_grafica_mq: 12345.5 }, { superficie: "12.345,5 mq" }],
+    ["large cadastral surface", { superficie_mq: 1234567 }, { superficie: "1.234.567 mq" }],
+    ["distretto 8 not normalized", { num_distretto: "8" }, { distretto: "8" }],
+    ["distretto 08 with name", { num_distretto: "08", nome_distretto: "Canaletta & co" }, { distretto: "08 (Canaletta &amp; co)" }],
+    ["distretto name without number", { nome_distretto: "Nord" }, { distretto: "- (Nord)" }],
+    ["one anomaly", { n_anomalie_aperte: 1 }, { anomalie: '<span style="color:#DC2626;font-weight:600">1 anomalie aperte</span>' }],
+    ["negative anomalies", { n_anomalie_aperte: -1 }, {}],
+    ["empty swap without comune", { swapped_capacitas: EMPTY_SWAP }, { swapped: expectedSwappedHtml("-", "-", "-/-", "") }],
+    ["empty swap with code comune", { codice_catastale: "A357", swapped_capacitas: EMPTY_SWAP }, {
+      comune: "A357", swapped: expectedSwappedHtml("A357", "-", "-/-", ""),
+    }],
+    ["swap with escaped comune", { nome_comune: "S'Arcu", swapped_capacitas: { ...EMPTY_SWAP, source_codice_catastale: "L122" } }, {
+      comune: "S&#039;Arcu", swapped: expectedSwappedHtml("S&#039;Arcu", "L122", "-/-", ""),
+    }],
+    ["swap with empty source strings and zero year", { swapped_capacitas: {
+      ...EMPTY_SWAP, source_comune_nome: "", source_codice_catastale: "", source_foglio: "", source_particella: "",
+      source_subalterno: "", anno_tributario_latest: 0,
+    } }, { swapped: expectedSwappedHtml("-", "-", "-/-", "") }],
+    ["full swap", { nome_comune: "Arborea", swapped_capacitas: {
+      ...EMPTY_SWAP, source_comune_nome: "Terralba & <x>", source_codice_catastale: "L122", source_foglio: "7",
+      source_particella: "8", source_subalterno: "9'", anno_tributario_latest: 2025,
+    } }, {
+      comune: "Arborea",
+      swapped: expectedSwappedHtml("Arborea", "Terralba &amp; &lt;x&gt;", "7/8/9&#039;", " · anno 2025"),
+    }],
+  ])("renders %s", async (_label, data, slots) => {
+    mocks.getPopup.mockResolvedValueOnce({ ...BASE_POPUP, ...data });
+    const { map } = await renderLoaded();
+    map.renderedFeatures = [{ id: "p/1", properties: {} }];
+    await act(async () => { await map.emit("click", { point: { x: 1, y: 1 }, lngLat: { lng: 8.5, lat: 39.8 } }); });
+    expect(mocks.popupHtml).toEqual([expectedPopupHtml(slots)]);
+  });
+});
