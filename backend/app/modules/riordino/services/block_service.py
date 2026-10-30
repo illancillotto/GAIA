@@ -839,7 +839,7 @@ def export_block_summary_csv(db: Session, block_id: UUID, current_user: Applicat
 
 
 def _phase2_practice_payload(block: RiordinoBlock, data: dict) -> dict:
-    selection = block.selection_json or {}
+    selection = block.selection_json
     municipality = data.get("municipality") or block.municipality or selection.get("codice_catastale") or selection.get("administrative_unit") or "N/D"
     grid_code = data.get("grid_code") or selection.get("grid_code") or selection.get("codice_catastale") or selection.get("administrative_unit") or "N/D"
     lot_code = data.get("lot_code") or selection.get("lot_code") or selection.get("foglio") or block.code
