@@ -101,7 +101,7 @@ def _ade_query_for_selection(db: Session, data: dict) -> Select[tuple[CatAdePart
         return stmt.where(code_filter, CatAdeParticella.foglio == data["foglio"])
     if selection_type in {"parcel_list", "gis_selection"} and data.get("ade_particella_ids"):
         return stmt.where(CatAdeParticella.id.in_(data["ade_particella_ids"]))
-    if selection_type == "parcel_list" and data.get("parcel_refs"):
+    if selection_type == "parcel_list":
         predicates = []
         for ref in data["parcel_refs"]:
             ref_code_filter = _same_cadastral_code_filter(
@@ -358,6 +358,10 @@ def _get_snapshot_for_block(block: RiordinoBlock, snapshot_id: UUID) -> Riordino
     return snapshot
 
 
+def _snapshot_sort_key(snapshot: RiordinoBlockParcelSnapshot) -> tuple[str, str]:
+    return (snapshot.foglio or "", snapshot.particella or "")
+
+
 def _capacitas_match_status(snapshot: RiordinoBlockParcelSnapshot) -> str:
     payload = snapshot.capacitas_payload_json or {}
     value = payload.get("match_status")
@@ -389,7 +393,7 @@ def get_block_wizard(db: Session, block_id: UUID, current_user: ApplicationUser)
 
 def _build_block_wizard(block: RiordinoBlock) -> dict:
     tasks: list[dict] = []
-    for snapshot in sorted(block.parcel_snapshots, key=lambda item: (item.foglio or "", item.particella or "")):
+    for snapshot in sorted(block.parcel_snapshots, key=_snapshot_sort_key):
         label = f"Fg.{snapshot.foglio or '-'} Part.{snapshot.particella or '-'}"
         cat_status = snapshot.cat_particella_match_status
         capacitas_status = _capacitas_match_status(snapshot)
@@ -799,7 +803,7 @@ def _block_export_rows(block: RiordinoBlock) -> list[dict[str, object]]:
             "reviewed_by": snapshot.reviewed_by or "",
             "reviewed_at": snapshot.reviewed_at.isoformat() if snapshot.reviewed_at else "",
         }
-        for snapshot in sorted(block.parcel_snapshots, key=lambda item: (item.foglio or "", item.particella or ""))
+        for snapshot in sorted(block.parcel_snapshots, key=_snapshot_sort_key)
     ]
 
 
