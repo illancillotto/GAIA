@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { clearStoredAccessToken, getStoredAccessToken } from "@/lib/auth";
 import { getApiBaseUrl, getWikiConversationDetail, getWikiConversations } from "@/lib/api";
+import { errorMessageOr } from "@/lib/presentation";
 import { generateUuid } from "@/lib/uuid";
 import { inferModuleKeyFromPath } from "./request-support-payload";
 import type {
@@ -284,8 +285,7 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
       const items = await fetchWikiConversations(params);
       setConversations(items);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Errore caricamento conversazioni Wiki";
-      setError(message);
+      setError(errorMessageOr(err, "Errore caricamento conversazioni Wiki"));
     }
   }, []);
 
@@ -299,8 +299,7 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
       setConversationId(conversation.id);
       setMessages(conversation.messages.map(toUiMessage));
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Errore sconosciuto";
-      setError(message);
+      setError(errorMessageOr(err, "Errore sconosciuto"));
     } finally {
       setLoading(false);
     }
@@ -368,9 +367,21 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
 
       try {
         const streamController = new AbortController();
-        const startedAt = performance.now();
-        let firstChunkCaptured = false;
+        // Start time of the request until the first chunk is measured, then null (measured once).
+        let firstChunkStartedAt: number | null = performance.now();
         activeStreamControllerRef.current = streamController;
+        const captureFirstChunk = () => {
+          if (firstChunkStartedAt !== null) {
+            measureFirstChunk(firstChunkStartedAt);
+            firstChunkStartedAt = null;
+          }
+        };
+        const applyAssistantResult = (resultConversationId: string | null | undefined, fields: Partial<WikiChatMessage>) => {
+          patchAssistant({ ...fields, conversationId: resultConversationId ?? conversationId ?? null });
+          if (resultConversationId) {
+            setConversationId(resultConversationId);
+          }
+        };
 
         try {
           await streamWikiChat(question.trim(), contextArticle, conversationId, currentModuleKey, currentPagePath, (chunk) => {
@@ -387,12 +398,12 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
                 content: chunk.data.answer ?? message.content,
                 conversationId: chunk.data.conversation_id ?? message.conversationId ?? conversationId ?? null,
               }));
+              if (chunk.data.conversation_id) {
+                setConversationId(chunk.data.conversation_id);
+              }
             } else {
               // parseWikiStreamEventBlock emits only meta/delta/done/error: here the chunk is meta or delta.
-              if (!firstChunkCaptured) {
-                firstChunkCaptured = true;
-                measureFirstChunk(startedAt);
-              }
+              captureFirstChunk();
               if (chunk.event === "delta") {
                 const text = chunk.data.text ?? "";
                 setResponsePhase("streaming");
@@ -409,17 +420,13 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
               } else if (chunk.data.mode === "live_data" || chunk.data.mode === "logic" || chunk.data.mode === "hybrid") {
                 setResponsePhase("retrieving_live_data");
               }
-              patchAssistant({
+              applyAssistantResult(chunk.data.conversation_id, {
                 mode: chunk.data.mode,
                 found: chunk.data.found,
                 sources: chunk.data.sources,
                 evidences: chunk.data.evidences,
                 tool_calls: chunk.data.tool_calls,
-                conversationId: chunk.data.conversation_id ?? conversationId ?? null,
               });
-            }
-            if (chunk.data.conversation_id) {
-              setConversationId(chunk.data.conversation_id);
             }
           }, streamController.signal);
         } catch (streamError) {
@@ -442,22 +449,15 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
           if (streamController.signal.aborted) {
             return;
           }
-          if (!firstChunkCaptured) {
-            firstChunkCaptured = true;
-            measureFirstChunk(startedAt);
-          }
-          patchAssistant({
+          captureFirstChunk();
+          applyAssistantResult(response.conversation_id, {
             content: response.answer,
             sources: response.sources,
             evidences: response.evidences,
             tool_calls: response.tool_calls,
             mode: response.mode,
             found: response.found,
-            conversationId: response.conversation_id ?? conversationId ?? null,
           });
-          if (response.conversation_id) {
-            setConversationId(response.conversation_id);
-          }
           setResponsePhase("idle");
         }
         void reloadConversations();
@@ -468,7 +468,7 @@ export function useWikiChat(contextArticle?: string, initialConversationId?: str
         if (err instanceof WikiApiError && (err.status === 401 || err.status === 403)) {
           clearStoredAccessToken();
         }
-        const message = err instanceof Error ? err.message : "Errore sconosciuto";
+        const message = errorMessageOr(err, "Errore sconosciuto");
         setError(message);
         patchAssistant({ content: `Si è verificato un errore: ${message}`, found: false });
         setResponsePhase("idle");
