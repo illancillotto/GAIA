@@ -394,7 +394,8 @@ def test_runtime_metrics_handles_missing_old_dates_and_timezone_fallback(monkeyp
     monkeypatch.setattr(
         batches,
         "_get_operation_window_snapshot",
-        lambda _now: {"timezone": "Invalid/Timezone", "enabled": False},
+        # An invalid configured timezone is resolved by the snapshot itself (see r1059 tests).
+        lambda _now: {"timezone": "Europe/Rome", "enabled": False},
     )
     metrics = batches.get_runtime_metrics_for_user(FakeDb(scalars_values=[requests]), 1)
     assert metrics["totals"]["processed_requests"] == 2

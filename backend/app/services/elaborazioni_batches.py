@@ -890,10 +890,11 @@ def get_runtime_metrics_for_user(db: Session, user_id: int) -> dict[str, object]
             relevant_requests = [item for item in requests if _is_at_or_after(item.processed_at, cutoff)]
             relevant_batches = [item for item in batches if _is_at_or_after(item.completed_at, cutoff)]
 
-        completed = sum(1 for item in relevant_requests if item.status == ElaborazioneRichiestaStatus.COMPLETED.value)
-        failed = sum(1 for item in relevant_requests if item.status == ElaborazioneRichiestaStatus.FAILED.value)
-        skipped = sum(1 for item in relevant_requests if item.status == ElaborazioneRichiestaStatus.SKIPPED.value)
-        not_found = sum(1 for item in relevant_requests if item.status == ElaborazioneRichiestaStatus.NOT_FOUND.value)
+        status_counts = Counter(item.status for item in relevant_requests)
+        completed = status_counts[ElaborazioneRichiestaStatus.COMPLETED.value]
+        failed = status_counts[ElaborazioneRichiestaStatus.FAILED.value]
+        skipped = status_counts[ElaborazioneRichiestaStatus.SKIPPED.value]
+        not_found = status_counts[ElaborazioneRichiestaStatus.NOT_FOUND.value]
         processed = completed + failed + skipped + not_found
 
         request_durations = _elapsed_values(((item.created_at, item.processed_at) for item in relevant_requests), 1)
@@ -929,10 +930,7 @@ def get_runtime_metrics_for_user(db: Session, user_id: int) -> dict[str, object]
 
     recent_daily: list[dict[str, object]] = []
     operation_window = _get_operation_window_snapshot(now)
-    try:
-        metrics_tz = ZoneInfo(str(operation_window["timezone"]))
-    except Exception:
-        metrics_tz = ZoneInfo("Europe/Rome")
+    metrics_tz = ZoneInfo(str(operation_window["timezone"]))
 
     daily_rows: dict[str, Counter[str]] = {}
     for item in requests:
