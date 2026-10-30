@@ -5,7 +5,9 @@ import { useSearchParams } from "next/navigation";
 
 import { createWikiRequestWithArtifacts, getMyWikiRequests, getMyWikiRequestsSummary, markWikiRequestViewed, reopenWikiRequest, updateWikiRequestFeedback } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import { captureWikiRequestArtifacts, consumeWikiSupportDraft, trimmedOrNull } from "./request-support";
+import { WikiSupportSummaryCounters } from "./WikiSupportSummaryCounters";
 import type { WikiMyRequestsSummary, WikiRequest, WikiRequestCreateInput } from "@/types/api";
 
 type SupportIntent = "help_request" | "bug_report" | "feature_request" | "access_issue" | "data_issue" | "other_request";
@@ -244,7 +246,7 @@ export function WikiSupportPage() {
       );
       setSuccessMessage("Richiesta registrata correttamente nel supporto Wiki.");
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Errore registrazione supporto Wiki");
+      setError(errorMessageOr(submitError, "Errore registrazione supporto Wiki"));
     } finally {
       setSaving(false);
     }
@@ -281,7 +283,7 @@ export function WikiSupportPage() {
       );
       setSuccessMessage("Feedback registrato. Grazie.");
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Errore invio feedback");
+      setError(errorMessageOr(submitError, "Errore invio feedback"));
     } finally {
       setFeedbackSaving(false);
     }
@@ -320,7 +322,7 @@ export function WikiSupportPage() {
       setReopenReason("");
       setSuccessMessage("Richiesta riaperta correttamente.");
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Errore riapertura richiesta");
+      setError(errorMessageOr(submitError, "Errore riapertura richiesta"));
     } finally {
       setReopening(false);
     }
@@ -626,28 +628,7 @@ export function WikiSupportPage() {
             </div>
           </section>
 
-          <section className="grid grid-cols-2 gap-3">
-            <div className="rounded-[24px] border border-[#e3e6dc] bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-400">Aggiornamenti</p>
-              <p className="mt-2 text-2xl font-semibold text-[#223d30]">{summary?.unread_updates ?? 0}</p>
-              <p className="mt-1 text-xs text-gray-500">da leggere</p>
-            </div>
-            <div className="rounded-[24px] border border-[#e3e6dc] bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-400">Attese tue</p>
-              <p className="mt-2 text-2xl font-semibold text-[#223d30]">{summary?.waiting_user_requests ?? 0}</p>
-              <p className="mt-1 text-xs text-gray-500">in waiting user</p>
-            </div>
-            <div className="rounded-[24px] border border-[#e3e6dc] bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-400">Aperte</p>
-              <p className="mt-2 text-2xl font-semibold text-[#223d30]">{summary?.open_requests ?? 0}</p>
-              <p className="mt-1 text-xs text-gray-500">casi attivi</p>
-            </div>
-            <div className="rounded-[24px] border border-[#e3e6dc] bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-400">Feedback atteso</p>
-              <p className="mt-2 text-2xl font-semibold text-[#223d30]">{summary?.resolved_feedback_pending ?? 0}</p>
-              <p className="mt-1 text-xs text-gray-500">chiuse senza riscontro</p>
-            </div>
-          </section>
+          <WikiSupportSummaryCounters summary={summary} />
 
           <section className="rounded-[28px] border border-[#e3e6dc] bg-white p-5 shadow-sm">
             <p className="text-sm font-semibold text-[#223d30]">Contesto del caso</p>
