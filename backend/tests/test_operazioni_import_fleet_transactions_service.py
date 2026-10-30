@@ -520,6 +520,67 @@ def test_resolve_matching_event_name_bonus_requires_card_operator(
     assert matched.wc_id == events[expected].wc_id
 
 
+@pytest.mark.parametrize(
+    ("card_operator", "event_operator", "operator_name", "expected"),
+    [
+        # Bonus only beats the closer odometer event (+10) when it is +70 or +100.
+        ("rossi", "rossi", None, "bonus"),
+        ("rossi", "rossi", "Someone Else", "bonus"),
+        ("rossi", "other", "Rossi Mario", "reference"),
+        (None, "rossi", None, "reference"),
+        (None, None, "Rossi Mario", "reference"),
+        (None, None, None, "reference"),
+        ("rossi", None, "Rossi Mario", "bonus"),
+        ("rossi", None, "Mario Rossi", "bonus"),
+        ("rossi", None, "Rossi", "reference"),
+        ("first_only", None, "anna", "bonus"),
+        ("last_only", None, "BIANCHI", "bonus"),
+        ("last_only", None, None, "reference"),
+        ("unknown", None, "Rossi Mario", "reference"),
+        ("unknown", "rossi", None, "reference"),
+    ],
+)
+def test_resolve_matching_event_operator_bonus_table(
+    db: Session,
+    card_operator: str | None,
+    event_operator: str | None,
+    operator_name: str | None,
+    expected: str,
+) -> None:
+    user = _user(db)
+    vehicle = _vehicle(db, user, "VEH-1")
+    operators = {
+        "rossi": _operator(db, 1, first_name="Mario", last_name="Rossi"),
+        "other": _operator(db, 2, last_name="Verdi"),
+        "first_only": _operator(db, 3, first_name="Anna"),
+        "last_only": _operator(db, 4, last_name="Bianchi"),
+    }
+    ids = {name: item.id for name, item in operators.items()}
+    ids["unknown"] = uuid.uuid4()
+    reference = _event(
+        db, 40, datetime(2026, 3, 31, 16, 40), vehicle_id=vehicle.id, odometer_km=Decimal("5")
+    )
+    bonus = _event(
+        db,
+        41,
+        datetime(2026, 3, 31, 8, 0),
+        vehicle_id=vehicle.id,
+        wc_operator_id=ids.get(event_operator),
+        operator_name=operator_name,
+    )
+
+    matched = svc._resolve_matching_wc_refuel_event(
+        db,
+        vehicle=vehicle,
+        fueled_at=FUELED_AT,
+        card_operator_id=ids.get(card_operator),
+        operator_lookup=svc._build_operator_lookup(db),
+    )
+
+    assert matched is not None
+    assert matched.wc_id == {"bonus": bonus, "reference": reference}[expected].wc_id
+
+
 # --------------------------------------------------------------------------- fuel card fallback
 
 

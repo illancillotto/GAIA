@@ -274,13 +274,14 @@ def _resolve_matching_wc_refuel_event(
             continue
 
         score = 0
-        if card_operator_id and event.wc_operator_id == card_operator_id:
-            score += 100
-        elif event.wc_operator_id is None:
+        if event.wc_operator_id is None:
             # assigned_keys is empty without a card operator and never holds None.
             operator_key = _normalize_operator_name(event.operator_name)
             if operator_key in assigned_keys:
                 score += 70
+        elif event.wc_operator_id == card_operator_id:
+            # A set (UUID) id never equals a missing card operator id (None).
+            score += 100
 
         if event.odometer_km is not None:
             score += 10
