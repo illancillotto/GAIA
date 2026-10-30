@@ -227,11 +227,12 @@ def _validate_snapshot(
     *,
     structure_kind: str = "organigramma",
 ) -> None:
-    _raise_if_duplicates("unit", [unit.id for unit in snapshot.units])
+    snapshot_unit_ids = [unit.id for unit in snapshot.units]
+    _raise_if_duplicates("unit", snapshot_unit_ids)
     _raise_if_duplicates("assignment", [assignment.id for assignment in snapshot.assignments])
     _raise_if_duplicates("override", [override.id for override in snapshot.overrides])
 
-    unit_ids = {unit.id for unit in snapshot.units}
+    unit_ids = set(snapshot_unit_ids)
     missing_parent_ids = sorted({unit.parent_id for unit in snapshot.units if unit.parent_id is not None and unit.parent_id not in unit_ids})
     _raise_bad_request_if_any("Snapshot contains unknown parent unit references: ", missing_parent_ids)
 
@@ -244,14 +245,15 @@ def _validate_snapshot(
         referenced_unit_ids.add(assignment.org_unit_id)
     for override in snapshot.overrides:
         referenced_user_ids.add(override.viewer_user_id)
+        # The schema validator sets exactly one target, the one matching target_type.
         if override.target_user_id is not None:
             referenced_user_ids.add(override.target_user_id)
-        if override.target_org_unit_id is not None:
+        else:
             referenced_unit_ids.add(override.target_org_unit_id)
 
-    existing_user_ids = {
-        item[0] for item in db.execute(select(ApplicationUser.id).where(ApplicationUser.id.in_(referenced_user_ids))).all()
-    }
+    existing_user_ids = set(
+        db.execute(select(ApplicationUser.id).where(ApplicationUser.id.in_(referenced_user_ids))).scalars().all()
+    )
     missing_user_ids = sorted(referenced_user_ids - existing_user_ids)
     _raise_bad_request_if_any("Snapshot references unknown users: ", missing_user_ids)
 
