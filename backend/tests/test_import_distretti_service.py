@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -31,6 +30,8 @@ class _FakeDb:
         self.flushes = 0
         self.commits = 0
         self.refreshes: list[tuple[object, list[str] | None]] = []
+        self.gets: list[tuple[object, object]] = []
+        self.rollbacks = 0
 
     def execute(self, statement, params=None):
         sql = str(statement)
@@ -40,6 +41,7 @@ class _FakeDb:
         return self._results.pop(0)
 
     def get(self, model, key):
+        self.gets.append((model, key))
         if model is CatImportBatch:
             return self._existing_batch
         return None
@@ -55,6 +57,9 @@ class _FakeDb:
 
     def commit(self) -> None:
         self.commits += 1
+
+    def rollback(self) -> None:
+        self.rollbacks += 1
 
 
 def test_finalize_distretti_shapefile_import_raises_when_staging_table_is_missing() -> None:
@@ -263,3 +268,128 @@ def test_finalize_distretti_shapefile_import_can_skip_staging_cleanup(monkeypatc
 
     assert dropped == []
     assert any("ST_Transform" in sql for sql, _ in db.executed)
+
+
+_FINALIZE_MARKERS = [
+    "SELECT to_regclass(:table_name) IS NOT NULL",
+    'SELECT COUNT(*) FROM "stage"',
+    "FROM information_schema.columns",
+    'CREATE TEMP TABLE "cat_distretti_raw_stage_12345678" ON COMMIT DROP AS',
+    'SELECT COUNT(*) FROM "cat_distretti_raw_stage_12345678" WHERE num_distretto IS NULL',
+    "WHERE geometry IS NULL OR ST_IsEmpty(geometry)",
+    'CREATE TEMP TABLE "cat_distretti_agg_stage_12345678" ON COMMIT DROP AS',
+    'SELECT COUNT(*) FROM "cat_distretti_agg_stage_12345678"',
+    'CREATE TEMP TABLE "cat_distretti_delta_stage_12345678" ON COMMIT DROP AS',
+    """WHERE action = 'insert'""",
+    """WHERE action = 'update'""",
+    """WHERE action = 'noop'""",
+    "FROM cat_distretti d\n                WHERE NOT EXISTS (",
+    "UPDATE cat_distretti d",
+    "INSERT INTO cat_distretti (",
+    "UPDATE cat_distretti_geometry_versions v",
+    "INSERT INTO cat_distretti_geometry_versions (",
+]
+
+
+@pytest.mark.parametrize(
+    ("filename", "with_existing_batch", "source_srid", "versioned_rowcount", "cleanup"),
+    [
+        ("distretti.zip", False, 3003, 3, True),
+        (None, False, None, 0, False),
+        (None, True, 4326, -1, True),
+        ("d.zip", True, 0, 2, False),
+        (None, False, 7791, 5, True),
+    ],
+)
+def test_finalize_distretti_statements_params_counters_and_report(
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str | None,
+    with_existing_batch: bool,
+    source_srid: int | None,
+    versioned_rowcount: int,
+    cleanup: bool,
+) -> None:
+    dropped: list[str] = []
+    monkeypatch.setattr(service, "drop_staging_table", lambda current_db, table_name: dropped.append(table_name))
+    monkeypatch.setattr(service, "_apply_best_effort_local_settings", lambda current_db, settings: None)
+    batch_id = UUID("12345678-1234-5678-1234-567812345678")
+    existing_batch = (
+        CatImportBatch(id=batch_id, filename="seed.zip", status="processing", report_json={"seed": True})
+        if with_existing_batch
+        else None
+    )
+    transform = source_srid not in (None, 0, 4326)  # test oracle, not runtime logic
+    results = [_FakeResult(scalar_one=True), _FakeResult(scalar_one=12), _FakeResult(scalar_one_or_none="geom")]
+    results += [_FakeResult()] * transform
+    results += [_FakeResult(), _FakeResult(scalar_one=1), _FakeResult(scalar_one=2), _FakeResult()]
+    results += [_FakeResult(scalar_one=6), _FakeResult()]
+    results += [_FakeResult(scalar_one=n) for n in (2, 3, 1, 4)]
+    results += [_FakeResult(), _FakeResult(), _FakeResult(), _FakeResult(rowcount=versioned_rowcount)]
+    db = _FakeDb(results, existing_batch=existing_batch)
+    logs: list[str] = []
+
+    result = service.finalize_distretti_shapefile_import(
+        db,
+        created_by=4,
+        source_srid=source_srid,
+        staging_table="stage",
+        batch_id=batch_id,
+        filename=filename,
+        log_callback=logs.append,
+        cleanup_staging=cleanup,
+    )
+
+    sqls = [sql for sql, _ in db.executed]
+    markers = list(_FINALIZE_MARKERS)
+    if transform:
+        markers.insert(3, 'UPDATE "stage"\n                SET "geom" = ST_Transform(ST_SetSRID("geom", :src_srid), 4326)')
+    assert len(sqls) == len(markers)
+    for sql, marker in zip(sqls, markers, strict=True):
+        assert marker in sql
+    params = [p for _, p in db.executed]
+    expected_params: list[dict | None] = [{"table_name": "stage"}, None, {"table_name": "stage"}]
+    expected_params += [{"src_srid": source_srid}] * transform
+    expected_params += [None] * 13
+    expected_params.append({"batch_id": str(batch_id), "source_filename": filename or "stage"})
+    assert params == expected_params
+    assert all("lpad" not in sql.lower() and "ltrim" not in sql.lower() for sql in sqls)
+    assert "ON d.num_distretto = s.num_distretto" in sqls[-9]
+    assert db.gets == [(CatImportBatch, batch_id)]
+    assert (db.commits, db.rollbacks, db.flushes) == (1, 0, 0 if with_existing_batch else 1)
+    batch = existing_batch or next(item for item in db.added if isinstance(item, CatImportBatch))
+    assert db.added[-1] is batch
+    assert db.refreshes == [(batch, ["report_json"])]
+    assert batch.filename == (filename or ("seed.zip" if with_existing_batch else "stage"))
+    assert (batch.righe_totali, batch.righe_importate, batch.righe_anomalie, batch.status) == (12, 6, 3, "completed")
+    report = dict(result["report"])
+    assert report.pop("completed_at") == batch.completed_at.isoformat()
+    assert report.pop("valid_from")
+    expected_report = {
+        "staging_table": "stage",
+        "righe_staging": 12,
+        "distretti_validi": 6,
+        "distretti_inseriti": 2,
+        "distretti_aggiornati": 3,
+        "distretti_invariati": 1,
+        "distretti_versionati": versioned_rowcount,
+        "distretti_assenti_nello_snapshot": 4,
+        "righe_scartate_senza_numero": 1,
+        "righe_scartate_senza_geometria": 2,
+    }
+    if with_existing_batch:
+        expected_report["seed"] = True
+    assert report == expected_report
+    assert type(report["distretti_versionati"]) is int
+    assert result["batch_id"] == str(batch_id)
+    assert result["status"] == "completed"
+    assert dropped == (["stage"] if cleanup else [])
+    expected_logs = ["Staging distretti: 12 righe trovate — avvio finalizzazione…"]
+    if transform:
+        expected_logs.append(f"Trasformazione geometrie distretti da SRID {source_srid} → 4326…")
+    expected_logs += [
+        "Distretti [1/4]: normalizzazione staging…",
+        "Distretti [2/4]: aggregazione per distretto…",
+        "Distretti [3/4]: calcolo delta rispetto ai confini correnti…",
+        "Distretti [4/4]: upsert distretti e scrittura storico geometrie…",
+    ]
+    assert logs == expected_logs

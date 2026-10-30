@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -9,7 +9,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models.catasto_phase1 import CatImportBatch
-from app.modules.catasto.services.import_shapefile import _apply_best_effort_local_settings, drop_staging_table
+from app.modules.catasto.services.import_shapefile import (
+    _apply_best_effort_local_settings,
+    drop_staging_table,
+)
 
 
 def finalize_distretti_shapefile_import(
@@ -35,7 +38,7 @@ def finalize_distretti_shapefile_import(
     """
     if batch_id is None:
         batch_id = uuid4()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     exists = db.execute(
         text(
@@ -58,11 +61,12 @@ def finalize_distretti_shapefile_import(
 
     _log(f"Staging distretti: {righe_staging:,} righe trovate — avvio finalizzazione…")
 
+    source_filename = filename or staging_table
     existing_batch = db.get(CatImportBatch, batch_id)
     if existing_batch is None:
         existing_batch = CatImportBatch(
             id=batch_id,
-            filename=filename or staging_table,
+            filename=source_filename,
             tipo="shapefile_distretti",
             anno_campagna=None,
             hash_file=None,
@@ -325,13 +329,11 @@ def finalize_distretti_shapefile_import(
             RETURNING id
             """
         ),
-        {"batch_id": str(batch_id), "source_filename": filename or staging_table},
-    ).rowcount or 0
+        {"batch_id": str(batch_id), "source_filename": source_filename},
+    ).rowcount
 
     def _store_completed_batch(*, report_payload: dict[str, Any]) -> CatImportBatch:
-        batch = existing_batch or db.get(CatImportBatch, batch_id)
-        if batch is None:
-            raise ValueError("Batch distretti non disponibile durante la finalizzazione.")
+        batch = existing_batch
         db.refresh(batch, attribute_names=["report_json"])
 
         if filename:
