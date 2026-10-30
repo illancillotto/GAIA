@@ -700,6 +700,101 @@ def test_upsert_ade_parcels_emits_postgis_upsert_per_feature(db: Session) -> Non
     assert second.params["fetched_at"] == first.params["fetched_at"]
 
 
+UPSERT_PARAM_KEYS = [
+    "source_run_id",
+    "inspire_id_local_id",
+    "inspire_id_namespace",
+    "national_cadastral_reference",
+    "administrative_unit",
+    "codice_catastale",
+    "sezione_catastale",
+    "foglio",
+    "foglio_raw",
+    "allegato",
+    "sviluppo",
+    "particella",
+    "particella_raw",
+    "label",
+    "geometry_wkt_6706",
+    "source_crs",
+    "raw_payload_json",
+    "fetched_at",
+]
+
+
+@pytest.mark.parametrize(
+    ("refs_and_geometries", "run_id", "expected_with_geometry", "expected_parts"),
+    [
+        (
+            [("G113A002700.13", "POLYGON((1 1))"), ("G113_0027B1.0012", None)],
+            None,
+            1,
+            [
+                ("G113", "A", "27", "0027", None, None, "13", "13"),
+                ("G113", None, "27", "0027", "B", "1", "12", "0012"),
+            ],
+        ),
+        (
+            [("G113_0005.0007", "")],
+            "run-1",
+            0,
+            [("G113", None, "5", "0005", None, None, "7", "0007")],
+        ),
+        (
+            [("G113_0001.0001", "POINT(1 1)"), ("G113_0001.0002", "POINT(2 2)")],
+            "run-2",
+            2,
+            [
+                ("G113", None, "1", "0001", None, None, "1", "0001"),
+                ("G113", None, "1", "0001", None, None, "2", "0002"),
+            ],
+        ),
+    ],
+)
+def test_upsert_ade_parcels_table_driven_params_order_and_counters(
+    db: Session,
+    refs_and_geometries: list[tuple[str, str | None]],
+    run_id: str | None,
+    expected_with_geometry: int,
+    expected_parts: list[tuple[str | None, ...]],
+) -> None:
+    features = [_feature(ref, geometry=geometry) for ref, geometry in refs_and_geometries]
+    session = PgRecordingSession(db, [FakeResult() for _ in features])
+
+    result = ade_wfs.upsert_ade_parcels(session, features, run_id=run_id)
+
+    assert result == {"upserted": len(features), "with_geometry": expected_with_geometry}
+    assert list(result) == ["upserted", "with_geometry"]
+    assert all(type(value) is int for value in result.values())
+    assert session.commits == 0
+    assert session.rollbacks == 0
+    assert len(session.statements) == len(features)
+    assert len({statement.sql for statement in session.statements}) == 1
+    first_params = session.statements[0].params
+    assert first_params is not None
+    fetched_at = first_params["fetched_at"]
+    assert fetched_at.tzinfo is UTC
+    for statement, feature, (ref, geometry), parts in zip(
+        session.statements, features, refs_and_geometries, expected_parts, strict=True
+    ):
+        _assert_binds_supplied(statement)
+        assert statement.params is not None
+        assert list(statement.params) == UPSERT_PARAM_KEYS
+        assert statement.params == {
+            "source_run_id": run_id,
+            "inspire_id_local_id": f"IT.AGE.PLA.{ref}",
+            "inspire_id_namespace": "IT.AGE.PLA.",
+            "national_cadastral_reference": ref,
+            "administrative_unit": ref[:4],
+            **dict(zip(UPSERT_PARAM_KEYS[5:13], parts, strict=True)),
+            "label": feature.label,
+            "geometry_wkt_6706": geometry,
+            "source_crs": "EPSG:6706",
+            "raw_payload_json": f'{{"national_cadastral_reference": "{ref}"}}',
+            "fetched_at": fetched_at,
+        }
+
+
 # --- Execute sync run -----------------------------------------------------------------------------------------------
 
 

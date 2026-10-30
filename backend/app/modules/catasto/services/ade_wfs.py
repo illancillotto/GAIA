@@ -402,6 +402,74 @@ ADE_ALIGNMENT_PREVIEW_SAMPLES_SQL = f"""
             ORDER BY category, codice_catastale, foglio, particella
             LIMIT 50
             """
+ADE_PARCEL_UPSERT_SQL = """
+                INSERT INTO cat_ade_particelle (
+                    id,
+                    source_run_id,
+                    inspire_id_local_id,
+                    inspire_id_namespace,
+                    national_cadastral_reference,
+                    administrative_unit,
+                    codice_catastale,
+                    sezione_catastale,
+                    foglio,
+                    foglio_raw,
+                    allegato,
+                    sviluppo,
+                    particella,
+                    particella_raw,
+                    label,
+                    geometry,
+                    source_crs,
+                    raw_payload_json,
+                    fetched_at,
+                    updated_at
+                )
+                VALUES (
+                    gen_random_uuid(),
+                    CAST(:source_run_id AS uuid),
+                    :inspire_id_local_id,
+                    :inspire_id_namespace,
+                    :national_cadastral_reference,
+                    :administrative_unit,
+                    :codice_catastale,
+                    :sezione_catastale,
+                    :foglio,
+                    :foglio_raw,
+                    :allegato,
+                    :sviluppo,
+                    :particella,
+                    :particella_raw,
+                    :label,
+                    CASE
+                        WHEN CAST(:geometry_wkt_6706 AS text) IS NULL THEN NULL
+                        ELSE ST_Multi(ST_Transform(ST_SetSRID(ST_GeomFromText(CAST(:geometry_wkt_6706 AS text)), 6706), 4326))
+                    END,
+                    :source_crs,
+                    CAST(:raw_payload_json AS json),
+                    :fetched_at,
+                    :fetched_at
+                )
+                ON CONFLICT (national_cadastral_reference) DO UPDATE SET
+                    source_run_id = EXCLUDED.source_run_id,
+                    inspire_id_local_id = EXCLUDED.inspire_id_local_id,
+                    inspire_id_namespace = EXCLUDED.inspire_id_namespace,
+                    administrative_unit = EXCLUDED.administrative_unit,
+                    codice_catastale = EXCLUDED.codice_catastale,
+                    sezione_catastale = EXCLUDED.sezione_catastale,
+                    foglio = EXCLUDED.foglio,
+                    foglio_raw = EXCLUDED.foglio_raw,
+                    allegato = EXCLUDED.allegato,
+                    sviluppo = EXCLUDED.sviluppo,
+                    particella = EXCLUDED.particella,
+                    particella_raw = EXCLUDED.particella_raw,
+                    label = EXCLUDED.label,
+                    geometry = EXCLUDED.geometry,
+                    source_crs = EXCLUDED.source_crs,
+                    raw_payload_json = EXCLUDED.raw_payload_json,
+                    fetched_at = EXCLUDED.fetched_at,
+                    updated_at = EXCLUDED.updated_at
+                """
 ADE_PREVIEW_COUNTER_FIELDS = (
     "insert_new",
     "update_geometry",
@@ -922,76 +990,7 @@ def upsert_ade_parcels(db: Session, features: list[AdeParcelFeature], *, run_id:
         if feature.geometry_wkt_6706:
             with_geometry += 1
         db.execute(
-            text(
-                """
-                INSERT INTO cat_ade_particelle (
-                    id,
-                    source_run_id,
-                    inspire_id_local_id,
-                    inspire_id_namespace,
-                    national_cadastral_reference,
-                    administrative_unit,
-                    codice_catastale,
-                    sezione_catastale,
-                    foglio,
-                    foglio_raw,
-                    allegato,
-                    sviluppo,
-                    particella,
-                    particella_raw,
-                    label,
-                    geometry,
-                    source_crs,
-                    raw_payload_json,
-                    fetched_at,
-                    updated_at
-                )
-                VALUES (
-                    gen_random_uuid(),
-                    CAST(:source_run_id AS uuid),
-                    :inspire_id_local_id,
-                    :inspire_id_namespace,
-                    :national_cadastral_reference,
-                    :administrative_unit,
-                    :codice_catastale,
-                    :sezione_catastale,
-                    :foglio,
-                    :foglio_raw,
-                    :allegato,
-                    :sviluppo,
-                    :particella,
-                    :particella_raw,
-                    :label,
-                    CASE
-                        WHEN CAST(:geometry_wkt_6706 AS text) IS NULL THEN NULL
-                        ELSE ST_Multi(ST_Transform(ST_SetSRID(ST_GeomFromText(CAST(:geometry_wkt_6706 AS text)), 6706), 4326))
-                    END,
-                    :source_crs,
-                    CAST(:raw_payload_json AS json),
-                    :fetched_at,
-                    :fetched_at
-                )
-                ON CONFLICT (national_cadastral_reference) DO UPDATE SET
-                    source_run_id = EXCLUDED.source_run_id,
-                    inspire_id_local_id = EXCLUDED.inspire_id_local_id,
-                    inspire_id_namespace = EXCLUDED.inspire_id_namespace,
-                    administrative_unit = EXCLUDED.administrative_unit,
-                    codice_catastale = EXCLUDED.codice_catastale,
-                    sezione_catastale = EXCLUDED.sezione_catastale,
-                    foglio = EXCLUDED.foglio,
-                    foglio_raw = EXCLUDED.foglio_raw,
-                    allegato = EXCLUDED.allegato,
-                    sviluppo = EXCLUDED.sviluppo,
-                    particella = EXCLUDED.particella,
-                    particella_raw = EXCLUDED.particella_raw,
-                    label = EXCLUDED.label,
-                    geometry = EXCLUDED.geometry,
-                    source_crs = EXCLUDED.source_crs,
-                    raw_payload_json = EXCLUDED.raw_payload_json,
-                    fetched_at = EXCLUDED.fetched_at,
-                    updated_at = EXCLUDED.updated_at
-                """
-            ),
+            text(ADE_PARCEL_UPSERT_SQL),
             {
                 "source_run_id": run_id,
                 "inspire_id_local_id": feature.inspire_id_local_id,
