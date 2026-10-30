@@ -594,6 +594,55 @@ def test_resolve_navigation_page_uses_registered_hints() -> None:
     )
 
 
+_MODULE_MATRIX_PAGE_HINTS: dict[str, dict[str, object]] = {
+    "/network/registro-apparati": {"label": "Elenco dispositivi", "examples": ()},
+    "/catasto/registro": {"label": "Registro particelle", "examples": ("visure ipotecarie",)},
+    "/": {"label": "Registro", "examples": ()},
+}
+
+
+@pytest.mark.parametrize(
+    ("question", "module_key", "expected_path"),
+    [
+        # No effective module: no filter, no bonus; ties broken by fewer path tokens.
+        ("Dove trovo il registro?", None, "/"),
+        ("Dove trovo il registro?", "", "/"),
+        # module_key scopes the search and gives the module page the +2 bonus.
+        ("Dove trovo il registro?", "catasto", "/catasto/registro"),
+        # A module named in the question overrides module_key; /network pages belong to "rete".
+        ("Dove trovo il registro della rete?", "catasto", "/network/registro-apparati"),
+        # "network" in the question is requested as module "network", not "rete": /network pages are filtered.
+        ("Dove trovo il registro network?", None, "/"),
+        # A module without pages keeps only module-less pages.
+        ("Dove trovo il registro?", "riordino", "/"),
+        # Path tokens are split on "/" and "-"; example tokens count too.
+        ("Dove trovo gli apparati?", None, "/network/registro-apparati"),
+        ("Dove trovo le visure?", None, "/catasto/registro"),
+        # Pages of another module are filtered out before scoring.
+        ("Dove trovo gli apparati?", "catasto", None),
+        # Only navigation noise: no focus tokens.
+        ("Dove trovo la pagina?", "catasto", None),
+        ("Dove trovo la pagina?", None, None),
+    ],
+)
+def test_resolve_navigation_page_module_scope_matrix(
+    monkeypatch: pytest.MonkeyPatch,
+    question: str,
+    module_key: str | None,
+    expected_path: str | None,
+) -> None:
+    monkeypatch.setattr(guardrails, "PAGE_HINTS", _MODULE_MATRIX_PAGE_HINTS)
+
+    resolved = guardrails._resolve_navigation_page(question, module_key=module_key)
+
+    if expected_path is None:
+        assert resolved is None
+    else:
+        assert resolved is not None
+        assert resolved[0] == expected_path
+        assert resolved[1] is _MODULE_MATRIX_PAGE_HINTS[expected_path]
+
+
 def test_describe_page_scope_falls_back_when_page_leaf_is_blank() -> None:
     assert describe_page_scope(None, "/ /") == "In questa pagina"
 
