@@ -16774,3 +16774,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche (report INT112 vs INT111): Error 1296 -> 1296 (nessun callable uscito dalla fascia error),
   Warning 2766 -> 2768, somma cognitive 69872 -> 69845, callable con cognitive oltre 200 fermi a 6.
   Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 127 (ridotta)
+
+- Riprende le tre slice rinviate in ondata 126 per spazio disco (3 autori).
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1001 modale di creazione soggetto (Utenze): tre controlli ANPR ridondanti rimossi e messaggi di
+    errore condivisi, sezione ANPR in un modulo; cognitive 41 -> 27, resta error; validazioni
+    CF/P.IVA e payload invariati;
+  - R1002 finalizzazione dell'import shapefile del Catasto: due fallback morti su rowcount rimossi,
+    suffissi SQL SCD2 in costanti di modulo (identita byte-identica su 55 statement con sessione
+    finta); cognitive 26 -> 22, resta error cyclomatic; LOC file 664 -> 667 con la regola K667;
+  - R1000 terreni e colture delle Utenze (REORGANIZED_AND_CHARACTERIZED): una sola condizione
+    ripetuta unita, pannelli estratti in un modulo con DOM identico su 39 stati; cognitive 33 -> 15
+    per estrazione, resta error LOC.
+- Gate INT113 (giro rapido): backend mirato e frontend 8897/8897 verdi, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT113 vs INT112): Error 1296 -> 1293, Warning 2768 -> 2773, somma cognitive
+  69845 -> 69822, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
