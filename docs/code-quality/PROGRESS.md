@@ -16753,3 +16753,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT111 vs INT110): Error 1301 -> 1296, Warning 2774 -> 2766, somma cognitive
   70055 -> 69872, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 126 (ridotta)
+
+- Ondata ridotta a 3 autori per spazio disco (circa 10 GB liberi); R1000-R1002 rinviate.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R998 home: condizione sulla panoramica indici controllata una volta, fallback ridondanti rimossi
+    (-3 decisioni), statistiche "Stato operativo" spostate invariate in un modulo; cognitive 57 -> 25,
+    resta error;
+  - R999 allineamento ADE (Elaborazioni): controlli ripetuti sullo stato del run uniti, azioni con lo
+    stesso flusso in un runner (-6 decisioni); cognitive 69 -> 63, resta error; payload e conferma
+    dell'applicazione invariati;
+  - R1003 import Excel dei distretti: quattro limiti identici delle anomalie in anteprima condivisi
+    (equivalenza byte-identica su 14 run SQLite sintetiche); cognitive 85 -> 71, resta error;
+    num_distretto e import_routes.py non toccati.
+- Gate INT112 (giro rapido): backend mirato e frontend 8897/8897 verdi, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT112 vs INT111): Error 1296 -> 1296 (nessun callable uscito dalla fascia error),
+  Warning 2766 -> 2768, somma cognitive 69872 -> 69845, callable con cognitive oltre 200 fermi a 6.
+  Obiettivo non raggiunto.
