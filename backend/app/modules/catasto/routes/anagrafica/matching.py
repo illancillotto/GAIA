@@ -133,6 +133,13 @@ def _current_base_match_data(
     return utenza_summary, intestatari, cert_context, status_context
 
 
+def _particella_comune_fields(db: Session, p: CatParticella) -> tuple[str | None, str | None]:
+    comune_record = db.get(CatComune, p.comune_id) if p.comune_id else None
+    comune = p.nome_comune or (comune_record.nome_comune if comune_record else None)
+    codice_catastale = p.codice_catastale or (comune_record.codice_catastale if comune_record else None)
+    return comune, codice_catastale
+
+
 def _resolve_sub_unit_context(db, occupancy, base_summary, base_context, base_status, live_authoritative):
     cco = occupancy.cco if occupancy else None
     is_stale = bool(occupancy and not occupancy.is_current)
@@ -177,7 +184,7 @@ def _build_consorzio_sub_matches(db: Session, p: CatParticella, *, live_authorit
     if not sub_units:
         return []
 
-    comune_record = db.get(CatComune, p.comune_id) if p.comune_id else None
+    comune, codice_catastale = _particella_comune_fields(db, p)
     matches: list[CatAnagraficaMatch] = []
     base_utenza_summary, _base_intestatari, base_cert_context, base_status_context = _current_base_match_data(
         db,
@@ -196,10 +203,10 @@ def _build_consorzio_sub_matches(db: Session, p: CatParticella, *, live_authorit
             CatAnagraficaMatch(
                 particella_id=p.id,
                 unit_id=unit.id,
-                comune=p.nome_comune or (comune_record.nome_comune if comune_record else None),
+                comune=comune,
                 comune_id=p.comune_id,
                 cod_comune_capacitas=p.cod_comune_capacitas,
-                codice_catastale=p.codice_catastale or (comune_record.codice_catastale if comune_record else None),
+                codice_catastale=codice_catastale,
                 foglio=p.foglio,
                 particella=p.particella,
                 subalterno=unit.subalterno,
@@ -409,7 +416,7 @@ def _build_match(
     presente_in_catasto_consorzio: bool,
     live_authoritative: bool = False,
 ) -> CatAnagraficaMatch:
-    comune_record = db.get(CatComune, p.comune_id) if p.comune_id else None
+    comune, codice_catastale = _particella_comune_fields(db, p)
     latest_utenza = (
         db.execute(
             select(CatUtenzaIrrigua)
@@ -503,10 +510,10 @@ def _build_match(
     return CatAnagraficaMatch(
         particella_id=p.id,
         unit_id=None,
-        comune=p.nome_comune or (comune_record.nome_comune if comune_record else None),
+        comune=comune,
         comune_id=p.comune_id,
         cod_comune_capacitas=p.cod_comune_capacitas,
-        codice_catastale=p.codice_catastale or (comune_record.codice_catastale if comune_record else None),
+        codice_catastale=codice_catastale,
         foglio=p.foglio,
         particella=p.particella,
         subalterno=p.subalterno,
