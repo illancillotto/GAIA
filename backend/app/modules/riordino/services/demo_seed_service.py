@@ -103,7 +103,10 @@ def _apply_demo_state(db: Session, practice: RiordinoPractice, state: str, actor
         create_event(db, practice_id=practice.id, phase_id=phase_1.id, step_id=first_step.id, created_by=actor_id, event_type="step_completed")
         return
 
-    if state == "phase_2_ready" and phase_1 and phase_2:
+    if not (phase_1 and phase_2):
+        return
+
+    if state == "phase_2_ready":
         practice.status = PracticeStatus.in_review.value
         practice.opened_at = now
         practice.current_phase = PHASE_2
@@ -111,7 +114,7 @@ def _apply_demo_state(db: Session, practice: RiordinoPractice, state: str, actor
         create_event(db, practice_id=practice.id, phase_id=phase_1.id, created_by=actor_id, event_type="phase_completed")
         return
 
-    if state in {"completed", "archived"} and phase_1 and phase_2:
+    if state in {"completed", "archived"}:
         practice.status = PracticeStatus.completed.value if state == "completed" else PracticeStatus.archived.value
         practice.opened_at = now
         practice.current_phase = PHASE_2

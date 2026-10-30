@@ -172,6 +172,18 @@ def test_missing_phase_2_changes_nothing(state: str) -> None:
     assert run(state, phase_codes=("phase_1",)) == []
 
 
+@pytest.mark.parametrize(
+    "state", ["draft", "phase_1_in_progress", "phase_2_ready", "completed", "archived", "unknown"]
+)
+def test_missing_phase_1_changes_nothing(state: str) -> None:
+    assert run(state, phase_codes=("phase_2",)) == []
+
+
+@pytest.mark.parametrize("phase_codes", [("phase_1",), ("phase_2",), ("phase_1", "phase_2")])
+def test_draft_changes_nothing_whatever_the_phases(phase_codes: tuple[str, ...]) -> None:
+    assert run("draft", phase_codes=phase_codes) == []
+
+
 def test_phase_1_in_progress_ignores_missing_phase_2() -> None:
     assert run("phase_1_in_progress", phase_codes=("phase_1",)) == run("phase_1_in_progress")
 
