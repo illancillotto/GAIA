@@ -17097,3 +17097,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT125 vs INT124): Error 1260 -> 1257, Warning 2785 -> 2786, somma cognitive
   69325 -> 69299, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-31 - Ondata 140 (giro completo; fascia 1.4-1.6, secondi passaggi)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1065 import delle carte carburante: controllo ripetuto sull'operatore, scrittura dello storico
+    assegnazioni duplicata salvo la nota e nota di chiusura unificati; cyclomatic 17 -> 13, fuori dalla
+    fascia error su cyclomatic (cognitive 29 e LOC 101 restano error);
+  - R1068 storage delle Operazioni: soglie d'uso decise una volta, pannello di stato in un modulo;
+    cyclomatic 18 -> 14, resta error per LOC; bug preesistente registrato: `formatBytes` mostra
+    "NaN undefined" per valori negativi o minori di 1;
+  - R1069 nuova segnalazione della mini-app (REORGANIZED con una riduzione reale): guardia morta su
+    `window` in un effect client rimossa, piede del form in un modulo; cyclomatic 17 -> 13, resta
+    error per LOC;
+  - R1066 dettaglio operatore (REORGANIZED): espressione SQL dei km in costante, SQL identico;
+    collegamento all'utente GAIA e mapping INAZ non toccati;
+  - TEST_ONLY: R1064 risoluzione delle transazioni carburante e R1067 job di import delle utenze
+    (NO_SAFE_CHANGE, decisioni tutte vive; da non riassegnare).
+- Gate INT126 (giro completo): smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet,
+  next build e Graphify code a exit 0. Frontend 8999/9001 con i test instabili noti
+  `operazioni-mezzi-page-r862` e `riordino-issue-panel-r434`. Backend completo con 3 fallimenti dipendenti
+  dall'orario (giro eseguito dopo mezzanotte), in file non toccati: i due test Posta Online gia noti (ora
+  consentita 1-22) e `test_registry_claim_auto_schedules_and_reads_aware_scheduled_timestamp`, che
+  confronta la data UTC di creazione con la data Europe/Rome e fallisce fra 00:00 e 01:00 (nuovo,
+  registrato come problema preesistente).
+- Metriche (report INT126 vs INT125): Error 1257 -> 1254, Warning 2786 -> 2787, somma cognitive
+  69299 -> 69291, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
