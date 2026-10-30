@@ -184,6 +184,13 @@ def _top_keys(counts_by_conversation: dict[uuid.UUID, Counter[str]]) -> dict[uui
     return {conversation_id: _most_frequent_key(counts) for conversation_id, counts in counts_by_conversation.items()}
 
 
+def _keep_newest_value(
+    latest: dict[uuid.UUID, str], conversation_id: uuid.UUID, value: str | None
+) -> None:
+    if value and conversation_id not in latest:
+        latest[conversation_id] = value
+
+
 def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
     audit_rows = db.execute(
         select(
@@ -224,10 +231,8 @@ def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
             top_module_counts.setdefault(conversation_id, Counter())[row.module_key] += 1
         if row.intent:
             top_intent_counts.setdefault(conversation_id, Counter())[row.intent] += 1
-        if row.entity_key and conversation_id not in latest_entity_key:
-            latest_entity_key[conversation_id] = row.entity_key
-        if row.context_article and conversation_id not in latest_context_article:
-            latest_context_article[conversation_id] = row.context_article
+        _keep_newest_value(latest_entity_key, conversation_id, row.entity_key)
+        _keep_newest_value(latest_context_article, conversation_id, row.context_article)
         if not bool(row.success):
             denied_count_map[conversation_id] = denied_count_map.get(conversation_id, 0) + 1
         if row.fallback_reason:
