@@ -222,15 +222,8 @@ def _build_where_clause(filters: GisFilters | None, geojson_str: str) -> tuple[s
     return " AND ".join(conditions), params
 
 
-def select_by_geometry(db: Session, geometry: dict[str, Any], filters: GisFilters | None) -> GisSelectResult:
-    _validate_geometry_bbox(geometry)
-    geojson_str = json.dumps(geometry)
-    where_clause, params = _build_where_clause(filters, geojson_str)
-    params["preview_limit"] = PREVIEW_LIMIT
-
-    db.execute(text("SET LOCAL statement_timeout = '10000'"))
-    sql = text(
-        f"""
+# Selection aggregate query; {where_clause} is filled by _build_where_clause.
+_SELECT_BY_GEOMETRY_SQL_TEMPLATE = """
         WITH selected AS (
             SELECT
                 p.id::text,
@@ -298,7 +291,16 @@ def select_by_geometry(db: Session, geometry: dict[str, Any], filters: GisFilter
             t.n_totale > :preview_limit AS truncated
         FROM totals t
         """
-    )
+
+
+def select_by_geometry(db: Session, geometry: dict[str, Any], filters: GisFilters | None) -> GisSelectResult:
+    _validate_geometry_bbox(geometry)
+    geojson_str = json.dumps(geometry)
+    where_clause, params = _build_where_clause(filters, geojson_str)
+    params["preview_limit"] = PREVIEW_LIMIT
+
+    db.execute(text("SET LOCAL statement_timeout = '10000'"))
+    sql = text(_SELECT_BY_GEOMETRY_SQL_TEMPLATE.format(where_clause=where_clause))
 
     row = db.execute(sql, params).mappings().first()
     if row is None:
@@ -1149,8 +1151,11 @@ async def get_popup_data(db: Session, particella_id: str) -> ParticellaPopupData
     )
     anomalie_aperte = _load_popup_anomalie_aperte(db, particella_uuid)
     ruolo_summary = _load_particella_ruolo_summary(db, particella)
-    has_exact_ruolo_match = ruolo_summary is not None and ruolo_summary.source_mode == "exact"
-    has_inferred_ruolo_match = ruolo_summary is not None and ruolo_summary.source_mode != "exact"
+    has_exact_ruolo_match = False
+    has_inferred_ruolo_match = False
+    if ruolo_summary is not None:
+        has_exact_ruolo_match = ruolo_summary.source_mode == "exact"
+        has_inferred_ruolo_match = ruolo_summary.source_mode != "exact"
     titolare = _load_popup_titolare(db, particella_uuid)
     if titolare is None:
         titolare = await _load_popup_titolare_capacitas_live(db, particella)

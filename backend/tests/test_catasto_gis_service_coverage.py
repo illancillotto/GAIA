@@ -55,6 +55,7 @@ from app.modules.catasto.schemas.gis_schemas import (
     GisSavedSelectionUpdate,
     GisSearchMode,
     GisSearchRequest,
+    ParticellaPopupRuoloSummary,
 )
 from app.modules.catasto.services import gis_service
 from app.modules.operazioni.models.reports import (
@@ -1696,6 +1697,73 @@ def test_get_popup_data_lists_every_missing_field_in_order_and_floats_surfaces(
     assert (popup.superficie_mq, popup.superficie_grafica_mq) == (10.25, 0.0)
     assert type(popup.superficie_mq) is float
     assert type(popup.superficie_grafica_mq) is float
+
+
+@pytest.mark.parametrize(
+    ("source_mode", "expected_flags"),
+    [
+        (None, (False, False)),
+        ("exact", (True, False)),
+        ("subject_comune_fallback", (False, True)),
+        ("EXACT", (False, True)),
+        ("", (False, True)),
+    ],
+)
+def test_get_popup_data_derives_ruolo_flags_from_summary_source_mode(
+    db: Session,
+    capacitas_live: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    source_mode: str | None,
+    expected_flags: tuple[bool, bool],
+) -> None:
+    """None summary -> no flags; only the literal "exact" mode is an exact match, any other
+    mode (case-sensitive) is inferred. Flags are real bools; payload key order is pinned."""
+    summary = (
+        None
+        if source_mode is None
+        else ParticellaPopupRuoloSummary(
+            anno_tributario_latest=2025, source_mode=source_mode, n_righe=1, n_subalterni=0
+        )
+    )
+    monkeypatch.setattr(gis_service, "_load_particella_ruolo_summary", lambda _db, _p: summary)
+    particella = _particella(db, num_distretto="8")
+    _utenza(db, particella.id, codice_fiscale=TAX_CODE, denominazione="Rossi Mario")
+    db.commit()
+
+    popup = asyncio.run(gis_service.get_popup_data(db, str(particella.id)))
+
+    assert (popup.ha_ruolo, popup.ha_ruolo_inferito) == expected_flags
+    assert type(popup.ha_ruolo) is bool
+    assert type(popup.ha_ruolo_inferito) is bool
+    assert popup.ruolo_summary is summary
+    assert popup.num_distretto == "8"
+    assert popup.missing_fields == []
+    assert list(popup.model_dump()) == [
+        "id",
+        "cfm",
+        "cod_comune_capacitas",
+        "cod_comune_istat",
+        "codice_catastale",
+        "nome_comune",
+        "foglio",
+        "particella",
+        "subalterno",
+        "superficie_mq",
+        "superficie_grafica_mq",
+        "source_type",
+        "is_current",
+        "suppressed",
+        "num_distretto",
+        "nome_distretto",
+        "missing_fields",
+        "n_anomalie_aperte",
+        "titolare",
+        "ha_ruolo",
+        "ha_ruolo_inferito",
+        "ruolo_summary",
+        "swapped_capacitas",
+        "anomalie_aperte",
+    ]
 
 
 # --------------------------------------------------------------------------- delivery points
