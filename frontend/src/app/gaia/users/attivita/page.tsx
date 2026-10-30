@@ -6,7 +6,16 @@ import Link from "next/link";
 import { ProtectedPage } from "@/components/app/protected-page";
 import { getPresenceSummary } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { UserPresenceSummary, UserPresenceSummaryItem } from "@/types/api";
+
+import {
+  ActivityFiltersPanel,
+  ActivitySummaryCards,
+  ActivityUsersTable,
+  routeLabelOrPath,
+  type ActivityRouteBucket,
+} from "./activity-sections";
 
 const emptySummary: UserPresenceSummary = {
   window_minutes: 15,
@@ -16,31 +25,41 @@ const emptySummary: UserPresenceSummary = {
   by_module: [],
 };
 
-function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat("it-IT", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
+type ActivityFilters = {
+  moduleFilter: string;
+  routeFilter: string;
+  visibilityFilter: string;
+  normalizedQuery: string;
+};
 
-function formatRelativeLabel(minutes: number): string {
-  if (minutes <= 0) return "adesso";
-  if (minutes === 1) return "1 min fa";
-  return `${minutes} min fa`;
-}
-
-function normalizeInternalPath(path: string): string {
-  if (!path.startsWith("/")) {
-    return "/";
+function matchesActivityFilters(item: UserPresenceSummaryItem, filters: ActivityFilters): boolean {
+  if (filters.moduleFilter !== "all" && item.module_key !== filters.moduleFilter) {
+    return false;
   }
-  return path;
-}
-
-function canOpenOperazioniDetail(item: UserPresenceSummaryItem): boolean {
-  return item.module_key === "operazioni";
+  if (filters.routeFilter !== "all" && routeLabelOrPath(item) !== filters.routeFilter) {
+    return false;
+  }
+  if (filters.visibilityFilter === "visible" && !item.visible) {
+    return false;
+  }
+  if (filters.visibilityFilter === "hidden" && item.visible) {
+    return false;
+  }
+  if (!filters.normalizedQuery) {
+    return true;
+  }
+  const haystack = [
+    item.username,
+    item.full_name,
+    item.role,
+    item.module_key,
+    item.route_label,
+    item.path,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(filters.normalizedQuery);
 }
 
 export default function GaiaUsersActivityPage() {
@@ -64,7 +83,7 @@ export default function GaiaUsersActivityPage() {
       setSummary(payload);
       setError(null);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento attività utenti");
+      setError(errorMessageOr(loadError, "Errore caricamento attività utenti"));
     } finally {
       setIsLoading(false);
     }
@@ -98,9 +117,9 @@ export default function GaiaUsersActivityPage() {
   );
 
   const routeBuckets = useMemo(() => {
-    const counts = new Map<string, { label: string; count: number }>();
+    const counts = new Map<string, ActivityRouteBucket>();
     for (const item of summary.items) {
-      const key = item.route_label || item.path;
+      const key = routeLabelOrPath(item);
       const existing = counts.get(key);
       if (existing) {
         existing.count += 1;
@@ -123,40 +142,14 @@ export default function GaiaUsersActivityPage() {
   );
 
   const filteredItems = useMemo(() => {
-    const normalizedQuery = searchTerm.trim().toLowerCase();
-    return summary.items.filter((item) => {
-      if (moduleFilter !== "all" && item.module_key !== moduleFilter) {
-        return false;
-      }
-      if (routeFilter !== "all" && (item.route_label || item.path) !== routeFilter) {
-        return false;
-      }
-      if (visibilityFilter === "visible" && !item.visible) {
-        return false;
-      }
-      if (visibilityFilter === "hidden" && item.visible) {
-        return false;
-      }
-      if (!normalizedQuery) {
-        return true;
-      }
-      const haystack = [
-        item.username,
-        item.full_name,
-        item.role,
-        item.module_key,
-        item.route_label,
-        item.path,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(normalizedQuery);
-    });
+    const filters: ActivityFilters = {
+      moduleFilter,
+      routeFilter,
+      visibilityFilter,
+      normalizedQuery: searchTerm.trim().toLowerCase(),
+    };
+    return summary.items.filter((item) => matchesActivityFilters(item, filters));
   }, [moduleFilter, routeFilter, searchTerm, summary.items, visibilityFilter]);
-
-  const topRoute = routeBuckets[0] ?? null;
-  const topModule = summary.by_module[0] ?? null;
 
   return (
     <ProtectedPage
@@ -186,26 +179,7 @@ export default function GaiaUsersActivityPage() {
           </div>
         </article>
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <article className="rounded-[24px] border border-gray-200 bg-white p-5 shadow-sm">
-            <p className="text-xs uppercase tracking-[0.16em] text-gray-500">Attivi finestra corrente</p>
-            <p className="mt-2 text-4xl font-semibold text-[#1D4E35]">{summary.active_users}</p>
-          </article>
-          <article className="rounded-[24px] border border-gray-200 bg-white p-5 shadow-sm">
-            <p className="text-xs uppercase tracking-[0.16em] text-gray-500">Schede visibili</p>
-            <p className="mt-2 text-4xl font-semibold text-[#1D4E35]">{summary.visible_users}</p>
-          </article>
-          <article className="rounded-[24px] border border-gray-200 bg-white p-5 shadow-sm">
-            <p className="text-xs uppercase tracking-[0.16em] text-gray-500">Moduli con attività</p>
-            <p className="mt-2 text-4xl font-semibold text-[#1D4E35]">{summary.by_module.length}</p>
-            <p className="mt-2 text-xs text-gray-500">{topModule ? `Più usato: ${topModule.module_key}` : "Nessun modulo rilevato"}</p>
-          </article>
-          <article className="rounded-[24px] border border-gray-200 bg-white p-5 shadow-sm">
-            <p className="text-xs uppercase tracking-[0.16em] text-gray-500">Percorso più frequente</p>
-            <p className="mt-2 text-lg font-semibold text-[#1D4E35]">{topRoute?.label ?? "n/d"}</p>
-            <p className="mt-2 text-xs text-gray-500">{topRoute ? `${topRoute.count} utenti nella finestra corrente` : "Nessun percorso rilevato"}</p>
-          </article>
-        </div>
+        <ActivitySummaryCards summary={summary} routeBuckets={routeBuckets} />
 
         <article className="rounded-[28px] border border-gray-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between gap-4">
@@ -266,142 +240,20 @@ export default function GaiaUsersActivityPage() {
             </div>
           ) : null}
 
-          <div className="mt-5 grid gap-3 rounded-[24px] border border-[#e4e8e2] bg-[#fcfcf9] p-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <label className="block">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Ricerca</span>
-              <input
-                className="mt-2 w-full rounded-2xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition focus:border-[#1D4E35] focus:ring-2 focus:ring-[#1D4E35]/10"
-                placeholder="Utente, ruolo, modulo o path"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Modulo</span>
-              <select
-                className="mt-2 w-full rounded-2xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition focus:border-[#1D4E35] focus:ring-2 focus:ring-[#1D4E35]/10"
-                value={moduleFilter}
-                onChange={(event) => setModuleFilter(event.target.value)}
-              >
-                {moduleOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Percorso</span>
-              <select
-                className="mt-2 w-full rounded-2xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition focus:border-[#1D4E35] focus:ring-2 focus:ring-[#1D4E35]/10"
-                value={routeFilter}
-                onChange={(event) => setRouteFilter(event.target.value)}
-              >
-                {routeOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Visibilità scheda</span>
-              <select
-                className="mt-2 w-full rounded-2xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition focus:border-[#1D4E35] focus:ring-2 focus:ring-[#1D4E35]/10"
-                value={visibilityFilter}
-                onChange={(event) => setVisibilityFilter(event.target.value)}
-              >
-                <option value="all">Tutte</option>
-                <option value="visible">Solo visibili</option>
-                <option value="hidden">Solo non visibili</option>
-              </select>
-            </label>
-          </div>
+          <ActivityFiltersPanel
+            searchTerm={searchTerm}
+            moduleFilter={moduleFilter}
+            routeFilter={routeFilter}
+            visibilityFilter={visibilityFilter}
+            moduleOptions={moduleOptions}
+            routeOptions={routeOptions}
+            onSearchTermChange={setSearchTerm}
+            onModuleFilterChange={setModuleFilter}
+            onRouteFilterChange={setRouteFilter}
+            onVisibilityFilterChange={setVisibilityFilter}
+          />
 
-          <div className="mt-5 overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 text-sm">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-[0.16em] text-gray-500">
-                  <th className="py-3 pr-4">Utente</th>
-                  <th className="py-3 pr-4">Modulo</th>
-                  <th className="py-3 pr-4">Pagina</th>
-                  <th className="py-3 pr-4">Azione</th>
-                  <th className="py-3 pr-4">Visibile</th>
-                  <th className="py-3 pr-4">Ultimo segnale</th>
-                  <th className="py-3 pr-4">Azioni</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {filteredItems.length === 0 ? (
-                  <tr>
-                    <td className="py-6 text-sm text-gray-500" colSpan={7}>
-                      {summary.items.length === 0
-                        ? "Nessuna attività registrata nella finestra corrente."
-                        : "Nessun utente corrisponde ai filtri correnti."}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredItems.map((item) => (
-                    <tr key={item.user_id}>
-                      <td className="py-4 pr-4">
-                        <p className="font-medium text-gray-900">{item.full_name || item.username}</p>
-                        <p className="text-xs text-gray-500">{item.username} · {item.role}</p>
-                      </td>
-                      <td className="py-4 pr-4 text-gray-700">{item.module_key || "n/d"}</td>
-                      <td className="py-4 pr-4">
-                        <p className="font-medium text-gray-900">{item.route_label || item.path}</p>
-                        <p className="text-xs text-gray-500">{item.path}</p>
-                        {(item.recent_routes?.length ?? 0) > 1 ? (
-                          <div className="mt-2 space-y-1">
-                            {(item.recent_routes ?? []).slice(1, 4).map((route) => (
-                              <p key={`${route.path}-${route.seen_at}`} className="truncate text-xs text-gray-400">
-                                {route.route_label || route.path}
-                              </p>
-                            ))}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="py-4 pr-4">
-                        <p className="font-medium text-gray-900">{item.action_label || "Nessuna azione esplicita"}</p>
-                        {(item.recent_actions?.length ?? 0) > 1 ? (
-                          <div className="mt-2 space-y-1">
-                            {(item.recent_actions ?? []).slice(1, 3).map((action) => (
-                              <p key={`${action.action_label}-${action.occurred_at}`} className="truncate text-xs text-gray-400">
-                                {action.action_label}
-                              </p>
-                            ))}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="py-4 pr-4 text-gray-700">{item.visible ? "Si" : "No"}</td>
-                      <td className="py-4 pr-4">
-                        <p className="font-medium text-gray-900">{formatDateTime(item.last_seen_at)}</p>
-                        <p className="text-xs text-gray-500">{formatRelativeLabel(item.minutes_since_last_seen)}</p>
-                      </td>
-                      <td className="py-4 pr-4">
-                        <div className="flex flex-wrap gap-2">
-                          <Link
-                            href={normalizeInternalPath(item.path)}
-                            className="inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:border-[#1D4E35] hover:text-[#1D4E35]"
-                          >
-                            Apri pagina
-                          </Link>
-                          {canOpenOperazioniDetail(item) ? (
-                            <Link
-                              href={`/operazioni/attivita?operator_user_id=${item.user_id}`}
-                              className="inline-flex items-center rounded-full border border-[#1D4E35]/20 px-3 py-1.5 text-xs font-medium text-[#1D4E35] transition hover:bg-[#EAF3E8]"
-                            >
-                              Vedi attività operatore
-                            </Link>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <ActivityUsersTable items={filteredItems} totalCount={summary.items.length} />
         </article>
       </section>
     </ProtectedPage>
