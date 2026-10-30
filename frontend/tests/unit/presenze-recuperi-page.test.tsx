@@ -512,6 +512,31 @@ describe("Presenze recuperi page", () => {
     });
   });
 
+  test("disables review actions while saving and reloads dashboard and detail only after success", async () => {
+    await renderPage();
+    const dashboardCalls = mocks.getPresenzeRecoveryDashboard.mock.calls.length;
+    const detailCalls = mocks.listPresenzeRecoveryAdjustments.mock.calls.length;
+    mocks.reviewPresenzeRecoveryAdjustment.mockRejectedValueOnce(new Error("review ko"));
+    fireEvent.click(within(adjustmentCard("2026-06-01 · rettifica HR +2")).getByRole("button", { name: "Approva" }));
+    expect(await screen.findByText("review ko")).toBeInTheDocument();
+    expect(mocks.getPresenzeRecoveryDashboard).toHaveBeenCalledTimes(dashboardCalls);
+    expect(mocks.listPresenzeRecoveryAdjustments).toHaveBeenCalledTimes(detailCalls);
+
+    const pending = deferred<PresenzeRecoveryAdjustment>();
+    mocks.reviewPresenzeRecoveryAdjustment.mockReturnValueOnce(pending.promise);
+    fireEvent.click(within(adjustmentCard("2026-06-01 · rettifica HR +2")).getByRole("button", { name: "Respingi" }));
+    expect(await screen.findByRole("button", { name: "Salvataggio..." })).toBeDisabled();
+    expect(within(adjustmentCard("2026-06-01 · rettifica HR +2")).getByRole("button", { name: "Approva" })).toBeDisabled();
+    expect(screen.queryByText("review ko")).not.toBeInTheDocument();
+    expect(mocks.getPresenzeRecoveryDashboard).toHaveBeenCalledTimes(dashboardCalls);
+    pending.resolve(ADJUSTMENTS[0]);
+    expect(await screen.findByText("Rettifica respinta.")).toBeInTheDocument();
+    await waitFor(() => expect(mocks.listPresenzeRecoveryAdjustments).toHaveBeenCalledTimes(detailCalls + 1));
+    expect(mocks.getPresenzeRecoveryDashboard).toHaveBeenCalledTimes(dashboardCalls + 1);
+    expect(mocks.listPresenzeRecoveryAdjustments).toHaveBeenLastCalledWith("token", "c1");
+    expect(screen.getByRole("button", { name: "Crea rettifica" })).toBeEnabled();
+  });
+
   test("deletes adjustments and resets the form when deleting the edited one", async () => {
     await renderPage();
 

@@ -17,6 +17,7 @@ import {
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   PresenzeDailyRecord,
   PresenzeRecoveryAdjustment,
@@ -153,7 +154,7 @@ export default function PresenzeRecuperiPage() {
         return nextDashboard.items[0]?.collaborator_id ?? "";
       });
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento dashboard recuperi");
+      setError(errorMessageOr(loadError, "Errore caricamento dashboard recuperi"));
     } finally {
       setLoading(false);
     }
@@ -171,7 +172,7 @@ export default function PresenzeRecuperiPage() {
       setRecords(calendar.items.filter((item) => item.grants_recovery_day || item.uses_recovery_day));
       setAdjustments(adjustmentRows);
     } catch (detailError) {
-      setError(detailError instanceof Error ? detailError.message : "Errore caricamento dettaglio recuperi");
+      setError(errorMessageOr(detailError, "Errore caricamento dettaglio recuperi"));
     } finally {
       setDetailLoading(false);
     }
@@ -197,6 +198,20 @@ export default function PresenzeRecuperiPage() {
     void loadDetail(selectedCollaboratorId);
   }, [loadDetail, selectedCollaboratorId]);
 
+  async function runSavingAction(errorFallback: string, action: () => Promise<void>) {
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      await action();
+      await Promise.all([loadDashboard(), loadDetail(selectedCollaboratorId)]);
+    } catch (actionError) {
+      setError(errorMessageOr(actionError, errorFallback));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleSubmit() {
     const token = getStoredAccessToken();
     if (!token || !selectedCollaboratorId) return;
@@ -205,10 +220,7 @@ export default function PresenzeRecuperiPage() {
       setError("Compila data, motivo e delta giorni intero diverso da zero.");
       return;
     }
-    setSaving(true);
-    setError(null);
-    setSuccess(null);
-    try {
+    await runSavingAction("Errore salvataggio rettifica", async () => {
       if (form.id == null) {
         await createPresenzeRecoveryAdjustment(token, {
           collaborator_id: selectedCollaboratorId,
@@ -230,32 +242,19 @@ export default function PresenzeRecuperiPage() {
         setSuccess("Rettifica recupero aggiornata.");
       }
       setForm(EMPTY_FORM);
-      await Promise.all([loadDashboard(), loadDetail(selectedCollaboratorId)]);
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Errore salvataggio rettifica");
-    } finally {
-      setSaving(false);
-    }
+    });
   }
 
   async function handleReview(adjustmentId: string, approvalStatus: "approved" | "rejected") {
     const token = getStoredAccessToken();
     if (!token || !selectedCollaboratorId) return;
-    setSaving(true);
-    setError(null);
-    setSuccess(null);
-    try {
+    await runSavingAction("Errore revisione rettifica", async () => {
       await reviewPresenzeRecoveryAdjustment(token, adjustmentId, {
         approval_status: approvalStatus,
         approval_note: approvalStatus === "rejected" ? "Da rivedere da HR." : "Verificata da HR.",
       });
       setSuccess(approvalStatus === "approved" ? "Rettifica approvata." : "Rettifica respinta.");
-      await Promise.all([loadDashboard(), loadDetail(selectedCollaboratorId)]);
-    } catch (reviewError) {
-      setError(reviewError instanceof Error ? reviewError.message : "Errore revisione rettifica");
-    } finally {
-      setSaving(false);
-    }
+    });
   }
 
   async function handleDelete(adjustmentId: string) {
@@ -272,7 +271,7 @@ export default function PresenzeRecuperiPage() {
       setSuccess("Rettifica eliminata.");
       await Promise.all([loadDashboard(), loadDetail(selectedCollaboratorId)]);
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione rettifica");
+      setError(errorMessageOr(deleteError, "Errore eliminazione rettifica"));
     } finally {
       setDeletingId(null);
     }
