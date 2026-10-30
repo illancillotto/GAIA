@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SearchIcon } from "@/components/ui/icons";
 import { PermissionBadge } from "@/components/ui/permission-badge";
+import { PermissionFlagCells } from "@/components/ui/permission-flag-cells";
 import { SourceTag } from "@/components/ui/source-tag";
 import { isEscalation, isMultiSourceAnomaly, type PermissionTreeNode } from "@/lib/permissions";
 import { getPermissionLevel } from "@/lib/presentation";
@@ -100,9 +101,7 @@ function UserPermissionRow({ node }: { node: PermissionTreeNode }) {
           ) : null}
         </div>
       </td>
-      <td>{permission.can_read ? "✓" : "—"}</td>
-      <td>{permission.can_write ? "✓" : "—"}</td>
-      <td>{permission.is_denied ? "✗" : "—"}</td>
+      <PermissionFlagCells permission={permission} />
       <td>
         <SourceTag source={permission.source_summary} expanded={isAnomalous} />
       </td>
