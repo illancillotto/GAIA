@@ -1350,3 +1350,67 @@ def test_import_delivery_points_ignores_unknown_feature_kinds(tmp_path: Path, mo
             "meter_readings_linked": 0,
             "meter_readings_unlinked": 0,
         }
+
+
+class _ScriptedResolveSession(_RecordingResolveSession):
+    """Answers each (query kind, point code) pair from a script; unscripted pairs find nothing."""
+
+    def __init__(self, script: dict[tuple[str, str], object]) -> None:
+        super().__init__()
+        self.script = script
+
+    def execute(self, statement):
+        super().execute(statement)
+        answer = self.script.get(_point_code_trace(self.statements[-1:])[0])
+        return types.SimpleNamespace(
+            scalar_one_or_none=lambda: answer,
+            scalars=lambda: types.SimpleNamespace(all=lambda: answer or []),
+        )
+
+
+def _point_code_trace(statements) -> list[tuple[str, object]]:
+    return [
+        (kind, next(value for key, value in params.items() if key.startswith(("punto_consegna_code", "source"))))
+        for kind, params in statements
+    ]
+
+
+_MANUAL_ID, _POINT_ID, _SUB_A, _SUB_B = uuid4(), uuid4(), uuid4(), uuid4()
+
+
+def _sub(point_id, cod_cont):
+    return types.SimpleNamespace(id=point_id, cod_cont=cod_cont)
+
+
+_SCRIPTED_RESOLVE_CASES = [
+    # (punto_consegna, matricola, script, expected id, expected query trace)
+    ("x_irr", None, {("manual", "X_IRR"): _MANUAL_ID}, _MANUAL_ID, [("manual", "X_IRR")]),
+    ("12a_x", None, {("point", "12A"): _POINT_ID}, _POINT_ID,
+     [("manual", "12A_X"), ("point", "12A_X"), ("subdistrict", "12A_X"), ("point", "12A")]),
+    ("P1", None, {("subdistrict", "P1"): [_sub(_SUB_A, "1")]}, _SUB_A,
+     [("manual", "P1"), ("point", "P1"), ("subdistrict", "P1")]),
+    ("P1", " m2 ", {("subdistrict", "P1"): [_sub(_SUB_A, "M1"), _sub(_SUB_B, "m2")]}, _SUB_B,
+     [("manual", "P1"), ("point", "P1"), ("subdistrict", "P1")]),
+    ("P1", "m2", {("subdistrict", "P1"): [_sub(_SUB_A, "M2"), _sub(_SUB_B, " m2")]}, None,
+     [("manual", "P1"), ("point", "P1"), ("subdistrict", "P1")]),
+    ("P1", None, {("subdistrict", "P1"): [_sub(_SUB_A, None), _sub(_SUB_B, None)]}, None,
+     [("manual", "P1"), ("point", "P1"), ("subdistrict", "P1")]),
+    ("P1", "m1", {}, None, [("manual", "P1"), ("point", "P1"), ("subdistrict", "P1")]),
+    ("P_A", "m1", {("subdistrict", "P_A"): [_sub(_SUB_A, "X"), _sub(_SUB_B, "Y")], ("point", "P"): _POINT_ID},
+     _POINT_ID, [("manual", "P_A"), ("point", "P_A"), ("subdistrict", "P_A"), ("point", "P")]),
+]
+
+
+def test_resolve_delivery_point_id_scripted_lookup_table() -> None:
+    for punto_consegna, matricola, script, expected_id, expected_trace in _SCRIPTED_RESOLVE_CASES:
+        for cache in (None, {}):
+            db = _ScriptedResolveSession(script)
+            distretto = CatDistretto(num_distretto="8", nome_distretto="Distretto 8")
+            result = service.resolve_delivery_point_id(
+                db, distretto=distretto, punto_consegna=punto_consegna, matricola=matricola, cache=cache
+            )
+            assert result == expected_id, punto_consegna
+            assert _point_code_trace(db.statements) == expected_trace, punto_consegna
+            if cache is not None:
+                assert list(cache.values()) == [expected_id]
+                assert next(iter(cache))[0] == "08"

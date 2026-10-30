@@ -561,10 +561,6 @@ def resolve_delivery_point_id(
             CatMeterReadingDeliveryPointMapping.source_point_code == point_code,
         )
     ).scalar_one_or_none()
-    if manual_point_id is not None:
-        if cache is not None:
-            cache[key] = manual_point_id
-        return manual_point_id
 
     def _resolve_candidates(target_point_code: str) -> UUID | None:
         point_id = db.execute(
@@ -586,7 +582,7 @@ def resolve_delivery_point_id(
         ).scalars().all()
         if len(candidates) == 1:
             return candidates[0].id
-        if len(candidates) > 1 and meter_code:
+        if meter_code:
             matched = [candidate for candidate in candidates if normalize_meter_code(candidate.cod_cont) == meter_code]
             if len(matched) == 1:
                 return matched[0].id
@@ -607,11 +603,12 @@ def resolve_delivery_point_id(
         if variant_code and variant_code not in candidate_codes:
             candidate_codes.append(variant_code)
 
-    point_id = None
+    # A manual mapping wins: the code variants are queried only while nothing is found.
+    point_id = manual_point_id
     for candidate_code in candidate_codes:
-        point_id = _resolve_candidates(candidate_code)
         if point_id is not None:
             break
+        point_id = _resolve_candidates(candidate_code)
     if cache is not None:
         cache[key] = point_id
     return point_id
