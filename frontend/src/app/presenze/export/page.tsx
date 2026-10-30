@@ -30,12 +30,14 @@ import {
   previewPresenzeStraordinariExport,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
 import { effectiveExtraMinutes } from "@/lib/presenze-extra-minutes";
 import type { CurrentUser, PresenzeCollaborator, PresenzeDailyRecord, PresenzeStraordinariPreviewResponse, PresenzeSyncJob } from "@/types/api";
 
 import { ExportJobCard, ExportSpinner, formatMonthLabel } from "./export-job-card";
-import { sortExportJobs, useExportJobHistory } from "./use-export-job-history";
+import { StraordinariMotivationsModal, type StraordinariDraftItem } from "./straordinari-motivations-modal";
+import { isActiveExportJobStatus, sortExportJobs, useExportJobHistory } from "./use-export-job-history";
 
 type ContractFilter = "all" | "operaio" | "impiegato" | "quadro" | "altro" | "unassigned";
 type ExportWorkspaceTab = "parameters" | "preview";
@@ -47,14 +49,6 @@ type DayColumn = {
   isToday: boolean;
 };
 type CellKind = "anomaly" | "analysis" | "special" | "ferie" | "permesso" | "malattia" | "absence" | "worked" | "rest";
-type StraordinariDraftItem = {
-  recordId: string;
-  workDate: string;
-  startTime: string | null;
-  endTime: string | null;
-  durationLabel: string;
-  motivation: string;
-};
 
 const CONTRACT_FILTER_OPTIONS: Array<{ value: ContractFilter; label: string }> = [
   { value: "all", label: "Tutti i contratti" },
@@ -258,7 +252,7 @@ export default function PresenzeExportPage() {
         setCurrentUser(sessionUser);
         setCollaborators(response);
       })
-      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Errore caricamento collaboratori"))
+      .catch((loadError) => setError(errorMessageOr(loadError, "Errore caricamento collaboratori")))
       .finally(() => setIsLoading(false));
   }, []);
 
@@ -269,7 +263,7 @@ export default function PresenzeExportPage() {
     setIsLoadingPreview(true);
     listAllMonthlyRecords(token, bounds.start, bounds.end)
       .then((response) => setRecords(response))
-      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Errore caricamento preview export"))
+      .catch((loadError) => setError(errorMessageOr(loadError, "Errore caricamento preview export")))
       .finally(() => setIsLoadingPreview(false));
   }, [selectedMonth]);
 
@@ -374,11 +368,11 @@ export default function PresenzeExportPage() {
     );
   }, [scopedRecords]);
   const activeExportJob = useMemo(
-    () => exportJobs.find((job) => job.status === "pending" || job.status === "running") ?? null,
+    () => exportJobs.find((job) => isActiveExportJobStatus(job.status)) ?? null,
     [exportJobs],
   );
   const activeStraordinariJob = useMemo(
-    () => straordinariJobs.find((job) => job.status === "pending" || job.status === "running") ?? null,
+    () => straordinariJobs.find((job) => isActiveExportJobStatus(job.status)) ?? null,
     [straordinariJobs],
   );
   const isExporting = isSubmittingExportJob || activeExportJob != null;
@@ -411,7 +405,7 @@ export default function PresenzeExportPage() {
       URL.revokeObjectURL(url);
       setSuccess(`Download avviato per l'export ${formatMonthLabel(job.period_start.slice(0, 7))}.`);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore download export XLSM");
+      setError(errorMessageOr(downloadError, "Errore download export XLSM"));
     } finally {
       setDownloadingJobId(null);
     }
@@ -436,7 +430,7 @@ export default function PresenzeExportPage() {
       knownJobStatusesRef.current.set(refreshedJob.id, refreshedJob.status);
       setSuccess(`Export avviato. Il file sara disponibile nella sezione Ultimi export XLSM al termine dell'elaborazione.`);
     } catch (exportError) {
-      setError(exportError instanceof Error ? exportError.message : "Errore export XLSM");
+      setError(errorMessageOr(exportError, "Errore export XLSM"));
     } finally {
       setIsSubmittingExportJob(false);
     }
@@ -454,7 +448,7 @@ export default function PresenzeExportPage() {
       knownJobStatusesRef.current.delete(job.id);
       setSuccess(`Export ${formatMonthLabel(job.period_start.slice(0, 7))} rimosso dallo storico.`);
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione export XLSM");
+      setError(errorMessageOr(deleteError, "Errore eliminazione export XLSM"));
     } finally {
       setDeletingJobId(null);
     }
@@ -483,7 +477,7 @@ export default function PresenzeExportPage() {
         })),
       );
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento anteprima straordinari");
+      setError(errorMessageOr(loadError, "Errore caricamento anteprima straordinari"));
       setIsStraordinariModalOpen(false);
     } finally {
       setIsLoadingStraordinariPreview(false);
@@ -511,7 +505,7 @@ export default function PresenzeExportPage() {
       setIsStraordinariModalOpen(false);
       setSuccess("Richiesta straordinari avviata. Il file restera disponibile nella sezione dedicata al termine dell'elaborazione.");
     } catch (jobError) {
-      setError(jobError instanceof Error ? jobError.message : "Errore export straordinari");
+      setError(errorMessageOr(jobError, "Errore export straordinari"));
     } finally {
       setIsSubmittingStraordinariJob(false);
     }
@@ -534,7 +528,7 @@ export default function PresenzeExportPage() {
       URL.revokeObjectURL(url);
       setSuccess(`Download avviato per la richiesta straordinari ${formatMonthLabel(job.period_start.slice(0, 7))}.`);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore download straordinari");
+      setError(errorMessageOr(downloadError, "Errore download straordinari"));
     } finally {
       setDownloadingJobId(null);
     }
@@ -552,7 +546,7 @@ export default function PresenzeExportPage() {
       knownStraordinariJobStatusesRef.current.delete(job.id);
       setSuccess(`Richiesta straordinari ${formatMonthLabel(job.period_start.slice(0, 7))} rimossa dallo storico.`);
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Errore eliminazione export straordinari");
+      setError(errorMessageOr(deleteError, "Errore eliminazione export straordinari"));
     } finally {
       setDeletingJobId(null);
     }
@@ -577,15 +571,19 @@ export default function PresenzeExportPage() {
                 description={`Periodo fisso: ${formatMonthLabel(straordinariMonth)}.`}
                 tone="info"
               />
-              <ModuleWorkspaceNoticeCard
-                title={canManageXlsm ? "Export XLSM amministrativo" : "Accesso operatore"}
-                description={
-                  canManageXlsm
-                    ? "Il workspace mantiene anche l'export giornaliere XLSM per il personale amministrativo."
-                    : "Puoi generare solo la richiesta straordinari associata al tuo collaboratore GAIA."
-                }
-                tone={canManageXlsm ? "success" : "warning"}
-              />
+              {canManageXlsm ? (
+                <ModuleWorkspaceNoticeCard
+                  title="Export XLSM amministrativo"
+                  description="Il workspace mantiene anche l'export giornaliere XLSM per il personale amministrativo."
+                  tone="success"
+                />
+              ) : (
+                <ModuleWorkspaceNoticeCard
+                  title="Accesso operatore"
+                  description="Puoi generare solo la richiesta straordinari associata al tuo collaboratore GAIA."
+                  tone="warning"
+                />
+              )}
             </>
           }
         >
@@ -736,7 +734,7 @@ export default function PresenzeExportPage() {
                     ) : null
                   }
                   trailing={
-                    job.status === "pending" || job.status === "running" ? (
+                    isActiveExportJobStatus(job.status) ? (
                       <span className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-white px-3 py-2 text-sm text-amber-700">
                         <span className="inline-flex h-3 w-3 animate-spin rounded-full border-2 border-amber-300 border-t-amber-700" aria-hidden="true" />
                         Elaborazione attiva
@@ -1079,85 +1077,16 @@ export default function PresenzeExportPage() {
         ) : null}
 
         {isStraordinariModalOpen ? (
-          <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/45 px-4 py-6 backdrop-blur-sm">
-            <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-gray-200 bg-white shadow-[0_30px_90px_rgba(15,23,42,0.24)]">
-              <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-6 py-5">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#1D4E35]">Motivazioni straordinari</p>
-                  <h2 className="mt-2 text-2xl font-semibold text-gray-900">{formatMonthLabel(straordinariMonth)}</h2>
-                  <p className="mt-1 text-sm text-gray-500">
-                    Compila la motivazione per ogni giornata proposta prima di avviare la generazione del file Excel.
-                  </p>
-                </div>
-                <button className="btn-secondary" type="button" onClick={() => setIsStraordinariModalOpen(false)} disabled={isSubmittingStraordinariJob}>
-                  Chiudi
-                </button>
-              </div>
-              <div className="overflow-y-auto px-6 py-6">
-                {isLoadingStraordinariPreview ? (
-                  <p className="text-sm text-gray-500">Caricamento giornate candidate...</p>
-                ) : straordinariPreview == null || straordinariDraftItems.length === 0 ? (
-                  <EmptyState
-                    icon={DocumentIcon}
-                    title="Nessuna giornata candidata"
-                    description="Nel mese precedente non risultano giornate con extra effettivo da esportare nel modulo straordinari."
-                  />
-                ) : (
-                  <div className="space-y-4">
-                    <div className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-4">
-                      <p className="text-sm font-semibold text-gray-900">{straordinariPreview.collaborator.name}</p>
-                      <p className="mt-1 text-sm text-gray-500">
-                        {straordinariPreview.collaborator.employee_code} · {straordinariDraftItems.length} giornate candidate
-                      </p>
-                    </div>
-                    <div className="space-y-3">
-                      {straordinariDraftItems.map((item) => (
-                        <article key={item.recordId} className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-4">
-                          <div className="grid gap-4 lg:grid-cols-[220px_170px_minmax(0,1fr)]">
-                            <div>
-                              <p className="text-xs uppercase tracking-[0.16em] text-gray-400">Giornata</p>
-                              <p className="mt-2 text-sm font-semibold text-gray-900">{item.workDate}</p>
-                            </div>
-                            <div>
-                              <p className="text-xs uppercase tracking-[0.16em] text-gray-400">Fascia e durata</p>
-                              <p className="mt-2 text-sm font-semibold text-gray-900">
-                                {(item.startTime && item.endTime) ? `${item.startTime} - ${item.endTime}` : "Orario da verificare"}
-                              </p>
-                              <p className="mt-1 text-xs text-gray-500">{item.durationLabel}</p>
-                            </div>
-                            <label className="block text-sm font-medium text-gray-700">
-                              Motivazione
-                              <input
-                                className="form-control mt-1"
-                                value={item.motivation}
-                                onChange={(event) =>
-                                  setStraordinariDraftItems((current) =>
-                                    current.map((draft) => (draft.recordId === item.recordId ? { ...draft, motivation: event.target.value } : draft)),
-                                  )
-                                }
-                                placeholder="Compila la motivazione della giornata"
-                              />
-                            </label>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center justify-between gap-3 border-t border-gray-100 px-6 py-5">
-                <p className="text-sm text-gray-500">Il file verra generato come job asincrono e restera scaricabile nello storico.</p>
-                <button
-                  className="btn-primary"
-                  type="button"
-                  onClick={() => void handleCreateStraordinariJob()}
-                  disabled={isSubmittingStraordinariJob || straordinariDraftItems.length === 0}
-                >
-                  {isSubmittingStraordinariJob ? <ExportSpinner label="Generazione..." /> : "Genera file straordinari"}
-                </button>
-              </div>
-            </div>
-          </div>
+          <StraordinariMotivationsModal
+            monthValue={straordinariMonth}
+            isLoading={isLoadingStraordinariPreview}
+            isSubmitting={isSubmittingStraordinariJob}
+            preview={straordinariPreview}
+            draftItems={straordinariDraftItems}
+            onDraftItemsChange={setStraordinariDraftItems}
+            onClose={() => setIsStraordinariModalOpen(false)}
+            onSubmit={() => void handleCreateStraordinariJob()}
+          />
         ) : null}
 
         {isHistoryModalOpen ? (
