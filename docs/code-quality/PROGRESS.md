@@ -16727,3 +16727,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT110 vs INT109): Error 1309 -> 1301, Warning 2765 -> 2774, somma cognitive
   70128 -> 70055, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 125 (giro completo)
+
+- Ripresa dopo la pausa richiesta il 2026-10-29. Slice committate (review del coordinatore con prova
+  scritta; ratchet merge-base e branch a zero finding; coverage 100% full-file sui runtime toccati):
+  - R997 attivita utenti GAIA: fallback morti su liste obbligatorie per tipo e schema, scelta
+    etichetta/percorso ripetuta condivisa (-10 decisioni), sezioni in un modulo; cognitive 51 -> 12,
+    resta error LOC; ProtectedPage e autenticazione non toccati;
+  - R996 dettaglio blocco del riordino: azioni con lo stesso flusso in un runner, pulsanti e card da
+    tabelle che differiscono solo per dati (-9 decisioni), pannelli in un modulo; cognitive 47 -> 18;
+  - R994 avvisi di pagamento delle utenze: calcoli dei dettagli spostati nel pannello gia protetto
+    dalla stessa guardia, ternari ripetuti uniti (-8 decisioni), card avviso in un modulo;
+    cognitive 54 -> 27, resta error; numero inCASS, importi e rateizzazione invariati;
+  - R993 squadre delle Presenze: filtri di ricerca identici e azioni con lo stesso flusso condivisi
+    (-7 decisioni), lista squadre in un modulo; cognitive 56 -> 38, resta error; mapping GAIA-INAZ
+    non toccato (candidati supervisori e aggiunta supervisore byte-identici);
+  - R992 dettaglio distretto del Catasto: controlli numerici ridondanti e condizioni di caricamento
+    ripetute rimossi (-9 decisioni); cognitive 60 -> 45, resta error; num_distretto non toccato;
+  - R995 permessi effettivi NAS: rami identici nell'allineamento del soggetto uniti, ricerca vuota
+    ridondante rimossa (-7 decisioni); cognitive 52 -> 40, resta error; calcolo dei permessi
+    invariato.
+- Gate INT111 (giro completo): backend completo verde, frontend 8896/8896, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT111 vs INT110): Error 1301 -> 1296, Warning 2774 -> 2766, somma cognitive
+  70055 -> 69872, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
