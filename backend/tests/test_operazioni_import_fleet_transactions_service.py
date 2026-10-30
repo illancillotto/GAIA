@@ -1159,3 +1159,49 @@ def test_skip_unresolved_transaction(db: Session) -> None:
     db.refresh(pending)
     assert (pending.status, pending.resolved_by_user_id) == ("skipped", user.id)
     assert pending.resolved_at is not None
+
+
+@pytest.mark.parametrize(
+    ("vehicle_code", "expected_code"),
+    [
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("--", None),
+        ("UNKNOWN", None),
+        ("cc-111-cc", "VEH-CODE"),
+        (" CC 111 CC ", "VEH-CODE"),
+        ("veh code", "VEH-CODE"),
+    ],
+)
+def test_fallback_event_vehicle_code_table(
+    db: Session, vehicle_code: str | None, expected_code: str | None
+) -> None:
+    user = _user(db)
+    _vehicle(db, user, "VEH-CODE", plate_number="CC111CC")
+    operator = _operator(db, 1, last_name="Beta", gaia_user_id=user.id)
+    _card(db, "PAN-A", codice="CARD.1", current_wc_operator_id=operator.id)
+    # The only event has no vehicle id: the vehicle comes from its code, if any.
+    _event(
+        db, 10, datetime(2026, 3, 31, 16, 0), wc_operator_id=operator.id, vehicle_code=vehicle_code
+    )
+
+    result = _fallback(db, "CARD.1")
+
+    assert (result.vehicle.code if result.vehicle else None) == expected_code
+    if expected_code is None:
+        assert result.reason_type == "no_vehicle"
+    else:
+        assert result.reason_type is None
+
+
+def test_fallback_event_without_code_falls_through_to_farther_event(db: Session) -> None:
+    user = _user(db)
+    _vehicle(db, user, "VEH-FAR", plate_number="FF111FF")
+    operator = _operator(db, 1, last_name="Beta", gaia_user_id=user.id)
+    _card(db, "PAN-A", codice="CARD.1", current_wc_operator_id=operator.id)
+    _event(db, 10, datetime(2026, 3, 31, 16, 0), wc_operator_id=operator.id, vehicle_code="")
+    _event(db, 11, datetime(2026, 3, 31, 12, 0), wc_operator_id=operator.id, vehicle_code=None)
+    _event(db, 12, datetime(2026, 3, 1), wc_operator_id=operator.id, vehicle_code="ff 111 ff")
+
+    assert _as_tuple(_fallback(db, "CARD.1")) == ("VEH-FAR", None, None, "Beta", str(operator.id))
