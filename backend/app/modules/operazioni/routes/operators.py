@@ -64,6 +64,17 @@ def _session_km(session: VehicleUsageSession) -> Decimal | None:
     return None
 
 
+_SESSION_KM_EXPR = case(
+    (
+        (VehicleUsageSession.end_odometer_km.is_not(None))
+        & (VehicleUsageSession.start_odometer_km.is_not(None))
+        & (VehicleUsageSession.end_odometer_km >= VehicleUsageSession.start_odometer_km),
+        VehicleUsageSession.end_odometer_km - VehicleUsageSession.start_odometer_km,
+    ),
+    else_=0,
+)
+
+
 def _vehicles_by_id(
     db: Session, rows: Sequence[VehicleFuelLog] | Sequence[VehicleUsageSession]
 ) -> dict[UUID, Vehicle]:
@@ -369,20 +380,10 @@ def get_operator_detail_endpoint(
             .limit(8)
         ).all()
 
-        km_expr = case(
-            (
-                (VehicleUsageSession.end_odometer_km.is_not(None))
-                & (VehicleUsageSession.start_odometer_km.is_not(None))
-                & (VehicleUsageSession.end_odometer_km >= VehicleUsageSession.start_odometer_km),
-                VehicleUsageSession.end_odometer_km - VehicleUsageSession.start_odometer_km,
-            ),
-            else_=0,
-        )
-
         usage_stats = db.execute(
             select(
                 func.count(VehicleUsageSession.id),
-                func.coalesce(func.sum(km_expr), 0),
+                func.coalesce(func.sum(_SESSION_KM_EXPR), 0),
             ).where(usage_filter)
         ).one()
         usage_sessions_count = int(usage_stats[0])
@@ -392,11 +393,11 @@ def get_operator_detail_endpoint(
             select(
                 VehicleUsageSession.vehicle_id,
                 func.count(VehicleUsageSession.id).label("usage_count"),
-                func.coalesce(func.sum(km_expr), 0).label("km_travelled"),
+                func.coalesce(func.sum(_SESSION_KM_EXPR), 0).label("km_travelled"),
             )
             .where(usage_filter)
             .group_by(VehicleUsageSession.vehicle_id)
-            .order_by(func.count(VehicleUsageSession.id).desc(), func.coalesce(func.sum(km_expr), 0).desc())
+            .order_by(func.count(VehicleUsageSession.id).desc(), func.coalesce(func.sum(_SESSION_KM_EXPR), 0).desc())
             .limit(1)
         ).all()
         if top_vehicle_rows:
