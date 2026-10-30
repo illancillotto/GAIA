@@ -269,3 +269,85 @@ def test_sync_without_distretto_matches_blank_and_non_dict_payloads(
         key=repr,
     )
     assert executed == ["SELECT", "UPDATE", "INSERT"]
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"record_kind": "reading_note", "normalized_record_type": "CONT_TESSER"}, None),
+        ({"operational_state": "inactive", "normalized_record_type": "CONT_TESSER"}, None),
+        ({"operational_state": "dismissed_point", "normalized_record_type": "CONT_NO_TES"}, None),
+        ({"codice_fiscale_normalizzato": "X", "normalized_record_type": "CONT_TESSER"}, None),
+        ({"normalized_record_type": "CONT_TESSER"}, MR01),
+        ({"normalized_record_type": "CONT_NO_TES"}, MR02),
+        ({"normalized_record_type": "ALTRO"}, None),
+    ],
+)
+def test_desired_anomaly_type_table(payload: dict[str, object], expected: str | None) -> None:
+    assert service._desired_anomaly_type(_item(1, **payload)) == expected
+
+
+class _Scalars:
+    def __init__(self, rows: list[object]) -> None:
+        self.rows = rows
+
+    def scalars(self) -> "_Scalars":
+        return self
+
+    def all(self) -> list[object]:
+        return self.rows
+
+
+class _RecordingSession:
+    def __init__(self, existing: list[CatAnomalia]) -> None:
+        self.existing = existing
+        self.added: list[object] = []
+
+    def execute(self, statement: object) -> _Scalars:
+        return _Scalars(self.existing)
+
+    def add(self, value: object) -> None:
+        self.added.append(value)
+
+
+def test_sync_duplicate_keys_and_closure_order() -> None:
+    def existing(row_number: int, tipo: str = MR01) -> CatAnomalia:
+        dati = {"distretto_id": None, "punto_consegna": f"PC{row_number}", "row_number": row_number}
+        return _anomalia(tipo, dati)
+
+    first, stale_a, kept, stale_b = existing(1), existing(2), existing(3), existing(4, MR02)
+    session = _RecordingSession([first, stale_a, kept, stale_b])
+    prepared = service.PreparedMeterReadingsImport(
+        filename="letture.xlsx",
+        anno=2025,
+        distretto=None,
+        is_generic_project=False,
+        items=[
+            _item(3, punto_consegna="pc3", normalized_record_type="CONT_TESSER"),
+            _item(1, punto_consegna="PC1", normalized_record_type="CONT_TESSER"),
+            _item(1, punto_consegna="PC1", normalized_record_type="CONT_TESSER"),
+            _item(5, punto_consegna="PC5", normalized_record_type="CONT_TESSER"),
+            _item(5, punto_consegna="PC5", normalized_record_type="CONT_TESSER"),
+            _item(4, punto_consegna="PC4", normalized_record_type="CONT_TESSER"),
+        ],
+    )
+
+    service._sync_meter_reading_anomalies(
+        session, prepared=prepared, import_record=CatMeterReadingImport(id=IMPORT_ID)
+    )
+
+    created = session.added[:3]
+    assert [(row.tipo, row.status, row.dati_json["row_number"]) for row in created] == [
+        (MR01, "aperta", 5),
+        (MR01, "aperta", 5),
+        (MR01, "aperta", 4),
+    ]
+    assert session.added[3:] == [stale_a, stale_b]
+    assert [(row.status, row.note_operatore) for row in (stale_a, stale_b)] == [
+        ("chiusa", CLOSE_NOTE),
+        ("chiusa", CLOSE_NOTE),
+    ]
+    assert [(row.status, row.note_operatore) for row in (first, kept)] == [
+        ("aperta", None),
+        ("aperta", None),
+    ]
