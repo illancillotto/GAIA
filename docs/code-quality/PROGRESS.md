@@ -17014,3 +17014,34 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `ruolo/repositories.py`.
 - Metriche (report INT122 vs INT121): Error 1271 -> 1267, Warning 2782 -> 2785, somma cognitive
   69377 -> 69375, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 137 (giro completo; fascia 1.3-1.6 della soglia)
+
+- Bacino dopo INT122: circa 70 callable in error entro il 60% della soglia non bloccati; il tratto
+  piu vicino alla soglia e quasi esaurito e l'ondata passa alla fascia 1.3-1.6.
+- Regola di lettura del coordinatore per K667: su un file gia in violation LOC sono ammesse al massimo
+  +5 righe se la slice rimuove almeno una violation di livello error e scendono sia cognitive_sum sia
+  cyclomatic_sum del file; il callable puo restare in error su altre metriche. R1050 e R1051 la usano
+  e sono in commit separati.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1048 visualizzatore GPS delle attivita (Operazioni): blocchi gemelli inizio/fine in un ciclo,
+    controlli ripetuti sui limiti della mappa uniti, controllo ridondante sul payload grezzo rimosso;
+    cyclomatic 20 -> 7 e cognitive 29 -> 8, fuori dalla fascia error (differenziale su 20000 casi);
+  - R1049 popup della mappa del Catasto: nome del comune calcolato una volta, card "Comune Capacitas
+    diverso" in una funzione (unita UI coesa); cyclomatic 21 -> 13, fuori dalla fascia error; HTML
+    byte-identico su 24 casi; LOC file +1 con K667;
+  - R1050 costruzione dell'abbinamento anagrafico: fallback del comune condiviso fra due funzioni;
+    cyclomatic 21 -> 14 (resta error per LOC); matching.py portato al 100% di coverage; LOC file +5
+    con K667; num_distretto e Ruolo non toccati;
+  - R1051 metadati HTTP dei dispositivi (Network): verifica ripetuta sulle sorgenti rimossa;
+    cyclomatic 16 -> 14 (resta error per cognitive e nesting); LOC file +2 con K667;
+  - R1047 qualita operativa dei non operai (Presenze): condizione di ricostruzione degli
+    straordinari calcolata una volta; cyclomatic 20 -> 17, resta error;
+  - TEST_ONLY: R1046 avanzamento degli step del workflow di riordino (NO_SAFE_CHANGE, 40 test).
+- Gate INT123 (giro completo): backend completo verde, frontend 8974/8975 con il test instabile noto
+  `riordino-issue-panel-r434` verde da solo 19/19; smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo con il residuo ammesso
+  `ruolo/repositories.py`.
+- Metriche (report INT123 vs INT122): Error 1267 -> 1262, Warning 2785 -> 2786, somma cognitive
+  69375 -> 69345, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
