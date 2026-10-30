@@ -8,6 +8,7 @@ import { SearchIcon } from "@/components/ui/icons";
 import { WikiRequestDetailPanel } from "./WikiRequestDetailPanel";
 import { WikiRequestsList } from "./WikiRequestsList";
 import { WikiRequestsFilters } from "./WikiRequestsFilters";
+import { WikiRequestsPageHeading } from "./WikiRequestsPageHeading";
 import {
   downloadWikiRequestArtifact,
   getWikiRequestAssignees,
@@ -23,6 +24,7 @@ import {
   updateWikiRequest,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { WikiRequest, WikiRequestArtifact, WikiRequestAssignee, WikiRequestDuplicateCandidate, WikiRequestEvent, WikiRequestFamily } from "@/types/api";
 import {
   isSupportRequest,
@@ -204,7 +206,7 @@ function formatDateTime(value: string): string {
 }
 
 function replacePreviewUrl(nextUrl: string | null) {
-  return (current: string | null): string | null => {
+  return function replaceCurrentPreviewUrl(current: string | null): string | null {
     if (current) URL.revokeObjectURL(current);
     return nextUrl;
   };
@@ -297,7 +299,7 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
         setItems([]);
         setAssignees([]);
         setSelectedId(null);
-        setError(loadError instanceof Error ? loadError.message : "Errore caricamento richieste Wiki");
+        setError(errorMessageOr(loadError, "Errore caricamento richieste Wiki"));
       } finally {
         setLoading(false);
       }
@@ -522,7 +524,7 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
       setSuccessMessage("Richiesta aggiornata.");
       setError(null);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore aggiornamento richiesta Wiki");
+      setError(errorMessageOr(saveError, "Errore aggiornamento richiesta Wiki"));
     } finally {
       setSaving(false);
     }
@@ -560,7 +562,7 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
       setFamily(familyResponse);
       setError(null);
     } catch (markError) {
-      setError(markError instanceof Error ? markError.message : "Errore collegamento duplicato");
+      setError(errorMessageOr(markError, "Errore collegamento duplicato"));
     } finally {
       setMarkingDuplicateId(null);
     }
@@ -594,7 +596,7 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
       setSuccessMessage("Duplicato sganciato dal caso canonico.");
       setError(null);
     } catch (unlinkError) {
-      setError(unlinkError instanceof Error ? unlinkError.message : "Errore nello sgancio del duplicato");
+      setError(errorMessageOr(unlinkError, "Errore nello sgancio del duplicato"));
     } finally {
       setUnlinkingDuplicateId(null);
     }
@@ -645,7 +647,7 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
       setSuccessMessage("Caso canonico aggiornato.");
       setError(null);
     } catch (promoteError) {
-      setError(promoteError instanceof Error ? promoteError.message : "Errore nel cambio del caso canonico");
+      setError(errorMessageOr(promoteError, "Errore nel cambio del caso canonico"));
     } finally {
       setPromotingCanonicalId(null);
     }
@@ -689,7 +691,7 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
       }
       setSuccessMessage("Artifact scaricato.");
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore download artifact");
+      setError(errorMessageOr(downloadError, "Errore download artifact"));
     } finally {
       setDownloadingArtifactId(null);
     }
@@ -736,25 +738,7 @@ export function WikiRequestsPage({ supportOnly = false, initialRequestId = null 
       <section className="overflow-hidden rounded-[32px] border border-[#d9dfd4] bg-[radial-gradient(circle_at_top_left,_rgba(232,241,233,0.92),_rgba(255,255,255,0.98)_60%)] p-5 shadow-sm">
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-            <div className="max-w-3xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7a897f]">
-                {detailMode ? "Vista caso" : supportOnly ? "Console supporto" : "Backlog richieste"}
-              </p>
-              <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#1d2f24]">
-                {detailMode
-                  ? "Dettaglio operativo della richiesta selezionata"
-                  : supportOnly
-                    ? "Inbox supporto orientata al triage"
-                    : "Panoramica richieste generate dal Wiki"}
-              </h1>
-              <p className="mt-2 text-sm leading-6 text-[#5a6b62]">
-                {detailMode
-                  ? "Questa vista privilegia il caso corrente: contesto, artifact, timeline, deduplica e collegamento al delivery restano leggibili senza perdere del tutto il backlog vicino."
-                  : supportOnly
-                    ? "Leggi velocemente il carico, individua i casi urgenti, apri il dettaglio e aggiorna stato, assegnazione e delivery senza cambiare contesto."
-                    : "Vista di governo su richieste, duplicati, artifact e collegamenti verso il delivery."}
-              </p>
-            </div>
+            <WikiRequestsPageHeading detailMode={detailMode} supportOnly={supportOnly} />
             <div className="grid gap-3 sm:grid-cols-3 xl:w-[28rem]">
               <div className="rounded-[24px] border border-white/80 bg-white/80 px-4 py-3 shadow-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#87948c]">Da assegnare</p>

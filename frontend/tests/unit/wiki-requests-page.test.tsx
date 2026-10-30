@@ -668,6 +668,38 @@ describe("WikiRequestsPage", () => {
       expect(screen.getByText("Inbox supporto orientata al triage")).toBeInTheDocument();
       expect(screen.queryByText("Caso attivo")).not.toBeInTheDocument();
     });
+
+    test.each([
+      {
+        name: "detail mode",
+        element: <WikiRequestsPage initialRequestId="r1" />,
+        eyebrow: "Vista caso",
+        title: "Dettaglio operativo della richiesta selezionata",
+        description:
+          "Questa vista privilegia il caso corrente: contesto, artifact, timeline, deduplica e collegamento al delivery restano leggibili senza perdere del tutto il backlog vicino.",
+      },
+      {
+        name: "support mode",
+        element: <WikiRequestsPage initialRequestId="r1" supportOnly />,
+        eyebrow: "Console supporto",
+        title: "Inbox supporto orientata al triage",
+        description:
+          "Leggi velocemente il carico, individua i casi urgenti, apri il dettaglio e aggiorna stato, assegnazione e delivery senza cambiare contesto.",
+      },
+      {
+        name: "backlog mode",
+        element: <WikiRequestsPage />,
+        eyebrow: "Backlog richieste",
+        title: "Panoramica richieste generate dal Wiki",
+        description: "Vista di governo su richieste, duplicati, artifact e collegamenti verso il delivery.",
+      },
+    ])("$name heading copy", async ({ element, eyebrow, title, description }) => {
+      await renderLoaded(element);
+      const heading = screen.getByRole("heading", { level: 1 });
+      expect(heading).toHaveTextContent(title);
+      expect(heading.previousElementSibling).toHaveTextContent(eyebrow);
+      expect(heading.nextElementSibling).toHaveTextContent(description);
+    });
   });
 
   describe("presentation helpers passed to children", () => {
