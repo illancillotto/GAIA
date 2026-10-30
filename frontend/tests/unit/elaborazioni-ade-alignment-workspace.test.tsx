@@ -558,4 +558,38 @@ describe("ElaborazioniAdeAlignmentWorkspace", () => {
     expect(screen.getByText("geojson ko")).toBeTruthy();
     expect(button("Allinea comprensorio").disabled).toBe(false);
   });
+
+  test("report counter cards and run KPIs keep order, classes and values", async () => {
+    setupLoad({ latest: Promise.resolve(runStatus({ tiles: 9, tiles_completed: 4, features: 321, started_at: undefined })) });
+    apiMocks.catastoGisGetAdeAlignmentReport.mockResolvedValueOnce(report());
+    await renderEmbedded();
+
+    const cards = [
+      ["Staging run", "rounded-2xl bg-sky-50 p-4", "sky", "41"],
+      ["Allineate", "rounded-2xl bg-emerald-50 p-4", "emerald", "42"],
+      ["Nuove AdE", "rounded-2xl bg-amber-50 p-4", "amber", "43"],
+      ["Geom. variate", "rounded-2xl bg-rose-50 p-4", "rose", "44"],
+      ["Match ambigui", "rounded-2xl bg-slate-100 p-4 md:col-span-2 xl:col-span-1", "slate", "0"],
+    ] as const;
+    const first = screen.getByText("Staging run").parentElement as HTMLElement;
+    const grid = first.parentElement as HTMLElement;
+    expect(grid.className).toBe("grid gap-4 md:grid-cols-2 xl:grid-cols-4");
+    expect(grid.children).toHaveLength(cards.length);
+    cards.forEach(([label, boxClass, tone, value], index) => {
+      const card = grid.children[index] as HTMLElement;
+      const [eyebrow, figure] = Array.from(card.children) as HTMLElement[];
+      expect(card.className).toBe(boxClass);
+      expect(eyebrow.textContent).toBe(label);
+      const eyebrowTone = tone === "slate" ? "text-slate-600" : `text-${tone}-700`;
+      expect(eyebrow.className).toBe(`text-xs uppercase tracking-[0.18em] ${eyebrowTone}`);
+      expect(figure.className).toBe(`mt-2 text-2xl font-semibold text-${tone}-900`);
+      expect(figure.textContent).toBe(value);
+    });
+
+    expect(screen.getByText("Tile run").parentElement?.textContent).toContain("4/9");
+    expect(screen.getByText("Particelle run").parentElement?.textContent).toContain("321");
+    expect(screen.getByText("Staging report").parentElement?.textContent).toContain("41");
+    expect(screen.getByText("Avviato:").querySelector("span")?.textContent).toBe("—");
+    expect(button("Allinea comprensorio").disabled).toBe(false);
+  });
 });

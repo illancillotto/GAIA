@@ -38,6 +38,13 @@ import type {
 
 const POLL_INTERVAL_MS = 2500;
 const ADE_APPLY_CATEGORIES = ["nuove_in_ade", "geometrie_variate"] as const;
+const REPORT_COUNTER_CARDS = [
+  { key: "staged_particelle", label: "Staging run", className: "rounded-2xl bg-sky-50 p-4", eyebrowTone: "text-sky-700", valueTone: "text-sky-900" },
+  { key: "allineate", label: "Allineate", className: "rounded-2xl bg-emerald-50 p-4", eyebrowTone: "text-emerald-700", valueTone: "text-emerald-900" },
+  { key: "nuove_in_ade", label: "Nuove AdE", className: "rounded-2xl bg-amber-50 p-4", eyebrowTone: "text-amber-700", valueTone: "text-amber-900" },
+  { key: "geometrie_variate", label: "Geom. variate", className: "rounded-2xl bg-rose-50 p-4", eyebrowTone: "text-rose-700", valueTone: "text-rose-900" },
+  { key: "match_ambiguo", label: "Match ambigui", className: "rounded-2xl bg-slate-100 p-4 md:col-span-2 xl:col-span-1", eyebrowTone: "text-slate-600", valueTone: "text-slate-900" },
+] as const;
 
 type AdeBboxForm = {
   minLon: string;
@@ -207,7 +214,15 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
     () => distretti.filter((distretto) => distretto.attivo && distretto.num_distretto !== "FD"),
     [distretti],
   );
-  const runTileProgressLabel = runStatus ? `${runStatus.tiles_completed}/${runStatus.tiles}` : "0/0";
+  const runKpi = runStatus
+    ? {
+        id: runStatus.run_id.slice(0, 8),
+        description: `${renderPhaseLabel(runStatus.progress_phase)} · ${runStatus.status}`,
+        tiles: `${runStatus.tiles_completed}/${runStatus.tiles}`,
+        features: runStatus.features,
+      }
+    : { id: "—", description: "nessun run", tiles: "0/0", features: 0 };
+  const isRunActive = runStatus !== null && ["queued", "processing"].includes(runStatus.status);
   const confirmationPhrase = report ? `APPLICA ${report.run_id.slice(0, 8)}` : "";
   const canApply = Boolean(
     report &&
@@ -275,13 +290,23 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
     }
   }
 
+  async function runBusyAction(action: () => Promise<void>, errorFallback: string): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (actionError) {
+      setError(errorMessageOr(actionError, errorFallback));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handlePreviewApply(): Promise<void> {
     const token = getStoredAccessToken();
     if (!token || !report) return;
 
-    setBusy(true);
-    setError(null);
-    try {
+    await runBusyAction(async () => {
       const nextPreview = await catastoGisPreviewAdeAlignmentApply(token, report.run_id, {
         categories: [...ADE_APPLY_CATEGORIES],
         geometry_threshold_m: report.geometry_threshold_m,
@@ -290,20 +315,14 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
       setApplyResult(null);
       setConfirmText("");
       setMessage("Preview applicazione calcolata.");
-    } catch (previewError) {
-      setError(errorMessageOr(previewError, "Errore preview applicazione"));
-    } finally {
-      setBusy(false);
-    }
+    }, "Errore preview applicazione");
   }
 
   async function handleApply(): Promise<void> {
     const token = getStoredAccessToken();
     if (!token || !report || !preview) return;
 
-    setBusy(true);
-    setError(null);
-    try {
+    await runBusyAction(async () => {
       const result = await catastoGisApplyAdeAlignment(token, report.run_id, {
         categories: [...ADE_APPLY_CATEGORIES],
         geometry_threshold_m: report.geometry_threshold_m,
@@ -316,28 +335,18 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
       const nextReport = await catastoGisGetAdeAlignmentReport(token, report.run_id, { geometryThresholdM: report.geometry_threshold_m });
       setReport(nextReport);
       setMessage("Apply AdE completato.");
-    } catch (applyError) {
-      setError(errorMessageOr(applyError, "Errore apply AdE"));
-    } finally {
-      setBusy(false);
-    }
+    }, "Errore apply AdE");
   }
 
   async function handleMarkRunFailed(): Promise<void> {
     const token = getStoredAccessToken();
-    if (!token || !runStatus || !["queued", "processing"].includes(runStatus.status)) return;
+    if (!token || !runStatus || !isRunActive) return;
 
-    setBusy(true);
-    setError(null);
-    try {
+    await runBusyAction(async () => {
       const nextStatus = await catastoGisMarkAdeWfsRunFailed(token, runStatus.run_id);
       setRunStatus(nextStatus);
       setMessage("Run AdE marcato come fallito.");
-    } catch (markError) {
-      setError(errorMessageOr(markError, "Errore interruzione run AdE"));
-    } finally {
-      setBusy(false);
-    }
+    }, "Errore interruzione run AdE");
   }
 
   const content = (
@@ -361,11 +370,11 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
           <ModuleWorkspaceKpiRow>
             <ElaborazioneMiniStat
               eyebrow="Run corrente"
-              value={runStatus ? runStatus.run_id.slice(0, 8) : "—"}
-              description={runStatus ? `${renderPhaseLabel(runStatus.progress_phase)} · ${runStatus.status}` : "nessun run"}
+              value={runKpi.id}
+              description={runKpi.description}
             />
-            <ElaborazioneMiniStat eyebrow="Tile run" value={runTileProgressLabel} description="riquadri geografici del job AdE" />
-            <ElaborazioneMiniStat eyebrow="Particelle run" value={runStatus?.features ?? 0} description="particelle AdE univoche rilevate finora" />
+            <ElaborazioneMiniStat eyebrow="Tile run" value={runKpi.tiles} description="riquadri geografici del job AdE" />
+            <ElaborazioneMiniStat eyebrow="Particelle run" value={runKpi.features} description="particelle AdE univoche rilevate finora" />
             <ElaborazioneMiniStat eyebrow="Staging report" value={report?.counters.staged_particelle ?? 0} description="particelle AdE del run completato usato nel report" />
           </ModuleWorkspaceKpiRow>
         </ElaborazioneHero>
@@ -380,7 +389,7 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
             description="Il comprensorio AdE viene avviato come job asincrono persistito. I contatori qui sotto descrivono tile e avanzamento del run, non il totale globale delle particelle GAIA."
             actions={(
               <button className="btn-primary" disabled={busy} onClick={() => void handleStartComprensorioRun()} type="button">
-                {busy && runStatus && ["queued", "processing"].includes(runStatus.status) ? "Run in corso..." : "Allinea comprensorio"}
+                {busy && isRunActive ? "Run in corso..." : "Allinea comprensorio"}
               </button>
             )}
           />
@@ -425,10 +434,10 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
                   <p>Particelle con geometria nel run: <span className="font-medium text-gray-900">{runStatus.with_geometry}</span></p>
                   <p>Upsert eseguiti: <span className="font-medium text-gray-900">{runStatus.upserted}</span></p>
                   {runStatus.progress_message ? <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">{runStatus.progress_message}</p> : null}
-                  <p>Avviato: <span className="font-medium text-gray-900">{formatDateTime(runStatus.started_at ?? null)}</span></p>
+                  <p>Avviato: <span className="font-medium text-gray-900">{formatDateTime(runStatus.started_at)}</span></p>
                   <p>Completato: <span className="font-medium text-gray-900">{formatDateTime(runStatus.completed_at ?? null)}</span></p>
                   {runStatus.error ? <p className="text-rose-700">{runStatus.error}</p> : null}
-                  {["queued", "processing"].includes(runStatus.status) ? (
+                  {isRunActive ? (
                     <button className="btn-secondary mt-2" disabled={busy} onClick={() => void handleMarkRunFailed()} type="button">
                       Segna come fallito
                     </button>
@@ -466,26 +475,12 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
                 <span className="ml-1 font-medium text-slate-900">soglia geometria:</span> {report.geometry_threshold_m} m
               </div>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <div className="rounded-2xl bg-sky-50 p-4">
-                  <p className="text-xs uppercase tracking-[0.18em] text-sky-700">Staging run</p>
-                  <p className="mt-2 text-2xl font-semibold text-sky-900">{report.counters.staged_particelle}</p>
-                </div>
-                <div className="rounded-2xl bg-emerald-50 p-4">
-                  <p className="text-xs uppercase tracking-[0.18em] text-emerald-700">Allineate</p>
-                  <p className="mt-2 text-2xl font-semibold text-emerald-900">{report.counters.allineate}</p>
-                </div>
-                <div className="rounded-2xl bg-amber-50 p-4">
-                  <p className="text-xs uppercase tracking-[0.18em] text-amber-700">Nuove AdE</p>
-                  <p className="mt-2 text-2xl font-semibold text-amber-900">{report.counters.nuove_in_ade}</p>
-                </div>
-                <div className="rounded-2xl bg-rose-50 p-4">
-                  <p className="text-xs uppercase tracking-[0.18em] text-rose-700">Geom. variate</p>
-                  <p className="mt-2 text-2xl font-semibold text-rose-900">{report.counters.geometrie_variate}</p>
-                </div>
-                <div className="rounded-2xl bg-slate-100 p-4 md:col-span-2 xl:col-span-1">
-                  <p className="text-xs uppercase tracking-[0.18em] text-slate-600">Match ambigui</p>
-                  <p className="mt-2 text-2xl font-semibold text-slate-900">{report.counters.match_ambiguo}</p>
-                </div>
+                {REPORT_COUNTER_CARDS.map((card) => (
+                  <div className={card.className} key={card.key}>
+                    <p className={`text-xs uppercase tracking-[0.18em] ${card.eyebrowTone}`}>{card.label}</p>
+                    <p className={`mt-2 text-2xl font-semibold ${card.valueTone}`}>{report.counters[card.key]}</p>
+                  </div>
+                ))}
               </div>
 
               {preview ? (
