@@ -12,9 +12,11 @@ import {
 } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
 import { cn } from "@/lib/cn";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CatDistretto, CatMeterReading, CatMeterReadingListResponse } from "@/types/catasto";
 
 import { MeterReadingDetailDrawer } from "./meter-reading-detail-drawer";
+import { RECORD_TAB_VIEWS } from "./meter-readings-record-tab-views";
 
 const QUICK_FILTERS = [
   { id: "all", label: "Tutte", description: "Registro completo" },
@@ -148,7 +150,7 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
         setAnno(String(selectedYear));
         setDistretti(distrettiResult);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Inizializzazione filtri fallita");
+        setError(errorMessageOr(e, "Inizializzazione filtri fallita"));
         const fallbackYear = new Date().getFullYear();
         setAnnoOptions([fallbackYear]);
         setAnno(String(fallbackYear));
@@ -192,7 +194,7 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
         });
         setData(result);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Caricamento letture fallito");
+        setError(errorMessageOr(e, "Caricamento letture fallito"));
       } finally {
         setLoading(false);
       }
@@ -230,7 +232,7 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
     try {
       setDetail(await catastoGetMeterReading(token, id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Dettaglio lettura non disponibile");
+      setError(errorMessageOr(e, "Dettaglio lettura non disponibile"));
     }
   }
 
@@ -283,15 +285,9 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
       validationFilter !== "all" ||
       recordTab !== "meter",
   );
-  const tabOperationalFilterIds: readonly OperationalFilterId[] =
-    recordTab === "meter" ? ["all", "unlinked", "lowBattery"] : ["all", "unlinked", "activities", "dismissed"];
+  const tabView = RECORD_TAB_VIEWS[recordTab];
+  const tabOperationalFilterIds: readonly OperationalFilterId[] = tabView.operationalFilterIds;
   const tabOperationalFilters = OPERATIONAL_FILTERS.filter((filter) => tabOperationalFilterIds.includes(filter.id));
-  const tabTitle = recordTab === "meter" ? "Registro letture contatori" : "Registro attivita e censimenti";
-  const tabDescription =
-    recordTab === "meter"
-      ? "Vista dedicata alle letture vere, con consumo, matricola e anomalie del contatore."
-      : "Vista dedicata a predisposizioni, diramatori, punti dismessi e altre righe non assimilabili a una lettura contatore.";
-  const tableLastColumnTitle = recordTab === "meter" ? "Lettura" : "Contesto operativo";
   const activeQuickFilter = QUICK_FILTERS.find((filter) => filter.id === quickFilter);
 
   return (
@@ -420,7 +416,7 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
 
       <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard
-          label={subjectId ? "Righe soggetto" : recordTab === "meter" ? "Letture in vista" : "Righe operative"}
+          label={subjectId ? "Righe soggetto" : tabView.totalLabel}
           value={loading || isInitializing ? "…" : totalCount}
           sub={subjectId ? "Filtro sul soggetto corrente" : `Pagina ${data?.page ?? page} di ${totalPages} · ${data?.total ?? 0} server`}
           variant="default"
@@ -432,15 +428,15 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
           variant="warning"
         />
         <MetricCard
-          label={recordTab === "meter" ? "Soggetti collegati" : "Non collegati"}
+          label={tabView.linkLabel}
           value={loading ? "…" : recordTab === "meter" ? linkedCount : operationalFilter === "unlinked" ? totalCount : operationalCounts.unlinked}
-          sub={recordTab === "meter" ? "Link anagrafico presente" : "Da classificare o agganciare"}
-          variant={recordTab === "meter" ? "success" : "warning"}
+          sub={tabView.linkSub}
+          variant={tabView.linkVariant}
         />
         <MetricCard
-          label={recordTab === "meter" ? "Letture / Batterie basse" : "Attivita / Dismessi"}
+          label={tabView.volumeLabel}
           value={loading ? "…" : recordTab === "meter" ? `${totalCount} / ${operationalCounts.lowBattery}` : `${activityCount} / ${dismissedCount}`}
-          sub={recordTab === "meter" ? "Volume operativo pagina corrente" : "Ripartizione pagina corrente"}
+          sub={tabView.volumeSub}
           variant="info"
         />
       </section>
@@ -449,9 +445,9 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
         <div className="border-b border-slate-200 px-5 py-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="section-title">{subjectId ? "Letture collegate al soggetto" : tabTitle}</p>
+              <p className="section-title">{subjectId ? "Letture collegate al soggetto" : tabView.title}</p>
               <p className="section-copy">
-                {isInitializing || loading ? "Caricamento in corso…" : tabDescription}
+                {isInitializing || loading ? "Caricamento in corso…" : tabView.description}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -560,7 +556,7 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
                 <th className="px-4 py-3 font-medium">Classe</th>
                 <th className="px-4 py-3 font-medium">Consumo</th>
                 <th className="px-4 py-3 font-medium">Stato</th>
-                <th className="px-4 py-3 font-medium">{tableLastColumnTitle}</th>
+                <th className="px-4 py-3 font-medium">{tabView.lastColumnTitle}</th>
               </tr>
             </thead>
             <tbody>
