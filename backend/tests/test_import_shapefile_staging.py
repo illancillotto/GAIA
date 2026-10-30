@@ -334,3 +334,69 @@ def test_stdout_failure_closes_pipe_and_skips_wait(
     assert recorder.closed == 1
     assert recorder.waits == 0
     assert not Path(created[0]).exists()
+
+
+class _FalsyCallback:
+    """Callable whose truthiness is False: the progress guards rely on truthiness."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[int, int]] = []
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __call__(self, done: int, total: int) -> None:
+        self.calls.append((done, total))
+
+
+@pytest.mark.parametrize(
+    ("callback_kind", "records", "lines", "expected_progress"),
+    [
+        ("none", 4, ["10", "50", "100"], None),
+        ("falsy", 4, ["10", "50", "100"], []),
+        ("list", 0, ["10", "50", "100"], [(0, 0)]),
+        ("list", 4, [], [(0, 4), (4, 4)]),
+        ("list", 4, ["25", "25 30", "abc", "100"], [(0, 4), (1, 4), (4, 4), (4, 4)]),
+        ("list", 8, ["0 5 12", "999"], [(0, 8), (8, 8), (8, 8)]),
+    ],
+)
+def test_progress_guard_matrix_drains_every_line(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    recorder: _Recorder,
+    callback_kind: str,
+    records: int,
+    lines: list[str],
+    expected_progress: list[tuple[int, int]] | None,
+) -> None:
+    consumed: list[str] = []
+
+    def tracked_lines():
+        for line in lines:
+            consumed.append(line)
+            yield line
+
+    recorder.lines = tracked_lines()
+    zip_bytes = _synthetic_shapefile_zip(tmp_path, records=records)
+    progress: list[tuple[int, int]] = []
+
+    def record_progress(done: int, total: int) -> None:
+        progress.append((done, total))
+
+    callbacks = {"none": None, "falsy": _FalsyCallback(), "list": record_progress}
+    callback = callbacks[callback_kind]
+
+    result = service.load_zip_to_staging(
+        object(),  # type: ignore[arg-type]
+        zip_bytes=zip_bytes,
+        progress_callback=callback,
+    )
+
+    assert result == "Particelle.SHP"
+    assert consumed == lines
+    assert recorder.closed == 1
+    assert recorder.waits == 1
+    if callback_kind == "falsy":
+        assert callback.calls == expected_progress  # type: ignore[union-attr]
+    elif callback_kind == "list":
+        assert progress == expected_progress
