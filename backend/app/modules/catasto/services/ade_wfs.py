@@ -1905,7 +1905,7 @@ def apply_ade_alignment(
                 """
             ),
             params,
-        ).rowcount or 0
+        ).rowcount
 
         updated_geometry = db.execute(
             text(
@@ -1925,7 +1925,7 @@ def apply_ade_alignment(
                 """
             ),
             params,
-        ).rowcount or 0
+        ).rowcount
 
         inserted_new = db.execute(
             text(
@@ -1999,7 +1999,7 @@ def apply_ade_alignment(
                 """
             ),
             params,
-        ).rowcount or 0
+        ).rowcount
 
         suppressed_missing = 0
         if "mancanti_in_ade" in selected_categories:
@@ -2066,7 +2066,7 @@ def apply_ade_alignment(
                 """
             ),
             params,
-        ).rowcount or 0
+        ).rowcount
 
         warnings = [
             "Geometrie variate aggiornate in-place per preservare i collegamenti FK esistenti.",
@@ -2074,7 +2074,7 @@ def apply_ade_alignment(
         ]
         if updated_history != updated_geometry:
             warnings.append("Conteggio history diverso dagli update geometria: verificare il run.")
-        if int(skipped.skipped_missing_comune or 0) > 0:
+        if int(skipped.skipped_missing_comune) > 0:
             warnings.append(
                 "Alcune nuove particelle AdE sono state saltate perché il codice catastale non è mappato in cat_comuni."
             )
@@ -2085,12 +2085,12 @@ def apply_ade_alignment(
             "selected_categories": selected_categories,
             "geometry_threshold_m": geometry_threshold_m,
             "counters": {
-                "inserted_new": int(inserted_new or 0),
-                "updated_geometry": int(updated_geometry or 0),
-                "suppressed_missing": int(suppressed_missing or 0),
-                "skipped_ambiguous": int(skipped.skipped_ambiguous or 0),
-                "skipped_not_selected": int(skipped.skipped_not_selected or 0),
-                "skipped_missing_comune": int(skipped.skipped_missing_comune or 0),
+                "inserted_new": int(inserted_new),
+                "updated_geometry": int(updated_geometry),
+                "suppressed_missing": int(suppressed_missing),
+                "skipped_ambiguous": int(skipped.skipped_ambiguous),
+                "skipped_not_selected": int(skipped.skipped_not_selected),
+                "skipped_missing_comune": int(skipped.skipped_missing_comune),
             },
             "warnings": warnings,
         }

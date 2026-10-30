@@ -1317,7 +1317,7 @@ def test_apply_ade_alignment_applies_all_categories_and_writes_audit(db: Session
         [
             FakeResult(
                 one=SimpleNamespace(
-                    skipped_ambiguous=2, skipped_not_selected=None, skipped_missing_comune=1
+                    skipped_ambiguous=2, skipped_not_selected=0, skipped_missing_comune=1
                 )
             ),
             FakeResult(rows=candidate_rows),
@@ -1325,7 +1325,7 @@ def test_apply_ade_alignment_applies_all_categories_and_writes_audit(db: Session
             FakeResult(rowcount=1),
             FakeResult(rowcount=1),
             FakeResult(rowcount=1),
-            FakeResult(rowcount=None),
+            FakeResult(rowcount=0),
             FakeResult(first={"particella_id": resolved_id, "comune_id": resolved_comune_id}),
         ],
     )
@@ -1468,13 +1468,13 @@ def test_apply_ade_alignment_without_missing_category_skips_suppression(db: Sess
         [
             FakeResult(
                 one=SimpleNamespace(
-                    skipped_ambiguous=None, skipped_not_selected=3, skipped_missing_comune=0
+                    skipped_ambiguous=0, skipped_not_selected=3, skipped_missing_comune=0
                 )
             ),
             FakeResult(rows=candidate_rows),
-            FakeResult(rowcount=None),
-            FakeResult(rowcount=None),
-            FakeResult(rowcount=None),
+            FakeResult(rowcount=0),
+            FakeResult(rowcount=0),
+            FakeResult(rowcount=0),
             FakeResult(first=None),
         ],
     )
@@ -1541,6 +1541,127 @@ def test_apply_ade_alignment_rolls_back_when_a_write_fails(db: Session) -> None:
     assert session.commits == 0
     assert len(session.statements) == 3
     assert db.query(CatAdeAlignmentAuditRun).count() == 0
+
+
+APPLY_ALL_CATEGORIES = ["nuove_in_ade", "geometrie_variate", "mancanti_in_ade"]
+HISTORY_MISMATCH_WARNING = "Conteggio history diverso dagli update geometria: verificare il run."
+MISSING_COMUNE_WARNING = "Alcune nuove particelle AdE sono state saltate perché il codice catastale non è mappato in cat_comuni."
+
+
+@pytest.mark.parametrize(
+    ("categories", "skipped", "rowcounts", "expected_counters", "extra_warnings"),
+    [
+        (APPLY_ALL_CATEGORIES, (0, 0, 0), (2, 2, 3, 9, 4), (3, 2, 4, 0, 0, 0), []),
+        (
+            APPLY_ALL_CATEGORIES,
+            (1, 5, 2),
+            (0, 0, 0, 0, 0),
+            (0, 0, 0, 1, 5, 2),
+            [MISSING_COMUNE_WARNING],
+        ),
+        (
+            APPLY_ALL_CATEGORIES,
+            (0, 0, 0),
+            (3, 1, -1, -1, -1),
+            (-1, 1, -1, 0, 0, 0),
+            [HISTORY_MISMATCH_WARNING],
+        ),
+        (["geometrie_variate", "nuove_in_ade"], (4, 3, 0), (1, 1, 7), (7, 1, 0, 4, 3, 0), []),
+        (
+            ["nuove_in_ade"],
+            (0, 2, 1),
+            (0, 5, 1),
+            (1, 5, 0, 0, 2, 1),
+            [HISTORY_MISMATCH_WARNING, MISSING_COMUNE_WARNING],
+        ),
+    ],
+)
+def test_apply_ade_alignment_counters_warnings_and_statement_order(
+    db: Session,
+    categories: list[str],
+    skipped: tuple[int, int, int],
+    rowcounts: tuple[int, ...],
+    expected_counters: tuple[int, ...],
+    extra_warnings: list[str],
+) -> None:
+    run = _make_run(db)
+    skipped_ambiguous, skipped_not_selected, skipped_missing_comune = skipped
+    session = PgRecordingSession(
+        db,
+        [
+            FakeResult(
+                one=SimpleNamespace(
+                    skipped_ambiguous=skipped_ambiguous,
+                    skipped_not_selected=skipped_not_selected,
+                    skipped_missing_comune=skipped_missing_comune,
+                )
+            ),
+            FakeResult(rows=[]),
+            *(FakeResult(rowcount=rowcount) for rowcount in rowcounts),
+        ],
+    )
+
+    result = ade_wfs.apply_ade_alignment(
+        session,
+        str(run.id),
+        categories=categories,
+        geometry_threshold_m=1.25,
+        confirm=True,
+        allow_suppress_missing=True,
+    )
+
+    assert list(result) == [
+        "run_id",
+        "status",
+        "selected_categories",
+        "geometry_threshold_m",
+        "counters",
+        "warnings",
+        "audit_run_id",
+    ]
+    assert list(result["counters"]) == [
+        "inserted_new",
+        "updated_geometry",
+        "suppressed_missing",
+        "skipped_ambiguous",
+        "skipped_not_selected",
+        "skipped_missing_comune",
+    ]
+    assert list(result["counters"].values()) == list(expected_counters)
+    assert all(type(value) is int for value in result["counters"].values())
+    assert result["warnings"] == [
+        "Geometrie variate aggiornate in-place per preservare i collegamenti FK esistenti.",
+        "I match ambigui non sono stati applicati.",
+        *extra_warnings,
+    ]
+    assert result["selected_categories"] == categories
+    assert result["geometry_threshold_m"] == 1.25
+    assert (session.commits, session.rollbacks, session.remaining_results) == (1, 0, 0)
+
+    expected_markers = [
+        "AS skipped_missing_comune",
+        "ORDER BY operation, codice_catastale, foglio, particella",
+        "'ade_wfs_alignment'",
+        "SET geometry = a.geometry",
+        "INSERT INTO cat_particelle (",
+    ]
+    if "mancanti_in_ade" in categories:
+        expected_markers += ["'ade_wfs_alignment_missing'", "SET suppressed = true"]
+    expected_params = {
+        "run_id": str(run.id),
+        "threshold_m": 1.25,
+        "selected_categories": categories,
+        **BBOX_PAYLOAD,
+    }
+    for statement, marker in zip(session.statements, expected_markers, strict=True):
+        assert marker in statement.sql
+        assert statement.params == expected_params
+        _assert_binds_supplied(statement)
+
+    audit_run = db.query(CatAdeAlignmentAuditRun).one()
+    assert result["audit_run_id"] == str(audit_run.id)
+    assert audit_run.counters_json == result["counters"]
+    assert audit_run.warnings_json == result["warnings"]
 
 
 def test_create_ade_alignment_audit_run_defaults_status_and_counters(db: Session) -> None:
