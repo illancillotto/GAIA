@@ -399,9 +399,11 @@ def _build_bank_hours_liquidation_guidance(
         if included:
             candidate_minutes_from_overtime += minutes
             included_overtime_buckets.append(bucket)
-    requires_profile_review = contract_profile_source == "missing" or (
-        contract_profile_source == "derived" and not guidance_config.allow_derived_profile
-    )
+    profile_review_note: str | None = None
+    if contract_profile_source == "missing":
+        profile_review_note = "Il profilo contrattuale non e completo: prima di liquidare conviene confermare operaio/impiegato e orario standard."
+    elif contract_profile_source == "derived" and not guidance_config.allow_derived_profile:
+        profile_review_note = "Il profilo contrattuale e derivato dal template e la configurazione corrente richiede revisione HR prima di liquidare."
     notes: list[str] = []
     reason_code: str = "ok"
     liquidable_minutes = 0
@@ -415,14 +417,11 @@ def _build_bank_hours_liquidation_guidance(
         reason_code = "no_overtime_candidate"
         keep_in_bank_minutes = available_debit_minutes
         notes.append("Nel periodo selezionato non risultano minuti di straordinario candidabili a liquidazione automatica.")
-    elif requires_profile_review:
+    elif profile_review_note is not None:
         reason_code = "missing_profile"
         review_minutes = min(available_debit_minutes, candidate_minutes_from_overtime)
         keep_in_bank_minutes = max(available_debit_minutes - review_minutes, 0)
-        if contract_profile_source == "derived":
-            notes.append("Il profilo contrattuale e derivato dal template e la configurazione corrente richiede revisione HR prima di liquidare.")
-        else:
-            notes.append("Il profilo contrattuale non e completo: prima di liquidare conviene confermare operaio/impiegato e orario standard.")
+        notes.append(profile_review_note)
         if keep_in_bank_minutes > 0:
             reason_code = "partial_review"
             notes.append("Una parte del saldo resta in banca ore, mentre la quota candidata richiede validazione HR.")
@@ -456,7 +455,7 @@ def _build_bank_hours_liquidation_guidance(
         liquidable_minutes=liquidable_minutes,
         keep_in_bank_minutes=keep_in_bank_minutes,
         review_minutes=review_minutes,
-        requires_profile_review=requires_profile_review,
+        requires_profile_review=profile_review_note is not None,
         reason_code=reason_code,
         notes=notes,
     )

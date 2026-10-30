@@ -1174,6 +1174,12 @@ _GUIDANCE_NOTE_NIGHT_12 = "Nel periodo e presente notturno con soglia Art. 82 va
         (60, 60, "explicit", False, None, (60, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
         (59, 120, "explicit", False, None, (0, 0, 59, False, "partial_review", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_THRESHOLD_60])),
         (200, 59, "explicit", False, 12, (0, 141, 59, False, "partial_review", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_THRESHOLD_60, _GUIDANCE_NOTE_UNCOVERED, _GUIDANCE_NOTE_NIGHT_12])),
+        (90, 90, "explicit", True, None, (90, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (90, 90, "derived", True, None, (90, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (90, 90, "unexpected", False, None, (90, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (0, 90, "derived", False, None, (0, 0, 0, True, "no_available_balance", [_GUIDANCE_NOTE_NO_BALANCE])),
+        (120, 0, "derived", True, None, (0, 120, 0, False, "no_overtime_candidate", [_GUIDANCE_NOTE_NO_OVERTIME])),
+        (120, 0, "derived", False, 12, (0, 120, 0, True, "no_overtime_candidate", [_GUIDANCE_NOTE_NO_OVERTIME, _GUIDANCE_NOTE_NIGHT_12])),
     ],
 )
 def test_bank_hours_liquidation_guidance_reason_minutes_and_note_order(
