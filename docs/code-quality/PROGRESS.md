@@ -16884,3 +16884,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT117 vs INT116): Error 1289 -> 1289, Warning 2770 -> 2770, somma cognitive
   69616 -> 69502, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 132 (callable grandi, riduzioni parziali)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1021 soggetti delle Utenze: messaggi d'errore e tab della vista rapida condivisi; cognitive
+    142 -> 128; una tolleranza `identity_tie_settled` (contenuto provato) in piu; inCASS,
+    rateizzazioni e num_distretto non toccati;
+  - R1020 configurazione delle Presenze: messaggi d'errore condivisi in 4 catch (3 in arrow inline
+    lasciati per ambiguous_identity), storico modifiche della policy banca ore in un modulo;
+    cognitive 136 -> 122; mapping GAIA-INAZ e personnel_area non toccati;
+  - R1019 hook della chat wiki: misura del primo chunk e aggiornamento del risultato duplicati fra
+    stream e fallback condivisi, messaggi d'errore condivisi; cognitive 93 -> 78; ordine degli eventi
+    di streaming invariato;
+  - R1018 archivio delle elaborazioni: card del selettore vista duplicata condivisa (-3 decisioni);
+    cognitive 102 -> 96.
+- Gate INT118 (giro rapido): frontend 8944/8944 verde, smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato
+  (nessun file Python toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT118 vs INT117): Error 1289 -> 1289, Warning 2770 -> 2769, somma cognitive
+  69502 -> 69427, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
