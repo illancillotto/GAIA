@@ -16933,3 +16933,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT119 vs INT118): Error 1289 -> 1281, Warning 2769 -> 2775, somma cognitive
   69427 -> 69412, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 134 (giro completo; callable appena sopra soglia)
+
+- Tutti i callable entro il 30% della soglia risultano gia tentati almeno una volta; l'ondata usa
+  3 callable mai tentati e 3 secondi passaggi su esiti precedenti ACCEPT. Esclusi
+  `bulk_import_operators_as_gaia_users` e `import_collaborator_payload` (mapping GAIA-INAZ).
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1029 scansione nmap (Network): stessa espressione di fallback porta/ping ripetuta tre volte
+    condivisa; `_run_nmap_scan` cyclomatic 18 -> 13, fuori dalla fascia error; nmap mai eseguito,
+    coverage 100% senza nuove esclusioni; LOC file +2 con K667;
+  - R1033 job di export distretti: stessa condizione sull'ambito controllata una volta, rilettura
+    irraggiungibile del job rimossa; cyclomatic 16 -> 14 e cognitive 28 -> 23, fuori dalla fascia
+    error; num_distretto e import_routes.py non toccati;
+  - R1030 upsert delle particelle ADE (REORGANIZED): SQL in costante di modulo, byte-identico;
+    LOC 100 -> 31, fuori dalla fascia error;
+  - R1032 stato della pratica di riordino (wiki): stato della fase corrente letto in un'unica ricerca
+    (-1 decisione); cyclomatic 16 -> 15, resta error (le decisioni restanti sono tutte reali);
+  - TEST_ONLY: R1028 visibilita dell'organigramma (rimozione di un filtro nella logica di visibilita
+    ritirata dal coordinatore; la sola modifica restante superava la tolleranza LOC) e R1031 risoluzione
+    della pagina di navigazione wiki (NO_SAFE_CHANGE dopo R402).
+- Gate INT120 (giro completo): backend completo verde, frontend 8944/8944, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT120 vs INT119): Error 1281 -> 1277, Warning 2775 -> 2778, somma cognitive
+  69412 -> 69401, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
