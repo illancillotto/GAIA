@@ -134,11 +134,15 @@ function numberFromNumeric(value: unknown): number | null {
   return typeof value === "string" ? Number(value) : null;
 }
 
+function stringOr<T>(value: unknown, fallback: T): string | T {
+  return typeof value === "string" ? value : fallback;
+}
+
 function renderStatusDetail(status: BonificaSyncEntityStatus): string {
   const params = status.params_json ?? {};
   const detailParts: string[] = [];
-  const dateFrom = typeof params.date_from === "string" ? params.date_from : null;
-  const dateTo = typeof params.date_to === "string" ? params.date_to : null;
+  const dateFrom = stringOr(params.date_from, null);
+  const dateTo = stringOr(params.date_to, null);
   const sourceTotal = numberFromNumeric(params.source_total);
 
   if (dateFrom || dateTo) {
@@ -219,14 +223,14 @@ function getEntityFinalReport(status: BonificaSyncEntityStatus): EntityFinalRepo
 
   const sourceTotal = numberFromNumeric(summaryRecord.source_total);
   const rangeUsedRaw = summaryRecord.range_used;
-  const rangeUsed =
-    rangeUsedRaw && typeof rangeUsedRaw === "object" ? (rangeUsedRaw as Record<string, unknown>) : null;
+  const rangeUsed: Record<string, unknown> =
+    rangeUsedRaw && typeof rangeUsedRaw === "object" ? (rangeUsedRaw as Record<string, unknown>) : {};
   const errorPreviewRaw = summaryRecord.error_preview;
 
   return {
-    entity: typeof summaryRecord.entity === "string" ? summaryRecord.entity : status.entity,
-    outcome: typeof summaryRecord.outcome === "string" ? summaryRecord.outcome : status.status,
-    generatedAt: typeof summaryRecord.generated_at === "string" ? summaryRecord.generated_at : status.last_finished_at,
+    entity: stringOr(summaryRecord.entity, status.entity),
+    outcome: stringOr(summaryRecord.outcome, status.status),
+    generatedAt: stringOr(summaryRecord.generated_at, status.last_finished_at),
     durationSeconds: numberFromNumeric(summaryRecord.duration_seconds),
     recordsSynced:
       typeof summaryRecord.records_synced === "number" ? summaryRecord.records_synced : status.records_synced ?? 0,
@@ -234,9 +238,9 @@ function getEntityFinalReport(status: BonificaSyncEntityStatus): EntityFinalRepo
       typeof summaryRecord.records_skipped === "number" ? summaryRecord.records_skipped : status.records_skipped ?? 0,
     recordsErrors:
       typeof summaryRecord.records_errors === "number" ? summaryRecord.records_errors : status.records_errors ?? 0,
-    sourceTotal: sourceTotal != null && Number.isFinite(sourceTotal) ? sourceTotal : null,
-    dateFrom: rangeUsed && typeof rangeUsed.date_from === "string" ? rangeUsed.date_from : null,
-    dateTo: rangeUsed && typeof rangeUsed.date_to === "string" ? rangeUsed.date_to : null,
+    sourceTotal: Number.isFinite(sourceTotal) ? sourceTotal : null,
+    dateFrom: stringOr(rangeUsed.date_from, null),
+    dateTo: stringOr(rangeUsed.date_to, null),
     errorPreview: Array.isArray(errorPreviewRaw) ? errorPreviewRaw.filter((item): item is string => typeof item === "string") : [],
   };
 }
