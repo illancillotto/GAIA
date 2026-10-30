@@ -641,7 +641,7 @@ def _resolve_http_metadata(ip_address: str, open_ports: Iterable[int]) -> Enrich
         server = _safe_text(response.headers.get("server"))
         vendor, model_name, operating_system = _classify_http_identity(title, server, device_name)
 
-        metadata_sources: dict[str, str] = {}
+        found_sources: dict[str, str] = {}
         for source_key, source_value in (
             ("http_title", title),
             ("http_device_name", device_name),
@@ -649,15 +649,17 @@ def _resolve_http_metadata(ip_address: str, open_ports: Iterable[int]) -> Enrich
             ("http_refresh_target", refresh_target),
         ):
             if source_value:
-                metadata_sources[source_key] = source_value
-        if metadata_sources:
-            metadata_sources["http"] = f"{scheme}:{port}"
+                found_sources[source_key] = source_value
+        metadata_sources: dict[str, str] | None = None
+        if found_sources:
+            found_sources["http"] = f"{scheme}:{port}"
+            metadata_sources = found_sources
 
         return EnrichmentMetadata(
             vendor=vendor,
             model_name=model_name,
             operating_system=operating_system,
-            metadata_sources=metadata_sources or None,
+            metadata_sources=metadata_sources,
             http_title=title,
             http_server=server,
         )
