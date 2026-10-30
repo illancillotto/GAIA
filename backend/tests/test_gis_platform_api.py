@@ -4137,3 +4137,78 @@ def test_territorio_layers_disabled_returns_governed_503(
     assert response.json()["detail"] == (
         "Consultazione territoriale non attiva in questo ambiente."
     )
+
+
+def _submit_manual_change_request(admin_headers: dict[str, str], layer_id: str) -> list[dict]:
+    response = client.post(
+        f"/gis/layers/{layer_id}/change-requests",
+        headers=admin_headers,
+        json={
+            "feature_id": "  parcel-7  ",
+            "change_type": "attribute_update",
+            "payload": {"after": {"coltura": "grano"}, "source_import": {"import_id": "manuale", "feature_seq": 9}},
+        },
+    )
+    assert response.status_code == 201
+    change_request = response.json()
+    return [{"id": change_request["id"], "payload": [("feature_id", "parcel-7"), ("change_type", "attribute_update"), ("status", "submitted")]}]
+
+
+def _submit_import_change_requests(admin_headers: dict[str, str], layer_id: str) -> list[dict]:
+    created = client.post(
+        "/gis/imports/shapefile",
+        headers=admin_headers,
+        files={"file": ("rete.zip", build_point_shapefile_zip(), "application/zip")},
+        data={"workspace": "rete", "target_layer_name": "rete_audit", "target_layer_title": "Rete audit", "source_srid": "4326"},
+    )
+    assert created.status_code == 201
+    import_id = created.json()["id"]
+    response = client.post(
+        f"/gis/imports/{import_id}/change-requests",
+        headers=admin_headers,
+        json={"target_layer_id": layer_id, "limit": 10, "offset": 0},
+    )
+    assert response.status_code == 200
+    assert response.json()["created_count"] == 2
+    return [
+        {
+            "id": change_request["id"],
+            "payload": [
+                ("feature_id", None),
+                ("change_type", "feature_create"),
+                ("status", "submitted"),
+                ("source_import_id", import_id),
+                ("feature_seq", feature_seq),
+            ],
+        }
+        for feature_seq, change_request in enumerate(response.json()["change_requests"], start=1)
+    ]
+
+
+@pytest.mark.parametrize(
+    "submit",
+    [_submit_manual_change_request, _submit_import_change_requests],
+    ids=["manual", "shapefile_import"],
+)
+def test_change_request_submission_writes_one_submitted_audit_per_change_request(submit) -> None:
+    admin_headers = auth_headers("gis-admin")
+    layer = create_layer(admin_headers, name="rete_audit", workspace="rete", title="Rete audit", domain_module="network")
+
+    expected = submit(admin_headers, layer["id"])
+
+    with TestingSessionLocal() as db:
+        audits = db.scalars(
+            select(GisAuditLog).where(GisAuditLog.event_type == "change_request.submitted").order_by(GisAuditLog.created_at)
+        ).all()
+        assert len(audits) == len(expected)
+        audit_by_target = {str(audit.target_id): audit for audit in audits}
+        for item in expected:
+            audit = audit_by_target[item["id"]]
+            assert audit.actor_user_id == user_id("gis-admin")
+            assert str(audit.layer_id) == layer["id"]
+            assert audit.target_type == "change_request"
+            assert list(audit.payload_json.items()) == item["payload"]
+            stored = db.get(GisChangeRequest, UUID(item["id"]))
+            assert stored is not None
+            assert str(stored.layer_id) == layer["id"]
+            assert stored.requested_by_user_id == user_id("gis-admin")

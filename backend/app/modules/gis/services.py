@@ -1359,22 +1359,8 @@ def create_change_requests_from_shapefile_import(
             or f"Import shapefile {item.original_filename}: feature {feature_seq} da validare sul layer ufficiale {target_layer.workspace}/{target_layer.name}.",
             requested_by_user_id=current_user.id,
         )
-        db.add(change_request)
-        db.flush()
-        _write_audit(
-            db,
-            event_type="change_request.submitted",
-            actor=current_user,
-            layer_id=target_layer.id,
-            target_type="change_request",
-            target_id=change_request.id,
-            payload={
-                "feature_id": None,
-                "change_type": change_request.change_type,
-                "status": change_request.status,
-                "source_import_id": str(item.id),
-                "feature_seq": feature_seq,
-            },
+        _add_submitted_change_request(
+            db, change_request, current_user, {"source_import_id": str(item.id), "feature_seq": feature_seq}
         )
         response_items.append(change_request)
         existing_by_seq[feature_seq] = change_request
@@ -1754,6 +1740,30 @@ def revoke_permission(
     _sync_and_commit_gis_users(db)
 
 
+def _add_submitted_change_request(
+    db: Session,
+    change_request: GisChangeRequest,
+    current_user: ApplicationUser,
+    audit_extra: dict[str, Any],
+) -> None:
+    db.add(change_request)
+    db.flush()
+    _write_audit(
+        db,
+        event_type="change_request.submitted",
+        actor=current_user,
+        layer_id=change_request.layer_id,
+        target_type="change_request",
+        target_id=change_request.id,
+        payload={
+            "feature_id": change_request.feature_id,
+            "change_type": change_request.change_type,
+            "status": change_request.status,
+            **audit_extra,
+        },
+    )
+
+
 def create_change_request(
     db: Session, layer_id: UUID, body: GisChangeRequestCreate, current_user: ApplicationUser
 ) -> GisChangeRequestResponse:
@@ -1769,17 +1779,7 @@ def create_change_request(
         justification=_clean(body.justification),
         requested_by_user_id=current_user.id,
     )
-    db.add(change_request)
-    db.flush()
-    _write_audit(
-        db,
-        event_type="change_request.submitted",
-        actor=current_user,
-        layer_id=layer.id,
-        target_type="change_request",
-        target_id=change_request.id,
-        payload={"feature_id": change_request.feature_id, "change_type": change_request.change_type, "status": change_request.status},
-    )
+    _add_submitted_change_request(db, change_request, current_user, {})
     db.commit()
     db.refresh(change_request)
     return _change_request_response(change_request)
