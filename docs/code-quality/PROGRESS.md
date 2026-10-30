@@ -17071,3 +17071,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT124 vs INT123): Error 1262 -> 1260, Warning 2786 -> 2785, somma cognitive
   69345 -> 69325, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 139 (fascia 1.4-1.6 della soglia)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1062 dettaglio della share NAS: celle Lettura/Scrittura/Deny condivise con il dettaglio utente
+    (-3 decisioni), card dei permessi in un modulo; `ShareDetailPanel` cyclomatic 18 -> 11 e LOC
+    128 -> 75, fuori dalla fascia error (DOM identico su 19 dump);
+  - R1059 metriche runtime delle elaborazioni: quattro conteggi di stato con la stessa forma in un solo
+    `Counter`, fallback del fuso orario nel chiamante morto; cognitive 27 -> 21 fuori dalla fascia
+    error, cyclomatic 17 e LOC 80 restano error; un mock di test portato a un valore producibile;
+  - R1061 risoluzione dei punti di consegna: scrittura in cache duplicata e controllo ridondante
+    rimossi (differenziale su 30000 input); cyclomatic 24 -> 20, resta error;
+  - R1060 payload di fase 2 dei blocchi di riordino: fallback morto su colonna NOT NULL rimosso
+    (differenziale su 1180800 combinazioni); cyclomatic 23 -> 21, resta error;
+  - TEST_ONLY: R1058 abbinamento del veicolo via carta carburante (runtime rifiutato: una guardia
+    spostata nella mancata corrispondenza di un dict, punto cieco della metrica come R1025) e R1063
+    caricamento dello shapefile in staging (runtime parcheggiato: il ratchet sul HEAD fallisce per la
+    baseline versionata non sincronizzata dopo R1002).
+- Decisione utente pendente: sincronizzazione della baseline versionata (sblocca R1063 e altri file
+  cresciuti con K667).
+- Gate INT125 (giro rapido): backend mirato e frontend 9002/9002 verdi, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT125 vs INT124): Error 1260 -> 1257, Warning 2785 -> 2786, somma cognitive
+  69325 -> 69299, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
