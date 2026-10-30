@@ -16959,3 +16959,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT120 vs INT119): Error 1281 -> 1277, Warning 2775 -> 2778, somma cognitive
   69412 -> 69401, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 135 (secondi passaggi su callable appena sopra soglia)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1037 payload delle anomalie del Catasto: guardia sull'indice spese fisse e return duplicati
+    unificati (-4 cyclomatic sul file), arricchimento VAL-06 in una funzione gemella di quella gia
+    esistente per le superfici irrigue; `build_anomalia_payload` cyclomatic 19 -> 8, fuori dalla
+    fascia error; num_distretto non toccato;
+  - R1035 statistiche di audit delle conversazioni wiki: stessa regola "valore piu recente non vuoto"
+    condivisa per entita e articolo; cognitive 29 -> 17, fuori dalla fascia error;
+  - R1034 validazione dello snapshot dell'organigramma: id delle unita calcolati una volta, ramo
+    ridondante coperto dal validatore dello schema, colonna letta con `scalars()`; cyclomatic
+    17 -> 14, fuori dalla fascia error; mapping GAIA-INAZ non toccato;
+  - R1039 stati demo del riordino: controllo sulle due fasi fatto una volta; cyclomatic 16 -> 13,
+    fuori dalla fascia error; il bug funzionale R393 (stati demo non applicati) resta e ora e fissato
+    da un test, da decidere con l'utente;
+  - R1038 change request GIS: blocco di registrazione e audit condiviso fra i due percorsi; LOC
+    93 -> 79, fuori dalla fascia error per LOC (cyclomatic 15 resta error);
+  - TEST_ONLY: R1036 rilevazione del decesso ANPR (runtime rifiutato: i default `or ""` sono rami
+    vivi e l'esito restava uguale solo perche i testi "None"/"False" non contengono le parole chiave
+    attuali).
+- Gate INT121 (giro rapido): backend mirato verde, frontend 8943/8944 con il test instabile noto
+  `operazioni-mezzi-page-r862` (nessun file frontend toccato) verde da solo 11/11; smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT121 vs INT120): Error 1277 -> 1271, Warning 2778 -> 2782, somma cognitive
+  69401 -> 69377, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
