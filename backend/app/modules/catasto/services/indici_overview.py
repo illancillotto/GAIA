@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import Row, desc, func, select
 from sqlalchemy.orm import Session
 
 from app.models.catasto_phase1 import (
@@ -355,36 +355,49 @@ def build_ruolo_reconciliation(db: Session, anno_riferimento: int | None) -> Cat
     )
 
 
+_RUOLO_EXCLUDED_PARTICELLE_QUERY = (
+    select(
+        RuoloParticella.cat_particella_id.label("cat_particella_id"),
+        RuoloParticella.foglio.label("foglio"),
+        RuoloParticella.particella.label("particella"),
+        RuoloParticella.subalterno.label("subalterno"),
+        RuoloParticella.sup_irrigata_ha.label("sup_irrigata_ha"),
+        RuoloParticella.importo_manut.label("importo_manut"),
+        RuoloParticella.importo_irrig.label("importo_irrig"),
+        RuoloParticella.importo_ist.label("importo_ist"),
+        RuoloPartita.comune_nome.label("comune_nome"),
+        RuoloPartita.codice_partita.label("codice_partita"),
+        RuoloAvviso.codice_cnc.label("codice_cnc"),
+        RuoloAvviso.nominativo_raw.label("nominativo_raw"),
+        CatParticella.id.label("linked_particella_id"),
+        CatParticella.is_current.label("linked_is_current"),
+        CatParticella.num_distretto.label("linked_num_distretto"),
+        RuoloParticella.cat_particella_match_reason.label("cat_particella_match_reason"),
+    )
+    .join(RuoloPartita, RuoloPartita.id == RuoloParticella.partita_id)
+    .join(RuoloAvviso, RuoloAvviso.id == RuoloPartita.avviso_id)
+    .outerjoin(CatParticella, CatParticella.id == RuoloParticella.cat_particella_id)
+)
+
+
+@dataclass(slots=True)
+class _RuoloExcludedParticellaGroup:
+    first_row: Row
+    totals: _RuoloReconciliationAccumulator = field(default_factory=_RuoloReconciliationAccumulator)
+    avvisi: set[str] = field(default_factory=set)
+    nominativi: set[str] = field(default_factory=set)
+    partite: set[str] = field(default_factory=set)
+
+
 def build_ruolo_excluded_particelle(db: Session, anno_riferimento: int | None) -> CatIndiceRuoloExcludedParticelleResponse:
     if anno_riferimento is None:
         return CatIndiceRuoloExcludedParticelleResponse()
 
     rows = db.execute(
-        select(
-            RuoloParticella.cat_particella_id.label("cat_particella_id"),
-            RuoloParticella.foglio.label("foglio"),
-            RuoloParticella.particella.label("particella"),
-            RuoloParticella.subalterno.label("subalterno"),
-            RuoloParticella.sup_irrigata_ha.label("sup_irrigata_ha"),
-            RuoloParticella.importo_manut.label("importo_manut"),
-            RuoloParticella.importo_irrig.label("importo_irrig"),
-            RuoloParticella.importo_ist.label("importo_ist"),
-            RuoloPartita.comune_nome.label("comune_nome"),
-            RuoloPartita.codice_partita.label("codice_partita"),
-            RuoloAvviso.codice_cnc.label("codice_cnc"),
-            RuoloAvviso.nominativo_raw.label("nominativo_raw"),
-            CatParticella.id.label("linked_particella_id"),
-            CatParticella.is_current.label("linked_is_current"),
-            CatParticella.num_distretto.label("linked_num_distretto"),
-            RuoloParticella.cat_particella_match_reason.label("cat_particella_match_reason"),
-        )
-        .join(RuoloPartita, RuoloPartita.id == RuoloParticella.partita_id)
-        .join(RuoloAvviso, RuoloAvviso.id == RuoloPartita.avviso_id)
-        .outerjoin(CatParticella, CatParticella.id == RuoloParticella.cat_particella_id)
-        .where(RuoloParticella.anno_tributario == anno_riferimento)
+        _RUOLO_EXCLUDED_PARTICELLE_QUERY.where(RuoloParticella.anno_tributario == anno_riferimento)
     ).all()
 
-    grouped: dict[tuple[str, str, str, str, str], dict[str, object]] = {}
+    grouped: dict[tuple[str, str, str, str, str], _RuoloExcludedParticellaGroup] = {}
     for row in rows:
         reason_key = _ruolo_exclusion_reason_key(row)
         if reason_key is None:
@@ -398,66 +411,47 @@ def build_ruolo_excluded_particelle(db: Session, anno_riferimento: int | None) -
         )
         group_key = (reason_key, *key_tuple)
         if group_key not in grouped:
-            grouped[group_key] = {
-                "reason_key": reason_key,
-                "comune_nome": row.comune_nome,
-                "foglio": row.foglio,
-                "particella": row.particella,
-                "subalterno": row.subalterno,
-                "cat_particella_id": row.cat_particella_id,
-                "catasto_is_current": row.linked_is_current,
-                "catasto_num_distretto": row.linked_num_distretto,
-                "righe_ruolo_count": 0,
-                "superficie_irrigata_ha": Decimal("0"),
-                "importo_ruolo_manutenzione": Decimal("0"),
-                "importo_ruolo_irrigazione": Decimal("0"),
-                "importo_ruolo_istituzionale": Decimal("0"),
-                "avvisi": set(),
-                "nominativi": set(),
-                "partite": set(),
-            }
+            grouped[group_key] = _RuoloExcludedParticellaGroup(first_row=row)
 
-        item = grouped[group_key]
-        item["righe_ruolo_count"] = int(item["righe_ruolo_count"]) + 1
-        item["superficie_irrigata_ha"] = Decimal(item["superficie_irrigata_ha"]) + _decimal_or_zero(row.sup_irrigata_ha)
-        item["importo_ruolo_manutenzione"] = Decimal(item["importo_ruolo_manutenzione"]) + _decimal_or_zero(row.importo_manut)
-        item["importo_ruolo_irrigazione"] = Decimal(item["importo_ruolo_irrigazione"]) + _decimal_or_zero(row.importo_irrig)
-        item["importo_ruolo_istituzionale"] = Decimal(item["importo_ruolo_istituzionale"]) + _decimal_or_zero(row.importo_ist)
+        group = grouped[group_key]
+        group.totals.righe_ruolo_count += 1
+        group.totals.superficie_irrigata_ha += _decimal_or_zero(row.sup_irrigata_ha)
+        group.totals.importo_ruolo_manutenzione += _decimal_or_zero(row.importo_manut)
+        group.totals.importo_ruolo_irrigazione += _decimal_or_zero(row.importo_irrig)
+        group.totals.importo_ruolo_istituzionale += _decimal_or_zero(row.importo_ist)
         if _has_text(row.codice_cnc):
-            item["avvisi"].add(row.codice_cnc.strip())  # type: ignore[union-attr]
+            group.avvisi.add(row.codice_cnc.strip())
         if _has_text(row.nominativo_raw):
-            item["nominativi"].add(row.nominativo_raw.strip())  # type: ignore[union-attr]
+            group.nominativi.add(row.nominativo_raw.strip())
         if _has_text(row.codice_partita):
-            item["partite"].add(row.codice_partita.strip())  # type: ignore[union-attr]
+            group.partite.add(row.codice_partita.strip())
 
     response_items: list[CatIndiceRuoloExcludedParticellaResponse] = []
-    for group_key, item in grouped.items():
-        reason_key = str(item["reason_key"])
+    for group_key, group in grouped.items():
+        reason_key = group_key[0]
         reason_label = _RUOLO_RECONCILIATION_REASONS[reason_key][0]
-        importo_manutenzione = Decimal(item["importo_ruolo_manutenzione"])
-        importo_irrigazione = Decimal(item["importo_ruolo_irrigazione"])
-        importo_istituzionale = Decimal(item["importo_ruolo_istituzionale"])
+        first_row = group.first_row
         response_items.append(
             CatIndiceRuoloExcludedParticellaResponse(
                 key="|".join(group_key),
                 reason_key=reason_key,
                 reason_label=reason_label,
-                comune_nome=_str_or_none(item["comune_nome"]),
-                foglio=str(item["foglio"]),
-                particella=str(item["particella"]),
-                subalterno=_str_or_none(item["subalterno"]),
-                righe_ruolo_count=int(item["righe_ruolo_count"]),
-                cat_particella_id=item["cat_particella_id"],
-                catasto_is_current=item["catasto_is_current"],
-                catasto_num_distretto=_str_or_none(item["catasto_num_distretto"]),
-                superficie_irrigata_ha=Decimal(item["superficie_irrigata_ha"]),
-                importo_ruolo=importo_manutenzione + importo_irrigazione + importo_istituzionale,
-                importo_ruolo_manutenzione=importo_manutenzione,
-                importo_ruolo_irrigazione=importo_irrigazione,
-                importo_ruolo_istituzionale=importo_istituzionale,
-                avvisi=sorted(item["avvisi"]),  # type: ignore[arg-type]
-                nominativi=sorted(item["nominativi"]),  # type: ignore[arg-type]
-                partite=sorted(item["partite"]),  # type: ignore[arg-type]
+                comune_nome=_str_or_none(first_row.comune_nome),
+                foglio=str(first_row.foglio),
+                particella=str(first_row.particella),
+                subalterno=_str_or_none(first_row.subalterno),
+                righe_ruolo_count=group.totals.righe_ruolo_count,
+                cat_particella_id=first_row.cat_particella_id,
+                catasto_is_current=first_row.linked_is_current,
+                catasto_num_distretto=_str_or_none(first_row.linked_num_distretto),
+                superficie_irrigata_ha=group.totals.superficie_irrigata_ha,
+                importo_ruolo=group.totals.importo_ruolo,
+                importo_ruolo_manutenzione=group.totals.importo_ruolo_manutenzione,
+                importo_ruolo_irrigazione=group.totals.importo_ruolo_irrigazione,
+                importo_ruolo_istituzionale=group.totals.importo_ruolo_istituzionale,
+                avvisi=sorted(group.avvisi),
+                nominativi=sorted(group.nominativi),
+                partite=sorted(group.partite),
             )
         )
 
