@@ -16987,3 +16987,30 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT121 vs INT120): Error 1277 -> 1271, Warning 2778 -> 2782, somma cognitive
   69401 -> 69377, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 136 (secondi passaggi su callable appena sopra soglia)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1040 guida alla liquidazione della banca ore (Presenze): controllo ripetuto sul profilo
+    contrattuale derivato fatto una volta (differenziale su 113400 casi senza differenze);
+    cyclomatic 15 -> 14 fuori dalla fascia error, cognitive 29 resta error; mapping GAIA-INAZ e
+    calcoli invariati;
+  - R1042 dettaglio mezzo (Operazioni): etichetta di stato calcolata una volta, pannello "Scheda mezzo"
+    in un modulo (REORGANIZED con DOM identico su 11 stati); cyclomatic 19 -> 11 e LOC 99 -> 69, fuori
+    dalla fascia error soprattutto per estrazione;
+  - R1043 elenco blocchi del riordino (REORGANIZED): sezione elenco in un modulo con DOM identico;
+    LOC 94 -> 73, fuori dalla fascia error;
+  - TEST_ONLY: R1044 pubblicazione dell'import shapefile GIS e R1045 riepilogo del traffico per
+    dispositivo (nessuna riduzione reale sufficiente; caratterizzazioni aggiunte).
+- Non consegnata: R1041 (`_find_operazioni_usage_session_by_id`, NO_SAFE_CHANGE al terzo passaggio;
+  serve una decisione utente su +10 LOC in un file in violation o uno split del file).
+- Problemi preesistenti registrati e non corretti: in GIS un `metadata_json` non dizionario fa fallire
+  la costruzione della risposta (fuori target); follow-up reale in `network/router/helpers/traffic.py`
+  (`_extract_peer_hint` ripete tre righe di un helper gia importato).
+- Gate INT122 (giro rapido): backend mirato verde, frontend 8950/8951 con il test instabile noto
+  `riordino-issue-panel-r434` verde da solo 19/19; smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo con il residuo ammesso
+  `ruolo/repositories.py`.
+- Metriche (report INT122 vs INT121): Error 1271 -> 1267, Warning 2782 -> 2785, somma cognitive
+  69377 -> 69375, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
