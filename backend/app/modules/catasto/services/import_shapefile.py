@@ -168,6 +168,165 @@ def _apply_best_effort_local_settings(db: Session, statements: list[str]) -> Non
             db.rollback()
 
 
+_SCD2_HISTORY_SQL_SUFFIX = """
+            , changed AS (
+              SELECT p.*
+              FROM cat_particelle p
+              JOIN staged s
+                ON p.is_current = true
+               AND p.cod_comune_capacitas = s.cod_comune_capacitas
+               AND p.foglio = s.foglio
+               AND p.particella = s.particella
+               AND (p.subalterno IS NOT DISTINCT FROM s.subalterno)
+              WHERE
+                (p.national_code IS DISTINCT FROM s.national_code)
+                OR (p.nome_comune IS DISTINCT FROM s.nome_comune)
+                OR (p.sezione_catastale IS DISTINCT FROM s.sezione_catastale)
+                OR (p.cfm IS DISTINCT FROM s.cfm)
+                OR (p.superficie_mq IS DISTINCT FROM s.superficie_mq)
+                OR (p.superficie_grafica_mq IS DISTINCT FROM s.superficie_grafica_mq)
+                OR (p.num_distretto IS DISTINCT FROM s.num_distretto)
+                OR (p.nome_distretto IS DISTINCT FROM s.nome_distretto)
+                OR (p.suppressed IS DISTINCT FROM s.suppressed)
+                OR (
+                  (p.geometry IS NULL) <> (s.geometry IS NULL)
+                  OR (p.geometry IS NOT NULL AND s.geometry IS NOT NULL AND NOT ST_Equals(p.geometry, s.geometry))
+                )
+            )
+            INSERT INTO cat_particelle_history (
+              history_id,
+              particella_id,
+              comune_id,
+              national_code,
+              cod_comune_capacitas,
+              codice_catastale,
+              foglio,
+              particella,
+              subalterno,
+              superficie_mq,
+              superficie_grafica_mq,
+              num_distretto,
+              geometry,
+              valid_from,
+              valid_to,
+              changed_at,
+              change_reason
+            )
+            SELECT
+              gen_random_uuid(),
+              c.id,
+              c.comune_id,
+              c.national_code,
+              c.cod_comune_capacitas,
+              c.codice_catastale,
+              c.foglio,
+              c.particella,
+              c.subalterno,
+              c.superficie_mq,
+              c.superficie_grafica_mq,
+              c.num_distretto,
+              c.geometry,
+              c.valid_from,
+              CURRENT_DATE,
+              now(),
+              'import_shapefile'
+            FROM changed c
+            RETURNING particella_id
+            """
+
+_SCD2_CLOSE_CURRENT_SQL_SUFFIX = """
+            UPDATE cat_particelle p
+            SET valid_to = CURRENT_DATE,
+                is_current = false,
+                updated_at = now()
+            FROM staged s
+            WHERE
+              p.is_current = true
+              AND p.cod_comune_capacitas = s.cod_comune_capacitas
+              AND p.foglio = s.foglio
+              AND p.particella = s.particella
+              AND (p.subalterno IS NOT DISTINCT FROM s.subalterno)
+              AND (
+                (p.national_code IS DISTINCT FROM s.national_code)
+                OR (p.nome_comune IS DISTINCT FROM s.nome_comune)
+                OR (p.sezione_catastale IS DISTINCT FROM s.sezione_catastale)
+                OR (p.cfm IS DISTINCT FROM s.cfm)
+                OR (p.superficie_mq IS DISTINCT FROM s.superficie_mq)
+                OR (p.superficie_grafica_mq IS DISTINCT FROM s.superficie_grafica_mq)
+                OR (p.num_distretto IS DISTINCT FROM s.num_distretto)
+                OR (p.nome_distretto IS DISTINCT FROM s.nome_distretto)
+                OR (p.suppressed IS DISTINCT FROM s.suppressed)
+                OR (
+                  (p.geometry IS NULL) <> (s.geometry IS NULL)
+                  OR (p.geometry IS NOT NULL AND s.geometry IS NOT NULL AND NOT ST_Equals(p.geometry, s.geometry))
+                )
+              )
+            """
+
+_SCD2_INSERT_CURRENT_SQL_SUFFIX = """
+            INSERT INTO cat_particelle (
+              id,
+              comune_id,
+              national_code,
+              cod_comune_capacitas,
+              codice_catastale,
+              nome_comune,
+              sezione_catastale,
+              foglio,
+              particella,
+              subalterno,
+              cfm,
+              superficie_mq,
+              superficie_grafica_mq,
+              num_distretto,
+              nome_distretto,
+              geometry,
+              source_type,
+              import_batch_id,
+              valid_from,
+              valid_to,
+              is_current,
+              suppressed,
+              created_at,
+              updated_at
+            )
+            SELECT
+              gen_random_uuid(),
+              s.comune_id,
+              s.national_code,
+              s.cod_comune_capacitas,
+              s.codice_catastale,
+              s.nome_comune,
+              s.sezione_catastale,
+              s.foglio,
+              s.particella,
+              s.subalterno,
+              s.cfm,
+              s.superficie_mq,
+              s.superficie_grafica_mq,
+              s.num_distretto,
+              s.nome_distretto,
+              s.geometry,
+              'shapefile',
+              :batch_id,
+              CURRENT_DATE,
+              NULL,
+              true,
+              s.suppressed,
+              now(),
+              now()
+            FROM staged s
+            LEFT JOIN cat_particelle p
+              ON p.is_current = true
+             AND p.cod_comune_capacitas = s.cod_comune_capacitas
+             AND p.foglio = s.foglio
+             AND p.particella = s.particella
+             AND (p.subalterno IS NOT DISTINCT FROM s.subalterno)
+            WHERE p.id IS NULL
+            RETURNING id
+            """
+
+
 def finalize_shapefile_import(
     db: Session,
     *,
@@ -529,73 +688,9 @@ def finalize_shapefile_import(
     moved_to_history = db.execute(
         text(
             staged_rows_cte
-            + """
-            , changed AS (
-              SELECT p.*
-              FROM cat_particelle p
-              JOIN staged s
-                ON p.is_current = true
-               AND p.cod_comune_capacitas = s.cod_comune_capacitas
-               AND p.foglio = s.foglio
-               AND p.particella = s.particella
-               AND (p.subalterno IS NOT DISTINCT FROM s.subalterno)
-              WHERE
-                (p.national_code IS DISTINCT FROM s.national_code)
-                OR (p.nome_comune IS DISTINCT FROM s.nome_comune)
-                OR (p.sezione_catastale IS DISTINCT FROM s.sezione_catastale)
-                OR (p.cfm IS DISTINCT FROM s.cfm)
-                OR (p.superficie_mq IS DISTINCT FROM s.superficie_mq)
-                OR (p.superficie_grafica_mq IS DISTINCT FROM s.superficie_grafica_mq)
-                OR (p.num_distretto IS DISTINCT FROM s.num_distretto)
-                OR (p.nome_distretto IS DISTINCT FROM s.nome_distretto)
-                OR (p.suppressed IS DISTINCT FROM s.suppressed)
-                OR (
-                  (p.geometry IS NULL) <> (s.geometry IS NULL)
-                  OR (p.geometry IS NOT NULL AND s.geometry IS NOT NULL AND NOT ST_Equals(p.geometry, s.geometry))
-                )
-            )
-            INSERT INTO cat_particelle_history (
-              history_id,
-              particella_id,
-              comune_id,
-              national_code,
-              cod_comune_capacitas,
-              codice_catastale,
-              foglio,
-              particella,
-              subalterno,
-              superficie_mq,
-              superficie_grafica_mq,
-              num_distretto,
-              geometry,
-              valid_from,
-              valid_to,
-              changed_at,
-              change_reason
-            )
-            SELECT
-              gen_random_uuid(),
-              c.id,
-              c.comune_id,
-              c.national_code,
-              c.cod_comune_capacitas,
-              c.codice_catastale,
-              c.foglio,
-              c.particella,
-              c.subalterno,
-              c.superficie_mq,
-              c.superficie_grafica_mq,
-              c.num_distretto,
-              c.geometry,
-              c.valid_from,
-              CURRENT_DATE,
-              now(),
-              'import_shapefile'
-            FROM changed c
-            RETURNING particella_id
-            """
+            + _SCD2_HISTORY_SQL_SUFFIX
         )
-    ).rowcount or 0
+    ).rowcount
 
     _log(f"SCD2 [1/4]: {moved_to_history:,} record spostati in storico")
 
@@ -604,34 +699,7 @@ def finalize_shapefile_import(
     db.execute(
         text(
             staged_rows_cte
-            + """
-            UPDATE cat_particelle p
-            SET valid_to = CURRENT_DATE,
-                is_current = false,
-                updated_at = now()
-            FROM staged s
-            WHERE
-              p.is_current = true
-              AND p.cod_comune_capacitas = s.cod_comune_capacitas
-              AND p.foglio = s.foglio
-              AND p.particella = s.particella
-              AND (p.subalterno IS NOT DISTINCT FROM s.subalterno)
-              AND (
-                (p.national_code IS DISTINCT FROM s.national_code)
-                OR (p.nome_comune IS DISTINCT FROM s.nome_comune)
-                OR (p.sezione_catastale IS DISTINCT FROM s.sezione_catastale)
-                OR (p.cfm IS DISTINCT FROM s.cfm)
-                OR (p.superficie_mq IS DISTINCT FROM s.superficie_mq)
-                OR (p.superficie_grafica_mq IS DISTINCT FROM s.superficie_grafica_mq)
-                OR (p.num_distretto IS DISTINCT FROM s.num_distretto)
-                OR (p.nome_distretto IS DISTINCT FROM s.nome_distretto)
-                OR (p.suppressed IS DISTINCT FROM s.suppressed)
-                OR (
-                  (p.geometry IS NULL) <> (s.geometry IS NULL)
-                  OR (p.geometry IS NOT NULL AND s.geometry IS NOT NULL AND NOT ST_Equals(p.geometry, s.geometry))
-                )
-              )
-            """
+            + _SCD2_CLOSE_CURRENT_SQL_SUFFIX
         )
     )
 
@@ -640,71 +708,10 @@ def finalize_shapefile_import(
     inserted_current = db.execute(
         text(
             staged_rows_cte
-            + """
-            INSERT INTO cat_particelle (
-              id,
-              comune_id,
-              national_code,
-              cod_comune_capacitas,
-              codice_catastale,
-              nome_comune,
-              sezione_catastale,
-              foglio,
-              particella,
-              subalterno,
-              cfm,
-              superficie_mq,
-              superficie_grafica_mq,
-              num_distretto,
-              nome_distretto,
-              geometry,
-              source_type,
-              import_batch_id,
-              valid_from,
-              valid_to,
-              is_current,
-              suppressed,
-              created_at,
-              updated_at
-            )
-            SELECT
-              gen_random_uuid(),
-              s.comune_id,
-              s.national_code,
-              s.cod_comune_capacitas,
-              s.codice_catastale,
-              s.nome_comune,
-              s.sezione_catastale,
-              s.foglio,
-              s.particella,
-              s.subalterno,
-              s.cfm,
-              s.superficie_mq,
-              s.superficie_grafica_mq,
-              s.num_distretto,
-              s.nome_distretto,
-              s.geometry,
-              'shapefile',
-              :batch_id,
-              CURRENT_DATE,
-              NULL,
-              true,
-              s.suppressed,
-              now(),
-              now()
-            FROM staged s
-            LEFT JOIN cat_particelle p
-              ON p.is_current = true
-             AND p.cod_comune_capacitas = s.cod_comune_capacitas
-             AND p.foglio = s.foglio
-             AND p.particella = s.particella
-             AND (p.subalterno IS NOT DISTINCT FROM s.subalterno)
-            WHERE p.id IS NULL
-            RETURNING id
-            """
+            + _SCD2_INSERT_CURRENT_SQL_SUFFIX
         ),
         {"batch_id": str(batch_id)},
-    ).rowcount or 0
+    ).rowcount
 
     _log(f"SCD2 [3/4]: {inserted_current:,} particelle inserite")
 

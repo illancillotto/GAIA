@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -175,7 +174,7 @@ def test_load_zip_to_staging_happy_path_and_failures(monkeypatch: pytest.MonkeyP
     assert progress[-1] == (8, 8)
 
     monkeypatch.setattr(service.os, "walk", lambda root: iter([(str(tmp_path), [], ["README.txt"])]))
-    with pytest.raises(ValueError, match="Nessun file .shp trovato"):
+    with pytest.raises(ValueError, match=r"Nessun file \.shp trovato"):
         service.load_zip_to_staging(_FakeDb([]), zip_bytes=zip_bytes)
 
     monkeypatch.setattr(service.os, "walk", lambda root: iter([(str(tmp_path / "shape"), [], ["test.shp"])]))
@@ -432,3 +431,64 @@ def test_finalize_shapefile_import_scd2_path_updates_existing_batch_and_transfor
     assert any("ST_Transform" in sql for sql, _ in db.executed)
     assert applied and "SET LOCAL jit = off" in applied[0]
     assert any("SCD2 [3/4]" in msg for msg in logs)
+
+
+@pytest.mark.parametrize(
+    ("history_rowcount", "inserted_rowcount"),
+    [(2, 4), (0, 0), (0, 5), (3, 0), (-1, -1)],
+)
+def test_finalize_shapefile_import_scd2_statements_and_counters(
+    monkeypatch: pytest.MonkeyPatch, history_rowcount: int, inserted_rowcount: int
+) -> None:
+    monkeypatch.setattr(service, "get_capacitas_code_by_catastale", lambda: {"A001": 165})
+    monkeypatch.setattr(service, "get_official_name_by_catastale", lambda: {"A001": "Comune Test"})
+    monkeypatch.setattr(service, "_apply_best_effort_local_settings", lambda current_db, statements: None)
+    monkeypatch.setattr(service, "drop_staging_table", lambda current_db, staging_table: None)
+
+    batch_id = uuid4()
+    db = _FakeDb(
+        [
+            _FakeResult(scalar_one=True),
+            _FakeResult(scalar_one=9),
+            _FakeResult(scalar_one_or_none="wkb_geometry"),
+            _FakeResult(scalar_one=1),  # current particelle count -> SCD2 path
+            _FakeResult(rowcount=history_rowcount),
+            _FakeResult(rowcount=99),  # close current: rowcount ignored
+            _FakeResult(rowcount=inserted_rowcount),
+        ]
+    )
+    logs: list[str] = []
+
+    result = service.finalize_shapefile_import(
+        db,
+        created_by=5,
+        source_srid=4326,
+        staging_table="cat_stage",
+        batch_id=batch_id,
+        log_callback=logs.append,
+    )
+
+    history_sql, update_sql, insert_sql = (sql for sql, _ in db.executed[4:])
+    assert [params for _, params in db.executed[4:]] == [None, None, {"batch_id": str(batch_id)}]
+    cte = history_sql.split("\n            , changed AS (")[0]
+    assert cte.lstrip().startswith("WITH mapping AS (")
+    assert update_sql.startswith(cte + "\n            UPDATE cat_particelle p\n")
+    assert insert_sql.startswith(cte + "\n            INSERT INTO cat_particelle (\n")
+    assert history_sql.rstrip().endswith("RETURNING particella_id")
+    assert "INSERT INTO cat_particelle_history (" in history_sql
+    assert insert_sql.rstrip().endswith("RETURNING id")
+    assert "WHERE p.id IS NULL" in insert_sql
+    assert "(p.num_distretto IS DISTINCT FROM s.num_distretto)" in update_sql
+    assert all("lpad" not in sql.lower() for sql, _ in db.executed)
+    assert result["status"] == "completed"
+    assert result["report"]["records_history_written"] == history_rowcount
+    assert result["report"]["records_inserted_current"] == inserted_rowcount
+    assert result["report"]["fast_path_empty_db"] is False
+    assert "records_deduped_unique" not in result["report"]
+    batch = next(item for item in db.added if isinstance(item, CatImportBatch))
+    assert batch.righe_importate == inserted_rowcount
+    assert batch.filename == "cat_stage"
+    assert (db.commits, db.rollbacks) == (1, 0)
+    assert f"SCD2 [1/4]: {history_rowcount:,} record spostati in storico" in logs
+    assert f"SCD2 [3/4]: {inserted_rowcount:,} particelle inserite" in logs
+    assert logs[-1] == "SCD2 [4/4]: commit import particelle in corso…"
