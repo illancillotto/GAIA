@@ -16905,3 +16905,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   (nessun file Python toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT118 vs INT117): Error 1289 -> 1289, Warning 2770 -> 2769, somma cognitive
   69502 -> 69427, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 133 (callable appena sopra soglia)
+
+- Cambio di strategia: con Error fermo a 1289 da quattro ondate (i tagli parziali sui callable grandi
+  non li fanno uscire dalla fascia), l'ondata lavora su callable con errori entro il 25% della soglia,
+  dove una o due decisioni reali bastano per uscire. Esclusi i `params` delle route FastAPI (contratto
+  API) e le aree vietate.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1022 servizio GIS del Catasto: controllo ripetuto sul riepilogo ruolo di `get_popup_data` unito
+    (cyclomatic 15 -> 12), SQL di `select_by_geometry` in costante di modulo (LOC 87 -> 18, SQL
+    byte-identico); entrambi fuori dalla fascia error; LOC file +2 con la regola K667;
+  - R1023 blocchi del riordino: controllo ridondante sui `parcel_refs` (unici chiamanti: route con
+    schema che li inizializza) e chiave di ordinamento duplicata condivisa; `_ade_query_for_selection`
+    e `_build_block_wizard` fuori dalla fascia error; SISTER non toccato; LOC file +2 con K667;
+  - R1027 backfill delle metriche wiki: rilettura del job irraggiungibile rimossa (identity map dopo
+    il refresh), cognitive 27 -> 24, fuori dalla fascia error;
+  - TEST_ONLY: R1025 (anomalie letture contatori; runtime rifiutato perche spostava una decisione in
+    `dict.pop`, punto cieco della metrica) e R1026 (riepilogo utente assegnato dei dispositivi di rete).
+- Non consegnate: R1024 (`update_wiki_conversation`, NO_SAFE_CHANGE, terzo tentativo dopo R591 e R896)
+  e R1026 sul target originale (`_extract_rdap_entity_names`, gia NO_SAFE_CHANGE in R594 e R885):
+  il filtro dei candidati cercava i path e non i nomi dei callable; ora si controllano i nomi.
+- Gate INT119 (giro rapido): backend mirato verde, frontend 8943/8944 con un test non toccato
+  (`user-qgis-desktop-access-panel`) fallito sotto carico e verde da solo due volte (10/10); smoke,
+  tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT119 vs INT118): Error 1289 -> 1281, Warning 2769 -> 2775, somma cognitive
+  69427 -> 69412, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
