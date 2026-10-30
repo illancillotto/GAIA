@@ -233,10 +233,10 @@ def build_non_operai_operational_quality(
     classification_ordinary = getattr(classification, "ordinary_minutes", None)
     if classification_ordinary is None:
         classification_ordinary = record.teo_minutes
-    classification_extra = getattr(classification, "extra_minutes", None)
-    if classification_extra is None and worked_minutes is not None and classification_ordinary is not None:
-        classification_extra = max(0, worked_minutes - classification_ordinary)
-    classification_extra_value = classification_extra or 0
+    can_reconstruct = worked_minutes is not None and classification_ordinary is not None
+    classification_extra_value = getattr(classification, "extra_minutes", None)
+    if classification_extra_value is None:
+        classification_extra_value = max(0, worked_minutes - classification_ordinary) if can_reconstruct else 0
     classification_source = getattr(classification, "source", None)
     notes: list[str] = []
     if classification_source:
@@ -248,7 +248,7 @@ def build_non_operai_operational_quality(
     if classification_extra_value > 0:
         notes.append(f"Extra ricostruiti da GAIA: {classification_extra_value} minuti")
     status = "unknown"
-    if has_inaz_anomaly and request_is_accepted and worked_minutes is not None and classification_ordinary is not None:
+    if has_inaz_anomaly and request_is_accepted and can_reconstruct:
         notes.append("INAZ segnala un'anomalia tecnica, ma GAIA ricostruisce la giornata da timbrature e richiesta accolta")
         status = "ok"
     return OperaiOperationalQuality(
