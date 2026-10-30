@@ -825,6 +825,10 @@ def _scanned_vendor_or_enriched(vendor_map: object, enrichment: EnrichmentMetada
     return scanned_vendor or enrichment.vendor
 
 
+def _port_or_ping_value(port: dict[str, Any], ping: dict[str, Any], key: str, default: Any) -> Any:
+    return port.get(key) or ping.get(key, default)
+
+
 def _run_nmap_arp_scan(network_range: str) -> list[DiscoveredHost]:
     if nmap is None or shutil.which("nmap") is None:
         return []
@@ -876,9 +880,9 @@ def _run_nmap_scan(network_range: str, ports: str) -> list[DiscoveredHost]:
         ping_state = ping_scanner[host]
         port_state = port_scanner._scan_result.get("scan", {}).get(host, {})
 
-        addresses = port_state.get("addresses") or ping_state.get("addresses", {})
-        vendor_map = port_state.get("vendor") or ping_state.get("vendor", {})
-        hostname_entries = port_state.get("hostnames") or ping_state.get("hostnames", []) or []
+        addresses = _port_or_ping_value(port_state, ping_state, "addresses", {})
+        vendor_map = _port_or_ping_value(port_state, ping_state, "vendor", {})
+        hostname_entries = _port_or_ping_value(port_state, ping_state, "hostnames", []) or []
         tcp_ports = sorted((port_state.get("tcp") or {}).keys())
         enrichment = _collect_enrichment(host, tcp_ports)
 
