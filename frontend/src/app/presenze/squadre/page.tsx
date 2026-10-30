@@ -18,6 +18,7 @@ import { errorMessageOr } from "@/lib/presentation";
 import type { ApplicationUser, GatePresenzeTeam, PresenzeCollaborator } from "@/types/api";
 import { TeamFormFields } from "./team-form-fields";
 import type { TeamFormState } from "./team-form-fields";
+import { TeamAssignedPanel, TeamListPanel, TeamPickerPanel } from "./team-panels";
 
 type SupervisorCandidate = {
   collaboratorId: string;
@@ -39,6 +40,24 @@ function normalizeSearch(value: string): string {
   return value.trim().toLowerCase();
 }
 
+function filterBySearch<T>(items: T[], search: string, searchFields: (item: T) => string[]): T[] {
+  const query = normalizeSearch(search);
+  if (!query) return items;
+  return items.filter((item) => searchFields(item).some((value) => value.toLowerCase().includes(query)));
+}
+
+function teamSearchFields(team: GatePresenzeTeam): string[] {
+  return [team.name, team.code ?? ""];
+}
+
+function collaboratorSearchFields(collaborator: PresenzeCollaborator): string[] {
+  return [collaborator.name, collaborator.employee_code];
+}
+
+function supervisorCandidateSearchFields(candidate: SupervisorCandidate): string[] {
+  return [candidate.label, candidate.employeeCode, candidate.userLabel ?? ""];
+}
+
 function replaceTeam(teams: GatePresenzeTeam[], updatedTeam: GatePresenzeTeam): GatePresenzeTeam[] {
   return teams.map((team) => (team.id === updatedTeam.id ? updatedTeam : team));
 }
@@ -57,16 +76,11 @@ export default function PresenzeSquadrePage() {
 
   const selectedTeam = useMemo(() => teams.find((team) => team.id === selectedTeamId) ?? teams[0] ?? null, [selectedTeamId, teams]);
   const usersById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users]);
-  const filteredTeams = useMemo(() => {
-    const query = normalizeSearch(teamSearch);
-    if (!query) return teams;
-    return teams.filter((team) => [team.name, team.code ?? ""].some((value) => value.toLowerCase().includes(query)));
-  }, [teamSearch, teams]);
-  const filteredCollaborators = useMemo(() => {
-    const query = normalizeSearch(collaboratorSearch);
-    if (!query) return collaborators;
-    return collaborators.filter((collaborator) => [collaborator.name, collaborator.employee_code].some((value) => value.toLowerCase().includes(query)));
-  }, [collaboratorSearch, collaborators]);
+  const filteredTeams = useMemo(() => filterBySearch(teams, teamSearch, teamSearchFields), [teamSearch, teams]);
+  const filteredCollaborators = useMemo(
+    () => filterBySearch(collaborators, collaboratorSearch, collaboratorSearchFields),
+    [collaboratorSearch, collaborators],
+  );
   const visibleCollaborators = useMemo(
     () => filteredCollaborators.slice(0, visibleResultsCount(collaboratorSearch, filteredCollaborators.length)),
     [collaboratorSearch, filteredCollaborators],
@@ -83,13 +97,10 @@ export default function PresenzeSquadrePage() {
       };
     });
   }, [collaborators, usersById]);
-  const filteredSupervisorCandidates = useMemo(() => {
-    const query = normalizeSearch(supervisorSearch);
-    if (!query) return supervisorCandidates;
-    return supervisorCandidates.filter((candidate) =>
-      [candidate.label, candidate.employeeCode, candidate.userLabel ?? ""].some((value) => value.toLowerCase().includes(query)),
-    );
-  }, [supervisorCandidates, supervisorSearch]);
+  const filteredSupervisorCandidates = useMemo(
+    () => filterBySearch(supervisorCandidates, supervisorSearch, supervisorCandidateSearchFields),
+    [supervisorCandidates, supervisorSearch],
+  );
   const visibleSupervisorCandidates = useMemo(
     () => filteredSupervisorCandidates.slice(0, visibleResultsCount(supervisorSearch, filteredSupervisorCandidates.length)),
     [filteredSupervisorCandidates, supervisorSearch],
@@ -108,6 +119,16 @@ export default function PresenzeSquadrePage() {
       .catch((loadError) => setError(errorMessageOr(loadError, "Errore caricamento squadre Presenze")));
   }, []);
 
+  async function runTeamAction(errorFallback: string, action: () => Promise<string>) {
+    try {
+      const successMessage = await action();
+      setError(null);
+      setFeedback(successMessage);
+    } catch (actionError) {
+      setError(errorMessageOr(actionError, errorFallback));
+    }
+  }
+
   async function handleCreateTeam(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const token = getStoredAccessToken();
@@ -119,7 +140,7 @@ export default function PresenzeSquadrePage() {
       setError("Inserisci un nome squadra.");
       return;
     }
-    try {
+    await runTeamAction("Errore creazione squadra.", async () => {
       const created = await createGatePresenzeTeam(token, {
         name,
         code: code || null,
@@ -129,30 +150,24 @@ export default function PresenzeSquadrePage() {
       setTeams((current) => [...current, created]);
       setSelectedTeamId(created.id);
       setTeamForm({ name: "", code: "", personnelArea: "AGRARIO" });
-      setError(null);
-      setFeedback("Squadra creata.");
-    } catch (createError) {
-      setError(errorMessageOr(createError, "Errore creazione squadra."));
-    }
+      return "Squadra creata.";
+    });
   }
 
   async function handleToggleTeamActive(team: GatePresenzeTeam) {
     const token = getStoredAccessToken();
     if (!token) return;
-    try {
+    await runTeamAction("Errore aggiornamento squadra.", async () => {
       const updated = await updateGatePresenzeTeam(token, team.id, { active: !team.active });
       setTeams((current) => replaceTeam(current, updated));
-      setError(null);
-      setFeedback(updated.active ? "Squadra riattivata." : "Squadra disattivata.");
-    } catch (updateError) {
-      setError(errorMessageOr(updateError, "Errore aggiornamento squadra."));
-    }
+      return updated.active ? "Squadra riattivata." : "Squadra disattivata.";
+    });
   }
 
   async function handleAddMembership(collaboratorId: string) {
     const token = getStoredAccessToken();
     if (!token || !selectedTeam || !collaboratorId) return;
-    try {
+    await runTeamAction("Errore aggiunta collaboratore.", async () => {
       await createGatePresenzeTeamMembership(token, selectedTeam.id, {
         collaborator_id: collaboratorId,
         role: "member",
@@ -160,11 +175,8 @@ export default function PresenzeSquadrePage() {
       const refreshedTeams = await listGatePresenzeTeams(token);
       setTeams(refreshedTeams);
       setSelectedTeamId(selectedTeam.id);
-      setError(null);
-      setFeedback("Collaboratore aggiunto alla squadra.");
-    } catch (membershipError) {
-      setError(errorMessageOr(membershipError, "Errore aggiunta collaboratore."));
-    }
+      return "Collaboratore aggiunto alla squadra.";
+    });
   }
 
   async function handleAddSupervisor(collaboratorId: string) {
@@ -234,42 +246,13 @@ export default function PresenzeSquadrePage() {
         </section>
 
         <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-          <aside className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div>
-              <label className="text-xs font-semibold uppercase tracking-widest text-slate-400" htmlFor="team_search">
-                Cerca squadra
-              </label>
-              <div className="mt-2 flex overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
-                <input
-                  id="team_search"
-                  className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none"
-                  value={teamSearch}
-                  onChange={(event) => setTeamSearch(event.target.value)}
-                  placeholder="Nome o codice"
-                />
-                {teamSearch ? (
-                  <button className="px-3 text-sm font-semibold text-slate-500" type="button" onClick={() => setTeamSearch("")}>
-                    X
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            {filteredTeams.map((team) => (
-              <button
-                key={team.id}
-                className={`w-full rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md ${selectedTeam?.id === team.id ? "border-emerald-400 bg-emerald-50" : "border-slate-200 bg-white"}`}
-                type="button"
-                onClick={() => setSelectedTeamId(team.id)}
-              >
-                <span className="block font-semibold text-slate-950">{team.name}</span>
-                <span className="mt-1 block text-xs text-slate-500">{team.code || "Senza codice"} · {team.active ? "Attiva" : "Disattiva"}</span>
-                <span className="mt-2 block text-xs text-slate-500">
-                  {team.memberships.length} collaboratori · {team.supervisors.length} responsabili
-                </span>
-              </button>
-            ))}
-            {filteredTeams.length === 0 ? <p className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">Nessuna squadra trovata.</p> : null}
-          </aside>
+          <TeamListPanel
+            search={teamSearch}
+            onSearchChange={setTeamSearch}
+            teams={filteredTeams}
+            selectedTeamId={selectedTeam?.id}
+            onSelect={setSelectedTeamId}
+          />
 
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
             {selectedTeam ? (
@@ -286,134 +269,92 @@ export default function PresenzeSquadrePage() {
                 </div>
 
                 <div className="grid gap-4 xl:grid-cols-2">
-                  <div className="rounded-[1.75rem] border border-slate-100 bg-slate-50/60 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="font-semibold text-slate-900">Aggiungi collaboratore</h3>
-                        <p className="text-xs text-slate-500">Digita e seleziona direttamente il risultato.</p>
-                      </div>
-                      <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">{filteredCollaborators.length}</span>
-                    </div>
-                    <label className="mt-3 block">
-                      <span className="sr-only">Cerca collaboratore o matricola</span>
-                      <input
-                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm outline-none transition focus:border-emerald-400"
-                        type="search"
-                        value={collaboratorSearch}
-                        onChange={(event) => setCollaboratorSearch(event.target.value)}
-                        placeholder="Cerca collaboratore o matricola"
-                      />
-                    </label>
-                    <div className="mt-3 space-y-2">
-                      {visibleCollaborators.length === 0 ? (
-                        <p className="rounded-2xl bg-white px-4 py-3 text-sm text-slate-500">Nessun collaboratore trovato.</p>
-                      ) : (
-                        visibleCollaborators.map((collaborator) => (
-                          <button
-                            key={collaborator.id}
-                            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white bg-white px-4 py-3 text-left shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50"
-                            type="button"
-                            onClick={() => handleAddMembership(collaborator.id)}
-                          >
-                            <span>
-                              <span className="block text-sm font-semibold text-slate-950">{collaborator.name}</span>
-                              <span className="mt-0.5 block text-xs text-slate-500">Matricola {collaborator.employee_code} · {collaborator.contract_kind ?? "contratto n/d"}</span>
-                            </span>
-                            <span className="rounded-full bg-emerald-700 px-3 py-1 text-xs font-semibold text-white">Aggiungi</span>
-                          </button>
-                        ))
-                      )}
-                      {filteredCollaborators.length > visibleCollaborators.length ? (
-                        <p className="px-1 text-xs text-slate-500">Mostrati i primi {visibleCollaborators.length}. Raffina la ricerca per altri risultati.</p>
-                      ) : null}
-                    </div>
-                  </div>
+                  <TeamPickerPanel
+                    className="rounded-[1.75rem] border border-slate-100 bg-slate-50/60 p-4"
+                    title="Aggiungi collaboratore"
+                    description="Digita e seleziona direttamente il risultato."
+                    countClassName="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600"
+                    count={filteredCollaborators.length}
+                    searchLabel="Cerca collaboratore o matricola"
+                    inputClassName="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm outline-none transition focus:border-emerald-400"
+                    search={collaboratorSearch}
+                    onSearchChange={setCollaboratorSearch}
+                    visibleCount={visibleCollaborators.length}
+                    emptyMessage="Nessun collaboratore trovato."
+                  >
+                    {visibleCollaborators.map((collaborator) => (
+                      <button
+                        key={collaborator.id}
+                        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white bg-white px-4 py-3 text-left shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50"
+                        type="button"
+                        onClick={() => handleAddMembership(collaborator.id)}
+                      >
+                        <span>
+                          <span className="block text-sm font-semibold text-slate-950">{collaborator.name}</span>
+                          <span className="mt-0.5 block text-xs text-slate-500">Matricola {collaborator.employee_code} · {collaborator.contract_kind ?? "contratto n/d"}</span>
+                        </span>
+                        <span className="rounded-full bg-emerald-700 px-3 py-1 text-xs font-semibold text-white">Aggiungi</span>
+                      </button>
+                    ))}
+                  </TeamPickerPanel>
 
-                  <div className="rounded-[1.75rem] border border-emerald-100 bg-emerald-50/50 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="font-semibold text-slate-900">Assegna responsabile</h3>
-                        <p className="text-xs text-slate-500">Personale dalle giornaliere, con stato profilo GAIA/GATE.</p>
-                      </div>
-                      <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
-                        {filteredSupervisorCandidates.length}
-                      </span>
-                    </div>
-                    <label className="mt-3 block">
-                      <span className="sr-only">Cerca responsabile, matricola o utente</span>
-                      <input
-                        className="w-full rounded-2xl border border-emerald-100 bg-white px-4 py-3 text-sm shadow-sm outline-none transition focus:border-emerald-400"
-                        type="search"
-                        value={supervisorSearch}
-                        onChange={(event) => setSupervisorSearch(event.target.value)}
-                        placeholder="Cerca responsabile, matricola o utente"
-                      />
-                    </label>
-                    <div className="mt-3 space-y-2">
-                      {visibleSupervisorCandidates.length === 0 ? (
-                        <p className="rounded-2xl bg-white px-4 py-3 text-sm text-slate-500">Nessun responsabile trovato.</p>
-                      ) : (
-                        visibleSupervisorCandidates.map((candidate) => (
-                          <button
-                            key={candidate.collaboratorId}
-                            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white bg-white px-4 py-3 text-left shadow-sm transition hover:border-emerald-300 hover:bg-white"
-                            type="button"
-                            onClick={() => handleAddSupervisor(candidate.collaboratorId)}
-                          >
-                            <span>
-                              <span className="block text-sm font-semibold text-slate-950">{candidate.label}</span>
-                              <span className="mt-0.5 block text-xs text-slate-500">Matricola {candidate.employeeCode} · {candidate.userLabel ?? "profilo utente mancante"}</span>
-                            </span>
-                            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${candidate.applicationUserId ? "bg-emerald-700 text-white" : "bg-amber-100 text-amber-800"}`}>
-                              {candidate.applicationUserId ? "Assegna" : "Da collegare"}
-                            </span>
-                          </button>
-                        ))
-                      )}
-                      {filteredSupervisorCandidates.length > visibleSupervisorCandidates.length ? (
-                        <p className="px-1 text-xs text-slate-500">Mostrati i primi {visibleSupervisorCandidates.length}. Raffina la ricerca per altri risultati.</p>
-                      ) : null}
-                    </div>
-                  </div>
+                  <TeamPickerPanel
+                    className="rounded-[1.75rem] border border-emerald-100 bg-emerald-50/50 p-4"
+                    title="Assegna responsabile"
+                    description="Personale dalle giornaliere, con stato profilo GAIA/GATE."
+                    countClassName="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700"
+                    count={filteredSupervisorCandidates.length}
+                    searchLabel="Cerca responsabile, matricola o utente"
+                    inputClassName="w-full rounded-2xl border border-emerald-100 bg-white px-4 py-3 text-sm shadow-sm outline-none transition focus:border-emerald-400"
+                    search={supervisorSearch}
+                    onSearchChange={setSupervisorSearch}
+                    visibleCount={visibleSupervisorCandidates.length}
+                    emptyMessage="Nessun responsabile trovato."
+                  >
+                    {visibleSupervisorCandidates.map((candidate) => (
+                      <button
+                        key={candidate.collaboratorId}
+                        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white bg-white px-4 py-3 text-left shadow-sm transition hover:border-emerald-300 hover:bg-white"
+                        type="button"
+                        onClick={() => handleAddSupervisor(candidate.collaboratorId)}
+                      >
+                        <span>
+                          <span className="block text-sm font-semibold text-slate-950">{candidate.label}</span>
+                          <span className="mt-0.5 block text-xs text-slate-500">Matricola {candidate.employeeCode} · {candidate.userLabel ?? "profilo utente mancante"}</span>
+                        </span>
+                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${candidate.applicationUserId ? "bg-emerald-700 text-white" : "bg-amber-100 text-amber-800"}`}>
+                          {candidate.applicationUserId ? "Assegna" : "Da collegare"}
+                        </span>
+                      </button>
+                    ))}
+                  </TeamPickerPanel>
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2">
-                  <div className="rounded-2xl border border-slate-100 p-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-semibold text-slate-900">Collaboratori assegnati</h3>
-                      <span className="text-xs font-semibold text-slate-400">{selectedTeam.memberships.length}</span>
-                    </div>
-                    <div className="mt-3 space-y-2">
-                      {selectedTeam.memberships.length === 0 ? (
-                        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-500">Nessun collaboratore assegnato.</p>
-                      ) : (
-                        selectedTeam.memberships.map((membership) => (
-                          <div key={membership.id} className="rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                            <span className="font-medium">{membership.collaborator_name || membership.collaborator_id}</span>
-                            <span className="block text-xs text-slate-500">Matricola {membership.employee_code || "n/d"} · ruolo {membership.role}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                  <div className="rounded-2xl border border-slate-100 p-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-semibold text-slate-900">Responsabili assegnati</h3>
-                      <span className="text-xs font-semibold text-slate-400">{selectedTeam.supervisors.length}</span>
-                    </div>
-                    <div className="mt-3 space-y-2">
-                      {selectedTeam.supervisors.length === 0 ? (
-                        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-500">Nessun responsabile assegnato.</p>
-                      ) : (
-                        selectedTeam.supervisors.map((supervisor) => (
-                          <div key={supervisor.id} className="rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                            <span className="font-medium">{supervisor.user_label || supervisor.username || supervisor.application_user_id}</span>
-                            <span className="block text-xs text-slate-500">Permesso {supervisor.permission_scope}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
+                  <TeamAssignedPanel
+                    title="Collaboratori assegnati"
+                    count={selectedTeam.memberships.length}
+                    emptyMessage="Nessun collaboratore assegnato."
+                  >
+                    {selectedTeam.memberships.map((membership) => (
+                      <div key={membership.id} className="rounded-xl bg-slate-50 px-3 py-2 text-sm">
+                        <span className="font-medium">{membership.collaborator_name || membership.collaborator_id}</span>
+                        <span className="block text-xs text-slate-500">Matricola {membership.employee_code || "n/d"} · ruolo {membership.role}</span>
+                      </div>
+                    ))}
+                  </TeamAssignedPanel>
+                  <TeamAssignedPanel
+                    title="Responsabili assegnati"
+                    count={selectedTeam.supervisors.length}
+                    emptyMessage="Nessun responsabile assegnato."
+                  >
+                    {selectedTeam.supervisors.map((supervisor) => (
+                      <div key={supervisor.id} className="rounded-xl bg-slate-50 px-3 py-2 text-sm">
+                        <span className="font-medium">{supervisor.user_label || supervisor.username || supervisor.application_user_id}</span>
+                        <span className="block text-xs text-slate-500">Permesso {supervisor.permission_scope}</span>
+                      </div>
+                    ))}
+                  </TeamAssignedPanel>
                 </div>
               </div>
             ) : (
