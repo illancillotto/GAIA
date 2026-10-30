@@ -20,15 +20,16 @@ import {
   catastoListParticelle,
 } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CatAnomalia, CatDistretto, CatDistrettoKpi, CatImportBatch, CatParticella } from "@/types/catasto";
 
 function formatEuro(value: string | number): string {
-  const amount = typeof value === "number" ? value : Number(value);
+  const amount = Number(value);
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(Number.isFinite(amount) ? amount : 0);
 }
 
 function formatHaFromMq(value: string | number): string {
-  const mq = typeof value === "number" ? value : Number(value);
+  const mq = Number(value);
   const ha = (Number.isFinite(mq) ? mq : 0) / 10_000;
   return new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(ha);
 }
@@ -43,6 +44,15 @@ function getLatestImportedAnno(history: CatImportBatch[]): number | null {
     .map((b) => b.anno_campagna as number);
   if (candidates.length === 0) return null;
   return Math.max(...candidates);
+}
+
+function particellaExportRow(item: CatParticella): string[] {
+  return [
+    item.nome_comune ?? "—",
+    `Fg.${item.foglio} Part.${item.particella}${item.subalterno ? ` Sub.${item.subalterno}` : ""}`,
+    item.superficie_mq ? `${formatHaFromMq(item.superficie_mq)} ha` : "—",
+    item.superficie_grafica_mq ? `${formatHaFromMq(item.superficie_grafica_mq)} ha` : "—",
+  ];
 }
 
 function anomaliaExportRow(item: CatAnomalia, empty: string): string[] {
@@ -84,20 +94,15 @@ export default function CatastoDistrettoDetailPage() {
         const importHistory = await catastoGetImportHistory(token);
         const latestImportedAnno = getLatestImportedAnno(importHistory);
         const nowYear = currentYear();
+        const notice = latestImportedAnno != null && latestImportedAnno < nowYear
+          ? `L'anno corrente (${nowYear}) non risulta ancora caricato. Mostro i dati dell'anno ${latestImportedAnno}.`
+          : null;
         if (latestImportedAnno != null && latestImportedAnno !== anno) {
           setAnno(latestImportedAnno);
-          setAnnoNotice(
-            latestImportedAnno < nowYear
-              ? `L'anno corrente (${nowYear}) non risulta ancora caricato. Mostro i dati dell'anno ${latestImportedAnno}.`
-              : null,
-          );
+          setAnnoNotice(notice);
           return;
         }
-        if (latestImportedAnno != null && latestImportedAnno < nowYear) {
-          setAnnoNotice(`L'anno corrente (${nowYear}) non risulta ancora caricato. Mostro i dati dell'anno ${latestImportedAnno}.`);
-        } else {
-          setAnnoNotice(null);
-        }
+        setAnnoNotice(notice);
 
         const [d, k] = await Promise.all([
           catastoGetDistretto(token, distrettoId),
@@ -121,7 +126,7 @@ export default function CatastoDistrettoDetailPage() {
           setAnomalie(anoms.items);
         }
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Errore caricamento distretto");
+        setLoadError(errorMessageOr(error, "Errore caricamento distretto"));
       } finally {
         setIsLoading(false);
       }
@@ -213,7 +218,7 @@ export default function CatastoDistrettoDetailPage() {
         `distretto-${distretto!.num_distretto}-particelle-qgis.${format}`,
       );
     } catch (error) {
-      setExportError(error instanceof Error ? error.message : "Errore download export distretto");
+      setExportError(errorMessageOr(error, "Errore download export distretto"));
     }
   }
 
@@ -254,15 +259,9 @@ export default function CatastoDistrettoDetailPage() {
 
   function exportCurrentPdf(): void {
     if (!distretto) return;
-    const headers = tab === "particelle" ? ["Comune", "Riferimento", "Sup. catastale (ha)", "Sup. grafica (ha)"] : ["Sev", "Tipo", "Stato", "Descrizione"];
-    const rows = tab === "particelle"
-      ? particelle.map((item) => [
-          item.nome_comune ?? "—",
-          `Fg.${item.foglio} Part.${item.particella}${item.subalterno ? ` Sub.${item.subalterno}` : ""}`,
-          item.superficie_mq ? `${formatHaFromMq(item.superficie_mq)} ha` : "—",
-          item.superficie_grafica_mq ? `${formatHaFromMq(item.superficie_grafica_mq)} ha` : "—",
-        ])
-      : anomalie.map((item) => anomaliaExportRow(item, "—"));
+    const [headers, rows]: [string[], string[][]] = tab === "particelle"
+      ? [["Comune", "Riferimento", "Sup. catastale (ha)", "Sup. grafica (ha)"], particelle.map(particellaExportRow)]
+      : [["Sev", "Tipo", "Stato", "Descrizione"], anomalie.map((item) => anomaliaExportRow(item, "—"))];
     const popup = window.open("", "_blank", "width=1200,height=800");
     if (!popup) return;
     popup.document.write(`
@@ -293,6 +292,8 @@ export default function CatastoDistrettoDetailPage() {
     popup.print();
   }
 
+  // Durante il caricamento i KPI mostrano "—" anche se resta il valore precedente.
+  const shownKpi = isLoading ? null : kpi;
   return (
     <CatastoPage
       title={`Distretto ${distretto?.num_distretto ?? ""}`.trim()}
@@ -350,10 +351,10 @@ export default function CatastoDistrettoDetailPage() {
         </div>
 
         <div className="grid gap-3 md:grid-cols-4">
-          <MetricCard label="Particelle" value={isLoading ? "—" : kpi?.totale_particelle ?? "—"} />
-          <MetricCard label="Utenze" value={isLoading ? "—" : kpi?.totale_utenze ?? "—"} />
-          <MetricCard label="Importo 0648" value={isLoading ? "—" : kpi ? formatEuro(kpi.importo_totale_0648) : "—"} />
-          <MetricCard label="Importo 0985" value={isLoading ? "—" : kpi ? formatEuro(kpi.importo_totale_0985) : "—"} />
+          <MetricCard label="Particelle" value={shownKpi?.totale_particelle ?? "—"} />
+          <MetricCard label="Utenze" value={shownKpi?.totale_utenze ?? "—"} />
+          <MetricCard label="Importo 0648" value={shownKpi ? formatEuro(shownKpi.importo_totale_0648) : "—"} />
+          <MetricCard label="Importo 0985" value={shownKpi ? formatEuro(shownKpi.importo_totale_0985) : "—"} />
         </div>
 
         <div className="flex flex-wrap gap-2">
