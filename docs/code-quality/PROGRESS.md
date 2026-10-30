@@ -17045,3 +17045,29 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `ruolo/repositories.py`.
 - Metriche (report INT123 vs INT122): Error 1267 -> 1262, Warning 2785 -> 2786, somma cognitive
   69375 -> 69345, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 138 (fascia 1.3-1.6 della soglia)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1056 report finale della sincronizzazione bonifica (Elaborazioni): fallback testuale ripetuto 7
+    volte condiviso, controlli null ridondanti rimossi; `getEntityFinalReport` cyclomatic 21 -> 13,
+    fuori dalla fascia error (differenziale su 41050 casi); LOC file +3 con K667;
+  - R1053 particelle escluse dalla riconciliazione ruolo (indici del Catasto): query in costante,
+    raggruppamento con l'accumulatore gia esistente (REORGANIZED, identita byte-identica su 4 scenari);
+    LOC 115 -> 75, fuori dalla fascia error; file del modulo Ruolo non toccati;
+  - R1055 abbinamento delle transazioni carburante ai rifornimenti: guardia ridondante sull'operatore
+    della carta rimossa (differenziale su circa 24000 confronti); cognitive 39 -> 34, resta error;
+  - R1052 ore lavorate (analitiche Operazioni): tre cicli sulle stesse attivita fusi, controllo
+    ripetuto sull'operatore rimosso (differenziale su 4000 casi); cyclomatic 20 -> 16, resta error;
+  - R1054 risoluzione dei riferimenti particella (GIS, REORGANIZED): SQL in costante, byte-identico;
+    resta error.
+- Non consegnata: R1057 (`get_particella_consorzio`, NO_SAFE_CHANGE nel file). Follow-up: il dict di 18
+  campi degli snapshot anagrafici e identico in `catasto/routes/particelle.py` e
+  `utenze/routes/subject_detail.py` (deduplica reale su tre file, dopo una slice di coverage su
+  `particelle.py`, oggi al 94%).
+- Gate INT124 (giro rapido): backend mirato e frontend 9002/9002 verdi, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT124 vs INT123): Error 1262 -> 1260, Warning 2786 -> 2785, somma cognitive
+  69345 -> 69325, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
