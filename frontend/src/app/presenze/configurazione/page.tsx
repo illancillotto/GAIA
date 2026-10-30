@@ -35,6 +35,8 @@ import type {
   PresenzeScheduleTemplate,
 } from "@/types/api";
 
+import { BankHoursGuidanceHistory } from "./bank-hours-guidance-history";
+
 type ScheduleDisplayRule = Pick<
   PresenzeScheduleRule | PresenzeScheduleBootstrapRulePreview,
   | "label"
@@ -320,7 +322,7 @@ export default function PresenzeConfigurazionePage() {
 
   useEffect(() => {
     void refresh().catch((loadError) => {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento configurazione giornaliere");
+      setError(errorMessageOr(loadError, "Errore caricamento configurazione giornaliere"));
       setIsLoading(false);
     });
   }, [refresh]);
@@ -439,7 +441,7 @@ export default function PresenzeConfigurazionePage() {
       );
       await refresh();
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Errore durante il bootstrap della configurazione");
+      setError(errorMessageOr(currentError, "Errore durante il bootstrap della configurazione"));
     } finally {
       setIsApplyingBootstrap(false);
     }
@@ -464,7 +466,7 @@ export default function PresenzeConfigurazionePage() {
       setSuccess(`Template ${template.code} assegnato a ${suggestion.collaborator_name}.`);
       await refresh();
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Errore assegnazione template");
+      setError(errorMessageOr(currentError, "Errore assegnazione template"));
     } finally {
       setAssigningCollaboratorId(null);
     }
@@ -489,7 +491,7 @@ export default function PresenzeConfigurazionePage() {
       setBankHoursGuidanceHistory(await listPresenzeBankHoursGuidanceConfigHistory(token));
       setSuccess("Policy banca ore aggiornata.");
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Errore salvataggio policy banca ore");
+      setError(errorMessageOr(currentError, "Errore salvataggio policy banca ore"));
     } finally {
       setIsSavingGuidanceConfig(false);
     }
@@ -599,48 +601,7 @@ export default function PresenzeConfigurazionePage() {
                 La policy viene applicata al dettaglio `/presenze/banca-ore` e al pulsante `Proponi liquidazione`. Le modifiche non alterano i dati storici
                 gia salvati, ma solo le proposte future.
               </div>
-              <div className="rounded-2xl border border-gray-100 bg-white px-4 py-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">Storico modifiche</p>
-                    <p className="mt-1 text-xs text-gray-500">Audit minimale della policy usata dalla liquidazione guidata.</p>
-                  </div>
-                  <div className="text-right text-xs text-gray-500">
-                    <p>Ultimo aggiornamento</p>
-                    <p className="mt-1 font-medium text-gray-700">
-                      {bankHoursGuidanceConfig.updated_at
-                        ? `${new Date(bankHoursGuidanceConfig.updated_at).toLocaleString("it-IT")} · ${bankHoursGuidanceConfig.updated_by_label ?? "Utente sconosciuto"}`
-                        : "Nessuna modifica registrata"}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-4 space-y-3">
-                  {bankHoursGuidanceHistory.length ? (
-                    bankHoursGuidanceHistory.map((revision) => (
-                      <article key={revision.id} className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-medium text-gray-900">
-                              {revision.changed_by_label ?? "Utente sconosciuto"} · {new Date(revision.changed_at).toLocaleString("it-IT")}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500">
-                              Profilo derivato {revision.allow_derived_profile ? "abilitato" : "disabilitato"} · soglia {revision.min_suggested_minutes} min
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap gap-2 text-xs text-gray-600">
-                            <span className={revision.include_overtime_day ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : "rounded-full bg-gray-200 px-2 py-1"}>Diurno</span>
-                            <span className={revision.include_overtime_night ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : "rounded-full bg-gray-200 px-2 py-1"}>Notturno</span>
-                            <span className={revision.include_overtime_festive ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : "rounded-full bg-gray-200 px-2 py-1"}>Festivo</span>
-                            <span className={revision.include_overtime_festive_night ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : "rounded-full bg-gray-200 px-2 py-1"}>Festivo notturno</span>
-                          </div>
-                        </div>
-                      </article>
-                    ))
-                  ) : (
-                    <p className="text-sm text-gray-500">Nessuna revisione storica disponibile.</p>
-                  )}
-                </div>
-              </div>
+              <BankHoursGuidanceHistory bankHoursGuidanceConfig={bankHoursGuidanceConfig} bankHoursGuidanceHistory={bankHoursGuidanceHistory} />
               <div className="flex flex-wrap gap-3">
                 <button className="btn-primary" disabled={isSavingGuidanceConfig} onClick={() => void handleSaveBankHoursGuidanceConfig()} type="button">
                   {isSavingGuidanceConfig ? "Salvataggio..." : "Salva policy banca ore"}
@@ -1225,7 +1186,7 @@ export default function PresenzeConfigurazionePage() {
                       setSuccess("Regola oraria aggiunta.");
                       await refresh();
                     } catch (createError) {
-                      setError(errorMessageOr(createError, "Errore creazione regola"));
+                      setError(createError instanceof Error ? createError.message : "Errore creazione regola");
                     }
                   })()
                 }
