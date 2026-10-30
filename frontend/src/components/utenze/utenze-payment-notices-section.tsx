@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
@@ -8,13 +7,12 @@ import {
   ModuleWorkspaceMiniStat,
   ModuleWorkspaceNoticeCard,
 } from "@/components/layout/module-workspace-hero";
-import { DocumentIcon, FolderIcon } from "@/components/ui/icons";
+import { FolderIcon } from "@/components/ui/icons";
 import { RuoloAvvisiSection } from "@/components/ruolo/ruolo-avvisi-section";
+import { UtenzePaymentNoticeCard, formatMoney } from "@/components/utenze/utenze-payment-notice-card";
 import { createCapacitasInCassSyncJob, getUtenzeSubjectPaymentNotices, listCapacitasInCassSyncJobs } from "@/lib/api";
 import { isCapacitasInCassActiveJobStatus } from "@/lib/capacitas-incass-job-visibility";
-import { buildNoticeResidualNotes, extractNoticeDetailFields, extractNoticeRateDetails } from "@/lib/utenze-payment-notice-detail";
-import { buildPaymentNoticeSummary, getPaymentNoticeStatus, parseNoticeAmount } from "@/lib/utenze-payment-notices-summary";
-import type { PaymentNoticeStatus } from "@/lib/utenze-payment-notices-summary";
+import { buildPaymentNoticeSummary } from "@/lib/utenze-payment-notices-summary";
 import type { AnagraficaPaymentNotice, CapacitasInCassSyncJobListItem } from "@/types/api";
 
 type Props = {
@@ -49,41 +47,10 @@ function IncassRefreshButton({ monitoredJobId, onRefresh, syncing }: RefreshButt
 
 const INCASS_JOB_POLL_MS = 3000;
 
-const NOTICE_PAYMENT_BADGES: Record<PaymentNoticeStatus, { label: string; className: string }> = {
-  paid: { label: "Pagato", className: "bg-emerald-50 text-emerald-700" },
-  partial: { label: "Parziale", className: "bg-amber-50 text-amber-800" },
-  unpaid: { label: "Non pagato", className: "bg-rose-50 text-rose-700" },
+const SECTION_LAYOUTS = {
+  compact: { header: "border-b border-[#edf1eb] px-5 py-4", body: "space-y-4 p-4" },
+  full: { header: "border-b border-[#edf1eb] p-5", body: "space-y-4 p-5" },
 };
-
-function formatMoney(value: string | null | undefined): string {
-  if (!value) return "—";
-  const normalized = parseNoticeAmount(value);
-  if (normalized == null || Number.isNaN(normalized)) return value;
-  return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(normalized);
-}
-
-function formatMoneyNumber(value: number | null | undefined): string {
-  if (value == null || Number.isNaN(value)) return "—";
-  return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(value);
-}
-
-function buildRateizationInsight(notice: AnagraficaPaymentNotice) {
-  const rateizedAmount = parseNoticeAmount(notice.importo_rateizzato);
-  if (rateizedAmount == null || rateizedAmount <= 0) {
-    return null;
-  }
-  const issuedAmount = parseNoticeAmount(notice.importo_carico);
-  const paidAmount = parseNoticeAmount(notice.importo_riscosso);
-  const residualAmount = parseNoticeAmount(notice.importo_residuo);
-  const feeAmount = issuedAmount == null ? null : Math.max(rateizedAmount - issuedAmount, 0);
-  return {
-    issuedAmount,
-    rateizedAmount,
-    paidAmount: paidAmount == null ? null : Math.abs(paidAmount),
-    residualAmount: residualAmount == null ? null : Math.abs(residualAmount),
-    feeAmount,
-  };
-}
 
 function normalizeErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -219,14 +186,16 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
   }
 
   const summary = buildPaymentNoticeSummary(notices);
-  const latestSync = notices[0]?.synced_at ?? null;
-  const noticeSpacing = compact ? "mt-3" : "mt-4";
+  const latestSync = notices[0]?.synced_at;
+  const latestSyncLabel = latestSync ? `Ultima sync: ${new Date(latestSync).toLocaleString("it-IT")}` : "Sync disponibile";
+  const noticeCountLabel = `${notices.length} avviso${notices.length !== 1 ? "i" : ""}`;
+  const layout = compact ? SECTION_LAYOUTS.compact : SECTION_LAYOUTS.full;
 
   return (
     <div className="space-y-5">
       <SubjectRuoloSection compact={compact} subjectId={subjectId} token={token} />
       <section className="overflow-hidden rounded-[28px] border border-[#d9dfd6] bg-white shadow-panel">
-        <div className={compact ? "border-b border-[#edf1eb] px-5 py-4" : "border-b border-[#edf1eb] p-5"}>
+        <div className={layout.header}>
         {compact ? (
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -240,8 +209,8 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
             <div className="flex flex-wrap gap-2">
               <IncassRefreshButton monitoredJobId={monitoredJobId} onRefresh={handleRefreshFromInCass} syncing={syncing} />
               <div className="rounded-2xl border border-sky-100 bg-sky-50/70 px-3 py-2 text-sm text-sky-900">
-                <p className="font-semibold">{latestSync ? `Ultima sync: ${new Date(latestSync).toLocaleString("it-IT")}` : "Sync disponibile"}</p>
-                <p className="mt-1 text-xs">{notices.length} avviso{notices.length !== 1 ? "i" : ""}</p>
+                <p className="font-semibold">{latestSyncLabel}</p>
+                <p className="mt-1 text-xs">{noticeCountLabel}</p>
               </div>
               <div className="rounded-2xl border border-amber-100 bg-amber-50/70 px-3 py-2 text-sm text-amber-900">
                 <p className="font-semibold">Residuo totale</p>
@@ -265,8 +234,8 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
                 <IncassRefreshButton monitoredJobId={monitoredJobId} onRefresh={handleRefreshFromInCass} syncing={syncing} />
                 <ModuleWorkspaceNoticeCard
                   compact
-                  title={latestSync ? `Ultima sync: ${new Date(latestSync).toLocaleString("it-IT")}` : "Sync disponibile"}
-                  description={`${notices.length} avviso${notices.length !== 1 ? "i" : ""} presenti per il soggetto.`}
+                  title={latestSyncLabel}
+                  description={`${noticeCountLabel} presenti per il soggetto.`}
                   tone="info"
                 />
                 <ModuleWorkspaceNoticeCard compact title="Residuo totale" description={formatMoney(String(summary.totalResiduo))} tone="warning" />
@@ -276,7 +245,7 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
           />
         )}
       </div>
-      <div className={compact ? "space-y-4 p-4" : "space-y-4 p-5"}>
+      <div className={layout.body}>
         {loading ? <p className="text-sm text-gray-500">Caricamento avvisi in corso.</p> : null}
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
         {syncMessage ? (
@@ -295,140 +264,9 @@ export function UtenzePaymentNoticesSection({ subjectId, token, compact = false 
           </div>
         ) : null}
         <div className="space-y-3">
-          {notices.map((notice) => {
-            const detailFields = notice.detail_info_text ? extractNoticeDetailFields(notice.detail_info_text) : [];
-            const rateDetails = notice.detail_info_text ? extractNoticeRateDetails(notice.detail_info_text) : [];
-            const residualNotes = notice.detail_info_text ? buildNoticeResidualNotes(notice.detail_info_text, detailFields) : [];
-            const noticePaymentBadge = NOTICE_PAYMENT_BADGES[getPaymentNoticeStatus(notice)];
-            const rateizationInsight = buildRateizationInsight(notice);
-
-            return (
-              <article key={notice.id} className={`rounded-[24px] border border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] ${compact ? "px-4 py-3" : "px-4 py-4"}`}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-gray-900">Avviso {notice.source_notice_id}</p>
-                      {notice.anno ? <span className="rounded-full bg-[#eef3ec] px-2.5 py-1 text-xs font-medium text-[#1D4E35]">Anno {notice.anno}</span> : null}
-                      {notice.stato_label ? <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">{notice.stato_label}</span> : null}
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${noticePaymentBadge.className}`}>
-                        {noticePaymentBadge.label}
-                      </span>
-                    </div>
-                    <p className="mt-1 truncate text-xs leading-5 text-gray-500">
-                      {notice.display_name ?? "Intestatario non disponibile"}{notice.data_scadenza ? ` · scadenza ${notice.data_scadenza}` : ""}
-                    </p>
-                    {notice.lista_descrizione ? <p className="mt-1 truncate text-xs text-gray-400">Lista {notice.lista_id ?? "—"} · {notice.lista_descrizione}</p> : null}
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs uppercase tracking-[0.16em] text-gray-400">Residuo €</p>
-                    <p className="mt-1 text-sm font-semibold text-gray-900">{formatMoney(notice.importo_residuo)}</p>
-                  </div>
-                </div>
-
-                <div className={`${noticeSpacing} grid gap-2 text-xs text-gray-600 md:grid-cols-3`}>
-                  <div>Carico: <span className="font-medium text-gray-900">{formatMoney(notice.importo_carico)}</span></div>
-                  <div>Riscosso: <span className="font-medium text-gray-900">{formatMoney(notice.importo_riscosso)}</span></div>
-                  <div>Rateizzato: <span className="font-medium text-gray-900">{formatMoney(notice.importo_rateizzato)}</span></div>
-                </div>
-
-                {rateizationInsight ? (
-                  <div className={`${noticeSpacing} rounded-2xl border border-amber-200 bg-amber-50/70 p-3`}>
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-800">Rateizzazione inCASS</p>
-                        <p className="mt-1 text-xs leading-5 text-amber-900">
-                          GAIA usa il totale emesso rateizzato da inCASS e il versato dell&apos;utenza per leggere il saldo.
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-amber-900">
-                        Costo rateizzazione {formatMoneyNumber(rateizationInsight.feeAmount)}
-                      </span>
-                    </div>
-                    <div className="mt-3 grid gap-2 text-xs md:grid-cols-4">
-                      <div className="rounded-xl bg-white px-3 py-2"><span className="text-gray-500">Emesso inCASS</span><p className="mt-1 font-semibold text-gray-900">{formatMoneyNumber(rateizationInsight.issuedAmount)}</p></div>
-                      <div className="rounded-xl bg-white px-3 py-2"><span className="text-gray-500">Totale rateizzato</span><p className="mt-1 font-semibold text-gray-900">{formatMoneyNumber(rateizationInsight.rateizedAmount)}</p></div>
-                      <div className="rounded-xl bg-white px-3 py-2"><span className="text-gray-500">Versato utenza</span><p className="mt-1 font-semibold text-gray-900">{formatMoneyNumber(rateizationInsight.paidAmount)}</p></div>
-                      <div className="rounded-xl bg-white px-3 py-2"><span className="text-gray-500">Residuo inCASS</span><p className="mt-1 font-semibold text-gray-900">{formatMoneyNumber(rateizationInsight.residualAmount)}</p></div>
-                    </div>
-                  </div>
-                ) : null}
-
-                <div className={`${noticeSpacing} flex flex-wrap items-center justify-between gap-3`}>
-                  <div className="flex flex-wrap gap-2">
-                    {notice.detail_url ? (
-                      <Link
-                        href={notice.detail_url}
-                        target="_blank"
-                        className="inline-flex items-center gap-2 rounded-xl border border-[#d6e5db] bg-white px-3 py-2 text-xs font-medium text-[#1D4E35] transition hover:bg-[#f3f8f5]"
-                      >
-                        <DocumentIcon className="h-3.5 w-3.5" />
-                        Apri dettaglio
-                      </Link>
-                    ) : null}
-                    {notice.pdf_links.map((pdf) => (
-                      <Link
-                        key={`${notice.id}-${pdf.url}`}
-                        href={pdf.download_url ?? pdf.url}
-                        target="_blank"
-                        className="inline-flex items-center gap-2 rounded-xl border border-[#d6e5db] bg-white px-3 py-2 text-xs font-medium text-[#1D4E35] transition hover:bg-[#f3f8f5]"
-                      >
-                        PDF {pdf.label ?? ""}
-                      </Link>
-                    ))}
-                  </div>
-                  {notice.synced_at ? <span className="text-xs text-gray-400">Sync {new Date(notice.synced_at).toLocaleString("it-IT")}</span> : null}
-                </div>
-
-                {notice.detail_info_text ? (
-                  <details className={`${noticeSpacing} rounded-2xl border border-gray-100 bg-gray-50/80 p-3`}>
-                    <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
-                      Dettagli informativi
-                    </summary>
-                    <div className="mt-3 space-y-3">
-                      {detailFields.length ? (
-                        <div className="grid gap-2 md:grid-cols-2">
-                          {detailFields.map((field, index) => (
-                            <div key={`${notice.id}-${field.label}-${index}`} className="rounded-2xl border border-[#e5ece6] bg-white px-3 py-2">
-                              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400">{field.label}</p>
-                              <p className="mt-1 text-sm leading-5 text-gray-800">{field.value}</p>
-                            </div>
-                          ))}
-                        </div>
-                      ) : null}
-
-                      {rateDetails.length ? (
-                        <div className="rounded-2xl border border-[#e5ece6] bg-white p-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400">Rate e scadenze</p>
-                          <div className="mt-2 grid gap-2 md:grid-cols-3">
-                            {rateDetails.map((rate, index) => (
-                              <div key={`${notice.id}-${rate.label}-${rate.dueDate ?? "na"}-${index}`} className="rounded-xl border border-[#edf1eb] bg-[#f8faf7] px-3 py-2">
-                                <p className="text-xs font-semibold text-gray-700">{rate.label}</p>
-                                <p className="mt-1 text-xs text-gray-500">{rate.dueDate ?? "Scadenza non disponibile"}</p>
-                                <p className="mt-1 text-sm font-medium text-gray-900">{rate.amount ?? "Importo non disponibile"}</p>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
-
-                      {residualNotes.length ? (
-                        <div className="rounded-2xl border border-[#e5ece6] bg-white p-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400">Note aggiuntive</p>
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            {residualNotes.map((note, index) => (
-                              <span key={`${notice.id}-${note}-${index}`} className="rounded-full border border-[#dce6df] bg-[#f8faf7] px-3 py-1.5 text-xs text-gray-700">
-                                {note}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  </details>
-                ) : null}
-              </article>
-            );
-          })}
+          {notices.map((notice) => (
+            <UtenzePaymentNoticeCard key={notice.id} compact={compact} notice={notice} />
+          ))}
         </div>
       </div>
       </section>
