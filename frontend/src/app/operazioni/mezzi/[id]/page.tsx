@@ -9,7 +9,6 @@ import {
   OperazioniCollectionPanel,
   OperazioniDetailHero,
   OperazioniHeroNotice,
-  OperazioniInfoGrid,
 } from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { getVehicle, getVehicleFuelLogs, queueSingleVehicleAutodocSync, updateVehicle, type VehicleFuelLogItem } from "@/features/operazioni/api/client";
@@ -18,37 +17,8 @@ import { errorMessageOr } from "@/lib/presentation";
 
 import { AutodocLinkControls, AutodocSavedData, AutodocSyncNote } from "./autodoc-panel-sections";
 import { FuelLogsTable, isStorno } from "./fuel-logs-table";
-import { fmtDate, fmtNum } from "./vehicle-format";
-
-interface VehicleDetail {
-  id: string;
-  code: string;
-  name: string;
-  vehicle_type: string;
-  plate_number: string | null;
-  asset_tag: string | null;
-  brand: string | null;
-  model: string | null;
-  fuel_type: string | null;
-  current_status: string;
-  has_gps_device: boolean;
-  gps_provider_code: string | null;
-  autodoc_url: string | null;
-  autodoc_title: string | null;
-  autodoc_data: Record<string, string> | null;
-  autodoc_synced_at: string | null;
-  autodoc_sync_error: string | null;
-  is_active: boolean;
-  current_assignment: {
-    assignment_target_type?: string | null;
-    operator_user_id?: number | null;
-    team_id?: string | null;
-    start_at?: string | null;
-  } | null;
-  last_odometer_km: number | null;
-  created_at: string;
-  updated_at: string;
-}
+import { fmtNum } from "./vehicle-format";
+import { type VehicleDetail, VehicleInfoPanel } from "./vehicle-info-panel";
 
 const statusLabels: Record<string, string> = {
   available: "Disponibile",
@@ -65,11 +35,6 @@ const statusTone: Record<string, string> = {
   maintenance: "bg-rose-50 text-rose-700",
   out_of_service: "bg-gray-100 text-gray-600",
 };
-
-function fmtNullable(value: string | null | undefined) {
-  if (!value || !String(value).trim()) return "—";
-  return value;
-}
 
 function isAutodocUrl(value: string) {
   try {
@@ -294,6 +259,8 @@ function MezzoDetailContent({ vehicleId }: { vehicleId: string }) {
     );
   }
 
+  const statusLabel = statusLabels[vehicle.current_status] || vehicle.current_status;
+
   return (
     <div className="page-stack">
       <div className="flex items-center justify-start">
@@ -315,7 +282,7 @@ function MezzoDetailContent({ vehicleId }: { vehicleId: string }) {
         eyebrow="Fleet detail"
         title={vehicle.name}
         description={`${vehicle.code}${vehicle.plate_number ? ` · ${vehicle.plate_number}` : ""}${vehicle.gps_provider_code ? ` · GPS ${vehicle.gps_provider_code}` : ""}`}
-        status={statusLabels[vehicle.current_status] || vehicle.current_status}
+        status={statusLabel}
         statusTone={statusTone[vehicle.current_status] || "bg-gray-100 text-gray-600"}
       >
         <OperazioniHeroNotice
@@ -324,38 +291,7 @@ function MezzoDetailContent({ vehicleId }: { vehicleId: string }) {
         />
       </OperazioniDetailHero>
 
-      <OperazioniCollectionPanel
-        title="Scheda mezzo"
-        description="Dati anagrafici e operativi del veicolo recuperati dal catalogo mezzi."
-        count={11}
-      >
-        <OperazioniInfoGrid
-          items={[
-            { label: "Codice", value: vehicle.code },
-            { label: "Targa", value: fmtNullable(vehicle.plate_number) },
-            { label: "Asset tag", value: fmtNullable(vehicle.asset_tag) },
-            { label: "Tipo", value: vehicle.vehicle_type },
-            { label: "Marca / Modello", value: [vehicle.brand, vehicle.model].filter(Boolean).join(" ") || "—" },
-            { label: "Carburante", value: fmtNullable(vehicle.fuel_type) },
-            { label: "Stato", value: statusLabels[vehicle.current_status] || vehicle.current_status },
-            { label: "Attivo", value: vehicle.is_active ? "Si" : "No" },
-            { label: "GPS", value: vehicle.has_gps_device ? "Si" : "No" },
-            { label: "Codice GPS", value: fmtNullable(vehicle.gps_provider_code) },
-            {
-              label: "Ultimo contachilometri",
-              value: vehicle.last_odometer_km != null ? `${fmtNum(String(vehicle.last_odometer_km), 0)} km` : "—",
-            },
-            {
-              label: "Assegnazione corrente",
-              value: vehicle.current_assignment
-                ? `${vehicle.current_assignment.assignment_target_type === "team" ? "Team" : "Operatore"} · dal ${vehicle.current_assignment.start_at ? fmtDate(vehicle.current_assignment.start_at) : "—"}`
-                : "Nessuna",
-            },
-            { label: "Creato il", value: fmtDate(vehicle.created_at) },
-            { label: "Ultimo aggiornamento", value: fmtDate(vehicle.updated_at) },
-          ]}
-        />
-      </OperazioniCollectionPanel>
+      <VehicleInfoPanel vehicle={vehicle} statusLabel={statusLabel} />
 
       <AutodocPanel vehicle={vehicle} onSaved={setVehicle} />
 

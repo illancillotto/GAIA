@@ -286,6 +286,35 @@ describe("MezzoDetailContent detail", () => {
     await renderLoaded(vehicle({ current_assignment: null }));
     expect(screen.getByTestId("info-Assegnazione corrente")).toHaveTextContent("Nessuna");
   });
+
+  test.each([
+    ["available", "Disponibile", "bg-emerald-50 text-emerald-700"],
+    ["assigned", "Assegnato", "bg-sky-50 text-sky-700"],
+    ["in_use", "In utilizzo", "bg-amber-50 text-amber-700"],
+    ["maintenance", "In manutenzione", "bg-rose-50 text-rose-700"],
+    ["out_of_service", "Fuori servizio", "bg-gray-100 text-gray-600"],
+    ["", "", "bg-gray-100 text-gray-600"],
+  ])("shows the same status label in hero and info grid for status %j", async (status, label, tone) => {
+    await renderLoaded(vehicle({ current_status: status }));
+    expect(screen.getByTestId("hero-status").textContent).toBe(label);
+    expect(screen.getByTestId("info-Stato").textContent).toBe(label);
+    expect(screen.getByTestId("hero-tone").textContent).toBe(tone);
+  });
+
+  test("refreshes hero and info grid with the vehicle returned by the AUTODOC save", async () => {
+    mocks.updateVehicle.mockResolvedValue(
+      vehicle({ plate_number: "ZZ999ZZ", current_status: "maintenance", is_active: false, current_assignment: null }),
+    );
+    const panel = within(await renderLoaded());
+    fireEvent.click(panel.getByRole("button", { name: "Salva link" }));
+
+    expect(await panel.findByText("Link AUTODOC salvato.")).toBeInTheDocument();
+    expect(screen.getByTestId("hero-status")).toHaveTextContent("In manutenzione");
+    expect(screen.getByTestId("info-Stato")).toHaveTextContent("In manutenzione");
+    expect(screen.getByTestId("info-Targa")).toHaveTextContent("ZZ999ZZ");
+    expect(screen.getByTestId("info-Attivo")).toHaveTextContent("No");
+    expect(screen.getByTestId("info-Assegnazione corrente")).toHaveTextContent("Nessuna");
+  });
 });
 
 describe("AutodocPanel", () => {
