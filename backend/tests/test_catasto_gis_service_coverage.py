@@ -25,7 +25,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy import create_engine
-from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.sql.elements import TextClause
@@ -2431,3 +2431,211 @@ def test_resolve_particelle_refs_echoes_inputs_for_every_outcome(db: Session) ->
         echoed_fields,
         echoed_fields | {"particella_id"},
     ]
+
+
+# R1054: exact geometry SQL and table-driven reference resolution of resolve_particelle_refs.
+
+_RESOLVE_GEOMETRY_SQL = "\n".join(
+    [
+        "",
+        "            SELECT",
+        "                id::text,",
+        "                cfm,",
+        "                cod_comune_capacitas,",
+        "                codice_catastale,",
+        "                nome_comune,",
+        "                sezione_catastale,",
+        "                foglio,",
+        "                particella,",
+        "                subalterno,",
+        "                num_distretto,",
+        "                nome_distretto,",
+        "                ST_AsGeoJSON(geometry)::json AS geometry_json,",
+        "                ST_Extent(geometry) OVER () AS extent_wkb",
+        "            FROM cat_particelle",
+        "            WHERE id::text = ANY(:ids)",
+        "              AND is_current = TRUE",
+        "            ORDER BY codice_catastale, foglio, particella, subalterno",
+        "            ",
+    ]
+)
+
+
+def test_resolve_particelle_refs_geometry_sql_text_is_exact(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = _particella(db)
+    db.commit()
+    raw_texts: list[str] = []
+    real_text = gis_service.text
+
+    def spy_text(sql: str) -> TextClause:
+        raw_texts.append(sql)
+        return real_text(sql)
+
+    monkeypatch.setattr(gis_service, "text", spy_text)
+    session = PgRecordingSession(db, [FakeResult(), FakeResult()])
+
+    gis_service.resolve_particelle_refs(  # type: ignore[arg-type]
+        session,
+        GisResolveRefsRequest(
+            items=[
+                GisParticellaRef(comune="95", foglio="5", particella="50"),
+                GisParticellaRef(comune="A357", foglio="5", particella="50"),
+            ]
+        ),
+    )
+
+    assert raw_texts == ["SET LOCAL statement_timeout = '15000'", _RESOLVE_GEOMETRY_SQL]
+    geometry = session.raw_statements[1]
+    assert geometry.sql == _RESOLVE_GEOMETRY_SQL.replace(":ids", "%(ids)s")
+    assert geometry.params == {"ids": [str(found.id)]}
+    sqlite_sql = str(real_text(_RESOLVE_GEOMETRY_SQL).compile(dialect=sqlite.dialect()))
+    assert sqlite_sql == _RESOLVE_GEOMETRY_SQL.replace(":ids", "?")
+
+
+_RESOLVE_CASES: list[tuple[str, dict[str, Any], str, str | None]] = [
+    ("capacitas code", {"comune": "95", "foglio": "5", "particella": "50"}, "FOUND", "a8"),
+    (
+        "padded capacitas code",
+        {"comune": " 095 ", "foglio": "05", "particella": "050"},
+        "FOUND",
+        "a8",
+    ),
+    ("other capacitas code", {"comune": "280", "foglio": "5", "particella": "50"}, "FOUND", "t08"),
+    ("belfiore lowercase", {"comune": " a357 ", "foglio": "5", "particella": "50"}, "FOUND", "a8"),
+    (
+        "belfiore from comune row",
+        {"comune": "L122", "foglio": "5", "particella": "50"},
+        "FOUND",
+        "t08",
+    ),
+    (
+        "name case insensitive",
+        {"comune": "Arborea", "foglio": "5", "particella": "50"},
+        "FOUND",
+        "a8",
+    ),
+    (
+        "name from comune row",
+        {"comune": "terralba", "foglio": "5", "particella": "50"},
+        "FOUND",
+        "t08",
+    ),
+    ("unknown name", {"comune": "Cabras", "foglio": "5", "particella": "50"}, "NOT_FOUND", None),
+    (
+        "no sezione is multiple",
+        {"comune": "95", "foglio": "7", "particella": "70"},
+        "MULTIPLE_MATCHES",
+        None,
+    ),
+    (
+        "sezione narrows",
+        {"comune": "95", "sezione": " B ", "foglio": "7", "particella": "70"},
+        "FOUND",
+        "a7b",
+    ),
+    (
+        "sezione mismatch",
+        {"comune": "95", "sezione": "C", "foglio": "7", "particella": "70"},
+        "NOT_FOUND",
+        None,
+    ),
+    (
+        "sub narrows",
+        {"comune": "95", "sezione": "A", "foglio": "7", "particella": "70", "sub": "02"},
+        "FOUND",
+        "a7s",
+    ),
+    (
+        "blank sub ignored",
+        {"comune": "95", "sezione": "B", "foglio": "7", "particella": "70", "sub": " "},
+        "FOUND",
+        "a7b",
+    ),
+    (
+        "non numeric particella",
+        {"comune": "95", "foglio": "5", "particella": "50A"},
+        "FOUND",
+        "a50a",
+    ),
+    ("missing foglio", {"comune": "95", "foglio": " ", "particella": "50"}, "INVALID_ROW", None),
+    (
+        "missing particella",
+        {"comune": "95", "foglio": "5", "particella": None},
+        "INVALID_ROW",
+        None,
+    ),
+    ("historic only", {"comune": "95", "foglio": "8", "particella": "80"}, "NOT_FOUND", None),
+]
+
+
+@pytest.mark.parametrize(
+    ("label", "ref", "esito", "expected_key"),
+    _RESOLVE_CASES,
+    ids=[case[0] for case in _RESOLVE_CASES],
+)
+def test_resolve_particelle_refs_matching_table(
+    db: Session, label: str, ref: dict[str, Any], esito: str, expected_key: str | None
+) -> None:
+    comune = CatComune(
+        id=uuid.uuid4(), nome_comune="TERRALBA", codice_catastale="L122", cod_comune_capacitas=280
+    )
+    db.add(comune)
+    particelle = {
+        "a8": _particella(db, num_distretto="8"),
+        "t08": _particella(
+            db,
+            cod_comune_capacitas=280,
+            codice_catastale=None,
+            nome_comune=None,
+            comune_id=comune.id,
+            num_distretto="08",
+        ),
+        "a7b": _particella(db, sezione_catastale="B", foglio="7", particella="70"),
+        "a7s": _particella(db, sezione_catastale="A", foglio="7", particella="70", subalterno="2"),
+        "a50a": _particella(db, particella="50A"),
+        "old": _particella(db, foglio="8", particella="80", is_current=False),
+    }
+    db.commit()
+    session = PgRecordingSession(db)
+
+    response = gis_service.resolve_particelle_refs(  # type: ignore[arg-type]
+        session, GisResolveRefsRequest(items=[GisParticellaRef(**ref)], include_geometry=False)
+    )
+
+    expected_id = str(particelle[expected_key].id) if expected_key else None
+    assert [(r.esito, r.particella_id) for r in response.results] == [(esito, expected_id)], label
+    assert session.raw_statements == []
+
+
+def test_resolve_particelle_refs_keeps_input_order_and_counts(db: Session) -> None:
+    first = _particella(db, num_distretto="8")
+    second = _particella(db, foglio="6", particella="60", num_distretto="08")
+    db.commit()
+    items = [
+        GisParticellaRef(comune="95", foglio="6", particella="60"),
+        GisParticellaRef(comune="", foglio="5", particella="50"),
+        GisParticellaRef(comune="95", foglio="5", particella="50"),
+        GisParticellaRef(comune="95", foglio="9", particella="90"),
+        GisParticellaRef(comune="95", foglio="6", particella="60"),
+    ]
+
+    response = gis_service.resolve_particelle_refs(  # type: ignore[arg-type]
+        PgRecordingSession(db), GisResolveRefsRequest(items=items, include_geometry=False)
+    )
+
+    assert [(r.row_index, r.esito, r.particella_id) for r in response.results] == [
+        (0, "FOUND", str(second.id)),
+        (1, "INVALID_ROW", None),
+        (2, "FOUND", str(first.id)),
+        (3, "NOT_FOUND", None),
+        (4, "FOUND", str(second.id)),
+    ]
+    assert (
+        response.processed,
+        response.found,
+        response.not_found,
+        response.multiple,
+        response.invalid,
+    ) == (5, 3, 1, 0, 1)

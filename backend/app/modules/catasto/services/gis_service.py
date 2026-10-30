@@ -1655,6 +1655,29 @@ def _resolve_item_inputs(row: GisParticellaRef, idx: int) -> dict[str, Any]:
     }
 
 
+# Geometry of the resolved particelle; :ids are the distinct FOUND ids in input order.
+_RESOLVE_REFS_GEOMETRY_SQL = """
+            SELECT
+                id::text,
+                cfm,
+                cod_comune_capacitas,
+                codice_catastale,
+                nome_comune,
+                sezione_catastale,
+                foglio,
+                particella,
+                subalterno,
+                num_distretto,
+                nome_distretto,
+                ST_AsGeoJSON(geometry)::json AS geometry_json,
+                ST_Extent(geometry) OVER () AS extent_wkb
+            FROM cat_particelle
+            WHERE id::text = ANY(:ids)
+              AND is_current = TRUE
+            ORDER BY codice_catastale, foglio, particella, subalterno
+            """
+
+
 def resolve_particelle_refs(db: Session, body: GisResolveRefsRequest) -> GisResolveRefsResponse:
     items = body.items[: body.limit]
     results: list[GisResolveItemResult] = []
@@ -1741,28 +1764,7 @@ def resolve_particelle_refs(db: Session, body: GisResolveRefsRequest) -> GisReso
     geojson: dict[str, Any] | None = None
     if body.include_geometry and found_ids:
         db.execute(text("SET LOCAL statement_timeout = '15000'"))
-        sql = text(
-            """
-            SELECT
-                id::text,
-                cfm,
-                cod_comune_capacitas,
-                codice_catastale,
-                nome_comune,
-                sezione_catastale,
-                foglio,
-                particella,
-                subalterno,
-                num_distretto,
-                nome_distretto,
-                ST_AsGeoJSON(geometry)::json AS geometry_json,
-                ST_Extent(geometry) OVER () AS extent_wkb
-            FROM cat_particelle
-            WHERE id::text = ANY(:ids)
-              AND is_current = TRUE
-            ORDER BY codice_catastale, foglio, particella, subalterno
-            """
-        )
+        sql = text(_RESOLVE_REFS_GEOMETRY_SQL)
         rows = db.execute(sql, {"ids": list(dict.fromkeys(found_ids))}).mappings().all()
         features: list[dict[str, Any]] = []
         for r in rows:
