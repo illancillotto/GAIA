@@ -319,7 +319,12 @@ def run_distretto_export_job_by_id(job_id: UUID) -> None:
         job.completed_at = None
         job.error_message = None
         is_comuni = job.scope_kind == "comuni"
-        job.current_label = "Caricamento particelle dei comuni..." if is_comuni else "Caricamento particelle del distretto..."
+        if is_comuni:
+            job.current_label = "Caricamento particelle dei comuni..."
+            empty_message = "Nessuna particella corrente per i comuni selezionati"
+        else:
+            job.current_label = "Caricamento particelle del distretto..."
+            empty_message = "Nessuna particella corrente per il distretto"
         job.processed_rows = 0
         job.total_rows = 0
         db.commit()
@@ -331,11 +336,7 @@ def run_distretto_export_job_by_id(job_id: UUID) -> None:
             else:
                 results, distretto_label = _build_distretto_export_results(db, scope_values)
             if not results:
-                raise ValueError(
-                    "Nessuna particella corrente per i comuni selezionati"
-                    if is_comuni
-                    else "Nessuna particella corrente per il distretto"
-                )
+                raise ValueError(empty_message)
             job = db.get(CatastoDistrettoExportJob, job_id)
             if job is None:
                 return
@@ -349,9 +350,6 @@ def run_distretto_export_job_by_id(job_id: UUID) -> None:
             rows = _build_bulk_export_rows("COMUNE_FOGLIO_PARTICELLA_INTESTATARI", results)
             _attach_sister_data(db, rows)
             filename, output_path, content_type = _write_distretto_export_file(job, rows)
-            job = db.get(CatastoDistrettoExportJob, job_id)
-            if job is None:
-                return
             job.status = CatastoElaborazioniMassiveJobStatus.COMPLETED.value
             job.processed_rows = len(results)
             job.total_rows = len(results)
