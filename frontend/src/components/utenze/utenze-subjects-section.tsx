@@ -14,7 +14,7 @@ import { useOverlayCloseButtonRef } from "@/components/utenze/use-overlay-close-
 import { UtenzeDocumentPreviewBody, type SpreadsheetPreviewSheet } from "@/components/utenze/utenze-document-preview-body";
 import { downloadUtenzeDocumentBlob, downloadUtenzeExportBlob, getUtenzeSubject, getUtenzeSubjectAuditLog, getUtenzeSubjects, importUtenzeSubjectsCsv } from "@/lib/api";
 import { getDocumentPreviewKind, type DocumentPreviewKind } from "@/lib/document-preview";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { UtenzeAuditLog, UtenzeCsvImportResult, UtenzeDocument, UtenzeSubjectDetail, UtenzeSubjectListItem } from "@/types/api";
 
 type FilterState = {
@@ -34,6 +34,11 @@ const emptyFilters: FilterState = {
 };
 
 type SubjectModalTab = "scheda" | "avvisi";
+
+const subjectModalTabs: { id: SubjectModalTab; label: string }[] = [
+  { id: "scheda", label: "Scheda soggetto" },
+  { id: "avvisi", label: "Avvisi di pagamento" },
+];
 
 type AuditDiffValues = Record<string, unknown>;
 
@@ -131,7 +136,7 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
         await refreshSubjects(page);
         setLoadError(null);
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Errore caricamento utenti");
+        setLoadError(errorMessageOr(error, "Errore caricamento utenti"));
       } finally {
         setIsLoading(false);
       }
@@ -173,7 +178,7 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
         }
       } catch (error) {
         if (!cancelled) {
-          setSubjectModalError(error instanceof Error ? error.message : "Errore caricamento utente");
+          setSubjectModalError(errorMessageOr(error, "Errore caricamento utente"));
         }
       } finally {
         if (!cancelled) {
@@ -240,7 +245,7 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
       const entries = await getUtenzeSubjectAuditLog(token, subjectId);
       setHistoryEntries(entries);
     } catch (err) {
-      setHistoryError(err instanceof Error ? err.message : "Errore caricamento storico");
+      setHistoryError(errorMessageOr(err, "Errore caricamento storico"));
     } finally {
       setIsHistoryLoading(false);
     }
@@ -332,7 +337,7 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
       setPage(1);
       await refreshSubjects(1);
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore import CSV");
+      setSaveError(errorMessageOr(error, "Errore import CSV"));
     } finally {
       setIsImportingCsv(false);
       setCsvUploadProgress(0);
@@ -427,7 +432,7 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
 
       setPreviewKind("download");
     } catch (error) {
-      setPreviewError(error instanceof Error ? error.message : "Errore caricamento anteprima documento");
+      setPreviewError(errorMessageOr(error, "Errore caricamento anteprima documento"));
     } finally {
       setIsLoadingPreview(false);
     }
@@ -474,7 +479,7 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
       });
       triggerDownload(blob, `utenze-export.${format}`);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Errore export utenze");
+      setLoadError(errorMessageOr(error, "Errore export utenze"));
     } finally {
       setter(false);
     }
@@ -782,28 +787,20 @@ export function UtenzeSubjectsSection({ token }: { token: string }) {
             {selectedSubject ? (
               <div className="space-y-6">
                 <div className="flex flex-wrap gap-2 rounded-2xl border border-[#D9E8DF] bg-white p-2">
-                  <button
-                    className={
-                      subjectModalTab === "scheda"
-                        ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
-                        : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
-                    }
-                    type="button"
-                    onClick={() => setSubjectModalTab("scheda")}
-                  >
-                    Scheda soggetto
-                  </button>
-                  <button
-                    className={
-                      subjectModalTab === "avvisi"
-                        ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
-                        : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
-                    }
-                    type="button"
-                    onClick={() => setSubjectModalTab("avvisi")}
-                  >
-                    Avvisi di pagamento
-                  </button>
+                  {subjectModalTabs.map((tab) => (
+                    <button
+                      className={
+                        subjectModalTab === tab.id
+                          ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
+                          : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
+                      }
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSubjectModalTab(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
 
                 {subjectModalTab === "scheda" ? (
