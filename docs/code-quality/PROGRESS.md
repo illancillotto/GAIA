@@ -16816,3 +16816,25 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT114 vs INT113): Error 1293 -> 1289, Warning 2773 -> 2773, somma cognitive
   69822 -> 69736, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 129 (callable grandi, riduzioni parziali)
+
+- 3 autori per spazio disco; prima ondata dedicata a callable grandi (cognitive 99-108), con un taglio
+  parziale ciascuno: non e previsto che escano dalla fascia error.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1009 bypass VPN (Network): messaggi d'errore condivisi, varianti e testi dei badge sulla stessa
+    condizione uniti (-8 decisioni), card Timeline ARP in un modulo; cognitive 108 -> 85; coverage
+    100% senza nuove esclusioni;
+  - R1008 recuperi delle Presenze: azioni di salvataggio e revisione con lo stesso flusso condivise,
+    messaggi d'errore condivisi; cognitive 99 -> 88; prima revisione rimandata perche aggiungeva una
+    riga a un file gia oltre la soglia LOC; mapping GAIA-INAZ e calcoli ore invariati;
+  - R1007 dettaglio particella: quattro valori calcolati una volta (-2 decisioni), riga delle utenze
+    annuali in un modulo; cognitive 99 -> 87; num_distretto e file Ruolo non toccati.
+- Gate INT115 (giro rapido): il primo giro frontend ha avuto 154 fallimenti per timeout sotto carico
+  in file non toccati (Capacitas campaign e altri); il rilancio ha eseguito l'intera suite frontend,
+  8905/8905 verde. Smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e
+  Graphify code a exit 0; backend mirato saltato (nessun file Python toccato); lint-backend solo con il
+  residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT115 vs INT114): Error 1289 -> 1289, Warning 2773 -> 2772, somma cognitive
+  69736 -> 69673, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
