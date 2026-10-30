@@ -32,7 +32,7 @@ def explain_riordino_practice_state(db: Session, current_user: ApplicationUser, 
     ]
     blocking_issues = [issue for issue in practice.issues if issue.severity == IssueSeverity.blocking.value and issue.status != "closed"]
     open_appeals = [appeal for appeal in practice.appeals if appeal.status in {AppealStatus.open.value, AppealStatus.under_review.value}]
-    current_phase = next((phase for phase in practice.phases if phase.phase_code == practice.current_phase), None)
+    current_phase_status = next((phase.status for phase in practice.phases if phase.phase_code == practice.current_phase), None)
 
     rule = _PRACTICE_STATUS_RULES.get(practice.status, _PRACTICE_STATUS_RULES[None])
     if blocking_issues and practice.status not in _PRE_BLOCK:
@@ -53,7 +53,7 @@ def explain_riordino_practice_state(db: Session, current_user: ApplicationUser, 
         "practice_code": practice.code,
         "status": practice.status,
         "current_phase": practice.current_phase,
-        "current_phase_status": current_phase.status if current_phase is not None else None,
+        "current_phase_status": current_phase_status,
         "required_open_steps": [{"code": step.code, "title": step.title, "status": step.status} for step in required_open_steps[:5]],
         "blocking_issues": [{"id": str(issue.id), "title": issue.title, "status": issue.status} for issue in blocking_issues[:5]],
         "open_appeals": [{"id": str(appeal.id), "status": appeal.status} for appeal in open_appeals[:5]],
