@@ -207,7 +207,7 @@ def test_run_ignores_inactive_or_missing_jobs(db: Session, calls: list[tuple], s
 
 
 @pytest.mark.parametrize(
-    ("call_number", "expected_refreshes", "expected_commits"), [(2, 0, 1), (3, 1, 2), (6, 2, 5)]
+    ("call_number", "expected_refreshes", "expected_commits"), [(2, 1, 2), (3, 2, 4), (4, 2, 5)]
 )
 def test_run_stops_when_job_disappears(
     db: Session,

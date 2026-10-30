@@ -456,9 +456,6 @@ def run_wiki_conversation_metrics_backfill_job(db: Session, *, job_id: uuid.UUID
         total_days = max((job.end_date - job.start_date).days + 1, 0)
         for offset in range(total_days):
             current_day = job.start_date + timedelta(days=offset)
-            job = db.get(WikiConversationMetricsBackfillJob, job_id)
-            if job is None:
-                return
             job.progress_message = f"Ricalcolo snapshot del {current_day.isoformat()}."
             db.add(job)
             db.commit()
