@@ -16863,3 +16863,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT116 vs INT115): Error 1289 -> 1289, Warning 2772 -> 2770, somma cognitive
   69673 -> 69616, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 131 (giro completo; callable grandi, riduzioni parziali)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1017 export delle Presenze: messaggi d'errore e controlli di stato dei job condivisi, ternari
+    sulla stessa autorizzazione uniti (-14 decisioni), modale motivazioni straordinari in un modulo;
+    cognitive 128 -> 99; mapping GAIA-INAZ e formato export invariati; `page.tsx` risulta gia
+    interamente sotto `v8 ignore` in HEAD (esclusione preesistente, segnalata all'utente);
+  - R1016 richieste di elaborazione: messaggi d'errore condivisi, pulsanti di ricerca con la stessa
+    forma condivisi, pannello elaborazioni attive in un modulo; cognitive 109 -> 90; prima revisione
+    rimandata perche sostituiva una catena di condizioni diverse con una tabella;
+  - R1014 richieste della wiki: tre catene identiche per l'intestazione ridotte a una, messaggi
+    d'errore condivisi; cognitive 105 -> 87;
+  - R1015 supporto della wiki: messaggi d'errore condivisi, contatori in un modulo; cognitive
+    95 -> 85.
+- Gate INT117 (giro completo): backend completo verde, frontend 8942/8942, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT117 vs INT116): Error 1289 -> 1289, Warning 2770 -> 2770, somma cognitive
+  69616 -> 69502, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
