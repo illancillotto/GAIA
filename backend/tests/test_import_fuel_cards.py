@@ -426,3 +426,160 @@ def test_import_fuel_cards_partial_update_skip_transfer_notes_and_call_order(mon
         db.refresh(no_note)
         assert no_note.current_wc_operator_id == bianchi.id
         assert no_note.current_driver_raw == "Bianchi Luca"
+
+
+ASSIGNMENT_CASES = [
+    # (id, driver, open assignment operator, expected card operator, expected counters, expected history rows)
+    (
+        "no_driver",
+        None,
+        None,
+        None,
+        {"unmatched_drivers": 0, "assignments_created": 0, "assignments_closed": 0},
+        [],
+    ),
+    (
+        "unmatched_driver",
+        "Ignoto Tizio",
+        None,
+        None,
+        {"unmatched_drivers": 1, "assignments_created": 0, "assignments_closed": 0},
+        [],
+    ),
+    (
+        "unmatched_driver_keeps_open_assignment",
+        "Ignoto Tizio",
+        "Rossi",
+        None,
+        {"unmatched_drivers": 1, "assignments_created": 0, "assignments_closed": 0},
+        [("Rossi", "Rossi Mario", False, "Storico")],
+    ),
+    (
+        "matched_without_assignment",
+        "Rossi Mario",
+        None,
+        "Rossi",
+        {"unmatched_drivers": 0, "assignments_created": 1, "assignments_closed": 0},
+        [("Rossi", "Rossi Mario", True, "Import iniziale carta carburante")],
+    ),
+    (
+        "matched_same_operator",
+        "Mario Rossi",
+        "Rossi",
+        "Rossi",
+        {"unmatched_drivers": 0, "assignments_created": 0, "assignments_closed": 0},
+        [("Rossi", "Rossi Mario", False, "Storico")],
+    ),
+    (
+        "matched_other_operator",
+        "Bianchi, Luca (sostituto)",
+        "Rossi",
+        "Bianchi",
+        {"unmatched_drivers": 0, "assignments_created": 1, "assignments_closed": 1},
+        [
+            ("Rossi", "Rossi Mario", "closed", "Storico | Chiusura per cambio driver da import Excel"),
+            ("Bianchi", "Bianchi, Luca (sostituto)", True, "Cambio driver rilevato da import Excel"),
+        ],
+    ),
+]
+
+
+def test_import_fuel_cards_driver_matching_and_assignment_table() -> None:
+    for case_id, driver, existing, expected_operator, expected_counters, expected_rows in ASSIGNMENT_CASES:
+        setup_function()
+        with TestingSessionLocal() as db:
+            user = _create_user(db)
+            operators = {
+                "Rossi": _create_operator(db, wc_id=1, first_name="Mario", last_name="Rossi"),
+                "Bianchi": _create_operator(db, wc_id=2, first_name="Luca", last_name="Bianchi"),
+            }
+            names = {operator.id: name for name, operator in operators.items()}
+            card = _existing_card("P-1", prodotti="G", driver=None, operator_id=None)
+            db.add(card)
+            db.commit()
+            history_start = datetime(2026, 6, 1, 8, 0)
+            if existing is not None:
+                db.add(
+                    FuelCardAssignmentHistory(
+                        fuel_card_id=card.id,
+                        wc_operator_id=operators[existing].id,
+                        driver_raw="Rossi Mario",
+                        start_at=history_start,
+                        end_at=None,
+                        changed_by_user_id=user.id,
+                        source="manual",
+                        note="Storico",
+                    )
+                )
+                db.commit()
+            workbook = _make_workbook([["PAN", "Driver"], ["P-1", driver]])
+
+            result = import_fuel_cards(db=db, current_user=user, file_bytes=workbook)
+
+            counters = {key: getattr(result, key) for key in expected_counters}
+            assert counters == expected_counters, case_id
+            assert result.rows_read == 1, case_id
+            assert result.errors == [], case_id
+            db.refresh(card)
+            assert names.get(card.current_wc_operator_id) == expected_operator, case_id
+            assert card.current_driver_raw == driver, case_id
+
+            history = db.scalars(
+                select(FuelCardAssignmentHistory).order_by(FuelCardAssignmentHistory.start_at)
+            ).all()
+            rows = []
+            for item in history:
+                if item.end_at is None:
+                    state = item.start_at != history_start
+                else:
+                    state = "closed"
+                    assert item.end_at == history[-1].start_at, case_id
+                rows.append((names[item.wc_operator_id], item.driver_raw, state, item.note))
+                if state is True:
+                    assert item.source == "excel_import", case_id
+                    assert item.changed_by_user_id == user.id, case_id
+            assert rows == expected_rows, case_id
+
+
+CLOSING_SUFFIX = "Chiusura per cambio driver da import Excel"
+CLOSING_NOTE_CASES = [
+    (None, CLOSING_SUFFIX),
+    ("", CLOSING_SUFFIX),
+    ("   ", " | " + CLOSING_SUFFIX),
+    ("  Storico  ", "Storico | " + CLOSING_SUFFIX),
+    ("x" * 990, ("x" * 990 + " | " + CLOSING_SUFFIX)[:1000]),
+]
+
+
+def test_import_fuel_cards_transfer_closing_note_table() -> None:
+    for previous_note, expected_note in CLOSING_NOTE_CASES:
+        setup_function()
+        with TestingSessionLocal() as db:
+            user = _create_user(db)
+            rossi = _create_operator(db, wc_id=1, first_name="Mario", last_name="Rossi")
+            _create_operator(db, wc_id=2, first_name="Luca", last_name="Bianchi")
+            card = _existing_card("P-1", prodotti="G", driver="Rossi Mario", operator_id=rossi.id)
+            db.add(card)
+            db.commit()
+            previous = FuelCardAssignmentHistory(
+                fuel_card_id=card.id,
+                wc_operator_id=rossi.id,
+                driver_raw="Rossi Mario",
+                start_at=datetime(2026, 6, 1, 8, 0),
+                end_at=None,
+                changed_by_user_id=user.id,
+                source="manual",
+                note=previous_note,
+            )
+            db.add(previous)
+            db.commit()
+
+            result = import_fuel_cards(
+                db=db, current_user=user, file_bytes=_make_workbook([["PAN", "Driver"], ["P-1", "Bianchi Luca"]])
+            )
+
+            assert (result.assignments_closed, result.assignments_created) == (1, 1), previous_note
+            db.refresh(previous)
+            assert previous.note == expected_note, previous_note
+            assert len(previous.note) <= 1000
+            assert previous.end_at is not None

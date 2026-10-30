@@ -163,11 +163,13 @@ def import_fuel_cards(
 
         driver_raw = _normalize_text(row.get("Driver"))
         matched_operator = _match_operator(driver_raw, operator_lookup)
-        if driver_raw and matched_operator is None:
+        desired_operator_id = None
+        if matched_operator is not None:
+            desired_operator_id = matched_operator.id
+        elif driver_raw:
             unmatched_drivers += 1
 
         is_blocked = _parse_bool(row.get("Bloccata"))
-        desired_operator_id = matched_operator.id if matched_operator else None
 
         payload = {
             "codice": _normalize_text(row.get("Codice")),
@@ -210,32 +212,20 @@ def import_fuel_cards(
             .order_by(FuelCardAssignmentHistory.start_at.desc())
         )
 
-        if current_assignment is None:
-            db.add(
-                FuelCardAssignmentHistory(
-                    fuel_card_id=card.id,
-                    wc_operator_id=desired_operator_id,
-                    driver_raw=driver_raw,
-                    start_at=now,
-                    end_at=None,
-                    changed_by_user_id=current_user.id,
-                    source="excel_import",
-                    note="Import iniziale carta carburante",
-                )
-            )
-            assignments_created += 1
-            continue
+        note = "Import iniziale carta carburante"
+        if current_assignment is not None:
+            if current_assignment.wc_operator_id == desired_operator_id:
+                # No transfer detected; keep current assignment open.
+                continue
 
-        if current_assignment.wc_operator_id == desired_operator_id:
-            # No transfer detected; keep current assignment open.
-            continue
-
-        # Transfer detected: close current and open new.
-        current_assignment.end_at = now
-        current_assignment.note = (
-            (current_assignment.note or "").strip() + (" | " if current_assignment.note else "") + "Chiusura per cambio driver da import Excel"
-        )[:1000]
-        assignments_closed += 1
+            # Transfer detected: close current and open new.
+            current_assignment.end_at = now
+            closing_note = "Chiusura per cambio driver da import Excel"
+            if current_assignment.note:
+                closing_note = current_assignment.note.strip() + " | " + closing_note
+            current_assignment.note = closing_note[:1000]
+            assignments_closed += 1
+            note = "Cambio driver rilevato da import Excel"
 
         db.add(
             FuelCardAssignmentHistory(
@@ -246,7 +236,7 @@ def import_fuel_cards(
                 end_at=None,
                 changed_by_user_id=current_user.id,
                 source="excel_import",
-                note="Cambio driver rilevato da import Excel",
+                note=note,
             )
         )
         assignments_created += 1
