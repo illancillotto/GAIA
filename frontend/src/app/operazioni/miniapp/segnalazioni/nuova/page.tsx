@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
@@ -15,6 +14,7 @@ import { generateDraftId, markDraftPending, saveDraft } from "@/features/operazi
 import { errorMessageOr } from "@/lib/presentation";
 
 import { asLookupItems, type LookupItem, LookupSelect } from "./lookup-select";
+import { ReportFormFooter } from "./report-form-footer";
 
 const connectionCopy = {
   online: {
@@ -48,7 +48,6 @@ function NuovaSegnalazioneContent() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const syncStatus = () => setIsOnline(window.navigator.onLine);
     syncStatus();
     window.addEventListener("online", syncStatus);
@@ -147,16 +146,7 @@ function NuovaSegnalazioneContent() {
             <span className="label-caption">Descrizione</span>
             <textarea className="form-control mt-2 min-h-32" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Descrivi il problema rilevato sul campo" />
           </label>
-          {error ? <p className="text-sm text-red-700">{error}</p> : null}
-          {feedback ? <p className="text-sm text-emerald-700">{feedback}</p> : null}
-          <div className="flex flex-wrap gap-3">
-            <button type="submit" className="btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? "Invio..." : connection.submitLabel}
-            </button>
-            <Link href="/operazioni/miniapp/bozze" className="btn-secondary">
-              Apri bozze locali
-            </Link>
-          </div>
+          <ReportFormFooter error={error} feedback={feedback} isSubmitting={isSubmitting} submitLabel={connection.submitLabel} />
         </form>
       </OperazioniCollectionPanel>
     </div>

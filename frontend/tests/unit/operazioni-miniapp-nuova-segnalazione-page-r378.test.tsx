@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { type ReactNode, useLayoutEffect } from "react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import MiniAppNuovaSegnalazionePage from "@/app/operazioni/miniapp/segnalazioni/nuova/page";
@@ -13,8 +13,6 @@ const mocks = vi.hoisted(() => ({
   generateDraftId: vi.fn(),
   markDraftPending: vi.fn(),
   saveDraft: vi.fn(),
-  hideWindowDuringFirstCommit: { value: false },
-  browserWindow: { value: undefined as unknown },
 }));
 
 vi.mock("@/features/operazioni/api/client", () => ({
@@ -30,21 +28,6 @@ vi.mock("@/features/operazioni/utils/offline-drafts", () => ({
   markDraftPending: mocks.markDraftPending,
   saveDraft: mocks.saveDraft,
 }));
-
-vi.mock("@/components/operazioni/collection-layout", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/components/operazioni/collection-layout")>();
-  function OperazioniBreadcrumb(props: { items: { label: string; href?: string }[] }) {
-    useLayoutEffect(() => {
-      if (mocks.hideWindowDuringFirstCommit.value) {
-        mocks.hideWindowDuringFirstCommit.value = false;
-        mocks.browserWindow.value = window;
-        vi.stubGlobal("window", undefined);
-      }
-    }, []);
-    return <original.OperazioniBreadcrumb {...props} />;
-  }
-  return { ...original, OperazioniBreadcrumb };
-});
 
 vi.mock("@/components/operazioni/operazioni-module-page", () => ({
   OperazioniModulePage: ({
@@ -377,24 +360,5 @@ describe("MiniAppNuovaSegnalazionePage (R378 characterization)", () => {
     expect(removeSpy).toHaveBeenCalledWith("online", expect.any(Function));
     expect(removeSpy).toHaveBeenCalledWith("offline", expect.any(Function));
     removeSpy.mockRestore();
-  });
-
-  test("skips the connectivity subscription when window is unavailable and still loads lookups", async () => {
-    mocks.hideWindowDuringFirstCommit.value = true;
-    mocks.getReportCategories.mockImplementationOnce(async () => {
-      expect(globalThis.window).toBeUndefined();
-      vi.stubGlobal("window", mocks.browserWindow.value);
-      return [{ id: "cat-1", name: "Perdita" }];
-    });
-    const addSpy = vi.spyOn(window, "addEventListener");
-
-    render(<MiniAppNuovaSegnalazionePage />);
-    await waitForLookups();
-
-    expect(addSpy).not.toHaveBeenCalledWith("online", expect.any(Function));
-    expect(addSpy).not.toHaveBeenCalledWith("offline", expect.any(Function));
-    expect(optionTexts("Categoria")).toEqual(["=Seleziona categoria", "cat-1=Perdita"]);
-    expect(screen.getByText("Online")).toBeInTheDocument();
-    addSpy.mockRestore();
   });
 });
