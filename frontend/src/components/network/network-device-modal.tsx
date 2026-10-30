@@ -16,6 +16,7 @@ import {
   getNetworkDeviceAdminUrl,
   isPrivateNetworkIp,
 } from "@/lib/network-device-utils";
+import { errorMessageOr, optionalNumber } from "@/lib/presentation";
 import type { NetworkAssignedUserSummary, NetworkDevice } from "@/types/api";
 
 type NetworkDeviceModalProps = {
@@ -128,7 +129,7 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
         setAssignedUserSearch("");
         setDetailError(null);
       } catch (error) {
-        setDetailError(error instanceof Error ? error.message : "Errore nel caricamento dettaglio dispositivo");
+        setDetailError(errorMessageOr(error, "Errore nel caricamento dettaglio dispositivo"));
       } finally {
         setIsLoadingDetail(false);
       }
@@ -164,7 +165,7 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
       const updated = await updateNetworkDevice(token, selectedDevice!.id, {
         display_name: displayName || null,
         lifecycle_state: lifecycleState,
-        assigned_user_id: lifecycleState === "retired" ? null : assignedUserId ? Number(assignedUserId) : null,
+        assigned_user_id: lifecycleState === "retired" ? null : optionalNumber(assignedUserId),
         asset_label: assetLabel || null,
         notes: notes || null,
         is_known_device: isKnownDevice,
@@ -173,7 +174,7 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
       setSaveMessage("Scheda dispositivo aggiornata.");
       onUpdated?.(updated);
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore salvataggio dispositivo");
+      setSaveError(errorMessageOr(error, "Errore salvataggio dispositivo"));
     } finally {
       setIsSaving(false);
     }
@@ -197,16 +198,13 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
         })
       : sortedUsers;
   const trackedDeviceSubject = selectedDevice ? trackedSubjectMap.get(buildDeviceTrackingKey(selectedDevice.id)) : null;
-  const selectedDetentore =
-    assignedUserId && assignedUserId !== ""
-      ? applicationUsers.find((user) => String(user.id) === assignedUserId) ?? null
-      : null;
+  // Con assignedUserId vuoto nessun id numerico coincide con "": la ricerca restituisce undefined, letto solo via `?.`.
+  const selectedDetentore = applicationUsers.find((user) => String(user.id) === assignedUserId);
   const currentAssignedUserLabel =
     selectedDetentore?.full_name ||
     selectedDetentore?.username ||
     selectedDevice?.assigned_user?.full_name ||
-    selectedDevice?.assigned_user?.username ||
-    null;
+    selectedDevice?.assigned_user?.username;
   const deviceLabel =
     selectedDevice?.resolved_label || selectedDevice?.display_name || selectedDevice?.hostname || selectedDevice?.ip_address;
 
@@ -679,8 +677,6 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
                       {selectedDevice.traffic_summary?.recent_events.length ? (
                         selectedDevice.traffic_summary.recent_events.map((event) => {
                           const eventType = formatEventType(event.event_type);
-                          const peerTrackKey = event.peer_ip ? buildNetworkTrackingKey("ip", event.peer_ip) : null;
-                          const domainTrackKey = event.peer_label ? buildNetworkTrackingKey("domain", event.peer_label) : null;
                           return (
                           <div key={event.id} className="rounded-lg border border-gray-100 px-4 py-3">
                             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -716,11 +712,11 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
                                   </a>
                                   <NetworkTrackToggle
                                     compact
-                                    tracked={Boolean(event.tracked_peer_ip_subject_id || trackedSubjectMap.get(peerTrackKey!))}
+                                    tracked={Boolean(event.tracked_peer_ip_subject_id || trackedSubjectMap.get(buildNetworkTrackingKey("ip", event.peer_ip)))}
                                     label="Traccia IP"
-                                    busy={trackingBusyKey === peerTrackKey}
+                                    busy={trackingBusyKey === buildNetworkTrackingKey("ip", event.peer_ip)}
                                     onClick={() =>
-                                      void handleTrackSubject(peerTrackKey!, {
+                                      void handleTrackSubject(buildNetworkTrackingKey("ip", event.peer_ip!), {
                                         entity_type: "ip",
                                         value: event.peer_ip!,
                                         label: event.peer_label && event.peer_label !== event.peer_ip ? event.peer_label : null,
@@ -732,11 +728,11 @@ export function NetworkDeviceModal({ token, deviceId, open, onClose, onUpdated }
                               {event.peer_label ? (
                                 <NetworkTrackToggle
                                   compact
-                                  tracked={Boolean(event.tracked_peer_label_subject_id || trackedSubjectMap.get(domainTrackKey!))}
+                                  tracked={Boolean(event.tracked_peer_label_subject_id || trackedSubjectMap.get(buildNetworkTrackingKey("domain", event.peer_label)))}
                                   label="Traccia dominio"
-                                  busy={trackingBusyKey === domainTrackKey}
+                                  busy={trackingBusyKey === buildNetworkTrackingKey("domain", event.peer_label)}
                                   onClick={() =>
-                                    void handleTrackSubject(domainTrackKey!, {
+                                    void handleTrackSubject(buildNetworkTrackingKey("domain", event.peer_label!), {
                                       entity_type: "domain",
                                       value: event.peer_label!,
                                     })

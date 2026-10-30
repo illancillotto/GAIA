@@ -364,6 +364,51 @@ describe("NetworkDeviceModal", () => {
     expect(await screen.findByText("Attivazione fallita")).toBeInTheDocument();
   });
 
+  test("event toggles take tracked and busy state from the event peer ip and domain keys", async () => {
+    mocks.listSubjects.mockResolvedValue([
+      makeSubject({ id: 3, entity_type: "ip", normalized_value: "10.0.0.3" }),
+      makeSubject({ id: 4, entity_type: "domain", normalized_value: "example.org" }),
+    ]);
+    const pendingCreates: Array<(value: NetworkTrackedSubject) => void> = [];
+    mocks.createSubject.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pendingCreates.push(resolve);
+        }),
+    );
+    renderModal("admin");
+    await waitForDetail();
+    await waitFor(() => expect(mocks.listSubjects).toHaveBeenCalled());
+
+    // Traccia IP: 3 peer + eventi 101, 102, 104 (10.0.0.3), 105 (10.0.0.6), 106.
+    const ipToggles = screen.getAllByRole("button", { name: /Traccia IP/ });
+    await waitFor(() => expect(ipToggles[5]).toHaveAttribute("title", "Elemento gia tracciato"));
+    expect(ipToggles[6]).toHaveAttribute("title", "Traccia questo elemento");
+    // Traccia dominio: eventi 101, 102, 103 (example.org), 106.
+    const domainToggles = screen.getAllByRole("button", { name: /Traccia dominio/ });
+    expect(domainToggles[2]).toHaveAttribute("title", "Elemento gia tracciato");
+    expect(domainToggles[3]).toHaveAttribute("title", "Traccia questo elemento");
+
+    fireEvent.click(domainToggles[2]);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "..." })).toHaveLength(1));
+    expect(domainToggles[2]).toBeDisabled();
+    expect(mocks.createSubject).toHaveBeenLastCalledWith("token", { entity_type: "domain", value: "example.org" });
+    await act(async () => {
+      pendingCreates[0](makeSubject({ id: 4, entity_type: "domain", normalized_value: "example.org" }));
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "..." })).not.toBeInTheDocument());
+
+    fireEvent.click(ipToggles[6]);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "..." })).toHaveLength(1));
+    expect(ipToggles[6]).toBeDisabled();
+    expect(ipToggles[5]).not.toBeDisabled();
+    expect(mocks.createSubject).toHaveBeenLastCalledWith("token", { entity_type: "ip", value: "10.0.0.6", label: null });
+    await act(async () => {
+      pendingCreates[1](makeSubject({ id: 5, entity_type: "ip", normalized_value: "10.0.0.6" }));
+    });
+    await waitFor(() => expect(ipToggles[6]).toHaveAttribute("title", "Elemento gia tracciato"));
+  });
+
   test.each(["viewer", "hr_manager"])("%s never calls tracking APIs and sees no toggle, while the rest of the modal works", async (role) => {
     const onUpdated = vi.fn();
     mocks.updateDevice.mockResolvedValue(makeDevice({ display_name: "Nuovo nome" }));
@@ -548,6 +593,8 @@ describe("NetworkDeviceModal", () => {
     expect(within(option).getByText(/inattivo/)).toBeInTheDocument();
     fireEvent.click(option);
     expect(screen.getAllByText("Selezionato").length).toBe(1);
+    const currentSelection = () => within(screen.getByText("Selezione corrente").parentElement!);
+    expect(currentSelection().getByText("bverdi")).toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "ross" } });
     expect(screen.getByRole("button", { name: /Mario Rossi/ })).toBeInTheDocument();
@@ -556,6 +603,8 @@ describe("NetworkDeviceModal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Rimuovi" }));
     expect(screen.getByRole("button", { name: "Rimuovi" })).toBeDisabled();
+    // Senza id selezionato la selezione corrente ricade sull'assegnatario del dispositivo caricato.
+    expect(currentSelection().getByText("Mario Rossi")).toBeInTheDocument();
 
     fireEvent.change(screen.getByPlaceholderText("Fallback se non esiste un utente associato"), { target: { value: "" } });
     fireEvent.change(screen.getByPlaceholderText("es. PRN-PROT-01"), { target: { value: "" } });
