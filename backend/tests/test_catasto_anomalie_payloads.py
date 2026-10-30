@@ -360,3 +360,59 @@ def test_val06_non_dict_payload_is_enriched_from_utenza() -> None:
     }
     assert payload == expected
     assert list(payload) == list(expected)
+
+
+_TYPE_TABLE_UTENZA = CatUtenzaIrrigua(
+    sup_irrigabile_mq=Decimal("10.00"),
+    sup_catastale_mq=Decimal("12.00"),
+    ind_spese_fisse=None,
+    imponibile_sf=Decimal("20.00"),
+)
+
+
+@pytest.mark.parametrize(
+    ("tipo", "dati_json", "utenza", "expected"),
+    [
+        (
+            "DIR-01-superficie_coltura_superata",
+            {"sup_irrigata_mq": "5", "superficie_riferimento_mq": "2"},
+            _TYPE_TABLE_UTENZA,
+            {"sup_irrigata_mq": "5", "superficie_riferimento_mq": "2", "eccedenza_mq": "3.00"},
+        ),
+        (
+            "DIR-02-superficie_totale_da_verificare",
+            {"domanda_particella_ids": ["r1"]},
+            None,
+            {
+                "domanda_particella_ids": ["r1"],
+                "righe_domanda_count": 1,
+                "causa_superficie": "riga_singola",
+            },
+        ),
+        ("VAL-06-imponibile", {"nota": "x"}, None, {"nota": "x"}),
+        ("VAL-06-imponibile", {}, None, None),
+        (
+            "VAL-06-imponibile",
+            {"nota": "x"},
+            _TYPE_TABLE_UTENZA,
+            {
+                "nota": "x",
+                "sup_irrigabile_mq": 10.0,
+                "sup_catastale_mq": 12.0,
+                "imponibile_registrato": 20.0,
+            },
+        ),
+        ("VAL-06-imponibile", {}, CatUtenzaIrrigua(), None),
+        ("VAL-01-generica", {"nota": "x"}, _TYPE_TABLE_UTENZA, {"nota": "x"}),
+        ("VAL-01-generica", {}, _TYPE_TABLE_UTENZA, None),
+    ],
+)
+def test_payload_by_anomaly_type_table(tipo, dati_json, utenza, expected) -> None:
+    payload = build_anomalia_payload(CatAnomalia(tipo=tipo, dati_json=dati_json), utenza)
+
+    assert payload == expected
+    if expected is not None:
+        assert list(payload) == list(expected)
+        assert [type(value) for value in payload.values()] == [
+            type(value) for value in expected.values()
+        ]

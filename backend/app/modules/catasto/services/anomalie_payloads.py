@@ -92,13 +92,7 @@ def _enrich_domande_irrigue_surface_payload(payload: dict[str, Any]) -> dict[str
     return payload
 
 
-def build_anomalia_payload(anomalia: CatAnomalia, utenza: CatUtenzaIrrigua | None = None) -> dict | None:
-    payload = dict(anomalia.dati_json) if isinstance(anomalia.dati_json, dict) else {}
-    if anomalia.tipo in DIR_SURFACE_ANOMALY_TYPES:
-        payload = _enrich_domande_irrigue_surface_payload(payload)
-    if anomalia.tipo != "VAL-06-imponibile" or utenza is None:
-        return payload or None
-
+def _enrich_val06_imponibile_payload(payload: dict[str, Any], utenza: CatUtenzaIrrigua) -> None:
     sup_irrigabile = _to_float(utenza.sup_irrigabile_mq, 2)
     sup_catastale = _to_float(utenza.sup_catastale_mq, 2)
     indice_spese_fisse = _to_float(utenza.ind_spese_fisse, 4)
@@ -111,14 +105,16 @@ def build_anomalia_payload(anomalia: CatAnomalia, utenza: CatUtenzaIrrigua | Non
         "imponibile_registrato": imponibile_registrato,
     }
     payload.update({name: value for name, value in utenza_fields.items() if value is not None})
+    if indice_spese_fisse is None:
+        return
 
-    if sup_irrigabile is not None and indice_spese_fisse is not None:
+    if sup_irrigabile is not None:
         atteso_irrigabile = round(sup_irrigabile * indice_spese_fisse, 2)
         payload["atteso"] = atteso_irrigabile
         if imponibile_registrato is not None:
             payload["delta"] = round(abs(imponibile_registrato - atteso_irrigabile), 4)
 
-    if sup_catastale is not None and indice_spese_fisse is not None:
+    if sup_catastale is not None:
         atteso_catastale = round(sup_catastale * indice_spese_fisse, 2)
         payload["atteso_catastale"] = atteso_catastale
         if imponibile_registrato is not None:
@@ -126,4 +122,11 @@ def build_anomalia_payload(anomalia: CatAnomalia, utenza: CatUtenzaIrrigua | Non
             payload["delta_vs_catastale"] = delta_vs_catastale
             payload["coincide_con_catastale"] = delta_vs_catastale <= 0.01
 
+
+def build_anomalia_payload(anomalia: CatAnomalia, utenza: CatUtenzaIrrigua | None = None) -> dict | None:
+    payload = dict(anomalia.dati_json) if isinstance(anomalia.dati_json, dict) else {}
+    if anomalia.tipo in DIR_SURFACE_ANOMALY_TYPES:
+        payload = _enrich_domande_irrigue_surface_payload(payload)
+    if anomalia.tipo == "VAL-06-imponibile" and utenza is not None:
+        _enrich_val06_imponibile_payload(payload, utenza)
     return payload or None
