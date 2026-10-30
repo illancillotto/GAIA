@@ -891,11 +891,24 @@ def work_hours_analytics(
     def _activity_minutes(a: OperatorActivity) -> int:
         return int(a.duration_minutes_calculated or a.duration_minutes_declared or 0)
 
-    # Time series (hours)
+    # Time series (hours), per operator/team aggregates and catalog ids in a single pass
     hours_by_period: dict[str, float] = defaultdict(float)
+    hours_by_user: dict = defaultdict(float)
+    count_by_user: dict = defaultdict(int)
+    hours_by_team: dict = defaultdict(float)
+    members_by_team: dict = defaultdict(set)
+    catalog_ids: set = set()
     for a in activities:
-        key = _period_key(a.started_at, granularity)
-        hours_by_period[key] += _activity_minutes(a) / 60
+        hours = _activity_minutes(a) / 60
+        hours_by_period[_period_key(a.started_at, granularity)] += hours
+        catalog_ids.add(a.activity_catalog_id)
+        if a.operator_user_id:
+            hours_by_user[a.operator_user_id] += hours
+            count_by_user[a.operator_user_id] += 1
+            # Read back only for the teams in hours_by_team, so a team-less activity adds nothing.
+            members_by_team[a.team_id].add(a.operator_user_id)
+        if a.team_id:
+            hours_by_team[a.team_id] += hours
 
     time_series = [
         TimeSeriesPoint(period=p, value=round(hours_by_period[p], 1))
@@ -903,12 +916,6 @@ def work_hours_analytics(
     ]
 
     # By operator
-    hours_by_user: dict = defaultdict(float)
-    count_by_user: dict = defaultdict(int)
-    for a in activities:
-        if a.operator_user_id:
-            hours_by_user[a.operator_user_id] += _activity_minutes(a) / 60
-            count_by_user[a.operator_user_id] += 1
     users_map = _rows_by_id(db, ApplicationUser, set(hours_by_user))
 
     top_users = sorted(hours_by_user, key=hours_by_user.__getitem__, reverse=True)[:15]
@@ -923,13 +930,6 @@ def work_hours_analytics(
     ]
 
     # By team (via team_membership in the period)
-    hours_by_team: dict = defaultdict(float)
-    members_by_team: dict = defaultdict(set)
-    for a in activities:
-        if a.team_id:
-            hours_by_team[a.team_id] += _activity_minutes(a) / 60
-            if a.operator_user_id:
-                members_by_team[a.team_id].add(a.operator_user_id)
     teams_map = _rows_by_id(db, Team, set(hours_by_team))
 
     by_team_out = [
@@ -943,7 +943,6 @@ def work_hours_analytics(
     ]
 
     # By activity category
-    catalog_ids = {a.activity_catalog_id for a in activities}
     catalog_map = _rows_by_id(db, ActivityCatalog, catalog_ids)
 
     hours_by_cat: dict = defaultdict(float)
