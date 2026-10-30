@@ -3,11 +3,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { createUtenzeSubject, previewLookupUtenzeAnprByCf } from "@/lib/api";
+import { errorMessageOr } from "@/lib/presentation";
 import type { UtenzeSubjectCreateInput } from "@/types/api";
 
-function normalizeCfForAnpr(value: string): string {
-  return value.replace(/\s+/g, "").toUpperCase();
-}
+import {
+  FieldGrid,
+  FormSection,
+  UtenzeCreateSubjectAnprSection,
+  normalizeCfForAnpr,
+} from "./utenze-create-subject-sections";
 
 function normalizeIdentifierPart(value: string): string {
   return value
@@ -49,30 +53,6 @@ function buildSourceNameRaw(
 function strOrNull(raw: string): string | null {
   const t = raw.trim();
   return t || null;
-}
-
-const ANPR_STATO_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "", label: "Non impostato" },
-  { value: "alive", label: "Presente / vivente" },
-  { value: "deceased", label: "Decesso" },
-  { value: "not_found_anpr", label: "Non trovato ANPR" },
-  { value: "cancelled_anpr", label: "Annullato ANPR" },
-  { value: "error", label: "Errore verifica" },
-  { value: "unknown", label: "Non noto" },
-];
-
-function FormSection({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-2xl border border-[#dfe8df] bg-[#f9fbf9] px-4 py-4">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6B8A78]">{title}</p>
-      <p className="mt-1 text-xs text-gray-500">{subtitle}</p>
-      <div className="mt-4 space-y-4">{children}</div>
-    </section>
-  );
-}
-
-function FieldGrid({ children }: { children: React.ReactNode }) {
-  return <div className="grid gap-4 md:grid-cols-2">{children}</div>;
 }
 
 type UtenzeCreateSubjectTriggerProps = {
@@ -223,14 +203,12 @@ export function UtenzeCreateSubjectTrigger({
         setPersonStatoAnpr(res.stato_anpr);
       }
       if (res.data_decesso) {
-        const raw = res.data_decesso;
-        setPersonDataDecesso(raw.length >= 10 ? raw.slice(0, 10) : raw);
+        setPersonDataDecesso(res.data_decesso.slice(0, 10));
       }
-      const suffix =
-        typeof res.calls_made === "number" && res.calls_made > 0 ? ` · ${res.calls_made} chiamata/e PDND` : "";
+      const suffix = res.calls_made > 0 ? ` · ${res.calls_made} chiamata/e PDND` : "";
       setAnprLookupMessage(`${res.message}${suffix}`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Errore interrogazione ANPR";
+      const message = errorMessageOr(error, "Errore interrogazione ANPR");
       setAnprLookupMessage(message);
       setResolvedAnprId(null);
     } finally {
@@ -270,7 +248,7 @@ export function UtenzeCreateSubjectTrigger({
         email: strOrNull(personEmail),
         telefono: strOrNull(personTelefono),
         note: strOrNull(personNote),
-        anpr_id: resolvedAnprId?.trim() || null,
+        anpr_id: resolvedAnprId,
         stato_anpr: strOrNull(personStatoAnpr),
         data_decesso: strOrNull(personDataDecesso),
         luogo_decesso_comune: strOrNull(personLuogoDecesso),
@@ -296,7 +274,7 @@ export function UtenzeCreateSubjectTrigger({
       resetFormFields();
       await onCreated?.();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Errore creazione utente";
+      const message = errorMessageOr(error, "Errore creazione utente");
       if (message.toLowerCase().includes("codice fiscale")) {
         setDuplicateCfMessage(message);
       } else {
@@ -479,55 +457,20 @@ export function UtenzeCreateSubjectTrigger({
                       </FieldGrid>
                     </FormSection>
 
-                    <FormSection
-                      title="ANPR e stato di vita"
-                      subtitle="«Recupera dati» interroga PDND su questo codice fiscale e salva l&apos;id soggetto in automatico alla creazione. Richiede ruolo reviewer/admin/super_admin. Stato, data decesso e luogo restano modificabili a mano se serve."
-                    >
-                      <FieldGrid>
-                        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
-                          <button
-                            className="btn-secondary shrink-0"
-                            disabled={
-                              anprLookupLoading || isSaving || normalizeCfForAnpr(personCf).length < 14
-                            }
-                            type="button"
-                            onClick={() => void fetchAnprPreview()}
-                          >
-                            {anprLookupLoading ? "Recupero in corso…" : "Recupera dati"}
-                          </button>
-                          {resolvedAnprId ? (
-                            <span className="text-xs text-gray-600">
-                              Id soggetto ANPR acquisito: <span className="font-mono text-gray-900">{resolvedAnprId}</span>
-                            </span>
-                          ) : (
-                            <span className="text-xs text-gray-500">L&apos;id ANPR non è editabile: viene valorizzato solo dal recupero o lasciato vuoto.</span>
-                          )}
-                        </div>
-                        {anprLookupMessage ? (
-                          <p className="rounded-lg border border-[#dfe8df] bg-white px-3 py-2 text-xs text-gray-700 md:col-span-2">
-                            {anprLookupMessage}
-                          </p>
-                        ) : null}
-                        <label className="block text-sm font-medium text-gray-700 md:col-span-2">
-                          Stato ANPR (stato_anpr)
-                          <select className="form-control mt-1" value={personStatoAnpr} onChange={(event) => setPersonStatoAnpr(event.target.value)}>
-                            {ANPR_STATO_OPTIONS.map((opt, idx) => (
-                              <option key={`${idx}-${opt.value}`} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="block text-sm font-medium text-gray-700">
-                          Data decesso
-                          <input className="form-control mt-1" type="date" value={personDataDecesso} onChange={(event) => setPersonDataDecesso(event.target.value)} />
-                        </label>
-                        <label className="block text-sm font-medium text-gray-700">
-                          Comune decesso / luogo
-                          <input className="form-control mt-1" value={personLuogoDecesso} onChange={(event) => setPersonLuogoDecesso(event.target.value)} maxLength={100} />
-                        </label>
-                      </FieldGrid>
-                    </FormSection>
+                    <UtenzeCreateSubjectAnprSection
+                      personCf={personCf}
+                      isSaving={isSaving}
+                      resolvedAnprId={resolvedAnprId}
+                      anprLookupMessage={anprLookupMessage}
+                      anprLookupLoading={anprLookupLoading}
+                      onLookup={fetchAnprPreview}
+                      personStatoAnpr={personStatoAnpr}
+                      setPersonStatoAnpr={setPersonStatoAnpr}
+                      personDataDecesso={personDataDecesso}
+                      setPersonDataDecesso={setPersonDataDecesso}
+                      personLuogoDecesso={personLuogoDecesso}
+                      setPersonLuogoDecesso={setPersonLuogoDecesso}
+                    />
                   </>
                 ) : (
                   <FormSection title="Società (ana_companies)" subtitle="Tutti i campi valorizzabili sulla persona giuridica.">
