@@ -14,6 +14,8 @@ import { ServerIcon } from "@/components/ui/icons";
 import { getStorageAlerts, getStorageLatestMetric, recalculateStorage } from "@/features/operazioni/api/client";
 import { errorMessageOr } from "@/lib/presentation";
 
+import { StorageStatusPanel, type StorageUsageVariant } from "./storage-status-panel";
+
 type StorageMetric = {
   measured_at: string;
   total_bytes_used: number;
@@ -75,6 +77,7 @@ function StorageContent() {
   const percentageUsed = metric?.percentage_used ?? 0;
   const usedLabel = formatBytes(metric?.total_bytes_used ?? 0);
   const quotaLabel = formatBytes(metric?.quota_bytes ?? 0);
+  const usageVariant: StorageUsageVariant = percentageUsed >= 95 ? "danger" : percentageUsed >= 70 ? "warning" : "success";
 
   return (
     <div className="page-stack">
@@ -107,38 +110,18 @@ function StorageContent() {
       <OperazioniMetricStrip>
         <MetricCard label="Spazio utilizzato" value={usedLabel} sub="Occupazione attuale allegati" />
         <MetricCard label="Quota totale" value={quotaLabel} sub="Capienza configurata" />
-        <MetricCard label="Percentuale" value={`${percentageUsed.toFixed(1)}%`} sub="Quota consumata" variant={percentageUsed >= 95 ? "danger" : percentageUsed >= 70 ? "warning" : "success"} />
+        <MetricCard label="Percentuale" value={`${percentageUsed.toFixed(1)}%`} sub="Quota consumata" variant={usageVariant} />
         <MetricCard label="Alert attivi" value={alerts.length} sub="Soglie attualmente superate" variant={alerts.length > 0 ? "warning" : "default"} />
       </OperazioniMetricStrip>
 
-      <OperazioniCollectionPanel
-        title="Stato storage"
-        description="Dettagli dell'ultimo rilievo quota e segnalazione delle soglie già oltrepassate."
-        count={alerts.length}
-      >
-        {isLoading ? (
-          <p className="text-sm text-gray-500">Caricamento storage in corso.</p>
-        ) : (
-          <div className="grid gap-4 lg:grid-cols-[1.15fr,0.85fr]">
-            <div className="rounded-2xl border border-[#e6ebe5] bg-[#fbfcfa] p-5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#667267]">Occupazione</p>
-              <div className="mt-4 h-3 overflow-hidden rounded-full bg-[#e8ede8]">
-                <div
-                  className={`h-full rounded-full ${percentageUsed >= 95 ? "bg-rose-500" : percentageUsed >= 70 ? "bg-amber-500" : "bg-emerald-500"}`}
-                  style={{ width: `${Math.min(percentageUsed, 100)}%` }}
-                />
-              </div>
-              <p className="mt-3 text-sm text-gray-600">{usedLabel} usati su {quotaLabel}.</p>
-            </div>
-            <div className="rounded-2xl border border-[#e6ebe5] bg-[#fbfcfa] p-5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#667267]">Alert live</p>
-              <p className="mt-3 text-sm text-gray-600">
-                {alerts.length > 0 ? `${alerts.length} soglie attive richiedono presidio.` : "Nessuna soglia attiva al momento."}
-              </p>
-            </div>
-          </div>
-        )}
-      </OperazioniCollectionPanel>
+      <StorageStatusPanel
+        isLoading={isLoading}
+        alertCount={alerts.length}
+        percentageUsed={percentageUsed}
+        usageVariant={usageVariant}
+        usedLabel={usedLabel}
+        quotaLabel={quotaLabel}
+      />
 
       <OperazioniCollectionPanel
         title="Soglie alert"
