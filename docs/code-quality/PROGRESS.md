@@ -16794,3 +16794,25 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT113 vs INT112): Error 1296 -> 1293, Warning 2768 -> 2773, somma cognitive
   69845 -> 69822, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 128 (giro completo, ridotta)
+
+- 3 autori per spazio disco (circa 10 GB liberi). Il bacino di candidati medi (cognitive 18-55) non
+  ancora tentati e quasi esaurito: le prossime ondate lavoreranno soprattutto su callable grandi
+  con riduzioni parziali.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1004 applicazione dell'allineamento ADE: 11 fallback `or 0` irraggiungibili rimossi (rowcount
+    tipato int nelle versioni pinnate, contatori da una SELECT di soli aggregati COUNT); identita
+    byte-identica su 36 execute in 7 scenari con sessione finta; cognitive 53 -> 18, resta error
+    LOC e params; 6 fixture di test portate da None a 0 (valori non restituibili dal driver);
+  - R1006 dettaglio utente NAS: ranking del livello di gruppo duplicato condiviso, ramo morto
+    rimosso con prova sull'invariante, sezioni in un modulo; cognitive 53 -> 13, resta error LOC;
+  - R1005 finalizzazione dello shapefile dei distretti: fallback rowcount e rilettura del batch
+    morti rimossi; identita byte-identica su 69 statement; cyclomatic 23 -> 16, resta error;
+    num_distretto non toccato.
+- Gate INT114 (giro completo): backend completo verde, frontend 8904/8904, smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT114 vs INT113): Error 1293 -> 1289, Warning 2773 -> 2773, somma cognitive
+  69822 -> 69736, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
