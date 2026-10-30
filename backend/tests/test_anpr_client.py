@@ -549,6 +549,24 @@ def test_has_deceased_info_characterization(info_items: list[dict], expected: bo
     assert AnprClient._has_deceased_info(info_items) is expected
 
 
+# Each item is negative only because of the blanked field: any needle leaking from a falsy JSON value flips it.
+_FALSY_FIELD_ITEMS = {
+    "chiave": {"valore": "N", "valoreTesto": "si", "dettaglio": "deceduto"},
+    "valoreTesto": {"chiave": "data morte", "valore": "N", "dettaglio": "nessun match"},
+    "dettaglio": {"chiave": "verifica data morte", "valore": "N", "valoreTesto": "no"},
+    "valore": {"chiave": "stato", "dettaglio": "evento morte registrato"},
+}
+
+
+@pytest.mark.parametrize("field", list(_FALSY_FIELD_ITEMS))
+@pytest.mark.parametrize("falsy", [None, False, 0, 0.0, -0.0, "", [], {}], ids=repr)
+def test_has_deceased_info_falsy_json_values_never_signal_death(field: str, falsy: object) -> None:
+    item = {**_FALSY_FIELD_ITEMS[field], field: falsy}
+
+    assert AnprClient._has_deceased_info([item]) is False
+    assert AnprClient._has_deceased_info([item, {"chiave": "data morte", "valore": "S"}]) is True
+
+
 _C004_DEATH_INFO = {"chiave": "data decesso", "valoreTesto": "si", "valoreData": "2024-02-03"}
 
 
