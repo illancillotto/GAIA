@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { ProtectedPage } from "@/components/app/protected-page";
+import { ElaborazioneArchiveViewOption } from "@/components/elaborazioni/archive-view-option";
 import { ElaborazioneHero, ElaborazioneMiniStat, ElaborazioneNoticeCard, ElaborazionePanelHeader } from "@/components/elaborazioni/module-chrome";
 import { ElaborazioneStatusBadge } from "@/components/elaborazioni/status-badge";
 import { ElaborazioneWorkspaceModal } from "@/components/elaborazioni/workspace-modal";
@@ -173,6 +174,22 @@ export function ElaborazioneArchiveWorkspaceContent({
 
   function openWorkspaceModal(href: string, title: string, description?: string): void {
     setModalState({ href, title, description });
+  }
+
+  function openDocumentsArchive(): void {
+    openWorkspaceModal(
+      "/catasto/archive?view=documents",
+      "Archivio documenti",
+      "Vista documentale aperta in modale per mantenere il contesto dell'archivio elaborazioni.",
+    );
+  }
+
+  function openBatchesArchive(): void {
+    openWorkspaceModal(
+      "/elaborazioni/batches",
+      "Archivio batch",
+      "Vista batch aperta in modale per evitare navigazioni fuori dal workspace corrente.",
+    );
   }
 
   useEffect(() => {
@@ -600,52 +617,20 @@ export function ElaborazioneArchiveWorkspaceContent({
             description="Batch per la parte operativa. Documenti per l'output PDF e la ricerca archivistica."
           />
           <div className="grid gap-4 p-6 md:grid-cols-2">
-            <button
-              className={`rounded-[24px] border p-5 text-left transition ${activeView === "documents" ? "border-[#1D4E35] bg-[#eef6f0] shadow-sm" : "border-gray-200 bg-white hover:border-gray-300"}`}
-              onClick={() =>
-                activeView === "documents"
-                  ? undefined
-                  : openWorkspaceModal(
-                      "/catasto/archive?view=documents",
-                      "Archivio documenti",
-                      "Vista documentale aperta in modale per mantenere il contesto dell'archivio elaborazioni.",
-                    )
-              }
-              type="button"
-            >
-              <div className="flex items-center gap-3">
-                <div className={`rounded-2xl p-3 ${activeView === "documents" ? "bg-[#1D4E35] text-white" : "bg-gray-100 text-gray-700"}`}>
-                  <DocumentIcon className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-base font-semibold text-gray-900">Documenti</p>
-                  <p className="mt-1 text-sm leading-6 text-gray-600">Ricerca PDF, selezione multipla, ZIP e viewer inline.</p>
-                </div>
-              </div>
-            </button>
-            <button
-              className={`rounded-[24px] border p-5 text-left transition ${activeView === "batches" ? "border-[#1D4E35] bg-[#eef6f0] shadow-sm" : "border-gray-200 bg-white hover:border-gray-300"}`}
-              onClick={() =>
-                activeView === "batches"
-                  ? undefined
-                  : openWorkspaceModal(
-                      "/elaborazioni/batches",
-                      "Archivio batch",
-                      "Vista batch aperta in modale per evitare navigazioni fuori dal workspace corrente.",
-                    )
-              }
-              type="button"
-            >
-              <div className="flex items-center gap-3">
-                <div className={`rounded-2xl p-3 ${activeView === "batches" ? "bg-[#1D4E35] text-white" : "bg-gray-100 text-gray-700"}`}>
-                  <RefreshIcon className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-base font-semibold text-gray-900">Batch</p>
-                  <p className="mt-1 text-sm leading-6 text-gray-600">Monitoraggio lotti, retry, annullamento e accesso al dettaglio.</p>
-                </div>
-              </div>
-            </button>
+            <ElaborazioneArchiveViewOption
+              active={activeView === "documents"}
+              description="Ricerca PDF, selezione multipla, ZIP e viewer inline."
+              icon={DocumentIcon}
+              onOpen={openDocumentsArchive}
+              title="Documenti"
+            />
+            <ElaborazioneArchiveViewOption
+              active={activeView === "batches"}
+              description="Monitoraggio lotti, retry, annullamento e accesso al dettaglio."
+              icon={RefreshIcon}
+              onOpen={openBatchesArchive}
+              title="Batch"
+            />
           </div>
         </article>
       ) : null}

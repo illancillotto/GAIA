@@ -272,6 +272,28 @@ describe("ElaborazioneArchiveWorkspace hero and view selector", () => {
     ).toBeInTheDocument();
   });
 
+  test.each([
+    { view: "documents" as const, active: /^Documenti/, inactive: /^Batch/ },
+    { view: "batches" as const, active: /^Batch/, inactive: /^Documenti/ },
+  ])("view selector highlights the active $view option card and its icon", async ({ view, active, inactive }) => {
+    render(<ElaborazioneArchiveWorkspaceContent initialView={view} embedded />);
+    await waitFor(() => expect(apiMocks.getElaborazioneBatches).toHaveBeenCalledTimes(1));
+
+    const activeButton = screen.getByRole("button", { name: active });
+    const inactiveButton = screen.getByRole("button", { name: inactive });
+    expect(activeButton).toHaveAttribute("type", "button");
+    expect(activeButton).toHaveClass("rounded-[24px]", "border-[#1D4E35]", "bg-[#eef6f0]", "shadow-sm");
+    expect(activeButton).not.toHaveClass("border-gray-200");
+    expect(inactiveButton).toHaveClass("rounded-[24px]", "border-gray-200", "bg-white", "hover:border-gray-300");
+    expect(inactiveButton).not.toHaveClass("border-[#1D4E35]");
+    expect(activeButton.querySelector(".rounded-2xl")).toHaveClass("bg-[#1D4E35]", "text-white");
+    expect(inactiveButton.querySelector(".rounded-2xl")).toHaveClass("bg-gray-100", "text-gray-700");
+    expect(activeButton.querySelector(".rounded-2xl svg")).toHaveClass("h-5", "w-5");
+    expect(inactiveButton.querySelector(".rounded-2xl svg")).toHaveClass("h-5", "w-5");
+    expect(screen.getByText("Ricerca PDF, selezione multipla, ZIP e viewer inline.")).toHaveClass("mt-1", "text-sm", "leading-6", "text-gray-600");
+    expect(screen.getByText("Monitoraggio lotti, retry, annullamento e accesso al dettaglio.")).toBeInTheDocument();
+  });
+
   test("isolated batch view shows batch-only copy and stats tones for embedded and standalone layouts", async () => {
     apiMocks.getElaborazioneBatches.mockResolvedValue([
       batch({ id: "b-ok", name: "Ok", status: "completed" }),
