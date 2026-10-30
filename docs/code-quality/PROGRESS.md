@@ -16838,3 +16838,28 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT115 vs INT114): Error 1289 -> 1289, Warning 2773 -> 2772, somma cognitive
   69736 -> 69673, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-30 - Ondata 130 (callable grandi, riduzioni parziali)
+
+- 4 autori (disco risalito a circa 18-22 GB). R1011 e R1013 sono stati ripresi dopo la chiusura della
+  sessione precedente, con i cloni intatti.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1012 tabella letture contatori (Catasto): 10 ternari sulla stessa condizione di scheda
+    sostituiti da una tabella che differisce solo per dati, messaggi d'errore condivisi;
+    cognitive 124 -> 108; num_distretto e backend non toccati;
+  - R1013 modale dispositivo (Network): fallback morti per tipo e condizioni ripetute negli eventi
+    di traffico rimossi (-6 decisioni); cognitive 127 -> 116; coverage 100% senza nuove esclusioni;
+    una tolleranza `identity_tie_settled` (contenuto provato) in piu nel ratchet merge-base;
+  - R1010 audit della wiki: fallback ripetuti calcolati una volta, quattro card identiche condivise
+    (-6 decisioni); cognitive 109 -> 102; contratto WikiToolAccessDecision non toccato;
+  - R1011 banca ore delle Presenze: guardia morta sul collaboratore e ternari adiacenti uniti
+    (-2 decisioni), campi del form in un modulo; cognitive 86 -> 83; mapping GAIA-INAZ e calcoli
+    del saldo invariati.
+- Gate INT116 (giro rapido): frontend 8906/8909 al primo giro, con 3 timeout sotto carico (incluso
+  un test di banca ore, file toccato da R1011); i tre file rilanciati da soli passano 141/141 e il
+  test di banca ore passa altre due volte 17/17. Smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato (nessun file Python
+  toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT116 vs INT115): Error 1289 -> 1289, Warning 2772 -> 2770, somma cognitive
+  69673 -> 69616, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
