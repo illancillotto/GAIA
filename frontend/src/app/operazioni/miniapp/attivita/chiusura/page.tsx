@@ -8,19 +8,27 @@ import {
   OperazioniCollectionPanel,
   OperazioniDetailHero,
   OperazioniHeroNotice,
-  OperazioniList,
-  OperazioniListLink,
 } from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
-import { EmptyState } from "@/components/ui/empty-state";
-import { RefreshIcon } from "@/components/ui/icons";
 import { getActivities, stopActivity } from "@/features/operazioni/api/client";
 import { generateDraftId, markDraftPending, saveDraft } from "@/features/operazioni/utils/offline-drafts";
 import { errorMessageOr } from "@/lib/presentation";
 
-type ActivityItem = {
-  id: string;
-  started_at: string | null;
+import { type ActivityItem, OpenActivitiesPanel } from "./open-activities-panel";
+
+const connectionCopy = {
+  online: {
+    status: "Online",
+    tone: "bg-emerald-50 text-emerald-700",
+    notice: "La chiusura verrà inviata subito al backend.",
+    submitLabel: "Chiudi attività",
+  },
+  offline: {
+    status: "Offline",
+    tone: "bg-amber-50 text-amber-700",
+    notice: "La chiusura verrà salvata come bozza locale in attesa di sincronizzazione.",
+    submitLabel: "Salva bozza offline",
+  },
 };
 
 function ChiudiAttivitaContent({ currentUserId }: { currentUserId: number }) {
@@ -61,12 +69,16 @@ function ChiudiAttivitaContent({ currentUserId }: { currentUserId: number }) {
     void loadActivities();
   }, [currentUserId]);
 
+  function stopPayload() {
+    return { ended_at: new Date().toISOString(), text_note: textNote || null, submit_for_review: submitForReview };
+  }
+
   async function saveOfflineDraft() {
     const draftId = generateDraftId();
     await saveDraft({
       id: draftId,
       type: "activity",
-      data: { activity_id: selectedId, ended_at: new Date().toISOString(), text_note: textNote || null, submit_for_review: submitForReview, action: "stop" },
+      data: { activity_id: selectedId, ...stopPayload(), action: "stop" },
     });
     await markDraftPending(draftId);
     setFeedback("Chiusura attività salvata come bozza locale.");
@@ -86,7 +98,7 @@ function ChiudiAttivitaContent({ currentUserId }: { currentUserId: number }) {
     }
     try {
       setIsSubmitting(true);
-      await stopActivity(selectedId, { ended_at: new Date().toISOString(), text_note: textNote || null, submit_for_review: submitForReview });
+      await stopActivity(selectedId, stopPayload());
       setFeedback("Attività chiusa correttamente.");
     } catch (submitError) {
       setError(errorMessageOr(submitError, "Errore chiusura attività"));
@@ -95,32 +107,15 @@ function ChiudiAttivitaContent({ currentUserId }: { currentUserId: number }) {
     }
   }
 
+  const connection = isOnline ? connectionCopy.online : connectionCopy.offline;
+
   return (
     <div className="page-stack">
       <OperazioniBreadcrumb items={[{ label: "Operazioni", href: "/operazioni" }, { label: "Mini-app", href: "/operazioni/miniapp" }, { label: "Chiudi attività" }]} />
-      <OperazioniDetailHero eyebrow="Quick stop" title="Chiusura attività in corso" description="Seleziona una delle attività ancora aperte e registra la chiusura con nota finale e invio in revisione." status={isOnline ? "Online" : "Offline"} statusTone={isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}>
-        <OperazioniHeroNotice title="Stato coda" description={isOnline ? "La chiusura verrà inviata subito al backend." : "La chiusura verrà salvata come bozza locale in attesa di sincronizzazione."} />
+      <OperazioniDetailHero eyebrow="Quick stop" title="Chiusura attività in corso" description="Seleziona una delle attività ancora aperte e registra la chiusura con nota finale e invio in revisione." status={connection.status} statusTone={connection.tone}>
+        <OperazioniHeroNotice title="Stato coda" description={connection.notice} />
       </OperazioniDetailHero>
-      <OperazioniCollectionPanel title="Attività aperte" description="Elenco delle attività in corso filtrate per operatore corrente." count={activities.length}>
-        {isLoading ? (
-          <p className="text-sm text-gray-500">Caricamento attività in corso.</p>
-        ) : activities.length === 0 ? (
-          <EmptyState icon={RefreshIcon} title="Nessuna attività in corso" description="Non risultano attività aperte da chiudere per questo operatore." />
-        ) : (
-          <OperazioniList>
-            {activities.map((activity) => (
-              <OperazioniListLink
-                key={activity.id}
-                onClick={() => setSelectedId(activity.id)}
-                title={`Attività ${activity.id.slice(0, 8)}…`}
-                meta={activity.started_at ? `Avviata il ${new Date(activity.started_at).toLocaleString("it-IT")}` : "Data avvio non disponibile"}
-                status={selectedId === activity.id ? "Selezionata" : "Disponibile"}
-                statusTone={selectedId === activity.id ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-600"}
-              />
-            ))}
-          </OperazioniList>
-        )}
-      </OperazioniCollectionPanel>
+      <OpenActivitiesPanel activities={activities} isLoading={isLoading} selectedId={selectedId} onSelect={setSelectedId} />
       <OperazioniCollectionPanel title="Conferma chiusura" description="Nota finale e scelta di invio in revisione o salvataggio come bozza." count={selectedId ? 1 : 0}>
         <form className="grid gap-4" onSubmit={(event) => void handleSubmit(event)}>
           <label className="block">
@@ -135,7 +130,7 @@ function ChiudiAttivitaContent({ currentUserId }: { currentUserId: number }) {
           {feedback ? <p className="text-sm text-emerald-700">{feedback}</p> : null}
           <div className="flex flex-wrap gap-3">
             <button type="submit" className="btn-primary" disabled={isSubmitting || !selectedId}>
-              {isSubmitting ? "Invio..." : isOnline ? "Chiudi attività" : "Salva bozza offline"}
+              {isSubmitting ? "Invio..." : connection.submitLabel}
             </button>
             <Link href="/operazioni/miniapp/bozze" className="btn-secondary">
               Apri bozze locali
