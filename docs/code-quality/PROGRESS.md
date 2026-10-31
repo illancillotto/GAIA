@@ -17172,3 +17172,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   file non toccato; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT128 vs INT127): Error 1249 -> 1244, Warning 2792 -> 2794, somma cognitive
   69284 -> 69268, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-31 - Ondata 143 (componenti frontend sopra la soglia LOC/cyclomatic)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1087 calendario personale delle presenze: conteggio anomalie e tre chip ore con la stessa forma
+    condivisi (-3 decisioni), cella del giorno in un modulo; cyclomatic 21 -> 5, fuori dalla fascia
+    error; ciclo di import fra i due file dichiarato; mapping GAIA-INAZ non toccato;
+  - R1084 dialog del tracciato GPS (REORGANIZED): pannello dei dettagli in un modulo, righe
+    etichetta/valore condivise; LOC 141 -> 65, fuori dalla fascia error;
+  - R1085 dialog GIS della particella (REORGANIZED): intestazione in un modulo; cyclomatic 21 -> 14,
+    resta error per LOC.
+- Non consegnate: R1082 straordinari personali e R1083 accesso VPN (NO_SAFE_CHANGE: nessuna singola unita
+  coesa porta sotto 80 LOC senza spostare hook); R1086 dettaglio utente NAS (bloccata su decisione
+  utente: l'unica via e un custom hook con gli hook spostati invariati, 126 -> 77 LOC; diff parcheggiato).
+- Decisione utente aperta: ammettere custom hook che preservano ordine e dipendenze degli hook. Sbloccherebbe
+  i componenti frontend oltre circa 120 LOC (R1082, R1083, R1086 e simili).
+- Gate INT129 (giro rapido): frontend 9019/9020 con il test instabile noto `operazioni-mezzi-page-r862`
+  verde da solo 11/11; smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e
+  Graphify code a exit 0; backend mirato saltato (nessun file Python toccato); lint-backend solo con il
+  residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT129 vs INT128): Error 1244 -> 1240, Warning 2794 -> 2796, somma cognitive
+  69268 -> 69249, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
