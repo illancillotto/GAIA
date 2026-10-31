@@ -331,6 +331,22 @@ describe("TransazioniNonRisolteContent", () => {
     expect(await screen.findByText("Pagina 2 di 3 · 120 righe totali")).toBeTruthy();
   });
 
+  test("switching filter after paging resets to the first page", async () => {
+    mocks.getUnresolvedTransactions.mockResolvedValue(page([unresolvedRow({ id: "r1" })], 120, 3));
+    render(<TransazioniNonRisoltePage />);
+    expect(await screen.findByText("Pagina 1 di 3 · 120 righe totali")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Succ →" }));
+    expect(await screen.findByText("Pagina 2 di 3 · 120 righe totali")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tutti" }));
+    expect(await screen.findByText("Pagina 1 di 3 · 120 righe totali")).toBeTruthy();
+    expect(mocks.getUnresolvedTransactions).toHaveBeenLastCalledWith({ status_filter: "all", page: 1, page_size: 50 });
+    expect(mocks.getUnresolvedTransactions.mock.calls.map(([args]) => args)).not.toContainEqual({
+      status_filter: "all",
+      page: 2,
+      page_size: 50,
+    });
+  });
+
   test("skips a row and reloads, and swallows skip failures", async () => {
     mocks.getUnresolvedTransactions.mockResolvedValue(page([unresolvedRow({ id: "r1" })]));
     let release: () => void = () => {};

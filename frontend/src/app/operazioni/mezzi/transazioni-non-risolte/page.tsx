@@ -17,7 +17,7 @@ import {
 import { cn } from "@/lib/cn";
 
 import { HighVolumeTable, NoOperatorTable, SameDayTable } from "./anomalie-tables";
-import { UnresolvedTransactionsTable } from "./unresolved-transactions-table";
+import { type UnresolvedStatusFilter, UnresolvedTransactionsList } from "./unresolved-transactions-list";
 
 // ─── Resolve modal (inline) ────────────────────────────────────────────────
 
@@ -224,17 +224,10 @@ function AnomaliePanel() {
   );
 }
 
-// ─── Status filter tabs ────────────────────────────────────────────────────
-
-const statusFilterTabs = [
-  { value: "pending", label: "In attesa" },
-  { value: "all", label: "Tutti" },
-] as const;
-
 // ─── Main content ──────────────────────────────────────────────────────────
 
 function TransazioniNonRisolteContent() {
-  const [statusFilter, setStatusFilter] = useState<"pending" | "all">("pending");
+  const [statusFilter, setStatusFilter] = useState<UnresolvedStatusFilter>("pending");
   const [items, setItems] = useState<PersistedUnresolvedRow[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -284,58 +277,19 @@ function TransazioniNonRisolteContent() {
         description="Righe importate per cui non è stato possibile identificare automaticamente il mezzo. Assegna manualmente il mezzo o ignora la riga."
         count={total}
       >
-        {/* Filter tabs */}
-        <div className="mb-4 flex gap-2">
-          {statusFilterTabs.map(({ value, label }) => (
-            <button
-              key={value}
-              onClick={() => { setStatusFilter(value); setPage(1); }}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-semibold",
-                statusFilter === value
-                  ? "bg-[#4a7c59] text-white"
-                  : "border border-[#d8dfd8] text-gray-600 hover:bg-gray-50",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {loading ? (
-          <p className="text-sm text-gray-500">Caricamento...</p>
-        ) : items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#d8dfd8] bg-[#f8faf8] p-6 text-sm text-gray-500">
-            {statusFilter === "pending" ? "Nessuna transazione in attesa." : "Nessuna transazione trovata."}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <UnresolvedTransactionsTable
-              items={items}
-              skipping={skipping}
-              onResolve={setResolveTarget}
-              onSkip={handleSkip}
-            />
-
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between gap-3 text-xs text-gray-500">
-                <span>Pagina {page} di {totalPages} · {total} righe totali</span>
-                <div className="flex gap-2">
-                  <button
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => p - 1)}
-                    className="rounded-full border border-[#e4e8e2] px-3 py-1 disabled:opacity-40 hover:bg-gray-50"
-                  >← Prec</button>
-                  <button
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => p + 1)}
-                    className="rounded-full border border-[#e4e8e2] px-3 py-1 disabled:opacity-40 hover:bg-gray-50"
-                  >Succ →</button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        <UnresolvedTransactionsList
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          loading={loading}
+          items={items}
+          skipping={skipping}
+          onResolve={setResolveTarget}
+          onSkip={handleSkip}
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          onPageChange={setPage}
+        />
       </OperazioniCollectionPanel>
 
       {resolveTarget && (
