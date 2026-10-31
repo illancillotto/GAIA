@@ -226,4 +226,31 @@ describe("OperazioniGpsTrackViewerDialog", () => {
     }
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  test("characterizes the summary-based copy and the value styling of the detail rows", () => {
+    render(
+      <OperazioniGpsTrackViewerDialog
+        {...baseProps}
+        usesRawPayload={false}
+        summary={{ provider_name: "garmin", provider_track_id: "trk-1", source_type: "api", total_distance_km: 3.5, total_duration_seconds: 90 }}
+      />,
+    );
+    expect(
+      screen.getByText("La mappa usa start/end dal summary perché il payload non espone la polilinea completa."),
+    ).toBeInTheDocument();
+    const valueClasses = ["Punti disponibili", "Distanza", "Durata", "Provider", "Source type", "Track ID"].map(
+      (label) => [label, screen.getByText(label).nextElementSibling?.className, screen.getByText(label).nextElementSibling?.textContent],
+    );
+    expect(valueClasses).toEqual([
+      ["Punti disponibili", "font-semibold text-gray-900", "1"],
+      ["Distanza", "font-semibold text-gray-900", "3.5 km"],
+      ["Durata", "font-semibold text-gray-900", "90 sec"],
+      ["Provider", "truncate font-semibold text-gray-900", "garmin"],
+      ["Source type", "font-semibold text-gray-900", "api"],
+      ["Track ID", "truncate font-semibold text-gray-900", "trk-1"],
+    ]);
+    for (const label of ["Punti disponibili", "Source type"]) {
+      expect(screen.getByText(label).parentElement).toHaveClass("flex", "items-center", "justify-between", "gap-4");
+    }
+  });
 });
