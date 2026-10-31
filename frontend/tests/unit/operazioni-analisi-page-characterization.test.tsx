@@ -343,6 +343,43 @@ describe("CarburantePanel", () => {
     expect(screen.queryByText("Tessera sconosciuta")).not.toBeInTheDocument();
   });
 
+  test.each([
+    ["absent", {}],
+    ["zero", { storno_count: 0, storno_liters: 3, storno_cost: 4 }],
+  ])("renders KPIs, the PAIROFF note and empty charts, hiding storni when the count is %s", async (_case, storni) => {
+    mocks.getAnalyticsFuel.mockResolvedValue({
+      ...emptyFuel, total_liters: 12345.5, total_cost: 10000, avg_liters_per_refuel: 42.5, ...storni,
+    });
+    renderPage();
+    expect(await screen.findByText("Litri netti")).toBeInTheDocument();
+    const kpi = (label: string) => (screen.getByText(label).parentElement as HTMLElement).textContent;
+    expect(kpi("Litri netti")).toContain("12.345,5 L");
+    expect(kpi("Costo netto")).toContain("€ 10.000,00");
+    expect(kpi("Media per rifornimento")).toContain("42.5 L");
+    expect(screen.getByText("Rifornimenti − storni")).toBeInTheDocument();
+    expect(screen.getByText("Nota — Rettifiche PAIROFF Q8 rimosse il 27/04/2026")).toBeInTheDocument();
+    expect(screen.getByText(/Eliminati 518 fuel log/)).toHaveTextContent(
+      "Eliminati 518 fuel log (259 coppie negativo/positivo, periodo feb 2025 – gen 2026) prodotti dal sistema Q8 come rettifiche di prezzo inter-trimestre (N. Fatt. = PAIROFF). Ogni coppia aveva effetto netto zero su litri e costi — i totali non sono variati. L'import è stato aggiornato: i PAIROFF vengono ora ignorati automaticamente.",
+    );
+    for (const [value, label] of [["518", "righe rimosse"], ["259", "coppie PAIROFF"], ["0,00 L", "delta netto"]]) {
+      expect((screen.getByText(label).parentElement as HTMLElement).textContent).toBe(`${value}${label}`);
+    }
+    expect(screen.getByText("0,00 L")).toHaveClass("text-[#1D4E35]");
+    expect(screen.getAllByText("Nessun dato nel periodo")).toHaveLength(2);
+    expect(screen.queryByText("Storni")).not.toBeInTheDocument();
+    expect(screen.queryByText("Litri stornati")).not.toBeInTheDocument();
+  });
+
+  test("renders the storni cards with their captions and raw count", async () => {
+    mocks.getAnalyticsFuel.mockResolvedValue({ ...emptyFuel, storno_count: 3, storno_liters: 15000.25, storno_cost: 25000.5 });
+    renderPage();
+    expect(await screen.findByText("Storni")).toBeInTheDocument();
+    const card = (label: string) => (screen.getByText(label).parentElement as HTMLElement).textContent;
+    expect(card("Storni")).toBe("Storni3transazioni di rettifica");
+    expect(card("Litri stornati")).toBe("Litri stornati15.000,25 Lvolume rettificato");
+    expect(card("Costo stornato")).toBe("Costo stornato€ 25.000,50importo rettificato");
+  });
+
   test("defaults storni amounts, hides km notes and handles an empty/failed unresolved list", async () => {
     mocks.getAnalyticsFuel.mockResolvedValue({
       ...emptyFuel,

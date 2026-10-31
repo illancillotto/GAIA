@@ -35,6 +35,7 @@ import {
   type Summary,
   type Tab,
 } from "./analisi-content-sections";
+import { FuelPairoffNote, MissingKmNote, StornoCard } from "./carburante-panel-sections";
 import {
   ConsumptionExplorerLayout,
   ConsumptionRowCard,
@@ -514,6 +515,21 @@ function OperatorConsumptionExplorer({
 
 // ─── Tab panels ───────────────────────────────────────────────────────────────
 
+// Litres/cost chart card of the fuel panel: same empty state and chart container, only the chart differs.
+function FuelSeriesCard({ title, series, children }: { title: string; series: TimeSeriesPoint[]; children: React.ReactElement }) {
+  return (
+    <SectionCard title={title}>
+      {series.length === 0 ? (
+        <p className="py-8 text-center text-sm text-gray-400">Nessun dato nel periodo</p>
+      ) : (
+        <ResponsiveContainer width="100%" height={220}>
+          {children}
+        </ResponsiveContainer>
+      )}
+    </SectionCard>
+  );
+}
+
 function CarburantePanel({ params }: { params: { from_date?: string; to_date?: string; granularity: "day" | "week" | "month" } }) {
   const [data, setData] = useState<FuelData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -540,114 +556,51 @@ function CarburantePanel({ params }: { params: { from_date?: string; to_date?: s
         <MetricCard label="Media per rifornimento" value={`${data.avg_liters_per_refuel} L`} sub="Litri medi (solo positivi)" />
       </div>
 
-      {/* ── Nota storica rettifiche PAIROFF Q8 ─────────────────────────────────
-           Il 27/04/2026 sono state rimosse 518 righe (259 coppie neg+pos) marcate
-           N.Fatt.="PAIROFF" importate da file Excel Q8 dei trimestri 2025–Q1 2026.
-           Queste righe erano rettifiche inter-periodo di prezzo: ogni coppia aveva
-           effetto netto zero sui litri e sui costi (confermato: delta = 0,00 L e 0,00 €).
-           L'import è stato corretto per ignorare i PAIROFF dai file futuri.
-      ─────────────────────────────────────────────────────────────────────────── */}
-      <div className="rounded-[20px] border border-[#d9dfd6] bg-[#f7f9f6] px-4 py-3">
-        <div className="flex flex-wrap items-start gap-3">
-          <div className="flex-1 min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#5f6d61]">
-              Nota — Rettifiche PAIROFF Q8 rimosse il 27/04/2026
-            </p>
-            <p className="mt-1 text-xs leading-5 text-gray-600">
-              Eliminati 518 fuel log (259 coppie negativo/positivo, periodo feb&nbsp;2025 – gen&nbsp;2026)
-              prodotti dal sistema Q8 come rettifiche di prezzo inter-trimestre (<em>N.&nbsp;Fatt.&nbsp;= PAIROFF</em>).
-              Ogni coppia aveva effetto netto zero su litri e costi — i totali non sono variati.
-              L&apos;import è stato aggiornato: i PAIROFF vengono ora ignorati automaticamente.
-            </p>
-          </div>
-          <div className="shrink-0 grid grid-cols-3 gap-3 text-center">
-            <div>
-              <p className="text-base font-semibold text-gray-800">518</p>
-              <p className="text-[10px] text-gray-500">righe rimosse</p>
-            </div>
-            <div>
-              <p className="text-base font-semibold text-gray-800">259</p>
-              <p className="text-[10px] text-gray-500">coppie PAIROFF</p>
-            </div>
-            <div>
-              <p className="text-base font-semibold text-[#1D4E35]">0,00 L</p>
-              <p className="text-[10px] text-gray-500">delta netto</p>
-            </div>
-          </div>
-        </div>
-      </div>
+      <FuelPairoffNote />
 
       {(data.storno_count ?? 0) > 0 && (
         <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-700">Storni</p>
-            <p className="mt-1.5 text-2xl font-semibold text-amber-900">{data.storno_count}</p>
-            <p className="mt-0.5 text-xs text-amber-700">transazioni di rettifica</p>
-          </div>
-          <div className="rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-700">Litri stornati</p>
-            <p className="mt-1.5 text-2xl font-semibold text-amber-900">{(data.storno_liters ?? 0).toLocaleString("it-IT")} L</p>
-            <p className="mt-0.5 text-xs text-amber-700">volume rettificato</p>
-          </div>
-          <div className="rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-700">Costo stornato</p>
-            <p className="mt-1.5 text-2xl font-semibold text-amber-900">€ {(data.storno_cost ?? 0).toLocaleString("it-IT", { minimumFractionDigits: 2 })}</p>
-            <p className="mt-0.5 text-xs text-amber-700">importo rettificato</p>
-          </div>
+          <StornoCard label="Storni" value={data.storno_count} caption="transazioni di rettifica" />
+          <StornoCard label="Litri stornati" value={`${(data.storno_liters ?? 0).toLocaleString("it-IT")} L`} caption="volume rettificato" />
+          <StornoCard label="Costo stornato" value={`€ ${(data.storno_cost ?? 0).toLocaleString("it-IT", { minimumFractionDigits: 2 })}`} caption="importo rettificato" />
         </div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <SectionCard title="Consumi carburante (litri)">
-          {data.time_series.length === 0 ? (
-            <p className="py-8 text-center text-sm text-gray-400">Nessun dato nel periodo</p>
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={data.time_series} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis dataKey="period" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(v: unknown) => [`${v} L`, "Litri"]} />
-                <Bar dataKey="value" fill="#3b82f6" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </SectionCard>
+        <FuelSeriesCard title="Consumi carburante (litri)" series={data.time_series}>
+          <BarChart data={data.time_series} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+            <XAxis dataKey="period" tick={{ fontSize: 11 }} />
+            <YAxis tick={{ fontSize: 11 }} />
+            <Tooltip formatter={(v: unknown) => [`${v} L`, "Litri"]} />
+            <Bar dataKey="value" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </FuelSeriesCard>
 
-        <SectionCard title="Spesa carburante (€)">
-          {data.cost_series.length === 0 ? (
-            <p className="py-8 text-center text-sm text-gray-400">Nessun dato nel periodo</p>
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <LineChart data={data.cost_series} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis dataKey="period" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(v: unknown) => [`€ ${v}`, "Costo"]} />
-                <Line type="monotone" dataKey="value" stroke="#10b981" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </SectionCard>
+        <FuelSeriesCard title="Spesa carburante (€)" series={data.cost_series}>
+          <LineChart data={data.cost_series} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+            <XAxis dataKey="period" tick={{ fontSize: 11 }} />
+            <YAxis tick={{ fontSize: 11 }} />
+            <Tooltip formatter={(v: unknown) => [`€ ${v}`, "Costo"]} />
+            <Line type="monotone" dataKey="value" stroke="#10b981" strokeWidth={2} dot={false} />
+          </LineChart>
+        </FuelSeriesCard>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <SectionShell title="Top veicoli per consumo e stazioni di servizio">
           <VehicleConsumptionExplorer rows={data.top_vehicles} />
-          {data.top_vehicles.some((v) => v.total_km == null) && (
-            <p className="mt-2 text-xs text-gray-400">
-              I mezzi con «—» km non hanno sessioni di utilizzo chiuse nel periodo selezionato.
-            </p>
-          )}
+          <MissingKmNote rows={data.top_vehicles}>
+            I mezzi con «—» km non hanno sessioni di utilizzo chiuse nel periodo selezionato.
+          </MissingKmNote>
         </SectionShell>
 
         <SectionShell title="Top operatori per consumo e relazioni uso">
           <OperatorConsumptionExplorer rows={data.top_operators} onResolveClick={() => setShowUnresolved(true)} />
-          {data.top_operators.some((o) => o.total_km == null) && (
-            <p className="mt-2 text-xs text-gray-400">
-              Gli operatori con «—» km non hanno sessioni di utilizzo abbinate nel periodo selezionato.
-            </p>
-          )}
+          <MissingKmNote rows={data.top_operators}>
+            Gli operatori con «—» km non hanno sessioni di utilizzo abbinate nel periodo selezionato.
+          </MissingKmNote>
         </SectionShell>
       </div>
 
