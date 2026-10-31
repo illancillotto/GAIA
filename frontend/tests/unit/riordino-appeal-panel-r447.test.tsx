@@ -334,4 +334,29 @@ describe("RiordinoAppealPanel characterization (R447)", () => {
     expect(await screen.findByText("Refresh fallito")).toBeTruthy();
     expect(screen.getByText("Risolvere il ricorso selezionato?")).toBeTruthy();
   });
+
+  test("a resolve failure is shown in the new appeal card and a create attempt clears it (R1074)", async () => {
+    api.resolveRiordinoAppeal.mockRejectedValue(new Error("Risoluzione fallita"));
+    const pending = deferred<RiordinoAppeal>();
+    api.createRiordinoAppeal.mockReturnValue(pending.promise);
+    renderPanel([appeal({ id: "a-1" })]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Risolvi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Risolvi ricorso" }));
+
+    const message = await screen.findByText("Risoluzione fallita");
+    expect(message.closest("article")).toBe(document.querySelector("article:nth-of-type(2)"));
+    expect(message.className).toBe("text-sm text-red-600");
+    fireEvent.click(screen.getByRole("button", { name: "Annulla" }));
+    fillCreateForm({ appellant: "Mario", filedAt: "2026-05-01" });
+    fireEvent.click(createButton());
+    expect(screen.queryByText("Risoluzione fallita")).toBeNull();
+    expect((screen.getByRole("button", { name: "Risolvi" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {
+      pending.resolve(appeal({}));
+      await pending.promise;
+    });
+    expect(createButton().disabled).toBe(true);
+    expect(formInputs().appellant.value).toBe("");
+  });
 });
