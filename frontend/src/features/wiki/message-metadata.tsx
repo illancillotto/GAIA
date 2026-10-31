@@ -91,6 +91,21 @@ function renderAnalyticsPreview(payload: Record<string, unknown>) {
   );
 }
 
+function renderTruncatedLines(lines: Array<[key: string, content: ReactNode]>) {
+  if (lines.length === 0) {
+    return null;
+  }
+  return (
+    <div className="space-y-1">
+      {lines.map(([key, content]) => (
+        <p key={key} className="truncate">
+          {content}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function renderOperationalPreview(payload: Record<string, unknown>) {
   const alerts = asRecordArray(payload.alerts).slice(0, 3);
   const activeAlertCount = asNumber(payload.active_alert_count);
@@ -158,24 +173,15 @@ function renderOperationalPreview(payload: Record<string, unknown>) {
             </span>
           ))}
       </div>
-      {alerts.length > 0 ? (
-        <div className="space-y-1">
-          {alerts.map((alert, index) => (
-            <p key={`alert-${index}`} className="truncate">
-              {String(alert.level ?? "alert")}: soglia {formatValue((alert.threshold as number) ?? 0)}%
-            </p>
-          ))}
-        </div>
-      ) : null}
-      {worksetTypeCounts.length > 0 ? (
-        <div className="space-y-1">
-          {worksetTypeCounts.map(([key, value]) => (
-            <p key={key} className="truncate">
-              {key}: {formatValue(typeof value === "number" ? value : String(value))}
-            </p>
-          ))}
-        </div>
-      ) : null}
+      {renderTruncatedLines(
+        alerts.map((alert, index) => [
+          `alert-${index}`,
+          <>{String(alert.level ?? "alert")}: soglia {formatValue((alert.threshold as number) ?? 0)}%</>,
+        ]),
+      )}
+      {renderTruncatedLines(
+        worksetTypeCounts.map(([key, value]) => [key, <>{key}: {formatValue(typeof value === "number" ? value : String(value))}</>]),
+      )}
     </div>
   );
 }
@@ -212,15 +218,7 @@ function renderPillsAndLines(pills: ReactNode[], lines: string[]) {
   return (
     <div className="mt-2 space-y-2 rounded-lg bg-white/60 p-2 text-[11px]">
       {pills.length > 0 ? <div className="flex flex-wrap gap-1">{pills}</div> : null}
-      {lines.length > 0 ? (
-        <div className="space-y-1">
-          {lines.map((line) => (
-            <p key={line} className="truncate">
-              {line}
-            </p>
-          ))}
-        </div>
-      ) : null}
+      {renderTruncatedLines(lines.map((line) => [line, line]))}
     </div>
   );
 }
