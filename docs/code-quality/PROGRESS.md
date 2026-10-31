@@ -17124,3 +17124,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   registrato come problema preesistente).
 - Metriche (report INT126 vs INT125): Error 1257 -> 1254, Warning 2786 -> 2787, somma cognitive
   69299 -> 69291, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-31 - Ondata 141 (componenti frontend appena sopra la soglia LOC)
+
+- Bacino dopo INT126: 58 callable lavorabili entro 1.6x della soglia, quasi tutti gia tentati una volta.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1071 anteprima operativa dei metadati dei messaggi wiki: blocco di righe troncate ripetuto tre
+    volte condiviso (-2 decisioni); LOC 85 -> 76, fuori dalla fascia error (DOM identico su 6000 render);
+  - R1070 pannello AUTODOC del dettaglio mezzo: guardia di validazione irraggiungibile (pulsante gia
+    disabilitato) rimossa e validazione del link condivisa; LOC 85 -> 76, fuori dalla fascia error; la
+    stessa validazione non esiste nel backend di sincronizzazione (annotato);
+  - R1072 modale del workspace del Catasto (REORGANIZED con una riduzione reale): controllo ripetuto sui
+    children, anteprima distretto in un modulo; LOC 83 -> 76, fuori dalla fascia error;
+  - R1074 pannello ricorsi del riordino (REORGANIZED): azioni con lo stesso flusso in un runner, card
+    "Nuovo ricorso" in un modulo; LOC 103 -> 69, fuori dalla fascia error;
+  - R1075 transazioni non risolte (REORGANIZED): corpo del pannello in un modulo; LOC 106 -> 69, fuori
+    dalla fascia error;
+  - TEST_ONLY: R1073 anteprima GIS del distretto (runtime rifiutato: estrazione di un banner che non
+    portava fuori dalla fascia error e alzava la somma cyclomatic).
+- Gate INT127 (giro rapido): frontend 9016/9016 verde, smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato
+  (nessun file Python toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT127 vs INT126): Error 1254 -> 1249, Warning 2787 -> 2792, somma cognitive
+  69291 -> 69284, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
