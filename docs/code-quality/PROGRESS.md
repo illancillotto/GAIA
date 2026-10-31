@@ -17148,3 +17148,27 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   (nessun file Python toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT127 vs INT126): Error 1254 -> 1249, Warning 2787 -> 2792, somma cognitive
   69291 -> 69284, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-10-31 - Ondata 142 (giro completo; componenti frontend sopra la soglia LOC)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1079 pannello carburante delle analitiche Operazioni: card storni, card grafico con lo stesso stato
+    vuoto e note sui km mancanti condivise, nota statica in un modulo; LOC 131 -> 68, fuori dalla fascia
+    error (DOM identico anche con recharts reale);
+  - R1078 modale di import delle carte carburante (REORGANIZED con deduplica delle card di esito):
+    LOC 125 -> 69, fuori dalla fascia error;
+  - R1077 modale di import WhiteCompany (REORGANIZED): corpo in un modulo; LOC 118 -> 69, fuori dalla
+    fascia error;
+  - R1081 chiusura attivita della mini-app: copia della connessione scelta una volta, payload di chiusura
+    condiviso, pannello attivita aperte in un modulo; cyclomatic 23 -> 14, resta error per LOC;
+  - R1080 modale delle anomalie dell'import letture (REORGANIZED): card della riga in un modulo;
+    cyclomatic 19 -> 10, resta error per LOC.
+- Non consegnata: R1076 card visure del soggetto (NO_SAFE_CHANGE: nessuna unita coesa porta sotto 80 LOC).
+- Gate INT128 (giro completo): frontend 9019/9019, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend completo con un solo fallimento
+  dipendente dall'orario (`test_posta_online_service_credential_selection_and_recovery`, che imposta la
+  finestra 23-1 e si aspetta credenziale non disponibile: fallisce se eseguito fra 23:00 e 01:59), in un
+  file non toccato; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT128 vs INT127): Error 1249 -> 1244, Warning 2792 -> 2794, somma cognitive
+  69284 -> 69268, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
