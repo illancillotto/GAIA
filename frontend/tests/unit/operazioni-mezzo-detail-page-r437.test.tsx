@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -159,16 +159,6 @@ function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
-}
-
-// The `!vehicle.autodoc_url` guard in handleSync is defensive: the sync button is disabled in
-// that case, so the UI cannot reach it. It is characterized by invoking the onClick React
-// registered on the disabled button (`__reactProps$` internals, same technique as
-// presenze-banca-ore-page): if React renames the key the test fails with a TypeError.
-function invokeReactOnClick(element: HTMLElement) {
-  const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps$"));
-  const props = (element as unknown as Record<string, { onClick?: () => unknown }>)[propsKey!];
-  return props.onClick!();
 }
 
 async function renderLoaded(data: Vehicle = vehicle()) {
@@ -488,16 +478,36 @@ describe("AutodocPanel", () => {
     expect(await panel.findByText("Errore accodamento sync AUTODOC")).toBeInTheDocument();
   });
 
-  test("guards the sync handler when the vehicle has no saved link", async () => {
+  test("replaces a previous success message with the empty-link error and keeps the input value", async () => {
+    mocks.updateVehicle.mockResolvedValue(vehicle());
+    const panel = within(await renderLoaded());
+    const input = panel.getByPlaceholderText("https://www.auto-doc.it/ricambi-auto/...");
+    const save = panel.getByRole("button", { name: "Salva link" });
+
+    fireEvent.click(save);
+    expect(await panel.findByText("Link AUTODOC salvato.")).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: " " } });
+    fireEvent.click(save);
+    expect(await panel.findByText("Inserisci un link AUTODOC valido.")).toHaveClass("text-red-700");
+    expect(panel.queryByText("Link AUTODOC salvato.")).not.toBeInTheDocument();
+    expect(panel.queryByText("Il link deve puntare a auto-doc.it.")).not.toBeInTheDocument();
+    expect(input).toHaveValue(" ");
+    expect(mocks.updateVehicle).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps the sync disabled without a saved link: a click neither queues nor shows feedback", async () => {
     const panel = within(await renderLoaded(vehicle({ autodoc_url: null })));
     const sync = panel.getByRole("button", { name: "Sincronizza dettagli automezzo" });
     expect(sync).toBeDisabled();
-    act(() => {
-      void invokeReactOnClick(sync);
-    });
 
-    expect(await panel.findByText("Salva prima il link AUTODOC del mezzo.")).toHaveClass("text-red-700");
+    fireEvent.click(sync);
+
+    await waitFor(() => expect(sync).toBeDisabled());
     expect(mocks.queueSingleVehicleAutodocSync).not.toHaveBeenCalled();
+    expect(panel.queryByText(/Sync AUTODOC accodata/)).not.toBeInTheDocument();
+    expect(panel.queryByText("Salva prima il link AUTODOC del mezzo.")).not.toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "Sincronizza dettagli automezzo" })).toBe(sync);
   });
 });
 

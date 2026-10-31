@@ -45,6 +45,16 @@ function isAutodocUrl(value: string) {
   }
 }
 
+function autodocUrlValidationError(value: string): string | null {
+  if (!value) {
+    return "Inserisci un link AUTODOC valido.";
+  }
+  if (!isAutodocUrl(value)) {
+    return "Il link deve puntare a auto-doc.it.";
+  }
+  return null;
+}
+
 // ─── Fuel log panel ────────────────────────────────────────────────────────
 
 function FuelLogsPanel({ vehicleId }: { vehicleId: string }) {
@@ -152,13 +162,9 @@ function AutodocPanel({
 
   async function handleSave(): Promise<void> {
     const normalized = url.trim();
-    if (!normalized) {
-      setError("Inserisci un link AUTODOC valido.");
-      setMessage(null);
-      return;
-    }
-    if (!isAutodocUrl(normalized)) {
-      setError("Il link deve puntare a auto-doc.it.");
+    const validationError = autodocUrlValidationError(normalized);
+    if (validationError) {
+      setError(validationError);
       setMessage(null);
       return;
     }
@@ -178,11 +184,6 @@ function AutodocPanel({
   }
 
   async function handleSync(): Promise<void> {
-    if (!vehicle.autodoc_url) {
-      setError("Salva prima il link AUTODOC del mezzo.");
-      setMessage(null);
-      return;
-    }
     setSyncing(true);
     setError(null);
     setMessage(null);
