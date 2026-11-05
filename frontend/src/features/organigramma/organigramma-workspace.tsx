@@ -18,6 +18,13 @@ import {
 } from "@/features/organigramma/organigramma-form-modal";
 import { UnitCountCard, UnitSubtreeCoverage } from "@/features/organigramma/organigramma-unit-detail-parts";
 import { TreeNodeRow } from "@/features/organigramma/organigramma-tree-node-row";
+import { Pill } from "@/features/organigramma/organigramma-pill";
+import {
+  SchemaCollapseToggleButton,
+  SchemaNodeCardActions,
+  SchemaNodeCardBody,
+  SchemaNodeCardSurface,
+} from "@/features/organigramma/organigramma-schema-node-card-parts";
 
 import { getOrgReference, type OrgReferenceSheet } from "@/app/organigramma/reference-data";
 import {
@@ -66,7 +73,7 @@ type UnitSummary = {
   subtreeChildUnits: OrgUnitTreeNode[];
 };
 
-type SchemaNodeMeta = {
+export type SchemaNodeMeta = {
   lead: OrgAssignment | null;
   totalPeople: number;
   directPeople: number;
@@ -609,14 +616,6 @@ export function resolveSubtreeCollisionShift(
   return orientation === "horizontal"
     ? { x: primaryStep * 8, y: 0 }
     : { x: primaryStep * 6, y: secondaryStep * 2 };
-}
-
-function Pill({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none", className)}>
-      {children}
-    </span>
-  );
 }
 
 function SourceBadge({ source, legacyTeamId }: { source: OrgSource; legacyTeamId?: string | null }) {
@@ -1279,37 +1278,23 @@ type SchemaNodeCardProps = {
   animated: boolean;
 };
 
-export function SchemaNodeCard({
-  node,
-  displayPosition,
-  offsetX,
-  offsetY,
-  selectedId,
-  isMultiSelected,
-  collapsed,
-  collapsedChildNames,
-  onToggleCollapse,
-  onSelect,
-  onOpenPerson,
-  draggingUserId,
-  userDropMode,
-  linkDraft,
-  draggingNodeId,
-  onCardPointerDown,
-  onCardContextMenu,
-  onConnectNode,
-  onDetachParent,
-  onBeginLink,
-  onAssignUser,
-  meta,
-  canManage,
-  animated,
-}: SchemaNodeCardProps) {
+export function SchemaNodeCard(props: SchemaNodeCardProps) {
+  const {
+    node,
+    displayPosition,
+    offsetX,
+    offsetY,
+    collapsed,
+    collapsedChildNames,
+    onToggleCollapse,
+    onOpenPerson,
+    onDetachParent,
+    onBeginLink,
+    meta,
+    canManage,
+  } = props;
   const nodeMeta = meta.get(node.id);
-  const lead = nodeMeta?.lead ?? null;
   const subtreeSize = Math.max((nodeMeta?.descendantIds.size ?? 1) - 1, collapsed ? 1 : 0);
-  const isSelected = selectedId === node.id;
-  const isLinkTarget = linkDraft?.sourceId !== node.id;
   const cardX = displayPosition.x;
   const cardY = displayPosition.y;
 
@@ -1322,148 +1307,27 @@ export function SchemaNodeCard({
         width: SCHEMA_NODE_WIDTH,
       }}
     >
-      <div
-        data-schema-node-card=""
-        data-testid={`schema-node-${node.id}`}
-        onDragOver={(event) => {
-          if (draggingUserId != null) event.preventDefault();
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          if (draggingUserId != null) {
-            void onAssignUser(draggingUserId, node.id, userDropMode);
-          }
-        }}
-        className={cn(
-          "relative w-[246px] select-none rounded-[24px] border p-4 shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-all",
-          node.tipo === "direzione"
-            ? "border-[#7ea1bf] bg-[linear-gradient(180deg,#fdfefe,#edf4fa)]"
-            : node.tipo === "settore"
-              ? "border-[#efb295] bg-[linear-gradient(180deg,#fffdfc,#fff2eb)]"
-              : "border-[#a9c6b1] bg-[linear-gradient(180deg,#fefefe,#edf8ef)]",
-          isSelected ? "ring-2 ring-[#1D4E35]/40" : "",
-          isMultiSelected ? "ring-2 ring-[#1D9E75]/60" : "",
-          collapsed ? "border-dashed shadow-[0_6px_0_-2px_rgba(125,145,135,0.35),0_12px_0_-6px_rgba(125,145,135,0.2),0_18px_50px_rgba(15,23,42,0.08)]" : "",
-          linkDraft && isLinkTarget ? "hover:border-[#b45309]" : "",
-          linkDraft && !isLinkTarget ? "ring-2 ring-[#b45309]/60" : "",
-          canManage ? "cursor-grab touch-none" : "",
-          draggingNodeId === node.id ? "cursor-grabbing" : "",
-          animated ? "duration-300 ease-out" : "",
-        )}
-        onPointerDown={(event) => {
-          if (linkDraft && linkDraft.sourceId !== node.id) {
-            event.preventDefault();
-            void onConnectNode(node.id);
-            return;
-          }
-          if (canManage) {
-            onCardPointerDown(node.id, event);
-          }
-        }}
-        onContextMenu={(event) => {
-          if (!canManage) return;
-          onCardContextMenu(node.id, event);
-        }}
-        onClick={(event) => {
-          if (!linkDraft) onSelect(node.id, event);
-        }}
-      >
-        <div className="relative">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <TypeChip tipo={node.tipo} />
-            <SourceBadge source={node.source} legacyTeamId={node.legacy_team_id} />
-            {canManage ? (
-              <div className="ml-auto flex items-center gap-1">
-                {node.parent_id ? (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onDetachParent(node.id);
-                    }}
-                    className="rounded-full border border-[#e6d3d3] bg-white px-2 py-1 text-[11px] font-semibold text-[#9a3b3b] hover:bg-[#fdf2f2]"
-                    title="Scollega questo blocco dal padre"
-                  >
-                    Scollega
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onBeginLink(node.id, "below");
-                  }}
-                  className="rounded-full border border-[#d6dfef] bg-white px-2 py-1 text-[11px] font-semibold text-[#2f5da8] hover:bg-[#eef3fb]"
-                  title="Scegli il padre: questo blocco verrà spostato sotto la card che clicchi"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onBeginLink(node.id, "above");
-                  }}
-                  className="rounded-full border border-[#d6dfef] bg-white px-2 py-1 text-[11px] font-semibold text-[#2f5da8] hover:bg-[#eef3fb]"
-                  title="Aggancia figli: i blocchi che clicchi finiranno sotto questa card (anche più di uno)"
-                >
-                  ↓
-                </button>
-              </div>
-            ) : null}
-          </div>
-          <div className="text-center font-serif text-[18px] font-semibold leading-tight text-[#051b12]">{node.nome}</div>
-          <div className="mt-2 text-center text-[12.5px] text-[#3a4a3f]">
-            {lead?.title ?? "Unità senza responsabile esplicito"}
-          </div>
-          <div className="mt-1 text-center text-[12px] text-[#5f6d61]">
-            {lead?.person?.full_name ?? lead?.person?.username ?? "Nessun responsabile diretto"}
-          </div>
-          <div className="mt-3 flex flex-wrap justify-center gap-2">
-            <Pill className="border-[#d5e2d8] bg-white text-[#1D4E35]">
-              <UsersIcon className="h-3 w-3" /> {nodeMeta?.totalPeople ?? node.person_count}
-            </Pill>
-            <Pill className="border-[#e6ebe5] bg-white text-[#5f6d61]">
-              diretti {nodeMeta?.directPeople ?? node.person_count}
-            </Pill>
-          </div>
-          {subtreeSize > 0 ? (
-            <div className="mt-2 flex justify-center">
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onToggleCollapse(node.id);
-                }}
-                onPointerDown={(event) => event.stopPropagation()}
-                className={cn(
-                  "rounded-full border px-3 py-1 text-[11.5px] font-semibold",
-                  collapsed
-                    ? "border-[#e7c89a] bg-[#fdf3e3] text-[#7c3d06] hover:bg-[#fbe9cf]"
-                    : "border-[#d6dfef] bg-white text-[#2f5da8] hover:bg-[#eef3fb]",
-                )}
-                title={collapsed ? "Mostra di nuovo il sotto-albero raggruppato" : "Nascondi il sotto-albero in questo blocco"}
-              >
-                {collapsed ? `Esplodi (+${subtreeSize})` : "Raggruppa"}
-              </button>
-            </div>
-          ) : null}
-          {lead?.person ? (
-            <div className="mt-3 flex justify-center">
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onOpenPerson(lead.user_id);
-                }}
-                className="rounded-full border border-[#d5e2d8] bg-white px-3 py-1 text-[11.5px] font-medium text-[#1D4E35] hover:bg-[#edf5f0]"
-              >
-                Apri scheda responsabile
-              </button>
-            </div>
+      <SchemaNodeCardSurface {...props}>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <TypeChip tipo={node.tipo} />
+          <SourceBadge source={node.source} legacyTeamId={node.legacy_team_id} />
+          {canManage ? (
+            <SchemaNodeCardActions
+              node={node}
+              onDetachParent={onDetachParent}
+              onBeginLink={onBeginLink}
+            />
           ) : null}
         </div>
-      </div>
+        <SchemaNodeCardBody
+          node={node}
+          nodeMeta={nodeMeta}
+          subtreeSize={subtreeSize}
+          collapsed={collapsed}
+          onToggleCollapse={onToggleCollapse}
+          onOpenPerson={onOpenPerson}
+        />
+      </SchemaNodeCardSurface>
       {collapsed ? (
         <div className="pointer-events-none absolute left-1/2 top-full z-50 hidden w-[280px] -translate-x-1/2 pt-2 group-hover:block">
           <div className="pointer-events-auto rounded-2xl border border-[#d6dfef] bg-white p-3 shadow-[0_20px_60px_rgba(15,23,42,0.18)]">
@@ -1481,17 +1345,13 @@ export function SchemaNodeCard({
                 ) : null}
               </div>
             ) : null}
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggleCollapse(node.id);
-              }}
-              onPointerDown={(event) => event.stopPropagation()}
+            <SchemaCollapseToggleButton
+              node={node}
+              onToggleCollapse={onToggleCollapse}
               className="mt-3 w-full rounded-xl bg-[#1D4E35] px-3 py-2 text-[12px] font-semibold text-white hover:bg-[#163d29]"
             >
               Esplodi
-            </button>
+            </SchemaCollapseToggleButton>
           </div>
         </div>
       ) : null}
