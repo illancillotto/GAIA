@@ -17226,3 +17226,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT130 vs INT129): Error 1240 -> 1228, Warning 2796 -> 2802, somma cognitive
   69249 -> 69180, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 145 (test del worker, import Capacitas, spiegazioni wiki)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1094 test Posta Online del worker (solo test): setup ripetuto (DB SQLite, segreto cifrato,
+    credenziale, job, fake di import e client) condiviso in helper con gli stessi dati; asserzioni
+    identiche per testo e numero; quattro test 82-100 LOC -> 52-60, fuori dalla fascia error; file
+    1377 -> 1203 LOC; runtime invariato;
+  - R1095 import a lotti Capacitas: lettura del primo foglio, mappa degli header e lettura cella
+    condivise fra import Terreni e Storico anagrafica, calcolo ridondante degli header rimosso;
+    `readTerreniBatchFile` cyclomatic 19 -> 14 (resta error per cognitive 28);
+  - R1096 spiegazione permessi Accessi nel wiki: due ternari sulla stessa condizione ridotti a uno;
+    cyclomatic 16 -> 15, resta error. Una seconda deduplica reale porterebbe la funzione fuori soglia ma
+    farebbe crescere il file di 6 righe, oltre il tetto +1/+3 dei file senza violation: non applicata.
+- Gate INT131 (giro completo): backend completo, frontend 9034/9034, test del worker 31/31, smoke, tsc,
+  eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify code (frontend, wiki,
+  worker) a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT131 vs INT130): Error 1228 -> 1223, Warning 2802 -> 2802, somma cognitive
+  69180 -> 69169, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
