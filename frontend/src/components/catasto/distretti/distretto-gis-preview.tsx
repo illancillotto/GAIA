@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import {
   DistrettoGisPreviewHeader,
   DistrettoGisPreviewMap,
 } from "@/components/catasto/distretti/distretto-gis-preview-sections";
-import { catastoGetDistrettoGeojson } from "@/lib/api/catasto";
-import { getStoredAccessToken } from "@/lib/auth";
-import type { CatDistretto, CatDistrettoKpi, GeoJSONFeature } from "@/types/catasto";
+import { useDistrettoGisGeojson } from "@/components/catasto/distretti/use-distretto-gis-geojson";
+import type { CatDistretto, CatDistrettoKpi } from "@/types/catasto";
 import type { GisFilters, GisMapOverlayLayer } from "@/types/gis";
 
 type DistrettoGisPreviewProps = {
@@ -16,102 +15,8 @@ type DistrettoGisPreviewProps = {
   kpi: CatDistrettoKpi | null;
 };
 
-function toFeatureCollection(feature: GeoJSONFeature | null): GeoJSON.FeatureCollection | null {
-  if (!feature?.geometry) return null;
-  return {
-    type: "FeatureCollection",
-    features: [
-      {
-        type: "Feature",
-        geometry: feature.geometry as GeoJSON.Geometry,
-        properties: feature.properties,
-      },
-    ],
-  };
-}
-
-function toGeometryFeatureCollection(
-  geometry: GeoJSON.Geometry | null,
-  properties: Record<string, unknown> = {},
-): GeoJSON.FeatureCollection | null {
-  if (!geometry) return null;
-  return {
-    type: "FeatureCollection",
-    features: [
-      {
-        type: "Feature",
-        geometry,
-        properties,
-      },
-    ],
-  };
-}
-
-function geometryProperty(feature: GeoJSONFeature | null, property: string): GeoJSON.Geometry | null {
-  const value = feature?.properties?.[property];
-  if (!value || typeof value !== "object" || !("type" in value)) return null;
-  return value as GeoJSON.Geometry;
-}
-
-function toFocusFeatureCollection(feature: GeoJSONFeature | null): GeoJSON.FeatureCollection | null {
-  const districtCollection = toFeatureCollection(feature);
-  const particelleBoundsGeometry = geometryProperty(feature, "particelle_bounds_geometry");
-  if (!districtCollection || !particelleBoundsGeometry) return districtCollection;
-  return {
-    type: "FeatureCollection",
-    features: [
-      ...districtCollection.features,
-      {
-        type: "Feature",
-        geometry: particelleBoundsGeometry,
-        properties: { source: "particelle_bounds" },
-      },
-    ],
-  };
-}
-
 export function DistrettoGisPreview({ distretto, kpi }: DistrettoGisPreviewProps) {
-  const [districtGeojson, setDistrictGeojson] = useState<GeoJSON.FeatureCollection | null>(null);
-  const [particellePreviewGeojson, setParticellePreviewGeojson] = useState<GeoJSON.FeatureCollection | null>(null);
-  const [focusGeojson, setFocusGeojson] = useState<GeoJSON.FeatureCollection | null>(null);
-  const [focusSignal, setFocusSignal] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const token = getStoredAccessToken();
-    if (!token) return;
-
-    let cancelled = false;
-    setError(null);
-
-    catastoGetDistrettoGeojson(token, distretto.id)
-      .then((feature) => {
-        if (cancelled) return;
-        const districtCollection = toFeatureCollection(feature);
-        const previewCollection = toGeometryFeatureCollection(
-          geometryProperty(feature, "particelle_preview_geometry"),
-          { source: "particelle_preview" },
-        );
-        const focusCollection = toFocusFeatureCollection(feature);
-        setDistrictGeojson(districtCollection);
-        setParticellePreviewGeojson(previewCollection);
-        setFocusGeojson(focusCollection);
-        if (focusCollection) {
-          setFocusSignal((value) => value + 1);
-        }
-      })
-      .catch((loadError) => {
-        if (cancelled) return;
-        setDistrictGeojson(null);
-        setParticellePreviewGeojson(null);
-        setFocusGeojson(null);
-        setError(loadError instanceof Error ? loadError.message : "Impossibile centrare il distretto sulla mappa");
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [distretto.id]);
+  const geo = useDistrettoGisGeojson(distretto);
 
   const filters = useMemo<GisFilters>(
     () => ({
@@ -122,7 +27,7 @@ export function DistrettoGisPreview({ distretto, kpi }: DistrettoGisPreviewProps
   const districtOverlayLayers = useMemo<GisMapOverlayLayer[]>(
     () => {
       const layers: GisMapOverlayLayer[] = [];
-      if (particellePreviewGeojson) {
+      if (geo.particellePreviewGeojson) {
         layers.push({
           layer_key: `distretto-${distretto.id}-particelle-preview`,
           name: `Particelle distretto ${distretto.num_distretto}`,
@@ -137,10 +42,10 @@ export function DistrettoGisPreview({ distretto, kpi }: DistrettoGisPreviewProps
           showFill: true,
           showCentroids: false,
           pulse: false,
-          geojson: particellePreviewGeojson,
+          geojson: geo.particellePreviewGeojson,
         });
       }
-      if (districtGeojson) {
+      if (geo.districtGeojson) {
         layers.push({
           layer_key: `distretto-${distretto.id}`,
           name: `Distretto ${distretto.num_distretto}`,
@@ -152,12 +57,12 @@ export function DistrettoGisPreview({ distretto, kpi }: DistrettoGisPreviewProps
           showFill: false,
           showCentroids: false,
           pulse: false,
-          geojson: districtGeojson,
+          geojson: geo.districtGeojson,
         });
       }
       return layers;
     },
-    [districtGeojson, distretto.id, distretto.num_distretto, particellePreviewGeojson],
+    [geo.districtGeojson, distretto.id, distretto.num_distretto, geo.particellePreviewGeojson],
   );
 
   return (
@@ -168,13 +73,13 @@ export function DistrettoGisPreview({ distretto, kpi }: DistrettoGisPreviewProps
         numDistretto={distretto.num_distretto}
         filters={filters}
         overlayLayers={districtOverlayLayers}
-        focusGeojson={focusGeojson}
-        focusSignal={focusSignal}
+        focusGeojson={geo.focusGeojson}
+        focusSignal={geo.focusSignal}
       />
 
-      {error ? (
+      {geo.error ? (
         <div className="border-t border-amber-100 bg-amber-50 px-5 py-3 text-sm text-amber-800">
-          {error}. La mappa resta disponibile, ma potrebbe aprirsi sul perimetro generale.
+          {geo.error}. La mappa resta disponibile, ma potrebbe aprirsi sul perimetro generale.
         </div>
       ) : null}
     </section>
