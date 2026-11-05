@@ -1,13 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
 
 import { ParticellaGisDialogHeader } from "@/components/catasto/gis/ParticellaGisDialogHeader";
 import ParticellaSchedaTerritorialeAction from "@/components/catasto/gis/ParticellaSchedaTerritorialeAction";
-import { getStoredAccessToken } from "@/lib/auth";
+import { useParticellaGisDialogState } from "@/components/catasto/gis/use-particella-gis-dialog";
 import type { CatAnagraficaMatch, GeoJSONFeature } from "@/types/catasto";
-import type { GisMapOverlayLayer } from "@/types/gis";
 
 const MapContainer = dynamic(() => import("@/components/catasto/gis/MapContainer"), {
   ssr: false,
@@ -49,60 +47,7 @@ export function ParticellaGisDialog({
   centroid: { lon: number; lat: number } | null;
   onClose: () => void;
 }) {
-  const [token, setToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    setToken(getStoredAccessToken());
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, open]);
-
-  const featureCollection = useMemo<GeoJSON.FeatureCollection | null>(() => {
-    if (!open || !geojson?.geometry || !match) return null;
-    return {
-      type: "FeatureCollection",
-      features: [
-        {
-          type: "Feature",
-          geometry: geojson.geometry as GeoJSON.Geometry,
-          properties: {
-            ...(geojson.properties ?? {}),
-            id: match.particella_id,
-          },
-        },
-      ],
-    };
-  }, [geojson, match, open]);
-
-  const overlayLayers = useMemo<GisMapOverlayLayer[]>(
-    () =>
-      featureCollection
-        ? [
-            {
-              layer_key: `particella-${match!.particella_id}`,
-              name: "Particella selezionata",
-              color: "#1D4E35",
-              outlineColor: "#0F3B28",
-              opacity: 0.8,
-              showFill: true,
-              visible: true,
-              geojson: featureCollection,
-            },
-          ]
-        : [],
-    [featureCollection, match?.particella_id],
-  );
+  const dialog = useParticellaGisDialogState(open, match, geojson, onClose);
 
   if (!match) return null;
 
@@ -121,16 +66,22 @@ export function ParticellaGisDialog({
       }}
     >
       <div className="flex h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-[28px] border border-[#d9dfd6] bg-white shadow-2xl">
-        <ParticellaGisDialogHeader match={match} geojson={geojson} centroid={centroid} featureCollection={featureCollection} onClose={onClose} />
+        <ParticellaGisDialogHeader
+          match={match}
+          geojson={geojson}
+          centroid={centroid}
+          featureCollection={dialog.featureCollection}
+          onClose={onClose}
+        />
 
         <div className="min-h-0 flex-1 p-4">
           <MapContainer
             {...STATIC_MAP_PROPS}
-            token={token}
+            token={dialog.token}
             selectedIds={match.particella_id ? [match.particella_id] : []}
-            overlayLayers={overlayLayers}
-            focusGeojson={featureCollection}
-            focusSignal={featureCollection ? 1 : 0}
+            overlayLayers={dialog.overlayLayers}
+            focusGeojson={dialog.featureCollection}
+            focusSignal={dialog.featureCollection ? 1 : 0}
           />
         </div>
       </div>
