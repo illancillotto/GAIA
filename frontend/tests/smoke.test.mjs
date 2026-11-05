@@ -34,10 +34,11 @@ test("frontend api client defaults to same-origin api base", () => {
 
 test("dashboard keeps login gate and GAIA module selector copy", () => {
   const homePage = read("src/app/page.tsx");
+  const homePageState = read("src/app/use-home-page-state.ts");
   const loginPage = read("src/app/login/page.tsx");
 
   assert.match(homePage, /useSessionBootstrap/);
-  assert.match(homePage, /session\.status !== "ready"/);
+  assert.match(homePageState, /session\.status !== "ready"/);
   assert.match(homePage, /GAIA NAS Control/);
   assert.match(homePage, /GAIA Rete/);
   assert.match(homePage, /GAIA Catasto/);

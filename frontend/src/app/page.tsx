@@ -1,21 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 
 import { cn } from "@/lib/cn";
 import { hasUserModuleAccess } from "@/lib/module-access";
-import { usePresenceHeartbeat } from "@/lib/use-presence-heartbeat";
 import { hasSectionAccess } from "@/lib/section-access";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 import { OperationalSearchBox } from "@/components/search/operational-search-box";
-import {
-  canReadHomePresenceSummary,
-  emptyHomeDashboardData,
-  loadHomeDashboardData,
-  type HomeDashboardData,
-} from "@/app/home-dashboard-data";
-import { buildHomeRoleStatusStats, formatNumber } from "@/app/home-role-status-stats";
+import { canReadHomePresenceSummary } from "@/app/home-dashboard-data";
+import { HomePresenceSection } from "@/app/home-presence-section";
+import { buildHomeRoleStatusStats } from "@/app/home-role-status-stats";
+import { useHomePageState } from "@/app/use-home-page-state";
 
 type ModuleStatus = "active" | "warming" | "coming";
 type ModuleId = "me" | "admin" | "accessi" | "rete" | "inventario" | "gis" | "catasto" | "elaborazioni" | "utenze" | "operazioni" | "riordino" | "ruolo" | "wiki" | "presenze";
@@ -285,27 +281,67 @@ function HomePageAccessRequired({ loadError }: { loadError: string | null }) {
   );
 }
 
+function HomeModulesSection({
+  sortedVisibleModules,
+  showAllMobileModules,
+  setShowAllMobileModules,
+  hiddenMobileModuleCount,
+  statusBadge,
+}: {
+  sortedVisibleModules: HomeModule[];
+  showAllMobileModules: boolean;
+  setShowAllMobileModules: Dispatch<SetStateAction<boolean>>;
+  hiddenMobileModuleCount: number;
+  statusBadge: Record<ModuleStatus, string>;
+}) {
+  return (
+    <section>
+      <div className="mb-5 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="mb-2 text-2xl font-headline text-primary sm:text-3xl">Seleziona il dominio operativo</h2>
+          <p className="text-sm font-body text-outline sm:text-base">Sistemi di controllo e gestione asset istituzionali</p>
+        </div>
+        <div className="hidden gap-4 sm:flex">
+          <span className="flex items-center gap-2 text-xs font-label tracking-widest uppercase text-outline">
+            <span className="w-2 h-2 rounded-full bg-primary-fixed" /> Operativo
+          </span>
+          <span className="flex items-center gap-2 text-xs font-label tracking-widest uppercase text-outline">
+            <span className="w-2 h-2 rounded-full bg-tertiary-fixed-dim" /> In sviluppo o non avviato
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 md:gap-6 lg:grid-cols-3">
+        {sortedVisibleModules.map((mod) => (
+          <HomeModuleCard
+            isCollapsedOnMobile={sortedVisibleModules.indexOf(mod) >= MOBILE_MODULE_LIMIT && !showAllMobileModules}
+            key={mod.id}
+            mod={mod}
+            statusBadge={statusBadge}
+          />
+        ))}
+      </div>
+      {hiddenMobileModuleCount > 0 ? (
+        <div className="mt-4 flex justify-center md:hidden">
+          <button
+            aria-expanded={showAllMobileModules}
+            className="rounded-full border border-primary/20 bg-white px-4 py-2 text-sm font-semibold text-primary shadow-sm transition hover:bg-surface-container-low"
+            onClick={() => setShowAllMobileModules((current) => !current)}
+            type="button"
+          >
+            {showAllMobileModules ? "Mostra meno moduli" : `Mostra altri ${hiddenMobileModuleCount} moduli`}
+          </button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export default function HomePage() {
   const session = useSessionBootstrap();
-  const [homeData, setHomeData] = useState<HomeDashboardData>(emptyHomeDashboardData);
-  const [showAllMobileModules, setShowAllMobileModules] = useState(false);
   const currentUser = session.currentUser;
   const grantedSectionKeys = session.grantedSectionKeys;
-
-  usePresenceHeartbeat({ enabled: Boolean(currentUser) });
-
-  useEffect(() => {
-    if (session.status !== "ready" || !session.token || !session.currentUser) {
-      return;
-    }
-
-    void loadHomeDashboardData(session.token, session.currentUser, grantedSectionKeys).then(setHomeData);
-  }, [grantedSectionKeys, session.currentUser, session.status, session.token]);
-
-  function handleLogout(): void {
-    setHomeData(emptyHomeDashboardData);
-    session.logout();
-  }
+  const home = useHomePageState(session, currentUser, grantedSectionKeys);
 
   if (session.status === "checking") {
     return <HomePageSkeleton />;
@@ -317,7 +353,7 @@ export default function HomePage() {
 
   const user = currentUser;
 
-  const { presenceSummary } = homeData;
+  const { presenceSummary } = home.homeData;
   const canManageGaiaUsers = canReadHomePresenceSummary(user, grantedSectionKeys);
   const recentPresencePreview = presenceSummary.items.slice(0, 4);
 
@@ -339,7 +375,7 @@ export default function HomePage() {
   const hiddenMobileModuleCount = Math.max(0, sortedVisibleModules.length - MOBILE_MODULE_LIMIT);
   const canOpenGisPlatform = visibleModules.some((mod) => mod.id === "gis" && mod.status !== "coming");
 
-  const roleStatusStats = buildHomeRoleStatusStats(homeData);
+  const roleStatusStats = buildHomeRoleStatusStats(home.homeData);
 
   const statusBadge: Record<ModuleStatus, string> = {
     active: "bg-primary-fixed text-on-primary-fixed",
@@ -376,7 +412,7 @@ export default function HomePage() {
             </span>
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={home.handleLogout}
               className="text-on-surface-variant hover:text-primary transition-colors"
               aria-label="Logout"
             >
@@ -461,96 +497,16 @@ export default function HomePage() {
         </section>
 
         {/* Module domains */}
-        <section>
-          <div className="mb-5 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 className="mb-2 text-2xl font-headline text-primary sm:text-3xl">Seleziona il dominio operativo</h2>
-              <p className="text-sm font-body text-outline sm:text-base">Sistemi di controllo e gestione asset istituzionali</p>
-            </div>
-            <div className="hidden gap-4 sm:flex">
-              <span className="flex items-center gap-2 text-xs font-label tracking-widest uppercase text-outline">
-                <span className="w-2 h-2 rounded-full bg-primary-fixed" /> Operativo
-              </span>
-              <span className="flex items-center gap-2 text-xs font-label tracking-widest uppercase text-outline">
-                <span className="w-2 h-2 rounded-full bg-tertiary-fixed-dim" /> In sviluppo o non avviato
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 md:gap-6 lg:grid-cols-3">
-            {sortedVisibleModules.map((mod) => (
-              <HomeModuleCard
-                isCollapsedOnMobile={sortedVisibleModules.indexOf(mod) >= MOBILE_MODULE_LIMIT && !showAllMobileModules}
-                key={mod.id}
-                mod={mod}
-                statusBadge={statusBadge}
-              />
-            ))}
-          </div>
-          {hiddenMobileModuleCount > 0 ? (
-            <div className="mt-4 flex justify-center md:hidden">
-              <button
-                aria-expanded={showAllMobileModules}
-                className="rounded-full border border-primary/20 bg-white px-4 py-2 text-sm font-semibold text-primary shadow-sm transition hover:bg-surface-container-low"
-                onClick={() => setShowAllMobileModules((current) => !current)}
-                type="button"
-              >
-                {showAllMobileModules ? "Mostra meno moduli" : `Mostra altri ${hiddenMobileModuleCount} moduli`}
-              </button>
-            </div>
-          ) : null}
-        </section>
+        <HomeModulesSection
+          sortedVisibleModules={sortedVisibleModules}
+          showAllMobileModules={home.showAllMobileModules}
+          setShowAllMobileModules={home.setShowAllMobileModules}
+          hiddenMobileModuleCount={hiddenMobileModuleCount}
+          statusBadge={statusBadge}
+        />
 
         {canManageGaiaUsers ? (
-          <section className="mt-10">
-            <Link
-              href="/gaia/users/attivita"
-              className="block rounded-2xl bg-surface-container-low p-6 transition-all duration-300 hover:shadow-md"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="font-medium text-primary text-sm tracking-wide">Attività utenti GAIA</p>
-                  <p className="mt-1 text-sm text-on-surface-variant">
-                    Presenza applicativa recente basata su heartbeat, non online reale websocket.
-                  </p>
-                </div>
-                <span className="material-symbols-outlined text-primary text-xl">groups</span>
-              </div>
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                <div className="rounded-lg bg-white/80 px-4 py-3">
-                  <p className="text-[11px] uppercase tracking-[0.12em] text-outline">Attivi {presenceSummary.window_minutes} min</p>
-                  <p className="mt-1 text-2xl font-headline text-primary">{formatNumber(presenceSummary.active_users)}</p>
-                </div>
-                <div className="rounded-lg bg-white/80 px-4 py-3">
-                  <p className="text-[11px] uppercase tracking-[0.12em] text-outline">Schede visibili</p>
-                  <p className="mt-1 text-2xl font-headline text-primary">{formatNumber(presenceSummary.visible_users)}</p>
-                </div>
-                <div className="rounded-lg bg-white/80 px-4 py-3">
-                  <p className="text-[11px] uppercase tracking-[0.12em] text-outline">Moduli coinvolti</p>
-                  <p className="mt-1 text-2xl font-headline text-primary">{formatNumber(presenceSummary.by_module.length)}</p>
-                </div>
-              </div>
-              <div className="mt-4 space-y-2">
-                {recentPresencePreview.length === 0 ? (
-                  <p className="text-sm text-outline">Nessuna attività rilevata nella finestra corrente.</p>
-                ) : (
-                  recentPresencePreview.map((item) => (
-                    <div key={item.user_id} className="flex items-center justify-between gap-3 rounded-lg border border-white/70 bg-white/70 px-3 py-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-primary">{item.full_name || item.username}</p>
-                        <p className="truncate text-xs text-outline">{item.route_label || item.path}</p>
-                      </div>
-                      <p className="shrink-0 text-xs text-outline">{item.minutes_since_last_seen} min fa</p>
-                    </div>
-                  ))
-                )}
-              </div>
-              <div className="mt-4 flex items-center justify-end text-sm font-medium text-primary">
-                Apri dettaglio
-                <span className="material-symbols-outlined ml-2 text-[18px]">arrow_forward</span>
-              </div>
-            </Link>
-          </section>
+          <HomePresenceSection presenceSummary={presenceSummary} recentPresencePreview={recentPresencePreview} />
         ) : null}
       </main>
 
