@@ -760,67 +760,120 @@ def test_process_posta_online_job_delegates_to_worker_runner(
     assert calls == [{"job_id": 123, "session_factory": SessionLocal, "headless": worker_module.HEADLESS}]
 
 
-def test_posta_online_sync_runner_uses_worker_client_and_persists_import(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    db_path = tmp_path / "posta-online-sync.sqlite3"
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
-    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    ApplicationUser.__table__.create(bind=engine)
-    PostaOnlineCredential.__table__.create(bind=engine)
-    PostaOnlineRegisteredMailSyncJob.__table__.create(bind=engine)
+def _posta_online_session_factory(tmp_path: Path, db_name: str, *models: type) -> sessionmaker:
+    engine = create_engine(f"sqlite:///{tmp_path / db_name}", connect_args={"check_same_thread": False})
+    for model in models:
+        model.__table__.create(bind=engine)
+    return sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
+
+def _encrypt_posta_online_secret(monkeypatch: pytest.MonkeyPatch) -> str:
     generated_key = Fernet.generate_key().decode("utf-8")
     monkeypatch.setattr("app.services.catasto_credentials.settings.credential_master_key", generated_key)
     monkeypatch.setattr("app.core.config.settings.credential_master_key", generated_key)
     get_credential_fernet.cache_clear()
-    encrypted_password = get_credential_fernet().encrypt(b"secret").decode("utf-8")
+    return get_credential_fernet().encrypt(b"secret").decode("utf-8")
+
+
+def _add_posta_online_credential(db, password_encrypted: str, **fields: object) -> PostaOnlineCredential:
+    credential = PostaOnlineCredential(label="Poste", username="poste-user", password_encrypted=password_encrypted, **fields)
+    db.add(credential)
+    db.flush()
+    return credential
+
+
+def _add_posta_online_job(db, credential_id: int, mode: str, **payload: object) -> PostaOnlineRegisteredMailSyncJob:
+    job = PostaOnlineRegisteredMailSyncJob(
+        credential_id=credential_id,
+        status="processing",
+        mode=mode,
+        payload_json={"credential_id": credential_id, **payload},
+    )
+    db.add(job)
+    db.flush()
+    return job
+
+
+def _fake_posta_online_import_job(*, total: int, imported: int, matched: int) -> types.SimpleNamespace:
+    return types.SimpleNamespace(
+        id=uuid.uuid4(),
+        records_total=total,
+        records_imported=imported,
+        records_matched=matched,
+        records_ambiguous=0,
+        records_unmatched=0,
+        records_errors=0,
+    )
+
+
+def _patch_posta_online_import(monkeypatch: pytest.MonkeyPatch, import_job: object) -> list[dict[str, object]]:
+    imported_payloads: list[dict[str, object]] = []
+
+    def fake_import(_db, **kwargs):
+        imported_payloads.append(kwargs)
+        return import_job
+
+    monkeypatch.setattr(posta_online_sync, "_import_tributi_registered_mails", fake_import)
+    return imported_payloads
+
+
+class _SilentPostaOnlineClient:
+    def __init__(self, _config) -> None:
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc_info: object) -> None:
+        return None
+
+
+class _RecordingPostaOnlineClient:
+    events: list[dict[str, object]]
+
+    def __init__(self, config) -> None:
+        self.config = config
+
+    async def __aenter__(self):
+        self.events.append({"event": "enter", "min_delay_ms": self.config.min_delay_ms, "max_delay_ms": self.config.max_delay_ms})
+        return self
+
+    async def __aexit__(self, *_exc_info: object) -> None:
+        self.events.append({"event": "exit"})
+
+    async def login(self, username: str, password: str) -> None:
+        self.events.append({"event": "login", "username": username, "password": password})
+
+
+def test_posta_online_sync_runner_uses_worker_client_and_persists_import(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    SessionLocal = _posta_online_session_factory(
+        tmp_path, "posta-online-sync.sqlite3", ApplicationUser, PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
+    )
+    encrypted_password = _encrypt_posta_online_secret(monkeypatch)
 
     with SessionLocal() as db:
-        credential = PostaOnlineCredential(
-            label="Poste",
-            username="poste-user",
-            password_encrypted=encrypted_password,
-            min_delay_ms=1111,
-            max_delay_ms=2222,
+        credential = _add_posta_online_credential(db, encrypted_password, min_delay_ms=1111, max_delay_ms=2222)
+        job = _add_posta_online_job(
+            db,
+            credential.id,
+            "registered_mails",
+            annualita=[2022, 2023],
+            max_pages=2,
+            max_details=3,
+            include_contacts=True,
+            include_details=True,
+            continue_on_error=True,
         )
-        db.add(credential)
-        db.flush()
-        job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=credential.id,
-            requested_by_user_id=None,
-            status="processing",
-            mode="registered_mails",
-            payload_json={
-                "credential_id": credential.id,
-                "annualita": [2022, 2023],
-                "max_pages": 2,
-                "max_details": 3,
-                "include_contacts": True,
-                "include_details": True,
-                "continue_on_error": True,
-            },
-        )
-        db.add(job)
         db.commit()
         job_id = job.id
 
     calls: list[dict[str, object]] = []
 
-    class FakeClient:
-        def __init__(self, config) -> None:
-            self.config = config
-
-        async def __aenter__(self):
-            calls.append({"event": "enter", "min_delay_ms": self.config.min_delay_ms, "max_delay_ms": self.config.max_delay_ms})
-            return self
-
-        async def __aexit__(self, *_exc_info: object) -> None:
-            calls.append({"event": "exit"})
-
-        async def login(self, username: str, password: str) -> None:
-            calls.append({"event": "login", "username": username, "password": password})
+    class FakeClient(_RecordingPostaOnlineClient):
+        events = calls
 
         async def scrape_registered_mails(self, **_kwargs):
             calls.append({"event": "scrape"})
@@ -831,22 +884,7 @@ def test_posta_online_sync_runner_uses_worker_client_and_persists_import(
                 "archive_ids": ["11280322"],
             }
 
-    class FakeImportJob:
-        id = uuid.uuid4()
-        records_total = 1
-        records_imported = 1
-        records_matched = 1
-        records_ambiguous = 0
-        records_unmatched = 0
-        records_errors = 0
-
-    imported_payloads: list[dict[str, object]] = []
-
-    def fake_import(db, **kwargs):
-        imported_payloads.append(kwargs)
-        return FakeImportJob()
-
-    monkeypatch.setattr(posta_online_sync, "_import_tributi_registered_mails", fake_import)
+    imported_payloads = _patch_posta_online_import(monkeypatch, _fake_posta_online_import_job(total=1, imported=1, matched=1))
 
     asyncio.run(
         posta_online_sync.run_posta_online_registered_mail_job_by_id(
@@ -880,19 +918,11 @@ def test_posta_online_sync_runner_reuses_completed_scrape_checkpoint(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db_path = tmp_path / "posta-online-resume.sqlite3"
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
-    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    ApplicationUser.__table__.create(bind=engine)
-    PostaOnlineCredential.__table__.create(bind=engine)
-    PostaOnlineRegisteredMailSyncJob.__table__.create(bind=engine)
-
-    generated_key = Fernet.generate_key().decode("utf-8")
-    monkeypatch.setattr("app.services.catasto_credentials.settings.credential_master_key", generated_key)
-    monkeypatch.setattr("app.core.config.settings.credential_master_key", generated_key)
+    SessionLocal = _posta_online_session_factory(
+        tmp_path, "posta-online-resume.sqlite3", ApplicationUser, PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
+    )
+    encrypted_password = _encrypt_posta_online_secret(monkeypatch)
     monkeypatch.setattr(posta_online_sync, "POSTA_ONLINE_RESUME_STORAGE_PATH", tmp_path / "resume")
-    get_credential_fernet.cache_clear()
-    encrypted_password = get_credential_fernet().encrypt(b"secret").decode("utf-8")
 
     checkpoint_payload = {
         "details": [{"idInvio": "11280322", "html": "<html>checkpoint</html>"}],
@@ -903,23 +933,8 @@ def test_posta_online_sync_runner_reuses_completed_scrape_checkpoint(
     }
 
     with SessionLocal() as db:
-        credential = PostaOnlineCredential(
-            label="Poste",
-            username="poste-user",
-            password_encrypted=encrypted_password,
-            active=False,
-        )
-        db.add(credential)
-        db.flush()
-        job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=credential.id,
-            requested_by_user_id=None,
-            status="processing",
-            mode="registered_mails",
-            payload_json={"credential_id": credential.id, "annualita": [2022, 2023]},
-        )
-        db.add(job)
-        db.flush()
+        credential = _add_posta_online_credential(db, encrypted_password, active=False)
+        job = _add_posta_online_job(db, credential.id, "registered_mails", annualita=[2022, 2023])
         checkpoint_path = posta_online_sync._resume_checkpoint_path(job.id)
         posta_online_sync.write_debug_payload(checkpoint_path, checkpoint_payload)
         job.result_json = {
@@ -937,22 +952,7 @@ def test_posta_online_sync_runner_reuses_completed_scrape_checkpoint(
         def __init__(self, _config) -> None:
             raise AssertionError("Il checkpoint completo non deve riaprire Poste Online")
 
-    class FakeImportJob:
-        id = uuid.uuid4()
-        records_total = 1
-        records_imported = 1
-        records_matched = 1
-        records_ambiguous = 0
-        records_unmatched = 0
-        records_errors = 0
-
-    imported_payloads: list[dict[str, object]] = []
-
-    def fake_import(_db, **kwargs):
-        imported_payloads.append(kwargs)
-        return FakeImportJob()
-
-    monkeypatch.setattr(posta_online_sync, "_import_tributi_registered_mails", fake_import)
+    imported_payloads = _patch_posta_online_import(monkeypatch, _fake_posta_online_import_job(total=1, imported=1, matched=1))
 
     asyncio.run(
         posta_online_sync.run_posta_online_registered_mail_job_by_id(
@@ -979,19 +979,11 @@ def test_posta_online_sync_runner_resumes_partial_scrape_checkpoint(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db_path = tmp_path / "posta-online-partial-resume.sqlite3"
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
-    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    ApplicationUser.__table__.create(bind=engine)
-    PostaOnlineCredential.__table__.create(bind=engine)
-    PostaOnlineRegisteredMailSyncJob.__table__.create(bind=engine)
-
-    generated_key = Fernet.generate_key().decode("utf-8")
-    monkeypatch.setattr("app.services.catasto_credentials.settings.credential_master_key", generated_key)
-    monkeypatch.setattr("app.core.config.settings.credential_master_key", generated_key)
+    SessionLocal = _posta_online_session_factory(
+        tmp_path, "posta-online-partial-resume.sqlite3", ApplicationUser, PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
+    )
+    encrypted_password = _encrypt_posta_online_secret(monkeypatch)
     monkeypatch.setattr(posta_online_sync, "POSTA_ONLINE_RESUME_STORAGE_PATH", tmp_path / "resume")
-    get_credential_fernet.cache_clear()
-    encrypted_password = get_credential_fernet().encrypt(b"secret").decode("utf-8")
 
     checkpoint_payload = {
         "details": [{"idInvio": "A", "html": "<html>A</html>"}],
@@ -1002,17 +994,8 @@ def test_posta_online_sync_runner_resumes_partial_scrape_checkpoint(
     }
 
     with SessionLocal() as db:
-        credential = PostaOnlineCredential(label="Poste", username="poste-user", password_encrypted=encrypted_password)
-        db.add(credential)
-        db.flush()
-        job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=credential.id,
-            status="processing",
-            mode="registered_mails",
-            payload_json={"credential_id": credential.id, "annualita": [2022, 2023]},
-        )
-        db.add(job)
-        db.flush()
+        credential = _add_posta_online_credential(db, encrypted_password)
+        job = _add_posta_online_job(db, credential.id, "registered_mails", annualita=[2022, 2023])
         checkpoint_path = posta_online_sync._resume_checkpoint_path(job.id)
         posta_online_sync.write_debug_payload(checkpoint_path, checkpoint_payload)
         job.result_json = {"resume_state": {"stage": "scraping", "path": str(checkpoint_path)}}
@@ -1022,16 +1005,7 @@ def test_posta_online_sync_runner_resumes_partial_scrape_checkpoint(
 
     calls: list[dict[str, object]] = []
 
-    class ResumeClient:
-        def __init__(self, _config) -> None:
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_exc_info: object) -> None:
-            return None
-
+    class ResumeClient(_SilentPostaOnlineClient):
         async def login(self, username: str, password: str) -> None:
             calls.append({"event": "login", "username": username, "password": password})
 
@@ -1040,16 +1014,7 @@ def test_posta_online_sync_runner_resumes_partial_scrape_checkpoint(
             await kwargs["progress_callback"]({**checkpoint_payload, "details": [*checkpoint_payload["details"], {"idInvio": "B", "html": "<html>B</html>"}]})
             return {**checkpoint_payload, "details": [*checkpoint_payload["details"], {"idInvio": "B", "html": "<html>B</html>"}]}
 
-    class FakeImportJob:
-        id = uuid.uuid4()
-        records_total = 2
-        records_imported = 2
-        records_matched = 2
-        records_ambiguous = 0
-        records_unmatched = 0
-        records_errors = 0
-
-    monkeypatch.setattr(posta_online_sync, "_import_tributi_registered_mails", lambda _db, **_kwargs: FakeImportJob())
+    _patch_posta_online_import(monkeypatch, _fake_posta_online_import_job(total=2, imported=2, matched=2))
 
     asyncio.run(
         posta_online_sync.run_posta_online_registered_mail_job_by_id(
@@ -1076,47 +1041,22 @@ def test_posta_online_sync_preserves_resume_state_after_scrape_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db_path = tmp_path / "posta-online-resume-failure.sqlite3"
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
-    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    PostaOnlineCredential.__table__.create(bind=engine)
-    PostaOnlineRegisteredMailSyncJob.__table__.create(bind=engine)
-
-    generated_key = Fernet.generate_key().decode("utf-8")
-    monkeypatch.setattr("app.services.catasto_credentials.settings.credential_master_key", generated_key)
-    monkeypatch.setattr("app.core.config.settings.credential_master_key", generated_key)
+    SessionLocal = _posta_online_session_factory(
+        tmp_path, "posta-online-resume-failure.sqlite3", PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
+    )
+    encrypted_password = _encrypt_posta_online_secret(monkeypatch)
     monkeypatch.setattr(posta_online_sync, "POSTA_ONLINE_RESUME_STORAGE_PATH", tmp_path / "resume")
-    get_credential_fernet.cache_clear()
-    encrypted_password = get_credential_fernet().encrypt(b"secret").decode("utf-8")
 
     with SessionLocal() as db:
-        credential = PostaOnlineCredential(label="Poste", username="poste-user", password_encrypted=encrypted_password)
-        db.add(credential)
-        db.flush()
-        job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=credential.id,
-            status="processing",
-            mode="registered_mails",
-            payload_json={"credential_id": credential.id, "annualita": [2022, 2023]},
-        )
-        db.add(job)
-        db.flush()
+        credential = _add_posta_online_credential(db, encrypted_password)
+        job = _add_posta_online_job(db, credential.id, "registered_mails", annualita=[2022, 2023])
         checkpoint_path = posta_online_sync._resume_checkpoint_path(job.id)
         posta_online_sync.write_debug_payload(checkpoint_path, {"archive_ids": ["A"]})
         job.result_json = {"resume_state": {"stage": "scraping", "path": str(checkpoint_path)}}
         db.commit()
         job_id = job.id
 
-    class FailingResumeClient:
-        def __init__(self, _config) -> None:
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_exc_info: object) -> None:
-            return None
-
+    class FailingResumeClient(_SilentPostaOnlineClient):
         async def login(self, _username: str, _password: str) -> None:
             return None
 
@@ -1144,10 +1084,7 @@ def test_posta_online_resume_checkpoint_helper_edges(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db_path = tmp_path / "posta-online-resume-helpers.sqlite3"
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
-    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    PostaOnlineRegisteredMailSyncJob.__table__.create(bind=engine)
+    SessionLocal = _posta_online_session_factory(tmp_path, "posta-online-resume-helpers.sqlite3", PostaOnlineRegisteredMailSyncJob)
     monkeypatch.setattr(posta_online_sync, "POSTA_ONLINE_RESUME_STORAGE_PATH", tmp_path / "resume")
 
     assert posta_online_sync._result_resume_state({"resume_state": {"stage": "bad"}}) is None
@@ -1225,54 +1162,21 @@ def test_posta_online_credential_test_runner_logs_in_without_scraping(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db_path = tmp_path / "posta-online-credential-test.sqlite3"
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
-    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    PostaOnlineCredential.__table__.create(bind=engine)
-    PostaOnlineRegisteredMailSyncJob.__table__.create(bind=engine)
-
-    generated_key = Fernet.generate_key().decode("utf-8")
-    monkeypatch.setattr("app.services.catasto_credentials.settings.credential_master_key", generated_key)
-    monkeypatch.setattr("app.core.config.settings.credential_master_key", generated_key)
-    get_credential_fernet.cache_clear()
-    encrypted_password = get_credential_fernet().encrypt(b"secret").decode("utf-8")
+    SessionLocal = _posta_online_session_factory(
+        tmp_path, "posta-online-credential-test.sqlite3", PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
+    )
+    encrypted_password = _encrypt_posta_online_secret(monkeypatch)
 
     with SessionLocal() as db:
-        credential = PostaOnlineCredential(
-            label="Poste",
-            username="poste-user",
-            password_encrypted=encrypted_password,
-            min_delay_ms=1234,
-            max_delay_ms=2345,
-        )
-        db.add(credential)
-        db.flush()
-        job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=credential.id,
-            requested_by_user_id=None,
-            status="processing",
-            mode="credential_test",
-            payload_json={"credential_id": credential.id, "min_delay_ms": 2000, "max_delay_ms": 3000},
-        )
-        db.add(job)
+        credential = _add_posta_online_credential(db, encrypted_password, min_delay_ms=1234, max_delay_ms=2345)
+        job = _add_posta_online_job(db, credential.id, "credential_test", min_delay_ms=2000, max_delay_ms=3000)
         db.commit()
         job_id = job.id
 
     calls: list[dict[str, object]] = []
 
-    class FakeClient:
-        def __init__(self, config) -> None:
-            self.config = config
-
-        async def __aenter__(self):
-            calls.append({"event": "enter", "min_delay_ms": self.config.min_delay_ms, "max_delay_ms": self.config.max_delay_ms})
-            return self
-
-        async def __aexit__(self, *_exc_info: object) -> None:
-            calls.append({"event": "exit"})
-
-        async def login(self, username: str, password: str) -> None:
-            calls.append({"event": "login", "username": username, "password": password})
+    class FakeClient(_RecordingPostaOnlineClient):
+        events = calls
 
         async def scrape_registered_mails(self, **_kwargs):
             raise AssertionError("Il test credenziale non deve eseguire lo scraping")
@@ -1305,10 +1209,7 @@ def test_posta_online_sync_dispatcher_handles_modes_and_missing_jobs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db_path = tmp_path / "posta-online-dispatcher.sqlite3"
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
-    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    PostaOnlineRegisteredMailSyncJob.__table__.create(bind=engine)
+    SessionLocal = _posta_online_session_factory(tmp_path, "posta-online-dispatcher.sqlite3", PostaOnlineRegisteredMailSyncJob)
 
     asyncio.run(
         posta_online_sync.run_posta_online_job_by_id(
@@ -1362,11 +1263,9 @@ def test_posta_online_credential_test_runner_failure_paths(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db_path = tmp_path / "posta-online-credential-test-failures.sqlite3"
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
-    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    PostaOnlineCredential.__table__.create(bind=engine)
-    PostaOnlineRegisteredMailSyncJob.__table__.create(bind=engine)
+    SessionLocal = _posta_online_session_factory(
+        tmp_path, "posta-online-credential-test-failures.sqlite3", PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
+    )
 
     asyncio.run(
         posta_online_sync.run_posta_online_credential_test_job_by_id(
@@ -1377,13 +1276,7 @@ def test_posta_online_credential_test_runner_failure_paths(
     )
 
     with SessionLocal() as db:
-        missing_credential_job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=999,
-            status="processing",
-            mode="credential_test",
-            payload_json={"credential_id": 999},
-        )
-        db.add(missing_credential_job)
+        missing_credential_job = _add_posta_online_job(db, 999, "credential_test")
         db.commit()
         missing_credential_job_id = missing_credential_job.id
 
@@ -1401,42 +1294,17 @@ def test_posta_online_credential_test_runner_failure_paths(
         assert refreshed.result_json["ok"] is False
         assert refreshed.error_detail == "Credenziale Poste Online non trovata"
 
-    generated_key = Fernet.generate_key().decode("utf-8")
-    monkeypatch.setattr("app.services.catasto_credentials.settings.credential_master_key", generated_key)
-    monkeypatch.setattr("app.core.config.settings.credential_master_key", generated_key)
+    encrypted_password = _encrypt_posta_online_secret(monkeypatch)
     monkeypatch.setattr(posta_online_sync, "POSTA_ONLINE_RESUME_STORAGE_PATH", tmp_path / "resume")
-    get_credential_fernet.cache_clear()
-    encrypted_password = get_credential_fernet().encrypt(b"secret").decode("utf-8")
 
     with SessionLocal() as db:
-        credential = PostaOnlineCredential(
-            label="Poste",
-            username="poste-user",
-            password_encrypted=encrypted_password,
-        )
-        db.add(credential)
-        db.flush()
-        job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=credential.id,
-            status="processing",
-            mode="credential_test",
-            payload_json={"credential_id": credential.id},
-        )
-        db.add(job)
+        credential = _add_posta_online_credential(db, encrypted_password)
+        job = _add_posta_online_job(db, credential.id, "credential_test")
         db.commit()
         job_id = job.id
         credential_id = credential.id
 
-    class FailingClient:
-        def __init__(self, _config) -> None:
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_exc_info: object) -> None:
-            return None
-
+    class FailingClient(_SilentPostaOnlineClient):
         async def login(self, _username: str, _password: str) -> None:
             raise RuntimeError("login boom")
 
@@ -1463,11 +1331,9 @@ def test_posta_online_registered_runner_missing_failure_and_persist_helpers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db_path = tmp_path / "posta-online-registered-failures.sqlite3"
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
-    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    PostaOnlineCredential.__table__.create(bind=engine)
-    PostaOnlineRegisteredMailSyncJob.__table__.create(bind=engine)
+    SessionLocal = _posta_online_session_factory(
+        tmp_path, "posta-online-registered-failures.sqlite3", PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
+    )
 
     asyncio.run(
         posta_online_sync.run_posta_online_registered_mail_job_by_id(
@@ -1477,56 +1343,21 @@ def test_posta_online_registered_runner_missing_failure_and_persist_helpers(
         )
     )
 
-    generated_key = Fernet.generate_key().decode("utf-8")
-    monkeypatch.setattr("app.services.catasto_credentials.settings.credential_master_key", generated_key)
-    monkeypatch.setattr("app.core.config.settings.credential_master_key", generated_key)
+    encrypted_password = _encrypt_posta_online_secret(monkeypatch)
     monkeypatch.setattr(posta_online_sync, "POSTA_ONLINE_RESUME_STORAGE_PATH", tmp_path / "resume")
-    get_credential_fernet.cache_clear()
-    encrypted_password = get_credential_fernet().encrypt(b"secret").decode("utf-8")
 
     with SessionLocal() as db:
-        credential = PostaOnlineCredential(
-            label="Poste",
-            username="poste-user",
-            password_encrypted=encrypted_password,
-        )
-        db.add(credential)
-        db.flush()
-        failing_job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=credential.id,
-            status="processing",
-            mode="registered_mails",
-            payload_json={"credential_id": credential.id, "annualita": [2022, 2023]},
-        )
-        completed_with_errors_job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=credential.id,
-            status="processing",
-            mode="registered_mails",
-            payload_json={"credential_id": credential.id, "annualita": [2022, 2023]},
-        )
-        persist_failing_job = PostaOnlineRegisteredMailSyncJob(
-            credential_id=credential.id,
-            status="processing",
-            mode="registered_mails",
-            payload_json={"credential_id": credential.id, "annualita": [2022, 2023]},
-        )
-        db.add_all([failing_job, completed_with_errors_job, persist_failing_job])
+        credential = _add_posta_online_credential(db, encrypted_password)
+        failing_job = _add_posta_online_job(db, credential.id, "registered_mails", annualita=[2022, 2023])
+        completed_with_errors_job = _add_posta_online_job(db, credential.id, "registered_mails", annualita=[2022, 2023])
+        persist_failing_job = _add_posta_online_job(db, credential.id, "registered_mails", annualita=[2022, 2023])
         db.commit()
         failing_job_id = failing_job.id
         completed_with_errors_job_id = completed_with_errors_job.id
         persist_failing_job_id = persist_failing_job.id
         credential_id = credential.id
 
-    class FailingClient:
-        def __init__(self, _config) -> None:
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_exc_info: object) -> None:
-            return None
-
+    class FailingClient(_SilentPostaOnlineClient):
         async def login(self, _username: str, _password: str) -> None:
             raise RuntimeError("scrape login boom")
 
@@ -1547,16 +1378,7 @@ def test_posta_online_registered_runner_missing_failure_and_persist_helpers(
         assert credential is not None
         assert credential.last_error == "scrape login boom"
 
-    class SuccessfulClient:
-        def __init__(self, _config) -> None:
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_exc_info: object) -> None:
-            return None
-
+    class SuccessfulClient(_SilentPostaOnlineClient):
         async def login(self, _username: str, _password: str) -> None:
             return None
 
@@ -1585,17 +1407,11 @@ def test_posta_online_registered_runner_missing_failure_and_persist_helpers(
         assert credential.last_error == "scrape login boom"
     monkeypatch.setattr(posta_online_sync, "_persist_scrape_payload", original_persist_scrape_payload)
 
-    class FakeImportJob:
-        id = uuid.uuid4()
-        records_total = 2
-        records_imported = 1
-        records_matched = 0
-        records_ambiguous = 1
-        records_unmatched = 0
-        records_errors = 1
-
     original_import_wrapper = posta_online_sync._import_tributi_registered_mails
-    monkeypatch.setattr(posta_online_sync, "_import_tributi_registered_mails", lambda _db, **_kwargs: FakeImportJob())
+    import_with_errors = _fake_posta_online_import_job(total=2, imported=1, matched=0)
+    import_with_errors.records_ambiguous = 1
+    import_with_errors.records_errors = 1
+    _patch_posta_online_import(monkeypatch, import_with_errors)
     with pytest.raises(RuntimeError, match="Import Poste batch 0 incompleto"):
         posta_online_sync._persist_scrape_payload(
             session_factory=SessionLocal,
