@@ -3,12 +3,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-import {
-  ModuleWorkspaceHero,
-  ModuleWorkspaceMiniStat,
-  ModuleWorkspaceNoticeCard,
-} from "@/components/layout/module-workspace-hero";
-import { DocumentIcon } from "@/components/ui/icons";
 import { getAvvisiBySubject } from "@/lib/ruolo-api";
 import { catastoGetMeterReadingsBySubject, catastoListDistretti } from "@/lib/api/catasto";
 import { getUtenzeSubjectPaymentNotices } from "@/lib/api";
@@ -18,13 +12,10 @@ import type { AnagraficaPaymentNotice } from "@/types/api";
 import type { RuoloAvvisoListItemResponse } from "@/types/ruolo";
 import { parseNumeric } from "./number-format";
 import { UtenzeMeterReadingYearCard } from "./utenze-meter-reading-year-card";
+import { UtenzeMeterReadingsHero } from "./utenze-meter-readings-hero";
 import {
-  costSourceText,
-  formatConsumption,
-  formatEuro,
   isManuallyValidated,
   readingConsumption,
-  warningTone,
   type YearSummary,
 } from "./utenze-meter-readings-format";
 
@@ -140,7 +131,7 @@ function buildYearSummaries(
     .sort((left, right) => right.year - left.year);
 }
 
-export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
+function useSubjectMeterReadingsData(subjectId: string, token: string) {
   const [readings, setReadings] = useState<CatMeterReading[]>([]);
   const [distretti, setDistretti] = useState<CatDistretto[]>([]);
   const [paymentNotices, setPaymentNotices] = useState<AnagraficaPaymentNotice[]>([]);
@@ -210,103 +201,63 @@ export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
     [readings, ruoloAvvisi, paymentNotices, distrettiById],
   );
 
-  if (loading) {
-    return (
-      <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
-        <p className="text-sm text-gray-500">Caricamento letture contatori del soggetto...</p>
-      </section>
-    );
+  return {
+    loading,
+    error,
+    ruoloAccessMissing,
+    yearSummaries,
+  };
+}
+
+function MeterReadingsMessage({ message }: { message: string }) {
+  return (
+    <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
+      <p className="text-sm text-gray-500">{message}</p>
+    </section>
+  );
+}
+
+export function UtenzeMeterReadingsSection({ subjectId, token }: Props) {
+  const data = useSubjectMeterReadingsData(subjectId, token);
+
+  if (data.loading) {
+    return <MeterReadingsMessage message="Caricamento letture contatori del soggetto..." />;
   }
 
-  if (error) {
+  if (data.error) {
     return (
       <section className="rounded-[28px] border border-red-200 bg-red-50 p-5 text-sm text-red-700 shadow-panel">
-        {error}
+        {data.error}
       </section>
     );
   }
 
-  if (yearSummaries.length === 0) {
-    return (
-      <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
-        <p className="text-sm text-gray-500">Nessuna lettura contatore collegata a questo soggetto.</p>
-      </section>
-    );
+  if (data.yearSummaries.length === 0) {
+    return <MeterReadingsMessage message="Nessuna lettura contatore collegata a questo soggetto." />;
   }
 
-  const latestYear = yearSummaries[0];
-  const totalYears = yearSummaries.length;
-  const totalReadings = yearSummaries.reduce((sum, item) => sum + item.items.length, 0);
-  const totalWarnings = yearSummaries.reduce((sum, item) => sum + item.warningCount, 0);
+  const latestYear = data.yearSummaries[0];
+  const totalYears = data.yearSummaries.length;
+  const totalReadings = data.yearSummaries.reduce((sum, item) => sum + item.items.length, 0);
+  const totalWarnings = data.yearSummaries.reduce((sum, item) => sum + item.warningCount, 0);
 
   return (
     <section className="space-y-4">
-      <ModuleWorkspaceHero
-        compact
-        badge={
-          <>
-            <DocumentIcon className="h-3.5 w-3.5" />
-            Letture
-          </>
-        }
-        title={`Ultimo anno disponibile: ${latestYear.year}`}
-        description="Cruscotto storico annuale delle letture contatori collegate al soggetto, con consumo aggregato e costo economico associato quando disponibile."
-        actions={
-          <>
-            <ModuleWorkspaceNoticeCard
-              compact
-              title={`Consumo ${latestYear.year}`}
-              description={formatConsumption(latestYear.totalConsumption)}
-              tone="success"
-            />
-            <ModuleWorkspaceNoticeCard
-              compact
-              title={`Costo associato ${latestYear.year}`}
-              description={formatEuro(latestYear.associatedCost)}
-              tone="warning"
-            />
-          </>
-        }
-      >
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <ModuleWorkspaceMiniStat
-            compact
-            eyebrow="Ultimo anno"
-            value={formatConsumption(latestYear.totalConsumption)}
-            description={`${latestYear.uniquePoints} punti/contatori su ${latestYear.items.length} letture`}
-            tone="success"
-          />
-          <ModuleWorkspaceMiniStat
-            compact
-            eyebrow="Costo ultimo anno"
-            value={formatEuro(latestYear.associatedCost)}
-            description={costSourceText(latestYear).heroDescription}
-            tone="warning"
-          />
-          <ModuleWorkspaceMiniStat
-            compact
-            eyebrow="Anni storici"
-            value={totalYears}
-            description={`${totalReadings} letture collegate nello storico`}
-          />
-          <ModuleWorkspaceMiniStat
-            compact
-            eyebrow="Warning aperti"
-            value={totalWarnings}
-            description="Somma delle letture ancora in warning nello storico disponibile"
-            tone={warningTone(totalWarnings)}
-          />
-        </div>
-      </ModuleWorkspaceHero>
+      <UtenzeMeterReadingsHero
+        latestYear={latestYear}
+        totalYears={totalYears}
+        totalReadings={totalReadings}
+        totalWarnings={totalWarnings}
+      />
 
-      {ruoloAccessMissing ? (
+      {data.ruoloAccessMissing ? (
         <div className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           Il modulo Ruolo non e accessibile con l&apos;utente corrente: il costo associato usa il fallback dagli avvisi di pagamento quando presente.
         </div>
       ) : null}
 
       <div className="space-y-3">
-        {yearSummaries.map((summary) => (
+        {data.yearSummaries.map((summary) => (
           <UtenzeMeterReadingYearCard key={summary.year} summary={summary} isLatest={summary.year === latestYear.year} />
         ))}
       </div>
