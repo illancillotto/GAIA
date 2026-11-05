@@ -17431,3 +17431,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT140 vs INT139): Error 1158 -> 1146, Warning 2862 -> 2880, somma cognitive
   69123 -> 69110, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 155 (componenti frontend 128-303 LOC)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1157 nodo dell'albero dell'organigramma (IMPROVED): condizioni di trascinamento canMoveHere/canAssignHere
+    calcolate una volta (-5 decisioni), riga estratta; 33/45/128 -> 6/5/67; regole di spostamento e assegnazione
+    invariate;
+  - REORGANIZED con hook spostati byte per byte: R1158 stato ANPR dell'anagrafica (30/29/146 -> 13/13/63; backend
+    ANPR non toccato), R1160 utenti NAS (22/280 -> 3/60), R1161 sincronizzazione NAS (41/45/293 -> 5/4/71, guscio
+    delle tabelle condiviso), R1163 anomalie ruolo degli indici catasto (42/45/281 -> 10/9/68, campi di dettaglio
+    condivisi);
+  - REORGANIZED parziali (complessita fuori dalla fascia error, LOC resta error): R1159 home (22/25/257 ->
+    13/14/166; navigation, presence e sync-dashboard-jobs non toccati), R1162 analytics del supporto Wiki
+    (19/303 -> 13/142).
+- Gate INT141 (giro completo): backend completo, frontend 9037/9037, smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code (frontend, organigramma, catasto, wiki) a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT141 vs INT140): Error 1146 -> 1129, Warning 2880 -> 2909, somma cognitive
+  69110 -> 69086, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
