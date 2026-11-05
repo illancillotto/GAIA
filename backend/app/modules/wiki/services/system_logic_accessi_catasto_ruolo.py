@@ -14,6 +14,10 @@ from app.modules.wiki.services.logic_catalog import (
 from app.modules.wiki.services.response_composer import build_logic_response
 
 
+def _preview_section_keys(keys: list[str]) -> str:
+    return ", ".join(keys[:5]) or "nessuna"
+
+
 def explain_accessi_permissions(db: Session, current_user: ApplicationUser, question: str, section_key: str | None) -> WikiChatResponse:
     from app.services.permission_resolver import resolve_user_permissions
 
@@ -67,7 +71,7 @@ def explain_accessi_permissions(db: Session, current_user: ApplicationUser, ques
         f"{len(granted)} sezioni abilitate e {len(denied)} negate. "
         "Se mi indichi una section key come accessi.permissions posso spiegarti la regola applicata."
     )
-    excerpt = f"Granted: {', '.join(granted[:5]) or 'nessuna'}. Denied: {', '.join(denied[:5]) or 'nessuna'}."
+    excerpt = f"Granted: {_preview_section_keys(granted)}. Denied: {_preview_section_keys(denied)}."
     payload = {
         "granted_keys": granted,
         "denied_keys": denied,

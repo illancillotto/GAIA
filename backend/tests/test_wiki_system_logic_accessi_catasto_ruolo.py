@@ -193,6 +193,14 @@ GRANTED_KEYS = [f"accessi.g{index}" for index in range(6)]
             "1 sezioni abilitate e 1 negate. ",
             "Granted: accessi.g. Denied: accessi.d.",
         ),
+        (
+            None,
+            [_perm(key, granted=True, source="min_role") for key in GRANTED_KEYS[:5]]
+            + [_perm(f"accessi.d{index}", granted=False, source="denied") for index in range(7)],
+            "5 sezioni abilitate e 7 negate. ",
+            "Granted: accessi.g0, accessi.g1, accessi.g2, accessi.g3, accessi.g4. "
+            "Denied: accessi.d0, accessi.d1, accessi.d2, accessi.d3, accessi.d4.",
+        ),
     ],
 )
 def test_accessi_permissions_summary(
