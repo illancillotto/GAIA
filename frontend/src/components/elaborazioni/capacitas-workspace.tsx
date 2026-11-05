@@ -526,10 +526,17 @@ function normalizeImportHeader(value: string): string {
     .replace(/[^\w]/g, "_");
 }
 
-function pickImportColumn(headers: string[], aliases: string[]): string | null {
-  const set = new Set(headers);
+function mapImportHeaders(row: Record<string, unknown>): Map<string, string> {
+  const headerMap = new Map<string, string>();
+  for (const rawKey of Object.keys(row)) {
+    headerMap.set(normalizeImportHeader(rawKey), rawKey);
+  }
+  return headerMap;
+}
+
+function pickImportColumn(headerMap: Map<string, string>, aliases: string[]): string | null {
   for (const alias of aliases) {
-    if (set.has(alias)) return alias;
+    if (headerMap.has(alias)) return alias;
   }
   return null;
 }
@@ -539,30 +546,34 @@ function stringifyImportCell(value: unknown): string {
   return String(value).trim();
 }
 
-async function readTerreniBatchFile(
-  file: File,
-): Promise<{ items: CapacitasTerreniBatchItemInput[]; skipped: number }> {
+function readImportCell(record: Record<string, unknown>, headerMap: Map<string, string>, key: string | null): string {
+  if (!key) return "";
+  return stringifyImportCell(record[headerMap.get(key)!]);
+}
+
+async function readFirstImportSheetRows(file: File): Promise<Record<string, unknown>[]> {
   const ext = file.name.toLowerCase().split(".").pop()!;
   const workbook =
     ext === "csv" ? XLSX.read(await file.text(), { type: "string" }) : XLSX.read(await file.arrayBuffer(), { type: "array" });
   const firstSheetName = workbook.SheetNames[0];
-  if (!firstSheetName) return { items: [], skipped: 0 };
-
+  if (!firstSheetName) return [];
   const worksheet = workbook.Sheets[firstSheetName];
-  const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { defval: null, raw: false });
+  return XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { defval: null, raw: false });
+}
+
+async function readTerreniBatchFile(
+  file: File,
+): Promise<{ items: CapacitasTerreniBatchItemInput[]; skipped: number }> {
+  const data = await readFirstImportSheetRows(file);
   if (data.length === 0) return { items: [], skipped: 0 };
 
-  const headers = Object.keys(data[0]).map(normalizeImportHeader);
-  const headerMap = new Map<string, string>();
-  for (const rawKey of Object.keys(data[0])) {
-    headerMap.set(normalizeImportHeader(rawKey), rawKey);
-  }
+  const headerMap = mapImportHeaders(data[0]);
 
-  const comuneKey = pickImportColumn(headers, ["comune", "frazione", "localita"]);
-  const sezioneKey = pickImportColumn(headers, ["sezione"]);
-  const foglioKey = pickImportColumn(headers, ["foglio"]);
-  const particellaKey = pickImportColumn(headers, ["particella", "mappale"]);
-  const subKey = pickImportColumn(headers, ["sub", "subalterno"]);
+  const comuneKey = pickImportColumn(headerMap, ["comune", "frazione", "localita"]);
+  const sezioneKey = pickImportColumn(headerMap, ["sezione"]);
+  const foglioKey = pickImportColumn(headerMap, ["foglio"]);
+  const particellaKey = pickImportColumn(headerMap, ["particella", "mappale"]);
+  const subKey = pickImportColumn(headerMap, ["sub", "subalterno"]);
 
   if (!comuneKey || !foglioKey || !particellaKey) {
     throw new Error(
@@ -575,11 +586,11 @@ async function readTerreniBatchFile(
 
   for (let index = 0; index < data.length; index += 1) {
     const record = data[index];
-    const comune = stringifyImportCell(record[headerMap.get(comuneKey)!]);
-    const foglio = stringifyImportCell(record[headerMap.get(foglioKey)!]);
-    const particella = stringifyImportCell(record[headerMap.get(particellaKey)!]);
-    const sezione = sezioneKey ? stringifyImportCell(record[headerMap.get(sezioneKey)!]) : "";
-    const sub = subKey ? stringifyImportCell(record[headerMap.get(subKey)!]) : "";
+    const comune = readImportCell(record, headerMap, comuneKey);
+    const foglio = readImportCell(record, headerMap, foglioKey);
+    const particella = readImportCell(record, headerMap, particellaKey);
+    const sezione = readImportCell(record, headerMap, sezioneKey);
+    const sub = readImportCell(record, headerMap, subKey);
 
     if (!comune && !foglio && !particella && !sub) {
       skipped += 1;
@@ -639,24 +650,13 @@ function downloadTerreniTemplate(format: "csv" | "xlsx"): void {
 async function readAnagraficaHistoryBatchFile(
   file: File,
 ): Promise<{ items: CapacitasAnagraficaHistoryImportItemInput[]; skipped: number }> {
-  const ext = file.name.toLowerCase().split(".").pop()!;
-  const workbook =
-    ext === "csv" ? XLSX.read(await file.text(), { type: "string" }) : XLSX.read(await file.arrayBuffer(), { type: "array" });
-  const firstSheetName = workbook.SheetNames[0];
-  if (!firstSheetName) return { items: [], skipped: 0 };
-
-  const worksheet = workbook.Sheets[firstSheetName];
-  const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { defval: null, raw: false });
+  const data = await readFirstImportSheetRows(file);
   if (data.length === 0) return { items: [], skipped: 0 };
 
-  const headers = Object.keys(data[0]).map(normalizeImportHeader);
-  const headerMap = new Map<string, string>();
-  for (const rawKey of Object.keys(data[0])) {
-    headerMap.set(normalizeImportHeader(rawKey), rawKey);
-  }
+  const headerMap = mapImportHeaders(data[0]);
 
-  const subjectIdKey = pickImportColumn(headers, ["subject_id"]);
-  const idxanaKey = pickImportColumn(headers, ["idxana"]);
+  const subjectIdKey = pickImportColumn(headerMap, ["subject_id"]);
+  const idxanaKey = pickImportColumn(headerMap, ["idxana"]);
   if (!subjectIdKey && !idxanaKey) {
     throw new Error("Colonne minime mancanti. Richieste: subject_id e/o idxana.");
   }
@@ -665,8 +665,8 @@ async function readAnagraficaHistoryBatchFile(
   const items: CapacitasAnagraficaHistoryImportItemInput[] = [];
   for (let index = 0; index < data.length; index += 1) {
     const record = data[index];
-    const subject_id = subjectIdKey ? stringifyImportCell(record[headerMap.get(subjectIdKey)!]) : "";
-    const idxana = idxanaKey ? stringifyImportCell(record[headerMap.get(idxanaKey)!]) : "";
+    const subject_id = readImportCell(record, headerMap, subjectIdKey);
+    const idxana = readImportCell(record, headerMap, idxanaKey);
     if (!subject_id && !idxana) {
       skipped += 1;
       continue;
