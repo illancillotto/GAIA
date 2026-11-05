@@ -1,16 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { usePathname } from "next/navigation";
 
-import { createWikiRequestWithArtifacts } from "@/lib/api";
-import { getStoredAccessToken } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { buildWikiRequestPayload, captureWikiRequestArtifacts, prepareWikiSupportHref } from "./request-support";
 import { EvidenceBadge, ModeBadge, ToolCallBadge } from "./message-metadata";
 import type { WikiChatMessage, WikiChatResponsePhase } from "./types";
-import { useWikiChat } from "./useWikiChat";
+import { createWikiWidgetActions, useWikiWidgetState } from "./useWikiWidgetState";
+import type { WikiWidgetActions, WikiWidgetState } from "./useWikiWidgetState";
 
 function SourceBadge({ file }: { file: string }) {
   const parts = file.split("/");
@@ -110,113 +106,134 @@ function ChatMessage({
   );
 }
 
-export function WikiWidget() {
-  const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  const [input, setInput] = useState("");
-  const [savedRequest, setSavedRequest] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [isEmbeddedWorkspace, setIsEmbeddedWorkspace] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const previousPathRef = useRef(pathname);
-
-  const { messages, conversationId, loading, responsePhase, timeToFirstChunkMs, sendMessage, clearMessages } = useWikiChat();
-
-  useEffect(() => {
-    setIsEmbeddedWorkspace(new URLSearchParams(window.location.search).get("embedded") === "1");
-    setMounted(true);
-  }, [pathname]);
-
-  useEffect(() => {
-    if (previousPathRef.current !== pathname) {
-      previousPathRef.current = pathname;
-      clearMessages();
-      setInput("");
-      setSavedRequest(false);
-    }
-  }, [clearMessages, pathname]);
-
-  useEffect(() => {
-    if (open) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-      inputRef.current?.focus();
-    }
-  }, [open, messages]);
-
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!input.trim()) return;
-    sendMessage(input);
-    setInput("");
-    setSavedRequest(false);
-  }
-
-  async function handleQuickRequest(intent: "help_request" | "bug_report" | "feature_request", answer: string) {
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
-    const payload = buildWikiRequestPayload({
-      intent,
-      pathname,
-      contextArticle: undefined,
-      conversationId,
-      messages,
-      assistantAnswer: answer,
-      sourceChannel: "widget",
-    });
-    const artifacts = await captureWikiRequestArtifacts();
-    await createWikiRequestWithArtifacts(token, payload, artifacts);
-    setSavedRequest(true);
-  }
-
-  async function handleOpenSupport(intent: "help_request" | "bug_report" | "feature_request", answer: string) {
-    const href = await prepareWikiSupportHref({
-      intent,
-      pathname,
-      conversationId,
-      messages,
-      assistantAnswer: answer,
-    });
-    window.location.href = href;
-  }
-
-  const shouldHideWidget =
-    isEmbeddedWorkspace ||
-    pathname === "/wiki" ||
-    pathname.startsWith("/wiki/") ||
-    pathname === "/login";
-
-  if (!mounted || shouldHideWidget) {
-    return null;
-  }
-
+function WikiWidgetToggle({
+  open,
+  setOpen,
+}: {
+  open: boolean;
+  setOpen: WikiWidgetState["setOpen"];
+}) {
   const [toggleLabel, toggleTitle, toggleIcon] = open
     ? ["Chiudi assistente", "Chiudi assistente", "close"]
     : ["Apri assistente GAIA", "Assistente GAIA", "assistant"];
 
+  return (
+    <button
+      onClick={() => setOpen((v) => !v)}
+      className={cn(
+        "fixed z-[120] flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-all",
+        "bg-[#1D4E35] text-white hover:bg-[#163d29] focus:outline-none focus:ring-2 focus:ring-[#1D4E35] focus:ring-offset-2",
+        open && "rotate-45"
+      )}
+      style={{ position: "fixed", right: "1.5rem", bottom: "1.5rem" }}
+      aria-label={toggleLabel}
+      title={toggleTitle}
+    >
+      <span className="material-symbols-outlined text-2xl">{toggleIcon}</span>
+    </button>
+  );
+}
+
+type WikiWidgetConversationProps = {
+  messages: WikiWidgetState["messages"];
+  handleQuickRequest: WikiWidgetActions["handleQuickRequest"];
+  handleOpenSupport: WikiWidgetActions["handleOpenSupport"];
+  loading: boolean;
+  responsePhase: WikiChatResponsePhase;
+  timeToFirstChunkMs: WikiWidgetState["timeToFirstChunkMs"];
+  savedRequest: boolean;
+  messagesEndRef: WikiWidgetState["messagesEndRef"];
+  handleSubmit: WikiWidgetActions["handleSubmit"];
+  inputRef: WikiWidgetState["inputRef"];
+  input: string;
+  setInput: WikiWidgetState["setInput"];
+};
+
+function WikiWidgetConversation({
+  messages,
+  handleQuickRequest,
+  handleOpenSupport,
+  loading,
+  responsePhase,
+  timeToFirstChunkMs,
+  savedRequest,
+  messagesEndRef,
+  handleSubmit,
+  inputRef,
+  input,
+  setInput,
+}: WikiWidgetConversationProps) {
+  return (
+    <>
+      <div className="flex h-80 flex-col gap-3 overflow-y-auto p-4">
+        {messages.length === 0 && (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm text-gray-400">
+            <span className="material-symbols-outlined text-4xl text-gray-300">assistant</span>
+            <p>Ciao! Sono l&apos;assistente GAIA.</p>
+            <p>Chiedi qualsiasi cosa sulla piattaforma.</p>
+          </div>
+        )}
+        {messages.map((msg) => (
+          <ChatMessage
+            key={msg.id}
+            msg={msg}
+            onQuickRequest={handleQuickRequest}
+            onOpenSupport={() => void handleOpenSupport("help_request", msg.content)}
+          />
+        ))}
+        {loading && (
+          <div className="flex items-start gap-2">
+            <div className="rounded-2xl rounded-bl-sm bg-gray-100 px-3 py-2 text-sm text-gray-500">
+              <span className="animate-pulse">...</span>
+              {responsePhase !== "idle" ? <p className="mt-1 text-xs text-gray-500">{phaseLabel(responsePhase)}</p> : null}
+              {timeToFirstChunkMs != null ? <p className="mt-1 text-[11px] text-gray-400">Primo chunk: {timeToFirstChunkMs} ms</p> : null}
+            </div>
+          </div>
+        )}
+        {savedRequest && <p className="text-center text-xs text-green-600">Richiesta registrata. Grazie!</p>}
+        <div ref={messagesEndRef} />
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex gap-2 border-t border-gray-200 p-3">
+        <input
+          ref={inputRef}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Scrivi una domanda..."
+          disabled={loading}
+          className="flex-1 rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1D4E35] disabled:opacity-50"
+        />
+        <button
+          type="submit"
+          disabled={!input.trim() || loading}
+          className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1D4E35] text-white transition-colors hover:bg-[#163d29] disabled:opacity-40"
+        >
+          <span className="material-symbols-outlined text-base">send</span>
+        </button>
+      </form>
+    </>
+  );
+}
+
+export function WikiWidget() {
+  const state = useWikiWidgetState();
+  const actions = createWikiWidgetActions(state);
+
+  const shouldHideWidget =
+    state.isEmbeddedWorkspace ||
+    state.pathname === "/wiki" ||
+    state.pathname.startsWith("/wiki/") ||
+    state.pathname === "/login";
+
+  if (!state.mounted || shouldHideWidget) {
+    return null;
+  }
+
   const widget = (
     <>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          "fixed z-[120] flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-all",
-          "bg-[#1D4E35] text-white hover:bg-[#163d29] focus:outline-none focus:ring-2 focus:ring-[#1D4E35] focus:ring-offset-2",
-          open && "rotate-45"
-        )}
-        style={{ position: "fixed", right: "1.5rem", bottom: "1.5rem" }}
-        aria-label={toggleLabel}
-        title={toggleTitle}
-      >
-        <span className="material-symbols-outlined text-2xl">{toggleIcon}</span>
-      </button>
+      <WikiWidgetToggle open={state.open} setOpen={state.setOpen} />
 
-      {open && (
+      {state.open && (
         <div
           className="fixed z-[120] flex w-96 max-w-[calc(100vw-3rem)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl"
           style={{ position: "fixed", right: "1.5rem", bottom: "6rem" }}
@@ -227,9 +244,9 @@ export function WikiWidget() {
               <span className="text-sm font-semibold text-white">Assistente GAIA</span>
             </div>
             <div className="flex items-center gap-2">
-              {messages.length > 0 && (
+              {state.messages.length > 0 && (
                 <button
-                  onClick={clearMessages}
+                  onClick={state.clearMessages}
                   className="text-xs text-white/70 underline underline-offset-2 hover:text-white"
                   title="Nuova conversazione"
                 >
@@ -237,7 +254,7 @@ export function WikiWidget() {
                 </button>
               )}
               <a
-                href={conversationId ? `/wiki?conversation=${conversationId}` : "/wiki"}
+                href={state.conversationId ? `/wiki?conversation=${state.conversationId}` : "/wiki"}
                 className="text-white/70 hover:text-white"
                 title="Apri Wiki completa"
               >
@@ -246,52 +263,20 @@ export function WikiWidget() {
             </div>
           </div>
 
-          <div className="flex h-80 flex-col gap-3 overflow-y-auto p-4">
-            {messages.length === 0 && (
-              <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm text-gray-400">
-                <span className="material-symbols-outlined text-4xl text-gray-300">assistant</span>
-                <p>Ciao! Sono l&apos;assistente GAIA.</p>
-                <p>Chiedi qualsiasi cosa sulla piattaforma.</p>
-              </div>
-            )}
-            {messages.map((msg) => (
-              <ChatMessage
-                key={msg.id}
-                msg={msg}
-                onQuickRequest={handleQuickRequest}
-                onOpenSupport={() => void handleOpenSupport("help_request", msg.content)}
-              />
-            ))}
-            {loading && (
-              <div className="flex items-start gap-2">
-                <div className="rounded-2xl rounded-bl-sm bg-gray-100 px-3 py-2 text-sm text-gray-500">
-                  <span className="animate-pulse">...</span>
-                  {responsePhase !== "idle" ? <p className="mt-1 text-xs text-gray-500">{phaseLabel(responsePhase)}</p> : null}
-                  {timeToFirstChunkMs != null ? <p className="mt-1 text-[11px] text-gray-400">Primo chunk: {timeToFirstChunkMs} ms</p> : null}
-                </div>
-              </div>
-            )}
-            {savedRequest && <p className="text-center text-xs text-green-600">Richiesta registrata. Grazie!</p>}
-            <div ref={messagesEndRef} />
-          </div>
-
-          <form onSubmit={handleSubmit} className="flex gap-2 border-t border-gray-200 p-3">
-            <input
-              ref={inputRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Scrivi una domanda..."
-              disabled={loading}
-              className="flex-1 rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1D4E35] disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || loading}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1D4E35] text-white transition-colors hover:bg-[#163d29] disabled:opacity-40"
-            >
-              <span className="material-symbols-outlined text-base">send</span>
-            </button>
-          </form>
+          <WikiWidgetConversation
+            messages={state.messages}
+            handleQuickRequest={actions.handleQuickRequest}
+            handleOpenSupport={actions.handleOpenSupport}
+            loading={state.loading}
+            responsePhase={state.responsePhase}
+            timeToFirstChunkMs={state.timeToFirstChunkMs}
+            savedRequest={state.savedRequest}
+            messagesEndRef={state.messagesEndRef}
+            handleSubmit={actions.handleSubmit}
+            inputRef={state.inputRef}
+            input={state.input}
+            setInput={state.setInput}
+          />
         </div>
       )}
     </>
