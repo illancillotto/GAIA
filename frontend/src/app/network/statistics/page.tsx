@@ -1,8 +1,5 @@
 "use client";
 
-import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-
 import {
   ModuleWorkspaceHero,
   ModuleWorkspaceKpiRow,
@@ -12,11 +9,14 @@ import {
 import { FilterPillGroup } from "@/components/network/filter-pill-group";
 import { NetworkModulePage } from "@/components/network/network-module-page";
 import { NetworkTrackToggle } from "@/components/network/network-track-toggle";
-import { useNetworkTrackedSubjects } from "@/components/network/use-network-tracked-subjects";
+import {
+  type NetworkStatisticsData,
+  useNetworkStatisticsData,
+  WINDOW_OPTIONS,
+} from "@/components/network/use-network-statistics-data";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon, CalendarIcon, GridIcon } from "@/components/ui/icons";
-import { getNetworkStatistics } from "@/lib/api";
 import { buildDeviceTrackingKey, buildNetworkTrackingKey } from "@/lib/network-device-utils";
 import type {
   NetworkStatisticsCountItem,
@@ -26,12 +26,25 @@ import type {
   NetworkTrackedSubject,
 } from "@/types/api";
 
-const WINDOW_OPTIONS = [24, 72, 168];
-
 const TRAFFIC_LISTS = [
   { title: "Top domini navigati", field: "top_domains", entityType: "domain" },
   { title: "Top destinazioni esterne", field: "top_destinations", entityType: "ip" },
   { title: "Top sorgenti interne", field: "top_source_devices", entityType: "device" },
+] as const;
+
+const COUNT_LIST_SECTIONS = [
+  [
+    { title: "Top tipi dispositivo", field: "top_device_types" },
+    { title: "Top vendor", field: "top_vendors" },
+    { title: "Top uffici / sedi", field: "top_offices" },
+    { title: "Top assegnatari", field: "top_assignees" },
+  ],
+  [
+    { title: "Severità eventi", field: "severity_breakdown" },
+    { title: "Protocolli", field: "protocol_breakdown" },
+    { title: "Top eventi Sophos", field: "top_event_types" },
+    { title: "Top regole firewall", field: "top_firewall_rules" },
+  ],
 ] as const;
 
 function formatBytes(value: number) {
@@ -201,54 +214,114 @@ function TimelineCard({ items }: { items: NetworkStatisticsTimelinePoint[] }) {
   );
 }
 
+function StatisticsOverview({
+  stats,
+  onTrack,
+  trackingBusyKey,
+  trackedSubjectMap,
+}: {
+  stats: NetworkStatisticsSummary;
+  onTrack: (key: string, payload: TrafficTrackPayload) => void;
+  trackingBusyKey: string | null;
+  trackedSubjectMap: Map<string, NetworkTrackedSubject>;
+}) {
+  return (
+    <>
+      <section className="grid gap-6 xl:grid-cols-4">
+        <article className="panel-card xl:col-span-2">
+          <p className="section-title">Stato rete e anagrafica dispositivi</p>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <MetricCard label="Totale dispositivi" value={stats.total_devices} sub="storico in anagrafica" />
+            <MetricCard label="Rotamati" value={stats.retired_devices} sub="fuori monitoraggio" />
+            <MetricCard label="Monitorati" value={stats.monitored_devices} sub="poll attivo" />
+            <MetricCard label="Conosciuti" value={stats.known_devices} sub="classificati" />
+            <MetricCard label="Sconosciuti" value={stats.unknown_devices} sub="da verificare" />
+            <MetricCard label="Profili placeholder" value={stats.placeholder_profiles} sub="utente creato automaticamente" />
+            <MetricCard label="Con utente" value={stats.assigned_devices} sub="mappati a application_users" />
+            <MetricCard label="Con traffico" value={stats.devices_with_traffic} sub={`ultime ${stats.window_hours}h`} />
+            <MetricCard label="Alert aperti" value={stats.open_alerts} sub="anomalie correnti" />
+          </div>
+        </article>
+
+        <article className="panel-card xl:col-span-2">
+          <p className="section-title">Navigazione e traffico</p>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <MetricCard label="Traffico in ingresso" value={formatBytes(stats.bytes_in)} sub="dati ricevuti" />
+            <MetricCard label="Traffico in uscita" value={formatBytes(stats.bytes_out)} sub="dati inviati" />
+            <MetricCard label="Domini osservati" value={stats.unique_domains} sub="host applicativi unici" />
+            <MetricCard label="Peer esterni" value={stats.unique_external_peers} sub="IP pubblici unici" />
+            <MetricCard label="Eventi allowed" value={stats.allowed_events} sub="navigazione consentita" />
+            <MetricCard label="Firewall censiti" value={stats.firewall_count} sub="sorgenti telemetriche" />
+          </div>
+        </article>
+      </section>
+
+      {COUNT_LIST_SECTIONS.map((lists) => (
+        <section key={lists[0].title} className="grid gap-6 xl:grid-cols-4">
+          {lists.map(({ title, field }) => (
+            <CountList key={title} title={title} items={stats[field]} />
+          ))}
+        </section>
+      ))}
+
+      <section className="grid gap-6 xl:grid-cols-3">
+        {TRAFFIC_LISTS.map(({ title, field, entityType }) => (
+          <TrafficList
+            key={title}
+            title={title}
+            items={stats[field]}
+            entityType={entityType}
+            onTrack={onTrack}
+            trackedSubjectMap={trackedSubjectMap}
+            trackingBusyKey={trackingBusyKey}
+          />
+        ))}
+      </section>
+
+      <TimelineCard items={stats.hourly_timeline} />
+    </>
+  );
+}
+
+function StatisticsWindowPanel({ data }: { data: NetworkStatisticsData }) {
+  return (
+    <article className="panel-card">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="section-title">Contesto analisi</p>
+          <p className="section-copy">Scegli l&apos;orizzonte temporale per ricalcolare navigazione, top device e timeline traffico.</p>
+        </div>
+        <select className="form-control min-w-[220px]" value={data.windowHours} onChange={(event) => data.setWindowHours(Number(event.target.value))}>
+          {WINDOW_OPTIONS.map((value) => (
+            <option key={value} value={value}>
+              Ultime {value} ore
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="mt-4">
+        <FilterPillGroup
+          options={WINDOW_OPTIONS.map((value) => ({ value: String(value), label: `Ultime ${value}h` }))}
+          value={String(data.windowHours)}
+          onChange={(value) => data.setWindowHours(Number(value))}
+        />
+      </div>
+      {data.loadError ? <p className="mt-4 text-sm text-red-600">{data.loadError}</p> : null}
+      {data.trackingError ? <p className="mt-2 text-sm text-red-600">{data.trackingError}</p> : null}
+    </article>
+  );
+}
+
 function StatisticsContent({ token }: { token: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [windowHours, setWindowHours] = useState<number>(() => {
-    const raw = Number(searchParams.get("window"));
-    return WINDOW_OPTIONS.includes(raw) ? raw : 24;
-  });
-  const [stats, setStats] = useState<NetworkStatisticsSummary | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const { trackedSubjectMap, trackingBusyKey, trackingError, handleTrack } = useNetworkTrackedSubjects(token, windowHours);
-
-  useEffect(() => {
-    async function loadStats() {
-      setIsLoading(true);
-      try {
-        const response = await getNetworkStatistics(token, { windowHours });
-        setStats(response);
-        setLoadError(null);
-      } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Errore nel caricamento statistiche rete");
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    void loadStats();
-  }, [token, windowHours]);
-
-  useEffect(() => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (windowHours !== 24) {
-      params.set("window", String(windowHours));
-    } else {
-      params.delete("window");
-    }
-    const nextQuery = params.toString();
-    router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
-  }, [pathname, router, searchParams, windowHours]);
-
-  const overviewNotice = useMemo(() => {
-    if (!stats) {
-      return "Nessun dato caricato.";
-    }
-    return `${stats.total_events} eventi Sophos, ${stats.unique_domains} domini e ${stats.unique_external_peers} peer esterni nella finestra selezionata.`;
-  }, [stats]);
-  const hasBlockedEvents = (stats?.blocked_events ?? 0) > 0;
+  const data = useNetworkStatisticsData(token);
+  const hasBlockedEvents = (data.stats?.blocked_events ?? 0) > 0;
+  const kpiTiles = [
+    { label: "Dispositivi attivi", value: data.stats?.active_devices, hint: "in esercizio", variant: "emerald" },
+    { label: "Online", value: data.stats?.online_devices, hint: "raggiungibili", variant: "emerald" },
+    { label: "Senza utente", value: data.stats?.unassigned_devices, hint: "da assegnare", variant: (data.stats?.unassigned_devices ?? 0) > 0 ? "amber" : "default" },
+    { label: "Eventi Sophos", value: data.stats?.total_events, hint: `ultime ${data.windowHours}h`, variant: "default" },
+    { label: "Blocchi", value: data.stats?.blocked_events, hint: "deny / block / drop", variant: hasBlockedEvents ? "amber" : "default" },
+  ] as const;
 
   return (
     <div className="page-stack">
@@ -265,118 +338,39 @@ function StatisticsContent({ token }: { token: string }) {
           <>
             <ModuleWorkspaceNoticeCard
               title="Finestra osservazione"
-              description={`Perimetro corrente: ultime ${windowHours} ore.`}
+              description={`Perimetro corrente: ultime ${data.windowHours} ore.`}
               tone="info"
             />
             <ModuleWorkspaceNoticeCard
               title="Sintesi traffico"
-              description={overviewNotice}
+              description={data.overviewNotice}
               tone={hasBlockedEvents ? "warning" : "success"}
             />
           </>
         }
       >
         <ModuleWorkspaceKpiRow>
-          <ModuleWorkspaceKpiTile label="Dispositivi attivi" value={stats?.active_devices ?? "—"} hint="in esercizio" variant="emerald" />
-          <ModuleWorkspaceKpiTile label="Online" value={stats?.online_devices ?? "—"} hint="raggiungibili" variant="emerald" />
-          <ModuleWorkspaceKpiTile label="Senza utente" value={stats?.unassigned_devices ?? "—"} hint="da assegnare" variant={(stats?.unassigned_devices ?? 0) > 0 ? "amber" : "default"} />
-          <ModuleWorkspaceKpiTile label="Eventi Sophos" value={stats?.total_events ?? "—"} hint={`ultime ${windowHours}h`} variant="default" />
-          <ModuleWorkspaceKpiTile label="Blocchi" value={stats?.blocked_events ?? "—"} hint="deny / block / drop" variant={hasBlockedEvents ? "amber" : "default"} />
+          {kpiTiles.map((tile) => (
+            <ModuleWorkspaceKpiTile key={tile.label} label={tile.label} value={tile.value ?? "—"} hint={tile.hint} variant={tile.variant} />
+          ))}
         </ModuleWorkspaceKpiRow>
       </ModuleWorkspaceHero>
 
-      <article className="panel-card">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="section-title">Contesto analisi</p>
-            <p className="section-copy">Scegli l&apos;orizzonte temporale per ricalcolare navigazione, top device e timeline traffico.</p>
-          </div>
-          <select className="form-control min-w-[220px]" value={windowHours} onChange={(event) => setWindowHours(Number(event.target.value))}>
-            {WINDOW_OPTIONS.map((value) => (
-              <option key={value} value={value}>
-                Ultime {value} ore
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="mt-4">
-          <FilterPillGroup
-            options={WINDOW_OPTIONS.map((value) => ({ value: String(value), label: `Ultime ${value}h` }))}
-            value={String(windowHours)}
-            onChange={(value) => setWindowHours(Number(value))}
-          />
-        </div>
-        {loadError ? <p className="mt-4 text-sm text-red-600">{loadError}</p> : null}
-        {trackingError ? <p className="mt-2 text-sm text-red-600">{trackingError}</p> : null}
-      </article>
+      <StatisticsWindowPanel data={data} />
 
-      {isLoading ? (
+      {data.isLoading ? (
         <article className="panel-card text-sm text-gray-500">Caricamento statistiche rete.</article>
-      ) : !stats ? (
+      ) : !data.stats ? (
         <article className="panel-card">
           <EmptyState icon={AlertTriangleIcon} title="Statistiche non disponibili" description="Non sono riuscito a costruire il riepilogo della rete." />
         </article>
       ) : (
-        <>
-          <section className="grid gap-6 xl:grid-cols-4">
-            <article className="panel-card xl:col-span-2">
-              <p className="section-title">Stato rete e anagrafica dispositivi</p>
-              <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <MetricCard label="Totale dispositivi" value={stats.total_devices} sub="storico in anagrafica" />
-                <MetricCard label="Rotamati" value={stats.retired_devices} sub="fuori monitoraggio" />
-                <MetricCard label="Monitorati" value={stats.monitored_devices} sub="poll attivo" />
-                <MetricCard label="Conosciuti" value={stats.known_devices} sub="classificati" />
-                <MetricCard label="Sconosciuti" value={stats.unknown_devices} sub="da verificare" />
-                <MetricCard label="Profili placeholder" value={stats.placeholder_profiles} sub="utente creato automaticamente" />
-                <MetricCard label="Con utente" value={stats.assigned_devices} sub="mappati a application_users" />
-                <MetricCard label="Con traffico" value={stats.devices_with_traffic} sub={`ultime ${stats.window_hours}h`} />
-                <MetricCard label="Alert aperti" value={stats.open_alerts} sub="anomalie correnti" />
-              </div>
-            </article>
-
-            <article className="panel-card xl:col-span-2">
-              <p className="section-title">Navigazione e traffico</p>
-              <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <MetricCard label="Traffico in ingresso" value={formatBytes(stats.bytes_in)} sub="dati ricevuti" />
-                <MetricCard label="Traffico in uscita" value={formatBytes(stats.bytes_out)} sub="dati inviati" />
-                <MetricCard label="Domini osservati" value={stats.unique_domains} sub="host applicativi unici" />
-                <MetricCard label="Peer esterni" value={stats.unique_external_peers} sub="IP pubblici unici" />
-                <MetricCard label="Eventi allowed" value={stats.allowed_events} sub="navigazione consentita" />
-                <MetricCard label="Firewall censiti" value={stats.firewall_count} sub="sorgenti telemetriche" />
-              </div>
-            </article>
-          </section>
-
-          <section className="grid gap-6 xl:grid-cols-4">
-            <CountList title="Top tipi dispositivo" items={stats.top_device_types} />
-            <CountList title="Top vendor" items={stats.top_vendors} />
-            <CountList title="Top uffici / sedi" items={stats.top_offices} />
-            <CountList title="Top assegnatari" items={stats.top_assignees} />
-          </section>
-
-          <section className="grid gap-6 xl:grid-cols-4">
-            <CountList title="Severità eventi" items={stats.severity_breakdown} />
-            <CountList title="Protocolli" items={stats.protocol_breakdown} />
-            <CountList title="Top eventi Sophos" items={stats.top_event_types} />
-            <CountList title="Top regole firewall" items={stats.top_firewall_rules} />
-          </section>
-
-          <section className="grid gap-6 xl:grid-cols-3">
-            {TRAFFIC_LISTS.map(({ title, field, entityType }) => (
-              <TrafficList
-                key={title}
-                title={title}
-                items={stats[field]}
-                entityType={entityType}
-                onTrack={handleTrack}
-                trackedSubjectMap={trackedSubjectMap}
-                trackingBusyKey={trackingBusyKey}
-              />
-            ))}
-          </section>
-
-          <TimelineCard items={stats.hourly_timeline} />
-        </>
+        <StatisticsOverview
+          stats={data.stats}
+          onTrack={data.handleTrack}
+          trackingBusyKey={data.trackingBusyKey}
+          trackedSubjectMap={data.trackedSubjectMap}
+        />
       )}
     </div>
   );
