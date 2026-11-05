@@ -17412,3 +17412,22 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   ammesso `ruolo/repositories.py`.
 - Metriche (report INT139 vs INT138): Error 1169 -> 1158, Warning 2853 -> 2862, somma cognitive
   69138 -> 69123, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 154 (componenti frontend 157-253 LOC, con custom hook)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), REORGANIZED con hook spostati byte per byte:
+  R1150 card dello step Riordino (35/35/157 -> 13/12/70), R1151 step del wizard import transazioni (22/191 ->
+  4/64; intestazione del gruppo con selettore batch, follow-up di R1089), R1153 pagina indici catasto
+  (37/38/235 -> 6/5/50, tre hook per responsabilita), R1154 configurazione punti di consegna (35/35/240 ->
+  6/5/67, con la regola di errore dell'import condivisa: -1 decisione), R1156 card di riconciliazione del ruolo
+  (cyclomatic 23 -> 13 fuori dalla fascia error; LOC 253 -> 174 resta error).
+- R1152 bozze della miniapp (IMPROVED parziale): guardia e contatore ridondanti tolti; resta error.
+- Non consegnata: R1155 attivita operazioni (NO_SAFE_CHANGE). R1135, R1139, R1152 e R1155 richiedono di dividere
+  hook che condividono setter o ref fra effetti e handler: servirebbe la decisione utente su setter come
+  parametri di un secondo hook (deps estese a setter stabili) o su un hook sopra 80 LOC.
+- Gate INT140 (giro rapido): frontend 9037/9037, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato; lint-backend solo con il
+  residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT140 vs INT139): Error 1158 -> 1146, Warning 2862 -> 2880, somma cognitive
+  69123 -> 69110, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
