@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-
-import { asLookupItems, type LookupItem, LookupSelect } from "@/app/operazioni/miniapp/segnalazioni/nuova/lookup-select";
+import { createNuovaAttivitaActions } from "@/app/operazioni/miniapp/attivita/nuova/nuova-attivita-actions";
+import { NuovaAttivitaForm } from "@/app/operazioni/miniapp/attivita/nuova/nuova-attivita-form";
+import { useNuovaAttivitaForm } from "@/app/operazioni/miniapp/attivita/nuova/use-nuova-attivita-form";
 import {
   OperazioniBreadcrumb,
   OperazioniCollectionPanel,
@@ -11,18 +10,6 @@ import {
   OperazioniHeroNotice,
 } from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
-import { getActivityCatalog, getTeams, getVehicles, startActivity } from "@/features/operazioni/api/client";
-import { generateDraftId, markDraftPending, saveDraft } from "@/features/operazioni/utils/offline-drafts";
-import { errorMessageOr } from "@/lib/presentation";
-
-type CatalogItem = {
-  id: string;
-  code: string;
-  name: string;
-  category: string | null;
-  requires_vehicle: boolean;
-  requires_note: boolean;
-};
 
 const connectionCopy = {
   online: {
@@ -40,109 +27,9 @@ const connectionCopy = {
 };
 
 function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
-  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
-  const [teams, setTeams] = useState<LookupItem[]>([]);
-  const [vehicles, setVehicles] = useState<LookupItem[]>([]);
-  const [activityCatalogId, setActivityCatalogId] = useState("");
-  const [teamId, setTeamId] = useState("");
-  const [vehicleId, setVehicleId] = useState("");
-  const [textNote, setTextNote] = useState("");
-  const [isOnline, setIsOnline] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const syncStatus = () => setIsOnline(window.navigator.onLine);
-    syncStatus();
-    window.addEventListener("online", syncStatus);
-    window.addEventListener("offline", syncStatus);
-    return () => {
-      window.removeEventListener("online", syncStatus);
-      window.removeEventListener("offline", syncStatus);
-    };
-  }, []);
-
-  useEffect(() => {
-    async function loadLookups() {
-      try {
-        const [catalogData, teamsData, vehiclesData] = await Promise.all([
-          getActivityCatalog(),
-          getTeams().catch(() => []),
-          getVehicles({ page_size: "100" }).catch(() => ({ items: [] })),
-        ]);
-        setCatalog(Array.isArray(catalogData) ? (catalogData as CatalogItem[]) : []);
-        setTeams(asLookupItems(teamsData));
-        setVehicles(asLookupItems((vehiclesData as { items?: unknown }).items));
-      } catch (loadError) {
-        setError(errorMessageOr(loadError, "Errore caricamento lookup"));
-      }
-    }
-    void loadLookups();
-  }, []);
-
-  const selectedCatalog = useMemo(() => catalog.find((item) => item.id === activityCatalogId) ?? null, [activityCatalogId, catalog]);
-  const connection = isOnline ? connectionCopy.online : connectionCopy.offline;
-
-  function buildActivityPayload() {
-    return {
-      activity_catalog_id: activityCatalogId,
-      operator_user_id: currentUserId,
-      team_id: teamId || null,
-      vehicle_id: vehicleId || null,
-      text_note: textNote || null,
-      started_at: new Date().toISOString(),
-    };
-  }
-
-  async function saveOfflineDraft() {
-    const draftId = generateDraftId();
-    await saveDraft({
-      id: draftId,
-      type: "activity",
-      data: buildActivityPayload(),
-    });
-    await markDraftPending(draftId);
-    setFeedback("Attività salvata in bozza locale e marcata per sincronizzazione.");
-  }
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-    setFeedback(null);
-
-    if (!activityCatalogId) {
-      setError("Seleziona un'attività.");
-      return;
-    }
-    if (selectedCatalog?.requires_vehicle && !vehicleId) {
-      setError("Questa attività richiede un mezzo.");
-      return;
-    }
-    if (selectedCatalog?.requires_note && !textNote.trim()) {
-      setError("Questa attività richiede una nota.");
-      return;
-    }
-
-    if (!isOnline) {
-      await saveOfflineDraft();
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      const response = await startActivity(buildActivityPayload());
-      setFeedback(`Attività avviata con ID ${String((response as { id?: string }).id ?? "")}.`);
-      setActivityCatalogId("");
-      setTeamId("");
-      setVehicleId("");
-      setTextNote("");
-    } catch (submitError) {
-      setError(errorMessageOr(submitError, "Errore avvio attività"));
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
+  const form = useNuovaAttivitaForm();
+  const connection = form.isOnline ? connectionCopy.online : connectionCopy.offline;
+  const actions = createNuovaAttivitaActions(form, currentUserId);
 
   return (
     <div className="page-stack">
@@ -165,38 +52,25 @@ function NuovaAttivitaContent({ currentUserId }: { currentUserId: number }) {
           description={connection.notice}
         />
       </OperazioniDetailHero>
-      <OperazioniCollectionPanel title="Nuova attività" description="Catalogo, team, mezzo e nota iniziale in un form adatto all'uso operativo." count={catalog.length}>
-        <form className="grid gap-4" onSubmit={(event) => void handleSubmit(event)}>
-          <label className="block">
-            <span className="label-caption">Attività</span>
-            <select className="form-control mt-2" value={activityCatalogId} onChange={(event) => setActivityCatalogId(event.target.value)}>
-              <option value="">Seleziona attività</option>
-              {catalog.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}{item.category ? ` · ${item.category}` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="grid gap-4 md:grid-cols-2">
-            <LookupSelect label="Team" placeholder="Nessun team" value={teamId} onChange={setTeamId} items={teams} />
-            <LookupSelect label="Mezzo" placeholder="Nessun mezzo" value={vehicleId} onChange={setVehicleId} items={vehicles} />
-          </div>
-          <label className="block">
-            <span className="label-caption">Nota iniziale</span>
-            <textarea className="form-control mt-2 min-h-28" value={textNote} onChange={(event) => setTextNote(event.target.value)} placeholder="Descrivi il contesto iniziale dell'attività" />
-          </label>
-          {error ? <p className="text-sm text-red-700">{error}</p> : null}
-          {feedback ? <p className="text-sm text-emerald-700">{feedback}</p> : null}
-          <div className="flex flex-wrap gap-3">
-            <button type="submit" className="btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? "Invio..." : connection.submitLabel}
-            </button>
-            <Link href="/operazioni/miniapp/bozze" className="btn-secondary">
-              Apri bozze locali
-            </Link>
-          </div>
-        </form>
+      <OperazioniCollectionPanel title="Nuova attività" description="Catalogo, team, mezzo e nota iniziale in un form adatto all'uso operativo." count={form.catalog.length}>
+        <NuovaAttivitaForm
+          catalog={form.catalog}
+          teams={form.teams}
+          vehicles={form.vehicles}
+          activityCatalogId={form.activityCatalogId}
+          setActivityCatalogId={form.setActivityCatalogId}
+          teamId={form.teamId}
+          setTeamId={form.setTeamId}
+          vehicleId={form.vehicleId}
+          setVehicleId={form.setVehicleId}
+          textNote={form.textNote}
+          setTextNote={form.setTextNote}
+          isSubmitting={form.isSubmitting}
+          feedback={form.feedback}
+          error={form.error}
+          submitLabel={connection.submitLabel}
+          handleSubmit={actions.handleSubmit}
+        />
       </OperazioniCollectionPanel>
     </div>
   );
