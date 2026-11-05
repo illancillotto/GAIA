@@ -10,6 +10,12 @@ import * as loadingController from "@/features/organigramma/organigramma-loading
 import type { ImportSnapshotAnalysis } from "@/features/organigramma/organigramma-snapshot-context";
 import { ReplaceImportConfirmModal } from "@/features/organigramma/organigramma-replace-import-modal";
 import { dateInputToIso, OverrideField } from "@/features/organigramma/organigramma-override-form";
+import {
+  ADD_OVERRIDE_MODAL_TONE,
+  CREATE_UNIT_MODAL_TONE,
+  ORGANIGRAMMA_FORM_INPUT_CLS,
+  OrganigrammaFormModal,
+} from "@/features/organigramma/organigramma-form-modal";
 import { UnitCountCard, UnitSubtreeCoverage } from "@/features/organigramma/organigramma-unit-detail-parts";
 
 import { getOrgReference, type OrgReferenceSheet } from "@/app/organigramma/reference-data";
@@ -3188,7 +3194,6 @@ export function CreateUnitModal({
   const [responsibleUserId, setResponsibleUserId] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const inputCls = "w-full rounded-xl border border-[#e6ebe5] bg-[#fbfcfa] px-3 py-2 text-[13px] outline-none focus:border-[#1D9E75] focus:ring-2 focus:ring-[#1D9E75]/30";
   const parentUnit = useMemo(
     () => (parentId ? units.find((unit) => unit.id === parentId) : null),
     [parentId, units],
@@ -3232,55 +3237,49 @@ export function CreateUnitModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-[#051b12]/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg rounded-2xl border border-[#bcd9bf] bg-white p-5 shadow-[0_24px_70px_rgba(15,23,42,0.25)]">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#edf5f0] text-[#1D4E35]"><FolderIcon className="h-4 w-4" /></span>
-          <h3 className="font-serif text-[18px] font-semibold text-[#1D4E35]">Nuova unità organizzativa</h3>
-        </div>
-        <form className="mt-4 flex flex-col gap-3" onSubmit={submit}>
-          <OverrideField label="Nome">
-            <input className={inputCls} value={nome} onChange={(event) => setNome(event.target.value)} placeholder="Es. Settore Manutenzione Sud" />
-          </OverrideField>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <OverrideField label="Tipo">
-              <select className={inputCls} value={tipo} onChange={(event) => setTipo(event.target.value as OrgUnitType)}>
-                {TYPE_FILTERS.filter((item) => item.value !== "all").map((item) => (
-                  <option key={item.value} value={item.value}>{item.label}</option>
-                ))}
-              </select>
-            </OverrideField>
-            <OverrideField label="Unità padre">
-              <select className={inputCls} value={parentId} onChange={(event) => setParentId(event.target.value)}>
-                <option value="">Radice</option>
-                {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.nome}</option>)}
-              </select>
-            </OverrideField>
-          </div>
-          {tipo === "settore" ? (
-            <div className="rounded-xl border border-[#d6dfef] bg-[#f7f9fd] px-3 py-2 text-[12px] text-[#2f5da8]">
-              I nuovi settori sono pensati per essere agganciati a una direzione o a un distretto. Seleziona il padre corretto per generare subito il sotto-albero operativo.
-            </div>
-          ) : null}
-          <OverrideField label="Responsabile iniziale">
-            <select className={inputCls} value={responsibleUserId} onChange={(event) => setResponsibleUserId(event.target.value)}>
-              <option value="">Nessuno</option>
-              {unassignedUsers.map((user) => (
-                <option key={user.id} value={user.id}>{user.full_name ?? user.username}</option>
-              ))}
-            </select>
-          </OverrideField>
-          {err ? <p className="text-[12px] text-[#ba1a1a]">{err}</p> : null}
-          <div className="mt-1 flex items-center justify-end gap-2">
-            <button type="button" onClick={onClose} className="rounded-xl border border-[#e6ebe5] px-3.5 py-2 text-[12.5px] font-medium text-[#3a4a3f] hover:bg-[#f5f9f4]">Annulla</button>
-            <button type="submit" disabled={saving} className="rounded-xl bg-[#1D4E35] px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-[#163d29] disabled:opacity-60">
-              {saving ? "Creazione…" : "Crea unità"}
-            </button>
-          </div>
-        </form>
+    <OrganigrammaFormModal
+      tone={CREATE_UNIT_MODAL_TONE}
+      icon={<FolderIcon className="h-4 w-4" />}
+      title="Nuova unità organizzativa"
+      err={err}
+      saving={saving}
+      savingLabel="Creazione…"
+      submitLabel="Crea unità"
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <OverrideField label="Nome">
+        <input className={ORGANIGRAMMA_FORM_INPUT_CLS} value={nome} onChange={(event) => setNome(event.target.value)} placeholder="Es. Settore Manutenzione Sud" />
+      </OverrideField>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <OverrideField label="Tipo">
+          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={tipo} onChange={(event) => setTipo(event.target.value as OrgUnitType)}>
+            {TYPE_FILTERS.filter((item) => item.value !== "all").map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </select>
+        </OverrideField>
+        <OverrideField label="Unità padre">
+          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={parentId} onChange={(event) => setParentId(event.target.value)}>
+            <option value="">Radice</option>
+            {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.nome}</option>)}
+          </select>
+        </OverrideField>
       </div>
-    </div>
+      {tipo === "settore" ? (
+        <div className="rounded-xl border border-[#d6dfef] bg-[#f7f9fd] px-3 py-2 text-[12px] text-[#2f5da8]">
+          I nuovi settori sono pensati per essere agganciati a una direzione o a un distretto. Seleziona il padre corretto per generare subito il sotto-albero operativo.
+        </div>
+      ) : null}
+      <OverrideField label="Responsabile iniziale">
+        <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={responsibleUserId} onChange={(event) => setResponsibleUserId(event.target.value)}>
+          <option value="">Nessuno</option>
+          {unassignedUsers.map((user) => (
+            <option key={user.id} value={user.id}>{user.full_name ?? user.username}</option>
+          ))}
+        </select>
+      </OverrideField>
+    </OrganigrammaFormModal>
   );
 }
 
@@ -3489,7 +3488,6 @@ export function AddOverrideModal({
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const inputCls = "w-full rounded-xl border border-[#e6ebe5] bg-[#fbfcfa] px-3 py-2 text-[13px] outline-none focus:border-[#1D9E75] focus:ring-2 focus:ring-[#1D9E75]/30";
   const userOptions = users.map((u) => <option key={u.id} value={u.id}>{u.full_name ?? u.username}</option>);
 
   async function submit(e: React.FormEvent) {
@@ -3510,68 +3508,64 @@ export function AddOverrideModal({
         valid_to: dateInputToIso(validTo),
       });
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "Errore");
+      setErr(errorMessageOr(error, "Errore"));
       setSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-[#051b12]/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-2xl border border-[#ecd6ac] bg-white p-5 shadow-[0_24px_70px_rgba(15,23,42,0.25)]">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fdebd0] text-[#b45309]"><ShieldIcon className="h-4 w-4" /></span>
-          <h3 className="font-serif text-[16px] font-semibold text-[#7c3d06]">Nuova eccezione di visibilità</h3>
-        </div>
-        <form className="mt-4 flex flex-col gap-3" onSubmit={submit}>
-          <OverrideField label="Viewer (utente)">
-            <select className={inputCls} value={viewerUserId} onChange={(e) => setViewerUserId(Number(e.target.value))}>
-              {userOptions}
-            </select>
-          </OverrideField>
-          <div className="grid grid-cols-2 gap-3">
-            <OverrideField label="Tipo target">
-              <select className={inputCls} value={targetType} onChange={(e) => setTargetType(e.target.value as "user" | "org_unit")}>
-                <option value="org_unit">Unità organizzativa</option>
-                <option value="user">Utente</option>
-              </select>
-            </OverrideField>
-            <OverrideField label="Scope">
-              <select className={inputCls} value={scope} onChange={(e) => setScope(e.target.value as OrgOverrideScope)}>
-                {Object.entries(SCOPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </OverrideField>
-          </div>
-          <OverrideField label="Target">
-            {targetType === "org_unit" ? (
-              <select className={inputCls} value={targetOrgUnitId} onChange={(e) => setTargetOrgUnitId(e.target.value)}>
-                {units.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
-              </select>
-            ) : (
-              <select className={inputCls} value={targetUserId} onChange={(e) => setTargetUserId(Number(e.target.value))}>
-                {userOptions}
-              </select>
-            )}
-          </OverrideField>
-          <OverrideField label="Motivo">
-            <input className={inputCls} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Es. Sostituzione ferie" />
-          </OverrideField>
-          <div className="grid grid-cols-2 gap-3">
-            <OverrideField label="Valido da">
-              <input type="date" className={inputCls} value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
-            </OverrideField>
-            <OverrideField label="Valido fino a">
-              <input type="date" className={inputCls} value={validTo} onChange={(e) => setValidTo(e.target.value)} />
-            </OverrideField>
-          </div>
-          {err ? <p className="text-[12px] text-[#ba1a1a]">{err}</p> : null}
-          <div className="mt-1 flex items-center justify-end gap-2">
-            <button type="button" onClick={onClose} className="rounded-xl border border-[#e6ebe5] px-3.5 py-2 text-[12.5px] font-medium text-[#3a4a3f] hover:bg-[#f5f9f4]">Annulla</button>
-            <button type="submit" disabled={saving} className="rounded-xl bg-[#b45309] px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-[#9a4708] disabled:opacity-60">{saving ? "Salvataggio…" : "Crea eccezione"}</button>
-          </div>
-        </form>
+    <OrganigrammaFormModal
+      tone={ADD_OVERRIDE_MODAL_TONE}
+      icon={<ShieldIcon className="h-4 w-4" />}
+      title="Nuova eccezione di visibilità"
+      err={err}
+      saving={saving}
+      savingLabel="Salvataggio…"
+      submitLabel="Crea eccezione"
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <OverrideField label="Viewer (utente)">
+        <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={viewerUserId} onChange={(e) => setViewerUserId(Number(e.target.value))}>
+          {userOptions}
+        </select>
+      </OverrideField>
+      <div className="grid grid-cols-2 gap-3">
+        <OverrideField label="Tipo target">
+          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={targetType} onChange={(e) => setTargetType(e.target.value as "user" | "org_unit")}>
+            <option value="org_unit">Unità organizzativa</option>
+            <option value="user">Utente</option>
+          </select>
+        </OverrideField>
+        <OverrideField label="Scope">
+          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={scope} onChange={(e) => setScope(e.target.value as OrgOverrideScope)}>
+            {Object.entries(SCOPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </OverrideField>
       </div>
-    </div>
+      <OverrideField label="Target">
+        {targetType === "org_unit" ? (
+          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={targetOrgUnitId} onChange={(e) => setTargetOrgUnitId(e.target.value)}>
+            {units.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+          </select>
+        ) : (
+          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={targetUserId} onChange={(e) => setTargetUserId(Number(e.target.value))}>
+            {userOptions}
+          </select>
+        )}
+      </OverrideField>
+      <OverrideField label="Motivo">
+        <input className={ORGANIGRAMMA_FORM_INPUT_CLS} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Es. Sostituzione ferie" />
+      </OverrideField>
+      <div className="grid grid-cols-2 gap-3">
+        <OverrideField label="Valido da">
+          <input type="date" className={ORGANIGRAMMA_FORM_INPUT_CLS} value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
+        </OverrideField>
+        <OverrideField label="Valido fino a">
+          <input type="date" className={ORGANIGRAMMA_FORM_INPUT_CLS} value={validTo} onChange={(e) => setValidTo(e.target.value)} />
+        </OverrideField>
+      </div>
+    </OrganigrammaFormModal>
   );
 }
 
