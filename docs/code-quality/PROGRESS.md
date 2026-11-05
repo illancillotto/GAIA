@@ -17356,3 +17356,20 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT136 vs INT135): Error 1205 -> 1195, Warning 2815 -> 2826, somma cognitive
   69152 -> 69149, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 151 (pagine frontend in error per LOC e cyclomatic, con custom hook)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), REORGANIZED con hook spostati byte per byte e
+  azioni in funzioni senza hook: R1129 planimetrie network (cyclomatic 20 -> 4, LOC 162 -> 46), R1130 dettaglio
+  blocco Riordino (19 -> 4, 172 -> 39), R1131 widget Wiki (21 -> 9, 173 -> 63; `useWikiChat` non toccato),
+  R1132 gruppi NAS (24/37/174 -> 2/1/34), R1133 condivisioni NAS (19 -> 3, 182 -> 53), R1134 revisioni NAS
+  (20 -> 4, 187 -> 52); tutti fuori dalla fascia error.
+- R1135 pannello batch recenti (IMPROVED parziale): il callback del polling riusa l'handler di visibilita
+  identico; resta error. Un custom hook richiederebbe di cambiare le dipendenze degli effetti (setter come
+  parametri) o un hook sopra 80 LOC: decisione utente.
+- Gate INT137 (giro completo): backend completo, frontend 9034/9034, smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code (frontend, network, riordino, wiki) a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT137 vs INT136): Error 1195 -> 1182, Warning 2826 -> 2839, somma cognitive
+  69149 -> 69146, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
