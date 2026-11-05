@@ -31,13 +31,15 @@ def explain_accessi_permissions(db: Session, current_user: ApplicationUser, ques
     focused = next((item for item in resolved if item.section_key == section_key), None) if section_key else None
     if focused is not None:
         section = db.scalar(select(Section).where(Section.key == focused.section_key))
+        verdict, outcome = ("abilitata", "granted") if focused.is_granted else ("negata", "denied")
+        reason = ACCESSI_PERMISSION_SOURCE_EXPLANATIONS.get(focused.source, focused.source)
         answer = (
             f"La sezione {focused.section_key} e "
-            f"{'abilitata' if focused.is_granted else 'negata'} per il tuo account: "
-            f"{ACCESSI_PERMISSION_SOURCE_EXPLANATIONS.get(focused.source, focused.source)}."
+            f"{verdict} per il tuo account: "
+            f"{reason}."
         )
         excerpt = (
-            f"Sezione {focused.section_key}, esito {'granted' if focused.is_granted else 'denied'}, "
+            f"Sezione {focused.section_key}, esito {outcome}, "
             f"sorgente {focused.source}."
         )
         payload = {
@@ -46,7 +48,7 @@ def explain_accessi_permissions(db: Session, current_user: ApplicationUser, ques
             "module": focused.module,
             "is_granted": focused.is_granted,
             "resolution_source": focused.source,
-            "resolution_reason": ACCESSI_PERMISSION_SOURCE_EXPLANATIONS.get(focused.source, focused.source),
+            "resolution_reason": reason,
             "min_role": section.min_role if section is not None else None,
         }
         return build_logic_response(
