@@ -17392,3 +17392,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT138 vs INT137): Error 1182 -> 1169, Warning 2839 -> 2853, somma cognitive
   69146 -> 69138, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 153 (ripresa di slice bloccate dal matcher, nuovi componenti)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), REORGANIZED con hook spostati byte per byte:
+  - con la forma di R1136 (unita che contiene i callback anonimi estratta con props esplicite dagli stessi nomi,
+    cosi i callback non cambiano testo) sono state sbloccate tre slice prima bloccate dal matcher: R1143 chiusura
+    attivita (103 -> 28 LOC, ex R1108), R1144 nuova segnalazione (115 -> 38, ex R1110), R1145 modali
+    dell'organigramma (105 e 100 -> 43 e 47, ex variante hook di R1115; workspace 3468 -> 3350 LOC);
+  - R1147 pannello anomalie operazioni (35/36/153 -> 13/14/67, card di severita condivise, -2 decisioni);
+    R1148 wizard carte carburante non abbinate (23/202 -> 2/48).
+- Bloccate rispetto al merge-base: R1146 carte carburante e R1149 pannello GIS Riordino. I callback interessati
+  sono stati introdotti sul branch (R473, R981) e non hanno controparte nella baseline di main; ratchet di branch
+  verde. Si sbloccano con l'arrivo del branch su main o con una correzione dello strumento.
+- Gate INT139 (giro completo): backend completo, frontend 9033/9034 con il solo test instabile noto
+  `operazioni-mezzi-page-r862` (verde da solo 3/3, file non toccato); smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo con il residuo
+  ammesso `ruolo/repositories.py`.
+- Metriche (report INT139 vs INT138): Error 1169 -> 1158, Warning 2853 -> 2862, somma cognitive
+  69138 -> 69123, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
