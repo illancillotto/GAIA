@@ -17295,3 +17295,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT133 vs INT132): Error 1221 -> 1216, Warning 2803 -> 2808, somma cognitive
   69169 -> 69161, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 148 (componenti frontend in error per LOC, con custom hook)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), tutte REORGANIZED con hook spostati byte per byte:
+  - R1109 dashboard storage operazioni: 103 -> 78 LOC;
+  - R1111 card visura del soggetto Utenze (prima NO_SAFE_CHANGE in R1076): 117 -> 75 LOC, gating della
+    richiesta entro sette giorni invariato;
+  - R1112 dialog GIS della particella: 93 -> 50 LOC;
+  - R1113 modale anomalie dell'import letture: 91 -> 72 LOC;
+  - R1114 configurazione Riordino: 147 -> 39 LOC, accesso admin/super_admin invariato.
+- Bloccate dal matcher dei callback anonimi (falso `legacy_metric_regression` params 0 -> 1 su
+  `Program<anonymous>` quando un cleanup di `useEffect` a 0 parametri passa nell'hook): R1108 chiusura attivita
+  (ratchet merge-base) e R1110 nuova segnalazione (ratchet di branch); con R1104 (ondata 147) sono tre slice
+  pronte in attesa di una correzione del matcher.
+- Gate INT134 (giro rapido): frontend 9034/9034, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato (nessun file Python
+  toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT134 vs INT133): Error 1216 -> 1211, Warning 2808 -> 2810, somma cognitive
+  69161 -> 69161, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
