@@ -1,22 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BarChart, Bar, LineChart, Line,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, PieChart, Pie,
 } from "recharts";
 
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { MetricCard } from "@/components/ui/metric-card";
-import { AlertTriangleIcon } from "@/components/ui/icons";
 import {
   getAnalyticsSummary,
   getAnalyticsFuel,
   getAnalyticsKm,
   getAnalyticsWorkHours,
-  getAnalyticsAnomalies,
   getAnalyticsAvailablePeriods,
   getUnresolvedTransactions,
   getOperatorDetail,
@@ -25,6 +23,12 @@ import {
   type PersistedUnresolvedRow,
 } from "@/features/operazioni/api/client";
 
+import {
+  ANOMALY_LABELS,
+  AnomalyListItem,
+  AnomalySeverityChart,
+  SeverityMetricCard,
+} from "./anomalie-panel-sections";
 import {
   AnalisiFiltersCard,
   AnalisiKpiStrip,
@@ -49,6 +53,7 @@ import {
 } from "./consumption-explorer-sections";
 import { OperatorQuickModalDetail } from "./operator-quick-modal-sections";
 import { UnresolvedTransactionsTable } from "./unresolved-transactions-table";
+import { useAnomaliePanelState, type AnomalyItem } from "./use-anomalie-panel-state";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -57,7 +62,6 @@ interface KmTopItem { id: string; label: string; total_km: number; session_count
 interface WorkHoursOperatorItem { operator_id: string; operator_name: string; total_hours: number; activity_count: number; [key: string]: unknown }
 interface WorkHoursTeamItem { team_id: string; team_name: string; total_hours: number; operator_count: number; [key: string]: unknown }
 interface WorkHoursCategoryItem { category: string; total_hours: number; activity_count: number; [key: string]: unknown }
-interface AnomalyItem { id: string; type: string; severity: string; description: string; entity_id: string | null; entity_label: string | null; detected_at: string; details: Record<string, unknown> }
 
 interface FuelData { time_series: TimeSeriesPoint[]; cost_series: TimeSeriesPoint[]; top_vehicles: FuelTopItem[]; top_operators: FuelTopItem[]; total_liters: number; total_cost: number; avg_liters_per_refuel: number; storno_count?: number; storno_liters?: number; storno_cost?: number }
 interface KmSessionExtremeItem { session_id: string; vehicle_label: string; operator_label?: string | null; started_at: string; ended_at: string; duration_minutes: number; km: number }
@@ -71,28 +75,10 @@ interface KmData {
   shortest_session?: KmSessionExtremeItem | null;
 }
 interface WorkHoursData { time_series: TimeSeriesPoint[]; top_operators: WorkHoursOperatorItem[]; by_team: WorkHoursTeamItem[]; by_category: WorkHoursCategoryItem[]; total_hours: number; avg_hours_per_operator: number }
-interface AnomaliesData { items: AnomalyItem[]; total: number; by_type: Record<string, number>; by_severity: Record<string, number> }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const CHART_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"];
-
-const ANOMALY_LABELS: Record<string, string> = {
-  orphan_session: "Sessione non chiusa",
-  driver_mismatch: "Guidatore non autorizzato",
-  excessive_fuel: "Rifornimento eccessivo",
-  unmatched_refuel: "Rifornimento non abbinato",
-  hours_discrepancy: "Discrepanza ore",
-  inactive_vehicle: "Mezzo dismesso",
-  inactive_operator: "Operatore non più attivo",
-  orphan_fuel_card: "Tessera orfana",
-};
-const SEVERITY_BADGE: Record<string, string> = {
-  high: "bg-rose-100 text-rose-700 border border-rose-200",
-  medium: "bg-amber-100 text-amber-700 border border-amber-200",
-  low: "bg-sky-100 text-sky-700 border border-sky-200",
-};
-const SEVERITY_LABEL: Record<string, string> = { high: "Alta", medium: "Media", low: "Bassa" };
 
 function anomalyDetailChips(item: AnomalyItem): { label: string; value: string; href?: string }[] {
   const d = item.details as Record<string, unknown>;
@@ -798,70 +784,34 @@ function OrePanel({ params }: { params: { from_date?: string; to_date?: string; 
 }
 
 function AnomaliePanel({ params }: { params: { from_date?: string; to_date?: string } }) {
-  const [data, setData] = useState<AnomaliesData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [typeFilter, setTypeFilter] = useState("");
-  const [operatorModal, setOperatorModal] = useState<{ id: string; name: string | null } | null>(null);
-  const { from_date, to_date } = params;
+  const panel = useAnomaliePanelState(params);
 
-  const load = useCallback((filter: string) => {
-    setLoading(true);
-    getAnalyticsAnomalies({ from_date, to_date, ...(filter ? { type: filter } : {}) })
-      .then(setData)
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [from_date, to_date]);
-
-  useEffect(() => { load(typeFilter); }, [load, typeFilter]);
-
-  if (loading) return <LoadingCard />;
-  if (error || !data) return <p className="text-sm text-rose-600">{error ?? "Errore caricamento"}</p>;
-
-  const sevData = Object.entries(data.by_severity).map(([k, v]) => ({
-    name: SEVERITY_LABEL[k] ?? k,
-    value: v,
-    color: k === "high" ? "#ef4444" : k === "medium" ? "#f59e0b" : "#3b82f6",
-  }));
+  if (panel.loading) return <LoadingCard />;
+  if (panel.error || !panel.data) return <p className="text-sm text-rose-600">{panel.error ?? "Errore caricamento"}</p>;
 
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-3">
-        <MetricCard label="Totale anomalie" value={data.total} sub="Nel periodo selezionato" variant={data.total > 0 ? "warning" : "success"} />
-        <MetricCard label="Alta severità" value={data.by_severity.high ?? 0} sub="Richiedono attenzione immediata" variant={data.by_severity.high > 0 ? "danger" : "default"} />
-        <MetricCard label="Media severità" value={data.by_severity.medium ?? 0} sub="Da verificare" variant={data.by_severity.medium > 0 ? "warning" : "default"} />
+        <MetricCard label="Totale anomalie" value={panel.data.total} sub="Nel periodo selezionato" variant={panel.data.total > 0 ? "warning" : "success"} />
+        <SeverityMetricCard label="Alta severità" count={panel.data.by_severity.high} sub="Richiedono attenzione immediata" alertVariant="danger" />
+        <SeverityMetricCard label="Media severità" count={panel.data.by_severity.medium} sub="Da verificare" alertVariant="warning" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <SectionCard title="Anomalie per severità">
-          {sevData.length === 0 ? (
-            <p className="py-8 text-center text-sm text-gray-400">Nessuna anomalia</p>
-          ) : (
-            <ResponsiveContainer width="100%" height={180}>
-              <PieChart>
-                <Pie
-                  data={sevData.map((d) => ({ ...d, fill: d.color }))}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%" cy="50%" outerRadius={70}
-                />
-                <Tooltip />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          )}
+          <AnomalySeverityChart data={panel.data} />
         </SectionCard>
 
         <div className="lg:col-span-2">
           <SectionCard title="Distribuzione per tipo">
             <div className="space-y-2">
-              {Object.entries(data.by_type).map(([type, count]) => (
+              {Object.entries(panel.data.by_type).map(([type, count]) => (
                 <div key={type} className="flex items-center justify-between text-sm">
                   <span className="text-gray-700">{ANOMALY_LABELS[type] ?? type}</span>
                   <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">{count}</span>
                 </div>
               ))}
-              {Object.keys(data.by_type).length === 0 && (
+              {Object.keys(panel.data.by_type).length === 0 && (
                 <p className="py-4 text-center text-sm text-gray-400">Nessuna anomalia rilevata</p>
               )}
             </div>
@@ -875,15 +825,15 @@ function AnomaliePanel({ params }: { params: { from_date?: string; to_date?: str
           {["", "orphan_session", "driver_mismatch", "excessive_fuel", "unmatched_refuel", "hours_discrepancy"].map((t) => (
             <button
               key={t}
-              onClick={() => setTypeFilter(t)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${typeFilter === t ? "bg-gray-800 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+              onClick={() => panel.setTypeFilter(t)}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${panel.typeFilter === t ? "bg-gray-800 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
             >
               {t ? ANOMALY_LABELS[t] : "Tutte"}
             </button>
           ))}
         </div>
 
-        {data.items.length === 0 ? (
+        {panel.data.items.length === 0 ? (
           <div className="flex flex-col items-center py-10 text-center">
             <span className="material-symbols-outlined text-4xl text-emerald-400">check_circle</span>
             <p className="mt-2 text-sm font-medium text-gray-700">Nessuna anomalia nel periodo</p>
@@ -891,71 +841,18 @@ function AnomaliePanel({ params }: { params: { from_date?: string; to_date?: str
           </div>
         ) : (
           <div className="space-y-2">
-            {data.items.map((item) => {
-              const chips = anomalyDetailChips(item);
-              const details = item.details as Record<string, unknown>;
-              const orphanOperatorId = item.type === "orphan_session" && typeof details.operator_id === "string" ? details.operator_id : "";
-              const linkedOperatorName = typeof details.operator_name === "string" ? details.operator_name : null;
-              return (
-                <div key={item.id} className="flex items-start gap-3 rounded-xl border border-gray-100 bg-gray-50 p-3">
-                  <AlertTriangleIcon className={`mt-0.5 h-4 w-4 shrink-0 ${item.severity === "high" ? "text-rose-500" : item.severity === "medium" ? "text-amber-500" : "text-sky-500"}`} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-gray-800">{item.description}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${SEVERITY_BADGE[item.severity] ?? ""}`}>
-                        {SEVERITY_LABEL[item.severity] ?? item.severity}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-gray-500">
-                      {ANOMALY_LABELS[item.type] ?? item.type}
-                      {item.entity_label ? ` · ${item.entity_label}` : ""}
-                      {" · "}{new Date(item.detected_at).toLocaleDateString("it-IT")}
-                    </p>
-                    {(chips.length > 0 || orphanOperatorId !== "") && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        {chips.map((chip) =>
-                          chip.href ? (
-                            <a
-                              key={chip.label}
-                              href={chip.href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] text-sky-700 hover:bg-sky-100"
-                            >
-                              <span className="font-medium text-sky-400">{chip.label}</span>
-                              {chip.value} ↗
-                            </a>
-                          ) : (
-                            <span key={chip.label} className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-600">
-                              <span className="font-medium text-gray-400">{chip.label}</span>
-                              {chip.value}
-                            </span>
-                          )
-                        )}
-                        {orphanOperatorId !== "" ? (
-                          <button
-                            type="button"
-                            onClick={() => setOperatorModal({ id: orphanOperatorId, name: linkedOperatorName })}
-                            className="rounded-full border border-[#d5e2d8] bg-white px-3 py-1 text-xs font-semibold text-[#1D4E35] transition hover:bg-[#edf5f0]"
-                          >
-                            Visualizza operatore
-                          </button>
-                        ) : null}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+            {panel.data.items.map((item) => (
+              <AnomalyListItem key={item.id} item={item} chips={anomalyDetailChips(item)} setOperatorModal={panel.setOperatorModal} />
+            ))}
           </div>
         )}
       </SectionCard>
 
       <OperatorQuickModal
-        open={operatorModal != null}
-        operatorId={operatorModal?.id ?? null}
-        operatorName={operatorModal?.name ?? null}
-        onClose={() => setOperatorModal(null)}
+        open={panel.operatorModal != null}
+        operatorId={panel.operatorModal?.id ?? null}
+        operatorName={panel.operatorModal?.name ?? null}
+        onClose={() => panel.setOperatorModal(null)}
       />
     </div>
   );
