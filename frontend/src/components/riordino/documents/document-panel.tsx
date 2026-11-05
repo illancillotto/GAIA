@@ -1,16 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-
 import { EmptyState } from "@/components/ui/empty-state";
 import { DocumentIcon } from "@/components/ui/icons";
 import { RiordinoDocumentListItem } from "@/components/riordino/documents/document-list-item";
 import { RiordinoDocumentUploadForm } from "@/components/riordino/documents/document-upload-form";
+import { createRiordinoDocumentActions, useRiordinoDocumentPanelState } from "@/components/riordino/documents/use-document-panel";
 import { RiordinoConfirmDialog } from "@/components/riordino/shared/confirm-dialog";
-import { deleteRiordinoDocument, downloadRiordinoDocument, listRiordinoDocumentTypes, uploadRiordinoDocument } from "@/lib/riordino-api";
-import { ApiError } from "@/lib/api";
-import { errorMessageOr } from "@/lib/presentation";
-import type { RiordinoDocument, RiordinoDocumentTypeConfig, RiordinoPhase } from "@/types/riordino";
+import type { RiordinoDocument, RiordinoPhase } from "@/types/riordino";
 
 type RiordinoDocumentPanelProps = {
   token: string;
@@ -20,113 +16,11 @@ type RiordinoDocumentPanelProps = {
   onUpdated: () => Promise<void>;
 };
 
-function resolveActionError(currentError: unknown, fallback: string): string {
-  if (currentError instanceof ApiError && currentError.status === 409) {
-    return "Dati modificati da un altro utente. Ricarica la pratica e riprova.";
-  }
-  return errorMessageOr(currentError, fallback);
-}
-
 export function RiordinoDocumentPanel({ token, practiceId, phases, documents, onUpdated }: RiordinoDocumentPanelProps) {
-  const [documentType, setDocumentType] = useState("decreto");
-  const [phaseId, setPhaseId] = useState("");
-  const [stepId, setStepId] = useState("");
-  const [notes, setNotes] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<RiordinoDocument | null>(null);
-  const [documentTypes, setDocumentTypes] = useState<RiordinoDocumentTypeConfig[]>([]);
-
-  const selectedPhase = useMemo(() => phases.find((phase) => phase.id === phaseId), [phaseId, phases]);
-  const steps = selectedPhase?.steps ?? [];
-  const availableDocumentTypes = useMemo(
-    () => documentTypes.filter((item) => item.is_active),
-    [documentTypes],
-  );
-
-  useEffect(() => {
-    async function loadDocumentTypes() {
-      try {
-        const items = await listRiordinoDocumentTypes(token);
-        setDocumentTypes(items);
-        setDocumentType((current) => {
-          if (items.length === 0) {
-            return current;
-          }
-          const activeItems = items.filter((item) => item.is_active);
-          if (activeItems.some((item) => item.code === current)) {
-            return current;
-          }
-          const firstActive = activeItems[0] ?? items[0];
-          return firstActive.code;
-        });
-      } catch (currentError) {
-        setError(resolveActionError(currentError, "Impossibile caricare le tipologie documento"));
-      }
-    }
-
-    void loadDocumentTypes();
-  }, [token]);
-
-  function handlePhaseChange(value: string) {
-    setPhaseId(value);
-    setStepId("");
-  }
-
-  async function handleUpload() {
-    setBusy(true);
-    setError(null);
-    try {
-      await uploadRiordinoDocument(token, practiceId, {
-        file: file!, // Upload button is disabled while file is null.
-        document_type: documentType,
-        phase_id: phaseId || null,
-        step_id: stepId || null,
-        notes: notes || null,
-      });
-      setFile(null);
-      setNotes("");
-      setStepId("");
-      await onUpdated();
-    } catch (currentError) {
-      setError(resolveActionError(currentError, "Impossibile caricare il documento"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleDownload(documentId: string, originalFilename: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      const blob = await downloadRiordinoDocument(token, documentId);
-      const blobUrl = URL.createObjectURL(blob);
-      const link = window.document.createElement("a");
-      link.href = blobUrl;
-      link.download = originalFilename;
-      link.click();
-      URL.revokeObjectURL(blobUrl);
-    } catch (currentError) {
-      setError(resolveActionError(currentError, "Impossibile scaricare il documento"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleDelete(documentId: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      await deleteRiordinoDocument(token, documentId);
-      await onUpdated();
-      setConfirmDelete(null);
-    } catch (currentError) {
-      setError(resolveActionError(currentError, "Impossibile eliminare il documento"));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const state = useRiordinoDocumentPanelState(token, phases);
+  const { documentType, setDocumentType, phaseId, stepId, setStepId, notes, setNotes, file, setFile, busy, error } = state;
+  const { confirmDelete, setConfirmDelete, steps, availableDocumentTypes, handlePhaseChange } = state;
+  const { handleUpload, handleDownload, handleDelete } = createRiordinoDocumentActions(state, token, practiceId, onUpdated);
 
   return (
     <div className="grid gap-4 xl:grid-cols-[1.4fr_0.9fr]">
