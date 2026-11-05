@@ -17,9 +17,24 @@ import {
 import { cn } from "@/lib/cn";
 
 import { HighVolumeTable, NoOperatorTable, SameDayTable } from "./anomalie-tables";
+import { ResolveModalHeader, type VehicleOption, VehicleSearchField } from "./resolve-modal-parts";
 import { type UnresolvedStatusFilter, UnresolvedTransactionsList } from "./unresolved-transactions-list";
 
 // ─── Resolve modal (inline) ────────────────────────────────────────────────
+
+function resolveFleetTransactionPayload(row: PersistedUnresolvedRow, vehicleId: string) {
+  return {
+    vehicle_id: vehicleId,
+    fueled_at_iso: row.fueled_at_iso,
+    liters: row.liters,
+    total_cost: row.total_cost,
+    odometer_km: row.odometer_km,
+    card_code: row.card_code,
+    station_name: row.station_name,
+    notes_extra: row.notes_extra,
+    unresolved_id: row.id,
+  };
+}
 
 function ResolveModal({
   row,
@@ -31,7 +46,7 @@ function ResolveModal({
   onResolved: () => void;
 }) {
   const [vehicleSearch, setVehicleSearch] = useState("");
-  const [vehicleResults, setVehicleResults] = useState<{ id: string; name: string; code: string; plate_number: string | null }[]>([]);
+  const [vehicleResults, setVehicleResults] = useState<VehicleOption[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState<{ id: string; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,17 +73,7 @@ function ResolveModal({
       const res = await fetch("/api/operazioni/vehicles/fuel-logs/resolve-fleet-transactions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify([{
-          vehicle_id: selectedVehicle.id,
-          fueled_at_iso: row.fueled_at_iso,
-          liters: row.liters,
-          total_cost: row.total_cost,
-          odometer_km: row.odometer_km,
-          card_code: row.card_code,
-          station_name: row.station_name,
-          notes_extra: row.notes_extra,
-          unresolved_id: row.id,
-        }]),
+        body: JSON.stringify([resolveFleetTransactionPayload(row, selectedVehicle.id)]),
       });
       if (!res.ok) throw new Error(await res.text());
       onResolved();
@@ -82,48 +87,19 @@ function ResolveModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
       <div className="w-full max-w-lg rounded-[20px] bg-white shadow-xl">
-        <div className="border-b border-[#e8ede7] px-6 py-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">Risolvi transazione</p>
-          <p className="mt-0.5 text-sm font-medium text-gray-900">
-            {row.targa} · {row.fueled_at_iso?.slice(0, 10)} · {row.liters} L
-          </p>
-        </div>
+        <ResolveModalHeader row={row} />
         <div className="space-y-4 px-6 py-5">
           <div className="rounded-[12px] bg-amber-50 px-3 py-2.5 text-xs text-amber-700">
             {row.reason_detail}
           </div>
 
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-[0.15em] text-gray-500">
-              Cerca mezzo
-            </label>
-            <input
-              className="mt-1.5 w-full rounded-[10px] border border-[#d8dfd8] px-3 py-2 text-sm focus:border-[#4a7c59] focus:outline-none"
-              placeholder="Targa, codice o nome..."
-              value={vehicleSearch}
-              onChange={(e) => setVehicleSearch(e.target.value)}
-            />
-            {vehicleResults.length > 0 && (
-              <ul className="mt-1 rounded-[10px] border border-[#e4e8e2] bg-white shadow-sm">
-                {vehicleResults.map((v) => (
-                  <li key={v.id}>
-                    <button
-                      onClick={() => { setSelectedVehicle({ id: v.id, name: v.name }); setVehicleResults([]); setVehicleSearch(v.name); }}
-                      className="w-full px-3 py-2 text-left text-sm hover:bg-[#f4f7f3]"
-                    >
-                      <span className="font-medium">{v.name}</span>
-                      <span className="ml-2 text-gray-400">{v.plate_number ?? v.code}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {selectedVehicle && (
-              <p className="mt-1.5 text-xs text-emerald-700">
-                Selezionato: <strong>{selectedVehicle.name}</strong>
-              </p>
-            )}
-          </div>
+          <VehicleSearchField
+            value={vehicleSearch}
+            onChange={setVehicleSearch}
+            results={vehicleResults}
+            onSelect={(v) => { setSelectedVehicle({ id: v.id, name: v.name }); setVehicleResults([]); setVehicleSearch(v.name); }}
+            selected={selectedVehicle}
+          />
 
           {error && <p className="text-xs text-red-600">{error}</p>}
         </div>
