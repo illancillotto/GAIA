@@ -3272,4 +3272,174 @@ describe("Presenze collaborator detail", () => {
       ],
     ]);
   });
+
+  describe("R1092 characterizes loadDetailData", () => {
+    const callOrder = (mock: { mock: { invocationCallOrder: number[] } }) =>
+      mock.mock.invocationCallOrder[0];
+
+    test.each([
+      { role: "admin", manages: true },
+      { role: "super_admin", manages: true },
+      { role: "viewer", manages: false },
+      { role: "reviewer", manages: false },
+    ])(
+      "gates the parallel loads for role $role",
+      async ({ role, manages }) => {
+        const sessionUser = {
+          ...(await mocks.getCurrentUser.getMockImplementation()?.()),
+          role,
+        };
+        mocks.getCurrentUser.mockResolvedValue(sessionUser);
+        const { start, end } = currentMonthBounds();
+
+        render(<PresenzeCollaboratoreDetailPage />);
+
+        expect(await screen.findByText("AMADU SALVATORE")).toBeInTheDocument();
+        expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1);
+        expect(mocks.getCurrentUser).toHaveBeenCalledWith("token");
+        expect(mocks.listAllPresenzeCollaborators.mock.calls).toEqual([
+          ["token"],
+        ]);
+        expect(mocks.getPresenzeCollaboratorCalendar.mock.calls).toEqual([
+          ["token", "collab-1", start, end],
+        ]);
+        expect(mocks.getPresenzeCollaboratorSummary.mock.calls).toEqual([
+          ["token", "collab-1", start, end],
+        ]);
+        expect(mocks.listAllApplicationUsers.mock.calls).toEqual(
+          manages ? [["token"]] : [],
+        );
+        expect(mocks.listPresenzeScheduleTemplates.mock.calls).toEqual(
+          manages ? [["token"]] : [],
+        );
+        expect(
+          mocks.listPresenzeCollaboratorScheduleAssignments.mock.calls,
+        ).toEqual(manages ? [["token", "collab-1"]] : []);
+        expect(mocks.getPresenzeScheduleBootstrapPreview.mock.calls).toEqual(
+          manages ? [["token"]] : [],
+        );
+        const sequence = [
+          mocks.getCurrentUser,
+          ...(manages ? [mocks.listAllApplicationUsers] : []),
+          mocks.listAllPresenzeCollaborators,
+          mocks.getPresenzeCollaboratorCalendar,
+          mocks.getPresenzeCollaboratorSummary,
+          ...(manages
+            ? [
+                mocks.listPresenzeScheduleTemplates,
+                mocks.listPresenzeCollaboratorScheduleAssignments,
+                mocks.getPresenzeScheduleBootstrapPreview,
+              ]
+            : []),
+        ].map(callOrder);
+        expect(sequence).toEqual([...sequence].sort((a, b) => a - b));
+        expect(screen.queryAllByLabelText("KM")).toHaveLength(0);
+        expect(
+          screen.queryByText("Mapping GAIA -> Presenze") !== null,
+        ).toBe(manages);
+        expect(
+          screen.queryAllByRole("option", { name: "Nessun mapping" }),
+        ).toHaveLength(manages ? 1 : 0);
+      },
+    );
+
+    test.each([
+      {
+        source: "the collaborator list",
+        listed: true,
+        expectedName: "DA LISTA",
+        expectedMapping: "7",
+        expectedMinutes: "0",
+      },
+      {
+        source: "the calendar fallback",
+        listed: false,
+        expectedName: "DA CALENDARIO",
+        expectedMapping: "",
+        expectedMinutes: "",
+      },
+    ])(
+      "resolves the collaborator from $source and seeds the forms",
+      async ({ listed, expectedName, expectedMapping, expectedMinutes }) => {
+        mocks.listAllPresenzeCollaborators.mockResolvedValue([
+          createCollaborator({ id: "collab-9", name: "ALTRO" }),
+          ...(listed
+            ? [
+                createCollaborator({
+                  name: "DA LISTA",
+                  contract_kind: null,
+                  application_user_id: 7,
+                  standard_daily_minutes: 0,
+                }),
+              ]
+            : []),
+        ]);
+        mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+          collaborator: createCollaborator({
+            name: "DA CALENDARIO",
+            contract_kind: null,
+            application_user_id: null,
+            standard_daily_minutes: null,
+          }),
+          items: [
+            createDailyRecord({
+              id: "rec-zero",
+              km_value: 0,
+              trasferta_minutes: 0,
+              override_straordinario_minutes: 0,
+              override_mpe_minutes: 0,
+              manual_note: "",
+            }),
+            createDailyRecord({
+              id: "rec-null",
+              work_date: "2026-06-09",
+              km_value: null,
+              trasferta_minutes: null,
+              override_straordinario_minutes: null,
+              override_mpe_minutes: null,
+              manual_note: null,
+            }),
+            createDailyRecord({
+              id: "rec-value",
+              work_date: "2026-06-10",
+              km_value: 3.5,
+              trasferta_minutes: 45,
+              override_straordinario_minutes: 15,
+              override_mpe_minutes: 20,
+              manual_note: "nota",
+            }),
+          ],
+        });
+
+        render(<PresenzeCollaboratoreDetailPage />);
+
+        expect(await screen.findByText(expectedName)).toBeInTheDocument();
+        const values = (label: string) =>
+          screen
+            .getAllByLabelText(label)
+            .map((input) => (input as HTMLInputElement).value);
+        expect(values("KM")).toEqual(["0", "", "3.5"]);
+        expect(
+          screen
+            .getAllByPlaceholderText("Minuti")
+            .map((input) => (input as HTMLInputElement).value),
+        ).toEqual(["0", "", "45"]);
+        expect(values("Straordinario override")).toEqual(["0", "", "15"]);
+        expect(values("MPE override")).toEqual(["0", "", "20"]);
+        expect(
+          (
+            screen.getByText("Standard giornaliero (minuti)").querySelector(
+              "input",
+            ) as HTMLInputElement
+          ).value,
+        ).toBe(expectedMinutes);
+        expect(
+          (
+            screen.getByRole("option", { name: "Nessun mapping" })
+              .parentElement as HTMLSelectElement
+          ).value,
+        ).toBe(expectedMapping);
+      },
+    );
+  });
 });

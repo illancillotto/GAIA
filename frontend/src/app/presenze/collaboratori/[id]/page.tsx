@@ -105,6 +105,10 @@ const DEFAULT_GAIA_PROFILES: PresenzeScheduleProfilePreview[] = [
   },
 ];
 
+function optionalNumberInputText(value: number | null): string {
+  return value != null ? String(value) : "";
+}
+
 export default function PresenzeCollaboratoreDetailPage() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -206,6 +210,8 @@ export default function PresenzeCollaboratoreDetailPage() {
   const loadDetailData = useCallback(
     async (token: string) => {
       const sessionUser = await getCurrentUser(token);
+      const canManage =
+        sessionUser.role === "admin" || sessionUser.role === "super_admin";
       const [
         userItems,
         collaboratorItems,
@@ -215,9 +221,7 @@ export default function PresenzeCollaboratoreDetailPage() {
         assignmentsResponse,
         bootstrapPreview,
       ] = await Promise.all([
-        sessionUser.role === "admin" || sessionUser.role === "super_admin"
-          ? listAllApplicationUsers(token)
-          : Promise.resolve([]),
+        canManage ? listAllApplicationUsers(token) : Promise.resolve([]),
         listAllPresenzeCollaborators(token),
         getPresenzeCollaboratorCalendar(
           token,
@@ -226,36 +230,31 @@ export default function PresenzeCollaboratoreDetailPage() {
           dateTo,
         ),
         getPresenzeCollaboratorSummary(token, collaboratorId, dateFrom, dateTo),
-        sessionUser.role === "admin" || sessionUser.role === "super_admin"
-          ? listPresenzeScheduleTemplates(token)
-          : Promise.resolve([]),
-        sessionUser.role === "admin" || sessionUser.role === "super_admin"
+        canManage ? listPresenzeScheduleTemplates(token) : Promise.resolve([]),
+        canManage
           ? listPresenzeCollaboratorScheduleAssignments(token, collaboratorId)
           : Promise.resolve([]),
-        sessionUser.role === "admin" || sessionUser.role === "super_admin"
+        canManage
           ? getPresenzeScheduleBootstrapPreview(token)
           : Promise.resolve(null),
       ]);
+      const resolvedCollaborator =
+        collaboratorItems.find((item) => item.id === collaboratorId) ??
+        calendarResponse.collaborator;
 
       setCurrentUser(sessionUser);
       setUsers(userItems);
       setAllCollaborators(collaboratorItems);
-      setCollaborator(
-        collaboratorItems.find((item) => item.id === collaboratorId) ??
-          calendarResponse.collaborator,
-      );
+      setCollaborator(resolvedCollaborator);
       setRecords(calendarResponse.items);
       setSummary(summaryResponse.items);
       setTemplates(templatesResponse);
       setGaiaProfiles(bootstrapPreview?.profiles ?? []);
       setAssignments(assignmentsResponse);
-      const resolvedCollaborator =
-        collaboratorItems.find((item) => item.id === collaboratorId) ??
-        calendarResponse.collaborator;
       const bootstrapSuggestion =
         bootstrapPreview?.collaborator_suggestions.find(
           (item) => item.collaborator_id === collaboratorId,
-        ) ?? null;
+        );
       setMappingValue(String(resolvedCollaborator.application_user_id ?? ""));
       setGaiaProfileCode(inferGaiaProfileCode(resolvedCollaborator));
       setSuggestedTemplateCode(
@@ -263,32 +262,27 @@ export default function PresenzeCollaboratoreDetailPage() {
       );
       setOperaiGroupValue(resolvedCollaborator.operai_group ?? "");
       setStandardDailyMinutesValue(
-        resolvedCollaborator.standard_daily_minutes != null
-          ? String(resolvedCollaborator.standard_daily_minutes)
-          : "",
+        optionalNumberInputText(resolvedCollaborator.standard_daily_minutes),
       );
       setDailyOverrides(
         Object.fromEntries(
           calendarResponse.items.map((record) => [
             record.id,
             {
-              km_value: record.km_value != null ? String(record.km_value) : "",
-              trasferta_minutes:
-                record.trasferta_minutes != null
-                  ? String(record.trasferta_minutes)
-                  : "",
+              km_value: optionalNumberInputText(record.km_value),
+              trasferta_minutes: optionalNumberInputText(
+                record.trasferta_minutes,
+              ),
               trasferta_montano: record.trasferta_montano,
               reperibilita_giornaliera:
                 record.reperibilita_unit !== "none" &&
                 (record.reperibilita_quantity ?? 0) > 0,
-              override_straordinario_minutes:
-                record.override_straordinario_minutes != null
-                  ? String(record.override_straordinario_minutes)
-                  : "",
-              override_mpe_minutes:
-                record.override_mpe_minutes != null
-                  ? String(record.override_mpe_minutes)
-                  : "",
+              override_straordinario_minutes: optionalNumberInputText(
+                record.override_straordinario_minutes,
+              ),
+              override_mpe_minutes: optionalNumberInputText(
+                record.override_mpe_minutes,
+              ),
               manual_note: record.manual_note ?? "",
             },
           ]),
