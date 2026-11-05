@@ -16,6 +16,7 @@ import { errorMessageOr } from "@/lib/presentation";
 import type { CatDistretto, CatMeterReading, CatMeterReadingListResponse } from "@/types/catasto";
 
 import { MeterReadingDetailDrawer } from "./meter-reading-detail-drawer";
+import { MeterReadingConsumptionCell, MeterReadingLastActivityCell, MeterReadingStatusCell } from "./meter-readings-table-cells";
 import { RECORD_TAB_VIEWS } from "./meter-readings-record-tab-views";
 
 const QUICK_FILTERS = [
@@ -67,12 +68,6 @@ function formatRecordType(value: string | null, fallback: string | null): string
   return value ?? fallback ?? "—";
 }
 
-function formatValidationStatus(value: string): string {
-  if (value === "warning") return "Warning";
-  if (value === "error") return "Errore";
-  return "Valida";
-}
-
 function formatRecordKind(value: string | null): string {
   if (value === "meter_reading") return "Lettura";
   if (value === "operator_activity") return "Attività";
@@ -80,24 +75,10 @@ function formatRecordKind(value: string | null): string {
   return "—";
 }
 
-function formatOperationalState(value: string | null): string {
-  if (value === "active") return "Attivo";
-  if (value === "inactive") return "Inutilizzato";
-  if (value === "dismissed_point") return "Dismesso";
-  if (value === "activity") return "Attività";
-  return "—";
-}
-
-function formatDecimal(value: string | null): string {
-  if (!value) return "—";
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return value;
-  return new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 }).format(numeric);
-}
-
-function countWarnings(item: CatMeterReading): number {
-  return item.validation_messages.filter((message) => message.level === "warning").length;
-}
+const RECORD_ROW_STYLES = {
+  meter: { rowClassName: "border-slate-100", badgeClassName: "bg-emerald-100 text-emerald-800", badgeLabel: "Contatore" },
+  census: { rowClassName: "border-amber-100 bg-amber-50/35", badgeClassName: "bg-amber-100 text-amber-800", badgeLabel: "Censimento" },
+} as const;
 
 function quickFilterSource(filter: QuickFilterId): string | undefined {
   if (filter === "excel") return "excel";
@@ -561,16 +542,13 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
             </thead>
             <tbody>
               {sortedItems.map((item) => {
-                const warningBadgeCount = countWarnings(item);
                 const isMeterReading = item.record_kind === "meter_reading";
+                const rowStyle = isMeterReading ? RECORD_ROW_STYLES.meter : RECORD_ROW_STYLES.census;
                 const isMobileReading = item.source === "mobile";
                 return (
                   <tr
                     key={item.id}
-                    className={cn(
-                      "cursor-pointer border-t align-top transition hover:bg-slate-50",
-                      isMeterReading ? "border-slate-100" : "border-amber-100 bg-amber-50/35",
-                    )}
+                    className={cn("cursor-pointer border-t align-top transition hover:bg-slate-50", rowStyle.rowClassName)}
                     onClick={() => void openDetail(item.id)}
                   >
                     <td className="px-4 py-3">
@@ -580,10 +558,10 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
                           <span
                             className={cn(
                               "rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]",
-                              isMeterReading ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800",
+                              rowStyle.badgeClassName,
                             )}
                           >
-                            {isMeterReading ? "Contatore" : "Censimento"}
+                            {rowStyle.badgeLabel}
                           </span>
                           {isMobileReading ? (
                             <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-800">
@@ -622,61 +600,9 @@ export function MeterReadingsTable({ subjectId }: { subjectId?: string }) {
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="min-w-[120px]">
-                        {isMeterReading ? (
-                          <>
-                            <p className="font-semibold text-slate-900">{formatDecimal(item.consumo_effettivo_mc ?? item.consumo_mc)}</p>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {formatDecimal(item.lettura_iniziale)} → {formatDecimal(item.lettura_finale)}
-                            </p>
-                          </>
-                        ) : (
-                          <>
-                            <p className="font-semibold text-amber-900">Non applicabile</p>
-                            <p className="mt-1 text-xs text-amber-700">Riga non riferita a lettura contatore</p>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex min-w-[160px] flex-wrap gap-2">
-                        <span
-                          className={cn(
-                            "rounded-full px-2.5 py-1 text-xs font-semibold",
-                            item.validation_status === "warning"
-                              ? "bg-amber-100 text-amber-800"
-                              : item.validation_status === "error"
-                                ? "bg-rose-100 text-rose-800"
-                                : "bg-emerald-100 text-emerald-800",
-                          )}
-                        >
-                          {formatValidationStatus(item.validation_status)}
-                        </span>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                          {formatOperationalState(item.operational_state)}
-                        </span>
-                        {warningBadgeCount > 0 ? (
-                          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
-                            {warningBadgeCount} warning
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="min-w-[170px]">
-                        <p className="text-sm font-medium text-slate-900">{item.data_lettura ?? "Data non disponibile"}</p>
-                        <p className="mt-1 text-xs text-slate-500">{item.operatore_lettura ?? "Operatore non indicato"}</p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          Origine: {item.source === "mobile" ? "GaTe Mobile" : item.source === "excel" ? "Import Excel" : item.source}
-                        </p>
-                        {item.intervento_da_eseguire ? (
-                          <p className="mt-2 rounded-xl bg-amber-50 px-2 py-1 text-xs text-amber-800">
-                            Intervento: {item.intervento_da_eseguire}
-                          </p>
-                        ) : null}
-                      </div>
-                    </td>
+                    <MeterReadingConsumptionCell item={item} isMeterReading={isMeterReading} />
+                    <MeterReadingStatusCell item={item} />
+                    <MeterReadingLastActivityCell item={item} />
                   </tr>
                 );
               })}
