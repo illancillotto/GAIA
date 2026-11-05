@@ -10,6 +10,7 @@ import * as loadingController from "@/features/organigramma/organigramma-loading
 import type { ImportSnapshotAnalysis } from "@/features/organigramma/organigramma-snapshot-context";
 import { ReplaceImportConfirmModal } from "@/features/organigramma/organigramma-replace-import-modal";
 import { dateInputToIso, OverrideField } from "@/features/organigramma/organigramma-override-form";
+import { UnitCountCard, UnitSubtreeCoverage } from "@/features/organigramma/organigramma-unit-detail-parts";
 
 import { getOrgReference, type OrgReferenceSheet } from "@/app/organigramma/reference-data";
 import {
@@ -2743,49 +2744,7 @@ function UnitDetail({
   );
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <nav className="flex flex-wrap items-center gap-1 text-[11px] text-[#5f6d61]">
-          {path.map((p, i) => (
-            <span key={p.id} className="inline-flex items-center gap-1">
-              {i > 0 ? <ChevronRightIcon className="h-3 w-3 text-[#9fb0a3]" /> : null}
-              <span className={i === path.length - 1 ? "font-semibold text-[#1D4E35]" : ""}>{p.nome}</span>
-            </span>
-          ))}
-        </nav>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h3 className="font-serif text-[20px] font-semibold">{unit.nome}</h3>
-          <TypeChip tipo={unit.tipo} />
-          <SourceBadge source={unit.source} legacyTeamId={unit.legacy_team_id} />
-          {canPromoteToRoot ? (
-            <button
-              type="button"
-              onClick={onPromoteToRoot}
-              className="ml-auto rounded-full border border-[#e7c89a] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#7c3d06] transition-colors hover:bg-[#fdf3e3]"
-            >
-              Imposta come radice
-            </button>
-          ) : null}
-          {canDeleteUnit ? (
-            <button
-              type="button"
-              onClick={onDeleteUnit}
-              className="rounded-full border border-[#e6d3d3] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#9a3b3b] transition-colors hover:bg-[#fdf2f2]"
-            >
-              Elimina blocco
-            </button>
-          ) : null}
-        </div>
-        {canPromoteToRoot ? (
-          <div className="mt-2 text-[12px] text-[#7c3d06]">
-            Rimuove il collegamento al padre e porta questa unità al livello radice della struttura corrente.
-          </div>
-        ) : null}
-        {canDeleteUnit ? (
-          <div className="mt-2 text-[12px] text-[#9a3b3b]">
-            Elimina questa unità solo se non ha figli né assegnazioni dirette nella struttura corrente.
-          </div>
-        ) : null}
-      </div>
+      <UnitDetailHeader unit={unit} path={path} canPromoteToRoot={canPromoteToRoot} onPromoteToRoot={onPromoteToRoot} canDeleteUnit={canDeleteUnit} onDeleteUnit={onDeleteUnit} />
 
       <div className="rounded-2xl border border-[#bcd9bf] bg-[#eef7ef] p-3.5">
         <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Responsabile unità</div>
@@ -2804,18 +2763,9 @@ function UnitDetail({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[#e6ebe5] bg-white p-3">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Assegnazioni dirette</div>
-          <div className="mt-2 text-[24px] font-semibold text-[#051b12]">{directAssignments.length}</div>
-        </div>
-        <div className="rounded-2xl border border-[#e6ebe5] bg-white p-3">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Persone nel sotto-albero</div>
-          <div className="mt-2 text-[24px] font-semibold text-[#051b12]">{subtreeAssignments.length}</div>
-        </div>
-        <div className="rounded-2xl border border-[#e6ebe5] bg-white p-3">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">Sotto-unità dirette</div>
-          <div className="mt-2 text-[24px] font-semibold text-[#051b12]">{summary.subtreeChildUnits.length}</div>
-        </div>
+        <UnitCountCard label="Assegnazioni dirette" value={directAssignments.length} />
+        <UnitCountCard label="Persone nel sotto-albero" value={subtreeAssignments.length} />
+        <UnitCountCard label="Sotto-unità dirette" value={summary.subtreeChildUnits.length} />
       </div>
 
       {reference ? <UnitReferencePanel reference={reference} actualByChildLabel={actualByChildLabel} /> : null}
@@ -2839,15 +2789,53 @@ function UnitDetail({
         )}
       </div>
 
-      {subtreeAssignments.length > directAssignments.length ? (
-        <div>
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5f6d61]">
-            Copertura del sotto-albero · {subtreeAssignments.length - directAssignments.length} persone nelle sotto-unità
-          </div>
-          <div className="rounded-xl border border-[#e6ebe5] bg-white p-3 text-[12.5px] text-[#3a4a3f]">
-            Questa unità governa anche <strong>{subtreeAssignments.length - directAssignments.length}</strong> persone assegnate ai nodi figli.
-            Usa il riquadro di riferimento e l&apos;albero a sinistra per confrontare rapidamente la distribuzione.
-          </div>
+      {subtreeAssignments.length > directAssignments.length ? <UnitSubtreeCoverage count={subtreeAssignments.length - directAssignments.length} /> : null}
+    </div>
+  );
+}
+
+function UnitDetailHeader({ unit, path, canPromoteToRoot, onPromoteToRoot, canDeleteUnit, onDeleteUnit }: { unit: OrgUnitDetail["unit"]; path: OrgUnitDetail["path"]; canPromoteToRoot: boolean; onPromoteToRoot?: () => void; canDeleteUnit: boolean; onDeleteUnit?: () => void }) {
+  return (
+    <div>
+      <nav className="flex flex-wrap items-center gap-1 text-[11px] text-[#5f6d61]">
+        {path.map((p, i) => (
+          <span key={p.id} className="inline-flex items-center gap-1">
+            {i > 0 ? <ChevronRightIcon className="h-3 w-3 text-[#9fb0a3]" /> : null}
+            <span className={i === path.length - 1 ? "font-semibold text-[#1D4E35]" : ""}>{p.nome}</span>
+          </span>
+        ))}
+      </nav>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <h3 className="font-serif text-[20px] font-semibold">{unit.nome}</h3>
+        <TypeChip tipo={unit.tipo} />
+        <SourceBadge source={unit.source} legacyTeamId={unit.legacy_team_id} />
+        {canPromoteToRoot ? (
+          <button
+            type="button"
+            onClick={onPromoteToRoot}
+            className="ml-auto rounded-full border border-[#e7c89a] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#7c3d06] transition-colors hover:bg-[#fdf3e3]"
+          >
+            Imposta come radice
+          </button>
+        ) : null}
+        {canDeleteUnit ? (
+          <button
+            type="button"
+            onClick={onDeleteUnit}
+            className="rounded-full border border-[#e6d3d3] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#9a3b3b] transition-colors hover:bg-[#fdf2f2]"
+          >
+            Elimina blocco
+          </button>
+        ) : null}
+      </div>
+      {canPromoteToRoot ? (
+        <div className="mt-2 text-[12px] text-[#7c3d06]">
+          Rimuove il collegamento al padre e porta questa unità al livello radice della struttura corrente.
+        </div>
+      ) : null}
+      {canDeleteUnit ? (
+        <div className="mt-2 text-[12px] text-[#9a3b3b]">
+          Elimina questa unità solo se non ha figli né assegnazioni dirette nella struttura corrente.
         </div>
       ) : null}
     </div>
