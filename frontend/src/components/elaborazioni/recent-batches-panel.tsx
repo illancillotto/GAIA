@@ -99,11 +99,7 @@ export function RecentBatchesPanel({ limit = 6, onOpenBatch }: RecentBatchesPane
 
     void loadBatches();
     const intervalId = hasActiveBatches
-      ? window.setInterval(() => {
-          if (document.visibilityState === "visible") {
-            void loadBatches();
-          }
-        }, RECENT_BATCHES_REFRESH_INTERVAL_MS)
+      ? window.setInterval(handleVisibilityChange, RECENT_BATCHES_REFRESH_INTERVAL_MS)
       : null;
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
