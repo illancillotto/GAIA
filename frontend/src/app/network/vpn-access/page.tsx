@@ -1,24 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-
 import { FilterPillGroup } from "@/components/network/filter-pill-group";
 import { NetworkModulePage } from "@/components/network/network-module-page";
+import { canManageVpnAccess, useVpnAccessData } from "@/components/network/use-vpn-access-data";
 import { VpnDeviceList, VpnSessionList, statusLabel } from "@/components/network/vpn-access-lists";
 import { Badge } from "@/components/ui/badge";
 import { RefreshIcon, ShieldIcon } from "@/components/ui/icons";
-import {
-  listNetworkVpnAccessDevices,
-  listNetworkVpnAccessSessions,
-  updateNetworkVpnAccessDeviceStatus,
-} from "@/lib/api";
+import { updateNetworkVpnAccessDeviceStatus } from "@/lib/api";
 import { errorMessageOr } from "@/lib/presentation";
-import type {
-  CurrentUser,
-  NetworkVpnAccessDevice,
-  NetworkVpnAccessSession,
-  NetworkVpnDeviceStatus,
-} from "@/types/api";
+import type { CurrentUser, NetworkVpnAccessDevice, NetworkVpnDeviceStatus } from "@/types/api";
 
 const DEVICE_STATUS_OPTIONS = [
   { value: "", label: "Tutti" },
@@ -30,80 +20,27 @@ const DEVICE_STATUS_OPTIONS = [
 const BLOCKED_SESSIONS_TONE = { metric: "danger", badge: "warning" } as const;
 const CLEAR_SESSIONS_TONE = { metric: "default", badge: "neutral" } as const;
 
-function canManageVpnAccess(currentUser: CurrentUser): boolean {
-  return currentUser.role === "admin" || currentUser.role === "super_admin";
-}
-
 function VpnAccessContent({ token, currentUser }: { token: string; currentUser: CurrentUser }) {
-  const [devices, setDevices] = useState<NetworkVpnAccessDevice[]>([]);
-  const [sessions, setSessions] = useState<NetworkVpnAccessSession[]>([]);
-  const [devicesTotal, setDevicesTotal] = useState(0);
-  const [sessionsTotal, setSessionsTotal] = useState(0);
-  const [statusFilter, setStatusFilter] = useState<NetworkVpnDeviceStatus | "">("");
-  const [eventFilter, setEventFilter] = useState("");
-  const [userIdFilter, setUserIdFilter] = useState("");
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [busyDeviceId, setBusyDeviceId] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const parsedUserId = useMemo(() => {
-    const numeric = Number(userIdFilter.trim());
-    return Number.isInteger(numeric) && numeric > 0 ? numeric : undefined;
-  }, [userIdFilter]);
-
-  const loadData = useCallback(async () => {
-    if (!canManageVpnAccess(currentUser)) {
-      return;
-    }
-    setIsLoading(true);
-    try {
-      const [deviceResponse, sessionResponse] = await Promise.all([
-        listNetworkVpnAccessDevices(token, {
-          userId: parsedUserId,
-          status: statusFilter,
-          limit: 100,
-        }),
-        listNetworkVpnAccessSessions(token, {
-          userId: parsedUserId,
-          eventType: eventFilter,
-          limit: 100,
-        }),
-      ]);
-      setDevices(deviceResponse.items);
-      setDevicesTotal(deviceResponse.total);
-      setSessions(sessionResponse.items);
-      setSessionsTotal(sessionResponse.total);
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(errorMessageOr(error, "Errore nel caricamento accessi VPN"));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [currentUser, eventFilter, parsedUserId, statusFilter, token]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  const vpn = useVpnAccessData(token, currentUser);
 
   async function handleStatusChange(device: NetworkVpnAccessDevice, status: NetworkVpnDeviceStatus) {
-    setBusyDeviceId(device.id);
-    setActionMessage(null);
+    vpn.setBusyDeviceId(device.id);
+    vpn.setActionMessage(null);
     try {
       await updateNetworkVpnAccessDeviceStatus(token, device.id, status);
-      setActionMessage(`Dispositivo #${device.id} aggiornato a ${statusLabel(status).toLowerCase()}.`);
-      await loadData();
+      vpn.setActionMessage(`Dispositivo #${device.id} aggiornato a ${statusLabel(status).toLowerCase()}.`);
+      await vpn.loadData();
     } catch (error) {
-      setLoadError(errorMessageOr(error, "Errore aggiornamento dispositivo VPN"));
+      vpn.setLoadError(errorMessageOr(error, "Errore aggiornamento dispositivo VPN"));
     } finally {
-      setBusyDeviceId(null);
+      vpn.setBusyDeviceId(null);
     }
   }
 
-  const activeDevices = devices.filter((device) => device.status === "active").length;
-  const blockedDevices = devices.filter((device) => device.status === "blocked").length;
-  const revokedDevices = devices.filter((device) => device.status === "revoked").length;
-  const blockedSessions = sessions.filter((session) => session.event_type === "login_blocked").length;
+  const activeDevices = vpn.devices.filter((device) => device.status === "active").length;
+  const blockedDevices = vpn.devices.filter((device) => device.status === "blocked").length;
+  const revokedDevices = vpn.devices.filter((device) => device.status === "revoked").length;
+  const blockedSessions = vpn.sessions.filter((session) => session.event_type === "login_blocked").length;
   const sessionsTone = blockedSessions > 0 ? BLOCKED_SESSIONS_TONE : CLEAR_SESSIONS_TONE;
 
   if (!canManageVpnAccess(currentUser)) {
@@ -121,57 +58,90 @@ function VpnAccessContent({ token, currentUser }: { token: string; currentUser: 
   return (
     <>
       <section className="grid gap-4 lg:grid-cols-4">
-        <MetricCard label="Dispositivi caricati" value={devicesTotal} sub="nel filtro corrente" />
+        <MetricCard label="Dispositivi caricati" value={vpn.devicesTotal} sub="nel filtro corrente" />
         <MetricCard label="Attivi" value={activeDevices} sub="conteggiati nel limite" variant="success" />
         <MetricCard label="Bloccati / revocati" value={blockedDevices + revokedDevices} sub="richiedono verifica CED" variant="warning" />
-        <MetricCard label="Login bloccati" value={blockedSessions} sub={`${sessionsTotal} sessioni caricate`} variant={sessionsTone.metric} />
+        <MetricCard label="Login bloccati" value={blockedSessions} sub={`${vpn.sessionsTotal} sessioni caricate`} variant={sessionsTone.metric} />
       </section>
 
-      <section className="panel-card">
-        <div className="grid gap-4 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wide text-gray-500" htmlFor="vpn-user-id">
-              User ID GAIA
-            </label>
-            <input
-              id="vpn-user-id"
-              className="form-control mt-1"
-              inputMode="numeric"
-              placeholder="Tutti gli utenti"
-              value={userIdFilter}
-              onChange={(event) => setUserIdFilter(event.target.value)}
-            />
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Stato dispositivi</p>
-            <div className="mt-2">
-              <FilterPillGroup
-                options={DEVICE_STATUS_OPTIONS}
-                value={statusFilter}
-                onChange={(value) => setStatusFilter(value as NetworkVpnDeviceStatus | "")}
-              />
-            </div>
-          </div>
-          <button className="btn-secondary" disabled={isLoading} type="button" onClick={() => void loadData()}>
-            <RefreshIcon className="h-4 w-4" />
-            {isLoading ? "Aggiorno…" : "Aggiorna"}
-          </button>
-        </div>
-        {loadError ? <p className="mt-4 text-sm font-medium text-red-700">{loadError}</p> : null}
-        {actionMessage ? <p className="mt-4 text-sm font-medium text-emerald-700">{actionMessage}</p> : null}
-      </section>
+      <VpnAccessFilters
+        userIdFilter={vpn.userIdFilter}
+        setUserIdFilter={vpn.setUserIdFilter}
+        statusFilter={vpn.statusFilter}
+        setStatusFilter={vpn.setStatusFilter}
+        isLoading={vpn.isLoading}
+        loadData={vpn.loadData}
+        loadError={vpn.loadError}
+        actionMessage={vpn.actionMessage}
+      />
 
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
-        <VpnDeviceList devices={devices} busyDeviceId={busyDeviceId} onStatusChange={handleStatusChange} />
+        <VpnDeviceList devices={vpn.devices} busyDeviceId={vpn.busyDeviceId} onStatusChange={handleStatusChange} />
         <VpnSessionList
-          sessions={sessions}
-          sessionsTotal={sessionsTotal}
+          sessions={vpn.sessions}
+          sessionsTotal={vpn.sessionsTotal}
           totalBadgeVariant={sessionsTone.badge}
-          eventFilter={eventFilter}
-          onEventFilterChange={setEventFilter}
+          eventFilter={vpn.eventFilter}
+          onEventFilterChange={vpn.setEventFilter}
         />
       </section>
     </>
+  );
+}
+
+function VpnAccessFilters({
+  userIdFilter,
+  setUserIdFilter,
+  statusFilter,
+  setStatusFilter,
+  isLoading,
+  loadData,
+  loadError,
+  actionMessage,
+}: {
+  userIdFilter: string;
+  setUserIdFilter: (value: string) => void;
+  statusFilter: NetworkVpnDeviceStatus | "";
+  setStatusFilter: (value: NetworkVpnDeviceStatus | "") => void;
+  isLoading: boolean;
+  loadData: () => Promise<void>;
+  loadError: string | null;
+  actionMessage: string | null;
+}) {
+  return (
+    <section className="panel-card">
+      <div className="grid gap-4 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
+        <div>
+          <label className="text-xs font-semibold uppercase tracking-wide text-gray-500" htmlFor="vpn-user-id">
+            User ID GAIA
+          </label>
+          <input
+            id="vpn-user-id"
+            className="form-control mt-1"
+            inputMode="numeric"
+            placeholder="Tutti gli utenti"
+            value={userIdFilter}
+            onChange={(event) => setUserIdFilter(event.target.value)}
+          />
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Stato dispositivi</p>
+          <div className="mt-2">
+            <FilterPillGroup
+              options={DEVICE_STATUS_OPTIONS}
+              value={statusFilter}
+              onChange={(value) => setStatusFilter(value as NetworkVpnDeviceStatus | "")}
+            />
+          </div>
+        </div>
+        <button className="btn-secondary" disabled={isLoading} type="button" onClick={() => void loadData()}>
+          <RefreshIcon className="h-4 w-4" />
+          {isLoading ? "Aggiorno…" : "Aggiorna"}
+        </button>
+      </div>
+      {loadError ? <p className="mt-4 text-sm font-medium text-red-700">{loadError}</p> : null}
+      {actionMessage ? <p className="mt-4 text-sm font-medium text-emerald-700">{actionMessage}</p> : null}
+    </section>
   );
 }
 
