@@ -10,6 +10,7 @@ import {
   formatLandCropArea,
   formatLandCropEuro,
 } from "@/components/utenze/utenze-terreni-colture-parts";
+import { UtenzeTerreniColtureCropsCard } from "@/components/utenze/utenze-terreni-colture-crops-card";
 import { getSubjectLandCrops } from "@/lib/ruolo-api";
 import type { RuoloSubjectLandCropsResponse } from "@/types/ruolo";
 import type { GisFilters, GisMapOverlayLayer } from "@/types/gis";
@@ -94,7 +95,7 @@ function loadLandCropsMap(request: { token: string; subjectId: string; anno: num
     });
 }
 
-export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
+function useTerreniColtureData(subjectId: string, token: string) {
   const [summary, setSummary] = useState<RuoloSubjectLandCropsResponse | null>(null);
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -158,7 +159,26 @@ export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
   const overlayLayers = useMemo(() => buildCropOverlayLayers(mapSummary?.geojson), [mapSummary?.geojson]);
   const filters = useMemo<GisFilters>(() => ({}), []);
 
-  if (loading) {
+  return {
+    summary,
+    setSelectedYear,
+    loading,
+    error,
+    roleAccessMissing,
+    mapSummary,
+    mapLoading,
+    mapError,
+    focusSignal,
+    handleOpenMap,
+    overlayLayers,
+    filters,
+  };
+}
+
+export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
+  const data = useTerreniColtureData(subjectId, token);
+
+  if (data.loading) {
     return (
       <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
         <p className="text-sm text-gray-500">Caricamento terreni e colture a ruolo...</p>
@@ -166,7 +186,7 @@ export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
     );
   }
 
-  if (roleAccessMissing) {
+  if (data.roleAccessMissing) {
     return (
       <section className="rounded-[28px] border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800 shadow-panel">
         Il modulo Ruolo non e accessibile con l&apos;utente corrente: terreni e colture a ruolo non sono disponibili.
@@ -174,15 +194,15 @@ export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
     );
   }
 
-  if (error) {
+  if (data.error) {
     return (
       <section className="rounded-[28px] border border-red-200 bg-red-50 p-5 text-sm text-red-700 shadow-panel">
-        {error}
+        {data.error}
       </section>
     );
   }
 
-  if (!summary || summary.totals.particelle_count === 0) {
+  if (!data.summary || data.summary.totals.particelle_count === 0) {
     return (
       <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
         <p className="text-sm text-gray-500">Nessun terreno o coltura a ruolo collegato a questo soggetto.</p>
@@ -192,36 +212,16 @@ export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
 
   return (
     <section className="space-y-4">
-      <UtenzeTerreniColtureHero summary={summary} />
+      <UtenzeTerreniColtureHero summary={data.summary} />
 
-      <UtenzeTerreniColtureYearPicker years={summary.available_years} activeYear={summary.anno_riferimento} onSelectYear={setSelectedYear} />
+      <UtenzeTerreniColtureYearPicker
+        years={data.summary.available_years}
+        activeYear={data.summary.anno_riferimento}
+        onSelectYear={data.setSelectedYear}
+      />
 
       <div className="grid gap-4 xl:grid-cols-[1.1fr,0.9fr]">
-        <article className="rounded-[24px] border border-[#e6ebe5] bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-gray-900">Colture principali</p>
-              <p className="mt-1 text-xs text-gray-500">Superfici e importi aggregati dalle particelle a ruolo.</p>
-            </div>
-            <span className="rounded-full bg-[#eef3ec] px-3 py-1 text-xs font-semibold text-[#1D4E35]">{summary.colture.length} colture</span>
-          </div>
-          <div className="mt-4 space-y-3">
-            {summary.colture.slice(0, 6).map((crop) => (
-              <div key={crop.coltura} className="rounded-2xl border border-gray-100 bg-[linear-gradient(180deg,#ffffff,#fbfcfa)] px-4 py-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">{crop.coltura}</p>
-                    <p className="mt-1 text-xs text-gray-500">{crop.particelle_count} particelle · {crop.comune.join(", ")}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-semibold text-gray-900">{formatLandCropArea(crop.sup_irrigata_ha)}</p>
-                    <p className="mt-1 text-xs text-gray-500">{formatLandCropEuro(crop.importo_totale_euro)}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
+        <UtenzeTerreniColtureCropsCard summary={data.summary} />
 
         <article className="rounded-[24px] border border-[#e6ebe5] bg-white p-4 shadow-sm">
           <div>
@@ -229,13 +229,13 @@ export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
             <p className="mt-1 text-xs text-gray-500">Breakdown sintetico per comune e distretto irriguo.</p>
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-1">
-            {summary.comuni.slice(0, 4).map((comune) => (
+            {data.summary.comuni.slice(0, 4).map((comune) => (
               <div key={comune.comune_nome} className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-3">
                 <p className="text-sm font-semibold text-gray-900">{comune.comune_nome}</p>
                 <p className="mt-1 text-xs text-gray-500">{formatLandCropArea(comune.sup_irrigata_ha)} · {comune.coltura.join(", ")}</p>
               </div>
             ))}
-            {summary.distretti.slice(0, 4).map((distretto) => (
+            {data.summary.distretti.slice(0, 4).map((distretto) => (
               <div key={distretto.distretto} className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3">
                 <p className="text-sm font-semibold text-emerald-900">Distretto {distretto.distretto}</p>
                 <p className="mt-1 text-xs text-emerald-800">{distretto.particelle_count} particelle · {formatLandCropArea(distretto.sup_irrigata_ha)}</p>
@@ -246,16 +246,16 @@ export function UtenzeTerreniColtureSection({ subjectId, token }: Props) {
       </div>
 
       <UtenzeTerreniColtureMapPanel
-        mapLoading={mapLoading}
-        mapError={mapError}
-        mapSummary={mapSummary}
-        overlayLayers={overlayLayers}
-        filters={filters}
-        focusSignal={focusSignal}
-        onOpenMap={handleOpenMap}
+        mapLoading={data.mapLoading}
+        mapError={data.mapError}
+        mapSummary={data.mapSummary}
+        overlayLayers={data.overlayLayers}
+        filters={data.filters}
+        focusSignal={data.focusSignal}
+        onOpenMap={data.handleOpenMap}
       />
 
-      <UtenzeTerreniColtureParcelsTable particelle={summary.particelle} particelleCount={summary.totals.particelle_count} />
+      <UtenzeTerreniColtureParcelsTable particelle={data.summary.particelle} particelleCount={data.summary.totals.particelle_count} />
     </section>
   );
 }
