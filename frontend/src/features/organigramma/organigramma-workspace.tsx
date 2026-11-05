@@ -9,11 +9,11 @@ import * as layoutController from "@/features/organigramma/organigramma-layout-c
 import * as loadingController from "@/features/organigramma/organigramma-loading-controller";
 import type { ImportSnapshotAnalysis } from "@/features/organigramma/organigramma-snapshot-context";
 import { ReplaceImportConfirmModal } from "@/features/organigramma/organigramma-replace-import-modal";
-import { dateInputToIso, OverrideField } from "@/features/organigramma/organigramma-override-form";
+import { AddOverrideFormFields, CreateUnitFormFields, SCOPE_LABEL } from "@/features/organigramma/organigramma-modal-fields";
+import { useAddOverrideForm, useCreateUnitForm } from "@/features/organigramma/organigramma-modal-form-state";
 import {
   ADD_OVERRIDE_MODAL_TONE,
   CREATE_UNIT_MODAL_TONE,
-  ORGANIGRAMMA_FORM_INPUT_CLS,
   OrganigrammaFormModal,
 } from "@/features/organigramma/organigramma-form-modal";
 import { UnitCountCard, UnitSubtreeCoverage } from "@/features/organigramma/organigramma-unit-detail-parts";
@@ -37,16 +37,14 @@ import {
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { errorMessageOr } from "@/lib/presentation";
 import { computeAutoCollapsedIds, computeTreeInclusion, filterTreeByRootIds, fitScrollableContentToViewport, flattenTree, scheduleScrollableContentFit, unitPath } from "@/lib/organigramma";
 import { TYPE_FILTERS, TYPE_META } from "@/features/organigramma/organigramma-config";
-import { isInvalidSectorParent, nextChildUnitType } from "@/features/organigramma/organigramma-assignment";
+import { nextChildUnitType } from "@/features/organigramma/organigramma-assignment";
 import type {
   ApplicationUser,
   CurrentUser,
   OrgAssignment,
   OrganigrammaSnapshot,
-  OrgOverrideScope,
   OrgOverrideStatus,
   OrgImportMode,
   OrgSource,
@@ -88,8 +86,6 @@ type OrganigrammaSchemaPreferences = {
   guidedDensity: GuidedSchemaDensity;
   orientation: SchemaOrientation;
 };
-
-const SCOPE_LABEL: Record<OrgOverrideScope, string> = { read: "Lettura", approve: "Approvazione", full: "Completo" };
 
 const SCHEMA_NODE_WIDTH = 246;
 const SCHEMA_NODE_HEIGHT = 188;
@@ -3188,97 +3184,32 @@ export function CreateUnitModal({
   onClose: () => void;
   onCreate: (payload: OrgUnitCreateInput, responsibleUserId: number | null) => Promise<void>;
 }) {
-  const [nome, setNome] = useState("");
-  const [tipo, setTipo] = useState<OrgUnitType>(defaultType);
-  const [parentId, setParentId] = useState<string | "">(defaultParentId ?? "");
-  const [responsibleUserId, setResponsibleUserId] = useState<string>("");
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const parentUnit = useMemo(
-    () => (parentId ? units.find((unit) => unit.id === parentId) : null),
-    [parentId, units],
-  );
-
-  useEffect(() => {
-    setTipo(defaultType);
-  }, [defaultType]);
-
-  useEffect(() => {
-    setParentId(defaultParentId ?? "");
-  }, [defaultParentId]);
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!nome.trim()) {
-      setErr("Inserisci il nome della nuova unità.");
-      return;
-    }
-    if (isInvalidSectorParent(tipo, parentUnit?.tipo)) {
-      setErr("Un settore non può essere creato sotto un reparto o una squadra.");
-      return;
-    }
-    setSaving(true);
-    setErr(null);
-    try {
-      await onCreate(
-        {
-          nome: nome.trim(),
-          tipo,
-          parent_id: parentId || null,
-          source: "manuale",
-          is_active: true,
-        },
-        responsibleUserId === "" ? null : Number(responsibleUserId),
-      );
-    } catch (error) {
-      setErr(errorMessageOr(error, "Errore di creazione"));
-      setSaving(false);
-    }
-  }
+  const form = useCreateUnitForm(units, defaultParentId, defaultType, onCreate);
 
   return (
     <OrganigrammaFormModal
       tone={CREATE_UNIT_MODAL_TONE}
       icon={<FolderIcon className="h-4 w-4" />}
       title="Nuova unità organizzativa"
-      err={err}
-      saving={saving}
+      err={form.err}
+      saving={form.saving}
       savingLabel="Creazione…"
       submitLabel="Crea unità"
       onClose={onClose}
-      onSubmit={submit}
+      onSubmit={form.submit}
     >
-      <OverrideField label="Nome">
-        <input className={ORGANIGRAMMA_FORM_INPUT_CLS} value={nome} onChange={(event) => setNome(event.target.value)} placeholder="Es. Settore Manutenzione Sud" />
-      </OverrideField>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <OverrideField label="Tipo">
-          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={tipo} onChange={(event) => setTipo(event.target.value as OrgUnitType)}>
-            {TYPE_FILTERS.filter((item) => item.value !== "all").map((item) => (
-              <option key={item.value} value={item.value}>{item.label}</option>
-            ))}
-          </select>
-        </OverrideField>
-        <OverrideField label="Unità padre">
-          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={parentId} onChange={(event) => setParentId(event.target.value)}>
-            <option value="">Radice</option>
-            {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.nome}</option>)}
-          </select>
-        </OverrideField>
-      </div>
-      {tipo === "settore" ? (
-        <div className="rounded-xl border border-[#d6dfef] bg-[#f7f9fd] px-3 py-2 text-[12px] text-[#2f5da8]">
-          I nuovi settori sono pensati per essere agganciati a una direzione o a un distretto. Seleziona il padre corretto per generare subito il sotto-albero operativo.
-        </div>
-      ) : null}
-      <OverrideField label="Responsabile iniziale">
-        <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={responsibleUserId} onChange={(event) => setResponsibleUserId(event.target.value)}>
-          <option value="">Nessuno</option>
-          {unassignedUsers.map((user) => (
-            <option key={user.id} value={user.id}>{user.full_name ?? user.username}</option>
-          ))}
-        </select>
-      </OverrideField>
+      <CreateUnitFormFields
+        units={units}
+        unassignedUsers={unassignedUsers}
+        nome={form.nome}
+        setNome={form.setNome}
+        tipo={form.tipo}
+        setTipo={form.setTipo}
+        parentId={form.parentId}
+        setParentId={form.setParentId}
+        responsibleUserId={form.responsibleUserId}
+        setResponsibleUserId={form.setResponsibleUserId}
+      />
     </OrganigrammaFormModal>
   );
 }
@@ -3476,95 +3407,40 @@ export function AddOverrideModal({
   onClose: () => void;
   onCreate: (payload: OrgVisibilityOverrideCreateInput) => Promise<void>;
 }) {
-  const firstUserId = users[0]?.id ?? "";
-  const [viewerUserId, setViewerUserId] = useState<number | "">(firstUserId);
-  const [targetType, setTargetType] = useState<"user" | "org_unit">("org_unit");
-  const [targetOrgUnitId, setTargetOrgUnitId] = useState<string>(units[0]?.id ?? "");
-  const [targetUserId, setTargetUserId] = useState<number | "">(firstUserId);
-  const [scope, setScope] = useState<OrgOverrideScope>("read");
-  const [motivo, setMotivo] = useState("");
-  const [validFrom, setValidFrom] = useState("");
-  const [validTo, setValidTo] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const userOptions = users.map((u) => <option key={u.id} value={u.id}>{u.full_name ?? u.username}</option>);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (viewerUserId === "") return;
-    setSaving(true);
-    setErr(null);
-    try {
-      await onCreate({
-        viewer_user_id: Number(viewerUserId),
-        target_type: targetType,
-        ...(targetType === "org_unit"
-          ? { target_org_unit_id: targetOrgUnitId, target_user_id: null }
-          : { target_org_unit_id: null, target_user_id: Number(targetUserId) }),
-        scope,
-        motivo: motivo || null,
-        valid_from: dateInputToIso(validFrom),
-        valid_to: dateInputToIso(validTo),
-      });
-    } catch (error) {
-      setErr(errorMessageOr(error, "Errore"));
-      setSaving(false);
-    }
-  }
+  const form = useAddOverrideForm(users, units, onCreate);
 
   return (
     <OrganigrammaFormModal
       tone={ADD_OVERRIDE_MODAL_TONE}
       icon={<ShieldIcon className="h-4 w-4" />}
       title="Nuova eccezione di visibilità"
-      err={err}
-      saving={saving}
+      err={form.err}
+      saving={form.saving}
       savingLabel="Salvataggio…"
       submitLabel="Crea eccezione"
       onClose={onClose}
-      onSubmit={submit}
+      onSubmit={form.submit}
     >
-      <OverrideField label="Viewer (utente)">
-        <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={viewerUserId} onChange={(e) => setViewerUserId(Number(e.target.value))}>
-          {userOptions}
-        </select>
-      </OverrideField>
-      <div className="grid grid-cols-2 gap-3">
-        <OverrideField label="Tipo target">
-          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={targetType} onChange={(e) => setTargetType(e.target.value as "user" | "org_unit")}>
-            <option value="org_unit">Unità organizzativa</option>
-            <option value="user">Utente</option>
-          </select>
-        </OverrideField>
-        <OverrideField label="Scope">
-          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={scope} onChange={(e) => setScope(e.target.value as OrgOverrideScope)}>
-            {Object.entries(SCOPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </OverrideField>
-      </div>
-      <OverrideField label="Target">
-        {targetType === "org_unit" ? (
-          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={targetOrgUnitId} onChange={(e) => setTargetOrgUnitId(e.target.value)}>
-            {units.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
-          </select>
-        ) : (
-          <select className={ORGANIGRAMMA_FORM_INPUT_CLS} value={targetUserId} onChange={(e) => setTargetUserId(Number(e.target.value))}>
-            {userOptions}
-          </select>
-        )}
-      </OverrideField>
-      <OverrideField label="Motivo">
-        <input className={ORGANIGRAMMA_FORM_INPUT_CLS} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Es. Sostituzione ferie" />
-      </OverrideField>
-      <div className="grid grid-cols-2 gap-3">
-        <OverrideField label="Valido da">
-          <input type="date" className={ORGANIGRAMMA_FORM_INPUT_CLS} value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
-        </OverrideField>
-        <OverrideField label="Valido fino a">
-          <input type="date" className={ORGANIGRAMMA_FORM_INPUT_CLS} value={validTo} onChange={(e) => setValidTo(e.target.value)} />
-        </OverrideField>
-      </div>
+      <AddOverrideFormFields
+        users={users}
+        units={units}
+        viewerUserId={form.viewerUserId}
+        setViewerUserId={form.setViewerUserId}
+        targetType={form.targetType}
+        setTargetType={form.setTargetType}
+        targetOrgUnitId={form.targetOrgUnitId}
+        setTargetOrgUnitId={form.setTargetOrgUnitId}
+        targetUserId={form.targetUserId}
+        setTargetUserId={form.setTargetUserId}
+        scope={form.scope}
+        setScope={form.setScope}
+        motivo={form.motivo}
+        setMotivo={form.setMotivo}
+        validFrom={form.validFrom}
+        setValidFrom={form.setValidFrom}
+        validTo={form.validTo}
+        setValidTo={form.setValidTo}
+      />
     </OrganigrammaFormModal>
   );
 }
