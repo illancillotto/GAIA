@@ -17195,3 +17195,34 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT129 vs INT128): Error 1244 -> 1240, Warning 2794 -> 2796, somma cognitive
   69268 -> 69249, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 144 (callback di riga e modali frontend sopra soglia)
+
+- Ripresa su richiesta utente senza decisioni sui punti aperti: regole invariate. Disco quasi pieno
+  (circa 5 GB liberi): ondata condotta con al massimo 2 autori alla volta.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1092 dettaglio collaboratore Presenze (IMPROVED): controllo di ruolo admin/super_admin scritto 4 volte
+    calcolato una volta (stesse API, argomenti e ordine), ricerca del collaboratore fatta una volta,
+    conversione numero -> testo condivisa su 5 campi, `?? null` ridondante rimosso; `loadDetailData`
+    cyclomatic 24 -> 14, resta error per LOC (80); mapping GAIA-INAZ via `application_user_id` invariato;
+  - R1088 tabella letture contatori: tre ternari sulla stessa condizione ridotti a uno (-2 decisioni), tre
+    celle in un modulo; callback di riga cyclomatic 22 -> 10, LOC 120 -> 65;
+  - R1089 modale import transazioni flotta: riga non risolta in un modulo, condizioni complementari Salta/
+    Ripristina in un solo ternario (-1 decisione); callback di gruppo cyclomatic 17 -> 9, LOC 107 -> 75;
+  - R1090 pannello risultati anagrafica (REORGANIZED): sezioni e righe etichetta/valore condivise, sezione
+    Utenza in un componente; callback cyclomatic 20 -> 12, LOC 120 -> 72; componente ancora senza import
+    runtime;
+  - R1091 cruscotto segnalazioni (REORGANIZED): riga di dettaglio espansa in un modulo; callback
+    cyclomatic 15 -> 8, LOC 114 -> 50;
+  - R1093 modale di risoluzione transazioni (REORGANIZED): intestazione e ricerca mezzo in un modulo, body
+    POST costruito da una funzione pura senza decisioni (lettura estensiva della regola sulle estrazioni
+    neutre, segnalata all'utente); `ResolveModal` cyclomatic 16 -> 13, LOC 114 -> 75.
+- Nota: la baseline del ramo ha righe stale per i callback anonimi di `UploadStep`
+  (import-fleet-transactions-modal): uno scorrimento oltre circa 2 righe sopra di essi produce un falso
+  `legacy_metric_regression`. Stesso tema della decisione utente aperta sul matcher degli handler anonimi.
+- Gate INT130 (giro rapido): frontend 9029/9029, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato (nessun file Python
+  toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT130 vs INT129): Error 1240 -> 1228, Warning 2796 -> 2802, somma cognitive
+  69249 -> 69180, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
