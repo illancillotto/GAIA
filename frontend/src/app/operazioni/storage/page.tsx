@@ -1,7 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-
 import {
   OperazioniCollectionHero,
   OperazioniCollectionPanel,
@@ -11,24 +9,9 @@ import {
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { MetricCard } from "@/components/ui/metric-card";
 import { ServerIcon } from "@/components/ui/icons";
-import { getStorageAlerts, getStorageLatestMetric, recalculateStorage } from "@/features/operazioni/api/client";
-import { errorMessageOr } from "@/lib/presentation";
 
 import { StorageStatusPanel, type StorageUsageVariant } from "./storage-status-panel";
-
-type StorageMetric = {
-  measured_at: string;
-  total_bytes_used: number;
-  quota_bytes: number;
-  percentage_used: number;
-};
-
-type StorageAlert = {
-  id: string;
-  level: string;
-  threshold: number;
-  triggered_at: string;
-};
+import { useStorageData } from "./use-storage-data";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -39,44 +22,11 @@ function formatBytes(bytes: number): string {
 }
 
 function StorageContent() {
-  const [metric, setMetric] = useState<StorageMetric | null>(null);
-  const [alerts, setAlerts] = useState<StorageAlert[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const storage = useStorageData();
 
-  const loadData = useCallback(async () => {
-    try {
-      const [metricData, alertsData] = await Promise.all([getStorageLatestMetric(), getStorageAlerts()]);
-      setMetric(metricData as StorageMetric);
-      setAlerts(Array.isArray(alertsData) ? (alertsData as StorageAlert[]) : []);
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(errorMessageOr(error, "Errore nel caricamento storage"));
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  async function handleRecalculate() {
-    try {
-      setIsRefreshing(true);
-      await recalculateStorage();
-      await loadData();
-    } catch (error) {
-      setLoadError(errorMessageOr(error, "Errore nel ricalcolo storage"));
-    } finally {
-      setIsRefreshing(false);
-    }
-  }
-
-  const percentageUsed = metric?.percentage_used ?? 0;
-  const usedLabel = formatBytes(metric?.total_bytes_used ?? 0);
-  const quotaLabel = formatBytes(metric?.quota_bytes ?? 0);
+  const percentageUsed = storage.metric?.percentage_used ?? 0;
+  const usedLabel = formatBytes(storage.metric?.total_bytes_used ?? 0);
+  const quotaLabel = formatBytes(storage.metric?.quota_bytes ?? 0);
   const usageVariant: StorageUsageVariant = percentageUsed >= 95 ? "danger" : percentageUsed >= 70 ? "warning" : "success";
 
   return (
@@ -87,22 +37,22 @@ function StorageContent() {
         title="Monitoraggio storage allegati, soglie attive e spazio residuo del modulo."
         description="La pagina espone l'ultimo campionamento disponibile e consente di forzare un nuovo ricalcolo della quota senza uscire dal modulo."
       >
-        {loadError ? (
-          <OperazioniHeroNotice title="Caricamento non riuscito" description={loadError} tone="danger" />
+        {storage.loadError ? (
+          <OperazioniHeroNotice title="Caricamento non riuscito" description={storage.loadError} tone="danger" />
         ) : (
           <OperazioniHeroNotice
             title="Ultimo campionamento"
             description={
-              metric?.measured_at
-                ? `Rilevato il ${new Date(metric.measured_at).toLocaleString("it-IT")}.`
+              storage.metric?.measured_at
+                ? `Rilevato il ${new Date(storage.metric.measured_at).toLocaleString("it-IT")}.`
                 : "Nessun campionamento disponibile, verra generato al primo accesso."
             }
           />
         )}
         <div className="rounded-2xl border border-white/80 bg-white/75 px-4 py-3">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500">Azione rapida</p>
-          <button type="button" className="btn-secondary mt-3" onClick={() => void handleRecalculate()} disabled={isRefreshing}>
-            {isRefreshing ? "Ricalcolo in corso..." : "Ricalcola quota"}
+          <button type="button" className="btn-secondary mt-3" onClick={() => void storage.handleRecalculate()} disabled={storage.isRefreshing}>
+            {storage.isRefreshing ? "Ricalcolo in corso..." : "Ricalcola quota"}
           </button>
         </div>
       </OperazioniCollectionHero>
@@ -111,12 +61,17 @@ function StorageContent() {
         <MetricCard label="Spazio utilizzato" value={usedLabel} sub="Occupazione attuale allegati" />
         <MetricCard label="Quota totale" value={quotaLabel} sub="Capienza configurata" />
         <MetricCard label="Percentuale" value={`${percentageUsed.toFixed(1)}%`} sub="Quota consumata" variant={usageVariant} />
-        <MetricCard label="Alert attivi" value={alerts.length} sub="Soglie attualmente superate" variant={alerts.length > 0 ? "warning" : "default"} />
+        <MetricCard
+          label="Alert attivi"
+          value={storage.alerts.length}
+          sub="Soglie attualmente superate"
+          variant={storage.alerts.length > 0 ? "warning" : "default"}
+        />
       </OperazioniMetricStrip>
 
       <StorageStatusPanel
-        isLoading={isLoading}
-        alertCount={alerts.length}
+        isLoading={storage.isLoading}
+        alertCount={storage.alerts.length}
         percentageUsed={percentageUsed}
         usageVariant={usageVariant}
         usedLabel={usedLabel}
@@ -140,7 +95,7 @@ function StorageContent() {
                 <span className="text-sm font-medium text-gray-900">{threshold.label}</span>
               </div>
               <span className="text-sm text-gray-500">
-                {alerts.some((alert) => `${alert.threshold}%` === threshold.level) ? "Superata" : "Non superata"}
+                {storage.alerts.some((alert) => `${alert.threshold}%` === threshold.level) ? "Superata" : "Non superata"}
               </span>
             </div>
           ))}
