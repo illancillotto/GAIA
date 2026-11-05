@@ -17451,3 +17451,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT141 vs INT140): Error 1146 -> 1129, Warning 2880 -> 2909, somma cognitive
   69110 -> 69086, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 156 (componenti frontend 218-314 LOC; fino a tre/quattro unita UI)
+
+- Regola del coordinatore: per i componenti oltre circa 150 LOC il limite delle unita UI estratte sale a tre
+  (quattro oltre 300 LOC), ognuna con un confine semantico chiaro e sotto la soglia error.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - fuori dalla fascia error su tutte le metriche: R1164 card del nodo nello schema dell'organigramma (40/40/218 ->
+    9/8/79, condizioni di trascinamento e bottoni condivisi; workspace 3331 -> 3192 LOC), R1165 squadre Presenze
+    (35/38/290 -> 2/1/55; mapping GAIA-INAZ invariato), R1169 dettaglio scansione network (36/40/312 -> 5/4/72, card
+    dispositivo condivisa: -4 decisioni);
+  - parziali: R1167 dettaglio pratica operazioni (cognitive fuori dalla fascia error, 65/69/305 -> 19/20/96, date
+    condivise: -5 decisioni), R1170 pagina Wiki (cognitive fuori, 30/30/314 -> 17/17/179).
+- Non consegnate: R1166 dispositivi network (NO_SAFE_CHANGE) e R1168 telemetria Wiki (BLOCKED dal matcher rispetto
+  al merge-base: default introdotto sul branch da R296).
+- Decisioni utente che sbloccherebbero i componenti grandi rimasti: (a) setter come parametri di un secondo hook o
+  hook sopra 80 LOC (R1135, R1139, R1152, R1155, R1166, R1170); (b) correzione dello strumento per i callback anonimi
+  introdotti sul branch (R1104, R1146, R1149, R1168).
+- Gate INT142 (giro rapido): frontend 9037/9037, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato; lint-backend solo con il
+  residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT142 vs INT141): Error 1129 -> 1118, Warning 2909 -> 2928, somma cognitive
+  69086 -> 69064, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
