@@ -17373,3 +17373,22 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT137 vs INT136): Error 1195 -> 1182, Warning 2826 -> 2839, somma cognitive
   69149 -> 69146, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 152 (pagine frontend 150-220 LOC, con custom hook)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), REORGANIZED con hook spostati byte per byte e
+  azioni in funzioni senza hook: R1136 nuova attivita miniapp (cyclomatic 20 -> 2, LOC 152 -> 48; il form
+  estratto con props esplicite evita il falso positivo del matcher che aveva bloccato R1108/R1110), R1137
+  dettaglio pratica Riordino (22 -> 7, 183 -> 70, dialog di conferma condivisi), R1138 dettaglio segnalazione
+  (23 -> 11, 187 -> 72), R1140 artefatti delle richieste Wiki (26/27/189 -> 4/3/78, bottoni e campi condivisi),
+  R1141 drawer della lettura contatore (21 -> 8, 222 -> 71, campi del modulo condivisi), R1142 anomalie di
+  routing delle visure (23 -> 9, 216 -> 75, card di riepilogo condivise).
+- Non consegnata: R1139 avvisi di pagamento del soggetto (NO_SAFE_CHANGE: hook unico sopra 80 LOC o setter
+  come parametri, come R1135; decisione utente).
+- Gate INT138 (giro rapido): frontend 9033/9034 con un solo fallimento in un file non toccato
+  (`protected-page.test.tsx`, verde da solo 5/5, instabile sotto carico); smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT138 vs INT137): Error 1182 -> 1169, Warning 2839 -> 2853, somma cognitive
+  69146 -> 69138, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
