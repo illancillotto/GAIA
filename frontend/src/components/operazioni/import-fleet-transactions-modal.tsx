@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { UnresolvedTransactionRow, type VehicleOption } from "@/components/operazioni/unresolved-transaction-row";
+import { WizardGroupList } from "@/components/operazioni/fleet-transactions-wizard-groups";
 import {
-  getVehicles,
-  importFleetTransactions,
-  resolveFleetTransactions,
-  type UnresolvedRow,
-} from "@/features/operazioni/api/client";
+  createWizardStepActions,
+  isAssigned,
+  useWizardStepState,
+} from "@/components/operazioni/use-fleet-transactions-wizard-state";
+import { importFleetTransactions, type UnresolvedRow } from "@/features/operazioni/api/client";
 import { firstFile } from "@/lib/file-input";
 import { errorMessageOr } from "@/lib/presentation";
 
@@ -25,30 +25,6 @@ type ImportResult = {
   matched_white_refuels?: number;
   unresolved: UnresolvedRow[];
 };
-
-// Group unresolved rows by operator_name (or card_code for no_card_operator)
-function groupKey(row: UnresolvedRow): string {
-  if (row.operator_name) return `op:${row.operator_name}`;
-  return `card:${row.card_code ?? row.targa ?? "?"}`;
-}
-
-function groupLabel(row: UnresolvedRow): string {
-  if (row.operator_name) return row.operator_name;
-  return row.card_code ? `Tessera ${row.card_code}` : row.targa ?? "?";
-}
-
-function isAssigned(sel: string | undefined): sel is string {
-  return Boolean(sel) && sel !== "skip";
-}
-
-function formatDate(iso: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return iso;
-  }
-}
 
 // ─── Step 1: file upload ───────────────────────────────────────────────────
 
@@ -190,79 +166,11 @@ function WizardStep({
   onDone: (imported: number) => void;
   onBack: () => void;
 }) {
-  const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
-  const [vehicleSearch, setVehicleSearch] = useState<Record<string, string>>({});
-  // vehicle_id per row_index (string "skip" = explicit skip)
-  const [selections, setSelections] = useState<Record<number, string>>({});
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const state = useWizardStepState(unresolved);
+  const actions = createWizardStepActions(state, unresolved, onDone);
 
-  useEffect(() => {
-    getVehicles({ page_size: "500" })
-      .then((data) => {
-        const items = (data.items ?? []) as Array<{ id: string; plate_number: string | null; code: string | null; description: string | null }>;
-        setVehicles(items.map((v) => ({
-          id: v.id,
-          label: [v.plate_number, v.code, v.description].filter(Boolean).join(" · ") || v.id,
-        })));
-      })
-      .catch(() => {/* ignore */});
-  }, []);
-
-  // Group rows by operator/card for batch assignment
-  const groups = useMemo(() => {
-    const map = new Map<string, { label: string; rows: UnresolvedRow[] }>();
-    for (const row of unresolved) {
-      const key = groupKey(row);
-      if (!map.has(key)) map.set(key, { label: groupLabel(row), rows: [] });
-      map.get(key)!.rows.push(row);
-    }
-    return Array.from(map.entries()).map(([key, val]) => ({ key, ...val }));
-  }, [unresolved]);
-
-  function setGroupVehicle(group: (typeof groups)[number], vehicleId: string) {
-    setSelections((prev) => {
-      const next = { ...prev };
-      for (const row of group.rows) next[row.row_index] = vehicleId;
-      return next;
-    });
-  }
-
-  function filteredVehicles(search: string): VehicleOption[] {
-    if (!search.trim()) return vehicles.slice(0, 50);
-    const q = search.toLowerCase();
-    return vehicles.filter((v) => v.label.toLowerCase().includes(q)).slice(0, 50);
-  }
-
-  async function handleSubmit() {
-    const resolutions = unresolved
-      .filter((row) => isAssigned(selections[row.row_index]))
-      .map((row) => ({
-        vehicle_id: selections[row.row_index],
-        fueled_at_iso: row.fueled_at_iso ?? "",
-        liters: row.liters ?? "0",
-        total_cost: row.total_cost,
-        odometer_km: row.odometer_km,
-        card_code: row.card_code,
-        station_name: row.station_name,
-        notes_extra: row.notes_extra,
-        unresolved_id: row.db_id ?? null,
-      }));
-
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await resolveFleetTransactions(resolutions);
-      onDone(result.imported);
-    } catch (err) {
-      setError(errorMessageOr(err, "Errore durante la risoluzione"));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  const resolvedCount = Object.values(selections).filter(isAssigned).length;
-  const skippedCount = Object.values(selections).filter((v) => v === "skip").length;
+  const resolvedCount = Object.values(state.selections).filter(isAssigned).length;
+  const skippedCount = Object.values(state.selections).filter((v) => v === "skip").length;
 
   return (
     <div className="flex flex-col" style={{ maxHeight: "80vh" }}>
@@ -284,103 +192,33 @@ function WizardStep({
       </div>
 
       {/* scrollable groups */}
-      <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-        {groups.map((group) => {
-          const groupSearch = vehicleSearch[group.key] ?? "";
-          const options = filteredVehicles(groupSearch);
-          // Check if all rows in group have same selection
-          const groupSel = selections[group.rows[0].row_index];
-          const allSame = group.rows.every((r) => selections[r.row_index] === groupSel);
-
-          return (
-            <div key={group.key} className="rounded-[20px] border border-[#e6ebe5] bg-[#fbfcfa] p-4">
-              {/* group header */}
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-gray-900">{group.label}</p>
-                  <p className="mt-0.5 text-xs text-gray-500">
-                    {group.rows[0]?.reason_type === "no_card_operator" ? "Tessera senza operatore" : "Operatore senza mezzo assegnato"}
-                    {" · "}{group.rows.length} transazione{group.rows.length > 1 ? "i" : ""}
-                  </p>
-                </div>
-                {/* batch vehicle selector */}
-                <div className="w-full sm:w-64">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
-                    Applica veicolo a tutto il gruppo
-                  </p>
-                  <input
-                    type="text"
-                    className="form-control w-full text-xs"
-                    placeholder="Cerca veicolo..."
-                    value={groupSearch}
-                    onChange={(e) => setVehicleSearch((prev) => ({ ...prev, [group.key]: e.target.value }))}
-                  />
-                  {groupSearch && (
-                    <div className="mt-1 max-h-40 overflow-y-auto rounded-[12px] border border-[#e6ebe5] bg-white shadow-sm">
-                      {options.length === 0 ? (
-                        <p className="px-3 py-2 text-xs text-gray-400">Nessun veicolo trovato</p>
-                      ) : (
-                        options.map((v) => (
-                          <button
-                            key={v.id}
-                            className="block w-full px-3 py-2 text-left text-xs text-gray-800 hover:bg-[#f0f7f3] transition"
-                            onClick={() => {
-                              setGroupVehicle(group, v.id);
-                              setVehicleSearch((prev) => ({ ...prev, [group.key]: v.label }));
-                            }}
-                          >
-                            {v.label}
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  )}
-                  {allSame && isAssigned(groupSel) && (
-                    <p className="mt-1 text-[10px] text-emerald-700 font-semibold">
-                      ✓ {vehicles.find((v) => v.id === groupSel)?.label}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* individual rows */}
-              <div className="mt-4 space-y-2">
-                {group.rows.map((row) => {
-                  const sel = selections[row.row_index];
-                  const selectedVehicle = isAssigned(sel) ? vehicles.find((v) => v.id === sel) : null;
-                  return (
-                    <UnresolvedTransactionRow
-                      key={row.row_index}
-                      row={row}
-                      sel={sel}
-                      selectedVehicle={selectedVehicle}
-                      fueledAtLabel={formatDate(row.fueled_at_iso)}
-                      setSelections={setSelections}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <WizardGroupList
+        groups={state.groups}
+        vehicleSearch={state.vehicleSearch}
+        selections={state.selections}
+        vehicles={state.vehicles}
+        filteredVehicles={actions.filteredVehicles}
+        setVehicleSearch={state.setVehicleSearch}
+        setGroupVehicle={actions.setGroupVehicle}
+        setSelections={state.setSelections}
+      />
 
       {/* footer */}
       <div className="border-t border-gray-100 px-6 py-4">
-        {error && <p className="mb-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        {state.error && <p className="mb-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{state.error}</p>}
         <div className="flex items-center justify-between gap-3">
           <div className="flex gap-2">
-            <button className="btn-secondary" onClick={onBack} disabled={submitting}>← Indietro</button>
-            <button className="btn-secondary" onClick={() => onDone(0)} disabled={submitting}>
+            <button className="btn-secondary" onClick={onBack} disabled={state.submitting}>← Indietro</button>
+            <button className="btn-secondary" onClick={() => onDone(0)} disabled={state.submitting}>
               Risolvi più tardi
             </button>
           </div>
           <button
             className="btn-primary"
-            onClick={() => void handleSubmit()}
-            disabled={submitting || resolvedCount === 0}
+            onClick={() => void actions.handleSubmit()}
+            disabled={state.submitting || resolvedCount === 0}
           >
-            {submitting ? "Importazione..." : `Importa ${resolvedCount} transazioni`}
+            {state.submitting ? "Importazione..." : `Importa ${resolvedCount} transazioni`}
           </button>
         </div>
       </div>
