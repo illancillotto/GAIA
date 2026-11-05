@@ -17,6 +17,7 @@ import {
   OrganigrammaFormModal,
 } from "@/features/organigramma/organigramma-form-modal";
 import { UnitCountCard, UnitSubtreeCoverage } from "@/features/organigramma/organigramma-unit-detail-parts";
+import { TreeNodeRow } from "@/features/organigramma/organigramma-tree-node-row";
 
 import { getOrgReference, type OrgReferenceSheet } from "@/app/organigramma/reference-data";
 import {
@@ -77,7 +78,7 @@ type SchemaDisplayPosition = {
   y: number;
 };
 
-type UserDropMode = "member" | "lead";
+export type UserDropMode = "member" | "lead";
 type SchemaOrientation = "vertical" | "horizontal";
 type SchemaCanvasMode = "free" | "guided";
 type GuidedSchemaDensity = "compact" | "standard" | "presentation";
@@ -700,133 +701,114 @@ type TreeProps = {
   onAssignUser: (userId: number, unitId: string, mode: UserDropMode) => void;
 };
 
-export function TreeNode({
-  node,
-  depth,
-  expanded,
-  selectedId,
-  showProvenance,
-  includeIds,
-  matchIds,
-  draggingNodeId,
-  draggingUserId,
-  canManage,
-  canAssignPeople,
-  userDropMode,
-  onToggle,
-  onSelect,
-  onDragStart,
-  onDragEnd,
-  onMove,
-  onAssignUser,
-}: TreeProps) {
+export function TreeNode(props: TreeProps) {
+  const {
+    node,
+    depth,
+    expanded,
+    selectedId,
+    showProvenance,
+    includeIds,
+    matchIds,
+    draggingNodeId,
+    draggingUserId,
+    canManage,
+    canAssignPeople,
+    userDropMode,
+    onToggle,
+    onSelect,
+    onDragStart,
+    onDragEnd,
+    onMove,
+    onAssignUser,
+  } = props;
   const children = includeIds ? node.children.filter((c) => includeIds.has(c.id)) : node.children;
   const hasChildren = node.children.length > 0;
   const isOpen = expanded.has(node.id) || (includeIds !== null && includeIds.has(node.id));
   const isSelected = selectedId === node.id;
   const isHit = matchIds.has(node.id);
-  const canDropHere = !!draggingNodeId && draggingNodeId !== node.id;
 
   return (
     <li>
-      <div
-        role="treeitem"
-        data-testid={`tree-node-${node.id}`}
-        aria-expanded={hasChildren ? isOpen : undefined}
-        aria-selected={isSelected}
-        tabIndex={0}
-        draggable={canManage}
-        onClick={() => onSelect(node.id)}
-        onDragStart={() => onDragStart(node.id)}
+      <TreeNodeRow
+        node={node}
+        depth={depth}
+        hasChildren={hasChildren}
+        isOpen={isOpen}
+        isSelected={isSelected}
+        isHit={isHit}
+        draggingNodeId={draggingNodeId}
+        draggingUserId={draggingUserId}
+        canManage={canManage}
+        canAssignPeople={canAssignPeople}
+        userDropMode={userDropMode}
+        onToggle={onToggle}
+        onSelect={onSelect}
+        onDragStart={onDragStart}
         onDragEnd={onDragEnd}
-        onDragOver={(event) => {
-          if ((canManage && draggingNodeId && draggingNodeId !== node.id) || (canAssignPeople && draggingUserId != null)) {
-            event.preventDefault();
-          }
-        }}
-        onDrop={(event) => {
-          if (canAssignPeople && draggingUserId != null) {
-            event.preventDefault();
-            onAssignUser(draggingUserId, node.id, userDropMode);
-            return;
-          }
-          if (!canManage || !draggingNodeId || draggingNodeId === node.id) return;
-          event.preventDefault();
-          onMove(draggingNodeId, node.id);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSelect(node.id);
-          } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && hasChildren) {
-            onToggle(node.id);
-          }
-        }}
-        className={cn(
-          "group flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#1D9E75]/60",
-          isSelected
-            ? "border-[#1D4E35] bg-[#D3EAD4]"
-            : isHit
-              ? "border-[#bfe5d6] bg-[#f1faf4] hover:bg-[#e9f6ee]"
-              : "border-transparent hover:border-[#e6ebe5] hover:bg-[#f5f9f4]",
-          canManage && canDropHere ? "hover:border-[#1D9E75]" : "",
-          draggingNodeId === node.id ? "opacity-60" : "",
-        )}
-        style={{ marginLeft: depth * 16 }}
+        onMove={onMove}
+        onAssignUser={onAssignUser}
       >
-        <button
-          type="button"
-          aria-label={isOpen ? "Comprimi" : "Espandi"}
-          tabIndex={-1}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (hasChildren) onToggle(node.id);
-          }}
-          className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-md", hasChildren ? "text-[#1D4E35] hover:bg-white" : "text-transparent")}
-        >
-          <ChevronRightIcon className={cn("h-4 w-4 transition-transform", isOpen ? "rotate-90" : "")} />
-        </button>
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="truncate text-[13.5px] font-semibold text-[#051b12]">{node.nome}</span>
-            <TypeChip tipo={node.tipo} />
-          </span>
-          <span className="flex flex-wrap items-center gap-2 text-[11px] text-[#5f6d61]">
-            <span className="inline-flex items-center gap-1"><UsersIcon className="h-3 w-3" /> {node.person_count}</span>
-            <span className="inline-flex items-center gap-1"><FolderIcon className="h-3 w-3" /> {node.child_count} sotto-unità</span>
-            {showProvenance ? <SourceBadge source={node.source} legacyTeamId={node.legacy_team_id} /> : null}
-          </span>
-        </span>
-      </div>
+        <TreeNodeLabel
+          node={node}
+          hasChildren={hasChildren}
+          isOpen={isOpen}
+          showProvenance={showProvenance}
+          onToggle={onToggle}
+        />
+      </TreeNodeRow>
       {hasChildren && isOpen ? (
         <ul role="group" className="mt-1 flex flex-col gap-1 border-l border-dashed border-[#dbe6dc]" style={{ marginLeft: depth * 16 + 16 }}>
           {children.map((c) => (
             <div key={c.id} className="-ml-px">
-              <TreeNode
-                node={c}
-                depth={0}
-                expanded={expanded}
-                selectedId={selectedId}
-                showProvenance={showProvenance}
-                includeIds={includeIds}
-                matchIds={matchIds}
-                draggingNodeId={draggingNodeId}
-                draggingUserId={draggingUserId}
-                canManage={canManage}
-                canAssignPeople={canAssignPeople}
-                userDropMode={userDropMode}
-                onToggle={onToggle}
-                onSelect={onSelect}
-                onDragStart={onDragStart}
-                onDragEnd={onDragEnd}
-                onMove={onMove}
-                onAssignUser={onAssignUser}
-              />
+              <TreeNode {...props} node={c} depth={0} />
             </div>
           ))}
         </ul>
       ) : null}
     </li>
+  );
+}
+
+function TreeNodeLabel({
+  node,
+  hasChildren,
+  isOpen,
+  showProvenance,
+  onToggle,
+}: {
+  node: OrgUnitTreeNode;
+  hasChildren: boolean;
+  isOpen: boolean;
+  showProvenance: boolean;
+  onToggle: (id: string) => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={isOpen ? "Comprimi" : "Espandi"}
+        tabIndex={-1}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (hasChildren) onToggle(node.id);
+        }}
+        className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-md", hasChildren ? "text-[#1D4E35] hover:bg-white" : "text-transparent")}
+      >
+        <ChevronRightIcon className={cn("h-4 w-4 transition-transform", isOpen ? "rotate-90" : "")} />
+      </button>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="truncate text-[13.5px] font-semibold text-[#051b12]">{node.nome}</span>
+          <TypeChip tipo={node.tipo} />
+        </span>
+        <span className="flex flex-wrap items-center gap-2 text-[11px] text-[#5f6d61]">
+          <span className="inline-flex items-center gap-1"><UsersIcon className="h-3 w-3" /> {node.person_count}</span>
+          <span className="inline-flex items-center gap-1"><FolderIcon className="h-3 w-3" /> {node.child_count} sotto-unità</span>
+          {showProvenance ? <SourceBadge source={node.source} legacyTeamId={node.legacy_team_id} /> : null}
+        </span>
+      </span>
+    </>
   );
 }
 
