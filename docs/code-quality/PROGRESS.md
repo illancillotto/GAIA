@@ -17267,3 +17267,31 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT132 vs INT131): Error 1223 -> 1221, Warning 2802 -> 2803, somma cognitive
   69169 -> 69169, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Decisioni utente e ondata 147 (custom hook, tetto LOC, baseline)
+
+- Decisioni utente del 2026-11-05: (1) custom hook ammessi se gli hook sono spostati byte per byte con stesso
+  ordine e dipendenze e l'hook resta sotto la soglia error; (2) una funzione pura senza decisioni che costruisce
+  un payload API vale come estrazione coesa (R1093 tenuta); (3) tetto LOC dei file senza violation alzato a +6
+  solo se un callable esce dalla fascia error grazie a una deduplica reale; (4) baseline di branch
+  sincronizzata.
+- B02 (commit separato): baseline di branch sincronizzata a d14deb44; voci error nella baseline 1739 -> 1141,
+  nessun callable nuovo in error; assorbite solo crescite gia accettate dal ratchet merge-base (19 scambi LOC
+  di callable, 7 crescite LOC di file). Il ratchet merge-base resta autorevole e legge la baseline di main.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1101 dettaglio utente NAS, R1102 straordinari personali, R1103 accesso VPN, R1105 pannello documenti
+    Riordino (REORGANIZED): stato, effetti e caricamento in custom hook spostati byte per byte; componenti da
+    126-145 a 57-77 LOC, fuori dalla fascia error; R1105 condivide anche il runner delle azioni (-2 catch);
+    R1102 e R1103 consegnate alla seconda revisione dopo il rifiuto della compattazione su una riga;
+  - R1106 spiegazione permessi Accessi nel wiki (IMPROVED): anteprima delle section key condivisa;
+    cyclomatic 15 -> 11, fuori dalla fascia error, file +4 LOC entro il nuovo tetto;
+  - R1107 import shapefile (IMPROVED parziale): guardia ridondante nel ciclo di avanzamento; cyclomatic
+    23 -> 21, resta error.
+- Bloccata: R1104 modale componenti dei moduli utente: `ambiguous_identity` del ratchet merge-base sui callback
+  anonimi `useEffect` di `gaia/users/page.tsx` (decisione utente aperta sul matcher dei callback anonimi).
+- Gate INT133 (giro completo): backend completo, frontend 9034/9034, smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code (frontend, wiki, catasto, network) a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT133 vs INT132): Error 1221 -> 1216, Warning 2803 -> 2808, somma cognitive
+  69169 -> 69161, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
