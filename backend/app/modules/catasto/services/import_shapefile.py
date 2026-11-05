@@ -135,7 +135,7 @@ def load_zip_to_staging(
         try:
             last_done = 0
             for line in process.stdout or ():
-                if not progress_callback or total <= 0:
+                if not progress_callback:
                     continue
                 for pct_str in re.findall(r"(\d{1,3})", line):
                     pct = max(0, min(100, int(pct_str)))
