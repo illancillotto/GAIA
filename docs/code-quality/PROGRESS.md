@@ -17337,3 +17337,22 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT135 vs INT134): Error 1211 -> 1205, Warning 2810 -> 2815, somma cognitive
   69161 -> 69152, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 150 (pagine frontend in error per LOC e cyclomatic, con custom hook)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), tutte REORGANIZED con hook spostati byte per byte:
+  - R1122 attivita utenti GAIA (180 -> 62 LOC); R1124 staging Bonifica (cyclomatic 15 -> 8, LOC 149 -> 60);
+    R1125 ricerca operativa globale (cyclomatic 20 -> 12, LOC 158 -> 65; `operational-search-box` e
+    `_search_ruolo` non toccati);
+  - con deduplica reale: R1123 ricerca particelle (191 -> 44 LOC, cinque campi di testo condivisi, distretti
+    8/08 distinti), R1126 statistiche network (cyclomatic 21 -> 9, LOC 168 -> 60, KPI e liste condivisi, -4
+    decisioni), R1127 analytics conversazioni Wiki (cyclomatic 20 -> 11, LOC 172 -> 62, card hero condivise).
+- Bloccata dal matcher dei callback anonimi: R1128 carte carburante (`ambiguous_identity` sui due `onClose`
+  anonimi dei modali); con R1104, R1108, R1110 e la variante hook di R1115 sono cinque slice pronte in attesa
+  della decisione utente sulla correzione dello strumento.
+- Gate INT136 (giro rapido): frontend 9034/9034, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato (nessun file Python
+  toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT136 vs INT135): Error 1205 -> 1195, Warning 2815 -> 2826, somma cognitive
+  69152 -> 69149, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
