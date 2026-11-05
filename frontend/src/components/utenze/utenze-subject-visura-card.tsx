@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { SubjectLatestVisuraPanel, SubjectVisuraRequestSummary } from "@/components/utenze/utenze-subject-visura-card-sections";
 import { formatDateTime } from "@/lib/presentation";
 import type { AnagraficaCatastoDocument, ElaborazioneBatchDetail } from "@/types/api";
 
@@ -31,17 +32,11 @@ export function isVisuraYoungerThanSevenDays(visura: AnagraficaCatastoDocument |
   return Number.isFinite(createdAtMs) && createdAtMs <= nowMs && nowMs - createdAtMs < RECENT_VISURA_WINDOW_MS;
 }
 
-export function UtenzeSubjectVisuraCard({
-  requestState,
-  latestVisura,
-  isRequesting,
-  error,
-  result,
-  isEmbedded,
-  nowMs,
-  onRequest,
-  onPreviewLatest,
-}: Props) {
+function useSubjectVisuraRequestConfirmation(
+  latestVisura: Props["latestVisura"],
+  nowMs: Props["nowMs"],
+  onRequest: Props["onRequest"],
+) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   // Invariant: hasRecentVisura implies latestVisura !== null (isVisuraYoungerThanSevenDays returns false for null).
   const hasRecentVisura = isVisuraYoungerThanSevenDays(latestVisura, nowMs);
@@ -59,9 +54,31 @@ export function UtenzeSubjectVisuraCard({
     void onRequest();
   }
 
+  return {
+    confirmOpen,
+    setConfirmOpen,
+    hasRecentVisura,
+    handleRequestClick,
+    handleConfirmRequest,
+  };
+}
+
+export function UtenzeSubjectVisuraCard({
+  requestState,
+  latestVisura,
+  isRequesting,
+  error,
+  result,
+  isEmbedded,
+  nowMs,
+  onRequest,
+  onPreviewLatest,
+}: Props) {
+  const confirmation = useSubjectVisuraRequestConfirmation(latestVisura, nowMs, onRequest);
+
   return (
     <div className="rounded-2xl border border-[#d8e2d8] bg-[#f8fbf7] p-3 md:col-span-2">
-      {confirmOpen && latestVisura ? (
+      {confirmation.confirmOpen && latestVisura ? (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="recent-visura-confirm-title">
             <p id="recent-visura-confirm-title" className="section-title">Conferma nuova visura</p>
@@ -69,10 +86,10 @@ export function UtenzeSubjectVisuraCard({
               La visura più recente è stata scaricata il {formatDateTime(latestVisura.created_at)}: ha meno di 7 giorni. Vuoi richiedere comunque una nuova visura SISTER?
             </p>
             <div className="mt-6 flex justify-end gap-3">
-              <button className="btn-secondary" type="button" onClick={() => setConfirmOpen(false)}>
+              <button className="btn-secondary" type="button" onClick={() => confirmation.setConfirmOpen(false)}>
                 Annulla
               </button>
-              <button className="btn-primary" type="button" onClick={handleConfirmRequest} disabled={isRequesting}>
+              <button className="btn-primary" type="button" onClick={confirmation.handleConfirmRequest} disabled={isRequesting}>
                 Conferma richiesta
               </button>
             </div>
@@ -90,7 +107,7 @@ export function UtenzeSubjectVisuraCard({
         <button
           className="btn-primary min-w-44"
           type="button"
-          onClick={handleRequestClick}
+          onClick={confirmation.handleRequestClick}
           disabled={isRequesting || !requestState}
         >
           {isRequesting ? "Richiesta in corso..." : "Richiedi visura"}
@@ -98,43 +115,13 @@ export function UtenzeSubjectVisuraCard({
       </div>
 
       {latestVisura ? (
-        <div className="mt-4 rounded-xl border border-emerald-100 bg-white px-4 py-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Ultima visura scaricata</p>
-              <p className="mt-1 text-sm font-medium text-gray-900">{formatDateTime(latestVisura.created_at)}</p>
-              <p className="mt-1 text-xs text-gray-500">{latestVisura.filename}</p>
-            </div>
-            <button
-              className="text-sm font-medium text-[#1D4E35] transition hover:text-[#163a29]"
-              type="button"
-              onClick={() => void onPreviewLatest(latestVisura)}
-            >
-              Visualizza visura
-            </button>
-          </div>
-        </div>
+        <SubjectLatestVisuraPanel latestVisura={latestVisura} onPreviewLatest={onPreviewLatest} />
       ) : null}
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)] 2xl:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <div className="rounded-xl border border-white/70 bg-white px-3 py-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Tipo soggetto</p>
-          <p className="mt-1 text-sm text-gray-800">{requestState?.subjectKind ?? "Non disponibile"}</p>
-        </div>
-        <div className="min-w-0 rounded-xl border border-white/70 bg-white px-3 py-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Identificativo</p>
-          <p className="mt-1 break-words text-sm text-gray-800">
-            {requestState ? `${requestState.identifierLabel}: ${requestState.identifier}` : "Codice fiscale o partita IVA mancanti"}
-          </p>
-        </div>
-        <div className="rounded-xl border border-white/70 bg-white px-3 py-2 sm:col-span-2 2xl:col-span-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">Profilo richiesta</p>
-          <p className="mt-1 text-sm text-gray-800">Attualita · Sintetica</p>
-        </div>
-      </div>
+      <SubjectVisuraRequestSummary requestState={requestState} />
 
       {error ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}
-      {hasRecentVisura ? (
+      {confirmation.hasRecentVisura ? (
         <p className="mt-4 text-sm text-amber-700">
           Esiste già una visura scaricata il {formatDateTime(latestVisura!.created_at)}. Una nuova richiesta richiede conferma perché la visura ha meno di 7 giorni.
         </p>
