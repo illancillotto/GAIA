@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-
 import { useAppShellContext } from "@/components/layout/app-shell-context";
 import { AlertCard, type AlertCardProps, type AlertVerificationStatus, isBypassCaseAlert } from "@/components/network/network-alert-card";
 import { NetworkModulePage } from "@/components/network/network-module-page";
+import {
+  createNetworkAlertActions,
+  type KpiTarget,
+  type NetworkAlertsData,
+  useNetworkAlertsData,
+} from "@/components/network/use-network-alerts-data";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon } from "@/components/ui/icons";
-import { getNetworkAlerts, listNetworkDeviceAssignees, updateNetworkAlert } from "@/lib/api";
 import { canAccessNetworkTracking } from "@/lib/network-tracking-access";
-import { errorMessageOr } from "@/lib/presentation";
-import type { NetworkAlert, NetworkAssignedUserSummary } from "@/types/api";
+import type { NetworkAlert } from "@/types/api";
+
 
 type AlertBucketProps = Omit<AlertCardProps, "alert"> & {
   alerts: NetworkAlert[];
@@ -38,7 +41,31 @@ function AlertCardList({ alerts, emptyTitle, emptyDescription, ...cardProps }: A
   );
 }
 
-type KpiTarget = "unassigned" | "investigating" | "confirmed" | "false_positive";
+type AlertBucketSectionProps = AlertBucketProps & {
+  title: string;
+  description: string;
+  countClassName: string;
+};
+
+function AlertBucketSection({ title, description, countClassName, ...listProps }: AlertBucketSectionProps) {
+  return (
+    <section className="space-y-4">
+      <article className="panel-card">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="section-title">{title}</p>
+            <p className="section-copy">{description}</p>
+          </div>
+          <span className={countClassName}>
+            {listProps.alerts.length}
+          </span>
+        </div>
+      </article>
+      <AlertCardList {...listProps} />
+    </section>
+  );
+}
+
 
 // Gli alert VPN / proxy bypass e ARP sono riservati ad admin e super_admin (decisione B2):
 // per gli altri ruoli il backend non li restituisce e i KPI dedicati non vengono resi.
@@ -96,91 +123,86 @@ function VpnBypassCaseKpis({ alerts, onSelect }: { alerts: NetworkAlert[]; onSel
   );
 }
 
-function AlertsContent({ token }: { token: string }) {
-  const [alerts, setAlerts] = useState<NetworkAlert[]>([]);
-  const [assignees, setAssignees] = useState<NetworkAssignedUserSummary[]>([]);
-  const [severityFilter, setSeverityFilter] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
-  const [verificationFilter, setVerificationFilter] = useState<"" | AlertVerificationStatus>("");
-  const [assigneeFilter, setAssigneeFilter] = useState("");
-  const [search, setSearch] = useState("");
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [pendingAlertId, setPendingAlertId] = useState<number | null>(null);
-  const [draftAssignments, setDraftAssignments] = useState<Record<number, string>>({});
-  const [draftVerificationStatuses, setDraftVerificationStatuses] = useState<Record<number, AlertVerificationStatus>>({});
-  const [draftNotes, setDraftNotes] = useState<Record<number, string>>({});
-
-  useEffect(() => {
-    async function loadAlerts() {
-      try {
-        const [response, assigneesResponse] = await Promise.all([getNetworkAlerts(token), listNetworkDeviceAssignees(token)]);
-        setAlerts(response);
-        setAssignees(assigneesResponse);
-        setLoadError(null);
-      } catch (error) {
-        setLoadError(errorMessageOr(error, "Errore nel caricamento alert"));
-      }
-    }
-
-    void loadAlerts();
-  }, [token]);
-
-  async function handleAlertUpdate(
-    alertId: number,
-    payload: { status?: "resolved" | "ignored"; assigned_to_user_id?: number | null; verification_status?: AlertVerificationStatus; verification_notes?: string | null },
-  ) {
-    setPendingAlertId(alertId);
-    try {
-      const updated = await updateNetworkAlert(token, alertId, payload);
-      setAlerts((items) => items.map((item) => (item.id === alertId ? updated : item)));
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(errorMessageOr(error, "Errore aggiornamento alert"));
-    } finally {
-      setPendingAlertId(null);
-    }
-  }
-
-  function handleDraftAssignmentChange(alertId: number, value: string) {
-    setDraftAssignments((current) => ({ ...current, [alertId]: value }));
-  }
-
-  function handleDraftVerificationStatusChange(alertId: number, value: AlertVerificationStatus) {
-    setDraftVerificationStatuses((current) => ({ ...current, [alertId]: value }));
-  }
-
-  function handleDraftNotesChange(alertId: number, value: string) {
-    setDraftNotes((current) => ({ ...current, [alertId]: value }));
-  }
-
-  function applyKpiFilter(target: KpiTarget) {
-    setTypeFilter("VPN_BYPASS_SUSPECTED");
-    if (target === "unassigned") {
-      setAssigneeFilter("unassigned");
-      setVerificationFilter("");
-      return;
-    }
-    setAssigneeFilter("");
-    setVerificationFilter(target);
-  }
-
-  const availableAlertTypes = useMemo(
-    () => Array.from(new Set(alerts.map((alert) => alert.alert_type))).sort((left, right) => left.localeCompare(right, "it")),
-    [alerts],
+function AlertFilters({
+  search,
+  setSearch,
+  severityFilter,
+  setSeverityFilter,
+  typeFilter,
+  setTypeFilter,
+  availableAlertTypes,
+  verificationFilter,
+  setVerificationFilter,
+  assigneeFilter,
+  setAssigneeFilter,
+  assignees,
+}: NetworkAlertsData) {
+  return (
+    <article className="panel-card">
+      <div className="mb-4">
+        <p className="section-title">Filtri alert</p>
+        <p className="section-copy">Filtra gli eventi per tipo, severità o testo e separa ciò che richiede azione da ciò che è già stato chiuso.</p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_180px_220px_220px_220px]">
+        <input
+          className="form-control"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Cerca per titolo, messaggio o tipo alert"
+        />
+        <select className="form-control" value={severityFilter} onChange={(event) => setSeverityFilter(event.target.value)}>
+          <option value="">Tutte le severità</option>
+          <option value="warning">Warning</option>
+          <option value="danger">Danger</option>
+          <option value="info">Info</option>
+        </select>
+        <select className="form-control" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+          <option value="">Tutti i tipi</option>
+          {availableAlertTypes.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+        <select className="form-control" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value as "" | AlertVerificationStatus)}>
+          <option value="">Tutte le verifiche</option>
+          <option value="pending">pending</option>
+          <option value="investigating">investigating</option>
+          <option value="confirmed">confirmed</option>
+          <option value="false_positive">false_positive</option>
+          <option value="tolerated">tolerated</option>
+        </select>
+        <select className="form-control" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)}>
+          <option value="">Tutti gli owner</option>
+          <option value="unassigned">Non assegnati</option>
+          {assignees.map((assignee) => (
+            <option key={assignee.id} value={String(assignee.id)}>
+              {assignee.full_name || assignee.username}
+            </option>
+          ))}
+        </select>
+      </div>
+    </article>
   );
-  const normalizedSearch = search.trim().toLowerCase();
+}
+
+function AlertsContent({ token }: { token: string }) {
+  const alertsData = useNetworkAlertsData(token);
+  const actions = createNetworkAlertActions(token, alertsData);
+
+  const normalizedSearch = alertsData.search.trim().toLowerCase();
   const fieldFilters = [
-    [severityFilter, "severity"],
-    [typeFilter, "alert_type"],
-    [verificationFilter, "verification_status"],
+    [alertsData.severityFilter, "severity"],
+    [alertsData.typeFilter, "alert_type"],
+    [alertsData.verificationFilter, "verification_status"],
   ] as const;
   // assigned_to_user_id e number | null: String(id ?? "") e "" solo per gli alert non assegnati.
-  const expectedAssignee = assigneeFilter === "unassigned" ? "" : assigneeFilter;
-  const filteredAlerts = alerts.filter((alert) => {
+  const expectedAssignee = alertsData.assigneeFilter === "unassigned" ? "" : alertsData.assigneeFilter;
+  const filteredAlerts = alertsData.alerts.filter((alert) => {
     if (fieldFilters.some(([value, field]) => value && alert[field] !== value)) {
       return false;
     }
-    if (assigneeFilter && String(alert.assigned_to_user_id ?? "") !== expectedAssignee) {
+    if (alertsData.assigneeFilter && String(alert.assigned_to_user_id ?? "") !== expectedAssignee) {
       return false;
     }
     if (!normalizedSearch) {
@@ -196,114 +218,50 @@ function AlertsContent({ token }: { token: string }) {
   const activeAlerts = filteredAlerts.filter((alert) => alert.status === "open");
   const archivedAlerts = filteredAlerts.filter((alert) => alert.status === "resolved");
   const alertCardProps: Omit<AlertCardProps, "alert"> = {
-    pendingAlertId,
-    assignees,
-    draftAssignments,
-    draftVerificationStatuses,
-    draftNotes,
-    onAlertUpdate: (alertId, payload) => void handleAlertUpdate(alertId, payload),
-    onDraftAssignmentChange: handleDraftAssignmentChange,
-    onDraftVerificationStatusChange: handleDraftVerificationStatusChange,
-    onDraftNotesChange: handleDraftNotesChange,
+    pendingAlertId: alertsData.pendingAlertId,
+    assignees: alertsData.assignees,
+    draftAssignments: alertsData.draftAssignments,
+    draftVerificationStatuses: alertsData.draftVerificationStatuses,
+    draftNotes: alertsData.draftNotes,
+    onAlertUpdate: (alertId, payload) => void actions.handleAlertUpdate(alertId, payload),
+    onDraftAssignmentChange: actions.handleDraftAssignmentChange,
+    onDraftVerificationStatusChange: actions.handleDraftVerificationStatusChange,
+    onDraftNotesChange: actions.handleDraftNotesChange,
   };
 
   return (
     <div className="page-stack">
-      {loadError ? (
+      {alertsData.loadError ? (
         <article className="panel-card">
           <p className="text-sm font-medium text-red-700">Alert non disponibili</p>
-          <p className="mt-2 text-sm text-gray-600">{loadError}</p>
+          <p className="mt-2 text-sm text-gray-600">{alertsData.loadError}</p>
         </article>
       ) : null}
 
-      <VpnBypassCaseKpis alerts={filteredAlerts} onSelect={applyKpiFilter} />
+      <VpnBypassCaseKpis alerts={filteredAlerts} onSelect={actions.applyKpiFilter} />
 
-      <article className="panel-card">
-        <div className="mb-4">
-          <p className="section-title">Filtri alert</p>
-          <p className="section-copy">Filtra gli eventi per tipo, severità o testo e separa ciò che richiede azione da ciò che è già stato chiuso.</p>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_180px_220px_220px_220px]">
-          <input
-            className="form-control"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cerca per titolo, messaggio o tipo alert"
-          />
-          <select className="form-control" value={severityFilter} onChange={(event) => setSeverityFilter(event.target.value)}>
-            <option value="">Tutte le severità</option>
-            <option value="warning">Warning</option>
-            <option value="danger">Danger</option>
-            <option value="info">Info</option>
-          </select>
-          <select className="form-control" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
-            <option value="">Tutti i tipi</option>
-            {availableAlertTypes.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-          <select className="form-control" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value as "" | AlertVerificationStatus)}>
-            <option value="">Tutte le verifiche</option>
-            <option value="pending">pending</option>
-            <option value="investigating">investigating</option>
-            <option value="confirmed">confirmed</option>
-            <option value="false_positive">false_positive</option>
-            <option value="tolerated">tolerated</option>
-          </select>
-          <select className="form-control" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)}>
-            <option value="">Tutti gli owner</option>
-            <option value="unassigned">Non assegnati</option>
-            {assignees.map((assignee) => (
-              <option key={assignee.id} value={String(assignee.id)}>
-                {assignee.full_name || assignee.username}
-              </option>
-            ))}
-          </select>
-        </div>
-      </article>
+      <AlertFilters {...alertsData} />
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="space-y-4">
-          <article className="panel-card">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="section-title">Alert in corso</p>
-                <p className="section-copy">Eventi aperti che richiedono una decisione operativa.</p>
-              </div>
-              <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-600">
-                {activeAlerts.length}
-              </span>
-            </div>
-          </article>
-          <AlertCardList
-            alerts={activeAlerts}
-            emptyTitle="Nessun alert in corso"
-            emptyDescription="Non ci sono eventi aperti con i filtri correnti."
-            {...alertCardProps}
-          />
-        </section>
+        <AlertBucketSection
+          title="Alert in corso"
+          description="Eventi aperti che richiedono una decisione operativa."
+          countClassName="rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-600"
+          alerts={activeAlerts}
+          emptyTitle="Nessun alert in corso"
+          emptyDescription="Non ci sono eventi aperti con i filtri correnti."
+          {...alertCardProps}
+        />
 
-        <section className="space-y-4">
-          <article className="panel-card">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="section-title">Archiviati</p>
-                <p className="section-copy">Alert risolti e chiusi, mantenuti come storico operativo.</p>
-              </div>
-              <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700">
-                {archivedAlerts.length}
-              </span>
-            </div>
-          </article>
-          <AlertCardList
-            alerts={archivedAlerts}
-            emptyTitle="Nessun alert archiviato"
-            emptyDescription="Non ci sono alert risolti con i filtri correnti."
-            {...alertCardProps}
-          />
-        </section>
+        <AlertBucketSection
+          title="Archiviati"
+          description="Alert risolti e chiusi, mantenuti come storico operativo."
+          countClassName="rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700"
+          alerts={archivedAlerts}
+          emptyTitle="Nessun alert archiviato"
+          emptyDescription="Non ci sono alert risolti con i filtri correnti."
+          {...alertCardProps}
+        />
       </div>
     </div>
   );
