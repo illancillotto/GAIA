@@ -1,6 +1,8 @@
 import Link from "next/link";
 
-import { OperazioniCollectionPanel } from "@/components/operazioni/collection-layout";
+import { OperazioniCollectionPanel, OperazioniInfoGrid } from "@/components/operazioni/collection-layout";
+
+import { dateTimeText, idText, miniappContextQuery, textOr } from "./report-detail-format";
 
 type ReportAttachmentListProps = {
   attachments: Record<string, unknown>[];
@@ -80,6 +82,109 @@ export function ReportOperatorPathPanel({ hasLinkedCase, caseHref, isMiniapp }: 
           Apri mini-app
         </Link>
       </div>
+    </OperazioniCollectionPanel>
+  );
+}
+
+type ReportMetadataPanelProps = {
+  report: Record<string, unknown>;
+  caseHref: string;
+};
+
+// "Metadati segnalazione" panel: number, creation date, linked case, operator, team, vehicle and description.
+export function ReportMetadataPanel({ report, caseHref }: ReportMetadataPanelProps) {
+  return (
+    <OperazioniCollectionPanel
+      title="Metadati segnalazione"
+      description="Riferimenti base per numero, data apertura e allineamento con la pratica interna."
+      count={6}
+    >
+      <OperazioniInfoGrid
+        items={[
+          { label: "Numero", value: textOr(report.report_number, "—") },
+          {
+            label: "Data creazione",
+            value: dateTimeText(report.created_at),
+          },
+          {
+            label: "Pratica",
+            value:
+              report.internal_case_id != null ? (
+                <Link href={caseHref} className="text-[#1D4E35] hover:underline">
+                  Apri pratica collegata
+                </Link>
+              ) : (
+                "Non collegata"
+              ),
+          },
+          { label: "Operatore", value: idText(report.reporter_user_id) },
+          { label: "Team", value: idText(report.team_id) },
+          { label: "Mezzo", value: idText(report.vehicle_id) },
+        ]}
+      />
+      {report.description ? (
+        <div className="mt-4 rounded-2xl border border-[#e6ebe5] bg-[#fbfcfa] p-4 text-sm text-gray-700">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Descrizione</p>
+          <p className="mt-2 leading-6">{String(report.description)}</p>
+        </div>
+      ) : null}
+    </OperazioniCollectionPanel>
+  );
+}
+
+type ReportContextPanelProps = {
+  report: Record<string, unknown>;
+  attachments: Record<string, unknown>[];
+  context: string | null;
+  openAttachmentPreview: (attachment: Record<string, unknown>) => void;
+  downloadReportAttachment: (attachment: Record<string, unknown>) => void;
+};
+
+// "Contesto operativo" panel: linked activity, coordinates, GPS accuracy, server receipt and attachments.
+export function ReportContextPanel({
+  report,
+  attachments,
+  context,
+  openAttachmentPreview,
+  downloadReportAttachment,
+}: ReportContextPanelProps) {
+  return (
+    <OperazioniCollectionPanel
+      title="Contesto operativo"
+      description="Coordinate, attività correlata e metadati di ricezione disponibili sulla segnalazione."
+      count={5 + attachments.length}
+    >
+      <OperazioniInfoGrid
+        items={[
+          {
+            label: "Attività collegata",
+            value: report.operator_activity_id ? (
+              <Link href={`/operazioni/attivita/${String(report.operator_activity_id)}${miniappContextQuery(context)}`} className="text-[#1D4E35] hover:underline">
+                Apri attività collegata
+              </Link>
+            ) : "Non collegata",
+          },
+          {
+            label: "Latitudine",
+            value: textOr(report.latitude, "—"),
+          },
+          {
+            label: "Longitudine",
+            value: textOr(report.longitude, "—"),
+          },
+          {
+            label: "Accuratezza GPS",
+            value: report.gps_accuracy_meters != null ? `${String(report.gps_accuracy_meters)} m` : "—",
+          },
+          {
+            label: "Ricezione server",
+            value: dateTimeText(report.server_received_at),
+          },
+        ]}
+      />
+      {attachments.length > 0 ? (
+        <ReportAttachmentList attachments={attachments} onPreview={openAttachmentPreview} onDownload={downloadReportAttachment} />
+      ) : null}
     </OperazioniCollectionPanel>
   );
 }
