@@ -1,29 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-
-import { FuelCardsUnmatchedCardButton } from "@/components/operazioni/fuel-cards-unmatched-card-button";
-import { assignFuelCard, getUnmatchedFuelCards, ignoreFuelCardDriver } from "@/features/operazioni/api/client";
+import { FuelCardsAssignmentPanel, FuelCardsUnmatchedList } from "@/components/operazioni/fuel-cards-unmatched-panels";
+import {
+  type FuelCardsUnmatchedState,
+  type OperatorItem,
+  useFuelCardsUnmatchedState,
+} from "@/components/operazioni/use-fuel-cards-unmatched-state";
+import { assignFuelCard, ignoreFuelCardDriver } from "@/features/operazioni/api/client";
 import { errorMessageOr } from "@/lib/presentation";
-
-type FuelCardItem = {
-  id: string;
-  pan: string;
-  codice: string | null;
-  sigla: string | null;
-  cod: string | null;
-  driver: string | null;
-  is_blocked: boolean;
-  expires_at: string | null;
-};
-
-type OperatorItem = {
-  id: string;
-  first_name: string | null;
-  last_name: string | null;
-  email: string | null;
-  username: string | null;
-};
 
 type FuelCardsUnmatchedWizardProps = {
   open: boolean;
@@ -31,148 +15,36 @@ type FuelCardsUnmatchedWizardProps = {
   operators: OperatorItem[];
 };
 
-function operatorLabel(operator: OperatorItem): string {
-  const name = `${operator.last_name ?? ""} ${operator.first_name ?? ""}`.trim();
-  return name || operator.email || operator.username || "Operatore";
-}
-
-function normalizeKey(value: string): string {
-  return value
-    .trim()
-    .toUpperCase()
-    .replace(/[(),.]/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/[^A-Z0-9 ]+/g, "")
-    .replace(/\s+/g, "");
-}
-
-function suggestOperatorId(driver: string | null, operators: OperatorItem[]): string | null {
-  if (!driver) return null;
-  const driverBase = driver.split("(")[0].trim();
-  const driverKey = normalizeKey(driverBase.replace(",", " "));
-  if (!driverKey) return null;
-
-  let best: { id: string; score: number } | null = null;
-  for (const op of operators) {
-    const label = operatorLabel(op);
-    const key = normalizeKey(label);
-    if (!key) continue;
-    let score = 0;
-    if (driverKey === key) score = 10_000;
-    else if (driverKey.includes(key) || key.includes(driverKey)) score = 2_000 + Math.min(driverKey.length, key.length);
-    else {
-      // token overlap heuristic
-      const tokens = label.toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
-      const driverTokens = driverBase.toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
-      const overlap = tokens.filter((t) => driverTokens.includes(t)).length;
-      score = overlap * 100 + Math.min(driverKey.length, key.length);
-    }
-    if (!best || score > best.score) best = { id: op.id, score };
-  }
-  if (!best || best.score < 220) return null;
-  return best.id;
-}
-
-export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCardsUnmatchedWizardProps) {
-  const [items, setItems] = useState<FuelCardItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<FuelCardItem | null>(null);
-  const [selectedOperatorId, setSelectedOperatorId] = useState("");
-  const [operatorSearch, setOperatorSearch] = useState("");
-  const [note, setNote] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [didUpdate, setDidUpdate] = useState(false);
-
-  const operatorOptions = useMemo(() => {
-    const normalized = operatorSearch.trim().toLowerCase();
-    return [...operators]
-      .map((op) => ({ value: op.id, label: operatorLabel(op) }))
-      .filter((opt) => opt.label.toLowerCase().includes(normalized))
-      .sort((a, b) => a.label.localeCompare(b.label, "it"));
-  }, [operatorSearch, operators]);
-
-  const suggestedOperator = useMemo(() => {
-    if (!selected) return null;
-    const id = suggestOperatorId(selected.driver, operators);
-    if (!id) return null;
-    // Invariante: suggestOperatorId restituisce solo l'id di un elemento di questo stesso array `operators`.
-    return { id, label: operatorLabel(operators.find((op) => op.id === id)!) };
-  }, [operators, selected]);
-
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const payload = await getUnmatchedFuelCards({ page_size: "50" });
-      setItems((payload.items ?? []) as FuelCardItem[]);
-      setTotal((payload.total ?? payload.items?.length ?? 0) as number);
-    } catch (err) {
-      setError(errorMessageOr(err, "Errore caricamento carte non matchate"));
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    void loadData();
-  }, [loadData, open]);
-
-  useEffect(() => {
-    if (!open) {
-      setItems([]);
-      setTotal(0);
-      setError(null);
-      setSelected(null);
-      setSelectedOperatorId("");
-      setOperatorSearch("");
-      setNote("");
-      setIsSaving(false);
-      setDidUpdate(false);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    if (!selected) return;
-    setSelectedOperatorId(suggestOperatorId(selected.driver, operators) ?? "");
-    setOperatorSearch("");
-    setNote("");
-  }, [open, operators, selected]);
-
-  if (!open) return null;
-
+function createFuelCardsUnmatchedActions(state: FuelCardsUnmatchedState) {
   // Invariante: handleAssign/handleIgnore sono invocati solo dai bottoni del ramo `selected ? (...)` dello stesso render.
-  const trimmedNote = note.trim() ? note.trim() : null;
+  const trimmedNote = state.note.trim() ? state.note.trim() : null;
 
   async function runCardAction(action: () => Promise<void>, failureMessage: string): Promise<void> {
-    setIsSaving(true);
-    setError(null);
+    state.setIsSaving(true);
+    state.setError(null);
     try {
       await action();
-      setDidUpdate(true);
-      setSelected(null);
-      setSelectedOperatorId("");
-      setNote("");
-      await loadData();
+      state.setDidUpdate(true);
+      state.setSelected(null);
+      state.setSelectedOperatorId("");
+      state.setNote("");
+      await state.loadData();
     } catch (err) {
-      setError(errorMessageOr(err, failureMessage));
+      state.setError(errorMessageOr(err, failureMessage));
     } finally {
-      setIsSaving(false);
+      state.setIsSaving(false);
     }
   }
 
   async function handleAssign(): Promise<void> {
-    if (!selectedOperatorId) {
-      setError("Seleziona un operatore per completare l'assegnazione.");
+    if (!state.selectedOperatorId) {
+      state.setError("Seleziona un operatore per completare l'assegnazione.");
       return;
     }
     await runCardAction(async () => {
-      await assignFuelCard(selected!.id, {
-        wc_operator_id: selectedOperatorId,
-        driver_raw: selected!.driver,
+      await assignFuelCard(state.selected!.id, {
+        wc_operator_id: state.selectedOperatorId,
+        driver_raw: state.selected!.driver,
         note: trimmedNote,
       });
     }, "Assegnazione non riuscita");
@@ -180,10 +52,23 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
 
   async function handleIgnore(): Promise<void> {
     await runCardAction(async () => {
-      await ignoreFuelCardDriver(selected!.id, trimmedNote);
-      setOperatorSearch("");
+      await ignoreFuelCardDriver(state.selected!.id, trimmedNote);
+      state.setOperatorSearch("");
     }, "Operazione non riuscita");
   }
+
+  return {
+    handleAssign,
+    handleIgnore,
+  };
+}
+
+export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCardsUnmatchedWizardProps) {
+  const state = useFuelCardsUnmatchedState(open, operators);
+
+  if (!open) return null;
+
+  const actions = createFuelCardsUnmatchedActions(state);
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 px-4 py-6 backdrop-blur-sm">
@@ -197,99 +82,34 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
         </div>
 
         <div className="grid gap-6 px-6 py-6 lg:grid-cols-[1.2fr,0.8fr]">
-          <div>
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <p className="text-sm text-gray-600">
-                Totale non matchate: <span className="font-semibold text-gray-900">{total}</span>
-              </p>
-              <button className="btn-secondary" type="button" onClick={() => void loadData()} disabled={isLoading}>
-                Aggiorna
-              </button>
-            </div>
+          <FuelCardsUnmatchedList
+            total={state.total}
+            loadData={state.loadData}
+            isLoading={state.isLoading}
+            error={state.error}
+            items={state.items}
+            selected={state.selected}
+            setSelected={state.setSelected}
+          />
 
-            {error ? (
-              <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
-            ) : null}
-
-            {isLoading ? (
-              <p className="text-sm text-gray-500">Caricamento in corso.</p>
-            ) : items.length === 0 ? (
-              <div className="rounded-[24px] border border-[#d9dfd6] bg-[#fbfcfa] px-4 py-4 text-sm text-gray-600">
-                Nessuna carta da matchare.
-              </div>
-            ) : (
-              <div className="max-h-[28rem] overflow-y-auto pr-1">
-                <div className="space-y-3">
-                  {items.map((card) => (
-                    <FuelCardsUnmatchedCardButton
-                      key={card.id}
-                      card={card}
-                      isSelected={selected?.id === card.id}
-                      onSelect={() => setSelected(card)}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-[28px] border border-[#d9dfd6] bg-[#fbfcfa] p-5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#5f6d61]">Assegnazione</p>
-            {selected ? (
-              <div className="mt-3 space-y-3">
-                <div className="rounded-2xl border border-[#e4e8e2] bg-white px-4 py-3">
-                  <p className="text-xs uppercase tracking-[0.18em] text-gray-500">Carta selezionata</p>
-                  <p className="mt-2 text-sm font-semibold text-gray-900">PAN {selected.pan}</p>
-                  <p className="mt-1 text-xs text-gray-500">Driver: {selected.driver || "—"}</p>
-                </div>
-
-                <label className="block">
-                  <span className="label-caption">Operatore</span>
-                  <input
-                    className="form-control mt-2"
-                    value={operatorSearch}
-                    onChange={(e) => setOperatorSearch(e.target.value)}
-                    placeholder="Cerca operatore..."
-                  />
-                  <select
-                    className="form-control mt-2"
-                    value={selectedOperatorId}
-                    onChange={(e) => setSelectedOperatorId(e.target.value)}
-                  >
-                    <option value="">Seleziona operatore…</option>
-                    {operatorOptions.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  {suggestedOperator ? (
-                    <p className="mt-2 text-xs text-gray-500">
-                      Suggerimento: <span className="font-medium text-gray-700">{suggestedOperator.label}</span>
-                    </p>
-                  ) : null}
-                </label>
-
-                <label className="block">
-                  <span className="label-caption">Nota (opzionale)</span>
-                  <input className="form-control mt-2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Es. correzione manuale driver" />
-                </label>
-
-                <button className="btn-primary w-full" type="button" onClick={() => void handleAssign()} disabled={isSaving}>
-                  {isSaving ? "Salvataggio..." : "Assegna carta"}
-                </button>
-                <button className="btn-secondary w-full" type="button" onClick={() => void handleIgnore()} disabled={isSaving}>
-                  Segna driver come ignorato
-                </button>
-              </div>
-            ) : (
-              <p className="mt-3 text-sm text-gray-600">Seleziona una carta a sinistra per assegnarla manualmente.</p>
-            )}
-          </div>
+          <FuelCardsAssignmentPanel
+            selected={state.selected}
+            operatorSearch={state.operatorSearch}
+            setOperatorSearch={state.setOperatorSearch}
+            selectedOperatorId={state.selectedOperatorId}
+            setSelectedOperatorId={state.setSelectedOperatorId}
+            operatorOptions={state.operatorOptions}
+            suggestedOperator={state.suggestedOperator}
+            note={state.note}
+            setNote={state.setNote}
+            handleAssign={actions.handleAssign}
+            handleIgnore={actions.handleIgnore}
+            isSaving={state.isSaving}
+          />
         </div>
 
         <div className="flex items-center justify-end gap-3 border-t border-gray-100 px-6 py-5">
-          <button className="btn-secondary" type="button" onClick={() => onClose(didUpdate)} disabled={isSaving}>
+          <button className="btn-secondary" type="button" onClick={() => onClose(state.didUpdate)} disabled={state.isSaving}>
             Chiudi
           </button>
         </div>
@@ -297,4 +117,3 @@ export function FuelCardsUnmatchedWizard({ open, onClose, operators }: FuelCards
     </div>
   );
 }
-
