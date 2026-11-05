@@ -83,9 +83,7 @@ function BozzeContent() {
   const loadData = useCallback(async () => {
     try {
       const allDrafts = await getAllDrafts();
-      if (allDrafts.some((draft) => draft.syncStatus === "synced")) {
-        await purgeSyncedDrafts(allDrafts);
-      }
+      await purgeSyncedDrafts(allDrafts);
       const [visibleDrafts, count] = await Promise.all([getAllDrafts(), getPendingCount()]);
       setDrafts(visibleDrafts);
       setPendingCount(count);
@@ -153,7 +151,6 @@ function BozzeContent() {
     }
 
     let successCount = 0;
-    let failureCount = 0;
     for (const draft of queue) {
       // sequential to avoid overlapping mutations against the same browser-local queue
       // and to keep backend side effects deterministic.
@@ -161,10 +158,9 @@ function BozzeContent() {
       const success = await syncDraft(draft, { silentSuccess: true });
       if (success) {
         successCount += 1;
-      } else {
-        failureCount += 1;
       }
     }
+    const failureCount = queue.length - successCount;
     if (failureCount > 0) {
       setError(`${failureCount} bozze non sincronizzate. Verifica i dettagli nella coda.`);
     } else {

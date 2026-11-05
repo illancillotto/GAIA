@@ -166,6 +166,39 @@ describe("MiniAppBozzePage (R327 characterization)", () => {
     expect(screen.getAllByRole("button", { name: "Elimina" })).toHaveLength(1);
   });
 
+  test("reads the queue twice without deleting anything when no draft is synced (R1152)", async () => {
+    store = [
+      makeDraft({ id: "d1", syncStatus: "draft" }),
+      makeDraft({ id: "p1", syncStatus: "pending" }),
+      makeDraft({ id: "e1", syncStatus: "error" }),
+    ];
+
+    render(<MiniAppBozzePage />);
+    await waitForLoads(1);
+
+    expect(mocks.deleteDraft).not.toHaveBeenCalled();
+    expect(mocks.getAllDrafts).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole("button", { name: "Elimina" })).toHaveLength(3);
+  });
+
+  test("counts every failed draft when the whole manual queue fails (R1152)", async () => {
+    store = [
+      makeDraft({ id: "p1", type: "report", syncStatus: "pending", data: { n: 1 } }),
+      makeDraft({ id: "e1", type: "report", syncStatus: "error", data: { n: 2 } }),
+    ];
+    mocks.createReport.mockRejectedValue(new Error("ko"));
+
+    render(<MiniAppBozzePage />);
+    await waitForLoads(1);
+    fireEvent.click(screen.getByRole("button", { name: "Sincronizza coda" }));
+    await waitForLoads(3);
+
+    await waitFor(() => expect(screen.getByText("0 bozze sincronizzate, 2 con errore.")).toBeInTheDocument());
+    expect(screen.getByText("2 bozze non sincronizzate. Verifica i dettagli nella coda.")).toBeInTheDocument();
+    expect(mocks.createReport.mock.calls).toEqual([[{ n: 1 }], [{ n: 2 }]]);
+    expect(mocks.deleteDraft).not.toHaveBeenCalled();
+  });
+
   test("falls back to an empty queue when local storage fails", async () => {
     mocks.getAllDrafts.mockRejectedValue(new Error("idb down"));
 
