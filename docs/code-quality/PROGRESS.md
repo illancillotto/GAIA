@@ -17315,3 +17315,25 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT134 vs INT133): Error 1216 -> 1211, Warning 2808 -> 2810, somma cognitive
   69161 -> 69161, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 149 (altri componenti frontend in error per LOC, con custom hook)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - REORGANIZED con hook spostati byte per byte: R1116 anteprima GIS del distretto (100 -> 64 LOC,
+    distretti 8/08/291-293 distinti), R1117 liste personali della miniapp (165 -> 75), R1118 terreni e colture
+    del soggetto (148 -> 74), R1119 letture contatori del soggetto (160 -> 45, con un messaggio condiviso),
+    R1120 festivita Presenze (197 -> 42, azioni in una funzione senza hook come R1105/R1114), R1121 alert
+    network (197 -> 72, sezioni Alert in corso e Archiviati condivise);
+  - R1115 modali dell'organigramma (IMPROVED parziale): contenitore comune con i ternari di errore e salvataggio
+    una volta sola (-3 decisioni); restano error per LOC. La variante con custom hook (62 e 68 LOC) e bloccata
+    dal matcher dei callback anonimi.
+- Matcher dei callback anonimi: quattro slice pronte sono ora bloccate da falsi `legacy_metric_regression`
+  params 0 -> 1 o `ambiguous_identity` su `Program<anonymous>`/`useEffect[0]<callback>` (R1104, R1108, R1110,
+  variante hook di R1115). Correzione dello strumento proposta all'utente.
+- Gate INT135 (giro completo): backend completo, frontend 9033/9034 con un solo fallimento in un file non
+  toccato (`operazioni-operatori-page-r324`, verde da solo 5/5, instabile sotto carico); smoke, tsc, eslint,
+  quality-test, complexity-check, entrambi i ratchet, next build e Graphify code dei moduli toccati a exit 0;
+  lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT135 vs INT134): Error 1211 -> 1205, Warning 2810 -> 2815, somma cognitive
+  69161 -> 69152, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
