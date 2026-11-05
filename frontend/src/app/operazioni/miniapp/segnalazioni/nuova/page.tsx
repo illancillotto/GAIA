@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 import {
   OperazioniBreadcrumb,
   OperazioniCollectionPanel,
@@ -9,12 +7,11 @@ import {
   OperazioniHeroNotice,
 } from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
-import { createReport, getReportCategories, getReportSeverities, getTeams, getVehicles } from "@/features/operazioni/api/client";
-import { generateDraftId, markDraftPending, saveDraft } from "@/features/operazioni/utils/offline-drafts";
-import { errorMessageOr } from "@/lib/presentation";
 
-import { asLookupItems, type LookupItem, LookupSelect } from "./lookup-select";
-import { ReportFormFooter } from "./report-form-footer";
+import { createNuovaSegnalazioneActions } from "./nuova-segnalazione-actions";
+import { NuovaSegnalazioneForm } from "./nuova-segnalazione-form";
+import { useNuovaSegnalazioneForm } from "./use-nuova-segnalazione-form";
+
 
 const connectionCopy = {
   online: {
@@ -32,95 +29,10 @@ const connectionCopy = {
 };
 
 function NuovaSegnalazioneContent() {
-  const [categories, setCategories] = useState<LookupItem[]>([]);
-  const [severities, setSeverities] = useState<LookupItem[]>([]);
-  const [teams, setTeams] = useState<LookupItem[]>([]);
-  const [vehicles, setVehicles] = useState<LookupItem[]>([]);
-  const [categoryId, setCategoryId] = useState("");
-  const [severityId, setSeverityId] = useState("");
-  const [teamId, setTeamId] = useState("");
-  const [vehicleId, setVehicleId] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [isOnline, setIsOnline] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const form = useNuovaSegnalazioneForm();
 
-  useEffect(() => {
-    const syncStatus = () => setIsOnline(window.navigator.onLine);
-    syncStatus();
-    window.addEventListener("online", syncStatus);
-    window.addEventListener("offline", syncStatus);
-    return () => {
-      window.removeEventListener("online", syncStatus);
-      window.removeEventListener("offline", syncStatus);
-    };
-  }, []);
-
-  useEffect(() => {
-    async function loadLookups() {
-      try {
-        const [categoryData, severityData, teamsData, vehiclesData] = await Promise.all([
-          getReportCategories(),
-          getReportSeverities(),
-          getTeams().catch(() => []),
-          getVehicles({ page_size: "100" }).catch(() => ({ items: [] })),
-        ]);
-        setCategories(asLookupItems(categoryData));
-        setSeverities(asLookupItems(severityData));
-        setTeams(asLookupItems(teamsData));
-        setVehicles(asLookupItems((vehiclesData as { items?: unknown }).items));
-      } catch (loadError) {
-        setError(errorMessageOr(loadError, "Errore caricamento lookup"));
-      }
-    }
-    void loadLookups();
-  }, []);
-
-  const connection = isOnline ? connectionCopy.online : connectionCopy.offline;
-  const reportReferences = { category_id: categoryId, severity_id: severityId, team_id: teamId || null, vehicle_id: vehicleId || null };
-
-  async function saveOfflineDraft() {
-    const draftId = generateDraftId();
-    await saveDraft({
-      id: draftId,
-      type: "report",
-      data: { ...reportReferences, title, description: description || null },
-    });
-    await markDraftPending(draftId);
-    setFeedback("Segnalazione salvata in bozza locale e marcata per sincronizzazione.");
-  }
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-    setFeedback(null);
-    if (!categoryId || !severityId || !title.trim()) {
-      setError("Compila categoria, gravità e titolo.");
-      return;
-    }
-    if (!isOnline) {
-      await saveOfflineDraft();
-      return;
-    }
-    try {
-      setIsSubmitting(true);
-      const response = await createReport({ ...reportReferences, title: title.trim(), description: description.trim() || null });
-      const reportNumber = String(((response as { report?: { report_number?: string } }).report?.report_number) ?? "");
-      setFeedback(`Segnalazione creata ${reportNumber}.`);
-      setCategoryId("");
-      setSeverityId("");
-      setTeamId("");
-      setVehicleId("");
-      setTitle("");
-      setDescription("");
-    } catch (submitError) {
-      setError(errorMessageOr(submitError, "Errore creazione segnalazione"));
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
+  const connection = form.isOnline ? connectionCopy.online : connectionCopy.offline;
+  const actions = createNuovaSegnalazioneActions(form);
 
   return (
     <div className="page-stack">
@@ -128,26 +40,30 @@ function NuovaSegnalazioneContent() {
       <OperazioniDetailHero eyebrow="Field report" title="Nuova segnalazione dal campo" description="Crea una segnalazione con il minimo set di metadati per generare subito la pratica interna o salvarla offline." status={connection.status} statusTone={connection.tone}>
         <OperazioniHeroNotice title="Esito atteso" description={connection.notice} />
       </OperazioniDetailHero>
-      <OperazioniCollectionPanel title="Nuova segnalazione" description="Categoria, gravità, contesto operativo e descrizione sintetica del problema." count={categories.length}>
-        <form className="grid gap-4" onSubmit={(event) => void handleSubmit(event)}>
-          <div className="grid gap-4 md:grid-cols-2">
-            <LookupSelect label="Categoria" placeholder="Seleziona categoria" value={categoryId} onChange={setCategoryId} items={categories} />
-            <LookupSelect label="Gravità" placeholder="Seleziona gravità" value={severityId} onChange={setSeverityId} items={severities} />
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <LookupSelect label="Team" placeholder="Nessun team" value={teamId} onChange={setTeamId} items={teams} />
-            <LookupSelect label="Mezzo" placeholder="Nessun mezzo" value={vehicleId} onChange={setVehicleId} items={vehicles} />
-          </div>
-          <label className="block">
-            <span className="label-caption">Titolo</span>
-            <input className="form-control mt-2" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Titolo segnalazione" />
-          </label>
-          <label className="block">
-            <span className="label-caption">Descrizione</span>
-            <textarea className="form-control mt-2 min-h-32" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Descrivi il problema rilevato sul campo" />
-          </label>
-          <ReportFormFooter error={error} feedback={feedback} isSubmitting={isSubmitting} submitLabel={connection.submitLabel} />
-        </form>
+      <OperazioniCollectionPanel title="Nuova segnalazione" description="Categoria, gravità, contesto operativo e descrizione sintetica del problema." count={form.categories.length}>
+        <NuovaSegnalazioneForm
+          categories={form.categories}
+          severities={form.severities}
+          teams={form.teams}
+          vehicles={form.vehicles}
+          categoryId={form.categoryId}
+          setCategoryId={form.setCategoryId}
+          severityId={form.severityId}
+          setSeverityId={form.setSeverityId}
+          teamId={form.teamId}
+          setTeamId={form.setTeamId}
+          vehicleId={form.vehicleId}
+          setVehicleId={form.setVehicleId}
+          title={form.title}
+          setTitle={form.setTitle}
+          description={form.description}
+          setDescription={form.setDescription}
+          error={form.error}
+          feedback={form.feedback}
+          isSubmitting={form.isSubmitting}
+          submitLabel={connection.submitLabel}
+          handleSubmit={actions.handleSubmit}
+        />
       </OperazioniCollectionPanel>
     </div>
   );
