@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 
 import { ProtectedPage } from "@/components/app/protected-page";
 import { getPresenceSummary } from "@/lib/api";
@@ -9,6 +8,7 @@ import { getStoredAccessToken } from "@/lib/auth";
 import { errorMessageOr } from "@/lib/presentation";
 import type { UserPresenceSummary, UserPresenceSummaryItem } from "@/types/api";
 
+import { ActivityBucketChips, ActivityIntroCard } from "./activity-overview-sections";
 import {
   ActivityFiltersPanel,
   ActivitySummaryCards,
@@ -62,7 +62,7 @@ function matchesActivityFilters(item: UserPresenceSummaryItem, filters: Activity
   return haystack.includes(filters.normalizedQuery);
 }
 
-export default function GaiaUsersActivityPage() {
+function useActivitySummaryState() {
   const [summary, setSummary] = useState<UserPresenceSummary>(emptySummary);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -105,20 +105,40 @@ export default function GaiaUsersActivityPage() {
     };
   }, []);
 
+  return {
+    summary,
+    isLoading,
+    setIsLoading,
+    error,
+    searchTerm,
+    setSearchTerm,
+    moduleFilter,
+    setModuleFilter,
+    routeFilter,
+    setRouteFilter,
+    visibilityFilter,
+    setVisibilityFilter,
+    loadSummary,
+  };
+}
+
+type ActivitySummaryState = ReturnType<typeof useActivitySummaryState>;
+
+function useActivityFilterOptions(state: ActivitySummaryState) {
   const moduleOptions = useMemo(
     () => [
       { value: "all", label: "Tutti i moduli" },
-      ...summary.by_module.map((bucket) => ({
+      ...state.summary.by_module.map((bucket) => ({
         value: bucket.module_key,
         label: `${bucket.module_key} (${bucket.count})`,
       })),
     ],
-    [summary.by_module],
+    [state.summary.by_module],
   );
 
   const routeBuckets = useMemo(() => {
     const counts = new Map<string, ActivityRouteBucket>();
-    for (const item of summary.items) {
+    for (const item of state.summary.items) {
       const key = routeLabelOrPath(item);
       const existing = counts.get(key);
       if (existing) {
@@ -128,7 +148,7 @@ export default function GaiaUsersActivityPage() {
       }
     }
     return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [summary.items]);
+  }, [state.summary.items]);
 
   const routeOptions = useMemo(
     () => [
@@ -143,13 +163,25 @@ export default function GaiaUsersActivityPage() {
 
   const filteredItems = useMemo(() => {
     const filters: ActivityFilters = {
-      moduleFilter,
-      routeFilter,
-      visibilityFilter,
-      normalizedQuery: searchTerm.trim().toLowerCase(),
+      moduleFilter: state.moduleFilter,
+      routeFilter: state.routeFilter,
+      visibilityFilter: state.visibilityFilter,
+      normalizedQuery: state.searchTerm.trim().toLowerCase(),
     };
-    return summary.items.filter((item) => matchesActivityFilters(item, filters));
-  }, [moduleFilter, routeFilter, searchTerm, summary.items, visibilityFilter]);
+    return state.summary.items.filter((item) => matchesActivityFilters(item, filters));
+  }, [state.moduleFilter, state.routeFilter, state.searchTerm, state.summary.items, state.visibilityFilter]);
+
+  return {
+    moduleOptions,
+    routeBuckets,
+    routeOptions,
+    filteredItems,
+  };
+}
+
+export default function GaiaUsersActivityPage() {
+  const state = useActivitySummaryState();
+  const options = useActivityFilterOptions(state);
 
   return (
     <ProtectedPage
@@ -161,25 +193,9 @@ export default function GaiaUsersActivityPage() {
       requiredRoles={["admin", "super_admin"]}
     >
       <section className="space-y-6">
-        <article className="rounded-[28px] border border-gray-200 bg-white p-6 shadow-sm">
-          <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#1D4E35]">MVP presenza</p>
-              <h3 className="mt-2 text-2xl font-semibold text-gray-900">Attivi negli ultimi {summary.window_minutes} minuti</h3>
-              <p className="mt-2 max-w-3xl text-sm text-gray-600">
-                Questa vista usa heartbeat client-side autenticato. Misura attività recente e pagina aperta, non una sessione live websocket.
-              </p>
-            </div>
-            <Link
-              href="/gaia/users"
-              className="inline-flex items-center rounded-full border border-[#1D4E35]/20 px-4 py-2 text-sm font-medium text-[#1D4E35] transition hover:bg-[#EAF3E8]"
-            >
-              Torna a utenti GAIA
-            </Link>
-          </div>
-        </article>
+        <ActivityIntroCard summary={state.summary} />
 
-        <ActivitySummaryCards summary={summary} routeBuckets={routeBuckets} />
+        <ActivitySummaryCards summary={state.summary} routeBuckets={options.routeBuckets} />
 
         <article className="rounded-[28px] border border-gray-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between gap-4">
@@ -188,12 +204,12 @@ export default function GaiaUsersActivityPage() {
               <p className="mt-1 text-sm text-gray-600">Chi sta usando GAIA e quale superficie ha aperto più di recente.</p>
             </div>
             <div className="flex items-center gap-3">
-              {isLoading ? <p className="text-sm text-gray-500">Aggiornamento…</p> : null}
+              {state.isLoading ? <p className="text-sm text-gray-500">Aggiornamento…</p> : null}
               <button
                 type="button"
                 onClick={() => {
-                  setIsLoading(true);
-                  void loadSummary();
+                  state.setIsLoading(true);
+                  void state.loadSummary();
                 }}
                 className="inline-flex items-center rounded-full border border-[#1D4E35]/20 px-4 py-2 text-sm font-medium text-[#1D4E35] transition hover:bg-[#EAF3E8]"
               >
@@ -202,58 +218,31 @@ export default function GaiaUsersActivityPage() {
             </div>
           </div>
 
-          {error ? (
-            <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+          {state.error ? (
+            <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{state.error}</div>
           ) : null}
 
-          {summary.by_module.length > 0 ? (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {summary.by_module.map((bucket) => (
-                <span key={bucket.module_key} className="rounded-full bg-[#EAF3E8] px-3 py-1 text-xs font-medium text-[#1D4E35]">
-                  {bucket.module_key}: {bucket.count}
-                </span>
-              ))}
-            </div>
-          ) : null}
-
-          {routeBuckets.length > 0 ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {routeBuckets.slice(0, 6).map((bucket) => (
-                <button
-                  key={bucket.label}
-                  type="button"
-                  onClick={() => setRouteFilter(bucket.label)}
-                  className="rounded-full border border-[#dfe7dc] bg-white px-3 py-1 text-xs font-medium text-[#1D4E35] transition hover:bg-[#EAF3E8]"
-                >
-                  {bucket.label} · {bucket.count}
-                </button>
-              ))}
-              {routeFilter !== "all" ? (
-                <button
-                  type="button"
-                  onClick={() => setRouteFilter("all")}
-                  className="rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-50"
-                >
-                  Reset percorso
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-
-          <ActivityFiltersPanel
-            searchTerm={searchTerm}
-            moduleFilter={moduleFilter}
-            routeFilter={routeFilter}
-            visibilityFilter={visibilityFilter}
-            moduleOptions={moduleOptions}
-            routeOptions={routeOptions}
-            onSearchTermChange={setSearchTerm}
-            onModuleFilterChange={setModuleFilter}
-            onRouteFilterChange={setRouteFilter}
-            onVisibilityFilterChange={setVisibilityFilter}
+          <ActivityBucketChips
+            summary={state.summary}
+            routeBuckets={options.routeBuckets}
+            routeFilter={state.routeFilter}
+            onRouteFilterChange={state.setRouteFilter}
           />
 
-          <ActivityUsersTable items={filteredItems} totalCount={summary.items.length} />
+          <ActivityFiltersPanel
+            searchTerm={state.searchTerm}
+            moduleFilter={state.moduleFilter}
+            routeFilter={state.routeFilter}
+            visibilityFilter={state.visibilityFilter}
+            moduleOptions={options.moduleOptions}
+            routeOptions={options.routeOptions}
+            onSearchTermChange={state.setSearchTerm}
+            onModuleFilterChange={state.setModuleFilter}
+            onRouteFilterChange={state.setRouteFilter}
+            onVisibilityFilterChange={state.setVisibilityFilter}
+          />
+
+          <ActivityUsersTable items={options.filteredItems} totalCount={state.summary.items.length} />
         </article>
       </section>
     </ProtectedPage>
