@@ -17246,3 +17246,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   worker) a exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT131 vs INT130): Error 1228 -> 1223, Warning 2802 -> 2802, somma cognitive
   69180 -> 69169, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-05 - Ondata 146 (componenti frontend in error solo per LOC)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - R1099 filtri delle richieste Wiki (IMPROVED): 7 select identiche salvo dati -> `FilterSelect`,
+    3 card statistiche -> `StatCard`, intestazione in un componente (estrazione neutra dichiarata);
+    LOC 188 -> 73, fuori dalla fascia error;
+  - R1100 dettaglio unita dell'organigramma (REORGANIZED): 3 card KPI condivise, intestazione e nota di
+    copertura del sottoalbero in componenti; LOC 138 -> 77, fuori dalla fascia error; visibilita e
+    permessi non toccati.
+- Non consegnate (NO_SAFE_CHANGE): R1097 modale componenti dei moduli utente e R1098 pannello documenti
+  Riordino: hook e props occupano circa 40 righe e due unita coese lasciano i componenti fra 95 e 120 LOC.
+- Stato del programma: con le regole attuali i candidati lavorabili sono quasi esauriti. I componenti
+  frontend oltre circa 120-130 LOC richiedono la decisione utente sui custom hook (R1082, R1083, R1086,
+  R1097, R1098); le funzioni backend vicine alla soglia non hanno piu decisioni duplicate.
+- Gate INT132 (giro rapido): frontend 9034/9034, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato (nessun file Python
+  toccato); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT132 vs INT131): Error 1223 -> 1221, Warning 2802 -> 2803, somma cognitive
+  69169 -> 69169, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
