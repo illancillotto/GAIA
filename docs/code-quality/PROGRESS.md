@@ -17528,3 +17528,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   file non toccato (`test_wiki_audit_export_r898::test_export_is_capped_to_the_newest_1000_rows`, AttributeError su
   float, verde da solo); `baseline-verify` falso come prima della modifica (baseline di branch sincronizzata a
   d14deb44); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+
+## 2026-11-06 - Ondata 159 (slice sbloccate da K1171, dashboard catasto)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), REORGANIZED e fuori dalla fascia error. Cinque erano
+  bloccate dal matcher dei callback anonimi e passano con K1171; ogni voce `anonymous_assignment_settled` e stata
+  controllata (solo callback del file toccato, nessuna crescita):
+  - R1184 modale componenti dei moduli utente (136 -> 77 LOC; ex R1097/R1104);
+  - R1185 carte carburante (15/16/187 -> 0/1/44; ex R1128/R1146);
+  - R1186 pannello GIS Riordino (21/22/215 -> 0/1/45; ex R1149);
+  - R1187 telemetria Wiki (60/59/307 -> 12/11/64, runner, card e valore di riepilogo condivisi; ex R1168);
+  - R1188 dispositivi network (43/48/296 -> 3/2/64, aggiornamenti dei filtri e azioni massive condivisi; ex
+    R1166/R1176);
+  - R1189 dashboard catasto (47/47/301 -> 11/10/63, sei sezioni semantiche; seguito di R1183).
+- Gate INT146 (giro completo): backend completo, frontend 9036/9037 con il solo test instabile noto
+  `operazioni-operatori-page-r324` (verde da solo 3/3, file non toccato); smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code dei moduli toccati a exit 0; lint-backend solo con
+  il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT146 vs INT144): Error 1095 -> 1081, Warning 2966 -> 2988, somma cognitive
+  69060 -> 69036, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
