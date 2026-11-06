@@ -17474,3 +17474,24 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT142 vs INT141): Error 1129 -> 1118, Warning 2909 -> 2928, somma cognitive
   69086 -> 69064, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-06 - Decisioni utente e ondata 157 (setter come parametri di un secondo hook)
+
+- Decisioni utente del 2026-11-06: (a) e ammesso dividere lo stato in due hook passando setter e ref come parametri
+  al secondo, con le deps degli effetti/callback spostati estese ai soli setter/ref ricevuti (identita stabile per
+  React), da dichiarare e con identita provata come sempre; (b) slice dedicata sullo strumento (K1171) per il
+  matcher dei callback anonimi, in corso.
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), tutte REORGANIZED e fuori dalla fascia error su tutte
+  le metriche: R1172 pannello batch recenti (22/23/187 -> 3/2/60, ex R1135), R1173 avvisi di pagamento del soggetto
+  (24/27/187 -> 4/3/37, ex R1139; importi e stati identici), R1174 bozze della miniapp (35/40/220 -> 1/0/41, ex
+  R1152), R1175 attivita operazioni (39/39/250 -> 6/5/72, ex R1155), R1177 pagina Wiki (17/17/179 -> 4/3/56, dopo
+  R1170; `useWikiChat` non toccato).
+- Bloccata dal matcher: R1176 dispositivi network (falso params 0 -> 1 sui callback anonimi con prefisso), da
+  riprovare dopo K1171.
+- Gate INT143 (giro completo): backend completo, frontend 9036/9037 con il solo test instabile noto
+  `riordino-issue-panel-r434` (verde da solo 3/3, file non toccato); smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo con il residuo
+  ammesso `ruolo/repositories.py`.
+- Metriche (report INT143 vs INT142): Error 1118 -> 1105, Warning 2928 -> 2948, somma cognitive
+  69064 -> 69064, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
