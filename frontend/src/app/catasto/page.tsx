@@ -134,6 +134,53 @@ function ProgressRow({ label, value, total, tone = "emerald" }: { label: string;
   );
 }
 
+function PanelHeader({ eyebrow, eyebrowClassName, title, href, linkLabel }: { eyebrow: string; eyebrowClassName: string; title: string; href: string; linkLabel: string }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <p className={`text-sm font-semibold uppercase tracking-[0.16em] ${eyebrowClassName}`}>{eyebrow}</p>
+        <h2 className="mt-1 text-xl font-semibold text-slate-950">{title}</h2>
+      </div>
+      <Link className="text-sm font-medium text-[#1D4E35] underline underline-offset-2" href={href}>
+        {linkLabel}
+      </Link>
+    </div>
+  );
+}
+
+function CoverageCountTile({ label, value }: { label: string; value: number | undefined }) {
+  return (
+    <div className="rounded-2xl bg-slate-50 p-4">
+      <p className="text-xs uppercase tracking-[0.16em] text-slate-400">{label}</p>
+      <p className="mt-2 text-2xl font-semibold text-slate-900">{formatNumber(value)}</p>
+    </div>
+  );
+}
+
+function CoveragePercentTile({ label, value, total, caption }: { label: string; value: number; total: number; caption: string }) {
+  return (
+    <div className="rounded-2xl bg-white/80 p-4">
+      <p className="text-xs uppercase tracking-[0.16em] text-slate-400">{label}</p>
+      <p className="mt-2 text-2xl font-semibold text-slate-950">
+        {percent(value, total)}%
+      </p>
+      <p className="mt-1 text-xs text-slate-500">{caption}</p>
+    </div>
+  );
+}
+
+function TechnicalCountRow({ label, caption, value }: { label: string; caption: string; value: number | undefined }) {
+  return (
+    <div className="flex items-center justify-between rounded-2xl bg-white/80 px-4 py-3">
+      <div>
+        <p className="text-sm font-medium text-slate-800">{label}</p>
+        <p className="text-xs text-slate-500">{caption}</p>
+      </div>
+      <span className="text-lg font-semibold text-slate-950">{formatNumber(value)}</span>
+    </div>
+  );
+}
+
 export default function CatastoDashboardPage() {
   const [anno, setAnno] = useState<number | null>(null);
   const [summary, setSummary] = useState<CatDashboardSummary | null>(null);
@@ -181,6 +228,7 @@ export default function CatastoDashboardPage() {
   const tone = statusTone(summary);
   const statusLabel = tone === "success" ? "Operativo" : tone === "warning" ? "Import in corso" : tone === "danger" ? "Da verificare" : "In attesa dati";
   const showAdeAlignmentPopup = Boolean(summary?.ade_alignment.has_disallineamenti && !alignmentPopupDismissed);
+  const totaleCorrenti = summary?.particelle.totale_correnti ?? 0;
 
   return (
     <CatastoPage
@@ -285,53 +333,24 @@ export default function CatastoDashboardPage() {
 
         <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
           <article className="panel-card">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.16em] text-emerald-700">Copertura dati</p>
-                <h2 className="mt-1 text-xl font-semibold text-slate-950">Particelle e collegamenti</h2>
-              </div>
-              <Link className="text-sm font-medium text-[#1D4E35] underline underline-offset-2" href="/catasto/particelle">
-                Apri particelle
-              </Link>
-            </div>
+            <PanelHeader eyebrow="Copertura dati" eyebrowClassName="text-emerald-700" title="Particelle e collegamenti" href="/catasto/particelle" linkLabel="Apri particelle" />
             <div className="mt-5 space-y-5">
-              <ProgressRow label="Con geometria GIS" value={summary?.particelle.con_geometria ?? 0} total={summary?.particelle.totale_correnti ?? 0} tone="emerald" />
-              <ProgressRow label="Associate a distretto" value={summary?.particelle.in_distretto ?? 0} total={summary?.particelle.totale_correnti ?? 0} tone="blue" />
-              <ProgressRow label="Collegate al ruolo" value={summary?.utenze.particelle_collegate ?? 0} total={summary?.particelle.totale_correnti ?? 0} tone="amber" />
+              <ProgressRow label="Con geometria GIS" value={summary?.particelle.con_geometria ?? 0} total={totaleCorrenti} tone="emerald" />
+              <ProgressRow label="Associate a distretto" value={summary?.particelle.in_distretto ?? 0} total={totaleCorrenti} tone="blue" />
+              <ProgressRow label="Collegate al ruolo" value={summary?.utenze.particelle_collegate ?? 0} total={totaleCorrenti} tone="amber" />
             </div>
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Fuori distretto</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-900">{formatNumber(summary?.particelle.fuori_distretto)}</p>
-              </div>
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Senza distretto</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-900">{formatNumber(summary?.particelle.senza_distretto)}</p>
-              </div>
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Senza geometria</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-900">{formatNumber(summary?.particelle.senza_geometria)}</p>
-              </div>
+              <CoverageCountTile label="Fuori distretto" value={summary?.particelle.fuori_distretto} />
+              <CoverageCountTile label="Senza distretto" value={summary?.particelle.senza_distretto} />
+              <CoverageCountTile label="Senza geometria" value={summary?.particelle.senza_geometria} />
             </div>
             <div className="mt-6 grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
               <div className="rounded-[1.5rem] border border-emerald-100 bg-emerald-50/70 p-5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Lettura rapida</p>
                 <h3 className="mt-2 text-lg font-semibold text-slate-950">Quanto è completa la copertura</h3>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-2xl bg-white/80 p-4">
-                    <p className="text-xs uppercase tracking-[0.16em] text-slate-400">In distretto</p>
-                    <p className="mt-2 text-2xl font-semibold text-slate-950">
-                      {percent(summary?.particelle.in_distretto ?? 0, summary?.particelle.totale_correnti ?? 0)}%
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">particelle già assegnate a un distretto</p>
-                  </div>
-                  <div className="rounded-2xl bg-white/80 p-4">
-                    <p className="text-xs uppercase tracking-[0.16em] text-slate-400">A ruolo</p>
-                    <p className="mt-2 text-2xl font-semibold text-slate-950">
-                      {percent(summary?.utenze.particelle_collegate ?? 0, summary?.particelle.totale_correnti ?? 0)}%
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">particelle già collegate ai dati ruolo</p>
-                  </div>
+                  <CoveragePercentTile label="In distretto" value={summary?.particelle.in_distretto ?? 0} total={totaleCorrenti} caption="particelle già assegnate a un distretto" />
+                  <CoveragePercentTile label="A ruolo" value={summary?.utenze.particelle_collegate ?? 0} total={totaleCorrenti} caption="particelle già collegate ai dati ruolo" />
                 </div>
               </div>
               <div className="rounded-[1.5rem] border border-amber-100 bg-amber-50/70 p-5">
@@ -341,42 +360,16 @@ export default function CatastoDashboardPage() {
                   Questi valori includono le aree catastali del comprensorio. Se una particella non va a ruolo, qui resta come evidenza numerica e tecnica, non come carico operativo automatico.
                 </p>
                 <div className="mt-4 space-y-3">
-                  <div className="flex items-center justify-between rounded-2xl bg-white/80 px-4 py-3">
-                    <div>
-                      <p className="text-sm font-medium text-slate-800">Particelle senza distretto</p>
-                      <p className="text-xs text-slate-500">voce tecnica utile a leggere il perimetro</p>
-                    </div>
-                    <span className="text-lg font-semibold text-slate-950">{formatNumber(summary?.particelle.senza_distretto)}</span>
-                  </div>
-                  <div className="flex items-center justify-between rounded-2xl bg-white/80 px-4 py-3">
-                    <div>
-                      <p className="text-sm font-medium text-slate-800">Particelle fuori distretto</p>
-                      <p className="text-xs text-slate-500">presenti nel catasto ma fuori dal perimetro atteso</p>
-                    </div>
-                    <span className="text-lg font-semibold text-slate-950">{formatNumber(summary?.particelle.fuori_distretto)}</span>
-                  </div>
-                  <div className="flex items-center justify-between rounded-2xl bg-white/80 px-4 py-3">
-                    <div>
-                      <p className="text-sm font-medium text-slate-800">Particelle senza geometria</p>
-                      <p className="text-xs text-slate-500">mancano forme GIS per sola lettura cartografica</p>
-                    </div>
-                    <span className="text-lg font-semibold text-slate-950">{formatNumber(summary?.particelle.senza_geometria)}</span>
-                  </div>
+                  <TechnicalCountRow label="Particelle senza distretto" caption="voce tecnica utile a leggere il perimetro" value={summary?.particelle.senza_distretto} />
+                  <TechnicalCountRow label="Particelle fuori distretto" caption="presenti nel catasto ma fuori dal perimetro atteso" value={summary?.particelle.fuori_distretto} />
+                  <TechnicalCountRow label="Particelle senza geometria" caption="mancano forme GIS per sola lettura cartografica" value={summary?.particelle.senza_geometria} />
                 </div>
               </div>
             </div>
           </article>
 
           <article className="panel-card">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.16em] text-rose-700">Qualità dati</p>
-                <h2 className="mt-1 text-xl font-semibold text-slate-950">Cose da correggere</h2>
-              </div>
-              <Link className="text-sm font-medium text-[#1D4E35] underline underline-offset-2" href="/catasto/anomalie">
-                Apri anomalie
-              </Link>
-            </div>
+            <PanelHeader eyebrow="Qualità dati" eyebrowClassName="text-rose-700" title="Cose da correggere" href="/catasto/anomalie" linkLabel="Apri anomalie" />
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <StatCard label="CF mancanti" value={formatNumber(summary?.utenze.cf_mancante)} sub="Righe ruolo con anomalia" tone={toneWhenPositive(summary?.utenze.cf_mancante, "warning", "success")} />
               <StatCard label="CF invalidi" value={formatNumber(summary?.utenze.cf_invalido)} sub="Validazione formale" tone={toneWhenPositive(summary?.utenze.cf_invalido, "danger", "success")} />
