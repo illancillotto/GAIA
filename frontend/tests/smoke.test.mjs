@@ -108,7 +108,11 @@ test("catasto stays minimal while elaborazioni wires api client and realtime wor
   const elaborazioniRequestWorkspace = read("src/components/elaborazioni/request-workspace.tsx");
   const visureTemplate = read("public/catasto-template.csv");
   const archiveWorkspace = read("src/components/catasto/archive-workspace.tsx");
-  const batchDetailPage = read("src/app/catasto/batches/[id]/page.tsx");
+  const batchDetailPage = [
+    read("src/app/catasto/batches/[id]/page.tsx"),
+    read("src/components/catasto/batch-detail/use-batch-detail.ts"),
+    read("src/components/catasto/batch-detail/batch-detail-actions.ts"),
+  ].join("\n");
   const documentsPage = read("src/app/catasto/documents/page.tsx");
   const documentDetailPage = read("src/app/catasto/documents/[id]/page.tsx");
   const catastoLayout = read("src/app/catasto/layout.tsx");
