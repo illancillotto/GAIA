@@ -19,6 +19,7 @@ import {
 import { UnitCountCard, UnitSubtreeCoverage } from "@/features/organigramma/organigramma-unit-detail-parts";
 import { TreeNodeRow } from "@/features/organigramma/organigramma-tree-node-row";
 import { Pill } from "@/features/organigramma/organigramma-pill";
+import { SchemaBoardLayoutControls, SchemaSegmentButton } from "@/features/organigramma/organigramma-schema-board-controls";
 import {
   SchemaCollapseToggleButton,
   SchemaNodeCardActions,
@@ -867,7 +868,7 @@ function PersonCard({
   );
 }
 
-type SchemaBoardProps = {
+export type SchemaBoardProps = {
   tree: OrgUnitTreeNode[];
   title: string;
   canvasMode: SchemaCanvasMode;
@@ -913,51 +914,17 @@ type SchemaBoardProps = {
   contentRef: React.RefObject<HTMLDivElement>;
 };
 
-function SchemaBoard({
-  tree,
-  title,
-  canvasMode,
-  guidedDensity,
-  selectedId,
-  multiSelectedIds,
-  marquee,
-  collapsedIds,
-  collapsedPreview,
-  onToggleCollapse,
-  onExpandAll,
-  onSelect,
-  onOpenPerson,
-  draggingUserId,
-  draggingNodeId,
-  userDropMode,
-  linkDraft,
-  onBeginLink,
-  onCardPointerDown,
-  onCardContextMenu,
-  onConnectNode,
-  onDetachParent,
-  onApplyHorizontalLayout,
-  onApplyVerticalLayout,
-  onCompactVisibleArea,
-  onChangeCanvasMode,
-  onChangeGuidedDensity,
-  onResetGuidedPreferences,
-  onAssignUser,
-  meta,
-  orientation,
-  canModifyStructure,
-  editEnabled,
-  snapToGrid,
-  onToggleSnapToGrid,
-  onToggleEdit,
-  scale,
-  onZoomIn,
-  onZoomOut,
-  onFit,
-  onPanStart,
-  viewportRef,
-  contentRef,
-}: SchemaBoardProps) {
+function SchemaBoard(props: SchemaBoardProps) {
+  const {
+    tree,
+    title,
+    canvasMode,
+    guidedDensity,
+    linkDraft,
+    orientation,
+    canModifyStructure,
+    editEnabled,
+  } = props;
   const flatNodes = useMemo(() => flattenTree(tree), [tree]);
   const nodesById = useMemo(() => new Map(flatNodes.map((node) => [node.id, node])), [flatNodes]);
   const displayPositions = useMemo(
@@ -982,120 +949,8 @@ function SchemaBoard({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#5c6d82]">
-          {multiSelectedIds.size > 1 ? (
-            <Pill className="border-[#bfe5d6] bg-[#e2f4f1] text-[#0d7a66]">{multiSelectedIds.size} blocchi selezionati</Pill>
-          ) : null}
-          {collapsedIds.size ? (
-            <button
-              type="button"
-              onClick={onExpandAll}
-              className="rounded-full border border-[#e7c89a] bg-[#fdf3e3] px-3 py-1 text-[12px] font-semibold text-[#7c3d06] hover:bg-[#fbe9cf]"
-              title="Riapri tutti i gruppi compressi"
-            >
-              Esplodi tutto ({collapsedIds.size})
-            </button>
-          ) : null}
-          <div className="flex items-center gap-1 rounded-xl border border-[#d6dfef] bg-white p-1">
-            <button
-              type="button"
-              onClick={() => onChangeCanvasMode("free")}
-              className={cn("rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-[#eef3fb]", canvasMode === "free" ? "bg-[#eef3fb] text-[#2f5da8]" : "text-[#5c6d82]")}
-            >
-              Lavagna libera
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeCanvasMode("guided")}
-              className={cn("rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-[#eef3fb]", canvasMode === "guided" ? "bg-[#eef3fb] text-[#2f5da8]" : "text-[#5c6d82]")}
-            >
-              Schema guidato
-            </button>
-          </div>
-          <Pill className={canvasMode === "guided" ? "border-[#bfe5d6] bg-white text-[#0f6a4e]" : "border-[#c4d3ea] bg-white text-[#2f5da8]"}>
-            {canvasMode === "guided" ? "movimento guidato" : "canvas libero"}
-          </Pill>
-          {canvasMode === "guided" ? (
-            <div className="flex items-center gap-1 rounded-xl border border-[#d6dfef] bg-white p-1">
-              {(["compact", "standard", "presentation"] as GuidedSchemaDensity[]).map((density) => (
-                <button
-                  key={density}
-                  type="button"
-                  onClick={() => onChangeGuidedDensity(density)}
-                  className={cn(
-                    "rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-[#eef3fb]",
-                    guidedDensity === density ? "bg-[#eef3fb] text-[#2f5da8]" : "text-[#5c6d82]",
-                  )}
-                >
-                  {GUIDED_SCHEMA_DENSITY_META[density].label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={onResetGuidedPreferences}
-                className="rounded-lg px-2 py-1 text-[12px] font-semibold text-[#5c6d82] hover:bg-[#eef3fb]"
-                title="Ripristina la vista guidata consigliata"
-              >
-                Reset
-              </button>
-            </div>
-          ) : null}
-          {canvasMode === "free" ? (
-            <Pill className={snapToGrid ? "border-[#bfe5d6] bg-white text-[#0f6a4e]" : "border-[#d6dfef] bg-white text-[#5c6d82]"}>
-              {snapToGrid ? "griglia attiva" : "griglia libera"}
-            </Pill>
-          ) : null}
-          <Pill className="border-[#d6dfef] bg-white text-[#2f5da8]">
-            vista {orientation === "horizontal" ? "orizzontale" : "verticale"}
-          </Pill>
-          <Pill className={canModifyStructure ? "border-[#d5e2d8] bg-white text-[#1D4E35]" : "border-[#e6d3d3] bg-white text-[#9a3b3b]"}>
-            {canModifyStructure ? "super admin" : "sola lettura"}
-          </Pill>
-          <div className="ml-2 flex items-center gap-1 rounded-xl border border-[#d6dfef] bg-white p-1">
-            {canModifyStructure ? (
-              <button
-                type="button"
-                onClick={onApplyVerticalLayout}
-                className={cn("rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-[#eef3fb]", orientation === "vertical" ? "bg-[#eef3fb] text-[#2f5da8]" : "text-[#5c6d82]")}
-              >
-                Verticale
-              </button>
-            ) : null}
-            {canModifyStructure ? (
-              <button
-                type="button"
-                onClick={onApplyHorizontalLayout}
-                className={cn("rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-[#eef3fb]", orientation === "horizontal" ? "bg-[#eef3fb] text-[#2f5da8]" : "text-[#5c6d82]")}
-              >
-                Orizzontale
-              </button>
-            ) : null}
-            {canModifyStructure && canvasMode === "free" ? (
-              <button
-                type="button"
-                onClick={onCompactVisibleArea}
-                className="rounded-lg px-2 py-1 text-[12px] font-semibold text-[#2f5da8] hover:bg-[#eef3fb]"
-                title="Ricompone solo i blocchi attualmente visibili"
-              >
-                Compatta
-              </button>
-            ) : null}
-            <button type="button" onClick={onZoomOut} className="rounded-lg px-2 py-1 text-[12px] font-semibold text-[#2f5da8] hover:bg-[#eef3fb]">-</button>
-            <button type="button" onClick={onFit} className="rounded-lg px-2 py-1 text-[12px] font-semibold text-[#2f5da8] hover:bg-[#eef3fb]">Fit</button>
-            <button type="button" onClick={onZoomIn} className="rounded-lg px-2 py-1 text-[12px] font-semibold text-[#2f5da8] hover:bg-[#eef3fb]">+</button>
-            <span className="px-2 text-[11.5px] text-[#5c6d82]">{Math.round(scale * 100)}%</span>
-          </div>
-          {canModifyStructure && canvasMode === "free" ? (
-            <label className="inline-flex items-center gap-2 rounded-xl border border-[#d6dfef] bg-white px-3 py-2 text-[12px] font-medium text-[#2f5da8]">
-              <input type="checkbox" checked={snapToGrid} onChange={(event) => onToggleSnapToGrid(event.target.checked)} />
-              Snap griglia
-            </label>
-          ) : null}
-          {canModifyStructure && canvasMode === "free" ? (
-            <label className="ml-2 inline-flex items-center gap-2 rounded-xl border border-[#e7c89a] bg-white px-3 py-2 text-[12px] font-medium text-[#7c3d06]">
-              <input type="checkbox" checked={editEnabled} onChange={(event) => onToggleEdit(event.target.checked)} />
-              Abilita modifica
-            </label>
-          ) : null}
+          <SchemaBoardModeControls {...props} />
+          <SchemaBoardLayoutControls {...props} />
         </div>
       </div>
 
@@ -1124,130 +979,256 @@ function SchemaBoard({
         </div>
       ) : null}
 
-      <div ref={viewportRef} data-testid="schema-viewport" onMouseDown={onPanStart} className="w-full overflow-auto pb-2 [cursor:grab]">
-        <div
-          ref={contentRef}
-          className="origin-top-left transition-transform duration-200"
-          style={{
-            width: canvasBounds.width,
-            height: canvasBounds.height,
-            transform: `scale(${scale})`,
-          }}
+      <SchemaBoardCanvas
+        {...props}
+        flatNodes={flatNodes}
+        nodesById={nodesById}
+        displayPositions={displayPositions}
+        canvasBounds={canvasBounds}
+        canManageCards={canManageCards}
+      />
+    </section>
+  );
+}
+
+function SchemaBoardModeControls({
+  multiSelectedIds,
+  collapsedIds,
+  onExpandAll,
+  canvasMode,
+  onChangeCanvasMode,
+  guidedDensity,
+  onChangeGuidedDensity,
+  onResetGuidedPreferences,
+  snapToGrid,
+  orientation,
+  canModifyStructure,
+}: SchemaBoardProps) {
+  return (
+    <>
+      {multiSelectedIds.size > 1 ? (
+        <Pill className="border-[#bfe5d6] bg-[#e2f4f1] text-[#0d7a66]">{multiSelectedIds.size} blocchi selezionati</Pill>
+      ) : null}
+      {collapsedIds.size ? (
+        <button
+          type="button"
+          onClick={onExpandAll}
+          className="rounded-full border border-[#e7c89a] bg-[#fdf3e3] px-3 py-1 text-[12px] font-semibold text-[#7c3d06] hover:bg-[#fbe9cf]"
+          title="Riapri tutti i gruppi compressi"
         >
-          {flatNodes.length ? (
-            <div className="relative h-full w-full">
-              {marquee ? (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute z-30 rounded-md border-2 border-[#1D9E75] bg-[#1D9E75]/10"
-                  style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }}
-                />
-              ) : null}
-              {snapToGrid ? (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-0"
-                  style={{
-                    backgroundImage:
-                      "linear-gradient(to right, rgba(196,211,234,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(196,211,234,0.16) 1px, transparent 1px)",
-                    backgroundSize: `${SCHEMA_GRID_SIZE}px ${SCHEMA_GRID_SIZE}px`,
-                    backgroundPosition: `${canvasBounds.offsetX}px ${canvasBounds.offsetY}px`,
-                  }}
-                />
-              ) : null}
-              <svg className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible">
-                <defs>
-                  <marker
-                    id="org-edge-arrow"
-                    viewBox="0 0 10 10"
-                    refX="8.5"
-                    refY="5"
-                    markerWidth="7"
-                    markerHeight="7"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 0 L 10 5 L 0 10 z" fill="#7ea1bf" />
-                  </marker>
-                </defs>
-                {flatNodes.map((node) => {
-                  if (!node.parent_id) return null;
-                  const parent = nodesById.get(node.parent_id);
-                  if (!parent) return null;
-                  const { x: parentX, y: parentY } = displayPositions.get(parent.id)!;
-                  const { x: nodeX, y: nodeY } = displayPositions.get(node.id)!;
-                  const startX = orientation === "horizontal"
-                    ? parentX + canvasBounds.offsetX + SCHEMA_NODE_WIDTH
-                    : parentX + canvasBounds.offsetX + SCHEMA_NODE_WIDTH / 2;
-                  const startY = orientation === "horizontal"
-                    ? parentY + canvasBounds.offsetY + SCHEMA_NODE_HEIGHT / 2
-                    : parentY + canvasBounds.offsetY + SCHEMA_NODE_HEIGHT;
-                  const endX = orientation === "horizontal"
-                    ? nodeX + canvasBounds.offsetX
-                    : nodeX + canvasBounds.offsetX + SCHEMA_NODE_WIDTH / 2;
-                  const endY = orientation === "horizontal"
-                    ? nodeY + canvasBounds.offsetY + SCHEMA_NODE_HEIGHT / 2
-                    : nodeY + canvasBounds.offsetY;
-                  const path = orientation === "horizontal"
-                    ? (() => {
-                        const midX = startX + Math.max((endX - startX) / 2, 56);
-                        return `M ${startX} ${startY} C ${midX} ${startY}, ${midX} ${endY}, ${endX} ${endY}`;
-                      })()
-                    : (() => {
-                        const midY = startY + Math.max((endY - startY) / 2, 40);
-                        return `M ${startX} ${startY} C ${startX} ${midY}, ${endX} ${midY}, ${endX} ${endY}`;
-                      })();
-                  return (
-                    <path
-                      key={`${parent.id}-${node.id}`}
-                      d={path}
-                      stroke="#c4d3ea"
-                      strokeWidth="2"
-                      fill="none"
-                      markerEnd="url(#org-edge-arrow)"
-                    />
-                  );
-                })}
-              </svg>
-              {flatNodes.map(function renderSchemaNodeCard(node) {
+          Esplodi tutto ({collapsedIds.size})
+        </button>
+      ) : null}
+      <div className="flex items-center gap-1 rounded-xl border border-[#d6dfef] bg-white p-1">
+        <SchemaSegmentButton active={canvasMode === "free"} onClick={() => onChangeCanvasMode("free")}>
+          Lavagna libera
+        </SchemaSegmentButton>
+        <SchemaSegmentButton active={canvasMode === "guided"} onClick={() => onChangeCanvasMode("guided")}>
+          Schema guidato
+        </SchemaSegmentButton>
+      </div>
+      <Pill className={canvasMode === "guided" ? "border-[#bfe5d6] bg-white text-[#0f6a4e]" : "border-[#c4d3ea] bg-white text-[#2f5da8]"}>
+        {canvasMode === "guided" ? "movimento guidato" : "canvas libero"}
+      </Pill>
+      {canvasMode === "guided" ? (
+        <div className="flex items-center gap-1 rounded-xl border border-[#d6dfef] bg-white p-1">
+          {(["compact", "standard", "presentation"] as GuidedSchemaDensity[]).map((density) => (
+            <SchemaSegmentButton key={density} active={guidedDensity === density} onClick={() => onChangeGuidedDensity(density)}>
+              {GUIDED_SCHEMA_DENSITY_META[density].label}
+            </SchemaSegmentButton>
+          ))}
+          <button
+            type="button"
+            onClick={onResetGuidedPreferences}
+            className="rounded-lg px-2 py-1 text-[12px] font-semibold text-[#5c6d82] hover:bg-[#eef3fb]"
+            title="Ripristina la vista guidata consigliata"
+          >
+            Reset
+          </button>
+        </div>
+      ) : null}
+      {canvasMode === "free" ? (
+        <Pill className={snapToGrid ? "border-[#bfe5d6] bg-white text-[#0f6a4e]" : "border-[#d6dfef] bg-white text-[#5c6d82]"}>
+          {snapToGrid ? "griglia attiva" : "griglia libera"}
+        </Pill>
+      ) : null}
+      <Pill className="border-[#d6dfef] bg-white text-[#2f5da8]">
+        vista {orientation === "horizontal" ? "orizzontale" : "verticale"}
+      </Pill>
+      <Pill className={canModifyStructure ? "border-[#d5e2d8] bg-white text-[#1D4E35]" : "border-[#e6d3d3] bg-white text-[#9a3b3b]"}>
+        {canModifyStructure ? "super admin" : "sola lettura"}
+      </Pill>
+    </>
+  );
+}
+
+type SchemaBoardCanvasProps = SchemaBoardProps & {
+  flatNodes: OrgUnitTreeNode[];
+  nodesById: Map<string, OrgUnitTreeNode>;
+  displayPositions: Map<string, SchemaDisplayPosition>;
+  canvasBounds: ReturnType<typeof computeSchemaCanvasBounds>;
+  canManageCards: boolean;
+};
+
+function schemaEdgePath(
+  parentPosition: SchemaDisplayPosition,
+  nodePosition: SchemaDisplayPosition,
+  canvasBounds: ReturnType<typeof computeSchemaCanvasBounds>,
+  orientation: SchemaOrientation,
+): string {
+  const { x: parentX, y: parentY } = parentPosition;
+  const { x: nodeX, y: nodeY } = nodePosition;
+  if (orientation === "horizontal") {
+    const startX = parentX + canvasBounds.offsetX + SCHEMA_NODE_WIDTH;
+    const startY = parentY + canvasBounds.offsetY + SCHEMA_NODE_HEIGHT / 2;
+    const endX = nodeX + canvasBounds.offsetX;
+    const endY = nodeY + canvasBounds.offsetY + SCHEMA_NODE_HEIGHT / 2;
+    const midX = startX + Math.max((endX - startX) / 2, 56);
+    return `M ${startX} ${startY} C ${midX} ${startY}, ${midX} ${endY}, ${endX} ${endY}`;
+  }
+  const startX = parentX + canvasBounds.offsetX + SCHEMA_NODE_WIDTH / 2;
+  const startY = parentY + canvasBounds.offsetY + SCHEMA_NODE_HEIGHT;
+  const endX = nodeX + canvasBounds.offsetX + SCHEMA_NODE_WIDTH / 2;
+  const endY = nodeY + canvasBounds.offsetY;
+  const midY = startY + Math.max((endY - startY) / 2, 40);
+  return `M ${startX} ${startY} C ${startX} ${midY}, ${endX} ${midY}, ${endX} ${endY}`;
+}
+
+function SchemaBoardCanvas(props: SchemaBoardCanvasProps) {
+  return (
+    <div ref={props.viewportRef} data-testid="schema-viewport" onMouseDown={props.onPanStart} className="w-full overflow-auto pb-2 [cursor:grab]">
+      <div
+        ref={props.contentRef}
+        className="origin-top-left transition-transform duration-200"
+        style={{
+          width: props.canvasBounds.width,
+          height: props.canvasBounds.height,
+          transform: `scale(${props.scale})`,
+        }}
+      >
+        {props.flatNodes.length ? (
+          <div className="relative h-full w-full">
+            {props.marquee ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-30 rounded-md border-2 border-[#1D9E75] bg-[#1D9E75]/10"
+                style={{ left: props.marquee.x, top: props.marquee.y, width: props.marquee.width, height: props.marquee.height }}
+              />
+            ) : null}
+            {props.snapToGrid ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(to right, rgba(196,211,234,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(196,211,234,0.16) 1px, transparent 1px)",
+                  backgroundSize: `${SCHEMA_GRID_SIZE}px ${SCHEMA_GRID_SIZE}px`,
+                  backgroundPosition: `${props.canvasBounds.offsetX}px ${props.canvasBounds.offsetY}px`,
+                }}
+              />
+            ) : null}
+            <svg className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible">
+              <defs>
+                <marker
+                  id="org-edge-arrow"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#7ea1bf" />
+                </marker>
+              </defs>
+              {props.flatNodes.map((node) => {
+                if (!node.parent_id) return null;
+                const parent = props.nodesById.get(node.parent_id);
+                if (!parent) return null;
+                const path = schemaEdgePath(props.displayPositions.get(parent.id)!, props.displayPositions.get(node.id)!, props.canvasBounds, props.orientation);
                 return (
-                  <SchemaNodeCard
-                    key={node.id}
-                    node={node}
-                    displayPosition={displayPositions.get(node.id)!}
-                    offsetX={canvasBounds.offsetX}
-                    offsetY={canvasBounds.offsetY}
-                    selectedId={selectedId}
-                    isMultiSelected={multiSelectedIds.has(node.id)}
-                    collapsed={collapsedIds.has(node.id)}
-                    collapsedChildNames={collapsedPreview.get(node.id)?.childNames ?? null}
-                    onToggleCollapse={onToggleCollapse}
-                    onSelect={onSelect}
-                    onOpenPerson={onOpenPerson}
-                    draggingUserId={draggingUserId}
-                    draggingNodeId={draggingNodeId}
-                    userDropMode={userDropMode}
-                    onCardPointerDown={onCardPointerDown}
-                    onCardContextMenu={onCardContextMenu}
-                    onConnectNode={onConnectNode}
-                    onDetachParent={onDetachParent}
-                    onBeginLink={onBeginLink}
-                    onAssignUser={onAssignUser}
-                    meta={meta}
-                    canManage={canManageCards}
-                    linkDraft={linkDraft}
-                    animated={canvasMode === "guided"}
+                  <path
+                    key={`${parent.id}-${node.id}`}
+                    d={path}
+                    stroke="#c4d3ea"
+                    strokeWidth="2"
+                    fill="none"
+                    markerEnd="url(#org-edge-arrow)"
                   />
                 );
               })}
-            </div>
-          ) : (
-            <div className="flex h-full items-center justify-center rounded-2xl border border-dashed border-[#d6dfef] bg-white px-8 py-10 text-[13px] text-[#5c6d82]">
-              Nessun nodo disponibile per lo schema.
-            </div>
-          )}
-        </div>
+            </svg>
+            <SchemaBoardCards {...props} />
+          </div>
+        ) : (
+          <div className="flex h-full items-center justify-center rounded-2xl border border-dashed border-[#d6dfef] bg-white px-8 py-10 text-[13px] text-[#5c6d82]">
+            Nessun nodo disponibile per lo schema.
+          </div>
+        )}
       </div>
-    </section>
+    </div>
+  );
+}
+
+function SchemaBoardCards({
+  flatNodes,
+  displayPositions,
+  canvasBounds,
+  selectedId,
+  multiSelectedIds,
+  collapsedIds,
+  collapsedPreview,
+  onToggleCollapse,
+  onSelect,
+  onOpenPerson,
+  draggingUserId,
+  draggingNodeId,
+  userDropMode,
+  onCardPointerDown,
+  onCardContextMenu,
+  onConnectNode,
+  onDetachParent,
+  onBeginLink,
+  onAssignUser,
+  meta,
+  canManageCards,
+  linkDraft,
+  canvasMode,
+}: SchemaBoardCanvasProps) {
+  return (
+    <>
+      {flatNodes.map(function renderSchemaNodeCard(node) {
+        return (
+          <SchemaNodeCard
+            key={node.id}
+            node={node}
+            displayPosition={displayPositions.get(node.id)!}
+            offsetX={canvasBounds.offsetX}
+            offsetY={canvasBounds.offsetY}
+            selectedId={selectedId}
+            isMultiSelected={multiSelectedIds.has(node.id)}
+            collapsed={collapsedIds.has(node.id)}
+            collapsedChildNames={collapsedPreview.get(node.id)?.childNames ?? null}
+            onToggleCollapse={onToggleCollapse}
+            onSelect={onSelect}
+            onOpenPerson={onOpenPerson}
+            draggingUserId={draggingUserId}
+            draggingNodeId={draggingNodeId}
+            userDropMode={userDropMode}
+            onCardPointerDown={onCardPointerDown}
+            onCardContextMenu={onCardContextMenu}
+            onConnectNode={onConnectNode}
+            onDetachParent={onDetachParent}
+            onBeginLink={onBeginLink}
+            onAssignUser={onAssignUser}
+            meta={meta}
+            canManage={canManageCards}
+            linkDraft={linkDraft}
+            animated={canvasMode === "guided"}
+          />
+        );
+      })}
+    </>
   );
 }
 
