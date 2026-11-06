@@ -17585,3 +17585,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   saltato; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT148 vs INT147): Error 1062 -> 1046, Warning 3021 -> 3055, somma cognitive
   68890 -> 68848, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-06 - Ondata 162 (componenti frontend 330-388 LOC)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), tutte fuori dalla fascia error su tutte le metriche:
+  - R1202 dashboard Presenze (70/69/373 -> 3/2/40; mapping GAIA-INAZ, `lib/presence.ts` e sync GaTe Mobile non
+    toccati);
+  - R1203 workspace Posta Online (67/74/388 -> 9/8/74; sei blocchi busy/try/catch/finally unificati, -10 decisioni;
+    nessun automatismo nuovo, invio sempre manuale);
+  - R1204 dettaglio batch catasto (72/84/342 -> 6/5/72; annulla/riprova/avvia unificati);
+  - R1205 colture catasto (63/69/330 -> 10/9/76; formatter condivisi, codici 8/08 distinti);
+  - R1206 `SchemaBoard` organigramma (48/47/334 -> 13/12/73; bottoni a segmenti e percorso dei connettori unificati).
+- Parcheggiata: R1207 lista operatori (52/54/377 -> 1/0/58 con identita provata), perche `page.tsx` resta al 99.07%
+  full-file per le due guardie di autorizzazione irraggiungibili gia note (R324/R749); resta in attesa di una
+  decisione sulle guardie.
+- Gate INT149 (giro completo): backend completo, frontend 9037/9037 al primo giro, smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code dei moduli toccati a exit 0; lint-backend solo con
+  il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT149 vs INT148): Error 1046 -> 1031, Warning 3055 -> 3090, somma cognitive
+  68848 -> 68757, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
