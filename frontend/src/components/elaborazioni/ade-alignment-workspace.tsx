@@ -4,15 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ProtectedPage } from "@/components/app/protected-page";
-import {
-  ElaborazioneHero,
-  ElaborazioneMiniStat,
-  ElaborazioneNoticeCard,
-  ElaborazionePanelHeader,
-} from "@/components/elaborazioni/module-chrome";
-import { ModuleWorkspaceKpiRow } from "@/components/layout/module-workspace-hero";
-import { EmptyState } from "@/components/ui/empty-state";
-import { GridIcon, RefreshIcon, SearchIcon } from "@/components/ui/icons";
+import { AdeAlignmentHero, AdeReportPanel, AdeRunPanel } from "@/components/elaborazioni/ade-alignment-panels";
+import { ElaborazioneNoticeCard, ElaborazionePanelHeader } from "@/components/elaborazioni/module-chrome";
+import { GridIcon, SearchIcon } from "@/components/ui/icons";
 import {
   catastoGetDashboardAdeAlignment,
   catastoGetDashboardSummary,
@@ -27,7 +21,7 @@ import {
   catastoListDistretti,
 } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
-import { errorMessageOr, formatDateTime } from "@/lib/presentation";
+import { errorMessageOr } from "@/lib/presentation";
 import type { CatDashboardSummary, CatDistretto } from "@/types/catasto";
 import type {
   AdeAlignmentApplyPreviewResponse,
@@ -38,12 +32,21 @@ import type {
 
 const POLL_INTERVAL_MS = 2500;
 const ADE_APPLY_CATEGORIES = ["nuove_in_ade", "geometrie_variate"] as const;
-const REPORT_COUNTER_CARDS = [
-  { key: "staged_particelle", label: "Staging run", className: "rounded-2xl bg-sky-50 p-4", eyebrowTone: "text-sky-700", valueTone: "text-sky-900" },
-  { key: "allineate", label: "Allineate", className: "rounded-2xl bg-emerald-50 p-4", eyebrowTone: "text-emerald-700", valueTone: "text-emerald-900" },
-  { key: "nuove_in_ade", label: "Nuove AdE", className: "rounded-2xl bg-amber-50 p-4", eyebrowTone: "text-amber-700", valueTone: "text-amber-900" },
-  { key: "geometrie_variate", label: "Geom. variate", className: "rounded-2xl bg-rose-50 p-4", eyebrowTone: "text-rose-700", valueTone: "text-rose-900" },
-  { key: "match_ambiguo", label: "Match ambigui", className: "rounded-2xl bg-slate-100 p-4 md:col-span-2 xl:col-span-1", eyebrowTone: "text-slate-600", valueTone: "text-slate-900" },
+const SURFACE_LINKS = [
+  {
+    href: "/catasto/gis",
+    className: "rounded-2xl border border-[#dfe7dc] bg-[#fafcf9] p-5 transition hover:border-[#1D4E35] hover:shadow-sm",
+    icon: GridIcon,
+    title: "Apri GIS",
+    description: "Consulta stato aggiornamento sistema, distretti e differenze cartografiche senza eseguire operazioni runtime.",
+  },
+  {
+    href: "/catasto",
+    className: "rounded-2xl border border-[#dfe7dc] bg-white p-5 transition hover:border-[#1D4E35] hover:shadow-sm",
+    icon: SearchIcon,
+    title: "Apri dashboard Catasto",
+    description: "Verifica alert, contatori differenze e stato complessivo dell'allineamento AdE nel dominio Catasto.",
+  },
 ] as const;
 
 type AdeBboxForm = {
@@ -97,39 +100,7 @@ function featureCollectionToBbox(collection: GeoJSON.FeatureCollection): AdeBbox
   return geometryToBbox({ type: "GeometryCollection", geometries });
 }
 
-function renderRunTone(status: string): string {
-  switch (status) {
-    case "completed":
-      return "text-emerald-700 bg-emerald-50";
-    case "failed":
-      return "text-rose-700 bg-rose-50";
-    case "processing":
-      return "text-sky-700 bg-sky-50";
-    case "queued":
-      return "text-amber-700 bg-amber-50";
-    default:
-      return "text-slate-700 bg-slate-100";
-  }
-}
-
-function renderPhaseLabel(phase: string): string {
-  switch (phase) {
-    case "queued":
-      return "In coda";
-    case "fetching":
-      return "Download tile";
-    case "persisting":
-      return "Persistenza";
-    case "completed":
-      return "Completato";
-    case "failed":
-      return "Fallito";
-    default:
-      return phase;
-  }
-}
-
-export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedded?: boolean }) {
+function useAdeWorkspaceData() {
   const [dashboard, setDashboard] = useState<CatDashboardSummary | null>(null);
   const [distretti, setDistretti] = useState<CatDistretto[]>([]);
   const [runStatus, setRunStatus] = useState<AdeWfsRunStatusResponse | null>(null);
@@ -182,6 +153,39 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
     void loadWorkspace();
   }, [loadWorkspace]);
 
+  return {
+    dashboard,
+    distretti,
+    runStatus,
+    setRunStatus,
+    report,
+    setReport,
+    preview,
+    setPreview,
+    applyResult,
+    setApplyResult,
+    confirmText,
+    setConfirmText,
+    busy,
+    setBusy,
+    error,
+    setError,
+    message,
+    setMessage,
+    loadWorkspace,
+  };
+}
+
+type AdeWorkspaceData = ReturnType<typeof useAdeWorkspaceData>;
+
+function useAdeRunPolling({
+  runStatus,
+  setRunStatus,
+  setReport,
+  setBusy,
+  setMessage,
+  setError,
+}: Pick<AdeWorkspaceData, "runStatus" | "setRunStatus" | "setReport" | "setBusy" | "setMessage" | "setError">) {
   useEffect(() => {
     const token = getStoredAccessToken();
     if (!token || !runStatus || !["queued", "processing"].includes(runStatus.status)) {
@@ -208,30 +212,22 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
     }, POLL_INTERVAL_MS);
 
     return () => window.clearTimeout(timeout);
-  }, [runStatus]);
+  }, [runStatus, setRunStatus, setReport, setBusy, setMessage, setError]);
+}
 
-  const activeDistretti = useMemo(
-    () => distretti.filter((distretto) => distretto.attivo && distretto.num_distretto !== "FD"),
-    [distretti],
-  );
-  const runKpi = runStatus
-    ? {
-        id: runStatus.run_id.slice(0, 8),
-        description: `${renderPhaseLabel(runStatus.progress_phase)} · ${runStatus.status}`,
-        tiles: `${runStatus.tiles_completed}/${runStatus.tiles}`,
-        features: runStatus.features,
-      }
-    : { id: "—", description: "nessun run", tiles: "0/0", features: 0 };
-  const isRunActive = runStatus !== null && ["queued", "processing"].includes(runStatus.status);
-  const confirmationPhrase = report ? `APPLICA ${report.run_id.slice(0, 8)}` : "";
-  const canApply = Boolean(
-    report &&
-      preview &&
-      confirmText.trim() === confirmationPhrase &&
-      report.counters.match_ambiguo === 0 &&
-      !busy,
-  );
-
+function createAdeRunStartActions(
+  {
+    setRunStatus,
+    setReport,
+    setPreview,
+    setApplyResult,
+    setConfirmText,
+    setBusy,
+    setError,
+    setMessage,
+  }: AdeWorkspaceData,
+  activeDistretti: CatDistretto[],
+) {
   async function handleStartComprensorioRun(): Promise<void> {
     const token = getStoredAccessToken();
     if (!token) return;
@@ -290,6 +286,27 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
     }
   }
 
+  return {
+    handleStartComprensorioRun,
+  };
+}
+
+function createAdeBusyActions(
+  {
+    runStatus,
+    setRunStatus,
+    report,
+    setReport,
+    preview,
+    setPreview,
+    setApplyResult,
+    setConfirmText,
+    setBusy,
+    setError,
+    setMessage,
+  }: AdeWorkspaceData,
+  isRunActive: boolean,
+) {
   async function runBusyAction(action: () => Promise<void>, errorFallback: string): Promise<void> {
     setBusy(true);
     setError(null);
@@ -349,191 +366,58 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
     }, "Errore interruzione run AdE");
   }
 
+  return {
+    handlePreviewApply,
+    handleApply,
+    handleMarkRunFailed,
+  };
+}
+
+export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedded?: boolean }) {
+  const workspace = useAdeWorkspaceData();
+  useAdeRunPolling(workspace);
+
+  const activeDistretti = useMemo(
+    () => workspace.distretti.filter((distretto) => distretto.attivo && distretto.num_distretto !== "FD"),
+    [workspace.distretti],
+  );
+  const isRunActive = workspace.runStatus !== null && ["queued", "processing"].includes(workspace.runStatus.status);
+  const runStartActions = createAdeRunStartActions(workspace, activeDistretti);
+  const busyActions = createAdeBusyActions(workspace, isRunActive);
+
   const content = (
     <div className={embedded ? "space-y-6" : "page-stack"}>
-        <ElaborazioneHero
-          badge="Elaborazioni / AdE"
-          title="Allineamento AdE"
-          description="Console operativa del run Agenzia Entrate: avvio comprensorio, monitoraggio asincrono, preview differenze e apply controllato."
-          compact={embedded}
-          actions={(
-            <div className="flex flex-wrap gap-2">
-              <Link className="btn-secondary" href="/catasto/gis">
-                Apri GIS
-              </Link>
-              <button className="btn-primary" disabled={busy} onClick={() => void loadWorkspace()} type="button">
-                Aggiorna
-              </button>
-            </div>
-          )}
-        >
-          <ModuleWorkspaceKpiRow>
-            <ElaborazioneMiniStat
-              eyebrow="Run corrente"
-              value={runKpi.id}
-              description={runKpi.description}
-            />
-            <ElaborazioneMiniStat eyebrow="Tile run" value={runKpi.tiles} description="riquadri geografici del job AdE" />
-            <ElaborazioneMiniStat eyebrow="Particelle run" value={runKpi.features} description="particelle AdE univoche rilevate finora" />
-            <ElaborazioneMiniStat eyebrow="Staging report" value={report?.counters.staged_particelle ?? 0} description="particelle AdE del run completato usato nel report" />
-          </ModuleWorkspaceKpiRow>
-        </ElaborazioneHero>
+        <AdeAlignmentHero
+          embedded={embedded}
+          busy={workspace.busy}
+          loadWorkspace={workspace.loadWorkspace}
+          runStatus={workspace.runStatus}
+          report={workspace.report}
+        />
 
-        {error ? <ElaborazioneNoticeCard title="Errore workspace" description={error} tone="danger" /> : null}
-        {message ? <ElaborazioneNoticeCard title="Stato run" description={message} tone="success" /> : null}
+        {workspace.error ? <ElaborazioneNoticeCard title="Errore workspace" description={workspace.error} tone="danger" /> : null}
+        {workspace.message ? <ElaborazioneNoticeCard title="Stato run" description={workspace.message} tone="success" /> : null}
 
-        <section className="rounded-3xl border border-[#edf1eb] bg-white shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-          <ElaborazionePanelHeader
-            badge="Comprensorio"
-            title="Avvio e monitoraggio run"
-            description="Il comprensorio AdE viene avviato come job asincrono persistito. I contatori qui sotto descrivono tile e avanzamento del run, non il totale globale delle particelle GAIA."
-            actions={(
-              <button className="btn-primary" disabled={busy} onClick={() => void handleStartComprensorioRun()} type="button">
-                {busy && isRunActive ? "Run in corso..." : "Allinea comprensorio"}
-              </button>
-            )}
-          />
-          <div className="grid gap-4 px-6 py-6 xl:grid-cols-[1.2fr_0.8fr]">
-            <div className="rounded-2xl border border-[#e6ece6] bg-[#fafcf9] p-4">
-              <p className="text-sm font-semibold text-gray-900">Stato sistema AdE</p>
-              <p className="mt-2 text-sm text-gray-600">{dashboard?.ade_alignment.message ?? "Nessun dato disponibile."}</p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl bg-white p-4 shadow-sm">
-                  <p className="text-xs uppercase tracking-[0.18em] text-gray-400">Ultimo update</p>
-                  <p className="mt-2 text-sm font-semibold text-gray-900">{dashboard?.ade_alignment.latest_fetched_at ? formatDateTime(dashboard.ade_alignment.latest_fetched_at) : "—"}</p>
-                </div>
-                <div className="rounded-2xl bg-white p-4 shadow-sm">
-                  <p className="text-xs uppercase tracking-[0.18em] text-gray-400">Distretti attivi</p>
-                  <p className="mt-2 text-sm font-semibold text-gray-900">{activeDistretti.length}</p>
-                </div>
-              </div>
-            </div>
+        <AdeRunPanel
+          busy={workspace.busy}
+          isRunActive={isRunActive}
+          dashboard={workspace.dashboard}
+          activeDistretti={activeDistretti}
+          runStatus={workspace.runStatus}
+          handleStartComprensorioRun={runStartActions.handleStartComprensorioRun}
+          handleMarkRunFailed={busyActions.handleMarkRunFailed}
+        />
 
-            <div className="rounded-2xl border border-[#e6ece6] bg-white p-4 shadow-sm">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-semibold text-gray-900">Run AdE</p>
-                {runStatus ? <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${renderRunTone(runStatus.status)}`}>{runStatus.status}</span> : null}
-              </div>
-              {runStatus ? (
-                <div className="mt-3 space-y-2 text-sm text-gray-600">
-                  <div>
-                    <div className="mb-2 flex items-center justify-between gap-3 text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
-                      <span>{renderPhaseLabel(runStatus.progress_phase)}</span>
-                      <span>{runStatus.progress_percent.toLocaleString("it-IT", { maximumFractionDigits: 1 })}%</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className="h-full rounded-full bg-[#1D4E35] transition-[width] duration-500"
-                        style={{ width: `${Math.max(0, Math.min(runStatus.progress_percent, 100))}%` }}
-                      />
-                    </div>
-                  </div>
-                  <p>Run: <span className="font-medium text-gray-900">{runStatus.run_id}</span></p>
-                  <p>Tile del run: <span className="font-medium text-gray-900">{runStatus.tiles_completed} / {runStatus.tiles}</span></p>
-                  <p>Particelle AdE rilevate nel run: <span className="font-medium text-gray-900">{runStatus.features}</span></p>
-                  <p>Particelle con geometria nel run: <span className="font-medium text-gray-900">{runStatus.with_geometry}</span></p>
-                  <p>Upsert eseguiti: <span className="font-medium text-gray-900">{runStatus.upserted}</span></p>
-                  {runStatus.progress_message ? <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">{runStatus.progress_message}</p> : null}
-                  <p>Avviato: <span className="font-medium text-gray-900">{formatDateTime(runStatus.started_at)}</span></p>
-                  <p>Completato: <span className="font-medium text-gray-900">{formatDateTime(runStatus.completed_at ?? null)}</span></p>
-                  {runStatus.error ? <p className="text-rose-700">{runStatus.error}</p> : null}
-                  {isRunActive ? (
-                    <button className="btn-secondary mt-2" disabled={busy} onClick={() => void handleMarkRunFailed()} type="button">
-                      Segna come fallito
-                    </button>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="mt-4">
-                  <EmptyState icon={RefreshIcon} title="Nessun run AdE" description="Avvia il primo run comprensorio da questa console." />
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section className="rounded-3xl border border-[#edf1eb] bg-white shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-          <ElaborazionePanelHeader
-            badge="Report"
-            title="Differenze AdE / GAIA"
-            description="Lettura operativa dell'ultimo run AdE completato: il report confronta solo le particelle AdE presenti nello staging di quel run, non l'intero patrimonio GAIA in modo indiscriminato."
-            actions={report ? (
-              <button className="btn-secondary" disabled={busy} onClick={() => void handlePreviewApply()} type="button">
-                Preview applicazione
-              </button>
-            ) : null}
-          />
-          {!report ? (
-            <div className="px-6 py-8">
-              <EmptyState icon={SearchIcon} title="Nessun report disponibile" description="Completa un run AdE per vedere differenze e preview di applicazione." />
-            </div>
-          ) : (
-            <div className="space-y-5 px-6 py-6">
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-                <span className="font-medium text-slate-900">Run report:</span> {report.run_id} ·
-                <span className="ml-1 font-medium text-slate-900">staging AdE:</span> {report.counters.staged_particelle} particelle ·
-                <span className="ml-1 font-medium text-slate-900">soglia geometria:</span> {report.geometry_threshold_m} m
-              </div>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                {REPORT_COUNTER_CARDS.map((card) => (
-                  <div className={card.className} key={card.key}>
-                    <p className={`text-xs uppercase tracking-[0.18em] ${card.eyebrowTone}`}>{card.label}</p>
-                    <p className={`mt-2 text-2xl font-semibold ${card.valueTone}`}>{report.counters[card.key]}</p>
-                  </div>
-                ))}
-              </div>
-
-              {preview ? (
-                <div className="rounded-2xl border border-amber-100 bg-amber-50/40 p-4">
-                  <div className="grid gap-4 xl:grid-cols-[1fr_auto] xl:items-start">
-                    <div className="space-y-3">
-                      <p className="text-sm font-semibold text-gray-900">Dry-run apply</p>
-                      <p className="text-sm text-gray-600">
-                        Insert previsti: <span className="font-medium text-gray-900">{preview.counters.insert_new}</span> · update geometria:{" "}
-                        <span className="font-medium text-gray-900">{preview.counters.update_geometry}</span> · ambigui esclusi:{" "}
-                        <span className="font-medium text-gray-900">{preview.counters.skipped_ambiguous}</span>
-                      </p>
-                      <p className="text-sm text-gray-600">
-                        Impatto: <span className="font-medium text-gray-900">{preview.impact.utenze_collegate}</span> utenze,{" "}
-                        <span className="font-medium text-gray-900">{preview.impact.consorzio_units_collegate}</span> unità consorzio,{" "}
-                        <span className="font-medium text-gray-900">{preview.impact.ruolo_particelle_collegate}</span> righe ruolo.
-                      </p>
-                      {preview.warnings.length > 0 ? <p className="text-sm text-amber-700">{preview.warnings.join(" ")}</p> : null}
-                    </div>
-                    <div className="w-full max-w-sm rounded-2xl border border-amber-100 bg-white p-4">
-                      {report.counters.match_ambiguo > 0 ? (
-                        <p className="text-sm font-medium text-rose-700">Apply bloccato: sono presenti match ambigui.</p>
-                      ) : (
-                        <>
-                          <label className="block text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
-                            Conferma scrittura
-                            <input
-                              className="form-control mt-2"
-                              placeholder={confirmationPhrase}
-                              value={confirmText}
-                              onChange={(event) => setConfirmText(event.target.value)}
-                            />
-                          </label>
-                          <button className="btn-primary mt-3 w-full" disabled={!canApply} onClick={() => void handleApply()} type="button">
-                            Applica nuove e geometrie
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-
-              {applyResult ? (
-                <ElaborazioneNoticeCard
-                  title="Apply completato"
-                  description={`Inserite ${applyResult.counters.inserted_new} nuove particelle, aggiornate ${applyResult.counters.updated_geometry} geometrie.`}
-                  tone="success"
-                />
-              ) : null}
-            </div>
-          )}
-        </section>
+        <AdeReportPanel
+          busy={workspace.busy}
+          report={workspace.report}
+          preview={workspace.preview}
+          applyResult={workspace.applyResult}
+          confirmText={workspace.confirmText}
+          setConfirmText={workspace.setConfirmText}
+          handlePreviewApply={busyActions.handlePreviewApply}
+          handleApply={busyActions.handleApply}
+        />
 
         <section className="rounded-3xl border border-[#edf1eb] bg-white shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
           <ElaborazionePanelHeader
@@ -542,20 +426,15 @@ export function ElaborazioniAdeAlignmentWorkspace({ embedded = false }: { embedd
             description="Il GIS resta la superficie di lettura geografica del sistema aggiornato; questa console governa il ciclo operativo del run AdE."
           />
           <div className="grid gap-4 px-6 py-6 md:grid-cols-2">
-            <Link className="rounded-2xl border border-[#dfe7dc] bg-[#fafcf9] p-5 transition hover:border-[#1D4E35] hover:shadow-sm" href="/catasto/gis">
-              <div className="flex items-center gap-3">
-                <GridIcon className="h-5 w-5 text-[#1D4E35]" />
-                <p className="text-sm font-semibold text-gray-900">Apri GIS</p>
-              </div>
-              <p className="mt-2 text-sm text-gray-600">Consulta stato aggiornamento sistema, distretti e differenze cartografiche senza eseguire operazioni runtime.</p>
-            </Link>
-            <Link className="rounded-2xl border border-[#dfe7dc] bg-white p-5 transition hover:border-[#1D4E35] hover:shadow-sm" href="/catasto">
-              <div className="flex items-center gap-3">
-                <SearchIcon className="h-5 w-5 text-[#1D4E35]" />
-                <p className="text-sm font-semibold text-gray-900">Apri dashboard Catasto</p>
-              </div>
-              <p className="mt-2 text-sm text-gray-600">Verifica alert, contatori differenze e stato complessivo dell&apos;allineamento AdE nel dominio Catasto.</p>
-            </Link>
+            {SURFACE_LINKS.map((link) => (
+              <Link className={link.className} href={link.href} key={link.href}>
+                <div className="flex items-center gap-3">
+                  <link.icon className="h-5 w-5 text-[#1D4E35]" />
+                  <p className="text-sm font-semibold text-gray-900">{link.title}</p>
+                </div>
+                <p className="mt-2 text-sm text-gray-600">{link.description}</p>
+              </Link>
+            ))}
           </div>
         </section>
     </div>
