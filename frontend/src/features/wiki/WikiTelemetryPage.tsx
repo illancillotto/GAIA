@@ -1,22 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
 import { FilterPillGroup } from "@/components/network/filter-pill-group";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MetricCard } from "@/components/ui/metric-card";
 import { SearchIcon } from "@/components/ui/icons";
-import {
-  exportWikiTelemetrySeries,
-  getWikiTelemetryRetention,
-  getWikiTelemetrySchedule,
-  getWikiTelemetrySeries,
-  getWikiTelemetrySummary,
-  pruneWikiTelemetry,
-  refreshWikiTelemetry,
-} from "@/lib/api";
-import { getStoredAccessToken } from "@/lib/auth";
-import { errorMessageOr } from "@/lib/presentation";
 import type {
   WikiTelemetryRetention,
   WikiTelemetrySchedule,
@@ -24,13 +13,8 @@ import type {
   WikiTelemetrySummary,
 } from "@/types/api";
 import { buildWikiContextHref } from "./context-links";
-
-const DAY_OPTIONS = [14, 30, 60, 90] as const;
-const GRANULARITY_OPTIONS = [
-  { value: "day", label: "Giornaliera" },
-  { value: "week", label: "Settimanale" },
-  { value: "month", label: "Mensile" },
-] as const;
+import { createWikiTelemetryActions, DAY_OPTIONS, GRANULARITY_OPTIONS, useWikiTelemetryData } from "./useWikiTelemetryData";
+import type { WikiTelemetryData } from "./useWikiTelemetryData";
 
 const DAY_PILL_OPTIONS = DAY_OPTIONS.map((option) => ({ value: String(option), label: `${option}g` })) as ReadonlyArray<{
   value: string;
@@ -76,6 +60,13 @@ function humanizeMode(value: string | null | undefined): string {
 function formatPercent(numerator: number, denominator: number): string {
   if (!denominator) return "0%";
   return `${Math.round((numerator / denominator) * 100)}%`;
+}
+
+type TelemetryCountKey = keyof Omit<WikiTelemetrySummary, "top_tools" | "top_modules" | "top_modes" | "top_fallback_reasons">;
+
+// Every summary count reads 0 until the first load completes (or after a failed load).
+function summaryValue(summary: WikiTelemetrySummary | null, key: TelemetryCountKey): number {
+  return summary?.[key] ?? 0;
 }
 
 function TrendList({
@@ -142,272 +133,204 @@ function TopList({
   );
 }
 
-export function WikiTelemetryPage() {
-  const [days, setDays] = useState<(typeof DAY_OPTIONS)[number]>(30);
-  const [granularity, setGranularity] = useState<(typeof GRANULARITY_OPTIONS)[number]["value"]>("day");
-  const [summary, setSummary] = useState<WikiTelemetrySummary | null>(null);
-  const [schedule, setSchedule] = useState<WikiTelemetrySchedule | null>(null);
-  const [retention, setRetention] = useState<WikiTelemetryRetention | null>(null);
-  const [globalSeries, setGlobalSeries] = useState<WikiTelemetrySeriesPoint[]>([]);
-  const [moduleSeries, setModuleSeries] = useState<WikiTelemetrySeriesPoint[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadTelemetry() {
-      const token = getStoredAccessToken();
-      if (!token) {
-        setError("Sessione non disponibile.");
-        setSummary(null);
-        setGlobalSeries([]);
-        setModuleSeries([]);
-        setLoading(false);
-        return;
-      }
+function HeroStatCard({
+  label,
+  valueSize,
+  value,
+  detail,
+}: {
+  label: string;
+  valueSize: "text-3xl" | "text-xl";
+  value: ReactNode;
+  detail: ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">{label}</p>
+      <p className={`mt-3 ${valueSize} font-semibold text-[#183126]`}>{value}</p>
+      <p className="mt-1 text-sm text-[#61756a]">{detail}</p>
+    </div>
+  );
+}
 
-      setLoading(true);
-      try {
-        const [summaryResponse, globalResponse, scheduleResponse, retentionResponse] = await Promise.all([
-          getWikiTelemetrySummary(token, { days }),
-          getWikiTelemetrySeries(token, { days, dimensionType: "global", granularity }),
-          getWikiTelemetrySchedule(token),
-          getWikiTelemetryRetention(token),
-        ]);
-        const topModule = summaryResponse.top_modules[0]?.key ?? null;
-        const moduleResponse = topModule && topModule !== "n/d"
-          ? await getWikiTelemetrySeries(token, { days, dimensionType: "module", dimensionKey: topModule, granularity })
-          : { items: [] };
-        setSummary(summaryResponse);
-        setSchedule(scheduleResponse);
-        setRetention(retentionResponse);
-        setGlobalSeries(globalResponse.items);
-        setModuleSeries(moduleResponse.items);
-        setError(null);
-      } catch (loadError) {
-        setSummary(null);
-        setSchedule(null);
-        setRetention(null);
-        setGlobalSeries([]);
-        setModuleSeries([]);
-        setError(errorMessageOr(loadError, "Errore caricamento telemetria Wiki"));
-      } finally {
-        setLoading(false);
-      }
-    }
+type WikiTelemetryHeroProps = {
+  telemetry: WikiTelemetryData;
+  granularityLabel: string;
+  topModuleLabel: string;
+  topFallbackLabel: string;
+  handleManualRefresh: () => Promise<void>;
+  handleExportSeries: () => Promise<void>;
+  handlePruneTelemetry: () => Promise<void>;
+};
 
-    void loadTelemetry();
-  }, [days, granularity]);
-
-  const latest = useMemo(() => globalSeries[globalSeries.length - 1] ?? null, [globalSeries]);
-  const topModuleHref = buildWikiContextHref(null, summary?.top_modules[0]?.key ?? null);
-  const successRate = formatPercent(summary?.success_count ?? 0, summary?.total ?? 0);
-  const noMatchRate = formatPercent(summary?.no_match_count ?? 0, summary?.total ?? 0);
-  const docsOnlyRate = formatPercent(summary?.docs_only_count ?? 0, summary?.total ?? 0);
-  const topModuleLabel = humanizeModule(summary?.top_modules[0]?.key);
-  const topFallbackLabel = humanizeFallback(summary?.top_fallback_reasons[0]?.key);
-  const topModeKey = summary?.top_modes[0]?.key;
+function WikiTelemetryHero({
+  telemetry,
+  granularityLabel,
+  topModuleLabel,
+  topFallbackLabel,
+  handleManualRefresh,
+  handleExportSeries,
+  handlePruneTelemetry,
+}: WikiTelemetryHeroProps) {
+  const successRate = formatPercent(summaryValue(telemetry.summary, "success_count"), summaryValue(telemetry.summary, "total"));
+  const noMatchRate = formatPercent(summaryValue(telemetry.summary, "no_match_count"), summaryValue(telemetry.summary, "total"));
+  const docsOnlyRate = formatPercent(summaryValue(telemetry.summary, "docs_only_count"), summaryValue(telemetry.summary, "total"));
+  const topModeKey = telemetry.summary?.top_modes[0]?.key;
   // humanizeMode maps the same declared keys; only the undeclared label differs here.
   const topModeLabel = !topModeKey || topModeKey === "n/d" ? "Nessuna mode dominante" : humanizeMode(topModeKey);
-  const dominantFallbackCount = summary?.top_fallback_reasons[0]?.count ?? 0;
-  const dominantModuleCount = summary?.top_modules[0]?.count ?? 0;
-  const schedulerStatus = schedule?.enabled ? "Job attivo" : "Job disattivo";
-  // `granularity` is typed as one of GRANULARITY_OPTIONS' values and only set from those options, so find() always matches.
-  const granularityLabel = GRANULARITY_OPTIONS.find((item) => item.value === granularity)!.label;
-
-  async function handleManualRefresh() {
-    const token = getStoredAccessToken();
-    if (!token) {
-      setError("Sessione non disponibile.");
-      return;
-    }
-    setRefreshing(true);
-    try {
-      await refreshWikiTelemetry(token, { days });
-      const [summaryResponse, globalResponse] = await Promise.all([
-        getWikiTelemetrySummary(token, { days }),
-        getWikiTelemetrySeries(token, { days, dimensionType: "global", granularity }),
-      ]);
-      setSummary(summaryResponse);
-      setGlobalSeries(globalResponse.items);
-      setError(null);
-    } catch (refreshError) {
-      setError(errorMessageOr(refreshError, "Errore refresh telemetria Wiki"));
-    } finally {
-      setRefreshing(false);
-    }
-  }
-
-  async function handleExportSeries() {
-    const token = getStoredAccessToken();
-    if (!token) {
-      setError("Sessione non disponibile.");
-      return;
-    }
-    try {
-      const blob = await exportWikiTelemetrySeries(token, { days, dimensionType: "global", granularity });
-      const href = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = href;
-      link.download = `wiki-telemetry-global-${granularity}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(href);
-    } catch (downloadError) {
-      setError(errorMessageOr(downloadError, "Errore export telemetria Wiki"));
-    }
-  }
-
-  async function handlePruneTelemetry() {
-    const token = getStoredAccessToken();
-    if (!token) {
-      setError("Sessione non disponibile.");
-      return;
-    }
-    setRefreshing(true);
-    try {
-      await pruneWikiTelemetry(token);
-      const [summaryResponse, globalResponse] = await Promise.all([
-        getWikiTelemetrySummary(token, { days }),
-        getWikiTelemetrySeries(token, { days, dimensionType: "global", granularity }),
-      ]);
-      setSummary(summaryResponse);
-      setGlobalSeries(globalResponse.items);
-      setError(null);
-    } catch (pruneError) {
-      setError(errorMessageOr(pruneError, "Errore prune telemetria Wiki"));
-    } finally {
-      setRefreshing(false);
-    }
-  }
-
-  if (error && !loading && !summary) {
-    return <EmptyState icon={SearchIcon} title="Telemetria Wiki non disponibile" description={error} />;
-  }
+  const dominantFallbackCount = telemetry.summary?.top_fallback_reasons[0]?.count ?? 0;
+  const dominantModuleCount = telemetry.summary?.top_modules[0]?.count ?? 0;
+  const schedulerStatus = telemetry.schedule?.enabled ? "Job attivo" : "Job disattivo";
 
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-[28px] border border-[#d7dfd6] bg-[radial-gradient(circle_at_top_left,_rgba(221,238,227,0.95),_rgba(248,246,239,0.98)_55%,_rgba(255,255,255,0.99))] p-6 shadow-sm">
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.95fr)]">
-          <div className="space-y-5">
-            <div className="inline-flex items-center rounded-full border border-white/70 bg-white/75 px-4 py-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#1D4E35] shadow-sm">
-              Osservabilità Wiki
-            </div>
-            <div className="space-y-3">
-              <h2 className="max-w-3xl text-3xl font-semibold tracking-tight text-[#1b3126]">
-                Telemetria operativa su volumi, fallback e qualità delle risposte del Wiki Agent.
-              </h2>
-              <p className="max-w-3xl text-sm leading-7 text-[#3f5a4d]">
-                Vista storica per capire dove il Wiki risponde bene, dove degrada su docs only o no match e come si muovono
-                moduli, mode operative e latenza percepita.
-              </p>
-            </div>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Success rate</p>
-                <p className="mt-3 text-3xl font-semibold text-[#183126]">{successRate}</p>
-                <p className="mt-1 text-sm text-[#61756a]">{(summary?.success_count ?? 0).toLocaleString("it-IT")} risposte utili</p>
-              </div>
-              <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Top modulo</p>
-                <p className="mt-3 text-xl font-semibold text-[#183126]">{topModuleLabel}</p>
-                <p className="mt-1 text-sm text-[#61756a]">{dominantModuleCount.toLocaleString("it-IT")} ricorrenze osservate</p>
-              </div>
-              <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">Fallback docs</p>
-                <p className="mt-3 text-3xl font-semibold text-[#183126]">{docsOnlyRate}</p>
-                <p className="mt-1 text-sm text-[#61756a]">{(summary?.docs_only_count ?? 0).toLocaleString("it-IT")} casi docs only</p>
-              </div>
-              <div className="rounded-2xl border border-white/70 bg-white/82 px-4 py-4 shadow-sm">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6b7f74]">No match</p>
-                <p className="mt-3 text-3xl font-semibold text-[#183126]">{noMatchRate}</p>
-                <p className="mt-1 text-sm text-[#61756a]">latenza media {formatLatency(summary?.avg_latency_ms ?? 0)}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div className="rounded-3xl border border-sky-200 bg-sky-50/70 p-4">
-              <p className="text-sm font-semibold text-sky-900">Finestra osservazione</p>
-              <p className="mt-2 text-sm text-sky-800">
-                Perimetro corrente: ultimi <span className="font-semibold">{days}</span> giorni con granularità{" "}
-                <span className="font-semibold">
-                  {granularityLabel.toLowerCase()}
-                </span>.
-              </p>
-            </div>
-            <div className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-4">
-              <p className="text-sm font-semibold text-emerald-900">Segnale rapido</p>
-              <div className="mt-2 space-y-2 text-sm text-emerald-900">
-                <p>{schedulerStatus}{schedule ? ` · ${schedule.cron} · ${schedule.timezone}` : ""}</p>
-                <p>Mode dominante: <span className="font-semibold">{topModeLabel}</span></p>
-                <p>Fallback prevalente: <span className="font-semibold">{topFallbackLabel}</span>{dominantFallbackCount ? ` · ${dominantFallbackCount} casi` : ""}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => void handleManualRefresh()}
-                disabled={refreshing}
-              >
-                {refreshing ? "Refresh..." : "Refresh metriche"}
-              </button>
-              <button type="button" className="btn-secondary" onClick={() => void handleExportSeries()}>
-                Export CSV
-              </button>
-              <button type="button" className="btn-secondary" onClick={() => void handlePruneTelemetry()} disabled={refreshing}>
-                Prune retention
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-[28px] border border-[#e3e6dc] bg-white p-5 shadow-sm">
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-[#223d30]">Contesto analisi</p>
-          <p className="text-sm text-[#5f6e67]">Scegli finestra e granularità per rileggere trend, moduli dominanti e breakdown fallback.</p>
-        </div>
-        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="space-y-3">
-            <label className="space-y-2">
-              <span className="text-xs font-medium uppercase tracking-wide text-gray-400">Finestra</span>
-              <select
-                className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-[#1D4E35] focus:ring-2 focus:ring-[#1D4E35]/10"
-                value={days}
-                onChange={(event) => setDays(Number(event.target.value) as (typeof DAY_OPTIONS)[number])}
-              >
-                {DAY_OPTIONS.map((option) => (
-                  <option key={option} value={option}>{option} giorni</option>
-                ))}
-              </select>
-            </label>
-            <FilterPillGroup
-              options={DAY_PILL_OPTIONS}
-              value={String(days)}
-              onChange={(value) => setDays(Number(value) as (typeof DAY_OPTIONS)[number])}
-            />
+    <section className="overflow-hidden rounded-[28px] border border-[#d7dfd6] bg-[radial-gradient(circle_at_top_left,_rgba(221,238,227,0.95),_rgba(248,246,239,0.98)_55%,_rgba(255,255,255,0.99))] p-6 shadow-sm">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.95fr)]">
+        <div className="space-y-5">
+          <div className="inline-flex items-center rounded-full border border-white/70 bg-white/75 px-4 py-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#1D4E35] shadow-sm">
+            Osservabilità Wiki
           </div>
           <div className="space-y-3">
-            <label className="space-y-2">
-              <span className="text-xs font-medium uppercase tracking-wide text-gray-400">Granularità</span>
-              <select
-                className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-[#1D4E35] focus:ring-2 focus:ring-[#1D4E35]/10"
-                value={granularity}
-                onChange={(event) => setGranularity(event.target.value as (typeof GRANULARITY_OPTIONS)[number]["value"])}
-              >
-                {GRANULARITY_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-            </label>
-            <FilterPillGroup options={GRANULARITY_PILL_OPTIONS} value={granularity} onChange={setGranularity} />
+            <h2 className="max-w-3xl text-3xl font-semibold tracking-tight text-[#1b3126]">
+              Telemetria operativa su volumi, fallback e qualità delle risposte del Wiki Agent.
+            </h2>
+            <p className="max-w-3xl text-sm leading-7 text-[#3f5a4d]">
+              Vista storica per capire dove il Wiki risponde bene, dove degrada su docs only o no match e come si muovono
+              moduli, mode operative e latenza percepita.
+            </p>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <HeroStatCard label="Success rate" valueSize="text-3xl" value={successRate} detail={<>{summaryValue(telemetry.summary, "success_count").toLocaleString("it-IT")} risposte utili</>} />
+            <HeroStatCard label="Top modulo" valueSize="text-xl" value={topModuleLabel} detail={<>{dominantModuleCount.toLocaleString("it-IT")} ricorrenze osservate</>} />
+            <HeroStatCard label="Fallback docs" valueSize="text-3xl" value={docsOnlyRate} detail={<>{summaryValue(telemetry.summary, "docs_only_count").toLocaleString("it-IT")} casi docs only</>} />
+            <HeroStatCard label="No match" valueSize="text-3xl" value={noMatchRate} detail={<>latenza media {formatLatency(summaryValue(telemetry.summary, "avg_latency_ms"))}</>} />
           </div>
         </div>
-      </section>
 
+        <div className="space-y-3">
+          <div className="rounded-3xl border border-sky-200 bg-sky-50/70 p-4">
+            <p className="text-sm font-semibold text-sky-900">Finestra osservazione</p>
+            <p className="mt-2 text-sm text-sky-800">
+              Perimetro corrente: ultimi <span className="font-semibold">{telemetry.days}</span> giorni con granularità{" "}
+              <span className="font-semibold">
+                {granularityLabel.toLowerCase()}
+              </span>.
+            </p>
+          </div>
+          <div className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <p className="text-sm font-semibold text-emerald-900">Segnale rapido</p>
+            <div className="mt-2 space-y-2 text-sm text-emerald-900">
+              <p>{schedulerStatus}{telemetry.schedule ? ` · ${telemetry.schedule.cron} · ${telemetry.schedule.timezone}` : ""}</p>
+              <p>Mode dominante: <span className="font-semibold">{topModeLabel}</span></p>
+              <p>Fallback prevalente: <span className="font-semibold">{topFallbackLabel}</span>{dominantFallbackCount ? ` · ${dominantFallbackCount} casi` : ""}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => void handleManualRefresh()}
+              disabled={telemetry.refreshing}
+            >
+              {telemetry.refreshing ? "Refresh..." : "Refresh metriche"}
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => void handleExportSeries()}>
+              Export CSV
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => void handlePruneTelemetry()} disabled={telemetry.refreshing}>
+              Prune retention
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type WikiTelemetryFiltersProps = {
+  days: (typeof DAY_OPTIONS)[number];
+  setDays: (value: (typeof DAY_OPTIONS)[number]) => void;
+  granularity: (typeof GRANULARITY_OPTIONS)[number]["value"];
+  setGranularity: (value: (typeof GRANULARITY_OPTIONS)[number]["value"]) => void;
+};
+
+function WikiTelemetryFilters({
+  days,
+  setDays,
+  granularity,
+  setGranularity,
+}: WikiTelemetryFiltersProps) {
+  return (
+    <section className="rounded-[28px] border border-[#e3e6dc] bg-white p-5 shadow-sm">
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-[#223d30]">Contesto analisi</p>
+        <p className="text-sm text-[#5f6e67]">Scegli finestra e granularità per rileggere trend, moduli dominanti e breakdown fallback.</p>
+      </div>
+      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="space-y-3">
+          <label className="space-y-2">
+            <span className="text-xs font-medium uppercase tracking-wide text-gray-400">Finestra</span>
+            <select
+              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-[#1D4E35] focus:ring-2 focus:ring-[#1D4E35]/10"
+              value={days}
+              onChange={(event) => setDays(Number(event.target.value) as (typeof DAY_OPTIONS)[number])}
+            >
+              {DAY_OPTIONS.map((option) => (
+                <option key={option} value={option}>{option} giorni</option>
+              ))}
+            </select>
+          </label>
+          <FilterPillGroup
+            options={DAY_PILL_OPTIONS}
+            value={String(days)}
+            onChange={(value) => setDays(Number(value) as (typeof DAY_OPTIONS)[number])}
+          />
+        </div>
+        <div className="space-y-3">
+          <label className="space-y-2">
+            <span className="text-xs font-medium uppercase tracking-wide text-gray-400">Granularità</span>
+            <select
+              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-[#1D4E35] focus:ring-2 focus:ring-[#1D4E35]/10"
+              value={granularity}
+              onChange={(event) => setGranularity(event.target.value as (typeof GRANULARITY_OPTIONS)[number]["value"])}
+            >
+              {GRANULARITY_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <FilterPillGroup options={GRANULARITY_PILL_OPTIONS} value={granularity} onChange={setGranularity} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type WikiTelemetryMetricCardsProps = {
+  summary: WikiTelemetrySummary | null;
+  schedule: WikiTelemetrySchedule | null;
+  retention: WikiTelemetryRetention | null;
+  latest: WikiTelemetrySeriesPoint | null;
+  days: (typeof DAY_OPTIONS)[number];
+  granularityLabel: string;
+  topModuleLabel: string;
+  topModuleHref: string | null;
+  topFallbackLabel: string;
+};
+
+function WikiTelemetryMetricCards({
+  summary,
+  schedule,
+  retention,
+  latest,
+  days,
+  granularityLabel,
+  topModuleLabel,
+  topModuleHref,
+  topFallbackLabel,
+}: WikiTelemetryMetricCardsProps) {
+  return (
+    <>
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Scheduler" value={schedule?.enabled ? "Attivo" : "Disattivo"} sub={schedule ? `${schedule.cron} · ${schedule.timezone}` : "Config non disponibile"} />
         <MetricCard label="Lookback job" value={(schedule?.lookback_days ?? 0).toLocaleString("it-IT")} sub="Giorni ricostruiti dal job" />
@@ -422,50 +345,98 @@ export function WikiTelemetryPage() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <MetricCard label="Richieste" value={(summary?.total ?? 0).toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} />
-        <MetricCard label="Successi" value={(summary?.success_count ?? 0).toLocaleString("it-IT")} sub="Tool/docs riusciti" variant="success" />
-        <MetricCard label="Denied" value={(summary?.denied_count ?? 0).toLocaleString("it-IT")} sub="Policy o failure" variant="danger" />
-        <MetricCard label="No match" value={(summary?.no_match_count ?? 0).toLocaleString("it-IT")} sub="Nessun dato utile" variant="warning" />
+        <MetricCard label="Richieste" value={summaryValue(summary, "total").toLocaleString("it-IT")} sub={`Ultimi ${days} giorni`} />
+        <MetricCard label="Successi" value={summaryValue(summary, "success_count").toLocaleString("it-IT")} sub="Tool/docs riusciti" variant="success" />
+        <MetricCard label="Denied" value={summaryValue(summary, "denied_count").toLocaleString("it-IT")} sub="Policy o failure" variant="danger" />
+        <MetricCard label="No match" value={summaryValue(summary, "no_match_count").toLocaleString("it-IT")} sub="Nessun dato utile" variant="warning" />
         <MetricCard
           label="Latenza media"
-          value={formatLatency(summary?.avg_latency_ms ?? 0)}
+          value={formatLatency(summaryValue(summary, "avg_latency_ms"))}
           sub={latest ? `Ultimo periodo ${latest.period_label}` : "Nessun punto storico"}
           variant="info"
         />
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Docs only" value={(summary?.docs_only_count ?? 0).toLocaleString("it-IT")} sub="Fallback puri" />
-        <MetricCard label="Live / Logic / Hybrid" value={`${summary?.live_count ?? 0} / ${summary?.logic_count ?? 0} / ${summary?.hybrid_count ?? 0}`} sub="Distribuzione mode" />
+        <MetricCard label="Docs only" value={summaryValue(summary, "docs_only_count").toLocaleString("it-IT")} sub="Fallback puri" />
+        <MetricCard label="Live / Logic / Hybrid" value={`${summaryValue(summary, "live_count")} / ${summaryValue(summary, "logic_count")} / ${summaryValue(summary, "hybrid_count")}`} sub="Distribuzione mode" />
         <MetricCard label="Top modulo" value={topModuleLabel} sub={`Ricorrenze ${summary?.top_modules[0]?.count ?? 0}`} />
         <MetricCard label="Top fallback" value={topFallbackLabel} sub={`Ricorrenze ${summary?.top_fallback_reasons[0]?.count ?? 0}`} />
       </section>
+    </>
+  );
+}
+
+export function WikiTelemetryPage() {
+  const telemetry = useWikiTelemetryData();
+  const actions = createWikiTelemetryActions(telemetry);
+
+  const topModuleHref = buildWikiContextHref(null, telemetry.summary?.top_modules[0]?.key ?? null);
+  const topModuleLabel = humanizeModule(telemetry.summary?.top_modules[0]?.key);
+  const topFallbackLabel = humanizeFallback(telemetry.summary?.top_fallback_reasons[0]?.key);
+  // `granularity` is typed as one of GRANULARITY_OPTIONS' values and only set from those options, so find() always matches.
+  const granularityLabel = GRANULARITY_OPTIONS.find((item) => item.value === telemetry.granularity)!.label;
+
+  if (telemetry.error && !telemetry.loading && !telemetry.summary) {
+    return <EmptyState icon={SearchIcon} title="Telemetria Wiki non disponibile" description={telemetry.error} />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <WikiTelemetryHero
+        telemetry={telemetry}
+        granularityLabel={granularityLabel}
+        topModuleLabel={topModuleLabel}
+        topFallbackLabel={topFallbackLabel}
+        handleManualRefresh={actions.handleManualRefresh}
+        handleExportSeries={actions.handleExportSeries}
+        handlePruneTelemetry={actions.handlePruneTelemetry}
+      />
+
+      <WikiTelemetryFilters
+        days={telemetry.days}
+        setDays={telemetry.setDays}
+        granularity={telemetry.granularity}
+        setGranularity={telemetry.setGranularity}
+      />
+
+      <WikiTelemetryMetricCards
+        summary={telemetry.summary}
+        schedule={telemetry.schedule}
+        retention={telemetry.retention}
+        latest={telemetry.latest}
+        days={telemetry.days}
+        granularityLabel={granularityLabel}
+        topModuleLabel={topModuleLabel}
+        topModuleHref={topModuleHref}
+        topFallbackLabel={topFallbackLabel}
+      />
 
       <section className="grid gap-4 xl:grid-cols-4">
-        <TopList title="Top tool" items={summary?.top_tools ?? []} />
-        <TopList title="Top moduli" items={summary?.top_modules ?? []} hrefBuilder={(key) => buildWikiContextHref(null, key)} formatter={humanizeModule} />
-        <TopList title="Top mode" items={summary?.top_modes ?? []} formatter={humanizeMode} />
-        <TopList title="Top fallback" items={summary?.top_fallback_reasons ?? []} formatter={humanizeFallback} />
+        <TopList title="Top tool" items={telemetry.summary?.top_tools ?? []} />
+        <TopList title="Top moduli" items={telemetry.summary?.top_modules ?? []} hrefBuilder={(key) => buildWikiContextHref(null, key)} formatter={humanizeModule} />
+        <TopList title="Top mode" items={telemetry.summary?.top_modes ?? []} formatter={humanizeMode} />
+        <TopList title="Top fallback" items={telemetry.summary?.top_fallback_reasons ?? []} formatter={humanizeFallback} />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-3">
-        <TrendList title="Trend richieste" items={globalSeries} valueKey="total" />
-        <TrendList title="Trend denied" items={globalSeries} valueKey="denied_count" />
-        <TrendList title="Trend no match" items={globalSeries} valueKey="no_match_count" />
+        <TrendList title="Trend richieste" items={telemetry.globalSeries} valueKey="total" />
+        <TrendList title="Trend denied" items={telemetry.globalSeries} valueKey="denied_count" />
+        <TrendList title="Trend no match" items={telemetry.globalSeries} valueKey="no_match_count" />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-2">
-        <TrendList title="Trend docs only" items={globalSeries} valueKey="docs_only_count" />
+        <TrendList title="Trend docs only" items={telemetry.globalSeries} valueKey="docs_only_count" />
         <TrendList
-          title={`Trend top modulo${summary?.top_modules[0]?.key ? `: ${humanizeModule(summary.top_modules[0].key)}` : ""}`}
-          items={moduleSeries}
+          title={`Trend top modulo${telemetry.summary?.top_modules[0]?.key ? `: ${humanizeModule(telemetry.summary.top_modules[0].key)}` : ""}`}
+          items={telemetry.moduleSeries}
           valueKey="total"
           href={topModuleHref}
         />
       </section>
 
-      {error ? (
-        <article className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</article>
+      {telemetry.error ? (
+        <article className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{telemetry.error}</article>
       ) : null}
     </div>
   );
