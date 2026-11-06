@@ -12,7 +12,12 @@ import {
   hasUnsavedSectionDraftChanges,
   type SectionOverrideValue,
 } from "./section-permissions";
-import { ModuleComponentCard, ModuleComponentsFilters } from "./module-components-modal-parts";
+import {
+  ModuleComponentsFooter,
+  ModuleComponentsFrame,
+  ModuleComponentsHeader,
+  ModuleComponentsList,
+} from "./module-components-modal-sections";
 import { formatPresenceRecency, getRoleBadgeVariant, PresenceVisibilityBadge, UserPresenceCell, UserStatusBadge } from "./user-table-cells";
 import { ProtectedPage } from "@/components/app/protected-page";
 import { DataTable } from "@/components/table/data-table";
@@ -1426,6 +1431,25 @@ type ModuleComponentsModalProps = {
   visibleSections: SectionResponse[];
 };
 
+function useModuleComponentsModalClose(onClose: () => void) {
+  const requestClose = useCallback(() => {
+    onClose();
+  }, [onClose]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        requestClose();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [requestClose]);
+
+  return requestClose;
+}
+
 function ModuleComponentsModal({
   canEditSectionOverrides,
   enabled,
@@ -1447,20 +1471,7 @@ function ModuleComponentsModal({
   setSectionDraft,
   visibleSections,
 }: ModuleComponentsModalProps) {
-  const requestClose = useCallback(() => {
-    onClose();
-  }, [onClose]);
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        requestClose();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [requestClose]);
+  const requestClose = useModuleComponentsModalClose(onClose);
 
   const busy = saving || permissionsLoading;
   const closeButton = (
@@ -1480,92 +1491,41 @@ function ModuleComponentsModal({
   );
 
   return (
-    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-[#0f1720]/40 px-4 py-8">
-      <button aria-label="Chiudi componenti modulo" className="absolute inset-0" type="button" onClick={requestClose} />
-      <div className="relative z-10 flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-[#dfe7dc] bg-white shadow-[0_32px_80px_rgba(15,23,32,0.22)]">
-        <div className="border-b border-[#e7eee5] bg-[linear-gradient(180deg,#f8fbf8,#ffffff)] px-6 py-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Componenti modulo</p>
-              <h3 className="mt-1 text-2xl font-semibold text-[#1D4E35]">{moduleLabel}</h3>
-              <p className="mt-2 max-w-2xl text-sm text-gray-600">{moduleDescription}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {enabled ? (
-                <Badge variant="success">Modulo abilitato</Badge>
-              ) : (
-                <Badge variant="neutral">Modulo disattivato</Badge>
-              )}
-              <Badge variant="neutral">{sections.length} componenti</Badge>
-              {showUnsavedChanges ? <Badge variant="warning">Modifiche non salvate</Badge> : null}
-              {canEditSectionOverrides ? (
-                <Badge variant="warning">Permessi modificabili</Badge>
-              ) : (
-                <Badge variant="neutral">Sola lettura</Badge>
-              )}
-              {closeButton}
-              {saveButton}
-            </div>
-          </div>
-
-          <ModuleComponentsFilters
-            enabled={enabled}
-            overrideOnly={overrideOnly}
-            searchTerm={searchTerm}
-            setOverrideOnly={setOverrideOnly}
-            setSearchTerm={setSearchTerm}
-            visibleCount={visibleSections.length}
-          />
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          {permissionsLoading ? (
-            <p className="text-sm text-gray-500">Caricamento permessi in corso...</p>
-          ) : !visibleSections.length ? (
-            <div className="rounded-2xl border border-dashed border-[#d9e3d7] bg-[#fbfcfb] px-4 py-5 text-sm text-gray-500">
-              Nessun componente visibile con i filtri attivi per questo modulo.
-            </div>
-          ) : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {visibleSections.map((section) => (
-                <ModuleComponentCard
-                  key={section.id}
-                  canEditSectionOverrides={canEditSectionOverrides}
-                  draftValue={sectionDraft[section.id]}
-                  enabled={enabled}
-                  hasOverride={sectionOverridesById.has(section.id)}
-                  resolved={resolvedPermissions.find((item) => item.section_key === section.key)}
-                  saving={saving}
-                  section={section}
-                  setSectionDraft={setSectionDraft}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="border-t border-[#e7eee5] bg-[#fcfdfc] px-6 py-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-gray-500">
-              {showUnsavedChanges
-                ? "Ci sono modifiche locali non ancora salvate."
-                : "Nessuna modifica locale in sospeso."}
-            </p>
-            <div className="flex flex-wrap gap-3">
-              {closeButton}
-              <button
-                className="btn-secondary"
-                disabled={busy}
-                onClick={() => setSectionDraft(buildSectionDraftFromOverrides(Array.from(sectionOverridesById.values())))}
-                type="button"
-              >
-                Ripristina draft
-              </button>
-              {saveButton}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <ModuleComponentsFrame onClose={requestClose}>
+      <ModuleComponentsHeader
+        canEditSectionOverrides={canEditSectionOverrides}
+        closeButton={closeButton}
+        enabled={enabled}
+        moduleDescription={moduleDescription}
+        moduleLabel={moduleLabel}
+        overrideOnly={overrideOnly}
+        saveButton={saveButton}
+        searchTerm={searchTerm}
+        sectionCount={sections.length}
+        setOverrideOnly={setOverrideOnly}
+        setSearchTerm={setSearchTerm}
+        showUnsavedChanges={showUnsavedChanges}
+        visibleCount={visibleSections.length}
+      />
+      <ModuleComponentsList
+        canEditSectionOverrides={canEditSectionOverrides}
+        enabled={enabled}
+        permissionsLoading={permissionsLoading}
+        resolvedPermissions={resolvedPermissions}
+        saving={saving}
+        sectionDraft={sectionDraft}
+        sectionOverridesById={sectionOverridesById}
+        setSectionDraft={setSectionDraft}
+        visibleSections={visibleSections}
+      />
+      <ModuleComponentsFooter
+        busy={busy}
+        closeButton={closeButton}
+        saveButton={saveButton}
+        sectionOverridesById={sectionOverridesById}
+        setSectionDraft={setSectionDraft}
+        showUnsavedChanges={showUnsavedChanges}
+      />
+    </ModuleComponentsFrame>
   );
 }
