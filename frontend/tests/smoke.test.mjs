@@ -467,7 +467,10 @@ test("bonifica sync workspace exposes final import report panel", () => {
 });
 
 test("operazioni dashboard exposes quick search for vehicles, activities, reports and cases", () => {
-  const operazioniDashboard = read("src/app/operazioni/page.tsx");
+  const operazioniDashboard = [
+    read("src/app/operazioni/page.tsx"),
+    read("src/components/operazioni/dashboard/use-operazioni-dashboard-data.ts"),
+  ].join("\n");
 
   assert.match(operazioniDashboard, /useDeferredValue/);
   assert.match(operazioniDashboard, /QuickSearchInput/);
