@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 
-import { createAttachmentPreviewActions, createCaseActions } from "@/app/operazioni/pratiche/[id]/pratica-detail-actions";
+import { createCaseActions } from "@/app/operazioni/pratiche/[id]/pratica-detail-actions";
 import {
   formatCaseDate,
   PraticaActionsPanel,
@@ -12,6 +12,7 @@ import {
   PraticaWorkflowPanel,
 } from "@/app/operazioni/pratiche/[id]/pratica-detail-panels";
 import { usePraticaDetailState } from "@/app/operazioni/pratiche/[id]/use-pratica-detail-state";
+import { createAttachmentPreviewActions } from "@/components/operazioni/attachment-preview-actions";
 import { OperazioniAttachmentPreviewDialog } from "@/components/operazioni/attachment-preview-dialog";
 import {
   OperazioniBreadcrumb,
