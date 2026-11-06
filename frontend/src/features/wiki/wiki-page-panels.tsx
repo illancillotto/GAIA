@@ -3,7 +3,7 @@
 import type { Dispatch, SetStateAction } from "react";
 
 import { cn } from "@/lib/cn";
-import type { WikiArticleGroup, WikiConversationSummary } from "./types";
+import type { WikiArticleGroup, WikiChatMessage, WikiConversationSummary, WikiRequest } from "./types";
 
 export function formatArticleLabel(sourceFile: string): string {
   const filename = sourceFile.slice(sourceFile.lastIndexOf("/") + 1);
@@ -209,6 +209,56 @@ export function WikiArticleContentPanel({ selected }: { selected: WikiArticleGro
             Seleziona un documento dall&apos;indice per vedere il contenuto.
           </div>
         )}
+      </div>
+    </article>
+  );
+}
+
+export function WikiPageHeaderCard({ articles, messages }: { articles: WikiArticleGroup[]; messages: WikiChatMessage[] }) {
+  return (
+    <article className="panel-card border-[#e7eee8] bg-gradient-to-r from-white via-[#fbfcf8] to-[#f3f7f0] px-5 py-4">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="label-caption text-[#1D4E35]">Knowledge Base</p>
+            <span className="rounded-full bg-[#eaf4ec] px-2.5 py-1 text-[11px] font-semibold text-[#1D4E35]">
+              {articles.length} documenti
+            </span>
+            <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-600 ring-1 ring-[#dbe7dc]">
+              {messages.length} messaggi
+            </span>
+          </div>
+          <h3 className="mt-2 font-newsreader text-2xl text-[#173224]">Wiki operativa GAIA</h3>
+          <p className="mt-1 max-w-3xl text-sm text-gray-600">
+            Indice, assistente e documento nello stesso workspace. L&apos;assistente resta subito visibile senza scorrere la pagina.
+          </p>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function WikiMyRequestsPanel({ myRequests }: { myRequests: WikiRequest[] }) {
+  return (
+    <article className="panel-card">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="label-caption text-[#1D4E35]">Le tue richieste</p>
+          <p className="mt-1 text-sm text-gray-500">Ultime segnalazioni registrate dal tuo account nel supporto Wiki.</p>
+        </div>
+        <a href="/wiki/support" className="text-sm font-medium text-[#1D4E35] underline underline-offset-2">Vai al supporto</a>
+      </div>
+      <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {myRequests.length > 0 ? myRequests.map((item) => (
+          <div key={item.id} className="rounded-2xl border border-gray-200 bg-[#fafaf7] px-4 py-3">
+            <div className="flex flex-wrap gap-2">
+              <span className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-700">{item.request_type}</span>
+              <span className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-700">{item.status}</span>
+              {item.module_key ? <span className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-600">{item.module_key}</span> : null}
+            </div>
+            <p className="mt-2 text-sm font-medium text-gray-900">{item.user_question}</p>
+          </div>
+        )) : <p className="text-sm text-gray-400">Nessuna richiesta registrata dal tuo account.</p>}
       </div>
     </article>
   );
