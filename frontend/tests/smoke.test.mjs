@@ -84,7 +84,11 @@ test("layout includes app shell, sidebar and topbar", () => {
 });
 
 test("catasto stays minimal while elaborazioni wires api client and realtime workflow", () => {
-  const dashboardPage = read("src/app/catasto/page.tsx");
+  const dashboardPage = [
+    read("src/app/catasto/page.tsx"),
+    read("src/components/catasto/dashboard/dashboard-sections.tsx"),
+    read("src/components/catasto/dashboard/use-catasto-dashboard-data.ts"),
+  ].join("\n");
   const catastoSettingsPage = read("src/app/catasto/settings/page.tsx");
   const catastoCapacitasPage = read("src/app/catasto/capacitas/page.tsx");
   const catastoPageWrapper = read("src/components/catasto/catasto-page.tsx");
