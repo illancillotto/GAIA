@@ -168,6 +168,14 @@ def git(root, *arguments):
     ).stdout
 
 
+@pytest.fixture(autouse=True)
+def k815_alone(tool, monkeypatch):
+    # These contracts measure the K815 settlement alone; the K1171 assignment
+    # that may follow it is covered, on the same scenarios, by
+    # test_complexity_anonymous_assignment.py.
+    monkeypatch.setattr(tool, "settle_anonymous_assignment", lambda *arguments: None)
+
+
 @pytest.fixture
 def repository(tool, tmp_path, monkeypatch):
     monkeypatch.setattr(tool, "ROOT", tmp_path)

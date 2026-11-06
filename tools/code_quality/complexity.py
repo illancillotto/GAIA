@@ -14,6 +14,7 @@ import fnmatch
 import functools
 import hashlib
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -21,7 +22,7 @@ import tempfile
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 SCHEMA_VERSION = 2
@@ -72,6 +73,14 @@ LOC_TRADE_METRICS = ("cognitive", "cyclomatic")
 FILE_LOC_IMPORT_REASON = "file_loc_import_lines"
 FILE_LOC_TRADE_REASON = "file_loc_complexity_trade"
 FILE_LOC_TRADE_MAX_DELTA = 5
+ANONYMOUS_MARKERS = ("<anonymous>", "<callback>")
+ANONYMOUS_ASSIGNMENT_REASON = "anonymous_assignment_settled"
+# Search budget of one anonymous group (K1171): beyond it the finding stays.
+ANONYMOUS_ASSIGNMENT_MAX_STEPS = 20000
+JS_IMPORT_SPECIFIER = re.compile(r"""\bfrom\s+["'](\.{1,2}/[^"']+|@/[^"']+)["']""")
+JS_IMPORT_SUFFIXES = (
+    "", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.js", "/index.jsx"
+)
 PY_NON_AST_LINE_BREAKS = re.compile("[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
 
 
@@ -1389,6 +1398,210 @@ def settle_identity_tie(current, report, baseline, context):
     return evidence, pairs, {id(call) for call in new_rest}
 
 
+def is_anonymous_callable(call):
+    return any(marker in call["name"] for marker in ANONYMOUS_MARKERS)
+
+
+def source_fence_image(call, mapping, before):
+    # The baseline lines strictly between the nearest unchanged lines around
+    # the current span: the region the span may have replaced or kept.
+    lead = max((old for new, old in mapping.items() if new < call["line"]), default=0)
+    trail = min(
+        (old for new, old in mapping.items() if new > call["end_line"]), default=len(before) + 1
+    )
+    return lead, trail
+
+
+def within_budget(current, owner):
+    return all(current[m] <= owner.get(m, 0) for m in PRIMARY)
+
+
+def source_anchors(current, old_open, occurrences, before, after):
+    # Unproven baseline callables sharing with the current span a line text
+    # that no other unproven current span has: content ties the current
+    # callable to each of them, wherever the diff aligned its lines.
+    distinctive = {text for text in span_texts(after, current) if occurrences[text] == 1}
+    return [owner for owner in old_open if distinctive & span_texts(before, owner)]
+
+
+def imported_source_paths(path, lines):
+    # Repository paths a JS/TS source imports, relatively or through the
+    # frontend ``@/`` alias, with each resolvable extension or index file.
+    imported = set()
+    for spec in JS_IMPORT_SPECIFIER.findall("\n".join(lines)):
+        if spec.startswith("@/"):
+            base = "frontend/src/" + spec[2:]
+        else:
+            base = str(PurePosixPath(path).parent / spec)
+        base = posixpath.normpath(base)
+        imported |= {base + suffix for suffix in JS_IMPORT_SUFFIXES}
+    return imported
+
+
+def departed_callables(old_open, current, report, context, after):
+    # Baseline callables that left the path: each consumes a distinct wholly
+    # added callable, with the same name, fingerprint and metrics, of a
+    # module the current source imports (a move into a hook or module).
+    # Consumed callables stay claimed for the whole comparison.
+    claimed = context.setdefault("departures", set())
+    imported = imported_source_paths(current["path"], after)
+    movers = [call for call in report["callables"]
+              if call["path"] in imported and call["name"] == current["name"]
+              and id(call) not in claimed
+              and callable_is_wholly_added(call, context["added_lines"])]
+    departed = []
+    for owner in old_open:
+        for mover in movers:
+            if (mover.get("fingerprint") == owner.get("fingerprint")
+                    and metric_tuple(mover) == metric_tuple(owner)
+                    and not any(mover is used for used in departed)):
+                departed.append(mover)
+                break
+    return departed
+
+
+def anonymous_assignment(options, rivals, slack):
+    """Depth-first search, within ANONYMOUS_ASSIGNMENT_MAX_STEPS, of one
+    injective assignment: current callable ``index`` takes a distinct owner
+    from ``options[index]`` (None stands for new); every new one leaves no
+    region rival (``rivals[index]``) that is not taken from inside its own
+    region, so an edit in place is never new; at most ``slack`` are new.
+    Returns the chosen owners, or None when no assignment exists, and the
+    steps spent; reaching the limit refuses (fail-closed)."""
+    chosen, steps = [], 0
+
+    def extend(index):
+        nonlocal steps
+        steps += 1
+        if steps > ANONYMOUS_ASSIGNMENT_MAX_STEPS:
+            raise OverflowError
+        used = {id(owner) for owner in chosen if owner is not None}
+        if index == len(options):
+            local = {id(owner) for slot, owner in enumerate(chosen)
+                     if any(owner is rival for rival in rivals[slot])}
+            return all(owner is not None or all(id(rival) in local for rival in rivals[slot])
+                       for slot, owner in enumerate(chosen))
+        fresh = sum(owner is None for owner in chosen)
+        for owner in options[index]:
+            if (id(owner) in used) if owner is not None else fresh >= slack:
+                continue
+            chosen.append(owner)
+            if extend(index + 1):
+                return True
+            chosen.pop()
+        return False
+
+    try:
+        found = extend(0)
+    except OverflowError:
+        return None, steps
+    return (chosen if found else None), steps
+
+
+def assignment_options(new_open, old_open, snapshot, added_lines):
+    # Per unproven current callable: the owners it may take (its region, or a
+    # structurally identical one anywhere; only its anchors when content ties
+    # it to baseline callables, and nothing if it outgrows any anchor, since
+    # each may be its origin) without a primary metric growing, then None when
+    # it may be new (wholly added, no anchor).
+    mapping, before, after, occurrences = snapshot
+    options, rivals = [], []
+    for current in new_open:
+        lead, trail = source_fence_image(current, mapping, before)
+        region = [owner for owner in old_open if owner["line"] < trail and owner["end_line"] > lead]
+        anchors = source_anchors(current, old_open, occurrences, before, after)
+        allowed = [owner for owner in old_open
+                   if (any(owner is anchor for anchor in anchors) if anchors else
+                       any(owner is rival for rival in region)
+                       or owner.get("fingerprint") == current.get("fingerprint"))
+                   and within_budget(current, owner)]
+        if not all(within_budget(current, anchor) for anchor in anchors):
+            allowed = []
+        if not anchors and callable_is_wholly_added(current, added_lines):
+            allowed.append(None)
+        options.append(allowed)
+        rivals.append(region)
+    return options, rivals
+
+
+def settle_anonymous_assignment(current, report, baseline, context):
+    """User decision 2026-11-06 (K1171): a group of anonymous callables of one
+    path and name that the matcher cannot pair by certain identity, because
+    some callables left the file or are new on the branch, is settled when at
+    least one coherent assignment lets no primary metric grow and no error
+    appear. Kept and content-proven pairs (K815) stay fixed and are measured
+    as usual; every other current callable is assigned on a verifiable source
+    snapshot (``assignment_options``, ``anonymous_assignment``). New callables
+    are bounded by the surplus of current callables plus the baseline ones
+    proven to have left the path. Otherwise the finding stays."""
+    if not is_anonymous_callable(current):
+        return None
+    snapshot = source_snapshot_calls(current, report, baseline, context)
+    if snapshot is None or not snapshot[2]:
+        return None
+    old_calls, new_calls, mapping, before, after = snapshot
+    old = [call for call in old_calls if call["name"] == current["name"]]
+    new = [call for call in new_calls if call["name"] == current["name"]]
+    held = held_source_pairs(old, new, mapping)
+    old_rest = [call for call in old if not any(call is kept for kept in held[0])]
+    new_rest = [call for call in new if not any(call is kept for kept in held[1])]
+    proven = content_proven_pairs((old, new), (old_rest, new_rest), held,
+                                  (mapping, before, after), context["added_lines"])
+    fixed = {id(call) for pair in proven for call in pair}
+    old_open = [call for call in old_rest if id(call) not in fixed]
+    new_open = [call for call in new_rest if id(call) not in fixed]
+    if any(has_error_violation(call) for call in new_open):
+        return None
+    occurrences = Counter()
+    for call in new_open:
+        occurrences.update(span_texts(after, call))
+    options, rivals = assignment_options(new_open, old_open,
+                                         (mapping, before, after, occurrences),
+                                         context["added_lines"])
+    departed = departed_callables(old_open, current, report, context, after)
+    slack = max(0, len(new_open) - len(old_open)) + len(departed)
+    chosen, steps = anonymous_assignment(options, rivals, slack)
+    if chosen is None:
+        return None
+    context["departures"] |= {id(mover) for mover in departed}
+    taken = {id(owner) for owner in chosen if owner is not None}
+    evidence = {
+        "reason": ANONYMOUS_ASSIGNMENT_REASON, "path": current["path"],
+        "symbol": current["name"], "kept": len(held[1]),
+        "content_proven": [[call["line"], owner["line"]] for call, owner in proven],
+        "assignment": [[call["line"], owner["line"] if owner else None]
+                       for call, owner in zip(new_open, chosen, strict=True)],
+        "unassigned_baseline": [owner["line"] for owner in old_open if id(owner) not in taken],
+        "departed": [[mover["path"], mover["line"]] for mover in departed],
+        "new_allowed": slack, "explored": steps, "limit": ANONYMOUS_ASSIGNMENT_MAX_STEPS,
+    }
+    pairs = list(zip(held[1], held[0], strict=True)) + proven
+    return evidence, pairs, {id(call) for call in new}
+
+
+def settle_anonymous_regressions(resolved, settled_groups, report, baseline, context, tolerated):
+    # A legacy regression of an anonymous callable whose owner is a guess
+    # (neither kept nor proven by content) is re-examined, once per group: when
+    # an assignment settles the group, its pairs replace the guessed ones and
+    # the kept or proven pairs keep being measured.
+    attempts = {}
+    for current, owner in list(resolved):
+        group = (current["path"], current["name"])
+        if (not owner or group in settled_groups or not is_anonymous_callable(current)
+                or not legacy_metric_findings(current, owner, None)):
+            continue
+        if group not in attempts:
+            attempts[group] = settle_anonymous_assignment(current, report, baseline, context)
+        settled = attempts[group]
+        if settled is None or any(pair[0] is current for pair in settled[1]):
+            continue
+        settled_groups.add(group)
+        if tolerated is not None:
+            tolerated.append(settled[0])
+        resolved = [pair for pair in resolved if id(pair[0]) not in settled[2]] + settled[1]
+    return resolved
+
+
 def loc_severity(value: int) -> str | None:
     violation = violation_dict("loc", value, CALLABLE_THRESHOLDS["loc"])
     return violation["severity"] if violation else None
@@ -1703,7 +1916,7 @@ def compare(
         base_by_fp[c.get("fingerprint")].append((k, c))
     source_context = {"source_paths": source_paths, "added_lines": added_lines,
                       "snapshots": {}, "owners": set()}
-    resolved, equivalent_fingerprints, immaterial = [], set(), set()
+    resolved, equivalent_fingerprints, immaterial, settled_groups = [], set(), set(), set()
     for c in report["callables"]:
         if (changed_only is not None and c["path"] not in changed_only) or id(c) in immaterial:
             continue
@@ -1717,8 +1930,13 @@ def compare(
             settled = None
             if ambiguity["reason"] == "ambiguous_identity":
                 settled = settle_identity_tie(c, report, baseline, source_context)
+                if settled is None:
+                    settled = settle_anonymous_assignment(c, report, baseline, source_context)
+                    if settled and any(legacy_metric_findings(*pair, None) for pair in settled[1]):
+                        settled = None
             if settled is None:
                 return 2, [ambiguity]
+            settled_groups.add((c["path"], c["name"]))
             if tolerated is not None:
                 tolerated.append(settled[0])
             immaterial |= settled[2]
@@ -1730,6 +1948,9 @@ def compare(
         if b:
             b = unheld_source_owner(c, b, report, baseline, source_context)
         resolved.append((c, b))
+    resolved = settle_anonymous_regressions(
+        resolved, settled_groups, report, baseline, source_context, tolerated
+    )
     lent = shared_budget_borrowers(
         resolved, equivalent_fingerprints, report, baseline, source_context
     )

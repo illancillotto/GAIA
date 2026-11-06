@@ -456,6 +456,110 @@ Limiti residui:
   blocca il pareggio anche se scende: non e mai provato per contenuto e non
   puo essere irrilevante.
 
+## Assegnamento dei callable anonimi — K1171 (decisione utente 2026-11-06)
+
+Problema: rispetto alla baseline del merge-base alcuni callable anonimi di un
+file (`Program<anonymous>`, `useEffect[0]<callback>`, ...) sono usciti dal file
+(per esempio il cleanup di un `useEffect` finito in un custom hook) oppure sono
+nati sul branch senza controparte su main. Il matcher posizionale abbinava
+allora un callable invariato alla voce baseline sbagliata e produceva un falso
+`legacy_metric_regression` (params `0 -> 1`) o un `ambiguous_identity` che K815
+non chiudeva (casi R1104, R1146, R1149, R1168).
+
+Regola. Per il gruppo di callable anonimi con stesso path e nome il ratchet
+cerca un assegnamento coerente fra voci baseline e callable correnti; se ne
+esiste almeno uno in cui nessuna metrica primaria cresce e nessuna violation
+error-level compare, l'esito e tollerato con reason
+`anonymous_assignment_settled`; altrimenti il finding resta. La regola entra
+solo dove il matcher precedente falliva:
+
+- dopo un `ambiguous_identity` che R16/R39/R146/K815 non risolvono; se una
+  coppia fissata (vedi sotto) cresce, l'assegnamento viene scartato e resta
+  l'`ambiguous_identity` (exit `2`);
+- dopo un `legacy_metric_regression` di un callable anonimo il cui owner e
+  stato scelto senza prova (ne conservato ne provato dal contenuto); una
+  regressione di un callable conservato o provato resta invariata. I gruppi
+  gia chiusi da K815 non vengono riesaminati.
+
+Gli esiti `0` gia ottenuti non cambiano. Servono uno snapshot sorgente
+validato (`source_commit` verificabile, scansione identica ai report, almeno
+una riga invariata nel diff) e nessun callable corrente non provato con
+violation error-level non eccettuate (prudenza K815).
+
+Coerenza dell'assegnamento (tutte le condizioni):
+
+1. **Coppie fissate.** I callable conservati riga per riga e quelli provati dal
+   contenuto (passi 1 e 2 di K815) restano accoppiati al loro owner e sono
+   misurati come sempre (si applica K581).
+2. **Opzioni di un callable non provato.** Puo prendere una voce baseline non
+   provata distinta su cui nessuna metrica PRIMARY cresce (senza K581) e che:
+   - sta nella sua *regione*: le righe baseline fra le righe invariate piu vicine
+     che racchiudono lo span corrente; oppure
+   - ha il suo stesso fingerprint (struttura identica), ovunque nel file.
+
+   Se il callable condivide con voci baseline non provate un testo di riga che
+   nessun altro callable corrente non provato contiene, il contenuto lo lega a
+   ciascuna di esse: puo prendere solo una di queste, non puo essere nuovo e
+   non deve superare nessuna di esse su alcuna metrica (ognuna puo essere la
+   sua origine).
+3. **Callable nuovo.** Ammesso solo se interamente aggiunto nel diff dal
+   merge-base, senza legame di contenuto, e se ogni voce baseline della sua
+   regione e presa da un callable corrente della propria regione: una modifica
+   sul posto non e mai "nuova".
+4. **Numero di nuovi.** Al massimo l'eccedenza dei correnti non provati sui
+   baseline non provati, piu le voci baseline *uscite dal path*: ognuna consuma
+   un callable distinto, interamente aggiunto, con stesso nome, fingerprint e
+   metriche, di un modulo importato dal sorgente corrente (import relativo o
+   alias `@/`): lo spostamento in un hook o modulo. Un callable identico in un
+   file non importato non prova nulla. I callable usati come prova di uscita
+   restano consumati per tutto il confronto.
+5. **Ricerca limitata.** La ricerca e in profondita, deterministica (ordine di
+   riga) e si ferma al primo assegnamento valido; oltre
+   `ANONYMOUS_ASSIGNMENT_MAX_STEPS = 20000` passi rifiuta (fail-closed).
+
+Le voci baseline non assegnate sono rimosse o spostate. I callable assegnati
+non ricevono un owner: il verdetto e quello dell'assegnamento trovato. La voce
+`tolerated` riporta path, simbolo, numero di conservati, coppie provate,
+`assignment` (`[riga corrente, riga baseline | null]`), `unassigned_baseline`,
+`departed` (`[path, riga]` dei callable di arrivo), `new_allowed`, `explored` e
+`limit`. Baseline, soglie ed eccezioni non cambiano; il ratchet resta read-only.
+
+Restano finding (test `tests/code_quality/test_complexity_anonymous_assignment.py`):
+
+- un callback modificato sul posto che guadagna un parametro o una decisione,
+  anche se un altro callback e uscito nel custom hook;
+- un callback rimosso senza traccia in un modulo importato, con un altro
+  aggiunto: nessuno slot libero per il nuovo;
+- assenza del diff (nessun callable e "nuovo"), snapshot non verificabile,
+  limite di passi raggiunto;
+- tutti gli scenari K815 con crescita (scambi, rotazioni, deps lasciate nello
+  slot, T01 `v3_swap_dup_among_homonyms`, error-level nuovi o riscritti).
+
+Esiti cambiati rispetto al matcher precedente, tutti senza crescita: gli
+scenari K815 `structure_crosses_slot` e `two_unproven_in_one_slot` (exit `2`,
+ora `0`: ogni corpo e piu piccolo della sua origine di contenuto), la copia
+interamente aggiunta di R146 (`test_duplicate_slot_copy_outside_the_fence...`
+con diff: exit `1` per owner indovinato, ora `0` come callable nuovo pulito) e
+il gestore spostato e ridotto di R39
+(`test_moved_source_slot_cannot_gain_context_from_neighbor`: ora `0`, legato al
+suo owner dalla riga `onChange` distintiva; la prova posizionale R39 da sola
+continua a rifiutare).
+
+Limiti noti:
+
+- *Spostamento con crescita nello stesso file.* Un callable anonimo
+  interamente riscritto in un'altra regione, senza righe distintive in comune
+  con l'origine, puo essere contato come nuovo se c'e un posto libero
+  (eccedenza o uscita provata): vale gia per il matcher precedente, che tratta
+  come nuovo un callable interamente aggiunto in un pareggio. Le soglie
+  error-level restano attive.
+- *Scambio di budget fra regioni.* Un callable modificato puo prendere il
+  budget di un'altra voce non provata della stessa regione o con il suo stesso
+  fingerprint se non ha righe distintive: e l'assegnamento esistenziale
+  approvato dall'utente, non una scelta del candidato piu vicino.
+- *Rimozione + aggiunta senza traccia.* Fallisce (fail-closed) anche quando non
+  c'e crescita: va spezzata in change separate o dimostrata dal move.
+
 ## Debt laundering da bloccare
 
 - rinominare un simbolo per farlo apparire nuovo o sparito;

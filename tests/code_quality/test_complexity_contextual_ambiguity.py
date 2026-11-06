@@ -307,12 +307,17 @@ def test_duplicate_slot_copy_outside_the_fence_still_fails_the_ratchet(tool, cas
     # The original slot is proven. The copy has no source slot: it keeps the
     # pre-existing nearest-span guess (a close() handler) and exceeds its loc.
     # The proven owner's budget is never lent to the copy a second time.
+    # K1171: when the diff shows the copy wholly added and nothing of its
+    # region is left untaken, it is a clean new callable, not a regression.
     baseline, run = case
     code, findings, report = run(SLICE.replace(END, COPY + END), added=added)
     current = tied(tool, report, baseline)
     resolution = (None, first_pass(tool, current, report, baseline)[1], False)
     owner, _, _ = tool.resolve_source_ambiguity(current, report, baseline, resolution, context())
     assert owner is rightful(baseline)
+    if added:
+        assert (code, findings) == (0, [])
+        return
     assert code == 1
     assert summary(findings) == [("legacy_metric_regression", "Program<anonymous>", "loc", 1, 2)]
 

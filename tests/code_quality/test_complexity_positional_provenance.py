@@ -548,7 +548,7 @@ def test_equivalent_multiset_consumption_prevents_correction(tool, comment_case)
     )
 
 
-def test_moved_source_slot_cannot_gain_context_from_neighbor(tool, positional_case):
+def test_moved_source_slot_cannot_gain_context_from_neighbor(tool, positional_case, monkeypatch):
     source, baseline, _, _, _ = positional_case
     text = source.read_text()
     start = text.index('      <input name="selection"')
@@ -558,6 +558,13 @@ def test_moved_source_slot_cannot_gain_context_from_neighbor(tool, positional_ca
     text = text.replace("    </section>", selected + "    </section>")
     source.write_text(text)
     report = tool.scan(["frontend/src/Screen.tsx"])
+    # K1171: the moved handler keeps its distinctive onChange line and shrinks,
+    # so its only content-coherent assignment settles the group; the
+    # positional proof itself still gains no context from the neighbour.
+    tolerated = []
+    assert tool.compare(report, baseline, tolerated=tolerated) == (0, [])
+    assert [entry["assignment"] for entry in tolerated] == [[[17, 5]]]
+    monkeypatch.setattr(tool, "settle_anonymous_assignment", lambda *arguments: None)
     assert tool.compare(report, baseline)[0] != 0
 
 
