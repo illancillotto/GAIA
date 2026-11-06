@@ -17495,3 +17495,19 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   ammesso `ruolo/repositories.py`.
 - Metriche (report INT143 vs INT142): Error 1118 -> 1105, Warning 2928 -> 2948, somma cognitive
   69064 -> 69064, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-06 - Ondata 158 (completamento home e analytics Wiki, pagine 333-355 LOC)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati), REORGANIZED e fuori dalla fascia error:
+  R1178 home (166 -> 76 LOC, completa R1159; header, hero e stato operativo come sezioni proprie), R1179
+  analytics del supporto Wiki (142 -> 59, completa R1162), R1180 dettaglio distretto catasto (45/45/334 ->
+  8/7/63; distretti 8/08/291-293/11/18 distinti), R1181 permessi effettivi NAS (33/40/333 -> 4/3/68; calcolo dei
+  permessi invariato), R1182 dashboard NAS (21/22/346 -> 4/3/74, link recenti condivisi).
+- R1183 dashboard catasto (IMPROVED parziale): markup ripetuto condiviso e un valore calcolato una volta
+  (-4 decisioni); 51/51/355 -> 47/47/301, resta error.
+- Gate INT144 (giro rapido): frontend 9037/9037, smoke, tsc, eslint, quality-test, complexity-check,
+  entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato; lint-backend solo con il
+  residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT144 vs INT143): Error 1105 -> 1095, Warning 2948 -> 2966, somma cognitive
+  69064 -> 69060, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
