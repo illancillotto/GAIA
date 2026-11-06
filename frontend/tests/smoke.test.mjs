@@ -332,7 +332,9 @@ test("reviews and sync pages expose redesigned administrative views", () => {
 });
 
 test("effective permissions page keeps preview and persistent table", () => {
-  const permissionsPage = read("src/app/nas-control/effective-permissions/page.tsx");
+  const permissionsPage =
+    read("src/app/nas-control/effective-permissions/page.tsx") +
+    read("src/app/nas-control/effective-permissions/use-effective-permissions-state.ts");
 
   assert.match(permissionsPage, /Permessi effettivi/);
   assert.match(permissionsPage, /Preview guidata/);
