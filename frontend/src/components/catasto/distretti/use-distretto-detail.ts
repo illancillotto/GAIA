@@ -17,7 +17,7 @@ export function currentYear(): number {
   return new Date().getFullYear();
 }
 
-function getLatestImportedAnno(history: CatImportBatch[]): number | null {
+export function getLatestImportedAnno(history: CatImportBatch[]): number | null {
   const candidates = history
     .filter((b) => b.status === "completed" && typeof b.anno_campagna === "number")
     .map((b) => b.anno_campagna as number);
