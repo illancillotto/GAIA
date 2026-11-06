@@ -17548,3 +17548,22 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT146 vs INT144): Error 1095 -> 1081, Warning 2966 -> 2988, somma cognitive
   69060 -> 69036, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-06 - Ondata 160 (pagine frontend 349-412 LOC)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - fuori dalla fascia error su tutte le metriche: R1191 dettaglio dispositivo network (62/61/351 -> 10/11/66, campi
+    condivisi), R1192 conversazioni Wiki (71/75/382 -> 9/10/71, filtri condivisi), R1194 dashboard operazioni
+    (46/48/407 -> 3/2/48, le quattro ricerche rapide unificate e un ramo ridondante tolto), R1195 firewall network
+    (64/64/412 -> 12/13/62, toggle di tracciamento condivisi e quattro ternari ridondanti tolti);
+  - parziali (cyclomatic e cognitive fuori dalla fascia error, LOC resta error): R1190 dettaglio attivita operazioni
+    (72/76/349 -> 14/15/94, anteprima allegati condivisa con la pratica), R1193 dettaglio import catasto
+    (70/74/398 -> 9/8/114).
+- Gate INT147 (giro rapido): suite frontend al primo giro con 151 fallimenti per timeout in 14 file non toccati
+  (soprattutto `campaign-capacitas-*`, macchina con carico medio 9-11 da processi esterni); i 14 file da soli
+  844/844 e la suite completa rieseguita con meno worker 9037/9037; smoke, tsc, eslint, quality-test,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; backend mirato saltato; lint-backend
+  solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT147 vs INT146): Error 1081 -> 1062, Warning 2988 -> 3021, somma cognitive
+  69036 -> 68890, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
