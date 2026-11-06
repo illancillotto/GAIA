@@ -17511,3 +17511,20 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT144 vs INT143): Error 1105 -> 1095, Warning 2948 -> 2966, somma cognitive
   69064 -> 69060, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-06 - K1171 (matcher dei callback anonimi, decisione utente)
+
+- Strumento: nuova reason `anonymous_assignment_settled`. Un gruppo di callable anonimi stesso path/nome che finiva
+  in `ambiguous_identity` non risolto o in `legacy_metric_regression` su un owner solo indovinato e chiuso soltanto
+  se esiste un assegnamento coerente (coppie conservate e provate per contenuto fisse, abbinamento ristretto alla
+  regione fra righe invariate o allo stesso fingerprint, nuovo solo se interamente aggiunto) in cui nessuna metrica
+  primaria cresce e non compare nessun error; ricerca deterministica limitata, fail-closed oltre il limite. Soglie e
+  baseline invariate; regola documentata in METRICS_AND_BASELINE.md e VALIDATION.md.
+- Prova: i quattro casi reali bloccati (R1104, R1146, R1149, R1168) passano da exit 1/2 a 0; albero pulito con gli
+  stessi tolerated; quality-test 522 verdi (32 test nuovi); i controtest con crescita vera restano finding. Allentamento
+  dichiarato: una copia di handler interamente aggiunta conta come callable nuovo, non come regressione.
+- Gate INT145 (giro completo): frontend 9037/9037, smoke, tsc, eslint, quality-test, complexity-check, entrambi i
+  ratchet e next build a exit 0; backend completo con un solo fallimento dipendente dall'ordine di esecuzione in un
+  file non toccato (`test_wiki_audit_export_r898::test_export_is_capped_to_the_newest_1000_rows`, AttributeError su
+  float, verde da solo); `baseline-verify` falso come prima della modifica (baseline di branch sincronizzata a
+  d14deb44); lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
