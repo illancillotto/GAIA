@@ -1,285 +1,46 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  OperazioniCollectionHero,
-  OperazioniCollectionPanel,
-  OperazioniHeroNotice,
-  OperazioniMetricStrip,
-} from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
-import { EmptyState } from "@/components/ui/empty-state";
-import { MetricCard } from "@/components/ui/metric-card";
-import { DocumentIcon } from "@/components/ui/icons";
-import { createReport, startActivity, stopActivity } from "@/features/operazioni/api/client";
-import {
-  deleteDraft,
-  DraftRecord,
-  getAllDrafts,
-  getPendingCount,
-  markDraftPending,
-  updateDraftSyncStatus,
-} from "@/features/operazioni/utils/offline-drafts";
-import { errorMessageOr } from "@/lib/presentation";
-
-const statusLabels: Record<string, string> = {
-  draft: "Bozza locale",
-  pending: "In attesa di sincronizzazione",
-  synced: "Sincronizzato",
-  error: "Errore di invio",
-};
-
-const statusTone: Record<string, string> = {
-  draft: "bg-gray-100 text-gray-600",
-  pending: "bg-amber-50 text-amber-700",
-  synced: "bg-emerald-50 text-emerald-700",
-  error: "bg-rose-50 text-rose-700",
-};
-
-const retrySyncAction = { idle: "Sincronizza", busy: "Sincronizzazione..." };
-
-const syncActionLabels: Partial<Record<DraftRecord["syncStatus"], { idle: string; busy: string }>> = {
-  pending: retrySyncAction,
-  error: retrySyncAction,
-  draft: { idle: "Invia ora", busy: "Invia ora" },
-};
-
-function isRetryableDraft(draft: DraftRecord) {
-  return draft.syncStatus === "pending" || draft.syncStatus === "error";
-}
+import { deleteDraft } from "@/features/operazioni/utils/offline-drafts";
+import { BozzeDraftsPanel, BozzeHero, BozzeMetrics } from "./bozze-sections";
+import { useBozzeState, useSyncDraft, useSyncPendingDrafts } from "./use-bozze-state";
 
 function BozzeContent() {
-  const [drafts, setDrafts] = useState<DraftRecord[]>([]);
-  const [pendingCount, setPendingCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isOnline, setIsOnline] = useState(true);
-  const [syncingIds, setSyncingIds] = useState<string[]>([]);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const wasOnlineRef = useRef(true);
-  const autoSyncInFlightRef = useRef(false);
-
-  const purgeSyncedDrafts = useCallback(async (items: DraftRecord[]) => {
-    const syncedDrafts = items.filter((draft) => draft.syncStatus === "synced");
-    for (const draft of syncedDrafts) {
-      // eslint-disable-next-line no-await-in-loop
-      await deleteDraft(draft.id);
-    }
-  }, []);
-
-  useEffect(() => {
-    const syncStatus = () => setIsOnline(window.navigator.onLine);
-    syncStatus();
-    window.addEventListener("online", syncStatus);
-    window.addEventListener("offline", syncStatus);
-    return () => {
-      window.removeEventListener("online", syncStatus);
-      window.removeEventListener("offline", syncStatus);
-    };
-  }, []);
-
-  const loadData = useCallback(async () => {
-    try {
-      const allDrafts = await getAllDrafts();
-      await purgeSyncedDrafts(allDrafts);
-      const [visibleDrafts, count] = await Promise.all([getAllDrafts(), getPendingCount()]);
-      setDrafts(visibleDrafts);
-      setPendingCount(count);
-    } catch {
-      setDrafts([]);
-      setPendingCount(0);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [purgeSyncedDrafts]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  const syncDraft = useCallback(async (draft: DraftRecord, options?: { silentSuccess?: boolean }) => {
-    setSyncingIds((current) => [...current, draft.id]);
-    setError(null);
-    setFeedback(null);
-
-    try {
-      await markDraftPending(draft.id);
-
-      if (draft.type === "report") {
-        await createReport(draft.data);
-      } else if (draft.data.action === "stop" && typeof draft.data.activity_id === "string") {
-        const payload = { ...draft.data };
-        const activityId = String(payload.activity_id);
-        delete payload.activity_id;
-        delete payload.action;
-        await stopActivity(activityId, payload);
-      } else {
-        await startActivity(draft.data);
-      }
-
-      await deleteDraft(draft.id);
-      if (!options?.silentSuccess) {
-        setFeedback(`Bozza ${draft.id} sincronizzata correttamente.`);
-      }
-      await loadData();
-      return true;
-    } catch (syncError) {
-      const message = errorMessageOr(syncError, "Errore sincronizzazione bozza");
-      await updateDraftSyncStatus(draft.id, "error", message);
-      setError(message);
-      await loadData();
-      return false;
-    } finally {
-      setSyncingIds((current) => current.filter((id) => id !== draft.id));
-    }
-  }, [loadData]);
-
-  const syncPendingDrafts = useCallback(async (mode: "manual" | "auto" = "manual") => {
-    const queue = drafts.filter(isRetryableDraft);
-    if (queue.length === 0) {
-      setFeedback("Non ci sono bozze in attesa da sincronizzare.");
-      return;
-    }
-
-    if (mode === "auto") {
-      autoSyncInFlightRef.current = true;
-      setFeedback(`Connessione ripristinata: sincronizzazione automatica di ${queue.length} bozze in corso.`);
-    } else {
-      setFeedback(null);
-    }
-
-    let successCount = 0;
-    for (const draft of queue) {
-      // sequential to avoid overlapping mutations against the same browser-local queue
-      // and to keep backend side effects deterministic.
-      // eslint-disable-next-line no-await-in-loop
-      const success = await syncDraft(draft, { silentSuccess: true });
-      if (success) {
-        successCount += 1;
-      }
-    }
-    const failureCount = queue.length - successCount;
-    if (failureCount > 0) {
-      setError(`${failureCount} bozze non sincronizzate. Verifica i dettagli nella coda.`);
-    } else {
-      setError(null);
-    }
-    setFeedback(
-      mode === "auto"
-        ? `Riconnessione completata: ${successCount} bozze sincronizzate${failureCount > 0 ? `, ${failureCount} da ritentare` : ""}.`
-        : `${successCount} bozze sincronizzate${failureCount > 0 ? `, ${failureCount} con errore` : ""}.`,
-    );
-    autoSyncInFlightRef.current = false;
-  }, [drafts, syncDraft]);
-
-  useEffect(() => {
-    const wasOnline = wasOnlineRef.current;
-    wasOnlineRef.current = isOnline;
-    if (!isOnline || wasOnline || autoSyncInFlightRef.current) {
-      return;
-    }
-    if (!drafts.some(isRetryableDraft)) {
-      return;
-    }
-    void syncPendingDrafts("auto");
-  }, [drafts, isOnline, syncPendingDrafts]);
-
-  const errorCount = drafts.filter((d) => d.syncStatus === "error").length;
+  const state = useBozzeState();
+  const syncDraft = useSyncDraft(state);
+  const syncPendingDrafts = useSyncPendingDrafts(state, syncDraft);
 
   async function removeDraft(id: string) {
     await deleteDraft(id);
-    await loadData();
+    await state.loadData();
   }
 
   return (
     <div className="page-stack">
-      <OperazioniCollectionHero
-        eyebrow="Offline queue"
-        icon={<DocumentIcon className="h-3.5 w-3.5" />}
-        title="Bozze locali, code di sincronizzazione e recupero errori per la mini-app."
-        description="La pagina mostra tutto ciò che è stato trattenuto in IndexedDB e aiuta a leggere subito cosa è in attesa, cosa è fallito e cosa è già stato inviato."
-      >
-        {pendingCount > 0 ? (
-          <OperazioniHeroNotice
-            title="Sincronizzazione in sospeso"
-            description={`${pendingCount} bozze restano in attesa di invio automatico appena la connessione torna disponibile.`}
-          />
-        ) : (
-          <OperazioniHeroNotice title="Coda pulita" description="Non risultano bozze in attesa di sincronizzazione." />
-        )}
-        <div className="rounded-2xl border border-white/80 bg-white/75 px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500">Sincronizzazione</p>
-          <button type="button" className="btn-secondary mt-3" onClick={() => void syncPendingDrafts()} disabled={!isOnline || syncingIds.length > 0}>
-            {syncingIds.length > 0 ? "Sincronizzazione..." : "Sincronizza coda"}
-          </button>
-        </div>
-      </OperazioniCollectionHero>
+      <BozzeHero
+        pendingCount={state.pendingCount}
+        isOnline={state.isOnline}
+        syncingIds={state.syncingIds}
+        syncPendingDrafts={syncPendingDrafts}
+      />
 
-      <OperazioniMetricStrip>
-        <MetricCard label="Bozze totali" value={drafts.length} sub="Tutte le bozze salvate localmente" />
-        <MetricCard label="In attesa" value={pendingCount} sub="Da sincronizzare" variant={pendingCount > 0 ? "warning" : "default"} />
-        <MetricCard label="Sincronizzate" value={drafts.filter((d) => d.syncStatus === "synced").length} sub="Inviate con successo" variant="success" />
-        <MetricCard label="Con errori" value={errorCount} sub="Da ritentare" variant={errorCount > 0 ? "danger" : "default"} />
-      </OperazioniMetricStrip>
+      <BozzeMetrics
+        drafts={state.drafts}
+        pendingCount={state.pendingCount}
+      />
 
-      <OperazioniCollectionPanel
-        title="Elenco bozze"
-        description="Bozze salvate localmente con timestamp di ultimo aggiornamento e stato di sincronizzazione."
-        count={drafts.length}
-      >
-        {error ? <p className="mb-4 text-sm text-red-700">{error}</p> : null}
-        {feedback ? <p className="mb-4 text-sm text-emerald-700">{feedback}</p> : null}
-        {isLoading ? (
-          <p className="text-sm text-gray-500">Caricamento bozze in corso.</p>
-        ) : drafts.length === 0 ? (
-          <EmptyState
-            icon={DocumentIcon}
-            title="Nessuna bozza salvata"
-            description="Le azioni eseguite offline verranno salvate qui automaticamente."
-          />
-        ) : (
-          <div className="max-h-[32rem] overflow-y-auto pr-1">
-            <div className="space-y-3">
-              {drafts.map((draft) => {
-                const syncAction = syncActionLabels[draft.syncStatus];
-                return (
-                  <div key={draft.id} className="rounded-[24px] border border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] px-4 py-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-gray-900">{draft.type === "activity" ? "Attività" : "Segnalazione"}</p>
-                        <p className="mt-1 text-xs leading-5 text-gray-500">
-                          {new Date(draft.updatedAt).toLocaleString("it-IT")}
-                          {draft.syncError ? ` · ${draft.syncError}` : ""}
-                        </p>
-                      </div>
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone[draft.syncStatus] || "bg-gray-100 text-gray-600"}`}>
-                        {statusLabels[draft.syncStatus]}
-                      </span>
-                    </div>
-                    <div className="mt-4 flex flex-wrap gap-3">
-                      {syncAction ? (
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          disabled={!isOnline || syncingIds.includes(draft.id)}
-                          onClick={() => void syncDraft(draft)}
-                        >
-                          {syncingIds.includes(draft.id) ? syncAction.busy : syncAction.idle}
-                        </button>
-                      ) : null}
-                      <button type="button" className="btn-secondary" onClick={() => void removeDraft(draft.id)}>
-                        Elimina
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </OperazioniCollectionPanel>
+      <BozzeDraftsPanel
+        drafts={state.drafts}
+        error={state.error}
+        feedback={state.feedback}
+        isLoading={state.isLoading}
+        isOnline={state.isOnline}
+        syncingIds={state.syncingIds}
+        syncDraft={syncDraft}
+        removeDraft={removeDraft}
+      />
 
       <div className="flex gap-3">
         <Link href="/operazioni/miniapp" className="btn-secondary">
