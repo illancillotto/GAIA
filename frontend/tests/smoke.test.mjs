@@ -107,7 +107,10 @@ test("catasto stays minimal while elaborazioni wires api client and realtime wor
   const importPage = read("src/app/catasto/import/page.tsx");
   const importDetailPage = read("src/app/catasto/import/[id]/page.tsx");
   const distrettiPage = read("src/app/catasto/distretti/page.tsx");
-  const distrettoDetailPage = read("src/app/catasto/distretti/[id]/page.tsx");
+  const distrettoDetailPage =
+    read("src/app/catasto/distretti/[id]/page.tsx") +
+    read("src/components/catasto/distretti/use-distretto-detail.ts") +
+    read("src/components/catasto/distretti/distretto-detail-sections.tsx");
   const particelleDetailPage = read("src/app/catasto/particelle/[id]/page.tsx");
   const particelleDetailController = read("src/app/catasto/particelle/[id]/use-particella-detail-controller.ts");
   const anomaliePage = read("src/app/catasto/anomalie/page.tsx");
