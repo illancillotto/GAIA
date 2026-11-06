@@ -353,7 +353,10 @@ test("effective permissions page keeps preview and persistent table", () => {
 });
 
 test("utenze dashboard opens subject and document summaries in modal overlays", () => {
-  const dashboardPage = read("src/app/utenze/page.tsx");
+  const dashboardPage =
+    read("src/app/utenze/page.tsx") +
+    read("src/components/utenze/dashboard/dashboard-sections.tsx") +
+    read("src/components/utenze/dashboard/use-utenze-dashboard-data.ts");
   const apiClient = read("src/lib/api/utenze.ts");
 
   assert.match(dashboardPage, /selectedSubject/);
