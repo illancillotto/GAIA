@@ -1,11 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-
 import {
-  OperazioniCollectionHero,
   OperazioniCollectionPanel,
-  OperazioniHeroNotice,
   OperazioniMetricStrip,
   OperazioniToolbar,
 } from "@/components/operazioni/collection-layout";
@@ -13,39 +9,19 @@ import { FuelCardsUnmatchedWizard } from "@/components/operazioni/fuel-cards-unm
 import { ImportFuelCardsModal } from "@/components/operazioni/import-fuel-cards-modal";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { EmptyState } from "@/components/ui/empty-state";
-import { DocumentIcon, RefreshIcon } from "@/components/ui/icons";
+import { DocumentIcon } from "@/components/ui/icons";
 import { MetricCard } from "@/components/ui/metric-card";
 import { cn } from "@/lib/cn";
-import { errorMessageOr } from "@/lib/presentation";
-import { getFuelCards, getOperators } from "@/features/operazioni/api/client";
 
-type FuelCardItem = {
-  id: string;
-  codice: string | null;
-  driver: string | null;
-  sigla: string | null;
-  is_blocked: boolean;
-  pan: string;
-  card_number_emissione: string | null;
-  expires_at: string | null;
-  prodotti: string | null;
-  cod: string | null;
-  current_wc_operator_id: string | null;
-};
-
-type OperatorItem = {
-  id: string;
-  first_name: string | null;
-  last_name: string | null;
-  email: string | null;
-  username: string | null;
-  role: string | null;
-  enabled: boolean;
-};
-
-function normalizeSearch(value: string): string {
-  return value.trim();
-}
+import { FuelCardsHero } from "./fuel-cards-hero";
+import {
+  createCarteCarburanteActions,
+  type FuelCardItem,
+  type FuelCardsSummary,
+  type OperatorItem,
+  useCarteCarburanteData,
+  useFuelCardsSummary,
+} from "./use-carte-carburante-data";
 
 function formatDate(value: string): string {
   const parsed = new Date(value);
@@ -63,11 +39,6 @@ function statusLabel(card: FuelCardItem): string {
   if (card.is_blocked) return "Bloccata";
   if (!card.current_wc_operator_id) return "Non assegnata";
   return "Assegnata";
-}
-
-function operatorLabel(operator: OperatorItem): string {
-  const name = `${operator.last_name ?? ""} ${operator.first_name ?? ""}`.trim();
-  return name || operator.email || operator.username || "Operatore";
 }
 
 function initialsForPan(pan: string): string {
@@ -185,191 +156,120 @@ function MobileFuelCard({
   );
 }
 
-function CarteCarburanteContent() {
-  const [cards, setCards] = useState<FuelCardItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [operators, setOperators] = useState<OperatorItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+type FuelCardsRegistryPanelProps = {
+  cards: FuelCardItem[];
+  search: string;
+  setSearch: (value: string) => void;
+  blockedFilter: string;
+  setBlockedFilter: (value: string) => void;
+  assignedFilter: string;
+  setAssignedFilter: (value: string) => void;
+  operatorFilter: string;
+  setOperatorFilter: (value: string) => void;
+  operatorOptions: FuelCardsSummary["operatorOptions"];
+  isLoading: boolean;
+  operatorNameFor: (card: FuelCardItem) => string | null;
+};
 
-  const [search, setSearch] = useState("");
-  const [blockedFilter, setBlockedFilter] = useState("");
-  const [assignedFilter, setAssignedFilter] = useState("");
-  const [operatorFilter, setOperatorFilter] = useState("");
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [isUnmatchedWizardOpen, setIsUnmatchedWizardOpen] = useState(false);
-
-  const operatorById = useMemo(() => {
-    const map = new Map<string, OperatorItem>();
-    operators.forEach((op) => map.set(op.id, op));
-    return map;
-  }, [operators]);
-
-  const loadData = useCallback(async () => {
-    try {
-      const params: Record<string, string> = { page_size: "50" };
-      const normalized = normalizeSearch(search);
-      if (normalized) params.search = normalized;
-      if (blockedFilter) params.blocked = blockedFilter;
-      if (assignedFilter) params.assigned = assignedFilter;
-
-      const [cardsPayload, operatorsPayload] = await Promise.all([
-        getFuelCards(params),
-        getOperators({ page_size: "100" }),
-      ]);
-
-      const fetchedCards = (cardsPayload.items ?? []) as FuelCardItem[];
-      setCards(
-        operatorFilter
-          ? fetchedCards.filter((card) => card.current_wc_operator_id === operatorFilter)
-          : fetchedCards,
-      );
-      setTotal((cardsPayload.total ?? fetchedCards.length) as number);
-      setOperators((operatorsPayload.items ?? []) as OperatorItem[]);
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(errorMessageOr(error, "Errore nel caricamento carte carburante"));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [assignedFilter, blockedFilter, operatorFilter, search]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  const metrics = useMemo(() => {
-    const blocked = cards.filter((c) => c.is_blocked).length;
-    const assigned = cards.filter((c) => Boolean(c.current_wc_operator_id)).length;
-    const unassigned = cards.length - assigned;
-    return { blocked, assigned, unassigned };
-  }, [cards]);
-
-  const operatorOptions = useMemo(() => {
-    const sorted = [...operators].sort((a, b) => operatorLabel(a).localeCompare(operatorLabel(b), "it"));
-    return [
-      { value: "", label: "Tutti gli operatori" },
-      ...sorted.map((op) => ({ value: op.id, label: operatorLabel(op) })),
-    ];
-  }, [operators]);
-
-  const operatorNameFor = (card: FuelCardItem): string | null => {
-    const op = card.current_wc_operator_id ? operatorById.get(card.current_wc_operator_id) : undefined;
-    return op ? operatorLabel(op) : null;
-  };
-
-  const reloadIfChanged = (changed: boolean) => {
-    if (changed) {
-      setIsLoading(true);
-      void loadData();
-    }
-  };
-
+function FuelCardsRegistryPanel({
+  cards,
+  search,
+  setSearch,
+  blockedFilter,
+  setBlockedFilter,
+  assignedFilter,
+  setAssignedFilter,
+  operatorFilter,
+  setOperatorFilter,
+  operatorOptions,
+  isLoading,
+  operatorNameFor,
+}: FuelCardsRegistryPanelProps) {
   return (
-    <div className="page-stack">
-      <OperazioniCollectionHero
-        eyebrow="Carburante e assegnazioni"
-        icon={<DocumentIcon className="h-3.5 w-3.5" />}
-        title="Carte carburante: anagrafica PAN, stato blocco e passaggi tra operatori tracciati nel tempo."
-        description="Import Excel per popolare le carte e registrare automaticamente i cambi driver. La pagina evidenzia carte bloccate, non assegnate e in scadenza."
-      >
-        {loadError ? (
-          <OperazioniHeroNotice title="Caricamento non riuscito" description={loadError} tone="danger" />
-        ) : (
-          <OperazioniHeroNotice
-            title="Sintesi"
-            description={`${metrics.assigned} assegnate, ${metrics.unassigned} non assegnate, ${metrics.blocked} bloccate.`}
+    <OperazioniCollectionPanel
+      title="Registro carte"
+      description="Ricerca per PAN, codice, sigla, COD o driver. Filtra per blocco e assegnazione; opzionale filtro per operatore."
+      count={cards.length}
+    >
+      <OperazioniToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Cerca per PAN, codice, sigla, COD o driver"
+        filterValue={blockedFilter}
+        onFilterChange={setBlockedFilter}
+        filterOptions={[
+          { value: "", label: "Tutte (blocco)" },
+          { value: "true", label: "Solo bloccate" },
+          { value: "false", label: "Solo non bloccate" },
+        ]}
+      />
+
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <label className="block">
+          <span className="label-caption">Assegnazione</span>
+          <select className="form-control mt-2" value={assignedFilter} onChange={(e) => setAssignedFilter(e.target.value)}>
+            <option value="">Tutte</option>
+            <option value="true">Solo assegnate</option>
+            <option value="false">Solo non assegnate</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="label-caption">Operatore (match WC)</span>
+          <select className="form-control mt-2" value={operatorFilter} onChange={(e) => setOperatorFilter(e.target.value)}>
+            {operatorOptions.map((opt) => (
+              <option key={opt.value || "__all"} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="mt-4">
+        {isLoading ? (
+          <p className="text-sm text-gray-500">Caricamento carte in corso.</p>
+        ) : cards.length === 0 ? (
+          <EmptyState
+            icon={DocumentIcon}
+            title="Nessuna carta trovata"
+            description="Non risultano carte con i filtri correnti. Usa l'import Excel per popolare il registro."
           />
-        )}
-        <div className="rounded-2xl border border-white/80 bg-white/75 px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500">Azioni</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button className="btn-primary" type="button" onClick={() => setIsImportModalOpen(true)}>
-              Importa Excel carte
-            </button>
-            <button className="btn-secondary" type="button" onClick={() => setIsUnmatchedWizardOpen(true)}>
-              Wizard driver non matchati
-            </button>
-            <button className="btn-secondary" type="button" onClick={() => void loadData()}>
-              <RefreshIcon className="h-4 w-4" />
-              Aggiorna
-            </button>
-          </div>
-        </div>
-      </OperazioniCollectionHero>
-
-      <OperazioniMetricStrip>
-        <MetricCard label="Carte" value={total} sub="totali" />
-        <MetricCard label="Assegnate" value={metrics.assigned} sub="con driver matchato" variant="success" />
-        <MetricCard label="Non assegnate" value={metrics.unassigned} sub="driver non matchato o vuoto" variant="warning" />
-        <MetricCard label="Bloccate" value={metrics.blocked} sub="non utilizzabili" variant="danger" />
-      </OperazioniMetricStrip>
-
-      <OperazioniCollectionPanel
-        title="Registro carte"
-        description="Ricerca per PAN, codice, sigla, COD o driver. Filtra per blocco e assegnazione; opzionale filtro per operatore."
-        count={cards.length}
-      >
-        <OperazioniToolbar
-          search={search}
-          onSearchChange={setSearch}
-          searchPlaceholder="Cerca per PAN, codice, sigla, COD o driver"
-          filterValue={blockedFilter}
-          onFilterChange={setBlockedFilter}
-          filterOptions={[
-            { value: "", label: "Tutte (blocco)" },
-            { value: "true", label: "Solo bloccate" },
-            { value: "false", label: "Solo non bloccate" },
-          ]}
-        />
-
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <label className="block">
-            <span className="label-caption">Assegnazione</span>
-            <select className="form-control mt-2" value={assignedFilter} onChange={(e) => setAssignedFilter(e.target.value)}>
-              <option value="">Tutte</option>
-              <option value="true">Solo assegnate</option>
-              <option value="false">Solo non assegnate</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="label-caption">Operatore (match WC)</span>
-            <select className="form-control mt-2" value={operatorFilter} onChange={(e) => setOperatorFilter(e.target.value)}>
-              {operatorOptions.map((opt) => (
-                <option key={opt.value || "__all"} value={opt.value}>
-                  {opt.label}
-                </option>
+        ) : (
+          <>
+            <div className="hidden gap-5 lg:grid xl:grid-cols-3">
+              {cards.map((card) => (
+                <DesktopFuelCard key={card.id} card={card} operatorName={operatorNameFor(card)} />
               ))}
-            </select>
-          </label>
-        </div>
+            </div>
+            <div className="space-y-3 lg:hidden">
+              {cards.map((card) => (
+                <MobileFuelCard key={card.id} card={card} operatorName={operatorNameFor(card)} />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </OperazioniCollectionPanel>
+  );
+}
 
-        <div className="mt-4">
-          {isLoading ? (
-            <p className="text-sm text-gray-500">Caricamento carte in corso.</p>
-          ) : cards.length === 0 ? (
-            <EmptyState
-              icon={DocumentIcon}
-              title="Nessuna carta trovata"
-              description="Non risultano carte con i filtri correnti. Usa l'import Excel per popolare il registro."
-            />
-          ) : (
-            <>
-              <div className="hidden gap-5 lg:grid xl:grid-cols-3">
-                {cards.map((card) => (
-                  <DesktopFuelCard key={card.id} card={card} operatorName={operatorNameFor(card)} />
-                ))}
-              </div>
-              <div className="space-y-3 lg:hidden">
-                {cards.map((card) => (
-                  <MobileFuelCard key={card.id} card={card} operatorName={operatorNameFor(card)} />
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      </OperazioniCollectionPanel>
-
+function FuelCardsMaintenanceModals({
+  isImportModalOpen,
+  setIsImportModalOpen,
+  isUnmatchedWizardOpen,
+  setIsUnmatchedWizardOpen,
+  operators,
+  reloadIfChanged,
+}: {
+  isImportModalOpen: boolean;
+  setIsImportModalOpen: (open: boolean) => void;
+  isUnmatchedWizardOpen: boolean;
+  setIsUnmatchedWizardOpen: (open: boolean) => void;
+  operators: OperatorItem[];
+  reloadIfChanged: (changed: boolean) => void;
+}) {
+  return (
+    <>
       <ImportFuelCardsModal
         open={isImportModalOpen}
         onClose={(didImport) => {
@@ -386,6 +286,55 @@ function CarteCarburanteContent() {
           reloadIfChanged(didUpdate);
         }}
       />
+    </>
+  );
+}
+
+function CarteCarburanteContent() {
+  const data = useCarteCarburanteData();
+  const summary = useFuelCardsSummary(data.cards, data.operators);
+  const actions = createCarteCarburanteActions(data);
+
+  return (
+    <div className="page-stack">
+      <FuelCardsHero
+        loadError={data.loadError}
+        metrics={summary.metrics}
+        setIsImportModalOpen={data.setIsImportModalOpen}
+        setIsUnmatchedWizardOpen={data.setIsUnmatchedWizardOpen}
+        loadData={data.loadData}
+      />
+
+      <OperazioniMetricStrip>
+        <MetricCard label="Carte" value={data.total} sub="totali" />
+        <MetricCard label="Assegnate" value={summary.metrics.assigned} sub="con driver matchato" variant="success" />
+        <MetricCard label="Non assegnate" value={summary.metrics.unassigned} sub="driver non matchato o vuoto" variant="warning" />
+        <MetricCard label="Bloccate" value={summary.metrics.blocked} sub="non utilizzabili" variant="danger" />
+      </OperazioniMetricStrip>
+
+      <FuelCardsRegistryPanel
+        cards={data.cards}
+        search={data.search}
+        setSearch={data.setSearch}
+        blockedFilter={data.blockedFilter}
+        setBlockedFilter={data.setBlockedFilter}
+        assignedFilter={data.assignedFilter}
+        setAssignedFilter={data.setAssignedFilter}
+        operatorFilter={data.operatorFilter}
+        setOperatorFilter={data.setOperatorFilter}
+        operatorOptions={summary.operatorOptions}
+        isLoading={data.isLoading}
+        operatorNameFor={actions.operatorNameFor}
+      />
+
+      <FuelCardsMaintenanceModals
+        isImportModalOpen={data.isImportModalOpen}
+        setIsImportModalOpen={data.setIsImportModalOpen}
+        isUnmatchedWizardOpen={data.isUnmatchedWizardOpen}
+        setIsUnmatchedWizardOpen={data.setIsUnmatchedWizardOpen}
+        operators={data.operators}
+        reloadIfChanged={actions.reloadIfChanged}
+      />
     </div>
   );
 }
@@ -401,4 +350,3 @@ export default function CarteCarburantePage() {
     </OperazioniModulePage>
   );
 }
-
