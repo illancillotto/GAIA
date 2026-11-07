@@ -17642,3 +17642,20 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   a exit 0; backend mirato saltato; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT151 vs INT150): Error 1021 -> 1010, Warning 3127 -> 3168, somma cognitive
   68711 -> 68649, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-07 - K1214 (strumento: render callback in attributo JSX) e ripresa R1210
+
+- K1214 (decisione utente 2026-11-07): `anonymous_assignment_settled` puo assegnare a un callable anonimo corrente,
+  senza legame di contenuto con voci baseline dello stesso nome, il budget di una voce baseline anonima uscita dallo
+  stesso file con altro nome, solo se quella voce non ha piu controparte per nome o fingerprint, non e gia presa,
+  condivide una riga distintiva e nessuna metrica primaria del corrente la supera; nuovo campo `exits` nel tolerated.
+  Allentamento dichiarato in METRICS_AND_BASELINE.md e VALIDATION.md; 15 test nuovi con casi negativi (crescita vera,
+  callback interamente nuovo, contenuto copiato da un `.map` ancora presente, contesa della stessa voce); soglie e
+  baseline invariate. La variante parcheggiata di R1212 resta fuori perche i suoi render callback avvolgono `.map`
+  ancora presenti.
+- R1210 pannello dettaglio richieste Wiki (54/53/484 -> 11/10/260, cyclomatic e cognitive fuori dalla fascia error,
+  circa -13 decisioni reali dalla deduplica di liste, azioni e campi), sbloccato da K1214.
+- Gate INT152 (giro completo): backend completo, frontend 9037/9037, quality-test 537, smoke, tsc, eslint,
+  complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo con il residuo ammesso.
+- Metriche (report INT152 vs INT151): Error 1010 -> 1008, Warning 3168 -> 3168, somma cognitive
+  68649 -> 68628, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
