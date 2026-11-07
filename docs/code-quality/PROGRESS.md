@@ -17605,3 +17605,22 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT149 vs INT148): Error 1046 -> 1031, Warning 3055 -> 3090, somma cognitive
   68848 -> 68757, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-07 - Ondata 163 (componenti frontend 464-537 LOC)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati):
+  - fuori dalla fascia error su tutte le metriche: R1208 recuperi Presenze (78/88/464 -> 9/8/56), R1209 cruscotto
+    segnalazioni (60/65/479 -> 10/11/67, onChange dei filtri unificati), R1211 anomalie Presenze
+    (76/79/496 -> 12/11/78); mapping GAIA-INAZ, `lib/presence.ts` e sync GaTe Mobile non toccati;
+  - parziale (cognitive fuori dalla fascia error): R1212 dialog dettaglio particella (82/87/498 -> 17/17/158,
+    formatter delle coordinate riusato dall header GIS, codici 8/08 distinti).
+- Non integrate: R1210 pannello richieste Wiki BLOCKED da un falso `legacy_metric_regression` del matcher sui render
+  callback passati come attributo JSX (stesso caso della variante migliore di R1212, parcheggiata); R1213 archivio
+  catasto NO_SAFE_CHANGE, perche senza nuovi `eslint-disable` lint e deps identici richiedono di lasciare lo
+  useMemo delle colonne e i loader nello stesso scope degli useState.
+- Gate INT150 (giro rapido): frontend 9036/9037 con il solo test instabile noto `operazioni-mezzi-page-r862` (verde da
+  solo 3/3, file non toccato); smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e
+  Graphify code a exit 0; backend mirato saltato; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT150 vs INT149): Error 1031 -> 1021, Warning 3090 -> 3127, somma cognitive
+  68757 -> 68711, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
