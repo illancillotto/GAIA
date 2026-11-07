@@ -10,7 +10,7 @@ import type { CatastoComune, ElaborazioneBatchDetail, ElaborazioneRichiestaCreat
 
 type PanelIcon = ComponentType<SVGProps<SVGSVGElement>>;
 
-function FieldErrorMessage({ error }: { error?: FieldError }) {
+export function FieldErrorMessage({ error }: { error?: FieldError }) {
   return error ? <p className="text-xs text-red-600">{error.message}</p> : null;
 }
 
@@ -23,7 +23,7 @@ export function PanelBadge({ icon: Icon, label }: { icon: PanelIcon; label: stri
   );
 }
 
-function FormField({ children, className, label }: { children: ReactNode; className: string; label: string }) {
+export function FormField({ children, className, label }: { children: ReactNode; className: string; label: string }) {
   return (
     <label className={className}>
       <span className="label-caption">{label}</span>
