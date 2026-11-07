@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import type { DashboardItem } from "./page";
+import type { DashboardItem } from "./use-cruscotto-state";
 
 export function formatDate(value: string | null): string {
   if (!value) {
