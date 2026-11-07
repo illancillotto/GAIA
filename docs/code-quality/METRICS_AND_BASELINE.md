@@ -560,6 +560,65 @@ Limiti noti:
 - *Rimozione + aggiunta senza traccia.* Fallisce (fail-closed) anche quando non
   c'e crescita: va spezzata in change separate o dimostrata dal move.
 
+## Render callback usciti da un callback anonimo — K1214 (decisione utente 2026-11-07)
+
+Problema: un callback `.map` sostituito da una freccia render callback passata
+come attributo JSX a un componente condiviso (`renderItem={(item) => <Row .../>}`)
+diventa un `Program<anonymous>` che contiene il JSX spostato dal callback
+originale. K1171 non lo considera nuovo (non e interamente aggiunto) e il
+gruppo `Program<anonymous>` lo abbina a un gestore baseline da 1 LOC (un
+`onClick`): falso `legacy_metric_regression` (cyc `1 -> 2`, loc `1 -> 32`,
+params `0 -> 1`) o `ambiguous_identity`, senza crescita reale (caso R1210,
+`WikiRequestDetailPanel.tsx`: `linkedDuplicates.map[0]<callback>` e
+`duplicates.map[0]<callback>` diventati `renderItem` di `WikiRequestAsyncList`).
+
+Regola (estensione dell'assegnamento K1171: stessa reason
+`anonymous_assignment_settled`, stesse condizioni di ingresso, stessa ricerca
+iniettiva e limitata). Un callable corrente non provato del gruppo che non ha
+ancore di contenuto verso voci baseline dello stesso nome puo prendere anche
+una **voce uscita**: un callable anonimo baseline dello stesso path, di altro
+nome, tale che
+
+1. nessun callable corrente del path ne conserva il nome o il fingerprint (non
+   ha piu controparte) e nessun assegnamento precedente dello stesso confronto
+   l'ha gia presa: ogni voce uscita presta il budget una sola volta;
+2. il callable corrente condivide con essa almeno un testo di riga,
+   normalizzato solo per indentazione, che nessun callable non correlato (ne
+   annidato ne contenitore) dei due snapshot contiene: il contenuto proviene da
+   li;
+3. nessuna metrica PRIMARY (cyc, cog, loc, params, nesting) del callable
+   corrente supera quella della voce uscita.
+
+L'opzione si prova dopo le voci dello stesso nome e prima dell'opzione "nuovo".
+La voce `tolerated` riporta in piu `exits` (`[riga corrente, riga baseline, nome
+baseline]`, `[]` quando non serve; il campo compare quindi anche nelle voci
+K1171 esistenti); `assignment` mostra la coppia con la riga della voce uscita.
+
+Allentamento dichiarato: un callable anonimo puo ereditare il budget di una
+voce baseline di **altro nome** (con K1171 solo dello stesso nome), purche
+quella voce non abbia piu controparte nel file e il contenuto lo dimostri; il
+gestore baseline indovinato resta non assegnato (rimosso). Nessuna soglia,
+eccezione o baseline cambia; gli esiti gia a `0` restano a `0`.
+
+Restano finding (test `tests/code_quality/test_complexity_render_callbacks.py`):
+
+- crescita vera del render callback rispetto alla voce uscita: una decisione in
+  piu (cyc), righe oltre quelle del callback (loc), un parametro in piu;
+- render callback interamente nuovo senza righe in comune con il callback
+  rimosso (nessuno slot libero);
+- contenuto copiato da un callable ancora presente (il nome resta nel file);
+- due render callback con righe della stessa voce uscita: solo uno ne discende;
+- un callable legato per contenuto a una voce dello stesso nome resta misurato
+  contro di essa (K1171).
+
+Non coperto (decisione separata): un render callback che *avvolge* un callback
+`.map` ancora presente e porta righe del ramo di un ternario del componente
+nominato (variante parcheggiata di R1212, `LoadingOrEmpty` in
+`ParticellaDetailDialog.tsx`, loc `1 -> 2` e `1 -> 29`): `units.map[0]<callback>`
+e `utenze.map[0]<callback>` hanno ancora controparte e le righe non vengono da
+un callable anonimo, quindi coprirlo vorrebbe dire prestare il budget di un
+callable ancora presente, cioe il caso negativo qui sopra.
+
 ## Debt laundering da bloccare
 
 - rinominare un simbolo per farlo apparire nuovo o sparito;

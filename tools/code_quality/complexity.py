@@ -1524,6 +1524,58 @@ def assignment_options(new_open, old_open, snapshot, added_lines):
     return options, rivals
 
 
+def related_spans(one, other):
+    # One span encloses the other: a nested callable or an enclosing one.
+    return (one["line"] <= other["line"] and other["end_line"] <= one["end_line"]) or (
+        other["line"] <= one["line"] and one["end_line"] <= other["end_line"]
+    )
+
+
+def family_texts(lines, call, calls):
+    # Line texts of a span that no unrelated callable of its snapshot shares.
+    foreign = [span_texts(lines, other) for other in calls if not related_spans(other, call)]
+    return span_texts(lines, call).difference(*foreign)
+
+
+def exited_origins(old_calls, new_calls, before, claimed):
+    # Anonymous baseline callables of the path without a counterpart: no
+    # current callable keeps their name or fingerprint and no earlier
+    # settlement claimed them; each with its distinctive line texts.
+    names = {call["name"] for call in new_calls}
+    prints = {call.get("fingerprint") for call in new_calls}
+    return [(owner, family_texts(before, owner, old_calls)) for owner in old_calls
+            if is_anonymous_callable(owner) and id(owner) not in claimed
+            and owner["name"] not in names and owner.get("fingerprint") not in prints]
+
+
+def exit_options(options, calls, snapshot, context):
+    """User decision 2026-11-07 (K1214): an unproven current callable without
+    a same-name anchor may also take an exited anonymous baseline callable of
+    another name (a ``.map`` callback that became a render callback passed as
+    a JSX attribute, ``exited_origins``) that shares with it a line text
+    (stripped of indentation) no unrelated callable of either snapshot has,
+    when no primary metric grows against it. Exits are tried before the
+    option of being new."""
+    new_open, old_open, old_calls, new_calls = calls
+    _, before, after, occurrences = snapshot
+    origins = exited_origins(old_calls, new_calls, before, context.setdefault("exits", set()))
+    for allowed, current in zip(options, new_open, strict=True):
+        if source_anchors(current, old_open, occurrences, before, after):
+            continue
+        mine, fresh = family_texts(after, current, new_calls), len(allowed) - allowed.count(None)
+        allowed[fresh:fresh] = [owner for owner, theirs in origins
+                                if mine & theirs and within_budget(current, owner)]
+
+
+def claimed_exits(new_open, chosen, context):
+    # The exit pairs of the chosen assignment; each exited callable is claimed
+    # once for the whole comparison.
+    pairs = [(call, owner) for call, owner in zip(new_open, chosen, strict=True)
+             if owner is not None and owner["name"] != call["name"]]
+    context["exits"] |= {id(owner) for _, owner in pairs}
+    return [[call["line"], owner["line"], owner["name"]] for call, owner in pairs]
+
+
 def settle_anonymous_assignment(current, report, baseline, context):
     """User decision 2026-11-06 (K1171): a group of anonymous callables of one
     path and name that the matcher cannot pair by certain identity, because
@@ -1555,9 +1607,9 @@ def settle_anonymous_assignment(current, report, baseline, context):
     occurrences = Counter()
     for call in new_open:
         occurrences.update(span_texts(after, call))
-    options, rivals = assignment_options(new_open, old_open,
-                                         (mapping, before, after, occurrences),
-                                         context["added_lines"])
+    snapshot = (mapping, before, after, occurrences)
+    options, rivals = assignment_options(new_open, old_open, snapshot, context["added_lines"])
+    exit_options(options, (new_open, old_open, old_calls, new_calls), snapshot, context)
     departed = departed_callables(old_open, current, report, context, after)
     slack = max(0, len(new_open) - len(old_open)) + len(departed)
     chosen, steps = anonymous_assignment(options, rivals, slack)
@@ -1573,6 +1625,7 @@ def settle_anonymous_assignment(current, report, baseline, context):
                        for call, owner in zip(new_open, chosen, strict=True)],
         "unassigned_baseline": [owner["line"] for owner in old_open if id(owner) not in taken],
         "departed": [[mover["path"], mover["line"]] for mover in departed],
+        "exits": claimed_exits(new_open, chosen, context),
         "new_allowed": slack, "explored": steps, "limit": ANONYMOUS_ASSIGNMENT_MAX_STEPS,
     }
     pairs = list(zip(held[1], held[0], strict=True)) + proven
