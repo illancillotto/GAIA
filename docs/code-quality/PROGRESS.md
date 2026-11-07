@@ -17624,3 +17624,21 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   Graphify code a exit 0; backend mirato saltato; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
 - Metriche (report INT150 vs INT149): Error 1031 -> 1021, Warning 3090 -> 3127, somma cognitive
   68757 -> 68711, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-07 - Ondata 164 (componenti frontend 535-568 LOC)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a
+  zero finding; coverage 100% full-file sui runtime toccati; nessun `eslint-disable` nuovo):
+  - fuori dalla fascia error su tutte le metriche: R1215 tabella letture contatori (97/96/535 -> 10/9/79, oggetto query
+    copiato in load e refresh unificato, caso bloccato di R250), R1216 collaboratori Presenze (103/129/537 -> 6/5/41;
+    mapping GAIA-INAZ verificato riga per riga, nessun fallback nuovo), R1218 banca ore Presenze (77/83/568 -> 9/8/70,
+    formatter riusati dai recuperi R1208);
+  - parziale (cyclomatic e cognitive fuori dalla fascia error): R1217 workspace richieste elaborazioni
+    (79/90/563 -> 11/10/217, pezzi riusati dal gemello catasto R1196). Bug preesistente segnalato e non corretto: nel
+    form singolo, dopo immobile -> soggetto -> immobile, il submit mostra "Seleziona un comune" per il riuso dei nodi
+    DOM; correggerlo e una change funzionale separata.
+- Gate INT151 (giro rapido): frontend 9036/9037 con il solo test instabile noto `protected-page` (verde da solo 3/3,
+  file non toccato); smoke, tsc, eslint, quality-test, complexity-check, entrambi i ratchet, next build e Graphify code
+  a exit 0; backend mirato saltato; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT151 vs INT150): Error 1021 -> 1010, Warning 3127 -> 3168, somma cognitive
+  68711 -> 68649, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
