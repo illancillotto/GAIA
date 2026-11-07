@@ -1,6 +1,6 @@
 import type { CatAnagraficaMatch, GeoJSONFeature } from "@/types/catasto";
 
-function formatCoordinate(value: number | null | undefined): string {
+export function formatCoordinate(value: number | null | undefined): string {
   if (!Number.isFinite(value)) return "—"; // Number.isFinite e false anche per null/undefined
   return value!.toLocaleString("it-IT", { minimumFractionDigits: 6, maximumFractionDigits: 6 });
 }

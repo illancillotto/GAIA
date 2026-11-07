@@ -1,105 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-
 import type {
   CatAnagraficaMatch,
-  CatCapacitasIntestatario,
-  CatConsorzioOccupancy,
   CatConsorzioUnit,
   CatParticellaConsorzio,
-  CatParticellaDetail,
   CatUtenzaIrrigua,
-  GeoJSONFeature,
 } from "@/types/catasto";
-import {
-  formatDateTime,
-  formatHectares,
-  formatIndice,
-  getUtenzaSubjectLabel,
-  normalizeIdentifier,
-  renderResolutionLabel,
-} from "@/app/catasto/particelle/[id]/particella-detail-helpers";
 import { ParticellaGisDialog } from "@/components/catasto/gis/ParticellaGisDialog";
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import { UtenzaAnnualeRow } from "@/components/catasto/anagrafica/UtenzaAnnualeRow";
-import { getStoredAccessToken } from "@/lib/auth";
-import { errorMessageOr } from "@/lib/presentation";
-import { searchAnagraficaSubjects } from "@/lib/api";
 import {
-  capacitasGetRptCertificatoLink,
-  catastoGetParticella,
-  catastoGetParticellaConsorzio,
-  catastoGetParticellaGeojson,
-  catastoGetParticellaUtenze,
-  catastoSyncParticellaCapacitas,
-} from "@/lib/api/catasto";
-
-function formatHaFromMq(value: string | number | null | undefined): string {
-  if (value == null) return "—";
-  const mq = typeof value === "number" ? value : Number(value);
-  const ha = (Number.isFinite(mq) ? mq : 0) / 10_000;
-  return `${new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(ha)} ha`;
-}
-
-function formatRef(m: Pick<CatAnagraficaMatch, "foglio" | "particella" | "subalterno">): string {
-  return `Fg.${m.foglio} Part.${m.particella}${m.subalterno ? ` Sub.${m.subalterno}` : ""}`;
-}
-
-function extractLonLat(feature: GeoJSONFeature | null): { lon: number; lat: number } | null {
-  if (!feature || !feature.properties) return null;
-  const centroid = (feature.properties["centroid"] as unknown) ?? null;
-  if (!centroid || typeof centroid !== "object") return null;
-  if (!("type" in centroid) || !("coordinates" in centroid)) return null;
-  const coords = (centroid as { coordinates?: unknown }).coordinates;
-  if (!Array.isArray(coords) || coords.length < 2) return null;
-  const lon = Number(coords[0]);
-  const lat = Number(coords[1]);
-  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
-  return { lon, lat };
-}
-
-function formatCoordinate(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return "—";
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 6, maximumFractionDigits: 6 });
-}
+  ConsorzioUnitCard,
+  DetailPanel,
+  InlineAlert,
+  ParticellaDetailHeader,
+  ParticellaDetailSummary,
+  SectionHeading,
+} from "@/components/catasto/anagrafica/ParticellaDetailDialogSections";
+import {
+  createParticellaDetailActions,
+  resolveUtenzaCertContext,
+  useCapacitasCertificatoOpener,
+  useParticellaDetailEffects,
+  useParticellaDetailState,
+  useUtenzaSubjectCallbacks,
+} from "@/components/catasto/anagrafica/useParticellaDetailDialog";
 
 function padCapacitasCode(value: string | number | null | undefined, length: number): string | null {
   if (value == null) return null;
   const normalized = String(value).trim();
   if (!normalized) return null;
   return normalized.padStart(length, "0");
-}
-
-function resolveUtenzaCertContext(
-  consorzio: CatParticellaConsorzio | null,
-  utenza: CatUtenzaIrrigua,
-): { com?: string; pvc?: string; fra?: string; ccs?: string } {
-  if (!consorzio) return {};
-
-  const candidates = consorzio.units
-    .flatMap((unit) => unit.occupancies)
-    .filter(
-      (occupancy) =>
-        occupancy.utenza_id === utenza.id && Boolean(occupancy.com) && Boolean(occupancy.pvc) && Boolean(occupancy.fra),
-    )
-    .sort((left, right) => {
-      if (left.is_current !== right.is_current) return left.is_current ? -1 : 1;
-      const leftValid = left.valid_from ?? "";
-      const rightValid = right.valid_from ?? "";
-      if (leftValid !== rightValid) return rightValid.localeCompare(leftValid);
-      return (right.updated_at ?? "").localeCompare(left.updated_at ?? "");
-    });
-
-  const best = candidates[0];
-  if (!best) return {};
-  // Non-null: the filter above keeps only occupancies with truthy com, pvc and fra.
-  return {
-    com: best.com!,
-    pvc: best.pvc!,
-    fra: best.fra!,
-    ccs: best.ccs ?? undefined,
-  };
 }
 
 function formatUtenzaPartita(consorzio: CatParticellaConsorzio | null, utenza: CatUtenzaIrrigua): string | null {
@@ -112,96 +43,6 @@ function formatUtenzaPartita(consorzio: CatParticellaConsorzio | null, utenza: C
   return `${cco}/${fra}/${ccs}`;
 }
 
-function DetailKeyValue({
-  label,
-  value,
-  emphasized = false,
-}: {
-  label: string;
-  value: string;
-  emphasized?: boolean;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-3 border-b border-[#eef2ef] py-2 last:border-b-0 last:pb-0">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7b877f]">{label}</span>
-      <span className={`text-right text-sm ${emphasized ? "font-semibold text-[#173426]" : "text-gray-700"}`}>{value}</span>
-    </div>
-  );
-}
-
-function DetailPanel({
-  eyebrow,
-  title,
-  children,
-  tone = "default",
-}: {
-  eyebrow: string;
-  title: string;
-  children: React.ReactNode;
-  tone?: "default" | "soft";
-}) {
-  const className =
-    tone === "soft"
-      ? "rounded-2xl border border-[#d9e7dc] bg-[#f8fbf8] p-4"
-      : "rounded-2xl border border-[#e7ece8] bg-white p-4";
-  return (
-    <section className={className}>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7b877f]">{eyebrow}</p>
-      <h3 className="mt-1 text-sm font-semibold text-[#173426]">{title}</h3>
-      <div className="mt-3">{children}</div>
-    </section>
-  );
-}
-
-function SummaryTile({
-  label,
-  value,
-  accent = "default",
-}: {
-  label: string;
-  value: string;
-  accent?: "default" | "success" | "info";
-}) {
-  const tone =
-    accent === "success"
-      ? "border-[#dbeadc] bg-[#f6fbf6] text-[#173426]"
-      : accent === "info"
-        ? "border-[#dfe7f2] bg-[#f8fbff] text-[#173426]"
-        : "border-[#e7ece8] bg-white text-[#173426]";
-  return (
-    <div className={`rounded-2xl border px-4 py-3 ${tone}`}>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7b877f]">{label}</p>
-      <p className="mt-2 text-lg font-semibold">{value}</p>
-    </div>
-  );
-}
-
-function IntestatarioProprietarioCard({ owner }: { owner: CatCapacitasIntestatario }) {
-  return (
-    <div className="rounded-lg border border-white bg-white px-3 py-2 text-sm text-gray-700">
-      <p className="font-medium text-gray-900">
-        {owner.denominazione ?? "—"}
-        {owner.deceduto ? <span className="ml-2 text-xs font-medium text-rose-700">Deceduto</span> : null}
-      </p>
-      <p className="mt-1 text-xs text-gray-500">
-        CF: <span className="font-medium text-gray-700">{owner.codice_fiscale ?? "—"}</span>
-        {" · "}Titolo: <span className="font-medium text-gray-700">{owner.titoli ?? "—"}</span>
-      </p>
-      {owner.person ? (
-        <div className="mt-2 rounded-md border border-emerald-100 bg-emerald-50 px-2 py-1.5">
-          <p className="text-xs font-medium text-emerald-800">Anagrafica GAIA corrente</p>
-          <p className="mt-1 text-xs text-emerald-700">
-            {owner.person.cognome} {owner.person.nome} · {owner.person.codice_fiscale}
-          </p>
-          <p className="mt-1 text-xs text-emerald-700">
-            Storico anagrafica: {owner.person_snapshots.length} snapshot
-          </p>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 export function ParticellaDetailDialog({
   open,
   match,
@@ -211,367 +52,45 @@ export function ParticellaDetailDialog({
   match: CatAnagraficaMatch | null;
   onClose: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [particella, setParticella] = useState<CatParticellaDetail | null>(null);
-  const [consorzio, setConsorzio] = useState<CatParticellaConsorzio | null>(null);
-  const [utenze, setUtenze] = useState<CatUtenzaIrrigua[]>([]);
-  const [geojson, setGeojson] = useState<GeoJSONFeature | null>(null);
-  const [capacitasLinkBusy, setCapacitasLinkBusy] = useState(false);
-  const [capacitasLinkError, setCapacitasLinkError] = useState<string | null>(null);
-  const [syncBusy, setSyncBusy] = useState(false);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
-  const [subjectQuickView, setSubjectQuickView] = useState<{ id: string; label: string | null } | null>(null);
-  const [subjectLookupBusyId, setSubjectLookupBusyId] = useState<string | null>(null);
-  const [subjectLookupError, setSubjectLookupError] = useState<string | null>(null);
-  const [copiedUtenzaId, setCopiedUtenzaId] = useState<string | null>(null);
-  const [gisOpen, setGisOpen] = useState(false);
-
-  const reference = useMemo(() => (match ? formatRef(match) : "Particella"), [match]);
-  const centroid = useMemo(() => extractLonLat(geojson), [geojson]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, open]);
-
-  useEffect(() => {
-    if (!open) {
-      setSubjectQuickView(null);
-      setSubjectLookupBusyId(null);
-      setSubjectLookupError(null);
-      setGisOpen(false);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || !match) return;
-    const currentMatch = match;
-
-    async function load(): Promise<void> {
-      const token = getStoredAccessToken();
-      if (!token) return;
-
-      setBusy(true);
-      setError(null);
-      try {
-        const [p, c, u, g] = await Promise.all([
-          catastoGetParticella(token, currentMatch.particella_id),
-          catastoGetParticellaConsorzio(token, currentMatch.particella_id),
-          catastoGetParticellaUtenze(token, currentMatch.particella_id),
-          catastoGetParticellaGeojson(token, currentMatch.particella_id),
-        ]);
-        setParticella(p);
-        setConsorzio(c);
-        setUtenze(u);
-        setGeojson(g);
-      } catch (e) {
-        setParticella(null);
-        setConsorzio(null);
-        setUtenze([]);
-        setGeojson(null);
-        setError(errorMessageOr(e, "Errore caricamento dettagli particella"));
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    void load();
-  }, [open, match]);
-
-  const openCapacitasCertificato = useCallback(
-    async (utenza: CatUtenzaIrrigua): Promise<void> => {
-      const token = getStoredAccessToken();
-      const cco = utenza.cco?.trim();
-      if (!token || !cco || !match) return;
-
-      setCapacitasLinkBusy(true);
-      setCapacitasLinkError(null);
-      try {
-        const context = resolveUtenzaCertContext(consorzio, utenza);
-        const { url } = await capacitasGetRptCertificatoLink(token, cco, context);
-        window.open(url, "_blank", "noopener,noreferrer");
-      } catch (e) {
-        setCapacitasLinkError(errorMessageOr(e, "Errore generazione link Capacitas"));
-      } finally {
-        setCapacitasLinkBusy(false);
-      }
-    },
-    [consorzio, match],
-  );
-
-  const openSubjectQuickView = useCallback(async (utenza: CatUtenzaIrrigua): Promise<void> => {
-    const label = getUtenzaSubjectLabel(utenza);
-    if (utenza.subject_id) {
-      setSubjectLookupError(null);
-      setSubjectQuickView({ id: utenza.subject_id, label });
-      return;
-    }
-
-    const token = getStoredAccessToken();
-    const identifier = normalizeIdentifier(utenza.codice_fiscale);
-    if (!token || !identifier) {
-      setSubjectLookupError("Nessun soggetto GAIA collegato a questa utenza.");
-      return;
-    }
-
-    setSubjectLookupBusyId(utenza.id);
-    setSubjectLookupError(null);
-    try {
-      const result = await searchAnagraficaSubjects(token, identifier, 20);
-      const matches = result.items.filter((item) => {
-        const itemCf = normalizeIdentifier(item.codice_fiscale);
-        const itemPiva = normalizeIdentifier(item.partita_iva);
-        return itemCf === identifier || itemPiva === identifier;
-      });
-      if (matches.length === 1) {
-        setSubjectQuickView({ id: matches[0].id, label: matches[0].display_name ?? label });
-        return;
-      }
-      if (matches.length > 1) {
-        setSubjectLookupError("Identificatore fiscale associato a più soggetti GAIA. Apri la scheda utenze per disambiguare.");
-        return;
-      }
-      setSubjectLookupError("Nessun soggetto GAIA trovato per questo identificatore fiscale.");
-    } catch (e) {
-      setSubjectLookupError(errorMessageOr(e, "Errore apertura dettaglio soggetto"));
-    } finally {
-      setSubjectLookupBusyId(null);
-    }
-  }, []);
-
-  const copyUtenzaIdentifier = useCallback(async (utenza: CatUtenzaIrrigua): Promise<void> => {
-    const identifier = normalizeIdentifier(utenza.codice_fiscale);
-
-    try {
-      // Non-null: the copy button renders only when normalizeIdentifier(codice_fiscale) is set.
-      await navigator.clipboard.writeText(identifier!);
-      setCopiedUtenzaId(utenza.id);
-      window.setTimeout(() => {
-        setCopiedUtenzaId((current) => (current === utenza.id ? null : current));
-      }, 1800);
-    } catch {
-      setSubjectLookupError("Impossibile copiare il codice fiscale negli appunti.");
-    }
-  }, []);
-
-  async function reloadCurrentParticella(): Promise<void> {
-    // Non-null: only called by handleSyncParticella, whose button renders only when `match` is set.
-    const token = getStoredAccessToken();
-    if (!token) return;
-
-    setBusy(true);
-    setError(null);
-    try {
-      const [p, c, u, g] = await Promise.all([
-        catastoGetParticella(token, match!.particella_id),
-        catastoGetParticellaConsorzio(token, match!.particella_id),
-        catastoGetParticellaUtenze(token, match!.particella_id),
-        catastoGetParticellaGeojson(token, match!.particella_id),
-      ]);
-      setParticella(p);
-      setConsorzio(c);
-      setUtenze(u);
-      setGeojson(g);
-    } catch (e) {
-      setError(errorMessageOr(e, "Errore caricamento dettagli particella"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSyncParticella(): Promise<void> {
-    // Non-null: the sync button renders only when `match` is set (early return below).
-    const token = getStoredAccessToken();
-    if (!token) return;
-
-    setSyncBusy(true);
-    setSyncMessage(null);
-    setError(null);
-    try {
-      const response = await catastoSyncParticellaCapacitas(token, match!.particella_id);
-      setParticella(response.particella);
-      setSyncMessage(response.message);
-      await reloadCurrentParticella();
-    } catch (e) {
-      setError(errorMessageOr(e, "Errore sync particella Capacitas"));
-    } finally {
-      setSyncBusy(false);
-    }
-  }
+  const s = useParticellaDetailState(match);
+  useParticellaDetailEffects(s, open, match, onClose);
+  const openCapacitasCertificato = useCapacitasCertificatoOpener(s, match);
+  const subjectCallbacks = useUtenzaSubjectCallbacks(s);
+  const actions = createParticellaDetailActions(s, match);
 
   if (!open || !match) return null;
-
-  const superficieGrafica = formatHaFromMq(particella?.superficie_grafica_mq ?? match.superficie_grafica_mq);
-  const coltura = particella?.indice_irriguo_coltura ?? "—";
-  const tariffaFinale = `${formatIndice(particella?.indice_irriguo_finale)} €/ha`;
-  const costoStimato = `${formatIndice(particella?.indice_irriguo_importo_stimato)} €`;
 
   return (
     <div
       className="fixed inset-0 z-[70] overflow-y-auto bg-black/45 px-3 py-5 backdrop-blur-sm xl:px-5"
       role="dialog"
       aria-modal="true"
-      aria-label={`Dettaglio ${reference}`}
+      aria-label={`Dettaglio ${s.reference}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="mx-auto flex max-h-[95vh] w-full max-w-[min(1600px,98vw)] flex-col overflow-hidden rounded-[28px] border border-gray-200 bg-white shadow-[0_30px_90px_rgba(15,23,42,0.24)]">
-        <div className="border-b border-gray-100 px-6 py-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#6b7b70]">Dettaglio particella</p>
-              <p className="mt-1 text-xl font-semibold text-[#173426]">{reference}</p>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                <span className="rounded-full border border-[#d8e4da] bg-[#f6fbf7] px-2.5 py-1 font-medium text-[#1d4e35]">
-                  {match.comune ?? "Comune —"}
-                </span>
-                <span className="rounded-full border border-[#e5e7eb] bg-white px-2.5 py-1 font-medium text-gray-600">
-                  Capacitas {match.cod_comune_capacitas ?? "—"}
-                </span>
-                <span className="rounded-full border border-[#e5e7eb] bg-white px-2.5 py-1 font-medium text-gray-600">
-                  Distretto {match.num_distretto ?? "—"}
-                </span>
-                {particella?.fuori_distretto ? (
-                  <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-medium text-amber-800">Fuori distretto</span>
-                ) : null}
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <a className="btn-secondary" href={`/catasto/particelle/${match.particella_id}`} target="_blank" rel="noreferrer">
-                Apri scheda completa
-              </a>
-              <button type="button" className="btn-primary" disabled={busy || syncBusy} onClick={() => void handleSyncParticella()}>
-                {syncBusy ? "Sincronizzazione…" : "Sincronizza con Capacitas"}
-              </button>
-              <button type="button" className="btn-secondary" onClick={onClose}>
-                Chiudi
-              </button>
-            </div>
-          </div>
-        </div>
+        <ParticellaDetailHeader
+          reference={s.reference}
+          match={match}
+          particella={s.particella}
+          busy={s.busy}
+          syncBusy={s.syncBusy}
+          handleSyncParticella={actions.handleSyncParticella}
+          onClose={onClose}
+        />
         <div className="min-h-0 overflow-y-auto bg-[#f4f7f5] px-6 py-5 xl:px-5">
-        <div className="rounded-xl border border-[#d9e7dc] bg-[#f5faf5] px-4 py-3 text-sm text-gray-700">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-gray-900">Ultimo aggiornamento Capacitas:</span>
-            <span>{formatDateTime(particella?.capacitas_last_sync_at)}</span>
-            {particella?.capacitas_last_sync_status ? (
-              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-[#1D4E35]">{particella.capacitas_last_sync_status}</span>
-            ) : null}
-          </div>
-          {syncMessage ? <p className="mt-1 text-sm text-[#1D4E35]">{syncMessage}</p> : null}
-          {particella?.capacitas_last_sync_error ? <p className="mt-1 text-sm text-amber-700">{particella.capacitas_last_sync_error}</p> : null}
-        </div>
-
-        {error ? (
-          <div className="mt-4 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-800">
-            <p className="font-medium">Errore</p>
-            <p className="mt-1">{error}</p>
-          </div>
-        ) : null}
-
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <SummaryTile label="Sup. grafica" value={superficieGrafica} />
-          <SummaryTile label="Coltura ruolo" value={coltura} />
-          <SummaryTile
-            label="Tariffa finale"
-            value={tariffaFinale}
-            accent="success"
-          />
-          <SummaryTile
-            label="Costo stimato"
-            value={costoStimato}
-            accent="info"
-          />
-        </div>
-
-        <div className="mt-4 grid gap-3 xl:grid-cols-[1.2fr_1.2fr_1fr]">
-          <DetailPanel eyebrow="Catasto" title="Riferimenti territoriali" tone="soft">
-            <div>
-              <DetailKeyValue label="Sup. catastale" value={formatHaFromMq(match.superficie_mq)} />
-              <DetailKeyValue label="Sup. grafica" value={superficieGrafica} />
-              <DetailKeyValue label="Fonte" value={particella?.source_type ?? "—"} />
-              <DetailKeyValue label="Fuori distretto" value={particella ? (particella.fuori_distretto ? "Sì" : "No") : "—"} />
-            </div>
-          </DetailPanel>
-
-          <DetailPanel eyebrow="Tariffa irrigua" title="Preview da delibera 2025">
-            <div>
-              <DetailKeyValue label="Coltura" value={coltura} emphasized />
-              <DetailKeyValue label="Sup. irrigata ruolo" value={formatHectares(particella?.indice_irriguo_sup_irrigata_ha)} />
-              <DetailKeyValue label="Tariffa base IB 1,00" value={`${formatIndice(particella?.indice_irriguo_base)} €/ha`} />
-              <DetailKeyValue label="IB territoriale" value={formatIndice(particella?.indice_irriguo_moltiplicatore)} />
-              <DetailKeyValue label="Tariffa finale" value={tariffaFinale} emphasized />
-              <DetailKeyValue label="Tariffa contatore" value={`${formatIndice(particella?.indice_irriguo_euro_mc)} €/mc`} />
-              <DetailKeyValue label="Costo stimato" value={costoStimato} emphasized />
-              <DetailKeyValue label="Anno indice" value={String(particella?.indice_irriguo_anno_riferimento ?? "—")} />
-            </div>
-          </DetailPanel>
-
-          <DetailPanel eyebrow="Geometria" title="Mappa e coordinate">
-            <div className="space-y-3 text-sm text-gray-700">
-              <div className="grid gap-2">
-                <DetailKeyValue
-                  label="Tipo"
-                  value={busy ? "Caricamento…" : ((geojson?.properties?.["geometry_type"] as string | undefined) ?? "—")}
-                />
-                <DetailKeyValue label="Latitudine" value={formatCoordinate(centroid?.lat)} />
-                <DetailKeyValue label="Longitudine" value={formatCoordinate(centroid?.lon)} />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="btn-secondary !px-3 !py-1.5 text-xs"
-                  disabled={!geojson}
-                  onClick={() => {
-                    // Reachable only with geojson: the button is disabled when `!geojson`.
-                    setGisOpen(true);
-                  }}
-                >
-                  Apri GeoJSON
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary !px-3 !py-1.5 text-xs"
-                  disabled={!geojson}
-                  onClick={() => {
-                    // Reachable only with geojson: the button is disabled when `!geojson`.
-                    const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: "application/geo+json" });
-                    const url = URL.createObjectURL(blob);
-                    const anchor = window.document.createElement("a");
-                    anchor.href = url;
-                    anchor.download = `particella-${match.foglio}-${match.particella}${match.subalterno ? `-${match.subalterno}` : ""}.geojson`;
-                    anchor.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 30_000);
-                  }}
-                >
-                  Scarica GeoJSON
-                </button>
-                <a
-                  className="btn-secondary !px-3 !py-1.5 text-xs"
-                  href={centroid ? `https://www.openstreetmap.org/?mlat=${centroid.lat}&mlon=${centroid.lon}#map=18/${centroid.lat}/${centroid.lon}` : "#"}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-disabled={!centroid}
-                  onClick={(e) => {
-                    if (!centroid) e.preventDefault();
-                  }}
-                >
-                  Visualizza su mappa
-                </a>
-              </div>
-              {!centroid && !busy ? <p className="text-xs text-gray-500">Centroid non disponibile (geometria assente o non calcolabile).</p> : null}
-            </div>
-          </DetailPanel>
-        </div>
+        <ParticellaDetailSummary
+          match={match}
+          particella={s.particella}
+          syncMessage={s.syncMessage}
+          error={s.error}
+          busy={s.busy}
+          geojson={s.geojson}
+          centroid={s.centroid}
+          setGisOpen={s.setGisOpen}
+        />
 
         <div className="mt-4 grid gap-3 xl:grid-cols-[0.95fr_2.05fr]">
           <DetailPanel eyebrow="Proprietà" title="Intestatari e possesso" tone="soft">
@@ -598,91 +117,44 @@ export function ParticellaDetailDialog({
         </div>
 
         <div className="mt-4 rounded-2xl border border-[#e7ece8] bg-white p-4 text-sm text-gray-700">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7b877f]">Catasto consortile</p>
-              <p className="mt-1 text-sm font-semibold text-[#173426]">Unità e occupazioni collegate</p>
-              <p className="mt-1 text-sm text-gray-500">Vista operativa del Consorzio: separa utilizzatore/pagatore annuale dagli intestatari proprietari rilevati in Capacitas.</p>
-            </div>
-            <p className="rounded-full border border-[#e7ece8] bg-[#f8fbf8] px-2.5 py-1 text-xs font-medium text-[#4c5d52]">{busy ? "Caricamento…" : `${consorzio?.units.length ?? 0} unità`}</p>
-          </div>
+          <SectionHeading
+            eyebrow="Catasto consortile"
+            title="Unità e occupazioni collegate"
+            description="Vista operativa del Consorzio: separa utilizzatore/pagatore annuale dagli intestatari proprietari rilevati in Capacitas."
+            busy={s.busy}
+            countLabel={`${s.consorzio?.units.length ?? 0} unità`}
+          />
           <div className="mt-3 space-y-3">
-            {busy ? (
+            {s.busy ? (
               <p className="text-sm text-gray-500">Caricamento…</p>
-            ) : !consorzio || consorzio.units.length === 0 ? (
+            ) : !s.consorzio || s.consorzio.units.length === 0 ? (
               <p className="text-sm text-gray-500">Nessun dato consortile disponibile per questa particella.</p>
             ) : (
-              consorzio.units.map((unit: CatConsorzioUnit) => (
-                <div key={unit.id} className="rounded-2xl border border-[#e7ece8] bg-[#fbfcfb] p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium text-[#173426]">
-                        Unità {unit.foglio ?? "—"}/{unit.particella ?? "—"}{unit.subalterno ? `/${unit.subalterno}` : ""}
-                      </p>
-                      <p className="mt-1 text-sm text-gray-600">
-                        Reale: <span className="font-medium text-gray-800">{unit.comune_label ?? unit.cod_comune_capacitas ?? "—"}</span>
-                        {" · "}
-                        Sorgente: <span className="font-medium text-gray-800">{unit.source_comune_resolved_label ?? unit.source_comune_label ?? unit.source_cod_comune_capacitas ?? "—"}</span>
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-[#eef5f1] px-2.5 py-1 text-xs font-medium text-[#1D4E35]">
-                      {renderResolutionLabel(unit.comune_resolution_mode)}
-                    </span>
-                  </div>
-                  <div className="mt-2 space-y-1 text-sm text-gray-700">
-                    <DetailKeyValue label="Belfiore sorgente" value={unit.source_codice_catastale ?? "—"} />
-                    <DetailKeyValue label="Occupazioni" value={String(unit.occupancies.length)} />
-                    {unit.occupancies.length > 0 ? (
-                      <DetailKeyValue
-                        label="CCO"
-                        value={unit.occupancies
-                          .slice(0, 3)
-                          .map((occ: CatConsorzioOccupancy) => occ.cco ?? "—")
-                          .join(", ")}
-                      />
-                    ) : null}
-                  </div>
-                  <div className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-3">
-                    <p className="text-xs font-medium uppercase tracking-widest text-gray-400">Intestatari Proprietari</p>
-                    {unit.intestatari_proprietari.length === 0 ? (
-                      <p className="mt-2 text-sm text-gray-500">Nessun intestatario strutturato ancora disponibile.</p>
-                    ) : (
-                      <div className="mt-2 space-y-2">
-                        {unit.intestatari_proprietari.slice(0, 5).map((owner: CatCapacitasIntestatario) => (
-                          <IntestatarioProprietarioCard key={owner.id} owner={owner} />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))
+              s.consorzio.units.map((unit: CatConsorzioUnit) => <ConsorzioUnitCard key={unit.id} unit={unit} />)
             )}
           </div>
         </div>
 
         <div className="mt-4 rounded-2xl border border-[#e7ece8] bg-white p-4 text-sm text-gray-700">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7b877f]">Utenze annuali</p>
-              <p className="mt-1 text-sm font-semibold text-[#173426]">Utilizzatore / pagatore annualità</p>
-              <p className="mt-1 text-sm text-gray-500">Elenco sintetico delle righe `cat_utenze_irrigue`: soggetto operativo della campagna annuale.</p>
-            </div>
-            <p className="rounded-full border border-[#e7ece8] bg-[#f8fbf8] px-2.5 py-1 text-xs font-medium text-[#4c5d52]">{busy ? "Caricamento…" : `${utenze.length} righe`}</p>
-          </div>
-          {capacitasLinkError ? (
-            <div className="mt-3 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-800">
-              {capacitasLinkError}
-            </div>
-          ) : null}
-          {subjectLookupError ? (
-            <div className="mt-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">
-              {subjectLookupError}
-            </div>
-          ) : null}
+          <SectionHeading
+            eyebrow="Utenze annuali"
+            title="Utilizzatore / pagatore annualità"
+            description="Elenco sintetico delle righe `cat_utenze_irrigue`: soggetto operativo della campagna annuale."
+            busy={s.busy}
+            countLabel={`${s.utenze.length} righe`}
+          />
+          <InlineAlert
+            message={s.capacitasLinkError}
+            className="mt-3 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-800"
+          />
+          <InlineAlert
+            message={s.subjectLookupError}
+            className="mt-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800"
+          />
           <div className="mt-3 overflow-auto">
-            {busy ? (
+            {s.busy ? (
               <p className="text-sm text-gray-500">Caricamento…</p>
-            ) : utenze.length === 0 ? (
+            ) : s.utenze.length === 0 ? (
               <p className="text-sm text-gray-500">Nessuna utenza trovata per la particella.</p>
             ) : (
               <table className="w-full min-w-[640px] border-separate border-spacing-y-1">
@@ -697,16 +169,16 @@ export function ParticellaDetailDialog({
                   </tr>
                 </thead>
                 <tbody>
-                  {utenze.map((u: CatUtenzaIrrigua) => (
+                  {s.utenze.map((u: CatUtenzaIrrigua) => (
                     <UtenzaAnnualeRow
                       key={u.id}
                       utenza={u}
-                      partita={formatUtenzaPartita(consorzio, u)}
-                      subjectBusy={subjectLookupBusyId === u.id}
-                      copied={copiedUtenzaId === u.id}
-                      capacitasLinkBusy={capacitasLinkBusy}
-                      onOpenSubject={openSubjectQuickView}
-                      onCopyIdentifier={copyUtenzaIdentifier}
+                      partita={formatUtenzaPartita(s.consorzio, u)}
+                      subjectBusy={s.subjectLookupBusyId === u.id}
+                      copied={s.copiedUtenzaId === u.id}
+                      capacitasLinkBusy={s.capacitasLinkBusy}
+                      onOpenSubject={subjectCallbacks.openSubjectQuickView}
+                      onCopyIdentifier={subjectCallbacks.copyUtenzaIdentifier}
                       onOpenCertificato={openCapacitasCertificato}
                     />
                   ))}
@@ -718,20 +190,20 @@ export function ParticellaDetailDialog({
         </div>
       </div>
 
-      {subjectQuickView ? (
+      {s.subjectQuickView ? (
         <UtenzeSubjectQuickViewDialog
-          subjectId={subjectQuickView.id}
-          subjectLabel={subjectQuickView.label}
-          onClose={() => setSubjectQuickView(null)}
+          subjectId={s.subjectQuickView.id}
+          subjectLabel={s.subjectQuickView.label}
+          onClose={() => s.setSubjectQuickView(null)}
         />
       ) : null}
 
       <ParticellaGisDialog
-        open={gisOpen}
+        open={s.gisOpen}
         match={match}
-        geojson={geojson}
-        centroid={centroid}
-        onClose={() => setGisOpen(false)}
+        geojson={s.geojson}
+        centroid={s.centroid}
+        onClose={() => s.setGisOpen(false)}
       />
     </div>
   );
