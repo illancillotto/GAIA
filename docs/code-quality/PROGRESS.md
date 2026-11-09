@@ -17700,3 +17700,26 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   68571 -> 68178, callable con cognitive oltre 200 fermi a 6. Obiettivo complessivo non raggiunto (Warning <= 2068,
   nessun callable oltre 200). Parte del calo di Error dipende dal doppio conteggio dei callable annidati, non da
   decisioni rimosse; i Warning crescono perche l'estrazione crea nuove unita in fascia warning.
+
+## 2026-11-09 - Ondata 167 (callable oltre 200 e test deboli)
+
+- Slice committate (review indipendente, ACCEPT_WITH_NOTES su tutte; ratchet merge-base e branch a zero finding; coverage
+  100% full-file sui runtime toccati; nessun `eslint-disable` nuovo):
+  - IMPROVED: R1232 `MePageContent` (216/200/943 -> 196/184/917, -14 decisioni reali, ramo morto rimosso con prova scritta);
+  - REORGANIZED_AND_CHARACTERIZED con deduplica reale: R1233 `ElaborazioniSettingsWorkspace` (246/235/1258 -> 196/185/1127,
+    -19 decisioni reali), R1231 `CatastoGisPage` (210/193/1766 -> 173/156/1503, zero decisioni reali, solo markup duplicato),
+    R1234 `ElaborazioniCapacitasWorkspace` (238/228/2280 -> 195/186/1978, decisioni reali 351 -> 349). Tutti restano in fascia
+    error per almeno una metrica.
+  - TEST_ONLY: T1235 pannello bulk anagrafica (forma di `num_distretto` 12/12 mutanti sul campione della review; 34/55 sul
+    campione complessivo), T1236 sincronizzazione Presenze (26/28 sul campione della review).
+- Eccezione motivata R1233: `handleDeleteCapacitasCredential` resta su una riga, compattazione rispetto al literal multilinea
+  di HEAD, perche la forma multilinea produce un `legacy_metric_regression` falso (fingerprint condiviso con il gemello
+  `handleDeleteSisterCredential`); il tool non e stato modificato.
+- Bug preesistenti segnalati e non corretti: sincronizzazione Presenze (`normalizeSyncJob` genera "Evento n/d", "Ultimo errore"
+  vuoto sui job normalizzati, `formatElapsed` puo dare "1m 60s"); i primi due sono fissati dalla spec preesistente.
+- Gate INT155 (giro completo su `e5792452`): backend completo, frontend 9228/9228, quality-test, smoke, tsc, eslint,
+  complexity-check, entrambi i ratchet, next build e Graphify code (frontend, catasto) a exit 0; lint-backend solo con il residuo
+  ammesso `ruolo/repositories.py`.
+- Metriche (report INT155 vs INT154): Error 963 -> 963, Warning 3261 -> 3273, somma cognitive 68178 -> 68104, callable con
+  cognitive oltre 200 da 6 a 2 (`PresenzeGiornalierePage` 279, `RuoloTributiPageContent` 204). Obiettivo complessivo non
+  raggiunto: Warning <= 2068 e nessun callable oltre 200 restano aperti.
