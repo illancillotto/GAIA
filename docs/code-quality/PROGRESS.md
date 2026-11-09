@@ -17806,3 +17806,16 @@ cambi di comportamento, una per hotspot.
   sincronizzata: il comando baseline rifiuterebbe quella regressione estranea.
 - Debito residuo invariato: `getModuleSections` cyclomatic 26/cognitive 49,
   `AvvisoDetailPage` 32/36, `PartitaCard` 19/18/88. Nessun'altra slice avviata.
+
+## 2026-11-09 - Allineamento main -> campagna (D-RU3)
+
+- Merge di `main` (79 commit, tip `686e529e`) in `ccf6342b`, su richiesta utente. Conflitti: README e PROGRESS tenuti da entrambi i lati;
+  `complexity-baseline.json` preso da `main`; `AnprStatusCard` tenuta l'estrazione della campagna, con il permesso `operator` di `main`
+  portato in `use-anpr-status-card-state.ts`. Head Alembic unica.
+- Gate sul merge: frontend 9415/9415, smoke, tsc, eslint, quality-test, `lint-backend` a exit 0 (residuo Ruolo risolto da `main`),
+  complexity-check, entrambi i ratchet, next build, Graphify code (10 corpus), `test-worker` al 100%. Backend completo a exit 0 al terzo
+  giro: il primo aveva 19 fallimenti d'ambiente (`pymupdf` e `zxingcpp` assenti, Chromium snap con `TMPDIR` in cartella nascosta), il
+  secondo 1 fallimento instabile sotto carico (`test_real_tcp_oauth_connector_tool_call_and_revocation`, verde da solo 3 volte su 3).
+- `pymupdf` e `zxing-cpp` servono ai test Ruolo ma non sono in `backend/requirements.txt`.
+- Metriche (report INT157 vs INT156): Error 963 -> 961, Warning 3263 -> 3339, somma cognitive 68045 -> 70391, nessun callable con cognitive
+  oltre 200 (`RuoloTributiPageContent` 195 sulla versione di `main`; il merge porta anche il codice nuovo di `main`). Warning <= 2068 resta non raggiunto.
