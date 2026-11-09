@@ -1,7 +1,15 @@
-import { render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import PresenzeCollaboratoriPage, { type CollaboratorRow } from "@/app/presenze/collaboratori/page";
+import {
+  useCollaboratorFilteredRows,
+  useCollaboratorMappingSuggestions,
+  usePresenzeCollaboratoriState,
+  type CollaboratorRows,
+  type PresenzeCollaboratoriState,
+} from "@/components/presenze/collaboratori/use-presenze-collaboratori";
+import type { ApplicationUser, PresenzeCollaborator } from "@/types/api";
 
 const mocks = vi.hoisted(() => ({
   getStoredAccessToken: vi.fn(),
@@ -271,4 +279,79 @@ describe("PresenzeCollaboratoriPage rows", () => {
 
     expect(rows.map((row) => row.id)).toEqual(["collab-rossi", "collab-verdi", "collab-bianchi"]);
   });
+
+  test.each([
+    { filter: "all", ids: ["collab-rossi", "collab-verdi", "collab-bianchi"] },
+    { filter: "mapped", ids: ["collab-rossi", "collab-verdi"] },
+    { filter: "unmapped", ids: ["collab-bianchi"] },
+  ])("filters the rows with mapping status $filter", async ({ filter, ids }) => {
+    mocks.getCurrentUser.mockResolvedValue({ id: 1, username: "session", email: "session@example.local", role: "admin", is_active: true });
+    const { getByLabelText } = render(<PresenzeCollaboratoriPage />);
+    await waitFor(() => {
+      expect(mocks.tableData.at(-1)).toHaveLength(COLLABORATORS.length);
+    });
+
+    fireEvent.change(getByLabelText("Stato mapping"), { target: { value: filter } });
+
+    await waitFor(() => {
+      expect(mocks.tableData.at(-1)?.map((row) => row.id)).toEqual(ids);
+    });
+  });
+});
+
+describe("useCollaboratorMappingSuggestions preselection", () => {
+  const SELECTION = { "collab-precedente": "7" };
+
+  function renderSuggestions() {
+    return renderHook(() => {
+      const state = usePresenzeCollaboratoriState();
+      useCollaboratorMappingSuggestions(state);
+      return state;
+    });
+  }
+
+  test.each([
+    { scenario: "no collaborators", collaborators: [], users: USERS },
+    { scenario: "no users", collaborators: COLLABORATORS, users: [] },
+  ])("keeps the selection object with $scenario", ({ collaborators, users }) => {
+    const { result } = renderSuggestions();
+
+    act(() => result.current.setSelectedMappings(SELECTION));
+    act(() => {
+      result.current.setCollaborators(collaborators as unknown as PresenzeCollaborator[]);
+      result.current.setUsers(users as unknown as ApplicationUser[]);
+    });
+
+    expect(result.current.selectedMappings).toBe(SELECTION);
+  });
+
+  test("preselects only the unmapped collaborator with a suggestion", () => {
+    const { result } = renderSuggestions();
+
+    act(() => {
+      result.current.setCollaborators(COLLABORATORS as unknown as PresenzeCollaborator[]);
+      result.current.setUsers(USERS as unknown as ApplicationUser[]);
+    });
+
+    expect(result.current.selectedMappings).toEqual({ "collab-bianchi": "8" });
+  });
+});
+
+describe("useCollaboratorFilteredRows mapping status", () => {
+  test.each(["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__", "ignota"])(
+    "returns no rows for the out-of-union status %s",
+    (mappedOnly) => {
+      const state = { deferredSearch: "", mappedOnly, operaiGroupFilter: "all", visibleMappingRowsCount: 10 };
+      const rows = [
+        { id: "mapped", mapped: true },
+        { id: "unmapped", mapped: false },
+      ];
+
+      const { result } = renderHook(() =>
+        useCollaboratorFilteredRows(state as unknown as PresenzeCollaboratoriState, { rows } as unknown as CollaboratorRows),
+      );
+
+      expect(result.current.filteredRows).toEqual([]);
+    },
+  );
 });

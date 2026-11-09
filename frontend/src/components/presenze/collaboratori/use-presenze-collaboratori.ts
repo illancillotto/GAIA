@@ -309,10 +309,9 @@ export function useCollaboratorFilteredRows(
   const filteredRows = useMemo(() => {
     const normalizedSearch = deferredSearch.trim().toLowerCase();
     return rows.filter((row) => {
-      const mappingFilter =
-        mappedOnly === "all" ||
-        (mappedOnly === "mapped" && row.mapped) ||
-        (mappedOnly === "unmapped" && !row.mapped);
+      let mappingFilter = mappedOnly === "all";
+      if (mappedOnly === "mapped") mappingFilter = row.mapped;
+      if (mappedOnly === "unmapped") mappingFilter = !row.mapped;
       const operaiGroupMatches =
         operaiGroupFilter === "all" ||
         (operaiGroupFilter === "unset" && row.operaiGroupCode == null) ||
