@@ -3,16 +3,17 @@
 import * as XLSX from "xlsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { transitionFractionResolution } from "@/components/elaborazioni/capacitas-fraction-resolution";
+import { formatDateTime } from "@/components/elaborazioni/capacitas-date-format";
 import type { FractionResolutionState } from "@/components/elaborazioni/capacitas-fraction-resolution";
 import { CapacitasIncassJobResult, CapacitasItemStatusBadge } from "@/components/elaborazioni/capacitas-incass-job-result";
 import { ProtectedPage } from "@/components/app/protected-page";
 import {
-  ElaborazioneHero,
-  ElaborazioneMiniStat,
-  ElaborazioneNoticeCard,
-  ElaborazionePanelHeader,
-} from "@/components/elaborazioni/module-chrome";
+  CapacitasAnomalieSection,
+  CapacitasCertificatiSection,
+  CapacitasFractionResolveModal,
+} from "@/components/elaborazioni/capacitas-maintenance-sections";
+import { CapacitasWorkspaceHero } from "@/components/elaborazioni/capacitas-workspace-hero";
+import { ElaborazionePanelHeader } from "@/components/elaborazioni/module-chrome";
 import { ElaborazioneWorkspaceModal } from "@/components/elaborazioni/workspace-modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DocumentIcon, RefreshIcon, ServerIcon, UsersIcon } from "@/components/ui/icons";
@@ -30,11 +31,8 @@ import {
   listCapacitasInCassSyncJobs,
   listCapacitasParticelleSyncJobs,
   listCapacitasCredentials,
-  listCapacitasParticelleAnomalie,
   listCapacitasTerreniJobs,
   patchCapacitasParticelleSyncJobSpeed,
-  refetchCapacitasCertificatiEmpty,
-  resolveCapacitasParticellaFrazione,
   rerunCapacitasAnagraficaHistoryJob,
   rerunCapacitasInCassSyncJob,
   rerunCapacitasParticelleSyncJob,
@@ -59,7 +57,6 @@ import type {
   CapacitasAnagraficaHistoryImportJob,
   CapacitasAnagraficaHistoryImportResult,
   CapacitasCredential,
-  CapacitasFrazioneCandidate,
   CapacitasInCassRuoloHarvestResult,
   CapacitasInCassSyncJobListItem,
   CapacitasParticellaAnomalia,
@@ -349,13 +346,6 @@ const CAPACITAS_SECTIONS: Array<{ id: CapacitasSection; label: string; descripti
   { id: "certificati", label: "Certificati", description: "Re-fetch certificati senza intestatari" },
   { id: "anomalie", label: "Anomalie", description: "Particelle con frazione ambigua da risolvere" },
 ];
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("it-IT");
-}
 
 function renderJobStatus(status: string): { label: string; className: string } {
   switch (status) {
@@ -822,6 +812,10 @@ function isIncassSyncJobResult(value: unknown): value is {
   );
 }
 
+function resolveDisplayedTerreniJob(jobs: CapacitasTerreniJob[], selected: CapacitasTerreniJob | null): CapacitasTerreniJob | null {
+  return selected ? jobs.find((job) => job.id === selected.id) ?? selected : null;
+}
+
 export function ElaborazioniCapacitasWorkspace({
   embedded = false,
   initialSection = "particelle",
@@ -959,12 +953,8 @@ export function ElaborazioniCapacitasWorkspace({
     incassJobs,
     incassJobsExpanded,
   );
-  const terreniReportJob = terreniCompletedJobModal
-    ? terreniJobs.find((job) => job.id === terreniCompletedJobModal.id) ?? terreniCompletedJobModal
-    : null;
-  const terreniErrorsJob = terreniJobErrorsModal
-    ? terreniJobs.find((job) => job.id === terreniJobErrorsModal.id) ?? terreniJobErrorsModal
-    : null;
+  const terreniReportJob = resolveDisplayedTerreniJob(terreniJobs, terreniCompletedJobModal);
+  const terreniErrorsJob = resolveDisplayedTerreniJob(terreniJobs, terreniJobErrorsModal);
   const latestHistoryJob = historyJobs[0] ?? null;
   const latestHistoryResult = latestHistoryJob && isHistoryImportJobResult(latestHistoryJob.result_json) ? latestHistoryJob.result_json : historyResult;
   const operationalError = terreniError ?? particelleError ?? historyError ?? terreniBatchError;
@@ -1419,44 +1409,20 @@ export function ElaborazioniCapacitasWorkspace({
   const content = (
     <>
       <div className="space-y-6">
-        <ElaborazioneHero
-          compact={embedded}
-          badge={
-            <>
-              <UsersIcon className="h-3.5 w-3.5" />
-              Moduli Capacitas
-            </>
-          }
-          title={embedded ? "Capacitas" : "Moduli Capacitas per GAIA"}
-          description={
-            embedded
-              ? "Avvia job di sincronizzazione e controlla lo stato usando il pool credenziali."
-              : "La ricerca anagrafica puntuale è stata rimossa da questa vista: il workspace ora concentra le operazioni di sync e import che popolano GAIA."
-          }
-          actions={
-            operationalError ? (
-              <ElaborazioneNoticeCard compact={embedded} title="Errore operativo" description={operationalError} tone="danger" />
-            ) : (
-              <>
-                <ElaborazioneNoticeCard
-                  compact={embedded}
-                  title="Credenziali dedicate"
-                  description="Se non selezioni un account manualmente, il backend sceglie una credenziale attiva nella finestra oraria corretta."
-                />
-                <button className="btn-secondary" onClick={() => setSettingsModalOpen(true)} type="button">
-                  Apri Credenziali
-                </button>
-              </>
-            )
-          }
-        >
-          <div className="grid gap-3 sm:grid-cols-4">
-            <ElaborazioneMiniStat compact={embedded} eyebrow="Pool" value={`${activeCredentialsCount}/${credentials.length}`} description="Account attivi sul totale configurato." />
-            <ElaborazioneMiniStat compact={embedded} eyebrow="Sync particelle" value={particelleJobs.length} description={particelleJobsInFlight ? "Job particelle in corso." : "Job particelle registrati."} tone={particelleJobsInFlight ? "warning" : "default"} />
-            <ElaborazioneMiniStat compact={embedded} eyebrow="Storico" value={historyJobs.length} description={historyJobsInFlight ? "Import storico in corso." : "Job storico registrati."} tone={historyJobsInFlight ? "warning" : "default"} />
-            <ElaborazioneMiniStat compact={embedded} eyebrow="Terreni" value={terreniJobs.length} description={jobsInFlight ? "Job Terreni in corso." : `${terreniBatchItems.length} righe in preview.`} tone={jobsInFlight ? "warning" : terreniBatchItems.length > 0 ? "success" : "default"} />
-          </div>
-        </ElaborazioneHero>
+        <CapacitasWorkspaceHero
+          activeCredentialsCount={activeCredentialsCount}
+          credentials={credentials}
+          embedded={embedded}
+          historyJobs={historyJobs}
+          historyJobsInFlight={historyJobsInFlight}
+          jobsInFlight={jobsInFlight}
+          operationalError={operationalError}
+          particelleJobs={particelleJobs}
+          particelleJobsInFlight={particelleJobsInFlight}
+          setSettingsModalOpen={setSettingsModalOpen}
+          terreniBatchItems={terreniBatchItems}
+          terreniJobs={terreniJobs}
+        />
 
         <nav className="grid gap-3 md:grid-cols-6" aria-label="Sezioni Capacitas">
           {CAPACITAS_SECTIONS.map((section) => {
@@ -2853,319 +2819,35 @@ export function ElaborazioniCapacitasWorkspace({
         ) : null}
 
         {activeSection === "certificati" ? (
-          <>
-        <article className="overflow-hidden rounded-[28px] border border-[#d9dfd6] bg-white p-0 shadow-panel">
-          <ElaborazionePanelHeader
-            badge={
-              <>
-                <DocumentIcon className="h-3.5 w-3.5" />
-                Certificati
-              </>
-            }
-            title="Re-fetch certificati senza intestatari"
-            description="Rileva i certificati Capacitas salvati con 0 intestatari (bug sessione) e li ri-fetcha in una sessione fresca prima di qualsiasi ricerca terreni."
+          <CapacitasCertificatiSection
+            credentials={credentials}
+            refetchBusy={refetchBusy}
+            refetchError={refetchError}
+            refetchForm={refetchForm}
+            refetchResult={refetchResult}
+            setRefetchBusy={setRefetchBusy}
+            setRefetchError={setRefetchError}
+            setRefetchForm={setRefetchForm}
+            setRefetchResult={setRefetchResult}
           />
-          <div className="space-y-6 p-6">
-            <div className="grid gap-4 md:grid-cols-3">
-              <label className="space-y-2">
-                <span className="label-caption">Credenziale</span>
-                <select
-                  className="form-control"
-                  value={refetchForm.credential_id}
-                  onChange={(e) => setRefetchForm((f) => ({ ...f, credential_id: e.target.value }))}
-                >
-                  <option value="">Auto-selezione backend</option>
-                  {credentials.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label} · {c.username}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-2">
-                <span className="label-caption">Limite certificati</span>
-                <input
-                  className="form-control"
-                  max={2000}
-                  min={1}
-                  type="number"
-                  value={refetchForm.limit}
-                  onChange={(e) => setRefetchForm((f) => ({ ...f, limit: Number(e.target.value) }))}
-                />
-              </label>
-              <label className="space-y-2">
-                <span className="label-caption">Throttle (ms)</span>
-                <input
-                  className="form-control"
-                  max={5000}
-                  min={0}
-                  type="number"
-                  value={refetchForm.throttle_ms}
-                  onChange={(e) => setRefetchForm((f) => ({ ...f, throttle_ms: Number(e.target.value) }))}
-                />
-              </label>
-            </div>
-
-            <div className="rounded-[16px] border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              <strong>Attenzione:</strong> questa operazione apre una nuova sessione Capacitas e la usa <em>esclusivamente</em> per il re-fetch. Non eseguire sync parallele durante l&apos;operazione.
-            </div>
-
-            {refetchError ? (
-              <ElaborazioneNoticeCard tone="danger" title="Errore" description={refetchError} />
-            ) : null}
-
-            {refetchResult ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <ElaborazioneMiniStat
-                  eyebrow="Ri-fetchati"
-                  value={refetchResult.refetched}
-                  description="Certificati aggiornati con intestatari."
-                  tone="success"
-                />
-                <ElaborazioneMiniStat
-                  eyebrow="Ancora vuoti"
-                  value={refetchResult.remaining_empty}
-                  description="Certificati rimasti senza intestatari."
-                  tone={refetchResult.remaining_empty > 0 ? "warning" : "default"}
-                />
-              </div>
-            ) : null}
-
-            <div className="flex justify-end">
-              <button
-                className="btn-primary"
-                disabled={refetchBusy}
-                type="button"
-                onClick={() => {
-                  void (async () => {
-                    const token = getStoredAccessToken();
-                    if (!token) return;
-                    setRefetchBusy(true);
-                    setRefetchError(null);
-                    setRefetchResult(null);
-                    try {
-                      const result = await refetchCapacitasCertificatiEmpty(token, {
-                        credential_id: refetchForm.credential_id ? Number(refetchForm.credential_id) : null,
-                        limit: refetchForm.limit,
-                        throttle_ms: refetchForm.throttle_ms,
-                      });
-                      setRefetchResult(result);
-                    } catch (err) {
-                      if (isAuthError(err)) {
-                        setRefetchError("Sessione GAIA scaduta. Rientra per riprovare.");
-                      } else {
-                        setRefetchError(errorMessageOr(err, "Errore durante il re-fetch."));
-                      }
-                    } finally {
-                      setRefetchBusy(false);
-                    }
-                  })();
-                }}
-              >
-                {refetchBusy ? "Re-fetch in corso..." : "Avvia re-fetch"}
-              </button>
-            </div>
-          </div>
-        </article>
-          </>
         ) : null}
 
         {activeSection === "anomalie" ? (
-          <>
-            <ElaborazionePanelHeader
-              title="Anomalie — frazioni ambigue"
-              description="Particelle per cui Capacitas ha restituito risultati in più frazioni distinte dello stesso comune. È necessaria la scelta manuale della frazione corretta."
-            />
-            <article className="space-y-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-              <div className="flex items-center justify-between gap-4">
-                <p className="text-sm text-gray-500">
-                  {anomalie.length > 0
-                    ? `${anomalie.length} particella${anomalie.length > 1 ? "e" : ""} con anomalia`
-                    : "Nessuna anomalia in coda"}
-                </p>
-                <button
-                  className="btn-secondary"
-                  type="button"
-                  disabled={anomalieBusy}
-                  onClick={() => {
-                    void (async () => {
-                      const token = getStoredAccessToken();
-                      if (!token) return;
-                      setAnomalieBusy(true);
-                      setAnomalieError(null);
-                      try {
-                        const rows = await listCapacitasParticelleAnomalie(token);
-                        setAnomalie(rows);
-                      } catch (err) {
-                        setAnomalieError(errorMessageOr(err, "Errore caricamento anomalie"));
-                      } finally {
-                        setAnomalieBusy(false);
-                      }
-                    })();
-                  }}
-                >
-                  {anomalieBusy ? "Caricamento..." : "Aggiorna lista"}
-                </button>
-              </div>
-
-              {anomalieError ? (
-                <ElaborazioneNoticeCard tone="danger" title="Errore" description={anomalieError} />
-              ) : null}
-
-              {anomalie.length === 0 ? (
-                <EmptyState
-                  icon={ServerIcon}
-                  title="Nessuna anomalia"
-                  description="Clicca Aggiorna lista per controllare."
-                />
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-gray-100 text-left text-xs text-gray-500">
-                        <th className="pb-2 pr-4 font-medium">Comune</th>
-                        <th className="pb-2 pr-4 font-medium">Foglio/Particella</th>
-                        <th className="pb-2 pr-4 font-medium">Frazioni trovate</th>
-                        <th className="pb-2 pr-4 font-medium">Ultima sync</th>
-                        <th className="pb-2 font-medium"></th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-50">
-                      {anomalie.map((row) => (
-                        <tr key={row.id} className="hover:bg-gray-50">
-                          <td className="py-2 pr-4 font-medium">{row.nome_comune ?? "—"}</td>
-                          <td className="py-2 pr-4 font-mono text-xs">
-                            {row.foglio}/{row.particella}
-                            {row.subalterno ? `/${row.subalterno}` : ""}
-                          </td>
-                          <td className="py-2 pr-4">
-                            <div className="flex flex-wrap gap-1">
-                              {row.candidates.map((c) => (
-                                <span
-                                  key={c.frazione_id}
-                                  className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-xs font-mono text-amber-800"
-                                >
-                                  {c.frazione_id} ({c.n_rows} righe)
-                                </span>
-                              ))}
-                            </div>
-                          </td>
-                          <td className="py-2 pr-4 text-xs text-gray-500">
-                            {formatDateTime(row.capacitas_last_sync_at)}
-                          </td>
-                          <td className="py-2">
-                            <button
-                              className="btn-secondary text-xs"
-                              type="button"
-                              onClick={() =>
-                                setResolveModal({
-                                  particella: row,
-                                  selectedFrazioneId: row.candidates[0]?.frazione_id ?? "",
-                                  busy: false,
-                                  error: null,
-                                  success: false,
-                                })
-                              }
-                            >
-                              Risolvi
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </article>
-          </>
+          <CapacitasAnomalieSection
+            anomalie={anomalie}
+            anomalieBusy={anomalieBusy}
+            anomalieError={anomalieError}
+            setAnomalie={setAnomalie}
+            setAnomalieBusy={setAnomalieBusy}
+            setAnomalieError={setAnomalieError}
+            setResolveModal={setResolveModal}
+          />
         ) : null}
 
       </div>
 
       {resolveModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
-            <h2 className="mb-1 text-base font-semibold text-gray-900">Risolvi frazione ambigua</h2>
-            <p className="mb-4 text-sm text-gray-500">
-              {resolveModal.particella.nome_comune} — foglio {resolveModal.particella.foglio}/
-              {resolveModal.particella.particella}
-            </p>
-
-            <p className="mb-2 text-sm font-medium text-gray-700">Seleziona la frazione corretta:</p>
-            <div className="mb-4 space-y-2">
-              {resolveModal.particella.candidates.map((c: CapacitasFrazioneCandidate) => (
-                <label key={c.frazione_id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 p-3 hover:bg-gray-50">
-                  <input
-                    type="radio"
-                    name="frazione_id"
-                    value={c.frazione_id}
-                    checked={resolveModal.selectedFrazioneId === c.frazione_id}
-                    onChange={() =>
-                      setResolveModal((prev) => transitionFractionResolution(prev, "selected", c))
-                    }
-                    className="mt-0.5"
-                  />
-                  <div>
-                    <p className="font-mono text-sm font-medium">{c.frazione_id}</p>
-                    <p className="text-xs text-gray-500">
-                      {c.n_rows} righe · CCO: {c.ccos.join(", ") || "—"} · stati: {c.stati.join(", ") || "—"}
-                    </p>
-                  </div>
-                </label>
-              ))}
-            </div>
-
-            {resolveModal.error ? (
-              <ElaborazioneNoticeCard tone="danger" title="Errore" description={resolveModal.error} />
-            ) : null}
-
-            {resolveModal.success ? (
-              <ElaborazioneNoticeCard tone="success" title="Sincronizzato" description="La particella è stata sincronizzata con la frazione selezionata." />
-            ) : null}
-
-            <div className="mt-4 flex justify-end gap-3">
-              <button
-                className="btn-secondary"
-                type="button"
-                disabled={resolveModal.busy}
-                onClick={() => setResolveModal(null)}
-              >
-                Chiudi
-              </button>
-              {!resolveModal.success ? (
-                <button
-                  className="btn-primary"
-                  type="button"
-                  disabled={resolveModal.busy || !resolveModal.selectedFrazioneId}
-                  onClick={() => {
-                    void (async () => {
-                      const token = getStoredAccessToken();
-                      if (!token) return;
-                      setResolveModal((prev) => transitionFractionResolution(prev, "started", undefined));
-                      try {
-                        const result = await resolveCapacitasParticellaFrazione(
-                          token,
-                          resolveModal.particella.id,
-                          { frazione_id: resolveModal.selectedFrazioneId, fetch_certificati: true },
-                        );
-                        if (result.ok) {
-                          setResolveModal((prev) => transitionFractionResolution(prev, "synchronized", undefined));
-                          setAnomalie((prev) => prev.filter((a) => a.id !== resolveModal.particella.id));
-                        } else {
-                          setResolveModal((prev) => transitionFractionResolution(prev, "unsuccessful", result));
-                        }
-                      } catch (err) {
-                        setResolveModal((prev) => transitionFractionResolution(prev, "rejected", err));
-                      }
-                    })();
-                  }}
-                >
-                  {resolveModal.busy ? "Sincronizzazione..." : "Sincronizza"}
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
+        <CapacitasFractionResolveModal resolveModal={resolveModal} setAnomalie={setAnomalie} setResolveModal={setResolveModal} />
       ) : null}
 
       <ElaborazioneWorkspaceModal
