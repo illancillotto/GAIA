@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -96,28 +97,7 @@ def _intestatario_response_from_utenza_row(
         if all((subject is not None, person is not None)):
             return _person_response_from_db(person, subject, deceduto=row.deceduto)
 
-    codice_fiscale = _normalize_cf(row.codice_fiscale) or ""
-    cognome, nome = _split_denominazione(row.denominazione) if codice_fiscale else (None, None)
-    tipo = "PF" if len(codice_fiscale) == 16 else "PG" if codice_fiscale else None
-    return CatIntestatarioResponse(
-        id=row.subject_id or row.id,
-        codice_fiscale=codice_fiscale,
-        denominazione=row.denominazione,
-        tipo=tipo,
-        cognome=cognome,
-        nome=nome,
-        data_nascita=row.data_nascita,
-        luogo_nascita=row.luogo_nascita,
-        indirizzo=row.residenza,
-        comune_residenza=row.comune_residenza,
-        cap=row.cap,
-        email=None,
-        telefono=None,
-        ragione_sociale=row.denominazione if tipo == "PG" else None,
-        source="capacitas",
-        last_verified_at=row.data_agg or row.collected_at,
-        deceduto=row.deceduto,
-    )
+    return _capacitas_owner_response(row, last_verified_at=row.data_agg or row.collected_at)
 
 
 def _intestatario_response_from_utenza_record(row: CatUtenzaIrrigua) -> CatIntestatarioResponse | None:
@@ -229,15 +209,24 @@ def _utenza_summary_from_occupancy(occupancy: CatConsorzioOccupancy | None) -> C
 
 
 def _intestatario_response_from_capacitas_row(row: CatCapacitasIntestatario) -> CatIntestatarioResponse:
-    cognome, nome = _split_denominazione(row.denominazione)
+    return _capacitas_owner_response(row, last_verified_at=row.collected_at)
+
+
+def _capacitas_owner_response(
+    row: CatUtenzaIntestatario | CatCapacitasIntestatario,
+    *,
+    last_verified_at: datetime | None,
+) -> CatIntestatarioResponse:
     codice_fiscale = _normalize_cf(row.codice_fiscale) or ""
+    cognome, nome = _split_denominazione(row.denominazione) if codice_fiscale else (None, None)
+    tipo = "PF" if len(codice_fiscale) == 16 else "PG" if codice_fiscale else None
     return CatIntestatarioResponse(
         id=row.subject_id or row.id,
         codice_fiscale=codice_fiscale,
         denominazione=row.denominazione,
-        tipo="PF" if len(codice_fiscale) == 16 else "PG" if codice_fiscale else None,
-        cognome=cognome if codice_fiscale else None,
-        nome=nome if codice_fiscale else None,
+        tipo=tipo,
+        cognome=cognome,
+        nome=nome,
         data_nascita=row.data_nascita,
         luogo_nascita=row.luogo_nascita,
         indirizzo=row.residenza,
@@ -245,9 +234,9 @@ def _intestatario_response_from_capacitas_row(row: CatCapacitasIntestatario) -> 
         cap=row.cap,
         email=None,
         telefono=None,
-        ragione_sociale=row.denominazione if codice_fiscale and len(codice_fiscale) != 16 else None,
+        ragione_sociale=row.denominazione if tipo == "PG" else None,
         source="capacitas",
-        last_verified_at=row.collected_at,
+        last_verified_at=last_verified_at,
         deceduto=row.deceduto,
     )
 
@@ -269,7 +258,7 @@ def _find_certificato_snapshot(
     com_norm = _normalize_com(com)
     pvc_norm = _normalize_pvc(pvc)
     fra_norm = _normalize_fra(fra)
-    ccs_norm = _normalize_ccs(ccs) if any(value is not None for value in (com, pvc, fra, ccs)) else None
+    ccs_norm = _normalize_ccs(ccs)
 
     if com_norm is not None:
         query = query.where(CatCapacitasCertificato.com == com_norm)
@@ -351,10 +340,9 @@ def _snapshot_intestatario_or_none(raw, cert, seen):
     if not isinstance(raw, dict):
         return None
     codice_fiscale = _normalize_cf(raw.get("codice_fiscale")) or "UNKNOWN"
-    key = codice_fiscale or str(raw.get("idxana") or raw.get("denominazione") or uuid4())
-    if key in seen:
+    if codice_fiscale in seen:
         return None
-    seen.add(key)
+    seen.add(codice_fiscale)
     return CatIntestatarioResponse(
         id=uuid4(),
         codice_fiscale=codice_fiscale,
@@ -455,8 +443,6 @@ def _resolve_particella_cert_context(
     cco_norm = _norm_str(cco)
     if not cco_norm:
         return (None, None, None, None)
-    latest_utenza_com = _normalize_com(latest_utenza.cod_comune_capacitas if latest_utenza is not None else None)
-    latest_utenza_fra = _normalize_fra(latest_utenza.cod_frazione if latest_utenza is not None else None)
     if latest_occupancy is not None and _norm_str(latest_occupancy.cco) == cco_norm:
         return _context_from_occupancy(latest_occupancy)
 
@@ -483,6 +469,8 @@ def _resolve_particella_cert_context(
         return _context_from_occupancy(occupancy)
 
     if latest_utenza is not None:
+        latest_utenza_com = _normalize_com(latest_utenza.cod_comune_capacitas)
+        latest_utenza_fra = _normalize_fra(latest_utenza.cod_frazione)
         cert = _find_certificato_snapshot(db, cco=cco_norm, com=latest_utenza_com, fra=latest_utenza_fra)
         if cert is not None:
             return _context_from_values(cert.com, cert.pvc, cert.fra, cert.ccs)
