@@ -69,7 +69,7 @@ export function useAnprStatusCardState({ subjectId, initialStatus, onStatusUpdat
   }, [toast]);
 
   const canSync = useMemo(() => {
-    return currentUser?.role === "admin" || currentUser?.role === "reviewer" || currentUser?.role === "super_admin";
+    return ["admin", "reviewer", "super_admin", "operator"].includes(currentUser?.role ?? "");
   }, [currentUser]);
 
   return {

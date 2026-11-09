@@ -17,20 +17,22 @@ import { DocumentIcon, LockIcon, SearchIcon } from "@/components/ui/icons";
 import { getStoredAccessToken } from "@/lib/auth";
 import { createCapacitasInCassSyncJob, getCurrentUser } from "@/lib/api";
 import { RuoloTributiFallback } from "./fallback";
+import { TributiListFilters, formatYearRange, managerYearStart } from "./list-filters";
 import {
   EMPTY_CALCULATION_POLICY_FORM,
   calculationPolicyAnnualityYears,
-  calculationPolicyFormFromPolicy,
-  calculationPolicyPayload,
-  formatPolicyBollettino,
-  optionalDate,
   parseOptionalYear,
   policyBonarioDueDate,
-  policyNameForAnnuality,
   type CalculationPolicyFormState,
 } from "./calculation-policy-form";
-import { PolicyAnnualityCard, PolicyBollettinoFields } from "./policy-bollettino-fields";
-import { listAllReminderCandidatesForYear, reminderBatchTaxCodes } from "./reminder-candidates";
+import { PolicyAnnualityCard } from "./policy-bollettino-fields";
+import { annualityPayloadWithNoticePrint, formatPolicyNoticePrint, PolicyNoticePrintFields, policyFormWithNoticePrint, policyPayloadWithNoticePrint } from "./policy-notice-print";
+import { AnnualityPolicyFields, CalculationPolicyBlocks, PolicyNotificationScope, PolicyRuleOptions } from "./calculation-policy-options";
+import { PolicyDateInput, formatPolicyDate } from "./policy-date-input";
+import { ActionCard, ActionField, InternalNoteCard } from "./action-card";
+import { PayerAssignmentCard } from "./payer-assignment-card";
+import { listAllReminderCandidatesForYear, reminderBatchTaxCodes, reminderCandidateKey, reminderNeedsArchive, reminderSelectionCount } from "./reminder-candidates";
+import { loadReminderPreview, reminderPreviewFilename } from "./reminder-preview";
 import { parseNoticeAmount } from "@/lib/utenze-payment-notices-summary";
 import {
   addTributiNote,
@@ -40,7 +42,6 @@ import {
   createTributiYearManager,
   deleteTributiCalculationPolicy,
   deleteTributiYearManager,
-  downloadTributiReminderDocument,
   fetchTributiEuribor6mRate,
   getTributiAvviso,
   getTributiSummary,
@@ -68,7 +69,7 @@ import type { CurrentUser } from "@/types/api";
 const PAGE_SIZE = 25;
 const FILTER_AUTOSUBMIT_DELAY_MS = 350;
 const DEFAULT_MANAGER_KEY = "gaia";
-const REMINDER_MIN_YEAR = 2022;
+const REMINDER_MIN_YEAR = 2021;
 const GAIA_REMINDER_TEMPLATE_PATH = "__gaia_proposal__";
 const DEFAULT_REMINDER_TEMPLATE_LABEL = "Template GAIA con bollettino postale e partitario allegato";
 const REMINDER_PREVIEW_DESKTOP_ZOOM = 125;
@@ -180,41 +181,6 @@ function formatDeliveryDate(value: string | null | undefined): string {
   return new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 }
 
-function formatYearRange(manager: Pick<RuoloTributiYearManagerResponse, "year_from" | "year_to">): string {
-  if (manager.year_from == null && manager.year_to == null) return "Tutte le annualita";
-  if (manager.year_from == null) return `Fino al ${manager.year_to}`;
-  if (manager.year_to == null) return `Dal ${manager.year_from}`;
-  if (manager.year_from === manager.year_to) return String(manager.year_from);
-  return `${manager.year_from}-${manager.year_to}`;
-}
-
-function managerYearStart(manager: Pick<RuoloTributiYearManagerResponse, "year_from">): number {
-  if (manager.year_from == null) return Number.NEGATIVE_INFINITY;
-  return manager.year_from;
-}
-
-function getAnnualityManagerFilterClassName(managerKey: string, selected: boolean): string {
-  const palettes: Record<string, { selected: string; idle: string }> = {
-    agenzia_entrate: {
-      selected: "border-red-700 bg-red-700 text-white shadow-sm",
-      idle: "border-red-200 bg-red-50 text-red-800 hover:border-red-300 hover:bg-red-100",
-    },
-    step: {
-      selected: "border-orange-600 bg-orange-600 text-white shadow-sm",
-      idle: "border-orange-200 bg-orange-50 text-orange-800 hover:border-orange-300 hover:bg-orange-100",
-    },
-    gaia: {
-      selected: "border-yellow-500 bg-yellow-400 text-yellow-950 shadow-sm",
-      idle: "border-yellow-200 bg-yellow-50 text-yellow-900 hover:border-yellow-300 hover:bg-yellow-100",
-    },
-  };
-  const palette = palettes[managerKey] ?? {
-    selected: "border-[#1D4E35] bg-[#1D4E35] text-white shadow-sm",
-    idle: "border-[#d8dfd3] bg-white text-gray-700 hover:border-[#8CB39D] hover:bg-[#f4faf6]",
-  };
-  return selected ? palette.selected : palette.idle;
-}
-
 function normaliseManagerKey(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/_+/g, "_").replace(/^_+|_+$/g, "");
 }
@@ -303,9 +269,9 @@ function mergeReminderCandidates(
   const merged = new Map<string, RuoloTributiReminderCandidateResponse>();
   for (const responseItems of responses) {
     for (const item of responseItems) {
-      const current = merged.get(item.codice_fiscale);
+      const current = merged.get(reminderCandidateKey(item));
       if (!current) {
-        merged.set(item.codice_fiscale, {
+        merged.set(reminderCandidateKey(item), {
           ...item,
           years: [...item.years].sort((left, right) => left - right),
           annuality_managers: [...item.annuality_managers].sort(),
@@ -315,7 +281,7 @@ function mergeReminderCandidates(
       }
       const avvisiById = new Map(current.avvisi.map((avviso) => [avviso.id, avviso]));
       for (const avviso of item.avvisi) avvisiById.set(avviso.id, avviso);
-      merged.set(item.codice_fiscale, {
+      merged.set(reminderCandidateKey(item), {
         ...current,
         display_name: current.display_name ?? item.display_name,
         comune: current.comune ?? item.comune,
@@ -642,7 +608,7 @@ function RuoloTributiPageContent() {
         setSelectedTaxCodes((current) => {
           const preserved = current.filter((taxCode) => mergedCandidates.some((item) => item.codice_fiscale === taxCode));
           if (preserved.length > 0) return preserved;
-          return mergedCandidates.map((item) => item.codice_fiscale);
+          return [...new Set(mergedCandidates.map((item) => item.codice_fiscale))];
         });
       })
       .catch((err: unknown) => setWizardError(err instanceof Error ? err.message : "Errore caricamento utenze sollecitabili"))
@@ -769,7 +735,7 @@ function RuoloTributiPageContent() {
 
   function editCalculationPolicy(policy: RuoloTributiCalculationPolicyResponse) {
     setEditingCalculationPolicyId(policy.id);
-    setCalculationPolicyForm(calculationPolicyFormFromPolicy(policy));
+    setCalculationPolicyForm(policyFormWithNoticePrint(policy));
     setCalculationPolicyError(null);
     setCalculationPolicyMessage(null);
   }
@@ -785,7 +751,7 @@ function RuoloTributiPageContent() {
     event.preventDefault();
     /* c8 ignore next -- The form is usable only after token-backed page initialisation. */
     if (!token) return;
-    const payload = calculationPolicyPayload(calculationPolicyForm);
+    const payload = policyPayloadWithNoticePrint(calculationPolicyForm);
     const annualityYears = calculationPolicyAnnualityYears(payload.year_from, payload.year_to);
     const shouldSaveOnePolicyPerAnnuality = annualityYears.length > 1;
     setCalculationPolicyError(null);
@@ -793,14 +759,7 @@ function RuoloTributiPageContent() {
     try {
       if (shouldSaveOnePolicyPerAnnuality) {
         for (const [index, year] of annualityYears.entries()) {
-          const annualityPayload = {
-            ...payload,
-            name: policyNameForAnnuality(payload.name, year),
-            year_from: year,
-            year_to: year,
-            bonario_due_date: optionalDate(calculationPolicyForm.bonario_due_dates_by_year[String(year)]),
-            interest_from: optionalDate(calculationPolicyForm.interest_from_by_year[String(year)]),
-          };
+          const annualityPayload = annualityPayloadWithNoticePrint(calculationPolicyForm, year);
           if (editingCalculationPolicyId && index === 0) {
             await updateTributiCalculationPolicy(token, editingCalculationPolicyId, annualityPayload);
           } else {
@@ -873,10 +832,6 @@ function RuoloTributiPageContent() {
     const qs = new URLSearchParams(searchParams.toString());
     qs.set("page", String(nextPage));
     router.push(`/ruolo/tributi?${qs}`);
-  }
-
-  function selectManagerFilter(nextManagerKey: string) {
-    setFilterManagerKey(nextManagerKey);
   }
 
   function refreshSelected() {
@@ -1115,14 +1070,10 @@ function RuoloTributiPageContent() {
           template_path: template.templatePath,
           notes: `Preview sollecito ${template.label} generata da Elenco tributi per avviso ${item.codice_cnc}.`,
         });
-        const generatedItem = result.items.find((batchItem) => batchItem.status === "generated" && batchItem.download_url) ?? result.items[0];
-        if (!generatedItem?.download_url) {
-          throw new Error(generatedItem?.error_detail || `PDF sollecito non disponibile per la preview ${template.label}.`);
-        }
-        const blob = await downloadTributiReminderDocument(token, generatedItem.download_url);
+        const { item: generatedItem, blob, label } = await loadReminderPreview(token, result, template.label);
         nextDocuments.push({
           key: template.key,
-          label: template.label,
+          label,
           item: generatedItem,
           objectUrl: URL.createObjectURL(blob),
           mimeType: blob.type || null,
@@ -1225,7 +1176,7 @@ function RuoloTributiPageContent() {
               <p className="section-title">Filtri tributi</p>
               <p className="section-copy">Cerca per nominativo, CF/P.IVA, codice CNC, codice utenza, comune o anno tributario.</p>
             </div>
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr),120px,160px,160px]">
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr),160px,160px]">
               <label className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
                 <SearchIcon className="h-5 w-5 text-gray-400" />
                 <input
@@ -1236,16 +1187,6 @@ function RuoloTributiPageContent() {
                   className="w-full border-0 bg-transparent text-sm outline-none"
                 />
               </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={4}
-                pattern="[0-9]{4}"
-                placeholder="Anno completo"
-                value={filterAnno}
-                onChange={(event) => setFilterAnno(event.target.value.replace(/\D/g, "").slice(0, 4))}
-                className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none"
-              />
               <input
                 type="text"
                 placeholder="Comune"
@@ -1279,10 +1220,6 @@ function RuoloTributiPageContent() {
                   </option>
                 ))}
               </select>
-              <label className="flex items-center gap-2 rounded-xl border border-[#e3e9e0] bg-[#fbfcfb] px-4 py-2.5 text-sm text-gray-700">
-                <input type="checkbox" checked={filterOpenOnly} onChange={(event) => setFilterOpenOnly(event.target.checked)} />
-                Solo scoperti
-              </label>
               <label className="flex items-center gap-2 rounded-xl border border-[#e3e9e0] bg-[#fbfcfb] px-4 py-2.5 text-sm text-gray-700">
                 <input type="checkbox" checked={filterUnlinked} onChange={(event) => setFilterUnlinked(event.target.checked)} />
                 Non collegati
@@ -1340,10 +1277,15 @@ function RuoloTributiPageContent() {
                 Elenco tributi
               </p>
               <p className="mt-3 text-lg font-semibold text-gray-900">Avvisi e saldo pagamento.</p>
-              <AnnualityManagerQuickFilters
+              <TributiListFilters
                 managers={yearManagers}
-                selectedManagerKey={filterManagerKey}
-                onSelect={selectManagerFilter}
+                managerKey={filterManagerKey}
+                onManagerChange={setFilterManagerKey}
+                anno={filterAnno}
+                openOnly={filterOpenOnly}
+                onAnnoChange={setFilterAnno}
+                onOpenOnlyChange={setFilterOpenOnly}
+                paymentStatusFilter={[filterPaymentStatus, setFilterPaymentStatus]}
               />
             </div>
             <div className="p-6">
@@ -1639,7 +1581,7 @@ function YearManagersPanel({
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#cfe2b8]">Gestori annualita tributo</p>
                 <h2 className="mt-2 text-xl font-semibold">Configura competenza e policy calcolo</h2>
-                <p className="mt-1 text-sm leading-6 text-white/70">I range attivi non possono sovrapporsi e sono usati per lista tributi, wizard solleciti e calcolo dovuto.</p>
+                <p className="mt-1 text-sm leading-6 text-white/70">I range possono sovrapporsi: prevale quello con inizio piu recente, poi fine piu vicina. Per gli avvisi 2021 usa la policy internal_gaia e una Regola ruolo 2021 con Solo non notificati.</p>
               </div>
               <button type="button" className="btn-secondary border-white/20 bg-white/10 text-white hover:bg-white/20" onClick={onClose}>
                 Chiudi
@@ -1795,8 +1737,7 @@ function CalculationPoliciesPanel({
   onOpen: () => void;
   onClose: () => void;
 }) {
-  const activePolicies = [...policies].filter((policy) => policy.is_active);
-  const visiblePolicies = canManage ? activePolicies.slice(0, 3) : activePolicies;
+  const activePolicies = policies.filter((policy) => policy.is_active).sort((first, second) => Number(first.year_from) - Number(second.year_from));
   const annualityYears = calculationPolicyAnnualityYears(parseOptionalYear(form.year_from), parseOptionalYear(form.year_to));
   const shouldShowAnnualityDateFields = annualityYears.length > 1;
 
@@ -1814,20 +1755,20 @@ function CalculationPoliciesPanel({
             <p className="section-copy mt-1">
               Configura scadenza bonaria, maggiorazioni per annualita e decorrenza interessi da PEC/raccomandata.
             </p>
-            <div className="mt-3 grid gap-2 md:grid-cols-3">
+            <div role="region" aria-label="Regole ruolo attive per anno" tabIndex={0} className="mt-3 flex gap-2 overflow-x-auto pb-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-700">
               {loading ? (
                 <span className="rounded-2xl bg-white px-3 py-3 text-xs font-semibold text-gray-500">Caricamento policy...</span>
               ) : activePolicies.length === 0 ? (
                 <span className="rounded-2xl bg-white px-3 py-3 text-xs font-semibold text-amber-800">Nessuna maggiorazione attiva</span>
               ) : (
-                visiblePolicies.map((policy) => (
-                  <article key={policy.id} className="rounded-2xl border border-amber-100 bg-white px-3 py-3">
+                activePolicies.map((policy) => (
+                  <article key={policy.id} className="w-64 shrink-0 rounded-2xl border border-amber-100 bg-white px-3 py-3">
                     <p className="truncate text-sm font-semibold text-gray-900">{policy.name}</p>
                     <p className="mt-1 text-xs text-gray-500">{formatYearRange(policy)}</p>
                     <div className="mt-2 space-y-1 text-[11px] leading-4 text-gray-600">
                       {calculationPolicyAnnualityRows(policy).map((annuality) => (
                         <p key={annuality.key}>
-                          <span className="font-semibold text-gray-800">{annuality.label}</span> · scad. bonaria {formatDate(policyBonarioDueDate(policy))} · magg. dal {formatDate(policy.surcharge_from)} · int. dal {formatDate(policy.interest_from)}
+                          <span className="font-semibold text-gray-800">{annuality.label}</span> · scad. bonaria {formatPolicyDate(policyBonarioDueDate(policy))} · magg. dal {formatPolicyDate(policy.surcharge_from)} · int. dal {formatPolicyDate(policy.interest_from)}
                         </p>
                       ))}
                     </div>
@@ -1872,7 +1813,7 @@ function CalculationPoliciesPanel({
 	                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#f3d98f]">Regole ruolo</p>
 	                <h2 className="mt-2 text-xl font-semibold">Scadenza bonaria, maggiorazioni e interessi</h2>
 	                <p className="mt-1 text-sm leading-6 text-white/75">
-	                  La maggiorazione scatta dopo la scadenza bonaria. Gli interessi partono dalla PEC o dalla ricezione raccomandata.
+	                  Ogni annualita ha le proprie componenti e decorrenze. Le regole con lo stesso nome base sono raccolte in un blocco.
 	                </p>
               </div>
               <button type="button" className="btn-secondary border-white/20 bg-white/10 text-white hover:bg-white/20" onClick={onClose}>
@@ -1889,18 +1830,19 @@ function CalculationPoliciesPanel({
                   ) : policies.length === 0 ? (
 	                    <p className="rounded-2xl bg-white px-4 py-5 text-sm text-gray-500">Nessuna regola ruolo configurata.</p>
                   ) : (
-                    policies.map((policy) => (
+                    <CalculationPolicyBlocks policies={policies} renderRule={function renderCalculationPolicyRule(policy) { return (
                       <article key={policy.id} className="grid gap-3 rounded-[22px] border border-[#eadfc9] bg-white px-4 py-3 md:grid-cols-[minmax(0,1fr),auto]">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-semibold text-gray-900">{policy.name}</p>
+                            <PolicyNotificationScope policy={policy} />
                             <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{formatYearRange(policy)}</span>
                             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${policy.is_active ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
                               {policy.is_active ? "Attiva" : "Disattiva"}
                             </span>
                           </div>
                           <p className="mt-1 text-xs text-gray-500">
-                            Scadenza bonaria {formatDate(policyBonarioDueDate(policy))} · maggiorazione {formatPercent(policy.surcharge_rate_percent)} dal {formatDate(policy.surcharge_from)} · interessi effettivi {formatPercent(effectivePolicyInterestRatePercent(policy))} (Euribor {formatPercent(policy.euribor_6m_rate_percent)} + delibera {formatPercent(policy.interest_rate_percent)}) · {INTEREST_START_MODE_LABELS[policy.interest_start_mode]}
+                            Scadenza bonaria {formatPolicyDate(policyBonarioDueDate(policy))} · maggiorazione {formatPercent(policy.surcharge_rate_percent)} dal {formatPolicyDate(policy.surcharge_from)} · interessi effettivi {formatPercent(effectivePolicyInterestRatePercent(policy))} (Euribor {formatPercent(policy.euribor_6m_rate_percent)} + delibera {formatPercent(policy.interest_rate_percent)}) · {INTEREST_START_MODE_LABELS[policy.interest_start_mode]}
                           </p>
                           {policy.euribor_source_url ? (
                             <p className="mt-1 text-xs text-blue-700">
@@ -1912,7 +1854,7 @@ function CalculationPoliciesPanel({
                           ) : null}
                           <div className="mt-2 grid gap-1.5 text-xs text-gray-600 sm:grid-cols-2">
                             {calculationPolicyAnnualityRows(policy).map((annuality) => (
-                              <PolicyAnnualityCard key={annuality.key} label={annuality.label} bonarioDueDate={formatDate(policyBonarioDueDate(policy))} surchargeFrom={formatDate(policy.surcharge_from)} interestFrom={formatDate(policy.interest_from)} bollettino={formatPolicyBollettino(policy)} />
+                              <PolicyAnnualityCard key={annuality.key} label={annuality.label} bonarioDueDate={formatPolicyDate(policyBonarioDueDate(policy))} surchargeFrom={formatPolicyDate(policy.surcharge_from)} interestFrom={formatPolicyDate(policy.interest_from)} bollettino={formatPolicyNoticePrint(policy)} />
                             ))}
                           </div>
                           {policy.notes ? <p className="mt-2 text-xs leading-5 text-gray-600">{policy.notes}</p> : null}
@@ -1926,7 +1868,7 @@ function CalculationPoliciesPanel({
                           </button>
                         </div>
                       </article>
-                    ))
+                    ); }} />
                   )}
                   {/* c8 ignore stop */}
                 </div>
@@ -1935,6 +1877,8 @@ function CalculationPoliciesPanel({
 	                  <p className="text-sm font-semibold text-gray-900">{editingId ? "Modifica regola" : "Nuova regola"}</p>
                   <div className="mt-3 grid gap-2">
                     <input required value={form.name} onChange={(event) => onFormChange({ ...form, name: event.target.value })} placeholder="Nome, es. Ruoli morosi 2024" className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-amber-400" />
+                    <p className="text-xs text-gray-600">Usa lo stesso nome base per raccogliere gli anni in un blocco; modifica ogni regola separatamente.</p>
+                    <PolicyRuleOptions value={form} onChange={function updateCalculationPolicyOptions(change) { onFormChange({ ...form, ...change }); }} />
                     <div className="grid gap-2 sm:grid-cols-2">
                       <input value={form.year_from} onChange={(event) => onFormChange({ ...form, year_from: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" maxLength={4} placeholder="Anno da" className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-amber-400" />
                       <input value={form.year_to} onChange={(event) => onFormChange({ ...form, year_to: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" maxLength={4} placeholder="Anno a" className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-amber-400" />
@@ -1949,60 +1893,10 @@ function CalculationPoliciesPanel({
                           Il range verra salvato come una regola separata per ogni annualita, con scadenza bonaria e fallback interessi dedicati.
                         </p>
                       ) : (
-                        <label className="grid gap-1 text-xs font-semibold text-gray-600">
-	                          Scadenza pagamento bonario
-	                          <input type="date" value={form.bonario_due_date} onChange={(event) => onFormChange({ ...form, bonario_due_date: event.target.value })} className="rounded-xl border border-gray-200 px-3 py-2 text-sm font-normal outline-none focus:border-amber-400" />
-                        </label>
+                        <PolicyDateInput label="Scadenza pagamento bonario" value={form.bonario_due_date} onChange={(value) => onFormChange({ ...form, bonario_due_date: value })} />
                       )}
                     </div>
-                    {shouldShowAnnualityDateFields ? (
-                      <div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-3">
-                        <p className="text-xs font-semibold text-amber-900">Date per annualita</p>
-                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                          {annualityYears.map((year) => (
-                            <div key={year} className="grid gap-2 rounded-2xl border border-amber-100 bg-white/70 p-3">
-                              <p className="text-xs font-semibold text-amber-900">Annualita {year}</p>
-                              <label className="grid gap-1 text-xs font-semibold text-gray-600">
-                                Scadenza pagamento bonario
-                                <input
-                                  aria-label={`Scadenza pagamento bonario ${year}`}
-                                  type="date"
-                                  value={form.bonario_due_dates_by_year[String(year)] ?? ""}
-                                  onChange={(event) =>
-                                    onFormChange({
-                                      ...form,
-                                      bonario_due_dates_by_year: {
-                                        ...form.bonario_due_dates_by_year,
-                                        [year]: event.target.value,
-                                      },
-                                    })
-                                  }
-                                  className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-amber-400"
-                                />
-                              </label>
-                              <label className="grid gap-1 text-xs font-semibold text-gray-600">
-                                Fallback/minimo interessi
-                                <input
-                                  aria-label={`Fallback/minimo interessi ${year}`}
-                                  type="date"
-                                  value={form.interest_from_by_year[String(year)] ?? ""}
-                                  onChange={(event) =>
-                                    onFormChange({
-                                      ...form,
-                                      interest_from_by_year: {
-                                        ...form.interest_from_by_year,
-                                        [year]: event.target.value,
-                                      },
-                                    })
-                                  }
-                                  className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-amber-400"
-                                />
-                              </label>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
+                    {shouldShowAnnualityDateFields ? <AnnualityPolicyFields form={form} onChange={onFormChange} years={annualityYears} /> : null}
                     <div className="grid gap-2 sm:grid-cols-2">
                       <label className="grid gap-1 text-xs font-semibold text-gray-600">
                         % Euribor medio 6 mesi
@@ -2033,10 +1927,7 @@ function CalculationPoliciesPanel({
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {shouldShowAnnualityDateFields ? null : (
-                        <label className="grid gap-1 text-xs font-semibold text-gray-600">
-                          Fallback/minimo interessi
-                          <input type="date" value={form.interest_from} onChange={(event) => onFormChange({ ...form, interest_from: event.target.value })} className="rounded-xl border border-gray-200 px-3 py-2 text-sm font-normal outline-none focus:border-amber-400" />
-                        </label>
+                        <PolicyDateInput label="Fallback/minimo interessi" value={form.interest_from} onChange={(value) => onFormChange({ ...form, interest_from: value })} />
                       )}
                     </div>
                     <label className="grid gap-1 text-xs font-semibold text-gray-600">
@@ -2046,7 +1937,7 @@ function CalculationPoliciesPanel({
                         <option value="fixed_date">Da data fissa policy</option>
                       </select>
                     </label>
-                    <PolicyBollettinoFields form={form} onChange={onFormChange} />
+                    <PolicyNoticePrintFields form={form} onChange={onFormChange} years={annualityYears} />
                     <textarea value={form.notes} onChange={(event) => onFormChange({ ...form, notes: event.target.value })} rows={3} placeholder="Note operative" className="rounded-2xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-amber-400" />
                     <label className="flex items-center gap-2 text-sm text-gray-700">
                       <input type="checkbox" checked={form.is_active} onChange={(event) => onFormChange({ ...form, is_active: event.target.checked })} />
@@ -2064,46 +1955,6 @@ function CalculationPoliciesPanel({
         </div>
       ) : null}
     </>
-  );
-}
-
-function AnnualityManagerQuickFilters({
-  managers,
-  selectedManagerKey,
-  onSelect,
-}: {
-  managers: RuoloTributiYearManagerResponse[];
-  selectedManagerKey: string;
-  onSelect: (managerKey: string) => void;
-}) {
-  const activeManagers = [...managers]
-    .filter((manager) => manager.is_active)
-    .sort((first, second) => managerYearStart(first) - managerYearStart(second));
-  if (activeManagers.length === 0) {
-    return (
-      <div className="mt-4 rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
-        Regole annualita non disponibili: il filtro predefinito resta Consorzio/GAIA.
-      </div>
-    );
-  }
-
-  return (
-    <div className="mt-4 flex flex-wrap gap-2">
-      {activeManagers.map((manager) => {
-        const selected = selectedManagerKey === manager.manager_key;
-        return (
-          <button
-            key={manager.id}
-            type="button"
-            onClick={() => onSelect(manager.manager_key)}
-            className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${getAnnualityManagerFilterClassName(manager.manager_key, selected)}`}
-            aria-pressed={selected}
-          >
-            {formatYearRange(manager)} · {manager.manager_label}
-          </button>
-        );
-      })}
-    </div>
   );
 }
 
@@ -2158,7 +2009,7 @@ function ReminderWizardModal({
   const selectedCandidates = candidates.filter((candidate) => selectedTaxCodes.includes(candidate.codice_fiscale));
   const selectedDue = selectedCandidates.reduce((sum, candidate) => sum + (candidate.due_amount ?? 0), 0);
   const selectedSaldo = selectedCandidates.reduce((sum, candidate) => sum + (candidate.saldo_amount ?? 0), 0);
-  const missingNasCount = selectedCandidates.filter((candidate) => !candidate.has_nas_folder).length;
+  const missingNasCount = selectedCandidates.filter(reminderNeedsArchive).length;
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0f172a]/55 px-4 py-6 backdrop-blur-sm">
@@ -2234,7 +2085,7 @@ function ReminderWizardModal({
                   ) : (
                     candidates.map((candidate) => (
                       <label
-                        key={candidate.codice_fiscale}
+                        key={reminderCandidateKey(candidate)}
                         className={`grid cursor-pointer gap-4 rounded-[24px] border px-4 py-4 transition hover:-translate-y-0.5 hover:shadow-sm md:grid-cols-[auto,minmax(0,1fr),320px] ${
                           selectedTaxCodes.includes(candidate.codice_fiscale) ? "border-[#1D4E35] bg-[#f3faf5]" : "border-[#e5ebe1] bg-white"
                         }`}
@@ -2255,7 +2106,7 @@ function ReminderWizardModal({
                               Gestione: {candidate.annuality_managers.join(", ")}
                             </p>
                           ) : null}
-                          {!candidate.has_nas_folder ? (
+                          {reminderNeedsArchive(candidate) ? (
                             <p className="mt-2 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">Cartella NAS mancante: verra tracciato come errore</p>
                           ) : null}
                         </div>
@@ -2271,7 +2122,7 @@ function ReminderWizardModal({
               </section>
 
               <WizardSummaryCard
-                selectedCount={selectedTaxCodes.length}
+                selectedCount={reminderSelectionCount(candidates, selectedTaxCodes)}
                 selectedDue={selectedDue}
                 selectedSaldo={selectedSaldo}
                 missingNasCount={missingNasCount}
@@ -2285,9 +2136,9 @@ function ReminderWizardModal({
           {step === 2 ? (
             <section className="rounded-[28px] border border-[#d7e0d2] bg-white p-6 shadow-panel">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#1D4E35]">Verifica batch</p>
-              <h3 className="mt-2 text-xl font-semibold text-gray-900">Conferma generazione di {selectedTaxCodes.length} solleciti</h3>
+              <h3 className="mt-2 text-xl font-semibold text-gray-900">Conferma generazione di {reminderSelectionCount(candidates, selectedTaxCodes)} solleciti</h3>
               <div className="mt-5 grid gap-3 md:grid-cols-4">
-                <DetailField label="Utenze selezionate" value={String(selectedTaxCodes.length)} />
+                <DetailField label="Utenze selezionate" value={String(reminderSelectionCount(candidates, selectedTaxCodes))} />
                 <DetailField label="Annualita" value={selectedReminderYears.join(", ") || "-"} />
                 <DetailField label="Dovuto selezione" value={formatEuro(selectedDue)} />
                 <DetailField label="Saldo selezione" value={formatEuro(selectedSaldo)} />
@@ -2302,7 +2153,7 @@ function ReminderWizardModal({
                   Torna alla selezione
                 </button>
                 <button type="button" className="btn-primary" onClick={onGenerate} disabled={generating}>
-                  {generating ? "Generazione in corso..." : "Genera PDF nel NAS"}
+                  {generating ? "Generazione in corso..." : "Genera PDF"}
                 </button>
               </div>
             </section>
@@ -2779,6 +2630,8 @@ function TributiDetailPanel({
             </form>
           </ActionCard>
 
+          <PayerAssignmentCard avvisoId={detail.id} />
+
           <ActionCard
             eyebrow="inCASS"
             title="Sincronizza il soggetto collegato"
@@ -2803,18 +2656,7 @@ function TributiDetailPanel({
             </div>
           </ActionCard>
 
-          <ActionCard
-            eyebrow="Tracciamento"
-            title="Nota interna"
-            description="Usa note brevi e operative per lasciare il contesto utile al prossimo passaggio."
-          >
-            <form className="space-y-3" onSubmit={onSubmitNote}>
-              <ActionField htmlFor="tributi-note-body" label="Nota operativa">
-                <textarea id="tributi-note-body" name="body" rows={3} placeholder="Es. utente contattato, pratica contestata..." className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#8CB39D]" />
-              </ActionField>
-              <button type="submit" className="btn-secondary w-full">Salva nota</button>
-            </form>
-          </ActionCard>
+          <InternalNoteCard onSubmit={onSubmitNote} />
 
           {reminderEnabled ? (
             <ActionCard
@@ -3000,7 +2842,7 @@ function ReminderPreviewModal({
     );
   }
   const { item, objectUrl, mimeType } = activeDocument;
-  const filename = item.generated_document_path?.split("/").pop() || `${item.codice_fiscale}_avviso_sollecito.pdf`;
+  const filename = reminderPreviewFilename(item);
   const isPdf = mimeType === "application/pdf" || filename.toLowerCase().endsWith(".pdf");
   const downloadLabel = isPdf ? "Scarica PDF" : "Scarica DOCX";
   const pdfPreviewUrl = isPdf ? buildPdfPreviewUrlWithoutToolbar(objectUrl, pdfPreviewZoom) : objectUrl;
@@ -3142,53 +2984,6 @@ function DetailSection({
       </div>
       <div className="p-4">{children}</div>
     </article>
-  );
-}
-
-function ActionCard({
-  eyebrow,
-  title,
-  description,
-  children,
-  tone = "neutral",
-}: {
-  eyebrow: string;
-  title: string;
-  description: string;
-  children: ReactNode;
-  tone?: "neutral" | "emerald" | "sky" | "amber";
-}) {
-  const toneClassName = {
-    neutral: "border-[#d8dfd3] bg-white",
-    emerald: "border-emerald-200 bg-[linear-gradient(180deg,_rgba(236,253,245,0.9),_#ffffff)]",
-    sky: "border-sky-200 bg-[linear-gradient(180deg,_rgba(240,249,255,0.9),_#ffffff)]",
-    amber: "border-amber-200 bg-[linear-gradient(180deg,_rgba(255,251,235,0.92),_#ffffff)]",
-  }[tone];
-
-  return (
-    <article className={`rounded-[22px] border p-3.5 shadow-panel ${toneClassName}`}>
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#1D4E35]">{eyebrow}</p>
-      <p className="mt-1 text-base font-semibold text-gray-900">{title}</p>
-      <p className="mt-1 text-sm leading-5 text-gray-600">{description}</p>
-      <div className="mt-3">{children}</div>
-    </article>
-  );
-}
-
-function ActionField({
-  htmlFor,
-  label,
-  children,
-}: {
-  htmlFor: string;
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <label htmlFor={htmlFor} className="grid gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
-      <span>{label}</span>
-      {children}
-    </label>
   );
 }
 

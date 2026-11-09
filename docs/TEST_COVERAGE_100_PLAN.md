@@ -1,5 +1,14 @@
 # Test Coverage 100% Plan
 
+## Toolchain frontend riproducibile — 2026-10-19
+
+`vitest` e `@vitest/coverage-v8` sono fissati entrambi a `4.1.6`, compatibile
+con Node 20 usato dalla CI. Aggiornarli insieme: il provider richiede la stessa
+versione del runner. Il precedente manifest misto Vitest `5.0.3` / coverage
+`4.1.6` impediva `npm ci`; inoltre Vitest 5 richiede almeno Node 22.12.
+Il recupero conserva configurazione, test e soglie del 100%, senza flag
+`--force` / `--legacy-peer-deps` o soppressioni della coverage.
+
 Riverifica finale MCP live 2026-10-07: 117 test live e 437 test della suite
 MCP completa PASS dopo consolidamento del decoder JSON patologico.
 Live 187/187 statement, 40/40 branch; suite 2319/2319 statement,
@@ -1212,3 +1221,13 @@ estratto `34/34` statement e `10/10` branch (100% per file), nessuna
 esclusione o test saltato. Comando aggiornato nel runbook GIS. Questo gate
 locale non risolve le failure globali di stile/identita del ratchet su
 modifiche concorrenti e non certifica PostGIS/QGIS live o E2E.
+
+Gate script di verifica TD 896 del 2026-10-22: nuovo target
+`make test-verify-td896` per `scripts/ruolo/verify_td896_pdf.py` (strumento
+di sviluppo, fuori dall'immagine backend), con test in
+`tests/ruolo/test_verify_td896_pdf.py` e `--cov-fail-under=100`. Esito:
+28 test verdi, `189/189` statement e `60/60` branch, nessuna esclusione o
+test saltato. Le dipendenze `pymupdf`/`zxing-cpp` sono fissate in
+`scripts/ruolo/requirements-verify-td896.txt`; il job `backend.yml` le
+installa ed esegue il target, e scatta anche su `scripts/ruolo/**` e
+`tests/ruolo/**`. Il gate copre solo lo script, non il renderer PDF.

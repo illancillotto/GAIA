@@ -2,9 +2,11 @@
 
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, literal, or_, select
 
-from app.modules.ruolo.models import RuoloTributiRegisteredMail
+from app.modules.elaborazioni.step.models import StepDocumento, StepRuoloLink
+from app.modules.elaborazioni.step.register_projection import desired_recovery
+from app.modules.ruolo.models import RuoloAvviso, RuoloTributiRegisteredMail
 from app.modules.ruolo.notice_register_models import (
     NoticeAttempt,
     NoticeDocument,
@@ -12,8 +14,11 @@ from app.modules.ruolo.notice_register_models import (
     NoticePosition,
     NoticeRecovery,
 )
+from app.modules.ruolo.services.payer_assignments import payer_tax_code
 
 GAIA_SOURCES = ("gaia_reminder", "gaia_batch_item")
+# Years GAIA reviews notice by notice; elsewhere an avviso handed to STEP stays with STEP.
+GAIA_REVIEWED_YEARS = (2022, 2023)
 
 
 def _recovery_blocks(recovery, generated: bool) -> bool:
@@ -34,15 +39,15 @@ def _history_reasons(db, avviso) -> list[str]:
     ).all()
     reasons = []
     historical = False
+    # A notice addressed to the assigned payer (heir, buyer) is not a mismatch.
+    recipients = {(avviso.codice_fiscale_raw or "").strip().upper(), payer_tax_code(db, avviso.id)}
     for position, document, notification, recovery in rows:
         generated = document.source_system in GAIA_SOURCES
         historical |= not generated
         reasons.extend(_document_reasons(db, document, notification))
         if position.tax_year != avviso.anno_tributario:
             reasons.append("annualita_discordante")
-        if (document.tax_code or "").strip().upper() != (
-            avviso.codice_fiscale_raw or ""
-        ).strip().upper():
+        if (document.tax_code or "").strip().upper() not in recipients:
             reasons.append("destinatario_discordante")
         if _recovery_blocks(recovery, generated):
             reasons.append("step_non_liberato")
@@ -146,9 +151,45 @@ def eligibility(db, item: dict) -> dict:
     return {"avviso_id": str(avviso.id), "eligible": not reasons, "reasons": sorted(set(reasons))}
 
 
+def _step_assigned_avviso_ids(db) -> set:
+    """Avvisi whose linked STEP documents keep them with STEP (not ``revocato``)."""
+    cache_key = "ruolo_step_assigned_avviso_ids"
+    if cache_key not in db.info:
+        links: dict = {}
+        for link, num_doc in db.execute(
+            select(StepRuoloLink, StepDocumento.num_doc)
+            .join(StepDocumento, StepDocumento.id == StepRuoloLink.documento_id)
+            .where(StepRuoloLink.status == "linked")
+        ).all():
+            links.setdefault(link.ruolo_avviso_id, []).append((link, num_doc))
+        db.info[cache_key] = {
+            avviso_id
+            for avviso_id, avviso_links in links.items()
+            if desired_recovery(avviso_links).state != "revocato"
+        }
+    return db.info[cache_key]
+
+
 def generation_allowed(db, item: dict, otherwise_allowed: bool) -> bool:
     if not otherwise_allowed:
         return False
-    if item["avviso"].anno_tributario not in {2022, 2023}:
-        return True
-    return eligibility(db, item)["eligible"]
+    if item["avviso"].anno_tributario not in GAIA_REVIEWED_YEARS:
+        return item["avviso"].id not in _step_assigned_avviso_ids(db)
+    return set(eligibility(db, item)["reasons"]) <= {"storico_non_verificato"}
+
+
+def manager_scope_clause(db, manager, year_clauses: list):
+    """Avvisi listed under ``manager``: a GAIA manager leaves out those STEP keeps."""
+    scope = and_(*year_clauses) if year_clauses else literal(True)
+    if manager.calculation_policy != "internal_gaia":
+        return scope
+    step_assigned = _step_assigned_avviso_ids(db)
+    if not step_assigned:
+        return scope
+    return and_(
+        scope,
+        or_(
+            RuoloAvviso.anno_tributario.in_(GAIA_REVIEWED_YEARS),
+            RuoloAvviso.id.not_in(step_assigned),
+        ),
+    )

@@ -1,5 +1,6 @@
-from datetime import date, datetime
 import uuid
+from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -9,6 +10,7 @@ class RuoloTributiCalculationPolicyResponse(BaseModel):
 
     id: uuid.UUID
     name: str
+    only_unnotified: bool = False
     year_from: int | None = None
     year_to: int | None = None
     bonario_due_date: date | None = None
@@ -24,6 +26,11 @@ class RuoloTributiCalculationPolicyResponse(BaseModel):
     interest_start_mode: str = "fixed_date"
     bollettino_causale: str | None = None
     bollettino_esercizio: str | None = None
+    print_bollettino: bool = True
+    bollettino_version: Literal["v1", "v2"] = "v1"
+    notice_number_source: Literal["gaia", "incass"] = "gaia"
+    payment_due_date: date | None = None
+    payment_deadline_mode: Literal["fixed_date", "notification_60_days"] = "fixed_date"
     is_active: bool
     notes: str | None = None
     updated_by: int | None = None
@@ -33,6 +40,7 @@ class RuoloTributiCalculationPolicyResponse(BaseModel):
 
 class RuoloTributiCalculationPolicyUpsertRequest(BaseModel):
     name: str = Field(min_length=1, max_length=160)
+    only_unnotified: bool = False
     year_from: int | None = None
     year_to: int | None = None
     bonario_due_date: date | None = None
@@ -47,6 +55,11 @@ class RuoloTributiCalculationPolicyUpsertRequest(BaseModel):
     interest_start_mode: str = Field(default="fixed_date", pattern="^(fixed_date|notification_date)$")
     bollettino_causale: str | None = Field(default=None, pattern=r"^\d{3}$")
     bollettino_esercizio: str | None = Field(default=None, pattern=r"^\d{4}$")
+    print_bollettino: bool = True
+    bollettino_version: Literal["v1", "v2"] = "v1"
+    notice_number_source: Literal["gaia", "incass"] = "gaia"
+    payment_due_date: date | None = None
+    payment_deadline_mode: Literal["fixed_date", "notification_60_days"] = "fixed_date"
     is_active: bool = True
     notes: str | None = None
 

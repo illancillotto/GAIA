@@ -1,6 +1,7 @@
 export type RuoloTributiCalculationPolicyResponse = {
   id: string;
   name: string;
+  only_unnotified?: boolean;
   year_from: number | null;
   year_to: number | null;
   bonario_due_date: string | null;
@@ -16,6 +17,11 @@ export type RuoloTributiCalculationPolicyResponse = {
   interest_start_mode: "fixed_date" | "notification_date";
   bollettino_causale: string | null;
   bollettino_esercizio: string | null;
+  print_bollettino?: boolean;
+  bollettino_version?: "v1" | "v2";
+  notice_number_source?: "gaia" | "incass";
+  payment_due_date?: string | null;
+  payment_deadline_mode?: "fixed_date" | "notification_60_days";
   is_active: boolean;
   notes: string | null;
   updated_by: number | null;
@@ -25,6 +31,7 @@ export type RuoloTributiCalculationPolicyResponse = {
 
 export type RuoloTributiCalculationPolicyUpsertRequest = {
   name: string;
+  only_unnotified?: boolean;
   year_from?: number | null;
   year_to?: number | null;
   bonario_due_date?: string | null;
@@ -39,6 +46,11 @@ export type RuoloTributiCalculationPolicyUpsertRequest = {
   interest_start_mode?: "fixed_date" | "notification_date";
   bollettino_causale?: string | null;
   bollettino_esercizio?: string | null;
+  print_bollettino?: boolean;
+  bollettino_version?: "v1" | "v2";
+  notice_number_source?: "gaia" | "incass";
+  payment_due_date?: string | null;
+  payment_deadline_mode?: "fixed_date" | "notification_60_days";
   is_active?: boolean;
   notes?: string | null;
 };

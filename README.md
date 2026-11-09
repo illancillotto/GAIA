@@ -72,6 +72,8 @@ Stato: in sviluppo.
 ### GAIA Elaborazioni — job e automazioni
 Runtime operativo per lavorazioni massive e worker: SISTER/visure, Capacitas,
 allineamento AdE, inCASS, AUTODOC e processi lunghi monitorabili da dashboard.
+La home mostra ad admin e super admin un toast per le interruzioni delle
+sincronizzazioni, con controllo automatico ogni 30 secondi.
 Gli export per distretto usano un worker dedicato, indipendente dai batch SISTER
 e dalle ricerche massive catastali.
 Stato: operativo avanzato.
@@ -842,6 +844,97 @@ Nota operativa Docker:
 - Interprete e report sono isolabili con `WORKER_PYTHON`,
   `WORKER_COVERAGE_JSON` e `WORKER_COVERAGE_XML`; usare un `TMPDIR` breve per
   i socket dei test Chrome. Contratti e limiti: `docs/code-quality/VALIDATION.md`.
+
+### Verifica PDF TD 896
+
+Nel dettaglio Tributi e disponibile l'assegnazione di un pagatore diverso
+(erede, acquirente o indicazione dell'ufficio), con storico e permessi di modifica.
+I lotti indirizzano i relativi avvisi al pagatore e mantengono il riferimento
+all'intestatario; gli accessi al portale seguono il destinatario effettivo.
+La migration `20261028_0900` invalida le bozze al cambio pagatore.
+Flusso, API e limiti: [pagatore avviso](domain-docs/ruolo/docs/RUOLO_PAGATORE_AVVISO_2026-10-28.md).
+
+I solleciti generati in PDF si preparano come bozze di Raccomandata A/R su
+Posta Online dalla pagina **Invio solleciti** (`/ruolo/tributi/solleciti`, voce
+della sidebar Ruolo sotto Tributi). Nella scheda «Solleciti generati» si apre
+l'anteprima del PDF e si selezionano gli avvisi, anche da lotti diversi, da
+caricare su Poste; la scheda «Posta Online» gestisce i lotti. I PDF fuori dal NAS
+stanno in `/runtime-data/ruolo/solleciti`: se mancano il backend li ricostruisce,
+e il riquadro «Rigenera PDF» li rifà tutti dopo modifiche al template o alle
+regole ([rigenerazione PDF](domain-docs/ruolo/docs/RUOLO_RIGENERAZIONE_PDF_2026-10-29.md)). GAIA verifica gli indirizzi
+sullo stradario Poste, crea le bozze e registra le raccomandate trovate in
+archivio. INVIA lo preme sempre l'operatore su Poste; GAIA non lo chiama mai.
+Procedura e limiti: [invio solleciti Poste](domain-docs/ruolo/docs/POSTE_INVIO_SOLLECITI_2026-10-28.md).
+
+Il renderer locale degli avvisi usa la palette blu `#2b5793`, con gradiente e
+fondi azzurri coordinati. Anteprima 2021 dimostrativa:
+`output/pdf/avviso-2021-anteprima-blu.pdf`; la precedente anteprima verde resta
+conservata per confronto. La prima pagina usa una sola famiglia Arial/Helvetica/sans-serif. Dal 28 ottobre
+il box 2021 stampa `scadenza il gg/mm/aaaa e comunque entro 60 giorni dalla data
+di notifica`; senza data esplicita conserva solo il termine. L'importo del box
+resta su una sola riga.
+
+Gli avvisi GAIA riportano i loghi CBO/ANBI e un blocco per consultare la propria
+posizione, seguito dai contatti degli uffici e dal testo informativo sul sito del Consorzio.
+Ogni utenza ha un solo Codice ditta/PIN: si stampa la coppia univoca del destinatario.
+In assenza di credenziali o in caso di utenze ambigue viene indicato di contattare
+gli uffici. I sei codici fiscali con due utenze restano sospesi in attesa del
+riscontro dei colleghi. Il riepilogo della prima pagina GAIA omette la colonna
+Interessi quando tutti gli importi annuali visualizzati sono zero. In basso restano
+due blocchi affiancati, WhatsApp e Irrighiamo Insieme, con i rispettivi QR
+(`https://login.bonificaoristanese.it/` per l'applicazione). L'avvertenza usa
+un triangolo rosso e indica l'attivazione tramite l'agente di riscossione.
+Importazione cifrata e comandi: [accessi portale](domain-docs/ruolo/docs/RUOLO_PORTALE_CONTRIBUENTE_ACCESSI_2026-10-27.md). Le comunicazioni chiariscono la validita dei piani di
+rateizzazione gia sottoscritti dopo la tabella delle dilazioni. Dettagli e
+asset: `domain-docs/ruolo/docs/RUOLO_TRIBUTI_TEMPLATE_GAIA_2026-07-23.md`.
+
+Le `Regole ruolo` possono scegliere data fissa oppure pagamento entro 60 giorni
+dalla notifica. La seconda modalita stampa il termine e le avvertenze prima del portale,
+e un riquadro d'intimazione del Consorzio sopra i QR. I bollettini v1/v2 stampano
+`gg/mm/aaaa - Rata Unica` su entrambi i tagliandi. Con il termine a 60 giorni
+la data fissa deve essere salvata nelle Regole ruolo: senza data, salvataggio
+con bollettino e generazione sono bloccati con un messaggio esplicito.
+Il termine dell'avviso resta relativo alla notifica. Default e date preesistenti sono conservati.
+Grafica, scadenze, accessi portale e pagatore sono rilasciati sul CED dal 2026-10-28,
+schema `20261028_0900`: [verifiche e rollback](domain-docs/ruolo/docs/RUOLO_AVVISI_DEPLOY_2026-10-28.md).
+Regole: [scadenza dalla notifica](domain-docs/ruolo/docs/RUOLO_SCADENZA_NOTIFICA_2026-10-27.md).
+
+La verifica di campionatura del layout v1 opera su PDF gia generati, con dipendenze solo di
+sviluppo, escluse dall'immagine backend:
+
+```bash
+backend/.venv/bin/python -m pip install -r scripts/ruolo/requirements-verify-td896.txt
+backend/.venv/bin/python scripts/ruolo/verify_td896_pdf.py avviso.pdf
+make test-verify-td896
+```
+
+Il verificatore controlla geometria, codeline e controcodice mod 93, Code 128 e
+Data Matrix, importo, IBAN, font OCR B, assenza di ellissi nel nome versante e
+presenza del codice AUT. Produce un report per pagina con codeline TD 896 ed
+esce con codice `1` in presenza di KO o se un PDF non contiene bollettini
+riconoscibili. Il segnaposto AUT e classificato `CAMPIONATURA`, senza causare KO.
+
+Il target usa `TD896_VERIFY_PYTHON` (default `backend/.venv/bin/python`) e impone
+coverage statement/branch al `100%` su `scripts/ruolo`. La CI backend installa
+le dipendenze di verifica ed esegue `make test-verify-td896 TD896_VERIFY_PYTHON=python`;
+il workflow si attiva anche per modifiche a `scripts/ruolo/**` e `tests/ruolo/**`.
+
+In `Gestisci regole calcolo` la scelta `Versione bollettino` viene salvata per
+le stampe successive: v1 resta il default, v2 riproduce il PDF Poste fornito,
+con pagina `595 x 841 pt`, elementi fissi e autorizzazione del riferimento.
+Negli avvisi multiannualita prevale la versione della regola piu recente;
+`Stampa bollettino postale` disattivato esclude entrambe le versioni.
+Il verificatore geometrico sopra e dedicato a v1. Per v2 i test
+`backend/tests/ruolo/test_bollettino_v2_integration.py` verificano stampa reale,
+box pagina, dati e decodifica dei due simboli; richiedono Chromium e le
+dipendenze di verifica (`PLAYWRIGHT_CHROMIUM_EXECUTABLE` permette di indicare il binario).
+
+Per generare il bollettino v1 in produzione occorre `TD896_PRINT_AUTHORIZATION`
+con il codice Poste: con `TD896_SAMPLE_MODE=false` (default), un valore vuoto
+o contenente `X` blocca la generazione. Solo per campionatura,
+`TD896_SAMPLE_MODE=true` stampa `AUT.DB/SISB/XXXXX DEL XX/XX/XXXX`.
+Procedura e dettagli del layout:
+`domain-docs/ruolo/docs/MANUALE_VERIFICA_BOLLETTINI_TD896.md`.
 
 ### Test frontend
 

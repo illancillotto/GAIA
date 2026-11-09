@@ -47,7 +47,9 @@ from app.modules.ruolo.models import (
     RuoloTributiYearManager,
 )
 from app.modules.ruolo.repositories import _get_subject_display_name
-from app.modules.ruolo.services import notice_drafts
+from app.modules.ruolo.services import incass_notice_numbering as incass_numbering
+from app.modules.ruolo.services import notice_candidates, notice_drafts, notice_recipient_identity
+from app.modules.ruolo.services.candidate_avviso_entry import candidate_avviso_entry
 from app.modules.ruolo.services.capacitas_role_codes import (
     CAPACITAS_ROLE_ACCOUNTING_SCOPE_OUT_OF_ORDINARY,
     CAPACITAS_ROLE_OPERATIONAL_POLICY_AUDIT_ONLY,
@@ -60,9 +62,12 @@ from app.modules.ruolo.services.capacitas_role_codes import (
     CAPACITAS_SPECIAL_NOTICE_STATUS_TO_REVIEW,
     classify_capacitas_role_code,
 )
+from app.modules.ruolo.services.incass_notice_match import select_incass_notice
+from app.modules.ruolo.services.incass_residual import settled_status
 from app.modules.ruolo.services.notice_draft_inputs import capture_inputs
-from app.modules.ruolo.services.notice_eligibility import generation_allowed
+from app.modules.ruolo.services.notice_eligibility import generation_allowed, manager_scope_clause
 from app.modules.ruolo.services.notice_generation import register_batch_item, register_reminder
+from app.modules.ruolo.services.ord_reference_partite import partite_source_avviso_id
 from app.modules.ruolo.services.posta_online_recipient_columns import recipient_address_columns
 from app.modules.ruolo.services.registered_mail_association import (
     associated_avviso_ids,
@@ -70,14 +75,11 @@ from app.modules.ruolo.services.registered_mail_association import (
     preserve_manual_association,
     resolve_import_match,
 )
-from app.modules.ruolo.services.tributi_notice_registry import (
-    build_notice_identity_key,
-    reserve_notice_number,
-)
+from app.modules.ruolo.services.subject_archive_folder import assign_subject_folder
+from app.modules.ruolo.services.tributi_notice_registry import build_notice_identity_key
 from app.modules.ruolo.services.tributi_reminder_service import (
     GAIA_PROPOSAL_TEMPLATE_KEY,
     REGISTERED_MAIL_NOTIFICATION_AMOUNT,
-    build_batch_reminder_filename,
     build_reminder_filename,
     build_reminder_payload,
     generate_batch_reminder_docx,
@@ -85,8 +87,14 @@ from app.modules.ruolo.services.tributi_reminder_service import (
     generate_reminder_docx,
     reminder_storage_dir,
 )
-from app.modules.ruolo.tributi_policy_repository import (
-    bollettino_policy_payload as _bollettino_policy_payload,
+from app.modules.ruolo.tributi_notification_evidence import (
+    calculation_policy_context,
+    documented_registered_mail_ids,
+    has_documented_pec_delivery,
+    policy_for_notice,
+)
+from app.modules.ruolo.tributi_notification_evidence import (
+    parse_policy_date as _parse_policy_date,
 )
 
 # Public compatibility exports used by the existing routes and integrations.
@@ -98,6 +106,9 @@ from app.modules.ruolo.tributi_policy_repository import (
 )
 from app.modules.ruolo.tributi_policy_repository import (
     list_calculation_policies as list_calculation_policies,
+)
+from app.modules.ruolo.tributi_policy_repository import (
+    notice_print_policy_payload as _notice_print_policy_payload,
 )
 from app.modules.ruolo.tributi_policy_repository import (
     upsert_calculation_policy as upsert_calculation_policy,
@@ -124,7 +135,7 @@ _PAYMENT_COLUMN_ALIASES = {
     "payment_method": {"metodo", "modalita", "canale", "strumento", "tipopagamento"},
     "status": {"stato", "esito"},
 }
-REMINDER_MIN_YEAR = 2022
+REMINDER_MIN_YEAR = 2021
 POSTA_ONLINE_DEFAULT_YEARS = (2022, 2023)
 INTEREST_START_MODE_FIXED_DATE = "fixed_date"
 INTEREST_START_MODE_NOTIFICATION_DATE = "notification_date"
@@ -256,24 +267,6 @@ def _percent(value: object) -> Decimal:
     return (Decimal(str(value or 0)) / Decimal("100")).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
 
 
-def _parse_policy_date(value: object) -> date | None:
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    text = str(value).strip()
-    if not text:
-        return None
-    for pattern in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%Y-%m-%d"):
-        with suppress(ValueError):
-            return datetime.strptime(text[:19] if "%H" in pattern else text[:10], pattern).date()
-    with suppress(ValueError):
-        return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
-    return None
-
-
 def _normalise_tax_code(value: str | None) -> str:
     return "".join(ch for ch in (value or "").upper().strip() if ch.isalnum())
 
@@ -382,18 +375,6 @@ def _normalise_manager_key(value: str | None) -> str:
     return re.sub(r"_+", "_", normalised).strip("_")
 
 
-def _manager_range_label(manager: RuoloTributiYearManager) -> str:
-    if manager.year_from is None and manager.year_to is None:
-        return "tutte le annualita"
-    if manager.year_from is None:
-        return f"fino al {manager.year_to}"
-    if manager.year_to is None:
-        return f"dal {manager.year_from}"
-    if manager.year_from == manager.year_to:
-        return str(manager.year_from)
-    return f"{manager.year_from}-{manager.year_to}"
-
-
 def _default_year_manager_for_year(year: int) -> dict[str, Any]:
     for manager in DEFAULT_YEAR_MANAGERS:
         year_from = manager["year_from"]
@@ -407,48 +388,9 @@ def _default_year_manager_for_year(year: int) -> dict[str, Any]:
     }
 
 
-def _year_ranges_overlap(
-    *,
-    first_from: int | None,
-    first_to: int | None,
-    second_from: int | None,
-    second_to: int | None,
-) -> bool:
-    first_start = first_from if first_from is not None else -9999
-    first_end = first_to if first_to is not None else 9999
-    second_start = second_from if second_from is not None else -9999
-    second_end = second_to if second_to is not None else 9999
-    return first_start <= second_end and second_start <= first_end
-
-
-def _validate_year_manager_range(
-    db: Session,
-    *,
-    year_from: int | None,
-    year_to: int | None,
-    is_active: bool,
-    exclude_id: uuid.UUID | None = None,
-) -> None:
+def _validate_year_manager_range(*, year_from: int | None, year_to: int | None) -> None:
     if year_from is not None and year_to is not None and year_from > year_to:
         raise ValueError("year_from non puo essere maggiore di year_to")
-    if not is_active:
-        return
-
-    managers = db.scalars(
-        select(RuoloTributiYearManager).where(RuoloTributiYearManager.is_active.is_(True))
-    ).all()
-    for manager in managers:
-        if exclude_id is not None and manager.id == exclude_id:
-            continue
-        if _year_ranges_overlap(
-            first_from=year_from,
-            first_to=year_to,
-            second_from=manager.year_from,
-            second_to=manager.year_to,
-        ):
-            raise ValueError(
-                f"Range annualita sovrapposto a {manager.manager_label} ({_manager_range_label(manager)})"
-            )
 
 
 def list_year_managers(db: Session) -> list[RuoloTributiYearManager]:
@@ -470,8 +412,7 @@ def list_year_managers(db: Session) -> list[RuoloTributiYearManager]:
 
 
 def get_year_manager_for_year(db: Session, year: int) -> dict[str, Any]:
-    has_db_config = db.scalar(select(func.count()).select_from(RuoloTributiYearManager)) or 0
-    if not has_db_config:
+    if not db.scalar(select(func.count()).select_from(RuoloTributiYearManager)):
         return _default_year_manager_for_year(year)
 
     manager = db.scalar(
@@ -481,15 +422,16 @@ def get_year_manager_for_year(db: Session, year: int) -> dict[str, Any]:
             or_(RuoloTributiYearManager.year_from.is_(None), RuoloTributiYearManager.year_from <= year),
             or_(RuoloTributiYearManager.year_to.is_(None), RuoloTributiYearManager.year_to >= year),
         )
-        .order_by(RuoloTributiYearManager.year_from.desc().nullslast())
-        .limit(1)
+        .order_by(
+            RuoloTributiYearManager.year_from.desc().nullslast(),
+            RuoloTributiYearManager.year_to.asc().nullslast(),
+            RuoloTributiYearManager.updated_at.desc(),
+            RuoloTributiYearManager.id.desc(),
+        )
     )
-    if manager is None:
-        return {"manager_key": None, "manager_label": None, "calculation_policy": None}
     return {
-        "manager_key": manager.manager_key,
-        "manager_label": manager.manager_label,
-        "calculation_policy": manager.calculation_policy,
+        key: getattr(manager, key, None)
+        for key in ("manager_key", "manager_label", "calculation_policy")
     }
 
 
@@ -516,7 +458,7 @@ def _year_filter_for_manager(db: Session, manager_key: str) -> list[Any]:
             clause.append(RuoloAvviso.anno_tributario >= manager.year_from)
         if manager.year_to is not None:
             clause.append(RuoloAvviso.anno_tributario <= manager.year_to)
-        clauses.append(literal(True) if not clause else and_(*clause))
+        clauses.append(manager_scope_clause(db, manager, clause))
     return clauses
 
 
@@ -541,13 +483,7 @@ def upsert_year_manager(
     if manager_id is not None and manager is None:
         raise ValueError("Gestore annualita non trovato")
 
-    _validate_year_manager_range(
-        db,
-        year_from=year_from,
-        year_to=year_to,
-        is_active=is_active,
-        exclude_id=manager.id if manager else None,
-    )
+    _validate_year_manager_range(year_from=year_from, year_to=year_to)
 
     if manager is None:
         manager = RuoloTributiYearManager()
@@ -849,6 +785,13 @@ def _hydrate_incass_notice_row(notice_row: dict[str, Any] | Any | None) -> dict[
         "importo_residuo": notice_row["importo_residuo"],
         "importo_rateizzato": notice_row["importo_rateizzato"],
         "rateization_fee_amount": _money_float(rateization_fee_amount),
+        **_notice_notification_payload(notice_row),
+    }
+
+
+def _notice_notification_payload(notice_row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "documented_pec_delivery": has_documented_pec_delivery(notice_row["raw_detail_json"]),
         "mailing_delivery": _extract_incass_mailing_delivery(
             source_notice_id=notice_row["source_notice_id"],
             raw_detail_json=notice_row["raw_detail_json"],
@@ -918,14 +861,7 @@ def _batch_load_incass_notice_links(
         notice_candidates = notices_grouped.get(key, [])
         for avviso, status in avvisi_for_key:
             preferred_notice_id = status.capacitas_avviso_code if status else None
-            selected_notice = None
-            if preferred_notice_id:
-                selected_notice = next(
-                    (notice for notice in notice_candidates if notice["source_notice_id"] == preferred_notice_id),
-                    None,
-                )
-            if selected_notice is None and notice_candidates:
-                selected_notice = notice_candidates[0]
+            selected_notice = select_incass_notice(avviso.codice_cnc, preferred_notice_id, notice_candidates)
             notices_by_avviso_id[avviso.id] = _hydrate_incass_notice_row(selected_notice)
     return notices_by_avviso_id
 
@@ -990,7 +926,7 @@ def _build_effective_tributi_core(
     incass_rateized_amount = _parse_incass_amount(incass_notice.get("importo_rateizzato"))
     incass_carico_amount = _parse_incass_amount(incass_notice.get("importo_carico"))
     incass_paid_amount = _abs_incass_amount(incass_notice.get("importo_riscosso"))
-    incass_residual_amount = _abs_incass_amount(incass_notice.get("importo_residuo"))
+    incass_residual_amount = _parse_incass_amount(incass_notice.get("importo_residuo"))
     incass_rateization_fee = None
     if incass_rateized_amount is not None and incass_carico_amount is not None:
         incass_rateization_fee = max(incass_rateized_amount - incass_carico_amount, _CURRENCY_ZERO)
@@ -1093,10 +1029,7 @@ def _precompute_tributi_effective_cores(
         db,
         avviso_ids=[row[0].id for row in rows],
     )
-    policy_by_year = {
-        year: get_calculation_policy_for_year(db, year)
-        for year in sorted({row[0].anno_tributario for row in rows})
-    }
+    policy_by_year, notified_ids = calculation_policy_context(db, [row[0] for row in rows])
     cores_by_avviso_id: dict[uuid.UUID, dict[str, Any]] = {}
     for row in rows:
         avviso: RuoloAvviso = row[0]
@@ -1112,7 +1045,7 @@ def _precompute_tributi_effective_cores(
             status=status,
             paid_amount_value=row[2],
             incass_notice=incass_notice,
-            policy=policy_by_year.get(avviso.anno_tributario),
+            policy=policy_for_notice(policy_by_year.get(avviso.anno_tributario), avviso.id, incass_notice, notified_ids),
             notification_start_date=notification_start_date,
             notification_start_source=notification_start_source,
         )
@@ -1140,7 +1073,7 @@ def _derive_incass_residual_status(
     paid_amount: Decimal,
 ) -> str:
     if residual_amount <= _CURRENCY_ZERO:
-        return RuoloTributiPaymentStatus.PAID.value
+        return settled_status(residual_amount)
     if paid_amount > _CURRENCY_ZERO:
         return RuoloTributiPaymentStatus.PARTIAL.value
     if due_amount is not None and residual_amount < due_amount:
@@ -1939,7 +1872,7 @@ def _row_to_tributi_item(
             status=status,
             paid_amount_value=row[2],
             incass_notice=incass_notice,
-            policy=get_calculation_policy_for_year(db, avviso.anno_tributario),
+            policy=policy_for_notice(get_calculation_policy_for_year(db, avviso.anno_tributario), avviso.id, incass_notice, documented_registered_mail_ids(db, [avviso.id])),
             notification_start_date=notification_start_date,
             notification_start_source=notification_start_source,
         )
@@ -1964,8 +1897,8 @@ def _row_to_tributi_item(
         "capacitas_avviso_code": core["capacitas_avviso_code"],
         "incass_notice": core["incass_notice"],
         "mailing_delivery": core["mailing_delivery"],
-        "display_name": _get_subject_display_name(db, avviso.subject_id),
-        "is_linked": avviso.subject_id is not None,
+        "display_name": notice_recipient_identity.display_name(avviso, _get_subject_display_name(db, avviso.subject_id)),
+        "is_linked": notice_recipient_identity.subject_id(avviso) is not None,
         "notes_count": int(row[4] or 0),
         "annuality_manager_key": year_manager["manager_key"],
         "annuality_manager_label": year_manager["manager_label"],
@@ -2012,15 +1945,8 @@ def _load_incass_notice_link(
             AnagraficaPaymentNotice.detail_url.is_not(None),
         )
     )
-    notice_row = None
-    if preferred_notice_id:
-        notice_row = db.execute(
-            base_stmt.where(AnagraficaPaymentNotice.source_notice_id == preferred_notice_id).limit(1)
-        ).mappings().first()
-    if notice_row is None:
-        notice_row = db.execute(
-            base_stmt.order_by(desc(AnagraficaPaymentNotice.updated_at)).limit(1)
-        ).mappings().first()
+    candidates = db.execute(base_stmt.order_by(desc(AnagraficaPaymentNotice.updated_at))).mappings().all()
+    notice_row = select_incass_notice(avviso.codice_cnc, preferred_notice_id, candidates)
     if notice_row is None:
         return empty_notice
     return _hydrate_incass_notice_row(notice_row)
@@ -2038,7 +1964,7 @@ def _load_incass_partitario_payload(db: Session, avviso: RuoloAvviso) -> dict[st
             "",
         )
     )
-    notice_row = db.execute(
+    candidates = db.execute(
         select(AnagraficaPaymentNotice.source_notice_id, AnagraficaPaymentNotice.raw_detail_json)
         .where(
             AnagraficaPaymentNotice.anno == str(avviso.anno_tributario),
@@ -2047,8 +1973,8 @@ def _load_incass_partitario_payload(db: Session, avviso: RuoloAvviso) -> dict[st
             AnagraficaPaymentNotice.raw_detail_json.is_not(None),
         )
         .order_by(desc(AnagraficaPaymentNotice.updated_at))
-        .limit(1)
-    ).mappings().first()
+    ).mappings().all()
+    notice_row = select_incass_notice(avviso.codice_cnc, None, candidates)
     if notice_row is None or not isinstance(notice_row["raw_detail_json"], dict):
         return None
 
@@ -3445,14 +3371,13 @@ def create_reminder_batch(
     selected_cf = [_normalise_tax_code(value) for value in codice_fiscale if _normalise_tax_code(value)]
     filters = filters or {}
     selected_years = _parse_selected_years(filters.get("years"))
-    preview_only = _bool_filter(filters.get("preview_only"))
     if _bool_filter(filters.get("policy_group")) and selected_years and selected_cf:
         selected_years = _expand_selected_years_for_policy_group(
             db,
             selected_years=selected_years,
             tax_codes=selected_cf,
         )
-    candidates = _collect_reminder_candidates(
+    candidates = notice_candidates.batch_candidates(db, _collect_reminder_candidates(
         db,
         years=selected_years or None,
         anno_from=_int_or_none(filters.get("anno_from")),
@@ -3461,25 +3386,23 @@ def create_reminder_batch(
         comune=str(filters.get("comune") or "").strip() or None,
         codice_fiscale=selected_cf or None,
         manager_key=str(filters.get("manager_key") or "").strip() or None,
-    )
-    if selected_cf:
-        selected_set = set(selected_cf)
-        candidates = [candidate for candidate in candidates if candidate["codice_fiscale"] in selected_set]
+    ), selected_cf)
     if not candidates:
         raise ValueError("Nessuna utenza morosa selezionabile per il batch")
+    return generate_reminder_batch(db, candidates, title=title, filters_json=filters, template_path=template_path, notes=notes, generated_by=generated_by)
 
+
+def generate_reminder_batch(db: Session, candidates: list[dict[str, Any]], **fields: Any) -> RuoloTributiReminderBatch:
+    """Create the batch (title, filters_json, template_path, notes, generated_by) and render one PDF per candidate."""
+    preview_only = _bool_filter(fields["filters_json"].get("preview_only"))
     generated_at = datetime.now(UTC)
     batch = RuoloTributiReminderBatch(
-        title=title,
+        **fields | {"template_path": fields["template_path"] or DEFAULT_BATCH_TEMPLATE_PATH},
         status="running",
-        template_path=template_path or DEFAULT_BATCH_TEMPLATE_PATH,
-        filters_json=filters,
         items_total=len(candidates),
         items_generated=0,
         items_failed=0,
-        generated_by=generated_by,
         generated_at=generated_at,
-        notes=notes,
     )
     db.add(batch)
     db.flush()
@@ -3611,8 +3534,16 @@ def _collect_reminder_candidates(
     query = query.order_by(RuoloAvviso.nominativo_raw, RuoloAvviso.anno_tributario, payment_status_expr)
 
     grouped: dict[str, dict[str, Any]] = {}
-    for row in db.execute(query).all():
-        item = _row_to_tributi_item(db, row)
+    rows = db.execute(query).all()
+    cores: dict[uuid.UUID, dict[str, Any]] = {}
+    # Chunked like the tributi list: the inCASS detail JSON is too large to load for a whole year.
+    for start in range(0, len(rows), EFFECTIVE_FILTER_SCAN_CHUNK_SIZE):
+        cores.update(_precompute_tributi_effective_cores(db, rows=rows[start : start + EFFECTIVE_FILTER_SCAN_CHUNK_SIZE]))
+    for row in rows:
+        # Paid avvisi can never be reminded: skip the per-row item build.
+        if not _item_is_sendable_for_reminder(cores[row[0].id]):
+            continue
+        item = _row_to_tributi_item(db, row, core=cores[row[0].id])
         if not item["reminder_enabled"]:
             continue
         avviso: RuoloAvviso = item["avviso"]
@@ -3620,9 +3551,9 @@ def _collect_reminder_candidates(
         if not tax_code:
             continue
         group = grouped.setdefault(
-            tax_code,
+            notice_recipient_identity.group_key(avviso),
             {
-                "codice_fiscale": tax_code,
+                "codice_fiscale": avviso.codice_fiscale_raw.strip().upper(),
                 "display_name": item["display_name"] or avviso.nominativo_raw,
                 "comune": None,
                 "years": set(),
@@ -3630,13 +3561,12 @@ def _collect_reminder_candidates(
                 "due_amount": Decimal("0.00"),
                 "paid_amount": Decimal("0.00"),
                 "saldo_amount": Decimal("0.00"),
-                "subject_id": avviso.subject_id,
+                "subject_id": notice_recipient_identity.subject_id(avviso),
                 "annuality_managers": set(),
                 "avvisi": [],
             },
         )
-        if group["subject_id"] is None and avviso.subject_id is not None:
-            group["subject_id"] = avviso.subject_id
+        group["subject_id"] = group["subject_id"] or notice_recipient_identity.subject_id(avviso)
         group["years"].add(avviso.anno_tributario)
         group["avvisi_count"] += 1
         group["due_amount"] += _money_or_zero(item["adjusted_due_amount"])
@@ -3651,42 +3581,11 @@ def _collect_reminder_candidates(
             group["comune"] = avviso_comune
         if item["annuality_manager_label"]:
             group["annuality_managers"].add(item["annuality_manager_label"])
-        group["avvisi"].append(
-            {
-                "id": avviso.id,
-                "codice_cnc": item["capacitas_avviso_code"] or avviso.codice_cnc,
-                "anno_tributario": avviso.anno_tributario,
-                "nominativo_raw": avviso.nominativo_raw,
-                "domicilio_raw": avviso.domicilio_raw,
-                "residenza_raw": avviso.residenza_raw,
-                "codice_utenza": avviso.codice_utenza,
-                "importo_totale_0648": _money_float(_money(avviso.importo_totale_0648)),
-                "importo_totale_0985": _money_float(_money(avviso.importo_totale_0985)),
-                "importo_totale_0668": _money_float(_money(avviso.importo_totale_0668)),
-                "importo_totale_euro": _money_float(_money(avviso.importo_totale_euro)),
-                "principal_saldo_amount": item["principal_saldo_amount"],
-                "surcharge_amount": item["surcharge_amount"],
-                "interest_amount": item["interest_amount"],
-                "adjusted_due_amount": item["adjusted_due_amount"],
-                "calculation_date": str(item["calculation_date"]) if item["calculation_date"] else None,
-                "interest_start_date": str(item["interest_start_date"]) if item["interest_start_date"] else None,
-                "interest_start_source": item["interest_start_source"],
-                "calculation_policy_name": item["calculation_policy_name"],
-                "paid_amount": item["paid_amount"],
-                "saldo_amount": item["saldo_amount"],
-                "payment_status": item["payment_status"],
-                "capacitas_url": item["capacitas_url"],
-                "rateization_fee_amount": item["incass_notice"].get("rateization_fee_amount"),
-                "incass_stato_label": item["incass_notice"].get("stato_label"),
-                "annuality_manager_key": item["annuality_manager_key"],
-                "annuality_manager_label": item["annuality_manager_label"],
-                "calculation_policy": item["calculation_policy"],
-            }
-        )
+        group["avvisi"].append(candidate_avviso_entry(avviso, item))
 
     candidates = list(grouped.values())
     for group in candidates:
-        subject_id, nas_folder_path = _resolve_subject_archive(db, group["codice_fiscale"], group["subject_id"])
+        subject_id, nas_folder_path = notice_recipient_identity.resolve_archive(db, group["codice_fiscale"], group["subject_id"], _resolve_subject_archive)
         group["subject_id"] = subject_id
         group["nas_folder_path"] = nas_folder_path
         group["has_nas_folder"] = bool(nas_folder_path)
@@ -3776,7 +3675,7 @@ def _prepare_batch_item(
     avviso_ids = [str(avviso["id"]) for avviso in candidate["avvisi"]]
     emission_year = generated_at.astimezone(UTC).year
     reference_years = sorted({int(year) for year in candidate["years"] if isinstance(year, int)})
-    reservation = reserve_notice_number(
+    reservation = incass_numbering.candidate_notice_number(
         db,
         emission_year=emission_year,
         candidate=candidate,
@@ -3784,7 +3683,7 @@ def _prepare_batch_item(
     )
     item = RuoloTributiReminderBatchItem(
         batch_id=batch.id,
-        notice_number_id=reservation.id,
+        notice_number_id=reservation.reservation_id,
         subject_id=candidate["subject_id"],
         codice_fiscale=candidate["codice_fiscale"],
         display_name=candidate["display_name"],
@@ -3806,12 +3705,12 @@ def _prepare_batch_item(
         candidate,
         template_path=template_path,
         generated_at=generated_at,
-        notice_number=reservation.notice_number,
+        notice_number=reservation.number,
         notice_emission_year=emission_year,
         notice_progressive=reservation.progressive,
         notice_reference_years=reference_years,
     )
-    item.payload_json = payload
+    item.payload_json = {**payload, **notice_candidates.payload_overrides(candidate)}
     db.flush()
     return item
 
@@ -3846,7 +3745,7 @@ def _generate_prepared_batch_item(
     candidate: dict[str, Any],
     preview_only: bool,
 ) -> None:
-    reservation = db.get(RuoloTributiNoticeNumber, item.notice_number_id)
+    reservation = incass_numbering.notice_reservation(db, item.notice_number_id)
     output_path = _batch_item_output_path(item=item, candidate=candidate, preview_only=preview_only)
     if output_path is None:
         item.status = "failed"
@@ -3870,8 +3769,8 @@ def _batch_item_output_path(
     candidate: dict[str, Any],
     preview_only: bool,
 ) -> Path | None:
-    filename = build_batch_reminder_filename(codice_fiscale=candidate["codice_fiscale"], years=candidate["years"])
-    if preview_only or candidate.get(notice_drafts.PRIVATE_BATCH_KEY):
+    filename = incass_numbering.notice_filename(candidate)
+    if notice_recipient_identity.requires_local_storage(candidate["codice_fiscale"], preview_only, candidate.get(notice_drafts.PRIVATE_BATCH_KEY)):
         return reminder_storage_dir() / f"{item.id}_{filename}"
     if not candidate["nas_folder_path"]:
         return None
@@ -3968,7 +3867,7 @@ def _build_batch_item_payload(
     notice_reference_years: list[int],
 ) -> dict[str, Any]:
     return {
-        **_bollettino_policy_payload(db, notice_reference_years),
+        **_notice_print_policy_payload(db, notice_reference_years),
         "codice_fiscale": candidate["codice_fiscale"],
         "display_name": candidate["display_name"],
         "comune": candidate["comune"],
@@ -3999,7 +3898,7 @@ def _batch_avvisi_payload(db: Session, avvisi: list[dict[str, Any]]) -> list[dic
         payload.append(
             {
                 **{key: str(value) if isinstance(value, uuid.UUID) else value for key, value in summary.items()},
-                "partite": _partite_payload(db, avviso_id),
+                "partite": _partite_payload(db, partite_source_avviso_id(db, avviso_id)),
                 "partitario": _load_incass_partitario_payload(db, avviso) if avviso is not None else None,
             }
         )
@@ -4088,12 +3987,7 @@ def _ensure_subject_archive_path(db: Session, subject: AnagraficaSubject, codice
     nas_folder_path = canonical_subject_nas_folder_path(source_name_raw=folder_name, nas_folder_letter=letter)
     if not nas_folder_path:
         return None
-
-    subject.nas_folder_letter = letter
-    subject.nas_folder_path = nas_folder_path
-    db.add(subject)
-    db.flush()
-    return nas_folder_path
+    return assign_subject_folder(db, subject, letter=letter, nas_folder_path=nas_folder_path)
 
 
 def _valid_archive_letter(value: str | None) -> str | None:

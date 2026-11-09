@@ -107,10 +107,11 @@ from app.modules.ruolo.models import (
     RuoloTributiSpecialNotice,
     RuoloTributiYearManager,
 )
-from app.modules.ruolo.routes import tributi_routes
+from app.modules.ruolo.routes import reminder_document_routes, tributi_routes
 from app.modules.ruolo.schemas import RuoloImportJobResponse
 from app.modules.ruolo.services import euribor as euribor_service
 from app.modules.ruolo.services import td896 as td896_service
+from app.modules.ruolo.services import tributi_legal_text as legal_text
 from app.modules.ruolo.services import tributi_notice_registry as notice_registry
 from app.modules.ruolo.services import tributi_reminder_service as reminder_service
 from app.modules.ruolo.services.tributi_reminder_service import (
@@ -885,6 +886,9 @@ def test_tributi_archive_folder_helpers_cover_sanitising_and_fallbacks(monkeypat
     assert tributi_repo._ensure_subject_archive_path(db, fallback_subject, "RSSMRA80A01H501Z") == "/nas/R/RAW"
     assert fallback_subject.nas_folder_path == "/nas/R/RAW"
     assert tributi_repo._ensure_subject_archive_path(db, fallback_subject, "RSSMRA80A01H501Z") == "/nas/R/RAW"
+    # The folder belongs to a duplicate subject: reuse it, never steal it (unique path).
+    assert tributi_repo._ensure_subject_archive_path(db, person_subject, "RSSMRA80A01H501Z") == "/nas/R/RAW"
+    assert person_subject.nas_folder_path is None
     db.close()
 
 
@@ -2799,11 +2803,13 @@ def test_tributi_calculation_policy_crud_validates_active_year_ranges() -> None:
 
     db = TestingSessionLocal()
     try:
-        assert tributi_repo._bollettino_policy_payload(db, [2023, 2024]) == {
+        assert tributi_repo._notice_print_policy_payload(db, [2023, 2024]) == {
             "bollettino_causale": "025",
             "bollettino_esercizio": "2424",
+            "bollettino_version": "v1",
+            "print_bollettino": True,
         }
-        assert tributi_repo._bollettino_policy_payload(db, []) == {}
+        assert tributi_repo._notice_print_policy_payload(db, []) == {}
     finally:
         db.close()
 
@@ -3301,8 +3307,9 @@ def test_tributi_year_managers_are_configurable_and_filter_avvisi() -> None:
             "calculation_policy": "external",
         },
     )
-    assert create_overlap_response.status_code == 422
-    assert "Range annualita sovrapposto" in create_overlap_response.json()["detail"]
+    assert create_overlap_response.status_code == 200
+    assert create_overlap_response.json()["year_from"] == 2021
+    assert create_overlap_response.json()["year_to"] == 2023
 
     gaia_id = next(item["id"] for item in managers_payload["items"] if item["manager_key"] == "gaia")
     invalid_update_response = client.put(
@@ -3399,19 +3406,6 @@ def test_tributi_year_managers_are_configurable_and_filter_avvisi() -> None:
 
 
 def test_tributi_year_manager_helper_edges(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert tributi_repo._manager_range_label(
-        RuoloTributiYearManager(manager_key="all", manager_label="All", year_from=None, year_to=None)
-    ) == "tutte le annualita"
-    assert tributi_repo._manager_range_label(
-        RuoloTributiYearManager(manager_key="to", manager_label="To", year_from=None, year_to=2017)
-    ) == "fino al 2017"
-    assert tributi_repo._manager_range_label(
-        RuoloTributiYearManager(manager_key="from", manager_label="From", year_from=2022, year_to=None)
-    ) == "dal 2022"
-    assert tributi_repo._manager_range_label(
-        RuoloTributiYearManager(manager_key="single", manager_label="Single", year_from=2022, year_to=2022)
-    ) == "2022"
-
     monkeypatch.setattr(tributi_repo, "DEFAULT_YEAR_MANAGERS", ())
     assert tributi_repo._default_year_manager_for_year(2024) == {
         "manager_key": None,
@@ -3653,6 +3647,9 @@ def test_tributi_reminder_batch_groups_candidates_generates_pdf_and_tracks_items
     assert len(first_payload["notice_identity_key"]) == 64
     assert first_payload["notice_progressive"] == 1
     assert first_payload["notice_number"] == f"1{current_year}2200001"
+    # Without a policy override the bollettino esercizio follows the emission year, not 2022.
+    assert not first_payload.get("bollettino_esercizio")
+    assert reminder_service._gaia_bollettino_esercizio(first_payload) == f"{current_year % 100:02d}" * 2
     assert first_payload["avvisi"][0]["partitario"]["info_text"].startswith("=" * 80)
     assert first_payload["avvisi"][0]["partite"][0]["particelle"][0]["sup_catastale_are"] == "150.0000"
 
@@ -3908,6 +3905,134 @@ def test_tributi_notice_registry_enforces_uniqueness_and_adopts_legacy_payload()
     assert adopted.progressive == 7
     assert adopted.notice_number == "120262500007"
     db.close()
+
+
+@pytest.mark.parametrize(
+    ("status", "expected_number"),
+    [
+        ("generation_failed", "12026222500042"),
+        ("reserved", "12026222500042"),
+        ("generated", "120262223242500042"),
+    ],
+)
+def test_tributi_notice_registry_reissues_overlong_number_only_without_document(
+    status: str, expected_number: str
+) -> None:
+    # Reservations made before the first/last-year rule kept 2 digits per year; a failed
+    # preview left them stored, so the next attempt reused a number TD 896 cannot carry.
+    db = TestingSessionLocal()
+    candidate = {"codice_fiscale": "01137580955", "avvisi": [{"id": "avviso-2022"}]}
+    years = [2022, 2023, 2024, 2025]
+    stored = RuoloTributiNoticeNumber(
+        emission_year=2026,
+        progressive=42,
+        notice_number="120262223242500042",
+        identity_key=notice_registry.build_notice_identity_key(
+            candidate, emission_year=2026, reference_years=years
+        ),
+        status=status,
+    )
+    db.add(stored)
+    db.flush()
+
+    reservation = notice_registry.reserve_notice_number(
+        db, emission_year=2026, candidate=candidate, reference_years=years
+    )
+
+    assert reservation.id == stored.id
+    assert reservation.progressive == 42
+    assert reservation.status == status
+    assert reservation.notice_number == expected_number
+    db.close()
+
+
+def test_tributi_notice_registry_reserves_new_number_when_legacy_adoption_is_lost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = TestingSessionLocal()
+    legacy_batch = RuoloTributiReminderBatch(
+        status="generated",
+        generated_at=datetime(2026, 1, 2, tzinfo=UTC),
+    )
+    db.add(legacy_batch)
+    db.flush()
+    db.add(
+        RuoloTributiReminderBatchItem(
+            batch_id=legacy_batch.id,
+            codice_fiscale="VRDLGU80A01H501Y",
+            paid_amount=0,
+            status="generated",
+            payload_json={
+                "codice_fiscale": "VRDLGU80A01H501Y",
+                "years": [2022, 2023, 2024, 2025],
+                "avvisi": [{"id": "legacy-multi-year"}],
+                "notice_emission_year": 2026,
+                "notice_progressive": 7,
+                "notice_number": "1202622232425000007",
+            },
+        )
+    )
+    db.flush()
+    real_insert = notice_registry.insert_notice_reservation
+    insert_calls: list[str] = []
+
+    def lose_legacy_adoption(session: Session, **kwargs: object) -> object:
+        insert_calls.append(str(kwargs["notice_number"]))
+        if len(insert_calls) == 1:
+            return None
+        return real_insert(session, **kwargs)
+
+    monkeypatch.setattr(notice_registry, "insert_notice_reservation", lose_legacy_adoption)
+
+    reservation = notice_registry.reserve_notice_number(
+        db,
+        emission_year=2026,
+        candidate={
+            "codice_fiscale": "VRDLGU80A01H501Y",
+            "avvisi": [{"id": "legacy-multi-year"}],
+        },
+        reference_years=[2025, 2023, 2022, 2024],
+    )
+
+    assert insert_calls == ["1202622232425000007", "12026222500008"]
+    assert reservation.progressive == 8
+    assert reservation.notice_number == "12026222500008"
+    db.close()
+
+
+@pytest.mark.parametrize(
+    ("reference_years", "expected"),
+    [
+        ([2025], "120262500001"),
+        ([2025, 2024], "12026242500001"),
+        ([2023, 2024, 2025], "12026232500001"),
+        ([2025, 2022, 2024, 2023], "12026222500001"),
+        ([2022, 2024, 2025], "12026222500001"),
+        ([2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "12026152400001"),
+    ],
+)
+def test_tributi_notice_number_fits_td896_customer_code_for_any_year_count(
+    reference_years: list[int], expected: str
+) -> None:
+    notice_number = notice_registry.build_notice_number(
+        emission_year=2026, reference_years=reference_years, progressive=1
+    )
+
+    assert notice_number == expected
+    assert len(notice_number) <= 15
+    customer_code = td896_service.td896_customer_code(notice_number)
+    assert customer_code.startswith(f"{notice_number}9".zfill(16))
+
+
+def test_tributi_notice_number_keeps_max_progressive_within_td896_limit() -> None:
+    notice_number = notice_registry.build_notice_number(
+        emission_year=2026,
+        reference_years=[2022, 2023, 2024, 2025],
+        progressive=notice_registry.MAX_NOTICE_PROGRESSIVE,
+    )
+
+    assert notice_number == "12026222599999"
+    assert td896_service.td896_customer_code(notice_number) == "012026222599999970"
 
 
 def test_tributi_notice_registry_canonicalizes_identity_and_scopes_it_by_emission_year() -> None:
@@ -4377,7 +4502,7 @@ def test_tributi_reminder_candidates_resolve_subject_from_person_and_company(tmp
     db = TestingSessionLocal()
     company_subject = AnagraficaSubject(
         source_name_raw="ACME SRL",
-        nas_folder_path=str(tmp_path / "archivio" / "12345678901"),
+        nas_folder_path=str(tmp_path / "archivio" / "00048250955"),
         nas_folder_letter="A",
     )
     db.add(company_subject)
@@ -4386,8 +4511,8 @@ def test_tributi_reminder_candidates_resolve_subject_from_person_and_company(tmp
         AnagraficaCompany(
             subject_id=company_subject.id,
             ragione_sociale="ACME SRL",
-            partita_iva="12345678901",
-            codice_fiscale="12345678901",
+            partita_iva="00048250955",
+            codice_fiscale="00048250955",
         )
     )
     db.commit()
@@ -4395,7 +4520,7 @@ def test_tributi_reminder_candidates_resolve_subject_from_person_and_company(tmp
     db.close()
 
     seed_avviso(amount=50.0, tax_code="VRDLGI80A01H501X", nominativo="VERDI LUIGI", anno=2024)
-    seed_avviso(amount=75.0, tax_code="12345678901", nominativo="ACME SRL", anno=2024)
+    seed_avviso(amount=75.0, tax_code="00048250955", nominativo="ACME SRL", anno=2024)
 
     response = client.get("/ruolo/tributi/solleciti/candidates?q=VERDI", headers=auth_headers())
     assert response.status_code == 200
@@ -4404,11 +4529,11 @@ def test_tributi_reminder_candidates_resolve_subject_from_person_and_company(tmp
     assert payload["items"][0]["subject_id"] == str(person_subject_id)
     assert payload["items"][0]["has_nas_folder"] is True
 
-    company_response = client.get("/ruolo/tributi/solleciti/candidates?comune=NO_MATCH&codice_fiscale=12345678901", headers=auth_headers())
+    company_response = client.get("/ruolo/tributi/solleciti/candidates?comune=NO_MATCH&codice_fiscale=00048250955", headers=auth_headers())
     assert company_response.status_code == 200
     assert company_response.json()["total"] == 0
 
-    company_response = client.get("/ruolo/tributi/solleciti/candidates?codice_fiscale=12345678901", headers=auth_headers())
+    company_response = client.get("/ruolo/tributi/solleciti/candidates?codice_fiscale=00048250955", headers=auth_headers())
     assert company_response.status_code == 200
     assert company_response.json()["items"][0]["subject_id"] == str(company_subject_id)
 
@@ -4481,39 +4606,56 @@ def test_gaia_reminder_template_contract() -> None:
     assert "@page { size: A4; margin: 0; } @page bollettino { size: A4 landscape; margin: 0; }" in rendered_html
     assert ".bollettino-page { page: bollettino; width: 297mm; min-height: 210mm;" in rendered_html
     assert ".bollettino-sheet { position: absolute; inset: 0; width: 297mm; height: 210mm;" in rendered_html
-    assert ".bollettino-landscape { position: absolute; inset: 0; width: 297mm; height: 210mm;" in rendered_html
+    assert "bollettino-landscape" not in rendered_html
     assert "transform: rotate(-90deg) scale(.940);" not in rendered_html
-    assert ".front { font-size: 11.45pt; line-height: 1.28; }" in rendered_html
+    assert ".front { font-size: 10.2pt; line-height: 1.24; padding-top: 10mm; padding-bottom: 10mm; }" in rendered_html
     assert ".header { display: grid; grid-template-columns: 39mm 1fr 39mm;" in rendered_html
-    assert ".brand.pagopa { justify-self: end; width: 39mm;" in rendered_html
-    assert ".brand.cbo .logo-image { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }" in rendered_html
+    assert '<div class="brand anbi">' in rendered_html
+    assert ".brand .logo-image { display: block; width: 100%; height: 100%; object-fit: contain; }" in rendered_html
     assert "grid-template-columns: 132mm 165mm;" in rendered_html
     assert ".bollettino-slip { height: 102mm;" in rendered_html
     assert ".bollettino-eseguito-address { display: block; margin-top: .7mm; font-size: 7.05pt;" in rendered_html
     assert '.bollettino-account, .bollettino-td { font: 10pt "OCR B", monospace;' in rendered_html
-    assert '.bollettino-codeline { position: absolute; left: 0; right: 0; top: 91.7mm; height: 3.6mm; font: 10pt/3.6mm "OCR B", monospace;' in rendered_html
-    assert ".bollettino-iban { position: absolute; top: 16.5mm; left: 7.5mm; right: 6mm; display: flex; justify-content: center;" in rendered_html
+    assert '.bollettino-codeline { position: absolute; left: 0; right: 0; top: 91.25mm; height: 3.6mm; font: 10pt/3.6mm "OCR B", monospace; letter-spacing: -.03pt;' in rendered_html
+    # Codeline TD 896 sulla griglia Poste a decimi di pollice (2,54 mm) dal bordo destro:
+    # delimitatori nel 4°, 10°, 25° e 43° decimo (manuale Poste, par. 2.2.3).
+    assert ".bollettino-codeline .field-customer { right: 106.68mm; }" in rendered_html
+    assert ".bollettino-codeline .field-amount { right: 60.96mm; }" in rendered_html
+    assert ".bollettino-codeline .field-account { right: 22.86mm; }" in rendered_html
+    assert ".bollettino-codeline .field-td { right: 7.62mm; }" in rendered_html
+    assert ".bollettino-account-row { position: absolute; top: 8.9mm; left: 18.74mm;" in rendered_html
+    assert ".bollettino-amount-row { position: absolute; top: 8.9mm; left: 104.24mm;" in rendered_html
+    assert ".bollettino-intestato { position: absolute; top: 24.1mm;" in rendered_html
+    assert ".bollettino-iban { position: absolute; top: 16.1mm; left: 7.5mm; right: 6mm; display: flex; justify-content: center;" in rendered_html
     assert ".bollettino-barcode-svg { position: absolute; left: 59mm; top: 64mm; width: 93mm; height: 12mm;" in rendered_html
     assert ".bollettino-datamatrix { position: absolute; right: 3.125mm; top: 82.625mm; width: 48.75mm; height: 18.75mm;" in rendered_html
     assert ".bollettino-postmark { position: absolute; width: 55mm; height: 34mm; top: 49mm;" in rendered_html
+    # The versamento box ends above the Data Matrix two-cell quiet zone (84.75mm - 1.875mm).
+    assert ".bollettino-slip.versamento .bollettino-postmark { right: 0; height: 33.2mm; }" in rendered_html
+    # Allegato 8 TD 896: logo 5.5mm and customer code 42mm from the top edge (rendered glyph box).
+    assert ".bollettino-logo-cbo { position: absolute; left: 6mm; top: 5.5mm;" in rendered_html
+    assert ".bollettino-customer { position: absolute; left: 7.5mm; top: 40.9mm;" in rendered_html
+    assert "<strong>ISTRUZIONI DI STAMPA:</strong> selezionare \"stampa come immagine\", foglio A4 orizzontale al 100%" in rendered_html
+    assert "carta bianca non riciclata" in rendered_html
+    assert "il retro deve restare completamente bianco" in rendered_html
     assert ".bollettino-slip.accredito .bollettino-details { display: none; }" in rendered_html
     assert '<div class="bollettino-small-label">TD</div><div class="bollettino-td">896</div>' in rendered_html
-    assert ".legal-copy { font-size: 8.75pt; line-height: .97;" in rendered_html
+    assert ".legal-copy { font-size: 7.75pt; line-height: 1.05;" in rendered_html
     assert ".partitario-page { break-before: page; page-break-before: always; min-height: 297mm; }" in rendered_html
     assert ".partitario-page:first-child { break-before: auto; page-break-before: auto; }" in rendered_html
     assert '.partitario { font-family: "Courier New", monospace; font-size: 10.45pt; line-height: 1.14; max-width: 100%; color: #111; }' in rendered_html
     assert ".partitario-line { display: block; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }" in rendered_html
-    assert ".summary { margin-top: 4mm; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.05pt; }" in rendered_html
+    assert ".summary { margin-top: 3mm; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.05pt; }" in rendered_html
     assert ".summary col.notice { width: 16%; }" in rendered_html
     assert ".summary col.quota { width: 14%; }" in rendered_html
     assert ".summary col.magg { width: 8%; }" in rendered_html
     assert ".summary .notice-number { white-space: nowrap; text-align: left; font-size: 7.35pt; letter-spacing: -.12pt; }" in rendered_html
-    assert '<colgroup><col class="role"><col class="notice"><col class="opere"><col class="utenza"><col class="quota"><col class="magg"><col class="interessi"><col class="versate"><col class="spese"></colgroup>' in rendered_html
+    assert '<colgroup><col class="role"><col class="notice"><col class="opere"><col class="utenza"><col class="quota"><col class="magg"><col class="versate"><col class="spese"></colgroup>' in rendered_html
     assert "AVVISO/SOLLECITO DI PAGAMENTO N. 12026242500001<br>Tributi Consortili anni 2024 e 2025" in rendered_html
     assert "AVVISO/SOLLECITO DI PAGAMENTO N. 12026242500001 - Tributi Consortili" not in rendered_html
     assert '<span class="bollettino-eseguito-address">VIA RESIDENZA 2 09170 ORISTANO OR</span>' in rendered_html
     assert '<span class="bollettino-eseguito-address">VIA DOMICILIO 1' not in rendered_html
-    assert "Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede" in rendered_html
+    assert "È possibile consultare il sito internet www.bonificaoristanese.it" in rendered_html
     assert "· <strong>INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI" not in rendered_html
     assert "<strong>INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI:</strong>" in rendered_html
     assert "Rev.2026/01" in rendered_html
@@ -4538,12 +4680,13 @@ def test_gaia_reminder_template_contract() -> None:
     assert '<span class="field-td">896&gt;</span>' in rendered_html
     assert "bollettino-postmark" in rendered_html
     assert "BOLLO DELL'UFFICIO POSTALE" in rendered_html
-    assert "AUT.DB/SISB/36211 DEL 5/9/2012" in rendered_html
+    assert "AUT.DB/SISB/XXXXX DEL XX/XX/XXXX" in rendered_html
+    assert "Altre modalità" not in rendered_html
     assert "bollettino-barcode-svg" in rendered_html
     assert "bollettino-datamatrix" in rendered_html
     assert "Data Matrix TD 896" in rendered_html
     assert "A 12026242500001 CF RSSMRA80A01H501Z" in rendered_html
-    assert "Scadenza: 21/11/2025 - Rata unica" in rendered_html
+    assert "Scadenza: 21/11/2025 - Rata Unica" in rendered_html
     assert "Esercizio: &nbsp;&nbsp; 9999 Causale: 777" in rendered_html
     assert '<span class="bollettino-boxes"><span>I</span><span>T</span><span>1</span><span>5</span><span>L</span>' in rendered_html
     assert rendered_html.count('<span class="bollettino-boxes">') == 2
@@ -4564,7 +4707,8 @@ def test_gaia_reminder_template_contract() -> None:
     assert "GaTe-mobile" not in rendered_html
     assert "/tmp/logo-pagopa.png" not in rendered_html
     assert rendered_html.count('<img class="logo-image"') == 2
-    assert rendered_html.count("data:image/png;base64,") == 3
+    assert rendered_html.count("data:image/png;base64,") == 5
+    assert 'alt="QR di accesso a Irrighiamo Insieme"' in rendered_html
     assert reminder_service._gaia_bollettino_customer_code("025257650095110") == "025257650095110900"
     assert reminder_service._gaia_bollettino_customer_code("12026242500001") == "012026242500001985"
     assert reminder_service._gaia_bollettino_customer_code("AVV-1") == "000000000000001919"
@@ -4574,9 +4718,9 @@ def test_gaia_reminder_template_contract() -> None:
         )
         == "18025257650095110900120010072148261000000120673896"
     )
-    assert reminder_service._gaia_bollettino_causale({}, "025257650095110") == "650"
-    assert reminder_service._gaia_bollettino_causale({"bollettino_causale": "777"}, "025257650095110") == "777"
-    assert reminder_service._gaia_bollettino_causale({}, "AB12") == "12"
+    assert reminder_service._gaia_bollettino_causale({}) == ""
+    assert reminder_service._gaia_bollettino_causale({"bollettino_causale": "777"}) == "777"
+    assert reminder_service._gaia_bollettino_causale({"bollettino_causale": " ", "payment_reason_code": "025"}) == "025"
     assert '<svg class="bollettino-datamatrix"' in reminder_service._gaia_bollettino_datamatrix_svg(
         "18025257650095110900120010072148261000000120673896"
     )
@@ -4600,9 +4744,139 @@ def test_gaia_reminder_template_contract() -> None:
     assert reminder_service._gaia_bollettino_due_date({"deadline": "21.12.2024"}) == "21/12/2024"
     assert reminder_service._gaia_bollettino_due_date({"generated_at": "2026-07-22T00:00:00Z"}) == "21/08/2026"
     assert reminder_service._gaia_bollettino_due_date({"deadline": " ", "generated_at": "2026-07-22"}) == "21/08/2026"
-    assert reminder_service._gaia_bollettino_esercizio({"years": [2024, 2025]}) == "2525"
+    assert (
+        reminder_service._gaia_bollettino_esercizio(
+            {"years": [2024, 2025], "notice_emission_year": 2026}
+        )
+        == "2626"
+    )
+    assert reminder_service._gaia_bollettino_esercizio({"years": [2024, 2025]}) == ""
     assert reminder_service._gaia_bollettino_esercizio({"bollettino_esercizio": " 0123 "}) == "0123"
     assert reminder_service._gaia_bollettino_esercizio({}) == ""
+
+
+def _gaia_bollettino_payload(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "display_name": "ROSSI MARIO",
+        "codice_fiscale": "RSSMRA80A01H501Z",
+        "years": [2024, 2025],
+        "due_amount": "250.00 EUR",
+        "paid_amount": "40.00 EUR",
+        "saldo_amount": "210.00 EUR",
+        "notice_number": "12026242500001",
+        "notice_emission_year": 2026,
+        "notice_reference_years": [2024, 2025],
+        "due_date": "2025-11-21",
+        "avvisi": [
+            {
+                "codice_cnc": "01.02024000364253",
+                "anno_tributario": 2024,
+                "residenza_raw": "VIA RESIDENZA 2 09170 ORISTANO (OR)",
+                "importo_totale_euro": "110.00 EUR",
+                "partite": [],
+            }
+        ],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _gaia_bollettino_eseguito_divs(rendered_html: str) -> list[str]:
+    return [chunk.split("</div>", 1)[0] for chunk in rendered_html.split('<div class="bollettino-eseguito')[1:]]
+
+
+def test_gaia_bollettino_long_payer_name_is_printed_in_full() -> None:
+    payer_name = "AZIENDA AGRICOLA SU CAMPU DE SOS SOLITO DI PIRAS GIOVANNI ANTONIO E FIGLI SOCIETA SEMPLICE AGRICOLA"
+    long_address_avviso = {
+        "codice_cnc": "01.02024000364253",
+        "anno_tributario": 2024,
+        "residenza_raw": "LOCALITA SU CAMPU DE SOS SOLITO STRADA VICINALE 12 09170 ORISTANO (OR)",
+        "importo_totale_euro": "110.00 EUR",
+        "partite": [],
+    }
+    cases = (
+        (_gaia_bollettino_payload(display_name=payer_name), '">'),
+        (_gaia_bollettino_payload(display_name=payer_name, avvisi=[long_address_avviso]), ' payer-fit-3">'),
+    )
+    for payload, expected_class_tail in cases:
+        rendered_html = reminder_service._gaia_proposal_html(payload, include_main=False, include_partitario=False)
+
+        eseguito_divs = _gaia_bollettino_eseguito_divs(rendered_html)
+        assert len(eseguito_divs) == 2
+        for eseguito in eseguito_divs:
+            assert eseguito.startswith(expected_class_tail)
+            assert f"eseguito da: {payer_name}<span" in eseguito
+            assert "..." not in eseguito
+    assert ".bollettino-eseguito.payer-fit-3 { font-size: 6pt; }" in rendered_html
+    # Positions and clipping of the box are unchanged (Poste geometry).
+    assert ".bollettino-eseguito { position: absolute; top: 35mm; left: 7.5mm; right: 61mm; max-height: 17mm;" in rendered_html
+
+
+def test_gaia_bollettino_payer_font_steps_down_and_warns(caplog: pytest.LogCaptureFixture) -> None:
+    address = "VIA RESIDENZA 2 09170 ORISTANO OR"
+
+    def fit(name: str, payer_address: str, *, notice_number: str) -> str:
+        field_values = {"Denominazione": name, "INDIRIZZO_SPEDIZIONE": payer_address}
+        return reminder_service._gaia_bollettino_payer_fit_class(field_values, notice_number=notice_number)
+
+
+    assert fit("ROSSI MARIO", address, notice_number="N1") == ""
+    assert fit(" ".join(["AB"] * 36), address, notice_number="N1") == ""
+    assert fit(" ".join(["AB"] * 37), address, notice_number="N1") == " payer-fit-1"
+    assert fit(" ".join(["AB"] * 41), address, notice_number="N1") == " payer-fit-2"
+    assert fit(" ".join(["AB"] * 57), address, notice_number="N1") == " payer-fit-3"
+    assert fit(" ".join(["AB"] * 47), "", notice_number="N1") == " payer-fit-1"
+    assert not caplog.records
+
+    with caplog.at_level("WARNING", logger=reminder_service.__name__):
+        assert fit("NOME " * 80, address, notice_number="12026242500001") == " payer-fit-3"
+    assert "12026242500001" in caplog.text
+    assert "6.0pt" in caplog.text
+
+
+def test_gaia_bollettino_without_configured_causale_omits_causale_row() -> None:
+    rendered_html = reminder_service._gaia_proposal_html(
+        _gaia_bollettino_payload(),
+        include_main=False,
+        include_partitario=False,
+    )
+
+    assert "Causale: &nbsp;" not in rendered_html
+    assert " Causale: " not in rendered_html
+    assert "Esercizio: &nbsp;&nbsp; 2626</div>" in rendered_html
+    assert "Altre modalità" not in rendered_html
+
+    configured_html = reminder_service._gaia_proposal_html(
+        _gaia_bollettino_payload(bollettino_causale="025"),
+        include_main=False,
+        include_partitario=False,
+    )
+    assert "<div>Causale: &nbsp;&nbsp;&nbsp; 025</div>" in configured_html
+    assert "Esercizio: &nbsp;&nbsp; 2626 Causale: 025</div>" in configured_html
+
+
+def test_gaia_bollettino_print_authorization_modes(monkeypatch: pytest.MonkeyPatch) -> None:
+    payload = _gaia_bollettino_payload()
+
+    monkeypatch.setattr("app.core.config.settings.td896_sample_mode", True)
+    monkeypatch.setattr("app.core.config.settings.td896_print_authorization", "AUT.DB/SISB/12345 DEL 01/12/2026")
+    sample_html = reminder_service._gaia_proposal_html(payload, include_main=False, include_partitario=False)
+    assert '<div class="bollettino-authorization">AUT.DB/SISB/XXXXX DEL XX/XX/XXXX</div>' in sample_html
+    assert "AUT.DB/SISB/12345" not in sample_html
+    assert "36211" not in sample_html
+
+    monkeypatch.setattr("app.core.config.settings.td896_sample_mode", False)
+    production_html = reminder_service._gaia_proposal_html(payload, include_main=False, include_partitario=False)
+    assert '<div class="bollettino-authorization">AUT.DB/SISB/12345 DEL 01/12/2026</div>' in production_html
+    assert "XXXXX" not in production_html
+
+    for missing in (None, "", "  ", "AUT.DB/SISB/XXXXX DEL XX/XX/2026", "aut.db/sisb/1234x"):
+        monkeypatch.setattr("app.core.config.settings.td896_print_authorization", missing)
+        with pytest.raises(RuntimeError, match="Codice autorizzazione Poste TD 896 non configurato"):
+            reminder_service._gaia_proposal_html(payload, include_main=False, include_partitario=False)
+
+    # Without the bollettino section the authorization is not required.
+    assert '<div class="bollettino-authorization">' not in reminder_service._gaia_proposal_html(payload, include_bollettino=False)
 
 
 def test_td896_validation_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -4679,6 +4953,23 @@ def test_gaia_reminder_shows_visible_note_for_unpaid_rateization_residual() -> N
     assert 'class="rateization-note"' in rendered_html
     assert "Ruolo 2024" in rendered_html.split('class="rateization-note"')[1][:400]
     assert "110,53" in rendered_html.split('class="rateization-note"')[1][:400]
+
+
+def test_gaia_reminder_lists_every_year_with_unpaid_rateization_residual() -> None:
+    payload = {
+        "display_name": "IBBA SALVATORE",
+        "codice_fiscale": "BBISVT30T16B314S",
+        "notice_number": "12026242500102",
+        "avvisi": [
+            {"codice_cnc": "020240014003350", "anno_tributario": 2024, "saldo_amount": 110.53, "rateization_fee_amount": 110.53},
+            {"codice_cnc": "020250013730530", "anno_tributario": 2025, "saldo_amount": 75.49, "rateization_fee_amount": 75.49},
+        ],
+    }
+
+    note = reminder_service._gaia_rateization_residual_note_html(payload)
+
+    assert note.startswith('<div class="rateization-note"><strong>Attenzione:</strong> i seguenti ruoli presentano')
+    assert "Ruolo 2024: € 110,53; Ruolo 2025: € 75,49." in note
 
 
 def test_gaia_reminder_hides_rateization_note_when_no_open_residual() -> None:
@@ -5072,6 +5363,8 @@ def test_tributi_batch_document_generation_helpers(tmp_path: Path, monkeypatch: 
             writer.write(pdf_file)
         return object()
 
+    # This case exercises system Chromium discovery, independently of the real-print override.
+    monkeypatch.delenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE", raising=False)
     monkeypatch.setattr("app.modules.ruolo.services.tributi_reminder_service.shutil.which", lambda _name: "/usr/bin/chromium")
     monkeypatch.setattr("app.modules.ruolo.services.tributi_reminder_service.subprocess.run", fake_chromium_run)
     generate_batch_reminder_pdf(
@@ -5085,27 +5378,26 @@ def test_tributi_batch_document_generation_helpers(tmp_path: Path, monkeypatch: 
     main_html, partitario_html, bollettino_html = rendered_html["texts"]
     all_html = "\n".join(rendered_html["texts"])
     assert "Consorzio di Bonifica" in main_html
-    assert "pagoPA" in main_html
+    assert "Logo ANBI" in main_html
     assert "AVVISO/SOLLECITO DI PAGAMENTO N. 12026242500001<br>Tributi Consortili anni 2022 e 2024" in main_html
     assert "AVVISO/SOLLECITO DI PAGAMENTO N. 12026242500001 - Tributi Consortili" not in all_html
-    assert "Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede" in main_html
+    assert "È possibile consultare il sito internet www.bonificaoristanese.it" in main_html
     assert "INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI" in main_html
     assert "Rev.2026/01" in main_html
     assert "@page { size: A4; margin: 0; }" in all_html
-    assert ".front { font-size: 11.45pt; line-height: 1.28; }" in all_html
-    assert ".legal-copy { font-size: 8.75pt; line-height: .97;" in all_html
+    assert ".front { font-size: 10.2pt; line-height: 1.24; padding-top: 10mm; padding-bottom: 10mm; }" in all_html
+    assert ".legal-copy { font-size: 7.75pt; line-height: 1.05;" in all_html
     assert ".header { display: grid; grid-template-columns: 39mm 1fr 39mm;" in all_html
-    assert ".amount .euro { font-family: Georgia, serif; font-size: 28pt;" in all_html
+    assert ".amount .euro { font-size: 20pt;" in all_html
     assert "text-align: justify;" in all_html
     assert "· <strong>INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI" not in all_html
-    assert ".brand svg { display: block; width: 100%; height: 100%; }" in all_html
-    assert ".logo-image { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }" in all_html
-    assert ".brand.cbo .logo-image { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }" in all_html
-    assert ".brand.pagopa { justify-self: end; width: 39mm;" in all_html
+    assert ".brand .logo-image { display: block; width: 100%; height: 100%; object-fit: contain; }" in all_html
+    assert '<div class="brand cbo">' in main_html
+    assert '<div class="brand anbi">' in main_html
     assert "position: absolute; left: 0; bottom: 0; width: 297mm; height: 102mm;" in bollettino_html
     assert "grid-template-columns: 132mm 165mm;" in bollettino_html
     assert ".bollettino-slip { height: 102mm;" in bollettino_html
-    assert ".bollettino-iban { position: absolute; top: 16.5mm; left: 7.5mm; right: 6mm; display: flex; justify-content: center;" in bollettino_html
+    assert ".bollettino-iban { position: absolute; top: 16.1mm; left: 7.5mm; right: 6mm; display: flex; justify-content: center;" in bollettino_html
     assert ".bollettino-barcode-svg { position: absolute; left: 59mm; top: 64mm; width: 93mm; height: 12mm;" in bollettino_html
     assert ".bollettino-datamatrix { position: absolute; right: 3.125mm; top: 82.625mm; width: 48.75mm; height: 18.75mm;" in bollettino_html
     assert ".partitario-page { break-before: page; page-break-before: always; min-height: 297mm; }" in all_html
@@ -5113,7 +5405,7 @@ def test_tributi_batch_document_generation_helpers(tmp_path: Path, monkeypatch: 
     assert "MODALITA' DI PAGAMENTO" not in main_html
     assert "MODALITA' DI PAGAMENTO" in bollettino_html
     assert "BOLLO DELL'UFFICIO POSTALE" in bollettino_html
-    assert "AUT.DB/SISB/36211 DEL 5/9/2012" in bollettino_html
+    assert "AUT.DB/SISB/XXXXX DEL XX/XX/XXXX" in bollettino_html
     assert "18012026242500001985120010072148261000000221553896" in bollettino_html
     assert "bollettino-barcode-svg" in bollettino_html
     assert "Ricevuta di Versamento" in bollettino_html
@@ -5134,7 +5426,7 @@ def test_tributi_batch_document_generation_helpers(tmp_path: Path, monkeypatch: 
     legal_blocks = reminder_service._extract_gaia_legal_blocks(default_template_path_for_legal)
     assert len(legal_blocks) == 25
     assert any("Piano di Classifica" in block["text"] for block in legal_blocks)
-    assert "<ul>" in reminder_service._gaia_legal_blocks_html(
+    assert "<ul>" in legal_text._gaia_legal_blocks_html(
         [
             {"text": "Informazioni sul tributo. «CodFiscale»", "list": False},
             {"text": "Prima voce", "list": True},
@@ -5143,7 +5435,7 @@ def test_tributi_batch_document_generation_helpers(tmp_path: Path, monkeypatch: 
         ],
         {"CodFiscale": "RSSMRA80A01H501Z"},
     )
-    assert reminder_service._gaia_legal_blocks_html(
+    assert legal_text._gaia_legal_blocks_html(
         [{"text": "Voce finale", "list": True}],
         {},
     ).endswith("</ul>")
@@ -5191,8 +5483,10 @@ def test_tributi_batch_document_generation_helpers(tmp_path: Path, monkeypatch: 
     )
     assert reminder_service._word_paragraph_text(paragraph_with_break) == "A\nB"
     monkeypatch.setattr("app.modules.ruolo.services.tributi_reminder_service._default_batch_reminder_template_path", lambda: tmp_path / "missing.docx")
-    assert "RSSMRA80A01H501Z" in reminder_service._gaia_legal_html(
-        {"CodFiscale": "RSSMRA80A01H501Z", "Avviso_n": "12026242500001"}
+    assert "RSSMRA80A01H501Z" in legal_text.legal_page_html(
+        reminder_service._extract_gaia_legal_blocks(reminder_service._default_batch_reminder_template_path()),
+        {"CodFiscale": "RSSMRA80A01H501Z", "Avviso_n": "12026242500001"},
+        [2024],
     )
 
     gaia_docx = tmp_path / "gaia.docx"
@@ -5393,7 +5687,10 @@ def test_tributi_reminder_service_helper_fallbacks(tmp_path: Path, monkeypatch: 
     assert "Dettaglio partitario allegato - pagina 1 di 2" in paginated_partitario_html
     assert "Dettaglio partitario allegato - pagina 2 di 2" in paginated_partitario_html
     assert "Dettaglio partitario allegato - continua" not in paginated_partitario_html
-    assert reminder_service._gaia_bollettino_payer_name("Societa Per La Bonifica Dei Terreni Ferraresi").endswith("...")
+    assert (
+        reminder_service._gaia_bollettino_payer_name("Societa  Per La Bonifica Dei Terreni Ferraresi")
+        == "Societa Per La Bonifica Dei Terreni Ferraresi"
+    )
     assert reminder_service._role_subject_label([]) == "Tributi Consortili"
     assert reminder_service._role_subject_label([2025]) == "Tributi Consortili anno 2025"
     assert reminder_service._yearly_reference_summary({2025: {"codice_cnc": "-"}}) == "-"
@@ -5473,7 +5770,7 @@ def test_tributi_reminder_service_helper_fallbacks(tmp_path: Path, monkeypatch: 
     assert reminder_service._join_human_list([]) == ""
     assert reminder_service._join_human_list(["2025"]) == "2025"
     assert reminder_service._join_human_list(["2022", "2023", "2024"]) == "2022, 2023 e 2024"
-    legal_html = reminder_service._gaia_fallback_legal_html({"CodFiscale": "RSSMRA80A01H501Z", "Avviso_n": "AVV-1"})
+    legal_html = legal_text._gaia_fallback_legal_html({"CodFiscale": "RSSMRA80A01H501Z", "Avviso_n": "AVV-1"})
     assert "D.P.R. n. 602/1973" in legal_html
     assert "D.P.R. n. 603/1973" not in legal_html
 
@@ -5603,7 +5900,7 @@ def test_tributi_reminder_endpoints_return_404_for_missing_resources() -> None:
     assert download_response.status_code == 404
 
 
-def test_tributi_reminder_download_returns_404_when_document_file_is_missing() -> None:
+def test_tributi_reminder_download_rebuilds_a_missing_document_but_not_a_draft() -> None:
     avviso_id = seed_avviso(amount=100.0)
     headers = auth_headers()
 
@@ -5630,8 +5927,9 @@ def test_tributi_reminder_download_returns_404_when_document_file_is_missing() -
     document_path.unlink()
 
     download_response = client.get(reminder_payload["download_url"], headers=headers)
-    assert download_response.status_code == 404
-    assert download_response.json()["detail"] == "Documento sollecito non trovato"
+    assert download_response.status_code == 200
+    assert download_response.content.startswith(b"PK")
+    assert document_path.is_file()
 
     db = TestingSessionLocal()
     avviso = db.get(RuoloAvviso, UUID(avviso_id))
@@ -6217,9 +6515,9 @@ def test_tributi_route_helpers_cover_direct_branches(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(tributi_routes.repo, "read_remote_reminder_document", lambda path: (_ for _ in ()).throw(RuntimeError("missing")))
     with pytest.raises(HTTPException, match="Documento sollecito non trovato"):
-        tributi_routes._remote_document_response(Path("/tmp/sollecito.docx"), media_type="application/test")
+        reminder_document_routes._remote_document_response(Path("/tmp/sollecito.docx"), media_type="application/test")
     monkeypatch.setattr(tributi_routes.repo, "read_remote_reminder_document", lambda path: b"docx-bytes")
-    remote_success = tributi_routes._remote_document_response(Path("/tmp/sollecito finale.docx"), media_type="application/test")
+    remote_success = reminder_document_routes._remote_document_response(Path("/tmp/sollecito finale.docx"), media_type="application/test")
     assert remote_success.body == b"docx-bytes"
     assert "sollecito%20finale.docx" in remote_success.headers["content-disposition"]
 
@@ -6272,17 +6570,18 @@ def test_tributi_route_helpers_cover_direct_branches(monkeypatch: pytest.MonkeyP
         tributi_routes.list_reminders(missing_id, db=db)
 
     with pytest.raises(HTTPException, match="Sollecito non trovato"):
-        tributi_routes.download_reminder(uuid4(), db=db)
-    monkeypatch.setattr(tributi_routes.repo, "get_reminder", lambda _db, reminder_id: SimpleNamespace(id=reminder_id))
+        reminder_document_routes.download_reminder(uuid4(), db=db, current_user=user)
+    unrecorded = SimpleNamespace(generated_document_path=None, status="generated", payload_json={})
+    monkeypatch.setattr(tributi_routes.repo, "get_reminder", lambda _db, reminder_id: SimpleNamespace(id=reminder_id, **vars(unrecorded)))
     monkeypatch.setattr(tributi_routes.repo, "reminder_document_path", lambda reminder: None)
     with pytest.raises(HTTPException, match="Documento sollecito non trovato"):
-        tributi_routes.download_reminder(uuid4(), db=db)
+        reminder_document_routes.download_reminder(uuid4(), db=db, current_user=user)
 
     local_docx = tmp_path / "sollecito.docx"
     local_docx.write_bytes(b"local-doc")
-    monkeypatch.setattr(tributi_routes.repo, "get_reminder", lambda _db, reminder_id: SimpleNamespace(id=reminder_id))
+    monkeypatch.setattr(tributi_routes.repo, "get_reminder", lambda _db, reminder_id: SimpleNamespace(id=reminder_id, **vars(unrecorded)))
     monkeypatch.setattr(tributi_routes.repo, "reminder_document_path", lambda reminder: local_docx)
     monkeypatch.setattr(tributi_routes.repo, "is_remote_reminder_document_path", lambda path: False)
-    file_response = tributi_routes.download_reminder(uuid4(), db=db)
+    file_response = reminder_document_routes.download_reminder(uuid4(), db=db, current_user=user)
     assert Path(getattr(file_response, "path", local_docx)) == local_docx
     db.close()

@@ -3,14 +3,21 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { RuoloTributiFallback } from "@/app/ruolo/tributi/fallback";
 import RuoloTributiPage from "@/app/ruolo/tributi/page";
+import { loadReminderPreview, reminderPreviewFilename } from "@/app/ruolo/tributi/reminder-preview";
 import {
   EMPTY_CALCULATION_POLICY_FORM,
   calculationPolicyAnnualityYears,
   calculationPolicyPayload,
+  calculationPolicyFormFromPolicy,
+  policyChargeMode,
+  formatPolicyBollettino,
+  groupCalculationPolicies,
+  annualityPolicyPayload,
   optionalDate,
   parseOptionalYear,
   policyBonarioDueDate,
 } from "@/app/ruolo/tributi/calculation-policy-form";
+import { formatPolicyNoticePrint } from "@/app/ruolo/tributi/policy-notice-print";
 import type { CurrentUser } from "@/types/api";
 import type { RuoloTributiAvvisoListItemResponse } from "@/types/ruolo";
 
@@ -40,6 +47,10 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   searchParams: new URLSearchParams(),
+}));
+
+vi.mock("@/lib/ruolo-payer-api", () => ({
+  getAvvisoPayer: vi.fn(async () => ({ active: null, history: [] })),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -604,6 +615,168 @@ describe("Ruolo tributi page", () => {
     expect(screen.queryByText("Raccomandate Poste Online")).not.toBeInTheDocument();
   });
 
+  test.each([
+    ["agenzia_entrate", "2017", "Fino al 2017 · Agenzia delle Entrate"],
+    ["step", "2019", "2018-2021 · STEP - Agenzia recupero crediti"],
+    ["gaia", "2024", "Dal 2022 · Consorzio/GAIA"],
+  ])("filters outstanding tributi by year in the %s period", async (managerKey, year, periodLabel) => {
+    mocks.searchParams = new URLSearchParams(
+      `manager_key=${managerKey}&open_only=false&payment_status=paid&q=Rossi&page=3`,
+    );
+    const view = render(<RuoloTributiPage />);
+    await screen.findByText("ROSSI MARIO");
+    const section = screen.getByText("Elenco tributi").closest("section")!;
+    const yearInput = within(section).getByRole("textbox", { name: "Anno tributario" });
+    const outstandingFilter = within(section).getByRole("checkbox", { name: "Solo non pagati (anche parziali)" });
+    expect(within(section).getByRole("button", { name: periodLabel })).toHaveAttribute("aria-pressed", "true");
+    expect(outstandingFilter).not.toBeChecked();
+
+    fireEvent.change(yearInput, { target: { value: year } });
+    fireEvent.click(outstandingFilter);
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+    const filteredUrl = new URL(mocks.replace.mock.lastCall![0], "http://gaia.lan");
+    expect(Object.fromEntries(filteredUrl.searchParams)).toEqual({
+      q: "Rossi", anno: year, manager_key: managerKey, page: "1",
+    });
+
+    mocks.searchParams = filteredUrl.searchParams;
+    view.rerender(<RuoloTributiPage />);
+    await waitFor(() => {
+      expect(mocks.listTributiAvvisi).toHaveBeenLastCalledWith("token", expect.objectContaining({
+        manager_key: managerKey, anno: Number(year), open_only: true, payment_status: undefined, page: 1,
+      }));
+      expect(mocks.getTributiSummary).toHaveBeenLastCalledWith("token", expect.objectContaining({
+        manager_key: managerKey, anno: Number(year), open_only: true, payment_status: undefined,
+      }));
+    });
+    expect(outstandingFilter).toBeChecked();
+    expect(within(section).getByText("Parziale")).toBeInTheDocument();
+
+    mocks.replace.mockClear();
+    const nextPeriod = managerKey === "step" ? "gaia" : "step";
+    const nextPeriodLabel = managerKey === "step" ? "Dal 2022 · Consorzio/GAIA" : "2018-2021 · STEP - Agenzia recupero crediti";
+    fireEvent.click(within(section).getByRole("button", { name: nextPeriodLabel }));
+    expect(yearInput).toHaveValue("");
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+    const nextUrl = new URL(mocks.replace.mock.lastCall![0], "http://gaia.lan");
+    expect(Object.fromEntries(nextUrl.searchParams)).toEqual({ q: "Rossi", manager_key: nextPeriod, page: "1" });
+    mocks.searchParams = nextUrl.searchParams;
+    view.rerender(<RuoloTributiPage />);
+    await waitFor(() => {
+      expect(mocks.listTributiAvvisi).toHaveBeenLastCalledWith("token", expect.objectContaining({
+        manager_key: nextPeriod, anno: undefined, open_only: true, payment_status: undefined, page: 1,
+      }));
+      expect(mocks.getTributiSummary).toHaveBeenLastCalledWith("token", expect.objectContaining({
+        manager_key: nextPeriod, anno: undefined, open_only: true, payment_status: undefined,
+      }));
+    });
+  });
+
+  test.each(["2022", "2023", "2024", "2025"])("selects the GAIA %s shortcut for the list and summary", async (year) => {
+    mocks.searchParams = new URLSearchParams("manager_key=gaia&q=Rossi&page=3");
+    const view = render(<RuoloTributiPage />);
+    await screen.findByText("ROSSI MARIO");
+    const shortcuts = screen.getByRole("group", { name: "Anni Consorzio/GAIA" });
+    expect(within(shortcuts).getAllByRole("button")).toHaveLength(5);
+    expect(within(shortcuts).getByRole("button", { name: "Tutti gli anni" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(shortcuts).getByRole("button", { name: year }));
+    expect(screen.getByRole("textbox", { name: "Anno tributario" })).toHaveValue(year);
+    expect(within(shortcuts).getByRole("button", { name: year })).toHaveAttribute("aria-pressed", "true");
+    expect(within(shortcuts).getByRole("button", { name: "Tutti gli anni" })).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+    const filteredUrl = new URL(mocks.replace.mock.lastCall![0], "http://gaia.lan");
+    expect(Object.fromEntries(filteredUrl.searchParams)).toEqual({
+      q: "Rossi", anno: year, manager_key: "gaia", page: "1",
+    });
+    mocks.searchParams = filteredUrl.searchParams;
+    view.rerender(<RuoloTributiPage />);
+    await waitFor(() => {
+      expect(mocks.listTributiAvvisi).toHaveBeenLastCalledWith("token", expect.objectContaining({
+        manager_key: "gaia", anno: Number(year), open_only: true, page: 1,
+      }));
+      expect(mocks.getTributiSummary).toHaveBeenLastCalledWith("token", expect.objectContaining({
+        manager_key: "gaia", anno: Number(year), open_only: true,
+      }));
+    });
+    expect(screen.getByRole("checkbox", { name: "Solo non pagati (anche parziali)" })).toBeChecked();
+  });
+
+  test("filters unpaid and partially paid tributi separately", async () => {
+    mocks.searchParams = new URLSearchParams("manager_key=gaia");
+    const view = render(<RuoloTributiPage />);
+    await screen.findByText("ROSSI MARIO");
+    const statuses = screen.getByRole("group", { name: "Stato pagamento" });
+    const outstandingFilter = screen.getByRole("checkbox", { name: "Solo non pagati (anche parziali)" });
+    expect(within(statuses).getByRole("button", { name: "Tutti gli stati" })).toHaveAttribute("aria-pressed", "true");
+
+    const applyStatus = async (label: string, expectedParams: Record<string, string>) => {
+      mocks.replace.mockClear();
+      fireEvent.click(within(statuses).getByRole("button", { name: label }));
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+      const url = new URL(mocks.replace.mock.lastCall![0], "http://gaia.lan");
+      expect(Object.fromEntries(url.searchParams)).toEqual(expectedParams);
+      mocks.searchParams = url.searchParams;
+      view.rerender(<RuoloTributiPage />);
+      expect(within(statuses).getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
+    };
+
+    await applyStatus("Non pagati", { payment_status: "unpaid", manager_key: "gaia", page: "1" });
+    await waitFor(() => {
+      expect(mocks.listTributiAvvisi).toHaveBeenLastCalledWith("token", expect.objectContaining({
+        manager_key: "gaia", open_only: true, payment_status: "unpaid", page: 1,
+      }));
+      expect(mocks.getTributiSummary).toHaveBeenLastCalledWith("token", expect.objectContaining({
+        manager_key: "gaia", open_only: true, payment_status: "unpaid",
+      }));
+    });
+    fireEvent.click(outstandingFilter);
+    fireEvent.click(outstandingFilter);
+    expect(outstandingFilter).toBeChecked();
+    expect(within(statuses).getByRole("button", { name: "Non pagati" })).toHaveAttribute("aria-pressed", "true");
+
+    await applyStatus("Pagamenti parziali", { payment_status: "partial", manager_key: "gaia", page: "1" });
+    await waitFor(() => expect(mocks.listTributiAvvisi).toHaveBeenLastCalledWith("token", expect.objectContaining({
+      open_only: true, payment_status: "partial",
+    })));
+
+    await applyStatus("Tutti gli stati", { manager_key: "gaia", page: "1" });
+    await waitFor(() => expect(mocks.listTributiAvvisi).toHaveBeenLastCalledWith("token", expect.objectContaining({
+      open_only: true, payment_status: undefined,
+    })));
+  });
+
+  test("synchronizes year shortcuts with manual input, reset and manager changes", async () => {
+    mocks.searchParams = new URLSearchParams("manager_key=gaia&anno=2023&open_only=false");
+    const view = render(<RuoloTributiPage />);
+    await screen.findByText("ROSSI MARIO");
+    const shortcuts = screen.getByRole("group", { name: "Anni Consorzio/GAIA" });
+    const yearInput = screen.getByRole("textbox", { name: "Anno tributario" });
+    expect(within(shortcuts).getByRole("button", { name: "2023" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.change(yearInput, { target: { value: "2025" } });
+    expect(within(shortcuts).getByRole("button", { name: "2025" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.change(yearInput, { target: { value: "2026" } });
+    expect(within(shortcuts).queryByRole("button", { pressed: true })).not.toBeInTheDocument();
+    fireEvent.click(within(shortcuts).getByRole("button", { name: "Tutti gli anni" }));
+    expect(yearInput).toHaveValue("");
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+    const filteredUrl = new URL(mocks.replace.mock.lastCall![0], "http://gaia.lan");
+    expect(Object.fromEntries(filteredUrl.searchParams)).toEqual({ manager_key: "gaia", open_only: "false", page: "1" });
+    mocks.searchParams = filteredUrl.searchParams;
+    view.rerender(<RuoloTributiPage />);
+    await waitFor(() => {
+      expect(mocks.listTributiAvvisi).toHaveBeenLastCalledWith("token", expect.objectContaining({ anno: undefined, open_only: false }));
+      expect(mocks.getTributiSummary).toHaveBeenLastCalledWith("token", expect.objectContaining({ anno: undefined, open_only: false }));
+    });
+    for (const period of ["2018-2021 · STEP - Agenzia recupero crediti", "Fino al 2017 · Agenzia delle Entrate"]) {
+      fireEvent.click(screen.getByRole("button", { name: period }));
+      expect(screen.queryByRole("group", { name: "Anni Consorzio/GAIA" })).not.toBeInTheDocument();
+      expect(yearInput).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Dal 2022 · Consorzio/GAIA" }));
+    expect(screen.getByRole("group", { name: "Anni Consorzio/GAIA" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Solo non pagati (anche parziali)" })).not.toBeChecked();
+  });
+
   test("manages annuality managers configuration", async () => {
     render(<RuoloTributiPage />);
 
@@ -611,7 +784,8 @@ describe("Ruolo tributi page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gestisci regole" }));
     expect((await screen.findAllByText("Agenzia delle Entrate")).length).toBeGreaterThan(0);
     expect(screen.getByText("2018-2021")).toBeInTheDocument();
-    expect(screen.getByText("2022")).toBeInTheDocument();
+    expect(screen.getByText(/I range possono sovrapporsi/)).toBeInTheDocument();
+    expect(screen.getByText("2022", { selector: "span" })).toBeInTheDocument();
     expect(screen.getAllByText("Tutte le annualita").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Aggiungi" }));
     expect((await screen.findAllByText("Inserisci chiave e descrizione gestore.")).length).toBeGreaterThan(0);
@@ -666,6 +840,26 @@ describe("Ruolo tributi page", () => {
     expect(screen.queryByText("Configura competenza e policy calcolo")).not.toBeInTheDocument();
   });
 
+  test("creates an overlapping 2021 manager and offers 2021 in the reminder wizard", async () => {
+    render(<RuoloTributiPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Gestisci regole" }));
+    fireEvent.change(screen.getByPlaceholderText("Descrizione, es. STEP"), { target: { value: "Avvisi 2021" } });
+    fireEvent.change(screen.getByPlaceholderText("Chiave, es. step"), { target: { value: "avvisi_2021" } });
+    fireEvent.change(screen.getByPlaceholderText("Anno da, vuoto = -inf"), { target: { value: "2021" } });
+    fireEvent.change(screen.getByPlaceholderText("Anno a, vuoto = aperto"), { target: { value: "2021" } });
+    fireEvent.change(screen.getByPlaceholderText("Policy calcolo"), { target: { value: "internal_gaia" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aggiungi" }));
+    await waitFor(() => expect(mocks.createTributiYearManager).toHaveBeenCalledWith("token", expect.objectContaining({
+      manager_key: "avvisi_2021", year_from: 2021, year_to: 2021, calculation_policy: "internal_gaia",
+    })));
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Wizard solleciti" }));
+    const year = await screen.findByRole("button", { name: "2021" });
+    fireEvent.click(year);
+    expect(year).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(mocks.listTributiReminderCandidates).toHaveBeenCalledWith("token", expect.objectContaining({ anno_from: 2021, anno_to: 2021 })));
+  });
+
   test("handles annuality manager loading and mutation errors", async () => {
     mocks.listTributiYearManagers.mockRejectedValueOnce(new Error("Gestori non disponibili"));
     const loadingErrorRender = render(<RuoloTributiPage />);
@@ -701,6 +895,103 @@ describe("Ruolo tributi page", () => {
     expect((await screen.findAllByText("Eliminazione bloccata")).length).toBeGreaterThan(0);
   });
 
+  test("creates annual rules with independent components, dates and notification scope", async () => {
+    render(<RuoloTributiPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Gestisci regole calcolo" }));
+    fireEvent.change(screen.getByPlaceholderText("Nome, es. Ruoli morosi 2024"), { target: { value: "Blocco annuale" } });
+    fireEvent.change(screen.getByPlaceholderText("Anno da"), { target: { value: "2022" } });
+    fireEvent.change(screen.getByPlaceholderText("Anno a"), { target: { value: "2023" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Solo avvisi non notificati" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Componenti da applicare 2022" }), { target: { value: "surcharge" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Componenti da applicare 2023" }), { target: { value: "interest" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Solo avvisi non notificati 2023" }));
+    fireEvent.change(screen.getByLabelText("% maggiorazione ruolo 2022"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("% Euribor medio 6 mesi 2023"), { target: { value: "2,5" } });
+    fireEvent.change(screen.getByLabelText("% tasso da delibera 2023"), { target: { value: "1,5" } });
+    fireEvent.change(screen.getByLabelText("Scadenza pagamento bonario 2022"), { target: { value: "26/05/2025" } });
+    fireEvent.change(screen.getByLabelText("Fallback/minimo interessi 2023"), { target: { value: "08/05/2026" } });
+    fireEvent.change(screen.getByLabelText("Decorrenza interessi 2023"), { target: { value: "fixed_date" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aggiungi" }));
+    await waitFor(() => expect(mocks.createTributiCalculationPolicy).toHaveBeenCalledTimes(2));
+    expect(mocks.createTributiCalculationPolicy).toHaveBeenNthCalledWith(1, "token", expect.objectContaining({
+      name: "Blocco annuale 2022", year_from: 2022, year_to: 2022,
+      only_unnotified: true, surcharge_rate_percent: 6, interest_rate_percent: 0, euribor_6m_rate_percent: 0,
+      bonario_due_date: "2025-05-26", interest_from: null,
+    }));
+    expect(mocks.createTributiCalculationPolicy).toHaveBeenNthCalledWith(2, "token", expect.objectContaining({
+      name: "Blocco annuale 2023", year_from: 2023, year_to: 2023,
+      only_unnotified: false, surcharge_rate_percent: 0, interest_rate_percent: 1.5, euribor_6m_rate_percent: 2.5,
+      bonario_due_date: null, interest_from: "2026-05-08", interest_start_mode: "fixed_date",
+      euribor_source_url: null, euribor_reference_period: null, euribor_fetched_at: null,
+    }));
+    await screen.findAllByText("Regole ruolo salvate per 2 annualita.");
+    expect(screen.getByRole("checkbox", { name: "Solo avvisi non notificati" })).not.toBeChecked();
+  });
+
+  test("groups existing annual rules without merging their settings and edits notification scope", async () => {
+    const rules = [
+      { ...calculationPolicies[0], name: "Ruoli 2024 e 2025 2024", year_from: 2024, year_to: 2024, only_unnotified: true, euribor_6m_rate_percent: 0, interest_rate_percent: 0 },
+      { ...calculationPolicies[0], id: "policy-2025", name: "Ruoli 2024 e 2025 2025", year_from: 2025, year_to: 2025, only_unnotified: false },
+    ];
+    mocks.listTributiCalculationPolicies.mockResolvedValue({ items: rules });
+    render(<RuoloTributiPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Gestisci regole calcolo" }));
+    const block = await screen.findByRole("region", { name: "Blocco Ruoli 2024 e 2025" });
+    expect(within(block).getAllByRole("article")).toHaveLength(2);
+    const rule = within(block).getByText("Ruoli 2024 e 2025 2024").closest("article")!;
+    expect(within(rule).getByText("Solo avvisi non notificati")).toBeInTheDocument();
+    fireEvent.click(within(rule).getByRole("button", { name: "Modifica" }));
+    const checkbox = screen.getByRole("checkbox", { name: "Solo avvisi non notificati" });
+    expect(checkbox).toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Componenti da applicare" })).toHaveValue("surcharge");
+    fireEvent.click(checkbox);
+    fireEvent.change(screen.getByRole("combobox", { name: "Componenti da applicare" }), { target: { value: "both" } });
+    fireEvent.change(screen.getByLabelText("% tasso da delibera"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aggiorna" }));
+    await waitFor(() => expect(mocks.updateTributiCalculationPolicy).toHaveBeenCalledWith("token", rules[0].id, expect.objectContaining({
+      year_from: 2024, year_to: 2024, only_unnotified: false, surcharge_rate_percent: 3, interest_rate_percent: 2,
+    })));
+    expect(mocks.createTributiCalculationPolicy).not.toHaveBeenCalled();
+  });
+
+  test("preserves legacy zero-rate rules and handles independent block names", () => {
+    const policy = calculationPolicies[0];
+    expect(policyChargeMode({ ...policy, surcharge_rate_percent: 0 })).toBe("interest");
+    const zero = { ...policy, surcharge_rate_percent: 0, interest_rate_percent: 0, euribor_6m_rate_percent: 0 };
+    const form = calculationPolicyFormFromPolicy(zero);
+    expect(form.charge_mode).toBe("none");
+    expect(calculationPolicyPayload({ ...form, surcharge_rate_percent: "6", interest_rate_percent: "3" })).toEqual(expect.objectContaining({ surcharge_rate_percent: 0, interest_rate_percent: 0 }));
+    expect(annualityPolicyPayload({ ...form, name: "Zero" }, 2022)).toEqual(expect.objectContaining({ name: "Zero 2022", bonario_due_date: null, interest_from: null }));
+    expect(groupCalculationPolicies([
+      { ...policy, name: "A", year_from: null, year_to: null },
+      { ...policy, name: "B", year_from: 2024, year_to: 2024 },
+    ]).map((block) => block.name)).toEqual(["A", "B"]);
+    expect(formatPolicyBollettino({ ...policy, bollettino_causale: null, bollettino_esercizio: null })).toBe("Bollettino: causale automatica · esercizio automatico");
+    expect(formatPolicyNoticePrint({ ...policy, print_bollettino: false })).toBe("Bollettino: non stampato · versione 1 · pagamento avviso entro -");
+  });
+
+  test.each(["super_admin", "viewer"])("shows every active rule chronologically in a keyboard-accessible strip for %s", async (role) => {
+    mocks.getCurrentUser.mockResolvedValueOnce(buildCurrentUser({ role, username: role }));
+    const policies = [2025, null, 2023, 2022, 2024].map((year) => ({
+      ...calculationPolicies[0], id: `policy-${year}`, name: `Regola ${year ?? "storica"}`, year_from: year, year_to: year,
+    }));
+    mocks.listTributiCalculationPolicies.mockResolvedValue({ items: [...policies, { ...calculationPolicies[0], id: "inactive", name: "Regola inattiva", is_active: false }] });
+    render(<RuoloTributiPage />);
+
+    const strip = await screen.findByRole("region", { name: "Regole ruolo attive per anno" });
+    await within(strip).findByText("Regola 2025");
+    expect(within(strip).getAllByRole("article").map((card) => card.querySelector("p")?.textContent)).toEqual([
+      "Regola storica", "Regola 2022", "Regola 2023", "Regola 2024", "Regola 2025",
+    ]);
+    expect(screen.getByText("5 attive")).toBeInTheDocument();
+    expect(within(strip).queryByText("Regola inattiva")).not.toBeInTheDocument();
+    expect(strip).toHaveClass("overflow-x-auto");
+    strip.focus();
+    expect(strip).toHaveFocus();
+    expect(strip).not.toContainElement(screen.getByRole("button", { name: "Gestisci regole calcolo" }));
+    expect(policies.map((policy) => policy.year_from)).toEqual([2025, null, 2023, 2022, 2024]);
+  });
+
   test("manages calculation policies configuration", async () => {
     render(<RuoloTributiPage />);
 
@@ -718,13 +1009,15 @@ describe("Ruolo tributi page", () => {
     expect(policyCard).not.toBeNull();
     expect(policyCard).toHaveTextContent("Annualita 2024");
     expect(policyCard).toHaveTextContent("Annualita 2025");
-    expect(policyCard).toHaveTextContent("Scadenza bonaria 26/05/25");
-    expect(policyCard).toHaveTextContent("Maggiorazione dal 27/05/25");
-    expect(policyCard).toHaveTextContent("Fallback/minimo interessi 27/05/25");
+    expect(policyCard).toHaveTextContent("Scadenza bonaria 26/05/2025");
+    expect(policyCard).toHaveTextContent("Bollettino: causale 025 · esercizio 2424 · versione 1 · pagamento avviso entro -");
+    expect(policyCard).toHaveTextContent("Maggiorazione dal 27/05/2025");
+    expect(policyCard).toHaveTextContent("Fallback/minimo interessi 27/05/2025");
     expect(policyCard).toHaveTextContent("interessi effettivi 6,25%");
     expect(policyCard).toHaveTextContent("Fonte Euribor BCE 2024");
 
     fireEvent.click(modal.getByRole("button", { name: "Modifica" }));
+    fireEvent.change(modal.getByLabelText("Versione bollettino"), { target: { value: "v2" } });
     fireEvent.change(modal.getByPlaceholderText("Nome, es. Ruoli morosi 2024"), { target: { value: "Policy aggiornata" } });
     fireEvent.change(modal.getByPlaceholderText("Anno da"), { target: { value: "2025" } });
     fireEvent.change(modal.getByPlaceholderText("Anno a"), { target: { value: "2026" } });
@@ -733,11 +1026,13 @@ describe("Ruolo tributi page", () => {
     expect(await modal.findByText("verifica il dato BCE")).toBeInTheDocument();
     fireEvent.change(modal.getByPlaceholderText("es. 3"), { target: { value: "4,5" } });
     expect(await modal.findByText("Date per annualita")).toBeInTheDocument();
-    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario 2025"), { target: { value: "2026-07-31" } });
-    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario 2026"), { target: { value: "2027-07-31" } });
+    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario 2025"), { target: { value: "31/07/2026" } });
+    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario 2026"), { target: { value: "31/07/2027" } });
+    fireEvent.change(modal.getByLabelText("Pagamento avviso entro 2025"), { target: { value: "30/11/2026" } });
+    fireEvent.click(modal.getByRole("checkbox", { name: "Stampa bollettino postale" }));
     fireEvent.change(modal.getByLabelText("% tasso da delibera"), { target: { value: "abc" } });
-    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi 2025"), { target: { value: "2026-08-10" } });
-    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi 2026"), { target: { value: "2027-08-10" } });
+    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi 2025"), { target: { value: "10/08/2026" } });
+    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi 2026"), { target: { value: "10/08/2027" } });
     fireEvent.change(modal.getByLabelText("Decorrenza interessi"), { target: { value: "fixed_date" } });
     fireEvent.change(modal.getByPlaceholderText("Note operative"), { target: { value: "Nuova nota" } });
     fireEvent.click(modal.getByLabelText("Policy attiva"));
@@ -746,9 +1041,15 @@ describe("Ruolo tributi page", () => {
     await waitFor(() => expect(mocks.updateTributiCalculationPolicy).toHaveBeenCalled());
     expect(mocks.updateTributiCalculationPolicy).toHaveBeenCalledWith("token", "policy-gaia-2024", {
       name: "Policy aggiornata 2025",
+      only_unnotified: false,
+      print_bollettino: false,
+      bollettino_version: "v2",
+      notice_number_source: "gaia",
+      payment_deadline_mode: "fixed_date",
       year_from: 2025,
       year_to: 2025,
       bonario_due_date: "2026-07-31",
+      payment_due_date: "2026-11-30",
       surcharge_rate_percent: 4.5,
       surcharge_from: null,
       euribor_6m_rate_percent: 3.25,
@@ -765,9 +1066,15 @@ describe("Ruolo tributi page", () => {
     });
     expect(mocks.createTributiCalculationPolicy).toHaveBeenCalledWith("token", {
       name: "Policy aggiornata 2026",
+      only_unnotified: false,
+      print_bollettino: false,
+      bollettino_version: "v2",
+      notice_number_source: "gaia",
+      payment_deadline_mode: "fixed_date",
       year_from: 2026,
       year_to: 2026,
       bonario_due_date: "2027-07-31",
+      payment_due_date: null,
       surcharge_rate_percent: 4.5,
       surcharge_from: null,
       euribor_6m_rate_percent: 3.25,
@@ -812,8 +1119,10 @@ describe("Ruolo tributi page", () => {
     expect(modal.queryByText("Date per annualita")).not.toBeInTheDocument();
     expect(modal.getByLabelText("Causale bollettino")).toHaveValue("025");
     expect(modal.getByLabelText("Esercizio bollettino")).toHaveValue("2424");
-    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario"), { target: { value: "2026-07-31" } });
-    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi"), { target: { value: "2026-08-10" } });
+    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario"), { target: { value: "31/07/2026" } });
+    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi"), { target: { value: "10/08/2026" } });
+    fireEvent.change(modal.getByLabelText("Pagamento avviso entro"), { target: { value: "30/11/2026" } });
+    fireEvent.click(modal.getByRole("checkbox", { name: "Stampa bollettino postale" }));
     fireEvent.change(modal.getByLabelText("Causale bollettino"), { target: { value: "a0079" } });
     fireEvent.change(modal.getByLabelText("Esercizio bollettino"), { target: { value: "x25259" } });
     fireEvent.click(modal.getByRole("button", { name: "Aggiorna" }));
@@ -829,6 +1138,8 @@ describe("Ruolo tributi page", () => {
           interest_from: "2026-08-10",
           bollettino_causale: "007",
           bollettino_esercizio: "2525",
+          print_bollettino: false,
+          payment_due_date: "2026-11-30",
         }),
       );
     });
@@ -868,6 +1179,8 @@ describe("Ruolo tributi page", () => {
         {
           ...calculationPolicies[0],
           id: "policy-no-euribor",
+          print_bollettino: false,
+          payment_due_date: "2026-11-30",
           euribor_source_url: null,
           euribor_reference_period: null,
           euribor_fetched_at: null,
@@ -889,7 +1202,10 @@ describe("Ruolo tributi page", () => {
     const dialog = screen.getByText("Scadenza bonaria, maggiorazioni e interessi").closest("div")?.parentElement?.parentElement;
     expect(dialog).not.toBeNull();
     const modal = within(dialog as HTMLElement);
+    expect(modal.getAllByText("Bollettino: non stampato · versione 1 · pagamento avviso entro 30/11/2026").length).toBeGreaterThan(0);
     fireEvent.click(await modal.findByRole("button", { name: "Modifica" }));
+    expect(modal.getByRole("checkbox", { name: "Stampa bollettino postale" })).not.toBeChecked();
+    expect(modal.getByLabelText("Pagamento avviso entro 2024")).toHaveValue("30/11/2026");
     expect(modal.queryByText("verifica il dato BCE")).not.toBeInTheDocument();
     expect(modal.getByLabelText("Causale bollettino")).toHaveValue("");
     expect(modal.getByLabelText("Esercizio bollettino")).toHaveValue("");
@@ -931,18 +1247,24 @@ describe("Ruolo tributi page", () => {
     fireEvent.change(modal.getByPlaceholderText("Anno da"), { target: { value: "2024" } });
     fireEvent.change(modal.getByPlaceholderText("Anno a"), { target: { value: "2025" } });
     expect(await modal.findByText("Date per annualita")).toBeInTheDocument();
-    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario 2024"), { target: { value: "2026-07-31" } });
-    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario 2025"), { target: { value: "2027-07-31" } });
-    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi 2024"), { target: { value: "2026-08-10" } });
-    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi 2025"), { target: { value: "2027-08-10" } });
+    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario 2024"), { target: { value: "31/07/2026" } });
+    fireEvent.change(modal.getByLabelText("Scadenza pagamento bonario 2025"), { target: { value: "31/07/2027" } });
+    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi 2024"), { target: { value: "10/08/2026" } });
+    fireEvent.change(modal.getByLabelText("Fallback/minimo interessi 2025"), { target: { value: "10/08/2027" } });
     fireEvent.click(modal.getByRole("button", { name: "Aggiungi" }));
 
     await waitFor(() => expect(mocks.createTributiCalculationPolicy).toHaveBeenCalledTimes(2));
     expect(mocks.createTributiCalculationPolicy).toHaveBeenNthCalledWith(1, "token", {
       name: "Ruoli bonari 2024",
+      only_unnotified: false,
+      print_bollettino: true,
+      bollettino_version: "v1",
+      notice_number_source: "gaia",
+      payment_deadline_mode: "fixed_date",
       year_from: 2024,
       year_to: 2024,
       bonario_due_date: "2026-07-31",
+      payment_due_date: null,
       surcharge_rate_percent: 0,
       surcharge_from: null,
       euribor_6m_rate_percent: 0,
@@ -959,9 +1281,15 @@ describe("Ruolo tributi page", () => {
     });
     expect(mocks.createTributiCalculationPolicy).toHaveBeenNthCalledWith(2, "token", {
       name: "Ruoli bonari 2025",
+      only_unnotified: false,
+      print_bollettino: true,
+      bollettino_version: "v1",
+      notice_number_source: "gaia",
+      payment_deadline_mode: "fixed_date",
       year_from: 2025,
       year_to: 2025,
       bonario_due_date: "2027-07-31",
+      payment_due_date: null,
       surcharge_rate_percent: 0,
       surcharge_from: null,
       euribor_6m_rate_percent: 0,
@@ -1160,9 +1488,7 @@ describe("Ruolo tributi page", () => {
       );
     });
 
-    const workflowSelect = screen.getAllByRole("combobox").at(-1);
-    expect(workflowSelect).toBeDefined();
-    fireEvent.change(workflowSelect!, { target: { value: "contestato" } });
+    fireEvent.change(screen.getByLabelText("Stato operativo"), { target: { value: "contestato" } });
     fireEvent.click(screen.getByRole("button", { name: "Aggiorna stato" }));
 
     await waitFor(() => {
@@ -1344,7 +1670,7 @@ describe("Ruolo tributi page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Avanti" }));
     expect(await screen.findByText("Conferma generazione di 2 solleciti")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Genera PDF nel NAS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Genera PDF" }));
     await waitFor(() => {
       expect(mocks.createTributiReminderBatch).toHaveBeenCalledWith(
         "token",
@@ -1361,6 +1687,38 @@ describe("Ruolo tributi page", () => {
     expect(screen.getByText(/RSSMRA80A01H501Z_avviso_sollecito_2024-2025.pdf/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Chiudi wizard" }));
     expect(screen.queryByText("Crea batch PDF per utenze morose")).not.toBeInTheDocument();
+  });
+
+  test("keeps original recipients separate when their invalid tax code is shared", async () => {
+    const originals = ["FIRST RECIPIENT", "SECOND RECIPIENT"].map((name, index) => ({
+      ...reminderCandidate2024,
+      codice_fiscale: "C",
+      display_name: name,
+      subject_id: null,
+      nas_folder_path: null,
+      has_nas_folder: false,
+      avvisi: [{ ...reminderCandidate2024.avvisi[0], id: `original-${index}` }],
+    }));
+    mocks.listTributiReminderCandidates.mockImplementation(
+      (_token: string, params?: { anno_from?: number }) => Promise.resolve({
+        items: params?.anno_from === 2024 ? originals : [],
+        total: params?.anno_from === 2024 ? 2 : 0,
+        page: 1,
+        page_size: 80,
+      }),
+    );
+    render(<RuoloTributiPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Wizard solleciti" }));
+    expect(await screen.findByText("FIRST RECIPIENT")).toBeInTheDocument();
+    expect(screen.getByText("SECOND RECIPIENT")).toBeInTheDocument();
+    expect(screen.getByText(/2 utenze aperte trovate/)).toBeInTheDocument();
+    expect(screen.queryByText(/Cartella NAS mancante:/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Avanti" }));
+    expect(await screen.findByText("Conferma generazione di 2 solleciti")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Genera PDF" }));
+    await waitFor(() => expect(mocks.createTributiReminderBatch).toHaveBeenCalledWith(
+      "token", expect.objectContaining({ codice_fiscale: [] }),
+    ));
   });
 
   test("loads every reminder candidate page before selecting the batch", async () => {
@@ -1393,7 +1751,7 @@ describe("Ruolo tributi page", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Avanti" }));
     expect(await screen.findByText("Conferma generazione di 2 solleciti")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Genera PDF nel NAS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Genera PDF" }));
     await waitFor(() => {
       expect(mocks.createTributiReminderBatch).toHaveBeenCalledWith(
         "token",
@@ -1465,8 +1823,9 @@ describe("Ruolo tributi page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Torna alla selezione" }));
     expect(await screen.findByText("Utenze candidabili")).toBeInTheDocument();
 
-    const year2024Button = screen.getByRole("button", { name: "2024" });
-    const year2025Button = screen.getByRole("button", { name: "2025" });
+    const wizard = screen.getByText("Utenze candidabili").closest("section")!;
+    const year2024Button = within(wizard).getByRole("button", { name: "2024" });
+    const year2025Button = within(wizard).getByRole("button", { name: "2025" });
     fireEvent.click(year2024Button);
     await waitFor(() => expect(year2024Button).toHaveAttribute("aria-pressed", "false"));
     fireEvent.click(year2024Button);
@@ -1480,8 +1839,69 @@ describe("Ruolo tributi page", () => {
     fireEvent.click(within(screen.getByPlaceholderText("Codice fiscale").closest("div")!).getByRole("button", { name: "Aggiungi" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanti" }));
     expect(await screen.findByText("Conferma generazione di 1 solleciti")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Genera PDF nel NAS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Genera PDF" }));
     expect(await screen.findByText("Seleziona almeno una annualita da includere nel nuovo avviso.")).toBeInTheDocument();
+  });
+
+  test.each([2022, 2023])("opens a marked private draft preview for %i without using legacy download", async (year) => {
+    mocks.listTributiAvvisi.mockResolvedValue({
+      items: [{ ...listItem, anno_tributario: year }], total: 1, page: 1, page_size: 25,
+    });
+    const draft = {
+      ...reminderBatch.items[0], status: "draft", years_json: [year],
+      download_url: "/must-not-download-original", generated_document_path: null,
+      error_detail: "Bozza privata: conferma ed esportazione non ancora disponibili",
+    };
+    mocks.createTributiReminderBatch.mockResolvedValue({ ...reminderBatch, status: "review_required", items: [draft] });
+    mocks.downloadTributiReminderDocument.mockResolvedValue(new Blob(["marked PDF"], { type: "application/pdf" }));
+    render(<RuoloTributiPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Avviso sollecito" }));
+    expect(await screen.findByTitle("Preview PDF avviso sollecito")).toBeInTheDocument();
+    expect(mocks.downloadTributiReminderDocument).toHaveBeenCalledExactlyOnceWith(
+      "token", "/ruolo/tributi/solleciti/batches/batch-1/items/item-1/preview",
+    );
+    expect(screen.getByText(/BOZZA - NON VALIDA PER INVIO/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Scarica PDF" })).toHaveAttribute("download", "bozza-RSSMRA80A01H501Z_avviso_sollecito.pdf");
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi", exact: true }));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:sollecito-preview");
+  });
+
+  test("does not fall back to original bytes when private draft preview is unavailable", async () => {
+    mocks.createTributiReminderBatch.mockResolvedValue({
+      ...reminderBatch, status: "review_required",
+      items: [{ ...reminderBatch.items[0], status: "draft" }],
+    });
+    mocks.downloadTributiReminderDocument.mockRejectedValue(new Error("Anteprima non disponibile: verificare il PDF o il convertitore"));
+    render(<RuoloTributiPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Avviso sollecito" }));
+    expect(await screen.findByText("Anteprima non disponibile: verificare il PDF o il convertitore")).toBeVisible();
+    expect(mocks.downloadTributiReminderDocument).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("link", { name: "Scarica PDF" })).not.toBeInTheDocument();
+  });
+
+  test("rejects an empty preview batch and prefers a generated document over earlier failures", async () => {
+    await expect(loadReminderPreview("token", { ...reminderBatch, items: [] }, "Template GAIA"))
+      .rejects.toThrow("PDF sollecito non disponibile per la preview Template GAIA.");
+    const generated = reminderBatch.items[0];
+    const result = await loadReminderPreview("token", {
+      ...reminderBatch, items: [{ ...generated, status: "failed", download_url: null }, generated],
+    }, "Template GAIA");
+    expect(result.item).toBe(generated);
+    expect(result.label).toBe("Template GAIA");
+    expect(reminderPreviewFilename({ ...generated, generated_document_path: "/" }))
+      .toBe("RSSMRA80A01H501Z_avviso_sollecito.pdf");
+  });
+
+  test("selects a private draft after failed items and never uses its legacy path", async () => {
+    const draft = { ...reminderBatch.items[0], status: "draft", generated_document_path: "/private/original.docx" };
+    const result = await loadReminderPreview("token", {
+      ...reminderBatch, items: [{ ...draft, status: "failed", download_url: null }, draft],
+    }, "Template GAIA");
+    expect(result.item).toBe(draft);
+    expect(mocks.downloadTributiReminderDocument).toHaveBeenCalledExactlyOnceWith(
+      "token", "/ruolo/tributi/solleciti/batches/batch-1/items/item-1/preview",
+    );
+    expect(reminderPreviewFilename(draft)).toBe("bozza-RSSMRA80A01H501Z_avviso_sollecito.pdf");
   });
 
   test("generates a reminder preview from list rows and detail modal", async () => {
@@ -1835,7 +2255,7 @@ describe("Ruolo tributi page", () => {
     expect(await screen.findByText("Conferma generazione di 1 solleciti")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Torna alla selezione" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanti" }));
-    fireEvent.click(screen.getByRole("button", { name: "Genera PDF nel NAS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Genera PDF" }));
     expect(await screen.findByText("Errore generazione batch solleciti")).toBeInTheDocument();
   });
 
@@ -1882,10 +2302,10 @@ describe("Ruolo tributi page", () => {
     fireEvent.click(within(screen.getByPlaceholderText("Codice fiscale").closest("div")!).getByRole("button", { name: "Aggiungi" }));
     fireEvent.click(screen.getByRole("button", { name: "Avanti" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Genera PDF nel NAS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Genera PDF" }));
     expect(await screen.findByText("Generazione non disponibile")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Genera PDF nel NAS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Genera PDF" }));
     expect(await screen.findByText("0 PDF generati, 1 errori")).toBeInTheDocument();
     expect(screen.getByText("In attesa")).toBeInTheDocument();
   });
@@ -2010,8 +2430,12 @@ describe("Ruolo tributi page", () => {
     const comboboxes = screen.getAllByRole("combobox");
     fireEvent.change(comboboxes[0], { target: { value: "paid" } });
     fireEvent.change(comboboxes[1], { target: { value: "moroso" } });
-    fireEvent.click(screen.getByLabelText("Solo scoperti"));
-    fireEvent.click(screen.getByLabelText("Solo scoperti"));
+    await waitFor(() => {
+      expect(mocks.replace).toHaveBeenCalledWith(expect.stringContaining("payment_status=paid"));
+      expect(mocks.replace).toHaveBeenCalledWith(expect.stringContaining("open_only=false"));
+    });
+    fireEvent.click(screen.getByLabelText("Solo non pagati (anche parziali)"));
+    fireEvent.click(screen.getByLabelText("Solo non pagati (anche parziali)"));
     fireEvent.click(screen.getByLabelText("Non collegati"));
     fireEvent.click(screen.getByLabelText("Non collegati"));
 

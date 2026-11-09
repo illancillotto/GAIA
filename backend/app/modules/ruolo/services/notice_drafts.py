@@ -8,8 +8,9 @@ from uuid import UUID
 
 from sqlalchemy import inspect, select
 
-from app.modules.ruolo.models import RuoloAvviso, RuoloTributiNoticeNumber, RuoloTributiReminder
+from app.modules.ruolo.models import RuoloAvviso, RuoloTributiReminder
 from app.modules.ruolo.notice_draft_models import NoticeDraft
+from app.modules.ruolo.services.incass_notice_numbering import notice_reservation
 from app.modules.ruolo.services.notice_draft_inputs import basis_for
 
 PROTECTED_YEARS = {2022, 2023, "2022", "2023"}
@@ -92,20 +93,25 @@ def render_batch_item(db, item, batch, render, output_path: Path):
 
 def retain_draft_number(db, item) -> None:
     if item.status == "draft":
-        reservation = db.get(RuoloTributiNoticeNumber, item.notice_number_id)
+        reservation = notice_reservation(db, item.notice_number_id)
         if reservation is not None:
             reservation.status = "draft"
 
 
-def published_document_path(record) -> Path | None:
+def publishable(record) -> bool:
+    """A final GAIA document with a recorded path, outside the 2022/2023 draft protocol."""
     payload = getattr(record, "payload_json", None) or {}
     years = getattr(record, "years_json", None) or [payload.get("anno_tributario")]
-    if (
+    return not (
         requires_draft(years)
         or _protected_linked_year(record)
         or getattr(record, "status", None) == "draft"
         or not record.generated_document_path
-    ):
+    )
+
+
+def published_document_path(record) -> Path | None:
+    if not publishable(record):
         return None
     path = Path(record.generated_document_path)
     if path.is_file() or str(path).startswith("/volume1/"):

@@ -186,11 +186,27 @@ Regola numero avviso:
 - il numero avviso del nuovo bollettino non usa piu i codici CNC come intestazione primaria;
 - formato: `1 + anno_emissione(4) + anni_riferimento(2+2+...) + progressivo(5)`;
 - `anno_emissione` coincide sempre con l'anno corrente in cui il wizard genera il batch;
-- `anni_riferimento` concatena in ordine crescente le ultime due cifre delle annualita selezionate;
-- il `progressivo` e unico globale per l'anno di emissione e identifica in modo univoco
-  l'avviso per quella combinazione di anno emissione e annualita di riferimento;
+- `anni_riferimento` usa le ultime due cifre delle annualita selezionate, in ordine crescente:
+  con una o due annualita le riporta tutte; dalla terza in poi riporta solo la prima e
+  l'ultima (aggiornamento 2026-10-20);
+- il `progressivo` e unico globale per l'anno di emissione: la coppia anno emissione +
+  progressivo identifica da sola l'avviso, mentre `anni_riferimento` e solo descrittivo;
 - esempio per emissione `2026`, annualita `2024` e `2025`, progressivo `00078`:
-  `12026242500078`.
+  `12026242500078`;
+- esempio per emissione `2026`, annualita `2022`, `2023`, `2024` e `2025`, progressivo
+  `00078`: `12026222500078`. Anche annualita non consecutive, ad esempio `2022`, `2024` e
+  `2025`, producono `2225`: l'elenco esatto resta nell'avviso, nel riepilogo per anno e nel
+  partitario;
+- il numero avviso non supera mai 15 cifre, limite imposto dal codice cliente TD 896
+  (numero avviso + discriminante `9` su 16 cifre + controcodice modulo 93). Prima di questa
+  regola, con tre o piu annualita il numero arrivava a 16-18 cifre e il bollettino non
+  veniva generato;
+- una prenotazione gia salvata in `ruolo_tributi_notice_numbers` con piu di 15 cifre e
+  senza documento generato (stato `reserved` o `generation_failed`, tipicamente lasciata da
+  un preview fallito con la regola precedente) viene riscritta al successivo riuso con il
+  formato nuovo, mantenendo id, stato e progressivo: il vincolo univoco su anno emissione +
+  progressivo esclude collisioni. Le prenotazioni in stato `generated` non vengono mai
+  modificate (aggiornamento 2026-10-21).
 
 Aggiornamento template batch multi-annualita:
 
@@ -230,6 +246,23 @@ Decisioni implementate:
 
 Aggiornamento UI successivo:
 
+- regole annuali con selettore maggiorazione/interessi/entrambi, date e tassi
+  personalizzabili per anno, blocchi per nome base e checkbox non notificati;
+  consegna documentata distinta dall'accettazione PEC. Implementazione locale
+  e vincoli di rilascio descritti in [TRIBUTI_RULE_BLOCKS_2026-10-19.md](TRIBUTI_RULE_BLOCKS_2026-10-19.md);
+- dal 2026-10-19 `Elenco tributi` raggruppa sotto i tre periodi dei gestori il
+  campo `Anno tributario` e il filtro `Solo non pagati (anche parziali)`, attivo
+  per default. L'anno vuoto seleziona tutte le annualita del periodo; cambiando
+  gestore si azzera l'anno e si riparte dalla prima pagina;
+- selezionando Consorzio/GAIA sono visibili i pulsanti rapidi 2022, 2023,
+  2024, 2025 e `Tutti gli anni`: condividono lo stato con il campo anno,
+  mantengono il filtro saldo e scompaiono negli altri periodi. Il campo manuale
+  consente anche anni diversi dalle quattro scorciatoie richieste;
+- il filtro riusa `open_only`: include pagamenti parziali e saldi da verificare,
+  esclude le posizioni saldate. Attivandolo si azzera l'eventuale filtro puntuale
+  sullo stato pagamento, cosi non restano esclusi i parziali;
+- anno, gestore e saldo sono applicati lato API sia alla lista paginata sia ai
+  KPI, e restano rappresentati nell'URL della pagina;
 - gli avvisi con saldo aperto espongono l'azione rapida `Avviso sollecito` direttamente in
   `Elenco tributi`;
 - la stessa azione e disponibile nella modale `Dettaglio tributo`;

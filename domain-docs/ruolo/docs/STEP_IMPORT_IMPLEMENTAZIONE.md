@@ -1,5 +1,43 @@
 # STEP: Piano Di Implementazione Import
 
+## Stato Al 2026-10-21
+
+Implementato in `elaborazioni` il connettore in sola lettura del portale STEP
+(Prunesenti/servizienti, ente `14215`) con worker dedicato, archivio
+osservazioni immutabile e import dell'estrazione completa del 2026-10-20:
+vedi [STEP_SYNC](../../elaborazioni/docs/STEP_SYNC.md). Rispetto ai passi
+sotto:
+
+- campioni reali acquisiti: 3.354 contribuenti, 3.410 documenti, 21.265
+  tributi e 3.237 pagamenti, con PDF e impronte;
+- identita pratica: documento STEP `(ente, codice fiscale, NUM_DOC, PRG_COO)`;
+  riferimento avviso letto dal tributo (`Avv. N.` / `Bollettazione n.`);
+- collegamento a `ruolo_avvisi` solo per `codice_cnc` univoco, confrontato
+  nel formato GAIA (annualita del tributo come seconda meta della chiave):
+  STEP stampa il codice senza il prefisso GAIA `01.` e con una cifra finale
+  in piu (`020190006018040` -> `01.02019000601804`, `gaia_codice_cnc`).
+  Verificato il 2026-10-22 su produzione: tutti i `codice_cnc` GAIA iniziano
+  con `01.`, nessuna coppia di codici STEP differisce solo per l'ultima cifra,
+  7.070 codici STEP su 7.267 agganciati in modo univoco (7.118 link
+  `linked`, 201 `not_found`, 36 `unrecognized`; prima del fix 0 `linked`).
+  Un avviso con il codice STEP grezzo non viene agganciato; `not_found`,
+  `ambiguous` e `unrecognized` restano anomalie; nessun uso di CF, nome o
+  importi;
+- proiezione automatica nel registro (decisione dell'operatore del
+  2026-10-21: niente valutazione manuale): dopo ogni sync/import/relink le
+  posizioni collegate ricevono `affidato` (carico aperto), `revocato`
+  (carico interamente discaricato) o `chiuso` (carico coperto da pagamenti)
+  tramite `assess_recovery`, con audit, prova e pratica STEP; le decisioni
+  dell'operatore non vengono sovrascritte, `non_affidato_verificato` non e mai
+  dedotto e le posizioni senza collegamento restano invariate. Gli effetti
+  sulla generazione seguono `notice_eligibility` (calcolata in lettura);
+- **non implementati**: pubblicazione con anteprima/conferma operatore della
+  singola pratica e archivio pratiche/eventi separato dalle osservazioni; gli
+  incassi STEP non creano pagamenti GAIA.
+
+Lo stato precedente resta valido per il parser report CSV/XLSX
+(`notice_import_step.py`), che non e collegato al connettore.
+
 ## Stato Al 2026-09-21
 
 Documento preparatorio richiesto dall'operatore. **Import STEP operativo non è
@@ -156,8 +194,11 @@ last-write-wins e senza cancellazione dello storico.
 | Pratica chiusa | `chiuso`; resta bloccata nel gate attuale, non equivale a insoluto nuovamente esigibile |
 | Stati discordanti, copertura incompleta o collegamento dubbio | Revisione obbligatoria; nessun nuovo via libera |
 
-Notifica perfezionata, saldo non esigibile, storico non verificato, invii
-irrisolti e anomalie continuano a bloccare indipendentemente da STEP.
+Notifica perfezionata, saldo non esigibile, invii irrisolti e anomalie
+continuano a bloccare indipendentemente da STEP. Dal 2026-10-19 il solo
+storico non verificato non blocca la generazione da Tributi 2022/2023;
+resta segnalato nell'analisi del registro. Non vengono rimossi gli altri
+blocchi, inclusi gli stati STEP non liberati delle posizioni storiche note.
 L'import non puo trasformare una notifica gia perfezionata in assenza di notifica.
 La scadenza di una verifica e l'eventuale liberazione di pratiche chiuse richiedono
 una decisione di dominio separata, non una scelta implicita del parser.

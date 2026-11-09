@@ -1,5 +1,28 @@
 # GAIA Ruolo — Product Requirements Document v1.0
 
+### Recupero avvisi 2021 e gestori sovrapposti — 2026-10-21
+
+I gestori annualita possono avere range attivi sovrapposti, mantenendo STEP
+2018-2021 e una regola dedicata al 2021. L'attribuzione segue anno iniziale
+decrescente, anno finale crescente, ultima modifica e ID decrescenti;
+i limiti aperti seguono quelli definiti. I filtri selezionano l'intero range
+del gestore e possono quindi condividere posizioni.
+Wizard, preview e batch supportano il 2021 con gestione `internal_gaia`.
+Per recuperare solo gli avvisi non notificati occorre una Regola ruolo 2021
+con `Solo avvisi non notificati`: una consegna PEC o una ricezione postale
+documentata esclude la posizione. Assenza di notifica non significa assenza
+di un precedente tentativo di invio. Permessi, schema DB e flussi di invio
+restano quelli esistenti. Procedura e contratto API in
+[RUOLO_TRIBUTI_REGOLE_RUOLO_SOLLECITI_2026-08-05.md](RUOLO_TRIBUTI_REGOLE_RUOLO_SOLLECITI_2026-08-05.md).
+
+### Anteprima bozze da Elenco Tributi — 2026-10-19
+
+`Avviso sollecito` apre anche le bozze private 2022/2023 tramite il PDF
+marcato `BOZZA - NON VALIDA PER INVIO`, con download della sola copia marcata.
+Il download legacy resta chiuso per le bozze. Errori di conversione/accesso
+non espongono gli originali; conferma, export e invio restano flussi separati.
+Dettagli in [ANTEPRIMA_EXPORT_SOLLECITI.md](ANTEPRIMA_EXPORT_SOLLECITI.md).
+
 ### Controllo storico particelle — 2026-10-06
 
 Il workspace `/ruolo/particelle` riusa la pagina esistente per il controllo
@@ -124,7 +147,8 @@ provenienza e recupero dello storico sono descritti in
 > selezione manuale per CF/P.IVA, genera un PDF per utenza con avviso e partitario e salva il file
 > in `{nas_folder_path}/solleciti/{CF}_avviso_sollecito_{anni}.pdf`. Ogni item resta tracciato con
 > stato `generated` o `failed`; l'invio automatico resta escluso.
-> Il perimetro dei solleciti generati e limitato agli avvisi non saldati dal 2022 in poi.
+> Il perimetro dei solleciti generati era inizialmente limitato dal 2022; dal
+> 2026-10-21 include il 2021, con saldo aperto e gestione interna GAIA.
 > Per path archivio remoti sotto `/volume1`, GAIA scrive e rilegge il documento tramite il NAS
 > connector SSH, senza richiedere che la share sia montata nel filesystem del container backend.
 > La preview PDF del sollecito usa il viewer embedded senza toolbar nativa e con zoom iniziale
@@ -139,8 +163,69 @@ provenienza e recupero dello storico sono descritti in
 > Aggiornamento 2026-07-27: il template GAIA con bollettino postale TD 896 e partitario
 > allegato e il default operativo sia per l'azione rapida `Avviso sollecito` sia per il
 > wizard batch `Genera PDF nel NAS`. Il backend usa `__gaia_proposal__` anche quando il
-> batch arriva senza `template_path`, cosi i PDF generati dal wizard includono sempre il
-> bollettino. Il DOCX legacy resta supportato solo come path esplicito di compatibilita.
+> batch arriva senza `template_path`. Il DOCX legacy resta supportato solo come path
+> esplicito di compatibilita. Stato al 2026-10-26: le regole possono escludere la pagina
+> bollettino (`print_bollettino=false` in almeno una annualita) e salvarne la versione
+> (`bollettino_version`: `v1`, default retrocompatibile, oppure `v2`, modello Poste).
+> La versione della regola dell'anno piu recente vale per preview e batch successivi;
+> i documenti gia generati conservano il proprio snapshot. V2 mantiene gli elementi
+> fissi del PDF di riferimento e i box pagina `595 x 841 pt`.
+> Aggiornamento palette 2026-10-27: il renderer HTML/Chromium usa
+> il blu `#2b5793`, fascia titolo fino a `#3e72b3` e fondi azzurri coordinati,
+> anche nel riquadro importo e nel partitario. Testi, geometria, loghi, QR e
+> bollettino invariati; anteprima blu separata dalla precedente verde.
+> Aggiornamento 2026-10-28 (pagatore): il dettaglio avviso consente di assegnare
+> un soggetto GAIA diverso per decesso, vendita o indicazione ufficio. Storico,
+> permessi `manage_status` e un solo collegamento attivo per avviso. Nei lotti,
+> destinatario, indirizzo, archivio e accessi portale seguono il pagatore;
+> il riepilogo conserva l'intestatario originario. La migration `20261028_0900`
+> invalida al commit le bozze preparate prima di un cambio pagatore. Il flusso
+> singolo DOCX legacy resta escluso: usare i lotti della pagina Tributi.
+> Dettagli in `RUOLO_PAGATORE_AVVISO_2026-10-28.md`.
+> Aggiornamento 2026-10-28 (Posta Online): i solleciti generati in PDF si
+> preparano in lotti fino a 50 come bozze di Raccomandata A/R online. GAIA
+> verifica gli indirizzi sullo stradario Poste, crea le bozze in «Verifica e
+> invia» e poi registra dall'archivio raccomandata e tentativo di notifica.
+> INVIA lo preme sempre l'operatore su Poste. Dettagli in
+> `POSTE_INVIO_SOLLECITI_2026-10-28.md`.
+> Aggiornamento 2026-10-28: prima pagina tutta in Arial/Helvetica/sans-serif,
+> inclusi titolo e importo, con l'importo del box su una sola riga (20pt).
+> Box del solo ruolo 2021: eventuale data esplicita
+> `scadenza il gg/mm/aaaa e comunque entro 60 giorni dalla data di notifica`, senza data
+> soltanto il termine relativo. Le altre annualita e i campi DOCX mantengono
+> il termine della regola; per i bollettini vale la data fissa descritta sotto. Footer con due QR affiancati WhatsApp e Irrighiamo
+> Insieme (login `https://login.bonificaoristanese.it/`), triangolo rosso e frase
+> «tramite l'agente di riscossione attiverà» per le procedure coattive.
+> Aggiornamento 2026-10-27: la prima pagina usa i loghi CBO Pantone e ANBI e
+> il QR WhatsApp in basso, senza «Apri il canale WhatsApp». Prima delle informazioni
+> sul sito del Consorzio, precedute dai contatti degli uffici, compare il blocco
+> «PER CONSULTARE LA PROPRIA POSIZIONE»: percorso sito/Cartella contribuenza e
+> una sola coppia Codice ditta/PIN per utenza. Senza credenziali o con piu utenze
+> ambigue invita a contattare gli uffici; i sei CF ambigui sono sospesi in attesa
+> del riscontro dei colleghi. Il QR del portale non viene stampato.
+> I dati Excel sono persistiti con PIN cifrato e associati soltanto per codice fiscale. La richiesta di diversa dilazione e nel riquadro
+> importo/scadenza; `Come pagare` riporta `anche mediante` e `intestato a:`.
+> Il riepilogo mostra le spese di notifica senza `SN01` e nasconde la colonna
+> Interessi se tutti gli importi annuali visualizzati sono zero. Basta un importo
+> non nullo per conservarla, anche con compensazioni fra annualita. Nelle comunicazioni,
+> dopo la tabella delle dilazioni e prima della scadenza, compare la precisazione
+> integrale sui piani gia sottoscritti, sugli interessi e sui versamenti eseguiti.
+> Aggiornamento 2026-10-27 (termine notifica): `Regole ruolo` salva la scelta
+> fra data fissa e pagamento entro 60 giorni dalla notifica (`payment_deadline_mode`).
+> Dal 2026-10-28 la seconda conserva anche la data fissa e lascia visibili i
+> campi data. Con bollettino abilitato la data e obbligatoria; il backend blocca
+> salvataggio e generazione da regole/snapshot a 60 giorni senza data. Senza
+> bollettino il solo termine relativo e ammesso. Per avvisi multiannualita prevale
+> la regola piu recente e lo snapshot conserva scelta e data. I bollettini v1/v2
+> stampano `gg/mm/aaaa - Rata Unica` su entrambi i tagliandi; il termine relativo
+> resta nell'avviso e nei campi DOCX. Prima del portale sono
+> stampati termine di pagamento, rinvio dei sabati/festivi e avvertenza sugli interessi;
+> l'importo resta nel riepilogo e non e ripetuto nel riquadro del termine;
+> sopra il QR compare l'intimazione del Consorzio. Le regole esistenti restano
+> a data fissa. Il calcolo effettivo degli interessi non cambia. Migration
+> `20261027_1300` e nuova grafica rilasciate sul CED il 2026-10-28 insieme al
+> pagatore e agli accessi portale, schema finale `20261028_0900`.
+> Perimetro e verifiche: `RUOLO_AVVISI_DEPLOY_2026-10-28.md`.
 > Aggiornamento 2026-07-28: nella prima pagina del template GAIA il riepilogo importi
 > mostra una colonna `Numero avviso` per ogni riga `Ruolo {anno}`, valorizzata con il
 > `codice_cnc` dell'avviso relativo a quell'anno. La regola vale sia per il PDF HTML/Chromium
@@ -164,6 +249,18 @@ provenienza e recupero dello storico sono descritti in
 > per le righe della pagina richiesta, riducendo il rischio di `Gateway Time-out` sul
 > perimetro `Consorzio/GAIA` con vista `Solo scoperti`.
 >
+> Aggiornamento 2026-10-19: `Elenco tributi` raggruppa i tre periodi dei gestori,
+> il campo `Anno tributario` e `Solo non pagati (anche parziali)`. Il filtro saldo
+> e attivo per default e riusa `open_only`: include residui positivi e posizioni
+> da verificare, esclude saldati ed eccedenze. Attivarlo azzera lo stato pagamento
+> puntuale per includere anche i parziali. L'anno vuoto comprende tutto il periodo;
+> cambiando gestore l'anno viene svuotato. Lista e KPI ricevono gli stessi filtri,
+> persistiti nell'URL, con ritorno alla prima pagina a ogni cambio filtro.
+> Selezionando Consorzio/GAIA compaiono anche i pulsanti 2022, 2023, 2024,
+> 2025 e `Tutti gli anni`, sincronizzati con il campo anno senza cambiare il
+> filtro saldo. Sono scorciatoie esplicite, non l'elenco degli anni disponibili:
+> il campo manuale resta utilizzabile anche per altri anni.
+>
 > Aggiornamento 2026-08-05: le `Regole ruolo` multi-annualita vengono salvate come policy
 > annuali separate per permettere date diverse per scadenza bonaria e fallback interessi.
 > Le policy annuali con stesso nome base restano pero un unico gruppo logico per la preview
@@ -171,6 +268,18 @@ provenienza e recupero dello storico sono descritti in
 > backend espande gli anni coperti e genera un solo avviso con numero identico per lo stesso
 > CF/P.IVA, insieme annualita e insieme avvisi. Gli avvisi rateizzati/parziali inCASS
 > mantengono il collegamento alla Regola ruolo, cosi restano sollecitabili se il saldo e aperto.
+> Estensione 2026-10-19: blocchi visuali con regole annuali indipendenti,
+> selezione maggiorazione/interessi/entrambi e checkbox `Solo avvisi non notificati`.
+> La checkbox usa consegna PEC o ricezione raccomandata documentata, non la sola
+> accettazione. Dettagli e stato rilascio: [regole annuali](TRIBUTI_RULE_BLOCKS_2026-10-19.md).
+
+> Anteprima regole: tutte le policy attive sono consultabili in ordine di anno
+> tramite scorrimento orizzontale nel riquadro, anche da tastiera. Nessun limite
+> di tre schede; il comando di gestione resta esterno all'area scorrevole.
+
+> Date delle regole: inserimento, calendario e riepiloghi in `gg/mm/aaaa`, con
+> validazione delle date effettive e anno a quattro cifre. Il contratto API
+> conserva il formato ISO `aaaa-mm-gg`.
 >
 > Aggiornamento 2026-08-06: il tasso interessi delle `Regole ruolo` e composto da
 > `Euribor medio 6 mesi + tasso da delibera`. La modal consente l'inserimento manuale

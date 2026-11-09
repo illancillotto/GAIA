@@ -3,11 +3,12 @@ GRAPHIFY_ENV = if [ -f /home/cbo/CursorProjects/GAIA/.env.graphify ]; then set -
 GRAPHIFY_CODE_FLAGS ?=
 # gpt-5.4-mini e' stato ritirato dal codex-lb il 2026-09-09: rispondeva HTTP 503
 # no_plan_support_for_model, e graphify degradava a "partial results" con exit 0,
-# cioe' un grafo aggiornato ma senza arricchimento semantico. gpt-reserve e' il
-# modello veloce del catalogo attuale, validato su elaborazioni, presenze e wiki
-# (quest'ultimo e' il corpus con l'hang storico su gpt-5.5: nessun hang).
+# cioe' un grafo aggiornato ma senza arricchimento semantico. Dal 2026-10-20 il
+# modello docs e' gpt-6-luna, lo stesso di .env.graphify per i target senza pin
+# (gpt-5.5 risponde ora 503). Il precedente gpt-reserve era stato validato su
+# elaborazioni, presenze e wiki (corpus con l'hang storico su gpt-5.5).
 # I timeout sono allineati ai valori con cui la validazione e' passata.
-GRAPHIFY_DOC_MODEL ?= gpt-reserve
+GRAPHIFY_DOC_MODEL ?= gpt-6-luna
 GRAPHIFY_WIKI_DOC_MODEL = $(GRAPHIFY_DOC_MODEL)
 GRAPHIFY_WIKI_DOC_FLAGS = --max-concurrency 1 --api-timeout 180
 GRAPHIFY_WIKI_DOC_TIMEOUT = timeout --foreground 420s
@@ -27,6 +28,7 @@ GRAPHIFY_ELABORAZIONI_DOC_FLAGS = --max-concurrency 1 --api-timeout 180
 GRAPHIFY_ELABORAZIONI_DOC_TIMEOUT = timeout --foreground 420s
 QUALITY_PYTHON ?= python3
 WORKER_PYTHON ?= backend/.venv/bin/python
+TD896_VERIFY_PYTHON ?= backend/.venv/bin/python
 WORKER_COVERAGE_JSON ?= backend/coverage-worker.json
 WORKER_COVERAGE_XML ?= backend/coverage-worker.xml
 MCP_DOCS_MANIFEST ?= config/mcps/docs-manifest.json
@@ -38,7 +40,7 @@ GAIA_SYNTHETIC_SEED ?= gaia-v1
 PRESENZE_IDENTITY_MANIFEST ?= secrets/presenze/canonical-identities.json
 PRESENZE_IDENTITY_AUDIT_USER_ID ?= 1
 
-.PHONY: test-ruolo-postgres test-presenze-postgres audit-presenze-identities
+.PHONY: test-ruolo-postgres test-presenze-postgres audit-presenze-identities test-verify-td896
 .PHONY: mcp-docs-build mcp-docs-serve test-mcp-docs
 .PHONY: mcp-data-seed mcp-data-reset mcp-data-serve mcp-http test-mcp mcp-evaluate
 .PHONY: mcp-data-http
@@ -188,6 +190,9 @@ test-worker:
 	"$$python" -m coverage json -o "$$coverage_json"; \
 	"$$python" -m coverage xml -o "$$coverage_xml"; \
 	"$$python" -m coverage report
+
+test-verify-td896:
+	$(TD896_VERIFY_PYTHON) -m pytest -q -p no:cacheprovider tests/ruolo/test_verify_td896_pdf.py --cov=scripts/ruolo --cov-branch --cov-report=term-missing --cov-fail-under=100
 
 test-ruolo-postgres:
 	$(COMPOSE) exec backend sh -lc 'GAIA_TEST_POSTGRES_URL="$${DATABASE_URL}" python -m pytest -m postgres tests/ruolo/test_tributi_notice_registry_postgres.py tests/ruolo/test_tributi_notice_migration_postgres.py'

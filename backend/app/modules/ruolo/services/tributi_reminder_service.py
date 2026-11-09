@@ -3,24 +3,52 @@ from __future__ import annotations
 import base64
 import copy
 import html
+import logging
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import uuid
 import zipfile
+from collections.abc import Iterable
 from contextlib import suppress
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 from xml.etree import ElementTree as ET
 
 from pypdf import PdfReader, PdfWriter
 
+from app.core.config import settings
+from app.modules.ruolo.services.bollettino_v2 import (
+    _BOLLETTINO_ACCOUNT_NAME_LINES,
+    _BOLLETTINO_IBAN,
+    _BOLLETTINO_POSTAL_ACCOUNT,
+    bollettino_layout_html,
+)
+from app.modules.ruolo.services.notice_branding import (
+    NOTICE_BRANDING_CSS,
+    notice_contacts_html,
+    notice_header_html,
+    notice_portal_html,
+)
+from app.modules.ruolo.services.notice_html_pdf import _render_gaia_html_to_pdf
+from app.modules.ruolo.services.notice_payment_deadline import (
+    PAYMENT_DEADLINE_CSS,
+    bollettino_deadline_date,
+    front_payment_due_html,
+    notice_enforcement_html,
+    payment_deadline_fields,
+    payment_deadline_html,
+)
+from app.modules.ruolo.services.notice_summary import notice_summary_html
+from app.modules.ruolo.services.partitario_by_avviso import partitario_by_avviso
+from app.modules.ruolo.services.partitario_dialog import usable_partitario_text
+from app.modules.ruolo.services.td896 import TD896_DOCUMENT_CODE as _BOLLETTINO_TD_CODE
 from app.modules.ruolo.services.td896 import (
-    TD896_DOCUMENT_CODE as _BOLLETTINO_TD_CODE,
     build_td896_barcode_payload,
     build_td896_payment_code,
     td896_amount_code,
@@ -28,6 +56,7 @@ from app.modules.ruolo.services.td896 import (
     td896_datamatrix_svg,
     td896_esercizio,
 )
+from app.modules.ruolo.services.tributi_legal_text import legal_page_html
 
 DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PDF_MEDIA_TYPE = "application/pdf"
@@ -37,13 +66,18 @@ WORD_NAMESPACES = {"w": WORD_NAMESPACE}
 DEFAULT_BATCH_REMINDER_TEMPLATE_NAME = "Avviso_Sollecito_Template.docx"
 GAIA_PROPOSAL_TEMPLATE_KEY = "__gaia_proposal__"
 PARTITARIO_LINE_WIDTH = 80
-_BOLLETTINO_POSTAL_ACCOUNT = "1007214826"
-_BOLLETTINO_IBAN = "IT15L0760117400001007214826"
-_BOLLETTINO_PRINT_AUTHORIZATION = "AUT.DB/SISB/36211 DEL 5/9/2012"
-_BOLLETTINO_ACCOUNT_NAME_LINES = (
-    "CONSORZIO DI BONIFICA DELL'ORISTANESE -",
-    "RISCOSSIONE QUOTE ASSOCIATIVE",
-)
+logger = logging.getLogger(__name__)
+_BOLLETTINO_SAMPLE_AUTHORIZATION = "AUT.DB/SISB/XXXXX DEL XX/XX/XXXX"
+# Payer-name font steps (pt) and the "eseguito da" box on the narrower versamento slip.
+_BOLLETTINO_PAYER_FONT_STEPS = (8.25, 7.5, 6.75, 6.0)
+_BOLLETTINO_PAYER_BOX_WIDTH_MM = 63.5
+# max-height 17mm minus a 0.3mm margin so the last line is never clipped.
+_BOLLETTINO_PAYER_BOX_HEIGHT_MM = 16.7
+_BOLLETTINO_ADDRESS_FONT_PT = 7.05
+_BOLLETTINO_ADDRESS_GAP_MM = 0.7
+# The slip text is OCR-B, a monospaced face with a 0.723 em advance (measured on the rendered PDF).
+_BOLLETTINO_GLYPH_WIDTH_EM = 0.723
+_PT_TO_MM = 25.4 / 72
 _CODE128_PATTERNS = (
     "212222",
     "222122",
@@ -157,7 +191,6 @@ _CODE128_START_C = 105
 _CODE128_STOP = 106
 _HTML_BR_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
-_NON_DIGIT_RE = re.compile(r"\D+")
 _GAIA_ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
 _OCR_B_FONT_BASE64 = (_GAIA_ASSETS_DIR / "OCRB.otf.b64").read_text(encoding="ascii").strip()
 _GAIA_CBO_LOGO_CANDIDATES = (
@@ -170,7 +203,7 @@ REGISTERED_MAIL_NOTIFICATION_AMOUNT = Decimal("11.55")
 
 
 def reminder_storage_dir() -> Path:
-    path = Path(tempfile.gettempdir()) / "gaia_ruolo_tributi_reminders"
+    path = Path(settings.ruolo_reminder_storage_path)
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -294,56 +327,21 @@ def _generate_gaia_proposal_pdf(payload: dict[str, Any], *, output_path: Path) -
         prefix="gaia_tributi_proposal_",
         dir=str(temp_parent) if temp_parent is not None else None,
     ) as temp_dir:
-        working_dir = Path(temp_dir)
-        main_pdf_path = _render_gaia_html_to_pdf(
-            _gaia_proposal_html(payload, include_partitario=False, include_bollettino=False),
-            chromium_binary=chromium_binary,
-            working_dir=working_dir,
-            stem=f"{output_path.stem}_main",
-        )
-        partitario_pdf_path = _render_gaia_html_to_pdf(
-            _gaia_proposal_html(payload, include_main=False, include_bollettino=False),
-            chromium_binary=chromium_binary,
-            working_dir=working_dir,
-            stem=f"{output_path.stem}_partitario",
-        )
-        bollettino_pdf_path = _render_gaia_html_to_pdf(
-            _gaia_proposal_html(payload, include_main=False, include_partitario=False),
-            chromium_binary=chromium_binary,
-            working_dir=working_dir,
-            stem=f"{output_path.stem}_bollettino",
-        )
-        _merge_pdf_files([main_pdf_path, partitario_pdf_path, bollettino_pdf_path], output_path=output_path)
+        pdf_paths = _render_gaia_proposal_sections(payload, chromium_binary=chromium_binary, working_dir=Path(temp_dir), stem=output_path.stem)
+        _merge_pdf_files(pdf_paths, output_path=output_path)
 
 
-def _render_gaia_html_to_pdf(
-    html_text: str,
-    *,
-    chromium_binary: str,
-    working_dir: Path,
-    stem: str,
-) -> Path:
-    html_path = working_dir / f"{stem}.html"
-    pdf_path = working_dir / f"{stem}.pdf"
-    html_path.write_text(html_text, encoding="utf-8")
-    subprocess.run(
-        [
-            chromium_binary,
-            "--headless",
-            "--disable-gpu",
-            "--no-sandbox",
-            "--no-pdf-header-footer",
-            f"--print-to-pdf={pdf_path}",
-            html_path.as_uri(),
-        ],
-        check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    if not pdf_path.exists():
-        raise RuntimeError("Conversione PDF template GAIA non riuscita")
-    return pdf_path
+_GAIA_PROPOSAL_SECTIONS = (
+    ("main", {"include_partitario": False, "include_bollettino": False}),
+    ("partitario", {"include_main": False, "include_bollettino": False}),
+    ("bollettino", {"include_main": False, "include_partitario": False}),
+)
+
+
+def _render_gaia_proposal_sections(payload: dict[str, Any], *, chromium_binary: str, working_dir: Path, stem: str) -> list[Path]:
+    # One PDF per section; the TD 896 slip only when the year rules print it.
+    sections = _GAIA_PROPOSAL_SECTIONS if payload.get("print_bollettino", True) else _GAIA_PROPOSAL_SECTIONS[:2]
+    return [_render_gaia_html_to_pdf(_gaia_proposal_html(payload, **flags), chromium_binary=chromium_binary, working_dir=working_dir, stem=f"{stem}_{name}") for name, flags in sections]
 
 
 def _merge_pdf_files(pdf_paths: Iterable[Path], *, output_path: Path) -> None:
@@ -470,31 +468,7 @@ def _gaia_proposal_html(
     field_values = _batch_template_field_values(payload)
     yearly_rows = _batch_yearly_row_values(payload)
     partitario_sections_html = _gaia_partitario_sections_html(_batch_partitario_lines(payload))
-    cbo_logo_html = _gaia_logo_html(
-        candidates=_GAIA_CBO_LOGO_CANDIDATES,
-        alt="Logo Consorzio di Bonifica dell'Oristanese",
-        fallback="CBO",
-    )
-    pagopa_logo_html = _gaia_logo_html(
-        candidates=_GAIA_PAGOPA_LOGO_CANDIDATES,
-        alt="Logo pagoPA",
-        fallback="pagoPA",
-    )
     notification_amount = _format_template_number(payload.get("notification_amount") or REGISTERED_MAIL_NOTIFICATION_AMOUNT)
-    summary_rows = "".join(
-        "<tr>"
-        f"<td>{html.escape(row['Anno_Ruolo'])}</td>"
-        f"<td class=\"notice-number\">{html.escape(row['Rif_Ruolo'])}</td>"
-        f"<td>{html.escape(row['M_648'])}</td>"
-        f"<td>{html.escape(row['M_668'])}</td>"
-        f"<td>{html.escape(row['M_985'])}</td>"
-        f"<td>{html.escape(row['Magg_Applicate'])}</td>"
-        f"<td>{html.escape(row['Interessi'])}</td>"
-        f"<td>{html.escape(row['Riscosso'])}</td>"
-        "<td>0,00</td>"
-        "</tr>"
-        for row in yearly_rows
-    )
     return f"""<!doctype html>
 <html lang="it">
 <head>
@@ -503,36 +477,28 @@ def _gaia_proposal_html(
 <style>@font-face {{ font-family: "OCR B"; src: url("data:font/otf;base64,{_OCR_B_FONT_BASE64}") format("opentype"); font-style: normal; font-weight: 400; }}
 @page {{ size: A4; margin: 0; }} @page bollettino {{ size: A4 landscape; margin: 0; }}
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; color: #17231e; font-family: Arial, Helvetica, sans-serif; font-size: 10.2pt; line-height: 1.28; }}
+body {{ margin: 0; color: #1c2633; font-family: Arial, Helvetica, sans-serif; font-size: 10.2pt; line-height: 1.28; }}
 .page {{ width: 210mm; min-height: 297mm; break-after: page; page-break-after: always; position: relative; padding: 12mm 18mm 12mm 13mm; }}
 .page:last-child {{ break-after: auto; page-break-after: auto; }}
-.front {{ font-size: 11.45pt; line-height: 1.28; }}
-.header {{ display: grid; grid-template-columns: 39mm 1fr 39mm; align-items: center; gap: 5mm; padding-bottom: 5mm; border-bottom: 1.6pt solid #1f5d45; }}
-.brand {{ display: grid; place-content: center; position: relative; height: 23mm; border-radius: 4mm; border: 1pt solid #d9e3dd; font-weight: 900; text-align: center; overflow: hidden; }}
-.brand svg {{ display: block; width: 100%; height: 100%; }}
-.logo-image {{ display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }}
-.brand.cbo {{ color: #213d66; font-size: 23pt; letter-spacing: -1.5pt; }}
-.brand.cbo .logo-image {{ inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }}
-.brand.pagopa {{ justify-self: end; width: 39mm; color: #0b6eb4; font-size: 15pt; }}
-.head-title {{ text-align: center; }}
-.head-title h1 {{ margin: 0; font-family: Georgia, serif; font-size: 21.5pt; line-height: 1.05; }}
-.head-title p {{ margin: 1.5mm 0 0; font-weight: 700; font-size: 10.2pt; }}
-.notice-title {{ margin: 5mm 0 4.5mm; padding: 3mm 4mm; background: linear-gradient(90deg, #1f5d45, #2c7558); color: white; border-radius: 2.5mm; font-weight: 800; text-align: center; font-size: 13.2pt; }}
+.front {{ font-size: 10.2pt; line-height: 1.24; padding-top: 10mm; padding-bottom: 10mm; }}
+{NOTICE_BRANDING_CSS}
+{PAYMENT_DEADLINE_CSS}
+.notice-title {{ margin: 3mm 0 3.5mm; padding: 2.5mm 4mm; background: linear-gradient(90deg, #2b5793, #3e72b3); color: white; border-radius: 2.5mm; font-weight: 800; text-align: center; font-size: 13.2pt; }}
 .grid-2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }}
-.card {{ border: 1pt solid #cfd8d2; border-radius: 3mm; overflow: hidden; background: #fff; }}
-.card h2 {{ margin: 0; padding: 2.4mm 3mm; background: #e7f0ea; color: #1f5d45; font-size: 10.2pt; text-transform: uppercase; letter-spacing: .4pt; }}
-.body {{ padding: 3mm; }}
-.kv {{ display: grid; grid-template-columns: 28mm 1fr; gap: 1.2mm 2mm; }}
-.kv b {{ color: #5b6b63; font-size: 8.9pt; }}
+.card {{ border: 1pt solid #ccd7e5; border-radius: 3mm; overflow: hidden; background: #fff; }}
+.card h2 {{ margin: 0; padding: 2mm 3mm; background: #eaf0f7; color: #2b5793; font-size: 10.2pt; text-transform: uppercase; letter-spacing: .4pt; }}
+.body {{ padding: 2.5mm; }}
+.kv {{ display: grid; grid-template-columns: 28mm 1fr; gap: .6mm 2mm; }}
+.kv b {{ color: #5b6b80; font-size: 8.9pt; }}
 .recipient {{ font-weight: 800; font-size: 11.3pt; }}
-.pay-band {{ margin-top: 5mm; display: grid; grid-template-columns: 56mm 1fr; gap: 4mm; align-items: stretch; }}
-.amount {{ background: #f8f5ec; border: 1.3pt solid #b18b3d; border-radius: 3mm; padding: 4mm; }}
-.amount .label {{ text-transform: uppercase; color: #745821; font-size: 8.7pt; font-weight: 800; letter-spacing: .4pt; }}
-.amount .euro {{ font-family: Georgia, serif; font-size: 28pt; color: #1f5d45; font-weight: 900; margin: 1.5mm 0; }}
-.instructions {{ border-left: 3pt solid #1f5d45; padding-left: 4mm; }}
-.instructions h2 {{ margin: 0 0 2mm; color: #1f5d45; font-size: 13pt; }}
+.pay-band {{ margin-top: 3mm; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; align-items: stretch; }}
+.amount {{ background: #f2f6fa; border: 1.3pt solid #2b5793; border-radius: 3mm; padding: 3mm; margin-right: 4mm; }}
+.amount .label {{ text-transform: uppercase; color: #2b5793; font-size: 8.7pt; font-weight: 800; letter-spacing: .4pt; }}
+.amount .euro {{ font-size: 20pt; color: #2b5793; font-weight: 900; margin: 1mm 0; white-space: nowrap; }}
+.instructions {{ border-left: 3pt solid #2b5793; padding-left: 4mm; min-width: 0; overflow-wrap: anywhere; font-size: 9.2pt; line-height: 1.16; }}
+.instructions h2 {{ margin: 0 0 2mm; color: #2b5793; font-size: 13pt; }}
 .instructions p {{ margin: 1mm 0; }}
-.summary {{ margin-top: 4mm; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.05pt; }}
+.summary {{ margin-top: 3mm; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.05pt; }}
 .summary col.role {{ width: 13%; }}
 .summary col.notice {{ width: 16%; }}
 .summary col.opere {{ width: 14%; }}
@@ -542,28 +508,27 @@ body {{ margin: 0; color: #17231e; font-family: Arial, Helvetica, sans-serif; fo
 .summary col.interessi {{ width: 8%; }}
 .summary col.versate {{ width: 10%; }}
 .summary col.spese {{ width: 6%; }}
-.summary th {{ background: #eef3f0; color: #1f5d45; border: 1px solid #cfd8d2; padding: 1mm .75mm; text-align: left; overflow-wrap: anywhere; }}
-.summary td {{ border: 1px solid #cfd8d2; padding: 1.05mm .75mm; text-align: right; }}
+.summary th {{ background: #f0f4f9; color: #2b5793; border: 1px solid #ccd7e5; padding: 1mm .75mm; text-align: left; overflow-wrap: anywhere; }}
+.summary td {{ border: 1px solid #ccd7e5; padding: .75mm .75mm; text-align: right; }}
 .summary td:first-child {{ text-align: left; font-weight: 800; }}
 .summary .notice-number {{ white-space: nowrap; text-align: left; font-size: 7.35pt; letter-spacing: -.12pt; }}
-.note {{ margin-top: 3mm; padding-top: 2.4mm; border-top: 1px solid #cfd8d2; font-size: 9.15pt; line-height: 1.16; color: #2e3934; text-align: justify; }}
-.rateization-note {{ margin-top: 2.5mm; padding: 2mm 3mm; background: #fdf2e0; border: 1pt solid #b18b3d; border-radius: 2mm; font-size: 9.15pt; line-height: 1.2; color: #5c4413; }}
+.note {{ margin-top: 2mm; padding-top: 2mm; border-top: 1px solid #ccd7e5; font-size: 9.15pt; line-height: 1.16; color: #344154; text-align: justify; }}
+.rateization-note {{ margin-top: 2mm; padding: 1.5mm 3mm; background: #eaf0f7; border: 1pt solid #2b5793; border-radius: 2mm; font-size: 9.15pt; line-height: 1.2; color: #244a7d; }}
 .privacy {{ margin-top: 1.6mm; }}
-.rev {{ position: absolute; bottom: 0; left: 0; font-size: 7.5pt; color: #5b6b63; }}
+.rev {{ position: absolute; bottom: 0; left: 0; font-size: 7.5pt; color: #5b6b80; }}
 .legal h2 {{ text-align: center; margin: 0 0 2.4mm; font-size: 10.2pt; font-weight: 800; }}
-.legal-copy {{ font-size: 8.75pt; line-height: .97; padding-bottom: 16mm; width: 100%; }}
-.legal-copy p {{ margin: 0 0 .08mm; text-align: justify; }}
-.legal-copy ul {{ margin: -.55mm 0 .16mm 8mm; padding: 0; }}
+.legal-copy {{ font-size: 7.75pt; line-height: 1.05; padding-bottom: 24mm; width: 100%; }}
+.legal-copy p {{ margin: 0 0 .8mm; text-align: justify; }}
+.legal-copy ul {{ margin: -.6mm 0 .8mm 8mm; padding: 0; }}
 .legal-copy li {{ margin: 0; padding: 0; }}
 .warning em {{ font-style: italic; text-decoration: underline; }}
-.signature {{ position: absolute; right: 0; bottom: 4mm; width: 78mm; text-align: center; font-family: Georgia, 'Times New Roman', serif; color: #1a211d; }}
+.signature {{ position: absolute; right: 25mm; bottom: 12mm; width: 78mm; text-align: center; font-family: Georgia, 'Times New Roman', serif; color: #1d2633; }}
 .signature .title {{ font-size: 7.8pt; font-weight: 700; letter-spacing: .25pt; }}
 .signature .name {{ font-size: 8.4pt; font-weight: 600; margin-top: .3mm; }}
-.signature .rule {{ width: 38mm; border-top: .7pt solid #87958e; margin: 1mm auto .75mm; }}
-.signature .note {{ font-size: 5.9pt; line-height: 1.05; color: #39443f; border: 0; margin: 0; padding: 0; }}
+.signature .rule {{ width: 38mm; border-top: .7pt solid #8797ad; margin: 1mm auto .75mm; }}
+.signature .note {{ font-size: 5.9pt; line-height: 1.05; color: #3f4b5d; border: 0; margin: 0; padding: 0; text-align: center; }}
 .bollettino-page {{ page: bollettino; width: 297mm; min-height: 210mm; padding: 0; overflow: hidden; color: #000; background: #fff; }}
 .bollettino-sheet {{ position: absolute; inset: 0; width: 297mm; height: 210mm; overflow: hidden; font: 9.8pt Arial, Helvetica, sans-serif; }}
-.bollettino-landscape {{ position: absolute; inset: 0; width: 297mm; height: 210mm; overflow: hidden; }}
 .bollettino-methods {{ position: absolute; top: 5.5mm; left: 6.5mm; right: 6.5mm; height: 52mm; }}
 .bollettino-methods h2 {{ position: absolute; top: 0; left: 0; right: 0; margin: 0; text-align: center; font-size: 11pt; }}
 .bollettino-methods-box {{ position: absolute; left: 0; right: 0; top: 8.5mm; bottom: 0; border: 1.2pt solid #111; overflow: hidden; }}
@@ -574,54 +539,54 @@ body {{ margin: 0; color: #17231e; font-family: Arial, Helvetica, sans-serif; fo
 .bollettino-bonifico {{ position: absolute; top: 62.5mm; left: 6.5mm; right: 6.5mm; height: 25mm; border: 1.2pt solid #000; padding: 4mm; text-align: center; }}
 .bollettino-bonifico h3 {{ margin: 0 0 5mm; font-size: 9.8pt; text-transform: uppercase; }}
 .bollettino-bonifico p {{ margin: 2mm 0; }}
+.bollettino-print-instructions {{ position: absolute; top: 97.5mm; left: 6.5mm; right: 6.5mm; font: 7.4pt/1.3 Arial, Helvetica, sans-serif; text-align: center; }}
 .bollettino-coupons {{ position: absolute; left: 0; bottom: 0; width: 297mm; height: 102mm; display: grid; grid-template-columns: 132mm 165mm; gap: 0; font-family: "OCR B", monospace; }}
 .bollettino-slip {{ height: 102mm; min-height: 0; padding: 0; position: relative; color: #000; border-top: 1pt solid #000; overflow: hidden; }}
 .bollettino-slip.accredito {{ border-left: 1pt solid #000; }} .bollettino-slip.accredito::after {{ content: ""; position: absolute; left: 0; right: 0; top: 83mm; border-top: .4pt solid #ccc; }}
 .bollettino-slip .band {{ position: absolute; left: 0; right: 0; top: 0; height: 4mm; padding: .6mm 6mm 0; background: #ccc; border-bottom: .8pt solid #000; color: #000; font: 6.6pt Arial, sans-serif; text-transform: uppercase; display: flex; justify-content: space-between; }}
-.bollettino-logo-cbo {{ position: absolute; left: 6mm; top: 7.5mm; width: 20mm; height: 15mm; display: flex; align-items: center; justify-content: center; }}
-.bollettino-logo-cbo img {{ max-width: 20mm; max-height: 15mm; object-fit: contain; filter: grayscale(100%); }}
-.bollettino-euro-block {{ position: absolute; top: 7.5mm; left: 7.5mm; width: 13mm; text-align: center; }}
+.bollettino-logo-cbo {{ position: absolute; left: 6mm; top: 5.5mm; width: 20mm; height: 13mm; display: flex; align-items: center; justify-content: center; }}
+.bollettino-logo-cbo img {{ max-width: 20mm; max-height: 13mm; object-fit: contain; filter: grayscale(100%); }}
+.bollettino-euro-block {{ position: absolute; top: 7.5mm; left: 7.24mm; white-space: nowrap; }} .bollettino-euro-block .bollettino-small-label, .bollettino-euro-block .bollettino-td {{ display: inline-block; margin-right: 1.2mm; }}
 .bollettino-slip.versamento .bollettino-euro-block {{ left: 28mm; }}
-.bollettino-euro-mark {{ width: 7mm; height: 7mm; margin: 0 auto .6mm; background: #000; color: white; display: grid; place-content: center; font: 800 13pt Georgia, serif; }}
+.bollettino-euro-mark {{ width: 7mm; height: 7mm; margin: 0 0 .9mm; background: #000; color: white; display: grid; place-content: center; font: 800 13pt Georgia, serif; }}
 .bollettino-small-label {{ font: 6.5pt Arial, sans-serif; text-transform: uppercase; color: #ccc; }}
-.bollettino-account-row {{ position: absolute; top: 10mm; left: 23mm; right: 40mm; white-space: nowrap; }}
-.bollettino-slip.versamento .bollettino-account-row {{ left: 44mm; }}
+.bollettino-account-row {{ position: absolute; top: 8.9mm; left: 18.74mm; white-space: nowrap; font-size: 0; }} .bollettino-account-row .bollettino-small-label {{ display: inline-block; width: 14mm; margin-right: 1.5mm; text-align: right; }}
+.bollettino-slip.versamento .bollettino-account-row {{ left: 42.9mm; }}
 .bollettino-account, .bollettino-td {{ font: 10pt "OCR B", monospace; letter-spacing: 0; color: #000; }}
-.bollettino-amount-row {{ position: absolute; top: 10mm; right: 7.5mm; width: 31mm; text-align: right; }}
+.bollettino-amount-row {{ position: absolute; top: 8.9mm; left: 104.24mm; white-space: nowrap; font-size: 0; }} .bollettino-slip.versamento .bollettino-amount-row {{ left: auto; right: 3mm; }} .bollettino-amount-row > div {{ display: inline-block; }} .bollettino-amount-row .bollettino-small-label {{ width: 10mm; margin-right: 1.5mm; text-align: right; }}
 .bollettino-amount {{ font: 10pt "OCR B", monospace; letter-spacing: 0; color: #000; }}
-.bollettino-iban {{ position: absolute; top: 16.5mm; left: 7.5mm; right: 6mm; display: flex; justify-content: center; gap: 2mm; align-items: center; white-space: nowrap; color: #ccc; }}
-.bollettino-slip.versamento .bollettino-iban {{ left: 39mm; right: 3mm; }}
+.bollettino-iban {{ position: absolute; top: 16.1mm; left: 7.5mm; right: 6mm; display: flex; justify-content: center; gap: 2mm; align-items: center; white-space: nowrap; color: #ccc; }}
+.bollettino-slip.versamento .bollettino-iban {{ left: 42mm; right: 1mm; }}
 .bollettino-boxes {{ display: grid; grid-template-columns: repeat(27, 2.52mm); width: max-content; white-space: nowrap; }}
 .bollettino-boxes span {{ height: 3.8mm; border: .4pt solid #ccc; border-right: 0; display: grid; place-content: center; font-size: 7.7pt; line-height: 1; }}
 .bollettino-boxes span:last-child {{ border-right: .4pt solid #ccc; }}
-.bollettino-intestato-label {{ position: absolute; top: 24.5mm; left: 7.5mm; }}
-.bollettino-intestato {{ position: absolute; top: 28mm; left: 7.5mm; right: 7.5mm; font: 10pt/1.12 "OCR B", monospace; letter-spacing: 0; color: #000; }}
+.bollettino-intestato-label {{ position: absolute; top: 21.3mm; left: 7.5mm; }}
+.bollettino-intestato {{ position: absolute; top: 24.1mm; left: 7.5mm; right: 7.5mm; font: 10pt/1.12 "OCR B", monospace; letter-spacing: 0; color: #000; }}
 .bollettino-eseguito {{ position: absolute; top: 35mm; left: 7.5mm; right: 61mm; max-height: 17mm; overflow: hidden; font-size: 8.25pt; line-height: 1.05; color: #000; }}
 .bollettino-eseguito-address {{ display: block; margin-top: .7mm; font-size: 7.05pt; line-height: 1.04; white-space: normal; overflow-wrap: break-word; }}
-.bollettino-slip.accredito .bollettino-eseguito {{ left: 58.5mm; right: 4mm; top: 35mm; max-height: 27mm; }}
-.bollettino-details {{ position: absolute; left: 7.5mm; right: 61mm; top: 58.5mm; font-size: 9.1pt; line-height: 1.18; }}
+.bollettino-slip.accredito .bollettino-eseguito {{ left: 58.5mm; right: 4mm; top: 35mm; max-height: 27mm; }} .bollettino-eseguito.payer-fit-1 {{ font-size: 7.5pt; }} .bollettino-eseguito.payer-fit-2 {{ font-size: 6.75pt; }} .bollettino-eseguito.payer-fit-3 {{ font-size: 6pt; }}
+.bollettino-details {{ position: absolute; left: 7.5mm; right: 56mm; top: 58.5mm; font-size: 8pt; line-height: 1.18; }}
 .bollettino-slip.accredito .bollettino-details {{ display: none; }}
-.bollettino-customer {{ position: absolute; left: 7.5mm; top: 42mm; font: 10pt "OCR B", monospace; letter-spacing: 0; color: #000; }}
+.bollettino-customer {{ position: absolute; left: 7.5mm; top: 40.9mm; font: 10pt "OCR B", monospace; letter-spacing: 0; color: #000; }}
 .bollettino-barcode-svg {{ position: absolute; left: 59mm; top: 64mm; width: 93mm; height: 12mm; display: block; }}
-.bollettino-barcode-number {{ position: absolute; left: 59mm; top: 76.3mm; width: 93mm; text-align: center; font: 5.8pt Arial, Helvetica, sans-serif; letter-spacing: .15pt; color: #000; }}
-.bollettino-barcode-note {{ position: absolute; left: 59mm; top: 79.2mm; width: 93mm; text-align: center; font: 4.9pt Arial, Helvetica, sans-serif; color: #ccc; text-transform: uppercase; }}
+.bollettino-barcode-number {{ position: absolute; left: 59mm; top: 76.3mm; width: 93mm; text-align: center; font: 7.9pt/1 Arial, Helvetica, sans-serif; letter-spacing: 0; color: #000; }}
+.bollettino-barcode-note {{ position: absolute; left: 59mm; top: 79.6mm; width: 93mm; text-align: center; font: 4.9pt Arial, Helvetica, sans-serif; color: #ccc; text-transform: uppercase; }}
 .bollettino-postmark {{ position: absolute; width: 55mm; height: 34mm; top: 49mm; border: .65pt dashed #ccc; text-align: center; color: #ccc; }}
-.bollettino-slip.versamento .bollettino-postmark {{ right: 0; }}
+.bollettino-slip.versamento .bollettino-postmark {{ right: 0; height: 33.2mm; }}
 .bollettino-slip.accredito .bollettino-postmark {{ left: 0; }}
 .bollettino-postmark-label {{ margin-top: 10mm; font: 6.2pt Arial, Helvetica, sans-serif; text-transform: uppercase; letter-spacing: .18pt; }}
-.bollettino-slip.accredito .bollettino-postmark-label {{ margin-top: 10mm; }}
 .bollettino-postmark-code {{ font: 5.5pt Arial, Helvetica, sans-serif; color: #ccc; line-height: 1; }}
 .bollettino-datamatrix {{ position: absolute; right: 3.125mm; top: 82.625mm; width: 48.75mm; height: 18.75mm; display: block; }}
-.bollettino-codeline {{ position: absolute; left: 0; right: 0; top: 91.7mm; height: 3.6mm; font: 10pt/3.6mm "OCR B", monospace; letter-spacing: 0; color: #000; white-space: nowrap; z-index: 1; }}
+.bollettino-codeline {{ position: absolute; left: 0; right: 0; top: 91.25mm; height: 3.6mm; font: 10pt/3.6mm "OCR B", monospace; letter-spacing: -.03pt; color: #000; white-space: nowrap; z-index: 1; }}
 .bollettino-codeline span {{ position: absolute; top: 0; }}
-.bollettino-codeline .field-customer {{ left: 7.5mm; }}
-.bollettino-codeline .field-amount {{ left: 74mm; }}
-.bollettino-codeline .field-account {{ left: 108mm; }}
-.bollettino-codeline .field-td {{ right: 7.5mm; text-align: right; }}
+.bollettino-codeline .field-customer {{ right: 106.68mm; }}
+.bollettino-codeline .field-amount {{ right: 60.96mm; }}
+.bollettino-codeline .field-account {{ right: 22.86mm; }}
+.bollettino-codeline .field-td {{ right: 7.62mm; }}
 .bollettino-authorization {{ position: absolute; right: 8mm; top: 4.8mm; color: #ccc; font: 5.8pt Arial, Helvetica, sans-serif; letter-spacing: .2pt; }}
 .partitario-page {{ break-before: page; page-break-before: always; min-height: 297mm; }}
 .partitario-page:first-child {{ break-before: auto; page-break-before: auto; }}
-.partitario-title {{ margin: 0 0 3mm; color: #1f5d45; font: 800 14pt Arial, sans-serif; border-bottom: 1.2pt solid #1f5d45; padding-bottom: 2mm; }}
+.partitario-title {{ margin: 0 0 3mm; color: #2b5793; font: 800 14pt Arial, sans-serif; border-bottom: 1.2pt solid #2b5793; padding-bottom: 2mm; }}
 .partitario {{ font-family: "Courier New", monospace; font-size: 10.45pt; line-height: 1.14; max-width: 100%; color: #111; }}
 .partitario-line {{ display: block; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }}
 </style>
@@ -629,11 +594,7 @@ body {{ margin: 0; color: #17231e; font-family: Arial, Helvetica, sans-serif; fo
 <body>
 {f'''
 <section class="page front">
-  <div class="header">
-    <div class="brand cbo">{cbo_logo_html}</div>
-    <div class="head-title"><h1>Consorzio di Bonifica<br>dell'Oristanese</h1><p>DPGRS N. 239 del 04.12.96</p></div>
-    <div class="brand pagopa">{pagopa_logo_html}</div>
-  </div>
+  {notice_header_html()}
   <div class="notice-title">AVVISO/SOLLECITO DI PAGAMENTO N. {html.escape(field_values['Avviso_n'])}<br>{html.escape(field_values['Oggetto_Ruoli'])}</div>
   <div class="grid-2">
     <div class="card"><h2>Ente creditore</h2><div class="body kv">
@@ -648,27 +609,33 @@ body {{ margin: 0; color: #17231e; font-family: Arial, Helvetica, sans-serif; fo
     </div></div>
   </div>
   <div class="pay-band">
-    <div class="amount"><div class="label">Quanto e quando pagare</div><div class="euro">€. {html.escape(field_values['Complessivo'])}</div><div><b>entro il {html.escape(field_values['Scadenza'])}</b><br>UNICA SOLUZIONE</div></div>
-    <div class="instructions"><h2>Come pagare</h2><p>Il pagamento potrà essere effettuato mediante bonifico bancario al Conto Corrente:</p><p><b>Intestato a:</b> CONSORZIO DI BONIFICA DELL'ORISTANESE - RISCOSSIONE QUOTE ASSOCIATIVE</p><p><b>IBAN:</b> IT15L0760117400001007214826</p><p><b>Causale:</b> {html.escape(field_values['CodFiscale'])}; {html.escape(field_values['Avviso_n'])}</p></div>
+    <div class="amount"><div class="label">Quanto e quando pagare</div><div class="euro">€. {html.escape(field_values['Complessivo'])}</div><div>UNICA SOLUZIONE<br>{front_payment_due_html(payload, _sorted_payload_years(payload, _batch_yearly_values(payload)), _gaia_bollettino_due_date)}</div><p class="installment-request">Si può richiedere, direttamente presso gli uffici dell&rsquo;Ente, una diversa dilazione del pagamento</p></div>
+    <div class="instructions"><h2>Come pagare</h2><p>Il pagamento potrà essere effettuato anche mediante bonifico bancario al Conto Corrente:</p><p><b>intestato a:</b> Consorzio di Bonifica dell'Oristanese - Riscossione quote associative</p><p><b>IBAN:</b> IT15L0760117400001007214826</p><p><b>Causale:</b> {html.escape(field_values['CodFiscale'])}; {html.escape(field_values['Avviso_n'])}</p><div class="payment-already-made"><h3>PAGAMENTO GIÀ EFFETTUATO</h3><p>Qualora il pagamento sia già stato effettuato, si invita a darne comunicazione all'indirizzo catasto@bonificaoristanese.it, indicando il numero dell'avviso e allegando copia della ricevuta, per consentire le opportune verifiche e l'eventuale aggiornamento della posizione contributiva.</p></div></div>
   </div>
-  <table class="summary"><colgroup><col class="role"><col class="notice"><col class="opere"><col class="utenza"><col class="quota"><col class="magg"><col class="interessi"><col class="versate"><col class="spese"></colgroup><thead><tr><th>Ruolo</th><th>Numero avviso</th><th>0648 Opere irrigue</th><th>0668 Utenza</th><th>0985 Quota istituzionale</th><th>Magg.</th><th>Interessi</th><th>Somme versate</th><th>Altre spese</th></tr></thead><tbody>{summary_rows}<tr><td>SN01 Spese Notifica</td><td colspan="7"></td><td>{html.escape(notification_amount)}</td></tr></tbody></table>
+  {notice_summary_html(yearly_rows, notification_amount, payload.get('payer_assignment'))}
   {_gaia_rateization_residual_note_html(payload)}
+  {payment_deadline_html(payload)}
+  {notice_portal_html(payload)}
   <div class="note">
-    Si può richiedere, direttamente presso gli uffici dell'Ente, una diversa dilazione del pagamento. Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede nei seguenti giorni: Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150212.
+    Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede nei seguenti giorni: Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150212. È possibile consultare il sito internet www.bonificaoristanese.it per una migliore individuazione delle proprietà assoggettate a tributo, degli indici applicati nel calcolo, e la normativa inerente l&rsquo;attività istituzionale dell&rsquo;Ente.
+  </div>
+  <div class="notice-footer">
+    {notice_enforcement_html(payload)}
+    {notice_contacts_html()}
     <div class="privacy"><strong>INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI:</strong> lo scrivente Consorzio, titolare del trattamento dei dati personali, li utilizza esclusivamente per le finalità istituzionali previste dalla legge, anche quando comunicate a terzi. Il trattamento dei Suoi dati avviene anche mediante l'utilizzo di strumenti elettronici, con logistiche strettamente correlate alle predette finalità nel rispetto del D.LGS n. 196/2003.</div>
   </div>
   <div class="rev">Rev.2026/01</div>
 </section>
 <section class="page legal">
   <h2>Comunicazioni per il Contribuente</h2>
-  <div class="legal-copy">{_gaia_legal_html(field_values)}</div>
+  <div class="legal-copy">{legal_page_html(_extract_gaia_legal_blocks(_default_batch_reminder_template_path()), field_values, _sorted_payload_years(payload, _batch_yearly_values(payload)))}</div>
   <div class="signature"><div class="title">IL DIRETTORE GENERALE</div><div class="name">Dott. Maurizio Scanu</div><div class="rule"></div><div class="note">Sottoscrizione originale sostituita da firma a stampa<br>ex art. 3 D. Lgs. n. 39 del 12.02.1993 - Giusta Det. DG n. 01/2022</div></div>
 </section>
 ''' if include_main else ''}
 {partitario_sections_html if include_partitario else ''}
 {f'''
 <section class="page bollettino-page">
-{_gaia_bollettino_html(field_values, payload)}
+{bollettino_layout_html({**field_values, 'Scadenza': bollettino_deadline_date(payload, _gaia_bollettino_due_date)}, payload, render_v1=_gaia_bollettino_html, render_barcode=_gaia_bollettino_code128_svg, causale=_gaia_bollettino_causale(payload))}
 </section>
 ''' if include_bollettino else ''}
 </body>
@@ -699,13 +666,6 @@ def _gaia_partitario_lines_html(lines: Iterable[str]) -> str:
         f'<div class="partitario-line">{html.escape(line) if line else "&nbsp;"}</div>'
         for line in lines
     )
-
-
-def _gaia_legal_html(field_values: dict[str, str]) -> str:
-    legal_blocks = _extract_gaia_legal_blocks(_default_batch_reminder_template_path())
-    if legal_blocks:
-        return _gaia_legal_blocks_html(legal_blocks, field_values)
-    return _gaia_fallback_legal_html(field_values)
 
 
 def _extract_gaia_legal_blocks(template_path: Path) -> list[dict[str, Any]]:
@@ -759,74 +719,10 @@ def _is_word_list_paragraph(element: ET.Element) -> bool:
     return element.find(".//w:numPr", WORD_NAMESPACES) is not None
 
 
-def _gaia_legal_blocks_html(blocks: list[dict[str, Any]], field_values: dict[str, str]) -> str:
-    chunks: list[str] = []
-    in_list = False
-    for block in blocks:
-        text = _replace_legal_placeholders(str(block["text"]), field_values)
-        if block["list"]:
-            if not in_list:
-                chunks.append("<ul>")
-                in_list = True
-            chunks.append(f"<li>{html.escape(text)}</li>")
-            continue
-        if in_list:
-            chunks.append("</ul>")
-            in_list = False
-        chunks.append(_gaia_legal_paragraph_html(text))
-    if in_list:
-        chunks.append("</ul>")
-    return "\n".join(chunks)
-
-
-def _replace_legal_placeholders(text: str, field_values: dict[str, str]) -> str:
-    for field_name, value in field_values.items():
-        text = text.replace(f"«{field_name}»", value)
-    return text
-
-
-def _gaia_legal_paragraph_html(text: str) -> str:
-    labels = (
-        "Informazioni di carattere generale.",
-        "Informazioni sul tributo.",
-        "Scadenza del Pagamento:",
-        "Determinazione del Contributo.",
-        "Detraibilità del contributo.",
-        "Modalità di ricorso al presente avviso di pagamento.",
-        "Richiesta di Voltura / Variazione:",
-        "Informazione sulla riscossione mediante Avvisi di Pagamento:",
-        "AVVERTENZA IMPORTANTE:",
-    )
-    for label in labels:
-        if text.startswith(label):
-            return f"<p><strong>{html.escape(label)}</strong>{html.escape(text[len(label) :])}</p>"
-    return f"<p>{html.escape(text)}</p>"
-
-
-def _gaia_fallback_legal_html(field_values: dict[str, str]) -> str:
-    tax_code = html.escape(field_values["CodFiscale"])
-    notice_number = html.escape(field_values["Avviso_n"])
-    return f"""
-    <p><strong>Informazioni di carattere generale.</strong> Il Consorzio di Bonifica dell'Oristanese è un Ente Pubblico ex art. 59 R.D. 215/1933 e art. 14 L.R. 06/2008. Il contributo consortile costituisce la quota dovuta da ciascun consorziato per le spese di manutenzione e gestione delle opere di bonifica, nonché per le spese di funzionamento dell'Ente. Sono tenuti al pagamento i proprietari di terreni ricadenti nel perimetro consortile e serviti dalla rete consortile di distribuzione dell'acqua ad uso irriguo. I contributi di bonifica sono oneri reali sulla proprietà, sono esigibili con le norme per l'esazione dei tributi e seguono il regime di riscossione delle imposte. Il contributo consortile è annuale e le volture producono effetti a partire dal ruolo dell'anno successivo.</p>
-    <p><strong>Informazioni sul tributo.</strong> L'Avviso di Pagamento si riferisce ai tributi istituzionali, manutenzione opere irrigue e utenza irrigua, emessi in acconto in attesa dell'approvazione del Rendiconto di gestione. L'emissione dei ruoli è disposta dagli atti deliberativi dell'Ente pubblicati all'albo.</p>
-    <p>Dilazione del pagamento. Il contribuente può richiedere, direttamente presso gli uffici dell'Ente, una dilazione del pagamento del presente AVVISO fino a:</p><ul><li>n. 18 rate per gli importi superiori ai 5.000,00 euro; n. 12 rate per gli importi da 1.000,00 euro a 5.000,00 euro;</li><li>n. 6 rate per gli importi da 500,01 euro a 1.000,00 euro; n. 4 rate per gli importi da 300,01 euro a 500,00 euro;</li><li>n. 2 rate per gli importi da 100,00 euro a 300,00 euro; non sono previste dilazioni per importi inferiori a 100,00 euro;</li></ul>
-    <p><strong>Scadenza del Pagamento:</strong> Si ricorda che in caso di mancato pagamento nel termine indicato, verranno attivate le procedure previste dal D.P.R. n. 602/1973 e successive modificazioni con conseguente aggravio delle spese per la riscossione coattiva.</p>
-    <p>Il pagamento potrà essere effettuato anche mediante bonifico bancario al Conto Corrente:<br>Intestato a: CONSORZIO DI BONIFICA DELL'ORISTANESE - RISCOSSIONE QUOTE ASSOCIATIVE<br>Iban: IT15L0760117400001007214826 - Causale: indicare codice fiscale {tax_code} e numero dell'avviso di pagamento {notice_number}</p>
-    <p><strong>Determinazione del Contributo.</strong> Il tributo istituzionale è dovuto per le spese di funzionamento dell'Ente (cod. 0985). Il tributo per la manutenzione opere irrigue (cod. 0648) è dovuto per le spese di manutenzione ordinaria delle opere irrigue. Il contributo utenza (cod. 0668) è dovuto da coloro che hanno utilizzato la risorsa idrica ed è commisurato ai criteri del Piano di Classifica e Riparto.</p>
-    <p><strong>Detraibilità del contributo.</strong> I contributi del Consorzio hanno natura tributaria. Il contributo istituzionale e il contributo opere irrigue sono deducibili dal reddito lordo da denunciare ai fini fiscali; il contributo utenza non è invece deducibile.</p>
-    <p><strong>Modalità di ricorso al presente avviso di pagamento.</strong></p><ul><li>Direttamente al Consorzio di Bonifica dell'Oristanese mediante raccomandata A/R da inviarsi alla sede legale: Via Cagliari 170, 09170 ORISTANO, ovvero mediante PEC all'indirizzo protocollo.cbo@pec.it.</li></ul>
-    <p><strong>Richiesta di Voltura / Variazione:</strong> Il contribuente potrà segnalare al Consorzio qualsiasi correzione di dati anagrafici e/o di trasferimento della proprietà mediante invio di apposita comunicazione:</p><ul><li>Via posta all'indirizzo del Consorzio: 09170 Oristano - Via Cagliari, 170</li><li>Via e-mail a uno dei seguenti indirizzi: catasto@bonificaoristanese.it, tributi.cbo@pec.it;</li></ul>
-    <p><strong>Informazione sulla riscossione mediante Avvisi di Pagamento:</strong> La riscossione ordinaria dei contributi di bonifica iscritti a ruolo viene fatta precedere da una fase di riscossione volontaria realizzata mediante avvisi di pagamento, consentendo al contribuente di evitare i diritti di notifica altrimenti dovuti all'Agente della Riscossione.</p>
-    <p class="warning"><strong>AVVERTENZA IMPORTANTE:</strong> IL MANCATO PAGAMENTO DEL PRESENTE AVVISO, NON GIUSTIFICA IL MANCATO O TARDIVO VERSAMENTO DEL TRIBUTO DOVUTO. PERTANTO, È OBBLIGO DEL CONTRIBUENTE ATTIVARSI PER ADEMPIERE AL PAGAMENTO DEL DOVUTO ALLA SCADENZA PREFISSATA. <em>Tale omissione comporta il conseguente avvio della RISCOSSIONE COATTIVA del credito tributario in oggetto.</em></p>
-    <p>Il responsabile del procedimento è il Direttore Generale del Consorzio, Dott. Maurizio Scanu.</p>
-    """
-
-
 def _gaia_bollettino_html(field_values: dict[str, str], payload: dict[str, Any]) -> str:
     values = _gaia_bollettino_values(field_values, payload)
     return f"""
   <div class="bollettino-sheet">
-  <div class="bollettino-landscape">
     <div class="bollettino-methods">
       <h2>MODALITA' DI PAGAMENTO: <span>I pagamenti possono essere effettuati:</span></h2>
       <div class="bollettino-methods-box">
@@ -836,7 +732,6 @@ def _gaia_bollettino_html(field_values: dict[str, str], payload: dict[str, Any])
           <p class="indent">- <span class="under">per i correntisti postali:</span> tramite BancoPostaOnLine (funzione "Paga bollettino");</p>
           <p class="indent">- <span class="under">per i non correntisti:</span> sul sito www.poste.it - previa registrazione (funzione "Paga bollettino") con addebito su Carta di Credito VISA e MasterCard o con Carta PostePay.</p>
           <p class="indent">- <span class="under">per i clienti POSTEMOBILE:</span> tramite servizio "Semplifica" addebitando l'importo sul Conto BancoPosta o sulla Postepay associati alla tua SIM PosteMobile.</p>
-          <p><strong>Altre modalità:</strong></p>
         </div>
       </div>
     </div>
@@ -845,10 +740,10 @@ def _gaia_bollettino_html(field_values: dict[str, str], payload: dict[str, Any])
       <p>Il bonifico per il pagamento dell'importo richiesto con il presente avviso, dovrà riportare la seguente <strong>causale: {html.escape(values['bonifico_causale'])}</strong></p>
       <p>Versamenti eseguiti con <span class="under">causale difforme</span> da quanto indicato <span class="under">potrebbero non essere correttamente rendicontati</span> dal sistema.</p>
     </div>
+    <div class="bollettino-print-instructions"><strong>ISTRUZIONI DI STAMPA:</strong> selezionare "stampa come immagine", foglio A4 orizzontale al 100% (dimensioni effettive, non "adatta alla pagina"), solo fronte, su carta bianca non riciclata da 80-100 g/m&sup2;.<br>Ritagliare il bollettino lungo il bordo superiore: il retro deve restare completamente bianco.</div>
     <div class="bollettino-coupons">
       {_gaia_bollettino_slip_html(values, title="Ricevuta di Versamento", kind="versamento")}
       {_gaia_bollettino_slip_html(values, title="Ricevuta di Accredito", kind="accredito")}
-    </div>
     </div>
   </div>"""
 
@@ -857,7 +752,7 @@ def _gaia_bollettino_slip_html(values: dict[str, str], *, title: str, kind: str)
     is_accredito = kind == "accredito"
     logo_html = "" if is_accredito else f'<div class="bollettino-logo-cbo">{values["cbo_logo_html"]}</div>'
     authorization_html = (
-        f'<div class="bollettino-authorization">{html.escape(_BOLLETTINO_PRINT_AUTHORIZATION)}</div>'
+        f'<div class="bollettino-authorization">{html.escape(values["print_authorization"])}</div>'
         if is_accredito
         else ""
     )
@@ -882,7 +777,7 @@ def _gaia_bollettino_slip_html(values: dict[str, str], *, title: str, kind: str)
         if is_accredito
         else ""
     )
-    causale_row = "" if is_accredito else f"<div>Causale: &nbsp;&nbsp;&nbsp; {html.escape(values['causale'])}</div>"
+    causale_row, accredito_causale = _gaia_bollettino_causale_html(values["causale"], is_accredito=is_accredito)
     return f"""
     <div class="bollettino-slip {html.escape(kind)}">
       <div class="band"><span>Conti correnti postali - {html.escape(title)}</span><span>BancoPosta</span></div>
@@ -894,18 +789,27 @@ def _gaia_bollettino_slip_html(values: dict[str, str], *, title: str, kind: str)
       <div class="bollettino-iban"><span class="bollettino-small-label">Codice IBAN</span><span class="bollettino-boxes">{values['iban_boxes_html']}</span></div>
       <div class="bollettino-small-label bollettino-intestato-label">Intestato a</div>
       <div class="bollettino-intestato">{html.escape(values['account_line_1'])}<br>{html.escape(values['account_line_2'])}</div>
-      <div class="bollettino-eseguito">eseguito da: {html.escape(values['payer_name'])}<span class="bollettino-eseguito-address">{html.escape(values['payer_address'])}</span></div>
+      <div class="bollettino-eseguito{html.escape(values['payer_fit_class'])}">eseguito da: {html.escape(values['payer_name'])}<span class="bollettino-eseguito-address">{html.escape(values['payer_address'])}</span></div>
       {customer_html}
       {_gaia_bollettino_postmark_html()}
       <div class="bollettino-details">
-        <div>Scadenza: {html.escape(values['due_date'])} - Rata unica</div>
-        <div>Esercizio: &nbsp;&nbsp; {html.escape(values['esercizio'])}{' Causale: ' + html.escape(values['causale']) if is_accredito else ''}</div>
+        <div>Scadenza: {html.escape(values['due_date'])} - Rata Unica</div>
+        <div>Esercizio: &nbsp;&nbsp; {html.escape(values['esercizio'])}{accredito_causale}</div>
         {causale_row}
         <div>Importo: &nbsp;&nbsp;&nbsp; {html.escape(values['amount'])}</div>
       </div>
       {barcode_html}
       {codeline_html}
     </div>"""
+
+
+def _gaia_bollettino_causale_html(causale: str, *, is_accredito: bool) -> tuple[str, str]:
+    """Return the versamento "Causale" row and the accredito inline suffix; both empty without a code."""
+    if not causale:
+        return "", ""
+    if is_accredito:
+        return "", f" Causale: {html.escape(causale)}"
+    return f"<div>Causale: &nbsp;&nbsp;&nbsp; {html.escape(causale)}</div>", ""
 
 
 def _gaia_bollettino_postmark_html() -> str:
@@ -940,30 +844,65 @@ def _gaia_bollettino_values(field_values: dict[str, str], payload: dict[str, Any
         "barcode_number": payment_code.barcode_payload,
         "barcode_svg": _gaia_bollettino_code128_svg(payment_code.barcode_payload),
         "bonifico_causale": f"A {notice_number} CF {field_values['CodFiscale']}",
-        "causale": _gaia_bollettino_causale(payload, notice_number),
+        "causale": _gaia_bollettino_causale(payload),
         "cbo_logo_html": _gaia_bollettino_cbo_logo_html(),
         "customer_code": payment_code.customer_code,
-        "codeline": payment_code.codeline,
-        "due_date": _gaia_bollettino_due_date(payload),
+        "due_date": bollettino_deadline_date(payload, _gaia_bollettino_due_date),
         "esercizio": _gaia_bollettino_esercizio(payload),
         "iban_boxes_html": _gaia_bollettino_iban_boxes_html(_BOLLETTINO_IBAN),
-        "iban_spaced": " ".join(_BOLLETTINO_IBAN),
         "payer_address": _gaia_bollettino_payer_address(field_values),
+        "payer_fit_class": _gaia_bollettino_payer_fit_class(field_values, notice_number=notice_number),
         "payer_name": _gaia_bollettino_payer_name(field_values["Denominazione"]),
         "postal_account": _BOLLETTINO_POSTAL_ACCOUNT,
         "postal_account_code": payment_code.postal_account_code,
+        "print_authorization": _gaia_bollettino_print_authorization(),
     }
+
+
+def _gaia_bollettino_print_authorization() -> str:
+    if settings.td896_sample_mode:
+        return _BOLLETTINO_SAMPLE_AUTHORIZATION
+    configured = (settings.td896_print_authorization or "").strip()
+    if not configured or "X" in configured.upper():
+        raise RuntimeError("Codice autorizzazione Poste TD 896 non configurato")
+    return configured
 
 
 def _gaia_bollettino_payer_address(field_values: dict[str, str]) -> str:
     return " ".join(field_values.get("INDIRIZZO_SPEDIZIONE", "").split())
 
 
-def _gaia_bollettino_payer_name(value: str, *, max_length: int = 42) -> str:
-    normalized = " ".join(value.split())
-    if len(normalized) <= max_length:
-        return normalized
-    return f"{normalized[: max_length - 3].rstrip()}..."
+def _gaia_bollettino_payer_name(value: str) -> str:
+    return " ".join(value.split())
+
+
+def _gaia_bollettino_payer_fit_class(field_values: dict[str, str], *, notice_number: str) -> str:
+    payer_name = _gaia_bollettino_payer_name(field_values["Denominazione"])
+    payer_address = _gaia_bollettino_payer_address(field_values)
+    address_height = 0.0
+    if payer_address:
+        address_lines = _estimated_text_lines(payer_address, font_pt=_BOLLETTINO_ADDRESS_FONT_PT)
+        address_height = _BOLLETTINO_ADDRESS_GAP_MM + address_lines * _line_height_mm(_BOLLETTINO_ADDRESS_FONT_PT, 1.04)
+    name_text = f"eseguito da: {payer_name}"
+    for step, font_pt in enumerate(_BOLLETTINO_PAYER_FONT_STEPS):
+        name_height = _estimated_text_lines(name_text, font_pt=font_pt) * _line_height_mm(font_pt, 1.05)
+        if name_height + address_height <= _BOLLETTINO_PAYER_BOX_HEIGHT_MM:
+            return f" payer-fit-{step}" if step else ""
+    logger.warning(
+        "Bollettino TD 896 avviso %s: nome e indirizzo del versante potrebbero non entrare nel riquadro a %spt",
+        notice_number,
+        _BOLLETTINO_PAYER_FONT_STEPS[-1],
+    )
+    return f" payer-fit-{len(_BOLLETTINO_PAYER_FONT_STEPS) - 1}"
+
+
+def _estimated_text_lines(text: str, *, font_pt: float) -> int:
+    chars_per_line = int(_BOLLETTINO_PAYER_BOX_WIDTH_MM / (font_pt * _PT_TO_MM * _BOLLETTINO_GLYPH_WIDTH_EM))
+    return len(textwrap.wrap(text, width=chars_per_line))
+
+
+def _line_height_mm(font_pt: float, line_height: float) -> float:
+    return font_pt * _PT_TO_MM * line_height
 
 
 def _gaia_bollettino_barcode_payload(customer_code: str, amount_code: str, postal_account_code: str) -> str:
@@ -1016,15 +955,13 @@ def _gaia_bollettino_customer_code(notice_number: str) -> str:
     return td896_customer_code(notice_number)
 
 
-def _gaia_bollettino_causale(payload: dict[str, Any], notice_number: str) -> str:
+def _gaia_bollettino_causale(payload: dict[str, Any]) -> str:
+    # Only an explicit code: no fallback derived from the notice number digits.
     for key in ("bollettino_causale", "payment_reason_code", "causale"):
         raw_value = payload.get(key)
         if isinstance(raw_value, str) and raw_value.strip():
             return raw_value.strip()
-    digits = _NON_DIGIT_RE.sub("", notice_number)
-    if len(digits) >= 9:
-        return digits[6:9]
-    return digits or notice_number
+    return ""
 
 
 def _gaia_bollettino_amount_code(amount: str) -> str:
@@ -1044,11 +981,11 @@ def _gaia_bollettino_due_date(payload: dict[str, Any]) -> str:
         with suppress(ValueError):
             created_at = datetime.fromisoformat(generated_at.replace("Z", "+00:00"))
             return (created_at + timedelta(days=30)).strftime("%d/%m/%Y")
-    return (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%d/%m/%Y")
+    return (datetime.now(UTC) + timedelta(days=30)).strftime("%d/%m/%Y")
 
 
 def _gaia_bollettino_esercizio(payload: dict[str, Any]) -> str:
-    return td896_esercizio(payload, _sorted_payload_years(payload, _batch_yearly_values(payload)))
+    return td896_esercizio(payload)
 
 
 def _generate_batch_reminder_docx_from_template(
@@ -1100,7 +1037,7 @@ def _batch_partitario_paragraphs(payload: dict[str, Any]) -> list[str]:
 
 
 def _batch_partitario_lines(payload: dict[str, Any]) -> list[str]:
-    raw_lines = _stored_partitario_lines(payload)
+    raw_lines = partitario_by_avviso(payload, _stored_partitario_lines, _batch_partitario_lines)
     if raw_lines:
         return raw_lines
 
@@ -1120,7 +1057,7 @@ def _batch_partitario_lines(payload: dict[str, Any]) -> list[str]:
                     _partitario_tributo_line(avviso, partita, "0648", "Contributo Opere Irrigue", "importo_0648"),
                     _partitario_tributo_line(avviso, partita, "0668", "Contributo utenza", "importo_0668"),
                     _partitario_tributo_line(avviso, partita, "0985", "Consorzio Quote Ordinarie", "importo_0985"),
-                    "Dom. Dis. Fog. Part. Sub Sup.Cata. Sup.Irr. Colt.        Manut.   Irrig.      Ist.",
+                    "Dom. Dis. Fog. Part. Sub Sup.Cata. Sup.Irr. Colt.        Manut.  Irrig.    Ist.",
                 ]
             )
             for particella in partita.get("particelle", []):
@@ -1173,7 +1110,7 @@ def _partitario_text_from_source(source: Any) -> str | None:
     for key in ("raw_html", "info_html", "info_text", "text"):
         value = source.get(key)
         if isinstance(value, str) and value.strip():
-            return value
+            return usable_partitario_text(value)
     return None
 
 
@@ -1236,7 +1173,7 @@ def _partitario_tributo_line(avviso: dict[str, Any], partita: dict[str, Any], co
     year = _value(avviso.get("anno_tributario"))
     comune = _value(partita.get("comune_nome"))
     description = f"Beni in {comune} - {descrizione}"
-    return f"{year:<4} {codice:<4} {description[:55]:<55} {amount:>10} euro"
+    return f"{year:<4} {codice:<4} {description[:54]:<54} {amount:>10} euro"
 
 
 def _partitario_particella_line(particella: dict[str, Any]) -> str:
@@ -1309,14 +1246,17 @@ def _write_simple_docx(payload: dict[str, Any], *, paragraphs: list[str], output
         archive.writestr("word/_rels/document.xml.rels", _empty_document_rels_xml())
 
 
+# The amount printed on the notice and its bollettino: balance plus registered-mail fee.
+def notice_total_amount(payload: dict[str, Any]) -> Decimal:
+    notification = payload.get("notification_amount") or REGISTERED_MAIL_NOTIFICATION_AMOUNT
+    return _decimal_or_zero(payload.get("saldo_amount") or payload.get("due_amount")) + _decimal_or_zero(notification)
+
+
 def _batch_template_field_values(payload: dict[str, Any]) -> dict[str, str]:
     yearly = _batch_yearly_values(payload)
     address = _batch_address_values(payload)
     yearly_references = _yearly_reference_summary(yearly)
     years = _sorted_payload_years(payload, yearly)
-    payment_base_amount = _decimal_or_zero(payload.get("saldo_amount") or payload.get("due_amount"))
-    notification_amount = _decimal_or_zero(payload.get("notification_amount") or REGISTERED_MAIL_NOTIFICATION_AMOUNT)
-    total_amount = payment_base_amount + notification_amount
     return {
         "Avviso_n": _value(payload.get("notice_number")),
         "Denominazione": _value(payload.get("display_name")),
@@ -1327,8 +1267,8 @@ def _batch_template_field_values(payload: dict[str, Any]) -> dict[str, str]:
         "DOMICILIO": address["domicilio"],
         "RESIDENZA": address["residenza"],
         "INDIRIZZO_SPEDIZIONE": address["indirizzo_spedizione"],
-        "Complessivo": _format_template_number(total_amount),
-        "Scadenza": _gaia_bollettino_due_date(payload),
+        "Complessivo": _format_template_number(notice_total_amount(payload)),
+        **payment_deadline_fields(payload, _gaia_bollettino_due_date),
         "CodFiscale": _value(payload.get("codice_fiscale")),
         "Oggetto_Ruoli": _role_subject_label(years),
         "Rif_Ruoli": yearly_references,
@@ -1483,7 +1423,7 @@ def _stable_default_first_page_xml(
                 after=60,
             ),
             _docx_paragraph(
-                "Intestato a: CONSORZIO DI BONIFICA DELL’ORISTANESE - RISCOSSIONE QUOTE ASSOCIATIVE",
+                "Intestato a: CONSORZIO DI BONIFICA DELL\u2019ORISTANESE - RISCOSSIONE QUOTE ASSOCIATIVE",
                 size=18,
                 after=40,
             ),
@@ -1495,7 +1435,7 @@ def _stable_default_first_page_xml(
             ),
             _stable_yearly_summary_table_xml(field_values, yearly_rows),
             _docx_paragraph(
-                "Per maggiori chiarimenti contattare l’Ente o recarsi presso la sede nei seguenti giorni: "
+                "Per maggiori chiarimenti contattare l\u2019Ente o recarsi presso la sede nei seguenti giorni: "
                 "Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150212",
                 size=16,
                 before=130,
@@ -1504,7 +1444,7 @@ def _stable_default_first_page_xml(
             _docx_paragraph(
                 "INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI: lo scrivente Consorzio, titolare del trattamento "
                 "dei dati personali, li utilizza esclusivamente per le finalità istituzionali previste dalla legge, "
-                "anche quando comunicate a terzi. Il trattamento dei Suoi dati avviene anche mediante l’utilizzo di "
+                "anche quando comunicate a terzi. Il trattamento dei Suoi dati avviene anche mediante l\u2019utilizzo di "
                 "strumenti elettronici, con logistiche strettamente correlate alle predette finalità nel rispetto del D.LGS n. 196/2003.",
                 size=15,
                 after=80,
@@ -1532,7 +1472,7 @@ def _stable_creditor_table_xml() -> str:
     creditor = (
         "Ente creditore <w:br/>"
         "Codice Fiscale: 90022600952<w:br/>"
-        "Consorzio di Bonifica dell’Oristanese<w:br/>"
+        "Consorzio di Bonifica dell\u2019Oristanese<w:br/>"
         "Sede: Via Cagliari 170 - 09170 Oristano<w:br/>"
         "Telefono 0783 3150<w:br/>"
         "Sito www.bonificaoristanese.it<w:br/>"
@@ -1561,8 +1501,8 @@ def _stable_payment_summary_table_xml(amount: str, field_values: dict[str, str])
             ],
             [
                 _docx_cell(
-                    f"{amount}<w:br/>entro il {html.escape(field_values['Scadenza'])} - UNICA SOLUZIONE<w:br/><w:br/>"
-                    "Si può richiedere, direttamente presso gli uffici dell’Ente, una diversa dilazione del pagamento.",
+                    f"{amount}<w:br/>{html.escape(field_values['Pagamento_entro'])} - UNICA SOLUZIONE<w:br/><w:br/>"
+                    "Si può richiedere, direttamente presso gli uffici dell\u2019Ente, una diversa dilazione del pagamento.",
                     width=5100,
                     bold=True,
                     size=18,
@@ -2088,7 +2028,7 @@ def _empty_document_rels_xml() -> str:
 
 
 def _core_xml(payload: dict[str, Any]) -> str:
-    created_at = html.escape(str(payload.get("generated_at") or datetime.now(timezone.utc).isoformat()))
+    created_at = html.escape(str(payload.get("generated_at") or datetime.now(UTC).isoformat()))
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '

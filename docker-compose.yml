@@ -487,6 +487,76 @@ services:
       retries: 3
       start_period: 20s
 
+  elaborazioni-worker-ruoli-incass: &ruoli-export-worker
+    build:
+      context: .
+      dockerfile: ./modules/elaborazioni/worker/Dockerfile
+    container_name: gaia-elaborazioni-worker-ruoli-incass
+    restart: unless-stopped
+    command: python /app/worker/ruoli_export_runner.py incass
+    init: true
+    stop_grace_period: "30s"
+    cpus: ${RUOLI_EXPORT_CPU_LIMIT:-1.0}
+    mem_limit: ${RUOLI_EXPORT_MEMORY_LIMIT:-2g}
+    pids_limit: ${RUOLI_EXPORT_PIDS_LIMIT:-128}
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      CREDENTIAL_MASTER_KEY: ${CREDENTIAL_MASTER_KEY}
+      ELABORAZIONI_LOG_LEVEL: ${ELABORAZIONI_LOG_LEVEL:-${CATASTO_LOG_LEVEL:-INFO}}
+      # Limitatore Capacitas proprio: le pause del worker runtime non fermano l'export.
+      CAPACITAS_REQUEST_POLICY_PATH: /runtime-data/capacitas/request-policy-ruoli-export.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./runtime-data:/runtime-data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-m",
+          "app.worker_health",
+          "check",
+          "--service",
+          "elaborazioni-worker-ruoli-incass",
+          "--max-age-seconds",
+          "90",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  elaborazioni-worker-ruoli-inbollettini:
+    <<: *ruoli-export-worker
+    container_name: gaia-elaborazioni-worker-ruoli-inbollettini
+    command: python /app/worker/ruoli_export_runner.py inbollettini
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-m",
+          "app.worker_health",
+          "check",
+          "--service",
+          "elaborazioni-worker-ruoli-inbollettini",
+          "--max-age-seconds",
+          "90",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
   elaborazioni-worker-runtime:
     build:
       context: .
@@ -605,6 +675,50 @@ services:
           "check",
           "--service",
           "elaborazioni-worker-poste",
+          "--max-age-seconds",
+          "90",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  elaborazioni-worker-step:
+    build:
+      context: .
+      dockerfile: ./modules/elaborazioni/worker/Dockerfile
+    container_name: gaia-elaborazioni-worker-step
+    restart: unless-stopped
+    command: python /app/worker/step_worker.py
+    init: true
+    stop_grace_period: "30s"
+    cpus: ${ELABORAZIONI_STEP_CPU_LIMIT:-2.0}
+    mem_limit: ${ELABORAZIONI_STEP_MEMORY_LIMIT:-3g}
+    pids_limit: ${ELABORAZIONI_STEP_PIDS_LIMIT:-768}
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      CREDENTIAL_MASTER_KEY: ${CREDENTIAL_MASTER_KEY}
+      ELABORAZIONI_LOG_LEVEL: ${ELABORAZIONI_LOG_LEVEL:-${CATASTO_LOG_LEVEL:-INFO}}
+      GAIA_WORKER_HEALTH_SERVICE: elaborazioni-worker-step
+      STEP_DOCUMENT_STORAGE_PATH: ${STEP_DOCUMENT_STORAGE_PATH:-/data/catasto/step/documents}
+      STEP_IMPORT_ROOT: ${STEP_IMPORT_ROOT:-/data/catasto/step/import}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - catasto-data:/data/catasto
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-m",
+          "app.worker_health",
+          "check",
+          "--service",
+          "elaborazioni-worker-step",
           "--max-age-seconds",
           "90",
         ]

@@ -1,5 +1,947 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Rigenerazione dei PDF dei solleciti — 2026-10-29
+
+- **2026-10-30, Avvisi da sollecitare per anno.** Riquadro guidato in Invio
+  solleciti: PDF pronti, non riusciti e da creare per anno, un pulsante che
+  crea solo i mancanti e riprova i falliti. In «Lotti generati» ogni avviso
+  mostra numero, importo e invio PEC. Nomi lunghi abbreviati o tagliati sul
+  bollettino v2 (commit `9cc5999c`). Rilasciato sul CED alle 12:38, release
+  `year-notices-20261030-024eeadf`; ripristino
+  `/opt/gaia/releases/year-notices-20261030-024eeadf/rollback.sh`.
+- **2026-10-30, PDF falliti con SIGTRAP/SIGABRT.** Chromium concorrenti
+  esaurivano i 512 processi del container backend. Ora un PDF alla volta, con
+  tempo massimo di 90 secondi. Rilasciato alle 11:09 (commit `482af0aa`,
+  release `pdf-lock-20261030-482af0aa`, solo backend). Ripristino:
+  `/opt/gaia/releases/pdf-lock-20261030-482af0aa/rollback.sh`.
+- **Difetto.** «Documento sollecito non trovato» sui lotti generati: i PDF
+  fuori dal NAS stavano nel `/tmp` del container e sparivano a ogni rilascio.
+- **Correzione.** Archivio permanente `RUOLO_REMINDER_STORAGE_PATH`
+  (`/runtime-data/ruolo/solleciti`). Un PDF locale mancante si ricostruisce dai
+  dati salvati: anteprima, download e lotto Poste usano la stessa logica.
+- **Nuovo.** Riquadro «Rigenera PDF» in Invio solleciti: tutti i lotti o uno,
+  «Solo template» o «Ricalcola dati e regole» con lo stesso numero avviso.
+  Audit `regenerate_document` nel Registro. Bozze 2022/2023 escluse.
+- Dettagli e regole: [RUOLO_RIGENERAZIONE_PDF_2026-10-29.md](RUOLO_RIGENERAZIONE_PDF_2026-10-29.md).
+- **Pagina Invio solleciti, dopo il rilascio.** Layout compatto, checkbox
+  per lotto nella lista, badge «Inviato via PEC» (spedizione PEC inCASS),
+  anteprima aperta di default. I solleciti `failed` si rigenerano da soli
+  all'apertura del lotto per chi può modificarli.
+  - Rilasciato sul CED il 2026-10-29 alle 17:08 (commit `f73be942`), release
+    `solleciti-ui-20261029-f73be942` sopra `pdf-regen-20261029-428aff0d`;
+    database invariato a `20261028_1500`.
+  - Backend: router attivo più la sola registrazione `batch-overview`, più tre
+    file ruolo. Prima del rilascio 85 test superati nell'immagine candidata,
+    stessa impronta del filesystem, build frontend riuscita, Compose cambia
+    solo l'immagine.
+  - Smoke: health OK, home e Invio solleciti HTTP 200, API (anche
+    `batch-overview`) senza login 401.
+  - Ripristino: `/opt/gaia/releases/solleciti-ui-20261029-f73be942/rollback.sh`.
+- **Rilasciato sul CED il 2026-10-29 alle 16:16** (commit `428aff0d`).
+  - Release `pdf-regen-20261029-428aff0d`; database invariato a
+    `20261028_1500`, nessuna migration.
+  - Backend: immagine `invio-solleciti-20261029-76e57300` più i file della
+    funzione. Il `router.py` attivo differisce da git: rilasciata la versione
+    attiva con le sole due registrazioni nuove. Frontend: sorgenti della release
+    precedente più tre file.
+  - Prima del rilascio: 78 test backend superati nell'immagine candidata;
+    stessa impronta del filesystem; build frontend riuscita; Compose cambia
+    solo l'immagine.
+  - Smoke: health OK, home e `/ruolo/tributi/solleciti` HTTP 200, API senza
+    login 401. Cartella `/opt/gaia/runtime-data/ruolo/solleciti` creata e
+    scrivibile dal backend.
+  - Ripristino: `/opt/gaia/releases/pdf-regen-20261029-428aff0d/rollback.sh`.
+
+
+## Pagina «Invio solleciti» — 2026-10-29
+
+- **Una sola pagina.** Solleciti e Invio con Posta Online sono uniti in
+  `/ruolo/tributi/solleciti`, voce «Invio solleciti» della sidebar Ruolo
+  subito dopo Tributi. Due schede: «Solleciti generati» e «Posta Online».
+  `/ruolo/tributi/solleciti/poste` resta valido e apre la seconda scheda.
+- **Anteprima avviso.** Per i solleciti generati in PDF il dettaglio lotto
+  mostra il PDF reale, lo stesso che verrebbe caricato su Poste. Prima
+  l'anteprima c'era solo per le bozze `draft`/`confirmed`, quindi mancava sui
+  lotti `generated`.
+- **Selezione e caricamento.** «Seleziona per Posta Online» su ogni sollecito
+  generato in PDF, solo per chi ha `ruolo.tributi.manage_status`. La selezione
+  vale tra lotti diversi, fino a 50. «Carica su Poste» crea il lotto Poste con
+  le API esistenti e apre la scheda «Posta Online». Nessuna modifica backend.
+- **Verifiche.** 72 test unit sui file toccati e 4 e2e (1440 e 390 px, anche il
+  vecchio indirizzo `/poste`); coverage 100% statement e branch sui file
+  frontend nuovi o modificati; eslint, tsc e `complexity-ratchet` puliti.
+  Suite unit completa: 5369 superati, 2 fallimenti in test non correlati
+  (Utenze NAS R22, Catasto GIS) che passano se eseguiti da soli.
+- **Rilasciato sul CED il 2026-10-29 alle 12:31**, insieme al box importo del
+  2026-10-29 (commit `d86aa857` e `76e57300`).
+  - Release `invio-solleciti-20261029-76e57300`; database invariato a
+    `20261028_1500`, nessuna migration.
+  - Backend appiattito dall'immagine attiva `sync-alerts-20261029-09ec7751`
+    (3 layer, stessa configurazione e stessa impronta del filesystem), più i
+    due servizi ruolo modificati. Frontend: sorgenti della release precedente
+    più i sei file della pagina.
+  - Prima del rilascio: 36 test backend superati nell'immagine candidata, con
+    PyMuPDF, zxing-cpp e Pillow installati solo in un'immagine di test separata;
+    build frontend riuscita; Compose cambia solo l'immagine.
+  - Smoke: health OK, home, `/ruolo/tributi/solleciti` e il vecchio `/poste`
+    HTTP 200, API senza login 401, altri servizi invariati.
+  - Ripristino: `/opt/gaia/releases/invio-solleciti-20261029-76e57300/rollback.sh`.
+
+
+## Box «Quanto e quando pagare» — 2026-10-29
+
+- L'importo resta su una sola riga: 20pt e `white-space: nowrap`. Prima
+  andava a capo dopo `€.` a 26-28pt.
+- Avvisi del solo ruolo 2021 con data esplicita: stampano
+  `scadenza il gg/mm/aaaa e comunque entro 60 giorni dalla data di notifica`.
+  Prima la dicitura era `entro il ...`. Gli altri anni e i campi DOCX non cambiano.
+- Test: rendering Chromium con `€. 111.141,88` su una riga dentro il box,
+  in entrambe le modalita di scadenza.
+
+## Invio solleciti con Posta Online — 2026-10-28
+
+- **Decisione dell'utente.** INVIA lo preme sempre l'operatore su Poste.
+- **Cosa fa GAIA.** Prepara lotti di massimo 50 solleciti generati in PDF:
+  - verifica gli indirizzi sullo stradario Poste, con un match esatto su via,
+    civico, comune, CAP e provincia;
+  - crea le bozze di Raccomandata A/R online in «Verifica e invia»;
+  - dall'archivio registra raccomandata, tracking e tentativo nel Registro
+    avvisi.
+- **Come.** Outbox con migration `20261028_1500`: lotti, avvisi ed eventi
+  append-only. I job usano la coda Poste esistente. La guardia di rete del
+  worker nega `inserisciInvii` in ogni fase.
+- **Nuova interfaccia.** Pagina `/ruolo/tributi/solleciti/poste`, con un link
+  dalla pagina Solleciti.
+- **Documentazione.** Procedura, stati e limiti in
+  [POSTE_INVIO_SOLLECITI_2026-10-28.md](POSTE_INVIO_SOLLECITI_2026-10-28.md).
+- **Difetti trovati dai test e corretti:**
+  - un `ValueError` del Registro interrompeva la riconciliazione;
+  - un PDF alterato fermava l'intero job invece del solo avviso;
+  - il runner caricava `tributi_repositories` all'avvio del worker; ora lo
+    carica solo quando serve, come l'import Poste esistente.
+- **Test nuovi:**
+
+  | Area | Test superati |
+  | --- | --- |
+  | Backend | 56 |
+  | Worker | 47 |
+  | Frontend | 18, più l'asserzione del link nella pagina Solleciti |
+
+- **Coverage al 100% di statement e branch** sui runtime nuovi e modificati:
+  - backend: 13 file, compresi `db/base.py`, `ruolo/router.py` e
+    `notice_dispatch_contract.py`;
+  - worker: 3 file nuovi e `posta_online_sync.py`;
+  - frontend: 7 file, più `solleciti/workspace.tsx`.
+- **Altri gate superati:**
+  - `make complexity-ratchet BASE_REF=main` con `findings: []`. Per non far
+    crescere le funzioni esistenti, lo smistamento dei job Poste è passato in
+    `posta_online_sync._job_runner`;
+  - gate di stile Python;
+  - ESLint e `tsc`;
+  - migration con up/down e confronto modelli;
+  - una sola head Alembic.
+- **Fix collaterale.** In `tests/test_worker.py` lo stub di `pypdf` era rotto
+  su `main` dal commit `b9b0d461`, che importa `pypdf.generic`. Lo stub è stato
+  rimosso: nessun file del worker usa `pypdf` e la libreria è nei requisiti del
+  backend. Worker: 852 test PASS, uno skip.
+- **Suite complete.** Backend: 7.641 PASS, 464 skip, nessun errore.
+  Frontend: 5.353 PASS.
+- **Problemi preesistenti estranei a questa change:**
+  - `tests/test_sister_efficiency.py` non è importabile con `make test-worker`,
+    perché manca la root del repository nel PYTHONPATH;
+  - nel frontend, `https-access-guide.test.tsx` fallisce per
+    `home-sync-alerts`, che fa parte di un lavoro non committato.
+- **Ancora da collaudare sul portale reale:**
+  - l'indirizzo manuale;
+  - `DeleteInvio(id)`;
+  - se INVIA spedisca tutte le bozze presenti o solo quelle selezionate.
+- **Rilasciato sul CED il 2026-10-29 alle 08:50.**
+  - Release `poste-dispatch-20261029-05fa4a86`, database a `20261028_1500`.
+  - Immagini `gaia-backend`, `gaia-frontend` ed
+    `elaborazioni-worker-poste` con tag `poste-dispatch-20261029-05fa4a86`.
+  - Prima del rilascio:
+    - 106 test backend e 55 worker superati nelle immagini candidate;
+    - build frontend riuscita;
+    - Compose cambia solo l'immagine;
+    - migration up/down/up provata su una copia dello schema.
+  - Smoke dopo il rilascio:
+    - health OK, pagina HTTP 200, API senza login HTTP 401;
+    - 146 candidati e 0 lotti;
+    - nel worker INVIA è bloccato in ogni fase;
+    - gli altri servizi sono invariati.
+  - Ripristino: `/opt/gaia/releases/poste-dispatch-20261029-05fa4a86/rollback.sh`.
+    Se ci sono lotti chiede `FORCE=yes` e li salva prima del downgrade.
+  - L'immagine backend era a 127 layer, il limite di overlay. Il rilascio
+    `sync-alerts-20261029-09ec7751` l'ha appiattita a 3 layer, con lo stesso
+    contenuto: vedi `domain-docs/elaborazioni/docs/SYNC_DASHBOARD.md`.
+- **Vincoli del rilascio mirato.** Riguarda backend, frontend ed
+  `elaborazioni-worker-poste`, e richiede:
+  - `notice_registered_mail_link.py`, usato dalla riconciliazione e mai
+    rilasciato;
+  - `base.py` e router ruolo attivi più le sole righe nuove, perché le
+    versioni attive non hanno il controllo particelle;
+  - nel worker Poste, `app/` uguale a quello del backend candidato: la copia
+    attuale, del 22 ottobre, non ha i modelli ruolo usati dall'outbox;
+  - backend e worker insieme. Il worker attuale tratterebbe un job
+    `poste_dispatch_*` come sincronizzazione delle raccomandate.
+
+## Deploy avvisi sul CED — 2026-10-28
+
+- Rilasciata la feature del commit `b7cbc31a` su `gaia.lan` alle 10:43:
+  immagini mirate backend/frontend, hotfix e ambiente operativo conservati.
+  Schema `20261028_0900`; le cinque regole mantengono date e modalita precedenti.
+- Candidato: 277 PASS, uno skip SQLite con equivalente PostgreSQL PASS;
+  build produzione e prova migrazioni up/down/up su schema isolato PASS.
+  Smoke HTTP/autenticati e stampa sintetica dal backend live PASS;
+  verificate tutte le 12.353 credenziali cifrate. Sei CF ambigui sospesi.
+- Primo tentativo ripristinato automaticamente per un controllo sui container
+  gia fermi; corretto il confronto operativo, secondo rilascio e verifica
+  integrita completati. Nessuna regressione applicativa rilevata.
+- Backup, rollback, perimetro effettivo e ricevute:
+  [rilascio CED](RUOLO_AVVISI_DEPLOY_2026-10-28.md).
+
+## Verifica finale avvisi, accessi e pagatore — 2026-10-28
+
+- Perimetro conclusivo: grafica blu e testi dell'avviso, accessi al portale,
+  scadenza fissa dei bollettini v1/v2 insieme al termine di notifica, regole
+  persistite e assegnazione del pagatore diverso dall'intestatario. Il modello
+  esistente resta selezionabile. Runbook del pagatore:
+  `RUOLO_PAGATORE_AVVISO_2026-10-28.md`.
+- Corretto un difetto emerso nella verifica: una modifica del pagatore dopo
+  la preparazione non invalidava la bozza. La migration `20261028_0900`
+  aggiunge trigger PostgreSQL di revisione per insert/update/delete/truncate,
+  attivi anche in replica. Test prima rosso e poi verde: la conferma della
+  bozza obsoleta viene rifiutata e richiede una nuova preparazione. Verificati
+  anche downgrade, compatibilita SQLite e unico head Alembic `20261028_0900`.
+- Backend: **1.295 PASS**, di cui 1.293 nel corpus Ruolo e due test STEP
+  esistenti sul mantenimento degli avvisi affidati alla riscossione esterna;
+  **9 skip SQLite**, tutti con equivalente PostgreSQL eseguito e superato.
+  Il corpus Ruolo e suddiviso in quattro gruppi disgiunti; inventario finale
+  di 1.302 casi riconciliato con gli XML JUnit. Per i soli sei parametri dei
+  workbook non validi e normalizzato l'ID dinamico contenente timestamp ZIP;
+  nessun caso e stato eliminato dal confronto.
+- Coverage backend combinata **100% statement e branch** su tutti i **25
+  runtime** modificati: **3.770 statement, 1.198 branch**, zero righe mancanti
+  e zero branch parziali. Restano soltanto le due righe di guardia FK escluse
+  gia in HEAD in `tributi_repositories.py`; nessuna nuova esclusione.
+  Rimossi gli ignore dal nuovo componente pagatore e dall'ingresso CLI;
+  test pertinenti per sessione assente/scaduta, permessi sola lettura e
+  comando CSV reale in dry-run con rollback.
+- Frontend: **156 PASS su 16 suite**; coverage **100%** sui **7 runtime
+  eseguibili** modificati: **768 statement, 745 branch, 262 funzioni, 695
+  righe**. I due file di soli tipi sono verificati dal typecheck.
+- `make lint-backend QUALITY_PYTHON=backend/.venv/bin/python BASE_REF=HEAD`,
+  lint frontend e TypeScript PASS. Restano warning legacy del lint in altri
+  moduli e l'avviso JWT sulla chiave corta dell'ambiente di test; nessuna
+  failure nel perimetro verificato.
+- Ratchet ordinario contro la baseline immutabile di `9ff86d83` PASS, zero
+  finding e nessun nuovo debito. Metriche finali su 34 runtime: 656 callable;
+  repository tributi LOC `3625 -> 3619`, cognitive/cyclomatic aggregate
+  `1348/1156 -> 1345/1154`; pagina Tributi LOC `2906 -> 2854`, aggregate
+  `636/761 -> 636/759`; eligibility LOC `168` invariata, aggregate
+  `64/56 -> 62/56`. Il debito legacy resta censito. Baseline circoscritta
+  sincronizzata dopo ratchet e verificata con scansione fresca, preservando
+  tutti i record estranei e i metadati globali.
+- Anteprima PDF 2021 verificata senza modificarla: quattro pagine con dati
+  dimostrativi, descrizione Irrighiamo, QR WhatsApp/Irrighiamo e codici di
+  pagamento decodificabili; entrambi i tagliandi riportano
+  `30/11/2026 - Rata Unica`. Verifica circoscritta alla change, non
+  certificazione dell'intero repository.
+- Limiti operativi confermati: i sei CF con utenze ambigue restano sospesi;
+  il generatore DOCX singolo legacy mantiene il destinatario originale,
+  mentre la pagina Tributi applica il pagatore tramite i lotti anche per
+  l'anteprima singola. Nessun deploy, push o modifica al database degli uffici
+  in questo ciclo. Modifiche locali estranee preservate fuori dal commit.
+- Evidenze locali: `/tmp/gaia-avvisi-final-20261028/`, inclusi inventario test,
+  report coverage, metriche prima/dopo e hash dei sorgenti verificati.
+
+## Descrizione Irrighiamo Insieme nell'avviso — 2026-10-28
+
+- Nel riquadro accanto al QR: «L'applicazione del Consorzio per segnalare guasti
+  o rotture e richiedere l'autorizzazione all'irrigazione.» Segue l'invito a
+  inquadrare il QR per accedere. Funzioni verificate sulla pagina pubblica
+  `https://login.bonificaoristanese.it/`; nessun cambio al collegamento o al QR.
+- **30 test mirati PASS, zero skip**, coverage statement/branch **100%** del
+  runtime `notice_branding.py` (`26` statement, `2` branch). Il contratto
+  verifica la frase nell'HTML e nel PDF con una, due e cinque annualita.
+  Lint backend e ratchet autorevole contro HEAD PASS, nessun finding.
+  Metriche invariate: LOC `88`, cognitive/cyclomatic aggregate `2/6`.
+  Baseline circoscritta sincronizzata e verificata dopo ratchet, senza
+  modificare record o metadati concorrenti.
+- Anteprima blu 2021 aggiornata e ispezionata: prima pagina completa, entrambi
+  i QR decodificati; pagine 2-4 identiche pixel per pixel alla precedente.
+  Documentazione del template e provenienza asset allineate; Graphify codice
+  Ruolo/backend e docs Ruolo aggiornati con i target dedicati.
+- Evidenze locali: `/tmp/gaia-irrighiamo-description-20261028/`. Nessun
+  intervento al database o al server degli uffici.
+
+## Data fissa e Rata Unica nei bollettini — 2026-10-28
+
+- I bollettini v1/v2 stampano `gg/mm/aaaa - Rata Unica` su entrambi i
+  tagliandi. Nella modalita a 60 giorni `payment_due_date` resta visibile e
+  salvata nelle Regole ruolo; con bollettino abilitato e obbligatoria.
+  Salvataggio senza data HTTP 422; regole e snapshot storici senza data
+  bloccano la generazione con invito a completare le Regole ruolo.
+- Senza bollettino il solo termine relativo resta ammesso. Avviso e campi DOCX
+  conservano il termine di notifica; box 2021 con data e termine invariato.
+  Il fallback legacy a 30 giorni della modalita a data fissa e conservato.
+  Nessuna nuova migration: si usa la colonna gia esistente. Nessun backfill
+  automatico della data e nessun intervento al database degli uffici.
+- Backend **234 PASS, zero skip**, coverage statement/branch **100%** su 15
+  runtime (`1532` statement, `406` branch), zero esclusioni. Test API,
+  snapshot, regole storiche, assenza bollettino e entrambi i tagliandi v1/v2,
+  con date ISO e italiane. Ruff/formatter, lint backend, ESLint mirato e
+  TypeScript PASS. Nessuna failure residua nel perimetro verificato;
+  permane l'avviso JWT sulla chiave corta dell'ambiente di test.
+- Frontend **72 PASS** su quattro suite, coverage statement/branch/funzioni/righe
+  **100%** sui tre runtime del form (`78` statement, `91` branch).
+  Test pertinenti per conservazione date, campi annuali e correzione regole
+  storiche senza data; nessun test aggiunto per la sola percentuale.
+- Anteprima blu 2021 dimostrativa aggiornata: le prime tre pagine sono identiche
+  pixel per pixel alla precedente; quarta pagina con `30/11/2026 - Rata Unica`
+  su entrambi i tagliandi. Bollettino ispezionato; QR, Code128 e DataMatrix
+  decodificati. PDF esistenti e server degli uffici non modificati.
+- Ratchet ordinario autorevole contro `9ff86d83` PASS, nessun finding.
+  Renderer LOC `1772`, aggregate cognitive/cyclomatic `428/433` invariate;
+  repository regole LOC `165`, aggregate `42/50` invariate; v2 LOC `128`,
+  aggregate `13/18` invariate. Helper scadenza LOC `98 -> 115`, aggregate
+  `14/21 -> 31/33`, massimi `9/7`, nessuna violation. Frontend LOC `52 -> 53`,
+  aggregate `8/17 -> 7/16`, nessuna violation. Debito legacy invariato.
+  Baseline dei cinque runtime sincronizzata dopo ratchet e verificata con
+  scansione fresca; record, ordine e metadati concorrenti preservati.
+- Graphify aggiornato tramite i target dedicati codice Ruolo/backend/frontend
+  e docs Ruolo/piattaforma. Gli output restano locali e non versionati.
+- Evidenze: `/tmp/gaia-bollettino-deadline-20261028/`; verifica circoscritta
+  alla change, senza certificare l'intero repository concorrente.
+
+## Avviso 2021, font uniforme e due QR — 2026-10-28
+
+- Box `Quanto e quando pagare` degli avvisi del solo 2021: data esplicita dello
+  snapshot in `gg/mm/aaaa`, seguita da `e comunque entro 60 giorni dalla data
+  di notifica`. Senza data esplicita, soltanto il termine di notifica, senza
+  data derivata dalla generazione. Altre annualita e gruppi multiannualita,
+  persistenza delle regole, DOCX e bollettini mantengono il contratto precedente.
+- Tutto il testo della prima pagina usa Arial/Helvetica/sans-serif, compresi
+  titolo ente e importo. Pesi e dimensioni restano differenziati per gerarchia.
+- Footer con due blocchi affiancati e QR originali `18mm`: WhatsApp e Irrighiamo
+  Insieme, login `https://login.bonificaoristanese.it/`. Il nuovo PNG e identico
+  alla sorgente fornita; nessuna rigenerazione o nuova credenziale applicativa.
+- Avvertenza con triangolo vettoriale rosso `#c62828` e punto esclamativo rosso.
+  Testo: «In caso di mancato pagamento, il Consorzio di Bonifica dell'Oristanese
+  tramite l'agente di riscossione attiverà le procedure di riscossione coattiva
+  previste dalla legge.»
+- Anteprima blu 2021 aggiornata con dati dimostrativi dichiarati su ogni pagina.
+  Prima pagina ispezionata, tutti gli span testuali in Arial; due QR, Code128 e
+  DataMatrix decodificati. Pagine 2-4 identiche pixel per pixel alla versione
+  blu precedente. Layout verificato con una, due e cinque annualita.
+- Ratchet autorevole contro `9ff86d83` PASS, zero finding. Renderer LOC
+  `1771 -> 1772`, cognitive/cyclomatic aggregate `428/433` invariate. Branding
+  LOC `80 -> 88`, aggregate `2/6` invariate. Gestione termine LOC `88 -> 98`,
+  aggregate `9/16 -> 14/21`, massimo `5/5`, nessuna nuova violation. La dicitura
+  specifica resta nel rendering della prima pagina, senza aggiungere campi
+  inutilizzati ai valori condivisi con DOCX/bollettini. Baseline di tre runtime
+  sincronizzata dopo il ratchet e verificata; record estranei e metadati preservati.
+- Suite finale aggiornata: **229 PASS, zero skip**, coverage statement/branch
+  **100%** su 14 runtime (`1477` statement, `394` branch), zero esclusioni.
+  Contratti precedenti del numero immagini e del font aggiornati alle modifiche
+  richieste e verificati nella suite completa; nessuna failure residua.
+  Ruff/formatter e `make lint-backend` PASS. Test Chromium per famiglia font,
+  due QR affiancati e scansionabili, palette e triangolo rosso; date esplicite
+  ISO/formato italiano e assenza data per il 2021 in entrambe le modalita.
+- Graphify Ruolo/backend codice e Ruolo/piattaforma docs aggiornati con i target
+  dedicati, chunk semantici completati senza errori. Gli output restano locali.
+- Stato locale, nessun rilascio o nuova scrittura sul database degli uffici.
+  I sei CF con utenze ambigue restano sospesi in attesa del riscontro dei colleghi.
+
+## Variante cromatica blu — 2026-10-27
+
+- Palette renderer HTML/Chromium: blu principale `#2b5793`, gradiente titolo
+  verso `#3e72b3`, fondi azzurri e bordi coordinati. Anche importo, residuo,
+  titolo partitario e tabella comunicazioni seguono il blu. Loghi e QR originali.
+- Anteprima separata `output/pdf/avviso-2021-anteprima-blu.pdf`; il PDF verde
+  precedente resta disponibile per confronto. Testo e coordinate delle parole
+  identici sulle quattro pagine, bollettino identico pixel per pixel. Ispezione
+  visiva delle prime tre pagine e decodifica QR WhatsApp/Code128/DataMatrix PASS.
+- Test aggiuntivi sui colori effettivi calcolati da Chromium in stampa, per data
+  fissa e termine a 60 giorni: colore principale, gradiente, fondi, bordi e icona.
+  Testi, regole e geometria restano invariati; nessuna scelta tema aggiunta in UI.
+- Suite finale: **223 PASS, zero skip**, coverage statement/branch **100%**
+  su 14 runtime (`1469` statement, `390` branch), zero esclusioni.
+- Metriche dei quattro runtime immutate. Ratchet autorevole contro `9ff86d83`,
+  lint backend/formatter e verifica baseline circoscritta PASS. Stato locale;
+  nessun rilascio sul server degli uffici. I sei casi utenza restano sospesi.
+
+## Una coppia per utenza e colonna Interessi condizionale — 2026-10-27
+
+- Regola confermata: un avviso -> un'utenza -> un Codice ditta/PIN. I sei CF
+  con due utenze sono sospesi in attesa dei colleghi: messaggio uffici, nessuna
+  scelta arbitraria e nessuna stampa multipla. Anche il rendering da snapshot
+  storici ambigui usa il fallback senza decifrare le coppie.
+- Tabella prima pagina GAIA senza colonna Interessi se tutti gli importi annuali
+  visualizzati sono zero; intestazione, colonne, celle e colspan allineati.
+  Basta un valore non nullo per mantenerla, anche con negativi o compensazioni.
+- Dopo il portale, contatti degli uffici seguiti dalla frase sul sito nello
+  stesso paragrafo (`8.5pt`, interlinea `1.12`), per tenere tutto sulla prima pagina.
+- Verifica finale: **221 PASS, zero skip**, **100%** statement/branch su 14
+  runtime (`1469` statement, `390` branch), zero esclusioni. Ruff/formatter e
+  lint backend PASS; ratchet sul merge-base `9ff86d83` senza finding.
+  Renderer LOC `1785 -> 1771`, nuovo riepilogo LOC `35`, nessuna nuova violation.
+  Baseline di quattro runtime sincronizzata e verificata dopo il ratchet,
+  preservando metadati e record concorrenti.
+- Anteprima 2021 aggiornata: una coppia dimostrativa, Interessi nascosti, contatti
+  e sito presenti; quattro pagine marcate come dimostrative. Prima pagina
+  ispezionata, QR WhatsApp/Code128/DataMatrix decodificati, pagine 2-4 identiche.
+- Graphify codice Ruolo/backend aggiornato (1333/10568 nodi). Aggiornamento
+  documentale tramite i target dedicati; output solo locali.
+- Stato locale, nessun rilascio o nuova scrittura sul server. Le sezioni
+  successive conservano le evidenze delle iterazioni precedenti; questo
+  aggiornamento descrive il contratto finale. Dettagli: [accessi portale](RUOLO_PORTALE_CONTRIBUENTE_ACCESSI_2026-10-27.md)
+  e [scadenza dalla notifica](RUOLO_SCADENZA_NOTIFICA_2026-10-27.md).
+
+## Distribuzione verticale avviso — verifica precedente 2026-10-27
+
+- Riquadro termine: `Pagamento entro 60 giorni dalla data di notifica`, senza
+  importo duplicato; totale e spese restano nel riepilogo originario.
+- Sotto `PER CONSULTARE LA PROPRIA POSIZIONE`, in entrambe le modalita,
+  compaiono prima giorni/orari e telefono degli uffici, poi il testo sul sito
+  del Consorzio (rettifica finale del ciclo). Nella modalita a 60 giorni lo spazio
+  libero viene ripartito tra i blocchi, con distacco minimo `1mm`.
+- Test PDF con una, due e cinque annualita verificano ordine, assenza di
+  sovrapposizioni e scarto fra i distacchi inferiore a `12pt`. Anteprima 2021
+  aggiornata e ispezionata; QR e codici TD896 decodificati. Pagine 2-4
+  identiche pixel per pixel rispetto all'anteprima precedente.
+- Verifica finale: `209` casi della suite PASS e due contratti aggiornati al
+  nuovo testo rieseguiti PASS; coverage cumulativa **100%** sui 13 runtime
+  (`1453` statement, `388` branch). Nessuna failure residua. Ruff e
+  `make lint-backend` PASS.
+- Ratchet autorevole PASS; renderer LOC `1785` invariati, helper `87 -> 88`,
+  nessuna nuova violation. Stato locale, nessun nuovo rilascio sul server.
+
+## Termine avviso entro 60 giorni dalla notifica — 2026-10-27
+
+Stato iniziale storico: conservazione data, UI e dicitura bollettini sono
+superati dal ciclo del 2026-10-28 descritto in apertura.
+
+- `Regole ruolo` salva `payment_deadline_mode`: data fissa retrocompatibile
+  oppure `notification_60_days`. La seconda azzera la data salvata; la scelta
+  dell'anno piu recente alimenta lo snapshot e il termine relativo in prima
+  pagina, DOCX e bollettini v1/v2. Nessuna data derivata dalla stampa.
+- Prima del portale: termine di pagamento, rinvio dei sabati/festivi e avvertenza sugli
+  interessi. Sopra WhatsApp: intimazione adattata al Consorzio con icona blu.
+  Blocchi e CSS compatti sono limitati alla modalita a 60 giorni. Il motore
+  degli interessi e le decorrenze amministrative restano invariati.
+- Backend **211 PASS, zero skip**, **100%** statement/branch sui 13 runtime
+  misurati (`1454` statement, `388` branch). Frontend **71 PASS**, **100%**
+  statement/branch/funzioni/righe sui tre runtime interessati. Typecheck,
+  Ruff/format e lint backend PASS; lint frontend PASS con avvisi in altri file.
+- Anteprima 2021 con dati dimostrativi dichiarati su tutte le quattro pagine;
+  prima pagina e comunicazioni ispezionate. QR WhatsApp, Code 128 e Data Matrix
+  decodificati dal PDF finale. Test di impaginazione con una, due e cinque
+  annualita, nomi lunghi, residui e una coppia per utenza e fallback per snapshot ambigui PASS.
+- Ratchet contro il merge-base `9ff86d83`: zero finding. Renderer LOC
+  `1775 -> 1785`, sotto `1788` del merge-base; cognitive/cyclomatic aggregati
+  `429/434` invariati. Helper backend e componente scadenza sotto soglia.
+  Sincronizzazione baseline circoscritta al perimetro, senza assorbire i
+  record estranei o certificare la baseline globale.
+- Graphify codice Ruolo/backend/frontend e docs Ruolo/piattaforma aggiornati;
+  chunk semantici completati senza errori. JSON/report dei corpus backend e
+  frontend correnti, nuova visualizzazione HTML omessa per il limite di nodi.
+- Migration `20261027_1300` e applicazione **non rilasciate**. Nessuna modifica
+  al server degli uffici in questo ciclo; resta alla revisione `20261027_1100`.
+  Dettagli e limiti: [scadenza dalla notifica](RUOLO_SCADENZA_NOTIFICA_2026-10-27.md).
+
+## Grafica avviso e accessi personali al portale — 2026-10-27
+
+- Prima pagina GAIA: loghi CBO Pantone/ANBI, frase sulla diversa dilazione nel
+  blocco importo/scadenza, `effettuato anche mediante`, intestatario
+  `Consorzio di Bonifica dell'Oristanese - Riscossione quote associative`,
+  spese di notifica senza codice `SN01`. Comunicazioni: testo integrale sui
+  piani già sottoscritti dopo le dilazioni e prima della scadenza, anche nel fallback.
+- Prima del testo informativo sul sito compare `PER CONSULTARE LA PROPRIA POSIZIONE`,
+  percorso sito/Cartella contribuenza e una coppia Codice ditta/PIN per utenza
+  del destinatario. Senza dati o con utenze ambigue invita a contattare gli uffici. Eliminati il QR
+  portale e «Apri il canale WhatsApp»; restano QR WhatsApp `18mm`, descrizione
+  del canale e privacy con margine `1.5mm`.
+- Importazione Excel in `ruolo_taxpayer_portal_access`: PIN cifrati Fernet,
+  matching esatto per codice fiscale, zeri conservati, validazione prima della
+  scrittura, conflitti bloccanti, upsert transazionale/idempotente. Snapshot
+  con PIN ancora cifrati, acquisiti dopo la riassegnazione del pagatore.
+  Runbook e stato: [accessi portale](RUOLO_PORTALE_CONTRIBUENTE_ACCESSI_2026-10-27.md).
+- DB degli uffici `serverCed`: 12.353 accessi per 12.347 codici fiscali,
+  sei con due coppie; 12.339 codici fiscali hanno già avvisi, otto conservati
+  per avvisi futuri. Confronto completo con decifratura: zero differenze.
+  Ripetizione: 12.353 invariati, zero scritture; 176.114 avvisi invariati.
+  Applicate le due migration additive fino a `20261027_1100`, con backup
+  preventivo di schema e metadati versione/revisione. I due trigger sono ALWAYS.
+- Verifica finale: **202 test PASS, zero skip**, 100% statement e branch su
+  nove runtime (`1181` statement, `350` branch). Include API, importazione,
+  cifratura, snapshot e pagatore diverso, migration/trigger PostgreSQL reali,
+  template, testi amministrativi e bollettini v1/v2. Nessuna esclusione aggiunta.
+- Stampa Chromium 2021, due e cinque annualità, una coppia per utenza e fallback per snapshot ambigui:
+  prima pagina completa, QR decodificato dal PDF a 144 dpi, privacy ravvicinata,
+  comunicazioni sulla seconda pagina e bollettino dopo il partitario.
+  Anteprima 2021 aggiornata con dati dimostrativi dichiarati su ogni pagina,
+  delibere `89/2022` e `106/2022`; prima pagina e comunicazioni ispezionate.
+- Ruff, formatter dei file nuovi e `make lint-backend` PASS. Ratchet autorevole
+  contro HEAD/merge-base `9ff86d83`: zero finding. Renderer LOC `1771 -> 1775`
+  rispetto alla precedente grafica, ancora sotto `1788` del merge-base;
+  cognitive `429` e cyclomatic `434` invariati. Branding LOC `57 -> 80`,
+  cognitive `0 -> 2`, cyclomatic `3 -> 6`, sotto soglia. Nuovo importatore:
+  LOC `98`, cognitive max `18`, cyclomatic max `13`, nessuna nuova violation
+  error-level; warning dichiarati, nessun refactoring estraneo.
+- Baseline sincronizzata soltanto sui nove runtime dopo il ratchet; proiezione
+  del perimetro verificata con scansione fresca. Preservati gli altri 20.729
+  record callable e le altre modifiche concorrenti. Nessuna certificazione
+  della baseline globale su un working tree con altri sviluppi in corso.
+- Limiti: dati importati sul server; nuova grafica e aggancio alla generazione
+  pronti nel checkout, senza sostituire il backend attivo con modifiche
+  concorrenti. Rilascio applicativo ancora necessario. Nessun test di stampa
+  fisica o login con credenziali reali. La pagina informativa WhatsApp restituisce
+  403: la descrizione è limitata alle comunicazioni del Consorzio.
+
+## Bollettino versione 2 selezionabile nelle regole — 2026-10-26
+
+- Implementazione nel repository, rilascio e migrazione sul database
+  dell'istanza non eseguiti. La migration `20261026_0900` aggiunge
+  `bollettino_version` con default `v1`; API ammette soltanto `v1`/`v2`.
+  Il selettore si trova in `Gestisci regole calcolo`, accanto a causale ed
+  esercizio. Scelta persistente anche dopo riapertura e negli avvisi su piu
+  anni: prevale la regola dell'anno piu recente. Il flag di esclusione del
+  bollettino mantiene la precedenza sulla versione.
+- Nuovo renderer `services/bollettino_v2.py`, base grafica sanitizzata
+  `assets/bollettino-v2-base.svg` con provenienza in `bollettino-v2-base.md`:
+  riproduce il riferimento Poste fornito dall'utente. Testi, loghi, conto,
+  IBAN e autorizzazione originali fissi; dati del versante, importi, scadenza
+  e codici rigenerati dall'avviso. Il PDF con i dati del contribuente di
+  esempio non e versionato. `notice_html_pdf.py` isola la conversione
+  Chromium e ripristina soltanto per v2 i box esatti `595 x 841 pt`, senza
+  ridimensionare la grafica. V1 mantiene l'HTML identico byte per byte a
+  `HEAD`, anche per snapshot senza campo versione; invariati prima pagina,
+  partitario e contratti TD 896.
+- Test finali: 139 test backend PASS nella suite API/notice-print/v2 e
+  integrazione; statement e branch `100%` sui sei runtime Python modificati
+  (1130 statement, 306 branch), nessun test saltato. Migrazione misurata
+  separatamente: 1 test PASS, `100%` dei 10 statement, nessun branch.
+  Le integrazioni verificano regola API -> payload di generazione -> snapshot
+  batch, conservazione del documento dopo cambio regola, stampa reale
+  Chromium v1/v2, pagine precedenti uguali, nominativo completo con caratteri
+  speciali, box esatti e decodifica coerente Code 128/Data Matrix.
+  Test del renderer coprono anche dati mancanti, font ridotto e rifiuto di
+  nomi oltre lo spazio disponibile, attraverso il comportamento di stampa.
+  Frontend: 66 test PASS
+  (`ruolo-tributi-page.test.tsx`, `ruolo-bollettino-version.test.tsx`),
+  statement/branch/funzioni/linee `100%` sui tre runtime TSX/TS modificati.
+  `make lint-backend QUALITY_PYTHON=backend/.venv/bin/python BASE_REF=main`,
+  ESLint mirato e `npm run typecheck` PASS. Migration upgrade/downgrade e
+  default sulle regole esistenti verificati su SQLite; `alembic heads`
+  restituisce `20261026_0900`.
+  Build frontend di produzione PASS nel checkout isolato della feature;
+  restano warning ESLint su file invariati, nessun warning sui file runtime
+  della feature. I 270 test degli strumenti code quality sono PASS.
+  Ulteriori 41 test di regressione PASS su testi legali, sovrapposizioni dei
+  gestori annualita e policy dei non notificati: 180 test backend complessivi.
+- Ratchet ordinario contro il merge-base `main`: nessuna nuova violation.
+  Servizio legacy LOC `1814 -> 1788`, somma cognitive `430 -> 429`, somma
+  cyclomatic `436 -> 434`; il convertitore estratto conserva comportamento
+  v1 e aggiunge la calibrazione v2. Nuovi moduli: massimi cognitive `6` e
+  `2`, cyclomatic `7` e `3`, nessuna violation. Nessuna soglia, esclusione
+  o gate modificato; preservate le modifiche ANPR e la baseline gia presenti
+  nel working tree.
+  Baseline della feature sincronizzata soltanto sui 10 file runtime (incluso
+  il tipo TS). Il controllo finale in checkout isolato ha confermato che la
+  riparazione gia presente localmente riproduce il codice a HEAD, salvo i
+  record ANPR: recupero del codice gia committato separato dalla feature,
+  senza includere le modifiche ANPR nel commit.
+  `make complexity-baseline-verify QUALITY_PYTHON=.venv/bin/python` PASS,
+  baseline riproducibile. Per la sincronizzazione usare Python `3.14.4`
+  dell'ambiente `.venv`, come la baseline locale; Python `3.12` produce
+  fingerprint AST diversi anche sui sorgenti invariati.
+- Generata e ispezionata un'anteprima con dati sintetici, anche dentro
+  l'avviso completo: box v2 esatti e font incorporati OCR-B/Courier New.
+  Lettura con zxing-cpp a 216 dpi: Code 128 e Data Matrix restituiscono lo
+  stesso payload TD 896 di 50 cifre. Aggiornati i grafi con i target Make
+  Ruolo, backend, frontend e documentazione di dominio. Il manuale distingue
+  la geometria v2 dal verificatore geometrico esistente, dedicato a v1.
+  Aggiornato anche il grafo documentazione piattaforma: entrambi i target
+  semantici riportano `chunk 1/1 done`, senza chunk falliti.
+- Per rieseguire la stampa reale servono Chromium, PyMuPDF, Pillow e zxing-cpp;
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE` indica il binario. Il test segnala uno skip
+  se queste dipendenze non sono disponibili (la CI corrente non installa
+  Chromium). La misura locale finale le include tutte. La migrazione e stata
+  verificata su SQLite, non applicata al PostgreSQL dell'istanza; stampa
+  fisica e rilascio restano attivita operative successive.
+
+## Regole ruolo: bollettino e data di pagamento; 2021 condiviso con STEP — 2026-10-23
+
+- `Regola ruolo` ha due nuove scelte (migration `20261023_0900`):
+  `print_bollettino` ("Stampa bollettino postale", default si: le regole
+  esistenti restano con bollettino) e `payment_due_date` ("Pagamento avviso
+  entro"), la data di `QUANTO E QUANDO PAGARE` e della scadenza sul
+  bollettino, distinta dalla scadenza del pagamento bonario. Senza data resta
+  il fallback di 30 giorni dalla generazione.
+- Avvisi su piu annualita: il bollettino si stampa solo se tutte le regole
+  degli anni coinvolti lo prevedono (un anno senza regola non lo esclude); data
+  di pagamento, causale ed esercizio vengono dalla regola dell'anno piu
+  recente. Senza bollettino il PDF salta la pagina TD 896 (restano bonifico e
+  pagoPA).
+- Stessa annualita in piu gestori (sovrapposizione gia ammessa da `48291081`):
+  per il 2021 condiviso da `STEP - Agenzia recupero crediti` (2018-2021) e
+  `Consorzio/GAIA` (dal 2021) la divisione e per avviso. Fuori dal registro
+  2022-2023, un avviso con documenti STEP collegati (`step_ruolo_links`
+  `linked`) resta a STEP e non e sollecitabile da GAIA, salvo che STEP lo
+  dimostri `revocato` (stessa regola `desired_recovery` della proiezione nel
+  registro); gli avvisi senza documenti STEP passano a GAIA con la regola 2021.
+- Completato 2026-10-23 08:52: rilascio in produzione
+  (`/opt/gaia/releases/ruolo-regole-20261023/`), overlay di
+  `deps-python-20261022`/`deps-frontend-20261022` con lo stack tributi di
+  `main` (`48291081` sovrapposizioni e 2021, `74d6a7d4` + `37a83db2` pagina
+  legale, `b56d8eb2` impostazioni TD 896) e questa change. Candidato: 231 test
+  tributi/STEP nell'immagine, migration up/down/up su copia dello schema di
+  produzione, build frontend. Backup mirato (tabelle regole e gestori, schema,
+  `.env`) in `/opt/gaia/backups/pre-ruolo-regole-20261023*`;
+  `TD896_SAMPLE_MODE=true` (campionatura: il bollettino stampa il segnaposto
+  `AUT.DB/SISB/XXXXX`, da sostituire con `TD896_PRINT_AUTHORIZATION` prima
+  dell'invio ai contribuenti). Migration `20261023_0900` applicata (4/4 regole
+  con bollettino), backend e frontend healthy, altri container invariati.
+  Misura: 6.651 avvisi restano a STEP (2.811 del 2021). Rollback:
+  `rollback.sh` nella cartella del rilascio (downgrade con l'immagine nuova
+  prima di riavviare la vecchia, che esegue `alembic upgrade heads`).
+- Residuo: in `Gestori annualita tributo` estendere `Consorzio/GAIA` al 2021
+  (o aggiungere un gestore GAIA 2021) e creare la regola 2021 con le sue date;
+  `db/base.py` e il controllo particelle di `main` restano fuori dal rilascio.
+
+## Bollettino TD 896 pronto per campionatura Poste — 2026-10-22
+
+- Nome del versante (`eseguito da`) stampato per intero, senza troncamento
+  `...`. Posizioni e `max-height` dei riquadri invariati; se nome e indirizzo
+  non entrano nella ricevuta di versamento il font del blocco nome scende per
+  gradi (`payer-fit-1..3`: 7.5, 6.75, 6pt). La stima usa l'avanzamento OCR-B
+  monospazio (0.723em, misurato sul PDF) con 0.3mm di margine; oltre i 6pt
+  viene loggato un warning con il numero avviso, senza troncare. Durante la
+  verifica e emerso che col vecchio layout l'ultima riga di un indirizzo lungo
+  veniva tagliata dall'`overflow: hidden`: ora il campione Su Campu chiude a
+  50.2mm su 52mm.
+- Codice autorizzativo stampa in proprio non piu hardcoded: `Settings`
+  `TD896_SAMPLE_MODE` (default false) e `TD896_PRINT_AUTHORIZATION`. In
+  campionatura si stampa `AUT.DB/SISB/XXXXX DEL XX/XX/XXXX`; in produzione un
+  codice vuoto o con `X` fa fallire il bollettino con `Codice autorizzazione
+  Poste TD 896 non configurato`. Variabili documentate in `.env.example`.
+  Attenzione al deploy: senza una delle due configurazioni i solleciti GAIA con
+  bollettino risultano `failed`.
+- Causale: rimosso il fallback `digits[6:9]` del numero avviso. Senza
+  `bollettino_causale` in `Regola ruolo` (o `payment_reason_code`/`causale` nel
+  payload) la riga `Causale` non viene stampata.
+- Rimossa la riga statica vuota `Altre modalita:` dalle modalita di pagamento.
+- Esercizio (solo verifica): `2626` sui campioni deriva dal fallback
+  `td896_esercizio` su `notice_emission_year` (commit `bc6fda82`); le due
+  `Regola ruolo` 2024 e 2025 nel DB locale non valorizzano
+  `bollettino_esercizio`. Aggiunto test che documenta il comportamento.
+- Avvisi con 3+ annualita: gia risolto da `43489c4c` (solo prima e ultima
+  annualita nel numero avviso). Analisi read-only sul DB locale: una sola
+  prenotazione (12 cifre), nessun batch item. Nessuna modifica a
+  `build_notice_number` in attesa della scelta sulle opzioni proposte.
+- Nuovo `scripts/ruolo/verify_td896_pdf.py` (dipendenze di sviluppo in
+  `scripts/ruolo/requirements-verify-td896.txt`): controlli OK/KO di formato,
+  modulo, divisione, codeline e mod 93, Code 128 e Data Matrix 16x48 a 600 dpi,
+  importo, IBAN, font OCR B, nome non troncato, codice AUT. Documentato nel
+  manuale di verifica. Esito sui 5 campioni (Rossi, Piras, Su Campu, Melis,
+  Sanna): tutti OK, AUT `CAMPIONATURA`.
+- Test dello script: `tests/ruolo/test_verify_td896_pdf.py` (28 test, fixture
+  PDF sintetica Su Campu), `make test-verify-td896` con coverage 100%
+  statement `189/189` e branch `60/60`; dipendenze di sviluppo fissate
+  (`pymupdf==2.0`, `zxing-cpp==3.1.1`) e installate nel job CI `backend.yml`,
+  che esegue lo stesso target.
+
+## Comunicazioni per il Contribuente per annualita — 2026-10-22
+
+- Completato: la pagina 2 dell'avviso GAIA non stampa piu le delibere fisse
+  2022-2023 del template DOCX. `tributi_legal_text.py` ricostruisce, dagli anni
+  inclusi nell'avviso, il paragrafo "Informazioni sul tributo" (una delibera di
+  emissione e una di approvazione per anno, con data albo), la delibera di
+  dilazione e di riscossione coattiva (approvazione dell'anno piu recente), la
+  conferma dei minimi (emissione dell'anno piu recente) e l'anno di bilancio.
+- Delibere configurate in `ROLE_YEAR_RESOLUTIONS` per 2021-2025, ricavate dal
+  template (2023) e dagli avvisi emessi 2021, 2022, 2024, 2025. Per 2021 e 2022
+  si stampa anche la nota sul rimborso tributi 2017 (CdA 42/2020), una sola
+  volta anche negli avvisi pluriennali.
+- Impaginazione: corpo del testo legale 7.75pt (prima 8.75pt), spazio fra
+  paragrafi .8mm (prima .08mm). Uno script
+  eseguito da Chromium prima del print-to-pdf sceglie l'interlinea massima
+  (1.05-1.8) che riempie la pagina 2 lasciando testo e firma sulla stessa
+  pagina; se non basta l'interlinea minima riduce il corpo (fino al 70%).
+  Firma alzata e spostata a sinistra (bottom 12mm, right 25mm; spazio
+  riservato sotto il testo 24mm) con nota centrata sotto la firma. Verificate
+  con Chromium tutte le 31 combinazioni di anni 2021-2025: corpo 100% per
+  2023-2025 singoli, minimo 96,5% nel caso 2021-2025.
+- Dilazione: le tre righe di fasce sono sostituite da una tabella ordinata per
+  importo crescente (`INSTALLMENT_TIERS`: <100 nessuna, 2, 4, 6, 12, 18 rate);
+  un template senza l'elenco atteso blocca la generazione. Le fasce riportano
+  1.000,00 euro sia nel limite superiore dei 6 rate sia in quello inferiore dei
+  12 rate, come nella delibera: da chiarire con gli uffici.
+- Fail-closed: un anno senza delibere configurate (es. 2026) o un template
+  privo dei paragrafi attesi blocca la generazione invece di stampare delibere
+  di altri anni. Per un nuovo ruolo aggiungere la riga in `ROLE_YEAR_RESOLUTIONS`.
+- Corretto: data albo della CdA 131/2023 (ruolo 2022) e 16.10.2023, come
+  nell'avviso 2022 emesso; il template DOCX riportava erroneamente 16.10.2022.
+- Test: `backend/tests/ruolo/test_tributi_legal_text.py`; suite `tests/ruolo`
+  verde, coverage 100% su `tributi_legal_text.py` e `tributi_reminder_service.py`.
+
+## STEP: collegamento avvisi e stato registro automatico — 2026-10-21
+
+- Completato: i documenti STEP (riscossione coattiva 2018-2021, sync in
+  `elaborazioni`) sono collegati a `ruolo_avvisi` solo per `codice_cnc`
+  univoco, convertito nel formato GAIA (`01.` + prime 14 cifre STEP,
+  `gaia_codice_cnc`, correzione del 2026-10-22); anomalie
+  `not_found`/`ambiguous`/`unrecognized` visibili in `/elaborazioni/step`.
+- Completato: la valutazione STEP del registro (`ruolo_notice_recoveries`) e
+  aggiornata automaticamente dopo ogni sync/import/relink tramite
+  `assess_recovery` con audit (`affidato`, `revocato`, `chiuso`); decisioni
+  dell'operatore preservate, `non_affidato_verificato` mai dedotto.
+- Completato: riquadro "Riscossione coattiva STEP" nel dettaglio avviso
+  `/ruolo/avvisi/{id}`.
+- Completato 2026-10-22: backend e archivio STEP in produzione; tasso di
+  collegamento misurato (7.070 avvisi collegati, 2.997 del 2021; 201
+  `not_found`, 36 `unrecognized`). Proiezione nel registro non pubblicata:
+  l'anteprima con autore `admin` interessa 0 posizioni (registro solo
+  2022-2023).
+- Completato 2026-10-22: frontend e worker STEP in produzione
+  (`step-frontend-20261022`, `step-worker-20261022`).
+- Residuo: anteprima/conferma operatore per singola pratica STEP; credenziale
+  STEP e primo `sync`; pubblicazione del registro quando conterra avvisi
+  collegati.
+- Dettagli: `domain-docs/elaborazioni/docs/STEP_SYNC.md`,
+  `STEP_IMPORT_IMPLEMENTAZIONE.md`.
+
+## Gestori sovrapposti e recupero avvisi 2021 — 2026-10-21
+
+- Implementazione locale completata: regola 2021 sovrapposta a STEP, priorita
+  deterministica, minimo 2021 condiviso da backend e wizard. Nessuna migration,
+  nuova dipendenza o modifica dei permessi. La selezione dei non notificati
+  riusa `only_unnotified`; i tentativi senza consegna non provano una notifica.
+- Consolidamento con test di autorizzazione delle tre mutazioni, rollback,
+  persistenza tra sessioni, cancellazione e ripristino STEP, gestione esterna
+  ancora esclusa. Nuovo test PostgreSQL reale in schema temporaneo PASS.
+- Suite Ruolo completa con PostgreSQL: 1162 PASS, nove skip SQLite, una failure
+  nell'assert della head Alembic per la nuova migration STEP concorrente.
+  Coverage repository Tributi: 1822 statement e 694 branch, 100% entrambi.
+- Frontend: 5269 unit test e 18 smoke PASS; pagina Tributi al 100% su statement,
+  branch, funzioni e linee. Sei E2E Chromium PASS a 1440/390 px, compresi errore
+  di salvataggio, retry, periodo 2021 e regressioni delle preview 2022.
+- La ripetizione della suite completa da lockfile ha 5268 PASS e un timeout
+  di 5000 ms in Utenze, fuori scope. Rerun isolato Utenze + Tributi: 84 PASS,
+  coverage Tributi ancora 100%. Il gate completo fallito resta registrato.
+- Build pulita isolata da `npm ci`: Next 15.5.27, 163/163 pagine PASS.
+  L'installazione locale precedente aveva Next 15.5.25: non e stata modificata.
+- Ratchet mirato contro HEAD PASS; quello autorevole contro `origin/main`
+  riproduce due finding preesistenti. Baseline, soglie ed esclusioni invariati.
+  Audit dipendenze di produzione: due segnalazioni high e tre moderate legacy.
+  Gate complessivo non superato anche per le due failure delle suite complete;
+  nessun commit o rilascio incluso.
+- Evidenze, matrice funzionalita/test, integrazioni e residui nel
+  [report finale](VERIFICA_FINALE_AVVISI_2021_2026-10-21.md).
+
+## Riemissione numeri avviso oltre 15 cifre — 2026-10-21
+
+- Segnalazione da produzione: preview dell'avviso 2022 di una societa agricola
+  con piu annualita raggruppate per regola -> `Il numero avviso non puo superare
+  15 cifre per il TD 896`. Causa: backend di produzione ancora su `b2fa9ee0`,
+  precedente alla regola prima/ultima annualita (`43489c4c`).
+- Il preview prenota il numero prima di generare il PDF: dopo il fallimento la
+  prenotazione resta in `generation_failed` con il numero lungo e viene riusata
+  ai tentativi successivi, quindi il solo rilascio non bastava.
+- `reserve_notice_number` ora riscrive con il formato nuovo le prenotazioni oltre
+  15 cifre senza documento (`reserved`, `generation_failed`), mantenendo id,
+  stato e progressivo; le `generated` restano invariate.
+- Test: riemissione per `reserved`/`generation_failed`, nessuna modifica per
+  `generated`; suite Ruolo PASS, coverage 100% su `tributi_notice_registry.py`,
+  style e complexity ratchet senza finding.
+- Verifica read-only in produzione prima del rilascio: unica prenotazione oltre
+  15 cifre `120262223242500103` (`generation_failed`, annualita 2022-2025, la
+  societa segnalata); nessun numero lungo in stato `generated`.
+- Rilasciato `f7346bf2` con overlay backend isolato
+  `gaia-backend:td896-notice-20261021` (base `tributi-history-20261019` + i tre
+  file `tributi_notice_registry.py`, `tributi_reminder_service.py`, `td896.py`,
+  identici in produzione a `b2fa9ee0` prima del rilascio). Test nell'immagine
+  candidata con PostgreSQL isolato: 134 PASS. Health ok, hash runtime
+  verificati, altri container invariati; rollback in
+  `/opt/gaia/releases/td896-notice-20261021/rollback.sh`.
+
+## Bollettini TD 896 e numeri avviso multi-annualita — 2026-10-20
+
+- Corretto il numero avviso con tre o piu annualita: prima arrivava a 16-18
+  cifre, oltre il limite di 15 del codice cliente TD 896, e il bollettino non
+  veniva generato. Ora dalla terza annualita il suffisso riporta solo la prima
+  e l'ultima (es. `2022-2025` -> `12026222500001`, 14 cifre). Numeri con una o
+  due annualita invariati; univocita garantita da anno emissione + progressivo.
+- Le prenotazioni gia salvate non vengono riscritte: eventuali numeri storici
+  oltre 15 cifre in `ruolo_tributi_notice_numbers` vanno verificati sul DB di
+  produzione e riemessi a parte (non verificabile dall'ambiente di sviluppo).
+- Allineato il layout della ricevuta di accredito alle `Caratteristiche del
+  bollettino` Ed. 2020: codeline sulla griglia a decimi di pollice ancorata a
+  destra, conto/importo a `34.5mm`/`116mm`, intestazione a `24.1mm` senza
+  sovrapposizioni con `eseguito da`. Dettagli in
+  `RUOLO_TRIBUTI_TEMPLATE_GAIA_2026-07-23.md`.
+- Verifica su PDF generati: delimitatori della codeline nel 4°, 10°, 25° e 43°
+  decimo, Code 128 e Data Matrix decodificati (zxing) uguali al payload di 50
+  cifre, nessun testo sovrapposto. Preparati 5 campioni per la richiesta di
+  autorizzazione Poste alla stampa in proprio.
+- Il codice di autorizzazione stampato diventa il segnaposto
+  `AUT.DB/SISB/XXXXX DEL XX/XX/2026` (prima `AUT.DB/SISB/36211 DEL 5/9/2012`,
+  non valido per il nuovo layout): va sostituito con il codice che Poste
+  rilascera per la stampa in proprio in PDF.
+- Dopo la revisione interna dei campioni: riquadro bollo della ricevuta di
+  versamento ridotto a `33.2mm` per liberare la zona di rispetto del Data Matrix
+  (`2.14mm` misurati, minimo `1.875mm`); `Esercizio` automatico ora pari
+  all'anno di emissione (`2626`), secondo la convenzione Capacitas degli avvisi
+  accorpati, invece dell'annualita piu alta (`2525`); aggiunte sopra il
+  bollettino le istruzioni di stampa PDF raccomandate da Poste. Rimosso il
+  wrapper `.bollettino-landscape`, che duplicava il box di `.bollettino-sheet`.
+- Confronto puntuale con gli Allegati 4 e 8 del manuale Poste: corretti logo
+  beneficiario (`7.6` -> `5.5mm` dall'alto), codice cliente sull'accredito
+  (`43.1` -> `42mm`), caselle IBAN (`17.1` -> `16.6mm`, target `16.5mm`) e
+  mezzeria della codeline (`8.25` -> `8.5mm`). Rigenerati i 5 campioni con il
+  segnaposto di autorizzazione: codeline, barcode e Data Matrix invariati e
+  decodificati.
+- Test: suite Ruolo PASS; coverage 100% su `tributi_notice_registry.py`,
+  `tributi_reminder_service.py` e `td896.py`; style e complexity ratchet senza
+  finding; grafo `ruolo-code` aggiornato.
+
+## Anteprima PDF bozze da Elenco Tributi — 2026-10-19
+
+- Collegato il comando rapido `Avviso sollecito` all'anteprima privata gia
+  disponibile: gli elementi `draft` usano la route autenticata PDF marcato,
+  non il download legacy. Supportati 2022/2023 e lotti misti protetti.
+- Finestra con dicitura `BOZZA - NON VALIDA PER INVIO` e filename `bozza-...pdf`;
+  nessuna conferma, export definitivo, invio o modifica allo storico.
+- Errori di anteprima restano espliciti, senza fallback agli originali.
+  Generazione e download legacy delle altre annualita invariati.
+- Superato il limite della sola mancata apertura PDF segnalato nella sezione
+  precedente: si tratta di copia marcata, non di avviso definitivo.
+- Collaudo: 62 test frontend con coverage full-file dei due runtime al 100%
+  (655 statement, 637 branch); 18 smoke; build, typecheck e lint mirato PASS.
+  Un warning hook preesistente nella pagina rimane invariato.
+- 67 test backend PASS nell'immagine operativa con PostgreSQL isolato,
+  inclusi generazione-bozza-anteprima 2022/2023 senza storico verificato,
+  originali privati, permessi/errori e conversione LibreOffice reale.
+  Servizio preview preesistente al 100% (70 statement, 14 branch).
+- Chromium: 4 scenari desktop/mobile PASS, incluso visualizzatore PDF nativo,
+  filename bozza, errore senza fallback, regressione scrollbar/date.
+  Primo tentativo browser corretto solo nella fixture: inizializzazione token
+  limitata al frame principale, non al visualizzatore PDF di Chromium.
+- Ratchet contro `7435d3f1` PASS, nessun finding; orchestrazione anteprima
+  cognitive/cyclomatic 20/14 -> 11/10, nuovo loader 9/9, sotto soglia.
+  Baseline sincronizzata dopo ratchet e verifica riproducibilita PASS;
+  nessuna esclusione o soglia ampliata. Grafo frontend e docs aggiornati.
+- Commit `59ad5357` rilasciato con immagine frontend isolata
+  `gaia-frontend:tributi-preview-20261019`; sorgenti runtime verificati tramite
+  hash, dipendenze installate coerenti con il lockfile. HTTP/assets e health
+  backend PASS; backend e altri container invariati, nessuna migration.
+- Regressione Solleciti standalone: altri 2 scenari Chromium PASS. Sul frontend
+  pubblicato `gaia.lan`, ripetuti i 2 scenari bozza desktop/mobile con API
+  simulate: PASS, senza generare avvisi o modificare dati operativi.
+
+## Generazione senza storico verificato — 2026-10-19
+
+- Su autorizzazione operativa, il gate Tributi 2022/2023 ammette il solo
+  motivo `storico_non_verificato`, anche per pagamenti parziali. Il registro
+  continua a segnalarlo: nessuna evidenza storica viene creata o alterata.
+- Tutti gli altri blocchi restano attivi, incluse notifiche documentate,
+  STEP, invii da riconciliare, anomalie e vincoli contabili/regole applicabili.
+- 56 test eligibility/generation PASS su SQLite e PostgreSQL isolato usando
+  l'immagine candidata. Runtime modificato full-file 75 statement e 38 branch
+  al 100%. Regressione Tributi API/checkbox non notificati: 130 test PASS.
+- Lint e complexity ratchet contro `82530422` PASS; `generation_allowed`
+  invariato a cognitive 2, cyclomatic 3, LOC 6. Baseline sincronizzata dopo
+  il ratchet e verifica riproducibilita PASS; nessuna soglia modificata.
+- Graphify codice aggiornato senza cambi di topologia; grafo documentazione
+  aggiornato con estrazione semantica completata, senza chunk falliti.
+- Limite preesistente confermato anche sul runtime operativo: 2022/2023
+  producono bozze private; conferma/export e PDF scaricabile non sono abilitati
+  da questo intervento. La selezionabilita non equivale a disponibilita PDF.
+- Commit runtime `b2fa9ee0` rilasciato con overlay backend isolato; health e
+  hash runtime verificati, altri container invariati. Verifica read-only sui
+  primi 25 tributi 2022: 18 selezionabili (inclusa la riga segnalata), 7 ancora
+  bloccati dagli altri controlli. Migration invariata a `20261019_1400`.
+
+## Formato italiano date regole — 2026-10-19
+
+- Campi comuni e per anno in `gg/mm/aaaa` con calendario, indipendenti dalla
+  lingua del browser. Riepiloghi con anno a quattro cifre. Date impossibili,
+  parziali e anni a due cifre impediscono il salvataggio; API sempre ISO.
+- 69 test unitari/integrati e 18 smoke PASS. Tre file runtime interessati al
+  100% statement (681/681), branch (651/651), funzioni e linee, senza esclusioni
+  aggiunte. Test coprono anni bisestili, date invalide, cancellazione, reset,
+  calendario, creazione e modifica con payload ISO comune e annuale.
+- Due test Chromium desktop/mobile (1440/390 px), locale `en-US`, PASS:
+  formato visualizzato, validazione, calendario e POST con date ISO.
+  Typecheck, lint e build produzione PASS, salvo warning hook preesistenti.
+- Ratchet contro `b1b15013` senza finding; baseline sincronizzata e verificata.
+  `CalculationPoliciesPanel`: cognitiva/ciclomatica 23/24 invariate,
+  LOC 257 -> 251. Graphify frontend e documentazione Ruolo aggiornati.
+- Rilasciato `dd5a2429`: frontend `tributi-italian-dates-20261019` healthy su
+  `gaia.lan`. Smoke HTTP/asset e due prove browser ripetute sul sito pubblicato
+  con API simulate PASS; nessuna scrittura dei dati live. Backend e altri
+  container invariati. Rollback in `/opt/gaia/releases/tributi-italian-dates-20261019`.
+
+## Scorrimento anteprima regole — 2026-10-19
+
+- Rimosso il limite di tre schede: tutte le regole attive sono ordinate per
+  anno, consultabili orizzontalmente anche da tastiera. Gestione fuori dall'area
+  scorrevole; stesse schede per amministratori e utenti in sola lettura.
+- 57 test del componente PASS, coverage full-file `page.tsx` 100% statement,
+  branch, funzioni e linee; 18 smoke PASS. Due test browser Chromium a 1440 e
+  390 px verificano overflow interno, ultima scheda raggiungibile, freccia
+  destra e comando gestione stabile/funzionante. Nessuna scrittura API live.
+- Typecheck, lint e build produzione PASS (warning hook preesistenti).
+  Ratchet contro `f0e066e0` senza finding, baseline sincronizzata/verificata.
+  `CalculationPoliciesPanel`: cognitiva 24 -> 23, ciclomatica 25 -> 24,
+  LOC 258 -> 257. Nessun cambio a backend, regole o dati.
+- Rilasciato `cb4814d9` su `gaia.lan`, immagine frontend
+  `gaia-frontend:tributi-rule-scroll-20261019`. Smoke HTTP/asset PASS;
+  entrambi i test browser ripetuti sul frontend pubblicato con API simulate
+  PASS. Backend e altri container invariati; rollback frontend predisposto in
+  `/opt/gaia/releases/tributi-rule-scroll-20261019`.
+
+## Regole annuali e non notificati — 2026-10-19
+
+- Implementazione di blocchi visuali con regole annuali indipendenti:
+  maggiorazione/interessi/entrambi, tassi, date e checkbox non notificati.
+- Scope basato su consegna PEC o ricezione raccomandata documentata; preservati
+  regole esistenti, formule e decorrenze storiche. Nessun dato operativo creato.
+- Rilasciato `c58250bb` su `gaia.lan`: backend/frontend healthy, ramo Alembic
+  isolato `20261019_1400`, hotfix live e due regole esistenti preservati.
+  Backup e rollback compatibile verificati; altri servizi permanenti invariati.
+- 132 test backend e 5249 frontend piu 18 smoke PASS; coverage runtime toccato
+  100%. Immagine candidata: 130 test API PASS e migration PostgreSQL verificata.
+- Contratti, test e limiti: [TRIBUTI_RULE_BLOCKS_2026-10-19.md](TRIBUTI_RULE_BLOCKS_2026-10-19.md).
+
+## Pulsanti annuali Consorzio/GAIA — 2026-10-19
+
+- Nel periodo Consorzio/GAIA, `Elenco tributi` espone 2022, 2023, 2024,
+  2025 e `Tutti gli anni`, oltre al campo anno. Selezione accessibile e
+  sincronizzata con URL, lista e KPI; filtro saldo preservato.
+- Negli altri periodi i pulsanti non compaiono. Restano disponibili il campo
+  manuale e il reset anno al cambio gestore.
+- Rilasciato `320f1b86` su `gaia.lan`: frontend healthy, smoke pagina/asset/API
+  PASS, nessun altro container ricreato. 5246 test frontend e 18 smoke PASS;
+  coverage del file runtime modificato 100%, ratchet senza finding.
+- Evidenze del ciclo e rilascio in
+  [TRIBUTI_FILTERS_VALIDATION_2026-10-19.md](TRIBUTI_FILTERS_VALIDATION_2026-10-19.md).
+
+## Filtri tributi per saldo e annualita — 2026-10-19
+
+- `Elenco tributi` raggruppa i tre periodi gestori, anno tributario e filtro
+  `Solo non pagati (anche parziali)`. Sono inclusi anche i saldi da verificare.
+- Cambiare periodo azzera l'anno; attivare il filtro saldo azzera lo stato
+  pagamento puntuale. Lista, paginazione e KPI usano gli stessi filtri URL.
+- Test UI per tutti i periodi e API con stati misti; recupero separato della
+  baseline e riallineamento delle dipendenze frontend per `npm ci` riproducibile.
+- Evidenze, limiti e stato rilascio:
+  [TRIBUTI_FILTERS_VALIDATION_2026-10-19.md](TRIBUTI_FILTERS_VALIDATION_2026-10-19.md).
+- Deploy frontend `837ae49c` completato su `gaia.lan`: healthy e smoke
+  pagina/asset/API verdi, altri container invariati. Suite finale 5241 test
+  frontend, 18 smoke, 9 API e 270 tooling; coverage runtime modificato 100%.
+
 ## Controllo storico particelle — 2026-10-06
 
 - Confronto geometrico persistente per singola pratica su layer poligonali

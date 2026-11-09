@@ -1,17 +1,22 @@
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-import uuid
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.ruolo.models import RuoloTributiCalculationPolicy
-
+from app.modules.ruolo.services.notice_payment_deadline import (
+    apply_payment_deadline,
+    payment_deadline_payload,
+)
+from app.modules.ruolo.services.policy_notice_layout import apply_notice_layout
 
 INTEREST_START_MODES = {"fixed_date", "notification_date"}
+BOLLETTINO_POLICY_FIELDS = ("bollettino_causale", "bollettino_esercizio", "bollettino_version")
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,12 @@ class CalculationPolicyUpsert:
     euribor_fetched_at: datetime | None = None
     bollettino_causale: str | None = None
     bollettino_esercizio: str | None = None
+    only_unnotified: bool = False
+    print_bollettino: bool = True
+    bollettino_version: str = "v1"
+    notice_number_source: str = "gaia"
+    payment_due_date: date | None = None
+    payment_deadline_mode: str = "fixed_date"
 
 
 def list_calculation_policies(db: Session) -> list[RuoloTributiCalculationPolicy]:
@@ -84,25 +95,43 @@ def _upsert_calculation_policy(db: Session, command: CalculationPolicyUpsert) ->
         db.add(policy)
 
     policy.name = command.name.strip()
-    policy.year_from = command.year_from
-    policy.year_to = command.year_to
-    policy.bonario_due_date = command.bonario_due_date
+    _apply_policy_schedule(policy, command)
     policy.surcharge_rate_percent = surcharge_rate
-    policy.surcharge_from = command.bonario_due_date + timedelta(days=1) if command.bonario_due_date else command.surcharge_from
     policy.euribor_6m_rate_percent = euribor_rate
     policy.euribor_source_url = command.euribor_source_url
     policy.euribor_reference_period = command.euribor_reference_period
     policy.euribor_fetched_at = command.euribor_fetched_at
     policy.interest_rate_percent = interest_rate
-    policy.interest_from = command.interest_from
-    policy.interest_start_mode = command.interest_start_mode
-    policy.bollettino_causale = _optional_code(command.bollettino_causale)
-    policy.bollettino_esercizio = _optional_code(command.bollettino_esercizio)
+    _apply_notice_print_options(policy, command)
     policy.is_active = command.is_active
     policy.notes = command.notes
     policy.updated_by = command.updated_by
     db.flush()
     return policy
+
+
+def _apply_policy_schedule(policy: RuoloTributiCalculationPolicy, command: CalculationPolicyUpsert) -> None:
+    policy.only_unnotified = command.only_unnotified
+    policy.year_from = command.year_from
+    policy.year_to = command.year_to
+    policy.bonario_due_date = command.bonario_due_date
+    policy.surcharge_from = command.bonario_due_date + timedelta(days=1) if command.bonario_due_date else command.surcharge_from
+    policy.interest_from = command.interest_from
+    policy.interest_start_mode = command.interest_start_mode
+
+
+def _apply_notice_print_options(policy: RuoloTributiCalculationPolicy, command: CalculationPolicyUpsert) -> None:
+    _apply_bollettino_codes(policy, command)
+    policy.print_bollettino = command.print_bollettino
+    apply_payment_deadline(policy, command)
+
+
+def _apply_bollettino_codes(policy: RuoloTributiCalculationPolicy, command: CalculationPolicyUpsert) -> None:
+    if command.bollettino_version not in {"v1", "v2"}:
+        raise ValueError("Versione bollettino non valida")
+    policy.bollettino_causale = _optional_code(command.bollettino_causale)
+    policy.bollettino_esercizio = _optional_code(command.bollettino_esercizio)
+    apply_notice_layout(policy, command)
 
 
 def delete_calculation_policy(db: Session, policy_id: uuid.UUID) -> bool:
@@ -119,13 +148,21 @@ def bollettino_policy_payload(db: Session, years: list[int]) -> dict[str, str]:
     if policy is None:
         return {}
     return {
-        key: value
-        for key, value in {
-            "bollettino_causale": policy.bollettino_causale,
-            "bollettino_esercizio": policy.bollettino_esercizio,
-        }.items()
-        if value
+        key: getattr(policy, key) for key in BOLLETTINO_POLICY_FIELDS if getattr(policy, key)
     }
+
+
+def notice_print_policy_payload(db: Session, years: list[int]) -> dict[str, object]:
+    """Slip codes and payment date of the latest year; the slip only if every year's rule prints it."""
+    if not years:
+        return {}
+    policies = [get_calculation_policy_for_year(db, year) for year in set(years)]
+    payload: dict[str, object] = {
+        **bollettino_policy_payload(db, years),
+        "print_bollettino": all(policy.print_bollettino for policy in policies if policy is not None),
+    }
+    latest = get_calculation_policy_for_year(db, max(years))
+    return {**payload, **payment_deadline_payload(latest, require_date=payload["print_bollettino"])}
 
 
 def _validate_policy_range(

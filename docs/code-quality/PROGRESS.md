@@ -1788,6 +1788,39 @@
   audit argv/log/exit/JSON/Markdown, original governance freeze and census.
   `MULTI_AGENT_OWNERSHIP_RESUME_R64_2026-10-12.md` defines scope/stop condition.
 
+## 2026-10-21 — Recupero baseline sul runtime gia committato (16a0e710)
+
+- `baseline-verify` su checkout pulito di `16a0e710` falliva: la baseline
+  referenziava `7435d3f1` e non riproduceva i commit TD896 successivi.
+- Eseguiti `baseline-repair` e `baseline-verify` nel worktree pulito
+  `GAIA-baseline-repair-20261021`: riproducibilita confermata.
+- Diff limitato a 3 record file, tutti codice gia committato:
+  `ruolo/services/td896.py` LOC 308->306,
+  `ruolo/services/tributi_notice_registry.py` 231->249,
+  `ruolo/services/tributi_reminder_service.py` 1842->1840; callable
+  20401->20402. Soglie, motori, scope ed eccezioni invariati; violation
+  error-level 1835 invariate.
+- Suite completa `tests/code_quality`: 270 test PASS. Recupero da versionare
+  separatamente dalla feature STEP, che resta confrontata con la baseline del
+  merge-base.
+
+## 2026-10-19 — Recupero baseline sul runtime gia committato
+
+- Il check globale su un checkout pulito di `5e158913` riproduce
+  `ambiguous_identity` per `gaia/users/page.tsx`, `useEffect[0]<callback>`,
+  quattro candidati. La feature filtri Tributi non e presente nel checkout.
+- Eseguiti `baseline-repair` e `baseline-verify` nel checkout pulito:
+  riproducibilita confermata. La baseline precedente referenziava `11ed944a`;
+  il recupero fotografa esclusivamente codice gia committato a `5e158913`.
+- Snapshot completo: 1680 file e 20357 callable; 274 record file differiscono
+  dal vecchio snapshot, inclusi i file aggiunti nei commit intermedi.
+  Soglie, motori, policy include/exclude ed eccezioni non sono modificati.
+  Il debito legacy resta censito: 1920 error e 2736 warning nello scanner.
+- Suite completa `tests/code_quality`: 270 test PASS. Recupero versionato
+  separatamente dalla feature; il suo ratchet resta confrontato anche con
+  la baseline originale del merge-base, senza assorbire le modifiche runtime
+  non committate nel recupero.
+
 ## 2026-10-12 — PAUSE: consolidamento autorizzato, nessuna nuova slice
 
 - Utente richiede pausa del goal globale, non completamento. Swarm terminale;
@@ -17743,3 +17776,33 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Stima Warning dalla prova: 16 in meno secondo il tool su 5 file scelti tra i piu concentrati, 13 circa onesti. Per scendere da 3263 a
   2068 servirebbero circa 370-460 slice con questa resa, e la resa calerebbe sui file meno concentrati; 540 Warning sono `params`, in
   larga parte dependency injection FastAPI.
+
+### 2026-10-21 — hotspot richiesti per STEP: navigazione Elaborazioni e dettaglio avviso
+
+Richiesta esplicita dell'operatore: aggiungere la voce STEP al menu e il
+riquadro STEP al dettaglio avviso, prima bloccati dal ratchet (ogni riga in
+piu peggiorava callable legacy sopra soglia). Due estrazioni minime, senza
+cambi di comportamento, una per hotspot.
+
+- `getModuleSections` (`frontend/src/components/layout/navigation.ts`):
+  le sezioni statiche Elaborazioni (e la voce SISTER) spostate in
+  `elaborazioni-navigation.ts`, stesso pattern gia usato per
+  `ruolo-navigation.ts`/`presenze-navigation.ts`; aggiunta li la voce STEP.
+  Prima LOC/cyclomatic/cognitive 266/26/49, dopo 243/26/49; file 502 -> 477
+  (sotto la soglia warning 500). Esito `REORGANIZED_AND_CHARACTERIZED`: cala
+  solo la LOC, complessita invariata; il nuovo file e dichiarativo senza
+  callable. Test: `layout-navigation`, `desktop-top-navigation`, smoke
+  `tests/smoke.test.mjs` (aggiornato per leggere il file estratto).
+- `AvvisoDetailPage` (`frontend/src/app/ruolo/avvisi/[id]/page.tsx`): il
+  riquadro presentazionale "Ripartizione importi" e `formatEuro` spostati in
+  `components/ruolo/avviso-importi-card.tsx` (cyclomatic 1, LOC 43); inserito
+  `StepAvvisoCard`. Prima 263/32/36, dopo 226/32/36; file 382 -> 342. Esito
+  `REORGANIZED_AND_CHARACTERIZED`: nessun ramo spostato, complessita invariata.
+  Test: `ruolo-pages` (caratterizzazione esistente del dettaglio avviso),
+  nuovo `step-avviso-card`.
+- Ratchet contro main: nessun finding sui file toccati; resta il solo finding
+  preesistente `backend/app/modules/ruolo/repositories.py` (LOC 1885 -> 1889)
+  da modifiche ruolo concorrenti non di questa change. Baseline non
+  sincronizzata: il comando baseline rifiuterebbe quella regressione estranea.
+- Debito residuo invariato: `getModuleSections` cyclomatic 26/cognitive 49,
+  `AvvisoDetailPage` 32/36, `PartitaCard` 19/18/88. Nessun'altra slice avviata.
