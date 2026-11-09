@@ -133,7 +133,10 @@ test("catasto stays minimal while elaborazioni wires api client and realtime wor
   const particelleDetailController = read("src/app/catasto/particelle/[id]/use-particella-detail-controller.ts");
   const anomaliePage = read("src/app/catasto/anomalie/page.tsx");
   const anagraficaPage = read("src/app/catasto/elaborazioni-massive/page.tsx");
-  const anagraficaBulkPanel = read("src/components/catasto/anagrafica/AnagraficaBulkPanel.tsx");
+  const anagraficaBulkPanel =
+    read("src/components/catasto/anagrafica/AnagraficaBulkPanel.tsx") +
+    read("src/components/catasto/anagrafica/anagraficaBulkPanelActions.ts") +
+    read("src/components/catasto/anagrafica/anagraficaBulkPanelModel.ts");
   const elaborazioniAdeAlignmentPage = read("src/app/elaborazioni/ade-alignment/page.tsx");
   const elaborazioniAdeAlignmentWorkspace = read("src/components/elaborazioni/ade-alignment-workspace.tsx");
   const gisPage = read("src/app/catasto/gis/page.tsx");
@@ -410,7 +413,10 @@ test("utenze import page exposes bulk import progress feedback", () => {
 });
 
 test("catasto anagrafica bulk export normalizes foglio+sezione and exposes ruolo/cnc before note", () => {
-  const panel = read("src/components/catasto/anagrafica/AnagraficaBulkPanel.tsx");
+  const panel =
+    read("src/components/catasto/anagrafica/AnagraficaBulkPanel.tsx") +
+    read("src/components/catasto/anagrafica/anagraficaBulkPanelActions.ts") +
+    read("src/components/catasto/anagrafica/anagraficaBulkPanelModel.ts");
 
   assert.match(panel, /function inferKindFromHeaders/);
   assert.match(panel, /CF_PIVA_PARTICELLE/);
