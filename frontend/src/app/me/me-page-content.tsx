@@ -36,6 +36,21 @@ export type MeTabKey = "overview" | "presenze" | "operativita" | "dotazioni" | "
 type PeriodPreset = "current" | "previous" | "quarter" | "year";
 type OperativitaSectionFilter = "all" | "activities" | "reports" | "cases" | "vehicles";
 
+const PERIOD_PRESET_OPTIONS: Array<{ value: PeriodPreset; label: string }> = [
+  { value: "current", label: "Mese corrente" },
+  { value: "previous", label: "Mese precedente" },
+  { value: "quarter", label: "Trimestre" },
+  { value: "year", label: "Anno" },
+];
+
+const ME_TAB_OPTIONS: Array<{ value: MeTabKey; label: string }> = [
+  { value: "overview", label: "Panoramica" },
+  { value: "presenze", label: "Presenze" },
+  { value: "operativita", label: "Operatività" },
+  { value: "dotazioni", label: "Dotazioni" },
+  { value: "anomalie", label: "Anomalie" },
+];
+
 function monthBounds(offsetMonths = 0): { start: string; end: string } {
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 1);
@@ -80,6 +95,19 @@ function matchesOperativitaQuery(
 ): boolean {
   if (!query) return true;
   return values.some((value) => (value ?? "").toLowerCase().includes(query));
+}
+
+function filterOperativitaItems<T extends { status: string }>(
+  items: T[],
+  statusFilter: string,
+  rawQuery: string,
+  getSearchValues: (item: T) => Array<string | null | undefined>,
+): T[] {
+  const query = rawQuery.trim().toLowerCase();
+  return items.filter((item) => {
+    if (statusFilter !== "all" && item.status !== statusFilter) return false;
+    return matchesOperativitaQuery(query, getSearchValues(item));
+  });
 }
 
 function isoToday(): string {
@@ -440,54 +468,46 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
     vehicleSessions.forEach((item) => values.add(item.status));
     return Array.from(values).sort((left, right) => left.localeCompare(right));
   }, [activities, reports, cases, vehicleSessions]);
-  const filteredActivities = useMemo(() => {
-    const query = operativitaQuery.trim().toLowerCase();
-    return activities.filter((item) => {
-      if (operativitaStatusFilter !== "all" && item.status !== operativitaStatusFilter) return false;
-      return matchesOperativitaQuery(query, [
+  const filteredActivities = useMemo(
+    () =>
+      filterOperativitaItems(activities, operativitaStatusFilter, operativitaQuery, (item) => [
         item.activity_name,
         item.activity_category,
         item.vehicle_name,
         item.text_note,
-      ]);
-    });
-  }, [activities, operativitaQuery, operativitaStatusFilter]);
-  const filteredReports = useMemo(() => {
-    const query = operativitaQuery.trim().toLowerCase();
-    return reports.filter((item) => {
-      if (operativitaStatusFilter !== "all" && item.status !== operativitaStatusFilter) return false;
-      return matchesOperativitaQuery(query, [
+      ]),
+    [activities, operativitaQuery, operativitaStatusFilter],
+  );
+  const filteredReports = useMemo(
+    () =>
+      filterOperativitaItems(reports, operativitaStatusFilter, operativitaQuery, (item) => [
         item.report_number,
         item.title,
         item.category_name,
         item.vehicle_name,
-      ]);
-    });
-  }, [reports, operativitaQuery, operativitaStatusFilter]);
-  const filteredCases = useMemo(() => {
-    const query = operativitaQuery.trim().toLowerCase();
-    return cases.filter((item) => {
-      if (operativitaStatusFilter !== "all" && item.status !== operativitaStatusFilter) return false;
-      return matchesOperativitaQuery(query, [
+      ]),
+    [reports, operativitaQuery, operativitaStatusFilter],
+  );
+  const filteredCases = useMemo(
+    () =>
+      filterOperativitaItems(cases, operativitaStatusFilter, operativitaQuery, (item) => [
         item.case_number,
         item.title,
         item.source_report_number,
         item.category_name,
-      ]);
-    });
-  }, [cases, operativitaQuery, operativitaStatusFilter]);
-  const filteredVehicleSessions = useMemo(() => {
-    const query = operativitaQuery.trim().toLowerCase();
-    return vehicleSessions.filter((item) => {
-      if (operativitaStatusFilter !== "all" && item.status !== operativitaStatusFilter) return false;
-      return matchesOperativitaQuery(query, [
+      ]),
+    [cases, operativitaQuery, operativitaStatusFilter],
+  );
+  const filteredVehicleSessions = useMemo(
+    () =>
+      filterOperativitaItems(vehicleSessions, operativitaStatusFilter, operativitaQuery, (item) => [
         item.vehicle_name,
         item.vehicle_plate_number,
         item.operator_name,
         item.notes,
-      ]);
-    });
-  }, [vehicleSessions, operativitaQuery, operativitaStatusFilter]);
+      ]),
+    [vehicleSessions, operativitaQuery, operativitaStatusFilter],
+  );
 
   const navigateToTab = (tab: MeTabKey) => {
     const query = new URLSearchParams(searchParams.toString());
@@ -519,8 +539,7 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
       query.delete("q");
     }
 
-    const targetPath = getPathForTab(activeTab);
-    const target = query.toString() ? `${targetPath}?${query.toString()}` : targetPath;
+    const target = `${getPathForTab(activeTab)}?${query.toString()}`;
     const current = searchParams.toString() ? `${pathname}?${searchParams.toString()}` : pathname;
     if (target !== current) {
       router.replace(target, { scroll: false });
@@ -568,18 +587,11 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
                 <div className="rounded-2xl border border-white/70 bg-white/80 p-4 shadow-sm">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7b8f7f]">Periodo storico</p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <button className={periodPreset === "current" ? "btn-primary" : "btn-secondary"} type="button" onClick={() => setPeriodPreset("current")}>
-                      Mese corrente
-                    </button>
-                    <button className={periodPreset === "previous" ? "btn-primary" : "btn-secondary"} type="button" onClick={() => setPeriodPreset("previous")}>
-                      Mese precedente
-                    </button>
-                    <button className={periodPreset === "quarter" ? "btn-primary" : "btn-secondary"} type="button" onClick={() => setPeriodPreset("quarter")}>
-                      Trimestre
-                    </button>
-                    <button className={periodPreset === "year" ? "btn-primary" : "btn-secondary"} type="button" onClick={() => setPeriodPreset("year")}>
-                      Anno
-                    </button>
+                    {PERIOD_PRESET_OPTIONS.map((option) => (
+                      <button key={option.value} className={periodPreset === option.value ? "btn-primary" : "btn-secondary"} type="button" onClick={() => setPeriodPreset(option.value)}>
+                        {option.label}
+                      </button>
+                    ))}
                   </div>
                   <p className="mt-3 text-xs text-[#6b7d70]">{monthLabel} · {bounds.start} / {bounds.end}</p>
                 </div>
@@ -601,21 +613,11 @@ export default function MePageContent({ initialTab = "overview" }: { initialTab?
 
         <article className="panel-card">
           <div className="flex flex-wrap items-center gap-3">
-            <button className={activeTab === "overview" ? "btn-primary" : "btn-secondary"} type="button" onClick={() => navigateToTab("overview")}>
-              Panoramica
-            </button>
-            <button className={activeTab === "presenze" ? "btn-primary" : "btn-secondary"} type="button" onClick={() => navigateToTab("presenze")}>
-              Presenze
-            </button>
-            <button className={activeTab === "operativita" ? "btn-primary" : "btn-secondary"} type="button" onClick={() => navigateToTab("operativita")}>
-              Operatività
-            </button>
-            <button className={activeTab === "dotazioni" ? "btn-primary" : "btn-secondary"} type="button" onClick={() => navigateToTab("dotazioni")}>
-              Dotazioni
-            </button>
-            <button className={activeTab === "anomalie" ? "btn-primary" : "btn-secondary"} type="button" onClick={() => navigateToTab("anomalie")}>
-              Anomalie
-            </button>
+            {ME_TAB_OPTIONS.map((option) => (
+              <button key={option.value} className={activeTab === option.value ? "btn-primary" : "btn-secondary"} type="button" onClick={() => navigateToTab(option.value)}>
+                {option.label}
+              </button>
+            ))}
             {isLoading ? <Badge variant="warning">Caricamento</Badge> : null}
           </div>
         </article>

@@ -2090,3 +2090,184 @@ describe("MePageContent daily record cards (R223)", () => {
     expect(screen.queryByText("Dettaglio non disponibile")).not.toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Period and tab button groups (R240, R1232)
+// ---------------------------------------------------------------------------
+
+function buttonGroupOf(label: string): HTMLElement {
+  const group = screen.getByRole("button", { name: label }).parentElement;
+  if (!group) throw new Error(`button group of ${label} not found`);
+  return group;
+}
+
+function buttonShape(button: Element): { tag: string; attributes: string[]; text: string | null } {
+  return {
+    tag: button.tagName,
+    attributes: Array.from(button.attributes).map((attribute) => `${attribute.name}=${attribute.value}`),
+    text: button.textContent,
+  };
+}
+
+function expectedButtonShapes(labels: string[], active: string) {
+  return labels.map((label) => ({
+    tag: "BUTTON",
+    attributes: [`class=${label === active ? "btn-primary" : "btn-secondary"}`, "type=button"],
+    text: label,
+  }));
+}
+
+describe("MePageContent period and tab button groups (R240)", () => {
+  test("period buttons keep order, attributes, text and the single active preset", async () => {
+    await renderLoaded();
+
+    const group = buttonGroupOf("Mese corrente");
+    expect(group.tagName).toBe("DIV");
+    expect(group.className).toBe("mt-3 flex flex-wrap gap-2");
+    const labels = ["Mese corrente", "Mese precedente", "Trimestre", "Anno"];
+    expect(Array.from(group.children).map(buttonShape)).toEqual(expectedButtonShapes(labels, "Mese corrente"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Trimestre" }));
+    await waitFor(() => expect(api.getMeSummary).toHaveBeenLastCalledWith("token", { periodStart: "2026-07-01", periodEnd: "2026-09-30" }));
+    expect(Array.from(group.children).map(buttonShape)).toEqual(expectedButtonShapes(labels, "Trimestre"));
+    expect(nav.router.push).not.toHaveBeenCalled();
+  });
+
+  test("tab buttons keep order, attributes, text and the trailing loading badge", async () => {
+    await renderLoaded({ initialTab: "dotazioni" });
+
+    const group = buttonGroupOf("Panoramica");
+    expect(group.tagName).toBe("DIV");
+    expect(group.className).toBe("flex flex-wrap items-center gap-3");
+    const labels = ["Panoramica", "Presenze", "Operatività", "Dotazioni", "Anomalie"];
+    expect(Array.from(group.children).map(buttonShape)).toEqual(expectedButtonShapes(labels, "Dotazioni"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Operatività" }));
+    expect(nav.router.push).toHaveBeenCalledTimes(1);
+    expect(nav.router.push).toHaveBeenCalledWith("/me/operativita?period=current", { scroll: false });
+    expect(Array.from(group.children).map(buttonShape)).toEqual(expectedButtonShapes(labels, "Operatività"));
+
+    api.getMeStatus.mockReturnValue(new Promise(() => undefined));
+    fireEvent.click(screen.getByRole("button", { name: "Anno" }));
+    await waitFor(() => expect(within(group).getByText("Caricamento")).toBeInTheDocument());
+    expect(group.children).toHaveLength(6);
+    expect(group.lastElementChild?.tagName).toBe("SPAN");
+    expect(group.lastElementChild?.textContent).toBe("Caricamento");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Operatività list filters and URL period (R1232)
+// ---------------------------------------------------------------------------
+
+const FILTER_NEEDLE = "zqxneedle";
+const ACTIVITY_BUTTON = "Apri scheda attività";
+const REPORT_BUTTON = "Apri scheda segnalazione";
+const CASE_BUTTON = "Apri scheda pratica";
+const SESSION_BUTTON = "Apri scheda sessione";
+
+function seedActivities(...overrides: Array<Partial<MeOperazioniActivity>>) {
+  api.listMeOperazioniActivities.mockResolvedValue(page(overrides.map((item, index) => activity({ id: `a${index}`, ...item }))));
+}
+
+function seedReports(...overrides: Array<Partial<MeOperazioniReport>>) {
+  api.listMeOperazioniReports.mockResolvedValue(page(overrides.map((item, index) => report({ id: `r${index}`, ...item }))));
+}
+
+function seedCases(...overrides: Array<Partial<MeOperazioniCase>>) {
+  api.listMeOperazioniCases.mockResolvedValue(page(overrides.map((item, index) => caseItem({ id: `c${index}`, ...item }))));
+}
+
+function seedSessions(...overrides: Array<Partial<MeVehicleUsageSession>>) {
+  api.listMeVehicleSessions.mockResolvedValue(page(overrides.map((item, index) => session({ id: `s${index}`, ...item }))));
+}
+
+function operativitaButtons(name: string): HTMLElement[] {
+  return screen.queryAllByRole("button", { name });
+}
+
+describe("MePageContent operatività list filters (R1232)", () => {
+  test.each<[string, string, () => void]>([
+    [ACTIVITY_BUTTON, "activity_name", () => seedActivities({ activity_name: FILTER_NEEDLE })],
+    [ACTIVITY_BUTTON, "activity_category", () => seedActivities({ activity_category: FILTER_NEEDLE })],
+    [ACTIVITY_BUTTON, "vehicle_name", () => seedActivities({ vehicle_name: FILTER_NEEDLE })],
+    [ACTIVITY_BUTTON, "text_note", () => seedActivities({ text_note: FILTER_NEEDLE })],
+    [REPORT_BUTTON, "report_number", () => seedReports({ report_number: FILTER_NEEDLE })],
+    [REPORT_BUTTON, "title", () => seedReports({ title: FILTER_NEEDLE })],
+    [REPORT_BUTTON, "category_name", () => seedReports({ category_name: FILTER_NEEDLE })],
+    [REPORT_BUTTON, "vehicle_name", () => seedReports({ vehicle_name: FILTER_NEEDLE })],
+    [CASE_BUTTON, "case_number", () => seedCases({ case_number: FILTER_NEEDLE })],
+    [CASE_BUTTON, "title", () => seedCases({ title: FILTER_NEEDLE })],
+    [CASE_BUTTON, "source_report_number", () => seedCases({ source_report_number: FILTER_NEEDLE })],
+    [CASE_BUTTON, "category_name", () => seedCases({ category_name: FILTER_NEEDLE })],
+    [SESSION_BUTTON, "vehicle_name", () => seedSessions({ vehicle_name: FILTER_NEEDLE })],
+    [SESSION_BUTTON, "vehicle_plate_number", () => seedSessions({ vehicle_plate_number: FILTER_NEEDLE })],
+    [SESSION_BUTTON, "operator_name", () => seedSessions({ operator_name: FILTER_NEEDLE })],
+    [SESSION_BUTTON, "notes", () => seedSessions({ notes: FILTER_NEEDLE })],
+  ])("%s is matched on %s, trimmed and case-insensitive", async (button, _field, seed) => {
+    setCapabilities({ operazioni: true });
+    seed();
+    await renderLoaded({ initialTab: "operativita" });
+    const search = screen.getByPlaceholderText("attività, report, mezzo, pratica");
+
+    fireEvent.change(search, { target: { value: `  ${FILTER_NEEDLE.toUpperCase()} ` } });
+    expect(operativitaButtons(button)).toHaveLength(1);
+
+    fireEvent.change(search, { target: { value: "testo-assente" } });
+    expect(operativitaButtons(button)).toHaveLength(0);
+  });
+
+  test.each<[string, string, () => void]>([
+    [ACTIVITY_BUTTON, "vehicle_plate_number", () => seedActivities({ vehicle_plate_number: FILTER_NEEDLE })],
+    [ACTIVITY_BUTTON, "review_note", () => seedActivities({ review_note: FILTER_NEEDLE })],
+    [REPORT_BUTTON, "description", () => seedReports({ description: FILTER_NEEDLE })],
+    [REPORT_BUTTON, "vehicle_plate_number", () => seedReports({ vehicle_plate_number: FILTER_NEEDLE })],
+    [CASE_BUTTON, "severity_name", () => seedCases({ severity_name: FILTER_NEEDLE })],
+    [SESSION_BUTTON, "vehicle_id", () => seedSessions({ vehicle_id: FILTER_NEEDLE })],
+  ])("%s is not matched on %s", async (button, _field, seed) => {
+    setCapabilities({ operazioni: true });
+    seed();
+    await renderLoaded({ initialTab: "operativita" });
+    expect(operativitaButtons(button)).toHaveLength(1);
+
+    fireEvent.change(screen.getByPlaceholderText("attività, report, mezzo, pratica"), { target: { value: FILTER_NEEDLE } });
+    expect(operativitaButtons(button)).toHaveLength(0);
+  });
+
+  test.each<[string, (first: string, second: string) => void]>([
+    [ACTIVITY_BUTTON, (first, second) => seedActivities({ status: first, activity_name: FILTER_NEEDLE }, { status: second, activity_name: FILTER_NEEDLE })],
+    [REPORT_BUTTON, (first, second) => seedReports({ status: first, title: FILTER_NEEDLE }, { status: second, title: FILTER_NEEDLE })],
+    [CASE_BUTTON, (first, second) => seedCases({ status: first, title: FILTER_NEEDLE }, { status: second, title: FILTER_NEEDLE })],
+    [SESSION_BUTTON, (first, second) => seedSessions({ status: first, notes: FILTER_NEEDLE }, { status: second, notes: FILTER_NEEDLE })],
+  ])("%s applies the status filter together with the text filter", async (button, seed) => {
+    setCapabilities({ operazioni: true });
+    seed("sospesa", "aperta");
+    await renderLoaded({ initialTab: "operativita" });
+    const status = screen.getAllByRole("combobox")[1];
+    const search = screen.getByPlaceholderText("attività, report, mezzo, pratica");
+    expect(operativitaButtons(button)).toHaveLength(2);
+
+    fireEvent.change(status, { target: { value: "sospesa" } });
+    expect(operativitaButtons(button)).toHaveLength(1);
+
+    fireEvent.change(search, { target: { value: FILTER_NEEDLE } });
+    expect(operativitaButtons(button)).toHaveLength(1);
+
+    fireEvent.change(search, { target: { value: "testo-assente" } });
+    expect(operativitaButtons(button)).toHaveLength(0);
+
+    fireEvent.change(search, { target: { value: FILTER_NEEDLE } });
+    fireEvent.change(status, { target: { value: "all" } });
+    expect(operativitaButtons(button)).toHaveLength(2);
+  });
+
+  test("without a period in the URL the synchronised target always carries the period", async () => {
+    nav.pathname = "/me/anomalie";
+    nav.searchParams = new URLSearchParams("");
+
+    await renderLoaded({ initialTab: "anomalie" });
+
+    expect(nav.router.replace).toHaveBeenCalledTimes(1);
+    expect(nav.router.replace).toHaveBeenCalledWith("/me/anomalie?period=current", { scroll: false });
+  });
+});
