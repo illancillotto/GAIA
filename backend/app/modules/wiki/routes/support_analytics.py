@@ -5,7 +5,7 @@ import uuid
 from collections import Counter
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
@@ -36,8 +36,6 @@ _STOPWORDS = {
 
 def _require_wiki_admin(current_user: ApplicationUser) -> None:
     if current_user.role not in ("admin", "super_admin"):
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Accesso negato.")
 
 
@@ -119,7 +117,7 @@ def _origin_signal_counts(db: Session, requests: list[WikiRequest]) -> tuple[int
         .group_by(WikiToolAuditLog.conversation_id)
         .all()
     )
-    # MAX(CASE ... ELSE 0) su un gruppo GROUP BY (mai vuoto) non e mai NULL.
+    # MAX(CASE ... THEN 1 ELSE 0) su un gruppo GROUP BY (mai vuoto) vale sempre 0 o 1, mai NULL.
     by_conversation = {
         row.conversation_id: (int(row.has_no_match), int(row.has_guardrail), int(row.has_docs_only))
         for row in rows
@@ -132,12 +130,9 @@ def _origin_signal_counts(db: Session, requests: list[WikiRequest]) -> tuple[int
         if item.conversation_id not in by_conversation:
             continue
         has_no_match, has_guardrail, has_docs_only = by_conversation[item.conversation_id]
-        if has_no_match:
-            no_match_count += 1
-        if has_guardrail:
-            guardrail_count += 1
-        if has_docs_only:
-            docs_only_count += 1
+        no_match_count += has_no_match
+        guardrail_count += has_guardrail
+        docs_only_count += has_docs_only
     return no_match_count, guardrail_count, docs_only_count
 
 
@@ -154,8 +149,16 @@ def _reopened_requests_count(db: Session, requests: list[WikiRequest]) -> int:
     return int(rows or 0)
 
 
+def _canonical_ids(requests: list[WikiRequest]) -> set[uuid.UUID]:
+    return {item.canonical_request_id for item in requests if item.canonical_request_id is not None}
+
+
+def _linked_ticket_count(requests: list[WikiRequest]) -> int:
+    return sum(1 for item in requests if item.external_ticket_key or item.external_ticket_url)
+
+
 def _cluster_requests(requests: list[WikiRequest], *, limit: int) -> list[WikiSupportClusterRead]:
-    canonical_ids = {item.canonical_request_id for item in requests if item.canonical_request_id is not None}
+    canonical_ids = _canonical_ids(requests)
     buckets: dict[str, list[WikiRequest]] = {}
     for item in requests:
         key = _semantic_cluster_key(item, canonical_ids=canonical_ids)
@@ -164,8 +167,8 @@ def _cluster_requests(requests: list[WikiRequest], *, limit: int) -> list[WikiSu
     clusters: list[WikiSupportClusterRead] = []
     for key, items in buckets.items():
         ordered = sorted(items, key=lambda item: item.created_at, reverse=True)
-        open_requests = sum(1 for item in items if item.status not in {"resolved", "duplicate", "rejected"})
-        duplicate_requests = sum(1 for item in items if item.status == "duplicate")
+        status_counts = Counter(item.status for item in items)
+        open_requests = len(items) - status_counts["resolved"] - status_counts["duplicate"] - status_counts["rejected"]
         affected_users = len({item.created_by for item in items if item.created_by})
         canonical_case_count = sum(1 for item in items if item.id in canonical_ids and item.canonical_request_id is None)
         first = ordered[0]
@@ -178,7 +181,7 @@ def _cluster_requests(requests: list[WikiRequest], *, limit: int) -> list[WikiSu
                 page_path=first.page_path,
                 total_requests=len(items),
                 open_requests=open_requests,
-                duplicate_requests=duplicate_requests,
+                duplicate_requests=status_counts["duplicate"],
                 affected_users=affected_users,
                 canonical_case_count=canonical_case_count,
                 latest_created_at=first.created_at,
@@ -410,11 +413,11 @@ def get_wiki_support_analytics_summary(
     urgent_requests = sum(1 for item in window_requests if item.priority == "urgent")
     high_severity_requests = sum(1 for item in window_requests if item.severity in {"high", "critical"})
     duplicate_requests = status_counts["duplicate"]
-    linked_ticket_requests = sum(1 for item in window_requests if item.external_ticket_key or item.external_ticket_url)
+    linked_ticket_requests = _linked_ticket_count(window_requests)
     delivery_started_requests = delivery_counts["in_progress"] + delivery_counts["released"]
     released_requests = delivery_counts["released"]
     wont_do_requests = delivery_counts["wont_do"]
-    canonical_ids = {item.canonical_request_id for item in window_requests if item.canonical_request_id}
+    canonical_ids = _canonical_ids(window_requests)
     canonical_cases = sum(1 for item in window_requests if item.id in canonical_ids)
     reopened_requests = _reopened_requests_count(db, window_requests)
     no_match_origin_requests, guardrail_origin_requests, docs_only_origin_requests = _origin_signal_counts(db, window_requests)
@@ -567,7 +570,7 @@ def get_wiki_support_analytics_insights(
         docs_only_origin_requests=docs_only_origin_requests,
         feature_requests=feature_requests,
         bug_reports=bug_reports,
-        linked_ticket_requests=sum(1 for item in requests if item.external_ticket_key or item.external_ticket_url),
+        linked_ticket_requests=_linked_ticket_count(requests),
         delivery_started_requests=sum(1 for item in requests if item.delivery_status in {"in_progress", "released"}),
     )
     return WikiSupportInsightsResponse(days=days, items=items)
