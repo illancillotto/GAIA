@@ -17678,3 +17678,25 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   `ruolo/repositories.py`.
 - Metriche (report INT153 vs INT152): Error 1008 -> 991, Warning 3168 -> 3218, somma cognitive 68628 -> 68571, callable
   con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto (Error <= 978, Warning <= 2068, nessun callable oltre 200).
+
+## 2026-11-09 - Ondata 166 (componenti frontend 463-815 LOC)
+
+- Slice committate (review indipendente, ACCEPT_WITH_NOTES su tutte; ratchet merge-base e branch a zero finding; coverage
+  100% full-file sui runtime toccati; nessun `eslint-disable` nuovo), REORGANIZED_AND_CHARACTERIZED con deduplica reale
+  dove indicato:
+  - fuori dalla fascia error su tutte le metriche: R1225 sincronizzazione Presenze (130/121/591 -> 9/10/63), R1226 audit
+    Wiki (102/99/636 -> 6/5/28, circa -21 decisioni reali), R1229 pannello bulk anagrafica (165/142/815 -> 4/5/50), R1230
+    creazione soggetto Utenze (27/25/463 -> 5/6/65);
+  - parziale (cyclomatic e cognitive fuori dalla fascia error, LOC resta error): R1227 modale dispositivo rete
+    (116/113/726 -> 13/13/102), R1228 archivio elaborazioni (96/90/787 -> 13/14/354, decisioni reali 110 -> 107).
+- Eccezioni motivate di forma in R1229: i corpi delle tre celle di colonna sono spostati in `renderBulk*Cell` (`useMemo`
+  non byte per byte, deps invariate) e le azioni sono a livello modulo con il binder `createBulkPanelActions`.
+- Test deboli segnalati dalle review nonostante la coverage 100% (esempio: R1229 14 mutanti uccisi su 32, R1230 31 su
+  62): restano da chiudere con slice di soli test.
+- Gate INT154 (giro completo su `2afc6a7f`): backend completo, frontend 9038/9038, quality-test, smoke, tsc, eslint,
+  complexity-check, entrambi i ratchet, next build e Graphify code (frontend, presenze, wiki, network, catasto, utenze) a
+  exit 0; lint-backend solo con il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT154 vs INT153): Error 991 -> 963 (soglia <= 978 raggiunta), Warning 3218 -> 3261, somma cognitive
+  68571 -> 68178, callable con cognitive oltre 200 fermi a 6. Obiettivo complessivo non raggiunto (Warning <= 2068,
+  nessun callable oltre 200). Parte del calo di Error dipende dal doppio conteggio dei callable annidati, non da
+  decisioni rimosse; i Warning crescono perche l'estrazione crea nuove unita in fascia warning.
