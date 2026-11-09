@@ -124,8 +124,7 @@ async def import_subjects_csv(
     _: Annotated[ApplicationUser, RequireUtenzeModule],
     db: Annotated[Session, Depends(get_db)],
 ) -> AnagraficaCsvImportResponse:
-    filename = (file.filename or "").lower()
-    if filename and not filename.endswith(".csv"):
+    if file.filename and not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Il file deve essere un CSV")
 
     file_bytes = await file.read()
