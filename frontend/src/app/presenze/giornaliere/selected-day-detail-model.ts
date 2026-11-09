@@ -46,3 +46,7 @@ export function detailAnomalyAttributes(anomaly: DetailAnomaly): Array<[string, 
     .filter(([label]) => !DETAIL_ANOMALY_TITLE_KEYS.includes(label))
     .map(([label, value]) => [label, value || "—"]);
 }
+
+export function isFerieRecord(record: PresenzeDailyRecord): boolean {
+  return record.resolved_absence_cause === "ferie";
+}

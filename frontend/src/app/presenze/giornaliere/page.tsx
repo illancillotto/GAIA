@@ -6,22 +6,18 @@ import { InazSyncControl } from "@/components/presenze/inaz-sync-control";
 
 import Link from "next/link";
 import { patchPresenzeEditor } from "@/lib/presenze-editor-state";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import { ProtectedPage } from "@/components/app/protected-page";
 import { Badge } from "@/components/ui/badge";
 import { WhatsAppReminderAlert } from "@/components/presenze/whatsapp-reminder-alert";
 import {
-  ApiError,
   getCurrentUser,
   getPresenzeAccessContext,
-  updatePresenzeCollaboratorContractProfile,
   getPresenzeDailyRecord,
   getPresenzeSyncJob,
   listAllPresenzeCollaborators,
   listPresenzeDailyMatrixRecords,
-  refreshPresenzeDailyRecordFromInaz,
-  updatePresenzeDailyRecord,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
@@ -31,7 +27,6 @@ import type {
   PresenzeAccessContext,
   PresenzeCollaborator,
   PresenzeDailyRecord,
-  PresenzeDailyRecordManualUpdateInput,
   PresenzeSyncJob,
 } from "@/types/api";
 import { collaboratorProfileFilterKey, selectMonthlyCollaboratorRows } from "./collaborator-rows";
@@ -46,40 +41,12 @@ import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaborator
 import { defaultContractProfileEditorState, normalizeContractProfileForKind } from "./contract-profile-editor-model";
 import type { ContractProfileEditorState } from "./contract-profile-editor-model";
 import { pollInazRefreshJob, TERMINAL_SYNC_JOB_STATUSES } from "./inaz-refresh-polling";
-import { detailAnomalyAttributes, detailAnomalyTitle, hasDetectedCause, hasInazTechnicalAbsence, recordStatusLabel, REFRESH_MESSAGE_TONE_CLASSES, syncJobBadgeVariant } from "./selected-day-detail-model";
-
-type DailyEditForm = {
-  kmValue: string;
-  trasfertaMinutes: string;
-  trasfertaMontano: boolean;
-  reperibilitaGiornaliera: boolean;
-  overrideStraordinario: string;
-  overrideMpe: string;
-  manualNote: string;
-  validationNote: string;
-};
-
-type DailyRecordMutation = {
-  token: string;
-  request: () => Promise<PresenzeDailyRecord>;
-  success: (updated: PresenzeDailyRecord) => void;
-  finish: () => void;
-  errorMessage: string;
-};
-
-function buildDailyRecordEditorUpdate(editor: DailyEditForm, canValidate: boolean): PresenzeDailyRecordManualUpdateInput {
-  return {
-    km_value: editor.kmValue.trim() ? Number(editor.kmValue) : null,
-    trasferta_minutes: parseMinutesInput(editor.trasfertaMinutes),
-    trasferta_montano: editor.trasfertaMontano,
-    reperibilita_unit: editor.reperibilitaGiornaliera ? "days" : "none",
-    reperibilita_quantity: editor.reperibilitaGiornaliera ? 1 : null,
-    override_straordinario_minutes: parseMinutesInput(editor.overrideStraordinario),
-    override_mpe_minutes: parseMinutesInput(editor.overrideMpe),
-    manual_note: editor.manualNote.trim() || null,
-    ...(canValidate ? { validation_note: editor.validationNote.trim() || null } : {}),
-  };
-}
+import { detailAnomalyAttributes, detailAnomalyTitle, hasDetectedCause, hasInazTechnicalAbsence, isFerieRecord, recordStatusLabel, REFRESH_MESSAGE_TONE_CLASSES, syncJobBadgeVariant } from "./selected-day-detail-model";
+import { createEditorRecordMutations, createInlineRecordMutations, createRefreshFromInazHandler, createSaveContractProfileHandler } from "./daily-record-actions";
+import type { DailyEditForm } from "./daily-record-actions";
+import { FilterChipGroup } from "./filter-chip-group";
+import { useDragScroll } from "./use-drag-scroll";
+import { INITIAL_VISIBLE_ROWS, useProgressiveRowExpansion } from "./use-progressive-row-expansion";
 
 type DayColumn = {
   iso: string;
@@ -93,8 +60,6 @@ type CellKind = "anomaly" | "analysis" | "special" | "ferie" | "permesso" | "mal
 type DisplayedPunchRow = { time: string | null; direction: string | null; terminal_label: string | null };
 
 const WEEKDAY_LABELS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
-const INITIAL_VISIBLE_ROWS = 36;
-const VISIBLE_ROWS_STEP = 48;
 const monthRecordsCache = new Map<string, Promise<PresenzeDailyRecord[]>>();
 const PROFILE_FILTERS: Array<{ key: ProfileFilterKey; label: string }> = [
   { key: "impiegati", label: "Impiegati" },
@@ -346,20 +311,6 @@ function formatMinutesInput(minutes: number | null): string {
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
   return `${String(hours).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
-}
-
-function parseMinutesInput(value: string): number | null {
-  const normalized = value.trim();
-  if (!normalized) return null;
-  const match = normalized.match(/^(\d{1,2}):(\d{2})$/);
-  if (match) {
-    return Number(match[1]) * 60 + Number(match[2]);
-  }
-  const asNumber = Number(normalized);
-  if (Number.isFinite(asNumber)) {
-    return Math.max(0, Math.round(asNumber));
-  }
-  return null;
 }
 
 function formatReperibilitaDisplay(unit: PresenzeDailyRecord["reperibilita_unit"], quantity: number | null): string {
@@ -704,10 +655,6 @@ function authorizedPunchLabel(record: PresenzeDailyRecord): string | null {
   if (!direction) return null;
   const author = record.request_authorized_by?.trim();
   return author ? "Timbratura di " + direction + " autorizzata da " + author : "Timbratura di " + direction + " autorizzata";
-}
-
-function isFerieRecord(record: PresenzeDailyRecord): boolean {
-  return record.resolved_absence_cause === "ferie";
 }
 
 function formatPunchTerminalLabel(value: string | null | undefined): string | null {
@@ -1140,44 +1087,7 @@ export default function PresenzeGiornalierePage() {
     setAnomalyPanelGrouping("day");
   }, [selectedMonth]);
 
-  useEffect(() => {
-    if (collaboratorRows.length <= INITIAL_VISIBLE_ROWS) return;
-
-    let cancelled = false;
-    let handle: number;
-    const useIdleCallback = typeof window !== "undefined" && "requestIdleCallback" in window;
-
-    const expandRows = () => {
-      if (cancelled) return;
-      setVisibleRowCount((current) => {
-        if (current >= collaboratorRows.length) return current;
-        const next = Math.min(current + VISIBLE_ROWS_STEP, collaboratorRows.length);
-        if (next < collaboratorRows.length) {
-          if (useIdleCallback) {
-            handle = window.requestIdleCallback(expandRows, { timeout: 250 });
-          } else {
-            handle = window.setTimeout(expandRows, 80);
-          }
-        }
-        return next;
-      });
-    };
-
-    if (useIdleCallback) {
-      handle = window.requestIdleCallback(expandRows, { timeout: 150 });
-    } else {
-      handle = window.setTimeout(expandRows, 80);
-    }
-
-    return () => {
-      cancelled = true;
-      if (useIdleCallback && "cancelIdleCallback" in window) {
-        window.cancelIdleCallback(handle);
-      } else {
-        window.clearTimeout(handle);
-      }
-    };
-  }, [collaboratorRows]);
+  useProgressiveRowExpansion(collaboratorRows, setVisibleRowCount);
 
   const selectedRecord = useMemo(() => {
     if (!selectedRecordId) return null;
@@ -1352,40 +1262,7 @@ export default function PresenzeGiornalierePage() {
     setContractProfileEditor((current) => normalizeContractProfileForKind(current, contractKind));
   }, [contractProfileEditor?.contractKind]);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const dragState = useRef({ active: false, startX: 0, scrollLeft: 0, moved: false });
-  const [isDragging, setIsDragging] = useState(false);
-
-  function handleDragStart(event: React.MouseEvent<HTMLDivElement>) {
-    if (event.button !== 0) return;
-    const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, select")) return;
-    const el = event.currentTarget;
-    dragState.current = { active: true, startX: event.pageX, scrollLeft: el.scrollLeft, moved: false };
-    setIsDragging(true);
-  }
-
-  function handleDragMove(event: React.MouseEvent<HTMLDivElement>) {
-    const el = scrollRef.current;
-    if (!el || !dragState.current.active) return;
-    const delta = event.pageX - dragState.current.startX;
-    if (Math.abs(delta) > 3) dragState.current.moved = true;
-    el.scrollLeft = dragState.current.scrollLeft - delta;
-  }
-
-  function handleDragEnd() {
-    if (!dragState.current.active) return;
-    dragState.current.active = false;
-    setIsDragging(false);
-  }
-
-  function handleClickCapture(event: React.MouseEvent<HTMLDivElement>) {
-    if (dragState.current.moved) {
-      event.preventDefault();
-      event.stopPropagation();
-      dragState.current.moved = false;
-    }
-  }
+  const drag = useDragScroll();
 
   function handleInazMonthCompleted() {
     const token = getStoredAccessToken();
@@ -1412,164 +1289,58 @@ export default function PresenzeGiornalierePage() {
     setRecordDetails((current) => ({ ...current, [updated.id]: updated }));
   }
 
-  async function handleRefreshFromInaz() {
-    const token = getStoredAccessToken();
-    if (!token || !selectedRecord || !selectedCollaborator?.employee_code) return;
-    setIsRefreshingFromInaz(true);
-    setRefreshSyncJob(null);
-    setError(null);
-    setSuccess(null);
-    setRefreshModalMessage(null);
-    try {
-      const job = await refreshPresenzeDailyRecordFromInaz(token, selectedRecord.id);
-      setRefreshSyncJob(job);
-      setRefreshModalMessage({
-        tone: "info",
-        text: `Recupero dati INAZ accodato per ${selectedCollaborator.name} · ${selectedRecord.work_date}.`,
-      });
-      if (TERMINAL_SYNC_JOB_STATUSES.has(job.status)) {
-        setIsRefreshingFromInaz(false);
-      }
-    } catch (refreshError) {
-      setIsRefreshingFromInaz(false);
-      if (refreshError instanceof ApiError && refreshError.status === 409) {
-        setRefreshModalMessage({
-          tone: "error",
-          text: "Recupero INAZ non avviato: c'e gia una sincronizzazione Presenze in corso o in coda. Attendi la fine oppure annulla il job dalla pagina Sync Presenze.",
-        });
-        return;
-      }
-      setRefreshModalMessage({
-        tone: "error",
-        text: refreshError instanceof Error ? refreshError.message : "Errore avvio recupero dati da INAZ",
-      });
-    }
-  }
-
-  function ignoreInlineDailyRecordSuccess() {}
-
-  function finishInlineDailyRecordMutation() {
-    setSavingRecordId(null);
-  }
-
-  function finishEditorDailyRecordMutation() {
-    setIsSaving(false);
-  }
-
-  function createDailyRecordMutationHandler<Arguments extends unknown[]>(prepare: (...args: Arguments) => DailyRecordMutation | null) {
-    return async function executeDailyRecordMutation(...args: Arguments) {
-      const mutation = prepare(...args);
-      if (!mutation) return;
-      try {
-        const updated = await mutation.request();
-        evictMonthCache(mutation.token, updated.work_date);
-        applyUpdatedRecord(updated);
-        mutation.success(updated);
-      } catch (saveError) {
-        setError(saveError instanceof Error ? saveError.message : mutation.errorMessage);
-      } finally {
-        mutation.finish();
-      }
-    };
-  }
-
-  const persistKm = createDailyRecordMutationHandler((record: PresenzeDailyRecord, rawValue: string) => {
-    const token = getStoredAccessToken();
-    if (!token) return null;
-    const trimmed = rawValue.trim();
-    const nextValue = trimmed ? Math.max(0, Math.round(Number(trimmed))) : null;
-    if (trimmed && !Number.isFinite(Number(trimmed))) return null;
-    if (nextValue === (record.km_value ?? null)) return null;
-    setSavingRecordId(record.id);
-    setError(null);
-    return {
-      token,
-      request: () => updatePresenzeDailyRecord(token, record.id, { km_value: nextValue }),
-      success: ignoreInlineDailyRecordSuccess,
-      finish: finishInlineDailyRecordMutation,
-      errorMessage: "Errore salvataggio KM",
-    };
+  const handleRefreshFromInaz = createRefreshFromInazHandler({
+    selectedRecord,
+    selectedCollaborator,
+    setError,
+    setSuccess,
+    setIsRefreshingFromInaz,
+    setRefreshSyncJob,
+    setRefreshModalMessage,
   });
 
-  const persistReperibilita = createDailyRecordMutationHandler((record: PresenzeDailyRecord, enabled: boolean) => {
-    const token = getStoredAccessToken();
-    if (!token || !canEditRecordOperationalData(record) || isFerieRecord(record)) return null;
-    const nextUnit = enabled ? "days" : "none";
-    const nextQuantity = enabled ? 1 : null;
-    setSavingRecordId(record.id);
-    setError(null);
-    return {
-      token,
-      request: () => updatePresenzeDailyRecord(token, record.id, {
-        reperibilita_unit: nextUnit,
-        reperibilita_quantity: nextQuantity,
-      }),
-      success: ignoreInlineDailyRecordSuccess,
-      finish: finishInlineDailyRecordMutation,
-      errorMessage: "Errore salvataggio reperibilita",
-    };
+  const dailyRecordMutationDeps = {
+    setError,
+    setSuccess,
+    setSavingRecordId,
+    setIsSaving,
+    evictMonthCache,
+    applyUpdatedRecord,
+  };
+
+  const inlineRecordMutations = createInlineRecordMutations(dailyRecordMutationDeps, canEditRecordOperationalData);
+  const persistKm = inlineRecordMutations.persistKm;
+  const persistReperibilita = inlineRecordMutations.persistReperibilita;
+  const editorRecordMutations = createEditorRecordMutations(dailyRecordMutationDeps, selectedRecord, editor, canValidate);
+  const handleSaveEditor = editorRecordMutations.handleSaveEditor;
+  const handleValidation = editorRecordMutations.handleValidation;
+
+  const handleSaveCollaboratorContractProfile = createSaveContractProfileHandler({
+    canManageContractProfile,
+    contractProfileEditor,
+    setError,
+    setSuccess,
+    setSavingContractProfile,
+    setCollaborators,
+    setContractProfileEditor,
   });
 
-  const handleSaveEditor = createDailyRecordMutationHandler(() => {
-    const token = getStoredAccessToken();
-    if (!token || !selectedRecord || !editor) return null;
-    setIsSaving(true);
-    setError(null);
-    setSuccess(null);
-    return {
-      token,
-      request: () => updatePresenzeDailyRecord(token, selectedRecord.id, buildDailyRecordEditorUpdate(editor, canValidate)),
-      success: (updated: PresenzeDailyRecord) => setSuccess(`Giornata ${updated.work_date} aggiornata.`),
-      finish: finishEditorDailyRecordMutation,
-      errorMessage: "Errore salvataggio giornaliera",
-    };
-  });
-
-  const handleValidation = createDailyRecordMutationHandler((status: "pending" | "validated") => {
-    const token = getStoredAccessToken();
-    if (!token || !selectedRecord || !editor || !canValidate) return null;
-    setIsSaving(true);
-    setError(null);
-    setSuccess(null);
-    return {
-      token,
-      request: () => updatePresenzeDailyRecord(token, selectedRecord.id, {
-        validation_status: status,
-        validation_note: editor.validationNote.trim() || null,
-      }),
-      success: (updated: PresenzeDailyRecord) => setSuccess(status === "validated" ? `Giornata ${updated.work_date} validata.` : `Validazione rimossa per ${updated.work_date}.`),
-      finish: finishEditorDailyRecordMutation,
-      errorMessage: "Errore validazione giornaliera",
-    };
-  });
-
-  async function handleSaveCollaboratorContractProfile(collaborator: PresenzeCollaborator) {
-    const token = getStoredAccessToken();
-    if (!token || !canManageContractProfile || !contractProfileEditor) return;
-    setSavingContractProfile(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      if (contractProfileEditor.contractKind === "operaio" && !contractProfileEditor.operaiGroup) {
-        setError("Per il profilo operaio devi indicare il gruppo operaio.");
-        return;
-      }
-      const updated = await updatePresenzeCollaboratorContractProfile(token, collaborator.id, {
-        contract_kind: contractProfileEditor.contractKind || null,
-        operai_group: contractProfileEditor.contractKind === "operaio" ? contractProfileEditor.operaiGroup as NonNullable<PresenzeCollaborator["operai_group"]> : null,
-        standard_daily_minutes: contractProfileEditor.standardDailyMinutes.trim()
-          ? Number(contractProfileEditor.standardDailyMinutes)
-          : null,
-      });
-      setCollaborators((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      setContractProfileEditor(defaultContractProfileEditorState(updated));
-      setSuccess(`Profilo contrattuale aggiornato per ${updated.name}.`);
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Errore salvataggio profilo contrattuale");
-    } finally {
-      setSavingContractProfile(false);
-    }
-  }
+  const operationalFilterToggles = [
+    { label: "KM carburanti", active: filterKm, onToggle: () => setFilterKm((current) => !current), activeClass: "bg-amber-600 text-white", idleClass: "bg-amber-50 text-amber-800 hover:bg-amber-100" },
+    { label: "Trasferte", active: filterTrasferta, onToggle: () => setFilterTrasferta((current) => !current), activeClass: "bg-sky-600 text-white", idleClass: "bg-sky-50 text-sky-800 hover:bg-sky-100" },
+    { label: "Straordinari", active: filterStraordinari, onToggle: () => setFilterStraordinari((current) => !current), activeClass: "bg-emerald-600 text-white", idleClass: "bg-emerald-50 text-emerald-800 hover:bg-emerald-100" },
+    { label: "Reperibilita", active: filterReperibilita, onToggle: () => setFilterReperibilita((current) => !current), activeClass: "bg-orange-600 text-white", idleClass: "bg-orange-50 text-orange-800 hover:bg-orange-100" },
+    {
+      label: "Solo anomalie",
+      active: filterAnomalies,
+      onToggle: () => {
+        setFilterAnomalies((current) => !current);
+        setShowAnomalyPanel(true);
+      },
+      activeClass: "bg-red-700 text-white",
+      idleClass: "bg-red-50 text-red-800 hover:bg-red-100",
+    },
+  ];
 
   return (
     <ProtectedPage title="Giornaliere" description="Cartellino mensile a matrice: collaboratori in verticale, giorni in orizzontale." breadcrumb="Giornaliere" requiredModule="presenze">
@@ -1641,97 +1412,40 @@ export default function PresenzeGiornalierePage() {
             </div>
 
             {profileOptions.length > 0 ? (
-              <div className="lg:col-span-8">
-                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-400">Filtri · tipo profilo</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setProfileFilter("")}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${profileFilter === "" ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}
-                  >
-                    Tutti i profili ({profileOptions.reduce((total, option) => total + option.count, 0)})
-                  </button>
-                  {profileOptions.map((option) => (
-                    <button
-                      key={option.key}
-                      type="button"
-                      onClick={() => setProfileFilter((current) => (current === option.key ? "" : option.key))}
-                      className={`rounded-full px-3 py-1 text-xs font-medium transition ${profileFilter === option.key ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}
-                    >
-                      {option.label} ({option.count})
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <FilterChipGroup
+                title="Filtri · tipo profilo"
+                allLabel="Tutti i profili"
+                totalCount={profileOptions.reduce((total, option) => total + option.count, 0)}
+                options={profileOptions}
+                value={profileFilter}
+                setValue={setProfileFilter}
+              />
             ) : null}
 
             {scheduleOptions.length > 0 ? (
-              <div className="lg:col-span-8">
-                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-400">Filtri · tipo orario / contratto</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setScheduleFilter("")}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${scheduleFilter === "" ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}
-                  >
-                    Tutti ({collaboratorSchedule.size})
-                  </button>
-                  {scheduleOptions.map((option) => (
-                    <button
-                      key={option.code}
-                      type="button"
-                      title={option.label}
-                      onClick={() => setScheduleFilter((current) => (current === option.code ? "" : option.code))}
-                      className={`rounded-full px-3 py-1 text-xs font-medium transition ${scheduleFilter === option.code ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}
-                    >
-                      {option.code} ({option.count})
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <FilterChipGroup
+                title="Filtri · tipo orario / contratto"
+                allLabel="Tutti"
+                totalCount={collaboratorSchedule.size}
+                options={scheduleOptions.map((option) => ({ key: option.code, label: option.code, title: option.label, count: option.count }))}
+                value={scheduleFilter}
+                setValue={setScheduleFilter}
+              />
             ) : null}
 
             <div className="lg:col-span-8">
               <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-400">Filtri · voci operative</p>
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFilterKm((current) => !current)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${filterKm ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-800 hover:bg-amber-100"}`}
-                >
-                  KM carburanti
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterTrasferta((current) => !current)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${filterTrasferta ? "bg-sky-600 text-white" : "bg-sky-50 text-sky-800 hover:bg-sky-100"}`}
-                >
-                  Trasferte
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterStraordinari((current) => !current)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${filterStraordinari ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"}`}
-                >
-                  Straordinari
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterReperibilita((current) => !current)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${filterReperibilita ? "bg-orange-600 text-white" : "bg-orange-50 text-orange-800 hover:bg-orange-100"}`}
-                >
-                  Reperibilita
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterAnomalies((current) => !current);
-                    setShowAnomalyPanel(true);
-                  }}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${filterAnomalies ? "bg-red-700 text-white" : "bg-red-50 text-red-800 hover:bg-red-100"}`}
-                >
-                  Solo anomalie
-                </button>
+                {operationalFilterToggles.map((toggle) => (
+                  <button
+                    key={toggle.label}
+                    type="button"
+                    onClick={toggle.onToggle}
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${toggle.active ? toggle.activeClass : toggle.idleClass}`}
+                  >
+                    {toggle.label}
+                  </button>
+                ))}
                 <button
                   type="button"
                   onClick={() => setShowAnomalyPanel((current) => !current)}
@@ -1925,13 +1639,13 @@ export default function PresenzeGiornalierePage() {
             </div>
           ) : null}
           <div
-            ref={scrollRef}
-            onMouseDown={handleDragStart}
-            onMouseMove={handleDragMove}
-            onMouseUp={handleDragEnd}
-            onMouseLeave={handleDragEnd}
-            onClickCapture={handleClickCapture}
-            className={`max-h-[calc(100vh-8rem)] overflow-auto overscroll-contain ${isDragging ? "cursor-grabbing select-none" : "cursor-grab"}`}
+            ref={drag.scrollRef}
+            onMouseDown={drag.handleDragStart}
+            onMouseMove={drag.handleDragMove}
+            onMouseUp={drag.handleDragEnd}
+            onMouseLeave={drag.handleDragEnd}
+            onClickCapture={drag.handleClickCapture}
+            className={`max-h-[calc(100vh-8rem)] overflow-auto overscroll-contain ${drag.isDragging ? "cursor-grabbing select-none" : "cursor-grab"}`}
           >
             {!isLoading && collaboratorRows.length > visibleCollaboratorRows.length ? (
               <div className="sticky left-0 top-0 z-20 border-b border-blue-100 bg-blue-50 px-4 py-2 text-xs text-blue-700">
