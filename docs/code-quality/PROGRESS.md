@@ -17659,3 +17659,22 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
   complexity-check, entrambi i ratchet, next build e Graphify code a exit 0; lint-backend solo con il residuo ammesso.
 - Metriche (report INT152 vs INT151): Error 1010 -> 1008, Warning 3168 -> 3168, somma cognitive
   68649 -> 68628, callable con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto.
+
+## 2026-11-09 - Ondata 165 (componenti frontend 673-682 LOC e seguiti)
+
+- Slice committate (review del coordinatore con prova scritta; ratchet merge-base e branch a zero finding; coverage 100%
+  full-file sui runtime toccati; nessun `eslint-disable` nuovo), REORGANIZED_AND_CHARACTERIZED con deduplica reale dove
+  indicato:
+  - fuori dalla fascia error su tutte le metriche: R1219 richieste Wiki (81/87/673 -> 5/6/44), R1220 supporto Wiki
+    (85/85/674 -> 6/5/51), R1221 VPN bypass (86/85/681 -> 3/2/60; gating e backend non toccati, D-NW1 100%), R1223
+    dettaglio import catasto (9/8/114 -> 4/3/65, solo LOC, aggregato neutro), R1224 dettaglio pratica (19/20/96 ->
+    13/14/66, allegati e anteprima condivisi fra pratica, attivita e segnalazioni);
+  - parziale (cyclomatic e cognitive fuori dalla fascia error, LOC resta error): R1222 cruscotto operatori
+    (128/141/682 -> 9/8/125; mapping GAIA-INAZ solo via `application_user_id`, verbatim).
+- Gate INT153: il primo giro del 2026-11-07 aveva `next build` e Graphify a exit 1 per ENOSPC e il clone e stato poi
+  rimosso per liberare spazio; rifatto integralmente su clone nuovo (INT153R, stesse patch su `132a2966`): backend
+  completo, frontend 9037/9037, quality-test, smoke, tsc, eslint, complexity-check, entrambi i ratchet, next build e
+  Graphify code (frontend, wiki, network, catasto, operazioni) a exit 0; lint-backend solo con il residuo ammesso
+  `ruolo/repositories.py`.
+- Metriche (report INT153 vs INT152): Error 1008 -> 991, Warning 3168 -> 3218, somma cognitive 68628 -> 68571, callable
+  con cognitive oltre 200 fermi a 6. Obiettivo non raggiunto (Error <= 978, Warning <= 2068, nessun callable oltre 200).
