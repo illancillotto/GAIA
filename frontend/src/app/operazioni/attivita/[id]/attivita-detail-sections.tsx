@@ -1,10 +1,9 @@
 import Link from "next/link";
 
 import type { AttachmentPreviewState } from "@/components/operazioni/attachment-preview-actions";
-import { OperazioniAttachmentPreviewDialog } from "@/components/operazioni/attachment-preview-dialog";
 import { OperazioniGpsTrackViewerDialog } from "@/components/operazioni/gps-track-viewer-dialog";
 import { OperazioniCollectionPanel, OperazioniInfoGrid } from "@/components/operazioni/collection-layout";
-import { downloadAttachment } from "@/features/operazioni/api/client";
+import { OperazioniAttachmentList, OperazioniAttachmentPreview } from "@/components/operazioni/detail-attachments";
 
 export type LinkedMeterReadingSummary = {
   id: string;
@@ -201,52 +200,7 @@ export function AttivitaReviewPanel({ activity, attachments, openAttachmentPrevi
         <ActivityNoteBox label="Nota revisione" text={String(activity.review_note)} />
       ) : null}
       {attachments.length > 0 ? (
-        <div className="mt-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Allegati</p>
-          <div className="mt-3 space-y-3">
-            {attachments.map((attachment) => (
-              <div key={String(attachment.id)} className="rounded-[24px] border border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] px-4 py-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-gray-900">{String(attachment.original_filename ?? "Allegato")}</p>
-                    <p className="mt-1 truncate text-xs leading-5 text-gray-500">
-                      {String(attachment.mime_type ?? "tipo sconosciuto")}
-                      {attachment.file_size_bytes != null ? ` · ${String(attachment.file_size_bytes)} bytes` : ""}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">
-                    {String(attachment.attachment_type ?? "file")}
-                  </span>
-                </div>
-                <div className="mt-4 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() =>
-                      void openAttachmentPreview(attachment)
-                    }
-                  >
-                    Anteprima
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() =>
-                      void downloadAttachment(
-                        String(attachment.id),
-                        String(attachment.original_filename ?? "attachment"),
-                      ).catch((e) =>
-                        setError(e instanceof Error ? e.message : "Errore download allegato"),
-                      )
-                    }
-                  >
-                    Scarica
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <OperazioniAttachmentList title="Allegati" attachments={attachments} openAttachmentPreview={openAttachmentPreview} setError={setError} />
       ) : null}
     </OperazioniCollectionPanel>
   );
@@ -265,14 +219,7 @@ type AttivitaDetailDialogsProps = {
 export function AttivitaDetailDialogs({ activity, previewState, closePreview, gpsViewer, gpsViewerOpen, setGpsViewerOpen }: AttivitaDetailDialogsProps) {
   return (
     <>
-      <OperazioniAttachmentPreviewDialog
-        open={previewState != null}
-        title={previewState?.title ?? "Anteprima allegato"}
-        url={previewState?.url ?? null}
-        mimeType={previewState?.mimeType ?? null}
-        textContent={previewState?.textContent ?? null}
-        onClose={closePreview}
-      />
+      <OperazioniAttachmentPreview previewState={previewState} closePreview={closePreview} />
       <OperazioniGpsTrackViewerDialog
         open={gpsViewerOpen}
         title={`Traccia attività ${String(activity.id).slice(0, 8)}…`}

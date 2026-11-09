@@ -5,21 +5,20 @@ import { useParams, useSearchParams } from "next/navigation";
 
 import { createCaseActions } from "@/app/operazioni/pratiche/[id]/pratica-detail-actions";
 import {
-  formatCaseDate,
   PraticaActionsPanel,
   PraticaClassificationPanel,
+  PraticaEventsPanel,
   PraticaOperatorPathPanel,
   PraticaWorkflowPanel,
 } from "@/app/operazioni/pratiche/[id]/pratica-detail-panels";
 import { usePraticaDetailState } from "@/app/operazioni/pratiche/[id]/use-pratica-detail-state";
 import { createAttachmentPreviewActions } from "@/components/operazioni/attachment-preview-actions";
-import { OperazioniAttachmentPreviewDialog } from "@/components/operazioni/attachment-preview-dialog";
 import {
   OperazioniBreadcrumb,
-  OperazioniCollectionPanel,
   OperazioniDetailHero,
   OperazioniHeroNotice,
 } from "@/components/operazioni/collection-layout";
+import { OperazioniAttachmentPreview } from "@/components/operazioni/detail-attachments";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 
 const statusLabels: Record<string, string> = {
@@ -90,31 +89,7 @@ function PraticaDetailContent({ caseId, currentUserId, context }: { caseId: stri
 
       <PraticaOperatorPathPanel sourceReportId={sourceReportId} context={context} />
 
-      <OperazioniCollectionPanel
-        title="Cronologia eventi"
-        description="Timeline completa degli eventi registrati sulla pratica."
-        count={state.events.length}
-      >
-
-        {state.events.length === 0 ? (
-          <p className="text-sm text-gray-500">Nessun evento registrato.</p>
-        ) : (
-          <div className="space-y-3">
-            {state.events.map((event, idx) => (
-              <div key={idx} className="flex gap-3 text-sm">
-                <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gray-400" />
-                <div>
-                  <p className="font-medium text-gray-700">{String(event.event_type)}</p>
-                  <p className="text-xs text-gray-500">
-                    {formatCaseDate(event.event_at, "")}
-                    {event.note ? ` — ${String(event.note)}` : ""}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </OperazioniCollectionPanel>
+      <PraticaEventsPanel events={state.events} />
 
       <PraticaWorkflowPanel
         caseData={state.caseData}
@@ -141,14 +116,7 @@ function PraticaDetailContent({ caseId, currentUserId, context }: { caseId: stri
           </Link>
         ) : null}
       </div>
-      <OperazioniAttachmentPreviewDialog
-        open={state.previewState != null}
-        title={state.previewState?.title ?? "Anteprima allegato"}
-        url={state.previewState?.url ?? null}
-        mimeType={state.previewState?.mimeType ?? null}
-        textContent={state.previewState?.textContent ?? null}
-        onClose={previewActions.closePreview}
-      />
+      <OperazioniAttachmentPreview previewState={state.previewState} closePreview={previewActions.closePreview} />
     </div>
   );
 }

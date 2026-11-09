@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import type { CaseAction } from "@/app/operazioni/pratiche/[id]/pratica-detail-actions";
 import { OperazioniCollectionPanel, OperazioniInfoGrid } from "@/components/operazioni/collection-layout";
-import { downloadAttachment } from "@/features/operazioni/api/client";
+import { OperazioniAttachmentList } from "@/components/operazioni/detail-attachments";
 
 // Transitions shown in "Azioni pratica", in display order, with the statuses that enable each one.
 const caseActionButtons: { action: CaseAction; label: string; className: string; statuses: string[] }[] = [
@@ -70,6 +70,36 @@ export function PraticaOperatorPathPanel({ sourceReportId, context }: { sourceRe
   );
 }
 
+export function PraticaEventsPanel({ events }: { events: Record<string, unknown>[] }) {
+  return (
+    <OperazioniCollectionPanel
+      title="Cronologia eventi"
+      description="Timeline completa degli eventi registrati sulla pratica."
+      count={events.length}
+    >
+
+      {events.length === 0 ? (
+        <p className="text-sm text-gray-500">Nessun evento registrato.</p>
+      ) : (
+        <div className="space-y-3">
+          {events.map((event, idx) => (
+            <div key={idx} className="flex gap-3 text-sm">
+              <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gray-400" />
+              <div>
+                <p className="font-medium text-gray-700">{String(event.event_type)}</p>
+                <p className="text-xs text-gray-500">
+                  {formatCaseDate(event.event_at, "")}
+                  {event.note ? ` — ${String(event.note)}` : ""}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </OperazioniCollectionPanel>
+  );
+}
+
 type PraticaWorkflowPanelProps = {
   caseData: Record<string, unknown>;
   attachments: Record<string, unknown>[];
@@ -99,52 +129,7 @@ export function PraticaWorkflowPanel({ caseData, attachments, openAttachmentPrev
         </div>
       ) : null}
       {attachments.length > 0 ? (
-        <div className="mt-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">Allegati pratica</p>
-          <div className="mt-3 space-y-3">
-            {attachments.map((attachment) => (
-              <div key={String(attachment.id)} className="rounded-[24px] border border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] px-4 py-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-gray-900">{String(attachment.original_filename ?? "Allegato")}</p>
-                    <p className="mt-1 truncate text-xs leading-5 text-gray-500">
-                      {String(attachment.mime_type ?? "tipo sconosciuto")}
-                      {attachment.file_size_bytes != null ? ` · ${String(attachment.file_size_bytes)} bytes` : ""}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">
-                    {String(attachment.attachment_type ?? "file")}
-                  </span>
-                </div>
-                <div className="mt-4 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() =>
-                      void openAttachmentPreview(attachment)
-                    }
-                  >
-                    Anteprima
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() =>
-                      void downloadAttachment(
-                        String(attachment.id),
-                        String(attachment.original_filename ?? "attachment"),
-                      ).catch((e) =>
-                        setError(e instanceof Error ? e.message : "Errore download allegato"),
-                      )
-                    }
-                  >
-                    Scarica
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <OperazioniAttachmentList title="Allegati pratica" attachments={attachments} openAttachmentPreview={openAttachmentPreview} setError={setError} />
       ) : null}
     </OperazioniCollectionPanel>
   );

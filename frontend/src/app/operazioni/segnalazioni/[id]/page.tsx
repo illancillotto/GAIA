@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 
-import { OperazioniAttachmentPreviewDialog } from "@/components/operazioni/attachment-preview-dialog";
 import {
   OperazioniBreadcrumb,
   OperazioniDetailHero,
   OperazioniHeroNotice,
 } from "@/components/operazioni/collection-layout";
+import { OperazioniAttachmentPreview } from "@/components/operazioni/detail-attachments";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 
 import { miniappContextQuery, textOr } from "./report-detail-format";
@@ -85,14 +85,7 @@ function SegnalazioneDetailContent({ reportId, context }: { reportId: string; co
           </Link>
         ) : null}
       </div>
-      <OperazioniAttachmentPreviewDialog
-        open={detail.previewState != null}
-        title={detail.previewState?.title ?? "Anteprima allegato"}
-        url={detail.previewState?.url ?? null}
-        mimeType={detail.previewState?.mimeType ?? null}
-        textContent={detail.previewState?.textContent ?? null}
-        onClose={actions.closePreview}
-      />
+      <OperazioniAttachmentPreview previewState={detail.previewState} closePreview={actions.closePreview} />
     </div>
   );
 }
