@@ -1,7 +1,16 @@
-import { formatDateTime } from "@/lib/presentation";
-import type { BonificaOristaneseCredential } from "@/types/api";
+import type { ReactNode } from "react";
 
-function summarizeBonificaStatus(credential: BonificaOristaneseCredential): string {
+type ProviderPoolCredential = {
+  id: number;
+  label: string;
+  active: boolean;
+  last_used_at: string | null;
+  last_authenticated_url?: string | null;
+  last_error: string | null;
+  consecutive_failures: number;
+};
+
+function summarizeProviderCredentialStatus(credential: ProviderPoolCredential): string {
   if (!credential.active) {
     return "Disattiva";
   }
@@ -17,27 +26,37 @@ function summarizeBonificaStatus(credential: BonificaOristaneseCredential): stri
   return "Pronta";
 }
 
-type BonificaPoolHandlers = {
-  onEdit: (credential: BonificaOristaneseCredential) => void;
-  onTest: (credentialId: number) => void;
-  onDelete: (credential: BonificaOristaneseCredential) => void;
+export type ProviderPoolLayout<T extends ProviderPoolCredential> = {
+  title: string;
+  providerName: string;
+  identifierHeader: string;
+  detailHeaders: readonly string[];
+  identifier: (credential: T) => string;
+  details: (credential: T) => ReactNode;
 };
 
-function SettingsBonificaPoolRow({
+type ProviderPoolHandlers<T extends ProviderPoolCredential> = {
+  onEdit: (credential: T) => void;
+  onTest: (credentialId: number) => void;
+  onDelete: (credential: T) => void;
+};
+
+function SettingsProviderPoolRow<T extends ProviderPoolCredential>({
   credential,
+  layout,
   busy,
   testing,
   onEdit,
   onTest,
   onDelete,
-}: { credential: BonificaOristaneseCredential; busy: boolean; testing: boolean } & BonificaPoolHandlers) {
+}: { credential: T; layout: ProviderPoolLayout<T>; busy: boolean; testing: boolean } & ProviderPoolHandlers<T>) {
   return (
     <tr>
       <td className="font-medium text-gray-900">{credential.label}</td>
-      <td>{credential.login_identifier}</td>
+      <td>{layout.identifier(credential)}</td>
       <td>
         <div className="space-y-1">
-          <p>{summarizeBonificaStatus(credential)}</p>
+          <p>{summarizeProviderCredentialStatus(credential)}</p>
           {credential.last_error ? (
             <p className="max-w-[34ch] truncate text-xs text-red-600" title={credential.last_error}>
               {credential.last_error}
@@ -45,10 +64,7 @@ function SettingsBonificaPoolRow({
           ) : null}
         </div>
       </td>
-      <td>{formatDateTime(credential.last_used_at)}</td>
-      <td className="max-w-[28ch] truncate" title={credential.last_authenticated_url ?? undefined}>
-        {credential.last_authenticated_url ?? "—"}
-      </td>
+      {layout.details(credential)}
       <td>{credential.consecutive_failures}</td>
       <td>
         <div className="flex flex-wrap gap-3 text-sm">
@@ -82,7 +98,9 @@ function SettingsBonificaPoolRow({
   );
 }
 
-export function SettingsBonificaPoolTable({
+export function SettingsProviderPoolTable<T extends ProviderPoolCredential>({
+  layout,
+  description,
   credentials,
   loading,
   busy,
@@ -92,44 +110,46 @@ export function SettingsBonificaPoolTable({
   onTest,
   onDelete,
 }: {
-  credentials: BonificaOristaneseCredential[];
+  layout: ProviderPoolLayout<T>;
+  description: string;
+  credentials: T[];
   loading: boolean;
   busy: boolean;
   testingId: number | null;
   embedded: boolean;
-} & BonificaPoolHandlers) {
+} & ProviderPoolHandlers<T>) {
   return (
     <article className="overflow-hidden rounded-[28px] border border-[#d9dfd6] bg-white p-0 shadow-panel">
       <div className={`border-b border-[#edf1eb] ${embedded ? "px-5 py-4" : "px-6 py-5"}`}>
-        <p className="text-lg font-semibold text-gray-900">Pool Bonifica Oristanese</p>
-        <p className={`text-sm text-gray-500 ${embedded ? "mt-1.5 leading-5" : "mt-2 leading-6"}`}>
-          Gestione credenziali del provider Bonifica, con esito ultimo login, URL autenticata e fallimenti consecutivi.
-        </p>
+        <p className="text-lg font-semibold text-gray-900">{layout.title}</p>
+        <p className={`text-sm text-gray-500 ${embedded ? "mt-1.5 leading-5" : "mt-2 leading-6"}`}>{description}</p>
       </div>
       {loading ? (
-        <div className={`${embedded ? "p-5" : "p-6"} text-sm text-gray-500`}>Caricamento credenziali Bonifica.</div>
+        <div className={`${embedded ? "p-5" : "p-6"} text-sm text-gray-500`}>{`Caricamento credenziali ${layout.providerName}.`}</div>
       ) : credentials.length === 0 ? (
-        <div className={`${embedded ? "p-5" : "p-6"} text-sm text-gray-500`}>Nessuna credenziale Bonifica configurata.</div>
+        <div className={`${embedded ? "p-5" : "p-6"} text-sm text-gray-500`}>{`Nessuna credenziale ${layout.providerName} configurata.`}</div>
       ) : (
         <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
               <tr>
                 <th>Label</th>
-                <th>Login</th>
+                <th>{layout.identifierHeader}</th>
                 <th>Stato</th>
-                <th>Ultimo uso</th>
-                <th>Ultima URL</th>
+                {layout.detailHeaders.map((header) => (
+                  <th key={header}>{header}</th>
+                ))}
                 <th>Fallimenti</th>
                 <th>Azioni</th>
               </tr>
             </thead>
             <tbody>
               {credentials.map((credential) => (
-                <SettingsBonificaPoolRow
+                <SettingsProviderPoolRow
                   key={credential.id}
                   busy={busy}
                   credential={credential}
+                  layout={layout}
                   onDelete={onDelete}
                   onEdit={onEdit}
                   onTest={onTest}

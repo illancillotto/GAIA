@@ -9,8 +9,14 @@ import {
   useOpenSection,
 } from "@/components/elaborazioni/elaborazioni-credential-tabs";
 import { SisterCredentialPool } from "@/components/elaborazioni/sister-credential-pool";
-import { SettingsBonificaPoolTable } from "@/components/elaborazioni/settings-bonifica-pool-table";
+import { type ProviderPoolLayout, SettingsProviderPoolTable } from "@/components/elaborazioni/settings-provider-pool-table";
 import { SettingsProviderPoolMonitor, summarizeProviderPool } from "@/components/elaborazioni/settings-provider-pool";
+import {
+  SettingsAlertsColumn,
+  SettingsPoolStatCards,
+  SettingsWorkspaceHero,
+  SisterTestOutcomeCard,
+} from "@/components/elaborazioni/settings-workspace-sections";
 import {
   capacitasProbeCompletion,
   capacitasProbeFailure,
@@ -65,6 +71,8 @@ import {
 } from "@/components/elaborazioni/sister-credential-form";
 import type { SisterCredentialFormState } from "@/components/elaborazioni/sister-credential-form";
 
+export { StatCard, StatusBanner } from "@/components/elaborazioni/settings-workspace-sections";
+
 const DEFAULT_UFFICIO = "ORISTANO Territorio";
 const DEFAULT_CAPACITAS_FORM = {
   id: null as number | null,
@@ -92,79 +100,41 @@ function normalizeIssueText(value: string | null | undefined): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-function summarizeCapacitasStatus(credential: CapacitasCredential): string {
-  if (!credential.active) {
-    return "Disattiva";
-  }
-  if (credential.last_error) {
-    return "Attiva con warning";
-  }
-  if (credential.last_used_at) {
-    return "Operativa";
-  }
-  return "Pronta";
-}
-
 function formatHour(value: number): string {
   return `${String(value).padStart(2, "0")}:00`;
 }
 
-export function StatCard({
-  eyebrow,
-  value,
-  description,
-  tone = "default",
-  compact = false,
-}: {
-  eyebrow: string;
-  value: string | number;
-  description: string;
-  tone?: "default" | "success" | "warning";
-  compact?: boolean;
-}) {
-  const toneClasses =
-    tone === "success"
-      ? "border-emerald-200/70 bg-emerald-50/80"
-      : tone === "warning"
-        ? "border-amber-200/80 bg-amber-50/80"
-        : "border-white/70 bg-white/75";
+const BONIFICA_POOL_LAYOUT: ProviderPoolLayout<BonificaOristaneseCredential> = {
+  title: "Pool Bonifica Oristanese",
+  providerName: "Bonifica",
+  identifierHeader: "Login",
+  detailHeaders: ["Ultimo uso", "Ultima URL"],
+  identifier: (credential) => credential.login_identifier,
+  details: (credential) => (
+    <>
+      <td>{formatDateTime(credential.last_used_at)}</td>
+      <td className="max-w-[28ch] truncate" title={credential.last_authenticated_url ?? undefined}>
+        {credential.last_authenticated_url ?? "—"}
+      </td>
+    </>
+  ),
+};
 
-  return (
-    <div className={`rounded-2xl border backdrop-blur ${compact ? "p-3" : "p-4"} ${toneClasses}`}>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500">{eyebrow}</p>
-      <p className={`${compact ? "mt-2 text-xl" : "mt-3 text-2xl"} font-semibold text-gray-900`}>{value}</p>
-      <p className={`${compact ? "mt-1.5 leading-5" : "mt-2 leading-6"} text-sm text-gray-600`}>{description}</p>
-    </div>
-  );
-}
-
-export function StatusBanner({
-  tone,
-  title,
-  description,
-  compact = false,
-}: {
-  tone: "danger" | "success" | "warning" | "info";
-  title: string;
-  description: string;
-  compact?: boolean;
-}) {
-  const toneClasses =
-    tone === "danger"
-      ? "border-red-200 bg-red-50 text-red-800"
-      : tone === "success"
-        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-        : tone === "warning"
-          ? "border-amber-200 bg-amber-50 text-amber-900"
-          : "border-sky-200 bg-sky-50 text-sky-800";
-
-  return (
-    <div className={`rounded-2xl border ${compact ? "px-4 py-2.5" : "px-4 py-3"} ${toneClasses}`}>
-      <p className="text-sm font-semibold">{title}</p>
-      <p className={`${compact ? "mt-1 leading-5" : "mt-1 leading-6"} text-sm`}>{description}</p>
-    </div>
-  );
-}
+const CAPACITAS_POOL_LAYOUT: ProviderPoolLayout<CapacitasCredential> = {
+  title: "Pool Capacitas",
+  providerName: "Capacitas",
+  identifierHeader: "Username",
+  detailHeaders: ["Finestra", "Ultimo uso"],
+  identifier: (credential) => credential.username,
+  details: (credential) => (
+    <>
+      <td>
+        {formatHour(credential.allowed_hours_start)} - {formatHour(credential.allowed_hours_end)}
+      </td>
+      <td>{formatDateTime(credential.last_used_at)}</td>
+    </>
+  ),
+};
 
 export function DetailCard({ label, value }: { label: string; value: string | null | undefined }) {
   return (
@@ -826,6 +796,22 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
     }
   }
 
+  function handleEditCapacitasCredential(credential: CapacitasCredential): void {
+    setCapacitasForm({
+      id: credential.id,
+      label: credential.label,
+      username: credential.username,
+      password: "",
+      active: credential.active,
+      allowed_hours_start: credential.allowed_hours_start,
+      allowed_hours_end: credential.allowed_hours_end,
+    });
+  }
+
+  function handleDeleteCapacitasCredential(credential: CapacitasCredential): void {
+    openConfirmDelete({ kind: "capacitas", credentialId: credential.id, label: credential.label });
+  }
+
   async function handleTestCapacitas(credentialId: number): Promise<void> {
     const token = getStoredAccessToken();
     if (!token) return;
@@ -1013,84 +999,35 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
       />
       <ConfirmDeleteDialog state={confirmDeleteDialog} onCancel={closeConfirmDelete} onConfirm={() => void confirmDelete()} />
 
-      <section className={`overflow-hidden rounded-[28px] border border-[#d8dfd3] bg-[radial-gradient(circle_at_top_left,_rgba(212,231,220,0.95),_rgba(248,246,238,0.92)_55%,_rgba(255,255,255,0.98)_100%)] shadow-panel ${embedded ? "p-5" : "p-6"}`}>
-        <div className={`grid xl:grid-cols-[1.15fr,0.85fr] ${embedded ? "gap-4" : "gap-6"}`}>
-          <div>
-            <div className={`inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/70 font-semibold uppercase tracking-[0.22em] text-[#1D4E35] ${embedded ? "px-3 py-1 text-[10px]" : "px-3 py-1 text-[11px]"}`}>
-              <LockIcon className="h-3.5 w-3.5" />
-              {embedded ? "Credenziali" : "Stitch-style workspace"}
-            </div>
-            <h3
-              className={`max-w-2xl font-semibold tracking-tight text-[#183325] ${
-                embedded ? "mt-2 text-xl leading-snug" : "mt-4 text-3xl"
-              }`}
-            >
-              {embedded ? "Credenziali" : "Credenziali elaborazioni ripensate come console unica per accesso, verifica e rotazione operativa."}
-            </h3>
-            {!embedded ? (
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-gray-600">
-                La pagina ora separa meglio SISTER, Bonifica Oristanese e Capacitas, mette in evidenza lo stato reale del modulo e concentra i controlli frequenti nella parte alta della schermata.
-              </p>
-            ) : null}
-
-            <div className={`${embedded ? "mt-4 grid gap-3 sm:grid-cols-3" : "mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"}`}>
-              <StatCard
-                compact={embedded}
-                eyebrow="SISTER"
-                value={sisterStateLabel}
-                description={sisterStateDescription}
-                tone={hasSisterCredentials ? "success" : "default"}
-              />
-              <StatCard
-                compact={embedded}
-                eyebrow="Pool Bonifica"
-                value={`${activeBonificaCount}/${bonificaCredentials.length}`}
-                description={bonificaPool.description}
-                tone={bonificaPool.tone}
-              />
-              <StatCard
-                compact={embedded}
-                eyebrow="Pool Capacitas"
-                value={`${activeCapacitasCount}/${capacitasCredentials.length}`}
-                description={capacitasPool.description}
-                tone={capacitasPool.tone}
-              />
-              {!embedded ? (
-                <StatCard
-                  compact={embedded}
-                  eyebrow="Ultima attivita"
-                  value={
-                    latestCapacitasUsage || latestBonificaUsage
-                      ? formatDateTime([latestCapacitasUsage, latestBonificaUsage].filter(Boolean).sort().at(-1)!)
-                      : "Nessun uso"
-                  }
-                  description="Ultimo utilizzo registrato dai provider esterni."
-                />
-              ) : null}
-            </div>
-          </div>
-
-          <div className={`grid self-start ${embedded ? "gap-2" : "gap-3"}`}>
-            {error ? <StatusBanner compact={embedded} tone="danger" title="Errore sezione SISTER" description={error} /> : null}
-            {statusMessage ? <StatusBanner compact={embedded} tone="success" title="Aggiornamento SISTER" description={statusMessage} /> : null}
-            {bonificaError ? <StatusBanner compact={embedded} tone="danger" title="Errore sezione Bonifica" description={bonificaError} /> : null}
-            {bonificaStatusMessage ? (
-              <StatusBanner compact={embedded} tone="success" title="Aggiornamento Bonifica" description={bonificaStatusMessage} />
-            ) : null}
-            {capacitasError ? <StatusBanner compact={embedded} tone="danger" title="Errore sezione Capacitas" description={capacitasError} /> : null}
-            {capacitasStatusMessage ? (
-              <StatusBanner compact={embedded} tone="success" title="Aggiornamento Capacitas" description={capacitasStatusMessage} />
-            ) : null}
-            {!error && !statusMessage && !bonificaError && !bonificaStatusMessage && !capacitasError && !capacitasStatusMessage ? (
-              <div className={`rounded-2xl border border-white/80 bg-white/70 text-sm text-gray-600 ${embedded ? "p-3 leading-5" : "p-4 leading-6"}`}>
-                {embedded
-                  ? "Nessun alert aperto. Aggiorna le credenziali o lancia un test di connessione da questo workspace."
-                  : "Nessun alert aperto. Puoi aggiornare le credenziali, lanciare un test di connessione o gestire i pool esterni da questa stessa schermata."}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </section>
+      <SettingsWorkspaceHero
+        embedded={embedded}
+        alerts={
+          <SettingsAlertsColumn
+            embedded={embedded}
+            error={error}
+            statusMessage={statusMessage}
+            bonificaError={bonificaError}
+            bonificaStatusMessage={bonificaStatusMessage}
+            capacitasError={capacitasError}
+            capacitasStatusMessage={capacitasStatusMessage}
+          />
+        }
+      >
+        <SettingsPoolStatCards
+          embedded={embedded}
+          sisterStateLabel={sisterStateLabel}
+          sisterStateDescription={sisterStateDescription}
+          hasSisterCredentials={hasSisterCredentials}
+          activeBonificaCount={activeBonificaCount}
+          bonificaCredentials={bonificaCredentials}
+          bonificaPool={bonificaPool}
+          activeCapacitasCount={activeCapacitasCount}
+          capacitasCredentials={capacitasCredentials}
+          capacitasPool={capacitasPool}
+          latestCapacitasUsage={latestCapacitasUsage}
+          latestBonificaUsage={latestBonificaUsage}
+        />
+      </SettingsWorkspaceHero>
 
       <ElaborazioniCredentialTabs activeTab={activeTab} embedded={embedded} onChange={setActiveTab} />
 
@@ -1309,30 +1246,12 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
                   </div>
 
                   {testResult && testResultToneClassName ? (
-                    <div className={`rounded-[24px] border ${embedded ? "px-4 py-3" : "px-4 py-4"} ${testResultToneClassName}`}>
-                      <p className="text-sm font-semibold">
-                        {["pending", "processing"].includes(testResult.status)
-                          ? "Test in lavorazione"
-                          : hasExistingSessionIssue
-                            ? "Sessione SISTER gia' attiva"
-                            : testResult.authenticated
-                              ? "Autenticazione confermata"
-                              : testResult.success
-                                ? "Portale raggiungibile"
-                                : "Test connessione fallito"}
-                      </p>
-                      <p className={`text-sm ${embedded ? "mt-1.5 leading-5" : "mt-2 leading-6"}`}>{testResult.message ?? "Richiesta inoltrata al worker elaborazioni."}</p>
-                      <p className={`${embedded ? "mt-2" : "mt-3"} text-[11px] uppercase tracking-[0.18em]`}>
-                        Stato: {testResult.status} · Modalita&apos;: {testResult.mode ?? "worker"} · Reachable:{" "}
-                        {testResult.reachable == null ? "n/d" : testResult.reachable ? "si" : "no"} · Auth:{" "}
-                        {testResult.authenticated == null ? "n/d" : testResult.authenticated ? "si" : "no"}
-                      </p>
-                      {hasExistingSessionIssue ? (
-                        <div className={`rounded-2xl border border-amber-200/80 bg-white/75 px-3 text-sm text-amber-950 ${embedded ? "mt-2 py-2.5 leading-5" : "mt-3 py-3 leading-6"}`}>
-                          Chiudi eventuali sessioni SISTER aperte su altre postazioni, attendi qualche minuto e poi ripeti il test.
-                        </div>
-                      ) : null}
-                    </div>
+                    <SisterTestOutcomeCard
+                      embedded={embedded}
+                      testResult={testResult}
+                      testResultToneClassName={testResultToneClassName}
+                      hasExistingSessionIssue={hasExistingSessionIssue}
+                    />
                   ) : (
                     <div className={`rounded-[24px] border border-dashed border-[#dce3da] bg-[#fbfcfa] px-4 text-sm text-gray-500 ${embedded ? "py-3 leading-5" : "py-4 leading-6"}`}>
                       Nessun test recente visualizzato. Avvia un test per vedere qui autenticazione, raggiungibilita e feedback del
@@ -1450,7 +1369,9 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
               />
             </section>
 
-            <SettingsBonificaPoolTable
+            <SettingsProviderPoolTable
+              layout={BONIFICA_POOL_LAYOUT}
+              description="Gestione credenziali del provider Bonifica, con esito ultimo login, URL autenticata e fallimenti consecutivi."
               credentials={bonificaCredentials}
               loading={bonificaLoading}
               busy={bonificaBusy}
@@ -1607,104 +1528,22 @@ export function ElaborazioniSettingsWorkspace({ embedded = false }: { embedded?:
               />
             </section>
 
-            <article className="overflow-hidden rounded-[28px] border border-[#d9dfd6] bg-white p-0 shadow-panel">
-              <div className={`border-b border-[#edf1eb] ${embedded ? "px-5 py-4" : "px-6 py-5"}`}>
-                <p className="text-lg font-semibold text-gray-900">Pool Capacitas</p>
-                <p className={`text-sm text-gray-500 ${embedded ? "mt-1.5 leading-5" : "mt-2 leading-6"}`}>
-                  {embedded
-                    ? "Account disponibili per la ricerca anagrafica `inVOLTURE`, con fascia oraria, utilizzo e fallimenti consecutivi."
-                    : "Account disponibili per la ricerca anagrafica `inVOLTURE`, con visibilita immediata su fascia oraria, utilizzo e fallimenti consecutivi."}
-                </p>
-              </div>
-              {capacitasLoading ? (
-                <div className={`${embedded ? "p-5" : "p-6"} text-sm text-gray-500`}>Caricamento credenziali Capacitas.</div>
-              ) : capacitasCredentials.length === 0 ? (
-                <div className={`${embedded ? "p-5" : "p-6"} text-sm text-gray-500`}>Nessuna credenziale Capacitas configurata.</div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Label</th>
-                        <th>Username</th>
-                        <th>Stato</th>
-                        <th>Finestra</th>
-                        <th>Ultimo uso</th>
-                        <th>Fallimenti</th>
-                        <th>Azioni</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {capacitasCredentials.map((credential) => (
-                        <tr key={credential.id}>
-                          <td className="font-medium text-gray-900">{credential.label}</td>
-                          <td>{credential.username}</td>
-                          <td>
-                            <div className="space-y-1">
-                              <p>{summarizeCapacitasStatus(credential)}</p>
-                              {credential.last_error ? (
-                                <p className="max-w-[34ch] truncate text-xs text-red-600" title={credential.last_error}>
-                                  {credential.last_error}
-                                </p>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td>
-                            {formatHour(credential.allowed_hours_start)} - {formatHour(credential.allowed_hours_end)}
-                          </td>
-                          <td>{formatDateTime(credential.last_used_at)}</td>
-                          <td>{credential.consecutive_failures}</td>
-                          <td>
-                            <div className="flex flex-wrap gap-3 text-sm">
-                              <button
-                                className="text-[#1D4E35] transition hover:text-[#143726] disabled:cursor-not-allowed disabled:text-gray-300"
-                                disabled={capacitasBusy}
-                                onClick={() =>
-                                  setCapacitasForm({
-                                    id: credential.id,
-                                    label: credential.label,
-                                    username: credential.username,
-                                    password: "",
-                                    active: credential.active,
-                                    allowed_hours_start: credential.allowed_hours_start,
-                                    allowed_hours_end: credential.allowed_hours_end,
-                                  })
-                                }
-                                type="button"
-                              >
-                                Modifica
-                              </button>
-                              <button
-                                className="text-[#1D4E35] transition hover:text-[#143726] disabled:cursor-not-allowed disabled:text-gray-300"
-                                disabled={capacitasTestingId === credential.id}
-                                onClick={() => void handleTestCapacitas(credential.id)}
-                                type="button"
-                              >
-                                {capacitasTestingId === credential.id ? "Test..." : "Test"}
-                              </button>
-                              <button
-                                className="text-red-600 transition hover:text-red-700 disabled:cursor-not-allowed disabled:text-red-200"
-                                disabled={capacitasBusy}
-                                onClick={() =>
-                                  openConfirmDelete({
-                                    kind: "capacitas",
-                                    credentialId: credential.id,
-                                    label: credential.label,
-                                  })
-                                }
-                                type="button"
-                              >
-                                Elimina
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </article>
+            <SettingsProviderPoolTable
+              layout={CAPACITAS_POOL_LAYOUT}
+              description={
+                embedded
+                  ? "Account disponibili per la ricerca anagrafica `inVOLTURE`, con fascia oraria, utilizzo e fallimenti consecutivi."
+                  : "Account disponibili per la ricerca anagrafica `inVOLTURE`, con visibilita immediata su fascia oraria, utilizzo e fallimenti consecutivi."
+              }
+              credentials={capacitasCredentials}
+              loading={capacitasLoading}
+              busy={capacitasBusy}
+              testingId={capacitasTestingId}
+              embedded={embedded}
+              onEdit={handleEditCapacitasCredential}
+              onTest={handleTestCapacitas}
+              onDelete={handleDeleteCapacitasCredential}
+            />
           </>
         ) : null}
       </section>
