@@ -424,6 +424,18 @@ describe("PresenzeSyncWorkspace", () => {
     expect(mocks.createPresenzeSyncJob).not.toHaveBeenCalled();
   });
 
+  test("a blank last event keeps the progress summary hidden", async () => {
+    mocks.listPresenzeSyncJobs.mockResolvedValue([
+      makeJob({ id: "job-blank", params_json: { progress: { last_event: "" } } }),
+    ]);
+
+    render(<PresenzeSyncWorkspace />);
+
+    expect(await screen.findByText("Dettagli avanzamento")).toBeInTheDocument();
+    expect(screen.queryByText(/^Evento /)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Avanzamento \d/)).not.toBeInTheDocument();
+  });
+
   test("renders job cards for every progress shape", async () => {
     const circular: Record<string, unknown> = {};
     circular.self = circular;
