@@ -17723,3 +17723,23 @@ Gli interventi Wiki precedenti in questo documento sono preservati.
 - Metriche (report INT155 vs INT154): Error 963 -> 963, Warning 3261 -> 3273, somma cognitive 68178 -> 68104, callable con
   cognitive oltre 200 da 6 a 2 (`PresenzeGiornalierePage` 279, `RuoloTributiPageContent` 204). Obiettivo complessivo non
   raggiunto: Warning <= 2068 e nessun callable oltre 200 restano aperti.
+
+## 2026-11-09 - Ondata 168 (`PresenzeGiornalierePage` e prova sui Warning)
+
+- R1237 `PresenzeGiornalierePage` (279/246/1735 -> 188/178/1515): REORGANIZED_AND_CHARACTERIZED, decisioni reali 505 -> 498, nessun
+  cambio di comportamento (8499 commit React confrontati). Warning del perimetro 16 -> 22: e spostamento, non riduzione.
+- Prova sui Warning (solo decisioni reali, nessuna estrazione per stare sotto soglia, review indipendente su ciascuna):
+  W1238 `support_analytics.py` 12 -> 8; W1239 `subjects.py` 10 -> 9 (dopo REJECT della parte `_stripped`); W1240 `intestatari.py`
+  10 -> 5; W1241 `conversation_backfill_jobs.py` 10 -> 7 (saldo robusto -2/-3); W1242 `use-presenze-collaboratori.ts` 11 -> 8, ma
+  un solo sito reale e due eco dei callable annidati (REJECT della tabella indicizzata, poi REORGANIZED). Il ratchet su W1242 e vacuo
+  perche il file non e in baseline.
+- Bug preesistenti segnalati e non corretti: `intestatari.py` (intestatari senza CF collassano su `UNKNOWN` negli snapshot certificato,
+  fissato da test con commento di difetto noto); giornaliere (`persistKm` senza il gating di `persistReperibilita`).
+- Gate INT156 (giro completo su `b3266acd`): backend completo, frontend 9240/9240, quality-test, smoke, tsc, eslint, complexity-check,
+  entrambi i ratchet, next build e Graphify code (frontend, presenze, wiki, utenze, catasto, backend) a exit 0; lint-backend solo con
+  il residuo ammesso `ruolo/repositories.py`.
+- Metriche (report INT156 vs INT155): Error 963 -> 963, Warning 3273 -> 3263, somma cognitive 68104 -> 68045, callable con cognitive
+  oltre 200 da 2 a 1 (`RuoloTributiPageContent` 204, freeze Ruolo). Obiettivo complessivo non raggiunto.
+- Stima Warning dalla prova: 16 in meno secondo il tool su 5 file scelti tra i piu concentrati, 13 circa onesti. Per scendere da 3263 a
+  2068 servirebbero circa 370-460 slice con questa resa, e la resa calerebbe sui file meno concentrati; 540 Warning sono `params`, in
+  larga parte dependency injection FastAPI.
