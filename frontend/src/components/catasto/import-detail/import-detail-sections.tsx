@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AnomaliaStatusBadge } from "@/components/catasto/AnomaliaStatusBadge";
@@ -10,7 +11,7 @@ import { DocumentIcon, SearchIcon } from "@/components/ui/icons";
 import type { CatAnomaliaListResponse, CatDistrettiExcelAnalysisItem, CatImportBatch } from "@/types/catasto";
 
 import type { ImportDetailActions } from "./import-detail-actions";
-import type { DistrettoCounter, ImportDetailState } from "./use-import-detail";
+import type { DistrettoCounter, ImportDetailState, useImportDetailSummary } from "./use-import-detail";
 
 type DistrettoAnalysisOutcomeMeta = {
   label: string;
@@ -132,6 +133,91 @@ export function ImportBatchPanel({
         <MetricCard label="Anomalie" value={batch?.righe_anomalie ?? "—"} />
       </div>
     </article>
+  );
+}
+
+export function ImportSummaryPanel({
+  reportSummary,
+}: {
+  reportSummary: ReturnType<typeof useImportDetailSummary>["reportSummary"];
+}) {
+  return (
+    <article className="panel-card">
+      <div className="flex items-start justify-between gap-4">
+        <PanelHeading title="Sintesi batch" description="Snapshot da `report_json` del batch selezionato." />
+        <Link className="text-sm font-medium text-[#1D4E35] underline underline-offset-2" href="/catasto/import">
+          Torna allo storico import
+        </Link>
+      </div>
+
+      {!reportSummary ? (
+        <PanelEmptyState title="Sintesi non disponibile" description="Il batch non contiene metadati di riepilogo nel report JSON." />
+      ) : (
+        <>
+          <div className="mt-4 grid gap-3 md:grid-cols-4">
+            <MetricCard label="Anno campagna" value={reportSummary.annoCampagna ?? "—"} />
+            <MetricCard label="Righe totali" value={reportSummary.righeTotali} />
+            <MetricCard label="Righe importate" value={reportSummary.righeImportate} />
+            <MetricCard label="Con anomalie" value={reportSummary.righeConAnomalie} />
+          </div>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <DetectedValuesBox label="Distretti rilevati" values={reportSummary.distrettiRilevati} />
+            <DetectedValuesBox label="Comuni rilevati" values={reportSummary.comuniRilevati} />
+          </div>
+        </>
+      )}
+    </article>
+  );
+}
+
+export function ImportCountersPanel({
+  batch,
+  anomalieCounters,
+  reportTipo,
+  setReportTipo,
+  setReportPage,
+}: {
+  batch: CatImportBatch | null;
+  anomalieCounters: DistrettoCounter[];
+  reportTipo: string;
+  setReportTipo: ImportDetailState["setReportTipo"];
+  setReportPage: ImportDetailState["setReportPage"];
+}) {
+  return (
+    <div className="grid gap-6">
+      <article className="panel-card">
+        <div className="flex items-start justify-between gap-4">
+          <PanelHeading title="Contatori anomalie" description="Filtra il report per tipo anomalia." />
+          {batch ? <ImportStatusBadge status={batch.status} /> : null}
+        </div>
+
+        {anomalieCounters.length === 0 ? (
+          <PanelEmptyState title="Nessun contatore disponibile" description="Il batch non espone contatori anomalie." />
+        ) : (
+          <div className="mt-4 space-y-2">
+            {anomalieCounters.map((c) => (
+              <button
+                key={c.tipo}
+                type="button"
+                className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition ${
+                  reportTipo === c.tipo ? "border-[#1D4E35] bg-[#eef6f0]" : "border-gray-100 bg-white hover:border-gray-200"
+                }`}
+                onClick={() => {
+                  setReportTipo(c.tipo);
+                  setReportPage(1);
+                }}
+              >
+                <span>
+                  <span className="block text-sm font-medium text-gray-900">{c.label}</span>
+                  <span className="mt-0.5 block text-xs text-gray-500">{c.description}</span>
+                </span>
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">{c.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </article>
+    </div>
   );
 }
 
