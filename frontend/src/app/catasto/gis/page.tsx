@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { normalizeExcelReferences, summarizeExcelImport } from "./excel-references";
@@ -13,8 +12,10 @@ import {
   hasIncompleteParcelKey,
   selectParcelRoleBadge,
 } from "./parcel-popup-presentation";
-import { getDui2026PopupField, getDui2026PopupHeader, getWhiteCompanyPopupFields, selectDeliveryPointMeterBadge, selectOverlayLayerPersistenceBadge } from "./overlay-popup-presentation";
+import { getDui2026PopupField, getDui2026PopupHeader, selectOverlayLayerPersistenceBadge } from "./overlay-popup-presentation";
 import { OverlayLayerImportStats, OverlayLayerStyleControls } from "./overlay-layer-panels";
+import { GisDeliveryPointPopup, GisWhiteCompanyPopup } from "./map-feature-popups";
+import { ParcelIncompleteRecordNotice, ParcelRecordDataCard, ParcelSwappedCapacitasNotice, ParcelTitolareDetails } from "./parcel-popup-sections";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -28,7 +29,7 @@ import { Dui2026LivePanel } from "@/components/catasto/gis/Dui2026LivePanel";
 import DrawingTools from "@/components/catasto/gis/DrawingTools";
 import GisWorkspace, { GisBasemapControl } from "@/components/catasto/gis/GisWorkspace";
 import GisLayerControls from "@/components/catasto/gis/GisLayerControls";
-import { PopupFiscalButton, RuoloItemHeader } from "@/components/catasto/gis/gis-popup-parts";
+import { RuoloAmountsGrid, RuoloItemHeader } from "@/components/catasto/gis/gis-popup-parts";
 import { useGisArchive, type OverlayLayerState } from "@/components/catasto/gis/use-gis-archive";
 import SelectionPanel from "@/components/catasto/gis/SelectionPanel";
 import WhiteCompanyReportsPanel, {
@@ -231,17 +232,6 @@ const ADE_PREVIEW_COLORS: Record<string, string> = {
   match_ambiguo: "#8B5CF6",
 };
 const DUI_2026_LAYER_KEY = "dui-2026-live";
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "-";
-  return new Date(value).toLocaleString("it-IT", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function buildAdePreviewLayer(report: AdeAlignmentReportResponse): OverlayLayerState | null {
   if (!report.geojson || report.geojson.features.length === 0) return null;
@@ -1002,6 +992,30 @@ export default function CatastoGisPage() {
     />
   );
 
+  const renderWhiteCompanyReportsPanel = () => (
+    <WhiteCompanyReportsPanel
+      isDark={false}
+      token={token}
+      layer={whiteCompanyLayer}
+      visible={whiteCompanyVisible}
+      busy={whiteCompanyBusy}
+      error={whiteCompanyError}
+      filters={whiteCompanyFilters}
+      onVisibleChange={setWhiteCompanyVisible}
+      onFiltersChange={setWhiteCompanyFilters}
+      onLoadLayer={loadWhiteCompanyReportsLayer}
+    />
+  );
+
+  const renderLayerDetailControls = () => (
+    <>
+      <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-gray-400">Layer e dettaglio particelle</p>
+      <GisLayerControls {...{ showDistretti, setShowDistretti, showDistrettiFill, setShowDistrettiFill, showParticelleFill, setShowParticelleFill, showDeliveryPoints, setShowDeliveryPoints, highlightSelected, setHighlightSelected, distrettiOpacity, setDistrettiOpacity, particelleOpacity, setParticelleOpacity }} />
+      {renderParticelleQuickFilters()}
+      {renderDeliveryPointQuickFilters(false)}
+    </>
+  );
+
   const renderAdeAlignmentPanel = (isDark: boolean) => (
     <AdeAlignmentPanel isDark={isDark} adeRunStatus={adeRunStatus} adeReport={adeReport} />
   );
@@ -1022,18 +1036,6 @@ export default function CatastoGisPage() {
     ruoloBadge: popupDuiRuoloBadge,
   } = getDui2026PopupHeader(popupDuiFeature, popupDuiDetail);
   const popupWhiteCompanyProps = popupWhiteCompanyFeature?.properties ?? null;
-  const {
-    reportId: popupWhiteCompanyReportId,
-    title: popupWhiteCompanyTitle,
-    number: popupWhiteCompanyNumber,
-    tipologia: popupWhiteCompanyTipologia,
-    operatore: popupWhiteCompanyOperatore,
-    status: popupWhiteCompanyStatus,
-    createdAt: popupWhiteCompanyCreatedAt,
-    description: popupWhiteCompanyDescription,
-    assigned: popupWhiteCompanyAssigned,
-    area: popupWhiteCompanyArea,
-  } = getWhiteCompanyPopupFields(popupWhiteCompanyProps);
   const visibleError = error || exportError || gisError;
   const mapLayoutClasses = isExpanded ? GIS_MAP_LAYOUT_CLASSES.expanded : GIS_MAP_LAYOUT_CLASSES.normal;
 
@@ -1228,20 +1230,11 @@ export default function CatastoGisPage() {
 
                         {popupDuiDetail?.ruolo_summary ? (
                           <>
-                            <div className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] text-emerald-950">
-                              <div className="rounded-lg bg-white/75 px-2 py-1.5">
-                                <div className="text-[9px] font-semibold uppercase tracking-widest text-emerald-600">Manut.</div>
-                                <div className="mt-0.5 font-semibold">{formatEuro(popupDuiDetail.ruolo_summary.importo_manut_euro_totale)}</div>
-                              </div>
-                              <div className="rounded-lg bg-white/75 px-2 py-1.5">
-                                <div className="text-[9px] font-semibold uppercase tracking-widest text-emerald-600">Irrig.</div>
-                                <div className="mt-0.5 font-semibold">{formatEuro(popupDuiDetail.ruolo_summary.importo_irrig_euro_totale)}</div>
-                              </div>
-                              <div className="rounded-lg bg-white/75 px-2 py-1.5">
-                                <div className="text-[9px] font-semibold uppercase tracking-widest text-emerald-600">Istr.</div>
-                                <div className="mt-0.5 font-semibold">{formatEuro(popupDuiDetail.ruolo_summary.importo_ist_euro_totale)}</div>
-                              </div>
-                            </div>
+                            <RuoloAmountsGrid
+                              manut={formatEuro(popupDuiDetail.ruolo_summary.importo_manut_euro_totale)}
+                              irrig={formatEuro(popupDuiDetail.ruolo_summary.importo_irrig_euro_totale)}
+                              ist={formatEuro(popupDuiDetail.ruolo_summary.importo_ist_euro_totale)}
+                            />
                             <div className="mt-3 max-h-44 space-y-2 overflow-y-auto pr-1">
                               {popupDuiDetail.ruolo_summary.items.map((item, index) => (
                                 <div key={`${item.codice_partita ?? "partita"}-${item.subalterno ?? index}`} className="rounded-xl border border-emerald-100 bg-white/90 px-3 py-2 text-xs">
@@ -1265,77 +1258,10 @@ export default function CatastoGisPage() {
                   </div>
                 ) : null}
                 {popupWhiteCompanyFeature ? (
-                  <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-20 sm:w-[380px]">
-                    <div
-                      className="pointer-events-auto rounded-2xl border border-white/70 bg-white/[0.92] p-4 shadow-2xl ring-1 ring-black/5 backdrop-blur-xl"
-                      onClick={(event) => event.stopPropagation()}
-                      onMouseDown={(event) => event.stopPropagation()}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="h-3 w-3 rounded-full bg-rose-600 shadow-sm ring-2 ring-white" />
-                            <p className="truncate text-sm font-bold text-slate-900">
-                              {popupWhiteCompanyNumber ?? "Segnalazione White"}
-                            </p>
-                            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
-                              {popupWhiteCompanyStatus}
-                            </span>
-                          </div>
-                          <h3 className="mt-2 line-clamp-2 text-base font-semibold text-slate-950">{popupWhiteCompanyTitle}</h3>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {formatDateTime(popupWhiteCompanyCreatedAt)} · {popupWhiteCompanyTipologia}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setPopupWhiteCompanyFeature(null);
-                          }}
-                          className="rounded-full border border-slate-200 bg-white/80 p-1.5 text-slate-500 shadow-sm transition hover:bg-white hover:text-slate-700"
-                          aria-label="Chiudi dettaglio segnalazione WhiteCompany"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">close</span>
-                        </button>
-                      </div>
-
-                      <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                        <div className="rounded-xl bg-white/80 px-3 py-2 shadow-sm ring-1 ring-slate-200/60">
-                          <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Operatore</div>
-                          <div className="mt-1 font-semibold text-slate-800">{popupWhiteCompanyOperatore}</div>
-                        </div>
-                        <div className="rounded-xl bg-white/80 px-3 py-2 shadow-sm ring-1 ring-slate-200/60">
-                          <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Area</div>
-                          <div className="mt-1 font-semibold text-slate-800">{popupWhiteCompanyArea ?? "-"}</div>
-                        </div>
-                      </div>
-
-                      {popupWhiteCompanyDescription ? (
-                        <div className="mt-3 rounded-2xl border border-rose-100 bg-rose-50/70 px-3 py-3">
-                          <div className="text-[10px] font-semibold uppercase tracking-widest text-rose-700">Descrizione</div>
-                          <p className="mt-1 line-clamp-4 text-xs leading-5 text-slate-700">{popupWhiteCompanyDescription}</p>
-                        </div>
-                      ) : null}
-
-                      {popupWhiteCompanyAssigned ? (
-                        <div className="mt-3 rounded-2xl border border-slate-200 bg-white/80 px-3 py-2 text-xs text-slate-600">
-                          <span className="font-semibold text-slate-900">Responsabili:</span> {popupWhiteCompanyAssigned}
-                        </div>
-                      ) : null}
-
-                      {popupWhiteCompanyReportId ? (
-                        <Link
-                          href={`/operazioni/segnalazioni/${popupWhiteCompanyReportId}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-3 inline-flex w-full items-center justify-center rounded-xl bg-slate-950 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
-                        >
-                          Apri dettaglio segnalazione
-                        </Link>
-                      ) : null}
-                    </div>
-                  </div>
+                  <GisWhiteCompanyPopup
+                    popupWhiteCompanyProps={popupWhiteCompanyProps}
+                    setPopupWhiteCompanyFeature={setPopupWhiteCompanyFeature}
+                  />
                 ) : null}
                 {popupParticella ? (
                   <div
@@ -1401,80 +1327,13 @@ export default function CatastoGisPage() {
 
                       {popupHasIncompleteKey ? (
                         <>
-                          <div className="mt-3 rounded-2xl border border-fuchsia-200 bg-fuchsia-50/80 px-3 py-3 text-xs text-fuchsia-950">
-                            <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-700">
-                              Dati record cat_particella
-                            </div>
-                            <div className="mt-2 grid grid-cols-2 gap-2">
-                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">ID GIS</div>
-                                <div className="mt-1 break-all font-mono text-[11px] text-fuchsia-900">{popupParticella.id}</div>
-                              </div>
-                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Stato record</div>
-                                <div className="mt-1 font-semibold text-fuchsia-900">{popupRecordState}</div>
-                              </div>
-                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Sorgente</div>
-                                <div className="mt-1 font-semibold text-fuchsia-900">{popupParticella.source_type ?? "ND"}</div>
-                              </div>
-                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Cod. comune Capacitas</div>
-                                <div className="mt-1 font-semibold text-fuchsia-900">{popupParticella.cod_comune_capacitas ?? "-"}</div>
-                              </div>
-                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">CFM</div>
-                                <div className="mt-1 font-semibold text-fuchsia-900">{popupParticella.cfm ?? "-"}</div>
-                              </div>
-                              <div className="rounded-xl border border-fuchsia-100 bg-white/80 px-2.5 py-2">
-                                <div className="text-[10px] font-semibold uppercase tracking-widest text-fuchsia-500">Chiave catastale</div>
-                                <div className="mt-1 font-semibold text-fuchsia-900">
-                                  {popupParticella.codice_catastale ?? "-"} · Fg. {popupParticella.foglio ?? "-"} · Part. {popupParticella.particella ?? "-"}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-950">
-                            <div className="text-[10px] font-semibold uppercase tracking-widest text-amber-700">
-                              Record GIS incompleto
-                            </div>
-                            <div className="mt-1 font-medium">
-                              Questo poligono e presente nel layer GIS ma non ha ancora una chiave catastale completa.
-                            </div>
-                            <div className="mt-1 text-[11px] leading-4 text-amber-900">
-                              Ruolo, titolare, distretto e scheda particella possono risultare assenti o non riconciliati finche il record non viene riallineato.
-                            </div>
-                            {popupParticella.missing_fields.length > 0 ? (
-                              <div className="mt-2 rounded-xl border border-amber-100 bg-white/70 px-2.5 py-2 text-[11px] text-amber-900">
-                                <span className="font-semibold">Campi mancanti:</span> {popupParticella.missing_fields.join(", ")}
-                              </div>
-                            ) : null}
-                            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-amber-900">
-                              <span>Sorgente: <span className="font-semibold">{popupParticella.source_type ?? "ND"}</span></span>
-                              <span>Ruolo: <span className="font-semibold">{popupParticella.ha_ruolo ? "esatto" : popupParticella.ha_ruolo_inferito ? "inferito" : "assente"}</span></span>
-                            </div>
-                          </div>
+                          <ParcelRecordDataCard popupParticella={popupParticella} popupRecordState={popupRecordState} />
+                          <ParcelIncompleteRecordNotice popupParticella={popupParticella} />
                         </>
                       ) : null}
 
                       {popupParticella.swapped_capacitas ? (
-                        <div className="mt-3 rounded-2xl border border-orange-200 bg-orange-50 px-3 py-3 text-xs text-orange-950">
-                          <div className="text-[10px] font-semibold uppercase tracking-widest text-orange-700">
-                            Comune Capacitas diverso
-                          </div>
-                          <div className="mt-1 font-semibold">
-                            GAIA: {popupParticella.nome_comune ?? popupParticella.codice_catastale ?? "Comune ND"}
-                          </div>
-                          <div className="mt-0.5 text-orange-900">
-                            Capacitas/Ruolo:{" "}
-                            {popupParticella.swapped_capacitas.source_comune_nome ??
-                              popupParticella.swapped_capacitas.source_codice_catastale ??
-                              "Comune ND"}{" "}
-                            · Rif. {popupParticella.swapped_capacitas.source_foglio ?? "-"}/
-                            {popupParticella.swapped_capacitas.source_particella ?? "-"}
-                            {popupParticella.swapped_capacitas.source_subalterno ? `/${popupParticella.swapped_capacitas.source_subalterno}` : ""}
-                          </div>
-                        </div>
+                        <ParcelSwappedCapacitasNotice popupParticella={popupParticella} swappedCapacitas={popupParticella.swapped_capacitas} />
                       ) : null}
 
                       {popupParticella.anomalie_aperte.length > 0 ? (
@@ -1527,45 +1386,14 @@ export default function CatastoGisPage() {
                               Titolare
                             </div>
                             {popupParticella.titolare ? (
-                              <>
-                                <div className="mt-1 truncate text-sm font-semibold text-slate-900">
-                                  {popupParticella.titolare.denominazione ?? "Nominativo non disponibile"}
-                                </div>
-                                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600">
-                                  {popupParticella.titolare.codice_fiscale ? (
-                                    <PopupFiscalButton
-                                      label="CF"
-                                      value={popupParticella.titolare.codice_fiscale}
-                                      busy={popupSubjectLookupBusy}
-                                      onOpen={handleOpenPopupSubject}
-                                    />
-                                  ) : popupParticella.titolare.partita_iva ? (
-                                    <PopupFiscalButton
-                                      label="P.IVA"
-                                      value={popupParticella.titolare.partita_iva}
-                                      busy={popupSubjectLookupBusy}
-                                      onOpen={handleOpenPopupSubject}
-                                    />
-                                  ) : null}
-                                  {popupParticella.titolare.titoli ? <span>{popupParticella.titolare.titoli}</span> : null}
-                                </div>
-                                {popupSubjectLookupError ? (
-                                  <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900">
-                                    {popupSubjectLookupError}
-                                  </div>
-                                ) : null}
-                                {popupParticella.titolare.cco ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleOpenPopupCapacitas()}
-                                    disabled={popupCapacitasBusy}
-                                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 underline underline-offset-2 disabled:cursor-wait disabled:opacity-70"
-                                  >
-                                    <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-                                    {popupCapacitasBusy ? "Apertura Capacitas..." : "Apri intestatario su Capacitas"}
-                                  </button>
-                                ) : null}
-                              </>
+                              <ParcelTitolareDetails
+                                titolare={popupParticella.titolare}
+                                popupSubjectLookupBusy={popupSubjectLookupBusy}
+                                popupSubjectLookupError={popupSubjectLookupError}
+                                popupCapacitasBusy={popupCapacitasBusy}
+                                handleOpenPopupSubject={handleOpenPopupSubject}
+                                handleOpenPopupCapacitas={handleOpenPopupCapacitas}
+                              />
                             ) : popupParticella.ha_ruolo || popupHasFallbackRuolo ? (
                               <div className="mt-1 space-y-1">
                                 <div className="text-xs font-medium text-slate-600">
@@ -1623,20 +1451,11 @@ export default function CatastoGisPage() {
                               <div>{formatEuro(popupParticella.ruolo_summary.importo_totale_euro)}</div>
                             </div>
                           </div>
-                          <div className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] text-emerald-950">
-                            <div className="rounded-lg bg-white/75 px-2 py-1.5">
-                              <div className="text-[9px] font-semibold uppercase tracking-widest text-emerald-600">Manut.</div>
-                              <div className="mt-0.5 font-semibold">{formatEuro(popupParticella.ruolo_summary.importo_manut_euro_totale)}</div>
-                            </div>
-                            <div className="rounded-lg bg-white/75 px-2 py-1.5">
-                              <div className="text-[9px] font-semibold uppercase tracking-widest text-emerald-600">Irrig.</div>
-                              <div className="mt-0.5 font-semibold">{formatEuro(popupParticella.ruolo_summary.importo_irrig_euro_totale)}</div>
-                            </div>
-                            <div className="rounded-lg bg-white/75 px-2 py-1.5">
-                              <div className="text-[9px] font-semibold uppercase tracking-widest text-emerald-600">Istr.</div>
-                              <div className="mt-0.5 font-semibold">{formatEuro(popupParticella.ruolo_summary.importo_ist_euro_totale)}</div>
-                            </div>
-                          </div>
+                          <RuoloAmountsGrid
+                            manut={formatEuro(popupParticella.ruolo_summary.importo_manut_euro_totale)}
+                            irrig={formatEuro(popupParticella.ruolo_summary.importo_irrig_euro_totale)}
+                            ist={formatEuro(popupParticella.ruolo_summary.importo_ist_euro_totale)}
+                          />
                           <div className="mt-3 max-h-44 space-y-2 overflow-y-auto pr-1">
                             {popupParticella.ruolo_summary.items.map((item, index) => (
                               <div key={`${item.anno_tributario}-${item.subalterno ?? "sub"}-${item.codice_partita ?? index}`} className="rounded-xl border border-emerald-100 bg-white/90 px-3 py-2 text-xs">
@@ -1682,75 +1501,7 @@ export default function CatastoGisPage() {
                   </div>
                 ) : null}
                 {popupDeliveryPoint ? (
-                  <div
-                    className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px]"
-                    onClick={() => setPopupDeliveryPoint(null)}
-                  >
-                    <div
-                      className="w-full max-w-2xl rounded-[1.75rem] border border-white/70 bg-white/95 p-5 shadow-2xl ring-1 ring-black/5"
-                      onClick={(event) => event.stopPropagation()}
-                      onMouseDown={(event) => event.stopPropagation()}
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${selectDeliveryPointMeterBadge(popupDeliveryPoint.has_meter).className}`}>
-                              {selectDeliveryPointMeterBadge(popupDeliveryPoint.has_meter).label}
-                            </span>
-                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
-                              Distretto {popupDeliveryPoint.distretto_code}
-                            </span>
-                          </div>
-                          <h3 className="mt-3 text-lg font-semibold text-slate-950">
-                            Punto di attacco {popupDeliveryPoint.punto_consegna_code}
-                          </h3>
-                          <p className="mt-1 text-sm text-slate-500">
-                            Dataset {popupDeliveryPoint.source_dataset} · {popupDeliveryPoint.linked_meter_readings_count} letture collegate
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setPopupDeliveryPoint(null)}
-                          className="rounded-full border border-slate-200 bg-white p-2 text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
-                          aria-label="Chiudi dettaglio punto di consegna"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">close</span>
-                        </button>
-                      </div>
-
-                      <div className="mt-4 grid gap-3 md:grid-cols-2">
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                          <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Identificazione</div>
-                          <div className="mt-3 space-y-2 text-sm text-slate-700">
-                            <div><span className="font-semibold text-slate-900">Codice punto:</span> {popupDeliveryPoint.punto_consegna_code}</div>
-                            <div><span className="font-semibold text-slate-900">Tipologia:</span> {popupDeliveryPoint.tipologia ?? "-"}</div>
-                            <div><span className="font-semibold text-slate-900">Tipo:</span> {popupDeliveryPoint.tipo ?? "-"}</div>
-                            <div><span className="font-semibold text-slate-900">Codice contatore:</span> {popupDeliveryPoint.cod_cont ?? "-"}</div>
-                            <div><span className="font-semibold text-slate-900">Foto:</span> {popupDeliveryPoint.photo_ref ?? "-"}</div>
-                          </div>
-                        </div>
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                          <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Sorgente GIS</div>
-                          <div className="mt-3 space-y-2 text-sm text-slate-700">
-                            <div><span className="font-semibold text-slate-900">File:</span> {popupDeliveryPoint.source_file ?? "-"}</div>
-                            <div><span className="font-semibold text-slate-900">Aggiornato:</span> {formatDateTime(popupDeliveryPoint.source_updated_at)}</div>
-                            <div><span className="font-semibold text-slate-900">X:</span> {popupDeliveryPoint.source_x?.toLocaleString("it-IT") ?? "-"}</div>
-                            <div><span className="font-semibold text-slate-900">Y:</span> {popupDeliveryPoint.source_y?.toLocaleString("it-IT") ?? "-"}</div>
-                            <div><span className="font-semibold text-slate-900">Letture collegate:</span> {popupDeliveryPoint.linked_meter_readings_count.toLocaleString("it-IT")}</div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {popupDeliveryPoint.source_payload_json ? (
-                        <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
-                          <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Payload sorgente</div>
-                          <pre className="mt-3 max-h-56 overflow-auto rounded-xl bg-slate-950 p-3 text-xs text-slate-100">
-                            {JSON.stringify(popupDeliveryPoint.source_payload_json, null, 2)}
-                          </pre>
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
+                  <GisDeliveryPointPopup popupDeliveryPoint={popupDeliveryPoint} setPopupDeliveryPoint={setPopupDeliveryPoint} />
                 ) : null}
               </div>
               {isExpanded ? (
@@ -1805,25 +1556,11 @@ export default function CatastoGisPage() {
                       )}
                     </div>
                     <div>
-                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-gray-400">Layer e dettaglio particelle</p>
-                      <GisLayerControls {...{ showDistretti, setShowDistretti, showDistrettiFill, setShowDistrettiFill, showParticelleFill, setShowParticelleFill, showDeliveryPoints, setShowDeliveryPoints, highlightSelected, setHighlightSelected, distrettiOpacity, setDistrettiOpacity, particelleOpacity, setParticelleOpacity }} />
-                      {renderParticelleQuickFilters()}
-                      {renderDeliveryPointQuickFilters(false)}
+                      {renderLayerDetailControls()}
                     </div>
                     {renderDistrettiPanel(false)}
                     {renderAdeAlignmentPanel(false)}
-                    <WhiteCompanyReportsPanel
-                      isDark={false}
-                      token={token}
-                      layer={whiteCompanyLayer}
-                      visible={whiteCompanyVisible}
-                      busy={whiteCompanyBusy}
-                      error={whiteCompanyError}
-                      filters={whiteCompanyFilters}
-                      onVisibleChange={setWhiteCompanyVisible}
-                      onFiltersChange={setWhiteCompanyFilters}
-                      onLoadLayer={loadWhiteCompanyReportsLayer}
-                    />
+                    {renderWhiteCompanyReportsPanel()}
                     <div className="rounded-2xl border border-gray-100 bg-gray-50 p-3">
                       {renderArchivioList(false)}
                     </div>
@@ -1874,26 +1611,12 @@ export default function CatastoGisPage() {
                     hasSelection={hasDrawing}
                     nParticelle={result?.n_particelle}
                   />
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-gray-400">Layer e dettaglio particelle</p>
-                  <GisLayerControls {...{ showDistretti, setShowDistretti, showDistrettiFill, setShowDistrettiFill, showParticelleFill, setShowParticelleFill, showDeliveryPoints, setShowDeliveryPoints, highlightSelected, setHighlightSelected, distrettiOpacity, setDistrettiOpacity, particelleOpacity, setParticelleOpacity }} />
-                  {renderParticelleQuickFilters()}
-                  {renderDeliveryPointQuickFilters(false)}
+                  {renderLayerDetailControls()}
                 </div>
 
                 {renderDistrettiPanel(false)}
                 {renderAdeAlignmentPanel(false)}
-                <WhiteCompanyReportsPanel
-                  isDark={false}
-                  token={token}
-                  layer={whiteCompanyLayer}
-                  visible={whiteCompanyVisible}
-                  busy={whiteCompanyBusy}
-                  error={whiteCompanyError}
-                  filters={whiteCompanyFilters}
-                  onVisibleChange={setWhiteCompanyVisible}
-                  onFiltersChange={setWhiteCompanyFilters}
-                  onLoadLayer={loadWhiteCompanyReportsLayer}
-                />
+                {renderWhiteCompanyReportsPanel()}
                 <Dui2026LivePanel
                   data={dui2026Layer}
                   loading={dui2026Busy}
