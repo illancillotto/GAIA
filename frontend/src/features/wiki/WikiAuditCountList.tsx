@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 type WikiAuditCountListTone = "neutral" | "danger";
 
 const toneClassNames: Record<WikiAuditCountListTone, { row: string; key: string; count: string }> = {
@@ -7,7 +9,7 @@ const toneClassNames: Record<WikiAuditCountListTone, { row: string; key: string;
 
 type WikiAuditCountListProps = {
   title: string;
-  items: Array<{ key: string; count: number }>;
+  items: Array<{ key: string; count: ReactNode }>;
   emptyText: string;
   tone: WikiAuditCountListTone;
 };
