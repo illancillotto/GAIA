@@ -7,6 +7,7 @@ import {
   listAllPresenzeCollaborators,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr } from "@/lib/presentation";
 import type {
   ApplicationUser,
   CurrentUser,
@@ -150,7 +151,7 @@ export function useOperatorCruscottoBaseLoad({
         setLoadError(null);
       } catch (error) {
         if (!cancelled) {
-          setLoadError(error instanceof Error ? error.message : "Errore caricamento cruscotto operatori");
+          setLoadError(errorMessageOr(error, "Errore caricamento cruscotto operatori"));
         }
       } finally {
         if (!cancelled) {
@@ -318,7 +319,7 @@ export function useSelectedOperatorBundle(
         setDetailError(null);
       } catch (error) {
         if (!cancelled) {
-          setDetailError(error instanceof Error ? error.message : "Errore caricamento dettaglio operatore");
+          setDetailError(errorMessageOr(error, "Errore caricamento dettaglio operatore"));
         }
       } finally {
         if (!cancelled) {
@@ -400,30 +401,31 @@ export function useSelectedOperatorTimeline(
     const latestNetworkEvent = [...selectedBundle.devices]
       .flatMap((device) => device.traffic_summary?.recent_events ?? [])
       .sort((a, b) => new Date(b.observed_at).getTime() - new Date(a.observed_at).getTime())[0];
+    // Un value assente (null o undefined) o vuoto viene scartato dal filter: non serve normalizzarlo a null.
     const items = [
       {
         label: "Ultimo login GAIA",
-        value: selectedBundle.gaiaUser?.last_login_at ?? null,
+        value: selectedBundle.gaiaUser?.last_login_at,
         meta: selectedBundle.gaiaUser?.last_login_ip ? `IP ${selectedBundle.gaiaUser.last_login_ip}` : "Nessun login registrato",
       },
       {
         label: "Ultima presenza giornaliere",
-        value: selectedBundle.collaborator?.last_seen_at ?? null,
+        value: selectedBundle.collaborator?.last_seen_at,
         meta: selectedBundle.collaborator?.employee_code ? `Matricola ${selectedBundle.collaborator.employee_code}` : "Nessun mapping giornaliere",
       },
       {
         label: "Ultimo rifornimento",
-        value: selectedBundle.detail.recent_fuel_logs[0]?.fueled_at ?? null,
+        value: selectedBundle.detail.recent_fuel_logs[0]?.fueled_at,
         meta: selectedBundle.detail.recent_fuel_logs[0]?.vehicle_label ?? "Nessun rifornimento",
       },
       {
         label: "Ultima sessione mezzo",
-        value: selectedBundle.detail.recent_usage_sessions[0]?.started_at ?? null,
+        value: selectedBundle.detail.recent_usage_sessions[0]?.started_at,
         meta: selectedBundle.detail.recent_usage_sessions[0]?.vehicle_label ?? "Nessuna sessione mezzo",
       },
       {
         label: "Ultimo evento rete",
-        value: latestNetworkEvent?.observed_at ?? null,
+        value: latestNetworkEvent?.observed_at,
         meta: latestNetworkEvent?.peer_label ?? "Nessun evento rete",
       },
     ]
