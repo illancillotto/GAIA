@@ -191,6 +191,18 @@ def _keep_newest_value(
         latest[conversation_id] = value
 
 
+def _count_present_key(
+    counts: dict[uuid.UUID, Counter[str]], conversation_id: uuid.UUID, value: str | None
+) -> None:
+    if value:
+        counts.setdefault(conversation_id, Counter())[value] += 1
+
+
+def _count_present(counter: Counter[str], key: str | None) -> None:
+    if key:
+        counter[key] += 1
+
+
 def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
     audit_rows = db.execute(
         select(
@@ -227,10 +239,8 @@ def _build_conversation_audit_stats(db: Session) -> _ConversationAuditStats:
         if conversation_id not in last_mode_map:
             last_mode_map[conversation_id] = row.mode
         top_tool_counts.setdefault(conversation_id, Counter())[row.tool_name] += 1
-        if row.module_key:
-            top_module_counts.setdefault(conversation_id, Counter())[row.module_key] += 1
-        if row.intent:
-            top_intent_counts.setdefault(conversation_id, Counter())[row.intent] += 1
+        _count_present_key(top_module_counts, conversation_id, row.module_key)
+        _count_present_key(top_intent_counts, conversation_id, row.intent)
         _keep_newest_value(latest_entity_key, conversation_id, row.entity_key)
         _keep_newest_value(latest_context_article, conversation_id, row.context_article)
         if not bool(row.success):
@@ -623,16 +633,15 @@ def list_wiki_conversations(
         query = query.where(WikiConversation.created_by == current_user.username)
     elif created_by:
         query = query.where(WikiConversation.created_by == created_by)
-    if context_article:
-        query = query.where(WikiConversation.context_article == context_article)
-    if status:
-        query = query.where(WikiConversation.status == status)
-    if assigned_to:
-        query = query.where(WikiConversation.assigned_to == assigned_to)
-    if priority:
-        query = query.where(WikiConversation.priority == priority)
-    if review_reason:
-        query = query.where(WikiConversation.review_reason == review_reason)
+    for column, value in (
+        (WikiConversation.context_article, context_article),
+        (WikiConversation.status, status),
+        (WikiConversation.assigned_to, assigned_to),
+        (WikiConversation.priority, priority),
+        (WikiConversation.review_reason, review_reason),
+    ):
+        if value:
+            query = query.where(column == value)
     if search:
         normalized_search = f"%{search.strip()}%"
         matching_ids = select(WikiConversationMessage.conversation_id).where(
@@ -718,12 +727,9 @@ def summarize_wiki_conversations(
     resolve_hours: list[float | None] = []
 
     for item in summary_items:
-        if item.last_mode:
-            mode_counts[item.last_mode] += 1
-        if item.top_tool_name:
-            tool_counts[item.top_tool_name] += 1
-        if item.review_reason:
-            review_reason_counts[item.review_reason] += 1
+        _count_present(mode_counts, item.last_mode)
+        _count_present(tool_counts, item.top_tool_name)
+        _count_present(review_reason_counts, item.review_reason)
         backlog_by_status[item.status] += 1
         backlog_by_priority[item.priority] += 1
         backlog_by_owner[_normalize_owner_key(item.assigned_to)] += 1
