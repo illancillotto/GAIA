@@ -17888,3 +17888,22 @@ cambi di comportamento, una per hotspot.
   200. Obiettivo Warning <= 2068 non raggiunto.
 - Resa onesta dell'ondata: 3 Warning su 5 slice, con 2 slice chiuse come NO_SAFE_CHANGE. Con la regola dei percorsi fuori contratto
   la resa cala, perche molte deduplicazioni cambiano l'ordine o il momento delle valutazioni.
+
+## 2026-11-10 - Ondata 172 (prova Warning, stesse regole dell'ondata 171)
+
+- Review indipendente su ciascuna slice; i percorsi fuori contratto restano vincolanti.
+  - W1262 `network/router/helpers/tracking.py` 8 -> 7 (onesto -1): un helper `_parse_event_byte_count` al posto di due blocchi
+    identici. L'helper e identico a quello di `traffic.py`, che non si puo importare per un ciclo: in `router/helpers` le copie
+    passano da 3 a 2. Il debito residuo e dichiarato.
+  - W1263 `catasto/routes/anagrafica/resolvers.py` 13 -> 12 (onesto -1, REORGANIZED_AND_CHARACTERIZED): un helper per la
+    ricostruzione del match e il relativo log, prima copiati due volte. La prima versione aveva anche un `!=` al posto di una
+    membership su set ed e stata respinta (REJECT) per divergenza fuori contratto.
+  - W1259 `incass/client.py` e W1260 `useWikiChat.ts`: runtime chiuso NO_SAFE_CHANGE, integrati solo i test di caratterizzazione
+    (TEST_ONLY). Per W1259 il ratchet blocca la tabella dei bit (nesting legacy); per W1260 tutte le decisioni sono vive.
+  - W1261 `use-presenze-recuperi.ts` (onesto -1): accettata dal reviewer ma parcheggiata. Il payload costruito prima sposta la
+    lettura di `form.id` e di `form.collaborator_id` dopo le trim.
+- Gate INT162, tutti a exit 0: backend completo, frontend 9451/9451, smoke, tsc, eslint, quality-test, lint-backend,
+  complexity-check, entrambi i ratchet, test-worker, next build e Graphify code (backend, frontend, catasto, network).
+- Metriche (report INT162 vs INT161): Error 959 -> 959, Warning 3307 -> 3305, somma cognitive 70262 -> 70251, nessun callable oltre
+  200. Obiettivo Warning <= 2068 non raggiunto.
+- Resa onesta: 2 Warning su 5 slice. Nelle ondate 169-172 il saldo onesto totale e circa -18, su 20 slice e 4 giri completi di gate.
