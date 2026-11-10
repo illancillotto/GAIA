@@ -109,18 +109,9 @@ class _CapacitasLiveResolver:
         if all((match.utenza_latest is None, not should_skip_live_sync)):
             synced = await self._sync_particella_from_live_terreni(p)
             if synced:
-                match = _build_match(
-                    self._db,
+                match = self._rebuild_match_after_sync(
                     p,
-                    presente_in_catasto_consorzio=(p.id in _load_consorzio_presence_by_particella_ids(self._db, {p.id})),
-                )
-                logger.info(
                     "Capacitas live terreni sync riuscita: particella_id=%s comune=%s sezione=%s foglio=%s particella=%s",
-                    p.id,
-                    p.nome_comune,
-                    p.sezione_catastale,
-                    p.foglio,
-                    p.particella,
                 )
 
         cert_params = self._resolve_cert_params(p, match)
@@ -138,18 +129,9 @@ class _CapacitasLiveResolver:
                 return match
             synced = await self._sync_particella_from_live_terreni(p)
             if synced:
-                match = _build_match(
-                    self._db,
+                match = self._rebuild_match_after_sync(
                     p,
-                    presente_in_catasto_consorzio=(p.id in _load_consorzio_presence_by_particella_ids(self._db, {p.id})),
-                )
-                logger.info(
                     "Capacitas live terreni sync riuscita dopo contesto mancante: particella_id=%s comune=%s sezione=%s foglio=%s particella=%s",
-                    p.id,
-                    p.nome_comune,
-                    p.sezione_catastale,
-                    p.foglio,
-                    p.particella,
                 )
                 cert_params = self._resolve_cert_params(p, match)
         if cert_params is None:
@@ -162,6 +144,23 @@ class _CapacitasLiveResolver:
         certificato = await self._fetch_certificato(*cert_params)
         if certificato is not None:
             await self._apply_certificato(match, certificato)
+        return match
+
+    def _rebuild_match_after_sync(self, p: CatParticella, log_message: str) -> CatAnagraficaMatch:
+        match = _build_match(
+            self._db,
+            p,
+            presente_in_catasto_consorzio=(p.id in _load_consorzio_presence_by_particella_ids(self._db, {p.id})),
+        )
+        logger.info(
+            log_message,
+            p.id,
+            p.nome_comune,
+            p.sezione_catastale,
+            p.foglio,
+            p.particella,
+            stacklevel=2,
+        )
         return match
 
     def _should_skip_live_sync(self, match: CatAnagraficaMatch) -> bool:
