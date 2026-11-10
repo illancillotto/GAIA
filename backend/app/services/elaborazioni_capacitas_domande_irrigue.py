@@ -169,10 +169,7 @@ def expire_stale_domande_irrigue_sync_jobs(db: Session) -> None:
     for job in jobs:
         reference_at = _normalize_job_datetime(job.updated_at) or _normalize_job_datetime(job.started_at)
         if reference_at is not None and reference_at < stale_cutoff:
-            result_json = dict(job.result_json or {})
-            result_json["current_label"] = None
-            result_json["completed_at"] = now.isoformat()
-            job.result_json = result_json
+            _close_result_json(job, now)
             job.status = "failed"
             job.completed_at = now
             detail = (
@@ -255,10 +252,7 @@ async def run_domande_irrigue_sync_job(
         job.status = "failed"
         job.error_detail = str(exc)
         job.completed_at = datetime.now(UTC)
-        result_json = dict(job.result_json or {})
-        result_json["current_label"] = None
-        result_json["completed_at"] = job.completed_at.isoformat()
-        job.result_json = result_json
+        _close_result_json(job, job.completed_at)
         db.commit()
         db.refresh(job)
         raise
@@ -332,7 +326,9 @@ async def _process_rows(
             summary = persist_capacitas_domande_irrigue_batch(db, batch, run_anomaly_checks=False)
             db.commit()
             item = batch.items[0] if batch.items else None
-            item_status = "failed" if item is not None and item.error else "checked"
+            total_domande = item.total_domande if item is not None else 0
+            error = item.error if item is not None else None
+            item_status = "failed" if error else "checked"
             item_payload = {
                 "status": item_status,
                 "label": label,
@@ -343,11 +339,11 @@ async def _process_rows(
                 "pvc": row.pvc,
                 "fra": row.fraz,
                 "ccs": row.sche or "00000",
-                "total_domande": item.total_domande if item is not None else 0,
-                "error": item.error if item is not None else None,
+                "total_domande": total_domande,
+                "error": error,
             }
             _append_recent_item(job.result_json, item_payload)
-            _record_persist_summary(db, job, summary, item=item, item_status=item_status)
+            _record_persist_summary(db, job, summary, total_domande=total_domande, item_status=item_status)
         except Exception as exc:
             db.rollback()
             _append_recent_item(
@@ -376,6 +372,13 @@ def _finalize_anomaly_scan(
         anomalies_updated=summary.updated,
         anomalies_closed=summary.closed,
     )
+
+
+def _close_result_json(job: CapacitasDomandeIrrigueSyncJob, completed_at: datetime) -> None:
+    result_json = dict(job.result_json or {})
+    result_json["current_label"] = None
+    result_json["completed_at"] = completed_at.isoformat()
+    job.result_json = result_json
 
 
 def _finish_job(db: Session, job: CapacitasDomandeIrrigueSyncJob) -> None:
@@ -470,14 +473,14 @@ def _append_capped_item(result_json: dict[str, Any], item: dict[str, Any], list_
         del capped_items[0 : len(capped_items) - RECENT_DOMANDE_IRRIGUE_ITEM_LIMIT]
 
 
-def _record_persist_summary(db: Session, job: CapacitasDomandeIrrigueSyncJob, summary: Any, *, item: Any, item_status: str) -> None:
+def _record_persist_summary(db: Session, job: CapacitasDomandeIrrigueSyncJob, summary: Any, *, total_domande: int, item_status: str) -> None:
     for invalid_year_row in summary.invalid_year_rows:
         _append_capped_item(job.result_json or {}, invalid_year_row, "recent_invalid_year_rows")
     _update_result(
         db,
         job,
         processed_rows=1,
-        records_with_domande=1 if item is not None and item.total_domande > 0 else 0,
+        records_with_domande=1 if total_domande > 0 else 0,
         failed_items=1 if item_status == "failed" else 0,
         invalid_year_rows=len(summary.invalid_year_rows),
         **_summary_delta(summary),
