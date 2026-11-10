@@ -554,10 +554,8 @@ class SisterRequestRepository:
     ) -> bool:
         return bool(
             batch is not None
-            and request is not None
             and batch.status == CatastoBatchStatus.PROCESSING.value
-            and request.status in ACTIVE_REQUEST_STATUSES
-            and (execution_token is None or request.execution_token == execution_token)
+            and _request_accepts_update(request, execution_token)
         )
 
     def _persist_blocked_ade(self, db: Session, request: CatastoVisuraRequest, message: str) -> None:
@@ -656,13 +654,7 @@ class SisterRequestRepository:
             self._persist_failed_result(context.batch, context.request, context.result)
 
     def _persist_ade_result(self, context: _ResultContext) -> None:
-        document, payload, classification = self._prepare_ade_payload(
-            context.db,
-            context.request,
-            context.codice_fiscale,
-            context.result,
-            context.terminal_status,
-        )
+        document, payload, classification = self._prepare_ade_payload(context)
         if context.request.target_ruolo_particella_id is not None:
             self.persist_ade_status(
                 context.db,
@@ -691,23 +683,18 @@ class SisterRequestRepository:
             f"{classification or context.terminal_status}"
         )
 
-    def _prepare_ade_payload(
-        self,
-        db: Session,
-        request: CatastoVisuraRequest,
-        codice_fiscale: str,
-        result: Any,
-        terminal_status: str,
-    ) -> tuple[CatastoDocument | None, Any, str | None]:
+    def _prepare_ade_payload(self, context: _ResultContext) -> tuple[CatastoDocument | None, Any, str | None]:
+        request = context.request
+        result = context.result
         payload = result.ade_status_payload
-        if terminal_status != "completed" or result.file_path is None or result.file_size is None:
+        if not _has_completed_document(context):
             classification = str(payload.get("classification") or "unknown") if isinstance(payload, dict) else None
             return None, payload, classification
-        document = self.create_document(db, request, codice_fiscale, result.file_path, result.file_size)
+        document = self.create_document(context.db, request, context.codice_fiscale, result.file_path, result.file_size)
         apply_document_audit(document, result.document_audit_payload)
         request.document_id = document.id
         payload = self._parse_ade_document(request, result.file_path, document)
-        classification = str(payload.get("classification") or "unknown") if isinstance(payload, dict) else "unknown"
+        classification = str(payload.get("classification") or "unknown")
         return document, payload, classification
 
     def _parse_ade_document(
@@ -854,7 +841,7 @@ def _request_accepts_update(
     return bool(
         request is not None
         and request.status in ACTIVE_REQUEST_STATUSES
-        and (not require_token or (execution_token is not None and request.execution_token == execution_token))
+        and (not require_token or execution_token is not None)
         and (execution_token is None or request.execution_token == execution_token)
     )
 
