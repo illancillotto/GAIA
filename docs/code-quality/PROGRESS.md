@@ -17842,3 +17842,25 @@ cambi di comportamento, una per hotspot.
 - Metriche (report INT159 vs INT157): Error 961 -> 961, Warning 3339 -> 3325, somma cognitive 70391 -> 70334, nessun callable oltre
   200. Obiettivo Warning <= 2068 non raggiunto. La resa onesta e di circa 1 Warning per slice: il doppio conteggio dei BoolOp
   gonfia la misura del tool.
+
+## 2026-11-10 - Ondata 170 (prova Warning con conteggio onesto)
+
+- Regola nuova: si interviene solo sui Warning che restano sopra soglia anche contando ogni `and`/`or` una volta sola. Ogni slice
+  riporta il saldo del tool e quello onesto. Review indipendente su ciascuna slice.
+  - W1249 `elaborazioni_capacitas_domande_irrigue.py` 17 -> 14 (onesto -1; Error del tool 2 -> 1): helper unico per la chiusura di
+    `result_json`, prima copiata due volte, e un solo controllo `item is not None` invece di quattro.
+  - W1250 `elaborazioni_capacitas_incass.py` 23 -> 21 (onesto -2): una guardia ridondante e una guardia NaN morta in
+    `_parse_notice_amount`; nessuna differenza su 5,7 milioni di input.
+  - W1251 `use-operatori-cruscotto.ts` 21 -> 15 (onesto -2): helper `errorMessageOr` gia esistente e cinque `?? null` inutili.
+    La prima versione e stata respinta (REJECT): togliendo il `finally`, `isLoading` restava acceso se un setter o il `catch`
+    lanciavano. Il respin conserva la struttura originale e aggiunge test su quei due percorsi.
+  - W1253 `nas_connector.py` 7 -> 4 (onesto -3): creazione della cartella padre e controllo del transport attivo, ognuno copiato
+    tre volte, ora in un helper unico.
+  - W1252 `gis/services.py` (-1) accettata dal reviewer ma parcheggiata: con un valore salvato corrotto lo status cambierebbe da 500
+    a 422.
+- Baseline di branch da risincronizzare (righe stale segnalate in tre slice): `_process_rows` (domande irrigue),
+  `_apply_mailing_contact_to_subject` (inCASS), `_upsert_utenza_intestatario_link` (terreni).
+- Gate INT160, tutti a exit 0: backend completo, frontend 9442/9442, smoke, tsc, eslint, quality-test, lint-backend,
+  complexity-check, entrambi i ratchet, test-worker, next build e Graphify code (backend, frontend).
+- Metriche (report INT160 vs INT159): Error 961 -> 960, Warning 3325 -> 3311, somma cognitive 70334 -> 70279, nessun callable oltre
+  200. Obiettivo Warning <= 2068 non raggiunto. Il saldo onesto e -8 su quattro slice integrate, circa 2 per slice.
