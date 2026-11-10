@@ -1189,8 +1189,6 @@ def _parse_notice_amount(value: str | None) -> float | None:
     if not value:
         return None
     raw = re.sub(r"[^\d,.-]", "", str(value).strip())
-    if not raw:
-        return None
     normalized = raw
     if "," in raw:
         normalized = raw.replace(".", "").replace(",", ".")
@@ -1200,10 +1198,9 @@ def _parse_notice_amount(value: str | None) -> float | None:
             decimal_like = len(parts[-1]) != 3
             normalized = f"{''.join(parts[:-1])}.{parts[-1]}" if decimal_like else "".join(parts)
     try:
-        parsed = float(normalized)
+        return float(normalized)
     except ValueError:
         return None
-    return parsed if parsed == parsed else None
 
 
 def _is_paid_like_status(value: str | None) -> bool:
