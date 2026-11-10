@@ -266,20 +266,20 @@ def _reconcile_item(
         _retry_item(item, request, now)
         return True
     if request_status == CatastoVisuraRequestStatus.SKIPPED.value:
-        if is_release_marker_request(request) and requires_original_request(request):
-            _retry_item(item, request, now)
-            return True
-        if is_release_marker_request(request):
-            item.status = "pending"
+        if not is_release_marker_request(request):
+            item.status = "skipped"
             item.retry_after = None
             item.next_due_at = now
-            item.linked_batch_id = None
-            item.linked_request_id = None
+            item.last_error_message = request.error_message
             return True
-        item.status = "skipped"
+        if requires_original_request(request):
+            _retry_item(item, request, now)
+            return True
+        item.status = "pending"
         item.retry_after = None
         item.next_due_at = now
-        item.last_error_message = request.error_message
+        item.linked_batch_id = None
+        item.linked_request_id = None
         return True
     return False
 
