@@ -348,6 +348,13 @@ def _active_detection_watchlist_entries(db: Session) -> list[tuple[str, str, str
     return [(item.category, item.rule_mode, item.match_type, item.pattern) for item in items]
 
 
+def _parse_event_byte_count(parsed: dict[str, Any], field: str) -> int:
+    try:
+        return max(int(str(parsed.get(field, 0)).strip()), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _build_tracked_subject_activity_summary(
     db: Session,
     subject: NetworkTrackedSubject,
@@ -407,14 +414,8 @@ def _build_tracked_subject_activity_summary(
         if subject.entity_type == "device" and subject.value:
             bytes_in, bytes_out, _ = _extract_event_traffic(event, device_ip=subject.value)
         else:
-            try:
-                bytes_out = max(int(str(parsed.get("bytes_sent", 0)).strip()), 0)
-            except (TypeError, ValueError):
-                bytes_out = 0
-            try:
-                bytes_in = max(int(str(parsed.get("bytes_received", 0)).strip()), 0)
-            except (TypeError, ValueError):
-                bytes_in = 0
+            bytes_out = _parse_event_byte_count(parsed, "bytes_sent")
+            bytes_in = _parse_event_byte_count(parsed, "bytes_received")
 
         total_bytes_in += bytes_in
         total_bytes_out += bytes_out
