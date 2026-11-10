@@ -1007,6 +1007,16 @@ def import_existing_registry_subjects(
     )
 
 
+_RESET_AUDIT_ACTIONS = (
+    "import_created",
+    "import_updated",
+    "import_from_registry",
+    "bulk_import_from_registry",
+    "document_updated",
+    "document_deleted",
+)
+
+
 def reset_anagrafica_data(db: Session) -> ResetAnagraficaResult:
     linked_subjects = db.query(AnagraficaSubject).filter(
         (AnagraficaSubject.nas_folder_path.is_not(None))
@@ -1014,18 +1024,11 @@ def reset_anagrafica_data(db: Session) -> ResetAnagraficaResult:
         | (AnagraficaSubject.imported_at.is_not(None))
     ).count()
     deleted_documents = db.query(AnagraficaDocument).count()
-    deleted_audit_logs = db.query(AnagraficaAuditLog).filter(
-        AnagraficaAuditLog.action.in_(
-            [
-                "import_created",
-                "import_updated",
-                "import_from_registry",
-                "bulk_import_from_registry",
-                "document_updated",
-                "document_deleted",
-            ]
-        )
-    ).count()
+    deleted_audit_logs = (
+        db.query(AnagraficaAuditLog)
+        .filter(AnagraficaAuditLog.action.in_(_RESET_AUDIT_ACTIONS))
+        .count()
+    )
     deleted_import_jobs = db.query(AnagraficaImportJob).count()
     deleted_import_job_items = db.query(AnagraficaImportJobItem).count()
     deleted_storage_files = _clear_local_storage(
@@ -1035,18 +1038,7 @@ def reset_anagrafica_data(db: Session) -> ResetAnagraficaResult:
     db.execute(delete(AnagraficaImportJobItem))
     db.execute(delete(AnagraficaImportJob))
     db.execute(
-        delete(AnagraficaAuditLog).where(
-            AnagraficaAuditLog.action.in_(
-                [
-                    "import_created",
-                    "import_updated",
-                    "import_from_registry",
-                    "bulk_import_from_registry",
-                    "document_updated",
-                    "document_deleted",
-                ]
-            )
-        )
+        delete(AnagraficaAuditLog).where(AnagraficaAuditLog.action.in_(_RESET_AUDIT_ACTIONS))
     )
     db.execute(delete(AnagraficaDocument))
     subjects = db.scalars(select(AnagraficaSubject)).all()
@@ -1665,9 +1657,7 @@ def create_manual_document(
         try:
             nas_target_path = _store_document_on_nas(connector, subject, filename, file_bytes)
         finally:
-            close = getattr(connector, "close", None)
-            if callable(close):
-                close()
+            _close_connector(connector)
 
     document = AnagraficaDocument(
         subject_id=subject_id,
