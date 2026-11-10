@@ -1522,3 +1522,31 @@ def test_merge_terreni_batch_responses_sums_totals() -> None:
         merged.total_rows,
         merged.linked_units,
     ) == (2, 1, 2, 1)
+
+
+# --------------------------------------------------------------------------- W1244 characterization
+
+
+def test_job_recovery_and_expiry_without_jobs_do_not_commit(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commits: list[str] = []
+    monkeypatch.setattr(db, "commit", lambda: commits.append("commit"))
+
+    assert terreni.prepare_terreni_sync_jobs_for_recovery(db) == []
+    assert terreni.expire_stale_terreni_sync_jobs(db) is None
+    assert commits == []
+
+
+def test_resolve_real_comune_with_source_comune_matches_only_its_particelle(db: Session) -> None:
+    uras = _comune(db, nome="Uras", belfiore="L496", cod=289)
+    other = _comune(db, nome="Mogoro", belfiore="F272", cod=200)
+    particella = _particella(db, uras, foglio="5", particella="55")
+    _particella(db, other, foglio="6", particella="66")
+
+    assert terreni._resolve_real_comune_and_particella(
+        db, _bare_row(Foglio="5", Partic="55"), uras
+    ) == (uras, particella, "source_match")
+    assert terreni._resolve_real_comune_and_particella(
+        db, _bare_row(Foglio="6", Partic="66"), uras
+    ) == (uras, None, "source_only")

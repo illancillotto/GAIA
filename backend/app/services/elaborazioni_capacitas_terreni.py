@@ -1551,9 +1551,6 @@ def expire_stale_terreni_sync_jobs(db: Session) -> None:
             CapacitasTerreniSyncJob.completed_at.is_(None),
         )
     ).all()
-    if not jobs:
-        return
-
     changed = False
     for job in jobs:
         started_at = _normalize_job_datetime(job.started_at)
@@ -1583,11 +1580,7 @@ def prepare_terreni_sync_jobs_for_recovery(db: Session) -> list[int]:
             CapacitasTerreniSyncJob.completed_at.is_(None),
         )
     ).all()
-    if not jobs:
-        return []
-
     recovered_ids: list[int] = []
-    changed = False
     for job in jobs:
         payload_json = dict(job.payload_json or {})
         auto_resume = bool(payload_json.get("auto_resume", False))
@@ -1604,9 +1597,8 @@ def prepare_terreni_sync_jobs_for_recovery(db: Session) -> list[int]:
         job.completed_at = None
         job.status = "queued_resume"
         recovered_ids.append(job.id)
-        changed = True
 
-    if changed:
+    if recovered_ids:
         db.commit()
     return recovered_ids
 
@@ -2047,7 +2039,8 @@ def _resolve_real_comune_and_particella(
 ) -> tuple[CatComune | None, CatParticella | None, str]:
     particella = _find_particella(db, source_comune, row)
     if particella is not None:
-        if source_comune is not None and particella.comune_id == source_comune.id:
+        # With a source comune, _find_particella already filters on comune_id == source_comune.id.
+        if source_comune is not None:
             return source_comune, particella, "source_match"
         resolved = db.get(CatComune, particella.comune_id) if particella.comune_id else source_comune
         return resolved, particella, "resolved_from_particella"
