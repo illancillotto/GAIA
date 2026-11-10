@@ -845,7 +845,7 @@ def _run_nmap_arp_scan(network_range: str) -> list[DiscoveredHost]:
             continue
 
         addresses = scanner._scan_result.get("scan", {}).get(host, {}).get("addresses") or {}
-        vendor_map = scanner._scan_result.get("scan", {}).get(host, {}).get("vendor", {}) or {}
+        vendor_map = scanner._scan_result.get("scan", {}).get(host, {}).get("vendor", {})
         hostname_entries = scanner._scan_result.get("scan", {}).get(host, {}).get("hostnames") or []
         enrichment = _collect_enrichment(host, [])
 
@@ -932,16 +932,8 @@ def discover_hosts(
 
     if scan_type == "arp":
         discovered = _run_nmap_arp_scan(resolved_range)
-        if discovered:
-            return discovered
-
-        discovered = _run_scapy_scan(resolved_range)
-        if discovered:
-            return discovered
-
-        return _fallback_hosts()
-
-    discovered = _run_nmap_scan(resolved_range, resolved_ports)
+    else:
+        discovered = _run_nmap_scan(resolved_range, resolved_ports)
     if discovered:
         return discovered
 
@@ -989,13 +981,13 @@ def _build_diff(previous_items: list[NetworkScanDevice], current_items: list[Net
     for key in keys:
         before = previous_map.get(key)
         after = current_map.get(key)
-        if before is None and after is not None:
+        if before is None:
             new_items.append({"key": key, "before": None, "after": after, "change_type": "new"})
             continue
-        if before is not None and after is None:
+        if after is None:
             missing_items.append({"key": key, "before": before, "after": None, "change_type": "missing"})
             continue
-        if before is not None and after is not None and _snapshot_payload_changed(before, after):
+        if _snapshot_payload_changed(before, after):
             changed_items.append({"key": key, "before": before, "after": after, "change_type": "changed"})
 
     summary = {
