@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import sys
 import types
 import uuid
@@ -375,3 +376,96 @@ def test_exact_and_fallback_row_totale_share_the_same_rule(
     assert [item.importo_totale_euro for item in exact.items] == [expected_totale]
     assert [item.importo_totale_euro for item in fallback.items] == [expected_totale]
     assert exact.importo_totale_euro == fallback.importo_totale_euro == expected_totale
+
+
+def _exact_and_fallback(db, monkeypatch: pytest.MonkeyPatch, rows: list[tuple]) -> tuple:
+    particella = _add_particella(db)
+    exact_partita_id = _add_partita(
+        db, codice_partita="000000001/00000", codice_cnc="CNC-A", anno=2025
+    )
+    parcel_id = _add_parcel(db)
+    for index, (manut, irrig, ist) in enumerate(rows):
+        _add_riga(
+            db,
+            partita_id=exact_partita_id,
+            parcel_id=parcel_id,
+            cat_particella_id=particella.id,
+            anno=2025,
+            coltura=f"C{index}",
+            importo_manut=manut,
+            importo_irrig=irrig,
+            importo_ist=ist,
+        )
+        fallback_partita_id = _add_partita(
+            db, codice_partita=f"00000000{index + 2}/00000", codice_cnc=f"CNC-{index}", anno=2025
+        )
+        db.flush()
+        fallback_partita = db.get(RuoloPartita, fallback_partita_id)
+        fallback_partita.importo_0648 = manut
+        fallback_partita.importo_0668 = irrig
+        fallback_partita.importo_0985 = ist
+    db.commit()
+    monkeypatch.setattr(
+        gis_service, "_load_particella_tax_identifiers", lambda session, uuid_: ["03122560927"]
+    )
+    exact = gis_service._load_particella_ruolo_summary(db, particella)
+    fallback = gis_service._load_particella_ruolo_summary_fallback(db, particella, CURRENT_YEAR)
+    assert exact is not None and exact.source_mode == "exact"
+    assert fallback is not None and fallback.source_mode == "subject_comune_fallback"
+    return exact, fallback
+
+
+@pytest.mark.parametrize(
+    ("importi", "expected_totale", "expected_sign"),
+    [
+        ((-0.0, None, None), 0.0, 1.0),
+        ((-0.0, -0.0, -0.0), 0.0, 1.0),
+        ((None, None, -0.0), 0.0, 1.0),
+        ((0.0, 0.0, None), 0.0, 1.0),
+        ((-1.25, 1.25, None), 0.0, 1.0),
+        ((0.1, 0.2, None), 0.3, 1.0),
+        ((None, 0.1, 0.2), 0.3, 1.0),
+        ((-0.1, None, -0.2), -0.3, -1.0),
+        ((1000000.01, 0.01, 0.01), 1000000.03, 1.0),
+    ],
+)
+def test_row_totale_edge_cases_are_identical_in_exact_and_fallback(
+    db,
+    monkeypatch: pytest.MonkeyPatch,
+    importi: tuple,
+    expected_totale: float,
+    expected_sign: float,
+) -> None:
+    exact, fallback = _exact_and_fallback(db, monkeypatch, [importi])
+
+    for summary in (exact, fallback):
+        (item,) = summary.items
+        assert item.importo_totale_euro == expected_totale
+        assert isinstance(item.importo_totale_euro, float)
+        assert math.copysign(1.0, item.importo_totale_euro) == expected_sign
+        assert summary.importo_totale_euro == expected_totale
+
+
+def test_summary_importo_totals_are_explicitly_set_in_exact_and_fallback(
+    db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exact, fallback = _exact_and_fallback(
+        db, monkeypatch, [(0.1, None, None), (0.2, None, 0.05), (None, None, None)]
+    )
+
+    importo_keys = {
+        "importo_manut_euro_totale",
+        "importo_irrig_euro_totale",
+        "importo_ist_euro_totale",
+        "importo_totale_euro",
+    }
+    assert importo_keys <= exact.model_fields_set
+    assert importo_keys <= fallback.model_fields_set
+    assert {"sup_catastale_ha_totale", "sup_irrigata_ha_totale"} <= exact.model_fields_set
+    assert "sup_catastale_ha_totale" not in fallback.model_fields_set
+    for summary in (exact, fallback):
+        assert [item.importo_totale_euro for item in summary.items] == [0.1, 0.25, None]
+        assert summary.importo_manut_euro_totale == 0.3
+        assert summary.importo_irrig_euro_totale is None
+        assert summary.importo_ist_euro_totale == 0.05
+        assert summary.importo_totale_euro == 0.35

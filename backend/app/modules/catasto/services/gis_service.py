@@ -861,7 +861,7 @@ def _load_particella_ruolo_summary(db: Session, particella: CatParticella) -> Pa
         importo_manut = _to_float(ruolo_particella.importo_manut, 2)
         importo_irrig = _to_float(ruolo_particella.importo_irrig, 2)
         importo_ist = _to_float(ruolo_particella.importo_ist, 2)
-        importo_totale = _popup_importo_totale(importo_manut, importo_irrig, importo_ist)
+        importo_totale = _optional_total([importo_manut, importo_irrig, importo_ist], 2)
 
         items.append(
             ParticellaPopupRuoloItem(
@@ -888,20 +888,9 @@ def _load_particella_ruolo_summary(db: Session, particella: CatParticella) -> Pa
         n_subalterni=len(subalterni),
         sup_catastale_ha_totale=_optional_total([item.sup_catastale_ha for item in items], 4),
         sup_irrigata_ha_totale=_optional_total([item.sup_irrigata_ha for item in items], 4),
-        importo_manut_euro_totale=_optional_total([item.importo_manut_euro for item in items], 2),
-        importo_irrig_euro_totale=_optional_total([item.importo_irrig_euro for item in items], 2),
-        importo_ist_euro_totale=_optional_total([item.importo_ist_euro for item in items], 2),
-        importo_totale_euro=_optional_total([item.importo_totale_euro for item in items], 2),
+        **_popup_importo_totali(items),
         items=items,
     )
-
-
-def _popup_importo_totale(
-    importo_manut: float | None, importo_irrig: float | None, importo_ist: float | None
-) -> float | None:
-    if importo_manut is None and importo_irrig is None and importo_ist is None:
-        return None
-    return _to_float((importo_manut or 0) + (importo_irrig or 0) + (importo_ist or 0), 2)
 
 
 def _optional_total(values: list[float | None], digits: int) -> float | None:
@@ -913,6 +902,15 @@ def _optional_total(values: list[float | None], digits: int) -> float | None:
             has_value = True
             total += value
     return round(total, digits) if has_value else None
+
+
+def _popup_importo_totali(items: list[ParticellaPopupRuoloItem]) -> dict[str, float | None]:
+    return {
+        "importo_manut_euro_totale": _optional_total([item.importo_manut_euro for item in items], 2),
+        "importo_irrig_euro_totale": _optional_total([item.importo_irrig_euro for item in items], 2),
+        "importo_ist_euro_totale": _optional_total([item.importo_ist_euro for item in items], 2),
+        "importo_totale_euro": _optional_total([item.importo_totale_euro for item in items], 2),
+    }
 
 
 def _load_particella_ruolo_summary_fallback(
@@ -966,7 +964,7 @@ def _load_particella_ruolo_summary_fallback(
         importo_manut = _to_float(partita.importo_0648, 2)
         importo_irrig = _to_float(partita.importo_0668, 2)
         importo_ist = _to_float(partita.importo_0985, 2)
-        importo_totale = _popup_importo_totale(importo_manut, importo_irrig, importo_ist)
+        importo_totale = _optional_total([importo_manut, importo_irrig, importo_ist], 2)
 
         items.append(
             ParticellaPopupRuoloItem(
@@ -987,10 +985,7 @@ def _load_particella_ruolo_summary_fallback(
         source_note="Dettaglio particelle assente nel file ruolo; match inferito per soggetto e comune.",
         n_righe=len(items),
         n_subalterni=0,
-        importo_manut_euro_totale=_optional_total([item.importo_manut_euro for item in items], 2),
-        importo_irrig_euro_totale=_optional_total([item.importo_irrig_euro for item in items], 2),
-        importo_ist_euro_totale=_optional_total([item.importo_ist_euro for item in items], 2),
-        importo_totale_euro=_optional_total([item.importo_totale_euro for item in items], 2),
+        **_popup_importo_totali(items),
         items=items,
     )
 
