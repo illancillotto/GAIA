@@ -17819,3 +17819,26 @@ cambi di comportamento, una per hotspot.
 - `pymupdf` e `zxing-cpp` servono ai test Ruolo ma non sono in `backend/requirements.txt`.
 - Metriche (report INT157 vs INT156): Error 963 -> 961, Warning 3263 -> 3339, somma cognitive 68045 -> 70391, nessun callable con cognitive
   oltre 200 (`RuoloTributiPageContent` 195 sulla versione di `main`; il merge porta anche il codice nuovo di `main`). Warning <= 2068 resta non raggiunto.
+
+## 2026-11-10 - Ondata 169 (prova Warning su codice allineato a main)
+
+- Solo decisioni reali, nessuna estrazione per stare sotto soglia, review indipendente su ciascuna slice (tutte ACCEPT_WITH_NOTES).
+  Per ogni slice il saldo e riportato in due misure: quella del tool e quella onesta, che conta ogni `and`/`or` una volta sola.
+  - W1244 `elaborazioni_capacitas_terreni.py` 46 -> 43 (onesto 0): due guardie `if not jobs` ridondanti e un confronto `comune_id`
+    sempre vero, perche la query filtra gia sul comune.
+  - W1245 `browser_session.py` 19 -> 17 (onesto 0): fallback `or 0` / `or ""` morti.
+  - W1246 `network/services.py` 22 -> 19 (onesto circa -2): quattro controlli `is not None` sempre veri e una sola catena di
+    discovery al posto di due copie.
+  - W1247 `gis_service.py` 18 -> 15 (onesto -2): una funzione duplicata di `_optional_total` rimossa e un helper che sostituisce
+    due copie reali.
+  - W1248 `sister_worker_reliability.py` 20 -> 17 (onesto -1): un confronto token ridondante, un `isinstance` morto e una
+    deduplica su helper gia esistenti.
+- Bug preesistenti segnalati e non corretti:
+  - `_parse_particella_search_query("/")` solleva `IndexError`;
+  - `set_correlation_baseline` confronta gli stati remoti senza `.lower()`;
+  - la baseline di `_upsert_utenza_intestatario_link` e rimasta indietro dopo R932.
+- Gate INT159, a exit 0: backend completo, frontend, smoke, tsc, eslint, quality-test, lint-backend, complexity-check, entrambi i
+  ratchet, test-worker al 100%, next build e Graphify code (backend, catasto, network, elaborazioni-worker).
+- Metriche (report INT159 vs INT157): Error 961 -> 961, Warning 3339 -> 3325, somma cognitive 70391 -> 70334, nessun callable oltre
+  200. Obiettivo Warning <= 2068 non raggiunto. La resa onesta e di circa 1 Warning per slice: il doppio conteggio dei BoolOp
+  gonfia la misura del tool.
