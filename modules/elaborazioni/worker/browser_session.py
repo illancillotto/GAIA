@@ -556,8 +556,8 @@ class BrowserSession:
                     )
                 })"""
             )
-            width = float(page_size.get("width") or 0)
-            height = float(page_size.get("height") or 0)
+            width = float(page_size["width"])
+            height = float(page_size["height"])
             clip_x = max(min(float(top_box["x"]), float(bottom_box["x"])) - 24, 0)
             clip_y = max(min(float(top_box["y"]), float(bottom_box["y"])) - 24, 0)
             clip_right = min(
@@ -813,7 +813,7 @@ class BrowserSession:
     async def begin_request_correlation(self, request: object) -> None:
         self._request_artifact_dir = getattr(request, "artifact_dir", None)
         remote_id = getattr(request, "sister_remote_request_id", None)
-        remote_state = str(getattr(request, "sister_remote_state", "") or "").lower()
+        remote_state = str(getattr(request, "sister_remote_state", "")).lower()
         baseline_keys = frozenset(str(value) for value in (getattr(request, "sister_remote_baseline_keys", None) or []))
         if remote_state in {"submitted", "pending", "ready"}:
             self._session_state.correlation = SisterRequestCorrelation(
