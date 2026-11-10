@@ -1,6 +1,6 @@
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
-import shlex
 from typing import Any
 
 from app.core.config import settings
@@ -9,6 +9,10 @@ from app.schemas.sync import SyncCapabilitiesResponse
 
 class NasConnectorError(RuntimeError):
     """Raised when NAS live integration cannot be completed."""
+
+
+def _transport_is_active(transport: Any) -> bool:
+    return transport is not None and transport.is_active()
 
 
 @dataclass
@@ -27,7 +31,7 @@ class NasSSHClient:
             if get_transport is None:
                 return self._client
             transport = get_transport()
-            if transport is not None and transport.is_active():
+            if _transport_is_active(transport):
                 return self._client
             self.close()
 
@@ -88,7 +92,7 @@ class NasSSHClient:
                     return remote_file.read()
             finally:
                 sftp.close()
-        except Exception as exc:  # pragma: no cover
+        except Exception:  # pragma: no cover
             try:
                 return self._download_file_via_shell(client, path)
             except Exception as fallback_exc:  # pragma: no cover
@@ -115,6 +119,11 @@ class NasSSHClient:
         quoted_path = shlex.quote(path)
         self.run_command(f"mkdir -p {quoted_path}")
 
+    def _ensure_parent_directory(self, path: str) -> None:
+        parent_path, _, _ = path.rpartition("/")
+        if parent_path:
+            self.ensure_directory(parent_path)
+
     def list_files(self, path: str) -> list[str]:
         quoted_path = shlex.quote(path)
         output = self.run_command(f"find {quoted_path} -mindepth 1 -maxdepth 1 -type f -print")
@@ -128,16 +137,12 @@ class NasSSHClient:
     def move_file(self, source_path: str, destination_path: str) -> None:
         source_quoted = shlex.quote(source_path)
         destination_quoted = shlex.quote(destination_path)
-        destination_parent = destination_path.rsplit("/", 1)[0] if "/" in destination_path else None
-        if destination_parent:
-            self.run_command(f"mkdir -p {shlex.quote(destination_parent)}")
+        self._ensure_parent_directory(destination_path)
         self.run_command(f"mv {source_quoted} {destination_quoted}")
 
     def upload_file(self, path: str, content: bytes) -> None:
         client = self._get_client()
-        parent_path = path.rsplit("/", 1)[0] if "/" in path else None
-        if parent_path:
-            self.run_command(f"mkdir -p {shlex.quote(parent_path)}")
+        self._ensure_parent_directory(path)
 
         try:
             sftp = client.open_sftp()
@@ -147,7 +152,7 @@ class NasSSHClient:
                     remote_file.flush()
             finally:
                 sftp.close()
-        except Exception as exc:  # pragma: no cover
+        except Exception:  # pragma: no cover
             try:
                 self._upload_file_via_shell(client, path, content)
             except Exception as fallback_exc:  # pragma: no cover
@@ -159,9 +164,7 @@ class NasSSHClient:
         if not source.is_file():
             raise NasConnectorError(f"Local file not found: {local_path}")
 
-        parent_path = remote_path.rsplit("/", 1)[0] if "/" in remote_path else None
-        if parent_path:
-            self.run_command(f"mkdir -p {shlex.quote(parent_path)}")
+        self._ensure_parent_directory(remote_path)
 
         try:
             sftp = client.open_sftp()
@@ -206,7 +209,7 @@ class NasSSHClient:
 
     def _upload_file_via_shell(self, client: Any, path: str, content: bytes) -> None:
         transport = client.get_transport()
-        if transport is None or not transport.is_active():
+        if not _transport_is_active(transport):
             raise NasConnectorError("SSH transport is not active")
 
         channel = transport.open_session()
@@ -224,7 +227,7 @@ class NasSSHClient:
 
     def _upload_local_file_via_shell(self, client: Any, local_path: Path, remote_path: str) -> None:
         transport = client.get_transport()
-        if transport is None or not transport.is_active():
+        if not _transport_is_active(transport):
             raise NasConnectorError("SSH transport is not active")
 
         channel = transport.open_session()
