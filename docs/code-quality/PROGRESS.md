@@ -17864,3 +17864,27 @@ cambi di comportamento, una per hotspot.
   complexity-check, entrambi i ratchet, test-worker, next build e Graphify code (backend, frontend).
 - Metriche (report INT160 vs INT159): Error 961 -> 960, Warning 3325 -> 3311, somma cognitive 70334 -> 70279, nessun callable oltre
   200. Obiettivo Warning <= 2068 non raggiunto. Il saldo onesto e -8 su quattro slice integrate, circa 2 per slice.
+
+## 2026-11-10 - Ondata 171 (prova Warning, percorsi fuori contratto vincolanti)
+
+- Regola nuova: il comportamento deve restare identico anche nei percorsi fuori contratto, per esempio setter o getter che lanciano,
+  dati corrotti nel DB, valutazioni anticipate o un'eccezione diversa da quella attesa. Review indipendente su ciascuna slice.
+  - W1254 `utenze/services/import_service.py` 21 -> 20 (onesto -1, ACCEPT): una costante unica per le azioni audit del reset
+    (SQL identico su PostgreSQL e SQLite) e l'helper `_close_connector` al posto della copia inline. D-UT2: il ramo `LOCAL_UPLOAD`
+    morto era gia stato rimosso da R155.
+  - W1256 `elaborazioni_perpetual_sync.py` 11 -> 10 (onesto 0): tolta la seconda chiamata, ridondante, a `is_release_marker_request`.
+  - W1257 `wiki/services/conversations.py` 19 -> 17, Error 4 -> 3 (onesto -2/-1): due helper di conteggio che sostituiscono 2 e 3
+    copie reali, e una tabella per i cinque filtri opzionali. Il differenziale SQL e risultato identico su 139.968 combinazioni.
+  - W1255 `elaborazioni_bonifica_sync.py`: REJECT, poi NO_SAFE_CHANGE. La tabella `dict` cambiava l'eccezione con un'entity non
+    hashable, valutava in anticipo i servizi e confrontava per hash invece che con `==`.
+  - W1258 `autodoc_sync.py`: NO_SAFE_CHANGE sul runtime, perche `list(values())` consumava subito l'iterabile; integrato il solo test
+    (TEST_ONLY).
+- Bug preesistenti segnalati e non corretti:
+  - in `autodoc_sync.py` la regex `[^\"'\\s]` esclude la lettera `s` invece degli spazi;
+  - in `autodoc_sync.py` la discovery per targa e disattivata da costante.
+- Gate INT161, tutti a exit 0: backend completo, frontend 9442/9442, smoke, tsc, eslint, quality-test, lint-backend,
+  complexity-check, entrambi i ratchet, test-worker, next build e Graphify code (backend, utenze, wiki, elaborazioni-worker).
+- Metriche (report INT161 vs INT160): Error 960 -> 959, Warning 3311 -> 3307, somma cognitive 70279 -> 70262, nessun callable oltre
+  200. Obiettivo Warning <= 2068 non raggiunto.
+- Resa onesta dell'ondata: 3 Warning su 5 slice, con 2 slice chiuse come NO_SAFE_CHANGE. Con la regola dei percorsi fuori contratto
+  la resa cala, perche molte deduplicazioni cambiano l'ordine o il momento delle valutazioni.
