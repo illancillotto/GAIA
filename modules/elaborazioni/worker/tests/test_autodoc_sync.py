@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
-import autodoc_sync
 import pytest
+
+import autodoc_sync
 
 
 def run(coro):
@@ -141,6 +142,37 @@ def test_parse_normalize_coerce_and_recursive_url_extraction() -> None:
     ) == "https://example/ricambi-auto/car"
     assert autodoc_sync._extract_autodoc_url_from_object(["none", "/ricambi-auto/car"]) == "https://www.auto-doc.it/ricambi-auto/car"
     assert autodoc_sync._extract_autodoc_url_from_object(123) is None
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({}, None),
+        ([], None),
+        ({"a": None, "b": ""}, None),
+        ({"a": None, "b": "/ricambi-auto/x"}, "https://www.auto-doc.it/ricambi-auto/x"),
+        (
+            {"first": "/ricambi-auto/one", "second": "/ricambi-auto/two"},
+            "https://www.auto-doc.it/ricambi-auto/one",
+        ),
+        (
+            [{"x": 1}, {"y": ["/ricambi-auto/inner"]}, "/ricambi-auto/later"],
+            "https://www.auto-doc.it/ricambi-auto/inner",
+        ),
+        (
+            {"outer": {"inner": {"deep": "https://example/ricambi-auto/deep"}}},
+            "https://example/ricambi-auto/deep",
+        ),
+        # Pre-existing regex quirk: the character class also excludes the letter "s".
+        ({"k": "/ricambi-auto/nested"}, "https://www.auto-doc.it/ricambi-auto/ne"),
+        ({"k": "https://host/ricambi-auto/deep"}, "https://www.auto-doc.it/ricambi-auto/deep"),
+        ([[[]], {"k": []}, "/other"], None),
+        (("/ricambi-auto/tuple",), None),
+        ({"k": ("/ricambi-auto/tuple",)}, None),
+    ],
+)
+def test_recursive_url_extraction_order_and_container_types(payload, expected) -> None:
+    assert autodoc_sync._extract_autodoc_url_from_object(payload) == expected
 
 
 def test_prepare_page_success_and_challenge_timeout(monkeypatch) -> None:
@@ -451,7 +483,7 @@ def test_job_covers_skip_discovery_sync_error_and_browser_cleanup(monkeypatch) -
         _vehicle(
             identifiers[1],
             autodoc_url="https://saved/already",
-            autodoc_synced_at=datetime.now(timezone.utc),
+            autodoc_synced_at=datetime.now(UTC),
             autodoc_data={"cached": True},
         ),
         _vehicle(identifiers[2], autodoc_url="https://saved/success"),
