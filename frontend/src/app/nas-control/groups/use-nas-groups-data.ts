@@ -98,18 +98,17 @@ function useGroupPermissionStats(groups: NasGroup[], permissions: EffectivePermi
       let mixedUsers = 0;
 
       userStates.forEach((state) => {
-        if (state.hasRead && state.hasWrite) {
-          mixedUsers += 1;
+        if (state.hasRead) {
+          if (state.hasWrite) {
+            mixedUsers += 1;
+          } else {
+            readOnlyUsers += 1;
+          }
           return;
         }
 
         if (state.hasWrite) {
           writeUsers += 1;
-          return;
-        }
-
-        if (state.hasRead) {
-          readOnlyUsers += 1;
         }
       });
 
