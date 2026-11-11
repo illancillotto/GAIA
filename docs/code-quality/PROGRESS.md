@@ -17928,3 +17928,26 @@ cambi di comportamento, una per hotspot.
   - somma cognitive 70251 -> 70238;
   - nessun callable oltre 200.
 - Obiettivo Warning <= 2068 non raggiunto.
+
+## 2026-11-11 - Ondata 174 (prova Warning, stesse regole)
+
+- Review indipendente su ciascuna slice; i percorsi fuori contratto restano vincolanti.
+  - W1271 `useWikiAuditPageData.ts` 6 -> 1 (onesto -5, ACCEPT): un helper unico traduce i filtri per lista, summary ed export, che
+    prima avevano due copie. URL identiche su 768 combinazioni di filtri. Bug preesistente non corretto: l'export CSV ignora
+    `conversation_id`.
+  - W1272 `meter_reading_parser.py` 5 -> 4 (onesto -1): fusione dei rami sui separatori decimali. Nella prima versione la
+    rimozione di `value == ""` divergeva su input fuori contratto (REJECT, poi respin).
+  - W1273 `involture/parsers.py` 6 -> 5 (onesto 0): riuso di `_parse_date_value` e un solo controllo su `cap_match`. Nella prima
+    versione l'helper su `parse_certificato_html` anticipava `clean_html_text`, che solleva su un surrogato isolato (REJECT,
+    poi respin con un test sul surrogato).
+  - W1269 `catasto/routes/particelle.py` e W1270 `use-utenze-payment-notices.ts`: NO_SAFE_CHANGE.
+- Gate INT164, tutti a exit 0: backend completo, frontend 9454/9454, smoke, tsc, eslint, quality-test, lint-backend,
+  complexity-check, entrambi i ratchet, test-worker, next build e Graphify code (backend, frontend, catasto, wiki).
+  Il primo giro frontend aveva un fallimento instabile sotto carico in `riordino-issue-panel-r434.test.tsx`, file non toccato.
+  Il test passa 3 volte su 3 da solo e il secondo giro completo e 9454/9454.
+- Metriche (report INT164 vs INT163):
+  - Error 959 -> 959.
+  - Warning 3300 -> 3293.
+  - Somma cognitive 70238 -> 70202.
+  - Nessun callable oltre 200.
+- Obiettivo Warning <= 2068 non raggiunto.
