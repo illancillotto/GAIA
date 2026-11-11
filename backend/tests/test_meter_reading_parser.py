@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -131,6 +131,34 @@ def test_parse_decimal(value: object, expected: Decimal | None) -> None:
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
+        ("1.234.567,89", Decimal("1234567.89")),
+        ("1,2,3", None),
+        ("1.234.567", None),
+        (" 1.5 ", Decimal("1.5")),
+        (",5", Decimal("0.5")),
+        ("5,", Decimal("5")),
+        ("-1.000,25", Decimal("-1000.25")),
+        (0, Decimal("0")),
+        (0.0, Decimal("0.0")),
+    ],
+)
+def test_parse_decimal_separator_shapes(value: object, expected: Decimal | None) -> None:
+    result = mrp._parse_decimal(value)
+    assert result == expected
+    if expected is not None:
+        assert str(result) == str(expected)
+
+
+def test_parse_decimal_returns_same_decimal_instance_and_rejects_bool() -> None:
+    original = Decimal("3.10")
+    assert mrp._parse_decimal(original) is original
+    with pytest.raises(InvalidOperation):
+        mrp._parse_decimal(True)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
         (None, None),
         ("", None),
         (datetime(2025, 6, 5, 10, 30), date(2025, 6, 5)),
@@ -144,6 +172,19 @@ def test_parse_decimal(value: object, expected: Decimal | None) -> None:
     ],
 )
 def test_parse_date(value: object, expected: date | None) -> None:
+    assert mrp._parse_date(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (" 05/06/2025 ", date(2025, 6, 5)),
+        (0, None),
+        (False, None),
+        ("2025/06/05", None),
+    ],
+)
+def test_parse_date_edge_values(value: object, expected: date | None) -> None:
     assert mrp._parse_date(value) == expected
 
 

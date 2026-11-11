@@ -166,10 +166,8 @@ def _parse_decimal(value: Any) -> Decimal | None:
     if not text:
         return None
     normalized = text
-    if "," in normalized and "." in normalized:
+    if "," in normalized:
         normalized = normalized.replace(".", "").replace(",", ".")
-    elif "," in normalized:
-        normalized = normalized.replace(",", ".")
     try:
         return Decimal(normalized)
     except InvalidOperation:
