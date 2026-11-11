@@ -17907,3 +17907,24 @@ cambi di comportamento, una per hotspot.
 - Metriche (report INT162 vs INT161): Error 959 -> 959, Warning 3307 -> 3305, somma cognitive 70262 -> 70251, nessun callable oltre
   200. Obiettivo Warning <= 2068 non raggiunto.
 - Resa onesta: 2 Warning su 5 slice. Nelle ondate 169-172 il saldo onesto totale e circa -18, su 20 slice e 4 giri completi di gate.
+
+## 2026-11-11 - Ondata 173 (prova Warning, decisione utente: continuare le ondate)
+
+- Review indipendente su ciascuna slice; i percorsi fuori contratto restano vincolanti.
+  - W1264 `catasto/routes/anagrafica/matching.py` 20 -> 18 (onesto -2). Rimossi due controlli inutili:
+    - `particella_id is None`: e irraggiungibile da qualsiasi DB, perche `NULL IN (...)` non e mai vero;
+    - il ternario su `occupancy`: la funzione chiamata e pura e gestisce gia None.
+  - W1267 `use-nas-groups-data.ts` 9 -> 7 (onesto -1): la catena di permessi non ritesta piu `hasRead`/`hasWrite`.
+  - W1268 `delivery_points_import.py` 15 -> 14 (onesto 0, REORGANIZED_AND_CHARACTERIZED): la split dell'output dei comandi, prima
+    copiata due volte, e ora una sola funzione.
+  - W1265 `wiki/mcps/docs/corpus.py` e W1266 `elaborazioni_batches.py`: NO_SAFE_CHANGE. In `corpus.py` i Warning esistono solo
+    per il conteggio del tool. In `elaborazioni_batches.py` l'unica decisione ridondante vale -1 onesto ma 0 per il tool; e
+    parcheggiata.
+- Gate INT163, tutti a exit 0: backend completo, frontend 9453/9453, smoke, tsc, eslint, quality-test, lint-backend,
+  complexity-check, entrambi i ratchet, test-worker, next build e Graphify code (backend, frontend, catasto).
+- Metriche (report INT163 vs INT162):
+  - Error 959 -> 959;
+  - Warning 3305 -> 3300;
+  - somma cognitive 70251 -> 70238;
+  - nessun callable oltre 200.
+- Obiettivo Warning <= 2068 non raggiunto.
