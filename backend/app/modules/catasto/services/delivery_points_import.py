@@ -233,6 +233,14 @@ def _smb_uri_to_remote_path(root_path: str) -> str:
     return "/" + "/".join(part.strip("/") for part in remote_parts if part)
 
 
+def _missing_point_folders_message(root_path: str | Path) -> str:
+    return f"La cartella {root_path} deve contenere {POINT_FOLDER_WITH_METER} e {POINT_FOLDER_WITHOUT_METER}"
+
+
+def _split_command_output(output: str) -> list[str]:
+    return [line.strip() for line in output.splitlines() if line.strip()]
+
+
 def _resolve_remote_directory_path_case_insensitive(client: Any, remote_path: str) -> str:
     normalized_path = remote_path.rstrip("/") or "/"
     if client.path_exists(normalized_path):
@@ -250,7 +258,7 @@ def _resolve_remote_directory_path_case_insensitive(client: Any, remote_path: st
         sibling_paths_raw = client.run_command(
             f"find {shlex.quote(str(resolved))} -mindepth 1 -maxdepth 1 -type d -print"
         )
-        sibling_paths = [line.strip() for line in sibling_paths_raw.splitlines() if line.strip()]
+        sibling_paths = _split_command_output(sibling_paths_raw)
         matched_path = next(
             (
                 sibling_path
@@ -282,9 +290,7 @@ def _download_remote_delivery_points_tree(root_path: str) -> TemporaryDirectory[
         if not client.path_exists(remote_root):
             raise ValueError(f"Cartella non trovata: {root_path}")
         if not client.path_exists(remote_with_meter_dir) or not client.path_exists(remote_without_meter_dir):
-            raise ValueError(
-                f"La cartella {root_path} deve contenere {POINT_FOLDER_WITH_METER} e {POINT_FOLDER_WITHOUT_METER}"
-            )
+            raise ValueError(_missing_point_folders_message(root_path))
 
         (local_root / POINT_FOLDER_WITH_METER).mkdir(parents=True, exist_ok=True)
         (local_root / POINT_FOLDER_WITHOUT_METER).mkdir(parents=True, exist_ok=True)
@@ -297,7 +303,7 @@ def _download_remote_delivery_points_tree(root_path: str) -> TemporaryDirectory[
             "-iname '*.cpg' -o -iname '*.qmd' -o -iname '*.qix' "
             "\\) -type f -print"
         )
-        remote_files = [line.strip() for line in remote_files_raw.splitlines() if line.strip()]
+        remote_files = _split_command_output(remote_files_raw)
         if not remote_files:
             raise ValueError(f"Nessuno shapefile trovato nella cartella: {root_path}")
 
@@ -490,9 +496,7 @@ def import_delivery_points_2026_def(
         with_meter_dir = root / POINT_FOLDER_WITH_METER
         without_meter_dir = root / POINT_FOLDER_WITHOUT_METER
         if not with_meter_dir.is_dir() or not without_meter_dir.is_dir():
-            raise ValueError(
-                f"La cartella {root_path} deve contenere {POINT_FOLDER_WITH_METER} e {POINT_FOLDER_WITHOUT_METER}"
-            )
+            raise ValueError(_missing_point_folders_message(root_path))
 
         db.execute(
             text(
