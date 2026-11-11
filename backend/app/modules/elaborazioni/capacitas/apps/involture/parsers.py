@@ -263,12 +263,7 @@ def _parse_birth_line(lines: list[str]) -> tuple[date | None, str | None]:
         match = re.search(r"nat[oa]\s+il\s+(\d{2}/\d{2}/\d{4})\s+in\s+<?[^>]*>?\s*(.+)$", line, flags=re.IGNORECASE)
         if not match:
             continue
-        date_value = None
-        try:
-            date_value = datetime.strptime(match.group(1), "%d/%m/%Y").date()
-        except ValueError:
-            date_value = None
-        return date_value, clean_html_text(match.group(2))
+        return _parse_date_value(match.group(1)), clean_html_text(match.group(2))
     return None, None
 
 
@@ -278,8 +273,7 @@ def _parse_residenza_line(lines: list[str]) -> tuple[str | None, str | None, str
             continue
         cleaned = clean_html_text(line[4:])
         cap_match = re.match(r"(\d{5})\s+(.*)$", cleaned)
-        cap = cap_match.group(1) if cap_match else None
-        remainder = cap_match.group(2) if cap_match else cleaned
+        cap, remainder = cap_match.groups() if cap_match else (None, cleaned)
         comune_match = re.search(r"(.+?)\s*\(([A-Z]{2})\)\s*-\s*(.+)$", remainder)
         if comune_match:
             comune = clean_html_text(comune_match.group(1))
