@@ -146,7 +146,7 @@ def _resolve_sub_unit_context(db, occupancy, base_summary, base_context, base_st
     cert_context = _context_from_occupancy(occupancy)
     status = _load_cert_status_from_context(db, cco=cco, com=cert_context[0], pvc=cert_context[1], fra=cert_context[2], ccs=cert_context[3])
     owners = []
-    summary = _utenza_summary_from_occupancy(occupancy) if occupancy else None
+    summary = _utenza_summary_from_occupancy(occupancy)
     if cco and _is_sentinel_cco(cco):
         note = "CCO provvisorio Capacitas: dati intestatario non disponibili"
     elif cco and not is_stale:
@@ -554,7 +554,7 @@ def _load_intestatari_by_particella_ids(
     utenza_to_particella: dict[UUID, UUID] = {}
     counts_by_particella: dict[UUID, int] = defaultdict(int)
     for utenza_id, particella_id in utenze:
-        if particella_id is None or counts_by_particella[particella_id] >= 25:
+        if counts_by_particella[particella_id] >= 25:
             continue
         counts_by_particella[particella_id] += 1
         utenza_to_particella[utenza_id] = particella_id
