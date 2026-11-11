@@ -100,6 +100,29 @@ function useWikiAuditFiltersState(searchParams: ReturnType<typeof useSearchParam
 
 type WikiAuditFiltersState = ReturnType<typeof useWikiAuditFiltersState>;
 
+type WikiAuditFilterValues = Pick<
+  WikiAuditFiltersState,
+  "deferredUsernameFilter" | "deferredToolFilter" | "deferredModuleFilter" | "intentFilter" | "modeFilter" | "successFilter"
+>;
+
+function buildWikiAuditFilterParams({
+  deferredUsernameFilter,
+  deferredToolFilter,
+  deferredModuleFilter,
+  intentFilter,
+  modeFilter,
+  successFilter,
+}: WikiAuditFilterValues) {
+  return {
+    username: deferredUsernameFilter || undefined,
+    toolName: deferredToolFilter || undefined,
+    moduleKey: deferredModuleFilter || undefined,
+    intent: intentFilter === "all" ? undefined : intentFilter,
+    mode: modeFilter === "all" ? undefined : modeFilter,
+    success: successFilter === "all" ? null : successFilter === "success",
+  };
+}
+
 type WikiAuditLogsLoaderInput = Pick<
   WikiAuditRecordsState,
   "page" | "refreshTick" | "setItems" | "setSummary" | "setPage" | "setTotal"
@@ -152,16 +175,15 @@ function useWikiAuditLogsLoader({
       setIsLoading(true);
       try {
         const params = {
-          username: deferredUsernameFilter || undefined,
-          toolName: deferredToolFilter || undefined,
-          moduleKey: deferredModuleFilter || undefined,
+          ...buildWikiAuditFilterParams({
+            deferredUsernameFilter,
+            deferredToolFilter,
+            deferredModuleFilter,
+            intentFilter,
+            modeFilter,
+            successFilter,
+          }),
           conversationId: conversationIdFilter || undefined,
-          intent: intentFilter === "all" ? undefined : intentFilter,
-          mode: modeFilter === "all" ? undefined : modeFilter,
-          success:
-            successFilter === "all"
-              ? null
-              : successFilter === "success",
         } as const;
         const [response, summaryResponse] = await Promise.all([
           getWikiToolAuditLogs(token, {
@@ -252,23 +274,9 @@ function buildWikiAuditOverview(summary: WikiToolAuditSummary | null, pageStats:
 }
 
 function createWikiAuditExportAction({
-  deferredUsernameFilter,
-  deferredToolFilter,
-  deferredModuleFilter,
-  intentFilter,
-  modeFilter,
-  successFilter,
   setError,
-}: Pick<
-  WikiAuditFiltersState,
-  | "deferredUsernameFilter"
-  | "deferredToolFilter"
-  | "deferredModuleFilter"
-  | "intentFilter"
-  | "modeFilter"
-  | "successFilter"
-  | "setError"
->) {
+  ...filterValues
+}: WikiAuditFilterValues & Pick<WikiAuditFiltersState, "setError">) {
   return async function handleExportAudit() {
     const token = getStoredAccessToken();
     if (!token) {
@@ -276,14 +284,7 @@ function createWikiAuditExportAction({
       return;
     }
     try {
-      const blob = await exportWikiToolAuditLogs(token, {
-        username: deferredUsernameFilter || undefined,
-        toolName: deferredToolFilter || undefined,
-        moduleKey: deferredModuleFilter || undefined,
-        intent: intentFilter === "all" ? undefined : intentFilter,
-        mode: modeFilter === "all" ? undefined : modeFilter,
-        success: successFilter === "all" ? null : successFilter === "success",
-      });
+      const blob = await exportWikiToolAuditLogs(token, buildWikiAuditFilterParams(filterValues));
       const href = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = href;

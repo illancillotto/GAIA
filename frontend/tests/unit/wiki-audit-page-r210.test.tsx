@@ -428,6 +428,30 @@ describe("WikiAuditPage characterization (R210)", () => {
     );
   });
 
+  test("export omits the conversation filter that the list and summary forward", async () => {
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:c"), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    mocks.useSearchParams.mockReturnValue(new URLSearchParams("conversation_id=conv-7"));
+    await renderLoaded();
+
+    const [, listParams] = mocks.getWikiToolAuditLogs.mock.calls.at(-1) ?? [];
+    const [, summaryParams] = mocks.getWikiToolAuditSummary.mock.calls.at(-1) ?? [];
+    expect(Object.keys(listParams).sort()).toEqual(
+      ["conversationId", "intent", "mode", "moduleKey", "page", "pageSize", "success", "toolName", "username"],
+    );
+    expect(Object.keys(summaryParams).sort()).toEqual(
+      ["conversationId", "intent", "mode", "moduleKey", "success", "toolName", "username"],
+    );
+    expect(summaryParams.conversationId).toBe("conv-7");
+
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await waitFor(() => expect(mocks.exportWikiToolAuditLogs).toHaveBeenCalledTimes(1));
+    const [token, exportParams] = mocks.exportWikiToolAuditLogs.mock.calls[0];
+    expect(token).toBe("token");
+    expect(Object.keys(exportParams)).toEqual(["username", "toolName", "moduleKey", "intent", "mode", "success"]);
+    expect(exportParams.success).toBeNull();
+  });
+
   test.each([
     [new Error("export rotto"), "export rotto"],
     ["plain", "Errore export audit Wiki"],
