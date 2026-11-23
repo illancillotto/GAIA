@@ -176,7 +176,7 @@ In root e presente anche `AGENTS.md` per le regole operative repository-level us
 
 ### Utenze
 
-- `domain-docs/utenze/docs/PRD_anagrafica.md`
+- `domain-docs/utenze/docs/PRD_anagrafica.md` — la sezione 6 descrive modifica anagrafica, visura e anteprima documenti della scheda soggetto.
 - `domain-docs/utenze/docs/PRD_PDND_ANPR_DECESSI.md`
 - `domain-docs/utenze/docs/ARCH_PDND_ANPR_DECESSI.md`
 - `domain-docs/utenze/docs/CURSOR_PROMPT_PDND_ANPR.md`

@@ -8,7 +8,7 @@ import { AnprStatusCard } from "@/components/anagrafica/AnprStatusCard";
 import { UtenzeMeterReadingsSection } from "@/components/utenze/utenze-meter-readings-section";
 import { UtenzeDomandeIrrigueSection } from "@/components/utenze/utenze-domande-irrigue-section";
 import { UtenzePaymentNoticesSection } from "@/components/utenze/utenze-payment-notices-section";
-import { UtenzeSubjectVisuraCard } from "@/components/utenze/utenze-subject-visura-card";
+import { UtenzeSubjectVisuraCard, type SubjectVisuraRequestInfo } from "@/components/utenze/utenze-subject-visura-card";
 import { UtenzeTerreniColtureSection } from "@/components/utenze/utenze-terreni-colture-section";
 import { UtenzeModulePage } from "@/components/utenze/utenze-module-page";
 import {
@@ -29,6 +29,9 @@ import {
 import { formatDateTime } from "@/lib/presentation";
 import { cn } from "@/lib/cn";
 import { buildPaymentNoticeSummary } from "@/lib/utenze-payment-notices-summary";
+import {
+  getDocumentSmartCategory, getDocumentSmartLabel, getDocumentSmartPriority,
+} from "@/lib/utenze-document-classification";
 import { generateUuid } from "@/lib/uuid";
 import { getDocumentPreviewKind, getExtensionFromFilename, isPdfFilename, type DocumentPreviewKind } from "@/lib/document-preview";
 import type {
@@ -43,6 +46,8 @@ import type {
   CurrentUser,
   ElaborazioneBatchDetail,
 } from "@/types/api";
+
+import { DocumentRow, DocumentTypeOptions } from "./document-row";
 
 type SpreadsheetPreviewSheet = {
   name: string;
@@ -62,77 +67,12 @@ type ManualUploadItem = {
 
 type SubjectDetailTab = "scheda" | "payment_notices" | "meter_readings" | "land_crops" | "irrigation_applications";
 
-type SubjectVisuraRequestState = {
-  identifier: string;
-  identifierLabel: string;
-  intestazione: string;
-  subjectKind: "PF" | "PNF";
-} | null;
-
 type SubjectHeaderIdentity = {
   label: string;
   value: string;
 } | null;
 
 const SUBJECT_DOCUMENTS_COLLAPSED_LIMIT = 5;
-const DOCUMENT_TYPE_OPTIONS = [
-  { value: "ingiunzione", label: "Ingiunzione" },
-  { value: "notifica", label: "Notifica" },
-  { value: "estratto_debito", label: "Estratto debito" },
-  { value: "pratica_interna", label: "Pratica interna" },
-  { value: "visura", label: "Visura" },
-  { value: "corrispondenza", label: "Corrispondenza" },
-  { value: "contratto", label: "Contratto" },
-  { value: "altro", label: "Altro" },
-] as const;
-
-const DOCUMENT_PRIORITY_BY_TYPE: Record<string, number> = {
-  ingiunzione: 100,
-  notifica: 90,
-  corrispondenza: 80,
-  estratto_debito: 70,
-  irrigation_application: 65,
-  visura: 60,
-  contratto: 50,
-  pratica_interna: 40,
-  altro: 10,
-};
-
-const DOCUMENT_LABEL_BY_TYPE: Record<string, string> = {
-  ingiunzione: "Azioni legali",
-  notifica: "Notifiche e relate",
-  corrispondenza: "Prove invio e PEC",
-  estratto_debito: "Pagamenti e debito",
-  irrigation_application: "Domande utenza irrigua",
-  visura: "Visure e catasto",
-  contratto: "Contratti e convenzioni",
-  pratica_interna: "Pratiche interne",
-  altro: "Altro da classificare",
-};
-
-const DOCUMENT_PRIORITY_BY_CATEGORY: Record<string, number> = {
-  legal_action: 100,
-  notification: 90,
-  delivery_proof: 80,
-  debt_payment: 70,
-  irrigation_application: 65,
-  cadastral: 60,
-  contract: 50,
-  internal_practice: 40,
-  other: 10,
-};
-
-const DOCUMENT_LABEL_BY_CATEGORY: Record<string, string> = {
-  legal_action: "Azioni legali",
-  notification: "Notifiche e relate",
-  delivery_proof: "Prove invio e PEC",
-  debt_payment: "Pagamenti e debito",
-  irrigation_application: "Domande utenza irrigua",
-  cadastral: "Visure e catasto",
-  contract: "Contratti e convenzioni",
-  internal_practice: "Pratiche interne",
-  other: "Altro da classificare",
-};
 
 type DocumentSmartGroup = {
   category: string;
@@ -140,18 +80,6 @@ type DocumentSmartGroup = {
   priority: number;
   items: AnagraficaDocument[];
 };
-
-function getDocumentSmartPriority(document: AnagraficaDocument): number {
-  return document.smart_priority ?? DOCUMENT_PRIORITY_BY_CATEGORY[document.smart_category ?? ""] ?? DOCUMENT_PRIORITY_BY_TYPE[document.doc_type] ?? 10;
-}
-
-function getDocumentSmartLabel(document: AnagraficaDocument): string {
-  return document.smart_category_label ?? DOCUMENT_LABEL_BY_CATEGORY[document.smart_category ?? ""] ?? DOCUMENT_LABEL_BY_TYPE[document.doc_type] ?? "Altro da classificare";
-}
-
-function getDocumentSmartCategory(document: AnagraficaDocument): string {
-  return document.smart_category ?? document.doc_type ?? "other";
-}
 
 function groupDocumentsForReading(documents: AnagraficaDocument[]): DocumentSmartGroup[] {
   const groups = new Map<string, DocumentSmartGroup>();
@@ -172,13 +100,6 @@ function groupDocumentsForReading(documents: AnagraficaDocument[]): DocumentSmar
   return Array.from(groups.values()).sort((left, right) => right.priority - left.priority || left.label.localeCompare(right.label));
 }
 
-function documentConfidenceLabel(document: AnagraficaDocument): string {
-  const confidence = document.smart_confidence ?? 0;
-  if (confidence >= 0.85) return "alta";
-  if (confidence >= 0.6) return "media";
-  return "bassa";
-}
-
 function documentGroupClassName(priority: number): string {
   if (priority >= 90) return "border-red-100 bg-red-50/45 text-red-800";
   if (priority >= 70) return "border-amber-100 bg-amber-50/60 text-amber-800";
@@ -187,8 +108,7 @@ function documentGroupClassName(priority: number): string {
   return "border-gray-200 bg-gray-50 text-gray-600";
 }
 
-function formatEuro(value: number | null | undefined): string {
-  if (value == null) return "—";
+function formatEuro(value: number): string {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(value);
 }
 
@@ -209,6 +129,23 @@ function getSubjectHeaderIdentity(subject: AnagraficaSubjectDetail | null): Subj
   }
 
   return null;
+}
+
+const personTextFields = [
+  "data_nascita", "comune_nascita", "indirizzo", "comune_residenza", "cap", "email", "telefono", "note",
+] as const;
+const deathTextFields = ["data_decesso", "luogo_decesso_comune"] as const;
+const personFormTextFields = [...personTextFields, ...deathTextFields] as const;
+const companyTextFields = [
+  "codice_fiscale", "sede_legale", "comune_sede", "cap", "email_pec", "telefono", "note",
+] as const;
+
+function pickTextFields<Key extends string, Empty extends "" | null>(
+  keys: readonly Key[],
+  values: Partial<Record<Key, string | null>>,
+  empty: Empty,
+): Record<Key, string | Empty> {
+  return Object.fromEntries(keys.map((key) => [key, values[key] || empty])) as Record<Key, string | Empty>;
 }
 
 function DetailContent({
@@ -241,7 +178,7 @@ function DetailContent({
   const [isSavingNasPath, setIsSavingNasPath] = useState(false);
   const [isLoadingNasStatus, setIsLoadingNasStatus] = useState(false);
   const [isManualUploadModalOpen, setIsManualUploadModalOpen] = useState(false);
-  const [previewDocument, setPreviewDocument] = useState<AnagraficaDocument | null>(null);
+  const [previewDocument, setPreviewDocument] = useState<Pick<AnagraficaDocument, "filename"> | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
@@ -276,28 +213,11 @@ function DetailContent({
   const [displayOne, setDisplayOne] = useState("");
   const [displayTwo, setDisplayTwo] = useState("");
   const [identifier, setIdentifier] = useState("");
-  const [personDetails, setPersonDetails] = useState({
-    data_nascita: "",
-    comune_nascita: "",
-    indirizzo: "",
-    comune_residenza: "",
-    cap: "",
-    email: "",
-    telefono: "",
-    note: "",
+  const [personDetails, setPersonDetails] = useState(() => ({
+    ...pickTextFields(personFormTextFields, {}, ""),
     stato_anpr: "" as "" | "deceased",
-    data_decesso: "",
-    luogo_decesso_comune: "",
-  });
-  const [companyDetails, setCompanyDetails] = useState({
-    codice_fiscale: "",
-    sede_legale: "",
-    comune_sede: "",
-    cap: "",
-    email_pec: "",
-    telefono: "",
-    note: "",
-  });
+  }));
+  const [companyDetails, setCompanyDetails] = useState(() => pickTextFields(companyTextFields, {}, ""));
   const deferredDocumentSearch = useDeferredValue(documentSearch);
   const showAnprCard = subject?.person != null && subject?.company == null && !isMergedSubject(subject?.source_name_raw);
   const paymentNoticeSummary = buildPaymentNoticeSummary(paymentNotices);
@@ -333,31 +253,14 @@ function DetailContent({
       setDisplayTwo(subject.person.nome);
       setIdentifier(subject.person.codice_fiscale);
       setPersonDetails({
-        data_nascita: subject.person.data_nascita || "",
-        comune_nascita: subject.person.comune_nascita || "",
-        indirizzo: subject.person.indirizzo || "",
-        comune_residenza: subject.person.comune_residenza || "",
-        cap: subject.person.cap || "",
-        email: subject.person.email || "",
-        telefono: subject.person.telefono || "",
-        note: subject.person.note || "",
+        ...pickTextFields(personFormTextFields, subject.person, ""),
         stato_anpr: subject.person.stato_anpr === "deceased" ? "deceased" : "",
-        data_decesso: subject.person.data_decesso || "",
-        luogo_decesso_comune: subject.person.luogo_decesso_comune || "",
       });
     } else if (subject.company) {
       setDisplayOne(subject.company.ragione_sociale);
       setDisplayTwo(subject.company.forma_giuridica || "");
       setIdentifier(subject.company.partita_iva);
-      setCompanyDetails({
-        codice_fiscale: subject.company.codice_fiscale || "",
-        sede_legale: subject.company.sede_legale || "",
-        comune_sede: subject.company.comune_sede || "",
-        cap: subject.company.cap || "",
-        email_pec: subject.company.email_pec || "",
-        telefono: subject.company.telefono || "",
-        note: subject.company.note || "",
-      });
+      setCompanyDetails(pickTextFields(companyTextFields, subject.company, ""));
     }
   }, [subject]);
 
@@ -422,46 +325,8 @@ function DetailContent({
     });
   }, []);
 
-  function getSubjectVisuraRequestState(): SubjectVisuraRequestState {
-    if (!subject) {
-      return null;
-    }
-
-    if (subject.person) {
-      const identifierValue = subject.person.codice_fiscale?.trim().toUpperCase() ?? "";
-      if (!identifierValue) {
-        return null;
-      }
-
-      return {
-        identifier: identifierValue,
-        identifierLabel: "Codice fiscale",
-        intestazione: `${subject.person.cognome} ${subject.person.nome}`.trim() || subject.source_name_raw,
-        subjectKind: "PF",
-      };
-    }
-
-    if (subject.company) {
-      const partitaIva = subject.company.partita_iva?.trim().toUpperCase() ?? "";
-      const codiceFiscale = subject.company.codice_fiscale?.trim().toUpperCase() ?? "";
-      const identifierValue = partitaIva || codiceFiscale;
-      if (!identifierValue) {
-        return null;
-      }
-
-      return {
-        identifier: identifierValue,
-        identifierLabel: partitaIva ? "Partita IVA" : "Codice fiscale",
-        intestazione: subject.company.ragione_sociale?.trim() || subject.source_name_raw,
-        subjectKind: "PNF",
-      };
-    }
-
-    return null;
-  }
-
   async function handleRequestSubjectVisura() {
-    const requestState = getSubjectVisuraRequestState();
+    const requestState = subjectVisuraRequestState;
     if (!requestState) {
       setSubjectVisuraError("Identificativo soggetto assente: serve un codice fiscale o una partita IVA per inviare la visura.");
       setSubjectVisuraResult(null);
@@ -513,61 +378,11 @@ function DetailContent({
     }
   }, [token, subjectId]);
 
-  async function handleSave() {
-    if (!subject) {
-      return;
-    }
-    setIsSaving(true);
+  function requestDocumentRemoval(document: AnagraficaDocument) {
     setSaveError(null);
     setSaveMessage(null);
-
-    const payload: AnagraficaSubjectUpdateInput = {
-      source_name_raw: sourceNameRaw,
-      requires_review: requiresReview,
-      status: status as "active" | "inactive" | "duplicate",
-    };
-
-    if (subject.person) {
-      payload.person = {
-        cognome: displayOne,
-        nome: displayTwo,
-        codice_fiscale: identifier,
-        data_nascita: personDetails.data_nascita || null,
-        comune_nascita: personDetails.comune_nascita || null,
-        indirizzo: personDetails.indirizzo || null,
-        comune_residenza: personDetails.comune_residenza || null,
-        cap: personDetails.cap || null,
-        email: personDetails.email || null,
-        telefono: personDetails.telefono || null,
-        note: personDetails.note || null,
-        stato_anpr: personDetails.stato_anpr === "deceased" ? "deceased" : null,
-        data_decesso: personDetails.stato_anpr === "deceased" ? personDetails.data_decesso || null : null,
-        luogo_decesso_comune: personDetails.stato_anpr === "deceased" ? personDetails.luogo_decesso_comune || null : null,
-      };
-    } else if (subject.company) {
-      payload.company = {
-        ragione_sociale: displayOne,
-        forma_giuridica: displayTwo || null,
-        partita_iva: identifier,
-        codice_fiscale: companyDetails.codice_fiscale || null,
-        sede_legale: companyDetails.sede_legale || null,
-        comune_sede: companyDetails.comune_sede || null,
-        cap: companyDetails.cap || null,
-        email_pec: companyDetails.email_pec || null,
-        telefono: companyDetails.telefono || null,
-        note: companyDetails.note || null,
-      };
-    }
-
-    try {
-      const response = await updateUtenzeSubject(token, subjectId, payload);
-      setSubject(response);
-      setSaveMessage("Scheda soggetto aggiornata.");
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore salvataggio soggetto");
-    } finally {
-      setIsSaving(false);
-    }
+    setDeleteDocumentTarget(document);
+    setDeletePassword("");
   }
 
   async function handleDocumentTypeChange(documentId: string, docType: string) {
@@ -684,34 +499,6 @@ function DetailContent({
     }
   }
 
-  async function handleDeleteDocument() {
-    if (!deleteDocumentTarget?.id) {
-      setSaveError("Documento non valido per la cancellazione.");
-      return;
-    }
-    const password = deletePassword.trim();
-    if (!password) {
-      setSaveError("Inserisci la password per cancellare il documento.");
-      return;
-    }
-
-    setIsDeletingDocument(true);
-    setSaveError(null);
-    setSaveMessage(null);
-    try {
-      await deleteUtenzeDocument(token, deleteDocumentTarget.id, password);
-      await reloadSubject();
-      await loadNasImportStatus();
-      setDeleteDocumentTarget(null);
-      setDeletePassword("");
-      setSaveMessage("Documento eliminato.");
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Errore eliminazione documento");
-    } finally {
-      setIsDeletingDocument(false);
-    }
-  }
-
   function handleManualFilesSelection(files: FileList | null) {
     if (!files || files.length === 0) {
       return;
@@ -744,14 +531,14 @@ function DetailContent({
     setManualUploadItems((current) => current.filter((item) => item.id !== itemId));
   }
 
-  const closePreviewModal = useCallback(() => {
+  const resetPreview = useCallback((nextDocument: Pick<AnagraficaDocument, "filename"> | null) => {
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
     }
     setPreviewUrl(null);
-    setPreviewDocument(null);
+    setPreviewDocument(nextDocument);
     setPreviewError(null);
-    setIsLoadingPreview(false);
+    setIsLoadingPreview(nextDocument !== null);
     setPreviewKind("download");
     setPreviewHtml(null);
     setSpreadsheetPreview([]);
@@ -759,74 +546,26 @@ function DetailContent({
   }, [previewUrl]);
 
   async function openPreviewFromBlob(
-    document: { filename: string; extension?: string | null; is_pdf?: boolean | null; doc_type?: string; classification_source?: string },
+    document: Pick<AnagraficaDocument, "filename" | "extension" | "is_pdf">,
     blobPromise: Promise<Blob>,
   ) {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-
-    setPreviewDocument({
-      id: null,
-      filename: document.filename,
-      relative_path: "",
-      nas_path: "",
-      extension: document.extension ?? getExtensionFromFilename(document.filename),
-      is_pdf: document.is_pdf ?? isPdfFilename(document.filename),
-      doc_type: document.doc_type ?? "visura",
-      classification_source: document.classification_source ?? "preview",
-      smart_category: "cadastral",
-      smart_category_label: "Visure e catasto",
-      smart_priority: 60,
-      smart_confidence: 0.85,
-      smart_reason: "anteprima documento tecnico",
-      content_classification_status: "not_started",
-      content_category: null,
-      content_category_label: null,
-      content_confidence: null,
-      content_reason: null,
-      content_excerpt: null,
-      content_classification_source: null,
-      content_classified_at: null,
-      content_classification_error: null,
-      warnings: [],
-    });
-    setPreviewUrl(null);
-    setPreviewError(null);
-    setIsLoadingPreview(true);
-    setPreviewKind("download");
-    setPreviewHtml(null);
-    setSpreadsheetPreview([]);
-    setTextPreview(null);
+    resetPreview({ filename: document.filename });
 
     try {
       const blob = await blobPromise;
       const objectUrl = URL.createObjectURL(blob);
-      const extension = (document.extension ?? getExtensionFromFilename(document.filename))?.toLowerCase() ?? null;
       const nextPreviewKind = getDocumentPreviewKind({
         filename: document.filename,
-        extension,
-        isPdf: document.is_pdf ?? null,
+        extension: document.extension,
+        isPdf: document.is_pdf,
       });
       setPreviewUrl(objectUrl);
-
-      if (nextPreviewKind === "pdf") {
-        setPreviewKind("pdf");
-        return;
-      }
-
-      if (nextPreviewKind === "image") {
-        setPreviewKind("image");
-        return;
-      }
 
       if (nextPreviewKind === "docx") {
         const mammoth = await import("mammoth");
         const arrayBuffer = await blob.arrayBuffer();
         const result = await mammoth.convertToHtml({ arrayBuffer });
         setPreviewHtml(result.value);
-        setPreviewKind("docx");
-        return;
       }
 
       if (nextPreviewKind === "spreadsheet") {
@@ -846,18 +585,14 @@ function DetailContent({
           };
         });
         setSpreadsheetPreview(sheets);
-        setPreviewKind("spreadsheet");
-        return;
       }
 
       if (nextPreviewKind === "text") {
         const textContent = await blob.text();
         setTextPreview(textContent);
-        setPreviewKind("text");
-        return;
       }
 
-      setPreviewKind("download");
+      setPreviewKind(nextPreviewKind);
     } catch (error) {
       setPreviewError(error instanceof Error ? error.message : "Errore caricamento anteprima documento");
     } finally {
@@ -879,8 +614,6 @@ function DetailContent({
         filename: document.filename,
         extension: getExtensionFromFilename(document.filename),
         is_pdf: isPdfFilename(document.filename),
-        doc_type: "visura",
-        classification_source: "catasto",
       },
       downloadCatastoDocumentBlob(token, document.id),
     );
@@ -912,18 +645,16 @@ function DetailContent({
       }
 
       if (previewDocument) {
-        closePreviewModal();
+        resetPreview(null);
         return;
       }
 
-      if (isManualUploadModalOpen) {
-        setIsManualUploadModalOpen(false);
-      }
+      setIsManualUploadModalOpen(false);
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [closePreviewModal, isManualUploadModalOpen, previewDocument]);
+  }, [resetPreview, isManualUploadModalOpen, previewDocument]);
 
   if (loadError) {
     return (
@@ -938,6 +669,56 @@ function DetailContent({
     return <article className="panel-card text-sm text-gray-500">Caricamento scheda soggetto.</article>;
   }
 
+  const isDeceased = personDetails.stato_anpr === "deceased";
+  const canEditDeathDetails = isEditMode && isDeceased;
+
+  function handleDeceasedChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const changes: Partial<typeof personDetails> = event.target.checked
+      ? { stato_anpr: "deceased" }
+      : { stato_anpr: "", ...pickTextFields(deathTextFields, {}, "") };
+    setPersonDetails((current) => ({ ...current, ...changes }));
+  }
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    setSaveError(null);
+    setSaveMessage(null);
+
+    const payload: AnagraficaSubjectUpdateInput = {
+      source_name_raw: sourceNameRaw,
+      requires_review: requiresReview,
+      status: status as "active" | "inactive" | "duplicate",
+    };
+
+    if (subject.person) {
+      payload.person = {
+        cognome: displayOne,
+        nome: displayTwo,
+        codice_fiscale: identifier,
+        ...pickTextFields(personTextFields, personDetails, null),
+        stato_anpr: personDetails.stato_anpr || null,
+        ...pickTextFields(deathTextFields, isDeceased ? personDetails : {}, null),
+      };
+    } else if (subject.company) {
+      payload.company = {
+        ragione_sociale: displayOne,
+        forma_giuridica: displayTwo || null,
+        partita_iva: identifier,
+        ...pickTextFields(companyTextFields, companyDetails, null),
+      };
+    }
+
+    try {
+      const response = await updateUtenzeSubject(token, subjectId, payload);
+      setSubject(response);
+      setSaveMessage("Scheda soggetto aggiornata.");
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Errore salvataggio soggetto");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const initialAnprStatus: AnprSubjectStatus | undefined = subject.person
     ? {
         subject_id: subject.id,
@@ -950,7 +731,91 @@ function DetailContent({
       }
     : undefined;
 
+  let deleteDocumentDialog = null;
+  const documentIdToDelete = deleteDocumentTarget?.id;
+  if (documentIdToDelete) {
+    const handleDeleteDocument = async () => {
+      const password = deletePassword.trim();
+      if (!password) {
+        setSaveError("Inserisci la password per cancellare il documento.");
+        return;
+      }
+
+      setIsDeletingDocument(true);
+      setSaveError(null);
+      setSaveMessage(null);
+      try {
+        await deleteUtenzeDocument(token, documentIdToDelete, password);
+        await reloadSubject();
+        await loadNasImportStatus();
+        setDeleteDocumentTarget(null);
+        setDeletePassword("");
+        setSaveMessage("Documento eliminato.");
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "Errore eliminazione documento");
+      } finally {
+        setIsDeletingDocument(false);
+      }
+    };
+
+    deleteDocumentDialog = (
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 px-4 py-6">
+        <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+          <div>
+            <p className="section-title">Cancellazione documento</p>
+            <p className="section-copy mt-2">
+              Stai per eliminare <span className="font-medium text-gray-900">{deleteDocumentTarget.filename}</span>. Inserisci la password per continuare.
+            </p>
+          </div>
+          <div className="mt-5 space-y-4">
+            <label className="block text-sm font-medium text-gray-700">
+              Password
+              <input
+                className="form-control mt-1"
+                type="password"
+                value={deletePassword}
+                onChange={(event) => setDeletePassword(event.target.value)}
+                disabled={isDeletingDocument}
+                autoFocus
+              />
+            </label>
+          </div>
+          <div className="mt-6 flex justify-end gap-3">
+            <button
+              className="btn-secondary"
+              type="button"
+              onClick={() => {
+                setDeleteDocumentTarget(null);
+                setDeletePassword("");
+              }}
+              disabled={isDeletingDocument}
+            >
+              Annulla
+            </button>
+            <button className="btn-primary" type="button" onClick={handleDeleteDocument} disabled={isDeletingDocument}>
+              {isDeletingDocument ? "Eliminazione..." : "Elimina"}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const readOnlyControlClassName = !isEditMode ? "bg-gray-50 text-gray-500" : "";
+  const getSubjectVisuraRequestState = (): (SubjectVisuraRequestInfo & { intestazione: string }) | null => {
+    const { person, company, source_name_raw } = subject;
+    const partitaIva = person ? undefined : company?.partita_iva?.trim();
+    const identifier = partitaIva || (person ?? company)?.codice_fiscale?.trim();
+    if (!identifier) return null;
+
+    const name = person ? `${person.cognome} ${person.nome}` : company?.ragione_sociale;
+    return {
+      subjectKind: person ? "PF" : "PNF",
+      identifier: identifier.toUpperCase(),
+      identifierLabel: partitaIva ? "Partita IVA" : "Codice fiscale",
+      intestazione: name?.trim() || source_name_raw,
+    };
+  };
   const subjectVisuraRequestState = getSubjectVisuraRequestState();
   const latestCatastoVisura = subject.catasto_documents.reduce<AnagraficaCatastoDocument | null>((latest, item) => {
     if (!latest) {
@@ -1002,6 +867,7 @@ function DetailContent({
       : sortedDocuments;
   const documentGroups = groupDocumentsForReading(visibleDocuments);
   const subjectHeaderIdentity = getSubjectHeaderIdentity(subject);
+  const visiblePreviewKind = isLoadingPreview || previewError ? null : previewKind;
 
   return (
     <div className="page-stack">
@@ -1305,11 +1171,7 @@ function DetailContent({
                               onChange={(event) => handleManualItemChange(item.id, { docType: event.target.value })}
                               disabled={isUploadingManualDocument}
                             >
-                              {DOCUMENT_TYPE_OPTIONS.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
+                              <DocumentTypeOptions />
                             </select>
                           </label>
                             <label className="block text-sm font-medium text-gray-700">
@@ -1349,47 +1211,7 @@ function DetailContent({
         </div>
       ) : null}
 
-      {deleteDocumentTarget ? (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 px-4 py-6">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-            <div>
-              <p className="section-title">Cancellazione documento</p>
-              <p className="section-copy mt-2">
-                Stai per eliminare <span className="font-medium text-gray-900">{deleteDocumentTarget.filename}</span>. Inserisci la password per continuare.
-              </p>
-            </div>
-            <div className="mt-5 space-y-4">
-              <label className="block text-sm font-medium text-gray-700">
-                Password
-                <input
-                  className="form-control mt-1"
-                  type="password"
-                  value={deletePassword}
-                  onChange={(event) => setDeletePassword(event.target.value)}
-                  disabled={isDeletingDocument}
-                  autoFocus
-                />
-              </label>
-            </div>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                className="btn-secondary"
-                type="button"
-                onClick={() => {
-                  setDeleteDocumentTarget(null);
-                  setDeletePassword("");
-                }}
-                disabled={isDeletingDocument}
-              >
-                Annulla
-              </button>
-              <button className="btn-primary" type="button" onClick={() => void handleDeleteDocument()} disabled={isDeletingDocument}>
-                {isDeletingDocument ? "Eliminazione..." : "Elimina"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {deleteDocumentDialog}
 
       {previewDocument ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6">
@@ -1405,7 +1227,7 @@ function DetailContent({
                     Scarica
                   </a>
                 ) : null}
-                <button className="btn-secondary" type="button" onClick={closePreviewModal}>
+                <button className="btn-secondary" type="button" onClick={() => resetPreview(null)}>
                   Chiudi
                 </button>
               </div>
@@ -1413,10 +1235,10 @@ function DetailContent({
             <div className="flex-1 overflow-hidden px-6 py-4">
               {isLoadingPreview ? <p className="text-sm text-gray-500">Caricamento anteprima...</p> : null}
               {previewError ? <p className="text-sm text-red-600">{previewError}</p> : null}
-              {!isLoadingPreview && !previewError && previewUrl && previewKind === "pdf" ? (
+              {previewUrl && visiblePreviewKind === "pdf" ? (
                 <iframe className="h-full min-h-[70vh] w-full rounded-xl border border-gray-200" src={previewUrl} title={previewDocument.filename} />
               ) : null}
-              {!isLoadingPreview && !previewError && previewUrl && previewKind === "image" ? (
+              {previewUrl && visiblePreviewKind === "image" ? (
                 <div className="flex h-full min-h-[70vh] items-center justify-center overflow-auto rounded-xl border border-gray-200 bg-gray-50 p-4">
                   <Image
                     src={previewUrl}
@@ -1428,7 +1250,7 @@ function DetailContent({
                   />
                 </div>
               ) : null}
-              {!isLoadingPreview && !previewError && previewKind === "docx" ? (
+              {visiblePreviewKind === "docx" ? (
                 <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-6">
                   {previewHtml ? (
                     <div
@@ -1440,7 +1262,7 @@ function DetailContent({
                   )}
                 </div>
               ) : null}
-              {!isLoadingPreview && !previewError && previewKind === "spreadsheet" ? (
+              {visiblePreviewKind === "spreadsheet" ? (
                 <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-4">
                   <div className="space-y-6">
                     {spreadsheetPreview.length > 0 ? spreadsheetPreview.map((sheet) => (
@@ -1472,12 +1294,12 @@ function DetailContent({
                   </div>
                 </div>
               ) : null}
-              {!isLoadingPreview && !previewError && previewKind === "text" ? (
+              {visiblePreviewKind === "text" ? (
                 <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-6">
                   <pre className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700">{textPreview || "File di testo vuoto."}</pre>
                 </div>
               ) : null}
-              {!isLoadingPreview && !previewError && previewUrl && previewKind === "download" ? (
+              {previewUrl && visiblePreviewKind === "download" ? (
                 <div className="flex h-full min-h-[70vh] items-center justify-center rounded-xl border border-dashed border-gray-200 bg-gray-50 p-6 text-center">
                   <div>
                     <p className="text-sm font-medium text-gray-900">Anteprima inline non disponibile per questo formato.</p>
@@ -1621,15 +1443,8 @@ function DetailContent({
                     </div>
                     <label className="flex items-center gap-3 text-sm font-medium text-gray-700">
                       <input
-                        checked={personDetails.stato_anpr === "deceased"}
-                        onChange={(event) =>
-                          setPersonDetails((current) => ({
-                            ...current,
-                            stato_anpr: event.target.checked ? "deceased" : "",
-                            data_decesso: event.target.checked ? current.data_decesso : "",
-                            luogo_decesso_comune: event.target.checked ? current.luogo_decesso_comune : "",
-                          }))
-                        }
+                        checked={isDeceased}
+                        onChange={handleDeceasedChange}
                         type="checkbox"
                         disabled={!isEditMode}
                       />
@@ -1645,7 +1460,7 @@ function DetailContent({
                         value={personDetails.data_decesso}
                         onChange={(event) => setPersonDetails((current) => ({ ...current, data_decesso: event.target.value }))}
                         readOnly={!isEditMode}
-                        disabled={!isEditMode || personDetails.stato_anpr !== "deceased"}
+                        disabled={!canEditDeathDetails}
                       />
                     </label>
                     <label className="block text-sm font-medium text-gray-700">
@@ -1657,7 +1472,7 @@ function DetailContent({
                           setPersonDetails((current) => ({ ...current, luogo_decesso_comune: event.target.value }))
                         }
                         readOnly={!isEditMode}
-                        disabled={!isEditMode || personDetails.stato_anpr !== "deceased"}
+                        disabled={!canEditDeathDetails}
                       />
                     </label>
                   </div>
@@ -1857,113 +1672,16 @@ function DetailContent({
                 </div>
                 <div className="divide-y divide-gray-100">
                   {group.items.map((document) => (
-                    <div
+                    <DocumentRow
                       key={document.id || document.nas_path}
-                      className="cursor-pointer px-4 py-3 transition hover:bg-gray-50"
-                      onClick={() => void handlePreviewDocument(document)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          void handlePreviewDocument(document);
-                        }
-                      }}
-                    >
-                      <div className="grid gap-3 md:grid-cols-[1.25fr_0.7fr_0.85fr_auto] md:items-center">
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">{document.filename}</p>
-                          <p className="mt-1 break-all text-xs text-gray-500">{document.nas_path}</p>
-                          {document.smart_reason ? (
-                            <p className="mt-1 text-xs text-gray-500">Formula: {document.smart_reason}</p>
-                          ) : null}
-                        </div>
-                        <select
-                          className={cn("form-control", readOnlyControlClassName)}
-                          value={document.doc_type}
-                          onClick={(event) => event.stopPropagation()}
-                          onChange={(event) => {
-                            if (document.id) {
-                              void handleDocumentTypeChange(document.id, event.target.value);
-                            }
-                          }}
-                          disabled={!isEditMode}
-                        >
-                          <option value="ingiunzione">Ingiunzione</option>
-                          <option value="notifica">Notifica</option>
-                          <option value="estratto_debito">Estratto debito</option>
-                          <option value="pratica_interna">Pratica interna</option>
-                          <option value="visura">Visura</option>
-                          <option value="corrispondenza">Corrispondenza</option>
-                          <option value="contratto">Contratto</option>
-                          <option value="altro">Altro</option>
-                        </select>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                          <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700">{document.classification_source}</span>
-                          <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700">
-                            confidenza {documentConfidenceLabel(document)}
-                          </span>
-                          {document.content_category_label ? (
-                            <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                              contenuto: {document.content_category_label}
-                            </span>
-                          ) : (
-                            <span className="rounded-full bg-gray-50 px-2.5 py-1 font-medium text-gray-500">
-                              contenuto: {document.content_classification_status === "not_started" ? "non analizzato" : document.content_classification_status}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center justify-end gap-3">
-                          {document.id ? (
-                            <button
-                              className="text-sm font-medium text-amber-700 transition hover:text-amber-800 disabled:cursor-wait disabled:opacity-60"
-                              type="button"
-                              disabled={classifyingContentDocumentId === document.id}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                void handleDocumentContentClassification(document.id as string);
-                              }}
-                            >
-                              {classifyingContentDocumentId === document.id ? "Analisi..." : "Analizza contenuto"}
-                            </button>
-                          ) : null}
-                          <button
-                            className="text-sm font-medium text-[#1D4E35] transition hover:text-[#163a29]"
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void handlePreviewDocument(document);
-                            }}
-                          >
-                            Preview
-                          </button>
-                          {isEditMode && document.id ? (
-                            <button
-                              className="text-sm font-medium text-red-600 transition hover:text-red-700"
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setSaveError(null);
-                                setSaveMessage(null);
-                                setDeleteDocumentTarget(document);
-                                setDeletePassword("");
-                              }}
-                            >
-                              Rimuovi
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-                      {document.content_reason || document.content_excerpt || document.content_classification_error ? (
-                        <div className="mt-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                          {document.content_reason ? <p>Contenuto: {document.content_reason}</p> : null}
-                          {document.content_excerpt ? <p className="mt-1 line-clamp-2">Estratto: {document.content_excerpt}</p> : null}
-                          {document.content_classification_error ? (
-                            <p className="mt-1 text-amber-700">Nota: {document.content_classification_error}</p>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
+                      document={document}
+                      isEditMode={isEditMode}
+                      isClassifying={classifyingContentDocumentId === document.id}
+                      onPreview={handlePreviewDocument}
+                      onTypeChange={handleDocumentTypeChange}
+                      onClassify={handleDocumentContentClassification}
+                      onRemove={requestDocumentRemoval}
+                    />
                   ))}
                 </div>
               </section>

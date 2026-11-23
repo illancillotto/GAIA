@@ -343,6 +343,16 @@ describe("R22 mounted candidates and captured selection", () => {
     expect(api.getUtenzeSubjectNasImportStatus).toHaveBeenCalledTimes(1);
   });
 
+  test("labels NAS candidates using VAT or the missing identifier message", async () => {
+    await ready(); edit();
+    await candidates([
+      candidateFixture({ codice_fiscale: null, partita_iva: "01234567890" }),
+      candidateFixture({ folder_name: "Seconda cartella", nas_folder_path: "/second", codice_fiscale: null }),
+    ]);
+    expect(screen.getByRole("radio", { name: /Prima cartella/ })).toHaveAccessibleName(/01234567890/);
+    expect(screen.getByRole("radio", { name: /Seconda cartella/ })).toHaveAccessibleName(/identificativo non disponibile/);
+  });
+
   test("first API candidate is selected without sorting/review filtering; radio and typed selection", async () => {
     await ready(); edit();
     await candidates([
