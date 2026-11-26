@@ -24,18 +24,21 @@ vi.mock("@/components/catasto/gis/SchedaTerritorialeActions", () => ({
     return <div data-testid="sheet-actions" />;
   },
 }));
+vi.mock("@/app/catasto/particelle/[id]/particella-sister-visura", () => ({
+  ParticellaSisterVisura: ({ particellaId }: { particellaId: string }) => <a href={`/${particellaId}`}>Visura</a>,
+}));
 
-import ParticellaDetailLayout from "@/app/catasto/particelle/[id]/layout";
+import { ParticellaDocumentActions } from "@/app/catasto/particelle/[id]/particella-detail-actions";
 
-describe("ParticellaDetailLayout", () => {
+describe("ParticellaDocumentActions", () => {
   beforeEach(() => {
     mocks.id = "parcel-1";
     mocks.actions.mockClear();
   });
 
-  test("renders page content and binds the route parcel", () => {
-    render(<ParticellaDetailLayout><p>Dettaglio</p></ParticellaDetailLayout>);
-    expect(screen.getByText("Dettaglio")).toBeInTheDocument();
+  test("binds both documents to the route parcel", () => {
+    render(<ParticellaDocumentActions displayedParcelId="parcel-1" />);
+    expect(screen.getByRole("link", { name: "Visura" })).toHaveAttribute("href", "/parcel-1");
     expect(mocks.actions).toHaveBeenLastCalledWith(expect.objectContaining({
       token: "token",
       particellaId: "parcel-1",
@@ -43,9 +46,10 @@ describe("ParticellaDetailLayout", () => {
     }));
   });
 
-  test.each(["", 7])("rejects an invalid route parcel id", (id) => {
+  test.each(["", 7, "parcel-2"])("rejects a route parcel id that does not match the summary", (id) => {
     mocks.id = id;
-    render(<ParticellaDetailLayout><p>Dettaglio</p></ParticellaDetailLayout>);
+    render(<ParticellaDocumentActions displayedParcelId="parcel-1" />);
+    expect(screen.queryByRole("link", { name: "Visura" })).not.toBeInTheDocument();
     expect(mocks.actions).toHaveBeenLastCalledWith(expect.objectContaining({ particellaId: null }));
   });
 });

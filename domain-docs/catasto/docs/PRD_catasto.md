@@ -251,6 +251,7 @@ Note:
 - `GET /catasto/particelle/`
 - `GET /catasto/particelle/{particella_id}`
 - `GET /catasto/particelle/{particella_id}/history`
+- `GET /catasto/particelle/{particella_id}/visura-sister`
 - `GET /catasto/particelle/{particella_id}/utenze`
 - `POST /catasto/gis/ade-wfs/sync-bbox-async`
 - `GET /catasto/gis/ade-wfs/runs/{run_id}`
@@ -263,6 +264,12 @@ Note:
 - `POST /catasto/anomalie/wizard/comune/apply`
 - `GET /catasto/anomalie/wizard/particella/items`
 - `POST /catasto/anomalie/wizard/particella/apply`
+
+### Visura Sister della particella
+
+`GET /catasto/particelle/{particella_id}/visura-sister` richiede un utente attivo e cerca nell'archivio documenti dello stesso utente. Considera le visure per immobile del Catasto Terreni collegate a una richiesta Sister con lo stesso codice catastale del comune, sezione, foglio, particella e subalterno. La ricerca ignora maiuscole, spazi ai margini e zeri iniziali nei riferimenti di foglio, particella e subalterno. Accetta sia il codice comune breve sia il formato Sister con suffisso `#…`.
+
+La risposta `200` contiene `id` e `created_at` del PDF archiviato più di recente e ancora disponibile sul filesystem. Se il file più recente manca, viene cercato il successivo. Restituisce `200` con `null` quando la particella esiste e manca una visura accessibile, anche se il codice catastale del comune è assente. Restituisce `404` quando la particella non esiste. Il visualizzatore `/catasto/documents/{id}` usa il download autenticato dell'archivio. La consultazione della scheda non avvia richieste al portale Sister.
 
 ### Letture contatori irrigui
 
@@ -412,7 +419,8 @@ Comportamento attuale:
 - la modale di dettaglio particella usata dalla ricerca anagrafica espone anche il blocco di catasto consortile per consultazione rapida
 - la quick view soggetto riusata dentro il dettaglio particella eredita le azioni operative del modulo utenze, inclusa la richiesta rapida di `visura per soggetto` su runtime `elaborazioni` con ricerca SISTER per `CF/P.IVA`
 - `/catasto/particelle` e `/catasto/particelle/[id]` coprono lookup e dettaglio con utenze/anomalie
-- nella scheda `/catasto/particelle/[id]`, la tabella `Utilizzatore / pagatore annualita` deve esporre la `partita` Capacitas `CCO/FRA/CCS` e usare il contesto completo `COM/PVC/FRA/CCS` per il link `Visualizza su Capacitas`
+- la scheda `/catasto/particelle/[id]` presenta superfici, coltura, IB, tariffa e costo in un riepilogo compatto. La testata raggruppa `Sincronizza con Capacitas`, `Apri visura PDF` quando disponibile e `Genera scheda territoriale` per gli utenti con accesso GIS. I collegamenti rapidi portano a Catasto consortile, Utenze, Anomalie e Storico. In modalità embedded il comando `Indietro` torna alla vista precedente.
+- nella sezione `Utenze irrigue`, la tabella di utilizzatori e pagatori per anno espone la `partita` Capacitas `CCO/FRA/CCS` e usare il contesto completo `COM/PVC/FRA/CCS` per il link `Visualizza su Capacitas`
 - la stessa tabella puo rendere cliccabili codice fiscale e nominativo verso la quick view utenze solo quando il backend restituisce un `subject_id` univoco; in caso di match ambiguo il link va omesso
 - `/catasto/anomalie` espone la console operativa anomalie con summary per famiglia, sezione `Code di lavoro`, lista generale paginata su backend e wizard dedicati paginati per `VAL-02-cf_invalido`, `VAL-03-cf_mancante`, `VAL-04-comune_invalido` e `VAL-05-particella_assente`
 - nel registro manuale di `/catasto/anomalie`, il click su una riga apre un dettaglio persistente della singola anomalia con metadati, note operatore, payload tecnico e accesso rapido alla particella collegata

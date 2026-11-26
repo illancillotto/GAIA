@@ -11,11 +11,41 @@ import { AnomaliePanel, HistoryPanel, SubjectQuickView, UtenzePanel } from "./pa
 import { ConsorzioPanel, ParticellaSummaryPanel } from "./particella-summary-sections";
 import { useParticellaDetailController } from "./use-particella-detail-controller";
 
-export default function CatastoParticellaDetailPage() {
-  const params = useParams<{ id: string }>();
+function EmbeddedBackButton() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const controller = useParticellaDetailController(params.id);
+  if (searchParams.get("embedded") !== "1") return null;
+
+  return (
+    <div className="flex justify-start">
+      <button type="button" className="btn-secondary" onClick={() => router.back()}>
+        Indietro
+      </button>
+    </div>
+  );
+}
+
+function ParticellaSectionLinks() {
+  const sections = [
+    ["catasto-consortile", "Catasto consortile"],
+    ["utenze", "Utenze"],
+    ["anomalie", "Anomalie"],
+    ["storico", "Storico"],
+  ];
+  return (
+    <nav aria-label="Sezioni della particella" className="flex flex-wrap gap-x-2 border-b border-stone-200">
+      {sections.map(([id, label]) => (
+        <a key={id} href={`#${id}`} className="inline-flex min-h-11 items-center rounded-t-lg px-3 text-sm font-medium text-[#1D4E35] hover:bg-[#e8f1ea] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-800">
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+export default function CatastoParticellaDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const controller = useParticellaDetailController(id);
   const columns = useParticellaDetailColumns({
     capacitasLinkBusy: controller.capacitasLinkBusy,
     consorzio: controller.consorzio,
@@ -29,28 +59,28 @@ export default function CatastoParticellaDetailPage() {
   return (
     <CatastoPage
       title={reference}
-      description="Scheda particella con dati catastali, anagrafica collegata e storico SCD2."
-      breadcrumb="Catasto / Particelle / Dettaglio"
+      description="Dati catastali, utenze e storico della particella."
+      breadcrumbItems={[{ label: "Catasto", href: "/catasto" }, { label: "Particelle", href: "/catasto/particelle" }, { label: "Dettaglio" }]}
       requiredModule="catasto"
+      hideContentHeader
     >
-      <div className="page-stack">
-        {searchParams.get("embedded") === "1" ? <div className="flex justify-start"><button type="button" className="btn-secondary" onClick={() => router.back()}>Indietro</button></div> : null}
-        {controller.error ? <AlertBanner variant="danger" title="Errore caricamento">{controller.error}</AlertBanner> : null}
-        <ParticellaSummaryPanel item={controller.item} isLoading={controller.isLoading} reference={reference} syncBusy={controller.syncBusy} syncMessage={controller.syncMessage} onSync={controller.syncParticella} />
-        <ConsorzioPanel consorzio={controller.consorzio} isLoading={controller.isLoading} columns={columns.occupancies} />
-        <UtenzePanel
-          anno={controller.anno}
-          capacitasLinkError={controller.capacitasLinkError}
-          columns={columns.utenze}
-          isLoading={controller.isLoading}
-          subjectLookupError={controller.subjectLookupError}
-          utenze={controller.utenze}
-          onAnnoChange={controller.setAnno}
-        />
-        <AnomaliePanel anomalie={controller.anomalie} columns={columns.anomalie} isLoading={controller.isLoading} />
-        <HistoryPanel columns={columns.history} history={controller.history} isLoading={controller.isLoading} />
-        <SubjectQuickView selectedSubjectId={controller.selectedSubjectId} utenze={controller.utenze} onClose={() => controller.setSelectedSubjectId(null)} />
-      </div>
+      <EmbeddedBackButton />
+      {controller.error ? <AlertBanner variant="danger" title="Errore caricamento">{controller.error}</AlertBanner> : null}
+      <ParticellaSummaryPanel item={controller.item} isLoading={controller.isLoading} reference={reference} syncBusy={controller.syncBusy} syncMessage={controller.syncMessage} onSync={controller.syncParticella} />
+      <ParticellaSectionLinks />
+      <ConsorzioPanel consorzio={controller.consorzio} isLoading={controller.isLoading} columns={columns.occupancies} />
+      <UtenzePanel
+        anno={controller.anno}
+        capacitasLinkError={controller.capacitasLinkError}
+        columns={columns.utenze}
+        isLoading={controller.isLoading}
+        subjectLookupError={controller.subjectLookupError}
+        utenze={controller.utenze}
+        onAnnoChange={controller.setAnno}
+      />
+      <AnomaliePanel anomalie={controller.anomalie} columns={columns.anomalie} isLoading={controller.isLoading} />
+      <HistoryPanel columns={columns.history} history={controller.history} isLoading={controller.isLoading} />
+      <SubjectQuickView selectedSubjectId={controller.selectedSubjectId} utenze={controller.utenze} onClose={() => controller.setSelectedSubjectId(null)} />
     </CatastoPage>
   );
 }

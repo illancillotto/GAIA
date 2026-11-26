@@ -23,6 +23,10 @@ La modale mantiene il contesto operativo della pagina e offre comunque il fallba
 - trovare artefatti generati dal job
 - aprire il dettaglio batch in modale restando nella pagina visure
 
+## Consultare una visura dalla scheda Catasto
+
+Apri la [scheda della particella](catasto__particelle.md) e seleziona **Apri visura PDF**. L'azione compare quando l'archivio dell'utente contiene una visura per immobile del Catasto Terreni corrispondente alla particella. La scheda mostra la data di archiviazione del PDF disponibile più recente. Dal visualizzatore è possibile scaricarlo.
+
 ## Dati utili
 
 - ID visura o batch

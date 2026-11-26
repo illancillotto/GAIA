@@ -2,9 +2,9 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import { DataTable } from "@/components/table/data-table";
 import { AlertBanner } from "@/components/ui/alert-banner";
-import { MetricCard } from "@/components/ui/metric-card";
 import type { CatParticellaConsorzio, CatParticellaDetail } from "@/types/catasto";
 
+import { ParticellaDocumentActions } from "./particella-detail-actions";
 import {
   formatDateTime,
   formatHaFromMq,
@@ -17,6 +17,14 @@ type Occupancy = CatParticellaConsorzio["units"][number]["occupancies"][number];
 type ConsorzioUnit = CatParticellaConsorzio["units"][number];
 type ConsorzioOwner = ConsorzioUnit["intestatari_proprietari"][number];
 
+const capacitasStatusLabels = new Map([
+  ["synced", "Sincronizzata"],
+  ["ok", "Sincronizzata"],
+  ["failed", "Sincronizzazione non riuscita"],
+  ["skipped", "Sincronizzazione saltata"],
+  ["anomalia", "Anomalia"],
+]);
+
 function ParticellaHeader({ item, reference, syncBusy, onSync }: {
   item: CatParticellaDetail;
   reference: string;
@@ -24,23 +32,19 @@ function ParticellaHeader({ item, reference, syncBusy, onSync }: {
   onSync: () => Promise<void>;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <p className="text-lg font-semibold text-gray-900">{reference}</p>
-        <p className="mt-1 text-sm text-gray-500">
-          Comune: <span className="font-medium text-gray-800">{item.nome_comune ?? item.cod_comune_capacitas}</span> · Distretto:{" "}
-          <span className="font-medium text-gray-800">{item.num_distretto ?? "—"}</span>
+        <h1 className="text-2xl font-semibold tracking-tight text-gray-900 md:text-3xl">{reference}</h1>
+        <p className="mt-1 text-sm text-gray-700">
+          <span className="font-semibold">{item.nome_comune ?? item.cod_comune_capacitas}</span> · Distretto {item.num_distretto ?? "—"}
           {item.fuori_distretto ? <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Fuori distretto</span> : null}
         </p>
       </div>
-      <div className="flex flex-col items-end gap-2">
-        <button type="button" className="btn-primary" disabled={syncBusy} onClick={() => void onSync()}>
+      <div className="flex min-w-0 flex-wrap items-start gap-2">
+        <button type="button" className="btn-secondary min-h-11" disabled={syncBusy} onClick={() => void onSync()}>
           {syncBusy ? "Sincronizzazione…" : "Sincronizza con Capacitas"}
         </button>
-        <p className="text-xs text-gray-500">
-          Ultimo aggiornamento: {formatDateTime(item.capacitas_last_sync_at)}
-          {item.capacitas_last_sync_status ? ` · ${item.capacitas_last_sync_status}` : ""}
-        </p>
+        <ParticellaDocumentActions displayedParcelId={item.id} />
       </div>
     </div>
   );
@@ -69,19 +73,41 @@ function SwappedCapacitasAlert({ item }: { item: CatParticellaDetail }) {
   );
 }
 
+function ParcelMetric({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+  return (
+    <div className="min-w-0 rounded-lg bg-[#f3f6f3] px-3 py-2.5">
+      <dt className="text-xs font-medium text-gray-600">{label}</dt>
+      <dd className="mt-0.5 break-words text-base font-semibold tabular-nums text-gray-900">{value}</dd>
+      {sub ? <dd className="mt-0.5 text-xs leading-snug text-gray-600">{sub}</dd> : null}
+    </div>
+  );
+}
+
+function ParticellaMetadata({ item }: { item: CatParticellaDetail }) {
+  const status = item.capacitas_last_sync_status;
+  return (
+    <dl className="flex flex-wrap gap-x-5 gap-y-2 border-t border-stone-200 pt-3 text-xs text-gray-600">
+      <div className="flex gap-1.5"><dt>Stato</dt><dd className="font-semibold text-gray-800">{item.is_current ? "Versione corrente" : "Versione storica"}</dd></div>
+      <div className="flex gap-1.5"><dt>Valida dal</dt><dd className="font-semibold text-gray-800">{item.valid_from}</dd></div>
+      <div className="flex gap-1.5"><dt>Fonte</dt><dd className="font-semibold text-gray-800">{item.source_type}</dd></div>
+      <div className="flex gap-1.5"><dt>Anno indice</dt><dd className="font-semibold text-gray-800">{item.indice_irriguo_anno_riferimento ?? "—"}</dd></div>
+      <div className="flex flex-wrap gap-x-1.5"><dt>Aggiornamento Capacitas</dt><dd className="font-semibold text-gray-800">{formatDateTime(item.capacitas_last_sync_at)}{status ? ` · ${capacitasStatusLabels.get(status) ?? status}` : ""}</dd></div>
+    </dl>
+  );
+}
+
 function ParticellaMetrics({ item }: { item: CatParticellaDetail }) {
   return (
-    <div className="mt-4 grid gap-3 md:grid-cols-4">
-      <MetricCard label="Sup. catastale (ha)" value={item.superficie_mq ? `${formatHaFromMq(item.superficie_mq)} ha` : "—"} />
-      <MetricCard label="Sup. grafica (ha)" value={item.superficie_grafica_mq ? `${formatHaFromMq(item.superficie_grafica_mq)} ha` : "—"} />
-      <MetricCard label="Tariffa finale" value={item.indice_irriguo_finale != null ? `${formatIndice(item.indice_irriguo_finale)} €/ha` : "—"} sub={item.indice_irriguo_gruppo_coltura ?? "Coltura non classificata secondo delibera 28 febbraio 2025"} />
-      <MetricCard label="IB territoriale" value={formatIndice(item.indice_irriguo_moltiplicatore)} sub={item.indice_irriguo_comune_arborea ? "Gruppo Arborea (Lotti Nord/Sud o fallback comune)" : "Gruppo territoriale del distretto"} />
-      <MetricCard label="Coltura ruolo" value={item.indice_irriguo_coltura ?? "—"} sub={`Sup. irrigata ${formatHectares(item.indice_irriguo_sup_irrigata_ha)}`} />
-      <MetricCard label="Costo stimato" value={item.indice_irriguo_importo_stimato != null ? `${formatIndice(item.indice_irriguo_importo_stimato)} €` : "—"} sub={item.indice_irriguo_euro_mc != null ? `${formatIndice(item.indice_irriguo_euro_mc)} €/mc` : "€/mc non applicabile"} />
-      <MetricCard label="Anno indice" value={item.indice_irriguo_anno_riferimento ?? "—"} />
-      <MetricCard label="Valid from" value={item.valid_from} />
-      <MetricCard label="Source" value={item.source_type} />
-      <MetricCard label="Current" value={item.is_current ? "Sì" : "No"} variant={item.is_current ? "success" : "warning"} />
+    <div className="mt-4 space-y-3">
+      <dl className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-6">
+        <ParcelMetric label="Superficie catastale" value={item.superficie_mq ? `${formatHaFromMq(item.superficie_mq)} ha` : "—"} />
+        <ParcelMetric label="Superficie grafica" value={item.superficie_grafica_mq ? `${formatHaFromMq(item.superficie_grafica_mq)} ha` : "—"} />
+        <ParcelMetric label="Coltura a ruolo" value={item.indice_irriguo_coltura ?? "—"} sub={`Sup. irrigata ${formatHectares(item.indice_irriguo_sup_irrigata_ha)}`} />
+        <ParcelMetric label="IB territoriale" value={formatIndice(item.indice_irriguo_moltiplicatore)} sub={item.indice_irriguo_comune_arborea ? "Arborea · lotti Nord/Sud o indice comunale" : "Gruppo del distretto"} />
+        <ParcelMetric label="Tariffa finale" value={item.indice_irriguo_finale != null ? `${formatIndice(item.indice_irriguo_finale)} €/ha` : "—"} sub={item.indice_irriguo_gruppo_coltura ?? "Coltura non classificata"} />
+        <ParcelMetric label="Costo stimato" value={item.indice_irriguo_importo_stimato != null ? `${formatIndice(item.indice_irriguo_importo_stimato)} €` : "—"} sub={item.indice_irriguo_euro_mc != null ? `${formatIndice(item.indice_irriguo_euro_mc)} €/mc` : "€/mc non applicabile"} />
+      </dl>
+      <ParticellaMetadata item={item} />
     </div>
   );
 }
@@ -97,9 +123,9 @@ export function ParticellaSummaryPanel({ item, isLoading, reference, syncBusy, s
   if (isLoading && !item) return <article className="panel-card"><div className="rounded-xl border border-gray-100 bg-gray-50 p-4 text-sm text-gray-500">Caricamento…</div></article>;
   if (!item) return <article className="panel-card"><AlertBanner variant="warning" title="Particella non trovata">Non risultano dati per l’ID richiesto.</AlertBanner></article>;
   return (
-    <article className="panel-card">
+    <article className="panel-card border-t-4 border-t-emerald-800">
       <ParticellaHeader item={item} reference={reference} syncBusy={syncBusy || isLoading} onSync={onSync} />
-      {syncMessage ? <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800">{syncMessage}</div> : null}
+      {syncMessage ? <div role="status" className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800">{syncMessage}</div> : null}
       {item.capacitas_last_sync_error ? <div className="mt-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{item.capacitas_last_sync_error}</div> : null}
       <SwappedCapacitasAlert item={item} />
       <ParticellaMetrics item={item} />
@@ -143,19 +169,19 @@ function ConsorzioUnitHeader({ unit }: { unit: ConsorzioUnit }) {
 
 function ConsorzioUnitMetrics({ unit }: { unit: ConsorzioUnit }) {
   return (
-    <div className="mt-4 grid gap-3 md:grid-cols-4">
-      <MetricCard label="Ultimo rilevamento" value={unit.source_last_seen ?? "—"} />
-      <MetricCard label="Primo rilevamento" value={unit.source_first_seen ?? "—"} />
-      <MetricCard label="Occupazioni" value={String(unit.occupancies.length)} />
-      <MetricCard label="Attiva" value={unit.is_active ? "Sì" : "No"} variant={unit.is_active ? "success" : "warning"} />
-    </div>
+    <dl className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+      <ParcelMetric label="Ultimo rilevamento" value={unit.source_last_seen ?? "—"} />
+      <ParcelMetric label="Primo rilevamento" value={unit.source_first_seen ?? "—"} />
+      <ParcelMetric label="Occupazioni" value={unit.occupancies.length} />
+      <ParcelMetric label="Stato unità" value={unit.is_active ? "Attiva" : "Inattiva"} />
+    </dl>
   );
 }
 
 function ConsorzioOwners({ owners }: { owners: ConsorzioOwner[] }) {
   return (
     <div className="mt-4 rounded-xl border border-white bg-white p-3">
-      <div className="flex items-start justify-between gap-4"><div><p className="text-sm font-medium text-gray-900">Intestatari proprietari</p><p className="mt-1 text-sm text-gray-500">Proprietari / aventi titolo rilevati in Capacitas. Non coincidono necessariamente con chi usa o paga l’acqua nell’annualità.</p></div><p className="text-sm text-gray-500">{owners.length} righe</p></div>
+      <div className="flex items-start justify-between gap-4"><h3 className="text-sm font-semibold text-gray-900">Intestatari in Capacitas</h3><p className="text-sm text-gray-600">{owners.length}</p></div>
       {owners.length === 0 ? <p className="mt-3 text-sm text-gray-500">Nessun intestatario strutturato ancora disponibile per questa unità.</p> : <div className="mt-3 space-y-2">{owners.map((owner) => <OwnerCard key={owner.id} owner={owner} />)}</div>}
     </div>
   );
@@ -167,7 +193,7 @@ function ConsorzioUnitCard({ unit, columns }: { unit: ConsorzioUnit; columns: Co
       <ConsorzioUnitHeader unit={unit} />
       <ConsorzioUnitMetrics unit={unit} />
       <ConsorzioOwners owners={unit.intestatari_proprietari} />
-      <div className="mt-4"><DataTable data={unit.occupancies} columns={columns} initialPageSize={6} emptyTitle="Nessuna occupancy" /></div>
+      <div className="mt-4"><DataTable data={unit.occupancies} columns={columns} initialPageSize={6} emptyTitle="Nessuna occupazione" /></div>
     </div>
   );
 }
@@ -178,8 +204,8 @@ export function ConsorzioPanel({ consorzio, isLoading, columns }: {
   columns: ColumnDef<Occupancy>[];
 }) {
   return (
-    <article className="panel-card">
-      <div className="flex items-start justify-between gap-4"><div><p className="text-sm font-medium text-gray-900">Catasto consortile</p><p className="mt-1 text-sm text-gray-500">Vista operativa del Consorzio: distingue utilizzatore/pagatore annuale e intestatari proprietari rilevati in Capacitas.</p></div><p className="text-sm text-gray-500">{isLoading ? "Caricamento…" : `${consorzio?.units.length ?? 0} unità`}</p></div>
+    <article id="catasto-consortile" className="panel-card scroll-mt-20" tabIndex={-1} aria-labelledby="catasto-consortile-title">
+      <div className="flex items-baseline justify-between gap-4"><h2 id="catasto-consortile-title" className="text-lg font-semibold text-gray-900">Catasto consortile</h2><p className="text-sm text-gray-600">{isLoading ? "Caricamento…" : `${consorzio?.units.length ?? 0} unità`}</p></div>
       {isLoading && !consorzio ? <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 p-4 text-sm text-gray-500">Caricamento…</div> : !consorzio || consorzio.units.length === 0 ? <div className="mt-4 rounded-xl border border-dashed border-gray-200 bg-gray-50 p-4 text-sm text-gray-500">Nessun dato consortile ancora consolidato per questa particella.</div> : <div className="mt-4 space-y-4">{consorzio.units.map((unit) => <ConsorzioUnitCard key={unit.id} unit={unit} columns={columns} />)}</div>}
     </article>
   );

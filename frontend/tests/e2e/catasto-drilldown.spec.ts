@@ -44,9 +44,9 @@ test("admin navigates catasto distretti -> distretto detail -> particella detail
 
   await page.waitForURL("**/catasto/particelle/**");
 
-  await expect(page.getByText("Ruoli tributo")).toBeVisible();
-  await expect(page.getByText("Anomalie", { exact: true })).toBeVisible();
-  await expect(page.getByText("Storico", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Utenze irrigue" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Anomalie" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Storico catastale" })).toBeVisible();
 });
 
 test("admin navigates catasto distretti -> anomalie tab -> anomaly workspace", async ({ page }) => {

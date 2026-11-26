@@ -11,6 +11,17 @@ La pagina `/catasto/particelle` consente consultazione e ricerca delle particell
 - come cercare per intestatario
 - come capire se una particella ha anagrafica o anomalie collegate
 
+## Scheda della particella
+
+Da una riga dell'elenco si apre `/catasto/particelle/{id}`. Il riepilogo mostra comune e distretto, superfici catastale e grafica, coltura a ruolo, IB territoriale, tariffa e costo stimato. La riga sotto gli indicatori mostra versione, validità, fonte, anno indice e ultimo aggiornamento Capacitas.
+
+- **Sincronizza con Capacitas** aggiorna i dati Capacitas della particella e mostra l'esito nella scheda.
+- **Apri visura PDF** compare quando la visura Sister corrispondente è disponibile nell'archivio dell'utente. Apre il PDF più recente disponibile, con anteprima e download nel visualizzatore Catasto.
+- **Genera scheda territoriale** compare in alto per chi ha accesso al GIS. Dopo la generazione, dalla stessa azione si scarica il PDF territoriale.
+- **Catasto consortile** mostra unità, intestatari rilevati in Capacitas e occupazioni. **Utenze** porta a utilizzatori e pagatori filtrabili per anno di campagna. **Anomalie** mostra le segnalazioni dell'anno e **Storico** mostra le versioni catastali precedenti.
+
+I collegamenti alle sezioni sono sotto il riepilogo. Nel dettaglio aperto dentro un workspace, **Indietro** torna alla vista precedente.
+
 ## Collegamento da documenti Catasto
 
 Nel viewer `/catasto/documents/{id}` il riferimento catastale del documento e cliccabile quando sono disponibili comune, foglio e particella.
