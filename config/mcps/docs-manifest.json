@@ -7,8 +7,8 @@
       "category": "prd",
       "status": "current",
       "included": true,
-      "sha256": "4b0ae6065c4bcbaa1a7ac2e80f6a630048c20437f76e38560edbd67184ea7f1d",
-      "reason": "Freeze operativo 2026-09-30: fonte funzionale Catasto aggiornata, nessun identificativo personale o credenziale; alcune superfici tecniche legacy sono annotate nell'audit."
+      "sha256": "75c03c797d0b07857c7b56df94e476496f12c70c8aef13dd68ab39ac32724a5c",
+      "reason": "Freeze operativo 2026-09-30, aggiornato il 2026-11-26 per la scheda particella e la consultazione delle visure Sister. Le nuove sezioni descrivono interfaccia, API e regole di accesso senza dati personali o credenziali."
     },
     {
       "path": "domain-docs/utenze/docs/PRD_anagrafica.md",
