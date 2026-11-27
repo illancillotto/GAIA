@@ -23,6 +23,7 @@ import DistrettiPanel from "@/components/catasto/gis/DistrettiPanel";
 import DeliveryPointQuickFilters, { type DeliveryPointQuickFilter } from "@/components/catasto/gis/DeliveryPointQuickFilters";
 import { Dui2026LivePanel } from "@/components/catasto/gis/Dui2026LivePanel";
 import DrawingTools from "@/components/catasto/gis/DrawingTools";
+import ParcelPopupPanel from "@/components/catasto/gis/ParcelPopupPanel";
 import GisWorkspace, { GisBasemapControl } from "@/components/catasto/gis/GisWorkspace";
 import GisLayerControls from "@/components/catasto/gis/GisLayerControls";
 import { useGisArchive, type OverlayLayerState } from "@/components/catasto/gis/use-gis-archive";
@@ -1083,6 +1084,7 @@ export default function CatastoGisPage() {
 
         <div className="gis-map-grid min-h-0 flex-1 overflow-hidden">
           <div
+            data-gis-expanded={isExpanded}
             className={
               isExpanded
                 ? "fixed inset-0 z-50 flex flex-col"
@@ -1094,7 +1096,7 @@ export default function CatastoGisPage() {
             ) : null}
 
             {isExpanded ? (
-              <div className="relative flex items-center justify-between gap-3 border-b border-gray-200 bg-white/95 px-4 py-2 text-gray-900 backdrop-blur">
+              <div data-expanded-toolbar className="relative flex items-center justify-between gap-3 border-b border-gray-200 bg-white/95 px-4 py-2 text-gray-900 backdrop-blur">
                 <div>
                   <div className="text-sm font-semibold">Vista estesa GIS</div>
                   <div className="text-[11px] text-gray-500">Premi Esc per uscire</div>
@@ -1113,7 +1115,7 @@ export default function CatastoGisPage() {
               </div>
             ) : null}
 
-            <div className={isExpanded ? "relative pointer-events-none flex min-h-0 flex-1 gap-3 p-3" : "h-full"}>
+            <div data-gis-map-frame className={isExpanded ? "relative pointer-events-none flex min-h-0 flex-1 gap-3 p-3" : "h-full"}>
               <div
                 className={
                   isExpanded
@@ -1374,49 +1376,9 @@ export default function CatastoGisPage() {
                   </div>
                 ) : null}
                 {popupParticella ? (
-                  <div
-                    data-gis-parcel-panel
-                    className="pointer-events-none absolute inset-x-3 bottom-3 z-30 sm:inset-x-auto sm:bottom-4 sm:right-16 sm:top-3 sm:w-[420px]"
-                  >
-                    <div
-                      className="pointer-events-auto max-h-full overflow-y-auto rounded-2xl border border-white/70 bg-white/[0.88] p-4 shadow-2xl ring-1 ring-black/5 backdrop-blur-xl"
-                      onClick={(event) => event.stopPropagation()}
-                      onMouseDown={(event) => event.stopPropagation()}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-bold text-slate-900">
-                              {popupTitle}
-                            </p>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${popupRuoloBadgeClass}`}
-                            >
-                              {popupRuoloBadgeLabel}
-                            </span>
-                            {popupParticella.n_anomalie_aperte > 0 ? (
-                              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
-                                {popupParticella.n_anomalie_aperte} anomalie
-                              </span>
-                            ) : null}
-                          </div>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {popupLocationLine}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setPopupParticella(null);
-                          }}
-                          className="rounded-full border border-slate-200 bg-white/80 p-1.5 text-slate-500 shadow-sm transition hover:bg-white hover:text-slate-700"
-                          aria-label="Chiudi dettaglio particella GIS"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">close</span>
-                        </button>
-                      </div>
-
+                  <ParcelPopupPanel key={popupParticella.id} title={popupTitle} location={popupLocationLine}
+                    badgeClass={popupRuoloBadgeClass} badgeLabel={popupRuoloBadgeLabel} anomalies={popupParticella.n_anomalie_aperte}
+                    onClose={() => setPopupParticella(null)}>
                       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                         <div className="rounded-xl bg-white/75 px-3 py-2 shadow-sm ring-1 ring-slate-200/60">
                           <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
@@ -1557,18 +1519,18 @@ export default function CatastoGisPage() {
                         </div>
                       ) : null}
 
-                      <div className="mt-3 rounded-2xl border border-sky-100 bg-sky-50/70 px-3 py-3">
+                      <div data-parcel-owner className="mt-3 rounded-2xl border border-sky-100 bg-sky-50/70 px-3 py-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <div className="text-[10px] font-semibold uppercase tracking-widest text-sky-700">
-                              Titolare
+                              Intestazione
                             </div>
                             {popupParticella.titolare ? (
                               <>
                                 <div className="mt-1 truncate text-sm font-semibold text-slate-900">
                                   {popupParticella.titolare.denominazione ?? "Nominativo non disponibile"}
                                 </div>
-                                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                                <div data-owner-detail className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600">
                                   {popupParticella.titolare.codice_fiscale ? (
                                     <span>
                                       CF{" "}
@@ -1605,6 +1567,7 @@ export default function CatastoGisPage() {
                                 {popupParticella.titolare.cco ? (
                                   <button
                                     type="button"
+                                    data-owner-detail
                                     onClick={() => void handleOpenPopupCapacitas()}
                                     disabled={popupCapacitasBusy}
                                     className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 underline underline-offset-2 disabled:cursor-wait disabled:opacity-70"
@@ -1631,7 +1594,7 @@ export default function CatastoGisPage() {
                           </div>
                           {popupParticella.titolare ? (
                             <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
-                              {popupParticella.titolare.source === "intestatario" ? "Intestatario" : "Utenza"}
+                              {popupParticella.titolare.source === "utenza" ? "Utenza" : "Intestatario"}
                             </span>
                           ) : null}
                         </div>
@@ -1732,8 +1695,7 @@ export default function CatastoGisPage() {
                           Apri in pagina
                         </a>
                       </div>
-                    </div>
-                  </div>
+                  </ParcelPopupPanel>
                 ) : null}
                 {popupDeliveryPoint ? (
                   <div

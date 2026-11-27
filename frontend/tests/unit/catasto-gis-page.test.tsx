@@ -452,6 +452,18 @@ describe("CatastoGisPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Chiudi", exact: true }));
   });
 
+  test("opens each newly selected parcel in summary view", async () => {
+    render(<CatastoGisPage />);
+    const selectParcel = (id: string) => act(async () => {
+      (mocks.mapProps.onParticellaClick as (value: unknown) => void)({ ...richParticella, id });
+    });
+    await selectParcel("first");
+    fireEvent.click(screen.getByRole("button", { name: "Mostra tutti i dati" }));
+    expect(screen.getByRole("button", { name: "Riduci scheda" })).toHaveAttribute("aria-expanded", "true");
+    await selectParcel("second");
+    expect(screen.getByRole("button", { name: "Mostra tutti i dati" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   test("renders incomplete, historical and inferred parcel records without inventing missing data", async () => {
     render(<CatastoGisPage />);
     const variants = [
@@ -464,7 +476,7 @@ describe("CatastoGisPage", () => {
       await act(async () => { (mocks.mapProps.onParticellaClick as (value: unknown) => void)(parcel); });
       const close = screen.getByRole("button", { name: "Chiudi dettaglio particella GIS" });
       expect(close).toBeInTheDocument();
-      expect(close.closest(".pointer-events-none")).toHaveClass("sm:right-16", "sm:top-3");
+      expect(close.closest("[data-gis-parcel-panel]")).toHaveClass("inset-y-3", "justify-end", "sm:right-16", "sm:justify-start");
       fireEvent.mouseDown(close.parentElement!);
       fireEvent.click(close.parentElement!);
       fireEvent.click(close);
@@ -532,6 +544,15 @@ describe("CatastoGisPage", () => {
     mocks.searchAnagraficaSubjects.mockRejectedValueOnce(new Error("Ricerca fallita"));
     fireEvent.click(screen.getByRole("button", { name: "PIVA" }));
     expect(await screen.findByText("Ricerca fallita")).toBeInTheDocument();
+  });
+
+  test("labels a campaign contact as Utenza in the parcel popup", async () => {
+    render(<CatastoGisPage />);
+    const parcel = { ...richParticella, titolare: { denominazione: "Soggetto utenza", source: "utenza" } };
+    await act(async () => { (mocks.mapProps.onParticellaClick as (value: unknown) => void)(parcel); });
+    expect(screen.getByText("Soggetto utenza")).toBeVisible();
+    expect(screen.getByText("Utenza", { exact: true })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Apri intestatario su Capacitas" })).not.toBeInTheDocument();
   });
 
   test("renders selected parcel summaries in expanded view and toggles live DUI", async () => {

@@ -5,6 +5,10 @@
 
 ## Stato generale
 
+### 27 novembre 2026 · Consultazione della particella da telefono
+
+Su schermi compatti, la navigazione e i sei comandi GIS condividono una barra di 52 px. Il tocco su una particella apre una scheda riducibile. La suite touch verifica ricerca, intestazione, accesso al dettaglio e rotazione in quattro viewport. Il backend controlla il terreno prima di usare il certificato Capacitas. La regola per le utenze e i certificati è descritta nella [sezione MapContainer dell’architettura GIS](GAIA_CATASTO_GIS_ARCHITECTURE_v1.md#72-mapcontainertsx).
+
 ### Aggiornamento 2026-10-07 - Scroll console GIS e regressione browser
 
 - Correzione circoscritta al CSS del workspace: i blocchi diretti della console

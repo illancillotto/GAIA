@@ -7,8 +7,8 @@
       "category": "prd",
       "status": "current",
       "included": true,
-      "sha256": "75c03c797d0b07857c7b56df94e476496f12c70c8aef13dd68ab39ac32724a5c",
-      "reason": "Freeze operativo 2026-09-30, aggiornato il 2026-11-26 per la scheda particella e la consultazione delle visure Sister. Le nuove sezioni descrivono interfaccia, API e regole di accesso senza dati personali o credenziali."
+      "sha256": "c6cfedc34641418d60c187f1c56a457b54c5cbd06b6769f1f49096ff351dc0f1",
+      "reason": "Freeze operativo 2026-09-30, aggiornato il 2026-11-27 per il popup GIS mobile, la scheda particella e la consultazione delle visure Sister. Le nuove sezioni descrivono interfaccia, API e regole di accesso senza dati personali o credenziali."
     },
     {
       "path": "domain-docs/utenze/docs/PRD_anagrafica.md",

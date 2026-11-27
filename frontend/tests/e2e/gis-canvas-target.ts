@@ -1,15 +1,18 @@
 import type { Locator, Page } from "@playwright/test";
 
-export function hasFocusedParcelAtCenter(pixels: number[]): boolean {
+export function hasFocusedParcelAtCenter(pixels: number[], allowMutedHighlight = false): boolean {
   if (pixels.length !== 20 * 20 * 4) return false;
+  const [minRed, minBlue, minRedDifference, minBlueDifference] = allowMutedHighlight
+    ? [85, 65, 45, 30]
+    : [190, 140, 70, 40];
   for (let offset = 0; offset < pixels.length; offset += 4) {
     const [red, green, blue, alpha] = pixels.slice(offset, offset + 4);
-    if (alpha !== 255 || red < 190 || green > 130 || blue < 140 || red - green < 70 || blue - green < 40) return false;
+    if (alpha !== 255 || red < minRed || green > 130 || blue < minBlue || red - green < minRedDifference || blue - green < minBlueDifference) return false;
   }
   return true;
 }
 
-export async function focusedParcelCoversCanvasCenter(page: Page, canvas: Locator): Promise<boolean> {
+export async function focusedParcelCoversCanvasCenter(page: Page, canvas: Locator, allowMutedHighlight = false): Promise<boolean> {
   const screenshot = await canvas.screenshot({ animations: "allow", scale: "css", timeout: 5000 });
   const pixels = await page.evaluate(async (encoded) => {
     const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
@@ -27,5 +30,5 @@ export async function focusedParcelCoversCanvasCenter(page: Page, canvas: Locato
       bitmap.close();
     }
   }, screenshot.toString("base64"));
-  return hasFocusedParcelAtCenter(pixels);
+  return hasFocusedParcelAtCenter(pixels, allowMutedHighlight);
 }

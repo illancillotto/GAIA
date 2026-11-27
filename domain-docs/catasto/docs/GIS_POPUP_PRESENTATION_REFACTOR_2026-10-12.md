@@ -1,6 +1,6 @@
 # GIS parcel popup presentation policy — R57
 
-The GIS page retains all popup state, map callbacks, effects and JSX. A local
+At the time of R57, the GIS page retained all popup state, map callbacks, effects and JSX. A local
 typed pure module `frontend/src/app/catasto/gis/parcel-popup-presentation.ts`
 encapsulates parcel role badge, incomplete identity, title, location and record
 state policy. No backend/API/coordinate/authorization contract changes.
@@ -26,3 +26,5 @@ by3; combined source LOC increases23. Helper isolation is not counted as a
 See `reports/code-quality/SLICE_R57_GIS_POPUP_PRESENTATION_2026-10-12.md` for
 before/after metrics, invariant matrix, gate evidence and remaining risks.
 This local verified refactor does not complete the broader quality campaign.
+
+The November 2026 mobile layout moved the card header and expansion state to `ParcelPopupPanel`. The page still owns parcel selection and the detail actions. See [the GIS architecture](GAIA_CATASTO_GIS_ARCHITECTURE_v1.md#72-mapcontainertsx).

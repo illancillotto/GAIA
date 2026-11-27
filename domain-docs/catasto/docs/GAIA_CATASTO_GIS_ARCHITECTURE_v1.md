@@ -406,10 +406,11 @@ frontend/src/app/catasto/gis/
 
 Layout operativo:
 - **Canvas mappa full-height**: `MapContainer` occupa tutta l'altezza utile della pagina, senza card gestionale intermedia.
-- **Toolbar flottante**: brand/contesto GIS, azione `Vista estesa` e strumenti di disegno restano sovrapposti alla mappa.
-- **Sidebar destra persistente**: layer visibili, filtro distretto, import Excel, layer in mappa, archivio, analisi e selezione restano in un pannello laterale stile console GIS.
+- La barra GIS raccoglie ricerca, misure, stampa, sfondo, vista estesa e console. In modalità compatta condivide 52 px di altezza con il pulsante di navigazione.
+- La console si apre su richiesta. Da 1024 px affianca la mappa. Sul telefono si apre dal basso e, in orizzontale compatto, sul lato destro.
 - **Pannello distretti**: accordion `Distretti irrigui` alimentato da `/catasto/distretti`; include ricerca per numero/nome, applica il filtro `num_distretto`, centra la geometria via `/catasto/distretti/{id}/geojson` e usa la stessa palette colore del layer MVT.
-- **Vista estesa**: conserva la mappa come canvas principale e sposta i controlli operativi in una sidebar destra dedicata.
+- In vista estesa compatta la mappa occupa il viewport. Gli strumenti e il comando di chiusura sono sovrapposti al canvas.
+- Il layout compatto si attiva fino a 639 px di larghezza, oppure in orizzontale fino a 1023 px di larghezza e 500 px di altezza. La selezione di un risultato particella centra la mappa e chiude la ricerca. Un tocco sulla particella apre il riepilogo. `ParcelPopupPanel` conserva aperta la scheda durante lo scorrimento e riparte dal riepilogo quando cambia particella.
 
 ### 7.2 MapContainer.tsx
 
@@ -419,6 +420,8 @@ Responsabilità:
 - Aggiunge sorgente MVT confini distretti (`/tiles/cat_distretti_boundaries/{z}/{x}/{y}`), derivata da una view PostGIS `MULTILINESTRING` dissolta
 - Aggiunge sorgente MVT particelle (`/tiles/cat_particelle_current/{z}/{x}/{y}`)
 - Gestisce click su particella → fetch `/catasto/gis/particella/{id}/popup` → aggiorna una scheda React contestuale con CTA per `ParticellaDetailDialog`
+- `gis_popup_owner.load_popup_titolare` esamina gli intestatari annuali delle 25 utenze più recenti collegate alla particella. Scarta le righe senza identificativi o nominativo e i titoli con quota 0/0. Per una riga associata a uno snapshot Capacitas tramite istante di raccolta, CCO e identificativo soggetto, verifica comune e presenza di foglio, particella e subalterno tra i terreni del certificato. Per i numeri ignora gli zeri iniziali e per il subalterno considera equivalenti zero e valore assente.
+- Una riga annuale collegata direttamente all’utenza può essere usata anche senza snapshot associato. In assenza di un intestatario utilizzabile viene mostrata l’utenza più recente con il suo nominativo o codice fiscale, se presente. In questo caso il popup riporta `Utenza` e omette il collegamento Capacitas. Se manca anche questo dato, interroga il certificato live quando dispone del contesto necessario e applica la stessa verifica catastale. Se non trova un riscontro, restituisce `titolare: null`.
 - Il popup GIS e il dettaglio particella mostrano il motivo delle anomalie ruolo aperte, leggendo `descrizione` e `dati_json` da `cat_anomalie`.
 - Il popup particella espone anche `swapped_capacitas` quando la particella GAIA e stata collegata a una riga Ruolo/Capacitas storicamente scambiata Arborea/Terralba, cosi l'operatore vede insieme comune reale GAIA e comune sorgente Capacitas/Ruolo.
 - Gestisce click su distretto → emette evento verso SelectionPanel

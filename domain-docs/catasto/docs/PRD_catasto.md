@@ -340,6 +340,8 @@ Note:
 
 ### UX AdE
 
+- In `/catasto/gis` il tocco su una particella apre il riepilogo con riferimento catastale, stato del ruolo e intestazione disponibile. Su telefono si può espandere per consultare tutte le informazioni e aprire il dettaglio. La ricerca si richiude alla selezione di un risultato particella.
+- L’intestazione distingue l’intestatario dall’utenza irrigua. Per un certificato Capacitas il popup verifica comune, foglio, particella e subalterno. Se il certificato appartiene a un altro terreno, il servizio cerca un’altra intestazione valida. In mancanza di un riscontro mostra l’utenza collegata, se disponibile.
 - `catasto/gis` non governa più direttamente il run comprensorio AdE: mostra stato ultimo run, report differenze e preview mappa dell'ultimo allineamento disponibile.
 - `elaborazioni/ade-alignment` è il workspace operativo per il comprensorio AdE: avvio `sync-bbox-async`, polling stato, dry-run apply e apply reale.
 - Lo stato run AdE esposto dalle API deve includere anche progresso leggibile: `progress_phase`, `progress_message`, `tiles_completed` e percentuale derivata, oltre ai contatori live `features / with_geometry` durante il download.

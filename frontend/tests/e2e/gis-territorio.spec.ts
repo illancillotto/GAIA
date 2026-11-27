@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { focusedParcelCoversCanvasCenter } from "./gis-canvas-target";
 
 const ENABLED = process.env.PLAYWRIGHT_GIS_TERRITORIO_ENABLED === "true";
 const PARCEL_ID = "00000000-0000-0000-0000-000000004201";
@@ -96,6 +97,7 @@ async function installBrowserStubs(page: Page) {
   await page.route("https://services.arcgisonline.com/**", image);
   await page.route("**/api/catasto/gis/tiles/**", image);
   await page.route("**/gis/external/**", image);
+  await page.route("**/tiles/**", (route) => route.fulfill({ status: 204 }));
 }
 
 function territoryCatalog() {
@@ -319,7 +321,7 @@ async function mockCatastoApis(page: Page) {
         properties: { id: PARCEL_ID },
         geometry: {
           type: "Polygon",
-          coordinates: [[[8.585, 39.905], [8.595, 39.905], [8.595, 39.915], [8.585, 39.905]]],
+          coordinates: [[[8.585, 39.905], [8.595, 39.905], [8.595, 39.915], [8.585, 39.915], [8.585, 39.905]]],
         },
       }],
     },
@@ -345,10 +347,14 @@ async function mockCatastoApis(page: Page) {
     source_type: "catasto",
     missing_reason: null,
     missing_fields: [],
-    ha_ruolo: false,
+    ha_ruolo: true,
     ha_ruolo_inferito: false,
-    ruolo_summary: null,
-    titolare: null,
+    ruolo_summary: {
+      source_mode: "exact", anno_tributario_latest: 2025, anno_tributario_richiesto: 2026,
+      n_righe: 1, n_subalterni: 0, importo_totale_euro_totale: 4.13,
+      items: [{ anno_tributario: 2025, sup_catastale_ha: 6.6, importo_totale_euro: 4.13 }],
+    },
+    titolare: { denominazione: "Intestatario di prova", source: "intestatario", codice_fiscale: "CFPROVA", titoli: "Proprietà 1/1", cco: "PARTITA" },
     swapped_capacitas: null,
     anomalie_aperte: [],
     n_anomalie_aperte: 0,
@@ -436,6 +442,92 @@ test("GIS console and toolbar tools fit desktop and mobile viewports", async ({ 
   await page.screenshot({ path: "/tmp/gaia-gis-desktop.png" });
 });
 
+for (const viewport of [
+  { width: 320, height: 568 }, { width: 360, height: 640 },
+  { width: 390, height: 844 }, { width: 844, height: 390 },
+]) {
+  test.describe(`touch GIS ${viewport.width}×${viewport.height}`, () => {
+    test.use({ hasTouch: true, isMobile: true, viewport });
+
+    test("keeps the map, parcel and tools reachable by touch", async ({ page }, testInfo) => {
+      await installBrowserStubs(page);
+      await loginWithGis(page);
+      await mockTerritoryApis(page);
+      await mockCatastoApis(page);
+      await page.goto("/catasto/gis");
+
+      const nav = page.getByRole("button", { name: "Apri navigazione" });
+      const toolbar = page.locator("[data-gis-toolbar]");
+      await expect(toolbar.getByRole("button")).toHaveCount(6);
+      for (const button of [nav, ...await toolbar.getByRole("button").all()]) {
+        await expect(button).toBeInViewport({ ratio: 1 });
+        const box = (await button.boundingBox())!;
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        await button.tap({ trial: true });
+      }
+      await nav.tap();
+      await page.locator("aside").getByRole("button", { name: "Chiudi navigazione" }).tap();
+
+      const canvas = page.locator("canvas.maplibregl-canvas");
+      await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(viewport.width);
+      const map = (await canvas.boundingBox())!;
+      expect(map.y).toBeLessThanOrEqual(54);
+      await toolbar.getByRole("button", { name: "Ricerca nel comprensorio" }).tap();
+      const search = page.getByRole("region", { name: "Ricerca unica GIS" });
+      await search.getByRole("searchbox", { name: "Cerca nel GIS" }).fill("Arborea");
+      await search.getByRole("button", { name: "Cerca", exact: true }).tap();
+      const match = search.getByRole("button", { name: /Arborea - Fg\. 14, Part\. 82/ });
+      await expect(match).toBeVisible();
+      await expect(search).toBeInViewport({ ratio: 1 });
+      await match.tap();
+      await expect(search).toBeHidden();
+      await expect.poll(() => focusedParcelCoversCanvasCenter(page, canvas, true)).toBe(true);
+      await canvas.tap();
+
+      const card = page.locator("[data-parcel-card]");
+      await expect(card.getByText("A123-14-82", { exact: true })).toBeVisible();
+      await expect(card.getByText("Arborea · Fg. 14 · Part. 82")).toBeInViewport({ ratio: 1 });
+      await expect(card.getByText("A ruolo", { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(card.getByText("Intestatario", { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(card.getByText("Intestatario di prova")).toBeInViewport({ ratio: 1 });
+      const summary = (await card.boundingBox())!;
+      expect(summary.height).toBeLessThan(map.height / 2);
+      const detail = card.getByRole("button", { name: "Apri dettaglio particella" });
+      await expect(detail).toBeHidden();
+      await card.getByRole("button", { name: "Mostra tutti i dati" }).tap();
+      await detail.scrollIntoViewIfNeeded();
+      await expect(detail).toBeInViewport({ ratio: 1 });
+      await expect(card.getByRole("button", { name: "Chiudi dettaglio particella GIS" })).toBeInViewport({ ratio: 1 });
+      await card.getByRole("button", { name: "Riduci scheda" }).tap();
+      await card.getByRole("button", { name: "Chiudi dettaglio particella GIS" }).tap();
+      await expect(card).toHaveCount(0);
+
+      await toolbar.getByRole("button", { name: "Apri Console GIS" }).tap();
+      const consolePanel = page.getByRole("complementary", { name: "Console GIS" });
+      await expect(consolePanel).toBeInViewport({ ratio: 1 });
+      const consoleBox = (await consolePanel.boundingBox())!;
+      expect(consoleBox.width * consoleBox.height).toBeLessThan(map.width * map.height * 0.8);
+      await consolePanel.getByRole("button", { name: "Chiudi strumenti GIS" }).tap();
+      await toolbar.getByRole("button", { name: "Vista estesa" }).tap();
+      await expect.poll(async () => (await canvas.boundingBox())?.height).toBe(viewport.height);
+      const expanded = (await canvas.boundingBox())!;
+      expect(expanded.width).toBe(viewport.width);
+      const expandedTools = page.locator("[data-expanded-toolbar]");
+      await expandedTools.getByRole("button", { name: "Sfondo mappa" }).tap();
+      await expect(expandedTools.getByRole("button", { name: "Vista satellitare" })).toBeInViewport({ ratio: 1 });
+      await expandedTools.getByRole("button", { name: "Vista classica" }).tap();
+      await expandedTools.getByRole("button", { name: "Misure sul terreno" }).tap();
+      await expect(expandedTools.getByRole("region", { name: "Misure geodetiche" })).toBeInViewport({ ratio: 1 });
+      await expandedTools.getByRole("button", { name: "Misure sul terreno" }).tap();
+      await page.setViewportSize({ width: viewport.height, height: viewport.width });
+      await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(viewport.height);
+      await expandedTools.getByRole("button", { name: "Chiudi" }).tap();
+      await expect(toolbar.getByRole("button", { name: "Vista estesa" })).toBeInViewport({ ratio: 1 });
+      await testInfo.attach("gis-layout", { body: JSON.stringify({ viewport, map, summary, expanded }), contentType: "application/json" });
+    });
+  });
+}
+
 test("territorio smokes map consultation, sheets, measurements, print and QGIS", async ({ page }) => {
   test.skip(!ENABLED, "Set PLAYWRIGHT_GIS_TERRITORIO_ENABLED=true to run the optional smoke.");
 
@@ -488,24 +580,14 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
   await expect(page.getByRole("button", { name: "Cancella selezione" })).toHaveCount(0);
   await page.getByRole("button", { name: "Chiudi strumenti GIS" }).click();
 
+  await searchPanel.getByRole("button", { name: /Arborea - Fg\. 14, Part\. 82/ }).click();
+  await page.getByRole("button", { name: "Ricerca nel comprensorio" }).click();
+  await expect.poll(() => focusedParcelCoversCanvasCenter(page, canvas, true)).toBe(true);
+  await canvas.click({ timeout: 5000 });
+  const closeParcel = page.getByRole("button", { name: "Chiudi dettaglio particella GIS" });
+  await expect(closeParcel).toBeVisible();
   const box = await canvas.boundingBox();
   if (!box) throw new Error("Map canvas has no bounding box");
-  for (let index = 0; index < 4; index += 1) {
-    await page.locator(".maplibregl-ctrl-zoom-in").click();
-  }
-  await page.waitForTimeout(1_000);
-  const closeParcel = page.getByRole("button", { name: "Chiudi dettaglio particella GIS" });
-  const parcelCandidates = [
-    [0.5, 0.5], [0.45, 0.45], [0.55, 0.45], [0.45, 0.55], [0.55, 0.55],
-    [0.4, 0.5], [0.6, 0.5], [0.5, 0.4], [0.5, 0.6],
-    [0.75, 0.4], [0.85, 0.4], [0.9, 0.4], [0.75, 0.55], [0.85, 0.55], [0.9, 0.55],
-  ] as const;
-  for (const [xRatio, yRatio] of parcelCandidates) {
-    await clickMapCanvas(canvas, xRatio, yRatio);
-    await page.waitForTimeout(200);
-    if (await closeParcel.count()) break;
-  }
-  await expect(closeParcel).toBeVisible();
   const parcelPanelBox = await page.locator("[data-gis-parcel-panel]").boundingBox();
   if (!parcelPanelBox) throw new Error("GIS parcel panel has no bounding box");
   expect(parcelPanelBox.y - box.y).toBeGreaterThanOrEqual(0);
@@ -528,15 +610,15 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
 
   await page.getByRole("button", { name: "Misure sul terreno" }).click();
   await page.getByRole("button", { name: "Distanza" }).click();
-  await clickMapCanvas(canvas, 0.35, 0.45);
-  await clickMapCanvas(canvas, 0.55, 0.45);
+  await canvas.click({ position: { x: box.width * 0.2, y: box.height * 0.45 }, timeout: 5000 });
+  await canvas.click({ position: { x: box.width * 0.35, y: box.height * 0.45 }, timeout: 5000 });
   await expect(page.locator("output")).toContainText(/m|km/);
   await page.getByRole("button", { name: "Stampa mappa territoriale" }).click();
   await expect.poll(() => page.evaluate(() => Boolean((window as Window & { __territorioPrintCalled?: boolean }).__territorioPrintCalled))).toBe(true);
   await expect.poll(() => page.evaluate(() => (window as Window & { __territorioPrintHtml?: string }).__territorioPrintHtml ?? "")).toContain("Attribuzioni");
 
   await page.goto(`/catasto/particelle/${PARCEL_ID}`);
-  await expect(page.getByRole("heading", { level: 2, name: "Fg.14 Part.82" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Fg.14 Part.82", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Genera scheda territoriale" }).click();
   await expect(page.getByRole("link", { name: "Scarica scheda territoriale PDF" })).toBeVisible();
 

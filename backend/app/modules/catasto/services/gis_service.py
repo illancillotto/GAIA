@@ -3,7 +3,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import logging
 import re
 import uuid
 from datetime import date, datetime, timedelta
@@ -16,34 +15,7 @@ from shapely.geometry import shape
 from sqlalchemy import and_, case, desc, func, or_, select, text
 from sqlalchemy.orm import Session
 
-from app.modules.catasto.schemas.gis_schemas import (
-    DeliveryPointPopupData,
-    DistrettoAggr,
-    FoglioAggr,
-    GisExportFormat,
-    GisFilters,
-    GisSearchMode,
-    GisSearchRequest,
-    GisSearchResponse,
-    GisSearchResultItem,
-    GisResolveItemResult,
-    GisResolveRefsRequest,
-    GisResolveRefsResponse,
-    GisSavedSelectionCreate,
-    GisSavedSelectionDetail,
-    GisSavedSelectionSummary,
-    GisSavedSelectionUpdate,
-    GisSelectResult,
-    ParticellaGisSummary,
-    ParticellaPopupAnomalia,
-    ParticellaPopupData,
-    ParticellaPopupRuoloItem,
-    ParticellaPopupRuoloSummary,
-    ParticellaPopupSwappedCapacitas,
-    ParticellaPopupTitolare,
-    WhiteCompanyReportLayerResponse,
-    WhiteCompanyReportLayerStats,
-)
+from app.models.catasto import CatastoParcel
 from app.models.catasto_phase1 import (
     CatAnomalia,
     CatComune,
@@ -55,13 +27,37 @@ from app.models.catasto_phase1 import (
     CatUtenzaIntestatario,
     CatUtenzaIrrigua,
 )
-from app.models.catasto import CatastoParcel
+from app.modules.catasto.schemas.gis_schemas import (
+    DeliveryPointPopupData,
+    DistrettoAggr,
+    FoglioAggr,
+    GisExportFormat,
+    GisFilters,
+    GisResolveItemResult,
+    GisResolveRefsRequest,
+    GisResolveRefsResponse,
+    GisSavedSelectionCreate,
+    GisSavedSelectionDetail,
+    GisSavedSelectionSummary,
+    GisSavedSelectionUpdate,
+    GisSearchMode,
+    GisSearchRequest,
+    GisSearchResponse,
+    GisSearchResultItem,
+    GisSelectResult,
+    ParticellaGisSummary,
+    ParticellaPopupAnomalia,
+    ParticellaPopupData,
+    ParticellaPopupRuoloItem,
+    ParticellaPopupRuoloSummary,
+    ParticellaPopupSwappedCapacitas,
+    WhiteCompanyReportLayerResponse,
+    WhiteCompanyReportLayerStats,
+)
 from app.modules.catasto.services.anomalie_payloads import build_anomalia_payload
+from app.modules.catasto.services.gis_popup_owner import load_popup_titolare
 from app.modules.operazioni.models.reports import FieldReport, FieldReportCategory
 from app.modules.ruolo.models import RuoloAvviso, RuoloParticella, RuoloPartita
-
-
-logger = logging.getLogger(__name__)
 
 SARDINIA_BBOX = {
     "min_lon": 7.8,
@@ -71,7 +67,6 @@ SARDINIA_BBOX = {
 }
 PREVIEW_LIMIT = 200
 MAX_EXPORT_IDS = 10000
-ZERO_SHARE_TITLE_RE = re.compile(r"\b0\s*/\s*0\b")
 SWAPPED_ARBOREA_TERRALBA_REASON = "swapped_arborea_terralba"
 GIS_SEARCH_MAX_CANDIDATES = 250
 
@@ -145,11 +140,9 @@ def _parse_particella_search_query(query: str) -> dict[str, str | None]:
     particella: str | None = None
 
     if len(tokens) >= 3:
-        prefix_tokens = tokens[:-2]
         foglio = _norm_catasto_num(tokens[-2])
         particella = _norm_catasto_num(tokens[-1])
-        if prefix_tokens:
-            comune = " ".join(prefix_tokens)
+        comune = " ".join(tokens[:-2])
     elif len(tokens) == 2:
         left, right = tokens
         if (not _looks_like_int(left)) or _looks_like_codice_catastale(left):
@@ -693,132 +686,6 @@ def _to_float(value: Decimal | float | int | None, digits: int | None = None) ->
     return round(number, digits) if digits is not None else number
 
 
-def _is_visible_owner_title(value: str | None) -> bool:
-    if value is None:
-        return True
-    normalized = value.strip()
-    if not normalized:
-        return True
-    return not bool(ZERO_SHARE_TITLE_RE.search(normalized))
-
-
-def _load_popup_titolare(db: Session, particella_uuid: uuid.UUID) -> ParticellaPopupTitolare | None:
-    utenze = (
-        db.execute(
-            select(CatUtenzaIrrigua)
-            .where(CatUtenzaIrrigua.particella_id == particella_uuid)
-            .order_by(desc(CatUtenzaIrrigua.anno_campagna), desc(CatUtenzaIrrigua.created_at))
-            .limit(25)
-        )
-        .scalars()
-        .all()
-    )
-    if not utenze:
-        return None
-
-    utenza_ids = [utenza.id for utenza in utenze]
-    utenze_by_id = {utenza.id: utenza for utenza in utenze}
-    intestatari = (
-        db.execute(
-            select(CatUtenzaIntestatario)
-            .where(CatUtenzaIntestatario.utenza_id.in_(utenza_ids))
-            .order_by(
-                desc(CatUtenzaIntestatario.anno_riferimento),
-                desc(CatUtenzaIntestatario.data_agg),
-                desc(CatUtenzaIntestatario.collected_at),
-            )
-        )
-        .scalars()
-        .all()
-    )
-    for intestatario in intestatari:
-        if not _is_visible_owner_title(intestatario.titoli):
-            continue
-        if not (intestatario.denominazione or intestatario.codice_fiscale or intestatario.partita_iva):
-            continue
-        utenza_for_intestatario = utenze_by_id.get(intestatario.utenza_id)
-        return ParticellaPopupTitolare(
-            subject_id=str(intestatario.subject_id) if intestatario.subject_id is not None else None,
-            subject_display_name=intestatario.denominazione,
-            cco=utenza_for_intestatario.cco if utenza_for_intestatario is not None else None,
-            codice_fiscale=intestatario.codice_fiscale,
-            partita_iva=intestatario.partita_iva,
-            denominazione=intestatario.denominazione,
-            titoli=intestatario.titoli,
-            source="intestatario",
-        )
-
-    latest_utenza = utenze[0]
-    if latest_utenza.denominazione or latest_utenza.codice_fiscale:
-        return ParticellaPopupTitolare(
-            subject_id=None,
-            subject_display_name=latest_utenza.denominazione,
-            cco=latest_utenza.cco,
-            codice_fiscale=latest_utenza.codice_fiscale,
-            partita_iva=None,
-            denominazione=latest_utenza.denominazione,
-            titoli=None,
-            source="utenza",
-        )
-    return None
-
-
-def _popup_titolare_from_anagrafica_owner(owner: Any) -> ParticellaPopupTitolare | None:
-    codice_fiscale = _norm_str(getattr(owner, "codice_fiscale", None))
-    denominazione = _norm_str(getattr(owner, "denominazione", None))
-    ragione_sociale = _norm_str(getattr(owner, "ragione_sociale", None))
-    cognome = _norm_str(getattr(owner, "cognome", None))
-    nome = _norm_str(getattr(owner, "nome", None))
-    display_name = denominazione or ragione_sociale or " ".join(part for part in [cognome, nome] if part).strip() or None
-    if not (codice_fiscale or display_name):
-        return None
-    return ParticellaPopupTitolare(
-        subject_id=str(getattr(owner, "subject_id", None)) if getattr(owner, "subject_id", None) is not None else None,
-        subject_display_name=display_name,
-        cco=None,
-        codice_fiscale=codice_fiscale,
-        partita_iva=codice_fiscale if codice_fiscale and len(codice_fiscale) == 11 and codice_fiscale.isdigit() else None,
-        denominazione=display_name,
-        titoli=None,
-        source=_norm_str(getattr(owner, "source", None)) or "capacitas",
-    )
-
-
-async def _load_popup_titolare_capacitas_live(
-    db: Session,
-    particella: CatParticella,
-) -> ParticellaPopupTitolare | None:
-    from app.modules.catasto.routes.anagrafica import (
-        _CapacitasLiveResolver,
-        _build_match,
-        _load_consorzio_presence_by_particella_ids,
-    )
-
-    resolver = _CapacitasLiveResolver(db)
-    try:
-        match = _build_match(
-            db,
-            particella,
-            presente_in_catasto_consorzio=(particella.id in _load_consorzio_presence_by_particella_ids(db, {particella.id})),
-        )
-        match = await resolver.enrich_match(particella, match)
-        if resolver.dirty:
-            db.commit()
-            resolver.dirty = False
-        for owner in match.intestatari:
-            titolare = _popup_titolare_from_anagrafica_owner(owner)
-            if titolare is not None:
-                return titolare
-    except Exception as exc:
-        if resolver.dirty:
-            db.rollback()
-            resolver.dirty = False
-        logger.warning("Capacitas live popup fallback failed: particella_id=%s err=%s", particella.id, exc)
-    finally:
-        await resolver.close()
-    return None
-
-
 def _ruolo_parcel_match_condition(particella: CatParticella):
     subalterno = _norm_str(particella.subalterno)
     legacy_conditions = [
@@ -1198,21 +1065,16 @@ async def get_popup_data(db: Session, particella_id: str) -> ParticellaPopupData
     ruolo_summary = _load_particella_ruolo_summary(db, particella)
     has_exact_ruolo_match = ruolo_summary is not None and ruolo_summary.source_mode == "exact"
     has_inferred_ruolo_match = ruolo_summary is not None and ruolo_summary.source_mode != "exact"
-    titolare = _load_popup_titolare(db, particella_uuid)
-    if titolare is None:
-        titolare = await _load_popup_titolare_capacitas_live(db, particella)
+    titolare = await load_popup_titolare(db, particella)
     swapped_capacitas = _load_popup_swapped_capacitas(db, particella_uuid)
-    missing_fields: list[str] = []
-    if _norm_str(particella.nome_comune) is None:
-        missing_fields.append("comune")
-    if _norm_str(particella.codice_catastale) is None:
-        missing_fields.append("codice catastale")
-    if _norm_str(particella.foglio) is None:
-        missing_fields.append("foglio")
-    if _norm_str(particella.particella) is None:
-        missing_fields.append("particella")
-    if _norm_str(particella.num_distretto) is None:
-        missing_fields.append("distretto")
+    parcel_fields = (
+        ("comune", particella.nome_comune),
+        ("codice catastale", particella.codice_catastale),
+        ("foglio", particella.foglio),
+        ("particella", particella.particella),
+        ("distretto", particella.num_distretto),
+    )
+    missing_fields = [name for name, value in parcel_fields if _norm_str(value) is None]
     if titolare is None:
         missing_fields.append("titolare")
     return ParticellaPopupData(

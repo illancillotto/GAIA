@@ -3,19 +3,19 @@ import sys
 import types
 from collections.abc import Generator
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
-from xml.etree import ElementTree as ET
 from types import SimpleNamespace
 from uuid import UUID, uuid4
-from openpyxl import Workbook
+from xml.etree import ElementTree as ET
+from zipfile import ZIP_DEFLATED, ZipFile
 
-from fastapi.testclient import TestClient
 import pandas as pd
 import pytest
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -41,6 +41,7 @@ from app.core.security import hash_password
 from app.db.base import Base
 from app.main import app
 from app.models.application_user import ApplicationUser, ApplicationUserRole
+from app.models.catasto import CatastoElaborazioniMassiveJob, CatastoParcel
 from app.models.catasto_phase1 import (
     CatAdeSyncRun,
     CatAnomalia,
@@ -54,8 +55,8 @@ from app.models.catasto_phase1 import (
     CatConsorzioUnitSegment,
     CatDeliveryPoint,
     CatDistretto,
-    CatIndiceOverviewSnapshot,
     CatImportBatch,
+    CatIndiceOverviewSnapshot,
     CatMeterReading,
     CatMeterReadingDeliveryPointMapping,
     CatMeterReadingImport,
@@ -65,31 +66,13 @@ from app.models.catasto_phase1 import (
     CatUtenzaIntestatario,
     CatUtenzaIrrigua,
 )
-from app.models.catasto import CatastoElaborazioniMassiveJob, CatastoParcel
-from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson, AnagraficaPersonSnapshot, AnagraficaSubject
-from app.modules.ruolo.models import RuoloAvviso, RuoloImportJob, RuoloParticella, RuoloPartita
-from app.modules.catasto.routes import import_routes as import_routes_module
-from app.modules.catasto.routes import gis as gis_routes_module
 from app.modules.catasto.routes import anomalie as anomalie_routes_module
-from app.modules.catasto.services import colture as colture_service
-from app.modules.catasto.services import indici_overview as indici_overview_service
-from app.modules.catasto.services.import_capacitas import CapacitasImportDuplicateError, import_capacitas_excel
-from app.modules.catasto.services.comuni_reference import load_comuni_reference
-from app.modules.catasto.services.import_distretti_excel import import_distretti_excel
-from app.modules.catasto.services import import_distretti_excel as import_distretti_excel_module
-from app.modules.catasto.services.meter_reading_import_service import import_meter_readings, prepare_meter_readings_import
-from app.modules.catasto.services.meter_reading_linker import normalize_tax_code
-from app.modules.catasto.services.meter_reading_parser import parse_meter_readings_excel
-from app.modules.catasto.services.ade_wfs import (
-    AdeWfsBbox,
-    AdeWfsClient,
-    create_ade_sync_run,
-    parse_national_cadastral_reference,
-    parse_wfs_feature_collection,
-    prepare_ade_sync_runs_for_recovery,
-    split_bbox,
+from app.modules.catasto.routes import gis as gis_routes_module
+from app.modules.catasto.routes import import_routes as import_routes_module
+from app.modules.catasto.routes.anagrafica import (
+    run_bulk_search_job_by_id,
+    run_distretto_export_job_by_id,
 )
-from app.modules.catasto.routes.anagrafica import run_bulk_search_job_by_id, run_distretto_export_job_by_id
 from app.modules.catasto.routes.anagrafica.intestatari import (
     _find_certificato_snapshot as find_certificato_snapshot,
 )
@@ -100,13 +83,53 @@ from app.modules.catasto.routes.anagrafica.intestatari import (
     _resolve_particella_cert_context as resolve_particella_cert_context,
 )
 from app.modules.catasto.routes.anagrafica.normalization import CapacitasLiveAuthoritativeSanitizer
-from app.modules.elaborazioni.capacitas.models import CapacitasAnagraficaDetail, CapacitasIntestatario, CapacitasTerrenoCertificato
-from app.modules.elaborazioni.capacitas.models import CapacitasLookupOption, CapacitasTerreniSearchResult
-from app.schemas.catasto_phase1 import CatAnagraficaMatch, CatAnagraficaUtenzaSummary, CatIntestatarioResponse
+from app.modules.catasto.services import colture as colture_service
+from app.modules.catasto.services import import_distretti_excel as import_distretti_excel_module
+from app.modules.catasto.services import indici_overview as indici_overview_service
+from app.modules.catasto.services.ade_wfs import (
+    AdeWfsBbox,
+    AdeWfsClient,
+    create_ade_sync_run,
+    parse_national_cadastral_reference,
+    parse_wfs_feature_collection,
+    prepare_ade_sync_runs_for_recovery,
+    split_bbox,
+)
+from app.modules.catasto.services.comuni_reference import load_comuni_reference
+from app.modules.catasto.services.import_capacitas import (
+    CapacitasImportDuplicateError,
+    import_capacitas_excel,
+)
+from app.modules.catasto.services.import_distretti_excel import import_distretti_excel
+from app.modules.catasto.services.meter_reading_import_service import (
+    import_meter_readings,
+    prepare_meter_readings_import,
+)
+from app.modules.catasto.services.meter_reading_linker import normalize_tax_code
+from app.modules.catasto.services.meter_reading_parser import parse_meter_readings_excel
 from app.modules.catasto.services.validation import (
     validate_codice_fiscale,
     validate_comune,
     validate_superficie,
+)
+from app.modules.elaborazioni.capacitas.models import (
+    CapacitasAnagraficaDetail,
+    CapacitasIntestatario,
+    CapacitasLookupOption,
+    CapacitasTerreniSearchResult,
+    CapacitasTerrenoCertificato,
+)
+from app.modules.ruolo.models import RuoloAvviso, RuoloImportJob, RuoloParticella, RuoloPartita
+from app.modules.utenze.models import (
+    AnagraficaCompany,
+    AnagraficaPerson,
+    AnagraficaPersonSnapshot,
+    AnagraficaSubject,
+)
+from app.schemas.catasto_phase1 import (
+    CatAnagraficaMatch,
+    CatAnagraficaUtenzaSummary,
+    CatIntestatarioResponse,
 )
 from app.services.elaborazioni_credentials import ElaborazioneCredentialNotFoundError
 from tests.catasto_fixtures import (
@@ -398,8 +421,8 @@ def test_ade_wfs_alignment_report_route_returns_report(monkeypatch: pytest.Monke
             "status": "completed",
             "requested_bbox": {"min_lon": 8.58, "min_lat": 39.88, "max_lon": 8.59, "max_lat": 39.89},
             "geometry_threshold_m": geometry_threshold_m,
-            "started_at": datetime.now(timezone.utc),
-            "completed_at": datetime.now(timezone.utc),
+            "started_at": datetime.now(UTC),
+            "completed_at": datetime.now(UTC),
             "counters": {
                 "staged_particelle": 3,
                 "allineate": 1,
@@ -628,8 +651,8 @@ def test_ade_wfs_alignment_history_route_returns_runs(monkeypatch: pytest.Monkey
                     "skipped_missing_comune": 0,
                 },
                 "warnings": [],
-                "started_at": datetime.now(timezone.utc),
-                "completed_at": datetime.now(timezone.utc),
+                "started_at": datetime.now(UTC),
+                "completed_at": datetime.now(UTC),
             }
         ],
     )
@@ -666,8 +689,8 @@ def test_ade_wfs_alignment_history_detail_route_returns_changes(monkeypatch: pyt
                 "skipped_missing_comune": 0,
             },
             "warnings": [],
-            "started_at": datetime.now(timezone.utc),
-            "completed_at": datetime.now(timezone.utc),
+            "started_at": datetime.now(UTC),
+            "completed_at": datetime.now(UTC),
             "changes": [
                 {
                     "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
@@ -683,7 +706,7 @@ def test_ade_wfs_alignment_history_detail_route_returns_changes(monkeypatch: pyt
                     "distance_m": 2.5,
                     "before_state": {"source_type": "shapefile", "suppressed": False},
                     "after_state": {"source_type": "ade_wfs", "suppressed": False},
-                    "created_at": datetime.now(timezone.utc),
+                    "created_at": datetime.now(UTC),
                 }
             ],
         },
@@ -750,7 +773,7 @@ def test_ade_wfs_mark_failed_route_rejects_completed_run() -> None:
             upserted=10,
             with_geometry=10,
             created_by=1,
-            completed_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(UTC),
         )
         db.add(run)
         db.commit()
@@ -940,8 +963,8 @@ def seed_additional_distretto_kpi_data(db: Session) -> None:
         righe_importate=1,
         righe_anomalie=0,
         created_by=1,
-        created_at=datetime(2026, 4, 27, tzinfo=timezone.utc),
-        completed_at=datetime(2026, 4, 27, 12, 0, tzinfo=timezone.utc),
+        created_at=datetime(2026, 4, 27, tzinfo=UTC),
+        completed_at=datetime(2026, 4, 27, 12, 0, tzinfo=UTC),
     )
     comune_arborea = db.query(CatComune).filter(CatComune.cod_comune_capacitas == 165).one()
     comune_cabras = db.query(CatComune).filter(CatComune.cod_comune_capacitas == 212).one()
@@ -1994,7 +2017,7 @@ def test_catasto_indici_overview_prefers_coltura_row_when_latest_row_is_summary_
                 sup_catastale_ha=Decimal("1.2000"),
                 sup_irrigata_ha=Decimal("0.9000"),
                 importo_irrig=Decimal("90"),
-                created_at=datetime(2026, 7, 3, 14, 28, tzinfo=timezone.utc),
+                created_at=datetime(2026, 7, 3, 14, 28, tzinfo=UTC),
             ),
             RuoloParticella(
                 partita_id=partita.id,
@@ -2006,7 +2029,7 @@ def test_catasto_indici_overview_prefers_coltura_row_when_latest_row_is_summary_
                 sup_catastale_ha=Decimal("1.2000"),
                 importo_manut=Decimal("100"),
                 importo_ist=Decimal("40"),
-                created_at=datetime(2026, 7, 3, 14, 31, tzinfo=timezone.utc),
+                created_at=datetime(2026, 7, 3, 14, 31, tzinfo=UTC),
             ),
         ]
     )
@@ -2038,7 +2061,11 @@ def test_catasto_indici_overview_prefers_coltura_row_when_latest_row_is_summary_
 
 
 def test_catasto_indici_metadata_normalizes_district_code_variants() -> None:
-    from app.modules.catasto.services.indici import get_indice_metadata, list_distretti_for_indice, normalize_num_distretto
+    from app.modules.catasto.services.indici import (
+        get_indice_metadata,
+        list_distretti_for_indice,
+        normalize_num_distretto,
+    )
 
     assert normalize_num_distretto("8") == "08"
     assert normalize_num_distretto(" 08 ") == "08"
@@ -3015,7 +3042,7 @@ def test_catasto_colture_overview_deduplicates_latest_role_row_per_particella_an
                 coltura="Mais",
                 sup_irrigata_ha=Decimal("0.7"),
                 importo_manut=Decimal("70"),
-                created_at=datetime(2026, 1, 10, tzinfo=timezone.utc),
+                created_at=datetime(2026, 1, 10, tzinfo=UTC),
             ),
             RuoloParticella(
                 partita_id=partita.id,
@@ -3026,7 +3053,7 @@ def test_catasto_colture_overview_deduplicates_latest_role_row_per_particella_an
                 coltura="Mais",
                 sup_irrigata_ha=Decimal("1.1"),
                 importo_manut=Decimal("110"),
-                created_at=datetime(2026, 1, 11, tzinfo=timezone.utc),
+                created_at=datetime(2026, 1, 11, tzinfo=UTC),
             ),
         ]
     )
@@ -3092,7 +3119,7 @@ def test_catasto_colture_overview_merges_summary_and_crop_rows_for_same_particel
                 coltura="Mais",
                 sup_irrigata_ha=Decimal("0.9000"),
                 importo_irrig=Decimal("90"),
-                created_at=datetime(2026, 7, 3, 14, 28, tzinfo=timezone.utc),
+                created_at=datetime(2026, 7, 3, 14, 28, tzinfo=UTC),
             ),
             RuoloParticella(
                 partita_id=partita.id,
@@ -3103,7 +3130,7 @@ def test_catasto_colture_overview_merges_summary_and_crop_rows_for_same_particel
                 coltura=None,
                 importo_manut=Decimal("100"),
                 importo_ist=Decimal("40"),
-                created_at=datetime(2026, 7, 3, 14, 31, tzinfo=timezone.utc),
+                created_at=datetime(2026, 7, 3, 14, 31, tzinfo=UTC),
             ),
         ]
     )
@@ -4399,7 +4426,7 @@ def test_dashboard_summary_endpoint_returns_catasto_control_room() -> None:
     db = TestingSessionLocal()
     try:
         batch = db.query(CatImportBatch).filter(CatImportBatch.hash_file == "seed-hash").one()
-        batch.completed_at = datetime.now(timezone.utc)
+        batch.completed_at = datetime.now(UTC)
         utenza = db.query(CatUtenzaIrrigua).filter(CatUtenzaIrrigua.cco == "UT-SEED-001").one()
         ruolo_job = RuoloImportJob(anno_tributario=2025, status="completed")
         db.add(ruolo_job)
@@ -4467,7 +4494,7 @@ def test_dashboard_and_distretto_kpi_use_only_active_capacitas_snapshot() -> Non
     db = TestingSessionLocal()
     try:
         previous_batch = db.query(CatImportBatch).filter(CatImportBatch.hash_file == "seed-hash").one()
-        previous_batch.completed_at = datetime(2026, 4, 28, tzinfo=timezone.utc)
+        previous_batch.completed_at = datetime(2026, 4, 28, tzinfo=UTC)
         comune = db.query(CatComune).filter(CatComune.cod_comune_capacitas == 165).one()
         particella = db.query(CatParticella).filter(CatParticella.foglio == "5", CatParticella.particella == "120").one()
 
@@ -4481,8 +4508,8 @@ def test_dashboard_and_distretto_kpi_use_only_active_capacitas_snapshot() -> Non
             righe_importate=1,
             righe_anomalie=1,
             created_by=1,
-            created_at=datetime(2026, 4, 29, tzinfo=timezone.utc),
-            completed_at=datetime(2026, 4, 29, 12, 0, tzinfo=timezone.utc),
+            created_at=datetime(2026, 4, 29, tzinfo=UTC),
+            completed_at=datetime(2026, 4, 29, 12, 0, tzinfo=UTC),
         )
         db.add(current_batch)
         db.flush()
@@ -4726,8 +4753,8 @@ def test_import_metadata_scoped_to_capacitas_ruolo(monkeypatch: pytest.MonkeyPat
                 righe_importate=1,
                 righe_anomalie=0,
                 created_by=1,
-                created_at=datetime(2026, 5, 1, tzinfo=timezone.utc),
-                completed_at=datetime(2026, 5, 1, 12, 0, tzinfo=timezone.utc),
+                created_at=datetime(2026, 5, 1, tzinfo=UTC),
+                completed_at=datetime(2026, 5, 1, 12, 0, tzinfo=UTC),
             )
         )
         db.commit()
@@ -5013,7 +5040,7 @@ def test_particella_detail_history_utenze_and_anomalie_endpoints() -> None:
                 codice_fiscale="RSSMRA80A01H501Z",
                 comune_residenza="Uras",
                 indirizzo="Via Vecchia 3",
-                collected_at=datetime.now(timezone.utc),
+                collected_at=datetime.now(UTC),
             )
         )
         particella_id = particella.id
@@ -5024,11 +5051,11 @@ def test_particella_detail_history_utenze_and_anomalie_endpoints() -> None:
             pvc="097",
             com="289",
             partita_code="UT-SEED-001/38/00000",
-            collected_at=datetime.now(timezone.utc),
+            collected_at=datetime.now(UTC),
         )
         db.add(certificato)
         db.flush()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         db.add(
             CatCapacitasIntestatario(
                 certificato_id=certificato.id,
@@ -5231,7 +5258,7 @@ def test_particella_consorzio_filters_out_zero_share_owner_titles() -> None:
             )
         )
 
-        now = datetime(2026, 5, 11, 10, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 5, 11, 10, 0, tzinfo=UTC)
         db.add_all(
             [
                 CatUtenzaIntestatario(
@@ -5353,7 +5380,7 @@ def test_particelle_endpoint_supports_intestatario_search_on_annual_owners() -> 
     try:
         seed_anomalie_workflow_data(db)
         utenza = db.query(CatUtenzaIrrigua).filter(CatUtenzaIrrigua.cco == "UT-ANOM-10-2025").one()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         db.add(
             CatUtenzaIntestatario(
                 utenza_id=utenza.id,
@@ -5569,7 +5596,7 @@ def test_gis_delivery_point_popup_returns_operational_details() -> None:
             has_meter=True,
             source_dataset="2026_DEF",
             source_file="D24_Punti_Consegna_2026.shp",
-            source_updated_at=datetime.now(timezone.utc),
+            source_updated_at=datetime.now(UTC),
             source_x=Decimal("1462222.773"),
             source_y=Decimal("4398240.157"),
             source_payload_json={"PUNTO_CON": "7W_11-20B", "COD_CONT": "10993"},
@@ -5624,7 +5651,7 @@ def test_gis_popup_returns_latest_visible_titolare() -> None:
                 CatUtenzaIntestatario(
                     utenza_id=utenza.id,
                     anno_riferimento=2026,
-                    collected_at=datetime.now(timezone.utc),
+                    collected_at=datetime.now(UTC),
                     codice_fiscale="IGNORARE00A00G113X",
                     denominazione="INTESTATARIO DA IGNORARE",
                     titoli="0/0",
@@ -5632,7 +5659,7 @@ def test_gis_popup_returns_latest_visible_titolare() -> None:
                 CatUtenzaIntestatario(
                     utenza_id=utenza.id,
                     anno_riferimento=2026,
-                    collected_at=datetime.now(timezone.utc),
+                    collected_at=datetime.now(UTC),
                     codice_fiscale="VRDGPP80A01G113B",
                     denominazione="VERDI GIUSEPPE",
                     titoli="Proprieta 1/1",
@@ -5680,50 +5707,33 @@ def test_gis_popup_falls_back_to_live_capacitas_for_missing_titolare(
                 cod_comune_capacitas=particella.cod_comune_capacitas,
                 foglio=particella.foglio,
                 particella=particella.particella,
+                cod_frazione=1,
                 cco="UT-GIS-LIVE-2026",
                 denominazione=None,
                 codice_fiscale=None,
             )
         )
+        db.add(CatCapacitasCertificato(
+            cco="UT-GIS-LIVE-2026", com="165", pvc="097", fra="01", ccs="00000",
+            collected_at=datetime.now(UTC),
+        ))
+        parcel_key = (particella.nome_comune, particella.foglio, particella.particella, particella.subalterno)
         db.commit()
         particella_id = str(particella.id)
     finally:
         db.close()
 
-    async def fake_enrich_match(self, p: CatParticella, match: CatAnagraficaMatch) -> CatAnagraficaMatch:
-        match.intestatari = [
-            CatIntestatarioResponse(
-                id=uuid4(),
-                codice_fiscale="RSSMRA80A01H501U",
-                denominazione="Rossi Mario",
-                tipo="PF",
-                cognome="Rossi",
-                nome="Mario",
-                data_nascita=date(1980, 1, 1),
-                luogo_nascita="Oristano",
-                indirizzo="Via Roma 1",
-                comune_residenza="Oristano",
-                cap="09170",
-                email=None,
-                telefono=None,
-                ragione_sociale=None,
-                source="capacitas",
-                last_verified_at=None,
-                deceduto=None,
-            )
-        ]
-        return match
-
-    async def fake_close(self) -> None:
-        return None
+    async def fake_fetch_certificate(self, *context):
+        assert context == ("UT-GIS-LIVE-2026", "165", "097", "01", "00000")
+        return CapacitasTerrenoCertificato.model_validate({
+            "comune_label": parcel_key[0],
+            "terreni": [{"foglio": parcel_key[1], "particella": parcel_key[2], "sub": parcel_key[3]}],
+            "intestatari": [{"codice_fiscale": "RSSMRA80A01H501U", "denominazione": "Rossi Mario"}],
+        })
 
     monkeypatch.setattr(
-        "app.modules.catasto.routes.anagrafica._CapacitasLiveResolver.enrich_match",
-        fake_enrich_match,
-    )
-    monkeypatch.setattr(
-        "app.modules.catasto.routes.anagrafica._CapacitasLiveResolver.close",
-        fake_close,
+        "app.modules.catasto.routes.anagrafica._CapacitasLiveResolver._fetch_certificato",
+        fake_fetch_certificate,
     )
 
     response = client.get(
@@ -5992,7 +6002,6 @@ def test_bulk_search_presente_consorzio_true_when_utenza_without_consorzio_unit(
         )
         db.add(particella)
         db.flush()
-        particella_id = particella.id
         db.add(
             CatUtenzaIrrigua(
                 import_batch_id=batch.id,
@@ -6034,7 +6043,7 @@ def test_bulk_search_anagrafica_authoritative_sanitizes_particella_intestatari_w
     db = TestingSessionLocal()
     try:
         utenza = db.query(CatUtenzaIrrigua).filter(CatUtenzaIrrigua.cco == "UT-SEED-001").one()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         db.add_all(
             [
                 CatUtenzaIntestatario(
@@ -6215,7 +6224,7 @@ def test_bulk_search_anagrafica_uses_exact_cert_context_for_reused_cco() -> None
             pvc="097",
             fra="31",
             ccs="00000",
-            collected_at=datetime(2026, 5, 5, 6, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 5, 6, 0, tzinfo=UTC),
         )
         right_cert = CatCapacitasCertificato(
             cco="000000074",
@@ -6223,7 +6232,7 @@ def test_bulk_search_anagrafica_uses_exact_cert_context_for_reused_cco() -> None
             pvc="097",
             fra="38",
             ccs="00000",
-            collected_at=datetime(2026, 4, 30, 13, 37, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 4, 30, 13, 37, tzinfo=UTC),
         )
         db.add_all([wrong_cert, right_cert])
         db.flush()
@@ -6290,7 +6299,6 @@ def test_bulk_search_anagrafica_uses_latest_utenza_context_when_cco_exists_on_mu
         )
         db.add(particella)
         db.flush()
-        particella_id = particella.id
         db.add(
             CatUtenzaIrrigua(
                 import_batch_id=batch.id,
@@ -6313,7 +6321,7 @@ def test_bulk_search_anagrafica_uses_latest_utenza_context_when_cco_exists_on_mu
             pvc="097",
             fra="31",
             ccs="00000",
-            collected_at=datetime(2026, 5, 7, 9, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 7, 9, 0, tzinfo=UTC),
         )
         right_cert = CatCapacitasCertificato(
             cco="000000252",
@@ -6321,7 +6329,7 @@ def test_bulk_search_anagrafica_uses_latest_utenza_context_when_cco_exists_on_mu
             pvc="097",
             fra="38",
             ccs="00000",
-            collected_at=datetime(2026, 5, 6, 9, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 6, 9, 0, tzinfo=UTC),
         )
         db.add_all([wrong_cert, right_cert])
         db.flush()
@@ -6388,7 +6396,6 @@ def test_bulk_search_anagrafica_live_authoritative_does_not_fallback_to_latest_u
         )
         db.add(particella)
         db.flush()
-        particella_id = particella.id
         db.add(
             CatUtenzaIrrigua(
                 import_batch_id=batch.id,
@@ -6597,7 +6604,6 @@ def test_bulk_search_anagrafica_does_not_reuse_foreign_cert_context_when_latest_
         )
         db.add(particella)
         db.flush()
-        particella_id = particella.id
         db.add(
             CatUtenzaIrrigua(
                 import_batch_id=batch.id,
@@ -6620,7 +6626,7 @@ def test_bulk_search_anagrafica_does_not_reuse_foreign_cert_context_when_latest_
             pvc="097",
             fra="06",
             ccs="00000",
-            collected_at=datetime(2026, 5, 7, 9, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 7, 9, 0, tzinfo=UTC),
             ruolo_status="iscrivibile",
             utenza_status="non_iscritta",
         )
@@ -6720,7 +6726,7 @@ def test_bulk_search_anagrafica_prefers_live_sync_over_foreign_cco_snapshot_when
                 pvc="097",
                 fra="37",
                 ccs="00000",
-                collected_at=datetime(2026, 5, 12, 15, 20, tzinfo=timezone.utc),
+                collected_at=datetime(2026, 5, 12, 15, 20, tzinfo=UTC),
                 ruolo_status="Iscrivibile a ruolo",
                 utenza_status="Lista 1",
             )
@@ -6843,7 +6849,7 @@ def test_bulk_search_anagrafica_matches_zero_padded_cert_context_with_numeric_la
             pvc="097",
             fra="33",
             ccs="00000",
-            collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=UTC),
             ruolo_status="Iscrivibile a ruolo",
             utenza_status="Lista 1",
         )
@@ -6932,7 +6938,7 @@ def test_resolve_particella_cert_context_does_not_fallback_to_cco_only_snapshot(
                 pvc="097",
                 fra="33",
                 ccs="00000",
-                collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=timezone.utc),
+                collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=UTC),
                 ruolo_status="Iscrivibile a ruolo",
                 utenza_status="Lista 1",
             )
@@ -6960,7 +6966,7 @@ def test_find_certificato_snapshot_requires_explicit_context_and_rejects_cco_onl
             pvc="097",
             fra="33",
             ccs="00000",
-            collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=UTC),
             ruolo_status="Iscrivibile a ruolo",
             utenza_status="Lista 1",
         )
@@ -6982,7 +6988,7 @@ def test_load_intestatari_from_cert_context_returns_empty_for_cco_only_lookup() 
             pvc="097",
             fra="33",
             ccs="00000",
-            collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=UTC),
         )
         db.add(cert)
         db.flush()
@@ -7065,7 +7071,7 @@ def test_bulk_search_anagrafica_does_not_use_cco_only_cert_snapshot_for_owners()
             pvc="097",
             fra="33",
             ccs="00000",
-            collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 18, 9, 21, 1, tzinfo=UTC),
             ruolo_status="Iscrivibile a ruolo",
             utenza_status="Lista 1",
         )
@@ -7176,7 +7182,7 @@ def test_bulk_search_anagrafica_ignores_deadlock_cert_snapshot_and_uses_previous
                 "terreni": [{"foglio": "20", "particella": "185", "sub": "A"}],
                 "raw_text": "PARTITA: 014000486/14/00000 - SANTA GIUSTA - STATO: Iscrivibile a ruolo",
             },
-            collected_at=datetime(2026, 5, 18, 7, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 18, 7, 0, tzinfo=UTC),
         )
         db.add(valid_cert)
         db.flush()
@@ -7205,7 +7211,7 @@ def test_bulk_search_anagrafica_ignores_deadlock_cert_snapshot_and_uses_previous
                     "terreni": [],
                     "raw_text": "Errore La transazione e stata interrotta a causa di un deadlock. Ripetere la transazione.",
                 },
-                collected_at=datetime(2026, 5, 18, 8, 0, tzinfo=timezone.utc),
+                collected_at=datetime(2026, 5, 18, 8, 0, tzinfo=UTC),
             )
         )
         db.commit()
@@ -7295,8 +7301,6 @@ def test_bulk_search_anagrafica_exposes_cert_context_from_occupancy_even_when_la
                 valid_from=date(2015, 1, 1),
             )
         )
-        particella_id = particella.id
-        comune_id = comune.id
         db.commit()
     finally:
         db.close()
@@ -7888,7 +7892,7 @@ def test_bulk_search_job_upload_csv_creates_pending_job() -> None:
 def test_bulk_search_anagrafica_sub_matches_preserve_case_variants() -> None:
     db = TestingSessionLocal()
     try:
-        batch = db.query(CatImportBatch).filter(CatImportBatch.hash_file == "seed-hash").one()
+        db.query(CatImportBatch).filter(CatImportBatch.hash_file == "seed-hash").one()
         comune = CatComune(
             nome_comune="Santa Giusta",
             codice_catastale="I205",
@@ -7970,7 +7974,7 @@ def test_bulk_search_anagrafica_sub_matches_preserve_case_variants() -> None:
             pvc="097",
             fra="14",
             ccs="00000",
-            collected_at=datetime.now(timezone.utc),
+            collected_at=datetime.now(UTC),
         )
         db.add(cert)
         db.flush()
@@ -8051,7 +8055,7 @@ def test_bulk_search_anagrafica_sub_historical_falls_back_to_current_base_owner(
             pvc="097",
             fra="14",
             ccs="00000",
-            collected_at=datetime.now(timezone.utc),
+            collected_at=datetime.now(UTC),
         )
         db.add(base_cert)
         db.flush()
@@ -8168,7 +8172,7 @@ def test_bulk_search_anagrafica_live_enriches_sub_matches(
             pvc="097",
             fra="14",
             ccs="00000",
-            collected_at=datetime.now(timezone.utc),
+            collected_at=datetime.now(UTC),
         )
         db.add(stale_cert)
         db.flush()
@@ -8313,7 +8317,7 @@ def test_bulk_search_anagrafica_live_authoritative_still_syncs_when_only_local_o
             pvc="097",
             fra="06",
             ccs="00000",
-            collected_at=datetime(2026, 5, 7, 9, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 7, 9, 0, tzinfo=UTC),
         )
         db.add(wrong_cert)
         db.flush()
@@ -9024,7 +9028,7 @@ def test_bulk_search_anagrafica_swapped_terralba_b_looks_up_arborea(
 ) -> None:
     db = TestingSessionLocal()
     try:
-        comune_arborea = db.query(CatComune).filter(CatComune.codice_catastale == "A357").one()
+        db.query(CatComune).filter(CatComune.codice_catastale == "A357").one()
         comune_terralba = CatComune(
             nome_comune="Terralba",
             codice_catastale="L122",
@@ -9512,7 +9516,7 @@ def test_import_summary_endpoint_returns_status_counters() -> None:
     db = TestingSessionLocal()
     try:
         completed_batch = db.query(CatImportBatch).filter(CatImportBatch.hash_file == "seed-hash").one()
-        completed_batch.completed_at = datetime.now(timezone.utc)
+        completed_batch.completed_at = datetime.now(UTC)
         db.add_all(
             [
                 CatImportBatch(
@@ -9571,7 +9575,7 @@ def test_import_summary_endpoint_returns_status_counters() -> None:
 def test_import_history_and_summary_support_shapefile_distretti_batches() -> None:
     db = TestingSessionLocal()
     try:
-        completed_at = datetime.now(timezone.utc)
+        completed_at = datetime.now(UTC)
         db.add_all(
             [
                 CatImportBatch(
@@ -9837,7 +9841,7 @@ def test_run_import_rolls_back_partial_rows_on_failure(monkeypatch: pytest.Monke
                     "sup_irrigabile_mq": 100,
                     "importo_0648": 10,
                     "importo_0985": 20,
-                    "created_at": datetime.now(timezone.utc),
+                    "created_at": datetime.now(UTC),
                 }
             ],
             render_nulls=True,
@@ -10170,7 +10174,7 @@ def test_catasto_capacitas_snapshots_can_be_persisted() -> None:
             bac_descr="Distretto Arborea",
             row_visual_state="current_black",
             raw_payload_json={"contribuente": "0A1103877", "anno": 2025},
-            collected_at=datetime(2026, 4, 23, 10, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 4, 23, 10, 0, tzinfo=UTC),
         )
         db.add(terreno_row)
 
@@ -10186,7 +10190,7 @@ def test_catasto_capacitas_snapshots_can_be_persisted() -> None:
             ruolo_status="corrente",
             raw_html="<html>certificato</html>",
             parsed_json={"riordino": "R.F. 23/8099"},
-            collected_at=datetime(2026, 4, 23, 10, 5, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 4, 23, 10, 5, tzinfo=UTC),
         )
         db.add(certificato)
         db.flush()
@@ -10203,7 +10207,7 @@ def test_catasto_capacitas_snapshots_can_be_persisted() -> None:
             irridist="10",
             raw_html="<html>dettaglio</html>",
             parsed_json={"porzione": "A"},
-            collected_at=datetime(2026, 4, 23, 10, 10, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 4, 23, 10, 10, tzinfo=UTC),
         )
         db.add(dettaglio)
         db.commit()
@@ -12117,7 +12121,7 @@ def test_meter_reading_import_creates_anomalia_for_cont_no_tes_without_cf() -> N
 def test_meter_reading_import_keeps_open_anomalie_from_other_districts() -> None:
     db = TestingSessionLocal()
     try:
-        distretto_sinis = db.execute(select(CatDistretto).where(CatDistretto.num_distretto == "1")).scalar_one()
+        db.execute(select(CatDistretto).where(CatDistretto.num_distretto == "1")).scalar_one()
         distretto_dieci = db.execute(select(CatDistretto).where(CatDistretto.num_distretto == "10")).scalar_one()
         other_anomalia = CatAnomalia(
             anno_campagna=2025,

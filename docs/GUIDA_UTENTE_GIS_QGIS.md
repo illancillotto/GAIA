@@ -1,7 +1,7 @@
 # Guida utente GIS e QGIS
 
 **GAIA · Consorzio di Bonifica dell'Oristanese**<br>
-Versione 1.0 · 7 ottobre 2026
+Versione 1.1 · 27 novembre 2026
 
 Questa guida accompagna l'operatore nella consultazione delle mappe GAIA e
 nell'apertura del progetto QGIS. Le funzioni di amministrazione, import e
@@ -50,6 +50,10 @@ Per cercare particelle, distretti e contesto territoriale apri **Catasto → GIS
 ![GIS Catasto](assets/gis-guida-utente/12-gaia-catasto.png)
 
 La ricerca consente di orientarsi nel comprensorio. La console mostra i risultati e consente di applicare i filtri. Seleziona una particella per aprire il dettaglio e, quando abilitato, la scheda territoriale.
+
+**Da telefono.** Apri **Cerca**, scegli il risultato e tocca la particella evidenziata. La ricerca si richiude e la scheda mostra il riferimento catastale, lo stato del ruolo e l’intestazione disponibile. **Utenza** indica il soggetto associato all’utenza irrigua. Per consultare superficie, quote, anomalie e azioni disponibili tocca **Mostra tutti i dati**. Puoi scorrere la scheda, ridurla o chiuderla per tornare alla mappa.
+
+In orizzontale la scheda si apre sul lato destro. Per usare tutta l’area dello schermo seleziona **Vista estesa**. Il pulsante **Chiudi** riporta alla vista normale.
 
 ![Console GIS Catasto](assets/gis-guida-utente/16-gaia-console.png)
 

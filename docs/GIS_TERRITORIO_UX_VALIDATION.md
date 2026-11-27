@@ -101,7 +101,7 @@ GAIA, dal Catasto ufficiale e dal Territorio."
 
 Registrare:
 
-- tempo per trovare `Interroga punto` e capire che serve un clic in mappa;
+- tempo per selezionare la particella in mappa e aprire **Dati territoriali sul punto** dalla scheda, espandendo prima il riepilogo su telefono;
 - ordine con cui legge `GAIA`, `Catasto ufficiale`, `Territorio`;
 - capacita di associare ogni risultato alla sua attribuzione;
 - eventuale interpretazione della scheda come certificazione.
@@ -274,6 +274,6 @@ PLAYWRIGHT_GIS_TERRITORIO_ENABLED=true \
   npm run test:e2e -- tests/e2e/gis-territorio.spec.ts --project=chromium
 ```
 
-Il test effettua login mock con `module_gis`, simula i flag Territorio attivi e
-intercetta catalogo, proxy, interrogazione, scheda e QGIS. Non contatta RAS o
-AdE e resta saltato quando il flag Playwright non e impostato.
+La suite usa un accesso simulato con `module_gis` e risposte locali per catalogo, proxy, interrogazione, scheda e QGIS. Il flag abilita i due smoke opzionali. I quattro scenari touch si eseguono anche senza il flag, su Chromium a 320×568, 360×640, 390×844 e 844×390.
+
+Ogni scenario verifica i sei comandi e la navigazione, la chiusura della ricerca dopo la selezione, l’apertura con un tocco e la visibilità dell’intestazione. Verifica inoltre l’accesso all’ultima azione della scheda, la riduzione, la chiusura, la console e la rotazione in vista estesa. Per il collaudo su dispositivo fisico ripetere la sequenza e registrare modello, browser e orientamento.

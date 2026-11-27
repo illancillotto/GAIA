@@ -17,7 +17,7 @@ export function GisBasemapControl({ basemap, onBasemapChange, googleTilesConfigu
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="relative flex items-center">
+    <div data-gis-basemap className="relative flex items-center">
       <button type="button" aria-label="Sfondo mappa" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${open ? "border-emerald-300 bg-emerald-100 text-emerald-950" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`} title="Sfondo mappa">
         <span aria-hidden="true" className="material-symbols-outlined text-[18px]">layers</span>
         <span className="hidden 2xl:inline">Sfondo</span>
@@ -63,7 +63,7 @@ export default function GisWorkspace({ children, consoleOpen, onConsoleChange, o
 
   return (
     <div ref={ref} className={`${styles.workspace} relative -mx-4 -mb-4 -mt-4 flex min-h-0 flex-col overflow-hidden bg-[#101b17] md:-mx-7 md:-mb-6 md:-mt-6`} data-console-open={consoleOpen}>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-y border-slate-200 bg-white px-3 py-2">
+      <div data-gis-toolbar className="flex shrink-0 items-center justify-between gap-2 border-y border-slate-200 bg-white px-3 py-2">
         <h2 className="text-xs font-bold tracking-widest text-emerald-900">GAIA GIS</h2>
         <div className="flex min-w-0 items-center gap-2">
           <div id="gis-toolbar-tools" className="flex shrink-0 items-center gap-1" />
