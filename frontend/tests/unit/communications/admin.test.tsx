@@ -209,3 +209,27 @@ it("distinguishes worker liveness, transport enablement and provider state; paus
   await act(async () => { vi.advanceTimersByTime(10000); });
   timed.unmount();
 });
+
+it("previews pending operations and refreshes the open detail without queue commands", async () => {
+  const queued = { id: "1", kind: "dispatch_pec", account: "Tributi", channel: "pec", created_at: "2026-11-30T16:12:51Z", notice_number: "2021-42", recipient: "ufficio@example.test" };
+  const preview = {
+    total: 3, dispatches: 1,
+    items: [queued, { ...queued, id: "2", kind: "test", recipient: null, notice_number: null }, { ...queued, id: "3", kind: "altro", recipient: null, notice_number: null }],
+  };
+  const monitor = { paused: true, transport_enabled: false, queues: { pending: 3 }, pending_preview: preview };
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path === "/admin/monitor" ? { ...monitor } : []));
+  render(<AdminPage />);
+  fireEvent.click(await screen.findByText(/Anteprima coda · Spedizioni: 1 · Operazioni di servizio: 2/));
+  expect(screen.getByRole("cell", { name: queued.recipient })).toBeVisible();
+  expect(screen.getByText("2021-42")).toBeVisible();
+  expect(screen.getByText("Invio PEC")).toBeVisible();
+  expect(screen.getByText("Test SMTP e IMAP")).toBeVisible();
+  expect(screen.getByText("altro")).toBeVisible();
+  expect(screen.getAllByText(/17:12:51/)[0]).toBeVisible();
+  expect(screen.getByText(/3 di 3 operazioni/)).toBeVisible();
+  monitor.pending_preview = { total: 0, dispatches: 0, items: [] };
+  fireEvent.click(screen.getByText("Aggiorna monitoraggio"));
+  await screen.findByText("Nessuna operazione in attesa.");
+  expect(screen.queryByText(queued.recipient)).toBeNull();
+  expect(mocks.api.mock.calls.every((call) => call.length === 2)).toBe(true);
+});

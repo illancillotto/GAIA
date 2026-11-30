@@ -171,6 +171,10 @@ for (const channel of ["pec", "email"] as const) for (const scenario of ["storic
   expect(drafts).toBe(0);
   const review = panel.getByRole("button", { name: "Verifica blocchi derogabili" });
   if (exceptional) {
+    await expect(review).toBeVisible();
+    const button = (await review.boundingBox())!;
+    expect(button.y).toBeGreaterThanOrEqual(warning.y + warning.height);
+    expect(button.y + button.height).toBeLessThanOrEqual(account.y);
     await review.click();
     const create = panel.getByRole("button", { name: "Crea bozza in deroga" });
     await expect(create).toBeDisabled();

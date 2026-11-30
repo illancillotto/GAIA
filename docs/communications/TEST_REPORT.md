@@ -1,5 +1,15 @@
 # Report di collaudo iniziale — 2026-11-03
 
+## Anteprima della coda e composizione in deroga
+
+| Comportamento | Verifica |
+| --- | --- |
+| Monitor riservato agli amministratori, coda vuota, spedizione con avviso e destinatario, operazioni di casella senza messaggio, passaggio a processing | `backend/tests/communications/test_queue_monitor.py` |
+| Totali completi oltre il limite di 50 righe e ordine deterministico per data e ID | `backend/tests/communications/test_queue_monitor.py` |
+| Conteggi distinti, orario italiano, apertura del dettaglio, aggiornamento e coda svuotata | `frontend/tests/unit/communications/admin.test.tsx` |
+| Apertura da tastiera del monitor a larghezza desktop e mobile, tipi di operazione, aggiornamento senza comandi sulla coda | `frontend/tests/e2e/communications-queue-preview.spec.ts` |
+| Posizione della deroga tra avviso di blocco e account, accesso secondo ruolo e creazione bozza con revisione | `frontend/tests/e2e/communications.spec.ts` |
+
 ## Ciclo avvisi 2021 del 30 novembre 2026
 
 | Comportamento | Verifica |

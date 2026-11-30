@@ -86,7 +86,7 @@ export function NewCommunication({ workspace, channel, canEdit, token, superAdmi
   const repair = useSourceRepair(token, selected?.id || "", compose.expected_source_sha256, template.retry);
   if (!selected || !canEdit) return <div className="space-y-2 p-4"><h2 className="text-lg font-semibold">Composizione e documento</h2><p className="text-sm text-slate-600">Clicca un avviso nell&apos;elenco: qui troverai i campi dell&apos;avviso selezionato e l&apos;anteprima del PDF.</p></div>;
   return <section aria-label="Nuova comunicazione" className="min-w-0 space-y-3 rounded-2xl border bg-white p-3"><header><h2 className="font-semibold">Componi avviso {selected.notice_number}</h2><p className="break-words text-sm"><strong>{selected.display_name}</strong> · CF {selected.tax_code} · {selected.year} · {selected.amount} €</p></header>
-      {template.blocked && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900"><strong>Invio bloccato:</strong> {template.blocked}. Verifica la posizione nel Registro avvisi e aggiorna gli stati.</p>}
+      <EligibilityNotice workspace={workspace} selected={selected} token={token} channel={channel} superAdmin={superAdmin} template={template} repair={repair} />
       <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <label className="block min-w-0">Account<select className="mt-1 block w-full rounded border p-2" value={compose.account_id} onChange={(event) => setCompose({ ...compose, account_id: event.target.value })}><option value="">Predefinito autorizzato</option>{data.accounts.filter((account) => account.channel === channel).map((account) => <option value={account.id} key={account.id}>{account.name} · {account.sender}</option>)}</select></label>
       <label className="block min-w-0">Recapito verificato<input type="email" className="mt-1 block w-full rounded border p-2" value={compose.recipient} onChange={(event) => setCompose({ ...compose, recipient: event.target.value })} /></label>
@@ -101,17 +101,17 @@ export function NewCommunication({ workspace, channel, canEdit, token, superAdmi
       {template.incomplete && <p role="alert" className="text-sm text-amber-900">Testo incompleto: dati mancanti nel documento ({template.incomplete}). Verifica i dati e il PDF prima di creare la bozza.</p>}
       {template.incomplete.includes("utenza") && <button className="btn-secondary" disabled={repair.busy || !compose.expected_source_sha256} onClick={() => void repair.complete()}>Crea nuova revisione PDF con credenziali</button>}
       {repair.error && <p role="alert" className="text-sm text-rose-800">{repair.error}</p>}
-      <DraftActions workspace={workspace} selected={selected} token={token} channel={channel} superAdmin={superAdmin} template={template} repair={repair} />
+      <SourcePreviewActions key={`${selected.id}:${repair.revision}`} token={token} sourceId={selected.id} workspace={workspace} templateReady={template.ready && !repair.busy} />
     </section>;
 }
 
-function DraftActions({ workspace, selected, token, channel, superAdmin, template, repair }: {
+function EligibilityNotice({ workspace, selected, token, channel, superAdmin, template, repair }: {
   workspace: Workspace; selected: Candidate; token: string; channel: Channel; superAdmin?: boolean;
   template: ReturnType<typeof useTemplateComposition>; repair: ReturnType<typeof useSourceRepair>;
 }) {
   const { compose } = workspace;
   return <>
+      {template.blocked && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900"><strong>Invio bloccato:</strong> {template.blocked}. Verifica la posizione nel Registro avvisi e aggiorna gli stati.</p>}
       {superAdmin && (template.blocked || !template.templateId) && <EligibilityOverrideAction key={`${selected.id}:${channel}:${template.templateId}:${repair.revision}`} sourceId={selected.id} channel={channel} token={token} create={workspace.createOverride} ready={[template.textReady, !repair.busy, !workspace.status.busy, compose.expected_source_sha256, compose.recipient].every(Boolean)} />}
-      <SourcePreviewActions key={`${selected.id}:${repair.revision}`} token={token} sourceId={selected.id} workspace={workspace} templateReady={template.ready && !repair.busy} />
   </>;
 }

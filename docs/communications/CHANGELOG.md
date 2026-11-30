@@ -1,5 +1,11 @@
 # Changelog
 
+## 30 novembre 2026 · Anteprima della coda
+
+- Il monitor amministrativo distingue gli invii PEC/email dai test SMTP/IMAP e dalle acquisizioni di ricevute. Mostra fino a 50 operazioni con il totale completo e i riferimenti della spedizione. [Manuale operativo](OPERATIONS.md).
+- Il compositore presenta la deroga individuale sotto il motivo del blocco e prima della scelta del mittente.
+- Il frontend fissa a `7.30.1` la dipendenza di sviluppo `undici` usata da `jsdom`.
+
 ## 30 novembre 2026 · Solleciti e facsimili
 
 - Il compositore PEC ed email mostra subito l’anteprima del modello grafico a tutta larghezza. L’operatore può richiuderla per consultare il PDF.

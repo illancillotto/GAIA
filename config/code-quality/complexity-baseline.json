@@ -17094,11 +17094,11 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 186,
-      "fingerprint": "e64fc705e2998ae7",
+      "end_line": 181,
+      "fingerprint": "ea8fb1d74302dda8",
       "kind": "function",
       "line": 164,
-      "loc": 23,
+      "loc": 18,
       "name": "monitor",
       "nesting": 0,
       "params": 1,
@@ -17108,10 +17108,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 199,
+      "end_line": 194,
       "fingerprint": "32a6e42072cc314e",
       "kind": "function",
-      "line": 190,
+      "line": 185,
       "loc": 10,
       "name": "unmatched",
       "nesting": 0,
@@ -17947,6 +17947,20 @@
           "value": 18
         }
       ]
+    },
+    {
+      "cognitive": 5,
+      "cyclomatic": 6,
+      "end_line": 57,
+      "fingerprint": "4c6709f6d5169398",
+      "kind": "function",
+      "line": 10,
+      "loc": 47,
+      "name": "queue_snapshot",
+      "nesting": 0,
+      "params": 1,
+      "path": "backend/app/modules/communications/queue_monitor.py",
+      "violations": []
     },
     {
       "cognitive": 14,
@@ -233141,10 +233155,10 @@
     {
       "cognitive": 6,
       "cyclomatic": 5,
-      "end_line": 21,
+      "end_line": 22,
       "fingerprint": "bb441bde5fbb5e46",
       "kind": "react_component",
-      "line": 13,
+      "line": 14,
       "loc": 9,
       "name": "CommunicationsAdministration",
       "nesting": 1,
@@ -233153,35 +233167,26 @@
       "violations": []
     },
     {
-      "cognitive": 12,
-      "cyclomatic": 11,
-      "end_line": 45,
-      "fingerprint": "7d547ea6d0ccd891",
+      "cognitive": 8,
+      "cyclomatic": 7,
+      "end_line": 46,
+      "fingerprint": "80ddb268190716d2",
       "kind": "react_component",
-      "line": 23,
+      "line": 24,
       "loc": 23,
       "name": "Administration",
       "nesting": 1,
       "params": 1,
       "path": "frontend/src/components/communications/administration.tsx",
-      "violations": [
-        {
-          "excepted": false,
-          "metric": "cyclomatic",
-          "scope": "callable",
-          "severity": "warning",
-          "threshold": 10,
-          "value": 11
-        }
-      ]
+      "violations": []
     },
     {
       "cognitive": 3,
       "cyclomatic": 3,
-      "end_line": 29,
+      "end_line": 30,
       "fingerprint": "6b952729dacc6e8e",
       "kind": "async_function",
-      "line": 26,
+      "line": 27,
       "loc": 4,
       "name": "refresh:useCallback[0]<callback>",
       "nesting": 1,
@@ -233192,10 +233197,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 30,
+      "end_line": 31,
       "fingerprint": "b666176eec1560cb",
       "kind": "arrow_function",
-      "line": 30,
+      "line": 31,
       "loc": 1,
       "name": "useEffect[0]<callback>",
       "nesting": 0,
@@ -233206,10 +233211,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 30,
+      "end_line": 31,
       "fingerprint": "a6b1563642995146",
       "kind": "arrow_function",
-      "line": 30,
+      "line": 31,
       "loc": 1,
       "name": "timer:setInterval[0]<callback>",
       "nesting": 0,
@@ -233220,10 +233225,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 30,
+      "end_line": 31,
       "fingerprint": "6998ca7c20f73338",
       "kind": "react_component",
-      "line": 30,
+      "line": 31,
       "loc": 1,
       "name": "Program<anonymous>",
       "nesting": 0,
@@ -233234,10 +233239,10 @@
     {
       "cognitive": 3,
       "cyclomatic": 3,
-      "end_line": 34,
+      "end_line": 35,
       "fingerprint": "4ef2aee3f994f161",
       "kind": "async_function",
-      "line": 31,
+      "line": 32,
       "loc": 4,
       "name": "pause",
       "nesting": 1,
@@ -233248,10 +233253,38 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 38,
+      "end_line": 40,
+      "fingerprint": "a6b1563642995146",
+      "kind": "react_component",
+      "line": 40,
+      "loc": 1,
+      "name": "Program<anonymous>",
+      "nesting": 0,
+      "params": 0,
+      "path": "frontend/src/components/communications/administration.tsx",
+      "violations": []
+    },
+    {
+      "cognitive": 5,
+      "cyclomatic": 6,
+      "end_line": 60,
+      "fingerprint": "e36f6cf995d9dea2",
+      "kind": "react_component",
+      "line": 48,
+      "loc": 13,
+      "name": "ServiceStatus",
+      "nesting": 0,
+      "params": 1,
+      "path": "frontend/src/components/communications/administration.tsx",
+      "violations": []
+    },
+    {
+      "cognitive": 0,
+      "cyclomatic": 1,
+      "end_line": 53,
       "fingerprint": "7a34f5ea414efba7",
       "kind": "react_component",
-      "line": 38,
+      "line": 53,
       "loc": 1,
       "name": "CallExpression.map[0]<callback>",
       "nesting": 0,
@@ -233262,24 +233295,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 38,
+      "end_line": 56,
       "fingerprint": "1311f88db62f33a8",
       "kind": "react_component",
-      "line": 38,
-      "loc": 1,
-      "name": "Program<anonymous>",
-      "nesting": 0,
-      "params": 0,
-      "path": "frontend/src/components/communications/administration.tsx",
-      "violations": []
-    },
-    {
-      "cognitive": 0,
-      "cyclomatic": 1,
-      "end_line": 39,
-      "fingerprint": "a6b1563642995146",
-      "kind": "react_component",
-      "line": 39,
+      "line": 56,
       "loc": 1,
       "name": "Program<anonymous>",
       "nesting": 0,
@@ -234353,6 +234372,34 @@
       "nesting": 0,
       "params": 0,
       "path": "frontend/src/components/communications/pdf-viewer.tsx",
+      "violations": []
+    },
+    {
+      "cognitive": 4,
+      "cyclomatic": 5,
+      "end_line": 53,
+      "fingerprint": "685f32d3f9889f00",
+      "kind": "react_component",
+      "line": 27,
+      "loc": 27,
+      "name": "PendingQueuePreview",
+      "nesting": 1,
+      "params": 1,
+      "path": "frontend/src/components/communications/pending-queue-preview.tsx",
+      "violations": []
+    },
+    {
+      "cognitive": 3,
+      "cyclomatic": 4,
+      "end_line": 48,
+      "fingerprint": "e9d8ceecc7c46598",
+      "kind": "arrow_function",
+      "line": 40,
+      "loc": 9,
+      "name": "items.map[0]<callback>",
+      "nesting": 0,
+      "params": 1,
+      "path": "frontend/src/components/communications/pending-queue-preview.tsx",
       "violations": []
     },
     {
@@ -236544,7 +236591,7 @@
       "cognitive": 13,
       "cyclomatic": 13,
       "end_line": 106,
-      "fingerprint": "fedc255b38b4c30a",
+      "fingerprint": "86ba5df288604701",
       "kind": "react_component",
       "line": 83,
       "loc": 24,
@@ -236693,11 +236740,11 @@
       "cognitive": 4,
       "cyclomatic": 5,
       "end_line": 117,
-      "fingerprint": "7b650501480dae0b",
+      "fingerprint": "966d66d5b73c90e0",
       "kind": "react_component",
       "line": 108,
       "loc": 10,
-      "name": "DraftActions",
+      "name": "EligibilityNotice",
       "nesting": 0,
       "params": 1,
       "path": "frontend/src/components/communications/workspace-controls.tsx",
@@ -359936,12 +359983,12 @@
       "callables": 17,
       "cognitive_max": 1,
       "cognitive_sum": 3,
-      "complexity_density": 0.141975,
+      "complexity_density": 0.146497,
       "cyclomatic_max": 2,
       "cyclomatic_sum": 20,
-      "dependency_count": 14,
-      "imports": 14,
-      "loc": 162,
+      "dependency_count": 15,
+      "imports": 15,
+      "loc": 157,
       "violations": []
     },
     "backend/app/modules/communications/candidate_states.py": {
@@ -360038,6 +360085,18 @@
       "dependency_count": 7,
       "imports": 7,
       "loc": 130,
+      "violations": []
+    },
+    "backend/app/modules/communications/queue_monitor.py": {
+      "callables": 1,
+      "cognitive_max": 5,
+      "cognitive_sum": 5,
+      "complexity_density": 0.215686,
+      "cyclomatic_max": 6,
+      "cyclomatic_sum": 6,
+      "dependency_count": 2,
+      "imports": 2,
+      "loc": 51,
       "violations": []
     },
     "backend/app/modules/communications/receipt_parser.py": {
@@ -377418,15 +377477,15 @@
       "violations": []
     },
     "frontend/src/components/communications/administration.tsx": {
-      "callables": 10,
-      "cognitive_max": 12,
-      "cognitive_sum": 24,
-      "complexity_density": 1.268293,
-      "cyclomatic_max": 11,
-      "cyclomatic_sum": 28,
-      "dependency_count": 7,
-      "imports": 7,
-      "loc": 41,
+      "callables": 11,
+      "cognitive_max": 8,
+      "cognitive_sum": 25,
+      "complexity_density": 1.0,
+      "cyclomatic_max": 7,
+      "cyclomatic_sum": 30,
+      "dependency_count": 8,
+      "imports": 8,
+      "loc": 55,
       "useEffect": 1,
       "useReducer": 0,
       "useState": 1,
@@ -377550,6 +377609,21 @@
       "useEffect": 0,
       "useReducer": 0,
       "useState": 2,
+      "violations": []
+    },
+    "frontend/src/components/communications/pending-queue-preview.tsx": {
+      "callables": 2,
+      "cognitive_max": 4,
+      "cognitive_sum": 7,
+      "complexity_density": 0.333333,
+      "cyclomatic_max": 5,
+      "cyclomatic_sum": 9,
+      "dependency_count": 1,
+      "imports": 1,
+      "loc": 48,
+      "useEffect": 0,
+      "useReducer": 0,
+      "useState": 0,
       "violations": []
     },
     "frontend/src/components/communications/portal-access-note.tsx": {
@@ -385713,10 +385787,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-11-30T14:24:50.932291+00:00",
+  "generated_at": "2026-11-30T16:33:13.609213+00:00",
   "provenance": {
     "repo_root": "/home/cbo/CursorProjects/GAIA",
-    "source_commit": "72cf596f87788ed9ccd5d812bba3f7b027bb5dcf",
+    "source_commit": "5e7fc79e71c578ef6b18d6f2752cd3cbd7081dce",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -385736,7 +385810,7 @@
       "**/fixtures/**",
       "**/__snapshots__/**"
     ],
-    "files": 1976,
+    "files": 1978,
     "include": [
       "backend/app/**/*.py",
       "frontend/src/**/*.js",
@@ -385746,5 +385820,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "72cf596f87788ed9ccd5d812bba3f7b027bb5dcf"
+  "source_commit": "5e7fc79e71c578ef6b18d6f2752cd3cbd7081dce"
 }

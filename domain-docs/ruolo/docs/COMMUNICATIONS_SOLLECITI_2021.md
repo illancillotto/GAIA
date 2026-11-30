@@ -14,9 +14,13 @@ Per un avviso definitivo 2021 già spedito per raccomandata si può inviare **un
 
 Per verificare cosa riceve un collega, aprire **Prove invio PEC** o **Prove invio Email**, inserire il recapito e premere **Prepara un nuovo avviso**. Il pulsante **Invia** della bozza accoda una spedizione reale del facsimile. Per ripetere la prova si prepara un nuovo avviso. Destinatario, operatore, tentativo ed esiti sono conservati nell’ambiente di prova del canale. [Istruzioni del collaudo](../../../deploy/communications/trial/README.md).
 
+### Controllare una spedizione accodata
+
+Gli amministratori possono aprire **GAIA Communications → Servizio e code → Anteprima coda** e cercare il numero di avviso e il destinatario tra le prime 50 operazioni in attesa. Il riepilogo distingue le spedizioni dalle operazioni di servizio sulle caselle. Per accertare l’accettazione o la consegna, consultare lo storico della singola PEC e le relative ricevute. [Guida alla coda](../../../docs/communications/OPERATIONS.md).
+
 ### Invio individuale in deroga
 
-Nelle pagine **Invio PEC** e **Invio email**, il super admin può aprire un avviso bloccato e scegliere **Verifica blocchi derogabili**. GAIA mostra i blocchi rilevati sul canale selezionato, per esempio un saldo già pagato, una posizione in gestione a STEP o una prenotazione Poste. Dopo il controllo di destinatario, testo e PDF, inserire il **Motivo della deroga** e scegliere **Crea bozza in deroga**. Il motivo e i blocchi sono consultabili nello storico. Seguono la normale verifica, l'approvazione individuale e il comando **Invia PEC** o **Invia Email**.
+Nelle pagine **Invio PEC** e **Invio email**, il super admin può aprire un avviso bloccato e scegliere **Verifica blocchi derogabili** subito sotto **Invio bloccato**, prima del campo **Account**. GAIA mostra i blocchi rilevati sul canale selezionato, per esempio un saldo già pagato, una posizione in gestione a STEP o una prenotazione Poste. Dopo il controllo di destinatario, testo e PDF, inserire il **Motivo della deroga** e scegliere **Crea bozza in deroga**. Il motivo e i blocchi sono consultabili nello storico. Seguono la normale verifica, l'approvazione individuale e il comando **Invia PEC** o **Invia Email**.
 
 La deroga vale per la singola bozza e il relativo canale. Se cambiano i dati o i blocchi, occorre riesaminare l'avviso. L'identità del documento e del destinatario, il PDF definitivo, le verifiche sugli allegati e le pause di trasmissione continuano a essere controllati. Una comunicazione già riservata sullo stesso canale impedisce il duplicato. L'altro canale può essere autorizzato per lo stesso documento dopo la trasmissione del primo. Admin ordinari e operatori possono consultare le comunicazioni secondo i rispettivi permessi.
 

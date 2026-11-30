@@ -14,12 +14,12 @@ from app.modules.utenze.routes.electronic_contacts import router as contact_rout
 from . import queue, registry, store
 from .models import (
     CommunicationAccount,
-    CommunicationJob,
     CommunicationMessage,
     CommunicationReceipt,
     CommunicationTemplate,
 )
 from .policy import transport_enabled
+from .queue_monitor import queue_snapshot
 from .router import command
 from .schemas import AccountChange, AccountInput, Pause, TemplateDeletion, TemplateInput
 from .template_catalog import load_catalog
@@ -163,16 +163,11 @@ def pause(
 @router.get("/admin/monitor")
 def monitor(db: Session = Depends(get_db)):
     control = queue.control(db)
-    counts = dict(
-        db.execute(
-            select(CommunicationJob.state, func.count()).group_by(CommunicationJob.state)
-        ).all()
-    )
     return {
         "paused": control.paused,
         "transport_enabled": transport_enabled(),
         "worker_seen_at": control.worker_seen_at,
-        "queues": counts,
+        **queue_snapshot(db),
         "uncertain": db.scalar(
             select(func.count())
             .select_from(CommunicationMessage)

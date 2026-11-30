@@ -1,5 +1,11 @@
 # Manuale operativo
 
+## Leggere la coda prima di riprendere gli invii
+
+In **GAIA Communications → Servizio e code**, il contatore `pending` comprende tutti i lavori in attesa. **Anteprima coda** indica quante operazioni sono spedizioni PEC/email e quante sono di servizio. Aprire il dettaglio per leggere, in ordine di accodamento, l’ora italiana, l’operazione, il nome della casella e il canale. Per ogni spedizione compaiono anche il numero di avviso e il destinatario. I test SMTP/IMAP e le acquisizioni di ricevute operano sulla casella.
+
+L’anteprima mostra fino a 50 righe e indica quante operazioni rappresentano sul totale. Il monitor aggiorna i dati ogni 10 secondi e con **Aggiorna monitoraggio**. Quando il worker prende in carico una riga, questa esce dall’anteprima. Per verificare l’esito della PEC, consultare tentativi e ricevute della comunicazione. L’apertura del dettaglio è in sola lettura. **Riprendi coda invii** è un comando distinto. Per la trasmissione devono essere attivi anche il trasporto del worker e la casella.
+
 ## Spedizioni 2021 e prove ripetibili
 
 Usare **Gestione STEP → Tutti** per cercare anche gli avvisi in gestione a STEP. Il contrassegno compare sotto il numero. Per una copia digitale di un avviso già raccomandato, scegliere il canale desiderato, aprire il documento originale e completare la revisione e l’approvazione individuali. Verificare la cronologia del canale prima di intervenire su una prenotazione. [Procedura per l’operatore](../../domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).

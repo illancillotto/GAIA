@@ -120,7 +120,7 @@ account e destinatario. DSN ordinarie sono evidenze tecniche senza effetti legal
 
 Snapshot, autorizzazioni, eventi e ricevute append-only tramite trigger.
 NoticeAttempt/NoticeEvidence nel namespace gaia_communications, senza mutare
-NoticeNotification o inCASS. Il monitor espone code/errori/incerti/non correlati.
+NoticeNotification o inCASS. Il monitor amministrativo affianca ai conteggi per stato una proiezione in sola lettura dei primi 50 job pendenti. Una singola istruzione SQL aggrega gli stati e collega i job alla casella e al messaggio opzionale. Conteggi e dettaglio osservano lo stesso snapshot PostgreSQL. Il worker mantiene il controllo di disponibilità e la presa in carico. [Contratto del monitor](API_CONTRACT.md).
 
 ## Riscontro di chiusura
 

@@ -71,8 +71,11 @@ Amministrazione: require_admin_user. Nessuna API riceve password provider.
 | GET /messages/{id}/events, /receipts | Storico senza binari nei JSON |
 | GET /messages/{id}/receipts/{receipt}/original | EML autenticato scaricabile |
 | GET /jobs, /jobs/{id} | Stato/errori normalizzati, lease_token omesso |
-| GET /admin/monitor, /admin/unmatched-receipts | Code, heartbeat/pausa, incerti/non correlati |
+| GET /admin/monitor | Conteggi per stato, anteprima pending, heartbeat, pausa, trasporto, incerti e ricevute non correlate |
+| GET /admin/unmatched-receipts | Ricevute non correlate |
 | POST /admin/pause | Pausa globale dispatch |
+
+Il monitor riserva `pending_preview` agli amministratori autorizzati. `total` conta tutti i job in stato `pending`, `dispatches` conta i job `dispatch_pec` e `dispatch_email` fra questi. `items` contiene fino a 50 righe, ordinate per `created_at` e poi per `id` crescenti. Ogni riga espone `id`, `kind`, `created_at`, `account` (nome), `channel`, `notice_number` e `recipient`. Gli ultimi due valori sono nulli per le attività di servizio senza messaggio. A coda vuota la risposta contiene `{"total":0,"dispatches":0,"items":[]}`. I contatori `queues` e le righe provengono dalla stessa interrogazione.
 
 PATCH bozza: account_id/recipient/subject/body/expected_version.
 Versione incrementata anche aggiungendo PDF. Nessuno stato arbitrario nel payload.
