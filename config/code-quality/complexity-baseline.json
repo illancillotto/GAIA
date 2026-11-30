@@ -279917,35 +279917,18 @@
       "violations": []
     },
     {
-      "cognitive": 15,
-      "cyclomatic": 11,
-      "end_line": 20,
-      "fingerprint": "73ab02c66b15dcca",
+      "cognitive": 11,
+      "cyclomatic": 9,
+      "end_line": 17,
+      "fingerprint": "e8e55a66fc0db794",
       "kind": "function",
       "line": 1,
-      "loc": 20,
+      "loc": 17,
       "name": "parseNumeric",
-      "nesting": 2,
+      "nesting": 1,
       "params": 1,
       "path": "frontend/src/components/utenze/number-format.ts",
-      "violations": [
-        {
-          "excepted": false,
-          "metric": "cyclomatic",
-          "scope": "callable",
-          "severity": "warning",
-          "threshold": 10,
-          "value": 11
-        },
-        {
-          "excepted": false,
-          "metric": "cognitive",
-          "scope": "callable",
-          "severity": "warning",
-          "threshold": 15,
-          "value": 15
-        }
-      ]
+      "violations": []
     },
     {
       "cognitive": 0,
@@ -380139,14 +380122,14 @@
     },
     "frontend/src/components/utenze/number-format.ts": {
       "callables": 1,
-      "cognitive_max": 15,
-      "cognitive_sum": 15,
-      "complexity_density": 1.3,
-      "cyclomatic_max": 11,
-      "cyclomatic_sum": 11,
+      "cognitive_max": 11,
+      "cognitive_sum": 11,
+      "complexity_density": 1.176471,
+      "cyclomatic_max": 9,
+      "cyclomatic_sum": 9,
       "dependency_count": 0,
       "imports": 0,
-      "loc": 20,
+      "loc": 17,
       "useEffect": 0,
       "useReducer": 0,
       "useState": 0,
@@ -384981,10 +384964,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-11-27T11:36:14.310016+00:00",
+  "generated_at": "2026-11-30T07:14:08.303514+00:00",
   "provenance": {
-    "repo_root": "/tmp/gaia-gis-release-20261127",
-    "source_commit": "ff6ed05037451a4d9943aec51315508ca1d7db43",
+    "repo_root": "/tmp/gaia-align-amjfpqtf/integration",
+    "source_commit": "29dd99d3dc00301809e16f6187bdf3a7ddc4a363",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -385014,5 +384997,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "ff6ed05037451a4d9943aec51315508ca1d7db43"
+  "source_commit": "29dd99d3dc00301809e16f6187bdf3a7ddc4a363"
 }
