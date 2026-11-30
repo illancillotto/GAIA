@@ -57,6 +57,7 @@ for (const channel of ["pec", "email"]) for (const width of [1920, 1440, 390]) {
     await expect(page.locator("canvas[data-page]")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Componi", exact: true })).toHaveCount(0);
     const noticeRow = page.getByRole("row", { name: "Apri avviso 1/2021" });
+    await expect(noticeRow.getByRole("group", { name: "Stato pagamento" }).getByText("Non pagato", { exact: true })).toBeVisible();
     if (width >= 1280) await noticeRow.press("Enter");
     else await noticeRow.click();
     await expect(page.getByRole("complementary").getByLabel("Recapito verificato")).toHaveValue(message.recipient);
@@ -118,27 +119,44 @@ async function expectSidebarLayout(page: Page, width: number) {
   }
 }
 
-for (const poste of [false, true]) test(`Anteprima con invio bloccato ${poste ? "raccomandata collegata a documento diverso" : "storico e credenziali"}`, async ({ page }) => {
+for (const channel of ["pec", "email"] as const) for (const scenario of ["storico e credenziali", "prenotazione Poste", "deroga super admin"]) test(`Anteprima ${channel} con invio bloccato ${scenario}`, async ({ page }) => {
+  const exceptional = scenario === "deroga super admin";
+  const poste = scenario !== "storico e credenziali";
   await page.addInitScript(() => localStorage.setItem("gaia.access_token", "communications-test"));
   let revised = false, repairs = 0, drafts = 0, previews = 0;
-  const blocker = poste ? "Raccomandata collegata a un documento diverso o non verificato" : "Sollecito non eleggibile: storico_non_verificato";
+  const blocker = poste ? "Prenotazione Poste in corso o spedizione non riconciliata con questo avviso" : "Sollecito non eleggibile: storico_non_verificato";
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
     let data: unknown = [];
-    if (path.endsWith("/auth/me")) data = { id: 1, username: "synthetic", role: "admin", is_active: true, enabled_modules: ["ruolo"] };
+    if (path.endsWith("/auth/me")) data = { id: 1, username: "synthetic", role: exceptional ? "super_admin" : "admin", is_active: true, enabled_modules: ["ruolo"] };
     else if (path.endsWith("/auth/my-permissions")) data = { sections: [], granted_keys: ["ruolo.tributi.view", "ruolo.tributi.manage_status"] };
-    else if (path.endsWith("/candidates")) data = { items: [{ id: "source", batch_title: "Sintetico", notice_number: "1/2021", display_name: "Contribuente di prova", tax_code: "SYNTHETIC", year: 2021, amount: "10.00", pec: "recipient@example.org", document_state: "generated", payment_state: "unpaid", notification_state: "da_verificare" }], total: 1 };
-    else if (path.endsWith("/templates")) data = [{ id: "approved", name: "Sollecito ufficio", channel: "pec", status: "approved", version: 2 }];
+    else if (path.endsWith("/candidates")) data = { items: [{ id: "source", batch_title: "Sintetico", notice_number: "1/2021", display_name: "Contribuente di prova", tax_code: "SYNTHETIC", year: 2021, amount: "10.00", [channel]: "recipient@example.org", document_state: "generated", payment_state: "unpaid", notification_state: "da_verificare" }], total: 1 };
+    else if (path.endsWith("/templates")) data = [{ id: "approved", name: "Sollecito ufficio", channel, status: "approved", version: 2 }];
     else if (path.endsWith("/template-preview")) data = { subject: "Avviso sintetico 1/2021", body: revised || poste ? "Credenziali sintetiche verificate" : "PIN [Da verificare: pin_utenza]", source_sha256: sha256, missing_variables: revised || poste ? [] : ["pin_utenza"], send_blockers: [blocker] };
     else if (path.endsWith("/complete-portal-snapshot")) { expect(route.request().method()).toBe("POST"); expect(new URL(route.request().url()).searchParams.get("expected_source_sha256")).toBe(sha256); revised = true; repairs++; data = { source_sha256: sha256 }; }
     else if (path.endsWith("/preview")) { previews++; await route.fulfill({ contentType: "application/pdf", body: pdf, headers: { "X-Content-SHA256": sha256, "X-PDF-Pages": "3" } }); return; }
-    else if (path.endsWith("/messages") && route.request().method() === "POST") drafts++;
+    else if (path.endsWith("/override-preview")) data = { blockers: [blocker], fingerprint: sha256 };
+    else if (path.endsWith("/messages") && route.request().method() === "POST") {
+      const payload = route.request().postDataJSON();
+      expect(payload.eligibility_override).toEqual({ reason: "Copia richiesta", fingerprint: sha256 });
+      drafts++;
+      data = { ...payload, notice_number: "1/2021", id: "draft", state: "draft", version: 1, attachments: [] };
+    }
+    else if (path.endsWith("/dispatch")) throw new Error("La creazione della bozza ha accodato un invio");
     await route.fulfill({ status: 200, json: data });
   });
-  await page.goto("/ruolo/tributi/solleciti/pec?embedded=1");
+  await page.goto(`/ruolo/tributi/solleciti/${channel}?embedded=1`);
   await page.getByRole("row", { name: "Apri avviso 1/2021" }).click();
   await expect(page.getByLabel("Oggetto", { exact: true })).toHaveValue("Avviso sintetico 1/2021");
-  await expect(page.getByText(`Invio bloccato: ${blocker}. Verifica la posizione nel Registro avvisi e aggiorna gli stati.`)).toBeVisible();
+  const panel = page.getByRole("region", { name: "Nuova comunicazione" });
+  const alert = panel.getByRole("alert").filter({ hasText: "Invio bloccato:" });
+  await expect(alert).toHaveText(`Invio bloccato: ${blocker}. Verifica la posizione nel Registro avvisi e aggiorna gli stati.`);
+  await expect(alert).toBeVisible();
+  const identity = (await panel.getByText(/CF SYNTHETIC/).boundingBox())!;
+  const warning = (await alert.boundingBox())!;
+  const account = (await panel.getByRole("combobox", { name: /^Account/ }).boundingBox())!;
+  expect(warning.y).toBeGreaterThanOrEqual(identity.y + identity.height);
+  expect(account.y).toBeGreaterThanOrEqual(warning.y + warning.height);
   await expect(page.locator("canvas[data-page]")).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Crea bozza e snapshot PDF" })).toBeDisabled();
   if (!poste) {
@@ -151,4 +169,16 @@ for (const poste of [false, true]) test(`Anteprima con invio bloccato ${poste ? 
   }
   await expect(page.getByRole("button", { name: "Crea bozza e snapshot PDF" })).toBeDisabled();
   expect(drafts).toBe(0);
+  const review = panel.getByRole("button", { name: "Verifica blocchi derogabili" });
+  if (exceptional) {
+    await review.click();
+    const create = panel.getByRole("button", { name: "Crea bozza in deroga" });
+    await expect(create).toBeDisabled();
+    await panel.getByLabel("Motivo della deroga").fill("Copia richiesta");
+    await create.click();
+    await expect(page.getByText("Invio in deroga · super admin", { exact: true })).toBeVisible();
+    expect(drafts).toBe(1);
+  } else {
+    await expect(review).toHaveCount(0);
+  }
 });

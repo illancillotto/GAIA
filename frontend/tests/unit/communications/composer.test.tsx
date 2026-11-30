@@ -133,3 +133,10 @@ it("places message fields above the PDF and the review checklist after it", asyn
   expect(screen.getByRole("button", { name: "Invia PEC" })).toBeDisabled();
   await screen.findByLabelText("Storico comunicazione");
 });
+
+it("shows the recorded reason when consulting a super admin override", async () => {
+  render(<CommunicationComposer token="token" message={{ ...message, eligibility_override: { reason: "Richiesta documentale", fingerprint: "a".repeat(64) } }} accounts={[]} canEdit={false} onChange={vi.fn()} />);
+  expect(await screen.findByText("Invio in deroga · super admin")).toBeVisible();
+  expect(screen.getByText(/Richiesta documentale/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Invia PEC" })).not.toBeInTheDocument();
+});

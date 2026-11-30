@@ -85,7 +85,13 @@ class TemplateDeletion(Command):
     confirmed: Literal[True]
 
 
+class EligibilityOverride(Command):
+    reason: Annotated[str, Field(min_length=1, max_length=500, pattern=r"\S")]
+    fingerprint: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+
+
 class MessageCreate(Command):
+    eligibility_override: EligibilityOverride | None = None
     source_entity_id: UUID
     expected_source_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
     channel: Channel
@@ -152,6 +158,7 @@ class CandidateFilters(Command):
     q: str | None = Field(None, max_length=250)
     batch_id: UUID | None = None
     step_assigned: bool | None = None
+    only_postal_sent: bool = False
     has_contact: bool | None = None
     has_pec: bool | None = None
     has_email: bool | None = None

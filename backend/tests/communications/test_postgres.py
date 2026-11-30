@@ -13,6 +13,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.util import load_python_file
+from fastapi import HTTPException
 from ruolo.poste_dispatch_fixtures import seed_batch_item
 from ruolo.test_notice_register import _avviso
 from ruolo.test_notice_register_api import _seed_auth
@@ -21,6 +22,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.modules.communications import candidate_states, models, outbox, queue, registry
 from app.modules.communications.policy import account_fingerprint, sha256
+from app.modules.communications.router import command
 from app.modules.ruolo.models import RuoloTributiRegisteredMail, RuoloTributiReminderBatchItem
 from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticePosition
 from app.modules.ruolo.notice_revision_models import NoticeGenerationRevision
@@ -66,6 +68,7 @@ def postgres(tmp_path):
                 migration("20260921_1700_notice_generation_revision.py").upgrade()
                 migration("20261103_1200_communications.py").upgrade()
                 migration("20261130_1100_postal_digital_copies.py").upgrade()
+                migration("20261130_1600_communication_override.py").upgrade()
         factory = sessionmaker(engine, autoflush=False, expire_on_commit=False)
         with factory() as db:
             batch_item = seed_batch_item(db, tmp_path, content=pdf())
@@ -651,3 +654,82 @@ def test_step_badge_handles_empty_and_legacy_null_positions(postgres):
             item.avviso_ids_json = positions
             db.flush()
             assert db.execute(query).scalar_one() is False
+
+
+def test_override_reserves_only_explicitly_reviewed_postal_conflict(postgres):
+    engine, factory, (_, _, identity) = postgres
+    with factory() as db:
+        message = db.get(models.CommunicationMessage, identity)
+        postal = _record_mailed_notice(db, message)
+        postal.status = "priced"
+        db.flush()
+        reviewed = {f"poste:{postal.id}:priced": "Prenotazione Poste in corso"}
+        message.eligibility_override = {"blocks": reviewed, "reason": "Copia richiesta"}
+        db.commit()
+        message.active_key = message.notice_number
+        with pytest.raises(HTTPException) as conflict:
+            command(db, db.flush)
+        assert conflict.value.status_code == 409
+        assert message.active_key is None
+        db.add(
+            models.CommunicationEvent(
+                aggregate_id=message.id,
+                actor_id=1,
+                kind="eligibility_override",
+                detail=message.eligibility_override,
+            )
+        )
+        db.flush()
+        message.active_key = message.notice_number
+        db.flush()
+        postal.poste_status = "in lavorazione"
+        db.flush()
+        db.commit()
+    with engine.begin() as cx, Operations.context(MigrationContext.configure(cx)):
+        with pytest.raises(RuntimeError, match="deroga"):
+            migration("20261130_1600_communication_override.py").downgrade()
+
+
+def test_override_second_channel_checks_previous_message_and_keeps_receipts_writable(postgres):
+    _, factory, (_, _, identity) = postgres
+    with factory() as db:
+        pec = db.get(models.CommunicationMessage, identity)
+        pec.active_key, pec.state = pec.notice_number, "submitted"
+        email = _email_draft(db, pec, registry.save_account(db, account_input("email"), 1))
+        db.flush()
+        with pytest.raises(sa.exc.IntegrityError), db.begin_nested():
+            email.active_key = email.notice_number
+            db.flush()
+        reviewed = {f"digital:{pec.id}": "Copia email dopo PEC"}
+        email.eligibility_override = {"blocks": reviewed, "reason": "Copia richiesta"}
+        db.add(
+            models.CommunicationEvent(
+                aggregate_id=email.id,
+                actor_id=1,
+                kind="eligibility_override",
+                detail=email.eligibility_override,
+            )
+        )
+        db.flush()
+        email.active_key = email.notice_number
+        db.flush()
+        pec.state = "accepted"
+        db.commit()
+        assert email.active_key == pec.notice_number
+
+
+def test_unused_override_downgrade_restores_postal_guard(postgres):
+    engine, _, _ = postgres
+    old = migration("20261130_1100_postal_digital_copies.py")
+    override = migration("20261130_1600_communication_override.py")
+    with engine.begin() as cx, Operations.context(MigrationContext.configure(cx)):
+        override.downgrade()
+        assert (
+            cx.scalar(
+                sa.text(
+                    "SELECT prosrc FROM pg_proc WHERE oid='gaia_comm_cross_channel()'::regprocedure"
+                )
+            ).strip()
+            == old._GUARD.split("$$")[1].strip()
+        )
+        override.upgrade()

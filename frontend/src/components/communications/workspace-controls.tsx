@@ -1,5 +1,7 @@
 "use client";
+import { PAYMENT_BADGES, PaymentStatusBadges } from "@/components/ruolo/payment-status-badges";
 import { MessageBodyEditor } from "./message-body-editor";
+import { EligibilityOverrideAction } from "./eligibility-override";
 import { SourcePreviewActions } from "./source-preview-actions";
 import { useTemplateComposition } from "./use-template-composition";
 import { useSourceRepair } from "./use-source-repair";
@@ -8,14 +10,19 @@ import type { Candidate, Channel } from "@/types/communications";
 import type { useCommunicationsWorkspace } from "./use-workspace";
 type Workspace = ReturnType<typeof useCommunicationsWorkspace>;
 
+const scopeFilters = [
+  { key: "step_assigned", label: "Gestione STEP", options: [["false", "Escludi STEP"], ["", "Tutti"], ["true", "Solo STEP"]] },
+  { key: "only_postal_sent", label: "Spedizione Poste", options: [["", "Tutti gli avvisi"], ["true", "Solo spediti tramite Poste"]] },
+] as const;
+
 function QuickCandidateFilters({ workspace }: { workspace: Workspace }) {
   const { filters, setFilters, setPage, status, refresh } = workspace;
   return <>
       <label>Cerca nominativo, CF o avviso<input className="block rounded-lg border p-2" value={filters.q} onChange={(event) => { setPage(1); setFilters({ ...filters, q: event.target.value }); }} /></label>
       {(["has_pec", "has_email"] as const).map((key) => <label key={key}>{key === "has_pec" ? "Presenza PEC" : "Presenza email"}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setPage(1); setFilters({ ...filters, [key]: event.target.value }); }}><option value="">Tutti</option><option value="true">Presente</option><option value="false">Assente</option></select></label>)}
-      <label>Gestione STEP<select className="block rounded-lg border p-2" value={filters.step_assigned} onChange={(event) => { setPage(1); setFilters({ ...filters, step_assigned: event.target.value }); }}>
-        <option value="false">Escludi STEP</option><option value="">Tutti</option><option value="true">Solo STEP</option>
-      </select></label>
+      {scopeFilters.map(({ key, label, options }) => <label key={key}>{label}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setPage(1); setFilters({ ...filters, [key]: event.target.value }); }}>
+        {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select></label>)}
       <button className="btn-secondary" disabled={status.busy} onClick={() => void refresh()}>Aggiorna stati</button>
   </>;
 }
@@ -31,7 +38,7 @@ export function CandidateFilters({ workspace }: { workspace: Workspace }) {
       <label>Dal<input className="block rounded-lg border p-2" type="date" value={filters.date_from} onChange={(event) => { setPage(1); setFilters({ ...filters, date_from: event.target.value }); }} /></label>
       <label>Al<input className="block rounded-lg border p-2" type="date" value={filters.date_to} onChange={(event) => { setPage(1); setFilters({ ...filters, date_to: event.target.value }); }} /></label>
       <label>Lotto (UUID)<input className="block rounded border p-2" value={filters.batch_id} onChange={(event) => { setPage(1); setFilters({ ...filters, batch_id: event.target.value }); }} /></label>
-      <label>Pagamento<select className="block rounded border p-2" value={filters.payment_state} onChange={(event) => { setPage(1); setFilters({ ...filters, payment_state: event.target.value }); }}><option value="">Tutti</option>{["unpaid", "partial", "paid"].map((value) => <option key={value}>{value}</option>)}</select></label>
+      <label>Pagamento<select className="block rounded border p-2" value={filters.payment_state} onChange={(event) => { setPage(1); setFilters({ ...filters, payment_state: event.target.value }); }}><option value="">Tutti</option>{Object.entries(PAYMENT_BADGES).map(([code, badge]) => <option key={code} value={code}>{badge.label}</option>)}</select></label>
       <label>Notifica<select className="block rounded border p-2" value={filters.notification_state} onChange={(event) => { setPage(1); setFilters({ ...filters, notification_state: event.target.value }); }}><option value="">Tutte</option>{["nessuna_evidenza", "invio_in_corso", "tentativo_senza_notifica", "perfezionata", "da_verificare"].map((value) => <option key={value}>{value}</option>)}</select></label>
       </div></details>
     </div>;
@@ -49,7 +56,7 @@ function CandidateNoticeCell({ item }: { item: Candidate }) {
     {item.step_assigned && <span className="my-1 inline-block rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">In gestione a STEP</span>}
     <span className="block text-slate-600">{item.batch_title}</span>
     <span className="mt-1 block">{item.year} · {item.amount} €</span>
-    <span className="mt-1 block">{item.document_state} · {item.payment_state}</span>
+    <span className="mt-1 flex flex-wrap items-center gap-1">{item.document_state}<PaymentStatusBadges states={item.payment_state} /></span>
   </td>;
 }
 
@@ -73,12 +80,13 @@ function CandidateRow({ workspace, item, channel, canEdit }: { workspace: Worksp
   </tr>;
 }
 
-export function NewCommunication({ workspace, channel, canEdit, token }: { workspace: Workspace; channel: Channel; canEdit: boolean; token: string }) {
+export function NewCommunication({ workspace, channel, canEdit, token, superAdmin }: { workspace: Workspace; channel: Channel; canEdit: boolean; token: string; superAdmin?: boolean }) {
   const { selected, compose, setCompose, data } = workspace;
   const template = useTemplateComposition({ token, sourceId: selected?.id || "", channel, templates: data.templates, compose, setCompose });
   const repair = useSourceRepair(token, selected?.id || "", compose.expected_source_sha256, template.retry);
   if (!selected || !canEdit) return <div className="space-y-2 p-4"><h2 className="text-lg font-semibold">Composizione e documento</h2><p className="text-sm text-slate-600">Clicca un avviso nell&apos;elenco: qui troverai i campi dell&apos;avviso selezionato e l&apos;anteprima del PDF.</p></div>;
   return <section aria-label="Nuova comunicazione" className="min-w-0 space-y-3 rounded-2xl border bg-white p-3"><header><h2 className="font-semibold">Componi avviso {selected.notice_number}</h2><p className="break-words text-sm"><strong>{selected.display_name}</strong> · CF {selected.tax_code} · {selected.year} · {selected.amount} €</p></header>
+      {template.blocked && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900"><strong>Invio bloccato:</strong> {template.blocked}. Verifica la posizione nel Registro avvisi e aggiorna gli stati.</p>}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <label className="block min-w-0">Account<select className="mt-1 block w-full rounded border p-2" value={compose.account_id} onChange={(event) => setCompose({ ...compose, account_id: event.target.value })}><option value="">Predefinito autorizzato</option>{data.accounts.filter((account) => account.channel === channel).map((account) => <option value={account.id} key={account.id}>{account.name} · {account.sender}</option>)}</select></label>
       <label className="block min-w-0">Recapito verificato<input type="email" className="mt-1 block w-full rounded border p-2" value={compose.recipient} onChange={(event) => setCompose({ ...compose, recipient: event.target.value })} /></label>
@@ -93,7 +101,17 @@ export function NewCommunication({ workspace, channel, canEdit, token }: { works
       {template.incomplete && <p role="alert" className="text-sm text-amber-900">Testo incompleto: dati mancanti nel documento ({template.incomplete}). Verifica i dati e il PDF prima di creare la bozza.</p>}
       {template.incomplete.includes("utenza") && <button className="btn-secondary" disabled={repair.busy || !compose.expected_source_sha256} onClick={() => void repair.complete()}>Crea nuova revisione PDF con credenziali</button>}
       {repair.error && <p role="alert" className="text-sm text-rose-800">{repair.error}</p>}
-      {template.blocked && <p role="alert" className="text-sm text-rose-800">Invio bloccato: {template.blocked}. Verifica la posizione nel Registro avvisi e aggiorna gli stati.</p>}
-      <SourcePreviewActions key={`${selected.id}:${repair.revision}`} token={token} sourceId={selected.id} workspace={workspace} templateReady={template.ready && !repair.busy} />
+      <DraftActions workspace={workspace} selected={selected} token={token} channel={channel} superAdmin={superAdmin} template={template} repair={repair} />
     </section>;
+}
+
+function DraftActions({ workspace, selected, token, channel, superAdmin, template, repair }: {
+  workspace: Workspace; selected: Candidate; token: string; channel: Channel; superAdmin?: boolean;
+  template: ReturnType<typeof useTemplateComposition>; repair: ReturnType<typeof useSourceRepair>;
+}) {
+  const { compose } = workspace;
+  return <>
+      {superAdmin && (template.blocked || !template.templateId) && <EligibilityOverrideAction key={`${selected.id}:${channel}:${template.templateId}:${repair.revision}`} sourceId={selected.id} channel={channel} token={token} create={workspace.createOverride} ready={[template.textReady, !repair.busy, !workspace.status.busy, compose.expected_source_sha256, compose.recipient].every(Boolean)} />}
+      <SourcePreviewActions key={`${selected.id}:${repair.revision}`} token={token} sourceId={selected.id} workspace={workspace} templateReady={template.ready && !repair.busy} />
+  </>;
 }

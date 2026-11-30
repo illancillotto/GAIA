@@ -9,7 +9,14 @@ from sqlalchemy import event
 
 from app.modules.communications import candidate_states, models, ruolo_source
 from app.modules.elaborazioni.step.models import StepContribuente, StepDocumento, StepRuoloLink
-from app.modules.ruolo.notice_register_models import NoticeNotification, NoticePosition
+from app.modules.ruolo.models import RuoloTributiRegisteredMail
+from app.modules.ruolo.notice_register_models import (
+    NoticeAttempt,
+    NoticeDocument,
+    NoticeNotification,
+    NoticePosition,
+)
+from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
 
 from .conftest import create
 
@@ -154,3 +161,77 @@ def test_step_filter_and_badge_use_every_position_before_pagination(api, tmp_pat
         db.commit()
     assert listing("email", step_assigned=True)["total"] == 0
     assert listing("email", step_assigned=False)["total"] == 2
+
+
+def test_only_postal_sent_matches_the_shipped_document_before_pagination(api, tmp_path):
+    with api.session() as db:
+        source = ruolo_source.source_item(db, api.source_id)
+        number = source.payload_json["notice_number"]
+        shipped = seed_batch_item(db, tmp_path)
+        pending = seed_batch_item(db, tmp_path)
+        lot = PosteDispatchLot(title="Posta Online", created_by=1, postal_options={})
+        db.add(lot)
+        db.flush()
+        for item, state, recorded_number in (
+            (shipped, "sent", shipped.payload_json["notice_number"]),
+            (pending, "address_review", pending.payload_json["notice_number"]),
+            (pending, "cancelled", pending.payload_json["notice_number"]),
+            (pending, "sent", "documento-diverso"),
+        ):
+            db.add(
+                PosteDispatchItem(
+                    lot_id=lot.id,
+                    batch_item_id=item.id,
+                    notice_number=recorded_number,
+                    shipment_name="Test",
+                    status=state,
+                    recipient={},
+                    artifact_sha256="a" * 64,
+                    artifact_size=0,
+                )
+            )
+        mail = RuoloTributiRegisteredMail(source_shipment_id="archivio", recipient_index=0)
+        db.add(mail)
+        db.flush()
+        document = (
+            db.query(NoticeDocument)
+            .filter_by(source_system="gaia_batch_item", source_key=str(source.id))
+            .one()
+        )
+        attempt = NoticeAttempt(
+            document_id=document.id,
+            registered_mail_id=mail.id,
+            source_system="registered_mail_link",
+            source_key="test",
+            channel="posta",
+        )
+        db.add(attempt)
+        db.commit()
+        shipped_id, mail_id, doc_id = str(shipped.id), mail.id, document.id
+
+    def listing(channel, **params):
+        response = api.client.get(
+            "/communications/ruolo/candidates", params={"channel": channel, **params}
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    assert listing("pec", only_postal_sent=True)["total"] == 1
+    with api.session() as db:
+        db.get(RuoloTributiRegisteredMail, mail_id).sent_at = datetime.now(UTC)
+        db.commit()
+    for channel in ("pec", "email"):
+        assert listing(channel)["total"] == listing(channel, only_postal_sent=False)["total"] == 3
+        pages = [
+            listing(
+                channel, only_postal_sent=True, step_assigned=False, q=number, page_size=1, page=n
+            )
+            for n in (1, 2, 3)
+        ]
+        assert [p["total"] for p in pages] == [2, 2, 2]
+        assert {row["id"] for p in pages for row in p["items"]} == {str(api.source_id), shipped_id}
+        assert pages[2]["items"] == []
+    with api.session() as db:
+        db.get(NoticeDocument, doc_id).document_number = "altro-numero"
+        db.commit()
+    assert listing("email", only_postal_sent=True)["total"] == 1

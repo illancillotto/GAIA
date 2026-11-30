@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.modules.ruolo.services.notice_revision import lock_revision, read_revision
 
-from . import registry, ruolo_source, store
+from . import eligibility_override, registry, ruolo_source, store
 from .models import (
     CommunicationAttachment,
     CommunicationAttempt,
@@ -45,9 +45,8 @@ def _composition(db, payload, source):
 def create(db, payload, actor_id):
     if payload.channel == "email" and payload.purpose != "courtesy":
         raise Conflict("Email ordinaria abilitata esclusivamente per cortesia")
-    source, document, content, fingerprint = ruolo_source.inspect(
-        db, ruolo_source.DeliveryRequest(payload.source_entity_id, payload.channel)
-    )
+    source_result, override = eligibility_override.draft_source(db, payload, actor_id)
+    source, document, content, fingerprint = source_result
     pages = verify_preview(content, payload.expected_source_sha256)
     account = registry.route_account(db, payload.channel, actor_id, payload.account_id)
     subject, body = _composition(db, payload, source)
@@ -69,17 +68,40 @@ def create(db, payload, actor_id):
         created_by=actor_id,
         version=1,
         state="draft",
+        eligibility_override=override,
     )
+    _save_draft(db, value, content, pages)
+    return value
+
+
+def _save_draft(db, value, content, pages):
     db.add(value)
     db.flush()
+    if value.eligibility_override is not None:
+        store.event(
+            db,
+            value.id,
+            "eligibility_override",
+            actor_id=value.created_by,
+            channel=value.channel,
+            **value.eligibility_override,
+        )
     db.add(_pdf_attachment(value.id, f"avviso-{value.id}.pdf", content, pages, primary=True))
-    store.event(db, value.id, "draft_created", actor_id=actor_id, source_digest=fingerprint)
+    store.event(
+        db, value.id, "draft_created", actor_id=value.created_by, source_digest=value.source_digest
+    )
     db.flush()
+
+
+def _command_message(db, identity, version, actor_id):
+    value = store.message(db, identity, expected_version=version)
+    if value.eligibility_override is not None:
+        eligibility_override.require_override_actor(db, actor_id)
     return value
 
 
 def update(db, identity, payload, actor_id):
-    value = store.message(db, identity, expected_version=payload.expected_version)
+    value = _command_message(db, identity, payload.expected_version, actor_id)
     if value.state not in EDITABLE:
         raise Conflict("Comunicazione non più modificabile; annullare prima della trasmissione")
     if "\r" in payload.subject or "\n" in payload.subject:
@@ -102,9 +124,7 @@ def verify(db, value, actor_id):
     account = registry.route_account(db, value.channel, actor_id, value.account_id)
     if account_fingerprint(account) != value.account_digest:
         raise Conflict("Account cambiato: salvare e ripetere la revisione")
-    _, document, content, fingerprint = ruolo_source.inspect(
-        db, ruolo_source.DeliveryRequest(value.source_entity_id, value.channel, value.id)
-    )
+    _, document, content, fingerprint = eligibility_override.verify_source(db, value, actor_id)
     if fingerprint != value.source_digest or document.id != value.document_id:
         raise Conflict("Documento o dati cambiati: annullare e creare una nuova revisione")
     parts = store.attachments(db, value.id)
@@ -115,7 +135,7 @@ def verify(db, value, actor_id):
 
 
 def validate(db, identity, payload, actor_id):
-    value = store.message(db, identity, expected_version=payload.expected_version)
+    value = _command_message(db, identity, payload.expected_version, actor_id)
     if value.state not in {"draft", "ready"}:
         raise Conflict("Verifica consentita soltanto su una bozza")
     verify(db, value, actor_id)
@@ -147,7 +167,7 @@ def _pdf_attachment(message_id, filename, content, pages, *, primary):
 
 
 def add_attachment(db, identity, version, content, actor_id):
-    value = store.message(db, identity, expected_version=version)
+    value = _command_message(db, identity, version, actor_id)
     if value.state not in EDITABLE:
         raise Conflict("Allegati modificabili solo prima dell'accodamento")
     parts = store.attachments(db, value.id)
@@ -177,7 +197,7 @@ def add_attachment(db, identity, version, content, actor_id):
 
 
 def rendered(db, identity, attachment_id, payload, actor_id):
-    value = store.message(db, identity, expected_version=payload.expected_version)
+    value = _command_message(db, identity, payload.expected_version, actor_id)
     part = next(
         (part for part in store.attachments(db, value.id) if part.id == attachment_id), None
     )
@@ -206,7 +226,7 @@ def rendered(db, identity, attachment_id, payload, actor_id):
 
 
 def approve(db, identity, payload, actor_id):
-    value = store.message(db, identity, expected_version=payload.expected_version)
+    value = _command_message(db, identity, payload.expected_version, actor_id)
     if value.state != "ready":
         raise Conflict("Verificare la bozza prima dell'approvazione")
     parts = verify(db, value, actor_id)
@@ -239,7 +259,7 @@ def approve(db, identity, payload, actor_id):
 
 
 def dispatch(db, identity, payload, actor_id):
-    value = store.message(db, identity, expected_version=payload.expected_version)
+    value = _command_message(db, identity, payload.expected_version, actor_id)
     existing = db.scalar(
         select(CommunicationJob).where(
             CommunicationJob.idempotency_key == f"dispatch:{value.id}:{value.version}"
@@ -276,7 +296,7 @@ def authorization(db, value, parts):
 
 
 def cancel(db, identity, payload, actor_id):
-    value = store.message(db, identity, expected_version=payload.expected_version)
+    value = _command_message(db, identity, payload.expected_version, actor_id)
     unsafe = db.scalar(
         select(CommunicationAttempt.id)
         .where(

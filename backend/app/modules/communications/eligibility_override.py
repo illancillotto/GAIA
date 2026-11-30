@@ -1,0 +1,62 @@
+"""Super-admin review of the business blockers on one definitive notice and channel."""
+
+from sqlalchemy import select
+
+from app.models.application_user import ApplicationUser, ApplicationUserRole
+
+from . import ruolo_source
+from .policy import Conflict, digest
+from .postal_copies import DeliveryRequest
+
+
+class OverrideForbidden(Conflict):
+    """Only an active super administrator can operate this draft."""
+
+
+def require_override_actor(db, actor_id):
+    authorized = select(ApplicationUser.id).where(
+        ApplicationUser.id == actor_id,
+        ApplicationUser.is_active.is_(True),
+        ApplicationUser.role == ApplicationUserRole.SUPER_ADMIN.value,
+    )
+    if db.scalar(authorized) is None:
+        raise OverrideForbidden("Invio in deroga riservato al super admin")
+
+
+def review_source(db, source_id, channel, message_id=None):
+    blocks = {}
+    result = ruolo_source.inspect(db, DeliveryRequest(source_id, channel, message_id, blocks))
+    fingerprint = digest([result[3], channel, blocks])
+    return result, blocks, fingerprint
+
+
+def preview(db, source_id, channel):
+    _, blocks, fingerprint = review_source(db, source_id, channel)
+    if not blocks:
+        raise Conflict("Avviso già eleggibile sul canale selezionato")
+    return {"blockers": sorted(set(blocks.values())), "fingerprint": fingerprint}
+
+
+def draft_source(db, payload, actor_id):
+    override = payload.eligibility_override
+    if override is None:
+        return ruolo_source.inspect(
+            db, DeliveryRequest(payload.source_entity_id, payload.channel)
+        ), None
+    require_override_actor(db, actor_id)
+    result, blocks, fingerprint = review_source(db, payload.source_entity_id, payload.channel)
+    if not blocks or fingerprint != override.fingerprint:
+        raise Conflict("Blocchi cambiati: verificare nuovamente la deroga")
+    return result, {"reason": override.reason, "blocks": blocks, "fingerprint": fingerprint}
+
+
+def verify_source(db, value, actor_id):
+    if value.eligibility_override is None:
+        return ruolo_source.inspect(
+            db, DeliveryRequest(value.source_entity_id, value.channel, value.id)
+        )
+    require_override_actor(db, actor_id)
+    result, _, fingerprint = review_source(db, value.source_entity_id, value.channel, value.id)
+    if fingerprint != value.eligibility_override["fingerprint"]:
+        raise Conflict("Dati o blocchi cambiati: creare una nuova bozza in deroga")
+    return result

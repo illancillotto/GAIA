@@ -228,8 +228,8 @@ def create(api, channel="pec", **overrides):
     return response.json()
 
 
-def approved(api, channel="pec"):
-    value = create(api, channel)
+def approved(api, channel="pec", **overrides):
+    value = create(api, channel, **overrides)
     base = f"/communications/messages/{value['id']}"
     part = value["attachments"][0]
     preview = api.client.get(f"{base}/attachments/{part['id']}/preview")

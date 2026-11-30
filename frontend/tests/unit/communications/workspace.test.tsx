@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({ api: vi.fn(), session: vi.fn(), previewReady: 
 vi.mock("@/lib/communications-api", () => ({ communications: mocks.api }));
 vi.mock("@/lib/use-session-bootstrap", () => ({ useSessionBootstrap: mocks.session }));
 vi.mock("@/components/ruolo/module-page", () => ({ RuoloModulePage: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
-vi.mock("@/components/communications/composer", () => ({ CommunicationComposer: ({ message: value }: { message: typeof message }) => <p>Composer {value.id}</p> }));
+vi.mock("@/components/communications/composer", () => ({ CommunicationComposer: ({ message: value, canEdit }: { message: typeof message; canEdit: boolean }) => <p data-editable={canEdit}>Composer {value.id}</p> }));
 vi.mock("@/components/communications/source-preview", () => ({ SourcePreview: ({ onReady }: { onReady: (hash: string) => void }) => { useEffect(() => onReady(mocks.previewReady ? "a".repeat(64) : ""), [onReady]); return <><p>Anteprima immediata</p><button onClick={() => onReady("a".repeat(64))}>Completa rendering</button></>; } }));
 beforeEach(() => {
   vi.resetAllMocks(); mocks.previewReady = true; mocks.session.mockReturnValue(session);
@@ -327,14 +327,18 @@ it("blocks additional row and revision actions while loading history and recover
 });
 
 
-it("keeps incomplete text visible and reconciled Poste excluded from draft creation", async () => {
-  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?") ? {items:[candidate],total:1} : path === "/accounts" ? [account] : path === "/templates" ? [template] : path.includes("template-preview?") ? { ...templatePreview, body: "Accesso [Da verificare: pin_utenza]", missing_variables: ["pin_utenza"], send_blockers: ["Avviso riconciliato con Poste: invio PEC/email escluso per ora"] } : message));
+it("shows the postal reservation blocker before the form while keeping incomplete text visible", async () => {
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?") ? {items:[candidate],total:1} : path === "/accounts" ? [account] : path === "/templates" ? [template] : path.includes("template-preview?") ? { ...templatePreview, body: "Accesso [Da verificare: pin_utenza]", missing_variables: ["pin_utenza"], send_blockers: ["Prenotazione Poste in corso o spedizione non riconciliata con questo avviso"] } : message));
   render(<PecPage />);
   fireEvent.click(await screen.findByLabelText("Seleziona 1/2021"));
   await waitFor(() => expect(screen.getByLabelText("Oggetto")).toHaveValue("Avviso"));
   expect(screen.getByLabelText("Testo")).toHaveValue("Accesso [Da verificare: pin_utenza]");
   expect(screen.getByText(/Testo incompleto: dati mancanti/)).toBeVisible();
-  expect(screen.getByText(/Invio bloccato: Avviso riconciliato con Poste/)).toBeVisible();
+  const blocker = screen.getByText(/Prenotazione Poste in corso/);
+  expect(screen.queryByText("Verifica blocchi derogabili")).not.toBeInTheDocument();
+  expect(blocker).toBeVisible();
+  expect(screen.getByText(/CF SYNTHETIC/).compareDocumentPosition(blocker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(blocker.compareDocumentPosition(screen.getByLabelText("Recapito verificato")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText("Crea bozza e snapshot PDF")).toBeDisabled();
   expect(mocks.api.mock.calls.some(([,path,request]) => path === "/messages" && request?.method === "POST")).toBe(false);
 });
@@ -385,4 +389,108 @@ it.each(["pec", "email"] as const)("filters STEP from the first page and labels 
   fireEvent.change(filter, { target: { value: "true" } });
   await waitFor(() => expect(screen.queryByRole("row", { name: "Apri avviso 1/2021" })).toBeNull());
   expect(screen.getByText("In gestione a STEP")).toBeVisible();
+});
+
+it.each(["pec", "email"] as const)("labels payment states in the %s list and sends the accounting code selected in the filter", async (channel) => {
+  const items = [
+    { ...candidate, payment_state: "paid, partial, unpaid" },
+    { ...candidate, id: "excess", notice_number: "2/2021", payment_state: "da_verificare, overpaid, to_review" },
+    { ...candidate, id: "missing", notice_number: "3/2021", payment_state: null },
+  ];
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?") ? { items, total: items.length } : []));
+  render(<CommunicationsAccess channel={channel} />);
+  const firstRow = await screen.findByRole("row", { name: "Apri avviso 1/2021" });
+  const payments = within(firstRow).getByRole("group", { name: "Stato pagamento" });
+  for (const label of ["Pagato", "Pagato in parte", "Non pagato"]) {
+    expect(within(payments).getByText(label)).toBeVisible();
+  }
+  const excess = within(screen.getByRole("row", { name: "Apri avviso 2/2021" }));
+  expect(excess.getByText("Eccedenza")).toBeVisible();
+  expect(excess.getByText("Da verificare")).toBeVisible();
+  expect(within(screen.getByRole("row", { name: "Apri avviso 3/2021" })).getByText("Da verificare")).toBeVisible();
+  fireEvent.click(screen.getByText(/Altri filtri/));
+  const filter = screen.getByRole("combobox", { name: "Pagamento" });
+  for (const [value, label] of [["unpaid", "Non pagato"], ["partial", "Pagato in parte"], ["paid", "Pagato"], ["overpaid", "Eccedenza"], ["to_review", "Da verificare"]]) {
+    expect(within(filter).getByRole("option", { name: label })).toHaveValue(value);
+  }
+  fireEvent.change(filter, { target: { value: "partial" } });
+  await waitFor(() => expect(mocks.api.mock.calls.some(([, path]) => path.includes("payment_state=partial"))).toBe(true));
+});
+
+it.each(["pec", "email"] as const)("filters %s by confirmed postal shipments and resets the page", async channel => {
+  const sent = { ...candidate, id: "mailed", notice_number: "2/2021" };
+  mocks.api.mockImplementation((_token, path) => {
+    if (!path.includes("candidates?")) return Promise.resolve([]);
+    const params = new URLSearchParams(path.split("?")[1]);
+    return Promise.resolve(params.get("only_postal_sent") === "true"
+      ? { items: [sent], total: 1 }
+      : { items: [candidate, sent], total: 26 });
+  });
+  render(<CommunicationsAccess channel={channel} />);
+  const filter = screen.getByLabelText("Spedizione Poste");
+  expect(filter).toHaveDisplayValue("Tutti gli avvisi");
+  await screen.findByRole("row", { name: "Apri avviso 1/2021" });
+  fireEvent.click(screen.getByText("Successiva"));
+  await screen.findByText("2 / 2");
+  fireEvent.change(filter, { target: { value: "true" } });
+  await screen.findByText("1 / 1");
+  expect(screen.queryByRole("row", { name: "Apri avviso 1/2021" })).toBeNull();
+  expect(screen.getByRole("row", { name: "Apri avviso 2/2021" })).toBeVisible();
+  const query = new URLSearchParams(mocks.api.mock.calls.filter(([, path]) => path.includes("candidates?")).at(-1)![1].split("?")[1]);
+  expect([query.get("page"), query.get("step_assigned"), query.get("has_" + channel)]).toEqual(["1", "false", "true"]);
+  fireEvent.change(filter, { target: { value: "" } });
+  await screen.findByRole("row", { name: "Apri avviso 1/2021" });
+});
+
+it.each(["pec", "email"] as const)("creates a reviewed %s override only through the super admin action", async (channel) => {
+  mocks.session.mockReturnValue({ ...session, currentUser: { ...session.currentUser, role: "super_admin" } });
+  let reviewAttempts = 0;
+  const fingerprint = "b".repeat(64);
+  mocks.api.mockImplementation((_token, path) => {
+    if (path.includes("override-preview?")) {
+      if (++reviewAttempts === 1) return Promise.reject(new Error("Stati da aggiornare"));
+      return Promise.resolve({ blockers: ["Saldo non esigibile"], fingerprint });
+    }
+    return Promise.resolve(path.includes("candidates?") ? { items: [candidate], total: 1 }
+      : path === "/accounts" ? [account] : path === "/templates" ? [{ ...template, channel }]
+      : path.includes("template-preview?") ? { ...templatePreview, send_blockers: ["Saldo non esigibile"] } : message);
+  });
+  render(<CommunicationsAccess channel={channel} />);
+  fireEvent.click(await screen.findByLabelText("Seleziona 1/2021"));
+  const inspect = await screen.findByRole("button", { name: "Verifica blocchi derogabili" });
+  fireEvent.click(inspect);
+  expect(await screen.findByText("Stati da aggiornare")).toBeVisible();
+  fireEvent.click(inspect);
+  const reason = await screen.findByLabelText("Motivo della deroga");
+  const create = screen.getByRole("button", { name: "Crea bozza in deroga" });
+  expect(create).toBeDisabled();
+  expect(screen.getByText("Crea bozza e snapshot PDF")).toBeDisabled();
+  fireEvent.change(reason, { target: { value: " Copia richiesta " } });
+  fireEvent.click(create);
+  expect(await screen.findByText("Composer message")).toBeVisible();
+  expect(mocks.api).toHaveBeenCalledWith("synthetic", "/messages", expect.objectContaining({
+    channel, eligibility_override: { reason: "Copia richiesta", fingerprint },
+  }));
+});
+
+it.each([["admin", "false"], ["super_admin", "true"]])("reopens an exceptional draft for %s with the correct edit rights", async (role, editable) => {
+  mocks.session.mockReturnValue({ ...session, currentUser: { ...session.currentUser, role } });
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?")
+    ? { items: [{ ...candidate, message_id: message.id }], total: 1 }
+    : path.includes("/messages/") ? { ...message, eligibility_override: { reason: "Copia richiesta" } } : []));
+  render(<PecPage />);
+  fireEvent.click(await screen.findByLabelText("Apri avviso 1/2021"));
+  expect(await screen.findByText("Composer message")).toHaveAttribute("data-editable", editable);
+});
+
+it("lets a super admin verify a custom message without a template and keeps creation closed on failure", async () => {
+  mocks.session.mockReturnValue({ ...session, currentUser: { ...session.currentUser, role: "super_admin" } });
+  mocks.api.mockImplementation((_token, path) => path.includes("override-preview?")
+    ? Promise.reject(undefined)
+    : Promise.resolve(path.includes("candidates?") ? { items: [candidate], total: 1 } : []));
+  render(<PecPage />);
+  fireEvent.click(await screen.findByLabelText("Seleziona 1/2021"));
+  fireEvent.click(await screen.findByRole("button", { name: "Verifica blocchi derogabili" }));
+  expect(await screen.findByText("Verifica della deroga fallita")).toBeVisible();
+  expect(screen.queryByText("Crea bozza in deroga")).not.toBeInTheDocument();
 });

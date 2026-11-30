@@ -44,9 +44,15 @@ export function useTemplateComposition({ token, sourceId, channel, templates, co
     setChoice(id);
     setCompose((current) => ({ ...current, template_id: id }));
   }
-  const pdfChanged = Boolean(status.sha && compose.expected_source_sha256 && status.sha !== compose.expected_source_sha256);
+  const readiness = templateReadiness(templateId, key, status, compose.expected_source_sha256);
+  return { ...readiness, available, templateId, selectTemplate, incomplete: status.incomplete, blocked: status.blocked, portalSource: status.portalSource, retry: () => setRevision((value) => value + 1) };
+}
+
+function templateReadiness(templateId: string, key: string, status: { key: string; sha: string; loading: boolean; error: string; incomplete: string; blocked: string }, sourceSha: string) {
+  const pdfChanged = Boolean(status.sha && sourceSha && status.sha !== sourceSha);
   const error = pdfChanged ? "Il PDF è cambiato durante la composizione: riapri l’avviso e ricontrolla il testo." : status.error;
   const loading = Boolean(templateId) && (status.key !== key || status.loading);
-  const ready = !templateId || [status.key === key, !loading, !error, !status.incomplete, !status.blocked, status.sha === compose.expected_source_sha256].every(Boolean);
-  return { available, templateId, selectTemplate, loading, error, incomplete: status.incomplete, blocked: status.blocked, portalSource: status.portalSource, ready, retry: () => setRevision((value) => value + 1) };
+  const textReady = !templateId || [status.key === key, !loading, !error, !status.incomplete, status.sha === sourceSha].every(Boolean);
+  const ready = textReady && (!templateId || !status.blocked);
+  return { loading, error, ready, textReady };
 }

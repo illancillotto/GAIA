@@ -283,3 +283,5 @@ due casi nuovi di quarantena (179 casi distinti complessivi, non nuova corsa
 integrale). Ripristino mirato, migrazione e privilegi sul clone PASS; runtime
 worker ristretto, otto GET autenticati, persone/aziende e PDF reale PASS.
 Frontend invariato; suite generale storica non ricertificata. Limiti e prove: [CONTACT_RELEASE_2026-11-05](CONTACT_RELEASE_2026-11-05.md).
+
+Le prove della deroga super admin in `test_eligibility_override.py` attraversano API, approvazione, coda e worker con SMTP simulato per entrambi i canali. Coprono il rifiuto dell'admin, la revoca del ruolo dopo l'accodamento, i blocchi cambiati e la protezione dal doppio invio. Il vincolo tra deroga e prenotazione Poste è verificato su PostgreSQL in `test_postgres.py`.

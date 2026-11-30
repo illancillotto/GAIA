@@ -29,6 +29,12 @@ for (const [channel, total, pages] of [["pec", 230, 10], ["email", 140, 6]] as c
       } else if (url.pathname.endsWith("/communications/ruolo/candidates")) {
         expect(url.searchParams.get(`has_${channel}`)).toBe("true");
         const current = Number(url.searchParams.get("page"));
+        if (url.searchParams.get("only_postal_sent") === "true") {
+          expect(current).toBe(1);
+          expect(url.searchParams.get("step_assigned")).toBe("false");
+          await route.fulfill({ json: { total: 0, items: [] } });
+          return;
+        }
         requested.push(current);
         const start = (current - 1) * 25;
         data = { total, page: current, page_size: 25, items: Array.from({ length: Math.min(25, total - start) }, (_, i) => ({
@@ -70,6 +76,15 @@ for (const [channel, total, pages] of [["pec", 230, 10], ["email", 140, 6]] as c
       ...Array.from({ length: pages }, (_, i) => i + 1),
       ...Array.from({ length: pages - 1 }, (_, i) => pages - i - 1),
     ]);
+    await next.click();
+    await expectPage(2);
+    const postal = page.getByRole("combobox", { name: "Spedizione Poste" });
+    await postal.selectOption({ label: "Solo spediti tramite Poste" });
+    await expect(page.getByText("Solleciti 2021 · 0 risultati")).toBeVisible();
+    await expect(previous).toBeDisabled();
+    await expect(next).toBeDisabled();
+    await postal.selectOption({ label: "Tutti gli avvisi" });
+    await expectPage(1);
     expect(errors).toEqual([]);
   });
 }

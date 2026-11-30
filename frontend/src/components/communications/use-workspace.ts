@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { communications } from "@/lib/communications-api";
 import { useCandidates } from "./use-candidates";
-import type { Candidate, Channel, Communication } from "@/types/communications";
+import type { Candidate, Channel, Communication, EligibilityOverride } from "@/types/communications";
 
 export function useCommunicationsWorkspace(token: string, channel: Channel, canEdit: boolean) {
   const candidates = useCandidates(token, channel, canEdit);
@@ -25,11 +25,11 @@ function useCommunicationSelection(token: string, channel: Channel, reload: () =
       else { setSelected(candidate); setCompose({ recipient: candidate[channel] || "", account_id: "", template_id: "", subject: "", body: "", expected_source_sha256: "" }); }
     } catch (failure) { setError(errorText(failure)); } finally { setBusy(false); }
   }
-  async function create() {
+  async function submitDraft(override?: EligibilityOverride) {
     if (!selected) return;
     setBusy(true); setError("");
     try {
-      setMessage(await communications<Communication>(token, "/messages", { ...creationPayload(selected, channel, compose), expected_source_sha256: compose.expected_source_sha256 }));
+      setMessage(await communications<Communication>(token, "/messages", { ...creationPayload(selected, channel, compose), eligibility_override: override, expected_source_sha256: compose.expected_source_sha256 }));
       setSelected(null); reload();
     } catch (failure) { setError(errorText(failure)); }
     setBusy(false);
@@ -41,7 +41,7 @@ function useCommunicationSelection(token: string, channel: Channel, reload: () =
       catch (failure) { setError(errorText(failure)); }
     }
   }
-  return { selected, setSelected, compose, setCompose, message, setMessage, busy, error, open, create, refresh };
+  return { selected, setSelected, compose, setCompose, message, setMessage, busy, error, open, create: () => submitDraft(), createOverride: submitDraft, refresh };
 }
 
 function errorText(error: unknown) { return error instanceof Error ? error.message : "Operazione fallita"; }

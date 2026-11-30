@@ -12,12 +12,19 @@ type Props = { token: string; message: Communication; accounts: Account[]; canEd
 export function CommunicationComposer({ token, message, accounts, canEdit, onChange }: Props) {
   const controller = useComposer({ token, message, canEdit, onChange });
   return <section aria-label="Compositore comunicazione" className="space-y-4">
-    <div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-semibold">Componi avviso {message.notice_number} · {message.channel.toUpperCase()}</h2><span role="status">{message.state} · revisione {message.version}</span></div>
+    <MessageHeading message={message} />
     <ComposerForm message={message} accounts={accounts} canEdit={canEdit} controller={controller}>
       <section aria-label="Anteprima allegati PDF" className="min-w-0 space-y-4 border-t pt-4"><h3 className="font-semibold">Documento da verificare</h3>{message.attachments.map((part) => <AttachmentPreview key={`${part.id}:${message.version}`} token={token} message={message} part={part} onRender={controller.onRender} canReview={canEdit} />)}</section>
     </ComposerForm>
     <CommunicationHistory key={message.state} token={token} id={message.id} />
   </section>;
+}
+
+function MessageHeading({ message }: { message: Communication }) {
+  return <>
+    <div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-semibold">Componi avviso {message.notice_number} · {message.channel.toUpperCase()}</h2><span role="status">{message.state} · revisione {message.version}</span></div>
+    {message.eligibility_override && <p className="rounded-lg border border-amber-300 p-3"><strong>Invio in deroga · super admin</strong> · {message.eligibility_override.reason}</p>}
+  </>;
 }
 
 function AttachmentPreview({ token, message, part, onRender, canReview }: { token: string; message: Communication; part: Attachment; onRender: (id: string, ok: boolean) => void; canReview: boolean }) {

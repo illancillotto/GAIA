@@ -4,11 +4,21 @@
 
 In **Invio PEC** e **Invio Email**, **Gestione STEP** si trova accanto a **Presenza email**. All’apertura è selezionato **Escludi STEP**. **Tutti** include le posizioni STEP e **Solo STEP** mostra esclusivamente le righe contrassegnate **In gestione a STEP**. Gli altri filtri, compresa la presenza del recapito del canale, continuano ad applicarsi. Il totale e le pagine seguono la selezione.
 
+Accanto a **Gestione STEP**, scegliere **Spedizione Poste → Solo spediti tramite Poste** per vedere le righe con spedizione confermata in Posta Online o con una raccomandata datata collegata al documento nel Registro. Bozze, prenotazioni e spedizioni da riconciliare restano fuori. **Tutti gli avvisi** ripristina la vista ordinaria mantenendo ricerca e altri filtri.
+
+Nella colonna **Avviso / lotto**, lo stato del pagamento è indicato da un’etichetta colorata: **Non pagato**, **Pagato in parte**, **Pagato**, **Eccedenza** o **Da verificare**. Se l’avviso riunisce posizioni con stati diversi, la riga mostra ciascuno stato. In **Altri filtri → Pagamento** si può selezionare lo stato contabile con le stesse diciture.
+
 È sufficiente che una delle posizioni dell’avviso sia ancora di competenza STEP. GAIA usa i collegamenti confermati ai documenti STEP e considera liberata una posizione quando il recupero risulta revocato. Visualizzare l’avviso consente di consultarne il PDF. Il controllo di invio verifica la posizione e indica esplicitamente la gestione STEP.
 
-Per un avviso definitivo 2021 già spedito per raccomandata si può inviare **una copia per PEC e una per email di cortesia**. La spedizione postale deve riferirsi allo stesso avviso. L’operatore seleziona il canale, verifica il PDF originale e approva la singola comunicazione. Una prenotazione Poste aperta, un collegamento incoerente o un blocco contabile continuano a impedire l’invio. Il PDF già spedito è protetto dalla revisione.
+Per un avviso definitivo 2021 già spedito per raccomandata si può inviare **una copia per PEC e una per email di cortesia**. La spedizione postale deve riferirsi allo stesso avviso. L’operatore seleziona il canale, verifica il PDF originale e approva la singola comunicazione. Se l’invio è bloccato, il motivo compare subito sotto il nome e il codice fiscale del contribuente, prima dei campi di composizione. Una prenotazione Poste aperta, un collegamento incoerente o un blocco contabile impediscono l’invio ordinario. Per i blocchi gestionali il super admin può usare la deroga individuale descritta di seguito. Il PDF già spedito è protetto dalla revisione.
 
 Per verificare cosa riceve un collega, aprire **Prove invio PEC** o **Prove invio Email**, inserire il recapito e premere **Prepara un nuovo avviso**. Il pulsante **Invia** della bozza accoda una spedizione reale del facsimile. Per ripetere la prova si prepara un nuovo avviso. Destinatario, operatore, tentativo ed esiti sono conservati nell’ambiente di prova del canale. [Istruzioni del collaudo](../../../deploy/communications/trial/README.md).
+
+### Invio individuale in deroga
+
+Nelle pagine **Invio PEC** e **Invio email**, il super admin può aprire un avviso bloccato e scegliere **Verifica blocchi derogabili**. GAIA mostra i blocchi rilevati sul canale selezionato, per esempio un saldo già pagato, una posizione in gestione a STEP o una prenotazione Poste. Dopo il controllo di destinatario, testo e PDF, inserire il **Motivo della deroga** e scegliere **Crea bozza in deroga**. Il motivo e i blocchi sono consultabili nello storico. Seguono la normale verifica, l'approvazione individuale e il comando **Invia PEC** o **Invia Email**.
+
+La deroga vale per la singola bozza e il relativo canale. Se cambiano i dati o i blocchi, occorre riesaminare l'avviso. L'identità del documento e del destinatario, il PDF definitivo, le verifiche sugli allegati e le pause di trasmissione continuano a essere controllati. Una comunicazione già riservata sullo stesso canale impedisce il duplicato. L'altro canale può essere autorizzato per lo stesso documento dopo la trasmissione del primo. Admin ordinari e operatori possono consultare le comunicazioni secondo i rispettivi permessi.
 
 ## Integrazione archivio — 17 novembre 2026, rilasciata sul CED
 

@@ -2,11 +2,21 @@
 
 from uuid import UUID
 
-from sqlalchemy import JSON, String, case, cast, func, select, true
+from sqlalchemy import JSON, String, case, cast, func, select, true, tuple_
 
 from app.modules.ruolo import tributi_repositories as repo
-from app.modules.ruolo.models import RuoloAvviso, RuoloTributiReminderBatchItem
-from app.modules.ruolo.notice_register_models import NoticeNotification, NoticePosition
+from app.modules.ruolo.models import (
+    RuoloAvviso,
+    RuoloTributiRegisteredMail,
+    RuoloTributiReminderBatchItem,
+)
+from app.modules.ruolo.notice_register_models import (
+    NoticeAttempt,
+    NoticeDocument,
+    NoticeNotification,
+    NoticePosition,
+)
+from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
 from app.modules.ruolo.services.notice_eligibility import step_assigned_avvisi
 
 from .models import CommunicationMessage
@@ -27,6 +37,35 @@ def step_assignment(db):
     # Keep this independent of the outer page so filtered counts can hash it once.
     managed_items = select(item.id).join_from(item, elements, true()).where(matched).correlate(None)
     return item.id.in_(managed_items)
+
+
+def filter_postal_shipments(query, only_sent):
+    """Match the specific batch item and notice number, including historical mail."""
+    if not only_sent:
+        return query
+    item = RuoloTributiReminderBatchItem
+    number = item.payload_json["notice_number"].as_string()
+    dispatches = select(PosteDispatchItem.batch_item_id, PosteDispatchItem.notice_number).where(
+        PosteDispatchItem.status == "sent"
+    )
+    registered = (
+        select(func.replace(NoticeDocument.source_key, "-", ""), NoticeDocument.document_number)
+        .join(NoticeAttempt, NoticeAttempt.document_id == NoticeDocument.id)
+        .join(
+            RuoloTributiRegisteredMail,
+            RuoloTributiRegisteredMail.id == NoticeAttempt.registered_mail_id,
+        )
+        .where(
+            NoticeDocument.source_system == "gaia_batch_item",
+            NoticeDocument.reconciled_into_id.is_(None),
+            NoticeAttempt.channel.in_(("posta", "raccomandata")),
+            func.coalesce(NoticeAttempt.sent_at, RuoloTributiRegisteredMail.sent_at).is_not(None),
+        )
+    )
+    source_key = func.replace(cast(item.id, String), "-", "")
+    return query.where(
+        tuple_(item.id, number).in_(dispatches) | tuple_(source_key, number).in_(registered)
+    )
 
 
 def page_states(db, items):

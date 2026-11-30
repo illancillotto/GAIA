@@ -18,11 +18,11 @@ export function CommunicationsAccess({ channel }: { channel: Channel }) {
   return <RuoloModulePage title="Invio solleciti" description="Comunicazioni PEC ed email con revisione individuale del documento." requiredSection="ruolo.tributi.view">
     <CommunicationsNavigation channel={channel} />
     {["admin", "super_admin"].includes(session.currentUser.role) && <Link className="btn-secondary my-4 inline-block" href="/gaia/communications">Amministrazione comunicazioni</Link>}
-    <ChannelWorkspace token={session.token} channel={channel} canEdit={canEdit} />
+    <ChannelWorkspace token={session.token} channel={channel} canEdit={canEdit} superAdmin={session.currentUser.role === "super_admin"} />
   </RuoloModulePage>;
 }
 
-export function ChannelWorkspace({ token, channel, canEdit }: { token: string; channel: Channel; canEdit: boolean }) {
+export function ChannelWorkspace({ token, channel, canEdit, superAdmin = false }: { token: string; channel: Channel; canEdit: boolean; superAdmin?: boolean }) {
   const workspace = useCommunicationsWorkspace(token, channel, canEdit);
   return <div className="mt-5 grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(20rem,0.85fr)_minmax(0,2fr)]">
     <CandidateFilters workspace={workspace} />
@@ -30,7 +30,11 @@ export function ChannelWorkspace({ token, channel, canEdit }: { token: string; c
     {workspace.status.loading && <p role="status" className="xl:col-span-2">Caricamento candidati 2021...</p>}
     <CandidateTable workspace={workspace} channel={channel} canEdit={canEdit} />
     <aside aria-label="Composizione avviso" className="min-w-0 rounded-2xl border border-[#d8dfd3] bg-[#f7f9f5] p-3">
-      {workspace.message ? <CommunicationComposer key={`${workspace.message.id}:${workspace.message.version}`} token={token} message={workspace.message} accounts={workspace.data.accounts} canEdit={canEdit} onChange={workspace.setMessage} /> : <NewCommunication key={workspace.selected?.id} token={token} workspace={workspace} channel={channel} canEdit={canEdit} />}
+      <CompositionPanel workspace={workspace} token={token} channel={channel} canEdit={canEdit} superAdmin={superAdmin} />
     </aside>
   </div>;
+}
+
+function CompositionPanel({ workspace, token, channel, canEdit, superAdmin }: { workspace: ReturnType<typeof useCommunicationsWorkspace>; token: string; channel: Channel; canEdit: boolean; superAdmin: boolean }) {
+  return workspace.message ? <CommunicationComposer key={`${workspace.message.id}:${workspace.message.version}`} token={token} message={workspace.message} accounts={workspace.data.accounts} canEdit={canEdit && (!workspace.message.eligibility_override || superAdmin)} onChange={workspace.setMessage} /> : <NewCommunication superAdmin={superAdmin} key={workspace.selected?.id} token={token} workspace={workspace} channel={channel} canEdit={canEdit} />;
 }

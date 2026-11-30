@@ -1,6 +1,8 @@
 export type Channel = "pec" | "email";
 export type Attachment = { id: string; filename: string; mime_type: string; size: number; pages: number; sha256: string; version: number };
+export type EligibilityOverride = { reason: string; fingerprint: string };
 export type Communication = {
+  eligibility_override?: EligibilityOverride | null;
   id: string; channel: Channel; account_id: string; sender: string; recipient: string; subject: string;
   body: string; state: string; version: number; notice_number: string; source_entity_id: string;
   attachments: Attachment[];

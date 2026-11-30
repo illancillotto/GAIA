@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 
 import { updateTributiRegisteredMailAssociation } from "@/lib/registered-mail-api";
+import { PAYMENT_BADGES } from "./payment-status-badges";
 import { listTributiAvvisi } from "@/lib/ruolo-api";
 import type {
   RuoloTributiAvvisoListItemResponse,
-  RuoloTributiPaymentStatus,
   RuoloTributiRegisteredMailResponse,
   RuoloTributiWorkflowStatus,
 } from "@/types/ruolo";
@@ -27,14 +27,6 @@ function formatMoney(value: number | null): string {
   if (value == null) return "-";
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(value);
 }
-
-const PAYMENT_BADGES: Record<RuoloTributiPaymentStatus, { label: string; style: string }> = {
-  unpaid: { label: "Non pagato", style: "bg-red-100 text-red-800" },
-  partial: { label: "Pagato in parte", style: "bg-amber-100 text-amber-800" },
-  paid: { label: "Pagato", style: "bg-emerald-100 text-emerald-800" },
-  overpaid: { label: "Eccedenza", style: "bg-sky-100 text-sky-800" },
-  to_review: { label: "Da verificare", style: "bg-gray-100 text-gray-700" },
-};
 
 const WORKFLOW_LABELS: Record<RuoloTributiWorkflowStatus, string> = {
   moroso: "Moroso",

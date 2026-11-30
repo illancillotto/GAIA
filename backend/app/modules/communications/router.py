@@ -8,11 +8,11 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_module, require_section
+from app.api.deps import require_module, require_section, require_super_admin_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 
-from . import outbox, registry, ruolo_source, store
+from . import eligibility_override, outbox, registry, ruolo_source, store
 from .models import (
     CommunicationAccount,
     CommunicationEvent,
@@ -48,15 +48,16 @@ def command(db, action):
         result = action()
         db.commit()
         return result
-    except Missing as exc:
+    except (Missing, Conflict, IntegrityError) as exc:
         db.rollback()
-        raise HTTPException(404, detail=str(exc)) from exc
-    except (Conflict, IntegrityError) as exc:
-        db.rollback()
-        detail = (
-            str(exc) if isinstance(exc, Conflict) else "Risorsa già prenotata o comando concorrente"
-        )
-        raise HTTPException(409, detail=detail) from exc
+        raise _command_error(exc) from exc
+
+
+def _command_error(exc):
+    if isinstance(exc, IntegrityError):
+        return HTTPException(409, detail="Risorsa già prenotata o comando concorrente")
+    status = {Missing: 404, eligibility_override.OverrideForbidden: 403}
+    return HTTPException(status.get(type(exc), 409), detail=str(exc))
 
 
 def _resource(db, identity):
@@ -111,6 +112,14 @@ def eligibility(identity: UUID, db: Session = Depends(get_db)):
         "source_digest": fingerprint,
         "authorizes_dispatch": False,
     }
+
+
+@router.get(
+    "/ruolo/candidates/{identity}/override-preview",
+    dependencies=[Depends(require_super_admin_user)],
+)
+def override_preview(identity: UUID, channel: Channel, db: Session = Depends(get_db)):
+    return command(db, lambda: eligibility_override.preview(db, identity, channel))
 
 
 @router.get("/messages")

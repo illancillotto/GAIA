@@ -95,6 +95,7 @@ class CommunicationMessage(Base):
     source_entity_id: Mapped[UUID] = mapped_column(Uuid, index=True)
     document_id: Mapped[UUID] = mapped_column(ForeignKey("ruolo_notice_documents.id"), index=True)
     notice_number: Mapped[str] = mapped_column(String(100), index=True)
+    eligibility_override: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     active_key: Mapped[str | None] = mapped_column(String(100))
     channel: Mapped[str] = mapped_column(String(10), index=True)
     account_id: Mapped[UUID] = mapped_column(ForeignKey("communication_accounts.id"), index=True)

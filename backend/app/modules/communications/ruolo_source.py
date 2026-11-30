@@ -25,7 +25,13 @@ from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson
 from app.modules.utenze.services.electronic_contacts import contact_columns, contact_values
 from app.services.nas_connector import NasConnectorError
 
-from .candidate_states import channel_messages, item_states, page_states, step_assignment
+from .candidate_states import (
+    channel_messages,
+    filter_postal_shipments,
+    item_states,
+    page_states,
+    step_assignment,
+)
 from .models import CommunicationMessage
 from .policy import Conflict, Missing, digest, sha256
 from .postal_copies import DeliveryRequest, delivery_eligibility
@@ -93,7 +99,7 @@ def _check_position_eligibility(review, current):
             "la posizione è in gestione a STEP" if assigned_to_step else "sollecito_non_abilitato"
         )
     if reasons:
-        raise Conflict("Sollecito non eleggibile: " + ", ".join(sorted(set(reasons))))
+        review.position_block(current["avviso"].id, reasons)
 
 
 def _positions(review, item):
@@ -289,7 +295,7 @@ def _business_filters(query, filters):
             .where(NoticeNotification.state == filters["notification_state"])
         )
         query = query.where(position.where(NoticePosition.avviso_id.in_(notices)).exists())
-    return query
+    return filter_postal_shipments(query, filters.get("only_postal_sent"))
 
 
 def _candidate_row(row, states, message):
