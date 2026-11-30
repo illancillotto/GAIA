@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import type { MouseEvent, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -16,27 +16,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({
-    href,
-    children,
-    className,
-    onClick,
-  }: {
-    href: string;
-    children: ReactNode;
-    className?: string;
-    onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
-  }) => (
-    <a
-      href={href}
-      className={className}
-      onClick={(event) => {
-        event.preventDefault();
-        onClick?.(event);
-      }}
-    >
-      {children}
-    </a>
+  default: ({ href, children, ...props }: ComponentProps<"a">) => (
+    <a href={href} {...props}>{children}</a>
   ),
 }));
 
@@ -92,6 +73,8 @@ describe("DesktopTopNavigation", () => {
     expect(screen.getByRole("link", { name: "NAS Control" })).toHaveAttribute("href", "/nas-control");
     expect(screen.getByRole("link", { name: "Catasto" })).toHaveAttribute("href", "/catasto");
     expect(screen.getByRole("link", { name: "Wiki" })).toHaveAttribute("href", "/wiki");
+    expect(screen.getByRole("link", { name: "NAS Control" })).toHaveAttribute("aria-current", "location");
+    expect(screen.getByRole("link", { name: "Wiki" })).not.toHaveAttribute("aria-current");
     expect(screen.queryByText("Admin")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Utenti GAIA" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Cruscotto operatori" })).not.toBeInTheDocument();
@@ -163,6 +146,6 @@ describe("DesktopTopNavigation", () => {
       </AppShellProvider>,
     );
 
-    expect(screen.queryByText("Home GAIA")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 });

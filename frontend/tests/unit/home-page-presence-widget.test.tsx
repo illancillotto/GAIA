@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import HomePage from "@/app/page";
@@ -1189,6 +1189,9 @@ describe("HomePage presence widget", () => {
     render(<HomePage />);
 
     await screen.findByText("Seleziona il dominio operativo");
+    const menu = screen.getByRole("navigation", { name: "Moduli GAIA" });
+    expect(within(menu).getByRole("link", { name: "Inventario" })).toHaveAttribute("href", "/inventory");
+    expect(menu.querySelector("[aria-current]")).toBeNull();
     const moduleCards = screen.getAllByTestId("home-module-card-shell");
     expect(moduleCards).toHaveLength(14);
     expect(moduleCards[6]).toHaveClass("hidden");

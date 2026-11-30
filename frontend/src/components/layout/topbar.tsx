@@ -31,8 +31,9 @@ export function Topbar({ pageTitle, breadcrumb, breadcrumbItems, actions }: Topb
   const { currentUser, grantedSectionKeys, openMobileSidebar } = useAppShellContext();
 
   return (
-    <>
-      <header className="sticky top-0 z-20 flex h-[52px] items-center gap-3 border-b border-gray-100 bg-white px-4 md:px-7">
+    <header className="sticky top-0 z-20 border-b border-gray-100 bg-white">
+      <DesktopTopNavigation />
+      <div className="flex h-[52px] items-center gap-3 px-4 md:px-7">
         {currentUser ? (
           <button
             type="button"
@@ -57,8 +58,7 @@ export function Topbar({ pageTitle, breadcrumb, breadcrumbItems, actions }: Topb
           <StatusPill />
           {actions}
         </div>
-      </header>
-      {currentUser ? <DesktopTopNavigation /> : null}
-    </>
+      </div>
+    </header>
   );
 }
