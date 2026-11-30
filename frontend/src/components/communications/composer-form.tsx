@@ -1,6 +1,6 @@
 "use client";
 import { MessageBodyEditor } from "./message-body-editor";
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import type { Account, Communication } from "@/types/communications";
 import type { useComposer } from "./use-composer";
 
@@ -11,7 +11,19 @@ const CHECKS = {
   attachments: "Elenco completo degli allegati", account: "Canale e account mittente",
 };
 
+type ActionProps = { message: Communication; controller: Controller };
+export const ComposerActionsContext = createContext(IndividualReview);
+
+function IndividualReview({ message, controller }: ActionProps) {
+  return <>
+    <p className="text-xs text-slate-600">L&apos;approvazione registra la dichiarazione di controllo dell&apos;operatore; la correttezza sostanziale richiede la verifica dell&apos;ufficio. Invia accoda il lavoro persistente al worker. Una modifica richiede una nuova approvazione.</p>
+    <ReviewChecklist message={message} controller={controller} />
+    <ComposerActions message={message} controller={controller} />
+  </>;
+}
+
 export function ComposerForm({ message, accounts, canEdit, controller, children }: { message: Communication; accounts: Account[]; canEdit: boolean; controller: Controller; children?: ReactNode }) {
+  const Actions = useContext(ComposerActionsContext);
   const { form, editable, status, change, upload } = controller;
   return <div className="min-w-0 space-y-4 rounded-2xl border border-[#d8dfd3] bg-white p-5">
     <fieldset disabled={!editable || status.busy} className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -27,10 +39,8 @@ export function ComposerForm({ message, accounts, canEdit, controller, children 
     <p className="text-sm">Allegati: {message.attachments.length} · {message.attachments.reduce((total, part) => total + part.size, 0)} byte prima della codifica MIME.</p>
     {message.channel === "email" && <p className="rounded-lg bg-sky-50 p-3 text-sm">Comunicazione di cortesia. L&apos;accettazione SMTP non attesta consegna o notifica legale.</p>}
     {children}
-    <p className="text-xs text-slate-600">L&apos;approvazione registra la dichiarazione di controllo dell&apos;operatore; la correttezza sostanziale richiede la verifica dell&apos;ufficio. Invia accoda il lavoro persistente al worker. Una modifica richiede una nuova approvazione.</p>
-    {canEdit && <ReviewChecklist message={message} controller={controller} />}
     {status.error && <p role="alert" className="text-rose-800">{status.error}</p>}
-    {canEdit && <ComposerActions message={message} controller={controller} />}
+    {canEdit && <Actions message={message} controller={controller} />}
   </div>;
 }
 

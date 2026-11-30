@@ -62,15 +62,18 @@ for (const channel of ["pec", "email"]) for (const width of [1920, 1440, 390]) {
     await expect(page.getByRole("complementary").getByLabel("Recapito verificato")).toHaveValue(message.recipient);
     await expect(page.getByLabel("Template approvato")).toHaveValue("approved");
     await expect(page.getByLabel("Oggetto", { exact: true })).toHaveValue(message.subject);
-    await expect(page.getByRole("textbox", { name: "Testo", exact: true })).toHaveValue(message.body);
+    const bodyField = page.getByRole("textbox", { name: "Testo", exact: true });
+    await expect(bodyField).toHaveValue(message.body);
+    await expect(bodyField).toHaveAttribute("rows", "6");
     await expect(page.getByRole("complementary").getByText("Contribuente di prova", { exact: true })).toBeVisible();
     await expect(page.locator("canvas[data-page]")).toHaveCount(3);
     await expect(page.getByRole("link", { name: "Apri PDF in nuova scheda" })).toHaveAttribute("href", /^blob:/);
     expect(drafts).toBe(0); expect(rendered).toBe(0);
     if (width >= 1280) {
-      await page.evaluate(() => window.scrollTo(0, 0));
-      const firstPage = (await page.locator('canvas[data-page="1"]').boundingBox())!;
-      expect(firstPage.y).toBeLessThan((page.viewportSize()!).height - 80);
+      const firstPage = page.locator('canvas[data-page="1"]');
+      expect((await bodyField.boundingBox())!.y + (await bodyField.boundingBox())!.height).toBeLessThan((await firstPage.boundingBox())!.y);
+      await firstPage.scrollIntoViewIfNeeded();
+      await expect(firstPage).toBeInViewport();
       const list = page.getByRole("region", { name: "Elenco avvisi" });
       expect(await list.locator("table").evaluate(table => table.scrollWidth <= table.clientWidth + 1)).toBe(true);
     }
@@ -115,10 +118,10 @@ async function expectSidebarLayout(page: Page, width: number) {
   }
 }
 
-for (const poste of [false, true]) test(`Anteprima con invio bloccato ${poste ? "Poste riconciliato" : "storico e credenziali"}`, async ({ page }) => {
+for (const poste of [false, true]) test(`Anteprima con invio bloccato ${poste ? "raccomandata collegata a documento diverso" : "storico e credenziali"}`, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("gaia.access_token", "communications-test"));
   let revised = false, repairs = 0, drafts = 0, previews = 0;
-  const blocker = poste ? "Avviso riconciliato con Poste: invio PEC/email escluso per ora" : "Sollecito non eleggibile: storico_non_verificato";
+  const blocker = poste ? "Raccomandata collegata a un documento diverso o non verificato" : "Sollecito non eleggibile: storico_non_verificato";
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
     let data: unknown = [];

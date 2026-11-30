@@ -1,6 +1,6 @@
 """Canonical template preview is private, read-only and never creates a draft."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from ruolo.test_notice_register_api import _headers
@@ -37,6 +37,21 @@ def preview(api, identity, channel="pec", **kwargs):
         params={"template_id": str(identity), "channel": channel},
         **kwargs,
     )
+
+
+@pytest.mark.parametrize("channel", ["pec", "email"])
+def test_preview_explains_block_for_position_managed_by_step(api, monkeypatch, channel):
+    identity = template(api, channel)
+    with api.session() as db:
+        source = ruolo_source.source_item(db, api.source_id)
+        assigned = {UUID(source.avviso_ids_json[0])}
+    api.summary["reminder_enabled"] = False
+    monkeypatch.setattr(ruolo_source, "_step_assigned_avviso_ids", lambda db: assigned)
+    response = preview(api, identity, channel)
+    assert response.status_code == 200
+    assert response.json()["send_blockers"] == [
+        "Sollecito non eleggibile: la posizione è in gestione a STEP"
+    ]
 
 
 @pytest.mark.parametrize("channel", ["pec", "email"])
@@ -200,8 +215,8 @@ def test_pdf_change_during_text_preparation_blocks_composition(api, monkeypatch)
 
     original = ruolo_source.inspect
 
-    def changed(db, identity):
-        source, document, _, fingerprint = original(db, identity)
+    def changed(db, identity, **kwargs):
+        source, document, _, fingerprint = original(db, identity, **kwargs)
         return source, document, pdf(4), fingerprint
 
     monkeypatch.setattr(template_composition.ruolo_source, "inspect", changed)

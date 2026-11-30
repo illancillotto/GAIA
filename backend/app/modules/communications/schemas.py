@@ -151,6 +151,7 @@ class CandidateFilters(Command):
     year: int = Field(2021, ge=2021, le=2021)
     q: str | None = Field(None, max_length=250)
     batch_id: UUID | None = None
+    step_assigned: bool | None = None
     has_contact: bool | None = None
     has_pec: bool | None = None
     has_email: bool | None = None

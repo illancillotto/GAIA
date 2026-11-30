@@ -20,6 +20,7 @@ from app.modules.ruolo.services.tributi_reminder_service import (
 
 from . import ruolo_source
 from .policy import Conflict, pdf_pages, sha256
+from .source_validation import exclude_mailed_pdf_revision
 
 
 def complete_portal_snapshot(db, identity, expected_sha, actor_id):
@@ -31,9 +32,7 @@ def complete_portal_snapshot(db, identity, expected_sha, actor_id):
     item = ruolo_source.source_item(db, identity)
     if item.status != "generated" or item.years_json != [2021]:
         raise Conflict("Revisione disponibile solo per PDF definitivi 2021")
-    document = ruolo_source._document(db, item)
-    db.refresh(document, with_for_update=True)
-    document = ruolo_source._document(db, item)
+    document = _lock_revisable_document(db, item)
     original = ruolo_source.read_pdf(item)
     if sha256(original) != expected_sha:
         raise Conflict("PDF cambiato: riaprire l'avviso prima della revisione")
@@ -85,6 +84,14 @@ def complete_portal_snapshot(db, identity, expected_sha, actor_id):
     )
     db.flush()
     return {"source_sha256": sha256(content)}
+
+
+def _lock_revisable_document(db, item):
+    document = ruolo_source._document(db, item)
+    db.refresh(document, with_for_update=True)
+    document = ruolo_source._document(db, item)
+    exclude_mailed_pdf_revision(db, item)
+    return document
 
 
 def revised_pdf(payload, fields):

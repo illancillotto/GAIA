@@ -44,6 +44,7 @@ it("adds, edits, reorders and removes all supported block types with a live safe
     fireEvent.change(screen.getByLabelText(`URL blocco ${number}`), { target: { value: `https://example.org/${number}` } });
   }
   const preview = within(screen.getByRole("region", { name: "Anteprima messaggio" }));
+  expect(preview.getByRole("heading", { name: "Anteprima messaggio" })).toBeVisible();
   expect(preview.getByRole("img")).toHaveAttribute("src", "/communications/official-logo.png");
   expect(preview.getByRole("heading", { name: "Titolo avviso" })).toBeInTheDocument();
   expect(preview.getByRole("link", { name: "Apri 7" })).toHaveAttribute("href", "https://example.org/7");
@@ -105,7 +106,7 @@ it("starts an empty layout without implicit saving", () => {
   expect(readBlocks(stored())!.map((block) => block.kind)).toEqual(["paragraph", "logo"]);
 });
 
-it("keeps the notice composition compact and exposes graphical editing when requested", () => {
+it("shows the composed message immediately and opens graphical editing on request", () => {
   const changes: string[] = [];
   const onChange = (value: string) => changes.push(value);
   const view = render(<MessageBodyEditor value="Old text" subject="Avviso" onChange={onChange} />);
@@ -116,10 +117,15 @@ it("keeps the notice composition compact and exposes graphical editing when requ
   expect(screen.getByLabelText("Testo")).toBeDisabled();
   expect(screen.getByLabelText("Testo")).toHaveAttribute("rows", "2");
   view.rerender(<MessageBodyEditor value={writeBlocks([{ kind: "paragraph", text: "Gentile contribuente" }])} subject="Avviso" onChange={onChange} />);
-  expect(screen.getByLabelText("Messaggio da inviare").querySelector(".max-h-80")).toHaveClass("overflow-y-auto");
   const previewSummary = screen.getByText("Anteprima messaggio", { selector: "summary" });
+  const paragraph = within(previewSummary.closest("details")!).getByText("Gentile contribuente", { selector: "p" });
+  expect(paragraph).toBeVisible();
+  expect(within(previewSummary.closest("details")!).queryByRole("heading", { name: "Anteprima messaggio" })).toBeNull();
+  expect(screen.getByText("Modifica testo e layout").closest("details")).not.toHaveAttribute("open");
   fireEvent.click(previewSummary);
-  expect(within(previewSummary.closest("details")!).getByText("Gentile contribuente", { selector: "p" })).toBeVisible();
+  expect(paragraph).not.toBeVisible();
+  fireEvent.click(previewSummary);
+  expect(paragraph).toBeVisible();
   fireEvent.click(screen.getByText("Modifica testo e layout"));
   fireEvent.change(screen.getByLabelText("Testo blocco 1"), { target: { value: "Edited" } });
   expect(readBlocks(changes.at(-1)!)![0].text).toBe("Edited");

@@ -1,5 +1,11 @@
 # Manuale operativo
 
+## Spedizioni 2021 e prove ripetibili
+
+Usare **Gestione STEP → Tutti** per cercare anche gli avvisi in gestione a STEP. Il contrassegno compare sotto il numero. Per una copia digitale di un avviso già raccomandato, scegliere il canale desiderato, aprire il documento originale e completare la revisione e l’approvazione individuali. Verificare la cronologia del canale prima di intervenire su una prenotazione. [Procedura per l’operatore](../../domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).
+
+Le pagine **Prove invio PEC** e **Prove invio Email** sono accessibili dalla navigazione Solleciti. Il comando esplicito sulla bozza di prova accoda il facsimile per il destinatario inserito. L’archivio del collaudo conserva la copia MIME e le evidenze per il canale. Per l’email, `submitted` attesta l’accettazione SMTP. Per la PEC consultare le ricevute e la loro classificazione. [Istanze, permessi e ripetizione della prova](../../deploy/communications/trial/README.md).
+
 ## Accessi dall’archivio per PEC ed email — rilascio CED del 17 novembre 2026
 
 Se lo snapshot del documento non contiene accessi, il compositore cerca automaticamente l’utenza univoca dell’archivio per il CF valido del contribuente. Con codice/PIN validi il blocco ICATASTO viene compilato e una nota indica la provenienza dall’archivio e il PDF invariato. Controllare il testo prima della bozza e seguire la revisione individuale ordinaria. La bozza conserva i valori osservati; un aggiornamento successivo dell’archivio non modifica il messaggio salvato.
@@ -49,8 +55,13 @@ utenza/PIN richieste fuori dai blocchi condizionali restano obbligatorie.
 4. Controllare l’anteprima, salvare la versione bozza e approvarla dopo la
    verifica dell’ufficio. Nessuna conversione o approvazione automatica dei modelli.
 5. In PEC/Email selezionare l’avviso. Il template unico approvato è preselezionato,
-   con oggetto/testo compilati. Aprire **Anteprima messaggio** per verificare logo,
-   link e dati; **Modifica testo e layout** per correggere. Il PDF è sotto i campi.
+   con oggetto e testo compilati. **Anteprima messaggio** mostra subito il modello grafico a tutta larghezza.
+   Leggere il testo e controllare logo e link. Per correggerli aprire **Modifica testo e layout**.
+   L’anteprima si può richiudere per passare al PDF sottostante.
+   **Crea bozza e snapshot PDF** salva i dati del messaggio e una copia del PDF appena visualizzato.
+   Se il documento è cambiato, riaprirlo e verificarlo. Per spedire, verificare i dati attuali,
+   controllare gli allegati, completare la checklist e premere **Conferma e approva**.
+   Solo **Invia PEC** o **Invia Email** accoda la spedizione.
 6. Ogni modifica richiede nuova attestazione del rendering PDF e approvazione individuale. Il
    messaggio viene archiviato con HTML, testo semplice e logo incorporato.
 

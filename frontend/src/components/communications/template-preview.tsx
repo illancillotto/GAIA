@@ -1,12 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { readBlocks, safeLink, type TemplateBlock } from "./template-blocks";
 import { ConditionalPreview } from "./icatasto-blocks";
 
-export function TemplatePreview({ body, subject }: { body: string; subject?: string }) {
+export function TemplatePreview({ body, subject, heading = <h3 className="font-semibold">Anteprima messaggio</h3> }: { body: string; subject?: string; heading?: ReactNode }) {
   const blocks = readBlocks(body);
   return <section aria-label="Anteprima messaggio" className="min-w-0 space-y-3 rounded-xl border bg-slate-50 p-4">
-    <h3 className="font-semibold">Anteprima messaggio</h3>
+    {heading}
     {subject && <p className="break-words border-b pb-3 text-sm"><strong>Oggetto: </strong>{subject}</p>}
     <div className="space-y-4 break-words rounded-lg bg-white p-5 text-slate-800">
       {blocks ? blocks.map((block, index) => <ConditionalPreview key={index} block={block}><PreviewBlock block={block} /></ConditionalPreview>) : <p className="whitespace-pre-wrap">{body}</p>}

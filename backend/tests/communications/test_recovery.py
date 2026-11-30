@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.modules.communications import models, outbox, policy, queue, ruolo_source, worker
 from app.modules.communications.receipt_parser import _recipient_report
 from app.modules.ruolo.notice_register_models import NoticeDocument
+from app.modules.ruolo.services.notice_eligibility import NoticeEligibility
 
 from .conftest import create, pdf
 from .test_worker_receipts import FakeIMAP, FakeSMTP, queued
@@ -226,11 +227,14 @@ def test_source_render_and_draft_edges(api, monkeypatch):
     with api.session() as db:
         item = ruolo_source.source_item(db, api.source_id)
         api.summary["reminder_enabled"] = False
-        with pytest.raises(policy.Conflict):
-            ruolo_source._positions(db, item)
+        db.info["ruolo_step_assigned_avviso_ids"] = set()
+        with pytest.raises(
+            policy.Conflict, match=r"^Sollecito non eleggibile: sollecito_non_abilitato$"
+        ):
+            ruolo_source._positions(NoticeEligibility(db), item)
         assert (
             ruolo_source.list_candidates(
-                db, channel="email", filters={"state": "draft"}, page=1, page_size=25
+                db, channel="pec", filters={"state": "draft"}, page=1, page_size=25
             )["total"]
             == 1
         )

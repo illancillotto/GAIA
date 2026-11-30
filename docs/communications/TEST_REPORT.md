@@ -1,5 +1,31 @@
 # Report di collaudo iniziale — 2026-11-03
 
+## Ciclo avvisi 2021 del 30 novembre 2026
+
+| Comportamento | Verifica |
+| --- | --- |
+| Ricerca con gestione STEP e più posizioni | `test_candidate_states.py` verifica filtri prima della paginazione, etichetta e revoca. `workspace.test.tsx` verifica vista iniziale, Tutti, Solo STEP e ritorno alla prima pagina su entrambi i canali. |
+| Copie del PDF dopo la raccomandata | `test_source_validation.py` verifica sia la spedizione Poste sia il tentativo riconciliato, la protezione del PDF, l’invio sui due canali e il blocco di un nuovo invio sul medesimo canale. |
+| Prenotazioni e migrazione | `test_postgres.py` esercita vincoli e trigger in PostgreSQL, concorrenza con Poste e fra PEC/email (senza precedente spedizione, con spedizione Poste o con tentativo registrato), rifiuto del downgrade incompatibile e ripristino dello schema precedente quando utilizzabile. |
+| Lettura del messaggio e bozza | Le prove in Chromium su desktop (1440 px) e mobile (390 px) verificano l’anteprima aperta a tutta larghezza, la lettura di testo e link, la chiusura per consultare il PDF e la creazione della bozza con il digest del PDF visualizzato. Il flusso di revisione e approvazione è verificato anche a 1920 px. Le API di PEC ed email sono simulate. |
+| Facsimili | I test in `deploy/communications/trial/tests/` verificano attribuzione dell’operatore, generazione, ripetizione della richiesta, rollback, vincoli su bozza e allegati, instradamento al job e controlli del worker email con trasporti simulati. |
+| Consegna e ricevute | La suite Communications esercita SMTP/IMAP simulati, persistenza del MIME e correlazione delle ricevute. Gli esiti del test automatico riguardano il comportamento dell’applicativo. |
+
+### Esito sul checkout finale
+
+| Perimetro | Risultato | Coverage dei file runtime modificati |
+| --- | --- | --- |
+| Backend Communications, Registro, STEP e prenotazioni Poste | 435 test superati, inclusi i casi PostgreSQL su schemi temporanei | 100% in ciascuno dei dieci moduli Python e nella migrazione, 911 statement e 206 branch |
+| Frontend ordinario | 114 test Communications, 18 smoke e 29 casi Chromium superati | 100% nei singoli otto componenti/hook modificati (223 statement, 163 branch, 103 funzioni e 154 righe) |
+| API e worker dei facsimili | 42 test superati con configurazione PEC e 42 con configurazione email | 100% in ciascuno dei cinque moduli Python, 287 statement e 60 branch |
+| Pagine dei facsimili | 6 test superati | 100% di statement, branch, funzioni e righe nei quattro file UI |
+
+La prova di scrittura interrotta produce un PDF parziale nella directory temporanea e verifica la rimozione del file e il rollback. Le prove di prenotazione usano transazioni PostgreSQL distinte. L’interfaccia TypeScript dei candidati è verificata con il typecheck. La configurazione Nginx è stata validata sul CED, con HTTP 200 sulle quattro pagine e HTTP 401 sulle due API di collaudo senza sessione. Le verifiche di questo ciclo non hanno contattato i destinatari.
+
+Build Next e typecheck superati con tipi rigenerati. Il ratchet GAIA usa la baseline del merge-base. Il controllo AST supplementare sui sorgenti del collaudo ha portato `make_trial` da 125 a 70 righe effettive. Restano avvisi di complessità su questa funzione, `production_identity` e `TrialIMAP.fetch`. Il lint frontend segnala anche avvisi in 25 file estranei al diff.
+
+Il frontend ordinario è stato attivato sul CED alle 12:38 CET del 30 novembre. Gli otto casi browser su template e accessi archivio sono passati sia sull’immagine candidata sia su `gaia.lan` con API simulate. Le istanze separate dei facsimili usano ancora il generatore precedente alla correzione per la scrittura PDF interrotta.
+
 ## Verifica del 17 novembre 2026
 
 La matrice dei comportamenti condizionali, le misure full-file e le prove

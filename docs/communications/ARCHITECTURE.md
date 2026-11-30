@@ -35,8 +35,9 @@ come allegato separato; il MIME finale è archiviato prima del trasporto.
 
 Frontend: `TemplateAuthoring` gestisce form/catalogo; `TemplateEditor` e
 `TemplateBlockEditor` modificano il documento; `TemplatePreview` usa elementi
-React senza HTML libero. `MessageBodyEditor` conserva il testo compatto per i
-vecchi modelli e pannelli apribili per i grafici, lasciando il PDF sotto i campi.
+React senza HTML libero. `MessageBodyEditor` mostra un campo modificabile per i modelli testuali.
+Per quelli grafici, l’anteprima si apre a tutta larghezza e segue lo scorrimento della pagina.
+L’operatore può richiuderla o aprire l’editor sottostante. Il PDF segue i campi di composizione.
 Nessuna nuova dipendenza o schema DB. Contratto e diagramma del flusso: [Template grafici e verifica finale](RICH_TEMPLATES_2026-11-12.md).
 
 
@@ -85,10 +86,9 @@ anti-manomissione di lettura umana; la responsabilità sostanziale resta dichiar
 
 ## Transazioni e duplicati
 
-Unique active_key prenota il numero all'approvazione. Trigger PostgreSQL
-coordinano Communications e ruolo_poste_dispatch_items usando advisory lock
-transazionale sul numero. Modifica/cancellazione pre-invio libera la
-prenotazione; trasmissione/incertezza la mantiene.
+All’approvazione, il vincolo univoco su `(active_key, channel)` prenota il numero per il canale. Il trigger PostgreSQL serializza le prenotazioni sul numero con un advisory lock transazionale. Una prenotazione digitale su un altro canale è ammessa quando la spedizione postale dello stesso avviso risulta documentata. La modifica o cancellazione prima dell’invio libera la prenotazione. Trasmissione e incertezza la mantengono.
+
+Il servizio `postal_copies` riconosce un elemento Poste spedito con identità e numero coerenti oppure un tentativo postale del Registro collegato alla raccomandata, alle posizioni e al numero. Il controllo si applica in anteprima, creazione della bozza e verifica prima della spedizione. Lo snapshot è il PDF definitivo. L’elenco calcola l’affidamento STEP sulle posizioni di ciascuna riga prima del conteggio e della paginazione. [Contratto API](API_CONTRACT.md).
 
 Il fence di revisione commit Ruolo protegge il ricontrollo, non l'I/O SMTP.
 Il controllo precede il confine persistito sending; una modifica successiva

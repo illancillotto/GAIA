@@ -1,5 +1,9 @@
 # Avanzamento Communications
 
+## 30 novembre 2026 · Avvisi 2021
+
+Sul CED sono attivi il filtro e l’etichetta STEP, le copie PEC/email su raccomandata verificata e le due pagine di prova. La verifica dell’elenco ha confrontato le tre selezioni e i relativi totali su entrambi i canali. Le prove di invio della suite usano trasporti simulati. [Procedure operative](OPERATIONS.md) · [Verifiche](TEST_REPORT.md).
+
 ## 2026-11-17 — Credenziali archivio per il messaggio
 
 Rilasciato sul CED il recupero dell’utenza univoca per CF valido quando manca lo snapshot del documento, con precedenza dei dati documentali, provenienza visibile e corpo persistito immutabile rispetto ad aggiornamenti dell’archivio. PDF e payload originali preservati. [Accessi ICATASTO dall’archivio — 17 novembre](ARCHIVE_PORTAL_ACCESS_2026-11-17.md) contiene matrice comportamenti/test, coverage, metriche e limiti dei gate. Deploy mirato di backend, frontend e worker completato dopo commit e push; nessun invio reale.

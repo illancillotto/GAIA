@@ -48,6 +48,11 @@ def test_sqlite_migration_roundtrip_preserves_parents_and_seeds_only_drafts():
             original = set(sa.inspect(connection).get_table_names())
             with Operations.context(MigrationContext.configure(connection)):
                 current.upgrade()
+                copies = load_python_file(str(folder), "20261130_1100_postal_digital_copies.py")
+                copies.upgrade()
+                constraints = sa.inspect(connection).get_unique_constraints("communication_messages")
+                assert any(c["column_names"] == ["active_key", "channel"] for c in constraints)
+                copies.downgrade()
                 assert connection.scalar(sa.text("SELECT paused FROM communication_controls")) == 1
                 assert connection.execute(
                     sa.text(

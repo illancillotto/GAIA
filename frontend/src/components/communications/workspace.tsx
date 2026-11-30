@@ -22,7 +22,7 @@ export function CommunicationsAccess({ channel }: { channel: Channel }) {
   </RuoloModulePage>;
 }
 
-function ChannelWorkspace({ token, channel, canEdit }: { token: string; channel: Channel; canEdit: boolean }) {
+export function ChannelWorkspace({ token, channel, canEdit }: { token: string; channel: Channel; canEdit: boolean }) {
   const workspace = useCommunicationsWorkspace(token, channel, canEdit);
   return <div className="mt-5 grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(20rem,0.85fr)_minmax(0,2fr)]">
     <CandidateFilters workspace={workspace} />

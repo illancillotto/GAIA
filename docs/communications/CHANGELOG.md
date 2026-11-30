@@ -1,5 +1,12 @@
 # Changelog
 
+## 30 novembre 2026 · Solleciti e facsimili
+
+- Il compositore PEC ed email mostra subito l’anteprima del modello grafico a tutta larghezza. L’operatore può richiuderla per consultare il PDF.
+- Aggiunti filtro rapido e indicatore di gestione STEP nelle pagine Invio PEC ed Email.
+- Abilitate copie digitali per canale dopo spedizione postale verificata, con protezione del PDF originale e migrazione `20261130_1100`.
+- Pubblicate le pagine di prova per generare, rivedere e spedire un facsimile a un recapito inserito dall’operatore. [Guida dell’ufficio](../../domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).
+
 ## 2026-11-17 — Amministrazione comunicazioni nel modulo Ruolo
 
 - Corretto il menu NAS mostrato aprendo l’amministrazione dai solleciti PEC/email.

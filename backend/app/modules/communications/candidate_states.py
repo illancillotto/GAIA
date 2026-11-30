@@ -2,20 +2,37 @@
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import JSON, String, case, cast, func, select, true
 
 from app.modules.ruolo import tributi_repositories as repo
-from app.modules.ruolo.models import RuoloAvviso
+from app.modules.ruolo.models import RuoloAvviso, RuoloTributiReminderBatchItem
 from app.modules.ruolo.notice_register_models import NoticeNotification, NoticePosition
+from app.modules.ruolo.services.notice_eligibility import step_assigned_avvisi
 
 from .models import CommunicationMessage
 
 
+def step_assignment(db):
+    """True when any position of this batch item is still managed by STEP."""
+    item = RuoloTributiReminderBatchItem
+    if db.get_bind().dialect.name == "postgresql":
+        # Old batch items can contain JSON null instead of an array.
+        arrays = case((func.json_typeof(item.avviso_ids_json) == "array", item.avviso_ids_json))
+        elements = func.json_array_elements_text(cast(arrays, JSON)).table_valued("value")
+    else:
+        elements = func.json_each(item.avviso_ids_json).table_valued("value")
+    managed = step_assigned_avvisi().subquery()
+    managed_ids = select(func.replace(cast(managed.c.ruolo_avviso_id, String), "-", ""))
+    matched = func.replace(func.lower(elements.c.value), "-", "").in_(managed_ids)
+    # Keep this independent of the outer page so filtered counts can hash it once.
+    managed_items = select(item.id).join_from(item, elements, true()).where(matched).correlate(None)
+    return item.id.in_(managed_items)
+
+
 def page_states(db, items):
-    identities = {item.id for item in items}
     avviso_ids = {UUID(value) for item in items for value in item.avviso_ids_json or []}
-    if not identities:
-        return {}, {}, {}
+    if not items:
+        return {}, {}
     query, _, _ = repo._base_tributi_query()
     rows = db.execute(query.where(RuoloAvviso.id.in_(avviso_ids))).all()
     cores = repo._precompute_tributi_effective_cores(db, rows=rows)
@@ -27,20 +44,30 @@ def page_states(db, items):
         .where(NoticePosition.avviso_id.in_(avviso_ids))
     ):
         notifications.setdefault(identity, set()).add(state)
+    return payment, notifications
+
+
+def channel_messages(db, identities, channel):
     messages = {}
     for message in db.scalars(
         select(CommunicationMessage)
-        .where(CommunicationMessage.source_entity_id.in_(identities))
+        .where(
+            CommunicationMessage.source_entity_id.in_(identities),
+            CommunicationMessage.channel == channel,
+        )
         .order_by(CommunicationMessage.created_at.desc(), CommunicationMessage.id.desc())
     ):
         messages.setdefault(message.source_entity_id, message)
-    return payment, notifications, messages
+    return messages
 
 
-def item_states(item, payment, notifications):
+def _state_label(values):
+    return ", ".join(sorted(set(values))) or "da_verificare"
+
+
+def item_states(item, payment, notices):
     ids = [UUID(value) for value in item.avviso_ids_json or []]
-    payments = {payment.get(identity, "da_verificare") for identity in ids}
-    states = {state for identity in ids for state in notifications.get(identity, ())}
-    return ", ".join(sorted(payments)) or "da_verificare", ", ".join(
-        sorted(states)
-    ) or "da_verificare"
+    return {
+        "payment_state": _state_label(payment.get(uid, "da_verificare") for uid in ids),
+        "notification_state": _state_label(state for uid in ids for state in notices.get(uid, ())),
+    }

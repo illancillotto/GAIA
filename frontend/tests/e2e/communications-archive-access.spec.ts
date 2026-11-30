@@ -42,7 +42,6 @@ for (const width of [1440, 390]) {
       await page.goto(`/ruolo/tributi/solleciti/${channel}?embedded=1`);
       await page.getByRole("row", { name: "Apri avviso 1/2021" }).click();
       await expect(page.getByText(/Codice utenza e PIN ICATASTO recuperati dall’archivio GAIA/)).toBeVisible();
-      await page.locator("summary").filter({ hasText: /^Anteprima messaggio$/ }).click();
       const messagePreview = page.getByRole("region", { name: "Anteprima messaggio", exact: true });
       await expect(messagePreview.getByText(/Codice utenza 0001234 PIN: 0007654/)).toBeVisible();
       await expect(messagePreview.getByRole("link", { name: "Accedi al portale" })).toBeVisible();

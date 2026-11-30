@@ -488,6 +488,8 @@ Verifiche, matrice test e residui: `domain-docs/presenze/docs/TURNISTI_COORDINAT
 
 ## GAIA Communications — 2026-11-03
 
+Aggiornamento del 30 novembre 2026 completato sul CED. L’elenco ordinario filtra le posizioni STEP, le copie digitali dopo raccomandata hanno approvazioni distinte per canale e i due ambienti di prova permettono spedizioni esplicite di facsimili. [Stato del modulo](communications/PROGRESS.md).
+
 Implementazione outbox, snapshot, workflow individuale, adapter SMTP/IMAP,
 ricevute PEC/DSN, UI e worker. Stato e prove nel
 [piano dedicato](communications/IMPLEMENTATION_PLAN.md) e nel

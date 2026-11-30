@@ -26,7 +26,7 @@ FK verso utenti GAIA e documento Registro. Nessuna modifica a importi o formule.
 | --- | --- |
 | communication_accounts | TLS, username, secret_ref esterno, canale/provider, utenti/moduli/default/priorità, limiti, pausa, versione, salute e cursore IMAP |
 | communication_templates | Unique codice/versione, body semplice o GAIA-BLOCKS/1, stato draft/approved/deleted e approvatore |
-| communication_messages | Sorgente e Registro, numero, envelope, fingerprint, versione/stato; unique active_key e technical_id |
+| communication_messages | Sorgente e Registro, numero, envelope, fingerprint, versione/stato; unicità di (active_key, channel) e di technical_id |
 | communication_attachments | PDF BYTEA, nome/MIME, pagine/byte/SHA256/versione/primario, immutabile |
 | communication_reviews | Review UUID, allegato, operatore, versione messaggio, rendering |
 | communication_authorizations | Unique messaggio/versione, digest/checklist/operatore; append-only |

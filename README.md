@@ -1129,6 +1129,8 @@ Nessun deploy eseguito.
 
 ## GAIA Communications
 
+Dal 30 novembre 2026 gli elenchi PEC/email degli avvisi 2021 escludono STEP all’apertura. L’ufficio può consultare le posizioni STEP, approvare copie digitali di avvisi già raccomandati e inviare facsimili dalle pagine di prova dedicate. [Guida operativa Ruolo](domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).
+
 Integrazione rilasciata sul CED il 17 novembre: accessi ICATASTO dall’archivio univoco per il solo corpo email/PEC quando manca lo snapshot PDF; documento invariato e corpo salvato nella bozza. [Contratto, verifiche e limiti](docs/communications/ARCHIVE_PORTAL_ACCESS_2026-11-17.md). Backend, frontend e worker aggiornati; trasporti ancora disabilitati.
 
 Modelli ufficio PEC/email pubblicati il 9 novembre: catalogo modificabile, campi specifici

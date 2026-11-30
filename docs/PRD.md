@@ -206,6 +206,8 @@ Verifiche, matrice test e residui: `domain-docs/presenze/docs/TURNISTI_COORDINAT
 
 ## Communications — ambito iniziale 2021
 
+Dal 30 novembre il flusso comprende copie digitali per canale dopo raccomandata, visibilità della competenza STEP e facsimili ripetibili per l’ufficio. [Requisiti del dominio](../domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).
+
 PEC/email dei solleciti da /ruolo/tributi/solleciti, con PDF multipagina reale,
 snapshot immutabile, checklist individuale, account/template amministrabili e
 worker dedicato. Email soltanto cortesia; esito SMTP distinto da ricevuta PEC

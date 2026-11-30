@@ -429,6 +429,15 @@ graphify-wiki-query:
 graphify-backend: graphify-patch-force-pruning
 	cd backend/app && $(GRAPHIFY_ENV) graphify update . $(GRAPHIFY_CODE_FLAGS)
 
+.PHONY: graphify-communications-trial-code graphify-communications-trial-query
+
+graphify-communications-trial-code:
+	cd deploy/communications/trial && $(GRAPHIFY_ENV) graphify update . $(GRAPHIFY_CODE_FLAGS)
+
+graphify-communications-trial-query:
+	@if [ -z "$(Q)" ]; then echo "Uso: make graphify-communications-trial-query Q='domanda'"; exit 1; fi
+	cd deploy/communications/trial && $(GRAPHIFY_ENV) graphify query "$(Q)"
+
 .PHONY: graphify-dotazioni-code graphify-dotazioni-docs graphify-dotazioni-query
 
 graphify-dotazioni-code:

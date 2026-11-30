@@ -82,6 +82,10 @@ for (const width of [1440, 390]) {
     await page.addInitScript(() => localStorage.setItem("gaia.access_token", "synthetic-rich-composition"));
     const body = "GAIA-BLOCKS/1\n" + JSON.stringify([
       { kind: "logo" }, { kind: "paragraph", text: "Gentile Contribuente sintetico, avviso 1/2021" },
+      { kind: "title", text: "Avviso di pagamento" },
+      { kind: "paragraph", text: "In allegato trova il dettaglio dei contributi e le indicazioni per il pagamento." },
+      { kind: "list", text: "Controlli il numero dell’avviso.\nVerifichi gli importi.\nConservi la ricevuta del pagamento." },
+      { kind: "paragraph", text: "Per consultare la posizione utilizzi gli accessi riportati nel documento allegato." },
       { kind: "button", text: "Consulta il portale", url: "https://example.org/portale" },
     ]);
     const attachments = [{ id: "pdf", filename: "Avviso.pdf", mime_type: "application/pdf", size: pdf.length, pages: 3, sha256, version: 1 }];
@@ -109,14 +113,28 @@ for (const width of [1440, 390]) {
     await page.getByRole("row", { name: "Apri avviso 1/2021" }).click();
     await expect(page.getByLabel("Template approvato")).toHaveValue("approved");
     const summary = page.locator("summary").filter({ hasText: /^Anteprima messaggio$/ });
+    const preview = page.getByRole("region", { name: "Anteprima messaggio" });
+    await expect(preview.getByRole("link", { name: "Consulta il portale" })).toBeVisible();
+    const panel = page.locator("details").filter({ has: summary });
+    const grid = page.getByLabel("Oggetto", { exact: true }).locator("../..");
+    expect(Math.abs((await panel.boundingBox())!.width - (await grid.boundingBox())!.width)).toBeLessThan(2);
+    expect(await preview.evaluate((element) => {
+      for (let ancestor: HTMLElement | null = element; ancestor && ancestor.tagName !== "DETAILS"; ancestor = ancestor.parentElement) {
+        if (["auto", "scroll"].includes(getComputedStyle(ancestor).overflowY)) return false;
+      }
+      return true;
+    })).toBe(true);
+    const firstPage = page.locator('canvas[data-page="1"]');
+    await expect(firstPage).toBeVisible();
+    const expandedHeight = (await panel.boundingBox())!.height;
     await summary.click();
-    await expect(page.getByRole("link", { name: "Consulta il portale" })).toBeVisible();
-    await summary.click();
+    await expect(preview).toBeHidden();
+    expect((await panel.boundingBox())!.height).toBeLessThan(expandedHeight);
     await expect(page.locator("canvas[data-page]")).toHaveCount(3);
     await expect(page.getByRole("button", { name: "Crea bozza e snapshot PDF" })).toBeEnabled();
     if (width >= 1280) {
       await page.evaluate(() => window.scrollTo(0, 0));
-      expect((await page.locator('canvas[data-page="1"]').boundingBox())!.y).toBeLessThan(870);
+      await expect(firstPage).toBeInViewport();
     }
     await page.screenshot({ path: `/tmp/gaia-templates-rich-compose-${width}.png`, fullPage: true });
     await page.getByRole("button", { name: "Crea bozza e snapshot PDF" }).click();

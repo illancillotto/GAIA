@@ -1,5 +1,11 @@
 # Contratto API
 
+## Candidati e comandi di collaudo · 30 novembre 2026
+
+`GET /communications/ruolo/candidates` restituisce `step_assigned` booleano per ogni riga. Il parametro opzionale omonimo seleziona gli avvisi con almeno una posizione in gestione STEP (`true`) oppure quelli senza (`false`). Se omesso, include entrambi. Le pagine operative inviano `false` all’apertura. Totale, paginazione e stato della comunicazione si riferiscono ai filtri applicati e al canale richiesto.
+
+Sul gateway di collaudo di ciascun canale, `POST /api/prove-{canale}/collaudo-{canale}/nuova` riceve `recipient` e `request_id` UUID e restituisce `numero`. Ripetere la stessa richiesta recupera il facsimile preparato. `POST /api/prove-{canale}/communications/messages/{id}/trial-dispatch` riceve `expected_version` e restituisce l’ID del job con HTTP 202. Verifica casella, lotto sintetico, dicitura di collaudo e PDF. Il router di questo comando è registrato nelle istanze di prova.
+
 ## Blocchi condizionali — 17 novembre 2026
 
 Ogni tipo di blocco ammette il campo opzionale `condition: "icatasto"`, unico
@@ -48,7 +54,7 @@ Amministrazione: require_admin_user. Nessuna API riceve password provider.
 | POST /templates | Nuova versione draft |
 | POST /templates/{id}/approve | Approvazione admin esplicita |
 | DELETE /templates/{id} | Solo admin; body confirmed=true obbligatorio; elimina logicamente la singola versione |
-| GET /ruolo/candidates | channel, year=2021, page/page_size; q/batch/contatti/stati/date/account |
+| GET /ruolo/candidates | channel, year=2021, page/page_size; q/batch/contatti/stati/date/account e step_assigned |
 | GET /ruolo/candidates/{id}/eligibility | Verifica attuale, authorizes_dispatch=false |
 | GET /messages | channel/state/account_id e paginazione |
 | POST /messages | source_entity_id, channel, recipient, account opzionale, template o subject/body, purpose |

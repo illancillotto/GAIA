@@ -1,4 +1,4 @@
-"""Canonical inCASS numbering and the temporary exclusion of reconciled Poste notices."""
+"""Canonical inCASS numbering and protection of documents already sent through Poste."""
 
 import re
 from uuid import UUID
@@ -47,7 +47,7 @@ def definitive_number(db, item, number, reservation):
     )
 
 
-def exclude_reconciled_poste(db, item):
+def exclude_mailed_pdf_revision(db, item):
     identities = [UUID(value) for value in item.avviso_ids_json or []]
     linked = exists().where(
         NoticePosition.document_id == NoticeAttempt.document_id,
@@ -59,7 +59,7 @@ def exclude_reconciled_poste(db, item):
             PosteDispatchItem.batch_item_id == item.id,
             PosteDispatchItem.notice_number == (item.payload_json or {}).get("notice_number"),
         ),
-        PosteDispatchItem.registered_mail_id.is_not(None),
+        or_(PosteDispatchItem.registered_mail_id.is_not(None), PosteDispatchItem.status == "sent"),
     )
     if db.scalar(select(or_(linked, dispatched))):
-        raise Conflict("Avviso riconciliato con Poste: invio PEC/email escluso per ora")
+        raise Conflict("PDF già trasmesso tramite Poste: revisione non consentita")

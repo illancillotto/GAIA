@@ -8,12 +8,22 @@ import type { Candidate, Channel } from "@/types/communications";
 import type { useCommunicationsWorkspace } from "./use-workspace";
 type Workspace = ReturnType<typeof useCommunicationsWorkspace>;
 
-export function CandidateFilters({ workspace }: { workspace: Workspace }) {
-  const { filters, setFilters, setPage, data, status, refresh } = workspace;
-  return <div className="min-w-0 space-y-3 rounded-2xl border bg-white p-3 xl:col-span-2"><div className="flex flex-wrap items-end gap-3">
+function QuickCandidateFilters({ workspace }: { workspace: Workspace }) {
+  const { filters, setFilters, setPage, status, refresh } = workspace;
+  return <>
       <label>Cerca nominativo, CF o avviso<input className="block rounded-lg border p-2" value={filters.q} onChange={(event) => { setPage(1); setFilters({ ...filters, q: event.target.value }); }} /></label>
       {(["has_pec", "has_email"] as const).map((key) => <label key={key}>{key === "has_pec" ? "Presenza PEC" : "Presenza email"}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setPage(1); setFilters({ ...filters, [key]: event.target.value }); }}><option value="">Tutti</option><option value="true">Presente</option><option value="false">Assente</option></select></label>)}
+      <label>Gestione STEP<select className="block rounded-lg border p-2" value={filters.step_assigned} onChange={(event) => { setPage(1); setFilters({ ...filters, step_assigned: event.target.value }); }}>
+        <option value="false">Escludi STEP</option><option value="">Tutti</option><option value="true">Solo STEP</option>
+      </select></label>
       <button className="btn-secondary" disabled={status.busy} onClick={() => void refresh()}>Aggiorna stati</button>
+  </>;
+}
+
+export function CandidateFilters({ workspace }: { workspace: Workspace }) {
+  const { filters, setFilters, setPage, data } = workspace;
+  return <div className="min-w-0 space-y-3 rounded-2xl border bg-white p-3 xl:col-span-2"><div className="flex flex-wrap items-end gap-3">
+      <QuickCandidateFilters workspace={workspace} />
       </div><details><summary className="cursor-pointer text-sm font-medium">Altri filtri · stato, account, date e lotto</summary><div className="mt-3 flex flex-wrap items-end gap-3">
       <label>Recapito<select className="block rounded-lg border p-2" value={filters.has_contact} onChange={(event) => { setPage(1); setFilters({ ...filters, has_contact: event.target.value }); }}><option value="">Tutti</option><option value="true">Presente</option><option value="false">Assente</option></select></label>
       <label>Stato<select className="block rounded-lg border p-2" value={filters.state} onChange={(event) => { setPage(1); setFilters({ ...filters, state: event.target.value }); }}><option value="">Tutti</option>{["draft", "ready", "approved", "queued", "sending", "submitted", "accepted", "delivered", "not_delivered", "uncertain", "failed", "cancelled"].map((value) => <option key={value}>{value}</option>)}</select></label>
@@ -33,6 +43,16 @@ export function CandidateTable({ workspace, channel, canEdit }: { workspace: Wor
     <nav aria-label="Paginazione candidati" className="flex gap-3"><button className="btn-secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Precedente</button><span>{page} / {Math.max(1, Math.ceil(data.total / 25))}</span><button className="btn-secondary" disabled={page * 25 >= data.total} onClick={() => setPage(page + 1)}>Successiva</button></nav></section>;
 }
 
+function CandidateNoticeCell({ item }: { item: Candidate }) {
+  return <td className="break-words p-2 align-top">
+    <strong className="block">{item.notice_number}</strong>
+    {item.step_assigned && <span className="my-1 inline-block rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">In gestione a STEP</span>}
+    <span className="block text-slate-600">{item.batch_title}</span>
+    <span className="mt-1 block">{item.year} · {item.amount} €</span>
+    <span className="mt-1 block">{item.document_state} · {item.payment_state}</span>
+  </td>;
+}
+
 function CandidateRow({ workspace, item, channel, canEdit }: { workspace: Workspace; item: Candidate; channel: Channel; canEdit: boolean }) {
   const { selected, setSelected, setMessage, status, setCompose, open } = workspace;
   const blocked = status.busy || (!canEdit && !item.message_id);
@@ -48,7 +68,7 @@ function CandidateRow({ workspace, item, channel, canEdit }: { workspace: Worksp
       event.preventDefault(); event.currentTarget.click();
     }}>
     <td className="p-2 align-top"><input type="checkbox" aria-label={`Seleziona ${item.notice_number}`} checked={isSelected} disabled={!canEdit || status.busy} onClick={(event) => event.stopPropagation()} onChange={(event) => { setMessage(null); setSelected(event.target.checked ? item : null); setCompose({ recipient: item[channel] || "", account_id: "", template_id: "", subject: "", body: "", expected_source_sha256: "" }); }} /></td>
-    <td className="break-words p-2 align-top"><strong className="block">{item.notice_number}</strong><span className="block text-slate-600">{item.batch_title}</span><span className="mt-1 block">{item.year} · {item.amount} €</span><span className="mt-1 block">{item.document_state} · {item.payment_state}</span></td>
+    <CandidateNoticeCell item={item} />
     <td className="break-words p-2 align-top"><strong className="block">{item.display_name}</strong><span className="block">{item.tax_code}</span><span className="my-1 block break-all">{item[channel] || "Da verificare"}</span><span className="block">{item.notification_state}</span><span className="block">{item.communication_state || "Nessuna"}</span>{item.last_event_at}{item.communication_state === "cancelled" && canEdit && <button type="button" className="btn-secondary" disabled={status.busy} onClick={(event) => { event.stopPropagation(); void open(item, true); }}>Nuova revisione</button>}</td>
   </tr>;
 }
@@ -63,8 +83,8 @@ export function NewCommunication({ workspace, channel, canEdit, token }: { works
       <label className="block min-w-0">Account<select className="mt-1 block w-full rounded border p-2" value={compose.account_id} onChange={(event) => setCompose({ ...compose, account_id: event.target.value })}><option value="">Predefinito autorizzato</option>{data.accounts.filter((account) => account.channel === channel).map((account) => <option value={account.id} key={account.id}>{account.name} · {account.sender}</option>)}</select></label>
       <label className="block min-w-0">Recapito verificato<input type="email" className="mt-1 block w-full rounded border p-2" value={compose.recipient} onChange={(event) => setCompose({ ...compose, recipient: event.target.value })} /></label>
       <label className="block min-w-0">Template approvato<select aria-describedby="template-help" className="mt-1 block w-full rounded border p-2" value={template.templateId} onChange={(event) => template.selectTemplate(event.target.value)}><option value="">Testo personalizzato</option>{template.available.map((value) => <option key={value.id} value={value.id}>{value.name} v{value.version}</option>)}</select></label>
-      <label className="block min-w-0">Oggetto<input disabled={template.loading} className="mt-1 block w-full rounded border p-2" value={compose.subject} onChange={(event) => setCompose({ ...compose, subject: event.target.value })} /></label>
-      <div className="min-w-0 sm:col-span-2"><MessageBodyEditor rows={2} value={compose.body} subject={compose.subject} disabled={template.loading} onChange={(body) => setCompose({ ...compose, body })} /></div>
+      <label className="col-span-full block min-w-0">Oggetto<input disabled={template.loading} className="mt-1 block w-full rounded border p-2" value={compose.subject} onChange={(event) => setCompose({ ...compose, subject: event.target.value })} /></label>
+      <div className="col-span-full min-w-0"><MessageBodyEditor rows={6} value={compose.body} subject={compose.subject} disabled={template.loading} onChange={(body) => setCompose({ ...compose, body })} /></div>
       </div>
       <p id="template-help" className="text-xs text-slate-600">{template.available.length ? "Oggetto e testo vengono caricati con i dati dell’avviso dal template selezionato. Puoi modificarli prima di creare la bozza." : `Nessun template ${channel.toUpperCase()} approvato disponibile. Un amministratore deve creare e approvare una versione in Amministrazione comunicazioni → Template versionati. Poi usa Aggiorna stati.`}</p>
       <PortalAccessNote source={template.portalSource} />

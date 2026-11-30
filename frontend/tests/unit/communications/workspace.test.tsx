@@ -164,6 +164,7 @@ it("keeps generated/Posta Online tab actions and both channel routes accessible"
   rerender(<SollecitiNavigation tab="poste" onChange={onChange} />);
   fireEvent.click(screen.getByRole("tab", { name: "Solleciti generati" }));
   expect(onChange).toHaveBeenLastCalledWith("generati");
+  expect(screen.getByRole("link", {name: "Prove invio Email"})).toHaveAttribute("href", "/prove-email");
   expect(screen.getByText("Invio PEC")).toHaveAttribute("href", "/ruolo/tributi/solleciti/pec");
 });
 it("leaves missing contacts visible and requires an explicit verified address", async () => {
@@ -359,4 +360,29 @@ it("repairs the PDF explicitly, reports refusal, and reloads completed text afte
   await waitFor(() => expect(screen.queryByText("Testo incompleto:", {exact:false})).not.toBeInTheDocument());
   await waitFor(() => expect(screen.getByText("Crea bozza e snapshot PDF")).toBeEnabled());
   expect(screen.queryByText("Archivio da verificare")).not.toBeInTheDocument();
+});
+
+it.each(["pec", "email"] as const)("filters STEP from the first page and labels managed rows in %s", async (channel) => {
+  const managed = { ...candidate, id: "managed", notice_number: "2/2021", step_assigned: true };
+  mocks.api.mockImplementation((_token, path: string) => {
+    if (!path.includes("candidates?")) return Promise.resolve([]);
+    const filter = new URLSearchParams(path.split("?")[1]).get("step_assigned");
+    const items = filter === "false" ? [candidate] : filter === "true" ? [managed] : [candidate, managed];
+    return Promise.resolve({ items, total: 50 });
+  });
+  render(<CommunicationsAccess channel={channel} />);
+  const filter = await screen.findByLabelText("Gestione STEP");
+  expect(filter).toHaveDisplayValue("Escludi STEP");
+  await screen.findByRole("row", { name: "Apri avviso 1/2021" });
+  expect(screen.queryByText("In gestione a STEP")).toBeNull();
+  fireEvent.click(screen.getByText("Successiva"));
+  await screen.findByText("2 / 2");
+  fireEvent.change(filter, { target: { value: "" } });
+  const managedRow = await screen.findByRole("row", { name: "Apri avviso 2/2021" });
+  expect(within(managedRow).getByText("In gestione a STEP")).toBeVisible();
+  expect(within(screen.getByRole("row", { name: "Apri avviso 1/2021" })).queryByText("In gestione a STEP")).toBeNull();
+  expect(screen.getByText("1 / 2")).toBeVisible();
+  fireEvent.change(filter, { target: { value: "true" } });
+  await waitFor(() => expect(screen.queryByRole("row", { name: "Apri avviso 1/2021" })).toBeNull());
+  expect(screen.getByText("In gestione a STEP")).toBeVisible();
 });

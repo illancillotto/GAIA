@@ -1,12 +1,14 @@
 """List state queries stay bounded as the page grows; canonical state values are retained."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
+from ruolo.poste_dispatch_fixtures import seed_batch_item
 from sqlalchemy import event
 
 from app.modules.communications import candidate_states, models, ruolo_source
+from app.modules.elaborazioni.step.models import StepContribuente, StepDocumento, StepRuoloLink
 from app.modules.ruolo.notice_register_models import NoticeNotification, NoticePosition
 
 from .conftest import create
@@ -14,11 +16,11 @@ from .conftest import create
 
 def test_empty_page_does_not_query_the_accounting_detail(api):
     with api.session() as db:
-        assert candidate_states.page_states(db, []) == ({}, {}, {})
-        assert candidate_states.item_states(SimpleNamespace(avviso_ids_json=[]), {}, {}) == (
-            "da_verificare",
-            "da_verificare",
-        )
+        assert candidate_states.page_states(db, []) == ({}, {})
+        assert candidate_states.item_states(SimpleNamespace(avviso_ids_json=[]), {}, {}) == {
+            "payment_state": "da_verificare",
+            "notification_state": "da_verificare",
+        }
 
 
 def test_state_queries_are_bounded_for_25_candidates_and_do_not_load_full_detail(api, monkeypatch):
@@ -41,13 +43,16 @@ def test_state_queries_are_bounded_for_25_candidates_and_do_not_load_full_detail
             ]
             for size in (1, 25):
                 statements.clear()
-                payment, notifications, messages = candidate_states.page_states(db, items[:size])
+                payment, notifications = candidate_states.page_states(db, items[:size])
+                messages = candidate_states.channel_messages(
+                    db, [i.id for i in items[:size]], "pec"
+                )
                 assert len(statements) <= 8
                 assert messages == {}
-                assert candidate_states.item_states(items[0], payment, notifications) == (
-                    "unpaid",
-                    "nessuna_evidenza",
-                )
+                assert candidate_states.item_states(items[0], payment, notifications) == {
+                    "payment_state": "unpaid",
+                    "notification_state": "nessuna_evidenza",
+                }
     finally:
         event.remove(api.engine, "before_cursor_execute", count)
 
@@ -63,17 +68,89 @@ def test_multiple_positions_notifications_and_latest_message_are_deterministic(a
         document_id = newer.document_id
         db.get(NoticeNotification, document_id).state = "invio_in_corso"
         db.flush()
-        payment, notifications, messages = candidate_states.page_states(db, [source])
+        payment, notifications = candidate_states.page_states(db, [source])
+        messages = candidate_states.channel_messages(db, [source.id], "pec")
         assert messages[source.id].id == newer.id
-        assert candidate_states.item_states(source, payment, notifications) == (
-            "unpaid",
-            "invio_in_corso, nessuna_evidenza",
-        )
+        assert candidate_states.item_states(source, payment, notifications) == {
+            "payment_state": "unpaid",
+            "notification_state": "invio_in_corso, nessuna_evidenza",
+        }
         missing = uuid4()
         other = uuid4()
         mixed = SimpleNamespace(avviso_ids_json=[*source.avviso_ids_json, str(missing), str(other)])
         payment[other] = "paid"
-        assert candidate_states.item_states(mixed, payment, notifications)[0] == (
+        assert candidate_states.item_states(mixed, payment, notifications)["payment_state"] == (
             "da_verificare, paid, unpaid"
         )
         assert db.query(NoticePosition).count() == 2
+
+
+def test_step_filter_and_badge_use_every_position_before_pagination(api, tmp_path):
+    with api.session() as db:
+        source = ruolo_source.source_item(db, api.source_id)
+        position_id = UUID(source.avviso_ids_json[0])
+        source.avviso_ids_json = [str(uuid4()), str(position_id)]
+        free = seed_batch_item(db, tmp_path)
+        free_id = str(free.id)
+        subject = StepContribuente(
+            cod_ent="test",
+            codice_fiscale="TEST",
+            summary_raw_json={},
+            summary_fingerprint="test",
+            last_seen_at=datetime.now(UTC),
+        )
+        db.add(subject)
+        db.flush()
+        document = StepDocumento(
+            contribuente_id=subject.id,
+            num_doc="test",
+            prg_coo="1",
+            raw_json={},
+            source_fingerprint="test",
+        )
+        db.add(document)
+        db.flush()
+        link = StepRuoloLink(
+            documento_id=document.id,
+            reference_key="test",
+            status="linked",
+            ruolo_avviso_id=position_id,
+            imp_carico=50,
+            resolved_at=datetime.now(UTC),
+        )
+        db.add(link)
+        db.commit()
+        link_id = link.id
+
+    def listing(channel, **params):
+        result = api.client.get(
+            "/communications/ruolo/candidates", params={"channel": channel, **params}
+        )
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    for channel in ("pec", "email"):
+        all_rows = listing(channel)
+        assert all_rows["total"] == 2
+        assert {item["id"]: item["step_assigned"] for item in all_rows["items"]} == {
+            str(api.source_id): True,
+            free_id: False,
+        }
+        for assigned, expected in ((True, str(api.source_id)), (False, free_id)):
+            filtered = listing(channel, step_assigned=assigned, page_size=1)
+            assert filtered["total"] == 1
+            assert filtered["items"][0]["id"] == expected
+            assert listing(channel, step_assigned=assigned, page_size=1, page=2)["items"] == []
+
+    with api.session() as db:
+        # A charge closed by payment remains with STEP. A full discharge releases it.
+        link = db.get(StepRuoloLink, link_id)
+        link.imp_carico_pagato = 50
+        db.commit()
+    assert listing("email", step_assigned=True)["total"] == 1
+    with api.session() as db:
+        link = db.get(StepRuoloLink, link_id)
+        link.imp_carico_pagato, link.imp_discaricato = 0, 50
+        db.commit()
+    assert listing("email", step_assigned=True)["total"] == 0
+    assert listing("email", step_assigned=False)["total"] == 2

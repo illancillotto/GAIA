@@ -1,4 +1,4 @@
-"""inCASS numbers require exact canonical provenance; reconciled Poste notices stay excluded."""
+"""inCASS numbers require exact canonical provenance; reconciled Poste notices can receive digital copies."""
 
 from uuid import UUID
 
@@ -120,7 +120,7 @@ def test_unverified_numbers_remain_blocked(api, monkeypatch, change):
 
 
 @pytest.mark.parametrize("kind", ["register", "dispatch"])
-def test_reconciled_poste_is_excluded_even_with_no_active_key(api, kind):
+def test_sent_poste_allows_individual_digital_copies(api, kind, monkeypatch):
     with api.session() as db:
         item = ruolo_source.source_item(db, api.source_id)
         mail = RuoloTributiRegisteredMail(
@@ -162,8 +162,125 @@ def test_reconciled_poste_is_excluded_even_with_no_active_key(api, kind):
                 )
             )
         db.commit()
-        with pytest.raises(Conflict, match="riconciliato con Poste"):
-            ruolo_source.inspect(db, item.id)
+        ruolo_source.inspect(db, ruolo_source.DeliveryRequest(item.id, "email"))
+        ruolo_source.inspect(db, item.id)
+        with pytest.raises(Conflict, match="revisione non consentita"):
+            source_validation.exclude_mailed_pdf_revision(db, item)
     result = preview(api, template(api)).json()
     assert result["subject"].startswith("Avviso ")
-    assert "riconciliato con Poste" in result["send_blockers"][0]
+    assert result["send_blockers"] == []
+    from .test_worker_receipts import queued, run_job
+
+    for channel in ("pec", "email"):
+        items = api.client.get(f"/communications/ruolo/candidates?channel={channel}").json()[
+            "items"
+        ]
+        assert items[0]["message_id"] is None
+        message, job = queued(api, channel)
+        worker = run_job(api, job, monkeypatch)
+        assert len(worker.smtp.sent) == 1
+        assert (
+            api.client.get(f"/communications/messages/{message['id']}").json()["state"]
+            == "submitted"
+        )
+    for channel in ("pec", "email"):
+        with api.session() as db, pytest.raises(Conflict, match="già prenotato"):
+            ruolo_source.inspect(db, ruolo_source.DeliveryRequest(api.source_id, channel))
+
+
+def test_unrelated_registered_notice_cannot_authorize_a_copy(api):
+    with api.session() as db:
+        document = db.scalar(select(NoticeDocument).where(NoticeDocument.source_system == "incass"))
+        document.document_number = "different"
+        mail = RuoloTributiRegisteredMail(source_shipment_id="unrelated", recipient_index=0)
+        db.add(mail)
+        db.flush()
+        db.add(
+            NoticeAttempt(
+                document_id=document.id,
+                channel="posta",
+                registered_mail_id=mail.id,
+                source_system="poste",
+                source_key="unrelated",
+            )
+        )
+        db.commit()
+        with pytest.raises(Conflict, match="documento diverso"):
+            ruolo_source.inspect(db, ruolo_source.DeliveryRequest(api.source_id, "email"))
+
+
+def test_postal_notification_requires_evidence_from_allowed_attempt(api):
+    from datetime import date
+
+    from app.modules.ruolo.notice_register_models import NoticeEvidence, NoticeNotification
+
+    with api.session() as db:
+        document = db.scalar(
+            select(NoticeDocument).where(NoticeDocument.source_system == "gaia_batch_item")
+        )
+        mail = RuoloTributiRegisteredMail(source_shipment_id="completed", recipient_index=0)
+        db.add(mail)
+        db.flush()
+        attempt = NoticeAttempt(
+            document_id=document.id,
+            channel="raccomandata",
+            registered_mail_id=mail.id,
+            source_system="poste",
+            source_key="completed",
+        )
+        db.add(attempt)
+        db.flush()
+        evidence = NoticeEvidence(
+            document_id=document.id,
+            attempt_id=attempt.id,
+            source_system="poste",
+            source_key="proof",
+            kind="consegna",
+            reference="Ricevuta sintetica",
+            original_json={},
+        )
+        db.add(evidence)
+        db.flush()
+        notification = db.get(NoticeNotification, document.id)
+        notification.state, notification.evidence_id, notification.notified_on = (
+            "perfezionata",
+            evidence.id,
+            date.today(),
+        )
+        db.flush()
+        request = ruolo_source.DeliveryRequest(api.source_id, "pec")
+        ruolo_source.inspect(db, request)
+        evidence.attempt_id = None
+        db.flush()
+        with pytest.raises(Conflict, match="notifica_perfezionata"):
+            ruolo_source.inspect(db, request)
+        notification.state, notification.notified_on = "da_verificare", None
+        db.flush()
+        with pytest.raises(Conflict, match="notifica_da_verificare"):
+            ruolo_source.inspect(db, request)
+
+
+def test_cancelled_postal_reservation_does_not_open_second_channel(api):
+    from .conftest import approved
+
+    with api.session() as db:
+        item = ruolo_source.source_item(db, api.source_id)
+        lot = PosteDispatchLot(title="Cancelled", created_by=1, postal_options={})
+        db.add(lot)
+        db.flush()
+        db.add(
+            PosteDispatchItem(
+                lot_id=lot.id,
+                batch_item_id=item.id,
+                notice_number=item.payload_json["notice_number"],
+                shipment_name="Old",
+                status="cancelled",
+                recipient={},
+                artifact_sha256="b" * 64,
+                artifact_size=0,
+            )
+        )
+        db.commit()
+    approved(api, "email")
+    with api.session() as db, pytest.raises(Conflict, match="già prenotato"):
+        ruolo_source.inspect(db, ruolo_source.DeliveryRequest(api.source_id, "pec"))

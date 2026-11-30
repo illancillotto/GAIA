@@ -42,6 +42,5 @@ export function CommunicationPdfViewer(props: PdfViewerProps) {
     {resource.error && <p role="alert" className="text-rose-800">{resource.error}</p>}
     <div ref={pages} onScroll={trackPage} className="h-[70vh] min-h-80 space-y-4 overflow-auto bg-slate-100 p-2" />
     <p className="break-all text-xs text-slate-600">{part.filename} · {part.size} byte · v{part.version}<br />SHA-256: {part.sha256}</p>
-    <p className="text-xs text-slate-600">La conferma di aver controllato il contenuto integrale è richiesta separatamente nella checklist.</p>
   </section>;
 }

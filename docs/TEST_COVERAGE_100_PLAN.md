@@ -1,5 +1,10 @@
 # Test Coverage 100% Plan
 
+## Facsimili Communications · novembre 2026
+
+Il controllo mirato `npm --prefix frontend run test:trial` misura righe, statement, funzioni e branch per ciascuno dei quattro file UI del collaudo che vivono fuori da `frontend/src`. Usa il foglio stile effettivo della build GAIA. Le pagine ordinarie restano nella suite frontend. La suite Python dedicata ai facsimili viene esercitata con entrambe le configurazioni di canale. [Comandi dal checkout](../deploy/communications/trial/README.md).
+
+
 ## Toolchain frontend riproducibile — 2026-10-19
 
 `vitest` e `@vitest/coverage-v8` sono fissati entrambi a `4.1.6`, compatibile

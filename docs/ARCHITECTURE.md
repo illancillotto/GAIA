@@ -897,7 +897,7 @@ non conoscono le formule tributarie. API HTTP accodano soltanto job.
 [Architettura dettagliata](communications/ARCHITECTURE.md),
 [modello dati](communications/DATA_MODEL.md),
 [confini di sicurezza](communications/SECURITY.md). Coordinamento PostgreSQL
-con le prenotazioni Posta Online senza modificarne il workflow.
+con le prenotazioni Posta Online. Dal 30 novembre il backend riconosce le raccomandate già spedite e prenota separatamente PEC ed email per lo stesso avviso. Il gateway instrada le pagine di prova e le rispettive API verso servizi e database di collaudo dedicati.
 
 Chiusura Communications: [verifica finale e matrice test](communications/FINAL_REVIEW.md)
 e [avanzamento](communications/PROGRESS.md). Nessuna nuova feature o modifica

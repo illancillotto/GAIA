@@ -27,7 +27,7 @@ def preview_composition(db, identity, template_id, channel):
         "body": render_template(body, prepared),
         "source_sha256": digest,
         "missing_variables": missing,
-        "send_blockers": send_blockers(db, identity, digest),
+        "send_blockers": send_blockers(db, ruolo_source.DeliveryRequest(identity, channel), digest),
         "portal_access_source": portal_access_source(source, variables),
     }
 

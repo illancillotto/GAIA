@@ -45,6 +45,8 @@ Target supportati:
 - `make graphify-organigramma-docs`
 - `make graphify-riordino-code`
 - `make graphify-riordino-docs`
+- `make graphify-communications-trial-code` (API, worker email e UI dei facsimili in `deploy/communications/trial/`)
+- `make graphify-communications-trial-query`
 - `make graphify-ruolo-code`
 - `make graphify-ruolo-docs`
 - `make graphify-utenze-code`

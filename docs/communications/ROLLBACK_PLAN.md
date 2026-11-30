@@ -1,5 +1,9 @@
 # Rollback e ripristino
 
+## Copie digitali dopo raccomandata · migrazione `20261130_1100`
+
+La revisione discende da `20261109_1000`. Il downgrade ripristina il vincolo univoco sul solo `active_key` e il precedente trigger PostgreSQL. Prima di pianificarlo verificare se esistono prenotazioni digitali multiple per numero o prenotazioni postali e digitali attive sullo stesso numero. Questi dati sono incompatibili con il vincolo precedente. Conservare prenotazioni, tentativi e ricevute. Se esistono copie già utilizzate, mantenere lo schema compatibile e verificare la versione applicativa con l’ufficio prima del ripristino.
+
 ## Condizioni ICATASTO — 17 novembre 2026
 
 Il backend precedente rifiuta `condition` nei template. Se sono state create

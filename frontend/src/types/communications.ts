@@ -9,7 +9,7 @@ export type Account = { id: string; name: string; channel: Channel; provider: st
 export type Candidate = {
   id: string; batch_title: string; batch_id: string; notice_number: string; display_name: string; tax_code: string;
   amount: string; year: number; email: string | null; pec: string | null; document_state: string;
-  payment_state: string; notification_state: string; communication_state: string | null; message_id: string | null;
+  step_assigned: boolean; payment_state: string; notification_state: string; communication_state: string | null; message_id: string | null;
   last_event_at: string | null;
 };
 export type Template = { id: string; code: string; name: string; channel: Channel; subject: string; body: string; version: number; status: string };

@@ -22,7 +22,7 @@ link o pulsanti HTTPS; aggiunge, sposta o rimuove blocchi, inserisce campi
 catalogati e vede l’anteprima. Salvataggio bozza e approvazione sono separati.
 I modelli esistenti restano modificabili e convertibili. Nel compositore
 operativo un solo template approvato viene preselezionato e compilato;
-anteprima messaggio e modifica sono apribili senza sottrarre spazio al PDF.
+l’operatore legge subito l’anteprima grafica a tutta larghezza e può richiuderla per passare al PDF. La modifica del layout si apre su richiesta.
 Stato implementato, collaudo e rilascio: [Template grafici e verifica finale](RICH_TEMPLATES_2026-11-12.md).
 
 
@@ -75,8 +75,7 @@ canale non viene escluso. L’operatore può scegliere Tutti o Assente.
 ## Vincoli
 
 Solo righe generated, annualità esattamente [2021], numero definitivo GAIA
-riservato oppure identità inCASS verificata e documento Registro coerente. Pagamenti, STEP, storico non chiarito, notifiche
-e prenotazioni Poste/Communications bloccano. Riutilizzo delle regole Registro,
+riservato oppure identità inCASS verificata e documento Registro coerente. Saldo non esigibile, gestione STEP, storico o notifiche da chiarire e prenotazioni incompatibili bloccano. Una raccomandata documentata permette due copie dello stesso PDF, una per PEC e una per email di cortesia, ciascuna approvata separatamente. Riutilizzo delle regole Registro,
 nessuna nuova formula tributaria.
 
 Snapshot e MIME/EML nel DB protetto. Limiti: 32 MiB, 200 pagine complessive,

@@ -14,12 +14,15 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.util import load_python_file
 from ruolo.poste_dispatch_fixtures import seed_batch_item
+from ruolo.test_notice_register import _avviso
 from ruolo.test_notice_register_api import _seed_auth
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from app.modules.communications import models, outbox, queue, registry
+from app.modules.communications import candidate_states, models, outbox, queue, registry
 from app.modules.communications.policy import account_fingerprint, sha256
+from app.modules.ruolo.models import RuoloTributiRegisteredMail, RuoloTributiReminderBatchItem
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticePosition
 from app.modules.ruolo.notice_revision_models import NoticeGenerationRevision
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
 from app.modules.ruolo.services.notice_revision import DEPENDENCY_TABLES
@@ -62,6 +65,7 @@ def postgres(tmp_path):
             with Operations.context(MigrationContext.configure(connection)):
                 migration("20260921_1700_notice_generation_revision.py").upgrade()
                 migration("20261103_1200_communications.py").upgrade()
+                migration("20261130_1100_postal_digital_copies.py").upgrade()
         factory = sessionmaker(engine, autoflush=False, expire_on_commit=False)
         with factory() as db:
             batch_item = seed_batch_item(db, tmp_path, content=pdf())
@@ -486,3 +490,164 @@ def test_typed_contact_migration_concurrency_and_revision(postgres):
         db.commit()
         assert contact_values(db, sid)["pec"] is None
         assert db.scalar(sa.select(NoticeGenerationRevision.revision)) == before + 2
+
+
+def _record_mailed_notice(db, message):
+    lot = PosteDispatchLot(title="Already mailed", created_by=1, postal_options={})
+    db.add(lot)
+    db.flush()
+    content = pdf()
+    postal = PosteDispatchItem(
+        lot_id=lot.id,
+        batch_item_id=message.source_entity_id,
+        notice_number=message.notice_number,
+        shipment_name="Sent",
+        active_key="Sent",
+        active_source_key=str(message.source_entity_id),
+        status="sent",
+        recipient={},
+        artifact_sha256=sha256(content),
+        artifact_size=len(content),
+    )
+    db.add(postal)
+    db.flush()
+    return postal
+
+
+def _email_draft(db, source, account):
+    message = models.CommunicationMessage(
+        source_entity_id=source.source_entity_id,
+        document_id=source.document_id,
+        notice_number=source.notice_number,
+        channel="email",
+        account_id=account.id,
+        account_digest=account_fingerprint(account),
+        sender=account.sender,
+        recipient="test@example.org",
+        subject="Synthetic",
+        body="Synthetic",
+        source_digest=source.source_digest,
+        created_by=1,
+        state="draft",
+    )
+    db.add(message)
+    return message
+
+
+def _record_registered_attempt(db, message):
+    avviso = _avviso(db, year=2021)
+    source = db.get(RuoloTributiReminderBatchItem, message.source_entity_id)
+    source.avviso_ids_json = [str(avviso.id)]
+    mail = RuoloTributiRegisteredMail(source_shipment_id="test", recipient_index=0)
+    db.add(mail)
+    db.flush()
+    db.add(
+        NoticePosition(
+            document_id=message.document_id,
+            source_namespace="gaia",
+            source_reference=str(avviso.id),
+            tax_year=2021,
+            avviso_id=avviso.id,
+        )
+    )
+    db.add(
+        NoticeAttempt(
+            document_id=message.document_id,
+            registered_mail_id=mail.id,
+            source_system="poste",
+            source_key="test",
+            channel="raccomandata",
+        )
+    )
+
+
+@pytest.mark.parametrize("postal_evidence", ["absent", "sent", "registered"])
+def test_concurrent_email_and_pec_approvals_use_postal_evidence(postgres, postal_evidence):
+    _, factory, (_, _, pec_id) = postgres
+    with factory() as db:
+        pec = db.get(models.CommunicationMessage, pec_id)
+        if postal_evidence == "sent":
+            _record_mailed_notice(db, pec)
+        elif postal_evidence == "registered":
+            _record_registered_attempt(db, pec)
+        email = _email_draft(db, pec, registry.save_account(db, account_input("email"), 1))
+        db.commit()
+        email_id = email.id
+
+    barrier = Barrier(2)
+
+    def approve(identity):
+        with factory() as db:
+            message = db.get(models.CommunicationMessage, identity)
+            message.active_key, message.state = message.notice_number, "approved"
+            barrier.wait(timeout=10)
+            try:
+                db.commit()
+            except sa.exc.IntegrityError as exc:
+                assert exc.orig.sqlstate == "23505"
+                return False
+            return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        approved_count = sum(pool.map(approve, [pec_id, email_id]))
+    assert approved_count == (1 if postal_evidence == "absent" else 2)
+    with factory() as db:
+        reserved = db.scalars(
+            sa.select(models.CommunicationMessage).where(
+                models.CommunicationMessage.active_key.is_not(None)
+            )
+        ).all()
+        assert len(reserved) == approved_count
+        assert all(message.state == "approved" for message in reserved)
+
+
+def test_postal_copies_reserve_one_message_per_channel_and_keep_original(postgres):
+    engine, factory, (_, _, identity) = postgres
+    with factory() as db:
+        first = db.get(models.CommunicationMessage, identity)
+        email = registry.save_account(db, account_input("email"), 1)
+        postal = _record_mailed_notice(db, first)
+        first.active_key = first.notice_number
+        db.flush()
+
+        def reserve_email():
+            message = _email_draft(db, first, email)
+            message.active_key, message.state = first.notice_number, "approved"
+            db.flush()
+
+        reserve_email()
+        with pytest.raises(sa.exc.IntegrityError), db.begin_nested():
+            reserve_email()
+        postal.poste_status = "consegnata"
+        db.commit()
+        assert db.get(PosteDispatchItem, postal.id).status == "sent"
+    with engine.begin() as cx, Operations.context(MigrationContext.configure(cx)):
+        with pytest.raises(sa.exc.DBAPIError), cx.begin_nested():
+            migration("20261130_1100_postal_digital_copies.py").downgrade()
+
+
+def test_postal_copy_downgrade_restores_previous_guard_if_unused(postgres):
+    engine, _, _ = postgres
+    copies = migration("20261130_1100_postal_digital_copies.py")
+    with engine.begin() as cx, Operations.context(MigrationContext.configure(cx)):
+        copies.downgrade()
+        previous = cx.scalar(
+            sa.text(
+                "select prosrc from pg_proc where oid='gaia_comm_cross_channel()'::regprocedure"
+            )
+        )
+        assert previous.strip() == copies._ORIGINAL_GUARD.split("$$")[1].strip()
+        copies.upgrade()
+
+
+def test_step_badge_handles_empty_and_legacy_null_positions(postgres):
+    _, factory, (source_id, _, _) = postgres
+    with factory() as db:
+        item = db.get(RuoloTributiReminderBatchItem, source_id)
+        query = sa.select(candidate_states.step_assignment(db)).select_from(
+            RuoloTributiReminderBatchItem
+        )
+        for positions in ([], None, [str(uuid4())]):
+            item.avviso_ids_json = positions
+            db.flush()
+            assert db.execute(query).scalar_one() is False

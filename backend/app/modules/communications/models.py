@@ -85,7 +85,7 @@ class CommunicationTemplate(Base):
 class CommunicationMessage(Base):
     __tablename__ = "communication_messages"
     __table_args__ = (
-        UniqueConstraint("active_key", name="uq_comm_active_notice"),
+        UniqueConstraint("active_key", "channel", name="uq_comm_active_notice_channel"),
         CheckConstraint("version > 0", name="ck_comm_message_version"),
         CheckConstraint("channel IN ('pec','email')", name="ck_comm_message_channel"),
     )

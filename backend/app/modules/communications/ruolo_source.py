@@ -17,19 +17,19 @@ from app.modules.ruolo.notice_register_models import (
     NoticeNotification,
     NoticePosition,
 )
-from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
 from app.modules.ruolo.services.notice_communication_fields import (
     template_variables as template_variables,
 )
-from app.modules.ruolo.services.notice_eligibility import eligibility
+from app.modules.ruolo.services.notice_eligibility import _step_assigned_avviso_ids
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson
 from app.modules.utenze.services.electronic_contacts import contact_columns, contact_values
 from app.services.nas_connector import NasConnectorError
 
-from .candidate_states import item_states, page_states
+from .candidate_states import channel_messages, item_states, page_states, step_assignment
 from .models import CommunicationMessage
 from .policy import Conflict, Missing, digest, sha256
-from .source_validation import definitive_number, exclude_reconciled_poste
+from .postal_copies import DeliveryRequest, delivery_eligibility
+from .source_validation import definitive_number
 
 
 def source_item(db, identity):
@@ -82,21 +82,27 @@ def _document(db, item):
         or not definitive_number(db, item, number, reservation)
     ):
         raise Conflict("Identità canonica o numero definitivo non verificati")
-    exclude_reconciled_poste(db, item)
     return document
 
 
-def _positions(db, item):
+def _check_position_eligibility(review, current):
+    reasons = review.evaluate(current)["reasons"]
+    if not current.get("reminder_enabled"):
+        assigned_to_step = current["avviso"].id in _step_assigned_avviso_ids(review.db)
+        reasons.append(
+            "la posizione è in gestione a STEP" if assigned_to_step else "sollecito_non_abilitato"
+        )
+    if reasons:
+        raise Conflict("Sollecito non eleggibile: " + ", ".join(sorted(set(reasons))))
+
+
+def _positions(review, item):
     results = []
     for value in item.avviso_ids_json or []:
-        current = repo.get_tributi_avviso(db, UUID(value))
+        current = repo.get_tributi_avviso(review.db, UUID(value))
         if current is None or current["avviso"].anno_tributario != 2021:
             raise Conflict("Posizione mancante o annualità diversa da 2021")
-        reasons = eligibility(db, current)["reasons"]
-        if not current.get("reminder_enabled"):
-            reasons.append("sollecito_non_abilitato")
-        if reasons:
-            raise Conflict("Sollecito non eleggibile: " + ", ".join(sorted(set(reasons))))
+        _check_position_eligibility(review, current)
         avviso = current["avviso"]
         results.append(
             {
@@ -124,32 +130,17 @@ def _positions(db, item):
 
 
 def inspect(db, identity, *, own_message_id=None):
-    item = source_item(db, identity)
+    request = (
+        identity
+        if isinstance(identity, DeliveryRequest)
+        else DeliveryRequest(identity, message_id=own_message_id)
+    )
+    item = source_item(db, request.source_id)
     if item.status != "generated" or item.years_json != [2021]:
         raise Conflict("Sono ammessi solo PDF definitivi dell'annualità 2021")
     document = _document(db, item)
-    poste = db.scalar(
-        select(PosteDispatchItem.id)
-        .where(
-            or_(
-                PosteDispatchItem.batch_item_id == item.id,
-                PosteDispatchItem.notice_number == document.document_number,
-            ),
-            PosteDispatchItem.active_key.is_not(None),
-        )
-        .limit(1)
-    )
-    duplicate = db.scalar(
-        select(CommunicationMessage.id)
-        .where(
-            CommunicationMessage.active_key == document.document_number,
-            CommunicationMessage.id != own_message_id if own_message_id else True,
-        )
-        .limit(1)
-    )
-    if poste or duplicate:
-        raise Conflict("Avviso già prenotato o spedito da un canale GAIA")
-    business = _positions(db, item)
+    review = delivery_eligibility(db, item, document, request)
+    business = _positions(review, item)
     content = read_pdf(item)
     fingerprint = digest(
         {
@@ -165,16 +156,7 @@ def inspect(db, identity, *, own_message_id=None):
 
 def list_candidates(db, *, channel, filters, page, page_size):
     item = RuoloTributiReminderBatchItem
-    person, company = AnagraficaPerson, AnagraficaCompany
-    year = func.replace(cast(item.years_json, String), " ", "") == "[2021]"
-    query = (
-        select(item, RuoloTributiReminderBatch.title, *contact_columns(item.subject_id).values())
-        .join(RuoloTributiReminderBatch, item.batch_id == RuoloTributiReminderBatch.id)
-        .outerjoin(person, person.subject_id == item.subject_id)
-        .outerjoin(company, company.subject_id == item.subject_id)
-        .where(year)
-    )
-    query = _candidate_filters(query, filters, channel)
+    query = _candidate_query(db, filters, channel)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = (
         db.execute(
@@ -185,18 +167,44 @@ def list_candidates(db, *, channel, filters, page, page_size):
         if total
         else []
     )
-    payment, notifications, messages = page_states(db, [row[0] for row in rows])
     return {
-        "items": [
-            _candidate_row(
-                row, item_states(row[0], payment, notifications), messages.get(row[0].id)
-            )
-            for row in rows
-        ],
+        "items": _candidate_rows(db, rows, channel),
         "total": total,
         "page": page,
         "page_size": page_size,
     }
+
+
+def _candidate_query(db, filters, channel):
+    item = RuoloTributiReminderBatchItem
+    person, company = AnagraficaPerson, AnagraficaCompany
+    year = func.replace(cast(item.years_json, String), " ", "") == "[2021]"
+    assigned = step_assignment(db)
+    query = (
+        select(
+            item,
+            RuoloTributiReminderBatch.title,
+            *contact_columns(item.subject_id).values(),
+            assigned.label("step_assigned"),
+        )
+        .join(RuoloTributiReminderBatch, item.batch_id == RuoloTributiReminderBatch.id)
+        .outerjoin(person, person.subject_id == item.subject_id)
+        .outerjoin(company, company.subject_id == item.subject_id)
+        .where(year)
+    )
+    if filters.get("step_assigned") is not None:
+        query = query.where(assigned == filters["step_assigned"])
+    return _candidate_filters(query, filters, channel)
+
+
+def _candidate_rows(db, rows, channel):
+    page_items = [row[0] for row in rows]
+    payment, notifications = page_states(db, page_items)
+    messages = channel_messages(db, [item.id for item in page_items], channel)
+    return [
+        _candidate_row(row, item_states(row[0], payment, notifications), messages.get(row[0].id))
+        for row in rows
+    ]
 
 
 def _candidate_filters(query, filters, channel):
@@ -220,8 +228,16 @@ def _candidate_filters(query, filters, channel):
     ):
         if filters.get(name):
             query = query.where(comparison(filters[name]))
+    return _message_filters(query, filters, channel)
+
+
+def _message_filters(query, filters, channel):
+    item = RuoloTributiReminderBatchItem
     if filters.get("state") or filters.get("account_id"):
-        conditions = [CommunicationMessage.source_entity_id == item.id]
+        conditions = [
+            CommunicationMessage.source_entity_id == item.id,
+            CommunicationMessage.channel == channel,
+        ]
         for key, column in (
             ("state", CommunicationMessage.state),
             ("account_id", CommunicationMessage.account_id),
@@ -277,8 +293,7 @@ def _business_filters(query, filters):
 
 
 def _candidate_row(row, states, message):
-    item, title, email, pec = row
-    payment_state, notification_state = states
+    item, title, email, pec, step_assigned = row
     return {
         "id": item.id,
         "batch_id": item.batch_id,
@@ -291,8 +306,8 @@ def _candidate_row(row, states, message):
         "email": email,
         "pec": pec,
         "document_state": item.status,
-        "payment_state": payment_state,
-        "notification_state": notification_state,
+        "step_assigned": step_assigned,
+        **states,
         "communication_state": message.state if message else None,
         "message_id": message.id if message else None,
         "last_event_at": message.updated_at if message else None,

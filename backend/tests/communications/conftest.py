@@ -19,6 +19,13 @@ from app.core.database import Base, get_db
 from app.modules.communications import admin, models, registry, ruolo_source
 from app.modules.communications.router import router
 from app.modules.communications.schemas import AccountInput
+from app.modules.elaborazioni.step.models import (
+    StepContribuente,
+    StepCredential,
+    StepDocumento,
+    StepRuoloLink,
+    StepSyncJob,
+)
 from app.modules.ruolo.models import (
     RuoloAvviso,
     RuoloTributiAvvisoStatus,
@@ -62,6 +69,11 @@ def metadata():
         RuoloTributiAvvisoStatus,
         RuoloTributiNote,
         RuoloTaxpayerPortalAccess,
+        StepCredential,
+        StepSyncJob,
+        StepContribuente,
+        StepDocumento,
+        StepRuoloLink,
     ):
         model.__table__.to_metadata(value)
     for table in Base.metadata.tables.values():

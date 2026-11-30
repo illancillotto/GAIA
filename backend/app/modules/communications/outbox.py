@@ -45,7 +45,9 @@ def _composition(db, payload, source):
 def create(db, payload, actor_id):
     if payload.channel == "email" and payload.purpose != "courtesy":
         raise Conflict("Email ordinaria abilitata esclusivamente per cortesia")
-    source, document, content, fingerprint = ruolo_source.inspect(db, payload.source_entity_id)
+    source, document, content, fingerprint = ruolo_source.inspect(
+        db, ruolo_source.DeliveryRequest(payload.source_entity_id, payload.channel)
+    )
     pages = verify_preview(content, payload.expected_source_sha256)
     account = registry.route_account(db, payload.channel, actor_id, payload.account_id)
     subject, body = _composition(db, payload, source)
@@ -70,17 +72,7 @@ def create(db, payload, actor_id):
     )
     db.add(value)
     db.flush()
-    db.add(
-        CommunicationAttachment(
-            message_id=value.id,
-            filename=f"avviso-{value.id}.pdf",
-            primary_document=True,
-            size=len(content),
-            sha256=sha256(content),
-            pages=pages,
-            content=content,
-        )
-    )
+    db.add(_pdf_attachment(value.id, f"avviso-{value.id}.pdf", content, pages, primary=True))
     store.event(db, value.id, "draft_created", actor_id=actor_id, source_digest=fingerprint)
     db.flush()
     return value
@@ -111,7 +103,7 @@ def verify(db, value, actor_id):
     if account_fingerprint(account) != value.account_digest:
         raise Conflict("Account cambiato: salvare e ripetere la revisione")
     _, document, content, fingerprint = ruolo_source.inspect(
-        db, value.source_entity_id, own_message_id=value.id
+        db, ruolo_source.DeliveryRequest(value.source_entity_id, value.channel, value.id)
     )
     if fingerprint != value.source_digest or document.id != value.document_id:
         raise Conflict("Documento o dati cambiati: annullare e creare una nuova revisione")
@@ -142,6 +134,18 @@ def start_review(db, value, attachment, actor_id):
     return review
 
 
+def _pdf_attachment(message_id, filename, content, pages, *, primary):
+    return CommunicationAttachment(
+        message_id=message_id,
+        filename=filename,
+        primary_document=primary,
+        size=len(content),
+        sha256=sha256(content),
+        pages=pages,
+        content=content,
+    )
+
+
 def add_attachment(db, identity, version, content, actor_id):
     value = store.message(db, identity, expected_version=version)
     if value.state not in EDITABLE:
@@ -154,15 +158,7 @@ def add_attachment(db, identity, version, content, actor_id):
         or sum(part.pages for part in parts) + pages > 200
     ):
         raise Conflict("Limite complessivo: 10 allegati, 32 MiB e 200 pagine")
-    part = CommunicationAttachment(
-        message_id=value.id,
-        filename=f"allegato-{uuid4()}.pdf",
-        primary_document=False,
-        size=len(content),
-        sha256=sha256(content),
-        pages=pages,
-        content=content,
-    )
+    part = _pdf_attachment(value.id, f"allegato-{uuid4()}.pdf", content, pages, primary=False)
     db.add(part)
     value.version += 1
     value.active_key = None
