@@ -3667,8 +3667,9 @@ describe("Presenze pages", () => {
   test("creates a presenze credential from settings", async () => {
     render(<PresenzeCredentialVault />);
 
-    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Admin Presenze" } });
-    fireEvent.change(screen.getByLabelText("Username portale"), { target: { value: "admin.inaz" } });
+    fireEvent.click(screen.getByText("Nuova credenziale portale"));
+    fireEvent.change(screen.getByLabelText("Nome credenziale"), { target: { value: "Admin Presenze" } });
+    fireEvent.change(screen.getByLabelText("Utente portale"), { target: { value: "admin.inaz" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret123" } });
     fireEvent.click(screen.getByText("Crea credenziale"));
 
@@ -3702,7 +3703,7 @@ describe("Presenze pages", () => {
     render(<PresenzeCredentialVault />);
 
     expect(await screen.findByText("Disattiva")).toBeInTheDocument();
-    expect(screen.getByText(/Non verra usata dalle sync/i)).toBeInTheDocument();
+    expect(screen.getByText(/Per usare questo account/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Test e riattiva" })).toBeInTheDocument();
   });
 });

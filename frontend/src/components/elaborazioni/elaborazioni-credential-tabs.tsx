@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 
+import { InazHrCredential } from "@/components/presenze/inaz-hr-credential";
 import { PresenzeCredentialVault } from "@/components/presenze/presenze-credential-vault";
+
+import styles from "@/components/presenze/inaz-credentials.module.css";
 
 export type ElaborazioniCredentialTab = "sister" | "whitecompany" | "capacitas" | "presenze";
 
@@ -61,10 +64,9 @@ export function ElaborazioniCredentialTabs({
       >
         {CREDENTIAL_TABS.map((tab) => (
           <button
-            className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${
-              activeTab === tab.id ? "bg-[#1D4E35] text-white" : "bg-gray-50 text-gray-700 hover:bg-gray-100"
-            }`}
+            className="rounded-2xl bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 aria-pressed:bg-[#1D4E35] aria-pressed:text-white"
             id={tab.id === "presenze" ? "credenziali-inaz" : undefined}
+            aria-pressed={activeTab === tab.id}
             key={tab.id}
             onClick={() => selectCredentialTab(tab.id, onChange)}
             type="button"
@@ -73,7 +75,7 @@ export function ElaborazioniCredentialTabs({
           </button>
         ))}
       </div>
-      {activeTab === "presenze" ? <PresenzeCredentialVault /> : null}
+      {activeTab === "presenze" ? <div className={styles.layout}><InazHrCredential /><PresenzeCredentialVault /></div> : null}
     </>
   );
 }

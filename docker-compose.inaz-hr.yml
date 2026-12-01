@@ -1,0 +1,37 @@
+# Specificare questo overlay insieme ai file Compose usati per il worker GAIA.
+services:
+  backend:
+    volumes:
+      - type: bind
+        source: ${INAZ_ADMIN_PROJECT_PATH:-../inaz-admin-scraper}/inaz_kb/portal_login.py
+        target: /app/inaz_kb/portal_login.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${INAZ_HR_STATE_DIR:?Specificare la directory privata HR con portal-policy.json}/portal-policy.json
+        target: /var/lib/gaia/inaz-query-hr/portal-policy.json
+        read_only: true
+        bind:
+          create_host_path: false
+  presenze-worker:
+    environment:
+      PYTHONPATH: /app:/opt/inaz-admin
+    volumes:
+      - type: bind
+        source: ${INAZ_ADMIN_PROJECT_PATH:-../inaz-admin-scraper}/inaz_kb
+        target: /opt/inaz-admin/inaz_kb
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${INAZ_ADMIN_PROJECT_PATH:-../inaz-admin-scraper}/pilots/hr
+        target: /opt/inaz-admin/pilots/hr
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${INAZ_HR_STATE_DIR:?Specificare la directory privata HR con portal-policy.json}
+        target: /var/lib/gaia/inaz-query-hr
+        bind:
+          create_host_path: false
