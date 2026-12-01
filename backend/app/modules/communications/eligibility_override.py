@@ -1,10 +1,15 @@
 """Super-admin review of the business blockers on one definitive notice and channel."""
 
+import os
+from pathlib import Path
+
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.models.application_user import ApplicationUser, ApplicationUserRole
 
 from . import ruolo_source
+from .pdf_access import WORKER_UID, ensure_worker_access
 from .policy import Conflict, digest
 from .postal_copies import DeliveryRequest
 
@@ -59,4 +64,13 @@ def verify_source(db, value, actor_id):
     result, _, fingerprint = review_source(db, value.source_entity_id, value.channel, value.id)
     if fingerprint != value.eligibility_override["fingerprint"]:
         raise Conflict("Dati o blocchi cambiati: creare una nuova bozza in deroga")
+    return result
+
+
+def verify_delivery_source(db, value, actor_id):
+    result = verify_source(db, value, actor_id)
+    if settings.app_env == "production" and os.geteuid() != WORKER_UID:
+        path = Path(result[0].generated_document_path)
+        if not ruolo_source.repo.is_remote_reminder_document_path(path):
+            ensure_worker_access(path, Path(settings.ruolo_reminder_storage_path))
     return result

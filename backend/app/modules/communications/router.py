@@ -12,7 +12,8 @@ from app.api.deps import require_module, require_section, require_super_admin_us
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 
-from . import eligibility_override, outbox, registry, ruolo_source, store
+from . import eligibility_override, outbox, registry, resend, ruolo_source, store
+from .delivery_register import router as register_router
 from .models import (
     CommunicationAccount,
     CommunicationEvent,
@@ -41,6 +42,7 @@ router = APIRouter(
 )
 
 router.include_router(source_preview_router)
+router.include_router(register_router)
 
 
 def command(db, action):
@@ -168,6 +170,16 @@ def update(
 ):
     value = command(db, lambda: outbox.update(db, identity, payload, user.id))
     return store.detail(db, value)
+
+
+@router.post("/messages/{identity}/resend")
+def prepare_resend(
+    identity: UUID,
+    payload: resend.ResendCommand,
+    db: Session = Depends(get_db),
+    user: ApplicationUser = Depends(require_section(MANAGE)),
+):
+    return store.detail(db, command(db, lambda: resend.prepare(db, identity, payload, user.id)))
 
 
 @router.post("/messages/{identity}/validate")

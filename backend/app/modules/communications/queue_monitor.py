@@ -45,13 +45,22 @@ def queue_snapshot(db):
         .order_by(pending.c.created_at, pending.c.id)
     )
     rows = db.execute(snapshot).mappings().all()
+    return _summary(rows, pending.c.keys())
+
+
+def _summary(rows, preview_columns):
     queues = {row["state"]: row["total"] for row in rows}
+    dispatches = {row["state"]: row["dispatches"] for row in rows}
     items = [row for row in rows if row["id"] is not None]
     return {
         "queues": queues,
+        "queue_counts": {
+            "dispatches": dispatches,
+            "service": {state: total - dispatches[state] for state, total in queues.items()},
+        },
         "pending_preview": {
             "total": queues.get("pending", 0),
-            "dispatches": items[0]["dispatches"] if items else 0,
-            "items": [{key: row[key] for key in pending.c.keys()} for row in items],
+            "dispatches": dispatches.get("pending", 0),
+            "items": [{key: row[key] for key in preview_columns} for row in items],
         },
     }

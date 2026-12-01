@@ -43,6 +43,15 @@ class FakeIMAP:
     def __init__(self, raw=None):
         self.raw, self.tests = raw, []
 
+    def connect(self, account):
+        return self
+
+    def list(self):
+        return "OK", []
+
+    def logout(self):
+        pass
+
     def fetch(self, account, validity, last_uid):
         if self.raw:
             yield "42", 1, self.raw

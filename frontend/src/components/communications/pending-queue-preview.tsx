@@ -17,6 +17,8 @@ const operations: Record<string, string> = {
   dispatch_email: "Invio email",
   reconcile_pec: "Acquisizione ricevute PEC",
   reconcile_email: "Acquisizione ricevute email",
+  archive_sent: "Archiviazione in Inviati",
+  receipt_folders: "Acquisizione sottocartelle ricevute",
   test: "Test SMTP e IMAP",
 };
 

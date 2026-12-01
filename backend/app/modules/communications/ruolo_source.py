@@ -33,6 +33,7 @@ from .candidate_states import (
     step_assignment,
 )
 from .models import CommunicationMessage
+from .pdf_access import source_error
 from .policy import Conflict, Missing, digest, sha256
 from .postal_copies import DeliveryRequest, delivery_eligibility
 from .source_validation import definitive_number
@@ -65,7 +66,7 @@ def read_pdf(item) -> bytes:
             raise Conflict("PDF oltre 32 MiB")
         return Path(path).read_bytes()
     except (OSError, NasConnectorError) as exc:
-        raise Conflict("PDF sorgente non disponibile") from exc
+        raise source_error(exc) from exc
 
 
 def _document(db, item):

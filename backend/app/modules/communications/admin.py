@@ -12,6 +12,7 @@ from app.models.application_user import ApplicationUser
 from app.modules.utenze.routes.electronic_contacts import router as contact_router
 
 from . import queue, registry, store
+from .account_tests import latest_tests
 from .models import (
     CommunicationAccount,
     CommunicationMessage,
@@ -168,15 +169,12 @@ def monitor(db: Session = Depends(get_db)):
         "transport_enabled": transport_enabled(),
         "worker_seen_at": control.worker_seen_at,
         **queue_snapshot(db),
+        "account_tests": latest_tests(db),
         "uncertain": db.scalar(
-            select(func.count())
-            .select_from(CommunicationMessage)
-            .where(CommunicationMessage.state == "uncertain")
+            select(func.count(CommunicationMessage.id)).filter_by(state="uncertain")
         ),
         "unmatched_receipts": db.scalar(
-            select(func.count())
-            .select_from(CommunicationReceipt)
-            .where(CommunicationReceipt.classification == "unmatched")
+            select(func.count(CommunicationReceipt.id)).filter_by(classification="unmatched")
         ),
     }
 

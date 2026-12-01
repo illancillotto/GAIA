@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy import select, text
 
-from . import receipts, store
+from . import mailbox_jobs, receipts, store
 from .models import (
     CommunicationAccount,
     CommunicationAttempt,
@@ -115,12 +115,11 @@ def fenced_job(db, identity, token):
 
 
 def heartbeat_and_schedule(db):
-    settings = db.scalar(
-        select(CommunicationControl).where(CommunicationControl.id == 1).with_for_update()
-    )
+    settings = db.get(CommunicationControl, 1, with_for_update=True, populate_existing=True)
     if settings is None:
         raise Conflict("Migrazione Communications non inizializzata")
     settings.worker_seen_at = now()
+    mailbox_jobs.schedule(db)
     for account in db.scalars(
         select(CommunicationAccount).where(CommunicationAccount.active.is_(True))
     ):

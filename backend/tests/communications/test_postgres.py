@@ -733,3 +733,48 @@ def test_unused_override_downgrade_restores_postal_guard(postgres):
             == old._GUARD.split("$$")[1].strip()
         )
         override.upgrade()
+
+
+def test_concurrent_resend_preparations_create_one_revision_and_keep_failed_envelope(
+    postgres, monkeypatch
+):
+    from app.modules.communications import resend
+    from app.modules.ruolo.notice_register_models import NoticeDocument
+
+    _, factory, (_, account_id, identity) = postgres
+    with factory() as db:
+        message = db.get(models.CommunicationMessage, identity)
+        message.active_key, message.state = message.notice_number, "failed"
+        db.add(
+            models.CommunicationJob(
+                message_id=identity,
+                account_id=account_id,
+                kind="dispatch_pec",
+                state="failed",
+                idempotency_key=f"dispatch:{identity}:1",
+            )
+        )
+        db.commit()
+
+    # The PG fixture supplies the snapshot and envelope; eligibility is exercised in the API suite.
+    def source(db, original, actor):
+        return None, db.get(NoticeDocument, original.document_id), pdf(), original.source_digest
+
+    monkeypatch.setattr(resend.eligibility_override, "verify_source", source)
+    barrier = Barrier(2)
+
+    def prepare(_):
+        with factory() as db:
+            barrier.wait(timeout=10)
+            new = resend.prepare(db, identity, resend.ResendCommand(expected_version=1), 1)
+            db.commit()
+            return new.id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.map(prepare, range(2))
+    assert first == second and first != identity
+    with factory() as db:
+        assert db.get(models.CommunicationMessage, identity).state == "failed"
+        assert db.get(models.CommunicationMessage, identity).active_key is None
+        assert db.get(models.CommunicationMessage, first).state == "draft"
+        assert db.scalar(sa.select(sa.func.count()).select_from(models.CommunicationJob)) == 1

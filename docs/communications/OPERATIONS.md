@@ -1,12 +1,32 @@
 # Manuale operativo
 
+## Verificare SMTP e IMAP di una casella
+
+In **Account e provider**, scegliere **Test SMTP e IMAP** sulla casella interessata. La colonna **Verifica connessione** mostra il pulsante, l’ora italiana della richiesta e un indicatore con testo e colore. **Da verificare** è grigio, **Test in coda** è ambra e **Verifica in corso** è blu con un indicatore di attività. Il verde con spunta indica successo, il rosso con triangolo indica errore. **Test riuscito** conferma che il worker ha verificato entrambi i protocolli. **Test fallito** indica che la verifica non è stata completata con successo. Il test non spedisce messaggi.
+
+Il monitor aggiorna l’esito ogni 10 secondi e con **Aggiorna monitoraggio**. Riaprendo la pagina si ritrova l’ultimo test richiesto per ciascuna casella. La colonna **Salute provider** può cambiare anche durante l’acquisizione delle ricevute.
+
 ## Leggere la coda prima di riprendere gli invii
 
-In **GAIA Communications → Servizio e code**, il contatore `pending` comprende tutti i lavori in attesa. **Anteprima coda** indica quante operazioni sono spedizioni PEC/email e quante sono di servizio. Aprire il dettaglio per leggere, in ordine di accodamento, l’ora italiana, l’operazione, il nome della casella e il canale. Per ogni spedizione compaiono anche il numero di avviso e il destinatario. I test SMTP/IMAP e le acquisizioni di ricevute operano sulla casella.
+In **GAIA Communications → Servizio e code**, **Spedizioni PEC ed email** conta le spedizioni per stato. Ogni reinvio accodato conta come una nuova spedizione. **Trasmesse al provider** indica che il server SMTP ha accettato il messaggio. Per consultare i conteggi delle acquisizioni di ricevute e dei test SMTP/IMAP, aprire **Attività di servizio delle caselle**. **Anteprima coda** indica quante operazioni sono spedizioni PEC/email e quante sono di servizio. Aprire il dettaglio per leggere, in ordine di accodamento, l’ora italiana, l’operazione, il nome della casella e il canale. Per ogni spedizione compaiono anche il numero di avviso e il destinatario. I test SMTP/IMAP e le acquisizioni di ricevute operano sulla casella.
 
 L’anteprima mostra fino a 50 righe e indica quante operazioni rappresentano sul totale. Il monitor aggiorna i dati ogni 10 secondi e con **Aggiorna monitoraggio**. Quando il worker prende in carico una riga, questa esce dall’anteprima. Per verificare l’esito della PEC, consultare tentativi e ricevute della comunicazione. L’apertura del dettaglio è in sola lettura. **Riprendi coda invii** è un comando distinto. Per la trasmissione devono essere attivi anche il trasporto del worker e la casella.
 
+## Copie in Inviati e ricevute nelle sottocartelle
+
+Per PEC ed email accettate dal server SMTP, il worker salva nella casella mittente il MIME originale con lo stesso Message-ID, gli stessi allegati e la data del tentativo. Il registro indica **Copia in Inviati da archiviare** fino alla conferma IMAP, poi **Copia in Inviati archiviata**. La coda comprende anche le spedizioni già trasmesse da GAIA prima del rilascio. Se Aruba interrompe la connessione, il worker cerca il Message-ID e confronta l’impronta dell’originale prima di riprovare l’archiviazione. Un identificativo già presente con contenuto diverso o una cartella di destinazione ambigua richiedono verifica della casella.
+
+**Archiviazione in Inviati** e **Acquisizione sottocartelle ricevute** compaiono tra le attività di servizio. Sulle caselle Aruba interessate le cartelle di destinazione sono `INBOX.Inviata` (PEC) e `INBOX.Sent` (email). GAIA legge anche le sottocartelle Accettazione, Accettazioni, Consegna, Consegne, Ricevute, DSN e Receipts quando presenti. Ogni cartella ha un cursore indipendente. La prima scansione parte dalla data del primo tentativo archiviato da GAIA per la casella. Le ricevute PEC richiedono la CA di fiducia e l’impronta approvata del firmatario per la correlazione automatica. Gli amministratori possono consultare nel registro anche le ricevute archiviate come non verificate. Per l’email, un rapporto di consegna o mancata consegna compare se il provider lo ha prodotto e la casella lo contiene.
+
+## Permessi del PDF prima della spedizione
+
+Per una PEC o email con PDF locale, in produzione GAIA verifica durante la validazione, l’approvazione e l’accodamento che l’utente del worker (UID/GID 10001) possa aprire il file. Backend e worker devono vedere lo stesso archivio sotto `RUOLO_REMINDER_STORAGE_PATH`. Sul volume condiviso il backend usa le utilità Linux del pacchetto `acl` per concedere, quando necessario, il solo attraversamento delle cartelle e la sola lettura del singolo PDF. Il controllo finale apre nuovamente il file con l’identità del worker. La procedura rifiuta i collegamenti simbolici lungo il percorso sotto l’archivio, i file con più hard link e le ACL con permessi mascherati che richiedono un intervento manuale.
+
+Il worker verifica di nuovo l’originale e la sua impronta prima di contattare il provider. Nel Registro invii, «Il servizio di invio non ha i permessi per leggere il PDF originale» segnala un accesso negato. «PDF originale non trovato» segnala un file mancante. Per i PDF su NAS il worker usa il proprio connettore e le proprie credenziali durante il controllo finale. Il registro conserva il codice effettivamente rilevato al momento dell’errore anche dopo una correzione dei permessi. L’operatore può preparare un reinvio dal registro per una spedizione fallita con esito certo.
+
 ## Spedizioni 2021 e prove ripetibili
+
+Il destinatario riceve il PDF principale con il nome `avviso-<UUID della comunicazione>.pdf`. Gli ulteriori PDF caricati ricevono ciascuno un nome `allegato-<UUID>.pdf`. Quando si prepara un reinvio, il PDF principale prende il nome dalla nuova bozza. Gli allegati aggiuntivi conservano il nome precedente.
 
 Usare **Gestione STEP → Tutti** per cercare anche gli avvisi in gestione a STEP. Il contrassegno compare sotto il numero. Per una copia digitale di un avviso già raccomandato, scegliere il canale desiderato, aprire il documento originale e completare la revisione e l’approvazione individuali. Verificare la cronologia del canale prima di intervenire su una prenotazione. [Procedura per l’operatore](../../domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).
 

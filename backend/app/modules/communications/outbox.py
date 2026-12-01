@@ -124,7 +124,7 @@ def verify(db, value, actor_id):
     account = registry.route_account(db, value.channel, actor_id, value.account_id)
     if account_fingerprint(account) != value.account_digest:
         raise Conflict("Account cambiato: salvare e ripetere la revisione")
-    _, document, content, fingerprint = eligibility_override.verify_source(db, value, actor_id)
+    _, document, content, fingerprint = eligibility_override.verify_delivery_source(db, value, actor_id)
     if fingerprint != value.source_digest or document.id != value.document_id:
         raise Conflict("Documento o dati cambiati: annullare e creare una nuova revisione")
     parts = store.attachments(db, value.id)

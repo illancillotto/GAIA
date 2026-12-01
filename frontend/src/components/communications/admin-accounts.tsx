@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { communications } from "@/lib/communications-api";
 
+import { AccountTest, type AccountTests } from "./account-test";
+
 type Configuration = {
   name: string; channel: "pec" | "email"; provider: string; sender: string; display_name: string;
   smtp_host: string; smtp_port: number; smtp_encryption: string; imap_host: string; imap_port: number;
@@ -20,7 +22,7 @@ const EMPTY: Configuration = {
 const TEXT_FIELDS = { name: "Nome account", provider: "Provider", sender: "Indirizzo mittente", display_name: "Nome visualizzato", smtp_host: "Host SMTP verificato", imap_host: "Host IMAP verificato", username: "Username", secret_ref: "Riferimento secret esterno" } as const;
 const NUMBERS = { smtp_port: "Porta SMTP", imap_port: "Porta IMAP", priority: "Priorità", max_bytes: "Limite MIME in byte", hourly_limit: "Invii massimi per ora" } as const;
 
-export function AccountAdministration({ token }: { token: string }) {
+export function AccountAdministration({ token, tests = {} }: { token: string; tests?: AccountTests }) {
   const editor = useRef<HTMLDetailsElement>(null);
   const [accounts, setAccounts] = useState<Stored[]>([]);
   const [selected, setSelected] = useState<Stored | null>(null);
@@ -49,7 +51,7 @@ export function AccountAdministration({ token }: { token: string }) {
   }
   return <section className="space-y-4 rounded-2xl border bg-white p-5"><h2 className="text-lg font-semibold">Account e provider</h2>
     {status.error && <p role="alert" className="text-rose-800">{status.error}</p>}{status.notice && <p role="status">{status.notice}</p>}
-    <AccountTable accounts={accounts} busy={status.busy} edit={edit} command={command} />
+    <AccountTable token={token} tests={tests} accounts={accounts} busy={status.busy} edit={edit} command={command} />
     <details ref={editor} className="rounded-xl border border-slate-200">
     <summary className="cursor-pointer rounded-xl px-4 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{selected ? "Modifica account" : "Nuovo account"}</summary>
     <div className="space-y-4 border-t border-slate-200 p-4">
@@ -73,6 +75,6 @@ function AccountFields({ form, setForm, busy }: { form: Configuration; setForm: 
     </fieldset>;
 }
 
-function AccountTable({ accounts, busy, edit, command }: { accounts: Stored[]; busy: boolean; edit: (account: Stored) => void; command: (account: Stored, action: string) => Promise<void> }) {
-  return <div className="overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>Account</th><th>Stato</th><th>Salute provider</th><th>Ultima verifica / sincronizzazione</th><th>Azioni</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id} className="border-t"><td className="p-2">{account.name}<br />{account.sender} · {account.provider} · {account.channel}</td><td>{account.active ? "Attivo" : "Disabilitato"} · {account.paused ? "Pausa" : "Coda attiva"}</td><td>{account.health}</td><td>{account.last_test_at || "Mai"}<br />{account.last_sync_at || "Mai"}</td><td className="space-x-2"><button className="btn-secondary" disabled={busy} onClick={() => edit(account)}>Modifica</button><button className="btn-secondary" disabled={busy} onClick={() => void command(account, "test")}>Test SMTP e IMAP</button><button className="btn-secondary" disabled={busy} onClick={() => void command(account, "reconcile")}>Acquisisci ricevute</button><button className="btn-secondary" disabled={busy} onClick={() => void command(account, "pause")}>{account.paused ? "Riprendi account" : "Pausa account"}</button></td></tr>)}</tbody></table></div>;
+function AccountTable({ token, tests, accounts, busy, edit, command }: { token: string; tests: AccountTests; accounts: Stored[]; busy: boolean; edit: (account: Stored) => void; command: (account: Stored, action: string) => Promise<void> }) {
+  return <div className="overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>Account</th><th>Stato</th><th>Verifica connessione</th><th>Salute provider</th><th>Ultima verifica / sincronizzazione</th><th>Azioni</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id} className="border-t"><td className="p-2">{account.name}<br />{account.sender} · {account.provider} · {account.channel}</td><td>{account.active ? "Attivo" : "Disabilitato"} · {account.paused ? "Pausa" : "Coda attiva"}</td><td className="px-2"><AccountTest token={token} account={account} latest={tests[account.id]} busy={busy} /></td><td>{account.health}</td><td>{account.last_test_at || "Mai"}<br />{account.last_sync_at || "Mai"}</td><td className="space-x-2"><button className="btn-secondary" disabled={busy} onClick={() => edit(account)}>Modifica</button><button className="btn-secondary" disabled={busy} onClick={() => void command(account, "reconcile")}>Acquisisci ricevute</button><button className="btn-secondary" disabled={busy} onClick={() => void command(account, "pause")}>{account.paused ? "Riprendi account" : "Pausa account"}</button></td></tr>)}</tbody></table></div>;
 }

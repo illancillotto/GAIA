@@ -3,12 +3,22 @@ import type { Channel } from "@/types/communications";
 
 const channels = { pec: "Invio PEC", email: "Invio Email" } as const;
 
+const registerPath = "/ruolo/tributi/solleciti/registro";
+const trialLinks = { "/prove-pec": "Prove invio PEC", "/prove-email": "Prove invio Email" };
+
+export function AdminRegisterLinks() {
+  return <nav aria-label="Consultazione comunicazioni" className="flex flex-wrap gap-2">
+    <Link className="btn-secondary" href="/ruolo/tributi/solleciti/pec">Invio solleciti</Link>
+    <Link className="btn-secondary" href={registerPath}>Registro invii e ricevute</Link>
+  </nav>;
+}
+
 function ChannelLinks({ current }: { current?: Channel }) {
   return <>
     {Object.entries(channels).map(([channel, label]) => <Link key={channel} className={current === channel ? "btn-primary" : "btn-secondary"}
       aria-current={current === channel ? "page" : undefined} href={`/ruolo/tributi/solleciti/${channel}`}>{label}</Link>)}
-    <a className="btn-secondary" href="/prove-pec">Prove invio PEC</a>
-    <a className="btn-secondary" href="/prove-email">Prove invio Email</a>
+    <Link className="btn-secondary" href={registerPath}>Registro invii e ricevute</Link>
+    {Object.entries(trialLinks).map(([href, label]) => <a key={href} className="btn-secondary" href={href}>{label}</a>)}
   </>;
 }
 

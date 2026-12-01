@@ -16,7 +16,7 @@ Per verificare cosa riceve un collega, aprire **Prove invio PEC** o **Prove invi
 
 ### Controllare una spedizione accodata
 
-Gli amministratori possono aprire **GAIA Communications → Servizio e code → Anteprima coda** e cercare il numero di avviso e il destinatario tra le prime 50 operazioni in attesa. Il riepilogo distingue le spedizioni dalle operazioni di servizio sulle caselle. Per accertare l’accettazione o la consegna, consultare lo storico della singola PEC e le relative ricevute. [Guida alla coda](../../../docs/communications/OPERATIONS.md).
+Gli amministratori possono aprire **GAIA Communications → Servizio e code → Anteprima coda** e cercare il numero di avviso e il destinatario tra le prime 50 operazioni in attesa. Il riepilogo **Spedizioni PEC ed email** conta gli invii per stato, compreso ogni reinvio accodato. In **Attività di servizio delle caselle** si trovano i conteggi delle acquisizioni di ricevute e dei test SMTP/IMAP. Per accertare l’accettazione o la consegna, consultare lo storico della singola PEC e le relative ricevute. [Guida alla coda](../../../docs/communications/OPERATIONS.md).
 
 ### Invio individuale in deroga
 
@@ -84,3 +84,17 @@ altrove restano obbligatorie. Nessun recupero PIN o modifica del PDF.
 La conversione esplicita dei modelli ufficio prepara una nuova versione da
 revisionare e approvare; non cambia catalogo originale o modelli già approvati.
 [Verifiche e stato reale del rilascio](../../../docs/communications/CONDITIONAL_TEMPLATES_2026-11-17.md).
+
+### Registro invii e ricevute
+
+Da **Invio solleciti** o **GAIA Communications**, aprire **Registro invii e ricevute**. La vista **Invii** mostra ogni richiesta di spedizione, inclusi invii in coda, annullati, falliti o con esito incerto. La data indica l'accodamento. La colonna **Tentativi SMTP** conta i tentativi registrati dal worker. Un avviso fallito con zero tentativi si è fermato prima della trasmissione. Le sincronizzazioni e i test di connessione si consultano in **Servizio e code**.
+
+Scegliere **Ricevute** per consultare le acquisizioni in ordine cronologico inverso. L'operatore con accesso in lettura ai Tributi può scaricare l'EML delle ricevute correlate. Gli amministratori autorizzati alla sezione vedono anche le acquisizioni senza avviso associato. Entrambe le viste permettono di filtrare per canale, cercare un avviso o un destinatario e scorrere tutte le pagine.
+
+Nel registro **Invii**, la riga di una spedizione fallita con esito certo offre **Reinvia** a chi può gestirla. Aprire **Reinvia**, controllare il destinatario e scegliere **Prepara reinvio**. Per una spedizione in deroga il super admin deve motivare la nuova deroga. La bozza usa la configurazione attuale della casella e conserva testo e allegati. Dopo aver verificato il PDF e i dati, approvare e premere **Invia PEC** o **Invia Email**. La spedizione precedente conserva il suo esito. Se i dati sorgente sono cambiati, occorre ricomporre dal documento aggiornato.
+
+
+Per le spedizioni da archivio locale, GAIA controlla l’accesso del worker al PDF durante la revisione e prima di accodare. Se l’originale diventa inaccessibile dopo l’accodamento, consultare il motivo nella riga dell’invio fallito e verificare i permessi prima di preparare un reinvio.
+
+
+Nel registro, **Copia in Inviati archiviata** indica che il messaggio SMTP originale è presente nella cartella Inviati della casella PEC o email. **Copia in Inviati da archiviare** indica che GAIA deve ancora confermare la copia IMAP. Il worker riprova l’archiviazione in autonomia. Per le ricevute PEC e i rapporti email consulta la vista **Ricevute**. [Dettagli sulle cartelle e sulla verifica delle ricevute](../../../docs/communications/OPERATIONS.md).

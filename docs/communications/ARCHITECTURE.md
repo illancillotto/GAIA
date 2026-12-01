@@ -113,7 +113,7 @@ distinti dalla salute del provider.
 
 ## Ricevute
 
-IMAP INBOX readonly, UIDVALIDITY/UID, BODY.PEEK: nessuna eliminazione. Originale
+INBOX e sottocartelle ricevute sono aperte in sola lettura tramite IMAP. Per ogni sottocartella il worker salva UIDVALIDITY e UID nello storico della casella, nella stessa transazione dell’originale. Il job distinto `archive_sent` esegue APPEND nella cartella Inviati individuata con il flag IMAP Sent o con un nome riconosciuto univoco. La chiave deriva dal job SMTP trasmesso. Ogni ripetizione controlla il Message-ID e il digest del MIME già presente. Originale
 e cursore committati insieme. Massimo 50 messaggi per batch, 32 MiB ciascuno.
 PEC: OpenSSL CMS + CA/pin, XML bounded senza DTD, correlazione Message-ID,
 account e destinatario. DSN ordinarie sono evidenze tecniche senza effetti legali.

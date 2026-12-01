@@ -514,6 +514,10 @@ backend/app/modules/communications; frontend/src/components/communications;
 overlay/esempi: deploy/communications. La sottodirectory `deploy/communications/trial/` ospita le API dei facsimili, il worker email, le entry point delle due UI e i test del collaudo. Integrazione dominio descritta in
 domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md.
 
+Il registro degli invii e la preparazione del reinvio si aprono dalle pagine in
+`frontend/src/app/ruolo/tributi/solleciti/registro/`. I relativi endpoint
+sono descritti nel [contratto API Communications](communications/API_CONTRACT.md).
+
 La chiusura di sviluppo Communications aggiunge FINAL_REVIEW.md (matrice/gate),
 PROGRESS.md (avanzamento/residui) e BASELINE_REPAIR.md (riproducibilità qualità)
 nella medesima directory docs/communications, senza nuovi moduli runtime.

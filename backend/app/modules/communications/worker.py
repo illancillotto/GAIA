@@ -12,8 +12,9 @@ from sqlalchemy.orm import load_only
 from app.models.application_user import ApplicationUser
 from app.services.permission_resolver import can_access_section
 
-from . import health, outbox, queue, receipts, registry, store
+from . import health, mailbox_jobs, outbox, queue, receipts, registry, store
 from .models import CommunicationAccount, CommunicationAttempt, CommunicationJob
+from .pdf_access import PdfAccessError
 from .policy import Conflict, now, sha256, transport_enabled
 from .transports import IMAPAdapter, SafeFailure, SMTPAdapter, Uncertain, mime_message
 
@@ -68,23 +69,21 @@ class Worker:
             claimed = queue.claim(db, account_id)
         if not claimed:
             return False
-        identity, token = claimed
         try:
-            self.run(identity, token)
-        except Exception:
+            self.run(*claimed)
+        except Exception as exc:
             # Never persist exception text: SMTP/IMAP exceptions can include addresses or credentials.
-            self._unexpected(identity, token)
+            self._unexpected(claimed, _failure_code(exc))
         return True
 
     def run(self, identity, token):
         with self.sessions() as db:
             job = queue.fenced_job(db, identity, token)
+            if job.kind in (mailbox_jobs.COPY, mailbox_jobs.FOLDERS):
+                return mailbox_jobs.perform(db, job, self.imap)
             kind = job.kind
-        if kind.startswith("dispatch_"):
-            return self._dispatch(identity, token)
-        if kind.startswith("reconcile_"):
-            return self._reconcile(identity, token)
-        return self._test_account(identity, token)
+        handlers = {"dispatch": self._dispatch, "reconcile": self._reconcile}
+        return handlers.get(kind.partition("_")[0], self._test_account)(identity, token)
 
     def _prepare(self, db, job):
         value = store.message(db, job.message_id)
@@ -190,16 +189,16 @@ class Worker:
             store.event(db, account.id, "connection_test_succeeded", job_id=str(job.id))
             db.commit()
 
-    def _unexpected(self, identity, token):
+    def _unexpected(self, claim, code):
         with self.sessions() as db:
-            job = queue.fenced_job(db, identity, token)
+            job = queue.fenced_job(db, *claim)
             value = store.message(db, job.message_id) if job.message_id else None
             if value and value.state in {"queued", "sending"}:
                 state = "uncertain" if value.state == "sending" else "failed"
                 if state == "uncertain":
-                    queue.uncertain(db, job, value, "worker_error")
+                    queue.uncertain(db, job, value, code)
                 else:
-                    store.transition(db, value, state, error_code="worker_error")
+                    store.transition(db, value, state, error_code=code)
                 job.state = state
             elif value:
                 job.state = "cancelled"
@@ -208,10 +207,14 @@ class Worker:
                 job.available_at = now() + timedelta(seconds=30 * 2**job.attempts)
                 account = db.get(CommunicationAccount, job.account_id)
                 account.health = "connection_error"
-            job.error_code = "worker_error"
+            job.error_code = code
             job.lease_token, job.lease_until = None, None
             store.event(db, job.account_id, "worker_error", job_id=str(job.id), state=job.state)
             db.commit()
+
+
+def _failure_code(exc):
+    return exc.code if isinstance(exc, PdfAccessError) else "worker_error"
 
 
 def main():

@@ -58,3 +58,50 @@ for (const width of [1440, 390]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("Mostra l’avanzamento e distingue gli esiti delle due caselle", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("gaia.access_token", "account-test-preview"));
+  const pec = { ...account, id: "pec", name: "Tributi · PEC", active: true, paused: false, sender: "tributi@pec.example.test" };
+  const email = { ...pec, id: "email", name: "Tributi · Email", channel: "email", sender: "tributi@example.test" };
+  const job = { id: "job-pec", created_at: "2026-12-01T08:43:25Z", state: "pending" };
+  let phase = "";
+  const commands: string[] = [];
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    let data: unknown = [];
+    if (path.endsWith("/auth/me")) data = { id: 1, username: "demo", role: "admin", is_active: true, enabled_modules: ["ruolo", "accessi"] };
+    if (path.endsWith("/auth/my-permissions")) data = { sections: [], granted_keys: ["ruolo.tributi.view"] };
+    if (path.endsWith("/admin/accounts")) data = [pec, email];
+    if (path.endsWith("/admin/monitor")) data = {
+      paused: true, worker_seen_at: null, transport_enabled: true, uncertain: 0, unmatched_receipts: 0,
+      account_tests: { pec: phase ? { ...job, state: phase } : undefined, email: { ...job, id: "job-email", state: "failed" } },
+    };
+    if (route.request().method() === "POST" && path.startsWith("/api/communications/")) commands.push(path);
+    if (path.endsWith("/accounts/pec/test") && route.request().method() === "POST") {
+      phase = "pending";
+      data = job;
+    }
+    await route.fulfill({ json: data });
+  });
+  await page.goto("/gaia/communications");
+  const section = page.getByRole("heading", { name: "Account e provider" }).locator("..");
+  const row = section.getByRole("row").filter({ hasText: pec.name });
+  const other = section.getByRole("row").filter({ hasText: email.name });
+  const button = row.getByRole("button", { name: "Test SMTP e IMAP" });
+  await expect(row.getByRole("status")).toContainText("Da verificare");
+  await button.click();
+  await expect(row.getByRole("status")).toContainText("Test in coda");
+  await expect(button).toBeDisabled();
+  phase = "processing";
+  await page.getByRole("button", { name: "Aggiorna monitoraggio" }).click();
+  await expect(row.getByText("Verifica in corso")).toBeVisible();
+  phase = "done";
+  await page.getByRole("button", { name: "Aggiorna monitoraggio" }).click();
+  await expect(row.getByText("Test riuscito")).toBeVisible();
+  await expect(button).toBeEnabled();
+  await expect(other.getByText("Test fallito")).toBeVisible();
+  await expect(row.getByRole("status").locator("time")).toContainText("09:43:25");
+  await section.screenshot({ path: test.info().outputPath("esiti-test-caselle.png") });
+  expect(commands).toEqual(["/api/communications/accounts/pec/test"]);
+});

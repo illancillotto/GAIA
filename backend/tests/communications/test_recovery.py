@@ -60,7 +60,7 @@ def test_unexpected_error_recovers_the_correct_boundary(api, monkeypatch, fault)
         with api.session() as db:
             db.get(models.CommunicationMessage, UUID(value["id"])).state = "cancelled"
             db.commit()
-    runner._unexpected(identity, token)
+    runner._unexpected((identity, token), "worker_error")
     with api.session() as db:
         job = db.get(models.CommunicationJob, identity)
         assert (
@@ -80,7 +80,7 @@ def test_unexpected_error_recovers_the_correct_boundary(api, monkeypatch, fault)
             job.state, job.lease_token, job.attempts = "processing", token, 3
             db.commit()
     if fault == "reconcile":
-        runner._unexpected(identity, token)
+        runner._unexpected((identity, token), "worker_error")
         with api.session() as db:
             assert db.get(models.CommunicationJob, identity).state == "failed"
 
@@ -133,8 +133,26 @@ def test_tick_runs_job_and_quarantines_unexpected_transport_error(api, monkeypat
         assert runner.tick()
     with api.session() as db:
         assert db.get(models.CommunicationMessage, UUID(value["id"])).state == "uncertain"
-    # No dispatch retry is eligible: remaining ticks only poll receipts.
+    # The additional poll can collect evidence for an uncertain submission.
+    assert runner.tick()
     assert not runner.tick()
+    with api.session() as db:
+        assert (
+            db.scalar(
+                select(models.CommunicationJob.state).where(
+                    models.CommunicationJob.kind == "receipt_folders"
+                )
+            )
+            == "done"
+        )
+        assert (
+            db.scalar(
+                select(models.CommunicationJob.id).where(
+                    models.CommunicationJob.kind == "archive_sent"
+                )
+            )
+            is None
+        )
     assert len(runner.smtp.sent) == 1
 
 

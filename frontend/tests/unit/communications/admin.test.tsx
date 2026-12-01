@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AccountAdministration } from "@/components/communications/admin-accounts";
 import { TemplateAdministration } from "@/components/communications/admin-templates";
@@ -37,7 +37,11 @@ it("creates, edits and versions accounts, configures TLS/auth/routing and queues
   await waitFor(() => expect(mocks.api.mock.calls.some((call) => call[1] === "/accounts/account" && call[3] === "PATCH" && call[2].expected_version === 1)).toBe(true));
   await screen.findByText(/Configurazione salvata/);
   fireEvent.click(screen.getByText("Nuovo account", { selector: "button" }));
-  for (const label of ["Test SMTP e IMAP", "Acquisisci ricevute", "Riprendi account"]) {
+  mocks.api.mockResolvedValueOnce({ id: "test-1", state: "pending", created_at: "2026-12-01T08:28:40Z" });
+  fireEvent.click(screen.getByText("Test SMTP e IMAP"));
+  expect(await screen.findByText("Test in coda")).toBeVisible();
+  expect(screen.getByText("Test SMTP e IMAP")).toBeDisabled();
+  for (const label of ["Acquisisci ricevute", "Riprendi account"]) {
     fireEvent.click(screen.getByText(label)); await waitFor(() => expect(screen.getByText(label)).toBeEnabled());
   }
   expect(mocks.api.mock.calls.some((call) => call[1].endsWith("pause") && call[2].paused === false)).toBe(true);
@@ -191,6 +195,7 @@ it("reports initial account and template load errors without hiding them", async
 });
 it("distinguishes worker liveness, transport enablement and provider state; pause failures stay visible", async () => {
   const view = render(<AdminPage />);
+  expect(await screen.findByText("Conteggi delle spedizioni non disponibili.")).toBeVisible();
   fireEvent.click(await screen.findByText("Riprendi coda invii"));
   await waitFor(() => expect(mocks.api.mock.calls.some((call) => call[1] === "/admin/pause" && call[2].paused === false)).toBe(true));
   mocks.api.mockImplementation((_token, path) => Promise.resolve(path === "/admin/monitor" ? { paused: false, transport_enabled: true, worker_seen_at: "today", queues: { done: 4 }, uncertain: 0, unmatched_receipts: 0 } : []));
@@ -232,4 +237,44 @@ it("previews pending operations and refreshes the open detail without queue comm
   await screen.findByText("Nessuna operazione in attesa.");
   expect(screen.queryByText(queued.recipient)).toBeNull();
   expect(mocks.api.mock.calls.every((call) => call.length === 2)).toBe(true);
+});
+
+it("shows only dispatches in the primary counters and puts mailbox jobs in closed details", async () => {
+  const snapshot = {
+    paused: false, queues: { pending: 2, done: 52, failed: 8 },
+    queue_counts: { dispatches: { pending: 1, done: 0, failed: 1 }, service: { pending: 1, done: 52, failed: 7 } },
+  };
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path === "/admin/monitor" ? snapshot : []));
+  render(<AdminPage />);
+  const counters = within(await screen.findByRole("region", { name: "Spedizioni PEC ed email" }));
+  expect(counters.getByText("In coda").nextElementSibling).toHaveTextContent(/^1$/);
+  expect(counters.getByText("Trasmesse al provider").nextElementSibling).toHaveTextContent(/^0$/);
+  expect(counters.getByText("Fallite").nextElementSibling).toHaveTextContent(/^1$/);
+  expect(screen.queryByText("done")).toBeNull();
+  const summary = screen.getByText("Attività di servizio delle caselle");
+  expect(summary.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(summary);
+  const service = within(summary.closest("details")!);
+  expect(service.getByText("Completate").nextElementSibling).toHaveTextContent(/^52$/);
+  expect(service.getByText("Fallite").nextElementSibling).toHaveTextContent(/^7$/);
+});
+
+it("shows the recorded mailbox test on opening the page and follows monitor refresh", async () => {
+  const result = { id: "job", state: "processing", created_at: "2026-12-01T08:28:40Z" };
+  mocks.api.mockImplementation((_token, path) => {
+    if (path === "/admin/accounts") return Promise.resolve([{ ...stored, health: "connection_error" }]);
+    if (path === "/admin/monitor") return Promise.resolve({
+      paused: true, transport_enabled: true, account_tests: { [stored.id]: { ...result } },
+      uncertain: 0, unmatched_receipts: 0,
+    });
+    return Promise.resolve([]);
+  });
+  render(<AdminPage />);
+  expect(await screen.findByText("Verifica in corso")).toBeVisible();
+  expect(screen.getByText("Test SMTP e IMAP")).toBeDisabled();
+  result.state = "done";
+  fireEvent.click(screen.getByText("Aggiorna monitoraggio"));
+  expect(await screen.findByText("Test riuscito")).toBeVisible();
+  expect(screen.getByText("Test SMTP e IMAP")).toBeEnabled();
+  expect(screen.getByText("connection_error")).toBeVisible();
 });

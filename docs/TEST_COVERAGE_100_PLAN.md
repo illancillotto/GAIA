@@ -1,5 +1,9 @@
 # Test Coverage 100% Plan
 
+## Accesso ai PDF Communications · dicembre 2026
+
+La CI backend installa il pacchetto Linux `acl` ed esegue il test `tests/communications/test_worker_pdf_identity.py` con i privilegi del backend per poter avviare le letture con UID/GID 10001 e gruppi supplementari vuoti. La prova usa un PDF sintetico in una directory temporanea, verifica il diniego iniziale, la sola lettura dopo l’applicazione delle ACL e il diniego dopo la revoca. La suite ordinaria copre anche il rifiuto dell’accodamento e la rilevazione di un PDF divenuto inaccessibile dopo l’approvazione. [Procedura operativa](communications/OPERATIONS.md).
+
 ## Facsimili Communications · novembre 2026
 
 Il controllo mirato `npm --prefix frontend run test:trial` misura righe, statement, funzioni e branch per ciascuno dei quattro file UI del collaudo che vivono fuori da `frontend/src`. Usa il foglio stile effettivo della build GAIA. Le pagine ordinarie restano nella suite frontend. La suite Python dedicata ai facsimili viene esercitata con entrambe le configurazioni di canale. [Comandi dal checkout](../deploy/communications/trial/README.md).

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1 dicembre 2026 · Registro invii e test delle caselle
+
+- Il registro riunisce spedizioni, tentativi e ricevute. Per una spedizione fallita con esito certo si può preparare una nuova bozza e sottoporla a revisione. [Procedura per l’operatore](../../domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).
+- Il monitor mostra l’avanzamento e l’esito del test SMTP e IMAP di ogni casella. Il worker archivia una copia dei messaggi trasmessi in Inviati e cerca le ricevute anche nelle sottocartelle supportate. Il backend controlla l’accesso del worker al PDF locale prima della spedizione. [Manuale operativo](OPERATIONS.md).
+
 ## 30 novembre 2026 · Anteprima della coda
 
 - Il monitor amministrativo distingue gli invii PEC/email dai test SMTP/IMAP e dalle acquisizioni di ricevute. Mostra fino a 50 operazioni con il totale completo e i riferimenti della spedizione. [Manuale operativo](OPERATIONS.md).

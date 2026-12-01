@@ -58,7 +58,13 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install -r backend/requirements.txt -r modules/elaborazioni/worker/requirements.txt -r scripts/ruolo/requirements-verify-td896.txt
+        run: |
+          sudo apt-get install -y --no-install-recommends acl
+          pip install -r backend/requirements.txt -r modules/elaborazioni/worker/requirements.txt -r scripts/ruolo/requirements-verify-td896.txt
+
+      - name: Verify the Communications worker filesystem identity
+        working-directory: backend
+        run: sudo -n env PYTHONDONTWRITEBYTECODE=1 "$(command -v python)" -m pytest -q -p no:cacheprovider tests/communications/test_worker_pdf_identity.py
 
       - name: Shared dependency guardrail
         run: |

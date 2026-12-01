@@ -26,6 +26,7 @@ def test_preview_follows_live_queue_without_claiming_jobs(api):
     api.client.post(f"{account}/reconcile").raise_for_status()
     result = api.client.get(MONITOR).json()
     assert result["queues"] == {"pending": 3}
+    assert result["queue_counts"] == {"dispatches": {"pending": 1}, "service": {"pending": 2}}
     preview = result["pending_preview"]
     assert (preview["total"], preview["dispatches"]) == (3, 1)
     jobs = {job["kind"]: job for job in preview["items"]}
@@ -84,3 +85,22 @@ def test_preview_limit_keeps_full_counts_and_stable_order(api):
     assert preview["total"] == result["queues"]["pending"] == 51
     assert preview["dispatches"] == 1
     assert [row["id"] for row in preview["items"]] == [str(identity) for identity in ids]
+
+    assert result["queue_counts"] == {"dispatches": {"pending": 1}, "service": {"pending": 50}}
+
+
+def test_monitor_keeps_completed_service_jobs_out_of_dispatch_totals(api, monkeypatch):
+    from .test_worker_receipts import queued, run_job
+
+    assert api.client.get(MONITOR).json()["queue_counts"] == {"dispatches": {}, "service": {}}
+    _, dispatch_id = queued(api, "email")
+    check = api.client.post(f"/communications/accounts/{api.account_ids[1]}/test")
+    check.raise_for_status()
+    run_job(api, dispatch_id, monkeypatch)
+    run_job(api, UUID(check.json()["id"]), monkeypatch)
+    result = api.client.get(MONITOR).json()
+    assert result["queues"] == {"submitted": 1, "done": 1}
+    assert result["queue_counts"] == {
+        "dispatches": {"submitted": 1, "done": 0},
+        "service": {"submitted": 0, "done": 1},
+    }
