@@ -13,6 +13,7 @@ from app.modules.communications import (
     receipt_parser,
     receipt_review_backfill,
     receipts,
+    store,
 )
 from app.modules.communications.policy import sha256
 from app.modules.ruolo.notice_register_models import NoticeEvidence
@@ -65,7 +66,8 @@ def test_pending_hints_for_live_and_already_archived_receipts_do_not_create_evid
 
     response = api.client.get(_receipt_url(value), headers=_headers(2))
     assert response.headers["cache-control"] == "private, no-store"
-    assert [item["id"] for item in response.json()["pending"]] == [live_id]
+    (pending,) = response.json()["pending"]
+    assert pending["id"] == live_id and pending["kind"] == "delivered"
     assert response.json()["receipts"] == []
     assert receipt_review_backfill.backfill(api.session, account_id) == 1
     assert [item["id"] for item in api.client.get(_receipt_url(value)).json()["pending"]] == [
@@ -78,9 +80,10 @@ def test_pending_hints_for_live_and_already_archived_receipts_do_not_create_evid
     monkeypatch.delitem(sys.modules, receipt_review_backfill.__name__)
     runpy.run_module(receipt_review_backfill.__name__, run_name="__main__")
     assert receipt_review_backfill.backfill(api.session, account_id, apply=True) == 0
-    assert {item["id"] for item in api.client.get(_receipt_url(value)).json()["pending"]} == {
-        archived_id,
-        live_id,
+    items = api.client.get(_receipt_url(value)).json()["pending"]
+    assert {item["id"]: item["kind"] for item in items} == {
+        archived_id: "accepted",
+        live_id: "delivered",
     }
     assert api.client.get(_receipt_url(value), headers=_headers(3)).status_code == 403
     assert api.client.get(f"/communications/messages/{uuid4()}/receipt-status").status_code == 404
@@ -94,6 +97,47 @@ def test_pending_hints_for_live_and_already_archived_receipts_do_not_create_evid
         assert db.get(models.CommunicationMessage, UUID(value["id"])).state == "submitted"
         assert db.scalar(select(func.count()).select_from(NoticeEvidence)) == 0
         assert db.get(models.CommunicationReceipt, UUID(live_id)).original == raw
+
+
+def test_preexisting_pending_hints_decode_archived_original_without_updating_evidence(api, monkeypatch):
+    value, job = queued(api)
+    run_job(api, job, monkeypatch)
+    with api.session() as db:
+        message = db.get(models.CommunicationMessage, UUID(value["id"]))
+        records = [
+            _pending(db, message, pec_raw("accettazione", message.technical_id)),
+            _pending(db, message, _pec_with_reason(message.technical_id, "Casella piena")),
+            _pending(db, message, b"Subject: unreadable report\r\n\r\nBody"),
+        ]
+        ids = [str(record.id) for record in records]
+        for record in records:
+            store.event(
+                db, message.id, receipt_details.PENDING_EVENT,
+                receipt_id=str(record.id), acquired_at=record.created_at.isoformat(),
+            )
+        db.commit()
+    status = api.client.get(_receipt_url(value)).json()
+    assert {item["id"]: item["kind"] for item in status["pending"]} == dict(
+        zip(ids, ["accepted", "not_delivered", None], strict=True)
+    )
+    assert status["receipts"] == []
+    with api.session() as db:
+        assert db.get(models.CommunicationMessage, UUID(value["id"])).state == "submitted"
+        events = db.scalars(select(models.CommunicationEvent).where(
+            models.CommunicationEvent.kind == receipt_details.PENDING_EVENT
+        )).all()
+        assert len(events) == 3 and all("receipt_kind" not in event.detail for event in events)
+
+
+def test_oversized_original_cannot_supply_a_pending_type(api, monkeypatch):
+    value, job = queued(api)
+    run_job(api, job, monkeypatch)
+    with api.session() as db:
+        message = db.get(models.CommunicationMessage, UUID(value["id"]))
+        raw = pec_raw(identifier=message.technical_id)
+        record = _pending(db, message, raw)
+        monkeypatch.setattr(receipt_details, "MAX_BYTES", len(raw) - 1)
+        assert receipt_details.record_pending(db, record) is False
 
 
 def test_correlated_pec_exposes_provider_date_reason_and_unchanged_original(api, monkeypatch):

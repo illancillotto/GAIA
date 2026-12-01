@@ -19,7 +19,12 @@ it("shows verified outcomes, provider details and date, plus separate unverified
       { id: "failed", kind: "not_delivered", created_at: stamp, occurred_at: null, reason: "Casella piena" },
       { id: "extension", kind: "provider_extension", created_at: stamp, occurred_at: null, reason: null },
     ],
-    pending: [{ id: "hint", created_at: stamp }],
+    pending: [
+      { id: "hint", created_at: stamp },
+      { id: "unverified-accepted", kind: "accepted", created_at: stamp },
+      { id: "unverified-delivered", kind: "delivered", created_at: stamp },
+      { id: "unverified-failed", kind: "not_delivered", created_at: stamp },
+    ],
   });
   render(<NoticeReceipts token="token" message={pec} />);
   expect(screen.getByRole("status")).toHaveTextContent("Caricamento");
@@ -33,6 +38,11 @@ it("shows verified outcomes, provider details and date, plus separate unverified
   const pending = within(panel).getByText("Ricevuta da verificare").closest("li")!;
   expect(within(pending).getByText(/Acquisita · .*11:00:00/)).toBeVisible();
   expect(within(pending).queryByRole("button")).toBeNull();
+  for (const kind of ["Accettazione", "Avvenuta consegna", "Mancata consegna"]) {
+    const row = within(panel).getByText(`${kind} · da verificare`).closest("li")!;
+    expect(within(row).getByText(/Possibile corrispondenza/)).toBeVisible();
+    expect(within(row).queryByRole("button")).toBeNull();
+  }
 
   const download = within(panel).getAllByRole("button", { name: "Scarica originale EML" })[0];
   api.receiptBlob.mockRejectedValueOnce(new Error()).mockResolvedValue(new Blob(["eml"]));

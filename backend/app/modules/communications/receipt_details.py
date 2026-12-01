@@ -2,6 +2,7 @@
 
 from email import policy
 from email.parser import BytesParser
+from uuid import UUID
 
 from sqlalchemy import func, select
 
@@ -11,6 +12,7 @@ from .policy import MAX_BYTES
 from .receipt_parser import _pec_xml
 
 PENDING_EVENT = "receipt_verification_pending"
+_PENDING_KINDS = {"accepted", "delivered", "not_delivered"}
 
 
 def _xml(message):
@@ -25,13 +27,18 @@ def _xml(message):
     return content
 
 
+def _pending_hint(raw):
+    if len(raw) > MAX_BYTES:
+        return None
+    message = BytesParser(policy=policy.default).parsebytes(raw)
+    hint = _pec_xml(_xml(message))
+    return hint if hint.kind in _PENDING_KINDS else None
+
+
 def record_pending(db, receipt):
     """Unsigned metadata is only a hint, even when the envelope identifies the send."""
-    if receipt.kind != "unverified_pec" or len(receipt.original) > MAX_BYTES:
-        return False
-    mime = BytesParser(policy=policy.default).parsebytes(receipt.original)
-    hint = _pec_xml(_xml(mime))
-    if hint.kind not in {"accepted", "delivered", "not_delivered"}:
+    hint = _pending_hint(receipt.original) if receipt.kind == "unverified_pec" else None
+    if hint is None:
         return False
     message_id = db.scalar(
         select(CommunicationMessage.id)
@@ -55,13 +62,35 @@ def record_pending(db, receipt):
     if existing is not None:
         return False
     store.event(
-        db,
-        message_id,
-        PENDING_EVENT,
-        receipt_id=str(receipt.id),
-        acquired_at=receipt.created_at.isoformat(),
+        db, message_id, PENDING_EVENT,
+        receipt_id=str(receipt.id), acquired_at=receipt.created_at.isoformat(), receipt_kind=hint.kind,
     )
     return True
+
+
+def _legacy_kinds(db, account_id, missing):
+    receipt = CommunicationReceipt
+    originals = db.execute(
+        select(receipt.id, receipt.original)
+        .where(
+            receipt.id.in_(missing), receipt.account_id == account_id, receipt.kind == "unverified_pec"
+        )
+        .execution_options(yield_per=1)
+    )
+    return {str(identity): hint.kind for identity, raw in originals if (hint := _pending_hint(raw))}
+
+
+def _pending_receipts(db, account_id, pending):
+    missing = {UUID(identity) for identity, detail in pending.items() if not detail.get("receipt_kind")}
+    legacy = _legacy_kinds(db, account_id, missing) if missing else {}
+    return [
+        {
+            "id": identity,
+            "created_at": detail["acquired_at"],
+            "kind": detail.get("receipt_kind") or legacy.get(identity),
+        }
+        for identity, detail in pending.items()
+    ]
 
 
 def receipt_details(db, message):
@@ -85,7 +114,7 @@ def receipt_details(db, message):
     for event in events:
         receipt_id = event.detail["receipt_id"]
         if event.kind == PENDING_EVENT:
-            pending[receipt_id] = event.detail["acquired_at"]
+            pending[receipt_id] = event.detail
         else:
             reasons[receipt_id] = event.detail.get("reason")
     return {
@@ -99,7 +128,5 @@ def receipt_details(db, message):
             }
             for receipt in receipts
         ],
-        "pending": [
-            {"id": receipt_id, "created_at": stamp} for receipt_id, stamp in pending.items()
-        ],
+        "pending": _pending_receipts(db, message.account_id, pending),
     }

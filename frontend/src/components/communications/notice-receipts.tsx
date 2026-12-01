@@ -6,7 +6,8 @@ import { communications, receiptBlob } from "@/lib/communications-api";
 import type { Communication } from "@/types/communications";
 
 type Receipt = { id: string; kind: string; created_at: string; occurred_at: string | null; reason: string | null };
-type ReceiptStatus = { receipts: Receipt[]; pending: Pick<Receipt, "id" | "created_at">[] };
+type PendingReceipt = Pick<Receipt, "id" | "created_at"> & { kind?: string | null };
+type ReceiptStatus = { receipts: Receipt[]; pending: PendingReceipt[] };
 type Props = { token: string; message: Communication };
 
 const receiptStates = new Set(["submitted", "accepted", "delivered", "not_delivered", "uncertain"]);
@@ -17,6 +18,11 @@ const receiptTitles: Record<string, string> = {
   dsn_delivered: "Rapporto di consegna email",
   dsn_delayed: "Rapporto di ritardo",
   provider_notice: "Avviso del gestore",
+};
+const pendingTitles: Record<string, string> = {
+  accepted: "Accettazione · da verificare",
+  delivered: "Avvenuta consegna · da verificare",
+  not_delivered: "Mancata consegna · da verificare",
 };
 const localTime = new Intl.DateTimeFormat("it-IT", {
   dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Rome",
@@ -77,13 +83,18 @@ function ReceiptList({ token, message }: Props) {
         </div>
         <button className="btn-secondary" onClick={() => void download(receipt)}>Scarica originale EML</button>
       </li>)}
-      {status.pending.map(receipt => <li key={receipt.id} className="py-2">
-        <strong className="block text-sm text-amber-900">Ricevuta da verificare</strong>
-        <ReceiptTime occurred={null} acquired={receipt.created_at} />
-        <p className="text-sm text-slate-600">Possibile corrispondenza con l’invio. Verifica della firma da completare.</p>
-      </li>)}
+      {status.pending.map(receipt => <PendingReceiptRow key={receipt.id} receipt={receipt} />)}
     </ul>
   </>;
+}
+
+function PendingReceiptRow({ receipt }: { receipt: PendingReceipt }) {
+  const title = pendingTitles[receipt.kind ?? ""] ?? "Ricevuta da verificare";
+  return <li className="py-2">
+    <strong className="block text-sm text-amber-900">{title}</strong>
+    <ReceiptTime occurred={null} acquired={receipt.created_at} />
+    <p className="text-sm text-slate-600">Possibile corrispondenza con l’invio. Verifica della firma da completare.</p>
+  </li>;
 }
 
 function ReceiptTime({ occurred, acquired }: { occurred: string | null; acquired: string }) {

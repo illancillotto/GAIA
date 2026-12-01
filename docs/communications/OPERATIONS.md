@@ -53,7 +53,7 @@ python -m app.modules.communications.receipt_review_backfill --account-id "$COMM
 python -m app.modules.communications.receipt_review_backfill --account-id "$COMMUNICATIONS_ACCOUNT_ID" --apply
 ```
 
-**Ricevuta da verificare** indica una corrispondenza possibile tra casella, ID tecnico e destinatario. La validazione della firma e l’associazione con valore di evidenza seguono il flusso di verifica PEC.
+La scheda distingue **Accettazione**, **Avvenuta consegna** e **Mancata consegna** con l’indicazione **da verificare** quando l’originale archiviato consente una possibile corrispondenza con l’invio. Se il tipo è indisponibile, compare **Ricevuta da verificare**. La validazione della firma e l’associazione con valore di evidenza seguono il flusso di verifica PEC.
 
 ## Permessi del PDF prima della spedizione
 
