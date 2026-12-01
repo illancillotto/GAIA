@@ -14,7 +14,7 @@ STATE = Path("/var/lib/gaia/inaz-query-hr")
 
 
 def run() -> None:
-    from inaz_kb.hr_worker import run_worker
+    from app.modules.presenze.services.inaz_hr_acquisition import run_worker
 
     with SessionLocal() as db:
         row = db.get(InazHrCredential, 1)
