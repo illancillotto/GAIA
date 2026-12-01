@@ -57,6 +57,7 @@ export type NavigationItem = {
   match?: "exact" | "prefix";
   disabled?: boolean;
   inactiveWhenHash?: string;
+  inactivePathPrefixes?: string[];
 };
 
 export type NavigationSection = {

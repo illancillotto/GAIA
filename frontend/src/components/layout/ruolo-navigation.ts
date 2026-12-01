@@ -5,7 +5,10 @@ export const ruoloNavigationSections: NavigationSection[] = [
   { label: "Panoramica", items: [{ href: "/ruolo", icon: GridIcon, label: "Dashboard" }] },
   { label: "Dati", items: [
     { href: "/ruolo/avvisi", icon: DocumentIcon, label: "Avvisi", match: "prefix" },
-    { href: "/ruolo/tributi", icon: LockIcon, label: "Tributi", match: "prefix" },
+    {
+      href: "/ruolo/tributi", icon: LockIcon, label: "Tributi", match: "prefix",
+      inactivePathPrefixes: ["/ruolo/tributi/solleciti", "/ruolo/tributi/registro-avvisi"],
+    },
     { href: "/ruolo/tributi/solleciti", icon: DocumentIcon, label: "Invio solleciti", match: "prefix" },
     { href: "/ruolo/tributi/registro-avvisi", icon: DocumentIcon, label: "Registro avvisi", match: "prefix" },
     { href: "/ruolo/raccomandate", icon: DocumentIcon, label: "Raccomandate", match: "prefix" },
