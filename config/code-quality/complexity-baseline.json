@@ -61729,6 +61729,76 @@
       "violations": []
     },
     {
+      "cognitive": 4,
+      "cyclomatic": 5,
+      "end_line": 27,
+      "fingerprint": "b112059047e6aa62",
+      "kind": "async_function",
+      "line": 16,
+      "loc": 10,
+      "name": "HrTransport.execute_select",
+      "nesting": 0,
+      "params": 3,
+      "path": "backend/app/modules/presenze/services/inaz_hr_acquisition.py",
+      "violations": []
+    },
+    {
+      "cognitive": 1,
+      "cyclomatic": 2,
+      "end_line": 47,
+      "fingerprint": "8131f7b8c1817ab9",
+      "kind": "async_function",
+      "line": 30,
+      "loc": 16,
+      "name": "isolate_home",
+      "nesting": 1,
+      "params": 2,
+      "path": "backend/app/modules/presenze/services/inaz_hr_acquisition.py",
+      "violations": []
+    },
+    {
+      "cognitive": 0,
+      "cyclomatic": 1,
+      "end_line": 41,
+      "fingerprint": "2cceb183a514227c",
+      "kind": "async_function",
+      "line": 36,
+      "loc": 6,
+      "name": "isolate_home.document",
+      "nesting": 0,
+      "params": 1,
+      "path": "backend/app/modules/presenze/services/inaz_hr_acquisition.py",
+      "violations": []
+    },
+    {
+      "cognitive": 1,
+      "cyclomatic": 2,
+      "end_line": 58,
+      "fingerprint": "de3879c4c06b11ac",
+      "kind": "async_function",
+      "line": 50,
+      "loc": 9,
+      "name": "acquire",
+      "nesting": 1,
+      "params": 3,
+      "path": "backend/app/modules/presenze/services/inaz_hr_acquisition.py",
+      "violations": []
+    },
+    {
+      "cognitive": 6,
+      "cyclomatic": 6,
+      "end_line": 78,
+      "fingerprint": "f155418612c14003",
+      "kind": "async_function",
+      "line": 61,
+      "loc": 18,
+      "name": "run_worker",
+      "nesting": 1,
+      "params": 3,
+      "path": "backend/app/modules/presenze/services/inaz_hr_acquisition.py",
+      "violations": []
+    },
+    {
       "cognitive": 2,
       "cyclomatic": 3,
       "end_line": 29,
@@ -61746,7 +61816,7 @@
       "cognitive": 1,
       "cyclomatic": 2,
       "end_line": 25,
-      "fingerprint": "fa13cea2245da481",
+      "fingerprint": "dafa559017d44adb",
       "kind": "function",
       "line": 16,
       "loc": 9,
@@ -368056,6 +368126,18 @@
       "loc": 12,
       "violations": []
     },
+    "backend/app/modules/presenze/services/inaz_hr_acquisition.py": {
+      "callables": 5,
+      "cognitive_max": 6,
+      "cognitive_sum": 12,
+      "complexity_density": 0.4375,
+      "cyclomatic_max": 6,
+      "cyclomatic_sum": 16,
+      "dependency_count": 9,
+      "imports": 9,
+      "loc": 64,
+      "violations": []
+    },
     "backend/app/modules/presenze/services/inaz_hr_login.py": {
       "callables": 1,
       "cognitive_max": 2,
@@ -389340,10 +389422,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-01T12:56:25.435440+00:00",
+  "generated_at": "2026-12-01T14:42:50.550114+00:00",
   "provenance": {
-    "repo_root": "/tmp/gaia-modifica-rilascio-finale",
-    "source_commit": "5034eab13e5d1f9edd11b0e8cbfb06b49ec410b5",
+    "repo_root": "/home/cbo/CursorProjects/GAIA-inaz-hr-query",
+    "source_commit": "a747f97f0c1bee013907d0a9bfcba3c7ec7f78c2",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -389363,7 +389445,7 @@
       "**/fixtures/**",
       "**/__snapshots__/**"
     ],
-    "files": 2014,
+    "files": 2015,
     "include": [
       "backend/app/**/*.py",
       "frontend/src/**/*.js",
@@ -389373,5 +389455,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "5034eab13e5d1f9edd11b0e8cbfb06b49ec410b5"
+  "source_commit": "a747f97f0c1bee013907d0a9bfcba3c7ec7f78c2"
 }
