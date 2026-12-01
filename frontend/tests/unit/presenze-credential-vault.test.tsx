@@ -65,8 +65,9 @@ describe("PresenzeCredentialVault", () => {
     render(<PresenzeCredentialVault />);
     await screen.findByText("Ufficio HR");
 
-    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Admin Presenze" } });
-    fireEvent.change(screen.getByLabelText("Username portale"), { target: { value: "admin.inaz" } });
+    fireEvent.click(screen.getByText("Nuova credenziale portale"));
+    fireEvent.change(screen.getByLabelText("Nome credenziale"), { target: { value: "Admin Presenze" } });
+    fireEvent.change(screen.getByLabelText("Utente portale"), { target: { value: "admin.inaz" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret123" } });
     fireEvent.click(screen.getByLabelText("Credenziale attiva"));
     fireEvent.click(screen.getByText("Crea credenziale"));
@@ -91,9 +92,9 @@ describe("PresenzeCredentialVault", () => {
     render(<PresenzeCredentialVault />);
 
     expect(await screen.findByText("Disattiva")).toBeInTheDocument();
-    expect(screen.getByText(/Non verra usata dalle sync/i)).toBeInTheDocument();
+    expect(screen.getByText(/Per usare questo account/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Test e riattiva" })).toBeInTheDocument();
-    expect(screen.getByText("Attiva con warning")).toBeInTheDocument();
+    expect(screen.getByText("Da verificare")).toBeInTheDocument();
     expect(screen.getByText("Login rifiutato")).toBeInTheDocument();
     expect(screen.getByText("—")).toBeInTheDocument();
   });
@@ -155,6 +156,10 @@ describe("PresenzeCredentialVault", () => {
 
     expect(await screen.findByText("Nessuna credenziale portale")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByText("Nuova credenziale portale"));
+    fireEvent.change(screen.getByLabelText("Nome credenziale"), { target: { value: "Esempio" } });
+    fireEvent.change(screen.getByLabelText("Utente portale"), { target: { value: "utente" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "test" } });
     mocks.getStoredAccessToken.mockReturnValue(null);
     fireEvent.click(screen.getByText("Crea credenziale"));
     expect(mocks.createPresenzeCredential).not.toHaveBeenCalled();
@@ -168,6 +173,11 @@ describe("PresenzeCredentialVault", () => {
     mocks.listPresenzeCredentials.mockRejectedValueOnce(new Error("vault offline"));
     const view = render(<PresenzeCredentialVault />);
     expect(await screen.findByText("vault offline")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Problema nel vault personale");
+    expect(screen.queryByText("Nessuna credenziale portale")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ricarica elenco" }));
+    expect(await screen.findByText("Ufficio HR")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
     view.unmount();
 
     mocks.listPresenzeCredentials.mockRejectedValueOnce("boom");
@@ -180,8 +190,9 @@ describe("PresenzeCredentialVault", () => {
     await screen.findByText("Ufficio HR");
 
     mocks.createPresenzeCredential.mockRejectedValueOnce(new Error("save failed"));
-    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Nuova" } });
-    fireEvent.change(screen.getByLabelText("Username portale"), { target: { value: "new.inaz" } });
+    fireEvent.click(screen.getByText("Nuova credenziale portale"));
+    fireEvent.change(screen.getByLabelText("Nome credenziale"), { target: { value: "Nuova" } });
+    fireEvent.change(screen.getByLabelText("Utente portale"), { target: { value: "new.inaz" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
     fireEvent.click(screen.getByText("Crea credenziale"));
     expect(await screen.findByText("save failed")).toBeInTheDocument();
@@ -208,14 +219,30 @@ describe("PresenzeCredentialVault", () => {
     expect(mocks.testPresenzeCredential).toHaveBeenCalledTimes(1);
   });
 
+  test("finishes a pending save after leaving the vault", async () => {
+    const pending = deferred<PresenzeCredential>();
+    mocks.createPresenzeCredential.mockReturnValueOnce(pending.promise);
+    const view = render(<PresenzeCredentialVault />);
+    await screen.findByText("Ufficio HR");
+    fireEvent.click(screen.getByText("Nuova credenziale portale"));
+    fireEvent.change(screen.getByLabelText("Nome credenziale"), { target: { value: "Esempio" } });
+    fireEvent.change(screen.getByLabelText("Utente portale"), { target: { value: "utente" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "test" } });
+    fireEvent.click(screen.getByText("Crea credenziale"));
+    view.unmount();
+    pending.resolve(credential());
+    await waitFor(() => expect(mocks.listPresenzeCredentials).toHaveBeenCalledTimes(2));
+  });
+
   test("keeps the saving label while the create request is in flight", async () => {
     const pending = deferred<PresenzeCredential>();
     mocks.createPresenzeCredential.mockReturnValueOnce(pending.promise);
     render(<PresenzeCredentialVault />);
     await screen.findByText("Ufficio HR");
 
-    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Nuova" } });
-    fireEvent.change(screen.getByLabelText("Username portale"), { target: { value: "new.inaz" } });
+    fireEvent.click(screen.getByText("Nuova credenziale portale"));
+    fireEvent.change(screen.getByLabelText("Nome credenziale"), { target: { value: "Nuova" } });
+    fireEvent.change(screen.getByLabelText("Utente portale"), { target: { value: "new.inaz" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
     fireEvent.click(screen.getByText("Crea credenziale"));
 

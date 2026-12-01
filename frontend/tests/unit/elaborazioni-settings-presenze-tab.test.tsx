@@ -1,11 +1,12 @@
 import { createElement, useEffect } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   ElaborazioniCredentialTabs,
   selectCredentialTab,
   useElaborazioniCredentialTab,
+  useOpenSection,
   type ElaborazioniCredentialTab,
 } from "@/components/elaborazioni/elaborazioni-credential-tabs";
 
@@ -13,6 +14,10 @@ const redirect = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({
   redirect,
+}));
+
+vi.mock("@/components/presenze/inaz-hr-credential", () => ({
+  InazHrCredential: () => createElement("div", null, "Query HR"),
 }));
 
 vi.mock("@/components/presenze/presenze-credential-vault", () => ({
@@ -40,12 +45,12 @@ describe("Presenze INAZ credential tab", () => {
   test("shows the INAZ vault from the same tab strip as the other providers", () => {
     render(<TabHarness />);
 
-    expect(screen.getByRole("button", { name: "SISTER" })).toHaveClass("bg-[#1D4E35]");
+    expect(screen.getByRole("button", { name: "SISTER" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText("Vault INAZ")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Presenze INAZ" }));
 
-    expect(screen.getByRole("button", { name: "Presenze INAZ" })).toHaveClass("bg-[#1D4E35]");
+    expect(screen.getByRole("button", { name: "Presenze INAZ" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Vault INAZ")).toBeInTheDocument();
     expect(window.location.hash).toBe("#credenziali-inaz");
 
@@ -90,4 +95,11 @@ describe("Presenze INAZ credential tab", () => {
 
     expect(redirect).toHaveBeenCalledWith("/elaborazioni/settings#credenziali-inaz");
   });
+});
+
+test("opens and closes credential sections", () => {
+  const { result } = renderHook(() => useOpenSection());
+  expect(result.current[0]).toBe(true);
+  act(() => result.current[1]());
+  expect(result.current[0]).toBe(false);
 });

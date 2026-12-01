@@ -1,5 +1,10 @@
 ## Stato corrente dopo le slice turnisti — 2026-10-05
 
+## Pilota query HR · dicembre 2026
+
+Il worker Presenze può acquisire i rapporti in forza e un campione di cartellini con le SELECT ComSql del progetto INAZ. Il vault GAIA gestisce una credenziale HR dedicata accessibile al super amministratore. Il pilota si avvia manualmente, salva ottobre e novembre separatamente e non pubblica dati su GATE. [Runbook](INAZ_HR_QUERY_WORKER.md).
+
+
 Ciclo turnisti: ratchet0finding;1097backend,3829frontend e3Chromium PASS;
 coverage100% sui runtime modificati. Gate globale ancoraFAIL per8finding Wiki
 unrelated; nessun commit/deploy. [Report slice](TURNISTI_COMPLEXITY_SLICES_2026-10-05.md).

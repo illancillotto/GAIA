@@ -1,4 +1,7 @@
 # GAIA
+
+Il pilota HR acquisisce tramite query INAZ i rapporti e due cartellini campione per ottobre e novembre 2026. La credenziale dedicata si gestisce in **Elaborazioni → Impostazioni → Presenze INAZ**. Il comando gira su richiesta nel worker Presenze. [Configurazione e verifica](domain-docs/presenze/docs/INAZ_HR_QUERY_WORKER.md).
+
 ## Gestione Apparati Informativi e Accessi
 ### Piattaforma IT governance — Consorzio di Bonifica dell'Oristanese
 

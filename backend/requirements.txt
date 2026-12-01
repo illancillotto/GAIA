@@ -7,6 +7,7 @@ email-validator==2.3.0
 fastapi==0.118.0
 geoalchemy2>=0.14.0
 httpx==0.28.1
+jsonschema==4.26.0
 json5==0.12.1
 mcp==2.2.0
 codicefiscale>=0.9,<1.0
@@ -27,6 +28,7 @@ ruff==0.16.0
 scapy==2.7.0rc1
 shapely>=2.0.0
 pyshp>=2.3.1
+sqlglot==30.29.0
 sqlalchemy==2.0.43
 uvicorn[standard]==0.37.0
 openai>=1.30.0
