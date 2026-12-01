@@ -1,0 +1,9 @@
+[Unit]
+Description=Acquisizione SQL mensile INAZ HR e invio a GaTe
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec gaia-presenze-worker python -m app.modules.presenze.services.inaz_hr_query_worker --recent --publish
+TimeoutStartSec=45min

@@ -1,0 +1,9 @@
+[Unit]
+Description=Aggiornamento giornaliero del mese corrente e precedente INAZ HR
+
+[Timer]
+OnCalendar=*-*-* 06:00:00 Europe/Rome
+Persistent=true
+
+[Install]
+WantedBy=timers.target

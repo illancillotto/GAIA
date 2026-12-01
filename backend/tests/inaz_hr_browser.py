@@ -38,7 +38,7 @@ def table(data, mode):
     )
 
 
-@pytest.mark.parametrize("mode", ["ok", "unknown", "duplicate", "reordered", "mfa"])
+@pytest.mark.parametrize("mode", ["ok", "unknown", "duplicate", "reordered", "mfa", "expired"])
 def test_worker_browser(tmp_path, monkeypatch, mode):
     fixture = sample_service(tmp_path)
     base = "https://serviziweb.inaz.it" + fixture.policy["tenant_path"]
@@ -63,7 +63,7 @@ def test_worker_browser(tmp_path, monkeypatch, mode):
         elif path == "/FunPers/Login.aspx?mfa=1":
             body = "<input id='IdAuthCode'>"
         elif path == "/HomeCliente/Home.aspx":
-            body = "<p>Home</p>"
+            body = "<b>Password scaduta</b>" if mode == "expired" else "<p>Home</p>"
         elif path == MENU:
             await asyncio.sleep(0.06)
             body = menu()
@@ -107,6 +107,7 @@ def test_worker_browser(tmp_path, monkeypatch, mode):
         assert november.stat().st_mode & 0o777 == 0o600
     else:
         expected = {
+            "expired": pilot.PasswordChangeRequired,
             "mfa": PermissionError,
             "duplicate": ValueError,
             "unknown": KeyError,
@@ -117,7 +118,7 @@ def test_worker_browser(tmp_path, monkeypatch, mode):
         assert november.read_text() == "previous"
     assert logins == [{"login": ["synthetic"], "pwd": ["synthetic-password"]}]
     october = tmp_path / "hr-pilota-2026-10.json"
-    if mode == "mfa":
+    if mode in {"mfa", "expired"}:
         assert not october.exists() and not queries
     else:
         result = json.loads(october.read_text())

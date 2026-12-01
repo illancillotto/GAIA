@@ -7,6 +7,8 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+from .inaz_hr_password import login_state
+
 POLICY = Path("/var/lib/gaia/inaz-query-hr/portal-policy.json")
 
 
@@ -22,8 +24,8 @@ async def verify_hr_login(username: str, password: str) -> str:
         browser = await driver.chromium.launch(headless=True)
         try:
             context = await browser.new_context(service_workers="block", accept_downloads=False)
-            await context.new_page()
+            page = await context.new_page()
             result = await asyncio.wait_for(auth.login(browser, tenant), timeout=45)
-            return result["authentication_state"]
+            return await login_state(result, page, tenant)
         finally:
             await browser.close()

@@ -82,6 +82,7 @@ test("tests the saved HR account once and reports progress", async () => {
 });
 
 test.each([
+  [new ApiError("private", undefined, 428), /cambio password/],
   [new ApiError("private", undefined, 409), /verifica interattiva/],
   [new ApiError("private", undefined, 422), /Accesso a INAZ non confermato/],
   [new ApiError("private", undefined, 404), /non è più configurata/],

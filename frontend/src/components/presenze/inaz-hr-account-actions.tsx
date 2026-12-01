@@ -14,6 +14,7 @@ type EditorProps = {
 const testErrors: Record<number, string> = {
   404: "La credenziale HR non è più configurata. Ricarica la pagina.",
   409: "INAZ richiede una verifica interattiva. Controlla l’accesso dal portale.",
+  428: "INAZ richiede il cambio password. Cambiala nel portale INAZ, poi aggiorna la credenziale con Modifica.",
   422: "Accesso a INAZ non confermato. Controlla la credenziale HR.",
 };
 

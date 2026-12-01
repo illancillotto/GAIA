@@ -6,14 +6,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, SecretStr
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.modules.presenze.inaz_hr_models import InazHrCredential
+from app.modules.presenze.inaz_hr_models import InazHrCredential, mark_password_change
 from app.modules.presenze.router.common import RequirePresenzeModule, RequirePresenzeSuperAdmin
 from app.modules.presenze.services.inaz_hr_login import verify_hr_login
+from app.modules.presenze.services.inaz_hr_password import PASSWORD_MESSAGE
 from app.services.catasto_credentials import get_credential_fernet
 
 
@@ -63,6 +64,11 @@ def save_credential(data: CredentialInput, db: Database) -> Response:
     if not (1 <= len(username) <= 256 and 1 <= len(password) <= 4096):
         raise HTTPException(422, "Specificare utente e password INAZ validi")
     encrypted = get_credential_fernet().encrypt(password.encode()).decode()
+    replace_credential(db, username, encrypted)
+    return Response(status_code=204)
+
+
+def replace_credential(db, username, encrypted):
     statement = insert(InazHrCredential).values(
         id=1, username=username, password_encrypted=encrypted
     )
@@ -71,12 +77,12 @@ def save_credential(data: CredentialInput, db: Database) -> Response:
             index_elements=[InazHrCredential.id],
             set_={
                 "username": statement.excluded.username,
+                "password_change_required_at": None,
                 "password_encrypted": statement.excluded.password_encrypted,
             },
         )
     )
     db.commit()
-    return Response(status_code=204)
 
 
 @router.delete("", status_code=204)
@@ -93,14 +99,34 @@ async def verify_saved_credential(db: Database) -> Response:
         raise HTTPException(404, "Credenziale HR assente.")
     try:
         username = row.username
-        password = get_credential_fernet().decrypt(row.password_encrypted.encode()).decode()
+        outstanding = row.password_change_required_at
+        encrypted = row.password_encrypted
+        password = get_credential_fernet().decrypt(encrypted.encode()).decode()
         db.close()
         state = await verify_hr_login(username, password)
     except Exception:
         # Browser diagnostics can contain login form values.
         raise HTTPException(503, "Verifica accesso INAZ non disponibile.") from None
+    apply_login_result(db, state, encrypted, outstanding)
+    return Response(status_code=204)
+
+
+def apply_login_result(db, state, encrypted, outstanding):
+    if state == "password_change_required":
+        mark_password_change(db, encrypted)
+        raise HTTPException(428, PASSWORD_MESSAGE)
     if state == "interaction_required":
         raise HTTPException(409, "INAZ richiede una verifica interattiva.")
     if state != "authenticated":
         raise HTTPException(422, "Accesso a INAZ non confermato.")
-    return Response(status_code=204)
+    if outstanding is not None:
+        db.execute(
+            update(InazHrCredential)
+            .where(
+                InazHrCredential.id == 1,
+                InazHrCredential.password_encrypted == encrypted,
+                InazHrCredential.password_change_required_at == outstanding,
+            )
+            .values(password_change_required_at=None)
+        )
+        db.commit()
