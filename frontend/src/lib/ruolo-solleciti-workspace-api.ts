@@ -8,6 +8,7 @@ export type WorkspaceGroup = { years: number[]; account_key: string; account_lab
 export type WorkspaceNotice = {
   item_id: string; batch_id: string; notice_number: string | null; codice_fiscale: string;
   label: string; years: number[]; document_status: string; amount: number; can_prepare: boolean;
+  payment_state: string | null;
   download_url: string | null; poste_dispatches: BatchPosteDispatch[]; account_key: string;
   account_label: string; lot_id: string | null; stage: WorkspaceStage;
 };

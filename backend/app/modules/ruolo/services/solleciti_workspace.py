@@ -15,6 +15,7 @@ from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDisp
 from app.modules.ruolo.services.notice_recipient_presentation import recipient_tax_code
 from app.modules.ruolo.services.reminder_batch_overview import sendable
 from app.modules.ruolo.services.reminder_batch_poste import dispatches_by_notice
+from app.modules.ruolo.services.solleciti_workspace_payments import add_payment_states
 from app.modules.ruolo.services.tributi_reminder_service import notice_total_amount
 
 STAGES = {
@@ -191,7 +192,7 @@ def workspace(db: Session, filters: dict) -> dict:
     start = (filters["page"] - 1) * filters["page_size"]
     return {
         "groups": _groups(searched),
-        "items": selected[start : start + filters["page_size"]],
+        "items": add_payment_states(db, selected[start : start + filters["page_size"]], items),
         "total": len(selected),
         "page": filters["page"],
         "page_size": filters["page_size"],

@@ -12,7 +12,7 @@ vi.mock("@/lib/ruolo-poste-dispatch-api", () => poste);
 vi.mock("@/components/ruolo/solleciti/document-access", () => ({ GeneratedNoticePreview: ({ url }: { url: string }) => <div aria-label="PDF reale" data-url={url} /> }));
 const available: WorkspaceNotice = {
   item_id: "i1", batch_id: "b1", notice_number: "N1", codice_fiscale: "12345678901", label: "Azienda sintetica",
-  years: [2021], document_status: "generated", amount: 100, can_prepare: true, download_url: "/document/i1",
+  years: [2021], document_status: "generated", amount: 100, payment_state: "unpaid", can_prepare: true, download_url: "/document/i1",
   poste_dispatches: [], account_key: "none", account_label: "Da assegnare", lot_id: null, stage: "available",
 };
 const sent: WorkspaceNotice = { ...available, item_id: "i2", notice_number: "N2", stage: "sent", can_prepare: false, account_key: "1", account_label: "account-1", lot_id: "lot-1", poste_dispatches: [{ id: "d1", notice_number: "N2", status: "sent", poste_draft_id: "POSTE-TEST", poste_status: "Accettato", draft_created_at: null, sent_at: "2026-11-05T10:00:00Z", tracking_number: "TRACK-TEST", upload_requested_by_username: "operator-test", updated_at: "2026-11-05T10:00:00Z", poste_username: "account-1" }] };
@@ -35,6 +35,28 @@ beforeEach(() => {
   poste.listPosteAccounts.mockResolvedValue([{ id: 1, label: "Account test", username: "account-1", active: true }]);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+it("shows accounting labels separately from the Poste status in the list and details", async () => {
+  const values = [
+    { ...available, payment_state: "unpaid" },
+    { ...sent, payment_state: "paid" },
+    { ...available, item_id: "partial", notice_number: "N3", payment_state: "partial" },
+    { ...available, item_id: "mixed", notice_number: "N4", payment_state: "overpaid, to_review" },
+  ];
+  api.getSollecitiWorkspace.mockResolvedValue({ ...data(), items: values, total: values.length });
+  mount();
+  const openPartial = await screen.findByRole("button", { name: "Apri avviso N3" });
+  expect(within(screen.getByRole("button", { name: "Apri avviso N1" })).getByText("Non pagato")).toBeVisible();
+  expect(within(screen.getByRole("button", { name: "Apri avviso N2" })).getByText("Pagato")).toBeVisible();
+  expect(within(openPartial).getByText("Pagato in parte")).toBeVisible();
+  const mixed = within(screen.getByRole("button", { name: "Apri avviso N4" }));
+  expect(mixed.getByText("Eccedenza")).toBeVisible();
+  expect(mixed.getByText("Da verificare")).toBeVisible();
+  fireEvent.click(openPartial);
+  const detail = within(screen.getByRole("region", { name: "Dettaglio avviso" }));
+  expect(detail.getByText("Pagato in parte")).toBeVisible();
+  expect(detail.getByText("Da preparare")).toBeVisible();
+});
 
 it("refreshes only an explicitly selected account and reports queueing and provider errors", async () => {
   mount(); await screen.findByText("2 avvisi · pagina 1");

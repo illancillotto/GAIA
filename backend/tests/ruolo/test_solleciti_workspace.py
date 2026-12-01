@@ -1,17 +1,25 @@
 """Operator workspace: canonical notices, account ownership and persistent preparation."""
 
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from decimal import Decimal
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
 
 from app.models.posta_online import PostaOnlineRegisteredMailSyncJob
-from app.modules.ruolo.models import RuoloTributiReminderBatchItem
+from app.modules.ruolo import tributi_repositories
+from app.modules.ruolo.models import (
+    RuoloTributiAvvisoStatus,
+    RuoloTributiNote,
+    RuoloTributiPayment,
+    RuoloTributiReminderBatchItem,
+)
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
 from app.modules.ruolo.services import poste_dispatch, poste_preparation
 
 from .poste_dispatch_fixtures import PDF, payload, seed_account, seed_batch_item
+from .test_notice_register import _avviso
 from .test_notice_register_api import _headers
 from .test_poste_dispatch_api import api as api
 
@@ -31,6 +39,7 @@ def test_workspace_collapses_batch_copies_and_filters_globally(api, tmp_path):
     assert body["total"] == 2
     row = next(r for r in body["items"] if r["notice_number"] == "020217801062586")
     assert row["item_id"] == api.ids[1] and row["can_prepare"]
+    assert row["payment_state"] == "to_review"
     assert api.client.get(URL, params={"year": 2021, "page_size": 1}).json()["total"] == 1
     assert api.client.get(URL, params={"page": 3, "page_size": 1}).json()["items"] == []
     assert (
@@ -48,6 +57,57 @@ def test_workspace_collapses_batch_copies_and_filters_globally(api, tmp_path):
         {"q": "x" * 121},
     ):
         assert api.client.get(URL, params=params).status_code == 422
+
+
+def test_workspace_uses_current_payments_on_linked_positions(api, tmp_path, monkeypatch):
+    monkeypatch.setattr(tributi_repositories, "calculation_policy_context", lambda db, rows: ({}, set()))
+    with api.session() as db:
+        for model in (RuoloTributiAvvisoStatus, RuoloTributiNote):
+            model.__table__.create(db.connection(), checkfirst=True)
+        paid, partial, unpaid, excess = (_avviso(db, year=2021) for _ in range(4))
+        for position in (paid, partial, unpaid, excess):
+            position.importo_totale_euro = Decimal("100")
+        for position, amount in ((paid, "100"), (partial, "25"), (excess, "110")):
+            db.add(
+                RuoloTributiPayment(
+                    avviso_id=position.id, amount=Decimal(amount), source="manual", status="valid"
+                )
+            )
+        for number, positions in (
+            ("PAY", [paid.id]),
+            ("PART", [partial.id]),
+            ("OPEN", [unpaid.id]),
+            ("MIXED", [excess.id, partial.id, uuid4()]),
+        ):
+            seed_batch_item(
+                db,
+                tmp_path,
+                payload_json=payload(number),
+                avviso_ids_json=[str(position) for position in positions],
+            )
+        db.commit()
+        partial_id = partial.id
+
+    def states():
+        response = api.client.get(URL)
+        assert response.status_code == 200, response.text
+        return {row["notice_number"]: row["payment_state"] for row in response.json()["items"]}
+
+    assert states() == {
+        "020217801062586": "to_review",
+        "PAY": "paid",
+        "PART": "partial",
+        "OPEN": "unpaid",
+        "MIXED": "overpaid, partial, to_review",
+    }
+    with api.session() as db:
+        db.add(
+            RuoloTributiPayment(
+                avviso_id=partial_id, amount=Decimal("75"), source="manual", status="valid"
+            )
+        )
+        db.commit()
+    assert states()["PART"] == "paid"
 
 
 def test_history_ownership_sent_review_and_cross_account_conflict(api, tmp_path):

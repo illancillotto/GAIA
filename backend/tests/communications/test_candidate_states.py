@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from ruolo.poste_dispatch_fixtures import seed_batch_item
+from ruolo.test_notice_register import _avviso
 from sqlalchemy import event
 
 from app.modules.communications import candidate_states, models, ruolo_source
@@ -28,6 +29,66 @@ def test_empty_page_does_not_query_the_accounting_detail(api):
             "payment_state": "da_verificare",
             "notification_state": "da_verificare",
         }
+
+
+def test_exclude_settled_uses_effective_payments_before_count_and_pagination(
+    api, tmp_path, monkeypatch
+):
+    with api.session() as db:
+        source = ruolo_source.source_item(db, api.source_id)
+        paid = UUID(source.avviso_ids_json[0])
+        excess, partial, unpaid, uncertain = (_avviso(db, year=2021).id for _ in range(4))
+        statuses = {
+            paid: "paid",
+            excess: "overpaid",
+            partial: "partial",
+            unpaid: "unpaid",
+            uncertain: "to_review",
+        }
+        cases = (
+            ("Eccedenza", [excess]),
+            ("Misto saldato", [paid, excess]),
+            ("Misto parziale", [paid, partial]),
+            ("Scoperto", [unpaid]),
+            ("Incerto", [paid, uncertain]),
+            ("Posizione mancante", [paid, uuid4()]),
+            ("Senza posizioni", []),
+        )
+        for index, (name, positions) in enumerate(cases, start=1):
+            seed_batch_item(
+                db,
+                tmp_path,
+                display_name=name,
+                avviso_ids_json=[str(value) for value in positions],
+                created_at=source.created_at - timedelta(seconds=index),
+            )
+        db.commit()
+    # Canonical effective states can differ from the raw SQL payment expression.
+    monkeypatch.setattr(
+        ruolo_source.repo,
+        "_precompute_tributi_effective_cores",
+        lambda db, *, rows: {row[0].id: {"payment_status": statuses[row[0].id]} for row in rows},
+    )
+
+    def listing(**params):
+        response = api.client.get(
+            "/communications/ruolo/candidates", params={"channel": "pec", **params}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert listing()["total"] == 8
+    for page, expected in (
+        (1, ["Misto parziale", "Scoperto"]),
+        (2, ["Incerto", "Posizione mancante"]),
+        (3, ["Senza posizioni"]),
+        (4, []),
+    ):
+        data = listing(payment_state="not_settled", page=page, page_size=2)
+        assert data["total"] == 5
+        assert [row["display_name"] for row in data["items"]] == expected
+    assert listing(payment_state="not_settled", q="saldato")["total"] == 0
+    assert listing(q="saldato")["total"] == 1
 
 
 def test_state_queries_are_bounded_for_25_candidates_and_do_not_load_full_detail(api, monkeypatch):

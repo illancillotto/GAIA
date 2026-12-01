@@ -29,6 +29,8 @@ Le tre route Ruolo richiedono entrambi i moduli Ruolo e Utenze oltre a
 
 `GET /communications/ruolo/candidates` restituisce `step_assigned` booleano per ogni riga. Il parametro opzionale omonimo seleziona gli avvisi con almeno una posizione in gestione STEP (`true`) oppure quelli senza (`false`). Se omesso, include entrambi. Le pagine operative inviano `false` all’apertura. Totale, paginazione e stato della comunicazione si riferiscono ai filtri applicati e al canale richiesto.
 
+`payment_state=not_settled` filtra i candidati prima del conteggio e della paginazione. Esclude un avviso se ha almeno una posizione e tutte le posizioni risultano pagate o in eccedenza secondo lo stesso calcolo effettivo delle etichette. Avvisi senza posizioni o con almeno una posizione da verificare restano visibili. Il compositore PEC invia questo valore inizialmente. Con **Tutti** il parametro viene omesso.
+
 Il parametro booleano facoltativo `only_postal_sent=true` limita conteggio e pagine alle righe con stato Poste `sent` oppure un tentativo postale con raccomandata collegata e data di spedizione nel Registro. In entrambi i casi devono coincidere riga del lotto e numero avviso. Se omesso o falso, il filtro è inattivo.
 
 Sul gateway di collaudo di ciascun canale, `POST /api/prove-{canale}/collaudo-{canale}/nuova` riceve `recipient` e `request_id` UUID e restituisce `numero`. Ripetere la stessa richiesta recupera il facsimile preparato. `POST /api/prove-{canale}/communications/messages/{id}/trial-dispatch` riceve `expected_version` e restituisce l’ID del job con HTTP 202. Verifica casella, lotto sintetico, dicitura di collaudo e PDF. Il router di questo comando è registrato nelle istanze di prova.

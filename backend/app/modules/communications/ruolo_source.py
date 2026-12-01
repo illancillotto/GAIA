@@ -27,6 +27,7 @@ from app.modules.utenze.services.electronic_contacts import contact_columns, con
 from app.services.nas_connector import NasConnectorError
 
 from . import recipient_copies
+from .candidate_payment_filter import candidate_page
 from .candidate_states import (
     channel_messages,
     filter_postal_shipments,
@@ -170,18 +171,9 @@ def inspect(db, identity, *, own_message_id=None):
 
 
 def list_candidates(db, *, channel, filters, page, page_size):
-    item = RuoloTributiReminderBatchItem
-    query = _candidate_query(db, filters, channel)
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = (
-        db.execute(
-            query.order_by(item.created_at.desc(), item.id)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        ).all()
-        if total
-        else []
-    )
+    exclude_paid = filters.get("payment_state") == "not_settled"
+    query = _candidate_query(db, filters | {"payment_state": None} if exclude_paid else filters, channel)
+    rows, total = candidate_page(db, query, page, page_size, exclude_paid=exclude_paid)
     return {
         "items": _candidate_rows(db, rows, channel),
         "total": total,

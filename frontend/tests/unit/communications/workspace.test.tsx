@@ -408,13 +408,24 @@ it.each(["pec", "email"] as const)("labels payment states in the %s list and sen
   expect(excess.getByText("Eccedenza")).toBeVisible();
   expect(excess.getByText("Da verificare")).toBeVisible();
   expect(within(screen.getByRole("row", { name: "Apri avviso 3/2021" })).getByText("Da verificare")).toBeVisible();
-  fireEvent.click(screen.getByText(/Altri filtri/));
   const filter = screen.getByRole("combobox", { name: "Pagamento" });
+  expect(filter).toHaveValue(channel === "pec" ? "not_settled" : "");
+  const firstRequest = mocks.api.mock.calls.find(([, path]) => path.includes("candidates?"))![1];
+  expect(new URLSearchParams(firstRequest.split("?")[1]).get("payment_state")).toBe(
+    channel === "pec" ? "not_settled" : null,
+  );
+  expect(within(filter).getByRole("option", { name: "Escludi saldati" })).toHaveValue("not_settled");
   for (const [value, label] of [["unpaid", "Non pagato"], ["partial", "Pagato in parte"], ["paid", "Pagato"], ["overpaid", "Eccedenza"], ["to_review", "Da verificare"]]) {
     expect(within(filter).getByRole("option", { name: label })).toHaveValue(value);
   }
   fireEvent.change(filter, { target: { value: "partial" } });
   await waitFor(() => expect(mocks.api.mock.calls.some(([, path]) => path.includes("payment_state=partial"))).toBe(true));
+  fireEvent.change(filter, { target: { value: "" } });
+  await waitFor(() => {
+    const requests = mocks.api.mock.calls.filter(([, path]) => path.includes("candidates?"));
+    expect(requests.at(-2)?.[1]).toContain("payment_state=partial");
+    expect(requests.at(-1)?.[1]).not.toContain("payment_state=");
+  });
 });
 
 it.each(["pec", "email"] as const)("filters %s by confirmed postal shipments and resets the page", async channel => {

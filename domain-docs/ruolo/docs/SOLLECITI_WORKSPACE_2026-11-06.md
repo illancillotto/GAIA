@@ -216,6 +216,8 @@ gruppi dei propri anni: i conteggi tra anni non vanno sommati come avvisi unici.
 La UI **Da preparare** indica disponibilità del documento e assenza di
 assegnazione; i controlli di preparazione restano vincolanti al comando.
 
+L’elenco e il dettaglio affiancano allo stato Poste le etichette del pagamento effettivo delle posizioni collegate. Si possono vedere **Pagato**, **Non pagato**, **Pagato in parte**, **Eccedenza** e **Da verificare**. Un avviso che raggruppa posizioni con esiti diversi mostra più etichette. L’API del workspace espone i codici nel campo `payment_state` delle righe della pagina.
+
 Il riuso PDF segue metadati generati e insieme degli ID di origine, non dimostra
 nuovamente la reperibilità fisica dei byte: download e preparazione verificano
 il documento tramite il servizio esistente. La protezione PostgreSQL del nuovo

@@ -72,10 +72,7 @@ def page_states(db, items):
     avviso_ids = {UUID(value) for item in items for value in item.avviso_ids_json or []}
     if not items:
         return {}, {}
-    query, _, _ = repo._base_tributi_query()
-    rows = db.execute(query.where(RuoloAvviso.id.in_(avviso_ids))).all()
-    cores = repo._precompute_tributi_effective_cores(db, rows=rows)
-    payment = {identity: value["payment_status"] for identity, value in cores.items()}
+    payment = payment_states(db, avviso_ids)
     notifications = {}
     for identity, state in db.execute(
         select(NoticePosition.avviso_id, NoticeNotification.state)
@@ -84,6 +81,13 @@ def page_states(db, items):
     ):
         notifications.setdefault(identity, set()).add(state)
     return payment, notifications
+
+
+def payment_states(db, avviso_ids):
+    query, _, _ = repo._base_tributi_query()
+    rows = db.execute(query.where(RuoloAvviso.id.in_(avviso_ids))).all()
+    cores = repo._precompute_tributi_effective_cores(db, rows=rows)
+    return {identity: value["payment_status"] for identity, value in cores.items()}
 
 
 def channel_messages(db, identities, channel):

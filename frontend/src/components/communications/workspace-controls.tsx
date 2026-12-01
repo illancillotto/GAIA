@@ -16,6 +16,10 @@ type Workspace = ReturnType<typeof useCommunicationsWorkspace>;
 const scopeFilters = [
   { key: "step_assigned", label: "Gestione STEP", options: [["false", "Escludi STEP"], ["", "Tutti"], ["true", "Solo STEP"]] },
   { key: "only_postal_sent", label: "Spedizione Poste", options: [["", "Tutti gli avvisi"], ["true", "Solo spediti tramite Poste"]] },
+  { key: "payment_state", label: "Pagamento", options: [
+    ["", "Tutti"], ["not_settled", "Escludi saldati"],
+    ...Object.entries(PAYMENT_BADGES).map(([code, badge]) => [code, badge.label] as const),
+  ] },
 ] as const;
 
 function QuickCandidateFilters({ workspace }: { workspace: Workspace }) {
@@ -41,7 +45,6 @@ export function CandidateFilters({ workspace }: { workspace: Workspace }) {
       <label>Dal<input className="block rounded-lg border p-2" type="date" value={filters.date_from} onChange={(event) => { setPage(1); setFilters({ ...filters, date_from: event.target.value }); }} /></label>
       <label>Al<input className="block rounded-lg border p-2" type="date" value={filters.date_to} onChange={(event) => { setPage(1); setFilters({ ...filters, date_to: event.target.value }); }} /></label>
       <label>Lotto (UUID)<input className="block rounded border p-2" value={filters.batch_id} onChange={(event) => { setPage(1); setFilters({ ...filters, batch_id: event.target.value }); }} /></label>
-      <label>Pagamento<select className="block rounded border p-2" value={filters.payment_state} onChange={(event) => { setPage(1); setFilters({ ...filters, payment_state: event.target.value }); }}><option value="">Tutti</option>{Object.entries(PAYMENT_BADGES).map(([code, badge]) => <option key={code} value={code}>{badge.label}</option>)}</select></label>
       <label>Notifica<select className="block rounded border p-2" value={filters.notification_state} onChange={(event) => { setPage(1); setFilters({ ...filters, notification_state: event.target.value }); }}><option value="">Tutte</option>{["nessuna_evidenza", "invio_in_corso", "tentativo_senza_notifica", "perfezionata", "da_verificare"].map((value) => <option key={value}>{value}</option>)}</select></label>
       </div></details>
     </div>;
