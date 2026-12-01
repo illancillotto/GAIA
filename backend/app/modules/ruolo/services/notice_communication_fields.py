@@ -22,7 +22,7 @@ from app.services.elaborazioni_credentials import ElaborazioneCredentialConfigur
 def template_variables(item, *, db=None) -> dict[str, str]:
     payload = item.payload_json or {}
     variables = {
-        "contribuente_nome": item.display_name or item.codice_fiscale,
+        "contribuente_nome": _taxpayer_name(item, payload) or item.codice_fiscale,
         "numero_avviso": payload.get("notice_number", ""),
         "anno_tributario": ", ".join(str(year) for year in item.years_json),
         # Preserve the original variable for existing approved template versions.
@@ -39,10 +39,18 @@ def template_variables(item, *, db=None) -> dict[str, str]:
     return variables
 
 
+def _taxpayer_name(item, payload):
+    return payload["display_name"] if "recipient_copy" in payload else item.display_name
+
+
+def _saved_portal_payload(payload):
+    return "recipient_copy" in payload or payload.get(PORTAL_ACCESS_KEY) not in (None, [])
+
+
 def _communication_payload(item, db):
     payload = item.payload_json or {}
     # An existing malformed, ambiguous or corrupt snapshot must never be replaced silently.
-    if db is None or payload.get(PORTAL_ACCESS_KEY) not in (None, []):
+    if db is None or _saved_portal_payload(payload):
         return payload
     try:
         candidate = with_portal_access(db, [{"codice_fiscale": item.codice_fiscale}])[0]

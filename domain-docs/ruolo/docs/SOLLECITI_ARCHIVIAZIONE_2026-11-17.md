@@ -1,4 +1,13 @@
 # Archiviazione operativa dei solleciti verificati — 17 novembre 2026
+## Ritiro automatico da Modifica avviso
+
+Il salvataggio di una copia per erede o coobbligato archivia l’originale e
+ritira le preparazioni ancora annullabili. Se l’originale risulta spedito
+su Poste, rimane visibile come storico con il PDF consultabile. La ricerca
+o la generazione da CF/P.IVA riusa il documento archiviato, evitando di
+riproporlo nella coda. La singola copia per destinatario ha una prenotazione
+propria. [Procedura operatore](EREDI_AVVISI_2021_2026-11-06.md#modifica-avviso).
+
 
 ## Comportamento
 

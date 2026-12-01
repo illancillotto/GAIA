@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { EditNoticeLink } from "@/components/ruolo/solleciti/edit-notice-link";
 import { useEffect, useState } from "react";
 import { communications, receiptBlob } from "@/lib/communications-api";
 import type { Channel } from "@/types/communications";
@@ -8,7 +9,7 @@ import type { Channel } from "@/types/communications";
 type Entry = {
   id: string; created_at: string; message_id: string | null; notice_number: string | null;
   recipient: string | null; sender: string; channel: Channel; state: string;
-  sent_copy?: string | null; can_resend?: boolean; classification?: string; smtp_attempts?: number; error_code?: string | null;
+  editable_notice_id?: string | null; sent_copy?: string | null; can_resend?: boolean; classification?: string; smtp_attempts?: number; error_code?: string | null;
 };
 type Result = { total: number; items: Entry[] };
 type View = "dispatches" | "receipts";
@@ -68,7 +69,14 @@ function DeliveryOutcome({ row }: { row: Entry }) {
 function DispatchResult({ row }: { row: Entry }) {
   return <div className="flex items-center justify-between gap-2">
     {row.smtp_attempts}
+    <DispatchActions row={row} />
+  </div>;
+}
+
+function DispatchActions({ row }: { row: Entry }) {
+  return <div className="flex flex-wrap gap-2">
     {row.can_resend && <Link className="btn-secondary" href={`/ruolo/tributi/solleciti/registro/${row.message_id}/reinvia`}>Reinvia</Link>}
+    {row.editable_notice_id && <EditNoticeLink itemId={row.editable_notice_id} />}
   </div>;
 }
 

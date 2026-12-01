@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.modules.ruolo.services.notice_revision import lock_revision, read_revision
 
-from . import eligibility_override, registry, ruolo_source, store
+from . import eligibility_override, recipient_copies, registry, ruolo_source, store
 from .models import (
     CommunicationAttachment,
     CommunicationAttempt,
@@ -45,7 +45,7 @@ def _composition(db, payload, source):
 def create(db, payload, actor_id):
     if payload.channel == "email" and payload.purpose != "courtesy":
         raise Conflict("Email ordinaria abilitata esclusivamente per cortesia")
-    source_result, override = eligibility_override.draft_source(db, payload, actor_id)
+    source_result, override = eligibility_override.locked_draft_source(db, payload, actor_id)
     source, document, content, fingerprint = source_result
     pages = verify_preview(content, payload.expected_source_sha256)
     account = registry.route_account(db, payload.channel, actor_id, payload.account_id)
@@ -243,7 +243,7 @@ def approve(db, identity, payload, actor_id):
         )
         if proof is None:
             raise Conflict("Rendering integrale del PDF non confermato per l'operatore")
-    value.active_key = value.notice_number
+    value.active_key = recipient_copies.delivery_key(ruolo_source.source_item(db, value.source_entity_id), value.notice_number)
     db.add(
         CommunicationAuthorization(
             message_id=value.id,

@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { AccountSelector } from "@/components/ruolo/poste-dispatch/account-controls";
 import { dateTime, euro } from "@/components/ruolo/poste-dispatch/labels";
 import { GeneratedNoticePreview } from "./document-access";
+import { EditNoticeLink } from "./edit-notice-link";
 import { PosteHistory } from "./poste-history";
 import { usePosteWorkspace } from "./use-poste-workspace";
 import { WorkspaceGeneration } from "./workspace-generation";
@@ -112,7 +113,7 @@ function NoticeDetail({ state, token, canEdit }: { state: State; token: string; 
   const row = state.detail;
   if (!row) return <section className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600"><p>Apri un avviso per controllare il PDF e lo stato su Poste.</p></section>;
   return <section aria-label="Dettaglio avviso" className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 lg:sticky lg:top-4">
-    <div><h3 className="text-lg font-semibold">Avviso {row.notice_number}</h3><p className="break-words">{row.label}</p><p className="text-sm text-slate-600">{row.codice_fiscale} · {row.years.join(", ")} · {euro(row.amount)}</p></div>
+    <NoticeDetailHeading row={row} canEdit={canEdit} />
     <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full border px-3 py-1 text-sm font-semibold ${STAGE_TONES[row.stage]}`}>{STAGES[row.stage]}</span>{row.lot_id && canEdit && <button type="button" className="btn-secondary" disabled={state.busy} onClick={() => void state.reconcile(row.lot_id!)}>Controlla stato su Poste</button>}</div>
     {row.download_url ? <GeneratedNoticePreview key={row.item_id} token={token} url={row.download_url} defaultOpen /> : <p role="alert">PDF non disponibile: chiedi all’ufficio Tributi di verificare il documento.</p>}
     {row.poste_dispatches.length > 0 && <details className="rounded-xl border border-slate-200 px-4 py-3"><summary className="cursor-pointer text-sm font-medium">ID Poste, date e storico</summary><PosteHistory dispatches={row.poste_dispatches} /></details>}
@@ -127,4 +128,8 @@ function PrepareSelection({ state, token }: { state: State; token: string }) {
       <button type="button" className="btn-primary" disabled={state.busy || credentialId === null} onClick={() => void state.prepare(credentialId!)}>Prepara su Poste</button></div>
     <p className="text-xs text-slate-600">GAIA controlla gli indirizzi e prepara le bozze. Verifica finale e INVIA sul portale Poste.</p>
   </section>;
+}
+
+function NoticeDetailHeading({ row, canEdit }: { row: WorkspaceNotice; canEdit: boolean }) {
+  return <header><div><h3 className="text-lg font-semibold">Avviso {row.notice_number}</h3><p className="break-words">{row.label}</p><p className="text-sm text-slate-600">{row.codice_fiscale} · {row.years.join(", ")} · {euro(row.amount)}</p></div>{canEdit && row.download_url && <EditNoticeLink itemId={row.item_id} />}</header>;
 }

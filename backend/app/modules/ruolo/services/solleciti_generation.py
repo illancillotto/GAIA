@@ -23,18 +23,7 @@ def generate(db, *, year, tax_code, actor_id):
     candidates = generation._candidates(db, year, [tax_code])
     if not candidates:
         raise DispatchConflict("Nessun avviso eleggibile per questo CF/P.IVA e anno")
-    existing = list(
-        db.scalars(
-            select(Item)
-            .where(Item.status == "generated", Item.generated_document_path.ilike("%.pdf"))
-            .order_by(Item.created_at, Item.id)
-        )
-    )
-    ready = {
-        frozenset(item.avviso_ids_json or []): item.id
-        for item in existing
-        if "heir_delivery" not in (item.payload_json or {})
-    }
+    ready = reusable_documents(db)
     reused = [ready[generation._avvisi(c)] for c in candidates if generation._avvisi(c) in ready]
     missing = [c for c in candidates if generation._avvisi(c) not in ready]
     created = []
@@ -57,4 +46,23 @@ def generate(db, *, year, tax_code, actor_id):
             for item in created
             if item.status != "generated"
         ],
+    }
+
+
+def reusable_documents(db):
+    existing = list(
+        db.scalars(
+            select(Item)
+            .where(
+                (Item.status == "generated")
+                | Item.payload_json["recipient_replaced"].as_boolean().is_(True),
+                Item.generated_document_path.ilike("%.pdf"),
+            )
+            .order_by(Item.created_at, Item.id)
+        )
+    )
+    return {
+        frozenset(item.avviso_ids_json or []): item.id
+        for item in existing
+        if "heir_delivery" not in (item.payload_json or {})
     }

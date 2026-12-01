@@ -147,10 +147,22 @@ def _retryable(item: RuoloTributiReminderBatchItem) -> bool:
 
 
 def _skip_reason(item: RuoloTributiReminderBatchItem) -> str | None:
-    if item.status in REGENERABLE and notice_drafts.publishable(item):
+    if _can_regenerate(item) or _retryable(item):
         return None
-    if _retryable(item):
-        return None
+    return _unavailable_reason(item)
+
+
+def _can_regenerate(item):
+    return (
+        item.status in REGENERABLE
+        and not (item.payload_json or {}).get("recipient_copy")
+        and notice_drafts.publishable(item)
+    )
+
+
+def _unavailable_reason(item):
+    if (item.payload_json or {}).get("recipient_copy"):
+        return "PDF della copia destinatario approvato e conservato come snapshot"
     if item.status == "draft" or item.generated_document_path:
         return DRAFT_SKIP
     return f"Nessun PDF definitivo da rigenerare (stato {item.status})"

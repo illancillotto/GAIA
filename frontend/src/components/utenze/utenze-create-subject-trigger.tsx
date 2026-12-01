@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { createUtenzeSubject, previewLookupUtenzeAnprByCf } from "@/lib/api";
-import type { UtenzeSubjectCreateInput } from "@/types/api";
+import type { UtenzeSubjectCreateInput, AnagraficaSubjectDetail } from "@/types/api";
 
 function normalizeCfForAnpr(value: string): string {
   return value.replace(/\s+/g, "").toUpperCase();
@@ -61,11 +61,11 @@ const ANPR_STATO_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "unknown", label: "Non noto" },
 ];
 
-function FormSection({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
+function FormSection({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
     <section className="rounded-2xl border border-[#dfe8df] bg-[#f9fbf9] px-4 py-4">
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6B8A78]">{title}</p>
-      {subtitle ? <p className="mt-1 text-xs text-gray-500">{subtitle}</p> : null}
+      <p className="mt-1 text-xs text-gray-500">{subtitle}</p>
       <div className="mt-4 space-y-4">{children}</div>
     </section>
   );
@@ -77,7 +77,7 @@ function FieldGrid({ children }: { children: React.ReactNode }) {
 
 type UtenzeCreateSubjectTriggerProps = {
   token: string;
-  onCreated?: () => void | Promise<void>;
+  onCreated?: (subject: AnagraficaSubjectDetail) => void | Promise<void>;
   variant?: "primary" | "secondary";
   buttonClassName?: string;
   buttonContent?: ReactNode;
@@ -165,9 +165,7 @@ export function UtenzeCreateSubjectTrigger({
         return;
       }
 
-      if (modalOpen) {
-        setModalOpen(false);
-      }
+      setModalOpen(false);
     }
 
     window.addEventListener("keydown", handleKeyDown);
@@ -216,10 +214,6 @@ export function UtenzeCreateSubjectTrigger({
 
   async function fetchAnprPreview() {
     const cfNorm = normalizeCfForAnpr(personCf);
-    if (cfNorm.length < 14) {
-      setAnprLookupMessage("Completa il codice fiscale prima di interrogare ANPR (16 caratteri per CF italiano).");
-      return;
-    }
     setAnprLookupLoading(true);
     setAnprLookupMessage(null);
     try {
@@ -229,8 +223,7 @@ export function UtenzeCreateSubjectTrigger({
         setPersonStatoAnpr(res.stato_anpr);
       }
       if (res.data_decesso) {
-        const raw = res.data_decesso;
-        setPersonDataDecesso(raw.length >= 10 ? raw.slice(0, 10) : raw);
+        setPersonDataDecesso(res.data_decesso.slice(0, 10));
       }
       const suffix =
         typeof res.calls_made === "number" && res.calls_made > 0 ? ` · ${res.calls_made} chiamata/e PDND` : "";
@@ -259,7 +252,7 @@ export function UtenzeCreateSubjectTrigger({
       subject_type: createType,
       source_name_raw: effectiveSourceNameRaw,
       source_external_id: strOrNull(sourceExternalId),
-      nas_folder_letter: derivedLetter || null,
+      nas_folder_letter: derivedLetter,
       requires_review: requiresReview,
     };
 
@@ -297,10 +290,10 @@ export function UtenzeCreateSubjectTrigger({
     }
 
     try {
-      await createUtenzeSubject(token, payload);
+      const subject = await createUtenzeSubject(token, payload);
       setModalOpen(false);
       resetFormFields();
-      await onCreated?.();
+      await onCreated?.(subject);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Errore creazione utente";
       if (message.toLowerCase().includes("codice fiscale")) {

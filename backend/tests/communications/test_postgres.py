@@ -69,6 +69,7 @@ def postgres(tmp_path):
                 migration("20261103_1200_communications.py").upgrade()
                 migration("20261130_1100_postal_digital_copies.py").upgrade()
                 migration("20261130_1600_communication_override.py").upgrade()
+                migration("20261201_1215_notice_recipient_copies.py").upgrade()
         factory = sessionmaker(engine, autoflush=False, expire_on_commit=False)
         with factory() as db:
             batch_item = seed_batch_item(db, tmp_path, content=pdf())
@@ -259,10 +260,11 @@ def test_source_fence_and_job_claim_are_real_postgresql(postgres, monkeypatch):
     with factory() as db:
         message = db.get(models.CommunicationMessage, message_id)
         document = db.get(NoticeDocument, message.document_id)
+        item = db.get(RuoloTributiReminderBatchItem, message.source_entity_id)
         monkeypatch.setattr(
             outbox.ruolo_source,
             "inspect",
-            lambda *args, **kwargs: (None, document, pdf(), message.source_digest),
+            lambda *args, **kwargs: (item, document, pdf(), message.source_digest),
         )
         assert len(outbox.verify(db, message, 1)) == 1
         revision = db.get(NoticeGenerationRevision, 1)
@@ -778,3 +780,97 @@ def test_concurrent_resend_preparations_create_one_revision_and_keep_failed_enve
         assert db.get(models.CommunicationMessage, identity).active_key is None
         assert db.get(models.CommunicationMessage, first).state == "draft"
         assert db.scalar(sa.select(sa.func.count()).select_from(models.CommunicationJob)) == 1
+
+
+def test_new_recipients_reserve_independently_on_real_postgres(postgres, tmp_path):
+    from app.modules.ruolo.notice_register_models import NoticeDocument
+
+    _, factory, (source_id, account_id, message_id) = postgres
+    with factory() as db:
+        original = db.get(models.CommunicationMessage, message_id)
+        number = original.notice_number
+        lot = PosteDispatchLot(title="Synthetic", created_by=1, postal_options={})
+        db.add(lot)
+        db.flush()
+        db.add(_postal_reservation(lot.id, source_id, number, f"GAIA {number}", "sent"))
+        db.flush()
+        original.state, original.active_key = "approved", number
+        db.flush()
+        digital_copy = _recipient_batch(db, tmp_path, source_id, number)
+        postal_copy = _recipient_batch(db, tmp_path, source_id, number)
+        target = NoticeDocument(
+            source_system="gaia_batch_item",
+            source_key=str(digital_copy.id),
+            document_number=number,
+            original_json={},
+        )
+        db.add(target)
+        db.flush()
+        message = models.CommunicationMessage(
+            source_entity_id=digital_copy.id, document_id=target.id, notice_number=number,
+            active_key=str(digital_copy.id), account_id=account_id, channel=original.channel,
+            account_digest=original.account_digest, source_digest=original.source_digest,
+            sender=original.sender, recipient="heir@example.org", subject=original.subject,
+            body=original.body, created_by=1, state="approved",
+        )
+        db.add(message)
+        postal_name = f"GAIA {number} EOTHER"
+        db.add(_postal_reservation(lot.id, postal_copy.id, number, postal_name, "address_pending"))
+        db.commit()
+
+        with pytest.raises(sa.exc.IntegrityError, match="Recipient copy reserved by Communications"):
+            with db.begin_nested():
+                db.add(_postal_reservation(lot.id, digital_copy.id, number, f"GAIA {number} EDUP", "address_pending"))
+                db.flush()
+
+        with pytest.raises(sa.exc.IntegrityError, match="Recipient copy already reserved"):
+            with db.begin_nested():
+                db.add(models.CommunicationMessage(
+                    source_entity_id=postal_copy.id, document_id=target.id, notice_number=number,
+                    active_key=str(postal_copy.id), account_id=account_id, channel=original.channel,
+                    account_digest=original.account_digest, source_digest=original.source_digest,
+                    sender=original.sender, recipient="other@example.org", subject=original.subject,
+                    body=original.body, created_by=1, state="approved",
+                ))
+                db.flush()
+
+
+def _recipient_batch(db, tmp_path, source_id, number):
+    item = seed_batch_item(db, tmp_path, content=pdf())
+    item.payload_json = {
+        **item.payload_json,
+        "notice_number": number,
+        "recipient_copy": {"source_item_id": str(source_id), "subject_id": str(uuid4())},
+    }
+    db.flush()
+    return item
+
+
+def _postal_reservation(lot_id, source_id, number, name, state):
+    snapshot = pdf()
+    return PosteDispatchItem(
+        lot_id=lot_id, batch_item_id=source_id, notice_number=number, shipment_name=name,
+        active_key=name, active_source_key=str(source_id), status=state, recipient={},
+        artifact=snapshot, artifact_sha256=sha256(snapshot), artifact_size=len(snapshot),
+    )
+
+
+def test_recipient_reservation_can_roll_back_until_copies_exist(postgres, tmp_path):
+    engine, factory, (source_id, _, message_id) = postgres
+    change = migration("20261201_1215_notice_recipient_copies.py")
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        change.downgrade()
+        change.upgrade()
+
+    with factory() as db:
+        message = db.get(models.CommunicationMessage, message_id)
+        copy = _recipient_batch(db, tmp_path, source_id, message.notice_number)
+        document_id = copy.id
+        db.commit()
+
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        with pytest.raises(RuntimeError, match="Sono presenti copie per destinatario"):
+            change.downgrade()
+
+    with factory() as db:
+        assert db.get(RuoloTributiReminderBatchItem, document_id).payload_json["recipient_copy"]

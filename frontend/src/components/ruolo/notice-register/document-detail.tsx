@@ -10,6 +10,7 @@ import { useRegisterResource } from "./use-register-resource";
 import { ReconciliationPanel } from "./reconciliation-panel";
 import { ReconciliationUndo } from "./reconciliation-undo";
 import { EligibilityPanel } from "./eligibility-panel";
+import { EditNoticeLink } from "@/components/ruolo/solleciti/edit-notice-link";
 import { AttemptForm } from "./attempt-form";
 
 function DocumentForms({ document, context }: { document: RegisterDetail; context: MutationContext }) {
@@ -26,14 +27,7 @@ function DocumentForms({ document, context }: { document: RegisterDetail; contex
 function DocumentContent({ document, context, canEdit, onSelect }: { document: RegisterDetail; context: MutationContext; canEdit: boolean; onSelect: (id: string) => void }) {
   const editable = canEdit && !document.reconciled_into_id;
   return <div className="space-y-4">
-    <header className={`${panelClass} space-y-3`}>
-      <h2 className="break-all text-2xl font-semibold">{document.document_number}</h2>
-      <p>{document.tax_code ?? "CF non disponibile"} | Emesso: {document.issued_on ?? "Data assente"}</p>
-      <p>Notifica: <strong>{NOTIFICATIONS[document.notification_state]}</strong> | Perfezionamento: {document.notification?.notified_on ?? "-"}</p>
-      <p className="text-sm text-gray-600">Origine: {document.source_system} | Versione: {document.version}</p>
-      <AnomalyLabels values={document.anomalies} />
-      <JsonDetails title="Documento originale (sola lettura)" value={document.original_json} />
-    </header>
+    <DocumentHeading document={document} editable={editable} />
     <EligibilityPanel token={context.token} documentId={document.id} />
     {document.reconciled_into_id && <section className={panelClass}><p>Scheda Poste riconciliata. Originale e storico restano consultabili; invii ed evidenze si trovano nel documento di destinazione.</p><button className="btn-secondary mt-3" onClick={() => onSelect(document.reconciled_into_id!)}>Apri documento riconciliato</button></section>}
     {editable && <DocumentForms document={document} context={context} />}
@@ -60,4 +54,16 @@ export function DocumentDetail({ token, documentId, canEdit, onSelect }: { token
     {resource.data && <DocumentContent key={`${resource.data.version}:${revision}`} document={resource.data} canEdit={canEdit} onSelect={onSelect}
       context={{ token, version: resource.data.version, onSaved }} />}
   </section>;
+}
+
+function DocumentHeading({ document, editable }: { document: RegisterDetail; editable: boolean }) {
+  return <header className={`${panelClass} space-y-3`}>
+      <h2 className="break-all text-2xl font-semibold">{document.document_number}</h2>
+      <p>{document.tax_code ?? "CF non disponibile"} | Emesso: {document.issued_on ?? "Data assente"}</p>
+      <p>Notifica: <strong>{NOTIFICATIONS[document.notification_state]}</strong> | Perfezionamento: {document.notification?.notified_on ?? "-"}</p>
+      <p className="text-sm text-gray-600">Origine: {document.source_system} | Versione: {document.version}</p>
+      {editable && document.source_system === "gaia_batch_item" && <EditNoticeLink itemId={document.source_key} />}
+      <AnomalyLabels values={document.anomalies} />
+      <JsonDetails title="Documento originale (sola lettura)" value={document.original_json} />
+    </header>;
 }

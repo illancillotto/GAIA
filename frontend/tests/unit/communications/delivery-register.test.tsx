@@ -85,3 +85,14 @@ it.each([["pending", "Copia in Inviati da archiviare"], ["done", "Copia in Invia
   expect(screen.getByText("Trasmesso al provider")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Reinvia" })).toBeNull();
 });
+
+
+it("opens the source notice of a sent dispatch for recipient changes", async () => {
+  mocks.api.mockResolvedValue({
+    items: [{ ...row, state: "submitted", editable_notice_id: "source-item" }], total: 1,
+  });
+  render(<DeliveryRegister token="token" />);
+  expect(await screen.findByRole("link", { name: "Modifica avviso" })).toHaveAttribute(
+    "href", "/ruolo/tributi/solleciti/modifica/source-item",
+  );
+});

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.models.application_user import ApplicationUser, ApplicationUserRole
 
-from . import ruolo_source
+from . import recipient_copies, ruolo_source
 from .pdf_access import WORKER_UID, ensure_worker_access
 from .policy import Conflict, digest
 from .postal_copies import DeliveryRequest
@@ -42,6 +42,11 @@ def preview(db, source_id, channel):
     return {"blockers": sorted(set(blocks.values())), "fingerprint": fingerprint}
 
 
+def locked_draft_source(db, payload, actor_id):
+    recipient_copies.lock_source(db, payload.source_entity_id)
+    return draft_source(db, payload, actor_id)
+
+
 def draft_source(db, payload, actor_id):
     override = payload.eligibility_override
     if override is None:
@@ -69,8 +74,14 @@ def verify_source(db, value, actor_id):
 
 def verify_delivery_source(db, value, actor_id):
     result = verify_source(db, value, actor_id)
+    item, _, _, _ = result
+    recipient_copies.validate_recipient(db, item, value)
+    _allow_worker_read(item)
+    return result
+
+
+def _allow_worker_read(item):
     if settings.app_env == "production" and os.geteuid() != WORKER_UID:
-        path = Path(result[0].generated_document_path)
+        path = Path(item.generated_document_path)
         if not ruolo_source.repo.is_remote_reminder_document_path(path):
             ensure_worker_access(path, Path(settings.ruolo_reminder_storage_path))
-    return result

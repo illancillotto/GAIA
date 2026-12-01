@@ -1,4 +1,15 @@
 # Sicurezza
+## Dati e autorizzazione delle copie per destinatario
+
+Solo un operatore abilitato a Ruolo e Utenze con
+`ruolo.tributi.manage_status` può creare la copia. GAIA risolve l’identità
+dalla scheda Utenze e confronta l’impronta dell’anteprima con il PDF che
+pubblica. Il recapito elettronico del destinatario viene verificato
+nell’approvazione e dal worker. Le credenziali personali ICATASTO
+dell’intestatario sono escluse dal PDF e dal corpo della copia. Il Registro
+mantiene la posizione tributaria originaria e conserva gli invii precedenti.
+[Contratto API](API_CONTRACT.md#copie-di-avviso-per-destinatario).
+
 
 ## Autorizzazione degli invii di prova
 

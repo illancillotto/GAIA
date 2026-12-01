@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { getSollecitiWorkspace, prepareSolleciti, reconcileSollecitiAccount, type WorkspaceFilters, type WorkspaceResult } from "@/lib/ruolo-solleciti-workspace-api";
+import { initialPosteNoticeFilters } from "@/lib/ruolo-notice-search";
 import { requestPosteJob } from "@/lib/ruolo-poste-dispatch-api";
 import { errorMessage } from "@/components/ruolo/poste-dispatch/labels";
 
 export function usePosteWorkspace(token: string) {
-  const [filters, setFilters] = useState<WorkspaceFilters>({ q: "", year: "2021", account: "all", stage: "all", page: 1 });
+  const [filters, setFilters] = useState<WorkspaceFilters>(initialPosteNoticeFilters);
   const [data, setData] = useState<WorkspaceResult | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [detailId, setDetailId] = useState<string | null>(null);

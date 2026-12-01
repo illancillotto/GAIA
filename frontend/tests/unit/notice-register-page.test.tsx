@@ -330,3 +330,14 @@ describe("posizioni e timeline", () => {
     await screen.findByText("Verifica archivio");
   });
 });
+
+it.each([true, false])("limits recipient changes of a GAIA document to editable sessions (%s)", async (editable) => {
+  auth.useSession.mockReturnValue(session({
+    grantedSectionKeys: editable ? ["ruolo.tributi.view", "ruolo.tributi.manage_status"] : ["ruolo.tributi.view"],
+  }));
+  document = noticeFixture({ source_system: "gaia_batch_item", source_key: "gaia-item" });
+  await openDocument();
+  const link = screen.queryByRole("link", { name: "Modifica avviso" });
+  if (editable) expect(link).toHaveAttribute("href", "/ruolo/tributi/solleciti/modifica/gaia-item");
+  else expect(link).toBeNull();
+});

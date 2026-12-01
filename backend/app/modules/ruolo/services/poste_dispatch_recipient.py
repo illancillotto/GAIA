@@ -26,7 +26,7 @@ _PROVINCE_RE = re.compile(r"^[A-Z]{2}$")
 class HeirDelivery(BaseModel):
     """Explicitly approved recipient copy; the financial notice remains unchanged."""
 
-    kind: Literal["heir"]
+    kind: Literal["heir", "coobligor"]
     source_item_id: UUID
     pdf_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     recipient: dict[str, str]
