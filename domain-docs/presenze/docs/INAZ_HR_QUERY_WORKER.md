@@ -44,3 +44,47 @@ INAZ_TEST_BROWSER=/usr/bin/google-chrome python -m pytest -q \
 ```
 
 La suite Chromium intercetta il tenant con pagine sintetiche e usa SQLite per le SELECT. Verifica home attiva, griglia popolata e vuota, paginazione, MFA, policy disabilitata, lock occupato e conservazione dello snapshot precedente se cambia lo schema. Per il collaudo del vault e della migration su PostgreSQL impostare `TEST_INAZ_HR_POSTGRES_URL` su un database isolato.
+
+## Acquisizione completa per la vista HR di GaTe
+
+`--month YYYY-MM` acquisisce tutti i rapporti, i contratti avventizi, le
+giornate e i movimenti del mese. `--recent` acquisisce in ordine il mese
+precedente e quello corrente secondo il calendario Europe/Rome. Entrambe le
+modalità accettano `--publish`. Il comando senza argomenti conserva il pilota.
+
+Applicare la migration `20261201_1700`. La policy SELECT mensile richiede
+`rapp_lavoro_ris`, `rapp_qualifica`, `qual`, `rapp_contratti`, `contratti`,
+`pr_rapp_giornortp`, `pr_rapp_riepgio` e `pr_causali`. Ogni query usa pagine
+di 100 righe ordinate per chiave crescente. Il criterio avventizio verifica
+`tipodip_ris = 'N'` e contratto con codice `3` durante il rapporto nel mese.
+La qualifica rimane un dato distinto.
+
+Per ciascun mese il worker sostituisce atomicamente
+`hr-personale-YYYY-MM.json` nella directory privata (file 0600) solo dopo la
+lettura completa. Restano sul worker i dettagli di giornate e causali. Con
+`--publish` invia a GaTe il riepilogo mensile e, per rapporto, azienda, matricola,
+categoria, indicatore avventizio e conteggi. Un errore HTTP interrompe il comando.
+Si può ripetere il mese. GaTe accetta lo snapshot più recente e conserva il
+consuntivo buoni dell'ufficio HR.
+
+Configurare sul worker `GATE_MOBILE_GATEWAY_BASE_URL` e
+`GATE_MOBILE_CONNECTOR_TOKEN` per il gateway GaTe. Dopo la migration 036 del
+gateway e il collaudo del consumer, verificare un mese con:
+
+```bash
+docker exec gaia-presenze-worker python -m app.modules.presenze.services.inaz_hr_query_worker --month 2026-11 --publish
+```
+
+Confrontare mese, data di rilevazione e organico nella console HR sul VPS.
+Le unità in `deploy/presenze/` programmano i due mesi ogni giorno alle 06:00
+Europe/Rome. Installare servizio e timer nella directory systemd di sistema,
+eseguire `systemctl daemon-reload` e abilitare `gaia-inaz-hr-month.timer` con
+`systemctl enable --now` dopo il collaudo. Per sospendere gli avvii usare
+`systemctl disable --now gaia-inaz-hr-month.timer`.
+
+Se INAZ mostra la richiesta esplicita di cambio password, il worker registra
+l'avviso in Elaborazioni e sospende i login automatici successivi. Il pulsante
+**Test** segnala lo stesso evento (HTTP 428). Cambiare la password sul portale,
+salvarla con **Modifica** e verificare con **Test**. Anche un test autenticato
+della stessa credenziale chiude l'avviso osservato. MFA e CAPTCHA seguono il
+percorso di verifica interattiva.

@@ -11,6 +11,8 @@ from inaz_kb.portal_login import HOST, Credentials, login_page
 from inaz_kb.portal_service import PortalService
 from playwright.async_api import async_playwright
 
+from .inaz_hr_password import PasswordChangeRequired, login_state
+
 
 class HrTransport(WorkerTransport):
     async def execute_select(self, policy, sql):
@@ -49,16 +51,33 @@ async def isolate_home(browser, tenant):
 
 async def acquire(service, browser, credentials):
     context = await browser.new_context(service_workers="block", accept_downloads=False)
-    await context.new_page()
-    service.transport = HrTransport(browser, credentials)
+    page = await context.new_page()
+    service.transport = WorkerTransport(browser, credentials)
     login = await asyncio.wait_for(service.transport.login(service.policy), 45)
-    if login["authentication_state"] != "authenticated":
-        raise PermissionError("Autenticazione INAZ HR incompleta")
+    state = await login_state(login, page, service.policy["tenant_path"])
+    ensure_authenticated(state)
     await isolate_home(browser, service.policy["tenant_path"])
+
+
+def ensure_authenticated(state):
+    if state == "password_change_required":
+        raise PasswordChangeRequired
+    if state != "authenticated":
+        raise PermissionError("Autenticazione INAZ HR incompleta")
+
+
+async def pilot_months(service):
+    service.transport = HrTransport(
+        service.transport.browser, service.transport.authenticator.credentials
+    )
     await run_months(service, True)
 
 
 async def run_worker(private: Path, username: str, password: str) -> None:
+    await run_acquisition(private, Credentials(username, password), pilot_months)
+
+
+async def run_acquisition(private, credentials, collect):
     service = PortalService(private)
     policy = service.policy
     if not (
@@ -73,6 +92,7 @@ async def run_worker(private: Path, username: str, password: str) -> None:
         async with async_playwright() as driver:
             browser = await driver.chromium.launch(headless=True)
             try:
-                await acquire(service, browser, Credentials(username, password))
+                await acquire(service, browser, credentials)
+                await collect(service)
             finally:
                 await browser.close()

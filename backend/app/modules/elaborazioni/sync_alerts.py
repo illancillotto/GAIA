@@ -26,11 +26,13 @@ from app.models.sync_job import SyncJob
 from app.models.wc_sync_job import WCSyncJob
 from app.modules.elaborazioni.step.models import StepSyncJob
 from app.modules.operazioni.models.gate_mobile_sync_run import GateMobileSyncRun
+from app.modules.presenze.inaz_hr_models import InazHrCredential
 from app.modules.presenze.models import (
     PresenzeAutoSyncConfig,
     PresenzeCredential,
     PresenzeSyncJob,
 )
+from app.modules.presenze.services.inaz_hr_password import PASSWORD_MESSAGE
 from app.modules.utenze.anpr.models import AnprJobRun
 
 FAILED_STATUSES = {"failed", "error", "cancelled", "partial", "completed_with_errors"}
@@ -147,9 +149,21 @@ def _inaz_configuration_alerts(db: Session) -> list[SyncAlert]:
     ]
 
 
-def collect_sync_alerts(db: Session) -> list[SyncAlert]:
-    alerts = [alert for source in SYNC_SOURCES for alert in _job_alerts(db, source)]
-    alerts.extend(_inaz_configuration_alerts(db))
+def _hr_password_alerts(db: Session) -> list[SyncAlert]:
+    return [
+        SyncAlert(
+            id=f"inaz-hr:password:{at.isoformat()}", service="INAZ HR", message=PASSWORD_MESSAGE
+        )
+        for at in db.scalars(
+            select(InazHrCredential.password_change_required_at).where(
+                InazHrCredential.password_change_required_at.is_not(None)
+            )
+        )
+    ]
+
+
+def _planner_alerts(db: Session) -> list[SyncAlert]:
+    alerts = []
     for config in db.execute(
         select(CatastoRuoloAutoSyncConfig.id, CatastoRuoloAutoSyncConfig.updated_at).where(
             CatastoRuoloAutoSyncConfig.last_error_message.is_not(None),
@@ -163,6 +177,14 @@ def collect_sync_alerts(db: Session) -> list[SyncAlert]:
                 message="Il pianificatore segnala un errore: verificare la sincronizzazione.",
             )
         )
+    return alerts
+
+
+def collect_sync_alerts(db: Session) -> list[SyncAlert]:
+    alerts = [alert for source in SYNC_SOURCES for alert in _job_alerts(db, source)]
+    alerts.extend(_inaz_configuration_alerts(db))
+    alerts.extend(_hr_password_alerts(db))
+    alerts.extend(_planner_alerts(db))
     for job_id in db.scalars(
         select(PresenzeSyncJob.id).where(
             PresenzeSyncJob.status == "running",
