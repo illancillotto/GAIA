@@ -1,4 +1,12 @@
 # Changelog
+## 1 dicembre 2026 · Modifica avviso
+
+Il flusso crea copie per eredi o coobbligati di avvisi GAIA definitivi,
+ritira l’originale dalle code e conserva le evidenze pregresse. Poste
+usa una prenotazione per destinatario. PEC ed email del 2021 usano
+l’identità della copia e i recapiti di Utenze.
+[Procedura e stati](../../domain-docs/ruolo/docs/EREDI_AVVISI_2021_2026-11-06.md#modifica-avviso).
+
 
 ## Ricevute nella scheda dell’avviso
 

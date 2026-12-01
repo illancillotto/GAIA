@@ -1,4 +1,14 @@
 # Avvisi per CF/P.IVA, anno e account Poste — 6 novembre 2026
+## Modifica dell’intestatario di una copia
+
+Dal dettaglio di un PDF definitivo, anche per un invio già registrato,
+**Modifica avviso** apre la ricerca o creazione del destinatario in Utenze.
+Il salvataggio ritira l’originale dalle preparazioni e conserva lo storico.
+La lista individua le copie per riferimento di consegna e mostra l’identità
+del destinatario. Se la bozza originale è già sul portale, il job Poste la
+rimuove prima che la nuova copia possa essere preparata.
+[Procedura e stati](EREDI_AVVISI_2021_2026-11-06.md#modifica-avviso).
+
 
 ## Stato e scopo
 

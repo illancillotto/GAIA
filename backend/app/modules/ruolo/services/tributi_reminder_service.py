@@ -45,6 +45,7 @@ from app.modules.ruolo.services.notice_payment_deadline import (
     payment_deadline_fields,
     payment_deadline_html,
 )
+from app.modules.ruolo.services.notice_recipient_presentation import notice_recipient_html
 from app.modules.ruolo.services.partitario_by_avviso import partitario_by_avviso
 from app.modules.ruolo.services.partitario_dialog import usable_partitario_text
 from app.modules.ruolo.services.td896 import TD896_DOCUMENT_CODE as _BOLLETTINO_TD_CODE
@@ -603,9 +604,7 @@ body {{ margin: 0; color: #1c2633; font-family: Arial, Helvetica, sans-serif; fo
       <b>E-mail</b><span>catasto@bonificaoristanese.it</span><b>PEC</b><span>protocollo.cbo@pec.it</span>
     </div></div>
     <div class="card"><h2>Destinatario avviso</h2><div class="body">
-      <div class="recipient">{html.escape(field_values['Denominazione'])}</div>
-      <p>{html.escape(field_values['INDIRIZZO'])}<br>{html.escape(' '.join(value for value in (field_values['CAP'], field_values['CITTA'], field_values['PROVINCIA']) if value and value != '-'))}</p>
-      <div class="kv"><b>Codice fiscale</b><span>{html.escape(field_values['CodFiscale'])}</span></div>
+      {notice_recipient_html(payload, field_values)}
     </div></div>
   </div>
   <div class="pay-band">

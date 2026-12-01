@@ -21,6 +21,7 @@ from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDisp
 from app.modules.ruolo.services import notice_pdf_regeneration as regeneration
 from app.modules.ruolo.services import poste_dispatch_accounts as accounts
 from app.modules.ruolo.services import poste_dispatch_recipient as recipients
+from app.modules.ruolo.services.notice_recipient_pending import original_poste_pending
 from app.modules.ruolo.services.poste_dispatch_state import (
     DispatchConflict,
     DispatchNotFound,
@@ -62,15 +63,23 @@ DocumentReader = Callable[[RuoloTributiReminderBatchItem], bytes]
 
 
 def read_batch_document(db: Session, item: RuoloTributiReminderBatchItem, actor_id: int) -> bytes:
+    path = _shipment_document_path(db, item, actor_id)
+    if repo.is_remote_reminder_document_path(path):
+        return repo.read_remote_reminder_document(path)
+    return path.read_bytes()
+
+
+def _shipment_document_path(db, item, actor_id):
+    payload = item.payload_json or {}
+    if payload.get("recipient_copy") and original_poste_pending(db, payload["notice_number"]):
+        raise DispatchConflict("Attendi la rimozione della bozza originale su Poste")
     try:
         path = regeneration.ensure_batch_item_document(db, item, actor_id=actor_id)
     except regeneration.RegenerationFailed as exc:
         raise DispatchConflict(f"PDF del sollecito non ricostruibile: {exc}") from exc
     if path is None or path.suffix.lower() != ".pdf":
         raise DispatchConflict("Sollecito senza PDF definitivo: non spedibile da GAIA")
-    if repo.is_remote_reminder_document_path(path):
-        return repo.read_remote_reminder_document(path)
-    return path.read_bytes()
+    return path
 
 
 def _candidate_query():
@@ -155,7 +164,7 @@ def create_lot(
         db.scalars(
             select(RuoloTributiReminderBatchItem).where(
                 RuoloTributiReminderBatchItem.id.in_(batch_item_ids)
-            )
+            ).order_by(RuoloTributiReminderBatchItem.id).with_for_update()
         )
     )
     if len(items) != len(batch_item_ids):

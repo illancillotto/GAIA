@@ -5,6 +5,8 @@ import unicodedata
 
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson
 
+from .recipient_copies import recipient_id
+
 
 def _component(value: str | None) -> str:
     ascii_name = unicodedata.normalize("NFKD", value or "").encode("ascii", "ignore").decode()
@@ -12,7 +14,7 @@ def _component(value: str | None) -> str:
 
 
 def _holder(db, source) -> str:
-    subject_id = source.subject_id
+    subject_id = recipient_id(source)
     if subject_id is None:
         return _component(source.display_name)
     person = db.get(AnagraficaPerson, subject_id)

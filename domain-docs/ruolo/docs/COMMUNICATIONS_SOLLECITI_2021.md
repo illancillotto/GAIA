@@ -1,4 +1,14 @@
 # Invio PEC/email dei solleciti2021
+## Copie per eredi e coobbligati
+
+Aprire **Modifica avviso** nel compositore o nel registro degli invii.
+Dopo il salvataggio, **PEC** ed **Email** aprono l’elenco filtrato per
+numero avviso. Scegliere la riga del nuovo destinatario e verificarne il
+recapito in Utenze, il PDF e il testo. La composizione della copia omette
+gli accessi personali ICATASTO. L’email rimane una comunicazione di cortesia
+e l’invio segue i controlli del canale.
+[Procedura completa](EREDI_AVVISI_2021_2026-11-06.md#modifica-avviso).
+
 
 ## Invio ordinario e facsimili dal 30 novembre 2026
 

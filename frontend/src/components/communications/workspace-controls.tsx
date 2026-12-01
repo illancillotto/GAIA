@@ -1,5 +1,6 @@
 "use client";
 
+import { EditNoticeLink } from "@/components/ruolo/solleciti/edit-notice-link";
 import { PAYMENT_BADGES, PaymentStatusBadges } from "@/components/ruolo/payment-status-badges";
 import { MessageBodyEditor } from "./message-body-editor";
 import { EligibilityOverrideAction } from "./eligibility-override";
@@ -87,7 +88,7 @@ export function NewCommunication({ workspace, channel, canEdit, token, superAdmi
   const template = useTemplateComposition({ token, sourceId: selected?.id || "", channel, templates: data.templates, compose, setCompose });
   const repair = useSourceRepair(token, selected?.id || "", compose.expected_source_sha256, template.retry);
   if (!selected || !canEdit) return <div className="space-y-2 p-4"><h2 className="text-lg font-semibold">Composizione e documento</h2><p className="text-sm text-slate-600">Clicca un avviso nell&apos;elenco: qui troverai i campi dell&apos;avviso selezionato e l&apos;anteprima del PDF.</p></div>;
-  return <section aria-label="Nuova comunicazione" className="min-w-0 space-y-3 rounded-2xl border bg-white p-3"><header><h2 className="font-semibold">Componi avviso {selected.notice_number}</h2><p className="break-words text-sm"><strong>{selected.display_name}</strong> · CF {selected.tax_code} · {selected.year} · {selected.amount} €</p></header>
+  return <section aria-label="Nuova comunicazione" className="min-w-0 space-y-3 rounded-2xl border bg-white p-3"><CommunicationNoticeHeading notice={selected} />
       <EligibilityNotice workspace={workspace} selected={selected} token={token} channel={channel} superAdmin={superAdmin} template={template} repair={repair} />
       <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <label className="block min-w-0">Account<select className="mt-1 block w-full rounded border p-2" value={compose.account_id} onChange={(event) => setCompose({ ...compose, account_id: event.target.value })}><option value="">Predefinito autorizzato</option>{data.accounts.filter((account) => account.channel === channel).map((account) => <option value={account.id} key={account.id}>{account.name} · {account.sender}</option>)}</select></label>
@@ -116,4 +117,8 @@ function EligibilityNotice({ workspace, selected, token, channel, superAdmin, te
       {template.blocked && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900"><strong>Invio bloccato:</strong> {template.blocked}. Verifica la posizione nel Registro avvisi e aggiorna gli stati.</p>}
       {superAdmin && (template.blocked || !template.templateId) && <EligibilityOverrideAction key={`${selected.id}:${channel}:${template.templateId}:${repair.revision}`} sourceId={selected.id} channel={channel} token={token} create={workspace.createOverride} ready={[template.textReady, !repair.busy, !workspace.status.busy, compose.expected_source_sha256, compose.recipient].every(Boolean)} />}
   </>;
+}
+
+function CommunicationNoticeHeading({ notice }: { notice: Candidate }) {
+  return <header><h2 className="font-semibold">Componi avviso {notice.notice_number}</h2><p className="break-words text-sm"><strong>{notice.display_name}</strong> · CF {notice.tax_code} · {notice.year} · {notice.amount} €</p>{notice.document_state === "generated" && <EditNoticeLink itemId={notice.id} />}</header>;
 }

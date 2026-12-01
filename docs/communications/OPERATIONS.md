@@ -1,4 +1,28 @@
 # Manuale operativo
+## Modificare il destinatario di un avviso
+
+Da **Registro invii** o dal compositore aprire **Modifica avviso**,
+selezionare o creare il destinatario in Utenze e confermare la copia
+dopo aver letto il PDF. Le bozze annullabili dell’originale escono dalle
+code. Quando l’originale ha già una bozza su Poste, attendere la rimozione
+indicata dopo il salvataggio. Se la cancellazione si ferma, controllare
+l’esito del lotto prima di riprendere la preparazione. Le ricevute degli
+invii precedenti si consultano dal registro.
+[Procedura e stati](../../domain-docs/ruolo/docs/EREDI_AVVISI_2021_2026-11-06.md#modifica-avviso).
+
+
+### Migrazione e ripristino
+
+Applicare la migrazione Alembic `20261201_1215` sul ramo
+`incass_incremental` prima di abilitare la nuova pagina. Verificare che
+backend e worker Communications leggano le copie, che il worker Poste possa
+confermare l’annullamento di una bozza e che il nuovo frontend ritrovi
+l’avviso nel canale scelto. Usare dati fittizi per il collaudo del trasporto.
+
+Il downgrade della migrazione è consentito finché il Registro è privo di
+copie create con questa funzione. Quando esistono copie, mantenere la
+compatibilità di backend e worker con l’identità del destinatario e
+pianificare il ripristino senza perdere documenti o ricevute.
 
 ## Verificare SMTP e IMAP di una casella
 

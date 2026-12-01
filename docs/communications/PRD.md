@@ -1,4 +1,12 @@
 # GAIA Communications — PRD
+## Copie per eredi e coobbligati
+
+L’operatore può prendere un PDF definitivo GAIA da preparare o già spedito e
+crearne una copia con un destinatario di Utenze. La copia contiene la qualifica,
+conserva i riferimenti di pagamento e segue l’approvazione del canale. GAIA
+ritira le preparazioni dell’originale e conserva gli invii nello storico.
+[Procedura operatore](../../domain-docs/ruolo/docs/EREDI_AVVISI_2021_2026-11-06.md#modifica-avviso).
+
 
 ## Accessi archivio nel corpo — rilascio CED del 17 novembre 2026
 

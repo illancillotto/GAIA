@@ -30,8 +30,8 @@ def complete_portal_snapshot(db, identity, expected_sha, actor_id):
         .with_for_update()
     )
     item = ruolo_source.source_item(db, identity)
-    if item.status != "generated" or item.years_json != [2021]:
-        raise Conflict("Revisione disponibile solo per PDF definitivi 2021")
+    if not _can_add_portal_access(item):
+        raise Conflict("Revisione disponibile solo per PDF definitivi 2021 degli intestatari originali")
     document = _lock_revisable_document(db, item)
     original = ruolo_source.read_pdf(item)
     if sha256(original) != expected_sha:
@@ -84,6 +84,14 @@ def complete_portal_snapshot(db, identity, expected_sha, actor_id):
     )
     db.flush()
     return {"source_sha256": sha256(content)}
+
+
+def _can_add_portal_access(item):
+    return (
+        item.status == "generated"
+        and item.years_json == [2021]
+        and not (item.payload_json or {}).get("heir_delivery")
+    )
 
 
 def _lock_revisable_document(db, item):

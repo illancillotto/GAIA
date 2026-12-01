@@ -21,10 +21,12 @@ from app.modules.ruolo.services.notice_communication_fields import (
     template_variables as template_variables,
 )
 from app.modules.ruolo.services.notice_eligibility import _step_assigned_avviso_ids
-from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson
+from app.modules.ruolo.services.notice_recipient_presentation import recipient_tax_code
+from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson, AnagraficaSubject
 from app.modules.utenze.services.electronic_contacts import contact_columns, contact_values
 from app.services.nas_connector import NasConnectorError
 
+from . import recipient_copies
 from .candidate_states import (
     channel_messages,
     filter_postal_shipments,
@@ -35,7 +37,7 @@ from .candidate_states import (
 from .models import CommunicationMessage
 from .pdf_access import source_error
 from .policy import Conflict, Missing, digest, sha256
-from .postal_copies import DeliveryRequest, delivery_eligibility
+from .postal_copies import DeliveryRequest, resolve_delivery_review
 from .source_validation import definitive_number
 
 
@@ -51,11 +53,17 @@ def source_item(db, identity):
 
 
 def contacts(db, item):
-    return contact_values(db, item.subject_id)
+    return contact_values(db, recipient_copies.recipient_id(item))
 
 
 def read_pdf(item) -> bytes:
     """Read only: missing or regenerated files never cause an implicit generation."""
+    content = _read_pdf_bytes(item)
+    recipient_copies.check_snapshot(item, content)
+    return content
+
+
+def _read_pdf_bytes(item) -> bytes:
     path = item.generated_document_path
     if not path or Path(path).suffix.lower() != ".pdf":
         raise Conflict("PDF definitivo assente")
@@ -146,7 +154,7 @@ def inspect(db, identity, *, own_message_id=None):
     if item.status != "generated" or item.years_json != [2021]:
         raise Conflict("Sono ammessi solo PDF definitivi dell'annualità 2021")
     document = _document(db, item)
-    review = delivery_eligibility(db, item, document, request)
+    review = resolve_delivery_review(db, item, document, request)
     business = _positions(review, item)
     content = read_pdf(item)
     fingerprint = digest(
@@ -191,13 +199,13 @@ def _candidate_query(db, filters, channel):
         select(
             item,
             RuoloTributiReminderBatch.title,
-            *contact_columns(item.subject_id).values(),
+            *contact_columns(AnagraficaSubject.id).values(),
             assigned.label("step_assigned"),
         )
         .join(RuoloTributiReminderBatch, item.batch_id == RuoloTributiReminderBatch.id)
-        .outerjoin(person, person.subject_id == item.subject_id)
-        .outerjoin(company, company.subject_id == item.subject_id)
-        .where(year)
+        .outerjoin(AnagraficaSubject, recipient_copies.recipient_join(item, AnagraficaSubject))
+        .outerjoin(person).outerjoin(company)
+        .where(year, item.payload_json["recipient_replaced"].as_boolean().is_not(True))
     )
     if filters.get("step_assigned") is not None:
         query = query.where(assigned == filters["step_assigned"])
@@ -221,7 +229,7 @@ def _candidate_filters(query, filters, channel):
         query = query.where(
             or_(
                 item.display_name.ilike(term, escape="\\"),
-                item.codice_fiscale.ilike(term, escape="\\"),
+                recipient_copies.matches_tax_code(item, term),
                 cast(item.payload_json["notice_number"], String).ilike(term),
             )
         )
@@ -256,7 +264,7 @@ def _message_filters(query, filters, channel):
 
 
 def _contact_filters(query, filters, channel):
-    columns = contact_columns(RuoloTributiReminderBatchItem.subject_id)
+    columns = contact_columns(AnagraficaSubject.id)
     fields = (
         ("has_contact", columns[channel]),
         ("has_pec", columns["pec"]),
@@ -307,7 +315,7 @@ def _candidate_row(row, states, message):
         "batch_title": title,
         "notice_number": (item.payload_json or {}).get("notice_number"),
         "display_name": item.display_name,
-        "tax_code": item.codice_fiscale,
+        "tax_code": recipient_tax_code(item),
         "year": 2021,
         "amount": (item.payload_json or {}).get("notice_total_amount") or item.saldo_amount,
         "email": email,

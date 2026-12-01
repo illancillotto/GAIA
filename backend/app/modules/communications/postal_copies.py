@@ -11,6 +11,7 @@ from app.modules.ruolo.services.notice_eligibility import NoticeEligibility
 
 from .models import CommunicationMessage
 from .policy import Conflict
+from .recipient_copies import reviewed_attempts
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,13 @@ def _postal_attempts(db, item, number):
             raise Conflict("Raccomandata collegata a un documento diverso o non verificato")
         result.add(row.id)
     return result
+
+
+def resolve_delivery_review(db, item, document, request):
+    if (item.payload_json or {}).get("recipient_copy"):
+        allowed = reviewed_attempts(db, item, document, request)
+        return DeliveryReview(db, frozenset(allowed), document.id, request=request)
+    return delivery_eligibility(db, item, document, request)
 
 
 def delivery_eligibility(db, item, document, request):

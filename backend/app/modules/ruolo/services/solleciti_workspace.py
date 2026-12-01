@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.ruolo.models import RuoloTributiReminderBatchItem as Item
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
+from app.modules.ruolo.services.notice_recipient_presentation import recipient_tax_code
 from app.modules.ruolo.services.reminder_batch_overview import sendable
 from app.modules.ruolo.services.reminder_batch_poste import dispatches_by_notice
 from app.modules.ruolo.services.tributi_reminder_service import notice_total_amount
@@ -46,9 +47,17 @@ def _items(db: Session):
         db.scalars(
             select(Item)
             .join(ranked, ranked.c.id == Item.id)
-            .where(ranked.c.rank == 1, Item.status != "archived")
+            .where(ranked.c.rank == 1, _visible_in_workspace())
         )
     )
+
+
+def _visible_in_workspace():
+    prior_post = select(PosteDispatchItem.id).where(
+        PosteDispatchItem.batch_item_id == Item.id, PosteDispatchItem.status == "sent"
+    ).exists()
+    historical = Item.payload_json["recipient_replaced"].as_boolean().is_(True) & prior_post
+    return (Item.status != "archived") | historical
 
 
 def _assignments(db: Session):
@@ -100,15 +109,28 @@ def _document(item):
     return {
         "item_id": item.id,
         "batch_id": item.batch_id,
-        "codice_fiscale": item.codice_fiscale,
+        "codice_fiscale": recipient_tax_code(item),
         "label": item.display_name or item.codice_fiscale,
         "years": sorted(set(item.years_json or [])),
         "document_status": item.status,
         "amount": float(notice_total_amount(item.payload_json or {})),
-        "download_url": f"/ruolo/tributi/solleciti/items/{item.id}/download"
-        if sendable(item)
-        else None,
+        "download_url": _download_url(item),
     }
+
+
+def _download_url(item):
+    archived_copy_source = (item.payload_json or {}).get("recipient_replaced") and item.generated_document_path
+    if sendable(item) or archived_copy_source:
+        return f"/ruolo/tributi/solleciti/items/{item.id}/download"
+    return None
+
+
+def _ready_for_poste(item, assignments):
+    payload = item.payload_json or {}
+    original_assigned = payload.get("recipient_copy") and any(
+        row["status"] != "sent" for row in assignments.get(payload.get("notice_number"), [])
+    )
+    return sendable(item) and not original_assigned
 
 
 def _row(item, assignments, history):
@@ -117,7 +139,7 @@ def _row(item, assignments, history):
     reference = payload.get("heir_delivery", {}).get("reference", number)
     ownership = _ownership(assignments.get(reference, []))
     document = _document(item)
-    ready = document["download_url"] is not None
+    ready = _ready_for_poste(item, assignments)
     if ownership["stage"] == "available" and not ready:
         ownership["stage"] = "review"
     return {

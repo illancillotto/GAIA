@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_active_user
@@ -46,9 +46,7 @@ def _dispatch_fields(job, message, db, user):
     return select(
         job.id,
         job.created_at,
-        message.id.label("message_id"),
-        message.notice_number,
-        message.recipient,
+        *_dispatch_identity(message, db, user),
         message.sender,
         message.channel,
         message.state,
@@ -63,6 +61,14 @@ def _dispatch_fields(job, message, db, user):
             can_access_section(db, user, "ruolo.tributi.manage_status"),
         ).label("can_resend"),
     )
+
+
+def _dispatch_identity(message, db, user):
+    editable = (user.module_utenze or user.is_super_admin) and can_access_section(
+        db, user, "ruolo.tributi.manage_status"
+    )
+    source = message.source_entity_id if editable else literal(None)
+    return message.id.label("message_id"), message.notice_number, message.recipient, source.label("editable_notice_id")
 
 
 def _receipts(user):

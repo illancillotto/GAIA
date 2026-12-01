@@ -1,4 +1,16 @@
 # Architettura
+## Prenotazioni per destinatario
+
+Le comunicazioni ordinarie usano il numero avviso come `active_key`.
+**Modifica avviso** registra la singola copia come nuovo elemento Ruolo
+con lo stesso numero finanziario e un proprio identificativo. Per le
+copie PEC/email, `active_key` è l’UUID dell’elemento. La migrazione
+`20261201_1215` usa il lock transazionale sul numero per coordinare
+prenotazioni indipendenti fra copie e bloccare una seconda prenotazione
+incompatibile della stessa copia. La creazione della bozza digitale e il
+ritiro dell’originale si coordinano tramite lock sull’elemento Ruolo.
+[Contratto API](API_CONTRACT.md#copie-di-avviso-per-destinatario).
+
 
 ## Accessi per email/PEC — rilasciati sul CED il 17 novembre 2026
 

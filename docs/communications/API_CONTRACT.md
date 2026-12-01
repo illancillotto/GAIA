@@ -1,4 +1,29 @@
 # Contratto API
+## Copie di avviso per destinatario
+
+- `GET /ruolo/tributi/solleciti/items/{item_id}/modifica` restituisce
+  `number` e `name` dell’intestatario originario.
+- `POST /ruolo/tributi/solleciti/items/{item_id}/modifica/anteprima` accetta
+  `subject_id` di Utenze e `role` (`heir` o `coobligor`). Restituisce
+  il PDF con `Cache-Control: private, no-store` e `X-Notice-SHA256`.
+- `POST /ruolo/tributi/solleciti/items/{item_id}/modifica` richiede gli
+  stessi campi e `sha256` dell’anteprima. Restituisce `item_id` della
+  copia e `original_poste_pending`. Un’anteprima superata, una seconda
+  intestazione per la stessa persona o un esito originale ancora incerto
+  producono un conflitto. Ripetere la conferma della stessa copia riusa
+  il documento già salvato.
+- `GET /communications/register` nella vista `dispatches` restituisce
+  `editable_notice_id` agli operatori con accesso alla modifica. Nei candidati
+  PEC/email del 2021 le copie espongono l’identità e i recapiti del
+  destinatario. L’approvazione ricontrolla recapito, impronta, eleggibilità e
+  prenotazione.
+
+Il nome dell’allegato principale PEC riprende il nominativo del destinatario della copia.
+
+Le tre route Ruolo richiedono entrambi i moduli Ruolo e Utenze oltre a
+`ruolo.tributi.view` e `ruolo.tributi.manage_status`.
+[Procedura operatore](../../domain-docs/ruolo/docs/EREDI_AVVISI_2021_2026-11-06.md#modifica-avviso).
+
 
 ## Candidati e comandi di collaudo · 30 novembre 2026
 
