@@ -18,6 +18,19 @@ Per PEC ed email accettate dal server SMTP, il worker salva nella casella mitten
 
 **Archiviazione in Inviati** e **Acquisizione sottocartelle ricevute** compaiono tra le attività di servizio. Sulle caselle Aruba interessate le cartelle di destinazione sono `INBOX.Inviata` (PEC) e `INBOX.Sent` (email). GAIA legge anche le sottocartelle Accettazione, Accettazioni, Consegna, Consegne, Ricevute, DSN e Receipts quando presenti. Ogni cartella ha un cursore indipendente. La prima scansione parte dalla data del primo tentativo archiviato da GAIA per la casella. Le ricevute PEC richiedono la CA di fiducia e l’impronta approvata del firmatario per la correlazione automatica. Gli amministratori possono consultare nel registro anche le ricevute archiviate come non verificate. Per l’email, un rapporto di consegna o mancata consegna compare se il provider lo ha prodotto e la casella lo contiene.
 
+## Ricevute nella scheda dell’avviso
+
+Nel compositore, **Ricevute PEC** indica acquisizione, esito ed eventuale causa di mancata consegna disponibile. **Aggiorna ricevute** interroga l’archivio GAIA. **Apri registro per questo avviso** apre la vista Ricevute con numero esatto e canale precompilati. Per le email la scheda presenta i rapporti del gestore disponibili. Gli originali associati all’invio si scaricano in formato EML.
+
+Le PEC acquisite prima dell’attivazione del riquadro possono essere riprese dalla stessa casella con il comando seguente, eseguito dall’ambiente backend. Senza `--apply` stampa il numero dei nuovi indizi. Con `--apply` registra le possibili corrispondenze per le ricevute storiche. Una seconda esecuzione evita i duplicati.
+
+```bash
+python -m app.modules.communications.receipt_review_backfill --account-id "$COMMUNICATIONS_ACCOUNT_ID"
+python -m app.modules.communications.receipt_review_backfill --account-id "$COMMUNICATIONS_ACCOUNT_ID" --apply
+```
+
+**Ricevuta da verificare** indica una corrispondenza possibile tra casella, ID tecnico e destinatario. La validazione della firma e l’associazione con valore di evidenza seguono il flusso di verifica PEC.
+
 ## Permessi del PDF prima della spedizione
 
 Per una PEC o email con PDF locale, in produzione GAIA verifica durante la validazione, l’approvazione e l’accodamento che l’utente del worker (UID/GID 10001) possa aprire il file. Backend e worker devono vedere lo stesso archivio sotto `RUOLO_REMINDER_STORAGE_PATH`. Sul volume condiviso il backend usa le utilità Linux del pacchetto `acl` per concedere, quando necessario, il solo attraversamento delle cartelle e la sola lettura del singolo PDF. Il controllo finale apre nuovamente il file con l’identità del worker. La procedura rifiuta i collegamenti simbolici lungo il percorso sotto l’archivio, i file con più hard link e le ACL con permessi mascherati che richiedono un intervento manuale.
@@ -85,8 +98,7 @@ utenza/PIN richieste fuori dai blocchi condizionali restano obbligatorie.
    Leggere il testo e controllare logo e link. Per correggerli aprire **Modifica testo e layout**.
    L’anteprima si può richiudere per passare al PDF sottostante.
    **Crea bozza e snapshot PDF** salva i dati del messaggio e una copia del PDF appena visualizzato.
-   Se il documento è cambiato, riaprirlo e verificarlo. Per spedire, verificare i dati attuali,
-   controllare gli allegati, completare la checklist e premere **Conferma e approva**.
+   Se il documento è cambiato, riaprirlo e verificarlo. Controllare destinatario, messaggio e allegati, quindi premere **Conferma e approva**. GAIA verifica i dati e registra l’approvazione con un solo comando dell’operatore.
    Solo **Invia PEC** o **Invia Email** accoda la spedizione.
 6. Ogni modifica richiede nuova attestazione del rendering PDF e approvazione individuale. Il
    messaggio viene archiviato con HTML, testo semplice e logo incorporato.
@@ -180,9 +192,8 @@ Il test SMTP/IMAP non invia messaggi; la connessione reale richiede autorizzazio
    recapito, account e template/testo, quindi creare bozza e snapshot.
 3. Nel pannello destro, sotto i campi, esaminare ogni pagina di tutti i PDF: zoom/fit/navigazione/fullscreen
    e nuova scheda autenticata. Verificare nome, versione, dimensione e hash.
-4. Verificare dati attuali; confermare gli otto controlli e approvare.
-5. Invia PEC/Email accoda il worker. Monitorare stati e ricevute, senza
-   interpretare submitted come consegna o perfezionamento legale.
+4. Premere **Conferma e approva**. GAIA verifica i dati attuali e registra la conferma individuale.
+5. **Invia PEC** o **Invia Email** accoda il lavoro. Usare **Aggiorna stati** per vedere il nuovo esito nell’elenco e nella scheda. **PEC già inviata · in attesa di ricevute** indica l’accettazione SMTP. Per la consegna consultare la relativa ricevuta.
 6. Modifiche prima di queued richiedono nuova approvazione. Sorgente rigenerata:
    annullare prima di sending e creare nuova revisione. Snapshot inviato immutabile.
 
@@ -243,7 +254,7 @@ Guida e report: CONTACT_CLASSIFICATION_2026-11-04.md.
 
 ## Anteprima immediata — 4 novembre 2026
 
-Il PDF si carica subito cliccando la riga o selezionando la checkbox, anche senza account. Per un errore usare Riprova anteprima. Se la creazione restituisce PDF modificato, riaprire l’avviso e ricontrollare il documento. La consultazione non sostituisce la checklist individuale.
+Il PDF si carica subito cliccando la riga o selezionando la checkbox, anche senza account. Per un errore usare Riprova anteprima. Se la creazione restituisce PDF modificato, riaprire l’avviso e ricontrollare il documento. La spedizione richiede l’approvazione individuale.
 
 Dettagli: [SOURCE_PREVIEW_2026-11-04](SOURCE_PREVIEW_2026-11-04.md).
 

@@ -2,12 +2,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import RegisterPage from "@/app/ruolo/tributi/solleciti/registro/page";
 import { DeliveryRegister } from "@/components/communications/delivery-register";
-const mocks = vi.hoisted(() => ({ api: vi.fn(), blob: vi.fn(), session: vi.fn() }));
+const mocks = vi.hoisted(() => ({ api: vi.fn(), blob: vi.fn(), session: vi.fn(), search: vi.fn() }));
 vi.mock("@/lib/communications-api", () => ({ communications: mocks.api, receiptBlob: mocks.blob }));
+vi.mock("next/navigation", () => ({ useSearchParams: mocks.search }));
 vi.mock("@/lib/use-session-bootstrap", () => ({ useSessionBootstrap: mocks.session }));
 vi.mock("@/components/ruolo/module-page", () => ({ RuoloModulePage: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 const row = { id: "receipt", message_id: "message", notice_number: "001", recipient: "recipient@example.org", created_at: "2026-12-01T10:00:00Z", sender: "office@example.org", channel: "pec" };
-beforeEach(() => { vi.resetAllMocks(); });
+beforeEach(() => { vi.resetAllMocks(); mocks.search.mockReturnValue(new URLSearchParams()); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 it("loads after session bootstrap, distinguishes SMTP attempts, and resets pagination on search or channel change", async () => {
@@ -84,4 +85,18 @@ it.each([["pending", "Copia in Inviati da archiviare"], ["done", "Copia in Invia
   expect(await screen.findByText(label)).toBeVisible();
   expect(screen.getByText("Trasmesso al provider")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Reinvia" })).toBeNull();
+});
+
+it.each(["pec", "email"])("opens the %s receipt view with an exact notice filter and switches to free text when edited", async (channel) => {
+  mocks.session.mockReturnValue({ status: "ready", token: "token" });
+  mocks.search.mockReturnValue(new URLSearchParams({ view: "receipts", channel, notice_number: "001" }));
+  mocks.api.mockResolvedValue({ items: [], total: 0 });
+  render(<RegisterPage />);
+  expect(screen.getByLabelText("Visualizza")).toHaveValue("receipts");
+  expect(screen.getByLabelText("Canale")).toHaveValue(channel);
+  expect(screen.getByRole("searchbox")).toHaveValue("001");
+  expect(mocks.api.mock.lastCall?.[1]).toContain(`notice_number=001&channel=${channel}`);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "dest@" } });
+  await waitFor(() => expect(mocks.api.mock.lastCall?.[1]).toContain(`q=dest%40&channel=${channel}`));
+  expect(mocks.api.mock.lastCall?.[1]).not.toContain("notice_number=");
 });

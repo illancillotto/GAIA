@@ -15,6 +15,7 @@ from .models import (
     CommunicationMessage,
     CommunicationReview,
 )
+from .notice_attachment_name import primary_filename
 from .policy import (
     EDITABLE,
     Conflict,
@@ -70,11 +71,11 @@ def create(db, payload, actor_id):
         state="draft",
         eligibility_override=override,
     )
-    _save_draft(db, value, content, pages)
+    _save_draft(db, value, primary_attachment(db, value, source, content, pages))
     return value
 
 
-def _save_draft(db, value, content, pages):
+def _save_draft(db, value, attachment):
     db.add(value)
     db.flush()
     if value.eligibility_override is not None:
@@ -86,7 +87,7 @@ def _save_draft(db, value, content, pages):
             channel=value.channel,
             **value.eligibility_override,
         )
-    db.add(_pdf_attachment(value.id, f"avviso-{value.id}.pdf", content, pages, primary=True))
+    db.add(attachment)
     store.event(
         db, value.id, "draft_created", actor_id=value.created_by, source_digest=value.source_digest
     )
@@ -139,10 +140,14 @@ def validate(db, identity, payload, actor_id):
     if value.state not in {"draft", "ready"}:
         raise Conflict("Verifica consentita soltanto su una bozza")
     verify(db, value, actor_id)
+    _record_validation(db, value, actor_id)
+    return value
+
+
+def _record_validation(db, value, actor_id):
     if value.state == "draft":
         store.transition(db, value, "ready", actor_id=actor_id)
     store.event(db, value.id, "validated", actor_id=actor_id, version=value.version)
-    return value
 
 
 def start_review(db, value, attachment, actor_id):
@@ -152,6 +157,11 @@ def start_review(db, value, attachment, actor_id):
     db.add(review)
     db.flush()
     return review
+
+
+def primary_attachment(db, message, source, content, pages):
+    filename = primary_filename(db, message, source)
+    return _pdf_attachment(message.id, filename, content, pages, primary=True)
 
 
 def _pdf_attachment(message_id, filename, content, pages, *, primary):
@@ -225,11 +235,7 @@ def rendered(db, identity, attachment_id, payload, actor_id):
     return value
 
 
-def approve(db, identity, payload, actor_id):
-    value = _command_message(db, identity, payload.expected_version, actor_id)
-    if value.state != "ready":
-        raise Conflict("Verificare la bozza prima dell'approvazione")
-    parts = verify(db, value, actor_id)
+def _require_rendered(db, value, parts, actor_id):
     for part in parts:
         proof = db.scalar(
             select(CommunicationReview.id)
@@ -243,6 +249,16 @@ def approve(db, identity, payload, actor_id):
         )
         if proof is None:
             raise Conflict("Rendering integrale del PDF non confermato per l'operatore")
+
+
+def approve(db, identity, payload, actor_id):
+    value = _command_message(db, identity, payload.expected_version, actor_id)
+    if value.state not in {"draft", "ready"}:
+        raise Conflict("Approvazione consentita solo prima dell'accodamento")
+    parts = verify(db, value, actor_id)
+    _require_rendered(db, value, parts, actor_id)
+    if value.state == "draft":
+        _record_validation(db, value, actor_id)
     value.active_key = value.notice_number
     db.add(
         CommunicationAuthorization(

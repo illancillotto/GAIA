@@ -1,5 +1,13 @@
 # Changelog
 
+## Ricevute nella scheda dell’avviso
+
+- La scheda mostra esiti PEC, rapporti email, eventuale motivo di mancata consegna e download degli originali associati. Le PEC con verifica pendente compaiono con un’etichetta dedicata. Il registro può aprirsi sulla vista Ricevute dell’avviso selezionato.
+
+## 1 dicembre 2026 · Composizione dei solleciti
+
+- L’elenco e il compositore mostrano quando PEC ed email sono già state trasmesse al gestore. La revisione usa un comando unico di approvazione. I nuovi allegati principali PEC riportano intestatario e numero avviso nel nome.
+
 ## 1 dicembre 2026 · Registro invii e test delle caselle
 
 - Il registro riunisce spedizioni, tentativi e ricevute. Per una spedizione fallita con esito certo si può preparare una nuova bozza e sottoporla a revisione. [Procedura per l’operatore](../../domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).

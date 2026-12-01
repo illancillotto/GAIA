@@ -66,21 +66,19 @@ caricato sul client; worker PDF distribuito localmente nella build.
 `workspace.tsx` mantiene filtri comuni e due colonne da breakpoint xl:
 elenco più stretto (`0.85fr`) e composizione più ampia (`2fr`), allineati in alto. `use-workspace.ts` svuota la
 composizione precedente al cambio avviso. `composer.tsx` inserisce il viewer
-come slot di `ComposerForm`, fra campi e checklist. API, snapshot, permessi e
-workflow di autorizzazione restano quelli esistenti; nessuna nuova dipendenza.
+come slot di `ComposerForm`, fra campi e comandi di approvazione e invio. L’elenco e il titolo del compositore mostrano lo stato del canale con un’etichetta leggibile.
 La versione mobile dispone elenco e composizione verticalmente.
 
 ## Revisione e persistenza
 
 Ogni bozza lega UUID sorgente/documento Registro e numero stampato a versione
 account, destinatario, testo, purpose e fingerprint dei dati correnti. Il PDF
-viene copiato come BYTEA una volta: preview e MIME leggono questi stessi byte.
+viene copiato come BYTEA una volta. Preview e MIME leggono questi stessi byte. Nelle nuove bozze PEC il nome del PDF principale è composto da nome, cognome e numero avviso, usando i campi anagrafici collegati.
 Prima di approvare/accodare/inviare: confronto sorgente, revisione Registro,
 SHA256 e fingerprint account. Il worker non rigenera.
 
 Le API bloccano la riga messaggio e richiedono expected_version. L'approvazione
-lega hash dell'envelope, operatore e versione; Pydantic valida tutti gli otto
-controlli. Ogni PDF richiede ricevuta di rendering stesso operatore/versione.
+lega hash dell’envelope, operatore e versione. Il comando unico valida e approva nella stessa transazione. Ogni PDF richiede ricevuta di rendering per lo stesso operatore e la stessa versione.
 Il browser verifica hash, byte e pagine. L'attestazione client non è una prova
 anti-manomissione di lettura umana; la responsabilità sostanziale resta dichiarata.
 
@@ -118,7 +116,7 @@ e cursore committati insieme. Massimo 50 messaggi per batch, 32 MiB ciascuno.
 PEC: OpenSSL CMS + CA/pin, XML bounded senza DTD, correlazione Message-ID,
 account e destinatario. DSN ordinarie sono evidenze tecniche senza effetti legali.
 
-Snapshot, autorizzazioni, eventi e ricevute append-only tramite trigger.
+Snapshot, autorizzazioni, eventi e ricevute append-only tramite trigger. Il pannello della comunicazione legge le ricevute associate e gli eventi append-only di verifica pendente. L’evento pendente deriva da una corrispondenza di casella, identificativo tecnico e destinatario. La causa della mancata consegna viene acquisita dal contenuto già verificato per PEC, o dal rapporto DSN del destinatario per email.
 NoticeAttempt/NoticeEvidence nel namespace gaia_communications, senza mutare
 NoticeNotification o inCASS. Il monitor amministrativo affianca ai conteggi per stato una proiezione in sola lettura dei primi 50 job pendenti. Una singola istruzione SQL aggrega gli stati e collega i job alla casella e al messaggio opzionale. Conteggi e dettaglio osservano lo stesso snapshot PostgreSQL. Il worker mantiene il controllo di disponibilità e la presa in carico. [Contratto del monitor](API_CONTRACT.md).
 

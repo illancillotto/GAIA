@@ -14,7 +14,13 @@ Per un avviso definitivo 2021 già spedito per raccomandata si può inviare **un
 
 Per verificare cosa riceve un collega, aprire **Prove invio PEC** o **Prove invio Email**, inserire il recapito e premere **Prepara un nuovo avviso**. Il pulsante **Invia** della bozza accoda una spedizione reale del facsimile. Per ripetere la prova si prepara un nuovo avviso. Destinatario, operatore, tentativo ed esiti sono conservati nell’ambiente di prova del canale. [Istruzioni del collaudo](../../../deploy/communications/trial/README.md).
 
-### Controllare una spedizione accodata
+### Approvare e controllare una spedizione
+
+Dopo **Crea bozza e snapshot PDF**, controllare destinatario, messaggio e allegati. Premere **Conferma e approva** per avviare le verifiche di GAIA e registrare la conferma. **Invia PEC** o **Invia Email** accoda la spedizione.
+
+In **Invio PEC**, l’elenco e il compositore mostrano **PEC già inviata · in attesa di ricevute** dopo l’accettazione SMTP. Usare **Aggiorna stati** per aggiornare la vista. Accettazione, consegna e mancata consegna hanno etichette distinte. Sotto lo stato, **Ricevute PEC** mostra data e ora, eventuale motivo della mancata consegna e il download dell’EML originale per le ricevute associate. **Ricevuta da verificare** segnala una possibile corrispondenza in attesa della verifica della firma. **Aggiorna ricevute** rilegge l’archivio GAIA. **Apri registro per questo avviso** apre direttamente la vista Ricevute filtrata per numero e canale. Le email espongono i rapporti del gestore quando disponibili.
+
+Per le nuove bozze PEC, il PDF principale viene allegato come `Nome_Cognome_NumeroAvviso.pdf`. Per le aziende si usa la ragione sociale. Se manca l’anagrafica collegata, si usa l’intestazione del lotto, con `avviso` come ultimo ripiego. Spazi e separatori diventano trattini bassi. Il nome è salvato nello snapshot della bozza.
 
 Gli amministratori possono aprire **GAIA Communications → Servizio e code → Anteprima coda** e cercare il numero di avviso e il destinatario tra le prime 50 operazioni in attesa. Il riepilogo **Spedizioni PEC ed email** conta gli invii per stato, compreso ogni reinvio accodato. In **Attività di servizio delle caselle** si trovano i conteggi delle acquisizioni di ricevute e dei test SMTP/IMAP. Per accertare l’accettazione o la consegna, consultare lo storico della singola PEC e le relative ricevute. [Guida alla coda](../../../docs/communications/OPERATIONS.md).
 

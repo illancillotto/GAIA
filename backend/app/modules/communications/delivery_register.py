@@ -1,8 +1,9 @@
 """Paginated operator register. Each dispatch or archived receipt occupies one row."""
 
 from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ from .models import (
     CommunicationMessage,
     CommunicationReceipt,
 )
+from .receipt_details import receipt_details
 from .resend import safe_failure
 from .schemas import Channel
 
@@ -90,8 +92,25 @@ class RegisterFilters(BaseModel):
     view: Literal["dispatches", "receipts"] = "dispatches"
     channel: Channel | None = None
     q: str = Field("", max_length=250)
+    notice_number: str | None = Field(None, max_length=250)
     page: int = Field(1, ge=1)
     page_size: int = Field(25, ge=1, le=100)
+
+
+def _filtered_register(rows, filters):
+    query = select(rows)
+    if filters.channel:
+        query = query.where(rows.c.channel == filters.channel)
+    if filters.notice_number:
+        query = query.where(rows.c.notice_number == filters.notice_number)
+    if term := filters.q.strip():
+        query = query.where(
+            or_(
+                rows.c.notice_number.icontains(term, autoescape=True),
+                rows.c.recipient.icontains(term, autoescape=True),
+            )
+        )
+    return query
 
 
 @router.get("/register")
@@ -103,19 +122,19 @@ def delivery_register(
 ):
     response.headers["Cache-Control"] = "private, no-store"
     rows = (_dispatches(db, user) if filters.view == "dispatches" else _receipts(user)).subquery()
-    query = select(rows)
-    if filters.channel:
-        query = query.where(rows.c.channel == filters.channel)
-    if term := filters.q.strip():
-        query = query.where(
-            or_(
-                rows.c.notice_number.icontains(term, autoescape=True),
-                rows.c.recipient.icontains(term, autoescape=True),
-            )
-        )
+    query = _filtered_register(rows, filters)
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     ordered = query.order_by(rows.c.created_at.desc(), rows.c.id.desc())
     items = db.execute(
         ordered.offset((filters.page - 1) * filters.page_size).limit(filters.page_size)
     ).mappings()
     return {"total": total, "items": list(items)}
+
+
+@router.get("/messages/{identity}/receipt-status")
+def message_receipt_status(identity: UUID, response: Response, db: Session = Depends(get_db)):
+    message = db.get(CommunicationMessage, identity)
+    if message is None:
+        raise HTTPException(404, detail="Comunicazione non trovata")
+    response.headers["Cache-Control"] = "private, no-store"
+    return receipt_details(db, message)

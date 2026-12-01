@@ -10,6 +10,7 @@ from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeEviden
 from . import store
 from .models import CommunicationMessage, CommunicationReceipt
 from .policy import now, sha256
+from .receipt_details import record_pending
 from .receipt_parser import parse
 
 
@@ -41,17 +42,24 @@ def ingest(db, account, raw, *, parser=parse):
     )
     db.add(receipt)
     db.flush()
+    _archive_event(db, account, message, receipt, parsed.reason)
+    return receipt
+
+
+def _archive_event(db, account, message, receipt, reason):
     store.event(
         db,
         message.id if message else account.id,
         "receipt_archived",
         receipt_id=str(receipt.id),
-        receipt_kind=parsed.kind,
+        receipt_kind=receipt.kind,
         classification=receipt.classification,
+        reason=reason if message else None,
     )
     if message:
         _apply(db, message, receipt)
-    return receipt
+    elif account.channel == "pec":
+        record_pending(db, receipt)
 
 
 def _correlate(db, account, parsed):

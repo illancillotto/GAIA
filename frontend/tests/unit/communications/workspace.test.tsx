@@ -494,3 +494,19 @@ it("lets a super admin verify a custom message without a template and keeps crea
   expect(await screen.findByText("Verifica della deroga fallita")).toBeVisible();
   expect(screen.queryByText("Crea bozza in deroga")).not.toBeInTheDocument();
 });
+
+it.each([
+  ["submitted", "PEC già inviata · in attesa di ricevute"],
+  ["queued", "In coda"],
+  ["accepted", "PEC accettata dal gestore"],
+  ["delivered", "PEC consegnata"],
+  ["not_delivered", "PEC non consegnata"],
+  ["future_status", "future_status"],
+])("shows the recorded channel state %s on the notice row", async (state, label) => {
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?")
+    ? { items: [{ ...candidate, message_id: message.id, communication_state: state }], total: 1 }
+    : []));
+  render(<PecPage />);
+  const row = await screen.findByRole("row", { name: "Apri avviso 1/2021" });
+  expect(within(row).getByText(label)).toBeVisible();
+});

@@ -2,7 +2,7 @@
 
 ## Autorizzazione degli invii di prova
 
-Ogni chiamata protetta delle istanze di collaudo verifica il bearer sulle API GAIA e l’accesso alla casella del canale. L’identità GAIA determina l’operatore locale cui attribuire l’azione. Il comando di invio verifica il database dedicato, il numero e il lotto del facsimile, il mittente e la versione della bozza. L’autorizzazione registra operatore e digest con `trial_dispatch`. La checklist di revisione ordinaria si applica agli invii degli avvisi effettivi. [Gestione dei servizi di prova](../../deploy/communications/trial/README.md).
+Ogni chiamata protetta delle istanze di collaudo verifica il bearer sulle API GAIA e l’accesso alla casella del canale. L’identità GAIA determina l’operatore locale cui attribuire l’azione. Il comando di invio verifica il database dedicato, il numero e il lotto del facsimile, il mittente e la versione della bozza. L’autorizzazione registra operatore e digest con `trial_dispatch`. L’approvazione individuale del compositore ordinario si applica agli invii degli avvisi effettivi. [Gestione dei servizi di prova](../../deploy/communications/trial/README.md).
 
 ## Integrazione archivio — rilasciata sul CED il 17 novembre 2026
 
@@ -56,7 +56,7 @@ credenziali/corpo completo. Destinatario singolo validato, niente header injecti
 CC/CCN o HTML libero; template senza espressioni/include/attributi eseguibili.
 
 Preview/originali autenticati, no-store/nosniff, nessun URL pubblico. Byte,
-pagine e pixel bounded. Approvazione hash/versione/checklist; lock, idempotenza
+pagine e pixel bounded. Approvazione con hash, versione e conferma esplicita; lock, idempotenza
 e fencing contro concorrenza/replay. La ricevuta client di rendering non
 certifica il comportamento umano: dichiarazione individuale distinta.
 

@@ -61,12 +61,12 @@ controlli inCASS e revisione PDF con accessi aggiunti il 12 novembre (COMPOSITIO
 Solleciti offre Generati, Posta Online, PEC ed Email. Nessuna spedizione HTTP.
 La pagina PEC/email divide lo spazio desktop in due colonne: elenco
 più stretto a sinistra e composizione più ampia a destra. Il clic sulla riga carica i campi dell’avviso
-selezionato; nella sidebar i campi precedono il PDF e la checklist. Su mobile
+selezionato; nella sidebar i campi precedono il PDF e i comandi di approvazione e invio. Su mobile
 i pannelli sono verticali. Il PDF sorgente compare subito alla selezione; la creazione della bozza ne
 verifica l’hash e crea lo snapshot immutabile. La revisione UI del 4 novembre è pubblicata sul CED dopo la risoluzione del
 quality gate; verifiche e stato in SIDEBAR_RELEASE_2026-11-04.md.
 Ogni allegato deve essere renderizzato integralmente e controllato esplicitamente
-con otto conferme. La modifica incrementa la versione e invalida l'approvazione.
+con un’unica conferma. La modifica incrementa la versione e invalida l’approvazione.
 Elenco paginato/filtrato dal server; nessuna approvazione massiva.
 All’apertura PEC, Presenza PEC è Presente; all’apertura Email, Presenza email
 è Presente. Il vincolo del canale è inviato già nella prima richiesta; l’altro
@@ -80,7 +80,7 @@ nessuna nuova formula tributaria.
 
 Snapshot e MIME/EML nel DB protetto. Limiti: 32 MiB, 200 pagine complessive,
 dieci PDF; limite MIME inferiore configurabile. Primo allegato obbligatorio.
-Rendering e lettura umana sono distinti; la checklist registra una dichiarazione.
+Il rendering viene attestato dal browser. Il comando di approvazione registra la conferma dell’operatore.
 
 Email solo cortesia. Sono supportati testo semplice e template grafici a blocchi
 con alternativa testuale; CC/CCN e HTML libero restano esclusi. Accettazione SMTP = submitted, mai notifica legale. PEC classificata

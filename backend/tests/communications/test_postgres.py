@@ -739,6 +739,7 @@ def test_concurrent_resend_preparations_create_one_revision_and_keep_failed_enve
     postgres, monkeypatch
 ):
     from app.modules.communications import resend
+    from app.modules.ruolo.models import RuoloTributiReminderBatchItem
     from app.modules.ruolo.notice_register_models import NoticeDocument
 
     _, factory, (_, account_id, identity) = postgres
@@ -758,7 +759,8 @@ def test_concurrent_resend_preparations_create_one_revision_and_keep_failed_enve
 
     # The PG fixture supplies the snapshot and envelope; eligibility is exercised in the API suite.
     def source(db, original, actor):
-        return None, db.get(NoticeDocument, original.document_id), pdf(), original.source_digest
+        item = db.get(RuoloTributiReminderBatchItem, original.source_entity_id)
+        return item, db.get(NoticeDocument, original.document_id), pdf(), original.source_digest
 
     monkeypatch.setattr(resend.eligibility_override, "verify_source", source)
     barrier = Barrier(2)
@@ -778,3 +780,43 @@ def test_concurrent_resend_preparations_create_one_revision_and_keep_failed_enve
         assert db.get(models.CommunicationMessage, identity).active_key is None
         assert db.get(models.CommunicationMessage, first).state == "draft"
         assert db.scalar(sa.select(sa.func.count()).select_from(models.CommunicationJob)) == 1
+
+
+def test_concurrent_receipt_review_backfill_keeps_one_hint_and_the_original(postgres):
+    from app.modules.communications import receipt_details, receipt_review_backfill
+
+    from .test_worker_receipts import pec_raw
+
+    _, factory, (_, account_id, message_id) = postgres
+    with factory() as db:
+        message = db.get(models.CommunicationMessage, message_id)
+        message.technical_id = "<historical@synthetic>"
+        raw = pec_raw(identifier=message.technical_id)
+        record = models.CommunicationReceipt(
+            account_id=account_id,
+            original=raw,
+            sha256=sha256(raw),
+            kind="unverified_pec",
+            classification="unmatched",
+        )
+        db.add(record)
+        db.flush()
+        identity = record.id
+        db.commit()
+
+    ready = Barrier(2)
+
+    def backfill(_):
+        ready.wait(timeout=10)
+        return receipt_review_backfill.backfill(factory, account_id, apply=True)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(backfill, range(2))) == [0, 1]
+
+    with factory() as db:
+        message = db.get(models.CommunicationMessage, message_id)
+        status = receipt_details.receipt_details(db, message)
+        assert [item["id"] for item in status["pending"]] == [str(identity)]
+        assert status["receipts"] == []
+        record = db.get(models.CommunicationReceipt, identity)
+        assert record.original == raw and record.message_id is None

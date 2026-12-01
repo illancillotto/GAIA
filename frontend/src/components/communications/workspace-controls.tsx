@@ -1,4 +1,5 @@
 "use client";
+
 import { PAYMENT_BADGES, PaymentStatusBadges } from "@/components/ruolo/payment-status-badges";
 import { MessageBodyEditor } from "./message-body-editor";
 import { EligibilityOverrideAction } from "./eligibility-override";
@@ -6,6 +7,7 @@ import { SourcePreviewActions } from "./source-preview-actions";
 import { useTemplateComposition } from "./use-template-composition";
 import { useSourceRepair } from "./use-source-repair";
 import { PortalAccessNote } from "./portal-access-note";
+import { DispatchStatus } from "./dispatch-status";
 import type { Candidate, Channel } from "@/types/communications";
 import type { useCommunicationsWorkspace } from "./use-workspace";
 type Workspace = ReturnType<typeof useCommunicationsWorkspace>;
@@ -76,7 +78,7 @@ function CandidateRow({ workspace, item, channel, canEdit }: { workspace: Worksp
     }}>
     <td className="p-2 align-top"><input type="checkbox" aria-label={`Seleziona ${item.notice_number}`} checked={isSelected} disabled={!canEdit || status.busy} onClick={(event) => event.stopPropagation()} onChange={(event) => { setMessage(null); setSelected(event.target.checked ? item : null); setCompose({ recipient: item[channel] || "", account_id: "", template_id: "", subject: "", body: "", expected_source_sha256: "" }); }} /></td>
     <CandidateNoticeCell item={item} />
-    <td className="break-words p-2 align-top"><strong className="block">{item.display_name}</strong><span className="block">{item.tax_code}</span><span className="my-1 block break-all">{item[channel] || "Da verificare"}</span><span className="block">{item.notification_state}</span><span className="block">{item.communication_state || "Nessuna"}</span>{item.last_event_at}{item.communication_state === "cancelled" && canEdit && <button type="button" className="btn-secondary" disabled={status.busy} onClick={(event) => { event.stopPropagation(); void open(item, true); }}>Nuova revisione</button>}</td>
+    <td className="break-words p-2 align-top"><strong className="block">{item.display_name}</strong><span className="block">{item.tax_code}</span><span className="my-1 block break-all">{item[channel] || "Da verificare"}</span><span className="block">{item.notification_state}</span><DispatchStatus channel={channel} state={item.communication_state} /><span className="block">{item.last_event_at}</span>{item.communication_state === "cancelled" && canEdit && <button type="button" className="btn-secondary" disabled={status.busy} onClick={(event) => { event.stopPropagation(); void open(item, true); }}>Nuova revisione</button>}</td>
   </tr>;
 }
 

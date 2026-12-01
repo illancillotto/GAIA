@@ -21,6 +21,7 @@ class ParsedReceipt:
     recipient: str | None = None
     occurred_at: datetime | None = None
     verified: bool = False
+    reason: str | None = None
 
 
 def verified_pec_content(raw):
@@ -96,13 +97,24 @@ def _pec_xml(raw):
         occurred = datetime.strptime(f"{day} {time} {zone}", "%d/%m/%Y %H:%M:%S %z")
         if not identifier or not recipient or len(identifier) > 200:
             return ParsedReceipt()
-        return ParsedReceipt(kind, identifier, recipient, occurred, True)
+        return ParsedReceipt(kind, identifier, recipient, occurred, True, _pec_failure_reason(kind, root, values))
     except (ET.ParseError, ValueError, KeyError):
         return ParsedReceipt()
 
 
 def _text(values, key):
     return (values[key].text or "").strip()
+
+
+def _pec_failure_reason(kind, root, values):
+    if kind != "not_delivered":
+        return None
+    detail = values.get("errore-esteso")
+    return _diagnostic(detail.text if detail is not None else root.attrib.get("errore"))
+
+
+def _diagnostic(value):
+    return " ".join(str(value).split())[:500] if value else None
 
 
 def _dsn(message):
@@ -131,5 +143,11 @@ def _recipient_report(blocks, fallback_id):
             "delayed": "dsn_delayed",
         }.get(str(block.get("Action") or "").lower(), "provider_notice")
         if identifier and recipient and len(identifier) <= 200:
-            return ParsedReceipt(kind, identifier, recipient)
+            return ParsedReceipt(kind, identifier, recipient, reason=_dsn_failure_reason(kind, block))
+    return None
+
+
+def _dsn_failure_reason(kind, block):
+    if kind == "not_delivered":
+        return _diagnostic(block.get("Diagnostic-Code") or block.get("Status"))
     return None

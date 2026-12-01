@@ -65,7 +65,7 @@ Amministrazione: require_admin_user. Nessuna API riceve password provider.
 | GET /messages/{id}/attachments/{part}/preview | Byte privati, review UUID e SHA256 negli header, no-store |
 | POST /messages/{id}/attachments/{part}/rendered | expected_version/review_id/pages/sha256, stesso operatore |
 | POST /messages/{id}/validate | Ricontrollo dati e integrità, draft→ready |
-| POST /messages/{id}/approve | Versione, confirmed=true, checklist completa |
+| POST /messages/{id}/approve | Versione e confirmed=true. Accetta draft o ready, con validazione e approvazione nella stessa transazione. La checklist è facoltativa per compatibilità con i client precedenti. |
 | POST /messages/{id}/dispatch | Versione, job idempotente HTTP202; nessuna rete |
 | POST /messages/{id}/cancel | Versione, solo senza effetti irreversibili; failed sicuro annullabile |
 | GET /messages/{id}/events, /receipts | Storico senza binari nei JSON |
@@ -81,8 +81,7 @@ Il monitor riserva `pending_preview` agli amministratori autorizzati. `total` co
 
 PATCH bozza: account_id/recipient/subject/body/expected_version.
 Versione incrementata anche aggiungendo PDF. Nessuno stato arbitrario nel payload.
-Checklist esatta: identity, address, complete_pdf, notice_year, amounts, text,
-attachments, account; tutti true. Nessuna approvazione batch.
+Il compositore invia una conferma singola e l’audit registra una checklist vuota. Se un client invia esplicitamente la checklist, deve includere identity, address, complete_pdf, notice_year, amounts, text, attachments e account con tutti i valori true. L’approvazione richiede la prova di rendering di ogni PDF per operatore e versione.
 
 401/403 auth/permessi; 404 assenza; 409 conflitto/integrità/eleggibilità/
 concorrenza; 422 schema/anno/dati. Unique violation normalizzata, senza SQL/PII.
@@ -123,11 +122,13 @@ Dettagli: [SOURCE_PREVIEW_2026-11-04](SOURCE_PREVIEW_2026-11-04.md).
 
 Il super admin attivo può chiamare `GET /communications/ruolo/candidates/{id}/override-preview?channel=pec|email`. La risposta contiene i blocchi gestionali riscontrati e una fingerprint della fonte, del canale e dei blocchi. Per creare la bozza passa `eligibility_override` con `fingerprint` e `reason` (da 1 a 500 caratteri, almeno uno diverso da uno spazio) a `POST /communications/messages`. GAIA registra motivo, operatore, canale e blocchi nell'evento immutabile `eligibility_override` della bozza.
 
-I comandi su una bozza in deroga richiedono il ruolo super admin. Una fingerprint superata genera HTTP 409. Il worker ricontrolla fonte, blocchi e ruolo corrente dell'approvatore prima di trasmettere. Valgono le verifiche ordinarie di account, integrità dello snapshot, checklist, pause e idempotenza. Un invio sullo stesso canale già prenotato resta bloccante.
+I comandi su una bozza in deroga richiedono il ruolo super admin. Una fingerprint superata genera HTTP 409. Il worker ricontrolla fonte, blocchi e ruolo corrente dell'approvatore prima di trasmettere. Valgono le verifiche ordinarie di account, integrità dello snapshot, approvazione individuale, pause e idempotenza. Un invio sullo stesso canale già prenotato resta bloccante.
 
 ### Registro invii e ricevute
 
-`GET /communications/register` richiede il modulo Ruolo e la sezione `ruolo.tributi.view`. Con `view=dispatches` (predefinito) restituisce una riga per comando di spedizione accodato, con stato corrente della comunicazione, codice di errore del lavoro e numero di tentativi di trasmissione registrati. Con `view=receipts` elenca le ricevute archiviate. Gli operatori vedono quelle correlate, gli amministratori con accesso alla sezione vedono anche i metadati delle non correlate. I filtri `channel` e `q` (numero avviso o destinatario), `page` e `page_size` (1–100, default 25) valgono su entrambe le viste. Risposta privata con `items` e `total`, ordine decrescente di registrazione e ID. Gli originali correlati restano disponibili tramite l'endpoint EML della comunicazione.
+`GET /communications/register` richiede il modulo Ruolo e la sezione `ruolo.tributi.view`. Con `view=dispatches` (predefinito) restituisce una riga per comando di spedizione accodato, con stato corrente della comunicazione, codice di errore del lavoro e numero di tentativi di trasmissione registrati. Con `view=receipts` elenca le ricevute archiviate. Gli operatori vedono quelle correlate, gli amministratori con accesso alla sezione vedono anche i metadati delle non correlate. I filtri `channel` e `q` (numero avviso o destinatario), `page` e `page_size` (1–100, default 25) valgono su entrambe le viste. Risposta privata con `items` e `total`, ordine decrescente di registrazione e ID. Gli originali correlati restano disponibili tramite l'endpoint EML della comunicazione. Il filtro facoltativo `notice_number` cerca il numero esatto e si combina con il canale.
+
+`GET /communications/messages/{id}/receipt-status` applica gli stessi permessi e risponde con `receipts` (ID, tipo, date di acquisizione ed esito, eventuale motivo) e `pending` (ID e data di acquisizione). Le seconde sono possibili corrispondenze per PEC con firma da verificare. L’originale è scaricabile dalla scheda per le ricevute correlate.
 
 Le righe di spedizione espongono `can_resend` in base al ruolo, al permesso di gestione e alle evidenze di trasmissione. `POST /communications/messages/{id}/resend` riceve `expected_version` e, per una deroga, un nuovo `reason` del super admin. Se messaggio e job sono falliti, tutti gli eventuali tentativi sono falliti e mancano ricevute associate, prepara una singola bozza con il mittente attuale e copia gli allegati verificati. La transazione collega le due comunicazioni nello storico. Richieste ripetute restituiscono la stessa revisione. Validazione, rendering, approvazione e accodamento restano comandi distinti.
 

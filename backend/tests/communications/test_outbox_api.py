@@ -1,3 +1,5 @@
+from email import policy as email_policy
+from email.parser import BytesParser
 from uuid import UUID, uuid4
 
 import pytest
@@ -8,10 +10,115 @@ from app.modules.communications import models, policy, registry
 from app.modules.communications.schemas import (
     CHECKS,
 )
+from app.modules.communications.transports import mime_message
 from app.modules.ruolo.models import RuoloTributiReminderBatchItem
 from app.modules.ruolo.notice_register_models import NoticeDocument
+from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson, AnagraficaSubject
 
 from .conftest import account_input, approved, create, pdf
+
+
+@pytest.mark.parametrize(
+    "kind, name",
+    [
+        ("person", "Giorgio_Maria_D_Alo"),
+        ("company", "Studio_S_R_L"),
+        ("unknown", "Da_archivio"),
+        (None, "avviso"),
+    ],
+)
+def test_pec_attachment_uses_the_canonical_holder_name_in_the_mime(api, kind, name):
+    with api.session() as db:
+        source = db.get(RuoloTributiReminderBatchItem, api.source_id)
+        source.display_name = "Da archivio" if kind else None
+        if kind:
+            subject = AnagraficaSubject(subject_type=kind, source_name_raw="Test")
+            db.add(subject)
+            db.flush()
+            source.subject_id = subject.id
+        if kind == "person":
+            db.add(
+                AnagraficaPerson(
+                    subject_id=subject.id,
+                    codice_fiscale=source.codice_fiscale,
+                    nome="Giorgio Maria",
+                    cognome="D'Alò",
+                )
+            )
+        if kind == "company":
+            db.add(
+                AnagraficaCompany(
+                    subject_id=subject.id,
+                    partita_iva="12345678901",
+                    ragione_sociale="Studio S.R.L.",
+                )
+            )
+        db.commit()
+    value = create(api)
+    with api.session() as db:
+        message = db.get(models.CommunicationMessage, UUID(value["id"]))
+        account = db.get(models.CommunicationAccount, message.account_id)
+        attachment = db.get(models.CommunicationAttachment, UUID(value["attachments"][0]["id"]))
+        expected = f"{name}_{message.notice_number}.pdf"
+        assert value["attachments"][0]["filename"] == attachment.filename == expected
+        mime = mime_message(message, account, [attachment], "<test@example.org>")
+        [part] = BytesParser(policy=email_policy.default).parsebytes(mime).iter_attachments()
+        assert part.get_filename() == expected
+        assert part.get_payload(decode=True) == attachment.content
+
+
+@pytest.mark.parametrize("validated", [False, True])
+def test_explicit_approval_records_no_checklist_and_still_requires_pdf_proof(api, validated):
+    value = create(api)
+    base = f"/communications/messages/{value['id']}"
+    command = {"expected_version": 1, "confirmed": True}
+    part = value["attachments"][0]
+    if validated:
+        assert api.client.post(f"{base}/validate", json={"expected_version": 1}).status_code == 200
+    assert api.client.post(f"{base}/approve", json=command).status_code == 409
+    _render_attachment(api, base, part, version=1)
+    assert api.client.post(f"{base}/approve", json=command | {"confirmed": False}).status_code == 422
+    assert api.client.post(f"{base}/approve", json=command).json()["state"] == "approved"
+    assert api.client.post(f"{base}/approve", json=command).status_code == 409
+    with api.session() as db:
+        authorization = db.scalar(select(models.CommunicationAuthorization))
+        assert authorization.checklist == {}
+        assert authorization.actor_id == 1
+    assert sum(event["kind"] == "validated" for event in api.client.get(f"{base}/events").json()) == 1
+    assert api.client.post(f"{base}/dispatch", json={"expected_version": 1}).status_code == 202
+
+
+def _render_attachment(api, base, part, *, version):
+    prefix = f"{base}/attachments/{part['id']}"
+    preview = api.client.get(f"{prefix}/preview")
+    assert api.client.post(
+        f"{prefix}/rendered",
+        json={
+            "expected_version": version,
+            "review_id": preview.headers["X-Communication-Review"],
+            "sha256": part["sha256"],
+            "pages": part["pages"],
+        },
+    ).status_code == 200
+
+
+def test_single_approval_requires_all_current_attachments(api):
+    value = create(api)
+    base = f"/communications/messages/{value['id']}"
+    upload = api.client.post(
+        f"{base}/attachments",
+        data={"expected_version": "1"},
+        files={"upload": ("supplement.pdf", pdf(2), "application/pdf")},
+    )
+    assert upload.status_code == 201
+    message = upload.json()
+    primary, supplement = message["attachments"]
+    _render_attachment(api, base, primary, version=2)
+    command = {"expected_version": 2, "confirmed": True}
+    assert api.client.post(f"{base}/approve", json=command).status_code == 409
+    assert api.client.get(base).json()["state"] == "draft"
+    _render_attachment(api, base, supplement, version=2)
+    assert api.client.post(f"{base}/approve", json=command).json()["state"] == "approved"
 
 
 def test_complete_preview_approval_queue_and_replay(api):

@@ -66,7 +66,7 @@ def prepare(db, identity, payload, actor_id):
 
 def _replacement(db, old, payload, actor_id):
     account = registry.route_account(db, old.channel, actor_id, old.account_id)
-    _, document, content, fingerprint = eligibility_override.verify_source(db, old, actor_id)
+    source, document, content, fingerprint = eligibility_override.verify_source(db, old, actor_id)
     if fingerprint != old.source_digest or document.id != old.document_id:
         raise Conflict("Dati dell'avviso cambiati: ricomporre dal documento aggiornato")
     parts = store.attachments(db, old.id)
@@ -100,7 +100,7 @@ def _replacement(db, old, payload, actor_id):
         state="draft",
         eligibility_override=override,
     )
-    outbox._save_draft(db, new, content, parts[0].pages)
+    outbox._save_draft(db, new, outbox.primary_attachment(db, new, source, content, parts[0].pages))
     for part in parts[1:]:
         db.add(
             CommunicationAttachment(

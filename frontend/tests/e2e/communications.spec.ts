@@ -23,7 +23,8 @@ for (const channel of ["pec", "email"]) for (const width of [1920, 1440, 390]) {
         const query = new URL(route.request().url()).searchParams;
         expect(query.get(`has_${channel}`)).toBe("true");
         expect(query.get(channel === "pec" ? "has_email" : "has_pec")).toBeNull();
-        data = { items: [{ id: "source", batch_title: "Sintetico", notice_number: "1/2021", display_name: "Contribuente di prova", tax_code: "SYNTHETIC", year: 2021, amount: "10.00", pec: message.recipient, email: message.recipient, document_state: "generated", payment_state: "unpaid", notification_state: "nessuna_evidenza" }], total: 1 };
+        data = { items: [{ id: "source", batch_title: "Sintetico", notice_number: "1/2021", display_name: "Contribuente di prova", tax_code: "SYNTHETIC", year: 2021, amount: "10.00", pec: message.recipient, email: message.recipient, document_state: "generated", payment_state: "unpaid", notification_state: "nessuna_evidenza",
+          communication_state: dispatched ? message.state : null, message_id: dispatched ? message.id : null }], total: 1 };
       } else if (path.endsWith("/accounts")) data = [{ id: "account", name: "Casella sintetica", provider: "synthetic", channel, sender: message.sender, paused: false }];
       else if (path.endsWith("/templates")) data = [{ id: "approved", name: "Sollecito ufficio", channel, status: "approved", version: 2 }];
       else if (path.endsWith("/template-preview")) {
@@ -38,10 +39,22 @@ for (const channel of ["pec", "email"]) for (const width of [1920, 1440, 390]) {
       } else if (path.endsWith("/rendered")) {
         const payload = route.request().postDataJSON();
         expect(payload.pages).toBe(3); expect(payload.sha256).toBe(sha256); rendered++; data = { recorded: true };
-      } else if (path.endsWith("/validate")) { message.state = "ready"; data = message; }
-      else if (path.endsWith("/approve")) {
+      } else if (path.endsWith("/receipt-status")) {
+        const created_at = "2026-12-01T10:00:00Z";
+        data = {
+          receipts: [{ id: "receipt", kind: channel === "pec" ? "delivered" : "dsn_delivered", created_at, occurred_at: null, reason: null }],
+          pending: channel === "pec" ? [{ id: "pending", created_at }] : [],
+        };
+      } else if (path.endsWith("/register")) {
+        const params = new URL(route.request().url()).searchParams;
+        expect(params.get("notice_number")).toBe("1/2021");
+        expect(params.get("channel")).toBe(channel);
+        expect(params.get("view")).toBe("receipts");
+        data = { items: [], total: 0 };
+      } else if (path.endsWith("/approve")) {
         expect(rendered).toBeGreaterThan(0);
-        expect(Object.values(route.request().postDataJSON().checklist)).toEqual(Array(8).fill(true));
+        expect(message.state).toBe("draft");
+        expect(route.request().postDataJSON()).toEqual({ expected_version: 1, confirmed: true });
         message.state = "approved"; data = message;
       } else if (path.endsWith("/dispatch")) { expect(method).toBe("POST"); expect(message.state).toBe("approved"); dispatched++; message.state = "queued"; data = { id: "job" }; }
       await route.fulfill({ status: 200, json: data });
@@ -93,15 +106,27 @@ for (const channel of ["pec", "email"]) for (const width of [1920, 1440, 390]) {
     await expect(page.getByText("2 / 3", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Aumenta zoom" }).click();
     await expect(page.getByRole("link", { name: "Apri PDF in nuova scheda" })).toHaveAttribute("href", /^blob:/);
-    await page.getByRole("button", { name: "Verifica dati attuali" }).click();
-    for (const checkbox of await page.locator('fieldset input[type="checkbox"]').all()) await checkbox.check();
+    await expect(page.getByRole("region", { name: "Compositore comunicazione" }).getByRole("checkbox")).toHaveCount(0);
     await page.getByRole("button", { name: "Conferma e approva" }).click();
     await expect(page.getByRole("button", { name: channel === "pec" ? "Invia PEC" : "Invia Email", exact: true })).toBeEnabled();
     await page.screenshot({ path: "/tmp/gaia-communications-" + channel + width + ".png", fullPage: true });
     await page.getByRole("button", { name: channel === "pec" ? "Invia PEC" : "Invia Email", exact: true }).click();
     await expect.poll(() => dispatched).toBe(1);
+    await expect(page.getByRole("region", { name: "Compositore comunicazione" }).getByText("In coda", { exact: true })).toBeVisible();
+    message.state = "submitted";
+    await page.getByRole("button", { name: "Aggiorna stati" }).click();
+    const sentLabel = channel === "pec" ? "PEC già inviata · in attesa di ricevute" : "Email già inviata · trasmessa al gestore";
+    await expect(noticeRow.getByText(sentLabel)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Compositore comunicazione" }).getByText(sentLabel)).toBeVisible();
     expect(errors).toEqual([]);
+    const receipts = page.getByRole("region", { name: channel === "pec" ? "Ricevute PEC" : "Rapporti di consegna email" });
+    await expect(receipts.getByText(channel === "pec" ? "Ricevuta di avvenuta consegna" : "Rapporto di consegna email")).toBeVisible();
+    if (channel === "pec") await expect(receipts.getByText("Ricevuta da verificare")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
+    await receipts.getByRole("link", { name: "Apri registro per questo avviso" }).click();
+    await expect(page.getByRole("searchbox", { name: "Numero avviso o destinatario" })).toHaveValue("1/2021");
+    await expect(page.getByLabel("Visualizza")).toHaveValue("receipts");
+    await expect(page.getByText("Nessun risultato.")).toBeVisible();
   });
 }
 

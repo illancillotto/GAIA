@@ -103,23 +103,33 @@ function RegisterResults({ token, query, view, page, setPage }: {
   </>;
 }
 
-export function DeliveryRegister({ token }: { token: string }) {
-  const [view, setView] = useState<View>("dispatches");
-  const [channel, setChannel] = useState("");
-  const [term, setTerm] = useState("");
+type RegisterProps = {
+  token: string; initialView?: View; initialChannel?: string; initialNotice?: string;
+};
+
+function registerQuery(view: View, page: number, channel: string, search: { term: string; exact: boolean }) {
+  const query = new URLSearchParams({ view, page: String(page), page_size: String(pageSize) });
+  query.set(search.exact ? "notice_number" : "q", search.term);
+  if (channel) query.set("channel", channel);
+  return query.toString();
+}
+
+export function DeliveryRegister({ token, initialView = "dispatches", initialChannel = "", initialNotice = "" }: RegisterProps) {
+  const [view, setView] = useState<View>(initialView);
+  const [channel, setChannel] = useState(initialChannel);
+  const [search, setSearch] = useState({ term: initialNotice, exact: Boolean(initialNotice) });
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
-  const query = new URLSearchParams({ view, page: String(page), page_size: String(pageSize), q: term });
-  if (channel) query.set("channel", channel);
+  const query = registerQuery(view, page, channel, search);
   return <section className="space-y-4 rounded-2xl border bg-white p-4">
     <div className="flex flex-wrap items-end gap-3">
       <label>Visualizza<select className="block rounded border p-2" value={view} onChange={event => { setView(event.target.value as View); setPage(1); }}>
         <option value="dispatches">Invii</option><option value="receipts">Ricevute</option></select></label>
       <label>Canale<select className="block rounded border p-2" value={channel} onChange={event => { setChannel(event.target.value); setPage(1); }}>
         <option value="">Tutti</option><option value="pec">PEC</option><option value="email">Email</option></select></label>
-      <label>Numero avviso o destinatario<input type="search" maxLength={250} className="block rounded border p-2" value={term} onChange={event => { setTerm(event.target.value); setPage(1); }} /></label>
+      <label>Numero avviso o destinatario<input type="search" maxLength={250} className="block rounded border p-2" value={search.term} onChange={event => { setSearch({ term: event.target.value, exact: false }); setPage(1); }} /></label>
       <button className="btn-secondary" onClick={() => setRefresh(value => value + 1)}>Aggiorna registro</button>
     </div>
-    <RegisterResults key={JSON.stringify([token, query.toString(), refresh])} query={query.toString()} token={token} view={view} page={page} setPage={setPage} />
+    <RegisterResults key={JSON.stringify([token, query, refresh])} query={query} token={token} view={view} page={page} setPage={setPage} />
   </section>;
 }

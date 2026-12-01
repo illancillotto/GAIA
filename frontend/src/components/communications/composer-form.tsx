@@ -5,19 +5,12 @@ import type { Account, Communication } from "@/types/communications";
 import type { useComposer } from "./use-composer";
 
 type Controller = ReturnType<typeof useComposer>;
-const CHECKS = {
-  identity: "Identità del destinatario", address: "Correttezza del recapito", complete_pdf: "Contenuto integrale di tutte le pagine PDF",
-  notice_year: "Numero avviso e annualità 2021", amounts: "Importi e riferimenti", text: "Oggetto e testo",
-  attachments: "Elenco completo degli allegati", account: "Canale e account mittente",
-};
-
 type ActionProps = { message: Communication; controller: Controller };
 export const ComposerActionsContext = createContext(IndividualReview);
 
 function IndividualReview({ message, controller }: ActionProps) {
   return <>
-    <p className="text-xs text-slate-600">L&apos;approvazione registra la dichiarazione di controllo dell&apos;operatore; la correttezza sostanziale richiede la verifica dell&apos;ufficio. Invia accoda il lavoro persistente al worker. Una modifica richiede una nuova approvazione.</p>
-    <ReviewChecklist message={message} controller={controller} />
+    <p className="text-xs text-slate-600">Controlla destinatario, messaggio e allegati prima di approvare. Dopo l&apos;approvazione puoi inviare la comunicazione.</p>
     <ComposerActions message={message} controller={controller} />
   </>;
 }
@@ -44,21 +37,14 @@ export function ComposerForm({ message, accounts, canEdit, controller, children 
   </div>;
 }
 
-function ReviewChecklist({ message, controller }: { message: Communication; controller: Controller }) {
-  const { status, ready, checks, setChecks } = controller;
-  return <fieldset disabled={status.busy || !ready || message.state !== "ready"} className="space-y-2 border-t pt-3"><legend className="font-semibold">Verifica individuale obbligatoria</legend>
-    {Object.entries(CHECKS).map(([key, label]) => <label key={key} className="flex gap-2 text-sm"><input type="checkbox" checked={checks.includes(key)} onChange={(event) => setChecks((values) => event.target.checked ? [...values, key] : values.filter((value) => value !== key))} />{label}</label>)}
-  </fieldset>;
-}
-
 function ComposerActions({ message, controller }: { message: Communication; controller: Controller }) {
-  const { status, dirty, editable, ready, checks, action } = controller;
+  const { status, dirty, editable, ready, action } = controller;
   const allowed = {
-    save: editable && dirty, validate: !dirty && ["draft", "ready"].includes(message.state),
-    approve: ready && checks.length === 8 && message.state === "ready",
+    save: editable && dirty,
+    approve: ready && ["draft", "ready"].includes(message.state),
     dispatch: ready && message.state === "approved",
     cancel: ["draft", "ready", "approved", "queued", "failed"].includes(message.state),
   };
-  const labels = { save: "Salva bozza", validate: "Verifica dati attuali", approve: "Conferma e approva", dispatch: message.channel === "pec" ? "Invia PEC" : "Invia Email", cancel: "Annulla comunicazione" };
+  const labels = { save: "Salva bozza", approve: "Conferma e approva", dispatch: message.channel === "pec" ? "Invia PEC" : "Invia Email", cancel: "Annulla comunicazione" };
   return <div className="flex flex-wrap gap-2">{Object.entries(labels).map(([name, label]) => <button key={name} className="btn-secondary" disabled={status.busy || !allowed[name as keyof typeof allowed]} onClick={() => void action(name)}>{label}</button>)}</div>;
 }

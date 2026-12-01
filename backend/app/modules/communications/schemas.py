@@ -131,7 +131,7 @@ CHECKS = (
 
 
 class Approval(VersionCommand):
-    checklist: dict[str, bool]
+    checklist: dict[str, bool] = Field(default_factory=dict)
     confirmed: Literal[True]
 
     @field_validator("checklist")
