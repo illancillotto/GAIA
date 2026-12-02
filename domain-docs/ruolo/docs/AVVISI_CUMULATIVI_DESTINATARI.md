@@ -9,6 +9,10 @@ intestatario originario. Ogni posizione inclusa deve avere lo stesso insieme
 di destinatari. Se gli insiemi differiscono, preparare cumulativi distinti.
 Se una posizione compare anche in un altro avviso GAIA ancora attivo,
 risolvere la sovrapposizione prima di preparare il cumulativo.
+Le posizioni affidate a STEP possono essere incluse nel cumulativo e
+inviate agli eredi o coobbligati. Nei candidati PEC ed email il badge
+continua a indicare la gestione STEP. Restano applicabili le verifiche di
+saldo, collegamenti e storico previste per l’invio.
 
 La bozza riserva un nuovo numero dal progressivo GAIA dell’anno di emissione.
 Con una sola annualità il numero contiene le sue ultime due cifre. Con due

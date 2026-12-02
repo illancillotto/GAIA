@@ -565,7 +565,7 @@ def test_prepare_rejects_unavailable_or_inconsistent_source(api, monkeypatch, ch
     assert error in result.json()["detail"]
 
 
-def test_prepare_refuses_a_position_entrusted_to_step(api, monkeypatch):
+def test_step_assignment_does_not_block_cumulative_copies(api, monkeypatch):
     body = _setup(api, monkeypatch)
     now = datetime.now(UTC)
     with api.session() as db:
@@ -610,12 +610,50 @@ def test_prepare_refuses_a_position_entrusted_to_step(api, monkeypatch):
             notes=None,
             updated_by=1,
         )
+        for recovery in db.scalars(
+            select(NoticeRecovery).join(NoticePosition).where(NoticePosition.avviso_id == avviso.id)
+        ):
+            recovery.state = "affidato"
+            recovery.case_reference = "STEP-TEST-001"
         db.commit()
         listed, _ = ruolo_source.repo.list_tributi_avvisi(db, manager_key="gaia")
         assert avviso.id not in {entry["avviso"].id for entry in listed}
-    result = api.client.post(URL, json=body)
-    assert result.status_code == 409
-    assert "Una posizione è ancora in gestione STEP" in result.json()["detail"]
+
+    source = api.client.get(f"{URL}/avvisi/{body['sources'][0]}")
+    assert source.status_code == 200, source.text
+    monkeypatch.setattr(copies, "preview", lambda _: pdf())
+    draft = _publish_for_payment(api, body)
+    api.summary.update(
+        reminder_enabled=False, annuality_manager_key="step", calculation_policy="external_recovery"
+    )
+    for channel in ("pec", "email"):
+        candidates = api.client.get(
+            "/communications/ruolo/candidates",
+            params={"channel": channel, "q": draft["number"], "step_assigned": "false"},
+        ).json()["items"]
+        assert len(candidates) == 2 and all(row["step_assigned"] for row in candidates)
+        create(
+            api,
+            channel,
+            source_entity_id=candidates[0]["id"],
+            recipient=candidates[0][channel],
+        )
+    identity = UUID(draft["recipients"][0]["item_id"])
+    with api.session() as db:
+        lot = poste_preparation.prepare(db, item_ids=[identity], credential_id=1, actor_id=1)
+        assert lot.id is not None
+        db.rollback()
+    api.summary.update(payment_status="paid", saldo_amount="0")
+    result = api.client.get(f"/communications/ruolo/candidates/{identity}/eligibility")
+    assert result.status_code == 409 and "saldo_non_esigibile" in result.json()["detail"]
+    api.summary.update(
+        payment_status="unpaid",
+        saldo_amount="10.00",
+        calculation_policy="external_ade",
+        annuality_manager_key="agenzia_entrate",
+    )
+    result = api.client.get(f"/communications/ruolo/candidates/{identity}/eligibility")
+    assert result.status_code == 409 and "gestione_esterna" in result.json()["detail"]
 
 
 def _publish_for_payment(api, body):

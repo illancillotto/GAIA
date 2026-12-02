@@ -9,7 +9,6 @@ from app.modules.ruolo.models import RuoloAvviso
 from app.modules.ruolo.models import RuoloTributiReminderBatchItem as Item
 from app.modules.ruolo.notice_cumulative_models import CumulativePosition
 from app.modules.ruolo.notice_register_models import NoticeDocument, NoticePosition
-from app.modules.ruolo.services.notice_eligibility import _step_assigned_avviso_ids
 from app.modules.ruolo.services.notice_recipient_copy import _validate_original
 from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict
 from app.modules.ruolo.services.tributi_reminder_service import GAIA_PROPOSAL_TEMPLATE_KEY
@@ -137,8 +136,6 @@ def _positions(db, item):
 def _snapshots(db, item, positions):
     snapshots = {str(row["id"]): row for row in item.payload_json.get("avvisi", [])}
     ids = {str(row.id) for row in positions}
-    if {row.id for row in positions} & _step_assigned_avviso_ids(db):
-        raise DispatchConflict("Una posizione è ancora in gestione STEP")
     if not ids or ids != set(item.avviso_ids_json) or ids != snapshots.keys():
         raise DispatchConflict("Le posizioni dell'avviso non coincidono con il Registro")
     return [_snapshot(db, position, snapshots[str(position.id)]) for position in positions]

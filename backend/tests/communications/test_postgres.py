@@ -367,6 +367,8 @@ def test_worker_grants_allow_rbac_without_password_or_personal_data(postgres):
     grants = re.sub(r"--[^\n]*", "", grants)
     targets = re.findall(r"GRANT\s+.+?\s+ON\s+(.+?)\s+TO\s+communications_worker\s*;", grants, re.S)
     with engine.begin() as connection:
+        with Operations.context(MigrationContext.configure(connection)):
+            migration("20261202_1000_cumulative_notice_recipients.py").upgrade()
         schema = connection.scalar(sa.text("SELECT current_schema()"))
         existing = set(sa.inspect(connection).get_table_names())
         for group in targets:
@@ -397,6 +399,12 @@ def test_worker_grants_allow_rbac_without_password_or_personal_data(postgres):
                     )
                     is False
                 )
+            assert connection.exec_driver_sql(
+                "SELECT avviso_id, payment_id FROM ruolo_cumulative_positions"
+            ).all() == []
+            with pytest.raises(sa.exc.DBAPIError) as denied, connection.begin_nested():
+                connection.exec_driver_sql("SELECT amount FROM ruolo_cumulative_positions")
+            assert denied.value.orig.sqlstate == "42501"
             with Session(bind=connection) as db:
                 assert _authorize_operator(db, 1) is None
                 assert contact_values(db, uuid4()) == {"email": None, "pec": None}
