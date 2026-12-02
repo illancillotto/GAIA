@@ -755,3 +755,95 @@ def test_accounting_does_not_match_an_incass_notice_without_a_tax_code(api, monk
         assert current["incass_notice"]["source_notice_id"] is None
         assert current["saldo_amount"] == 10
         assert not current["reminder_enabled"]
+
+
+def _seed_imported_source(api, monkeypatch):
+    from app.modules.ruolo.models import RuoloPartita
+
+    body = _setup(api, monkeypatch)
+    RuoloPartita.__table__.create(api.engine)
+    with api.session() as db:
+        item = db.get(Item, UUID(body["sources"][0]))
+        owner = db.get(RuoloAvviso, UUID(item.avviso_ids_json[0]))
+        avviso = _avviso(db, year=2024)
+        avviso.subject_id = owner.subject_id
+        avviso.codice_cnc = "01.02024001234567"
+        avviso.codice_fiscale_raw = owner.codice_fiscale_raw
+        avviso.nominativo_raw = "Mario Rossi"
+        avviso.codice_utenza = "UT-IMPORT"
+        avviso.importo_totale_euro = Decimal("53.00")
+        db.add(
+            AnagraficaPaymentNotice(
+                source_system="incass",
+                subject_id=avviso.subject_id,
+                source_notice_id="020240012345670",
+                codice_fiscale=avviso.codice_fiscale_raw,
+                anno="2024",
+                detail_url="https://example.test/avviso",
+                importo_carico="53.00",
+                importo_riscosso="0.00",
+                importo_residuo="53.00",
+            )
+        )
+        db.commit()
+        identity = str(avviso.id)
+        original_owner = str(avviso.subject_id)
+    monkeypatch.setattr(ruolo_source.repo, "get_tributi_avviso", REAL_ACCOUNTING)
+    body["sources"][1] = identity
+    for person in body["recipients"]:
+        person["roles"] = {original_owner: "heir"}
+    return body, identity
+
+
+def test_search_and_publish_imported_ruolo_avviso_by_cnc_and_incass_code(api, monkeypatch):
+    body, identity = _seed_imported_source(api, monkeypatch)
+    for query in ("02024001234567", "020240012345670", "UT-IMPORT", "Mario Rossi"):
+        result = api.client.get(f"{URL}/avvisi", params={"q": query})
+        assert result.status_code == 200
+        assert identity in {row["id"] for row in result.json()}
+    detail = api.client.get(f"{URL}/avvisi/{identity}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["positions"][0]["saldo_amount"] == "53.00"
+    response = api.client.post(URL, json=body)
+    assert response.status_code == 200, response.text
+    draft = response.json()
+    assert draft["number"][5:9] == "2124"
+    hashes = {}
+    for person in draft["recipients"]:
+        preview = api.client.get(f"{URL}/{draft['id']}/anteprima/{person['item_id']}")
+        assert preview.status_code == 200, preview.text
+        document = PdfReader(BytesIO(preview.content))
+        assert "2024" in " ".join(document.pages[0].extract_text().split())
+        hashes[person["item_id"]] = preview.headers["X-Notice-SHA256"]
+    published = api.client.post(f"{URL}/{draft['id']}/pubblica", json={"hashes": hashes})
+    assert published.status_code == 200, published.text
+    with api.session() as db:
+        direct = db.get(CumulativePosition, UUID(identity))
+        assert direct.amount == Decimal("53.00") and direct.source_id is None
+        original = db.get(Item, UUID(body["sources"][0]))
+        assert original.status == "archived"
+        assert (
+            db.get(CumulativePosition, UUID(original.avviso_ids_json[0])).source_id == original.id
+        )
+
+
+def test_imported_sources_need_a_gaia_original_and_canonical_utenze_link(api, monkeypatch):
+    body, identity = _seed_imported_source(api, monkeypatch)
+    with api.session() as db:
+        source = db.get(RuoloAvviso, UUID(identity))
+        extra = _avviso(db, year=2025)
+        extra.subject_id = source.subject_id
+        extra.codice_fiscale_raw = source.codice_fiscale_raw
+        extra.importo_totale_euro = Decimal("10.00")
+        db.commit()
+        extra_id = str(extra.id)
+    result = api.client.post(URL, json={**body, "sources": [identity, extra_id]})
+    assert result.status_code == 409
+    assert "Apri un avviso definitivo GAIA" in result.json()["detail"]
+    with api.session() as db:
+        db.get(RuoloAvviso, UUID(identity)).subject_id = None
+        db.commit()
+    assert api.client.get(f"{URL}/avvisi", params={"q": "UT-IMPORT"}).json() == []
+    result = api.client.get(f"{URL}/avvisi/{identity}")
+    assert result.status_code == 409
+    assert "intestatario collegato a Utenze" in result.json()["detail"]

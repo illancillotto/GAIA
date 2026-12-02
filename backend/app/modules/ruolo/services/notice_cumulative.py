@@ -39,11 +39,17 @@ def prepare(db, source_ids, recipients, actor_id):
     people = _recipients(db, selected, recipients)
     identity = uuid4()
     now = datetime.now(UTC)
-    payload = _financial_payload(db, selected, identity, now)
+    payload = _financial_payload(db, _require_gaia_original(selected), identity, now)
     row = _new_notice(db, identity, actor_id, now, payload)
     row.draft = {"sources": selected, "recipients": people, "payload": payload}
     db.flush()
     return view(row)
+
+
+def _require_gaia_original(selected):
+    if selected[0].get("ruolo_position"):
+        raise DispatchConflict("Apri un avviso definitivo GAIA per creare il cumulativo")
+    return selected
 
 
 def _financial_payload(db, selected, identity, now):
@@ -224,7 +230,7 @@ def _publish_copies(db, row, original, recipients, pdfs, hashes):
                 CumulativePosition(
                     avviso_id=UUID(position["id"]),
                     notice_id=row.id,
-                    source_id=UUID(source["id"]),
+                    source_id=_batch_source_id(source),
                     amount=Decimal(position["saldo_amount"]),
                 )
             )
@@ -232,6 +238,10 @@ def _publish_copies(db, row, original, recipients, pdfs, hashes):
     for person in recipients:
         identity = person["item_id"]
         _publish_copy(db, row, batch, person, pdfs[identity], hashes[identity])
+
+
+def _batch_source_id(source):
+    return None if source.get("ruolo_position") else UUID(source["id"])
 
 
 def _publish_copy(db, row, batch, person, content, digest):

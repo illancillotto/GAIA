@@ -976,3 +976,50 @@ def test_recipient_reservation_can_roll_back_until_copies_exist(postgres, tmp_pa
 
     with factory() as db:
         assert db.get(RuoloTributiReminderBatchItem, document_id).payload_json["recipient_copy"]
+
+def test_cumulative_ruolo_sources_migration_preserves_existing_origin(postgres):
+    from app.modules.ruolo.notice_cumulative_models import CumulativeNotice, CumulativePosition
+    from app.modules.ruolo.services.tributi_notice_registry import reserve_notice_number
+
+    engine, factory, (source_id, _, _) = postgres
+    old = migration("20261202_1000_cumulative_notice_recipients.py")
+    revision = migration("20261202_1200_cumulative_ruolo_sources.py")
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        old.upgrade()
+        revision.upgrade()
+        revision.downgrade()
+        columns = sa.inspect(connection).get_columns("ruolo_cumulative_positions")
+        assert not next(column["nullable"] for column in columns if column["name"] == "source_id")
+
+    with factory() as db:
+        generated = _avviso(db)
+        imported = _avviso(db)
+        reservation = reserve_notice_number(
+            db, emission_year=2026, reference_years=[2022],
+            candidate={"codice_fiscale": "TEST", "avvisi": [{"id": generated.id}]},
+        )
+        notice = CumulativeNotice(
+            number_id=reservation.id, number=reservation.notice_number,
+            payment_code="012345678901234567", total=20, fee=0,
+            actor_id=1, draft={}, status="generated",
+        )
+        db.add(notice)
+        db.flush()
+        db.add(CumulativePosition(
+            avviso_id=generated.id, notice_id=notice.id, source_id=source_id, amount=10,
+        ))
+        notice_id, imported_id, generated_id = notice.id, imported.id, generated.id
+        db.commit()
+
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        revision.upgrade()
+
+    with factory() as db:
+        db.add(CumulativePosition(avviso_id=imported_id, notice_id=notice_id, amount=10))
+        db.commit()
+        assert db.get(CumulativePosition, generated_id).source_id == source_id
+        assert db.get(CumulativePosition, imported_id).source_id is None
+
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        with pytest.raises(RuntimeError, match="posizioni cumulative importate dal Ruolo"):
+            revision.downgrade()
