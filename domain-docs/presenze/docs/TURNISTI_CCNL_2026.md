@@ -43,9 +43,12 @@ e i giorni di turno del Tecnico/Turnista seguono il teorico giornaliero INAZ. Il
 “almeno sette ore” dell’accordo è una soglia per il buono, non la definizione
 universale della durata del turno. CCNL 47 disciplina l’orario settimanale e le
 medie: non si deduce che tutte le ore oltre sette in una singola giornata siano
-automaticamente straordinario pagabile. L’export conserva l’eccedenza operativa
-secondo la configurazione locale, da confrontare con il turno pianificato e
-l’autorizzazione amministrativa.
+automaticamente straordinario pagabile. Con una fascia INAZ valida, il calcolo
+parte dall’inizio programmato e riconosce l’eccedenza in uscita al minuto da
+15 minuti inclusi, dopo il teorico applicabile. GAIA pubblica il risultato come
+`shift-ccnl-v3`. Per gli snapshot precedenti con fascia valida, GATE ricalcola
+anche il totale operativo. Senza una fascia utilizzabile si applica il calcolo
+precedente. Lo straordinario resta soggetto ad autorizzazione.
 
 ## Maggiorazioni contrattuali
 

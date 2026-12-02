@@ -16,6 +16,7 @@ from test_presenze_api import (  # noqa: F401 - shared isolated API database fix
 )
 from test_presenze_meal_vouchers import _record
 
+from app.core.config import settings
 from app.core.datetime_compat import UTC
 from app.modules.presenze.models import PresenzeDailyPunch, PresenzeDailyRecord
 from app.modules.presenze.services.meal_vouchers import meal_voucher_values
@@ -197,6 +198,38 @@ def test_assignment_validation(data):
             date_to=date(2026, 10, 31),
             gate_shift_requested_at=datetime(2026, 10, 1),
         )
+
+
+def test_attested_shift_snapshot_does_not_restore_imported_overtime(monkeypatch):
+    actor = _create_user("shift-snapshot")
+    rid, _ = _record(actor.id, extra=12)
+    headers = {"Authorization": "Bearer " + _login(actor.username)}
+    assigned = client.post(
+        f"/presenze/giornaliere/{rid}/turnista",
+        headers=headers,
+        json={"shift_worker_type": "acquaiolo", "date_from": "2026-10-01", "date_to": "2026-10-31"},
+    )
+    assert assigned.status_code == 200
+    with TestingSessionLocal() as db:
+        record = db.get(PresenzeDailyRecord, rid)
+        record.raw_payload_json = {"detail_time_slots": "07:00 - 14:00", "mpe": "00:12"}
+        record.mpe_minutes = 12
+        db.add(PresenzeDailyPunch(daily_record_id=rid, sequence=1, entry_time=time(6, 48), exit_time=time(14)))
+        db.commit()
+        outbound = build_presenze_giornaliere_push_payload(db, month="2026-10")
+    connector_token = "synthetic-shift-snapshot-token"
+    monkeypatch.setattr(settings, "mobile_connector_token", connector_token)
+    lan = client.get(
+        "/api/mobile-sync/presenze/giornaliere?month=2026-10",
+        headers={settings.mobile_connector_header_name: connector_token},
+    )
+    assert lan.status_code == 200
+    for records in [outbound["giornaliere"], lan.json()["records"]]:
+        day = next(row for row in records if row["record_id"] == str(rid))
+        assert day["detail_time_slots"] == "07:00 - 14:00"
+        assert day["shift_rules_version"] == "shift-ccnl-v3"
+        assert day["export_ordinary_minutes"] == 420
+        assert day["extra_minutes"] == day["export_extra_minutes"] == day["operational_mpe_minutes"] == 0
 
 
 @pytest.mark.parametrize("transport", ["lan", "outbound"])

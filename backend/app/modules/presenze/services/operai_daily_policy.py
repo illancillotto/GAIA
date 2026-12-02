@@ -207,9 +207,8 @@ def effective_imported_extra_minutes(record: PresenzeDailyRecord) -> int | None:
 
 
 def effective_extra_values(record: PresenzeDailyRecord, classification: object) -> dict:
-    if getattr(classification, "recognized_minutes", None) is not None:
-        straordinario = max(0, record.override_straordinario_minutes or 0)
-        return _classified_extra_values(classification, straordinario, recognized=True)
+    if _uses_recognized_extra(classification):
+        return _recognized_extra_values(record, classification)
     straordinario = _adjusted(record.straordinario_minutes, record.override_straordinario_minutes)
     if getattr(classification, "source", None) == PENDING_PUNCH_REQUEST_SOURCE:
         return _classified_extra_values(classification, straordinario or 0, recognized=False)
@@ -242,3 +241,16 @@ def classified_extra_minutes(imported: int, classification: object) -> int:
     if getattr(classification, "recognized_minutes", None) is not None:
         return classification.extra_minutes or 0
     return max(imported, classification.extra_minutes or 0)
+
+
+def _uses_recognized_extra(classification: object) -> bool:
+    return getattr(classification, "recognized_minutes", None) is not None or getattr(classification, "shift_overtime_attested", False)
+
+
+def _recognized_extra_values(record: PresenzeDailyRecord, classification: object) -> dict:
+    straordinario = max(0, record.override_straordinario_minutes or 0)
+    values = _classified_extra_values(classification, straordinario, recognized=True)
+    if getattr(classification, "shift_overtime_attested", False):
+        mpe = max(0, _adjusted(classification.extra_minutes, record.override_mpe_minutes) or 0)
+        values.update(effective_mpe_minutes=mpe, operational_mpe_minutes=mpe, effective_extra_minutes=mpe + straordinario)
+    return values

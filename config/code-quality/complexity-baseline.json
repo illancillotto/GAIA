@@ -63178,13 +63178,13 @@
       "violations": []
     },
     {
-      "cognitive": 14,
-      "cyclomatic": 13,
-      "end_line": 221,
-      "fingerprint": "e538642a733a52ef",
+      "cognitive": 11,
+      "cyclomatic": 11,
+      "end_line": 220,
+      "fingerprint": "87f444b82d7acdd1",
       "kind": "function",
       "line": 209,
-      "loc": 13,
+      "loc": 12,
       "name": "effective_extra_values",
       "nesting": 1,
       "params": 2,
@@ -63196,17 +63196,17 @@
           "scope": "callable",
           "severity": "warning",
           "threshold": 10,
-          "value": 13
+          "value": 11
         }
       ]
     },
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 225,
+      "end_line": 224,
       "fingerprint": "1bf4f59dc6e4be6e",
       "kind": "function",
-      "line": 224,
+      "line": 223,
       "loc": 2,
       "name": "_adjusted",
       "nesting": 0,
@@ -63217,10 +63217,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 238,
+      "end_line": 237,
       "fingerprint": "e08a0499d5bf0232",
       "kind": "function",
-      "line": 228,
+      "line": 227,
       "loc": 11,
       "name": "_classified_extra_values",
       "nesting": 1,
@@ -63231,12 +63231,40 @@
     {
       "cognitive": 6,
       "cyclomatic": 6,
-      "end_line": 244,
+      "end_line": 243,
       "fingerprint": "3bd2e73d055cb8eb",
       "kind": "function",
-      "line": 241,
+      "line": 240,
       "loc": 4,
       "name": "classified_extra_minutes",
+      "nesting": 1,
+      "params": 2,
+      "path": "backend/app/modules/presenze/services/operai_daily_policy.py",
+      "violations": []
+    },
+    {
+      "cognitive": 2,
+      "cyclomatic": 3,
+      "end_line": 247,
+      "fingerprint": "b732dc374f293897",
+      "kind": "function",
+      "line": 246,
+      "loc": 2,
+      "name": "_uses_recognized_extra",
+      "nesting": 0,
+      "params": 1,
+      "path": "backend/app/modules/presenze/services/operai_daily_policy.py",
+      "violations": []
+    },
+    {
+      "cognitive": 6,
+      "cyclomatic": 6,
+      "end_line": 256,
+      "fingerprint": "c897ba500701ac6d",
+      "kind": "function",
+      "line": 250,
+      "loc": 7,
+      "name": "_recognized_extra_values",
       "nesting": 1,
       "params": 2,
       "path": "backend/app/modules/presenze/services/operai_daily_policy.py",
@@ -66084,10 +66112,10 @@
     {
       "cognitive": 4,
       "cyclomatic": 4,
-      "end_line": 15,
+      "end_line": 18,
       "fingerprint": "412bda9fdad11a90",
       "kind": "function",
-      "line": 12,
+      "line": 15,
       "loc": 4,
       "name": "shift_ordinary_limit",
       "nesting": 1,
@@ -66098,10 +66126,10 @@
     {
       "cognitive": 3,
       "cyclomatic": 4,
-      "end_line": 19,
+      "end_line": 22,
       "fingerprint": "ef835cf88c9c4396",
       "kind": "function",
-      "line": 18,
+      "line": 21,
       "loc": 2,
       "name": "_valid_inaz_minutes",
       "nesting": 0,
@@ -66112,10 +66140,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 24,
+      "end_line": 27,
       "fingerprint": "a5d285f9c5e0d08b",
       "kind": "function",
-      "line": 22,
+      "line": 25,
       "loc": 3,
       "name": "shift_countable_limit",
       "nesting": 0,
@@ -66124,26 +66152,54 @@
       "violations": []
     },
     {
-      "cognitive": 4,
-      "cyclomatic": 5,
-      "end_line": 41,
-      "fingerprint": "76c77068b495e0ce",
+      "cognitive": 1,
+      "cyclomatic": 2,
+      "end_line": 33,
+      "fingerprint": "acce10acbca8a81f",
       "kind": "function",
-      "line": 27,
-      "loc": 14,
-      "name": "shift_work_totals",
+      "line": 30,
+      "loc": 4,
+      "name": "_shift_counted_intervals",
+      "nesting": 0,
+      "params": 3,
+      "path": "backend/app/modules/presenze/services/shift_daily_policy.py",
+      "violations": []
+    },
+    {
+      "cognitive": 9,
+      "cyclomatic": 9,
+      "end_line": 48,
+      "fingerprint": "85e2ad6fdd27c9dc",
+      "kind": "function",
+      "line": 36,
+      "loc": 12,
+      "name": "shift_classification_minutes",
       "nesting": 1,
-      "params": 2,
+      "params": 3,
+      "path": "backend/app/modules/presenze/services/shift_daily_policy.py",
+      "violations": []
+    },
+    {
+      "cognitive": 5,
+      "cyclomatic": 6,
+      "end_line": 57,
+      "fingerprint": "611c0c3d9a120a8a",
+      "kind": "function",
+      "line": 51,
+      "loc": 6,
+      "name": "_shift_worked_minutes",
+      "nesting": 0,
+      "params": 3,
       "path": "backend/app/modules/presenze/services/shift_daily_policy.py",
       "violations": []
     },
     {
       "cognitive": 2,
       "cyclomatic": 3,
-      "end_line": 51,
+      "end_line": 67,
       "fingerprint": "0926bb5e1a7dfe08",
       "kind": "function",
-      "line": 44,
+      "line": 60,
       "loc": 7,
       "name": "shift_voucher_worked_minutes",
       "nesting": 0,
@@ -66152,35 +66208,26 @@
       "violations": []
     },
     {
-      "cognitive": 12,
-      "cyclomatic": 13,
-      "end_line": 79,
-      "fingerprint": "99c0ada6b3e71921",
+      "cognitive": 8,
+      "cyclomatic": 9,
+      "end_line": 94,
+      "fingerprint": "cb0cc5cc68449072",
       "kind": "function",
-      "line": 54,
-      "loc": 25,
+      "line": 70,
+      "loc": 24,
       "name": "shift_quality_values",
       "nesting": 0,
       "params": 2,
       "path": "backend/app/modules/presenze/services/shift_daily_policy.py",
-      "violations": [
-        {
-          "excepted": false,
-          "metric": "cyclomatic",
-          "scope": "callable",
-          "severity": "warning",
-          "threshold": 10,
-          "value": 13
-        }
-      ]
+      "violations": []
     },
     {
       "cognitive": 2,
       "cyclomatic": 3,
-      "end_line": 93,
+      "end_line": 108,
       "fingerprint": "6a5642e19dccb1fb",
       "kind": "function",
-      "line": 82,
+      "line": 97,
       "loc": 11,
       "name": "shift_operational_notes",
       "nesting": 1,
@@ -66191,15 +66238,52 @@
     {
       "cognitive": 2,
       "cyclomatic": 3,
-      "end_line": 101,
+      "end_line": 116,
       "fingerprint": "9b5057b7af34943e",
       "kind": "function",
-      "line": 96,
+      "line": 111,
       "loc": 6,
       "name": "_shift_theory_note",
       "nesting": 1,
       "params": 2,
       "path": "backend/app/modules/presenze/services/shift_daily_policy.py",
+      "violations": []
+    },
+    {
+      "cognitive": 10,
+      "cyclomatic": 10,
+      "end_line": 21,
+      "fingerprint": "0520a16e167dacc0",
+      "kind": "function",
+      "line": 10,
+      "loc": 12,
+      "name": "shift_recognized_intervals",
+      "nesting": 1,
+      "params": 3,
+      "path": "backend/app/modules/presenze/services/shift_recognized_time.py",
+      "violations": [
+        {
+          "excepted": false,
+          "metric": "cyclomatic",
+          "scope": "callable",
+          "severity": "warning",
+          "threshold": 10,
+          "value": 10
+        }
+      ]
+    },
+    {
+      "cognitive": 3,
+      "cyclomatic": 3,
+      "end_line": 32,
+      "fingerprint": "474998c229ce862f",
+      "kind": "function",
+      "line": 24,
+      "loc": 9,
+      "name": "_ordinary_intervals",
+      "nesting": 2,
+      "params": 2,
+      "path": "backend/app/modules/presenze/services/shift_recognized_time.py",
       "violations": []
     },
     {
@@ -66346,13 +66430,13 @@
       "violations": []
     },
     {
-      "cognitive": 6,
-      "cyclomatic": 7,
-      "end_line": 139,
-      "fingerprint": "6aa8c3a923163f90",
+      "cognitive": 3,
+      "cyclomatic": 4,
+      "end_line": 136,
+      "fingerprint": "e7f274a08f40f268",
       "kind": "function",
       "line": 98,
-      "loc": 41,
+      "loc": 38,
       "name": "shift_classification",
       "nesting": 0,
       "params": 6,
@@ -66369,12 +66453,26 @@
       ]
     },
     {
+      "cognitive": 1,
+      "cyclomatic": 2,
+      "end_line": 140,
+      "fingerprint": "41aaacd043a0c053",
+      "kind": "function",
+      "line": 139,
+      "loc": 2,
+      "name": "_shift_classification_source",
+      "nesting": 0,
+      "params": 1,
+      "path": "backend/app/modules/presenze/services/shift_worker_rules.py",
+      "violations": []
+    },
+    {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 143,
+      "end_line": 144,
       "fingerprint": "0889871462a839db",
       "kind": "function",
-      "line": 142,
+      "line": 143,
       "loc": 2,
       "name": "shift_covered_absence_minutes",
       "nesting": 0,
@@ -66385,10 +66483,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 156,
+      "end_line": 157,
       "fingerprint": "6ba1eac072aa02ff",
       "kind": "function",
-      "line": 146,
+      "line": 147,
       "loc": 11,
       "name": "shift_record_values",
       "nesting": 0,
@@ -66399,10 +66497,10 @@
     {
       "cognitive": 5,
       "cyclomatic": 6,
-      "end_line": 164,
+      "end_line": 165,
       "fingerprint": "efd460ad1edd85f0",
       "kind": "function",
-      "line": 159,
+      "line": 160,
       "loc": 6,
       "name": "shift_expected_minutes",
       "nesting": 0,
@@ -66413,10 +66511,10 @@
     {
       "cognitive": 5,
       "cyclomatic": 6,
-      "end_line": 168,
+      "end_line": 169,
       "fingerprint": "4a4670d0a81f3fa3",
       "kind": "function",
-      "line": 167,
+      "line": 168,
       "loc": 2,
       "name": "shift_status",
       "nesting": 0,
@@ -66427,10 +66525,10 @@
     {
       "cognitive": 3,
       "cyclomatic": 4,
-      "end_line": 176,
+      "end_line": 177,
       "fingerprint": "18fd54522d9a7d85",
       "kind": "function",
-      "line": 171,
+      "line": 172,
       "loc": 6,
       "name": "shift_punch_notes",
       "nesting": 0,
@@ -66441,10 +66539,10 @@
     {
       "cognitive": 5,
       "cyclomatic": 5,
-      "end_line": 184,
+      "end_line": 185,
       "fingerprint": "82aaede80fec4c06",
       "kind": "function",
-      "line": 179,
+      "line": 180,
       "loc": 6,
       "name": "daily_quality_kind",
       "nesting": 1,
@@ -369897,7 +369995,7 @@
       "cyclomatic_sum": 0,
       "dependency_count": 3,
       "imports": 3,
-      "loc": 27,
+      "loc": 28,
       "violations": []
     },
     "backend/app/modules/presenze/services/employment_periods.py": {
@@ -370201,15 +370299,15 @@
       "violations": []
     },
     "backend/app/modules/presenze/services/operai_daily_policy.py": {
-      "callables": 18,
-      "cognitive_max": 14,
-      "cognitive_sum": 97,
-      "complexity_density": 1.042553,
-      "cyclomatic_max": 13,
-      "cyclomatic_sum": 99,
+      "callables": 20,
+      "cognitive_max": 12,
+      "cognitive_sum": 102,
+      "complexity_density": 1.061224,
+      "cyclomatic_max": 11,
+      "cyclomatic_sum": 106,
       "dependency_count": 9,
       "imports": 9,
-      "loc": 188,
+      "loc": 196,
       "violations": []
     },
     "backend/app/modules/presenze/services/operai_recognized_minutes.py": {
@@ -370402,15 +370500,27 @@
       "violations": []
     },
     "backend/app/modules/presenze/services/shift_daily_policy.py": {
-      "callables": 8,
-      "cognitive_max": 12,
-      "cognitive_sum": 30,
-      "complexity_density": 0.848101,
-      "cyclomatic_max": 13,
-      "cyclomatic_sum": 37,
-      "dependency_count": 6,
-      "imports": 6,
-      "loc": 79,
+      "callables": 10,
+      "cognitive_max": 9,
+      "cognitive_sum": 37,
+      "complexity_density": 0.921348,
+      "cyclomatic_max": 9,
+      "cyclomatic_sum": 45,
+      "dependency_count": 10,
+      "imports": 10,
+      "loc": 89,
+      "violations": []
+    },
+    "backend/app/modules/presenze/services/shift_recognized_time.py": {
+      "callables": 2,
+      "cognitive_max": 10,
+      "cognitive_sum": 13,
+      "complexity_density": 1.0,
+      "cyclomatic_max": 10,
+      "cyclomatic_sum": 13,
+      "dependency_count": 1,
+      "imports": 1,
+      "loc": 26,
       "violations": []
     },
     "backend/app/modules/presenze/services/shift_voucher_policy.py": {
@@ -370426,15 +370536,15 @@
       "violations": []
     },
     "backend/app/modules/presenze/services/shift_worker_rules.py": {
-      "callables": 15,
+      "callables": 16,
       "cognitive_max": 17,
-      "cognitive_sum": 57,
-      "complexity_density": 0.831081,
+      "cognitive_sum": 55,
+      "complexity_density": 0.816327,
       "cyclomatic_max": 14,
-      "cyclomatic_sum": 66,
+      "cyclomatic_sum": 65,
       "dependency_count": 12,
       "imports": 12,
-      "loc": 148,
+      "loc": 147,
       "violations": []
     },
     "backend/app/modules/presenze/services/straordinari_export_job.py": {
@@ -391511,10 +391621,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-02T08:06:46.602383+00:00",
+  "generated_at": "2026-12-02T09:08:07.757054+00:00",
   "provenance": {
-    "repo_root": "/tmp/gaia-avviso-cumulativo",
-    "source_commit": "6488272fbd59fabc0d1a8003b5f5a6a7dc32fddd",
+    "repo_root": "/home/cbo/CursorProjects/GAIA-turnisti-ingresso.kXReO0/source",
+    "source_commit": "f3ca85704150d223a4d1b99e5c6af13182adcd87",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -391534,7 +391644,7 @@
       "**/fixtures/**",
       "**/__snapshots__/**"
     ],
-    "files": 2028,
+    "files": 2029,
     "include": [
       "backend/app/**/*.py",
       "frontend/src/**/*.js",
@@ -391544,5 +391654,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "6488272fbd59fabc0d1a8003b5f5a6a7dc32fddd"
+  "source_commit": "f3ca85704150d223a4d1b99e5c6af13182adcd87"
 }

@@ -32,6 +32,10 @@ riferimento verificabile per i calcoli e il compilatore esistente
 
 ## Regole implementate
 
+Per i turnisti il prospetto usa le fasce orarie già calcolate dal backend. Con
+una fascia INAZ valida, l’anticipo rispetto all’inizio programmato è escluso e
+lo straordinario in uscita si conteggia da 15 minuti utili.
+
 1. Calendario reale del mese, inclusi anni bisestili; sabato/domenica evidenziati.
    L'evidenziazione non determina la categoria paghe: prevalgono i dati GAIA.
 2. Minuti sommati come numeri interi. Durate giornaliere e totali in **h:mm**:

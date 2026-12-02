@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.modules.presenze.services.daily_details import classification_breakdown_values
+from app.modules.presenze.services.operai_daily_policy import effective_extra_values
 from app.modules.presenze.services.schedule_engine import classify_daily_record
 from app.modules.presenze.services.shift_ccnl import (
     SHIFT_CCNL_RATES,
@@ -18,6 +19,7 @@ from app.modules.presenze.services.shift_ccnl import (
 from app.modules.presenze.services.shift_worker_rules import (
     shift_classification,
     shift_punch_intervals,
+    shift_quality,
 )
 
 CASES = json.loads((Path(__file__).parent / "fixtures/shift-ccnl.json").read_text())
@@ -234,3 +236,60 @@ def test_non_shift_worker_holiday_and_legacy_buckets_are_preserved():
         _recognized_operai_buckets(SimpleNamespace(recognized_minutes=None), buckets, True)
         == buckets
     )
+
+
+@pytest.mark.parametrize(
+    "start,end,ordinary,extra,missing",
+    [
+        (408, 840, 420, 0, 0),
+        (406, 841, 420, 0, 0),
+        (408, 854, 420, 0, 0),
+        (408, 855, 420, 15, 0),
+        (403, 833, 413, 0, 7),
+        (390, 405, 0, 0, 420),
+    ],
+)
+def test_shift_overtime_uses_attested_start(start, end, ordinary, extra, missing):
+    record = SimpleNamespace(
+        schedule_code="OPE0714",
+        work_date=date(2026, 11, 3),
+        shift_worker_type="acquaiolo",
+        raw_payload_json={"detail_time_slots": "07:00 - 14:00"},
+        request_description=None,
+        resolved_absence_cause=None,
+        override_straordinario_minutes=None,
+        override_mpe_minutes=None,
+        mpe_minutes=24,
+    )
+    punches = [punch(start, end)]
+    result = shift_classification(
+        record,
+        punches,
+        special_day=False,
+        holiday_kind=None,
+        grants_recovery_day=False,
+    )
+    assert result.ordinary_minutes == ordinary
+    assert result.extra_minutes == result.overtime_day_minutes == extra
+    assert result.source == "shift-ccnl-v3"
+    assert effective_extra_values(record, result)["effective_extra_minutes"] == extra
+    record.override_straordinario_minutes, record.override_mpe_minutes = 30, 0
+    assert effective_extra_values(record, result)["effective_extra_minutes"] == 30
+    quality = shift_quality(record, punches)
+    assert quality.worked_minutes == end - start
+    assert quality.missing_minutes == missing
+    assert quality.mpe_minutes == extra
+
+
+def test_attested_midnight_and_split_shifts_preserve_contractual_buckets():
+    record = SimpleNamespace(raw_payload_json={"detail_time_slots": "00:00 \u2013 07:00"})
+    options = dict(
+        special_day=False, holiday_kind=None, grants_recovery_day=False, calendar=[False, True]
+    )
+    result = shift_classification(record, [punch(1428, 1875)], **options)
+    assert result.extra_minutes == result.overtime_festive_minutes == 15
+    assert result.overtime_night_minutes == 0
+    record.raw_payload_json["detail_time_slots"] = "07:00 - 14:00"
+    result = shift_classification(record, [punch(408, 840), punch(842, 852)], **options)
+    assert result.ordinary_minutes == 420
+    assert result.extra_minutes == 0

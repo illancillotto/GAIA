@@ -9,13 +9,13 @@ from app.modules.presenze.models import PresenzeDailyPunch, PresenzeDailyRecord
 from app.modules.presenze.services.inaz_absences import covered_inaz_absence_minutes
 from app.modules.presenze.services.personnel_profiles import technician_shift_type
 from app.modules.presenze.services.shift_assignments import shift_assignment_values
-from app.modules.presenze.services.shift_ccnl import shift_ccnl_assessment, shift_ccnl_breakdown
+from app.modules.presenze.services.shift_ccnl import shift_ccnl_assessment
 from app.modules.presenze.services.shift_daily_policy import (
+    shift_classification_minutes,
     shift_countable_limit,
     shift_ordinary_limit,
     shift_quality_values,
     shift_voucher_worked_minutes,
-    shift_work_totals,
 )
 from app.modules.presenze.services.shift_voucher_policy import shift_voucher_profile
 
@@ -100,10 +100,8 @@ def shift_classification(
 ):
     from app.modules.presenze.services.day_classification import DayClassification
 
-    worked, ordinary, extra, limit = shift_work_totals(record, punches)
-    intervals = (shift_punch_intervals(punches) or []) if worked is not None else []
     days = calendar if calendar is not None else [special_day, special_day]
-    counts = shift_ccnl_breakdown(intervals, days, limit)
+    counts, ordinary, extra, attested = shift_classification_minutes(record, punches, days)
     (
         _day,
         festive,
@@ -120,7 +118,7 @@ def shift_classification(
         extra_minutes=extra,
         holiday_kind=holiday_kind,
         grants_recovery_day=grants_recovery_day,
-        source="shift-ccnl-v2",
+        source=_shift_classification_source(attested),
         night_minutes=night + festive_night + extra_night + extra_festive_night,
         festive_minutes=festive + extra_festive,
         festive_night_minutes=festive_night + extra_festive_night,
@@ -133,10 +131,13 @@ def shift_classification(
         shift_festive_day_minutes=festive,
         shift_festive_night_minutes=festive_night,
         shift_calendar=days if calendar is not None else None,
-        shift_ccnl=shift_ccnl_assessment(counts, calendar is not None)
-        if worked is not None
-        else None,
+        shift_overtime_attested=attested,
+        shift_ccnl=shift_ccnl_assessment(counts, calendar is not None) if ordinary is not None else None,
     )
+
+
+def _shift_classification_source(attested):
+    return "shift-ccnl-v3" if attested else "shift-ccnl-v2"
 
 
 def shift_covered_absence_minutes(record):
