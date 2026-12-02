@@ -14,7 +14,7 @@ from app.core.config import settings
 
 SQL = Path(__file__).with_name("inaz_hr_sql")
 COLUMNS = {
-    "rapporti": "rapporto azienda matricola periodi_qualifica qualifiche_risolte qualifica_min qualifica_max",
+    "rapporti": "rapporto azienda matricola nome cognome periodi_qualifica qualifiche_risolte qualifica_min qualifica_max",
     "avventizi": "rapporto",
     "giornate": "id_riga rapporto giorno stato orario_programmato orario_effettivo",
     "movimenti": "id_riga rapporto giorno id_causale causale quantita unita divisore forzatura",
@@ -71,6 +71,10 @@ def category(row):
     return GROUPS.get(row["qualifica_min"], "altri")
 
 
+def employment_identity(row):
+    return {key: row[key] for key in ("rapporto", "azienda", "matricola", "nome", "cognome")}
+
+
 def summarize(month, started, data):
     roster = {r["rapporto"]: category(r) for r in data["rapporti"]}
     seasonal = {r["rapporto"] for r in data["avventizi"]}
@@ -81,9 +85,7 @@ def summarize(month, started, data):
     movements = Counter(row["rapporto"] for row in data["movimenti"])
     people = [
         {
-            "rapporto": row["rapporto"],
-            "azienda": row["azienda"],
-            "matricola": row["matricola"],
+            **employment_identity(row),
             "categoria": roster[row["rapporto"]],
             "avventizio": row["rapporto"] in seasonal,
             "giornate": days[row["rapporto"]],

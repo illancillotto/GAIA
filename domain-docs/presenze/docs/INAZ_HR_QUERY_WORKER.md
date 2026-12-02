@@ -53,7 +53,7 @@ precedente e quello corrente secondo il calendario Europe/Rome. Entrambe le
 modalità accettano `--publish`. Il comando senza argomenti conserva il pilota.
 
 Applicare la migration `20261201_1700`. La policy SELECT mensile richiede
-`rapp_lavoro_ris`, `rapp_qualifica`, `qual`, `rapp_contratti`, `contratti`,
+`rapp_lavoro_ris`, `ris_umane`, `rapp_qualifica`, `qual`, `rapp_contratti`, `contratti`,
 `pr_rapp_giornortp`, `pr_rapp_riepgio` e `pr_causali`. Ogni query usa pagine
 di 100 righe ordinate per chiave crescente. Il criterio avventizio verifica
 `tipodip_ris = 'N'` e contratto con codice `3` durante il rapporto nel mese.
@@ -62,7 +62,7 @@ La qualifica rimane un dato distinto.
 Per ciascun mese il worker sostituisce atomicamente
 `hr-personale-YYYY-MM.json` nella directory privata (file 0600) solo dopo la
 lettura completa. Restano sul worker i dettagli di giornate e causali. Con
-`--publish` invia a GaTe il riepilogo mensile e, per rapporto, azienda, matricola,
+`--publish` invia a GaTe il riepilogo mensile e, per rapporto, azienda, matricola, nome e cognome anagrafici,
 categoria, indicatore avventizio e conteggi. Un errore HTTP interrompe il comando.
 Si può ripetere il mese. GaTe accetta lo snapshot più recente e conserva il
 consuntivo buoni dell'ufficio HR.
