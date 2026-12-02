@@ -1,5 +1,25 @@
 # GAIA Agent Rules
 
+## Chiusura dello sviluppo
+
+Uno sviluppo è concluso quando le modifiche della consegna sono committate e
+pubblicate sul remoto. Per ogni attività che modifica file del repository:
+
+1. Esegui i controlli pertinenti, aggiorna la documentazione e Graphify secondo
+   le regole del progetto, quindi rivedi il diff.
+2. Crea un commit descrittivo con le sole modifiche della consegna. Preserva le
+   modifiche locali estranee e usa un worktree separato quando serve.
+3. Esegui il push sul branch concordato. In assenza di una destinazione esplicita,
+   pubblica il branch di lavoro e rispetta le protezioni del remoto.
+4. Verifica lo SHA pubblicato e lo stato del worktree. Riporta SHA, branch ed
+   eventuali modifiche locali estranee alla consegna.
+
+La richiesta di implementazione autorizza commit e push della consegna, salvo
+indicazioni esplicite dell'utente. Se un controllo obbligatorio fallisce o il
+push è bloccato, segnala il problema e lo stato effettivo del lavoro. Pull
+request, merge, modifiche alle protezioni dei branch e deploy richiedono
+autorizzazione.
+
 ## Graphify maintenance
 
 Usa Graphify come strumento di orientamento e impact analysis sui corpus locali del progetto, non sulla root grezza del repository.
@@ -170,7 +190,7 @@ Regole:
 - Rispettare gli obblighi Graphify definiti in questo file.
 - Usare la skill direttamente dal repository; non copiarla o installarla nel
   profilo globale Hermes.
-- Non creare commit, push, pull request o merge senza richiesta esplicita.
+- Per commit e push applicare la sezione **Chiusura dello sviluppo**.
 
 Stop condition: fermarsi e chiedere una decisione se il refactoring richiede un
 cambio funzionale, se gli invarianti non sono dimostrabili, se il matching della
