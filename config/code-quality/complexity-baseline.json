@@ -325358,7 +325358,7 @@
       "cognitive": 0,
       "cyclomatic": 1,
       "end_line": 71,
-      "fingerprint": "3fc4618a02710573",
+      "fingerprint": "f02bb6fef92b83fd",
       "kind": "function",
       "line": 65,
       "loc": 7,
@@ -392257,10 +392257,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-02T11:16:56.342714+00:00",
+  "generated_at": "2026-12-02T11:55:13.358000+00:00",
   "provenance": {
     "repo_root": "/home/cbo/CursorProjects/GAIA",
-    "source_commit": "fe09650069cac70ef37fedce94e45ac241e334dc",
+    "source_commit": "ff39cccf9daa91561acd6f72ffa9e24c6ad4689f",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -392290,5 +392290,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "fe09650069cac70ef37fedce94e45ac241e334dc"
+  "source_commit": "ff39cccf9daa91561acd6f72ffa9e24c6ad4689f"
 }

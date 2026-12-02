@@ -43,6 +43,9 @@ tramite **Storico lotti di generazione**; INVIA rimane manuale sul portale.
    va in «Indirizzo da rivedere», con le proposte di Poste. Lì l'operatore può
    correggere il destinatario (e GAIA riverifica) oppure usare l'indirizzo
    manuale, che richiede CAP e provincia.
+   **Salva e riverifica** invia i sei campi del modulo destinatario. Per
+   cambiare il recapito di una copia già approvata per un erede o
+   coobbligato occorre prima aggiornare e riapprovare il PDF.
 3. **Crea bozze su Poste.** Per ogni avviso il worker:
    - compila «Crea spedizione» con nome `GAIA <numero avviso>`, il PDF, il modulo
      Raccomandata A/R e un solo destinatario;

@@ -66,7 +66,7 @@ export function updatePosteRecipient(token: string, lotId: string, itemId: strin
   return request<PosteDispatchItem>(`${itemPath(lotId, itemId)}/recipient`, {
     method: "PUT",
     headers: auth(token),
-    body: JSON.stringify(recipient),
+    body: JSON.stringify(recipient, ["name", "name_extra", "address", "cap", "city", "province"]),
   });
 }
 

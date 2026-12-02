@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import get_db
 from app.models.posta_online import PostaOnlineRegisteredMailSyncJob
+from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
 from app.modules.ruolo.router import router
 
 from .poste_dispatch_fixtures import PDF, dispatch_engine, seed_account, seed_batch_item
@@ -91,6 +92,37 @@ def test_item_commands_and_document(api):
     assert updated.status_code == 200 and updated.json()["recipient"]["address"] == "VIA ROMA 1"
     assert api.client.post(f"{base}/manual-address").status_code == 409
     assert api.client.post(f"{base}/cancel").json()["status"] == "cancelled"
+
+
+def test_recipient_endpoint_keeps_the_approved_pdf_link_when_address_changes_are_requested(api):
+    lot = _create(api)
+    item = lot["items"][0]
+    metadata = {
+        "cumulative_subject_id": str(uuid4()),
+        "heir_reference": "GAIA 12026212200110 E123456789ABC",
+        "heir_source_item_id": str(uuid4()),
+        "heir_pdf_sha256": item["artifact_sha256"],
+    }
+    recipient = item["recipient"] | metadata
+    with api.session() as db:
+        db.execute(
+            update(PosteDispatchItem).where(PosteDispatchItem.id == UUID(item["id"]))
+            .values(recipient=recipient)
+        )
+        db.commit()
+    url = f"{URL}/lots/{lot['id']}/items/{item['id']}/recipient"
+
+    invalid = api.client.put(url, json=recipient | {"address": "VIA VERDI 21"})
+    assert invalid.status_code == 422
+    assert {error["loc"][-1] for error in invalid.json()["detail"]} == metadata.keys()
+    conflict = api.client.put(url, json=item["recipient"] | {"address": "VIA VERDI 21"})
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"] == "Copia erede approvata: aggiornare prima il PDF e il destinatario"
+
+    saved = api.client.get(f"{URL}/lots/{lot['id']}").json()["items"][0]
+    assert saved["recipient"] == recipient
+    assert saved["artifact_sha256"] == item["artifact_sha256"]
+    assert saved["status"] == item["status"]
 
 
 def test_jobs_are_queued_one_at_a_time(api):

@@ -50,8 +50,25 @@ test("sends the operator commands", async () => {
   expect(JSON.parse(call(0)[1].body as string)).toEqual({ title: "Lotto", batch_item_ids: ["a", "b"], credential_id: 2 });
   expect(JSON.parse(call(1)[1].body as string)).toEqual({ kind: "drafts" });
   expect(call(2)[1].method).toBe("PUT");
+  expect(JSON.parse(call(2)[1].body as string)).toEqual(recipient);
   expect(call(3)[0]).toContain("/items/item-1/manual-address");
   expect(call(4)[0]).toContain("/items/item-1/cancel");
+});
+
+test("sends only editable fields when the recipient comes from an approved cumulative notice", async () => {
+  const saved = {
+    ...recipient,
+    name_extra: "IN QUALITÀ DI EREDE DI MARIO ROSSI",
+    cumulative_subject_id: "subject-1",
+    heir_reference: "GAIA notice-1 E123",
+    heir_source_item_id: "source-1",
+    heir_pdf_sha256: "a".repeat(64),
+  };
+  await updatePosteRecipient("t", "lot-1", "item-1", { ...saved, address: "VIA VERDI 21" });
+  expect(call()[0]).toContain("/lots/lot-1/items/item-1/recipient");
+  expect(JSON.parse(call()[1].body as string)).toEqual({
+    ...recipient, name_extra: saved.name_extra, address: "VIA VERDI 21",
+  });
 });
 
 test("downloads the PDF snapshot as a blob", async () => {
