@@ -1,12 +1,18 @@
 # Avviso cumulativo per eredi e coobbligati
 
 Da **Modifica avviso**, aprire un avviso definitivo GAIA e scegliere
-**Aggiungi avvisi al cumulativo**. La ricerca accetta numero, codice CNC,
+**Avviso cumulativo**. **Copia singola** prepara invece una copia
+dell’avviso di partenza per un erede o un coobbligato. La ricerca del
+cumulativo accetta numero, codice CNC,
 numero inCASS collegato, codice utenza, nominativo e codice fiscale. Si possono
 aggiungere anche posizioni importate nel Ruolo e collegate a Utenze, comprese
-quelle di altre annualità e utenze. Se il
-destinatario manca, aprire **Crea destinatario in Utenze** e selezionarlo dopo averlo salvato.
-Per ogni destinatario selezionato in Utenze, indicare il rapporto con ciascun
+quelle di altre annualità e utenze. Gli avvisi scelti sono contrassegnati con
+**Incluso** nei risultati. Il **Riepilogo cumulativo** mostra il numero di
+avvisi, le posizioni e la somma dei residui prima delle spese di notifica.
+
+Cercare e selezionare i destinatari in Utenze. Se il destinatario manca,
+**Crea destinatario in Utenze** lo inserisce nell’anagrafica e lo seleziona
+dopo il salvataggio. Per ogni destinatario, indicare il rapporto con ciascun
 intestatario originario. Ogni posizione inclusa deve avere lo stesso insieme
 di destinatari. Se gli insiemi differiscono, preparare cumulativi distinti.
 Se una posizione compare anche in un altro avviso GAIA ancora attivo,
@@ -20,8 +26,12 @@ La bozza riserva un nuovo numero dal progressivo GAIA dell’anno di emissione.
 Con una sola annualità il numero contiene le sue ultime due cifre. Con due
 o più annualità contiene la prima e l’ultima secondo la regola multiannualità
 GAIA, per esempio `2225` per il periodo 2022–2025. Il documento conserva tutte
-le annualità incluse. La bozza mostra il totale. Aprire l’anteprima di
-ogni copia prima di confermare. Il bollettino TD 896 riporta il nominativo
+le annualità incluse. **Prepara anteprime del cumulativo** apre la verifica
+delle copie con il totale comprensivo delle spese di notifica. Il contatore
+indica quante anteprime sono state aperte. **Torna alla selezione** permette
+di rivedere avvisi, destinatari e qualifiche prima di preparare una nuova
+bozza. Dopo aver aperto l’anteprima di ogni copia, è disponibile
+**Salva cumulativo e ritira originali**. Il bollettino TD 896 riporta il nominativo
 nel campo **Eseguito da** con la qualifica per ciascun intestatario.
 La pubblicazione controlla l’impronta delle anteprime e rilegge le posizioni
 prima di ritirare gli originali dalle code. Lo storico degli invii resta nel

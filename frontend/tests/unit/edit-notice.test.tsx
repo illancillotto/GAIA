@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { initialPosteNoticeFilters, initialNoticeSearch } from "@/lib/ruolo-notice-search";
 import { EditNoticePage } from "@/components/ruolo/solleciti/edit-notice";
@@ -54,7 +54,7 @@ it("selects a Utenze record, reviews the coobligor PDF and links to all channels
     method: "POST", body: JSON.stringify({ subject_id: "existing", role: "coobligor" }),
   }));
   fireEvent.click(screen.getByRole("button", { name: "Salva copia e ritira originale" }));
-  expect(await screen.findByText(/Copia salvata/)).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copia salvata"));
   expect(mock.api).toHaveBeenLastCalledWith(path, expect.objectContaining({
     method: "POST", body: JSON.stringify({ subject_id: "existing", role: "coobligor", sha256: digest }),
   }));
@@ -157,11 +157,22 @@ it("uses the incoming notice search after hydration and supports a server render
   window.history.replaceState({}, "", "/");
 });
 
-it("opens cumulative selection from Modifica avviso and returns to a single copy", async () => {
+it("marks selected recipients in Utenze and allows switching back to a single copy", async () => {
   mock.api.mockResolvedValueOnce({ id: "source", number: "2021-001", name: "Mario Rossi", tax_code: "CF", subject_id: "mario", years: [2021], positions: [{ anno_tributario: 2021, codice_utenza: "UT-1", saldo_amount: "120.00" }] });
+  mock.search.mockResolvedValue({ items: [{ id: "anna", display_name: "Verdi Anna", codice_fiscale: "CF-A" }] });
   render(<EditNoticePage itemId="source" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Aggiungi avvisi al cumulativo" }));
+  const cumulative = await screen.findByRole("button", { name: "Avviso cumulativo" });
+  fireEvent.click(cumulative);
+  expect(cumulative).toHaveAttribute("aria-pressed", "true");
   expect(await screen.findByText(/2021 · Utenza UT-1/)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Torna alla copia singola" }));
+  fireEvent.change(screen.getByLabelText("Cerca il destinatario in Utenze"), { target: { value: "Verdi" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cerca" }));
+  const result = within(await screen.findByRole("list", { name: "Risultati Utenze" })).getByRole("button", { name: /Verdi Anna/ });
+  fireEvent.click(result);
+  expect(result).toBeDisabled();
+  expect(result).toHaveTextContent("Selezionato");
+  fireEvent.click(screen.getByRole("button", { name: "Rimuovi Verdi Anna" }));
+  expect(result).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Copia singola" }));
   expect(screen.getByLabelText("Cerca il destinatario in Utenze")).toBeVisible();
 });
