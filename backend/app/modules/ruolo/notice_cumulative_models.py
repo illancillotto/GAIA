@@ -31,7 +31,7 @@ class CumulativePosition(Base):
 
     avviso_id: Mapped[UUID] = mapped_column(ForeignKey("ruolo_avvisi.id"), primary_key=True)
     notice_id: Mapped[UUID] = mapped_column(ForeignKey("ruolo_cumulative_notices.id"), index=True)
-    source_id: Mapped[UUID] = mapped_column(ForeignKey("ruolo_tributi_reminder_batch_items.id"))
+    source_id: Mapped[UUID | None] = mapped_column(ForeignKey("ruolo_tributi_reminder_batch_items.id"))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     payment_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("ruolo_tributi_payments.id"), unique=True

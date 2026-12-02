@@ -1,14 +1,20 @@
 # Avviso cumulativo per eredi e coobbligati
 
-Da **Modifica avviso**, aprire **Aggiungi avvisi al cumulativo**. Cercare gli
-altri avvisi definitivi GAIA per numero, codice utenza, nominativo o codice
-fiscale. Gli avvisi possono riguardare altre annualità e utenze. Se il
+Da **Modifica avviso**, aprire un avviso definitivo GAIA e scegliere
+**Aggiungi avvisi al cumulativo**. La ricerca accetta numero, codice CNC,
+numero inCASS collegato, codice utenza, nominativo e codice fiscale. Si possono
+aggiungere anche posizioni importate nel Ruolo e collegate a Utenze, comprese
+quelle di altre annualità e utenze. Se il
 destinatario manca, aprire **Crea destinatario in Utenze** e selezionarlo dopo averlo salvato.
 Per ogni destinatario selezionato in Utenze, indicare il rapporto con ciascun
 intestatario originario. Ogni posizione inclusa deve avere lo stesso insieme
 di destinatari. Se gli insiemi differiscono, preparare cumulativi distinti.
 Se una posizione compare anche in un altro avviso GAIA ancora attivo,
 risolvere la sovrapposizione prima di preparare il cumulativo.
+Le posizioni affidate a STEP possono essere incluse nel cumulativo e
+inviate agli eredi o coobbligati. Nei candidati PEC ed email il badge
+continua a indicare la gestione STEP. Restano applicabili le verifiche di
+saldo, collegamenti e storico previste per l’invio.
 
 La bozza riserva un nuovo numero dal progressivo GAIA dell’anno di emissione.
 Con una sola annualità il numero contiene le sue ultime due cifre. Con due
@@ -31,7 +37,8 @@ intestatari inclusi nel cumulativo.
 ## Relazioni e pagamento
 
 Il cumulativo conserva numero e codice cliente TD 896, importo e spesa di
-notifica. Ogni posizione punta all’avviso tributario e al documento di origine.
+notifica. Ogni posizione punta all’avviso tributario del Ruolo. Per i solleciti già
+generati da GAIA conserva anche il riferimento al documento di origine.
 Ogni copia punta al destinatario di Utenze e conserva la qualifica per ciascuna
 posizione. Il vincolo sulla posizione tributaria impedisce di includere lo
 stesso debito in due cumulativi. Tutte le copie condividono numero, codice
