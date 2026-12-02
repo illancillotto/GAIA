@@ -21,7 +21,7 @@ from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDisp
 from app.modules.ruolo.services import notice_pdf_regeneration as regeneration
 from app.modules.ruolo.services import poste_dispatch_accounts as accounts
 from app.modules.ruolo.services import poste_dispatch_recipient as recipients
-from app.modules.ruolo.services.notice_recipient_pending import original_poste_pending
+from app.modules.ruolo.services.notice_recipient_pending import source_poste_pending
 from app.modules.ruolo.services.poste_dispatch_state import (
     DispatchConflict,
     DispatchNotFound,
@@ -71,7 +71,7 @@ def read_batch_document(db: Session, item: RuoloTributiReminderBatchItem, actor_
 
 def _shipment_document_path(db, item, actor_id):
     payload = item.payload_json or {}
-    if payload.get("recipient_copy") and original_poste_pending(db, payload["notice_number"]):
+    if payload.get("recipient_copy") and source_poste_pending(db, payload):
         raise DispatchConflict("Attendi la rimozione della bozza originale su Poste")
     try:
         path = regeneration.ensure_batch_item_document(db, item, actor_id=actor_id)

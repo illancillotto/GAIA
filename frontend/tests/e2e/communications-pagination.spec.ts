@@ -80,7 +80,7 @@ for (const [channel, total, pages] of [["pec", 230, 10], ["email", 140, 6]] as c
     await expectPage(2);
     const postal = page.getByRole("combobox", { name: "Spedizione Poste" });
     await postal.selectOption({ label: "Solo spediti tramite Poste" });
-    await expect(page.getByText("Solleciti 2021 · 0 risultati")).toBeVisible();
+    await expect(page.getByText("Solleciti e cumulativi · 0 risultati")).toBeVisible();
     await expect(previous).toBeDisabled();
     await expect(next).toBeDisabled();
     await postal.selectOption({ label: "Tutti gli avvisi" });

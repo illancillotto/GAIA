@@ -1,0 +1,54 @@
+# Avviso cumulativo per eredi e coobbligati
+
+Da **Modifica avviso**, aprire **Aggiungi avvisi al cumulativo**. Cercare gli
+altri avvisi definitivi GAIA per numero, codice utenza, nominativo o codice
+fiscale. Gli avvisi possono riguardare altre annualità e utenze. Se il
+destinatario manca, aprire **Crea destinatario in Utenze** e selezionarlo dopo averlo salvato.
+Per ogni destinatario selezionato in Utenze, indicare il rapporto con ciascun
+intestatario originario. Ogni posizione inclusa deve avere lo stesso insieme
+di destinatari. Se gli insiemi differiscono, preparare cumulativi distinti.
+Se una posizione compare anche in un altro avviso GAIA ancora attivo,
+risolvere la sovrapposizione prima di preparare il cumulativo.
+
+La bozza riserva un nuovo numero dal progressivo GAIA dell’anno di emissione.
+Con una sola annualità il numero contiene le sue ultime due cifre. Con due
+o più annualità contiene la prima e l’ultima secondo la regola multiannualità
+GAIA, per esempio `2225` per il periodo 2022–2025. Il documento conserva tutte
+le annualità incluse. La bozza mostra il totale. Aprire l’anteprima di
+ogni copia prima di confermare. Il bollettino TD 896 riporta il nominativo
+nel campo **Eseguito da** con la qualifica per ciascun intestatario.
+La pubblicazione controlla l’impronta delle anteprime e rilegge le posizioni
+prima di ritirare gli originali dalle code. Lo storico degli invii resta nel
+Registro. Le copie sono disponibili nei flussi Poste, PEC ed email secondo
+i recapiti registrati e le verifiche di ciascun canale. Per Poste occorre
+attendere l’esito della rimozione delle eventuali bozze originali.
+Le bozze private ordinarie 2022/2023 continuano a seguire la verifica dedicata.
+
+Le qualifiche devono entrare per intero nel riquadro di entrambi i tagliandi
+TD 896. Se il PDF segnala che il testo non entra, ridurre il numero di
+intestatari inclusi nel cumulativo.
+
+## Relazioni e pagamento
+
+Il cumulativo conserva numero e codice cliente TD 896, importo e spesa di
+notifica. Ogni posizione punta all’avviso tributario e al documento di origine.
+Ogni copia punta al destinatario di Utenze e conserva la qualifica per ciascuna
+posizione. Il vincolo sulla posizione tributaria impedisce di includere lo
+stesso debito in due cumulativi. Tutte le copie condividono numero, codice
+cliente e importo e hanno identificativi di spedizione distinti.
+
+La registrazione del pagamento cumulativo richiede il permesso di gestione
+pagamenti, il numero o il codice cliente, l’intero importo del bollettino,
+la data e il riferimento effettivo dell’accredito. GAIA registra una quota
+contabile per ciascuna posizione e ritira le copie dalle code. Il riferimento
+identico consente una ripetizione idempotente. Se un saldo è cambiato dopo
+l’emissione è necessaria una riconciliazione. L’eventuale spesa di notifica
+rimane nel totale del cumulativo e nelle evidenze della registrazione.
+Lo stato contabile GAIA resta saldato quando l’accredito integrale è
+collegato alle posizioni, anche durante l’attesa dell’allineamento dei
+residui inCASS.
+
+L’endpoint dedicato è `POST /ruolo/tributi/solleciti/cumulativi/{numero_o_codice}/pagamento`.
+La procedura ordinaria di importazione degli accrediti gestisce le posizioni
+singole. L’import automatico del riferimento cumulativo richiede un raccordo
+con il tracciato di rendicontazione in uso all’ente.

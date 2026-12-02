@@ -137,6 +137,9 @@ from app.modules.elaborazioni.step.models import (
     StepSyncJob,
     StepTributo,
 )
+from app.modules.ruolo.notice_cumulative_models import (
+    CumulativeNotice, CumulativePosition, CumulativeQualification, CumulativeRecipient,
+)
 from app.modules.ruolo.notice_import_models import NoticeImportBatch, NoticeImportRow
 from app.modules.ruolo.notice_draft_models import NoticeDraft
 from app.modules.ruolo.notice_confirmation_models import NoticeGenerationConfirmation

@@ -51,7 +51,12 @@ from app.modules.ruolo.models import (
 )
 from app.modules.ruolo.repositories import _get_subject_display_name
 from app.modules.ruolo.services import incass_notice_numbering as incass_numbering
-from app.modules.ruolo.services import notice_candidates, notice_drafts, notice_recipient_identity
+from app.modules.ruolo.services import (
+    notice_candidates,
+    notice_cumulative_payment,
+    notice_drafts,
+    notice_recipient_identity,
+)
 from app.modules.ruolo.services.candidate_avviso_entry import candidate_avviso_entry
 from app.modules.ruolo.services.capacitas_role_codes import (
     CAPACITAS_ROLE_ACCOUNTING_SCOPE_OUT_OF_ORDINARY,
@@ -90,6 +95,7 @@ from app.modules.ruolo.services.tributi_reminder_service import (
     generate_reminder_docx,
     reminder_storage_dir,
 )
+from app.modules.ruolo.tributi_accounting_query import base_tributi_query as _base_tributi_query
 from app.modules.ruolo.tributi_notification_evidence import (
     calculation_policy_context,
     documented_registered_mail_ids,
@@ -337,40 +343,6 @@ def derive_payment_status(
     if paid == due:
         return RuoloTributiPaymentStatus.PAID.value, saldo
     return RuoloTributiPaymentStatus.OVERPAID.value, saldo
-
-
-def _payment_summary_subquery():
-    return (
-        select(
-            RuoloTributiPayment.avviso_id.label("avviso_id"),
-            func.coalesce(func.sum(RuoloTributiPayment.amount), 0).label("paid_amount"),
-            func.max(RuoloTributiPayment.paid_at).label("last_payment_at"),
-        )
-        .where(RuoloTributiPayment.status == RuoloTributiPaymentRecordStatus.VALID.value)
-        .group_by(RuoloTributiPayment.avviso_id)
-        .subquery()
-    )
-
-
-def _notes_summary_subquery():
-    return (
-        select(
-            RuoloTributiNote.avviso_id.label("avviso_id"),
-            func.count(RuoloTributiNote.id).label("notes_count"),
-        )
-        .group_by(RuoloTributiNote.avviso_id)
-        .subquery()
-    )
-
-
-def _payment_status_expression(paid_amount_expr: Any):
-    return case(
-        (RuoloAvviso.importo_totale_euro.is_(None), literal(RuoloTributiPaymentStatus.TO_REVIEW.value)),
-        (paid_amount_expr == 0, literal(RuoloTributiPaymentStatus.UNPAID.value)),
-        (paid_amount_expr < RuoloAvviso.importo_totale_euro, literal(RuoloTributiPaymentStatus.PARTIAL.value)),
-        (paid_amount_expr == RuoloAvviso.importo_totale_euro, literal(RuoloTributiPaymentStatus.PAID.value)),
-        else_=literal(RuoloTributiPaymentStatus.OVERPAID.value),
-    )
 
 
 def _normalise_manager_key(value: str | None) -> str:
@@ -621,33 +593,6 @@ def calculate_adjusted_due(
         "calculation_policy_id": policy.id if policy else None,
         "calculation_policy_name": policy.name if policy else None,
     }
-
-
-def _base_tributi_query():
-    payment_summary = _payment_summary_subquery()
-    notes_summary = _notes_summary_subquery()
-    paid_amount_expr = func.coalesce(payment_summary.c.paid_amount, 0)
-    payment_status_expr = _payment_status_expression(paid_amount_expr).label("derived_payment_status")
-    saldo_expr = case(
-        (RuoloAvviso.importo_totale_euro.is_(None), None),
-        else_=RuoloAvviso.importo_totale_euro - paid_amount_expr,
-    ).label("derived_saldo_amount")
-
-    query = (
-        select(
-            RuoloAvviso,
-            RuoloTributiAvvisoStatus,
-            paid_amount_expr.label("paid_amount"),
-            payment_summary.c.last_payment_at,
-            func.coalesce(notes_summary.c.notes_count, 0).label("notes_count"),
-            payment_status_expr,
-            saldo_expr,
-        )
-        .outerjoin(payment_summary, payment_summary.c.avviso_id == RuoloAvviso.id)
-        .outerjoin(RuoloTributiAvvisoStatus, RuoloTributiAvvisoStatus.avviso_id == RuoloAvviso.id)
-        .outerjoin(notes_summary, notes_summary.c.avviso_id == RuoloAvviso.id)
-    )
-    return query, paid_amount_expr, payment_status_expr
 
 
 def _apply_tributi_filters(
@@ -1052,7 +997,7 @@ def _precompute_tributi_effective_cores(
             notification_start_date=notification_start_date,
             notification_start_source=notification_start_source,
         )
-    return cores_by_avviso_id
+    return notice_cumulative_payment.merge_confirmation(db, rows, cores_by_avviso_id)
 
 
 def _derive_incass_non_rateized_paid_amount(
@@ -1835,6 +1780,30 @@ def normalise_registered_mail_date_key(value: object) -> str:
     return re.sub(r"[^a-z0-9_]+", "_", str(value or "").strip().lower()).strip("_")
 
 
+def _single_tributi_effective_core(db, row):
+    avviso, status = row[0], row[1]
+    incass_notice = _load_incass_notice_link(
+        db,
+        avviso,
+        preferred_notice_id=status.capacitas_avviso_code if status else None,
+    )
+    notification_start_date, notification_start_source = _notification_interest_start_for_avviso(
+        db,
+        avviso_id=avviso.id,
+        mailing_delivery=incass_notice["mailing_delivery"],
+    )
+    core = _build_effective_tributi_core(
+        avviso=avviso,
+        status=status,
+        paid_amount_value=row[2],
+        incass_notice=incass_notice,
+        policy=policy_for_notice(get_calculation_policy_for_year(db, avviso.anno_tributario), avviso.id, incass_notice, documented_registered_mail_ids(db, [avviso.id])),
+        notification_start_date=notification_start_date,
+        notification_start_source=notification_start_source,
+    )
+    return notice_cumulative_payment.merge_confirmation(db, [row], {avviso.id: core})[avviso.id]
+
+
 def _row_to_tributi_item(
     db: Session,
     row: Any,
@@ -1844,25 +1813,7 @@ def _row_to_tributi_item(
     avviso: RuoloAvviso = row[0]
     status: RuoloTributiAvvisoStatus | None = row[1]
     if core is None:
-        incass_notice = _load_incass_notice_link(
-            db,
-            avviso,
-            preferred_notice_id=status.capacitas_avviso_code if status else None,
-        )
-        notification_start_date, notification_start_source = _notification_interest_start_for_avviso(
-            db,
-            avviso_id=avviso.id,
-            mailing_delivery=incass_notice["mailing_delivery"],
-        )
-        core = _build_effective_tributi_core(
-            avviso=avviso,
-            status=status,
-            paid_amount_value=row[2],
-            incass_notice=incass_notice,
-            policy=policy_for_notice(get_calculation_policy_for_year(db, avviso.anno_tributario), avviso.id, incass_notice, documented_registered_mail_ids(db, [avviso.id])),
-            notification_start_date=notification_start_date,
-            notification_start_source=notification_start_source,
-        )
+        core = _single_tributi_effective_core(db, row)
     year_manager = get_year_manager_for_year(db, avviso.anno_tributario)
     item = {
         "avviso": avviso,

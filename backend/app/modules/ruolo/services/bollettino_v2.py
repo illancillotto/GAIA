@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import html
 import re
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -76,8 +77,8 @@ def bollettino_v2_html(
             f"<{code.customer_code}>      {code.amount_code}>  {code.postal_account_code}<  896>",
             ocr=True,
         ),
-        _payer(fields, x=30.9, name_x=72.9),
-        _payer(fields, x=532.1, name_x=576.9),
+        _payer_block(fields, x=30.9, name_x=72.9),
+        _payer_block(fields, x=532.1, name_x=576.9),
         _details(fields, payload, causale=causale),
     ]
     reason = html.escape(f"causale: A {fields['Avviso_n']} CF {fields['CodFiscale']}")
@@ -130,6 +131,17 @@ def _fit(value: str, width: float) -> str:
     for pattern, short in _ABBREVIATIONS:
         value = re.sub(pattern, short, value, flags=re.IGNORECASE)
     return value if len(value) <= limit else value[: limit - 1].rstrip() + "…"
+
+
+def _payer_block(fields, *, x, name_x):
+    if "Qualifica" not in fields:
+        return _payer(fields, x=x, name_x=name_x)
+    lines = textwrap.wrap(fields["Denominazione"], width=60)
+    if len(lines) > 4:
+        raise ValueError("La qualifica completa non entra nello spazio del bollettino TD 896")
+    return "".join(_text(name_x, 411 + 8 * index, line, width=230) for index, line in enumerate(lines)) + _text(
+        name_x, 445, " ".join(fields[key] for key in ("INDIRIZZO", "CAP", "CITTA", "PROVINCIA")), width=230
+    )
 
 
 def _payer(fields: dict[str, str], *, x: float, name_x: float) -> str:

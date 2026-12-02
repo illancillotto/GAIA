@@ -52,8 +52,12 @@ export function CandidateFilters({ workspace }: { workspace: Workspace }) {
 
 export function CandidateTable({ workspace, channel, canEdit }: { workspace: Workspace; channel: Channel; canEdit: boolean }) {
   const { data, page, setPage } = workspace;
-  return <section aria-label="Elenco avvisi" className="min-w-0 space-y-3 xl:sticky xl:top-4"><div className="max-h-[70vh] overflow-auto rounded-2xl border bg-white"><table className="w-full table-fixed text-left text-xs"><caption className="p-3 text-left"><strong className="block text-sm">Solleciti 2021 · {data.total} risultati</strong>Clicca un avviso per aprire composizione e PDF. L&apos;eleggibilità viene ricontrollata alla composizione e all&apos;invio.</caption><thead className="sticky top-0 z-20 bg-white"><tr><th className="w-9 p-2"><span className="sr-only">Selezione</span></th><th className="w-[40%] p-2">Avviso / lotto</th><th className="p-2">Contribuente / recapito</th></tr></thead><tbody>{data.items.map((item) => <CandidateRow key={item.id} workspace={workspace} item={item} channel={channel} canEdit={canEdit} />)}</tbody></table></div>
+  return <section aria-label="Elenco avvisi" className="min-w-0 space-y-3 xl:sticky xl:top-4"><div className="max-h-[70vh] overflow-auto rounded-2xl border bg-white"><table className="w-full table-fixed text-left text-xs"><caption className="p-3 text-left"><strong className="block text-sm">Solleciti e cumulativi · {data.total} risultati</strong>Clicca un avviso per aprire composizione e PDF. L&apos;eleggibilità viene ricontrollata alla composizione e all&apos;invio.</caption><thead className="sticky top-0 z-20 bg-white"><tr><th className="w-9 p-2"><span className="sr-only">Selezione</span></th><th className="w-[40%] p-2">Avviso / lotto</th><th className="p-2">Contribuente / recapito</th></tr></thead><tbody>{data.items.map((item) => <CandidateRow key={item.id} workspace={workspace} item={item} channel={channel} canEdit={canEdit} />)}</tbody></table></div>
     <nav aria-label="Paginazione candidati" className="flex gap-3"><button className="btn-secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Precedente</button><span>{page} / {Math.max(1, Math.ceil(data.total / 25))}</span><button className="btn-secondary" disabled={page * 25 >= data.total} onClick={() => setPage(page + 1)}>Successiva</button></nav></section>;
+}
+
+function candidateYears(item: Candidate) {
+  return (item.years ?? [item.year]).join(", ");
 }
 
 function CandidateNoticeCell({ item }: { item: Candidate }) {
@@ -61,7 +65,7 @@ function CandidateNoticeCell({ item }: { item: Candidate }) {
     <strong className="block">{item.notice_number}</strong>
     {item.step_assigned && <span className="my-1 inline-block rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">In gestione a STEP</span>}
     <span className="block text-slate-600">{item.batch_title}</span>
-    <span className="mt-1 block">{item.year} · {item.amount} €</span>
+    <span className="mt-1 block">{candidateYears(item)} · {item.amount} €</span>
     <span className="mt-1 flex flex-wrap items-center gap-1">{item.document_state}<PaymentStatusBadges states={item.payment_state} /></span>
   </td>;
 }
@@ -123,5 +127,5 @@ function EligibilityNotice({ workspace, selected, token, channel, superAdmin, te
 }
 
 function CommunicationNoticeHeading({ notice }: { notice: Candidate }) {
-  return <header><h2 className="font-semibold">Componi avviso {notice.notice_number}</h2><p className="break-words text-sm"><strong>{notice.display_name}</strong> · CF {notice.tax_code} · {notice.year} · {notice.amount} €</p>{notice.document_state === "generated" && <EditNoticeLink itemId={notice.id} />}</header>;
+  return <header><h2 className="font-semibold">Componi avviso {notice.notice_number}</h2><p className="break-words text-sm"><strong>{notice.display_name}</strong> · CF {notice.tax_code} · {candidateYears(notice)} · {notice.amount} €</p>{notice.document_state === "generated" && <EditNoticeLink itemId={notice.id} />}</header>;
 }

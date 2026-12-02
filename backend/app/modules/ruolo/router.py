@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.modules.ruolo.routes.campaign_2021_routes import router as campaign_2021_router
 from app.modules.ruolo.routes.import_routes import router as import_router
 from app.modules.ruolo.routes.notice_confirmation_routes import router as notice_confirmation_router
+from app.modules.ruolo.routes.notice_cumulative_routes import router as notice_cumulative_router
 from app.modules.ruolo.routes.notice_document_routes import router as notice_document_router
 from app.modules.ruolo.routes.notice_import_routes import router as notice_import_router
 from app.modules.ruolo.routes.notice_recipient_copy_routes import (
@@ -43,6 +44,7 @@ router.include_router(notice_confirmation_router)
 router.include_router(notice_document_router)
 router.include_router(notice_regeneration_router)
 router.include_router(notice_recipient_copy_router)
+router.include_router(notice_cumulative_router)
 router.include_router(poste_dispatch_router)
 router.include_router(notice_import_router)
 router.include_router(notice_register_router)

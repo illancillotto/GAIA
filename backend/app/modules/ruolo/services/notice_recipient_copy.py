@@ -79,10 +79,14 @@ def _load_original(db, item_id, *, lock):
     return _validate_original(db, item)
 
 
+def _available_source(item, payload):
+    return item.status in {"generated", "archived"} and not payload.get("cumulative_replaced")
+
+
 def _validate_original(db, item):
     payload = item.payload_json or {}
     if (
-        item.status not in {"generated", "archived"}
+        not _available_source(item, payload)
         or payload.get("template_path") != GAIA_PROPOSAL_TEMPLATE_KEY
         or not payload.get("notice_number")
         or not payload.get("display_name")

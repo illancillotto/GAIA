@@ -89,7 +89,13 @@ def recipient_from_payload(payload: dict[str, Any]) -> dict[str, str]:
 
 
 def normalize_recipient(fields: dict[str, Any]) -> dict[str, str]:
-    return {field: clean(fields.get(field)) for field in RECIPIENT_FIELDS}
+    return {field: clean(fields.get(field)) for field in _recipient_fields(fields)}
+
+
+def _recipient_fields(fields):
+    if fields.get("cumulative_subject_id"):
+        return (*RECIPIENT_FIELDS, "cumulative_subject_id")
+    return RECIPIENT_FIELDS
 
 
 def recipient_problems(recipient: dict[str, str], *, manual: bool = False) -> list[str]:

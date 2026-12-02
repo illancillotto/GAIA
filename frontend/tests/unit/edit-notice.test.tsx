@@ -156,3 +156,12 @@ it("uses the incoming notice search after hydration and supports a server render
   expect(initialNoticeSearch(4)).toBe("2021");
   window.history.replaceState({}, "", "/");
 });
+
+it("opens cumulative selection from Modifica avviso and returns to a single copy", async () => {
+  mock.api.mockResolvedValueOnce({ id: "source", number: "2021-001", name: "Mario Rossi", tax_code: "CF", subject_id: "mario", years: [2021], positions: [{ anno_tributario: 2021, codice_utenza: "UT-1", saldo_amount: "120.00" }] });
+  render(<EditNoticePage itemId="source" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Aggiungi avvisi al cumulativo" }));
+  expect(await screen.findByText(/2021 · Utenza UT-1/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Torna alla copia singola" }));
+  expect(screen.getByLabelText("Cerca il destinatario in Utenze")).toBeVisible();
+});

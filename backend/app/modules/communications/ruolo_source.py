@@ -101,24 +101,36 @@ def _document(db, item):
     return document
 
 
-def _check_position_eligibility(review, current):
+def _delivery_position(review, item, value):
+    current = repo.get_tributi_avviso(review.db, UUID(value))
+    if current is None or current["avviso"].anno_tributario not in item.years_json:
+        raise Conflict("Posizione mancante o annualità diversa da quella del documento")
     reasons = review.evaluate(current)["reasons"]
-    if not current.get("reminder_enabled"):
+    if not _reminder_enabled(review, current, item):
         assigned_to_step = current["avviso"].id in _step_assigned_avviso_ids(review.db)
         reasons.append(
             "la posizione è in gestione a STEP" if assigned_to_step else "sollecito_non_abilitato"
         )
     if reasons:
         review.position_block(current["avviso"].id, reasons)
+    return current
+
+
+def _reminder_enabled(review, current, item):
+    if not (item.payload_json or {}).get("cumulative_id"):
+        return current.get("reminder_enabled")
+    # Cumulative copies already have their own notice and a recipient-aware history review.
+    # Generation eligibility would reject the next copy after the first one was sent.
+    return (
+        repo._item_can_generate_reminder(current)
+        and current["avviso"].id not in _step_assigned_avviso_ids(review.db)
+    )
 
 
 def _positions(review, item):
     results = []
     for value in item.avviso_ids_json or []:
-        current = repo.get_tributi_avviso(review.db, UUID(value))
-        if current is None or current["avviso"].anno_tributario != 2021:
-            raise Conflict("Posizione mancante o annualità diversa da 2021")
-        _check_position_eligibility(review, current)
+        current = _delivery_position(review, item, value)
         avviso = current["avviso"]
         results.append(
             {
@@ -145,6 +157,10 @@ def _positions(review, item):
     return results
 
 
+def _digital_annuality(item):
+    return item.years_json == [2021] or bool((item.payload_json or {}).get("cumulative_id"))
+
+
 def inspect(db, identity, *, own_message_id=None):
     request = (
         identity
@@ -152,8 +168,8 @@ def inspect(db, identity, *, own_message_id=None):
         else DeliveryRequest(identity, message_id=own_message_id)
     )
     item = source_item(db, request.source_id)
-    if item.status != "generated" or item.years_json != [2021]:
-        raise Conflict("Sono ammessi solo PDF definitivi dell'annualità 2021")
+    if item.status != "generated" or not _digital_annuality(item):
+        raise Conflict("Sono ammessi solo PDF definitivi dell'annualità 2021 o cumulativi")
     document = _document(db, item)
     review = resolve_delivery_review(db, item, document, request)
     business = _positions(review, item)
@@ -185,7 +201,7 @@ def list_candidates(db, *, channel, filters, page, page_size):
 def _candidate_query(db, filters, channel):
     item = RuoloTributiReminderBatchItem
     person, company = AnagraficaPerson, AnagraficaCompany
-    year = func.replace(cast(item.years_json, String), " ", "") == "[2021]"
+    year = (func.replace(cast(item.years_json, String), " ", "") == "[2021]") | item.payload_json["cumulative_id"].as_string().is_not(None)
     assigned = step_assignment(db)
     query = (
         select(
@@ -299,6 +315,10 @@ def _business_filters(query, filters):
     return filter_postal_shipments(query, filters.get("only_postal_sent"))
 
 
+def _candidate_annualities(item):
+    return {"year": max(item.years_json), "years": item.years_json}
+
+
 def _candidate_row(row, states, message):
     item, title, email, pec, step_assigned = row
     return {
@@ -308,7 +328,7 @@ def _candidate_row(row, states, message):
         "notice_number": (item.payload_json or {}).get("notice_number"),
         "display_name": item.display_name,
         "tax_code": recipient_tax_code(item),
-        "year": 2021,
+        **_candidate_annualities(item),
         "amount": (item.payload_json or {}).get("notice_total_amount") or item.saldo_amount,
         "email": email,
         "pec": pec,

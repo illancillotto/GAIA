@@ -9,7 +9,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-import textwrap
 import uuid
 import zipfile
 from collections.abc import Iterable
@@ -23,6 +22,16 @@ from xml.etree import ElementTree as ET
 from pypdf import PdfReader, PdfWriter
 
 from app.core.config import settings
+from app.modules.ruolo.services import notice_recipient_presentation as recipient_presentation
+from app.modules.ruolo.services.bollettino_payer import (
+    payer_address as _gaia_bollettino_payer_address,
+)
+from app.modules.ruolo.services.bollettino_payer import (
+    payer_fit_class as _gaia_bollettino_payer_fit_class,
+)
+from app.modules.ruolo.services.bollettino_payer import (
+    payer_name as _gaia_bollettino_payer_name,
+)
 from app.modules.ruolo.services.bollettino_v2 import (
     _BOLLETTINO_ACCOUNT_NAME_LINES,
     _BOLLETTINO_IBAN,
@@ -45,7 +54,6 @@ from app.modules.ruolo.services.notice_payment_deadline import (
     payment_deadline_fields,
     payment_deadline_html,
 )
-from app.modules.ruolo.services.notice_recipient_presentation import notice_recipient_html
 from app.modules.ruolo.services.partitario_by_avviso import partitario_by_avviso
 from app.modules.ruolo.services.partitario_dialog import usable_partitario_text
 from app.modules.ruolo.services.td896 import TD896_DOCUMENT_CODE as _BOLLETTINO_TD_CODE
@@ -69,16 +77,6 @@ GAIA_PROPOSAL_TEMPLATE_KEY = "__gaia_proposal__"
 PARTITARIO_LINE_WIDTH = 80
 logger = logging.getLogger(__name__)
 _BOLLETTINO_SAMPLE_AUTHORIZATION = "AUT.DB/SISB/XXXXX DEL XX/XX/XXXX"
-# Payer-name font steps (pt) and the "eseguito da" box on the narrower versamento slip.
-_BOLLETTINO_PAYER_FONT_STEPS = (8.25, 7.5, 6.75, 6.0)
-_BOLLETTINO_PAYER_BOX_WIDTH_MM = 63.5
-# max-height 17mm minus a 0.3mm margin so the last line is never clipped.
-_BOLLETTINO_PAYER_BOX_HEIGHT_MM = 16.7
-_BOLLETTINO_ADDRESS_FONT_PT = 7.05
-_BOLLETTINO_ADDRESS_GAP_MM = 0.7
-# The slip text is OCR-B, a monospaced face with a 0.723 em advance (measured on the rendered PDF).
-_BOLLETTINO_GLYPH_WIDTH_EM = 0.723
-_PT_TO_MM = 25.4 / 72
 _CODE128_PATTERNS = (
     "212222",
     "222122",
@@ -564,7 +562,7 @@ body {{ margin: 0; color: #1c2633; font-family: Arial, Helvetica, sans-serif; fo
 .bollettino-intestato-label {{ position: absolute; top: 21.3mm; left: 7.5mm; }}
 .bollettino-intestato {{ position: absolute; top: 24.1mm; left: 7.5mm; right: 7.5mm; font: 10pt/1.12 "OCR B", monospace; letter-spacing: 0; color: #000; }}
 .bollettino-eseguito {{ position: absolute; top: 35mm; left: 7.5mm; right: 61mm; max-height: 17mm; overflow: hidden; font-size: 8.25pt; line-height: 1.05; color: #000; }}
-.bollettino-eseguito-address {{ display: block; margin-top: .7mm; font-size: 7.05pt; line-height: 1.04; white-space: normal; overflow-wrap: break-word; }}
+.bollettino-eseguito.payer-cumulative {{ font-family: Arial, Helvetica, sans-serif; }} .bollettino-eseguito-address {{ display: block; margin-top: .7mm; font-size: 7.05pt; line-height: 1.04; white-space: normal; overflow-wrap: break-word; }}
 .bollettino-slip.accredito .bollettino-eseguito {{ left: 58.5mm; right: 4mm; top: 35mm; max-height: 27mm; }} .bollettino-eseguito.payer-fit-1 {{ font-size: 7.5pt; }} .bollettino-eseguito.payer-fit-2 {{ font-size: 6.75pt; }} .bollettino-eseguito.payer-fit-3 {{ font-size: 6pt; }}
 .bollettino-details {{ position: absolute; left: 7.5mm; right: 56mm; top: 58.5mm; font-size: 8pt; line-height: 1.18; }}
 .bollettino-slip.accredito .bollettino-details {{ display: none; }}
@@ -604,7 +602,7 @@ body {{ margin: 0; color: #1c2633; font-family: Arial, Helvetica, sans-serif; fo
       <b>E-mail</b><span>catasto@bonificaoristanese.it</span><b>PEC</b><span>protocollo.cbo@pec.it</span>
     </div></div>
     <div class="card"><h2>Destinatario avviso</h2><div class="body">
-      {notice_recipient_html(payload, field_values)}
+      {recipient_presentation.notice_recipient_html(payload, field_values)}
     </div></div>
   </div>
   <div class="pay-band">
@@ -634,7 +632,7 @@ body {{ margin: 0; color: #1c2633; font-family: Arial, Helvetica, sans-serif; fo
 {partitario_sections_html if include_partitario else ''}
 {f'''
 <section class="page bollettino-page">
-{bollettino_layout_html({**field_values, 'Scadenza': bollettino_deadline_date(payload, _gaia_bollettino_due_date)}, payload, render_v1=_gaia_bollettino_html, render_barcode=_gaia_bollettino_code128_svg, causale=_gaia_bollettino_causale(payload))}
+{bollettino_layout_html(recipient_presentation.cumulative_payer_fields({**field_values, 'Scadenza': bollettino_deadline_date(payload, _gaia_bollettino_due_date)}, payload), payload, render_v1=_gaia_bollettino_html, render_barcode=_gaia_bollettino_code128_svg, causale=_gaia_bollettino_causale(payload))}
 </section>
 ''' if include_bollettino else ''}
 </body>
@@ -865,43 +863,6 @@ def _gaia_bollettino_print_authorization() -> str:
     if not configured or "X" in configured.upper():
         raise RuntimeError("Codice autorizzazione Poste TD 896 non configurato")
     return configured
-
-
-def _gaia_bollettino_payer_address(field_values: dict[str, str]) -> str:
-    return " ".join(field_values.get("INDIRIZZO_SPEDIZIONE", "").split())
-
-
-def _gaia_bollettino_payer_name(value: str) -> str:
-    return " ".join(value.split())
-
-
-def _gaia_bollettino_payer_fit_class(field_values: dict[str, str], *, notice_number: str) -> str:
-    payer_name = _gaia_bollettino_payer_name(field_values["Denominazione"])
-    payer_address = _gaia_bollettino_payer_address(field_values)
-    address_height = 0.0
-    if payer_address:
-        address_lines = _estimated_text_lines(payer_address, font_pt=_BOLLETTINO_ADDRESS_FONT_PT)
-        address_height = _BOLLETTINO_ADDRESS_GAP_MM + address_lines * _line_height_mm(_BOLLETTINO_ADDRESS_FONT_PT, 1.04)
-    name_text = f"eseguito da: {payer_name}"
-    for step, font_pt in enumerate(_BOLLETTINO_PAYER_FONT_STEPS):
-        name_height = _estimated_text_lines(name_text, font_pt=font_pt) * _line_height_mm(font_pt, 1.05)
-        if name_height + address_height <= _BOLLETTINO_PAYER_BOX_HEIGHT_MM:
-            return f" payer-fit-{step}" if step else ""
-    logger.warning(
-        "Bollettino TD 896 avviso %s: nome e indirizzo del versante potrebbero non entrare nel riquadro a %spt",
-        notice_number,
-        _BOLLETTINO_PAYER_FONT_STEPS[-1],
-    )
-    return f" payer-fit-{len(_BOLLETTINO_PAYER_FONT_STEPS) - 1}"
-
-
-def _estimated_text_lines(text: str, *, font_pt: float) -> int:
-    chars_per_line = int(_BOLLETTINO_PAYER_BOX_WIDTH_MM / (font_pt * _PT_TO_MM * _BOLLETTINO_GLYPH_WIDTH_EM))
-    return len(textwrap.wrap(text, width=chars_per_line))
-
-
-def _line_height_mm(font_pt: float, line_height: float) -> float:
-    return font_pt * _PT_TO_MM * line_height
 
 
 def _gaia_bollettino_barcode_payload(customer_code: str, amount_code: str, postal_account_code: str) -> str:

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { RuoloModulePage } from "@/components/ruolo/module-page";
 import { getApiBaseUrl, request } from "@/lib/api";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
+import { CumulativeNoticeEditor } from "./cumulative-notice-editor";
 import { NoticeRecipientPicker, type NoticeRecipient } from "./notice-recipient-picker";
 
 type Source = { number: string; name: string };
@@ -39,8 +40,16 @@ function NoticeEdit({ token, itemId }: { token: string; itemId: string }) {
   if (!source) return <p role="status">Caricamento avviso…</p>;
   return <section className="mt-4 max-w-5xl space-y-4 rounded-2xl border bg-white p-5">
     <header><h2 className="text-xl font-semibold">Avviso {source.number}</h2><p>Intestatario originale · {source.name}</p></header>
-    <CopyEditor token={token} path={path} source={source} />
+    <NoticeEditMode token={token} itemId={itemId} path={path} source={source} />
   </section>;
+}
+
+function NoticeEditMode({ token, itemId, path, source }: { token: string; itemId: string; path: string; source: Source }) {
+  const [cumulative, setCumulative] = useState(false);
+  return <>
+    <button className="btn-secondary" onClick={() => setCumulative(!cumulative)}>{cumulative ? "Torna alla copia singola" : "Aggiungi avvisi al cumulativo"}</button>
+    {cumulative ? <CumulativeNoticeEditor token={token} itemId={itemId} /> : <CopyEditor token={token} path={path} source={source} />}
+  </>;
 }
 
 function CopyEditor({ token, path, source }: { token: string; path: string; source: Source }) {

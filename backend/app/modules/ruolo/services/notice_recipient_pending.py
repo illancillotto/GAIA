@@ -17,3 +17,8 @@ def original_poste_pending(db, number):
         db.scalar(original_poste_drafts(number).with_only_columns(PosteDispatchItem.id).limit(1))
         is not None
     )
+
+
+def source_poste_pending(db, payload):
+    numbers = payload.get("cumulative_original_numbers", [payload["notice_number"]])
+    return any(original_poste_pending(db, number) for number in numbers)

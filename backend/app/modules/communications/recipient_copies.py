@@ -7,7 +7,7 @@ from sqlalchemy import String, cast, func, or_, select
 from app.modules.ruolo.models import RuoloTributiReminderBatchItem
 from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
-from app.modules.ruolo.services.notice_recipient_pending import original_poste_pending
+from app.modules.ruolo.services.notice_recipient_pending import source_poste_pending
 from app.modules.utenze.services.electronic_contacts import contact_values
 
 from .models import CommunicationMessage
@@ -73,7 +73,7 @@ def reviewed_attempts(db, item, document, request):
         ),
     )
     old_attempts = select(NoticeAttempt.id).where(
-        NoticeAttempt.document_id.in_(siblings),
+        NoticeAttempt.document_id.in_(_related_documents(item, siblings)),
         NoticeAttempt.document_id != document.id,
         NoticeAttempt.sent_at.is_not(None),
     )
@@ -88,9 +88,24 @@ def reviewed_attempts(db, item, document, request):
     return result
 
 
+def _related_documents(item, siblings):
+    payload = item.payload_json
+    cumulative = payload.get("cumulative_id")
+    if not cumulative:
+        return siblings
+    related = select(NoticeDocument.id).where(
+        NoticeDocument.document_number.in_(payload["cumulative_original_numbers"]),
+        NoticeDocument.reconciled_into_id.is_(None),
+    )
+    copies = select(NoticeDocument.id).where(
+        NoticeDocument.original_json["payload"]["cumulative_id"].as_string() == cumulative,
+    )
+    return siblings.union(related, copies)
+
+
 def _other_work(db, item, request):
     payload = item.payload_json
-    if original_poste_pending(db, payload["notice_number"]):
+    if source_poste_pending(db, payload):
         raise Conflict("Attendi la rimozione della bozza originale su Poste")
     name = payload["heir_delivery"]["reference"]
     pending = db.scalar(

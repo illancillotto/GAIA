@@ -164,3 +164,11 @@ Per gli invii bloccati nella lettura dell’originale, `error_code` distingue `p
 
 
 Nelle righe spedizione di `GET /communications/register`, `sent_copy` è nullo finché il job SMTP non risulta trasmesso. Dopo l’accettazione SMTP è `pending` durante l’attesa di archiviazione, segue lo stato del job IMAP e vale `done` dopo la copia confermata o il riscontro di una copia identica. I tentativi IMAP e le sincronizzazioni delle sottocartelle sono operazioni di servizio e non incrementano `smtp_attempts`.
+
+## Copie di avvisi cumulativi
+
+Le copie cumulative GAIA sono identificate da `cumulative_id`. La ricerca
+dei candidati include le copie cumulative a prescindere dall’anno e
+restituisce le annualità del documento in `years`. Le copie condividono un
+numero avviso e una posizione di pagamento comune. Il destinatario, la
+prenotazione e gli esiti di invio si riferiscono alla singola copia.

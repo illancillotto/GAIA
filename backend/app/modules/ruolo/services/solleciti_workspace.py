@@ -126,10 +126,15 @@ def _download_url(item):
     return None
 
 
+def _original_assignments(payload, assignments):
+    numbers = payload.get("cumulative_original_numbers", [payload.get("notice_number")])
+    return (row for number in numbers for row in assignments.get(number, []))
+
+
 def _ready_for_poste(item, assignments):
     payload = item.payload_json or {}
     original_assigned = payload.get("recipient_copy") and any(
-        row["status"] != "sent" for row in assignments.get(payload.get("notice_number"), [])
+        row["status"] != "sent" for row in _original_assignments(payload, assignments)
     )
     return sendable(item) and not original_assigned
 

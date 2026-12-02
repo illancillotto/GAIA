@@ -32,6 +32,13 @@ def _recovery_blocks(recovery, generated: bool) -> bool:
     return recovery is None or recovery.state not in {"non_affidato_verificato", "revocato"}
 
 
+def _document_matches_avviso(document, recipients, avviso_id):
+    payload = (document.original_json or {}).get("payload", {})
+    if payload.get("cumulative_id") and document.source_system == "gaia_batch_item":
+        return any(row.get("id") == str(avviso_id) for row in payload["avvisi"])
+    return (document.tax_code or "").strip().upper() in recipients
+
+
 @dataclass
 class NoticeEligibility:
     db: Session
@@ -87,7 +94,7 @@ class NoticeEligibility:
             reasons.extend(self._document_reasons(document, notification))
             if position.tax_year != avviso.anno_tributario:
                 reasons.append("annualita_discordante")
-            if (document.tax_code or "").strip().upper() not in recipients:
+            if not _document_matches_avviso(document, recipients, avviso.id):
                 reasons.append("destinatario_discordante")
             if _recovery_blocks(recovery, generated):
                 reasons.append("step_non_liberato")
