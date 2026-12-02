@@ -21,6 +21,7 @@ GRANT SELECT ON
     ruolo_notice_import_batches, ruolo_notice_import_rows,
     ruolo_notice_generation_revision, step_documenti, step_ruolo_links
 TO communications_worker;
+GRANT SELECT (avviso_id, payment_id) ON ruolo_cumulative_positions TO communications_worker;
 GRANT INSERT, UPDATE ON communication_accounts, communication_controls,
     communication_messages, communication_jobs, communication_attempts TO communications_worker;
 GRANT UPDATE ON ruolo_notice_generation_revision TO communications_worker;

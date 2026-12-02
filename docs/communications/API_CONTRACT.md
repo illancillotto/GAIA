@@ -172,3 +172,6 @@ dei candidati include le copie cumulative a prescindere dall’anno e
 restituisce le annualità del documento in `years`. Le copie condividono un
 numero avviso e una posizione di pagamento comune. Il destinatario, la
 prenotazione e gli esiti di invio si riferiscono alla singola copia.
+Per le verifiche di saldo il worker legge `avviso_id` e `payment_id`
+in `ruolo_cumulative_positions`. La migrazione assegna il permesso di lettura
+al ruolo PostgreSQL `communications_worker` se è già presente.

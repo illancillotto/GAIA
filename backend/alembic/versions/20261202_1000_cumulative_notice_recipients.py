@@ -1,7 +1,6 @@
 """Store cumulative financial notices and their source and recipient relationships."""
 
 from alembic import op
-
 from app.modules.ruolo.notice_cumulative_models import (
     CumulativeNotice,
     CumulativePosition,
@@ -18,8 +17,19 @@ _TABLES = (CumulativeNotice, CumulativePosition, CumulativeRecipient, Cumulative
 
 
 def upgrade():
+    connection = op.get_bind()
     for model in _TABLES:
-        model.__table__.create(op.get_bind())
+        model.__table__.create(connection)
+    if connection.dialect.name == "postgresql":
+        connection.exec_driver_sql("""
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'communications_worker') THEN
+                    GRANT SELECT (avviso_id, payment_id) ON ruolo_cumulative_positions
+                    TO communications_worker;
+                END IF;
+            END $$;
+        """)
 
 
 def downgrade():
