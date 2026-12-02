@@ -79,6 +79,7 @@ for (const width of [1440, 390]) {
       { id: "anna", display_name: "Verdi Anna Maria", codice_fiscale: "CF-A" },
       { id: "luca", display_name: "Verdi Luca", codice_fiscale: "CF-L" },
     ];
+    const manualNumber = width === 1440 ? "00212201" : null;
     await page.route("**/api/**", async route => {
       const req = route.request();
       const path = new URL(req.url()).pathname;
@@ -99,9 +100,9 @@ for (const width of [1440, 390]) {
         expect(req.postDataJSON()).toEqual({
           sources: ["original", "additional"], recipients: [
             { subject_id: "anna", roles: { mario: "heir" } }, { subject_id: "luca", roles: { mario: "coobligor" } },
-          ],
+          ], notice_number: manualNumber,
         });
-        data = { id: "draft", number: "212201", total: "112.11", recipients: [
+        data = { id: "draft", number: manualNumber ?? "212201", total: "112.11", recipients: [
           { item_id: "anna", name: "Verdi Anna Maria", qualification: "In qualità di erede di Rossi Mario" },
           { item_id: "luca", name: "Verdi Luca", qualification: "In qualità di coobbligato di Rossi Mario" },
         ] };
@@ -134,10 +135,17 @@ for (const width of [1440, 390]) {
       await page.getByRole("group", { name, exact: true }).getByLabel(/Qualifica per/).selectOption(role);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const noticeNumber = page.getByLabel("Numero del nuovo avviso");
+    if (manualNumber) {
+      await noticeNumber.fill("000");
+      expect(await noticeNumber.evaluate(input => (input as HTMLInputElement).checkValidity())).toBe(false);
+      await noticeNumber.fill(manualNumber);
+    }
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: testInfo.outputPath("selezione.png"), fullPage: true });
     await page.getByRole("button", { name: "Prepara anteprime del cumulativo" }).click();
     await expect(page.getByRole("region", { name: "Anteprime del cumulativo" })).toBeFocused();
+    await expect(page.getByText(`Cumulativo ${manualNumber ?? "212201"}`, { exact: true })).toBeVisible();
     const save = page.getByRole("button", { name: "Salva cumulativo e ritira originali" });
     await expect(save).toBeDisabled();
     await page.getByRole("button", { name: "Anteprima per Verdi Anna Maria" }).click();

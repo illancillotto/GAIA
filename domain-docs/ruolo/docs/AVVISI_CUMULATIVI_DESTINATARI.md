@@ -22,8 +22,12 @@ inviate agli eredi o coobbligati. Nei candidati PEC ed email il badge
 continua a indicare la gestione STEP. Restano applicabili le verifiche di
 saldo, collegamenti e storico previste per l’invio.
 
-La bozza riserva un nuovo numero dal progressivo GAIA dell’anno di emissione.
-Con una sola annualità il numero contiene le sue ultime due cifre. Con due
+Nel campo **Numero del nuovo avviso** si può indicare un numero manuale da
+1 a 15 cifre, con almeno una cifra diversa da zero. GAIA verifica la
+disponibilità del numero e del codice di pagamento TD 896, anche in presenza
+di zeri iniziali. Con il campo vuoto, la bozza riserva un nuovo numero dal
+progressivo GAIA dell’anno di emissione. Con una sola annualità il numero
+automatico contiene le sue ultime due cifre. Con due
 o più annualità contiene la prima e l’ultima secondo la regola multiannualità
 GAIA, per esempio `2225` per il periodo 2022–2025. Il documento conserva tutte
 le annualità incluse. **Prepara anteprime del cumulativo** apre la verifica

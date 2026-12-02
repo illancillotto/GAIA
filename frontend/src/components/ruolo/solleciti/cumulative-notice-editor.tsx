@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { request } from "@/lib/api";
 import { DraftApproval, type Draft } from "./cumulative-notice-approval";
 import { NOTICE_FIELD, NOTICE_PANEL, NoticeError, NoticePanel, noticeMoney } from "./notice-edit-ui";
@@ -67,12 +67,13 @@ function nextStep(sourceCount: number, recipientCount: number, complete: boolean
   if (sourceCount < 2) return "Aggiungi almeno un altro avviso.";
   if (!recipientCount) return "Seleziona almeno un destinatario in Utenze.";
   if (!complete) return "Indica tutte le qualifiche prima di proseguire.";
-  return "Il numero del cumulativo sarà assegnato alla preparazione.";
+  return "Lascia il numero vuoto per l’assegnazione automatica.";
 }
 
 function CumulativeRecipients({ token, sources, onDraft }: { token: string; sources: NoticeSource[]; onDraft: (value: Draft) => void }) {
   const [recipients, setRecipients] = useState<NoticeRecipient[]>([]);
   const [roles, setRoles] = useState<Record<string, Qualification>>({});
+  const [noticeNumber, setNoticeNumber] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const originals = [...new Map(sources.map(source => [source.subject_id, source])).values()];
@@ -95,7 +96,7 @@ function CumulativeRecipients({ token, sources, onDraft }: { token: string; sour
     setError("");
     setBusy(true);
     try {
-      onDraft(await request<Draft>(CUMULATIVE_API, { method: "POST", headers: cumulativeHeaders(token), body: JSON.stringify({ sources: sources.map(source => source.id), recipients: command }) }));
+      onDraft(await request<Draft>(CUMULATIVE_API, { method: "POST", headers: cumulativeHeaders(token), body: JSON.stringify({ sources: sources.map(source => source.id), recipients: command, notice_number: noticeNumber }) }));
     } catch (failure) { setError((failure as Error).message); }
     finally { setBusy(false); }
   }
@@ -106,11 +107,39 @@ function CumulativeRecipients({ token, sources, onDraft }: { token: string; sour
     {recipients.map(person => <RecipientQualifications key={person.id} person={person} originals={originals} roles={roles} busy={busy}
       onRole={updateRole} onRemove={removeRecipient} />)}
     {error && <NoticeError>{error}</NoticeError>}
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e3e9e3] pt-4">
-      <p className="text-sm text-slate-600" aria-live="polite">{nextStep(sources.length, recipients.length, complete)}</p>
-      <button type="button" className="btn-primary" disabled={busy || sources.length < 2 || !recipients.length || !complete} onClick={() => void prepare()}>Prepara anteprime del cumulativo</button>
-    </div>
+    <PrepareNotice disabled={busy || sources.length < 2 || !recipients.length || !complete} busy={busy}
+      hint={nextStep(sources.length, recipients.length, complete)} number={noticeNumber} onNumber={setNoticeNumber} onPrepare={prepare} />
   </NoticePanel>;
+}
+
+function PrepareNotice({ busy, disabled, hint, number, onNumber, onPrepare }: {
+  busy: boolean;
+  disabled: boolean;
+  hint: string;
+  number: string | null;
+  onNumber: (value: string | null) => void;
+  onPrepare: () => Promise<void>;
+}) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void onPrepare();
+  }
+
+  function changeNumber(event: ChangeEvent<HTMLInputElement>) {
+    onNumber(event.target.value || null);
+  }
+
+  return <form className="grid gap-3 border-t border-[#e3e9e3] pt-4" onSubmit={submit}>
+    <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <label className="grid gap-1.5 text-sm font-medium">Numero del nuovo avviso
+        <input className={NOTICE_FIELD} name="notice_number" inputMode="numeric" pattern="[0-9]*[1-9][0-9]*" maxLength={15}
+          title="Da 1 a 15 cifre, con almeno una cifra diversa da zero" placeholder="Assegnazione automatica"
+          value={number ?? ""} onChange={changeNumber} disabled={busy} />
+      </label>
+      <button className="btn-primary" disabled={disabled}>Prepara anteprime del cumulativo</button>
+    </div>
+    <p className="text-sm text-slate-600" aria-live="polite">{hint}</p>
+  </form>;
 }
 
 function RecipientQualifications({ person, originals, roles, busy, onRole, onRemove }: {

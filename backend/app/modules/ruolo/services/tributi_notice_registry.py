@@ -28,6 +28,12 @@ def build_notice_number(*, emission_year: int, reference_years: list[int], progr
     return f"1{emission_year}{years_suffix}{progressive:05d}"
 
 
+def notice_number_variants(number: str) -> list[str]:
+    # Distinct spellings with leading zeros can share a TD 896 code.
+    digits = number.lstrip("0")
+    return [digits.zfill(length) for length in range(len(digits), TD896_MAX_NOTICE_DIGITS + 1)]
+
+
 def _candidate_identity(
     candidate: dict[str, Any],
     *,
@@ -204,6 +210,23 @@ def _reservation_for_identity(
     )
 
 
+def _next_generated_progressive(
+    db: Session, *, emission_year: int, reference_years: list[int]
+) -> int:
+    first = next_notice_progressive(db, emission_year=emission_year)
+    for progressive in range(first, MAX_NOTICE_PROGRESSIVE + 1):
+        number = build_notice_number(
+            emission_year=emission_year, reference_years=reference_years, progressive=progressive
+        )
+        aliases = notice_number_variants(number)[1:]
+        used_alias = select(RuoloTributiNoticeNumber.id).where(
+            RuoloTributiNoticeNumber.notice_number.in_(aliases)
+        )
+        if db.scalar(used_alias.limit(1)) is None:
+            return progressive
+    return MAX_NOTICE_PROGRESSIVE + 1
+
+
 def _reissue_if_over_td896_limit(
     db: Session,
     reservation: RuoloTributiNoticeNumber,
@@ -260,7 +283,7 @@ def reserve_notice_number(
             return existing
 
     for _attempt in range(100):
-        progressive = next_notice_progressive(db, emission_year=emission_year)
+        progressive = _next_generated_progressive(db, emission_year=emission_year, reference_years=reference_years)
         if progressive > MAX_NOTICE_PROGRESSIVE:
             raise RuntimeError(
                 f"Progressivi sollecito esauriti per l'anno {emission_year}"

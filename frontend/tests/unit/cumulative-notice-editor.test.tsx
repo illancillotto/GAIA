@@ -66,7 +66,7 @@ it("selects notices across accounts and demands one qualification per original f
   const save = await screen.findByRole("button", { name: "Salva cumulativo e ritira originali" });
   expect(save).toBeDisabled();
   expect(screen.getByText("Anteprime aperte · 0 di 2")).toBeVisible();
-  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toEqual({ sources: ["m", "p"], recipients: ["anna", "luca"].map(subject_id => ({ subject_id, roles: { mario: "heir", paolo: "coobligor" } })) });
+  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toEqual({ sources: ["m", "p"], recipients: ["anna", "luca"].map(subject_id => ({ subject_id, roles: { mario: "heir", paolo: "coobligor" } })), notice_number: null });
   fireEvent.click(screen.getByRole("button", { name: "Anteprima per Anna" }));
   expect(await screen.findByTitle("Anteprima PDF del cumulativo")).toHaveAttribute("src", "blob:test");
   expect(screen.getByText("Anteprime aperte · 1 di 2")).toBeVisible();
@@ -116,10 +116,13 @@ it("reports failed source lookups and allows the formation and approval of the d
     fireEvent.change(screen.getByRole("combobox", { name: owner }), { target: { value: "heir" } });
   }
   const prepare = screen.getByRole("button", { name: "Prepara anteprime del cumulativo" });
+  const manualNumber = screen.getByRole("textbox", { name: "Numero del nuovo avviso" });
+  fireEvent.change(manualNumber, { target: { value: "0012345" } });
   fireEvent.click(prepare);
   expect(await screen.findByRole("alert")).toHaveTextContent("Posizione già assegnata");
   fireEvent.click(prepare);
   const preview = await screen.findByRole("button", { name: "Anteprima per Anna" });
+  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toMatchObject({ notice_number: "0012345" });
   fireEvent.click(preview);
   expect(await screen.findByRole("alert")).toHaveTextContent("La qualifica completa non entra nello spazio del bollettino TD 896");
   fireEvent.click(preview);
@@ -134,6 +137,9 @@ it("reports failed source lookups and allows the formation and approval of the d
   fireEvent.click(save);
   expect(await screen.findByRole("alert")).toHaveTextContent("Importo aggiornato");
   fireEvent.click(screen.getByRole("button", { name: "Torna alla selezione" }));
+  expect(manualNumber).toHaveValue("0012345");
+  fireEvent.change(manualNumber, { target: { value: "" } });
+  expect(manualNumber).toHaveValue("");
   expect(within(screen.getByRole("list", { name: "Avvisi inclusi" })).getByText("2022")).toBeVisible();
   const anna = screen.getByRole("group", { name: "Anna" });
   expect(within(anna).getByRole("combobox", { name: /Mario/ })).toHaveValue("heir");

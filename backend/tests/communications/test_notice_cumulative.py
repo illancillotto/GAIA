@@ -474,6 +474,77 @@ def test_cumulative_uses_gaia_number_for_the_full_range_of_annualities(api, monk
         assert row.payment_code == td896_customer_code(row.number)
 
 
+def test_cumulative_reserves_manual_number_and_rejects_equivalent_payment_codes(api, monkeypatch):
+    body = _setup(api, monkeypatch)
+    for invalid in ("0000", "12A45", "1234567890123456", ""):
+        assert api.client.post(URL, json={**body, "notice_number": invalid}).status_code == 422
+
+    number = "00012345"
+    response = api.client.post(URL, json={**body, "notice_number": number})
+    assert response.status_code == 200, response.text
+    assert response.json()["number"] == number
+    with api.session() as db:
+        row = db.get(CumulativeNotice, UUID(response.json()["id"]))
+        assert db.get(RuoloTributiNoticeNumber, row.number_id).notice_number == number
+        assert row.payment_code == td896_customer_code(number)
+        assert row.draft["payload"]["bollettino_causale"] == number
+
+    response = api.client.post(URL, json={**body, "notice_number": "12345"})
+    assert response.status_code == 409
+    assert "codice di pagamento è già utilizzato" in response.json()["detail"]
+
+
+def test_automatic_cumulative_skips_candidate_with_an_equivalent_manual_number(api, monkeypatch):
+    from app.modules.ruolo.services.tributi_notice_registry import (
+        build_notice_number,
+        next_notice_progressive,
+    )
+
+    body = _setup(api, monkeypatch)
+    year = datetime.now(UTC).year
+    with api.session() as db:
+        following_progressive = next_notice_progressive(db, emission_year=year) + 1
+    next_number = build_notice_number(
+        emission_year=year, reference_years=[2021, 2022], progressive=following_progressive
+    )
+    manual = api.client.post(URL, json={**body, "notice_number": "0" + next_number})
+    assert manual.status_code == 200, manual.text
+    automatic = api.client.post(URL, json=body)
+    assert automatic.status_code == 200, automatic.text
+    assert automatic.json()["number"] == build_notice_number(
+        emission_year=year, reference_years=[2021, 2022], progressive=following_progressive + 1
+    )
+
+
+def test_manual_cumulative_handles_a_progressive_collision_and_exhaustion(api, monkeypatch):
+    from app.modules.ruolo.services import notice_cumulative
+    from app.modules.ruolo.services.tributi_notice_registry import MAX_NOTICE_PROGRESSIVE
+
+    body = _setup(api, monkeypatch)
+    first = api.client.post(URL, json={**body, "notice_number": "12345"})
+    assert first.status_code == 200, first.text
+    with api.session() as db:
+        row = db.get(CumulativeNotice, UUID(first.json()["id"]))
+        reservation = db.get(RuoloTributiNoticeNumber, row.number_id)
+        progressive = reservation.progressive
+        reservation_id = reservation.id
+
+    with monkeypatch.context() as concurrent:
+        concurrent.setattr(notice_cumulative, "next_notice_progressive", lambda *_a, **_kw: progressive)
+        collision = api.client.post(URL, json={**body, "notice_number": "23456"})
+    assert collision.status_code == 409
+    assert "Numero di avviso non disponibile" in collision.json()["detail"]
+
+    with api.session() as db:
+        db.get(RuoloTributiNoticeNumber, reservation_id).progressive = MAX_NOTICE_PROGRESSIVE
+        db.commit()
+    exhausted = api.client.post(URL, json={**body, "notice_number": "23456"})
+    assert exhausted.status_code == 409
+    assert "Progressivi sollecito esauriti" in exhausted.json()["detail"]
+    with api.session() as db:
+        assert db.scalars(select(CumulativeNotice.number)).all() == ["12345"]
+
+
 @pytest.mark.parametrize("layout", ["v1", "v2"])
 def test_preview_rejects_qualification_that_would_be_clipped(api, monkeypatch, layout):
     body = _setup(api, monkeypatch, layout=layout)
