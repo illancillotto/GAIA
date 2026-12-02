@@ -62144,13 +62144,27 @@
       "violations": []
     },
     {
-      "cognitive": 8,
-      "cyclomatic": 9,
-      "end_line": 108,
-      "fingerprint": "438e700aabe02a8f",
+      "cognitive": 1,
+      "cyclomatic": 2,
+      "end_line": 75,
+      "fingerprint": "481b257b3bed884d",
       "kind": "function",
       "line": 74,
-      "loc": 35,
+      "loc": 2,
+      "name": "employment_identity",
+      "nesting": 0,
+      "params": 1,
+      "path": "backend/app/modules/presenze/services/inaz_hr_month.py",
+      "violations": []
+    },
+    {
+      "cognitive": 8,
+      "cyclomatic": 9,
+      "end_line": 110,
+      "fingerprint": "173fa9b7595329d2",
+      "kind": "function",
+      "line": 78,
+      "loc": 33,
       "name": "summarize",
       "nesting": 1,
       "params": 3,
@@ -62160,10 +62174,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 117,
+      "end_line": 119,
       "fingerprint": "f460c63e1a49ae15",
       "kind": "function",
-      "line": 111,
+      "line": 113,
       "loc": 7,
       "name": "save_snapshot",
       "nesting": 0,
@@ -62174,10 +62188,10 @@
     {
       "cognitive": 4,
       "cyclomatic": 4,
-      "end_line": 131,
+      "end_line": 133,
       "fingerprint": "e304801ba5aa8358",
       "kind": "async_function",
-      "line": 120,
+      "line": 122,
       "loc": 12,
       "name": "publish_summary",
       "nesting": 1,
@@ -62188,10 +62202,10 @@
     {
       "cognitive": 2,
       "cyclomatic": 3,
-      "end_line": 154,
+      "end_line": 156,
       "fingerprint": "5a1d7dec6717e3fd",
       "kind": "function",
-      "line": 134,
+      "line": 136,
       "loc": 19,
       "name": "collector",
       "nesting": 1,
@@ -62202,10 +62216,10 @@
     {
       "cognitive": 2,
       "cyclomatic": 3,
-      "end_line": 152,
+      "end_line": 154,
       "fingerprint": "5cbc59c6620dd3e7",
       "kind": "async_function",
-      "line": 137,
+      "line": 139,
       "loc": 16,
       "name": "collector.collect",
       "nesting": 1,
@@ -62216,10 +62230,10 @@
     {
       "cognitive": 2,
       "cyclomatic": 3,
-      "end_line": 166,
+      "end_line": 168,
       "fingerprint": "f4d976504c3c5b69",
       "kind": "function",
-      "line": 157,
+      "line": 159,
       "loc": 8,
       "name": "recent_collector",
       "nesting": 1,
@@ -62230,10 +62244,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 164,
+      "end_line": 166,
       "fingerprint": "79d3777a666de3d6",
       "kind": "async_function",
-      "line": 162,
+      "line": 164,
       "loc": 3,
       "name": "recent_collector.collect",
       "nesting": 1,
@@ -370266,12 +370280,12 @@
       "violations": []
     },
     "backend/app/modules/presenze/services/inaz_hr_month.py": {
-      "callables": 10,
+      "callables": 11,
       "cognitive_max": 13,
-      "cognitive_sum": 37,
-      "complexity_density": 0.528169,
+      "cognitive_sum": 38,
+      "complexity_density": 0.549296,
       "cyclomatic_max": 9,
-      "cyclomatic_sum": 38,
+      "cyclomatic_sum": 40,
       "dependency_count": 9,
       "imports": 9,
       "loc": 142,
@@ -391696,10 +391710,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-02T09:35:23.971246+00:00",
+  "generated_at": "2026-12-02T09:42:57.466790+00:00",
   "provenance": {
-    "repo_root": "/tmp/gaia-avviso-cumulativo",
-    "source_commit": "5d166c8cd05efe4e1225ef918e8c89cd37b77f5b",
+    "repo_root": "/home/cbo/CursorProjects/GAIA-inaz-hr-query",
+    "source_commit": "6e77642ec31adb2f8b29b09f50657ef3cc33b560",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -391729,5 +391743,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "5d166c8cd05efe4e1225ef918e8c89cd37b77f5b"
+  "source_commit": "6e77642ec31adb2f8b29b09f50657ef3cc33b560"
 }

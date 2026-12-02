@@ -20,6 +20,8 @@ def test_month_bounds_and_full_snapshot(tmp_path, monkeypatch):
                 "rapporto": str(i),
                 "azienda": "01",
                 "matricola": str(i),
+                "nome": "Ada",
+                "cognome": "De Luca",
                 "periodi_qualifica": "1",
                 "qualifiche_risolte": "1",
                 "qualifica_min": code,
@@ -50,6 +52,8 @@ def test_month_bounds_and_full_snapshot(tmp_path, monkeypatch):
         summary["impiegati"],
         summary["avventizi_operai"],
     ) == (1, 2, 2, 1)
+    assert summary["personale"][0]["nome"] == "Ada"
+    assert summary["personale"][0]["cognome"] == "De Luca"
     assert stored["datasets"] == datasets
     datasets["avventizi"].append({"rapporto": "404"})
     with pytest.raises(ValueError, match="organico"):
@@ -152,3 +156,28 @@ def test_recent_uses_two_months_in_order_in_one_session(monkeypatch):
     monkeypatch.setattr(hr, "collector", collector)
     asyncio.run(hr.recent_collector(True)("session"))
     assert called == [("2026-12", True, "session"), ("2027-01", True, "session")]
+
+
+def test_monthly_sql_resolves_names_by_resource_and_preserves_orphan_relationships():
+    import sqlite3
+
+    with sqlite3.connect(":memory:") as db:
+        db.executescript("""
+            ATTACH ':memory:' AS UserhrCBO;
+            CREATE TABLE UserhrCBO.rapp_lavoro_ris(kint, codice_azienda, codice_dipendente, risorsa, dini, dend);
+            CREATE TABLE UserhrCBO.ris_umane(kint, nome_ris, cogn_ris);
+            CREATE TABLE UserhrCBO.rapp_qualifica(kpar, karr, dini, dend);
+            CREATE TABLE UserhrCBO.qual(kint, codice);
+            INSERT INTO UserhrCBO.rapp_lavoro_ris VALUES
+              (1,'01','007',21,'20261001',NULL), (2,'02','007',22,'20261001',NULL),
+              (3,'02','008',23,'20261001',NULL);
+            INSERT INTO UserhrCBO.ris_umane VALUES (21,'Ada','De Luca'), (22,'Anna Maria','Costa');
+        """)
+        sql = (hr.SQL / "rapporti.sql").read_text().format(**hr.month_bounds("2026-11"), ultimo=0)
+        cursor = db.execute(sql.replace("TOP 100 ", "") + " LIMIT 100")
+        assert [c[0] for c in cursor.description] == hr.COLUMNS["rapporti"].split()
+        assert [row[:5] for row in cursor] == [
+            (1, "01", "007", "Ada", "De Luca"),
+            (2, "02", "007", "Anna Maria", "Costa"),
+            (3, "02", "008", None, None),
+        ]
