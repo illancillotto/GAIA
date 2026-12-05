@@ -218,14 +218,6 @@ function CatastoDocumentPdfPanel({
   );
 }
 
-function CatastoDocumentLoadingPanel() {
-  return (
-    <article className="panel-card">
-      <p className="section-copy">Caricamento metadati documento in corso.</p>
-    </article>
-  );
-}
-
 function useCatastoDocumentPreview(documentId: string) {
   const [documentItem, setDocumentItem] = useState<CatastoDocument | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
@@ -235,6 +227,9 @@ function useCatastoDocumentPreview(documentId: string) {
   useEffect(() => {
     if (!documentId) return;
 
+    setDocumentItem(null);
+    setError(null);
+    setPdfUrl(null);
     let cancelled = false;
 
     async function loadDocument(): Promise<void> {
@@ -254,12 +249,7 @@ function useCatastoDocumentPreview(documentId: string) {
         }
 
         setDocumentItem(metadata);
-        setPdfUrl((current) => {
-          if (current) {
-            URL.revokeObjectURL(current);
-          }
-          return nextPdfUrl;
-        });
+        setPdfUrl(nextPdfUrl);
         setError(null);
       } catch (loadError) {
         if (!cancelled) {
@@ -387,7 +377,7 @@ export function CatastoDocumentDetailWorkspace({
           <CatastoDocumentPdfPanel documentItem={documentItem} pdfUrl={pdfUrl} />
         </>
       ) : (
-        <CatastoDocumentLoadingPanel />
+        <p className="panel-card section-copy" hidden={Boolean(error)} role="status">Caricamento metadati documento in corso.</p>
       )}
       <ParticellaDetailDialog
         open={selectedParticella !== null}

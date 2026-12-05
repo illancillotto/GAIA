@@ -51,8 +51,8 @@ alla cessazione del tributo.
 ## Archivio catastale e SISTER
 
 Si consultano i documenti gia collegati tramite `cat_particella_id` oppure
-`ade_scan_document_id`, limitati ai documenti accessibili all'utente secondo
-il vincolo esistente `CatastoDocument.user_id`. Non si effettua matching per
+`ade_scan_document_id`, consultabili da chi ha accesso alla storia Ruolo anche quando
+la visura è stata archiviata da un altro operatore. Non si effettua matching per
 somiglianza e non si espongono percorsi filesystem.
 
 Gli eventi di `CatastoSisterHistoryEvent` appartengono all'estrazione, non a

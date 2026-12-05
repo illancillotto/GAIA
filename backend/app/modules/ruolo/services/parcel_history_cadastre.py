@@ -9,9 +9,10 @@ from app.models.catasto import (
     CatastoSisterOwner,
     CatastoSisterParcel,
 )
+from app.services.catasto_documents import document_read_filter
 
 
-def source_documents(db, rows, user_id):
+def source_documents(db, rows, user):
     parcel_ids = {parcel.cat_particella_id for parcel, _, _ in rows if parcel.cat_particella_id}
     document_ids = {
         parcel.ade_scan_document_id for parcel, _, _ in rows if parcel.ade_scan_document_id
@@ -27,7 +28,7 @@ def source_documents(db, rows, user_id):
             CatastoSisterExtraction, CatastoSisterExtraction.document_id == CatastoDocument.id
         )
         .where(
-            CatastoDocument.user_id == user_id,
+            document_read_filter(user),
             or_(CatastoDocument.id.in_(document_ids), CatastoDocument.id.in_(linked)),
         )
         .order_by(CatastoDocument.created_at, CatastoDocument.id)
@@ -78,10 +79,10 @@ def extraction_evidence(db, extraction, document_id):
     }
 
 
-def cadastral_history(db, rows, user_id):
+def cadastral_history(db, rows, user):
     documents = []
     events = []
-    for document, extraction in source_documents(db, rows, user_id):
+    for document, extraction in source_documents(db, rows, user):
         evidence = {"owners": [], "events": [], "ambiguous": False}
         if extraction is not None and extraction.status == "completed":
             evidence = extraction_evidence(db, extraction, document.id)
