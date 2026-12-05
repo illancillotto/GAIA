@@ -1,6 +1,7 @@
 import runpy
 import sys
 from contextlib import nullcontext
+from pathlib import Path
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -117,3 +118,18 @@ def test_failed_checks_preserve_cursor_and_audit(api, inbox, monkeypatch, reason
                 models.CommunicationEvent.kind == "imap_oversized_deferred"
             )
         )
+
+
+def test_standalone_triage_resolves_audit_foreign_keys():
+    import subprocess
+
+    # An isolated interpreter matches docker exec; pytest fixtures preload app.models.
+    code = """
+from app.modules.communications import imap_triage
+from app.modules.communications.models import CommunicationEvent
+for fk in CommunicationEvent.__table__.foreign_keys:
+    assert fk.column.table.name == "application_users"
+"""
+    subprocess.run(
+        [sys.executable, "-c", code], check=True, cwd=Path(__file__).resolve().parents[2]
+    )

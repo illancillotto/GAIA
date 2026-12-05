@@ -17661,10 +17661,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 21,
+      "end_line": 22,
       "fingerprint": "16a54d750dc2678f",
       "kind": "function",
-      "line": 14,
+      "line": 15,
       "loc": 8,
       "name": "_first_entry",
       "nesting": 1,
@@ -17675,10 +17675,10 @@
     {
       "cognitive": 13,
       "cyclomatic": 10,
-      "end_line": 47,
+      "end_line": 48,
       "fingerprint": "2cb67f366bdbaeb8",
       "kind": "function",
-      "line": 24,
+      "line": 25,
       "loc": 24,
       "name": "triage",
       "nesting": 2,
@@ -17698,10 +17698,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 57,
+      "end_line": 58,
       "fingerprint": "866daa3c01b4d34f",
       "kind": "function",
-      "line": 50,
+      "line": 51,
       "loc": 8,
       "name": "main",
       "nesting": 0,
@@ -21065,7 +21065,7 @@
       "cognitive": 1,
       "cyclomatic": 2,
       "end_line": 180,
-      "fingerprint": "8037fb744ef1825d",
+      "fingerprint": "9c53410f1285c63f",
       "kind": "function",
       "line": 165,
       "loc": 16,
@@ -365933,12 +365933,12 @@
       "callables": 3,
       "cognitive_max": 13,
       "cognitive_sum": 14,
-      "complexity_density": 0.54,
+      "complexity_density": 0.529412,
       "cyclomatic_max": 10,
       "cyclomatic_sum": 13,
-      "dependency_count": 7,
-      "imports": 7,
-      "loc": 50,
+      "dependency_count": 8,
+      "imports": 8,
+      "loc": 51,
       "violations": []
     },
     "backend/app/modules/communications/mailbox_jobs.py": {
@@ -392376,10 +392376,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-05T09:37:30.819398+00:00",
+  "generated_at": "2026-12-05T09:46:06.803703+00:00",
   "provenance": {
     "repo_root": "/home/cbo/CursorProjects/GAIA",
-    "source_commit": "a024e1861a5177d330d47c2ff93729efe6c2ff0b",
+    "source_commit": "5e86c28996d8af2a0a14f7d135cd41e5f161158d",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -392409,5 +392409,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "a024e1861a5177d330d47c2ff93729efe6c2ff0b"
+  "source_commit": "5e86c28996d8af2a0a14f7d135cd41e5f161158d"
 }

@@ -3,6 +3,7 @@
 import argparse
 from uuid import UUID
 
+import app.models  # noqa: F401 - register the audit actor foreign key for standalone CLI sessions
 from app.core.database import SessionLocal
 
 from . import queue, store
