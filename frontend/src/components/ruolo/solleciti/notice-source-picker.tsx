@@ -63,25 +63,23 @@ export function NoticeSourcePicker({ token, selected, onChange }: { token: strin
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function search(event: FormEvent) {
-    event.preventDefault();
+  async function loadNotices<T>(query: string, onLoaded: (value: T) => void) {
     setError("");
-    setResults(undefined);
     setBusy(true);
     try {
-      setResults(await request<NoticeResult[]>(`${CUMULATIVE_API}/avvisi?q=${encodeURIComponent(term.trim())}`, { headers: cumulativeHeaders(token) }));
+      onLoaded(await request<T>(`${CUMULATIVE_API}/avvisi${query}`, { headers: cumulativeHeaders(token) }));
     } catch (failure) { setError((failure as Error).message); }
     finally { setBusy(false); }
   }
 
-  async function add(id: string) {
-    setError("");
-    setBusy(true);
-    try {
-      const source = await request<NoticeSource>(`${CUMULATIVE_API}/avvisi/${id}`, { headers: cumulativeHeaders(token) });
-      onChange([...selected, source]);
-    } catch (failure) { setError((failure as Error).message); }
-    finally { setBusy(false); }
+  function search(event: FormEvent) {
+    event.preventDefault();
+    setResults(undefined);
+    void loadNotices<NoticeResult[]>(`?q=${encodeURIComponent(term.trim())}`, setResults);
+  }
+
+  function add(id: string) {
+    void loadNotices<NoticeSource>(`/${id}`, source => onChange([...selected, source]));
   }
 
   return <NoticePanel title="Avvisi inclusi">
