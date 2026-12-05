@@ -12,8 +12,11 @@ avvisi, le posizioni e la somma dei residui prima delle spese di notifica.
 
 La ricerca del destinatario per nome, codice fiscale o partita IVA comprende
 tutta l’anagrafica Utenze. Le schede inattive e duplicate mostrano il relativo
-stato. Per la copia singola e per il cumulativo si seleziona una scheda attiva
+stato. Con più di 20 risultati, **Successiva** e **Precedente** scorrono le
+pagine della stessa ricerca. Per la copia singola e per il cumulativo si seleziona una scheda attiva
 e si indica la qualifica **Erede**, **Coobbligato** o **Nuovo intestatario**.
+Con **Nuovo intestatario**, il PDF indica «in qualità di nuovo intestatario
+in sostituzione di» seguito dal nome dell’intestatario originario.
 Se il destinatario manca,
 **Crea destinatario in Utenze** lo inserisce nell’anagrafica e lo seleziona
 dopo il salvataggio. Per ogni destinatario, indicare il rapporto con ciascun
