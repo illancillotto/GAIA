@@ -540,6 +540,7 @@ def test_mobile_sync_exports_presenze_snapshots_for_lan_connector(monkeypatch) -
             "records": [
                 {
                     "record_id": "rec-1",
+                    "inaz_company_code": "53",
                     "detail_punch_rows": [{"entry_time": "08:05", "exit_time": "12:00"}],
                 }
             ],
@@ -576,6 +577,7 @@ def test_mobile_sync_exports_presenze_snapshots_for_lan_connector(monkeypatch) -
     assert giornaliere.json()["records"] == [
         {
             "record_id": "rec-1",
+            "inaz_company_code": "53",
             "detail_punch_rows": [{"entry_time": "08:05", "exit_time": "12:00"}],
         }
     ]
@@ -589,6 +591,7 @@ def test_mobile_sync_exports_presenze_snapshots_for_lan_connector(monkeypatch) -
     assert canonical_months.json()["months"] == [{"month": "2026-07"}]
     assert canonical_giornaliere.status_code == 200
     assert canonical_giornaliere.json()["month"] == "2026-07"
+    assert canonical_giornaliere.json()["records"][0]["inaz_company_code"] == "53"
     assert canonical_giornaliere.json()["records"][0]["detail_punch_rows"] == [{"entry_time": "08:05", "exit_time": "12:00"}]
     assert canonical_anomalie.status_code == 200
     assert canonical_anomalie.json()["anomalies"] == [{"record_id": "rec-1"}]

@@ -455,6 +455,8 @@ def test_build_presenze_rules_months_giornaliere_and_anomalie_payloads(monkeypat
         assert months_payload["inaz_sync"]["status"] == "never"
         assert giornaliere_payload["records"][0]["record_id"] == str(daily_record_id)
         assert giornaliere_payload["records"][0]["gaia_user_id"] == "77"
+        assert giornaliere_payload["records"][0]["inaz_company_code"] == "53"
+        assert giornaliere_payload["records"][0]["employee_code"] == "P001"
         assert giornaliere_payload["records"][0]["has_complete_punches"] is True
         assert giornaliere_payload["records"][0]["detail_punch_rows"] == [
             {"entry_time": "08:00", "exit_time": "15:00"}
@@ -526,10 +528,12 @@ def test_build_presenze_rules_months_giornaliere_and_anomalie_payloads(monkeypat
         collaborator = db.get(PresenzeCollaborator, record.collaborator_id)
         assert collaborator is not None
         collaborator.application_user_id = None
+        collaborator.company_code = None
         record.application_user_id = None
         db.commit()
         missing_relation_payload = build_presenze_giornaliere_push_payload(db, month="2026-07")
         assert missing_relation_payload["records"][0]["gaia_user_id"] is None
+        assert missing_relation_payload["records"][0]["inaz_company_code"] is None
     finally:
         db.close()
 

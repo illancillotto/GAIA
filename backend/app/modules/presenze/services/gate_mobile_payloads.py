@@ -326,14 +326,13 @@ def canonical_record_gaia_user_id(
 def _record_collaborator_values(
     record: PresenzeDailyRecord, collaborator: PresenzeCollaborator | None
 ) -> dict[str, Any]:
+    optional_fields = ("tax_code", "contract_kind", "operai_group", "standard_daily_minutes")
     return {
         "gaia_user_id": canonical_record_gaia_user_id(record, collaborator),
         "collaborator_name": collaborator.name if collaborator else str(record.collaborator_id),
         "employee_code": collaborator.employee_code if collaborator else "",
-        "tax_code": collaborator.tax_code if collaborator else None,
-        "contract_kind": collaborator.contract_kind if collaborator else None,
-        "operai_group": collaborator.operai_group if collaborator else None,
-        "standard_daily_minutes": collaborator.standard_daily_minutes if collaborator else None,
+        "inaz_company_code": getattr(collaborator, "company_code", None),
+        **{field: getattr(collaborator, field, None) for field in optional_fields},
     }
 
 

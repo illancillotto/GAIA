@@ -61009,13 +61009,13 @@
       "violations": []
     },
     {
-      "cognitive": 6,
-      "cyclomatic": 7,
-      "end_line": 337,
-      "fingerprint": "bf1e9b0da9c0651e",
+      "cognitive": 3,
+      "cyclomatic": 4,
+      "end_line": 336,
+      "fingerprint": "89087456dc01229a",
       "kind": "function",
       "line": 326,
-      "loc": 12,
+      "loc": 11,
       "name": "_record_collaborator_values",
       "nesting": 0,
       "params": 2,
@@ -61025,10 +61025,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 343,
+      "end_line": 342,
       "fingerprint": "7741d3dc7cf49a36",
       "kind": "function",
-      "line": 340,
+      "line": 339,
       "loc": 4,
       "name": "required_personnel_area",
       "nesting": 1,
@@ -61039,10 +61039,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 364,
+      "end_line": 363,
       "fingerprint": "00dab59c16006076",
       "kind": "function",
-      "line": 346,
+      "line": 345,
       "loc": 19,
       "name": "_supervisor_collaborator_fields",
       "nesting": 1,
@@ -61053,10 +61053,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 372,
+      "end_line": 371,
       "fingerprint": "e6f3de76f74e7699",
       "kind": "function",
-      "line": 367,
+      "line": 366,
       "loc": 6,
       "name": "_gate_record_feature_values",
       "nesting": 0,
@@ -61067,10 +61067,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 387,
+      "end_line": 386,
       "fingerprint": "7f06ed86ddab1806",
       "kind": "function",
-      "line": 375,
+      "line": 374,
       "loc": 13,
       "name": "_canonical_export_values",
       "nesting": 0,
@@ -61081,10 +61081,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 392,
+      "end_line": 391,
       "fingerprint": "e1cfa34ee259ada9",
       "kind": "function",
-      "line": 390,
+      "line": 389,
       "loc": 3,
       "name": "weekday_label",
       "nesting": 0,
@@ -61095,10 +61095,10 @@
     {
       "cognitive": 2,
       "cyclomatic": 3,
-      "end_line": 397,
+      "end_line": 396,
       "fingerprint": "6361a5aed64f0ddd",
       "kind": "function",
-      "line": 395,
+      "line": 394,
       "loc": 3,
       "name": "json_datetime",
       "nesting": 0,
@@ -61109,10 +61109,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 401,
+      "end_line": 400,
       "fingerprint": "9aad90d3b1a82238",
       "kind": "function",
-      "line": 400,
+      "line": 399,
       "loc": 2,
       "name": "json_date",
       "nesting": 0,
@@ -61123,10 +61123,10 @@
     {
       "cognitive": 4,
       "cyclomatic": 5,
-      "end_line": 409,
+      "end_line": 408,
       "fingerprint": "b5f280f11a2f0550",
       "kind": "function",
-      "line": 404,
+      "line": 403,
       "loc": 6,
       "name": "gate_channel",
       "nesting": 1,
@@ -370150,13 +370150,13 @@
     "backend/app/modules/presenze/services/gate_mobile_payloads.py": {
       "callables": 23,
       "cognitive_max": 11,
-      "cognitive_sum": 80,
-      "complexity_density": 0.486034,
+      "cognitive_sum": 77,
+      "complexity_density": 0.470588,
       "cyclomatic_max": 9,
-      "cyclomatic_sum": 94,
+      "cyclomatic_sum": 91,
       "dependency_count": 18,
       "imports": 18,
-      "loc": 358,
+      "loc": 357,
       "violations": []
     },
     "backend/app/modules/presenze/services/gate_mobile_record_items.py": {
@@ -391710,10 +391710,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-02T09:42:57.466790+00:00",
+  "generated_at": "2026-12-05T07:36:27.266404+00:00",
   "provenance": {
-    "repo_root": "/home/cbo/CursorProjects/GAIA-inaz-hr-query",
-    "source_commit": "6e77642ec31adb2f8b29b09f50657ef3cc33b560",
+    "repo_root": "/home/cbo/CursorProjects/GAIA-gate-personale-presenze",
+    "source_commit": "c4a0ad0ac8cb762f7cd02bb6ccc86774e8a438b7",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -391743,5 +391743,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "6e77642ec31adb2f8b29b09f50657ef3cc33b560"
+  "source_commit": "c4a0ad0ac8cb762f7cd02bb6ccc86774e8a438b7"
 }
