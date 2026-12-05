@@ -163,7 +163,7 @@ def test_imap_tls_readonly_and_peek_uidvalidity(monkeypatch, encryption, auth):
         if command == "search":
             return "OK", [b"1 2"]
         if args[-1] == "(RFC822.SIZE)":
-            return "OK", [b"1 (RFC822.SIZE 44)"]
+            return "OK", [f"1 (RFC822.SIZE 44 UID {args[0]})".encode()]
         return "OK", [(b"1", raw), b")"]
 
     client.uid.side_effect = uid
@@ -218,10 +218,13 @@ def test_imap_mailbox_failures_preserve_mailbox(monkeypatch, stage, result):
     [
         [("NO", [])],
         [("OK", [b"bad size"])],
-        [("OK", [b"RFC822.SIZE 33554433"])],
-        [("OK", [b"RFC822.SIZE 4"]), ("NO", [])],
-        [("OK", [b"RFC822.SIZE 4"]), ("OK", [b")"])],
-        [("OK", [b"RFC822.SIZE 4"]), ("OK", [(b"x", b"a" * 33554433)])],
+        [("OK", [b"1 (UID 1 RFC822.SIZE 33554433.invalid)"])],
+        [("OK", [b"1 (UID 10 RFC822.SIZE 33554433)"])],
+        [("OK", [b"1 (UID 1 RFC822.SIZE 33554433)"] * 2)],
+        [("OK", [b"1 (UID 1 RFC822.SIZE 33554433)"])],
+        [("OK", [b"1 (UID 1 RFC822.SIZE 4)"]), ("NO", [])],
+        [("OK", [b"1 (UID 1 RFC822.SIZE 4)"]), ("OK", [b")"])],
+        [("OK", [b"1 (UID 1 RFC822.SIZE 4)"]), ("OK", [(b"x", b"a" * 33554433)])],
     ],
 )
 def test_imap_size_and_payload_bounds(responses):

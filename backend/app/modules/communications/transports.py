@@ -157,7 +157,8 @@ class IMAPAdapter:
         client = self.connect(account)
         client.logout()
 
-    def fetch(self, account, validity, last_uid):
+    @contextlib.contextmanager
+    def inbox_batch(self, account, validity, last_uid):
         client = self.connect(account)
         try:
             status, _ = client.select("INBOX", readonly=True)
@@ -174,17 +175,31 @@ class IMAPAdapter:
             uids = sorted(int(value) for value in identifiers[0].split() if int(value) >= start)[
                 :50
             ]
-            for uid in uids:
-                yield current_validity, uid, self._read(client, uid)
+            yield client, current_validity, uids
         finally:
             with contextlib.suppress(Exception):
                 client.logout()
 
-    def _read(self, client, uid):
+    def fetch(self, account, validity, last_uid):
+        with self.inbox_batch(account, validity, last_uid) as (client, current, uids):
+            for uid in uids:
+                yield current, uid, self._read(client, uid)
+
+    @staticmethod
+    def message_size(client, uid):
         status, sizes = client.uid("fetch", str(uid), "(RFC822.SIZE)")
-        match = re.search(rb"RFC822.SIZE (\d+)", sizes[0] or b"") if status == "OK" else None
-        if not match or int(match.group(1)) > MAX_BYTES:
+        uid_field = re.compile(rb"[( ]UID " + str(uid).encode("ascii") + rb"(?=[ )])", re.I)
+        records = [line for line in sizes or () if isinstance(line, bytes) and uid_field.search(line)]
+        if status != "OK" or len(records) != 1:
             raise SafeFailure("imap_message_size_invalid")
+        match = re.search(rb"[( ]RFC822\.SIZE (\d+)(?=[ )])", records[0], re.I)
+        if not match:
+            raise SafeFailure("imap_message_size_invalid")
+        return int(match.group(1))
+
+    def _read(self, client, uid):
+        if self.message_size(client, uid) > MAX_BYTES:
+            raise SafeFailure("imap_message_oversized")
         status, parts = client.uid("fetch", str(uid), "(BODY.PEEK[])")
         if status != "OK":
             raise SafeFailure("imap_fetch_failed", retryable=True)

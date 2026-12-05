@@ -214,7 +214,7 @@ class Worker:
 
 
 def _failure_code(exc):
-    return exc.code if isinstance(exc, PdfAccessError) else "worker_error"
+    return exc.code if isinstance(exc, (PdfAccessError, SafeFailure)) else "worker_error"
 
 
 def main():

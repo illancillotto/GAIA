@@ -1023,3 +1023,27 @@ def test_cumulative_ruolo_sources_migration_preserves_existing_origin(postgres):
     with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
         with pytest.raises(RuntimeError, match="posizioni cumulative importate dal Ruolo"):
             revision.downgrade()
+
+
+def test_oversized_triage_respects_worker_mutex_and_commits_one_deferral(postgres, monkeypatch):
+    from app.modules.communications import imap_triage
+    from app.modules.communications.policy import MAX_BYTES, Conflict
+
+    engine, sessions, (_, account_id, _) = postgres
+    entry = ("42", 7, MAX_BYTES + 1)
+    confirm = list(map(str, entry))
+    monkeypatch.setenv("COMMUNICATIONS_TRANSPORT_ENABLED", "true")
+    monkeypatch.setattr(imap_triage, "_first_entry", lambda _account: entry)
+    with queue.account_mutex(engine, account_id) as held, sessions() as db:
+        assert held
+        with pytest.raises(Conflict, match="occupata"):
+            imap_triage.triage(db, account_id, confirm)
+    with sessions() as db:
+        assert imap_triage.triage(db, account_id, confirm) == entry
+    with sessions() as db:
+        account = db.get(models.CommunicationAccount, account_id)
+        assert (account.imap_uidvalidity, account.imap_last_uid) == entry[:2]
+        events = db.scalars(sa.select(models.CommunicationEvent).where(
+            models.CommunicationEvent.kind == "imap_oversized_deferred"
+        )).all()
+        assert [event.detail["uid"] for event in events] == [7]

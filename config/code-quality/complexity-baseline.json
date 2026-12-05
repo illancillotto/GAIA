@@ -17659,6 +17659,57 @@
       ]
     },
     {
+      "cognitive": 1,
+      "cyclomatic": 2,
+      "end_line": 21,
+      "fingerprint": "16a54d750dc2678f",
+      "kind": "function",
+      "line": 14,
+      "loc": 8,
+      "name": "_first_entry",
+      "nesting": 1,
+      "params": 1,
+      "path": "backend/app/modules/communications/imap_triage.py",
+      "violations": []
+    },
+    {
+      "cognitive": 13,
+      "cyclomatic": 10,
+      "end_line": 47,
+      "fingerprint": "2cb67f366bdbaeb8",
+      "kind": "function",
+      "line": 24,
+      "loc": 24,
+      "name": "triage",
+      "nesting": 2,
+      "params": 3,
+      "path": "backend/app/modules/communications/imap_triage.py",
+      "violations": [
+        {
+          "excepted": false,
+          "metric": "cyclomatic",
+          "scope": "callable",
+          "severity": "warning",
+          "threshold": 10,
+          "value": 10
+        }
+      ]
+    },
+    {
+      "cognitive": 0,
+      "cyclomatic": 1,
+      "end_line": 57,
+      "fingerprint": "866daa3c01b4d34f",
+      "kind": "function",
+      "line": 50,
+      "loc": 8,
+      "name": "main",
+      "nesting": 0,
+      "params": 0,
+      "path": "backend/app/modules/communications/imap_triage.py",
+      "violations": []
+    },
+    {
       "cognitive": 0,
       "cyclomatic": 1,
       "end_line": 34,
@@ -20799,14 +20850,14 @@
       "violations": []
     },
     {
-      "cognitive": 18,
-      "cyclomatic": 11,
+      "cognitive": 16,
+      "cyclomatic": 10,
       "end_line": 181,
-      "fingerprint": "5df53773ba4a0ae2",
+      "fingerprint": "63735981695e8a0a",
       "kind": "function",
-      "line": 160,
-      "loc": 22,
-      "name": "IMAPAdapter.fetch",
+      "line": 161,
+      "loc": 21,
+      "name": "IMAPAdapter.inbox_batch",
       "nesting": 2,
       "params": 4,
       "path": "backend/app/modules/communications/transports.py",
@@ -20817,7 +20868,7 @@
           "scope": "callable",
           "severity": "warning",
           "threshold": 10,
-          "value": 11
+          "value": 10
         },
         {
           "excepted": false,
@@ -20825,21 +20876,35 @@
           "scope": "callable",
           "severity": "warning",
           "threshold": 15,
-          "value": 18
+          "value": 16
         }
       ]
     },
     {
-      "cognitive": 13,
-      "cyclomatic": 12,
-      "end_line": 194,
-      "fingerprint": "d64fe1973d7e78e4",
+      "cognitive": 1,
+      "cyclomatic": 2,
+      "end_line": 186,
+      "fingerprint": "31f7c26446f0cf0a",
       "kind": "function",
       "line": 183,
-      "loc": 12,
-      "name": "IMAPAdapter._read",
+      "loc": 4,
+      "name": "IMAPAdapter.fetch",
       "nesting": 1,
-      "params": 3,
+      "params": 4,
+      "path": "backend/app/modules/communications/transports.py",
+      "violations": []
+    },
+    {
+      "cognitive": 10,
+      "cyclomatic": 10,
+      "end_line": 198,
+      "fingerprint": "ed46f1b1e8d14cb0",
+      "kind": "function",
+      "line": 189,
+      "loc": 10,
+      "name": "IMAPAdapter.message_size",
+      "nesting": 1,
+      "params": 2,
       "path": "backend/app/modules/communications/transports.py",
       "violations": [
         {
@@ -20848,9 +20913,23 @@
           "scope": "callable",
           "severity": "warning",
           "threshold": 10,
-          "value": 12
+          "value": 10
         }
       ]
+    },
+    {
+      "cognitive": 7,
+      "cyclomatic": 7,
+      "end_line": 209,
+      "fingerprint": "4a7ec014f506a73d",
+      "kind": "function",
+      "line": 200,
+      "loc": 10,
+      "name": "IMAPAdapter._read",
+      "nesting": 1,
+      "params": 3,
+      "path": "backend/app/modules/communications/transports.py",
+      "violations": []
     },
     {
       "cognitive": 9,
@@ -21028,7 +21107,7 @@
       "cognitive": 1,
       "cyclomatic": 2,
       "end_line": 217,
-      "fingerprint": "bca947a58efa6974",
+      "fingerprint": "5a6248c8c1908c38",
       "kind": "function",
       "line": 216,
       "loc": 2,
@@ -365850,6 +365929,18 @@
       "loc": 90,
       "violations": []
     },
+    "backend/app/modules/communications/imap_triage.py": {
+      "callables": 3,
+      "cognitive_max": 13,
+      "cognitive_sum": 14,
+      "complexity_density": 0.54,
+      "cyclomatic_max": 10,
+      "cyclomatic_sum": 13,
+      "dependency_count": 7,
+      "imports": 7,
+      "loc": 50,
+      "violations": []
+    },
     "backend/app/modules/communications/mailbox_jobs.py": {
       "callables": 7,
       "cognitive_max": 7,
@@ -366175,15 +366266,15 @@
       "violations": []
     },
     "backend/app/modules/communications/transports.py": {
-      "callables": 12,
-      "cognitive_max": 18,
-      "cognitive_sum": 83,
-      "complexity_density": 0.859649,
-      "cyclomatic_max": 12,
-      "cyclomatic_sum": 64,
+      "callables": 14,
+      "cognitive_max": 16,
+      "cognitive_sum": 86,
+      "complexity_density": 0.847826,
+      "cyclomatic_max": 11,
+      "cyclomatic_sum": 70,
       "dependency_count": 12,
       "imports": 12,
-      "loc": 171,
+      "loc": 184,
       "violations": []
     },
     "backend/app/modules/communications/worker.py": {
@@ -392285,10 +392376,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-05T09:01:12.913590+00:00",
+  "generated_at": "2026-12-05T09:37:30.819398+00:00",
   "provenance": {
     "repo_root": "/home/cbo/CursorProjects/GAIA",
-    "source_commit": "c65a70de3766f5bb2fd94a3d337135d96901be7c",
+    "source_commit": "a024e1861a5177d330d47c2ff93729efe6c2ff0b",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -392308,7 +392399,7 @@
       "**/fixtures/**",
       "**/__snapshots__/**"
     ],
-    "files": 2033,
+    "files": 2034,
     "include": [
       "backend/app/**/*.py",
       "frontend/src/**/*.js",
@@ -392318,5 +392409,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "c65a70de3766f5bb2fd94a3d337135d96901be7c"
+  "source_commit": "a024e1861a5177d330d47c2ff93729efe6c2ff0b"
 }
