@@ -1,4 +1,4 @@
-"""Names for new copies of definitive notices attached to PEC messages."""
+"""Names for new copies of definitive notices attached to PEC and email messages."""
 
 import re
 import unicodedata
@@ -25,8 +25,6 @@ def _holder(db, source) -> str:
 
 
 def primary_filename(db, message, source) -> str:
-    if message.channel != "pec":
-        return f"avviso-{message.id}.pdf"
     suffix = f"_{_component(message.notice_number)}.pdf"
     holder = _holder(db, source) or "avviso"
     return holder[: 160 - len(suffix)].rstrip("_") + suffix

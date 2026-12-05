@@ -17794,15 +17794,15 @@
       "violations": []
     },
     {
-      "cognitive": 3,
-      "cyclomatic": 4,
-      "end_line": 32,
-      "fingerprint": "4aef7ff45378e150",
+      "cognitive": 2,
+      "cyclomatic": 3,
+      "end_line": 30,
+      "fingerprint": "be8bb8140c68e9e1",
       "kind": "function",
       "line": 27,
-      "loc": 6,
+      "loc": 4,
       "name": "primary_filename",
-      "nesting": 1,
+      "nesting": 0,
       "params": 3,
       "path": "backend/app/modules/communications/notice_attachment_name.py",
       "violations": []
@@ -365877,13 +365877,13 @@
     "backend/app/modules/communications/notice_attachment_name.py": {
       "callables": 3,
       "cognitive_max": 3,
-      "cognitive_sum": 8,
-      "complexity_density": 0.826087,
+      "cognitive_sum": 7,
+      "complexity_density": 0.809524,
       "cyclomatic_max": 4,
-      "cyclomatic_sum": 11,
+      "cyclomatic_sum": 10,
       "dependency_count": 4,
       "imports": 4,
-      "loc": 23,
+      "loc": 21,
       "violations": []
     },
     "backend/app/modules/communications/outbox.py": {
@@ -392285,10 +392285,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-05T07:42:22.927726+00:00",
+  "generated_at": "2026-12-05T09:01:12.913590+00:00",
   "provenance": {
     "repo_root": "/home/cbo/CursorProjects/GAIA",
-    "source_commit": "603efaaacf72699fb27785b0d56eddca543a3bc1",
+    "source_commit": "c65a70de3766f5bb2fd94a3d337135d96901be7c",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -392318,5 +392318,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "603efaaacf72699fb27785b0d56eddca543a3bc1"
+  "source_commit": "c65a70de3766f5bb2fd94a3d337135d96901be7c"
 }
