@@ -7,18 +7,18 @@ import { getApiBaseUrl, request } from "@/lib/api";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 import { CumulativeNoticeEditor } from "./cumulative-notice-editor";
 import { NOTICE_FIELD, NOTICE_PANEL, NoticeChannelLinks, NoticeError, NoticePanel } from "./notice-edit-ui";
+import { NoticeRoleOptions, type NoticeRole } from "./notice-role-options";
 import { NoticeRecipientPicker, type NoticeRecipient } from "./notice-recipient-picker";
 
 type Source = { number: string; name: string };
 type Preview = { url: string; sha256: string };
 type SaveResult = { item_id: string; original_poste_pending: boolean };
-type Role = "heir" | "coobligor";
 
 const WORKSPACE = "/ruolo/tributi/solleciti";
 
 export function EditNoticePage({ itemId }: { itemId: string }) {
   const { token } = useSessionBootstrap();
-  return <RuoloModulePage title="Modifica avviso" description="Gestisci l’intestazione degli avvisi per eredi e coobbligati." requiredSection="ruolo.tributi.manage_status">
+  return <RuoloModulePage title="Modifica avviso" description="Scegli il destinatario e la qualifica da riportare sull’avviso." requiredSection="ruolo.tributi.manage_status">
     <Link className="btn-secondary" href={WORKSPACE}>Torna ai solleciti</Link>
     {token && <NoticeEdit key={`${itemId}:${token}`} token={token} itemId={itemId} />}
   </RuoloModulePage>;
@@ -68,7 +68,7 @@ function NoticeEditMode({ token, itemId, path, source }: { token: string; itemId
 
 function CopyEditor({ token, path, source }: { token: string; path: string; source: Source }) {
   const [recipient, setRecipient] = useState<NoticeRecipient>();
-  const [role, setRole] = useState<Role>("heir");
+  const [role, setRole] = useState<NoticeRole>("heir");
   const [preview, setPreview] = useState<Preview>();
   const [saved, setSaved] = useState<SaveResult>();
   const [busy, setBusy] = useState(false);
@@ -105,8 +105,8 @@ function CopyEditor({ token, path, source }: { token: string; path: string; sour
     <NoticePanel title="Destinatario della copia">
       {recipient ? <SelectedCopyRecipient recipient={recipient} busy={busy} onChange={() => selectRecipient()} /> : <NoticeRecipientPicker token={token} onSelect={selectRecipient} />}
       <label className="grid max-w-xs gap-1.5 text-sm font-medium">Qualifica
-        <select className={NOTICE_FIELD} value={role} disabled={busy} onChange={(event) => { setRole(event.target.value as Role); setPreview(undefined); setError(""); }}>
-          <option value="heir">Erede</option><option value="coobligor">Coobbligato</option>
+        <select className={NOTICE_FIELD} value={role} disabled={busy} onChange={(event) => { setRole(event.target.value as NoticeRole); setPreview(undefined); setError(""); }}>
+          <NoticeRoleOptions />
         </select>
       </label>
       {error && <NoticeError>{error}</NoticeError>}
@@ -148,7 +148,7 @@ function SavedCopy({ number, pendingPoste, onNext }: { number: string; pendingPo
 }
 
 
-async function loadPreview(path: string, headers: HeadersInit, body: { subject_id?: string; role: Role }): Promise<Preview> {
+async function loadPreview(path: string, headers: HeadersInit, body: { subject_id?: string; role: NoticeRole }): Promise<Preview> {
   const response = await fetch(`${getApiBaseUrl()}${path}/anteprima`, { method: "POST", headers, body: JSON.stringify(body), cache: "no-store" });
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}));

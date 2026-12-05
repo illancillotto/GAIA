@@ -1,14 +1,15 @@
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.modules.ruolo.notice_qualification import NoticeRole
 from app.modules.ruolo.services.tributi_notice_registry import TD896_MAX_NOTICE_DIGITS
 
 
 class RecipientInput(BaseModel):
     subject_id: UUID
-    roles: dict[UUID, Literal["heir", "coobligor"]] = Field(min_length=1, max_length=10)
+    roles: dict[UUID, NoticeRole] = Field(min_length=1, max_length=10)
 
 
 class DraftInput(BaseModel):

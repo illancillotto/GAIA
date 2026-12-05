@@ -395,6 +395,23 @@ def _without_current_incass_accreditation(api, monkeypatch):
         db.commit()
 
 
+def test_cumulative_prints_new_holder_for_the_selected_owner(api, monkeypatch):
+    body = _setup(api, monkeypatch)
+    roles = body["recipients"][0]["roles"]
+    roles[next(key for key in roles if roles[key] == "coobligor")] = "new_holder"
+    prepared = api.client.post(URL, json=body)
+    assert prepared.status_code == 200, prepared.text
+    draft = prepared.json()
+    recipient = next(person for person in draft["recipients"] if "nuovo" in person["qualification"])
+    response = api.client.get(f"{URL}/{draft['id']}/anteprima/{recipient['item_id']}")
+    assert response.status_code == 200, response.text
+    pages = PdfReader(BytesIO(response.content)).pages
+    for page in (pages[0], pages[-1]):
+        text = " ".join(page.extract_text().split())
+        assert "in qualità di erede di Mario Rossi" in text
+        assert "in qualità di nuovo intestatario in sostituzione di Paolo Rossi" in text
+
+
 def test_cumulative_refuses_missing_qualifications(api, monkeypatch):
     body = _setup(api, monkeypatch)
     body["recipients"][0]["roles"].pop(next(iter(body["recipients"][0]["roles"])))

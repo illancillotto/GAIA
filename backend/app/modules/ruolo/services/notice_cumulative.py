@@ -18,6 +18,7 @@ from app.modules.ruolo.notice_cumulative_models import (
     CumulativeRecipient,
 )
 from app.modules.ruolo.notice_cumulative_schemas import DraftInput
+from app.modules.ruolo.notice_qualification import recipient_qualification
 from app.modules.ruolo.notice_register_models import NoticeDocument
 from app.modules.ruolo.services import notice_cumulative_sources as sources
 from app.modules.ruolo.services import notice_recipient_copy as copies
@@ -179,10 +180,7 @@ def _recipient(db, value, original_ids, names):
     payer = load_payer(db, value.subject_id)
     if subject is None or subject.status != "active" or payer is None:
         raise DispatchConflict("Seleziona un destinatario attivo in Utenze")
-    labels = [
-        f"in qualità di {copies.QUALIFICATIONS[roles[key]]} di {names[key]}"
-        for key in sorted(roles)
-    ]
+    labels = [recipient_qualification(roles[key], names[key]) for key in sorted(roles)]
     qualification = "; ".join(labels)
     address = copies._postal_recipient(payer, qualification)
     if postal.recipient_problems(address) and not any(

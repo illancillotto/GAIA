@@ -36,8 +36,8 @@ function goodPreview() {
   return new Response(new Blob(["%PDF-1.4"]), { headers: { "X-Notice-SHA256": digest } });
 }
 
-it("selects a Utenze record, reviews the coobligor PDF and links to all channels", async () => {
-  mock.search.mockResolvedValue({ items: [{ id: "existing", display_name: "Bianchi Luigi", codice_fiscale: "CF1" }] });
+it.each(["coobligor", "new_holder"])("selects a Utenze record, reviews the %s PDF and links to all channels", async (role) => {
+  mock.search.mockResolvedValue({ total: 1, items: [{ id: "existing", status: "active", display_name: "Bianchi Luigi", codice_fiscale: "CF1" }] });
   mock.fetch.mockResolvedValue(goodPreview());
   mock.api.mockResolvedValueOnce({ item_id: "copy" });
   render(<EditNoticePage itemId="source" />);
@@ -47,16 +47,16 @@ it("selects a Utenze record, reviews the coobligor PDF and links to all channels
   fireEvent.change(screen.getByLabelText("Cerca il destinatario in Utenze"), { target: { value: "Bianchi" } });
   fireEvent.click(screen.getByRole("button", { name: "Cerca" }));
   fireEvent.click(await screen.findByRole("button", { name: /Bianchi Luigi/ }));
-  fireEvent.change(screen.getByLabelText("Qualifica"), { target: { value: "coobligor" } });
+  fireEvent.change(screen.getByLabelText("Qualifica"), { target: { value: role } });
   fireEvent.click(screen.getByRole("button", { name: "Genera anteprima" }));
   expect(await screen.findByTitle("Anteprima PDF della copia")).toHaveAttribute("src", "blob:anteprima");
   expect(mock.fetch).toHaveBeenCalledWith(`/api${path}/anteprima`, expect.objectContaining({
-    method: "POST", body: JSON.stringify({ subject_id: "existing", role: "coobligor" }),
+    method: "POST", body: JSON.stringify({ subject_id: "existing", role }),
   }));
   fireEvent.click(screen.getByRole("button", { name: "Salva copia e ritira originale" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copia salvata"));
   expect(mock.api).toHaveBeenLastCalledWith(path, expect.objectContaining({
-    method: "POST", body: JSON.stringify({ subject_id: "existing", role: "coobligor", sha256: digest }),
+    method: "POST", body: JSON.stringify({ subject_id: "existing", role, sha256: digest }),
   }));
   for (const [label, channel] of [["Poste", "poste"], ["PEC", "pec"], ["EMAIL", "email"]]) {
     expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", `/ruolo/tributi/solleciti/${channel}?q=2021-001`);
@@ -98,8 +98,8 @@ it("shows source errors and ignores an error from a source that was closed", asy
 
 it("handles an empty search and a company recipient, and shows the Poste removal status", async () => {
   mock.search.mockRejectedValueOnce(new Error("Utenze non disponibile")).mockRejectedValueOnce(null)
-    .mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({
-      items: [{ id: "saved-company", display_name: "Impresa", codice_fiscale: null, partita_iva: "12345678901" }],
+    .mockResolvedValueOnce({ items: [], total: 0 }).mockResolvedValueOnce({
+      total: 1, items: [{ id: "saved-company", status: "active", display_name: "Impresa", codice_fiscale: null, partita_iva: "12345678901" }],
     });
   mock.subject.mockReturnValue({ id: "company", company: { ragione_sociale: "Nuova Impresa", partita_iva: "12345678910" } });
   mock.fetch.mockResolvedValue(goodPreview());
@@ -159,7 +159,7 @@ it("uses the incoming notice search after hydration and supports a server render
 
 it("marks selected recipients in Utenze and allows switching back to a single copy", async () => {
   mock.api.mockResolvedValueOnce({ id: "source", number: "2021-001", name: "Mario Rossi", tax_code: "CF", subject_id: "mario", years: [2021], positions: [{ anno_tributario: 2021, codice_utenza: "UT-1", saldo_amount: "120.00" }] });
-  mock.search.mockResolvedValue({ items: [{ id: "anna", display_name: "Verdi Anna", codice_fiscale: "CF-A" }] });
+  mock.search.mockResolvedValue({ total: 1, items: [{ id: "anna", status: "active", display_name: "Verdi Anna", codice_fiscale: "CF-A" }] });
   render(<EditNoticePage itemId="source" />);
   const cumulative = await screen.findByRole("button", { name: "Avviso cumulativo" });
   fireEvent.click(cumulative);
@@ -175,4 +175,29 @@ it("marks selected recipients in Utenze and allows switching back to a single co
   expect(result).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Copia singola" }));
   expect(screen.getByLabelText("Cerca il destinatario in Utenze")).toBeVisible();
+});
+
+it("searches all statuses and pages using the submitted term", async () => {
+  const first = { items: [
+    { id: "inactive", status: "inactive", display_name: "Rossi Uno" },
+    { id: "duplicate", status: "duplicate", display_name: "Rossi Due" },
+  ], total: 21 };
+  mock.search.mockResolvedValueOnce(first).mockResolvedValueOnce({ items: [
+    { id: "active", status: "active", display_name: "Rossi Tre" },
+  ], total: 21 }).mockResolvedValueOnce(first);
+  render(<EditNoticePage itemId="source" />);
+  const input = await screen.findByLabelText("Cerca il destinatario in Utenze");
+  fireEvent.change(input, { target: { value: "  Rossi  " } });
+  fireEvent.click(screen.getByRole("button", { name: "Cerca" }));
+  expect(await screen.findByRole("button", { name: /Rossi Uno.*Inattivo/ })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /Rossi Due.*Duplicato/ })).toBeDisabled();
+  expect(mock.search).toHaveBeenLastCalledWith("test-token", { search: "Rossi", page: 1, pageSize: 20 });
+  expect(screen.getByRole("button", { name: "Precedente" })).toBeDisabled();
+  fireEvent.change(input, { target: { value: "Altro" } });
+  fireEvent.click(screen.getByRole("button", { name: "Successiva" }));
+  expect(await screen.findByRole("button", { name: /Rossi Tre/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Successiva" })).toBeDisabled();
+  expect(mock.search).toHaveBeenLastCalledWith("test-token", { search: "Rossi", page: 2, pageSize: 20 });
+  fireEvent.click(screen.getByRole("button", { name: "Precedente" }));
+  expect(await screen.findByText("Pagina 1 di 2")).toBeVisible();
 });

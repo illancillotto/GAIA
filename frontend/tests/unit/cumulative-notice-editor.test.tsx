@@ -112,9 +112,8 @@ it("reports failed source lookups and allows the formation and approval of the d
   fireEvent.click(screen.getByRole("button", { name: "Rimuovi Luca" }));
   expect(screen.queryByRole("group", { name: "Luca" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Seleziona Anna" }));
-  for (const owner of [/Mario/, /Paolo/]) {
-    fireEvent.change(screen.getByRole("combobox", { name: owner }), { target: { value: "heir" } });
-  }
+  fireEvent.change(screen.getByRole("combobox", { name: /Mario/ }), { target: { value: "heir" } });
+  fireEvent.change(screen.getByRole("combobox", { name: /Paolo/ }), { target: { value: "new_holder" } });
   const prepare = screen.getByRole("button", { name: "Prepara anteprime del cumulativo" });
   const manualNumber = screen.getByRole("textbox", { name: "Numero del nuovo avviso" });
   fireEvent.change(manualNumber, { target: { value: "0012345" } });
@@ -122,7 +121,7 @@ it("reports failed source lookups and allows the formation and approval of the d
   expect(await screen.findByRole("alert")).toHaveTextContent("Posizione già assegnata");
   fireEvent.click(prepare);
   const preview = await screen.findByRole("button", { name: "Anteprima per Anna" });
-  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toMatchObject({ notice_number: "0012345" });
+  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toMatchObject({ notice_number: "0012345", recipients: [{ subject_id: "anna", roles: { [paolo.subject_id]: "new_holder" } }] });
   fireEvent.click(preview);
   expect(await screen.findByRole("alert")).toHaveTextContent("La qualifica completa non entra nello spazio del bollettino TD 896");
   fireEvent.click(preview);

@@ -8,7 +8,7 @@ const sha256 = createHash("sha256").update(pdf).digest("hex");
 
 test("reissues an already sent notice for a recipient in Utenze without sending from the editor", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("gaia.access_token", "recipient-copy-test"));
-  const request = { subject_id: "heir-1", role: "heir" };
+  const request = { subject_id: "holder-1", role: "new_holder" };
   let saved = 0;
   let dispatched = 0;
   await page.route("**/api/**", async route => {
@@ -30,7 +30,11 @@ test("reissues an already sent notice for a recipient in Utenze without sending 
       data = { number: "1/2021", name: "Mario Rossi" };
     } else if (path.endsWith("/utenze/subjects")) {
       expect(url.searchParams.get("search")).toBe("Bianchi");
-      data = { items: [{ id: "heir-1", display_name: "Bianchi Anna", codice_fiscale: "BNCHER80A41G113P" }], total: 1 };
+      expect(url.searchParams.has("status")).toBe(false);
+      data = { items: [
+        { id: "old", status: "inactive", display_name: "Bianchi Luca", codice_fiscale: null },
+        { id: "holder-1", status: "active", display_name: "Bianchi Anna", codice_fiscale: "BNCHER80A41G113P" },
+      ], total: 2 };
     } else if (path.endsWith("/modifica/anteprima")) {
       expect(req.postDataJSON()).toEqual(request);
       await route.fulfill({ contentType: "application/pdf", body: pdf, headers: { "X-Notice-SHA256": sha256 } });
@@ -50,7 +54,9 @@ test("reissues an already sent notice for a recipient in Utenze without sending 
   await expect(page.getByText("Intestatario originale · Mario Rossi")).toBeVisible();
   await page.getByLabel("Cerca il destinatario in Utenze").fill("Bianchi");
   await page.getByRole("button", { name: "Cerca", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Bianchi Luca.*Inattivo/ })).toBeDisabled();
   await page.getByRole("button", { name: /Bianchi Anna/ }).click();
+  await page.getByLabel("Qualifica").selectOption({ label: "Nuovo intestatario" });
   await page.getByRole("button", { name: "Genera anteprima" }).click();
   await expect(page.getByTitle("Anteprima PDF della copia")).toHaveAttribute("src", /^blob:/);
   expect(saved).toBe(0);
@@ -76,8 +82,8 @@ for (const width of [1440, 390]) {
       positions: [{ anno_tributario: 2022, codice_utenza: "bedd0e21-ea7d-4557-a27b-24b699", saldo_amount: "53.00" }],
     };
     const recipients = [
-      { id: "anna", display_name: "Verdi Anna Maria", codice_fiscale: "CF-A" },
-      { id: "luca", display_name: "Verdi Luca", codice_fiscale: "CF-L" },
+      { id: "anna", status: "active", display_name: "Verdi Anna Maria", codice_fiscale: "CF-A" },
+      { id: "luca", status: "active", display_name: "Verdi Luca", codice_fiscale: "CF-L" },
     ];
     const manualNumber = width === 1440 ? "00212201" : null;
     await page.route("**/api/**", async route => {

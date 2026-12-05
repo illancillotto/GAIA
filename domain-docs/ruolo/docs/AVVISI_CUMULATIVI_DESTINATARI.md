@@ -1,16 +1,20 @@
-# Avviso cumulativo per eredi e coobbligati
+# Destinatari delle copie singole e degli avvisi cumulativi
 
 Da **Modifica avviso**, aprire un avviso definitivo GAIA e scegliere
 **Avviso cumulativo**. **Copia singola** prepara invece una copia
-dell’avviso di partenza per un erede o un coobbligato. La ricerca del
-cumulativo accetta numero, codice CNC,
-numero inCASS collegato, codice utenza, nominativo e codice fiscale. Si possono
+dell’avviso di partenza per il destinatario scelto. La ricerca degli avvisi
+da includere nel cumulativo accetta numero, codice CNC, numero inCASS
+collegato, codice utenza, nominativo e codice fiscale. Si possono
 aggiungere anche posizioni importate nel Ruolo e collegate a Utenze, comprese
 quelle di altre annualità e utenze. Gli avvisi scelti sono contrassegnati con
 **Incluso** nei risultati. Il **Riepilogo cumulativo** mostra il numero di
 avvisi, le posizioni e la somma dei residui prima delle spese di notifica.
 
-Cercare e selezionare i destinatari in Utenze. Se il destinatario manca,
+La ricerca del destinatario per nome, codice fiscale o partita IVA comprende
+tutta l’anagrafica Utenze. Le schede inattive e duplicate mostrano il relativo
+stato. Per la copia singola e per il cumulativo si seleziona una scheda attiva
+e si indica la qualifica **Erede**, **Coobbligato** o **Nuovo intestatario**.
+Se il destinatario manca,
 **Crea destinatario in Utenze** lo inserisce nell’anagrafica e lo seleziona
 dopo il salvataggio. Per ogni destinatario, indicare il rapporto con ciascun
 intestatario originario. Ogni posizione inclusa deve avere lo stesso insieme
@@ -18,7 +22,7 @@ di destinatari. Se gli insiemi differiscono, preparare cumulativi distinti.
 Se una posizione compare anche in un altro avviso GAIA ancora attivo,
 risolvere la sovrapposizione prima di preparare il cumulativo.
 Le posizioni affidate a STEP possono essere incluse nel cumulativo e
-inviate agli eredi o coobbligati. Nei candidati PEC ed email il badge
+inviate ai destinatari selezionati. Nei candidati PEC ed email il badge
 continua a indicare la gestione STEP. Restano applicabili le verifiche di
 saldo, collegamenti e storico previste per l’invio.
 

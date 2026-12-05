@@ -7,11 +7,12 @@ come from the payload that rendered the PDF.
 import hashlib
 import json
 import re
-from typing import Any, Literal
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.modules.ruolo.notice_qualification import NoticeRole
 from app.modules.ruolo.services.tributi_reminder_service import _batch_address_values, _value
 
 NAME_LIMIT = 44
@@ -26,7 +27,7 @@ _PROVINCE_RE = re.compile(r"^[A-Z]{2}$")
 class HeirDelivery(BaseModel):
     """Explicitly approved recipient copy; the financial notice remains unchanged."""
 
-    kind: Literal["heir", "coobligor"]
+    kind: NoticeRole
     source_item_id: UUID
     pdf_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     recipient: dict[str, str]

@@ -4,10 +4,11 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { request } from "@/lib/api";
 import { DraftApproval, type Draft } from "./cumulative-notice-approval";
 import { NOTICE_FIELD, NOTICE_PANEL, NoticeError, NoticePanel, noticeMoney } from "./notice-edit-ui";
+import { NoticeRoleOptions, type NoticeRole } from "./notice-role-options";
 import { NoticeRecipientPicker, type NoticeRecipient } from "./notice-recipient-picker";
 import { CUMULATIVE_API, NoticeSourcePicker, cumulativeHeaders, type NoticeSource } from "./notice-source-picker";
 
-type Qualification = "heir" | "coobligor" | "";
+type Qualification = NoticeRole | "";
 
 export function CumulativeNoticeEditor({ token, itemId }: { token: string; itemId: string }) {
   const [selected, setSelected] = useState<NoticeSource[]>([]);
@@ -174,8 +175,7 @@ function QualificationField({ roleKey, source, value, onChange }: {
     <span className="break-words">Qualifica per {source.name} <span className="font-normal text-slate-600">({source.tax_code})</span></span>
     <select className={NOTICE_FIELD} value={value} onChange={chooseQualification}>
       <option value="">Scegli qualifica</option>
-      <option value="heir">Erede</option>
-      <option value="coobligor">Coobbligato</option>
+      <NoticeRoleOptions />
     </select>
   </label>;
 }
