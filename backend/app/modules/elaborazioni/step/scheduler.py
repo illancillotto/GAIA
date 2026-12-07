@@ -4,7 +4,7 @@ Checked by the idle ``elaborazioni-worker-step`` loop, like the registry
 auto import of the main worker: once per day, after the configured local
 time, a ``sync`` job is queued unless another STEP job is active, a nightly
 job was already queued today or no credential is enabled (a disabled account
-never triggers login attempts).
+never triggers login attempts). The Sunday job refreshes all detail records.
 """
 
 from __future__ import annotations
@@ -37,24 +37,29 @@ def _scheduled_start(now: datetime) -> datetime | None:
     return start if local_now >= start else None
 
 
+def _queued_today(db: Session, local_start: datetime) -> bool:
+    midnight = datetime.combine(local_start.date(), time.min, tzinfo=local_start.tzinfo)
+    return db.scalar(
+        select(StepSyncJob.id).where(
+            StepSyncJob.mode == "sync",
+            StepSyncJob.requested_by_user_id.is_(None),
+            StepSyncJob.created_at >= midnight.astimezone(UTC),
+        )
+    ) is not None
+
+
 def queue_due_autosync(db: Session, *, now: datetime | None = None) -> int | None:
     if not autosync_enabled():
         return None
     start = _scheduled_start(now or datetime.now(UTC))
     if start is None or active_job(db) is not None:
         return None
-    already_queued = db.scalar(
-        select(StepSyncJob.id).where(
-            StepSyncJob.mode == "sync",
-            StepSyncJob.requested_by_user_id.is_(None),
-            StepSyncJob.created_at >= start.astimezone(UTC),
-        )
-    )
-    if already_queued is not None:
+    if _queued_today(db, start):
         return None
     if not has_available_credential(db):
         logger.warning("STEP autosync saltato: nessuna credenziale STEP attiva")
         return None
-    job = create_job(db, StepSyncJobCreate(mode="sync"), requested_by_user_id=None)
+    payload = StepSyncJobCreate(mode="sync", force_details=start.isoweekday() == 7)
+    job = create_job(db, payload, requested_by_user_id=None)
     logger.info("STEP autosync: accodato job %s", job.id)
     return job.id

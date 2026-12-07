@@ -11,6 +11,15 @@ import {
 } from "@/components/elaborazioni/elaborazioni-credential-tabs";
 
 const redirect = vi.hoisted(() => vi.fn());
+const shell = vi.hoisted(() => ({ role: "admin" }));
+
+vi.mock("@/components/layout/app-shell-context", () => ({
+  useAppShellContext: () => ({ currentUser: { role: shell.role } }),
+}));
+
+vi.mock("@/components/elaborazioni/step/step-credential-settings", () => ({
+  StepCredentialSettings: () => createElement("div", null, "Accesso portale STEP"),
+}));
 
 vi.mock("next/navigation", () => ({
   redirect,
@@ -102,4 +111,26 @@ test("opens and closes credential sections", () => {
   expect(result.current[0]).toBe(true);
   act(() => result.current[1]());
   expect(result.current[0]).toBe(false);
+});
+
+test("opens STEP in the central settings from a bookmark and from the tab", async () => {
+  shell.role = "super_admin";
+  window.history.replaceState(null, "", "/elaborazioni/settings#credenziali-step");
+  render(<TabHarness />);
+
+  expect(await screen.findByText("Accesso portale STEP")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "STEP" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "SISTER" }));
+  expect(screen.queryByText("Accesso portale STEP")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "STEP" }));
+  expect(screen.getByText("Accesso portale STEP")).toBeInTheDocument();
+  expect(window.location.hash).toBe("#credenziali-step");
+});
+
+test("hides STEP from roles without credential access even with a direct link", () => {
+  shell.role = "admin";
+  window.history.replaceState(null, "", "/elaborazioni/settings#credenziali-step");
+  render(<TabHarness />);
+  expect(screen.queryByRole("button", { name: "STEP" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Accesso portale STEP")).not.toBeInTheDocument();
 });
