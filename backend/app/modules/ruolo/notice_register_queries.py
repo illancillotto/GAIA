@@ -28,6 +28,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticePosition,
     NoticeRecovery,
 )
+from app.modules.ruolo.notice_register_search import search_documents
 
 
 def _position_counts():
@@ -98,31 +99,6 @@ def _summary_query():
     )
 
 
-def _search_documents(q: str):
-    position_matches = (
-        select(NoticePosition.id)
-        .where(
-            NoticePosition.document_id == NoticeDocument.id,
-            NoticePosition.source_reference.icontains(q, autoescape=True),
-        )
-        .exists()
-    )
-    tracking_matches = (
-        select(NoticeAttempt.id)
-        .where(
-            NoticeAttempt.document_id == NoticeDocument.id,
-            NoticeAttempt.tracking_code.icontains(q, autoescape=True),
-        )
-        .exists()
-    )
-    return or_(
-        NoticeDocument.document_number.icontains(q, autoescape=True),
-        NoticeDocument.tax_code.icontains(q, autoescape=True),
-        position_matches,
-        tracking_matches,
-    )
-
-
 def _filter_query(query, filters: RegisterFilters):
     columns = query.selected_columns
     if filters.view == "riconciliati":
@@ -132,7 +108,7 @@ def _filter_query(query, filters: RegisterFilters):
     if filters.reconciliation_candidates:
         query = query.where(NoticeDocument.source_system != "poste_db", columns.position_count > 0)
     if filters.q is not None:
-        query = query.where(_search_documents(filters.q))
+        query = query.where(search_documents(filters.q, filters.reconciliation_candidates))
     if (
         filters.tax_year is not None
         or filters.recovery_state is not None

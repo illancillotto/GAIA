@@ -16,7 +16,7 @@ function RegisterFilters({ onApply }: { onApply: (filters: Filters) => void }) {
       notification_state: String(form.get("notification_state")), recovery_state: String(form.get("recovery_state")) });
   }
   return <form aria-label="Filtri registro" onSubmit={submit} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-    <Field label="Numero, CF, riferimento o tracking"><input className={inputClass} name="q" minLength={3} maxLength={100} type="search" /></Field>
+    <Field label="Cerca avviso o intestatario"><input className={inputClass} name="q" placeholder="Nome, CF, P.IVA, numero, tracking" minLength={3} maxLength={100} type="search" /></Field>
     <Field label="Annualita"><input className={inputClass} name="tax_year" type="number" min={1900} max={9999} /></Field>
     <Field label="Notifica"><select className={inputClass} name="notification_state"><option value="">Tutte</option>{Object.entries(NOTIFICATIONS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></Field>
     <Field label="STEP"><select className={inputClass} name="recovery_state"><option value="">Tutti</option>{Object.entries(RECOVERIES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></Field>

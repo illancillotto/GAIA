@@ -153,7 +153,7 @@ describe("registro avvisi workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Precedente" }));
     await screen.findByRole("button", { name: "Apri CUM-2022-2023" });
     const form = screen.getByRole("form", { name: "Filtri registro" });
-    input(form, "Numero, CF, riferimento o tracking", "  RIF%_  "); input(form, "Annualita", "2022");
+    input(form, "Cerca avviso o intestatario", "  RIF%_  "); input(form, "Annualita", "2022");
     input(form, "Notifica", "perfezionata"); input(form, "STEP", "affidato");
     fireEvent.submit(form);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("q=RIF%25_&tax_year=2022&notification_state=perfezionata&recovery_state=affidato"), expect.anything()));

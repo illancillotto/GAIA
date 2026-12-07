@@ -707,7 +707,15 @@ revisioni; i comandi di valutazione restano comunque decisioni esplicite.
 
 Lista: `view=tutti|anomalie|affidamenti`, `q`, `tax_year`,
 `notification_state`, `recovery_state`, `page`, `page_size` (massimo 100).
-`q` cerca numero documento, CF, riferimento annuale e tracking. I caratteri
+`q` cerca numero documento, CF, riferimento annuale e tracking. Dal 7 dicembre
+2026 cerca anche l'intestatario: nominativo, CF, codice CNC e codice utenza
+dell'avviso collegato; cognome, nome, ragione sociale, CF e partita IVA
+dell'anagrafica Utenze; destinatario della raccomandata. Le parole possono
+essere in qualsiasi ordine, ma devono stare tutte nello stesso record. I
+documenti senza posizioni collegate si trovano per nome tramite il loro CF o
+P.IVA. Una corrispondenza non crea collegamenti e la ricerca della
+riconciliazione Poste (`reconciliation_candidates`) resta sui soli riferimenti
+del documento. Codice in `notice_register_search.py`. I caratteri
 SQL LIKE sono trattati letteralmente. Annualita e filtro STEP devono riguardare
 la **stessa posizione**, non due posizioni diverse del medesimo cumulativo.
 
