@@ -25,6 +25,12 @@ def union_leave_code(record: PresenzeDailyRecord) -> str | None:
     return structured or inaz_event_code(record.request_description)
 
 
+def _union_leave_status(record: PresenzeDailyRecord) -> str:
+    from app.modules.presenze.services.union_requests import union_request_status
+
+    return union_request_status(record)
+
+
 def union_leave_minutes(record: PresenzeDailyRecord) -> int | None:
     """None means another cause; zero means union leave not justified/approved.
 
@@ -33,7 +39,7 @@ def union_leave_minutes(record: PresenzeDailyRecord) -> int | None:
     """
     if union_leave_code(record) not in UNION_LEAVE_CODES:
         return None
-    if (record.request_status or "").strip().upper() not in VALID_LEAVE_STATUSES:
+    if _union_leave_status(record) not in VALID_LEAVE_STATUSES:
         return 0
     return max(0, record.justified_minutes or 0)
 

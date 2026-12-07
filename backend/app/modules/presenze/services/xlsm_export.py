@@ -19,7 +19,7 @@ from app.modules.presenze.services.contract_profile import (
     resolve_contract_profile,
 )
 from app.modules.presenze.services.meal_vouchers import meal_voucher_values
-from app.modules.presenze.services.parser import detail_indicates_special_day
+from app.modules.presenze.services.parser import detail_indicates_special_day, effective_cause
 from app.modules.presenze.services.schedule_engine import (
     DayClassification,
     ScheduleContext,
@@ -197,7 +197,7 @@ def resolve_export_absence_code(row: PresenzeDailyRecord) -> str | None:
     return (
         avventizio_absence_values(row).get("export_absence_code")
         or LEGACY_ABSENCE_CODE_BY_REQUEST_PREFIX.get(normalize_request_prefix(row.request_description))
-        or LEGACY_ABSENCE_CODE_BY_CAUSE.get(row.resolved_absence_cause)
+        or LEGACY_ABSENCE_CODE_BY_CAUSE.get(effective_cause(row))
     )
 
 

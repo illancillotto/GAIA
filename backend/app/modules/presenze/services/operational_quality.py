@@ -26,6 +26,7 @@ from app.modules.presenze.services.operai_rules import (
 )
 from app.modules.presenze.services.operai_schedule_policy import OperaiDayPolicy
 from app.modules.presenze.services.shift_worker_rules import daily_quality_kind, shift_quality
+from app.modules.presenze.services.union_assembly import review_union_assembly, union_worked_minutes
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,7 @@ def evaluate_operai_operational_quality(
         )
 
     formula_code = resolved_rule.formula_code
-    worked_minutes = complete_punch_minutes(punches)
+    worked_minutes = union_worked_minutes(record, punches, complete_punch_minutes(punches))
     has_inaz_anomaly = _record_has_inaz_anomaly(record)
     covered_absence_minutes = covered_operai_absence_minutes(record, resolved_rule)
     expected_minutes, notes = _operai_expected_minutes(
@@ -194,7 +195,7 @@ def build_daily_operational_quality(
     operai_rule_configs: Sequence[OperaiRuleConfig] | None = None,
     catasto_month_saturday_coverage_count: int | None = None,
 ) -> OperaiOperationalQuality:
-    return {
+    return review_union_assembly(record, {
         "shift": partial(shift_quality, record, punches),
         "operaio": partial(
             evaluate_operai_operational_quality,
@@ -208,7 +209,7 @@ def build_daily_operational_quality(
     }.get(daily_quality_kind(collaborator, record), partial(
         build_non_operai_operational_quality, collaborator, record, punches,
         classification=classification,
-    ))()
+    ))())
 
 
 def build_non_operai_operational_quality(

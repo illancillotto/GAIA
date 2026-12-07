@@ -11,7 +11,7 @@ from app.modules.presenze.services.personnel_profiles import technician_shift_ty
 from app.modules.presenze.services.shift_assignments import shift_assignment_values
 from app.modules.presenze.services.shift_ccnl import shift_ccnl_assessment
 from app.modules.presenze.services.shift_daily_policy import (
-    shift_classification_minutes,
+    shift_accounted_classification,
     shift_countable_limit,
     shift_ordinary_limit,
     shift_quality_values,
@@ -102,7 +102,7 @@ def shift_classification(
     from app.modules.presenze.services.day_classification import DayClassification
 
     days = calendar if calendar is not None else [special_day, special_day]
-    counts, ordinary, extra, attested = shift_classification_minutes(record, punches, days)
+    counts, ordinary, extra, attested = shift_accounted_classification(record, punches, days)
     (
         _day,
         festive,
