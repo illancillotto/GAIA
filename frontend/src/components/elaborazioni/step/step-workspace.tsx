@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { ProtectedPage } from "@/components/app/protected-page";
@@ -7,13 +8,12 @@ import { ElaborazioneHero, ElaborazioneMiniStat, ElaborazioneNoticeCard } from "
 import { useAppShellContext } from "@/components/layout/app-shell-context";
 import { LockIcon } from "@/components/ui/icons";
 import { usePolling } from "@/hooks/use-polling";
-import { getStepOverview, listStepCredentials, listStepJobs } from "@/lib/api";
+import { getStepOverview, listStepJobs } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { formatDateTime } from "@/lib/presentation";
-import type { StepCredential, StepOverview, StepSyncJob } from "@/types/step";
+import type { StepOverview, StepSyncJob } from "@/types/step";
 
 import { StepContribuentiPanel } from "./step-contribuenti-panel";
-import { StepCredentialsPanel } from "./step-credentials-panel";
 import { ACTIVE_JOB_STATUSES, LINK_STATUS_LABELS, formatEuro } from "./step-format";
 import { StepJobsPanel } from "./step-jobs-panel";
 import { StepLinkAnomaliesPanel } from "./step-link-anomalies-panel";
@@ -39,7 +39,6 @@ export function StepWorkspaceContent() {
   const isSuperAdmin = currentUser?.role === "super_admin";
   const [token, setToken] = useState<string | null>(null);
   const [overview, setOverview] = useState<StepOverview | null>(null);
-  const [credentials, setCredentials] = useState<StepCredential[]>([]);
   const [jobs, setJobs] = useState<StepSyncJob[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,11 +47,7 @@ export function StepWorkspaceContent() {
     if (!token) return;
     try {
       setOverview(await getStepOverview(token));
-      if (isSuperAdmin) {
-        const [credentialRows, jobRows] = await Promise.all([listStepCredentials(token), listStepJobs(token)]);
-        setCredentials(credentialRows);
-        setJobs(jobRows);
-      }
+      if (isSuperAdmin) setJobs(await listStepJobs(token));
       setError(null);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Errore caricamento STEP");
@@ -90,15 +85,15 @@ export function StepWorkspaceContent() {
           </>
         }
         title="Riscossione coattiva STEP: archivio e collegamento al ruolo."
-        description="Copia in sola lettura di contribuenti, documenti, tributi, PDF e pagamenti STEP. I collegamenti agli avvisi non modificano il registro avvisi né creano pagamenti GAIA."
+        description="Archivio di contribuenti, documenti, tributi, PDF e pagamenti STEP. I collegamenti consentono di aggiornare lo stato di riscossione nel registro avvisi."
         actions={error ? <ElaborazioneNoticeCard title="Errore STEP" description={error} tone="danger" /> : <ElaborazioneNoticeCard title={hasActiveJobs ? "Worker in attività" : "Worker pronto"} description={hasActiveJobs ? "La lista job si aggiorna automaticamente." : "Dati aggiornati all'ultima sincronizzazione."} />}
       >
         <OverviewStats overview={overview} />
       </ElaborazioneHero>
       {notice ? <ElaborazioneNoticeCard title="Operazione registrata" description={notice} /> : null}
       {isSuperAdmin ? (
-        <div className="grid gap-6 xl:grid-cols-[0.9fr,1.1fr]">
-          <StepCredentialsPanel credentials={credentials} onChanged={changed} onError={setError} token={token} />
+        <div className="space-y-4">
+          <Link className="btn-secondary inline-flex" href="/elaborazioni/settings#credenziali-step">Credenziali STEP</Link>
           <StepJobsPanel archives={overview?.import_archives ?? []} jobs={jobs} onChanged={changed} onError={setError} token={token} />
         </div>
       ) : null}

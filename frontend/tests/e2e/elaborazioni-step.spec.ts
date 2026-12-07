@@ -106,11 +106,17 @@ for (const width of [1440, 390]) {
 
     await page.goto("/elaborazioni/step");
     await expect(page.getByText("Riscossione coattiva STEP: archivio e collegamento al ruolo.")).toBeVisible();
-    await expect(page.getByText("STEP Consorzio")).toBeVisible();
+    const credentialsLink = page.getByRole("link", { name: "Credenziali STEP" });
+    await expect(credentialsLink).toHaveAttribute("href", "/elaborazioni/settings#credenziali-step");
     if (width === 1440) {
       await expect(page.getByRole("link", { name: "STEP riscossione" })).toBeVisible();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await credentialsLink.click();
+    await expect(page.getByRole("button", { name: "STEP", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("STEP Consorzio")).toBeVisible();
+    await page.goBack();
 
     await page.getByRole("button", { name: "ROSSI MARIO" }).click();
     const avvisoLink = page.getByRole("link", { name: "Avviso 020190006018040 (2019)" });
