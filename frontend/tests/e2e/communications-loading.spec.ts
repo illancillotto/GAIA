@@ -23,12 +23,10 @@ test("La ricerca accorpa la digitazione e non ricarica account e template", asyn
   const search = page.getByRole("textbox", { name: "Cerca nominativo, CF o avviso" });
   await search.pressSequentially("montisci", { delay: 30 });
   await expect(page.getByText("Montisci sintetico", { exact: true })).toBeVisible();
-  expect(queries).toHaveLength(2);
-  expect(queries[1]).toContain("q=montisci");
-  await page.getByRole("button", { name: "Successiva" }).click();
-  await expect(page.getByText("2 / 2", { exact: true })).toBeVisible();
-  await expect.poll(() => queries.length).toBe(3);
-  expect(queries[2]).toContain("page=2");
+  const searches = queries.map(query => new URLSearchParams(query).get("q")).filter(Boolean);
+  expect(new Set(searches)).toEqual(new Set(["montisci"]));
+  // The single short row leaves the end in view: the next block loads without a click.
+  await expect.poll(() => queries.some(query => query.includes("page=2&") && query.includes("q=montisci"))).toBe(true);
   expect(accounts).toBe(1);
   expect(templates).toBe(1);
 });

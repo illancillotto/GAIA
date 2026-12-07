@@ -86,9 +86,8 @@ it("uses server-side filters/pagination and builds an individual draft from a ve
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
   await waitFor(() => expect(mocks.api.mock.calls.some((call) => call[1].includes("q=Synthetic") && call[1].includes("year=2021"))).toBe(true));
-  fireEvent.click(screen.getByText("Successiva"));
-  await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument());
-  fireEvent.click(screen.getByText("Precedente"));
+  fireEvent.click(await screen.findByRole("button", { name: "Carica altri" }));
+  await waitFor(() => expect(mocks.api.mock.calls.some(([, path]) => path.includes("candidates?page=2&"))).toBe(true));
   fireEvent.click(screen.getByText("Aggiorna stati"));
   fireEvent.click(screen.getByLabelText("Seleziona 1/2021"));
   expect(screen.getByLabelText("Recapito verificato")).toHaveValue("recipient@example.org");
@@ -379,13 +378,14 @@ it.each(["pec", "email"] as const)("filters STEP from the first page and labels 
   expect(filter).toHaveDisplayValue("Escludi STEP");
   await screen.findByRole("row", { name: "Apri avviso 1/2021" });
   expect(screen.queryByText("In gestione a STEP")).toBeNull();
-  fireEvent.click(screen.getByText("Successiva"));
-  await screen.findByText("2 / 2");
+  fireEvent.click(screen.getByRole("button", { name: "Carica altri" }));
+  await waitFor(() => expect(mocks.api.mock.calls.some(([, path]) => path.includes("candidates?page=2&"))).toBe(true));
   fireEvent.change(filter, { target: { value: "" } });
   const managedRow = await screen.findByRole("row", { name: "Apri avviso 2/2021" });
   expect(within(managedRow).getByText("In gestione a STEP")).toBeVisible();
   expect(within(screen.getByRole("row", { name: "Apri avviso 1/2021" })).queryByText("In gestione a STEP")).toBeNull();
-  expect(screen.getByText("1 / 2")).toBeVisible();
+  expect(screen.getByText("Mostrati 2 di 50")).toBeVisible();
+  expect(mocks.api.mock.calls.filter(([, path]) => path.includes("candidates?")).at(-1)![1]).toContain("page=1&page_size=25&");
   fireEvent.change(filter, { target: { value: "true" } });
   await waitFor(() => expect(screen.queryByRole("row", { name: "Apri avviso 1/2021" })).toBeNull());
   expect(screen.getByText("In gestione a STEP")).toBeVisible();
@@ -441,10 +441,10 @@ it.each(["pec", "email"] as const)("filters %s by confirmed postal shipments and
   const filter = screen.getByLabelText("Spedizione Poste");
   expect(filter).toHaveDisplayValue("Tutti gli avvisi");
   await screen.findByRole("row", { name: "Apri avviso 1/2021" });
-  fireEvent.click(screen.getByText("Successiva"));
-  await screen.findByText("2 / 2");
+  fireEvent.click(screen.getByRole("button", { name: "Carica altri" }));
+  await waitFor(() => expect(mocks.api.mock.calls.some(([, path]) => path.includes("candidates?page=2&"))).toBe(true));
   fireEvent.change(filter, { target: { value: "true" } });
-  await screen.findByText("1 / 1");
+  await screen.findByText("Mostrati 1 di 1");
   expect(screen.queryByRole("row", { name: "Apri avviso 1/2021" })).toBeNull();
   expect(screen.getByRole("row", { name: "Apri avviso 2/2021" })).toBeVisible();
   const query = new URLSearchParams(mocks.api.mock.calls.filter(([, path]) => path.includes("candidates?")).at(-1)![1].split("?")[1]);
@@ -597,7 +597,7 @@ it("prefers the PEC version with interest and shows the other version's reserved
   const filter = screen.getByLabelText("Versioni dell’avviso PEC");
   expect(filter).toHaveValue("true");
   expect(await screen.findByText("Senza interessi")).toBeVisible();
-  fireEvent.click(screen.getByText("Successiva"));
+  fireEvent.click(screen.getByRole("button", { name: "Carica altri" }));
   fireEvent.change(filter, { target: { value: "false" } });
   expect(await screen.findByText("Con interessi")).toBeVisible();
   expect(screen.getByText("Altra versione ·")).toHaveTextContent("In coda");
