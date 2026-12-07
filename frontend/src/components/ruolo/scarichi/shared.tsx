@@ -74,7 +74,7 @@ export function Card({ title, children }: { title: string; children: ReactNode }
 }
 
 export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
-  return <div className="max-h-[60vh] overflow-auto"><table className="data-table">
+  return <div className="max-h-[60vh] overflow-auto"><table className="data-table table-scroll">
     <thead><tr>{head.map((cell, index) => <th key={index} scope="col">{cell}</th>)}</tr></thead>
     <tbody>{children}</tbody>
   </table></div>;

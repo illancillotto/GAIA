@@ -444,9 +444,6 @@ test("un importo già richiesto viene spiegato senza perdere la selezione", asyn
 });
 
 test("a 390px gli anni restano selezionabili con quattro annualità", async ({ page }) => {
-  // Known defect: globals.css hides the header of Ruolo tables with 7 or more columns on small
-  // screens, and the year checkboxes live there. Remove this line together with the fix.
-  test.fail();
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, ["view", "manage"], { 2021: { ...EMPTY }, 2022: { ...EMPTY }, 2023: { ...READY }, 2024: { ...READY, amount: "3000" } });
   await tab(page, "Posizioni pluriennali").click();

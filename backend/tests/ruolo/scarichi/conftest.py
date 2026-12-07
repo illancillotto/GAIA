@@ -158,8 +158,11 @@ def api(engine, monkeypatch):
                 return response.json()
             return response
 
+        # One file per test: every xlsx carries its own creation time, so its hash changes.
+        default = workbook_bytes()
+
         def upload(year, content=None, expected=200):
-            files = {"file": ("finto.xlsx", content or workbook_bytes())}
+            files = {"file": ("finto.xlsx", content or default)}
             return call("POST", f"/years/{year}/imports", expected, files=files)
 
         def approved(year):
