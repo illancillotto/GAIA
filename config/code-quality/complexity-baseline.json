@@ -263060,11 +263060,11 @@
     {
       "cognitive": 49,
       "cyclomatic": 26,
-      "end_line": 493,
-      "fingerprint": "acf178cdada0af13",
+      "end_line": 492,
+      "fingerprint": "9fa503d16b1b2377",
       "kind": "function",
       "line": 254,
-      "loc": 239,
+      "loc": 238,
       "name": "getModuleSections",
       "nesting": 1,
       "params": 1,
@@ -263092,7 +263092,7 @@
           "scope": "callable",
           "severity": "error",
           "threshold": 80,
-          "value": 239
+          "value": 238
         }
       ]
     },
@@ -386675,12 +386675,12 @@
       "callables": 26,
       "cognitive_max": 49,
       "cognitive_sum": 63,
-      "complexity_density": 0.270042,
+      "complexity_density": 0.270613,
       "cyclomatic_max": 26,
       "cyclomatic_sum": 65,
       "dependency_count": 10,
       "imports": 10,
-      "loc": 474,
+      "loc": 473,
       "useEffect": 0,
       "useReducer": 0,
       "useState": 0,
@@ -393852,10 +393852,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-07T15:44:43.437547+00:00",
+  "generated_at": "2026-12-07T15:48:58.810209+00:00",
   "provenance": {
-    "repo_root": "/home/cbo/CursorProjects/GAIA-anticipo-riposi",
-    "source_commit": "3e2397c411344c6061824beebafb7e721f7fbb51",
+    "repo_root": "/home/cbo/CursorProjects/GAIA",
+    "source_commit": "1b9c8e8746e35ae75d14c278e7a7994b9ebae640",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -393885,5 +393885,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "3e2397c411344c6061824beebafb7e721f7fbb51"
+  "source_commit": "1b9c8e8746e35ae75d14c278e7a7994b9ebae640"
 }

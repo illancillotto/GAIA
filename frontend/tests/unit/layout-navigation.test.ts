@@ -290,6 +290,13 @@ describe("layout navigation helpers", () => {
     expect(utenzeViewer.flatMap((section) => section.items).some((entry) => entry.href.includes("anomalies")))
       .toBe(false);
 
+    for (const role of ["viewer", "super_admin"]) {
+      const hrefs = (currentModuleKey: "catasto" | "utenze") =>
+        getModuleSections({ currentModuleKey, currentUserRole: role }).flatMap((section) => section.items.map((entry) => entry.href));
+      expect(hrefs("catasto").filter((href) => href.startsWith("/utenze"))).toEqual([]);
+      expect(hrefs("utenze").filter((href) => href.startsWith("/catasto"))).toEqual([]);
+    }
+
     const restrictedOrganigramma = getModuleSections({ currentModuleKey: "organigramma" });
     expect(restrictedOrganigramma).toHaveLength(1);
     expect(restrictedOrganigramma[0].items.every((entry) => entry.disabled)).toBe(true);
