@@ -129,6 +129,29 @@ NETWORK = COMMON | {
     "discovered_devices",
 }
 
+DRAINAGE = COMMON | {
+    "year",
+    "closed",
+    "amount",
+    "act_reference",
+    "notices_cleared",
+    "areas",
+    "unverified",
+    "surface",
+    "payers",
+    "held",
+    "runs",
+    "version",
+    "allocated",
+    "positions",
+    "hold_reason",
+    "requested_amount",
+    "requested_reference",
+    "notice",
+    "outdated",
+    "protocol_reference",
+}
+
 TOOLS = {
     "search_gaia": ToolSpec(
         "/api/search",
@@ -186,6 +209,22 @@ TOOLS = {
             "importo_totale_euro",
         },
         "Read an authorized role notice by its UUID; no accounting changes.",
+    ),
+    "list_drainage_years": ToolSpec(
+        "/ruolo/scarichi/years",
+        "ruolo",
+        ("ruolo.scarichi.view",),
+        Empty,
+        DRAINAGE,
+        "List drainage contribution years with allocation and verification status; read-only.",
+    ),
+    "get_drainage_position": ToolSpec(
+        "/ruolo/scarichi/subjects/{record_id}",
+        "ruolo",
+        ("ruolo.scarichi.view",),
+        Record,
+        DRAINAGE,
+        "Read the multi-year drainage contribution position of a subject UUID; read-only.",
     ),
     "search_assets": ToolSpec(
         "/api/dotazioni/assets",

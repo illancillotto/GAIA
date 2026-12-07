@@ -12,6 +12,7 @@ export const ruoloNavigationSections: NavigationSection[] = [
     { href: "/ruolo/tributi/solleciti", icon: DocumentIcon, label: "Invio solleciti", match: "prefix" },
     { href: "/ruolo/tributi/registro-avvisi", icon: DocumentIcon, label: "Notifiche e recupero (STEP)", match: "prefix" },
     { href: "/ruolo/raccomandate", icon: DocumentIcon, label: "Raccomandate", match: "prefix" },
+    { href: "/ruolo/scarichi", icon: FolderIcon, label: "Scarichi — Riparti e avvisi", match: "prefix" },
     { href: "/ruolo/particelle", icon: FolderIcon, label: "Storico e recupero particelle", match: "prefix" },
     {
       href: "/ruolo/calcolo-gaia", aliases: ["/ruolo/controlli-capacitas"], icon: SearchIcon,
