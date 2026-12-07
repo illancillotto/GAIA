@@ -62,8 +62,8 @@ export function StepAvvisoCard({ token, avvisoId }: { token: string | null; avvi
     <section className="rounded-[28px] border border-[#d8dfd3] bg-white p-6 shadow-panel" aria-label="Riscossione STEP">
       <p className="text-lg font-semibold text-gray-900">Riscossione coattiva STEP</p>
       <p className="mt-1 text-sm leading-6 text-gray-600">
-        Documenti STEP collegati a questo avviso tramite il codice CNC. Lo stato STEP del registro avvisi viene
-        aggiornato automaticamente dai sync.
+        Documenti STEP collegati a questo avviso tramite il codice CNC. Lo stato in Notifiche e recupero (STEP)
+        viene aggiornato automaticamente dai sync.
       </p>
       <div className="mt-4">
         <StepLinksBody state={state} />

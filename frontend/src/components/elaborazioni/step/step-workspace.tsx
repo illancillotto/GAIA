@@ -85,7 +85,7 @@ export function StepWorkspaceContent() {
           </>
         }
         title="Riscossione coattiva STEP: archivio e collegamento al ruolo."
-        description="Archivio di contribuenti, documenti, tributi, PDF e pagamenti STEP. I collegamenti consentono di aggiornare lo stato di riscossione nel registro avvisi."
+        description="Archivio di contribuenti, documenti, tributi, PDF e pagamenti STEP. I collegamenti consentono di aggiornare lo stato di riscossione in Notifiche e recupero (STEP)."
         actions={error ? <ElaborazioneNoticeCard title="Errore STEP" description={error} tone="danger" /> : <ElaborazioneNoticeCard title={hasActiveJobs ? "Worker in attività" : "Worker pronto"} description={hasActiveJobs ? "La lista job si aggiorna automaticamente." : "Dati aggiornati all'ultima sincronizzazione."} />}
       >
         <OverviewStats overview={overview} />

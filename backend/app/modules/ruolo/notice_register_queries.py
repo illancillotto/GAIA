@@ -211,8 +211,19 @@ def _page(db: Session, query, pagination: Pagination) -> tuple[list, int]:
     return rows, total
 
 
+def _summaries_for_avviso(avviso_id: UUID | None):
+    query = _summary_query()
+    if avviso_id is None:
+        return query
+    linked = select(NoticePosition.id).where(
+        NoticePosition.document_id == NoticeDocument.id,
+        NoticePosition.avviso_id == avviso_id,
+    )
+    return query.where(linked.exists())
+
+
 def list_documents(db: Session, filters: RegisterFilters) -> dict:
-    query = _filter_query(_summary_query(), filters).order_by(
+    query = _filter_query(_summaries_for_avviso(filters.avviso_id), filters).order_by(
         NoticeDocument.created_at.desc(),
         NoticeDocument.id,
     )

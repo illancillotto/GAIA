@@ -39,11 +39,11 @@ function DocumentCard({ document, onSelect }: { document: RegisterSummary; onSel
   </article>;
 }
 
-export function RegisterList({ token, view, onSelect }: { token: string; view: RegisterView; onSelect: (id: string) => void }) {
+export function RegisterList({ token, view, avvisoId, onSelect }: { token: string; view: RegisterView; avvisoId: string; onSelect: (id: string) => void }) {
   const [filters, setFilters] = useState<Filters>({ q: "", tax_year: "", notification_state: "", recovery_state: "" });
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
-  const path = `?${queryString({ ...filters, view, page: String(page), page_size: "20" })}`;
+  const path = `?${queryString({ ...filters, view, avviso_id: avvisoId, page: String(page), page_size: "20" })}`;
   const resource = useRegisterResource<RegisterPage<RegisterSummary>>(token, path, revision);
   function apply(next: Filters) { setFilters(next); setPage(1); }
   return <section className="space-y-4" aria-label="Elenco registro">

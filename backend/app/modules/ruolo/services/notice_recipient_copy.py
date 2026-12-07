@@ -102,7 +102,7 @@ def _validate_original(db, item):
         )
     )
     if registered is None:
-        raise DispatchConflict("Avviso originale non verificato nel Registro avvisi")
+        raise DispatchConflict("Avviso originale non verificato in Notifiche e recupero (STEP)")
     return item
 
 

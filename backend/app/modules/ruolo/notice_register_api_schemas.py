@@ -26,6 +26,7 @@ class Pagination(RegisterCommand):
 class RegisterFilters(Pagination):
     q: SearchText | None = None
     tax_year: int | None = Field(default=None, ge=1900, le=9999)
+    avviso_id: UUID | None = None
     view: Literal["tutti", "anomalie", "affidamenti", "riconciliati"] = "tutti"
     reconciliation_candidates: bool = False
     notification_state: NotificationState | None = None

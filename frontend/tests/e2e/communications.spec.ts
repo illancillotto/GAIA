@@ -176,7 +176,7 @@ for (const channel of ["pec", "email"] as const) for (const scenario of ["storic
   await expect(page.getByLabel("Oggetto", { exact: true })).toHaveValue("Avviso sintetico 1/2021");
   const panel = page.getByRole("region", { name: "Nuova comunicazione" });
   const alert = panel.getByRole("alert").filter({ hasText: "Invio bloccato:" });
-  await expect(alert).toHaveText(`Invio bloccato: ${blocker}. Verifica la posizione nel Registro avvisi e aggiorna gli stati.`);
+  await expect(alert).toHaveText(`Invio bloccato: ${blocker}. Verifica la posizione in Notifiche e recupero (STEP) e aggiorna gli stati.`);
   await expect(alert).toBeVisible();
   const identity = (await panel.getByText(/CF SYNTHETIC/).boundingBox())!;
   const warning = (await alert.boundingBox())!;

@@ -1,5 +1,15 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Dashboard e navigazione — 7 dicembre 2026
+
+- `/ruolo` mostra solo un riepilogo degli scostamenti Capacitas, con link ad
+  Audit Capacitas. Tabelle, filtri, export e confronto per comune restano in
+  `/ruolo/controlli-capacitas`, che li offriva gia.
+- Voci di menu rinominate, URL invariati: Registro avvisi diventa **Notifiche e
+  recupero (STEP)**, Particelle diventa **Storico e recupero particelle**.
+- Dal dettaglio avviso si aprono i documenti del registro collegati all'avviso.
+- Da fare, a parte: unire Calcolo ruolo e Audit Capacitas in una sola voce.
+
 ## Filtro anno Tributi — 12 novembre, candidata locale bloccata
 
 Anno indipendente dai gestori; vuoto include tutte le annualita e tipologie.
