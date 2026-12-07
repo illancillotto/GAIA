@@ -346,8 +346,8 @@ export default function RuoloDashboardPage() {
                     className="rounded-2xl border border-[#d8dfd3] bg-[linear-gradient(180deg,_#ffffff,_#f6faf7)] p-5 shadow-sm transition hover:border-[#8CB39D] hover:shadow"
                   >
                     <SearchIcon className="h-5 w-5 text-[#1D4E35]" />
-                    <p className="mt-4 text-sm font-semibold text-gray-900">Calcolo ruolo</p>
-                    <p className="mt-1 text-sm leading-6 text-gray-600">Apri la console unica con ruolo inCASS, calcolo GAIA, Excel Capacitas e diagnosi.</p>
+                    <p className="mt-4 text-sm font-semibold text-gray-900">Calcolo e scostamenti</p>
+                    <p className="mt-1 text-sm leading-6 text-gray-600">Confronta ruolo inCASS, calcolo GAIA ed Excel Capacitas e verifica gli scostamenti.</p>
                   </Link>
                 </div>
               </article>

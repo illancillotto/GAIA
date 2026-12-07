@@ -52,7 +52,7 @@ export function RuoloCapacitasSummaryCard({ token, anno }: { token: string; anno
         <p className="mt-1 text-sm text-gray-600">Confronto sui tributi 0648 e 0985.</p>
       </div>
       <SummaryValues state={state} />
-      <Link href="/ruolo/controlli-capacitas" className="btn-secondary">Verifica gli scostamenti</Link>
+      <Link href={`/ruolo/controlli-capacitas?anno=${anno}`} className="btn-secondary">Verifica gli scostamenti</Link>
     </section>
   );
 }

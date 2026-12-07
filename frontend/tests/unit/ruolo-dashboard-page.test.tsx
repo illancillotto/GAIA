@@ -51,7 +51,7 @@ describe("dashboard Ruolo", () => {
     expect(await screen.findByText("Scostamenti Capacitas 2025")).toBeVisible();
     expect(await screen.findByText(/70,00/)).toBeVisible();
     expect(mocks.check).toHaveBeenCalledExactlyOnceWith("token", 2025, 0.01, 1);
-    expect(screen.getByRole("link", { name: "Verifica gli scostamenti" })).toHaveAttribute("href", "/ruolo/controlli-capacitas");
+    expect(screen.getByRole("link", { name: "Verifica gli scostamenti" })).toHaveAttribute("href", "/ruolo/controlli-capacitas?anno=2025");
     expect(screen.queryByText("Principali scostamenti da verificare")).toBeNull();
     expect(screen.queryByText("Confronto per comune")).toBeNull();
     expect(screen.getByText("Storico e recupero particelle")).toBeVisible();
