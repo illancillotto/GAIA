@@ -23,15 +23,15 @@ def _pairs(db):
         Item.payload_json["cumulative_id"].as_string().is_(None),
         Item.payload_json["recipient_replaced"].as_boolean().is_not(True),
     )
-    mixed_numbers = (
-        ordinary.with_only_columns(number)
-        .group_by(number)
-        .having(
-            func.count().filter(Item.interest_amount == 0) > 0, func.max(Item.interest_amount) > 0
-        )
-    )
+    # Window aggregates keep the mixed-number check in one scan of the JSON documents.
+    zero_count = func.count().filter(Item.interest_amount == 0)
+    amounts = ordinary.add_columns(
+        zero_count.over(partition_by=number).label("zero_count"),
+        func.max(Item.interest_amount).over(partition_by=number).label("highest"),
+    ).subquery()
+    mixed = select(amounts).where(amounts.c.zero_count > 0, amounts.c.highest > 0)
     groups = defaultdict(list)
-    for row in db.execute(ordinary.where(number.in_(mixed_numbers))):
+    for row in db.execute(mixed):
         if row.avviso_ids_json:
             key = row.subject_id, row.number, tuple(sorted(row.avviso_ids_json))
             groups[key].append(row)

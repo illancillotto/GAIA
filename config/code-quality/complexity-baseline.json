@@ -17713,10 +17713,10 @@
       "cognitive": 4,
       "cyclomatic": 4,
       "end_line": 38,
-      "fingerprint": "b0ed48fff4944f10",
+      "fingerprint": "d1b29fffba441533",
       "kind": "function",
       "line": 13,
-      "loc": 26,
+      "loc": 25,
       "name": "_pairs",
       "nesting": 2,
       "params": 1,
@@ -366641,12 +366641,12 @@
       "callables": 5,
       "cognitive_max": 9,
       "cognitive_sum": 30,
-      "complexity_density": 0.728395,
+      "complexity_density": 0.7375,
       "cyclomatic_max": 9,
       "cyclomatic_sum": 29,
       "dependency_count": 5,
       "imports": 5,
-      "loc": 81,
+      "loc": 80,
       "violations": []
     },
     "backend/app/modules/communications/mailbox_jobs.py": {
@@ -393141,10 +393141,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-07T10:47:18.427825+00:00",
+  "generated_at": "2026-12-07T11:30:22.278510+00:00",
   "provenance": {
-    "repo_root": "/tmp/gaia-pec-varianti.qIA32G",
-    "source_commit": "ccb9b3d86e7262104a813b9134993e096ec23882",
+    "repo_root": "/tmp/gaia-pec-varianti-release.Ffqv5w/feature",
+    "source_commit": "374d44940f44ff271ccc5a7cff2b4c169c41af30",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -393174,5 +393174,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "ccb9b3d86e7262104a813b9134993e096ec23882"
+  "source_commit": "374d44940f44ff271ccc5a7cff2b4c169c41af30"
 }

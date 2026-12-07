@@ -134,3 +134,7 @@ righe e segnala lo stato PEC dell’altra versione. La preferenza si applica pri
 del conteggio e della paginazione. Gli avvisi singoli, i casi ambigui, le copie
 destinatario e i cumulativi restano consultabili individualmente. La scelta del
 filtro non crea bozze e non avvia invii.
+
+Il filtro identifica i numeri con entrambe le varianti con aggregati SQL a
+finestra. PostgreSQL legge una sola volta le righe ordinarie prima del confronto
+per destinatario e posizioni.
