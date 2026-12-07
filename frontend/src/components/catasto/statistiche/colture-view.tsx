@@ -5,7 +5,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { ParticellaDetailDialog } from "@/components/catasto/anagrafica/ParticellaDetailDialog";
-import { CatastoPage } from "@/components/catasto/catasto-page";
 import { DataTable } from "@/components/table/data-table";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -51,8 +50,8 @@ function particellaToMatch(p: CatParticella): CatAnagraficaMatch {
   };
 }
 
-function formatInteger(value: number | null | undefined): string {
-  return new Intl.NumberFormat("it-IT").format(value ?? 0);
+function formatInteger(value: number): string {
+  return new Intl.NumberFormat("it-IT").format(value);
 }
 
 function formatDecimal(value: string | number | null | undefined, digits = 1): string {
@@ -231,12 +230,7 @@ export default function CatastoColturePage() {
   );
 
   return (
-    <CatastoPage
-      title="Colture"
-      description="Vista completa per coltura con incroci ruolo, consumi idrici e rapporti costo/consumo."
-      breadcrumb="Catasto / Colture"
-      requiredModule="catasto"
-    >
+    <>
       <div className="page-stack">
         {error ? <AlertBanner variant="danger" title="Errore caricamento">{error}</AlertBanner> : null}
 
@@ -426,6 +420,6 @@ export default function CatastoColturePage() {
         match={selectedParticella ? particellaToMatch(selectedParticella) : null}
         onClose={() => setSelectedParticella(null)}
       />
-    </CatastoPage>
+    </>
   );
 }

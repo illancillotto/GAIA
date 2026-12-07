@@ -31,6 +31,7 @@ const ROUTE_RULES: Array<{ prefix: string; moduleKey: string; routeLabel: string
   { prefix: "/gis/catalogo", moduleKey: "gis", routeLabel: "GIS Platform / Catalogo" },
   { prefix: "/gis", moduleKey: "gis", routeLabel: "GIS Platform" },
   { prefix: "/catasto/gis", moduleKey: "catasto", routeLabel: "Catasto / GIS" },
+  { prefix: "/catasto/statistiche", moduleKey: "catasto", routeLabel: "Catasto / Statistiche" },
   { prefix: "/catasto/distretti", moduleKey: "catasto", routeLabel: "Catasto / Distretti" },
   { prefix: "/catasto/particelle", moduleKey: "catasto", routeLabel: "Catasto / Particelle" },
   { prefix: "/catasto/letture-contatori", moduleKey: "catasto", routeLabel: "Catasto / Contatori irrigui" },

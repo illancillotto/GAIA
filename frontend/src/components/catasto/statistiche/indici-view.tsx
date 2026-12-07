@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { CatastoPage } from "@/components/catasto/catasto-page";
 import { DistrettiIndiciTable } from "@/components/catasto/indici/distretti-table";
 import { RuoloReconciliationCard } from "@/components/catasto/indici/ruolo-reconciliation-card";
 import { AlertBanner } from "@/components/ui/alert-banner";
@@ -252,12 +251,6 @@ export default function CatastoIndiciPage() {
   }, [selectedGroup]);
 
   return (
-    <CatastoPage
-      title="Indici"
-      description="Classificazione distretti per indice irriguo, colture prevalenti e quadro completo dei distretti con superfici e importi ruolo."
-      breadcrumb="Catasto / Indici"
-      requiredModule="catasto"
-    >
       <div className="page-stack">
         {error ? <AlertBanner variant="danger" title="Errore caricamento">{error}</AlertBanner> : null}
 
@@ -426,6 +419,5 @@ export default function CatastoIndiciPage() {
 
         <DistrettiIndiciTable overview={overview} isLoading={isLoadingOverview} />
       </div>
-    </CatastoPage>
   );
 }

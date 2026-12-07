@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-import { CatastoPage } from "@/components/catasto/catasto-page";
 import { CatastoWorkspaceModal } from "@/components/catasto/workspace-modal";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { RefreshIcon } from "@/components/ui/icons";
@@ -179,12 +178,6 @@ export default function CatastoDashboardPage() {
   const showAdeAlignmentPopup = Boolean(summary?.ade_alignment.has_disallineamenti && !alignmentPopupDismissed);
 
   return (
-    <CatastoPage
-      title="GAIA Catasto"
-      description="Dashboard operativa Catasto con copertura dati, ruolo, anomalie, distretti e stato import."
-      breadcrumb="Catasto / Dashboard"
-      requiredModule="catasto"
-    >
       <div className="page-stack">
         <section className="overflow-hidden rounded-[2rem] border border-emerald-100 bg-[#f5faf7] shadow-sm">
           <div className="relative p-6 md:p-7">
@@ -499,6 +492,5 @@ export default function CatastoDashboardPage() {
           </div>
         ) : null}
       </div>
-    </CatastoPage>
   );
 }
