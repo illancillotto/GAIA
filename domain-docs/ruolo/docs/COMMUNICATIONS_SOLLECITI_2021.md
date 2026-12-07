@@ -121,3 +121,16 @@ Per le spedizioni da archivio locale, GAIA controlla l’accesso del worker al P
 
 
 Nel registro, **Copia in Inviati archiviata** indica che il messaggio SMTP originale è presente nella cartella Inviati della casella PEC o email. **Copia in Inviati da archiviare** indica che GAIA deve ancora confermare la copia IMAP. Il worker riprova l’archiviazione in autonomia. Per le ricevute PEC e i rapporti email consulta la vista **Ricevute**. [Dettagli sulle cartelle e sulla verifica delle ricevute](../../../docs/communications/OPERATIONS.md).
+
+### Versioni con e senza interessi nell’elenco PEC
+
+Il filtro **Versioni dell’avviso PEC** mostra di default la versione con interessi
+quando due documenti ordinari generati per il 2021 hanno lo stesso destinatario
+anagrafico, numero e insieme di posizioni, e uno solo ha interessi positivi
+mentre l’altro ha interessi pari a zero. Se una versione ha già una prenotazione
+PEC attiva, l’elenco mostra quella versione con il suo stato, anche quando è
+senza interessi. **Mostra entrambe le versioni** permette di confrontare le due
+righe e segnala lo stato PEC dell’altra versione. La preferenza si applica prima
+del conteggio e della paginazione. Gli avvisi singoli, i casi ambigui, le copie
+destinatario e i cumulativi restano consultabili individualmente. La scelta del
+filtro non crea bozze e non avvia invii.

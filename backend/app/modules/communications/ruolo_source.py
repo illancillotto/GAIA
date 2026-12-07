@@ -35,6 +35,7 @@ from .candidate_states import (
     page_states,
     step_assignment,
 )
+from .interest_variants import InterestVariants
 from .models import CommunicationMessage
 from .pdf_access import source_error
 from .policy import Conflict, Missing, digest, sha256
@@ -197,13 +198,11 @@ def inspect(db, identity, *, own_message_id=None):
 def list_candidates(db, *, channel, filters, page, page_size):
     exclude_paid = filters.get("payment_state") == "not_settled"
     query = _candidate_query(db, filters | {"payment_state": None} if exclude_paid else filters, channel)
+    variants = InterestVariants.load(db, channel)
+    query = variants.preferred(query, filters.get("prefer_interest", True))
     rows, total = candidate_page(db, query, page, page_size, exclude_paid=exclude_paid)
-    return {
-        "items": _candidate_rows(db, rows, channel),
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-    }
+    items = variants.annotate(_candidate_rows(db, rows, channel))
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
 def _candidate_query(db, filters, channel):

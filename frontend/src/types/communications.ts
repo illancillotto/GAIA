@@ -9,6 +9,7 @@ export type Communication = {
 };
 export type Account = { id: string; name: string; channel: Channel; provider: string; sender: string; paused: boolean; max_bytes: number };
 export type Candidate = {
+  interest_variant?: string; other_pec_state?: string | null;
   id: string; batch_title: string; batch_id: string; notice_number: string; display_name: string; tax_code: string;
   amount: string; year: number; years?: number[]; email: string | null; pec: string | null; document_state: string;
   step_assigned: boolean; payment_state: string; notification_state: string; communication_state: string | null; message_id: string | null;

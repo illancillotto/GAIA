@@ -1047,3 +1047,34 @@ def test_oversized_triage_respects_worker_mutex_and_commits_one_deferral(postgre
             models.CommunicationEvent.kind == "imap_oversized_deferred"
         )).all()
         assert [event.detail["uid"] for event in events] == [7]
+
+
+def test_interest_pair_uses_reserved_document_across_batches_on_postgres(postgres, tmp_path):
+    from app.modules.communications.interest_variants import InterestVariants
+    from app.modules.utenze.models import AnagraficaSubject
+
+    _, factory, (source_id, _, message_id) = postgres
+    with factory() as db:
+        source = db.get(RuoloTributiReminderBatchItem, source_id)
+        subject = AnagraficaSubject(source_name_raw="Destinatario sintetico")
+        db.add(subject)
+        db.flush()
+        source.subject_id = subject.id
+        source.avviso_ids_json = [str(uuid4()), str(uuid4())]
+        source.interest_amount = 0
+        positive = seed_batch_item(
+            db,
+            tmp_path,
+            subject_id=subject.id,
+            avviso_ids_json=source.avviso_ids_json[::-1],
+            payload_json=source.payload_json,
+            interest_amount=12,
+        )
+        message = db.get(models.CommunicationMessage, message_id)
+        message.state = "submitted"
+        message.active_key = message.notice_number
+        db.flush()
+        variants = InterestVariants.load(db, "pec")
+        assert variants.hidden == {positive.id}
+        assert variants.reserved[source.id].state == "submitted"
+        assert variants.annotate([{"id": positive.id}])[0]["other_pec_state"] == "submitted"
