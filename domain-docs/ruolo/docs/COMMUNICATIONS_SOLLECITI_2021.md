@@ -1,4 +1,11 @@
 # Invio PEC/email dei solleciti2021
+
+Dopo **Invia PEC** o **Invia Email**, l’elenco e il dettaglio mostrano **In coda**.
+La pagina aggiorna automaticamente gli invii in coda o in corso. Quando il gestore
+accetta il messaggio compare la dicitura di invio, anche se si è aperto un altro
+avviso dell’elenco. Un errore di trasmissione o un esito incerto hanno uno stato
+distinto. Le ricevute PEC documentano separatamente l’accettazione e la consegna.
+
 ## Copie per eredi e coobbligati
 
 Aprire **Modifica avviso** nel compositore o nel registro degli invii.

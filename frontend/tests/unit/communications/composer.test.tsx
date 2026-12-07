@@ -20,10 +20,11 @@ it("uses versioned commands and reports command/upload failures", async () => {
   await act(async () => result.current.action("save"));
   expect(api.communications.mock.calls[0]).toMatchObject(["token", "/messages/message", { subject: "Corrected", expected_version: 1 }, "PATCH"]);
   await act(async () => result.current.action("approve"));
-  expect(api.communications.mock.calls[2]).toEqual(["token", "/messages/message/approve", { expected_version: 1, confirmed: true }, "POST"]);
+  expect(api.communications.mock.calls[1]).toEqual(["token", "/messages/message/approve", { expected_version: 1, confirmed: true }, "POST"]);
   await act(async () => result.current.action("dispatch"));
-  expect(api.communications.mock.calls[4][2]).toEqual({ expected_version: 1 });
+  expect(api.communications.mock.calls[2][2]).toEqual({ expected_version: 1 });
   api.uploadAttachment.mockResolvedValue(message);
+  expect(onChange).toHaveBeenLastCalledWith({ ...message, state: "queued" });
   await act(async () => result.current.upload(new File([], "test.pdf")));
   expect(onChange).toHaveBeenCalledWith(message);
   for (const failure of [new Error("stale"), "error"]) {

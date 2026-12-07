@@ -18,11 +18,8 @@ export function useComposer({ token, message, canEdit, onChange }: Props) {
   async function action(name: string) {
     setStatus({ busy: true, error: "" });
     try {
-      const path = `/messages/${message.id}`;
-      const payload = commandPayload(name, message.version, form);
-      await communications(token, name === "save" ? path : `${path}/${name}`, payload, name === "save" ? "PATCH" : "POST");
-      const next = await communications<Communication>(token, path);
-      onChange(next); setStatus({ busy: false, error: "" });
+      onChange(await submitCommand(token, message, name, form));
+      setStatus({ busy: false, error: "" });
     } catch (error) { setStatus({ busy: false, error: error instanceof Error ? error.message : "Operazione fallita" }); }
   }
   async function upload(file: File) {
@@ -33,6 +30,17 @@ export function useComposer({ token, message, canEdit, onChange }: Props) {
     } catch (error) { setStatus({ busy: false, error: error instanceof Error ? error.message : "Caricamento fallito" }); }
   }
   return { form, status, dirty, editable, ready, onRender, change, action, upload };
+}
+
+async function submitCommand(token: string, message: Communication, name: string, form: Record<string, string>) {
+  const path = `/messages/${message.id}`;
+  const payload = commandPayload(name, message.version, form);
+  if (name === "save") return communications<Communication>(token, path, payload, "PATCH");
+  if (name === "dispatch") {
+    await communications(token, `${path}/dispatch`, payload, "POST");
+    return { ...message, state: "queued" };
+  }
+  return communications<Communication>(token, `${path}/${name}`, payload, "POST");
 }
 
 function commandPayload(name: string, version: number, form: Record<string, string>) {

@@ -5,8 +5,8 @@ import { RuoloModulePage } from "@/components/ruolo/module-page";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 import type { Channel } from "@/types/communications";
 import { useCommunicationsWorkspace } from "./use-workspace";
-import { CandidateFilters, CandidateTable, NewCommunication } from "./workspace-controls";
-import { CommunicationComposer } from "./composer";
+import { CandidateFilters, CandidateTable } from "./workspace-controls";
+import { ChannelComposition } from "./channel-composition";
 import { CommunicationsNavigation } from "./navigation";
 
 export function CommunicationsAccess({ channel }: { channel: Channel }) {
@@ -29,12 +29,6 @@ export function ChannelWorkspace({ token, channel, canEdit, superAdmin = false }
     {workspace.status.error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800 xl:col-span-2">{workspace.status.error}</p>}
     {workspace.status.loading && <p role="status" className="xl:col-span-2">Caricamento candidati 2021...</p>}
     <CandidateTable workspace={workspace} channel={channel} canEdit={canEdit} />
-    <aside aria-label="Composizione avviso" className="min-w-0 rounded-2xl border border-[#d8dfd3] bg-[#f7f9f5] p-3">
-      <CompositionPanel workspace={workspace} token={token} channel={channel} canEdit={canEdit} superAdmin={superAdmin} />
-    </aside>
+    <ChannelComposition workspace={workspace} token={token} channel={channel} canEdit={canEdit} superAdmin={superAdmin} />
   </div>;
-}
-
-function CompositionPanel({ workspace, token, channel, canEdit, superAdmin }: { workspace: ReturnType<typeof useCommunicationsWorkspace>; token: string; channel: Channel; canEdit: boolean; superAdmin: boolean }) {
-  return workspace.message ? <CommunicationComposer key={`${workspace.message.id}:${workspace.message.version}`} token={token} message={workspace.message} accounts={workspace.data.accounts} canEdit={canEdit && (!workspace.message.eligibility_override || superAdmin)} onChange={workspace.setMessage} /> : <NewCommunication superAdmin={superAdmin} key={workspace.selected?.id} token={token} workspace={workspace} channel={channel} canEdit={canEdit} />;
 }

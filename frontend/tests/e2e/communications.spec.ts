@@ -113,11 +113,12 @@ for (const channel of ["pec", "email"]) for (const width of [1920, 1440, 390]) {
     await page.getByRole("button", { name: channel === "pec" ? "Invia PEC" : "Invia Email", exact: true }).click();
     await expect.poll(() => dispatched).toBe(1);
     await expect(page.getByRole("region", { name: "Compositore comunicazione" }).getByText("In coda", { exact: true })).toBeVisible();
+    await expect(noticeRow.getByText("In coda", { exact: true })).toBeVisible();
     message.state = "submitted";
-    await page.getByRole("button", { name: "Aggiorna stati" }).click();
     const sentLabel = channel === "pec" ? "PEC già inviata · in attesa di ricevute" : "Email già inviata · trasmessa al gestore";
     await expect(noticeRow.getByText(sentLabel)).toBeVisible();
     await expect(page.getByRole("region", { name: "Compositore comunicazione" }).getByText(sentLabel)).toBeVisible();
+    expect(dispatched).toBe(1);
     expect(errors).toEqual([]);
     const receipts = page.getByRole("region", { name: channel === "pec" ? "Ricevute PEC" : "Rapporti di consegna email" });
     await expect(receipts.getByText(channel === "pec" ? "Ricevuta di avvenuta consegna" : "Rapporto di consegna email")).toBeVisible();

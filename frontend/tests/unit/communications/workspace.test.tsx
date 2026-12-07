@@ -521,3 +521,69 @@ it.each([
   const row = await screen.findByRole("row", { name: "Apri avviso 1/2021" });
   expect(within(row).getByText(label)).toBeVisible();
 });
+
+it.each(["failed", "submitted"])("tracks the selected dispatch through a failed read and stops at %s", async (outcome) => {
+  let state = "queued";
+  let reads = 0;
+  mocks.api.mockImplementation(async (_token, path) => {
+    if (path.includes("candidates?")) return { items: [{ ...candidate, message_id: message.id, communication_state: state }], total: 1 };
+    if (path !== "/messages/message") return [];
+    if (++reads === 2) throw new Error("Temporaneamente non disponibile");
+    return { ...message, state };
+  });
+  vi.useFakeTimers();
+  try {
+    await act(async () => { render(<CommunicationsAccess channel="pec" />); });
+    const currentRow = screen.getByRole("row", { name: "Apri avviso 1/2021" });
+    await act(async () => fireEvent.click(currentRow));
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(3000));
+    await tick();
+    await tick();
+    expect(currentRow).toHaveTextContent("In coda");
+    state = "sending";
+    await tick();
+    expect(currentRow).toHaveTextContent("Invio in corso");
+    state = outcome;
+    await tick();
+    expect(currentRow).toHaveTextContent(outcome === "failed" ? "Invio fallito" : "PEC già inviata");
+    const finalReads = reads;
+    await tick();
+    expect(reads).toBe(finalReads);
+  } finally { cleanup(); vi.useRealTimers(); }
+});
+
+it("refreshes another row without replacing the open message and ignores an obsolete response", async () => {
+  vi.useFakeTimers();
+  let state = "sending";
+  let finish!: (value: typeof message) => void;
+  let signal!: AbortSignal;
+  const other = { ...candidate, id: "other", notice_number: "2/2021", message_id: "other-message", communication_state: "draft" };
+  mocks.api.mockImplementation(async (_token, path, _data, _method, incoming) => {
+    if (path.includes("candidates?")) return { items: [{ ...candidate, message_id: message.id, communication_state: state }, other], total: 2 };
+    if (path === "/messages/other-message") return { ...message, id: "other-message" };
+    if (path !== "/messages/message") return [];
+    if (state === "sending") {
+      signal = incoming;
+      return new Promise(resolve => { finish = resolve; });
+    }
+    return { ...message, state };
+  });
+  try {
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<CommunicationsAccess channel="pec" />); });
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(mocks.api.mock.calls.filter(([, path]) => path === "/messages/message")).toHaveLength(1);
+    view.unmount();
+    expect(signal.aborted).toBe(true);
+    const calls = mocks.api.mock.calls.length;
+    await act(async () => finish({ ...message, state: "failed" }));
+    expect(mocks.api).toHaveBeenCalledTimes(calls);
+    await act(async () => { render(<CommunicationsAccess channel="pec" />); });
+    await act(async () => fireEvent.click(screen.getByRole("row", { name: "Apri avviso 2/2021" })));
+    state = "submitted";
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.getByText("Composer other-message")).toBeVisible();
+    expect(screen.getByRole("row", { name: "Apri avviso 1/2021" })).toHaveTextContent("PEC già inviata");
+  } finally { cleanup(); vi.useRealTimers(); }
+});
