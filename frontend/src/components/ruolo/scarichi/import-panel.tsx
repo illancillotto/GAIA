@@ -18,7 +18,7 @@ export function ImportPanel({ access, detail, onChange }: DetailProps) {
   return <Card title={`Importazione Excel ${detail.year}`}>
     <ErrorNote error={command.error} />
     {access.canManage && <label className="block text-sm">File del riparto (.xlsx)
-      <input type="file" accept=".xlsx" disabled={command.busy} className="mt-1 block" onChange={(event) => { const file = event.target.files?.[0]; if (file) load(() => uploadScarichi(access.token, detail.year, file)); }} />
+      <input type="file" accept=".xlsx" disabled={command.busy} className="mt-1 block" onChange={(event) => { const file = event.target.files?.[0]; if (file) load(() => uploadScarichi(access.token, `/years/${detail.year}/imports`, file)); }} />
     </label>}
     <ul className="text-sm">{detail.imports.map((item) => <li key={item.id}><button type="button" className="underline" onClick={() => load(() => readScarichi(access.token, `/imports/${item.id}`))}>{item.filename}</button> · {statusLabel(item.status)}</li>)}</ul>
     {preview && <div className="space-y-3">

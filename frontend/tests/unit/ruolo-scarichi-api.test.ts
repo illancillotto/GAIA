@@ -13,8 +13,11 @@ it("sends authenticated requests", async () => {
   expect(core.request).toHaveBeenCalledWith("/ruolo/scarichi/years", { headers });
   await sendScarichi("t", "POST", "/runs");
   expect(core.request).toHaveBeenCalledWith("/ruolo/scarichi/runs", { method: "POST", headers, body: "{}" });
-  await uploadScarichi("t", 2024, new File(["x"], "a.xlsx"));
+  await uploadScarichi("t", "/years/2024/imports", new File(["x"], "a.xlsx"));
+  expect(core.request.mock.calls[2][0]).toBe("/ruolo/scarichi/years/2024/imports");
   expect(core.request.mock.calls[2][1].body.get("file").name).toBe("a.xlsx");
+  await uploadScarichi("t", "/requested/confirm", new File(["x"], "a.csv"), { sha256: "abc" });
+  expect(core.request.mock.calls[3][1].body.get("sha256")).toBe("abc");
 });
 
 it("downloads files and archives", async () => {

@@ -72,6 +72,7 @@ def test_workbook_reports_each_unusable_row():
         row(**{"CF-PI": None}),
         row(Bacino=None),
         row(Tipo=None),
+        row(**{"Tipo": None, "CF-PI": None, "Competenza": None}),
         row(),
         row(Ind_Bac=3),
         row(Scarico="C9"),

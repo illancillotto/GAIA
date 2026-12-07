@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { Matrix, MatrixCell } from "@/types/ruolo-scarichi";
+import { RequestedImport } from "./requested-import";
 import { Card, ErrorNote, euro, message, statusLabel, Table, useResource, type Access } from "./shared";
 
 const LAYOUTS = { separate: "Un avviso per anno", cumulative: "Avviso cumulativo", attachments: "Comunicazione con allegati annuali" };
@@ -70,5 +71,6 @@ export function PositionsPanel({ access, revision, onChange }: { access: Access;
     </div>}
     {progress && <p role="status" className="text-sm">{progress.done} pronti, {progress.errors.length} non preparati.</p>}
     {progress && <ul aria-label="Avvisi non preparati" className="text-sm text-rose-800">{progress.errors.map((text) => <li key={text}>{text}</li>)}</ul>}
+    {access.canManage && <RequestedImport token={access.token} onChange={onChange} />}
   </Card>;
 }
