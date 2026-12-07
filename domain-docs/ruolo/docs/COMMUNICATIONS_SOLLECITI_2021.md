@@ -6,6 +6,22 @@ accetta il messaggio compare la dicitura di invio, anche se si è aperto un altr
 avviso dell’elenco. Un errore di trasmissione o un esito incerto hanno uno stato
 distinto. Le ricevute PEC documentano separatamente l’accettazione e la consegna.
 
+Nel filtro rapido **Stato invio** scegli **Già inviati** per vedere gli avvisi
+trasmessi tramite il canale aperto. Sono compresi i messaggi in attesa di
+ricevute, accettati, consegnati o con mancata consegna. Per ogni riga GAIA
+mostra l’ultimo invio che soddisfa il filtro, anche quando esiste una bozza
+successiva o è stata spedita la versione senza interessi. Per cercare anche
+tra gli avvisi saldati, scegli **Tutti** nel filtro **Pagamento**.
+
+**Anteprime nell’elenco PEC.** Ogni generazione di un’anteprima dall’Elenco
+tributi crea un lotto. Più anteprime della stessa posizione possono quindi
+comparire con lo stesso numero. Lo stato `generated` indica che GAIA ha
+prodotto il PDF. Per le anteprime il Registro avvisi non crea una scheda e
+il controllo di identità blocca l’invio. Per emettere il sollecito, aprire
+**Tributi → Wizard solleciti**, selezionare il contribuente e l’annualità,
+verificare il lotto e scegliere **Genera PDF**. In **Invio PEC** aggiornare
+gli stati e aprire la riga del lotto definitivo.
+
 ## Copie per eredi e coobbligati
 
 Aprire **Modifica avviso** nel compositore o nel registro degli invii.

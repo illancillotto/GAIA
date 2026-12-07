@@ -3,7 +3,7 @@
 from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import String, cast, exists, func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 
 from app.modules.ruolo import tributi_repositories as repo
 from app.modules.ruolo.models import (
@@ -29,6 +29,7 @@ from app.services.nas_connector import NasConnectorError
 from . import recipient_copies
 from .candidate_payment_filter import candidate_page
 from .candidate_states import (
+    channel_message_query,
     channel_messages,
     filter_postal_shipments,
     item_states,
@@ -198,11 +199,20 @@ def inspect(db, identity, *, own_message_id=None):
 def list_candidates(db, *, channel, filters, page, page_size):
     exclude_paid = filters.get("payment_state") == "not_settled"
     query = _candidate_query(db, filters | {"payment_state": None} if exclude_paid else filters, channel)
-    variants = InterestVariants.load(db, channel)
+    variants, message_query = _candidate_presentation(db, channel, filters)
     query = variants.preferred(query, filters.get("prefer_interest", True))
     rows, total = candidate_page(db, query, page, page_size, exclude_paid=exclude_paid)
-    items = variants.annotate(_candidate_rows(db, rows, channel))
+    items = variants.annotate(_candidate_rows(db, rows, message_query))
     return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+
+def _candidate_presentation(db, channel, filters):
+    variants = InterestVariants.load(db, channel)
+    if filters.get("state") == "already_sent":
+        # Keep the version labels but show the actual transmission, even for an older PDF.
+        labels = InterestVariants(labels=variants.labels, peer_states=variants.peer_states)
+        return labels, channel_message_query(channel, "already_sent", filters.get("account_id"))
+    return variants, channel_message_query(channel)
 
 
 def _candidate_query(db, filters, channel):
@@ -235,10 +245,10 @@ def _step_filter(value, assigned, cumulative):
     return ~assigned | cumulative
 
 
-def _candidate_rows(db, rows, channel):
+def _candidate_rows(db, rows, message_query):
     page_items = [row[0] for row in rows]
     payment, notifications = page_states(db, page_items)
-    messages = channel_messages(db, [item.id for item in page_items], channel)
+    messages = channel_messages(db, [item.id for item in page_items], message_query)
     return [
         _candidate_row(row, item_states(row[0], payment, notifications), messages.get(row[0].id))
         for row in rows
@@ -270,19 +280,11 @@ def _candidate_filters(query, filters, channel):
 
 
 def _message_filters(query, filters, channel):
-    item = RuoloTributiReminderBatchItem
-    if filters.get("state") or filters.get("account_id"):
-        conditions = [
-            CommunicationMessage.source_entity_id == item.id,
-            CommunicationMessage.channel == channel,
-        ]
-        for key, column in (
-            ("state", CommunicationMessage.state),
-            ("account_id", CommunicationMessage.account_id),
-        ):
-            if filters.get(key):
-                conditions.append(column == filters[key])
-        query = query.where(exists().where(*conditions))
+    state, account = filters.get("state"), filters.get("account_id")
+    if state or account:
+        matches = channel_message_query(channel, state, account)
+        sources = matches.with_only_columns(CommunicationMessage.source_entity_id)
+        return query.where(RuoloTributiReminderBatchItem.id.in_(sources))
     return query
 
 

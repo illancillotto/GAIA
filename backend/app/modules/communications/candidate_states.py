@@ -90,14 +90,23 @@ def payment_states(db, avviso_ids):
     return {identity: value["payment_status"] for identity, value in cores.items()}
 
 
-def channel_messages(db, identities, channel):
+SENT_STATES = ("submitted", "accepted", "delivered", "not_delivered")
+
+
+def channel_message_query(channel, state=None, account_id=None):
+    query = select(CommunicationMessage).where(CommunicationMessage.channel == channel)
+    if state:
+        states = SENT_STATES if state == "already_sent" else (state,)
+        query = query.where(CommunicationMessage.state.in_(states))
+    if account_id:
+        query = query.where(CommunicationMessage.account_id == account_id)
+    return query
+
+
+def channel_messages(db, identities, query):
     messages = {}
     for message in db.scalars(
-        select(CommunicationMessage)
-        .where(
-            CommunicationMessage.source_entity_id.in_(identities),
-            CommunicationMessage.channel == channel,
-        )
+        query.where(CommunicationMessage.source_entity_id.in_(identities))
         .order_by(CommunicationMessage.created_at.desc(), CommunicationMessage.id.desc())
     ):
         messages.setdefault(message.source_entity_id, message)

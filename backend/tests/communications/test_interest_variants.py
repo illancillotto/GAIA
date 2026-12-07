@@ -1,3 +1,4 @@
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -113,3 +114,47 @@ def test_ambiguous_missing_or_unrelated_sources_remain_visible(api, tmp_path):
         db.commit()
     assert listing(api)["total"] == listing(api, prefer_interest=False)["total"] == 12
     assert all("interest_variant" not in row for row in listing(api)["items"])
+
+
+def test_sent_history_shows_dispatched_version_and_matching_message(api, tmp_path):
+    sent_id = UUID(create(api)["id"])
+    draft_id = UUID(create(api)["id"])
+    email_id = UUID(create(api, channel="email")["id"])
+    positive, _ = pair(api, tmp_path)
+    with api.session() as db:
+        sent = db.get(CommunicationMessage, sent_id)
+        draft = db.get(CommunicationMessage, draft_id)
+        draft.created_at = sent.created_at + timedelta(seconds=1)
+        db.get(CommunicationMessage, email_id).state = "delivered"
+        seed_batch_item(db, tmp_path)
+        db.commit()
+        for state in (
+            "draft",
+            "ready",
+            "approved",
+            "queued",
+            "sending",
+            "uncertain",
+            "failed",
+            "cancelled",
+        ):
+            sent.state = state
+            db.commit()
+            assert listing(api, state="already_sent")["total"] == 0
+        for state in ("submitted", "accepted", "delivered", "not_delivered"):
+            sent.state = state
+            db.commit()
+            result = listing(api, state="already_sent", page_size=1, account_id=sent.account_id)
+            assert result["total"] == 1
+            (row,) = result["items"]
+            assert (row["id"], row["message_id"], row["communication_state"]) == (
+                str(api.source_id),
+                str(sent_id),
+                state,
+            )
+    assert listing(api, state="already_sent", page_size=1, page=2)["items"] == []
+    assert listing(api, state="already_sent", account_id=uuid4())["total"] == 0
+    assert listing(api, channel="email", state="already_sent")["items"][0]["message_id"] == str(
+        email_id
+    )
+    assert str(positive) in {row["id"] for row in listing(api)["items"]}

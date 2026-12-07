@@ -82,7 +82,7 @@ it("checks session, module and read permissions before loading any protected dat
 it("uses server-side filters/pagination and builds an individual draft from a verified contact", async () => {
   render(<PecPage />);
   await screen.findByText(/Contribuente sintetico/);
-  for (const [label, value] of [["Cerca nominativo, CF o avviso", "Synthetic"], ["Recapito", "false"], ["Presenza PEC", "true"], ["Presenza email", "false"], ["Stato", "draft"], ["Account", "account"], ["Dal", "2026-01-01"], ["Al", "2026-12-31"], ["Lotto (UUID)", "batch"], ["Pagamento", "unpaid"], ["Notifica", "nessuna_evidenza"]]) {
+  for (const [label, value] of [["Cerca nominativo, CF o avviso", "Synthetic"], ["Recapito", "false"], ["Presenza PEC", "true"], ["Presenza email", "false"], ["Stato invio", "draft"], ["Account", "account"], ["Dal", "2026-01-01"], ["Al", "2026-12-31"], ["Lotto (UUID)", "batch"], ["Pagamento", "unpaid"], ["Notifica", "nessuna_evidenza"]]) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
   await waitFor(() => expect(mocks.api.mock.calls.some((call) => call[1].includes("q=Synthetic") && call[1].includes("year=2021"))).toBe(true));
@@ -602,4 +602,21 @@ it("prefers the PEC version with interest and shows the other version's reserved
   expect(await screen.findByText("Con interessi")).toBeVisible();
   expect(screen.getByText("Altra versione ·")).toHaveTextContent("In coda");
   expect(mocks.api.mock.calls.filter(([, path]) => path.includes("candidates?")).at(-1)?.[1]).toMatch(/page=1.*prefer_interest=false/);
+});
+
+it("selects already sent PECs from the quick filters and returns to page one", async () => {
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?")
+    ? { items: [candidate], total: 26 } : []));
+  render(<CommunicationsAccess channel="pec" />);
+  await screen.findByRole("row", { name: "Apri avviso 1/2021" });
+  fireEvent.click(screen.getByText("Successiva"));
+  await screen.findByText("2 / 2");
+  const filter = screen.getByRole("combobox", { name: "Stato invio" });
+  const sent = within(filter).getByRole("option", { name: "Già inviati" });
+  fireEvent.change(filter, { target: { value: sent.getAttribute("value") } });
+  await waitFor(() => {
+    const path = mocks.api.mock.calls.filter(([, path]) => path.includes("candidates?")).at(-1)![1];
+    const query = new URLSearchParams(path.split("?")[1]);
+    expect([query.get("page"), query.get("state"), query.get("channel")]).toEqual(["1", "already_sent", "pec"]);
+  });
 });

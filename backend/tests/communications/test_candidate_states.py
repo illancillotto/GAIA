@@ -113,7 +113,7 @@ def test_state_queries_are_bounded_for_25_candidates_and_do_not_load_full_detail
                 statements.clear()
                 payment, notifications = candidate_states.page_states(db, items[:size])
                 messages = candidate_states.channel_messages(
-                    db, [i.id for i in items[:size]], "pec"
+                    db, [i.id for i in items[:size]], candidate_states.channel_message_query("pec")
                 )
                 assert len(statements) <= 8
                 assert messages == {}
@@ -137,7 +137,9 @@ def test_multiple_positions_notifications_and_latest_message_are_deterministic(a
         db.get(NoticeNotification, document_id).state = "invio_in_corso"
         db.flush()
         payment, notifications = candidate_states.page_states(db, [source])
-        messages = candidate_states.channel_messages(db, [source.id], "pec")
+        messages = candidate_states.channel_messages(
+            db, [source.id], candidate_states.channel_message_query("pec")
+        )
         assert messages[source.id].id == newer.id
         assert candidate_states.item_states(source, payment, notifications) == {
             "payment_state": "unpaid",

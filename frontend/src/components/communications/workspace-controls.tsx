@@ -14,6 +14,13 @@ import type { useCommunicationsWorkspace } from "./use-workspace";
 type Workspace = ReturnType<typeof useCommunicationsWorkspace>;
 
 const scopeFilters = [
+  { key: "state", label: "Stato invio", options: [
+    ["", "Tutti"], ["already_sent", "Già inviati"], ["draft", "Bozza"], ["ready", "Dati verificati"],
+    ["approved", "Approvato"], ["queued", "In coda"], ["sending", "Invio in corso"],
+    ["submitted", "Trasmesso al gestore"], ["accepted", "Accettato"], ["delivered", "Consegnato"],
+    ["not_delivered", "Mancata consegna"], ["uncertain", "Esito da verificare"],
+    ["failed", "Invio fallito"], ["cancelled", "Annullato"],
+  ] },
   { key: "step_assigned", label: "Gestione STEP", options: [["false", "Escludi STEP"], ["", "Tutti"], ["true", "Solo STEP"]] },
   { key: "only_postal_sent", label: "Spedizione Poste", options: [["", "Tutti gli avvisi"], ["true", "Solo spediti tramite Poste"]] },
   { key: "payment_state", label: "Pagamento", options: [
@@ -55,9 +62,8 @@ export function CandidateFilters({ workspace }: { workspace: Workspace }) {
   const { filters, setFilters, setPage, data } = workspace;
   return <div className="min-w-0 space-y-3 rounded-2xl border bg-white p-3 xl:col-span-2"><div className="flex flex-wrap items-end gap-3">
       <QuickCandidateFilters workspace={workspace} />
-      </div><details><summary className="cursor-pointer text-sm font-medium">Altri filtri · stato, account, date e lotto</summary><div className="mt-3 flex flex-wrap items-end gap-3">
+      </div><details><summary className="cursor-pointer text-sm font-medium">Altri filtri · account, date, lotto e notifica</summary><div className="mt-3 flex flex-wrap items-end gap-3">
       <label>Recapito<select className="block rounded-lg border p-2" value={filters.has_contact} onChange={(event) => { setPage(1); setFilters({ ...filters, has_contact: event.target.value }); }}><option value="">Tutti</option><option value="true">Presente</option><option value="false">Assente</option></select></label>
-      <label>Stato<select className="block rounded-lg border p-2" value={filters.state} onChange={(event) => { setPage(1); setFilters({ ...filters, state: event.target.value }); }}><option value="">Tutti</option>{["draft", "ready", "approved", "queued", "sending", "submitted", "accepted", "delivered", "not_delivered", "uncertain", "failed", "cancelled"].map((value) => <option key={value}>{value}</option>)}</select></label>
       <label>Account<select className="block rounded-lg border p-2" value={filters.account_id} onChange={(event) => { setPage(1); setFilters({ ...filters, account_id: event.target.value }); }}><option value="">Tutti</option>{data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
       <label>Dal<input className="block rounded-lg border p-2" type="date" value={filters.date_from} onChange={(event) => { setPage(1); setFilters({ ...filters, date_from: event.target.value }); }} /></label>
       <label>Al<input className="block rounded-lg border p-2" type="date" value={filters.date_to} onChange={(event) => { setPage(1); setFilters({ ...filters, date_to: event.target.value }); }} /></label>
