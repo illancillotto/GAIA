@@ -4,7 +4,7 @@ export type RegisterView = "tutti" | "anomalie" | "affidamenti" | "riconciliati"
 export type RegisterPage<T> = { items: T[]; total: number; page: number; page_size: number };
 export type RegisterSummary = {
   id: string; source_system: string; source_key: string; document_number: string;
-  tax_code: string | null; issued_on: string | null; version: number; created_at: string;
+  display_name: string | null; tax_code: string | null; issued_on: string | null; version: number; created_at: string;
   reconciled_into_id: string | null;
   notification_state: NotificationState; position_count: number; unlinked_count: number;
   conflicting_count: number; recovery_review_count: number; anomalies: string[];

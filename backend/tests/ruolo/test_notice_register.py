@@ -13,7 +13,18 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.util import load_python_file
 from pydantic import ValidationError
-from sqlalchemy import Column, Integer, MetaData, Table, Uuid, create_engine, event, inspect, select
+from sqlalchemy import (
+    Column,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    Uuid,
+    create_engine,
+    event,
+    inspect,
+    select,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -56,7 +67,12 @@ def _metadata():
     metadata = MetaData()
     Table("application_users", metadata, Column("id", Integer, primary_key=True))
     Table("ana_subjects", metadata, Column("id", Uuid, primary_key=True))
-    Table("ruolo_tributi_registered_mails", metadata, Column("id", Uuid, primary_key=True))
+    Table(
+        "ruolo_tributi_registered_mails",
+        metadata,
+        Column("id", Uuid, primary_key=True),
+        Column("recipient_name", String(300)),
+    )
     for model in (RuoloImportJob, RuoloAvviso, RuoloTributiPayerAssignment, *REGISTER_MODELS):
         model.__table__.to_metadata(metadata)
     return metadata
