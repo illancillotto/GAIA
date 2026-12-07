@@ -1,5 +1,34 @@
 # GAIA MCPs
 
+## Riepiloghi di produzione
+
+Il connettore OAuth puo usare `GAIA_MCP_CONNECTOR_SOURCE=production-summaries`
+per pubblicare riepiloghi aggregati, con le autorizzazioni GAIA rivalidate a
+ogni richiesta. Il valore predefinito `synthetic` mantiene il catalogo di
+collaudo. Il cambio di sorgente richiede un nuovo consenso OAuth. I grant e
+l'audit del modo produzione vengono salvati nella sottodirectory
+`production-summaries` dei rispettivi volumi.
+
+| Tool | Permesso | Risultato |
+| --- | --- | --- |
+| `get_utenze_summary` | `utenze.read` | Conteggio dei soggetti registrati in Utenze, per stato |
+| `get_catasto_summary` | `catasto.read` | Particelle correnti non soppresse, superficie registrata e distretti attivi |
+| `get_ruolo_summary` | `ruolo.read` | Annualita esplicita, somma degli importi importati, copertura e stati del Registro Avvisi |
+
+Le query operano in una transazione PostgreSQL in sola lettura e l'audit
+conserva solo metadati. I risultati contengono numeri aggregati, senza
+nominativi, identificativi individuali, documenti o righe di dettaglio.
+Il riepilogo Ruolo distingue l'importo importato dal saldo e indica quanti
+avvisi non hanno un perfezionamento rappresentato nel Registro Avvisi. Il
+conteggio dei soggetti considera solo i collegamenti anagrafici esistenti.
+Una copertura incompleta del registro non dimostra una mancata notifica.
+
+Per il rilascio, pubblicare la pagina di consenso aggiornata e attivare il
+modo produzione sul connettore CED. Il nome e l'URL del server Desktop
+restano gli stessi. Dopo il cambio, rinnovare il login OAuth e verificare
+`tools/list` e `get_ruolo_summary` per un'annualita nota. Per ripristinare il
+catalogo di collaudo, rimuovere l'override di sorgente.
+
 **Stato operativo corrente:** `CURRENT_STATUS_2026-10-06.md`.
 Release separata avviata solo su loopback con OAuth disattivato, immagine
 dedicata aggiornata e dati sintetici: `LAN_ISOLATED_RELEASE_2026-10-06.md`.
