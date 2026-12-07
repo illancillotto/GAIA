@@ -24,12 +24,18 @@ function RegisterFilters({ onApply }: { onApply: (filters: Filters) => void }) {
   </form>;
 }
 
+function DocumentHolder({ document }: { document: RegisterSummary }) {
+  return <>
+    <p className="font-medium text-gray-800">{document.display_name ?? "Nominativo non disponibile"}</p>
+    <p className="text-sm text-gray-600">{document.tax_code ?? "CF non disponibile"} | {document.source_system}</p>
+  </>;
+}
+
 function DocumentCard({ document, onSelect }: { document: RegisterSummary; onSelect: (id: string) => void }) {
   return <article className={panelClass}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0"><h3 className="break-all text-lg font-semibold">{document.document_number}</h3>
-        <p className="font-medium text-gray-800">{document.display_name ?? "Nominativo non disponibile"}</p>
-        <p className="text-sm text-gray-600">{document.tax_code ?? "CF non disponibile"} | {document.source_system}</p>
+        <DocumentHolder document={document} />
       </div><button className="btn-secondary" onClick={() => onSelect(document.id)}>Apri {document.document_number}</button>
     </div>
     <dl className="my-3 grid gap-2 text-sm sm:grid-cols-3">

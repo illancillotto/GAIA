@@ -4,11 +4,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.ruolo.models import RuoloAvviso, RuoloTributiRegisteredMail
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument, NoticePosition
+from app.modules.ruolo.notice_register_api_schemas import DocumentSummary
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticePosition
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson
 
 
-def _names_by_document(db: Session, documents: list[NoticeDocument]) -> tuple[dict, dict]:
+def _names_by_document(db: Session, documents: list[DocumentSummary]) -> tuple[dict, dict]:
     """Holder of the linked notices and recipient of the mail; the latest one wins."""
     ids = [document.id for document in documents]
     mail = RuoloTributiRegisteredMail
@@ -49,7 +50,7 @@ def _names_by_tax_code(db: Session, tax_codes: set[str]) -> dict[str, str]:
     return names
 
 
-def document_names(db: Session, documents: list[NoticeDocument]) -> dict:
+def document_names(db: Session, documents: list[DocumentSummary]) -> dict:
     holders, recipients = _names_by_document(db, documents)
     keys = {document.id: (document.tax_code or "").strip().upper() for document in documents}
     registry = _names_by_tax_code(db, set(keys.values()) - {""})

@@ -152,7 +152,7 @@ def _matching_position(filters: RegisterFilters):
     return query.exists()
 
 
-def _summary(row, names: dict) -> DocumentSummary:
+def _summary(row) -> DocumentSummary:
     document, state, count, unlinked, conflicting, recovery_review = row
     anomalies = [
         key
@@ -169,7 +169,6 @@ def _summary(row, names: dict) -> DocumentSummary:
         anomalies = []
     return DocumentSummary(
         **DocumentView.model_validate(document).model_dump(),
-        display_name=names[document.id],
         notification_state=state,
         position_count=count,
         unlinked_count=unlinked,
@@ -177,6 +176,14 @@ def _summary(row, names: dict) -> DocumentSummary:
         recovery_review_count=recovery_review,
         anomalies=anomalies,
     )
+
+
+def _summaries(db: Session, rows) -> list[DocumentSummary]:
+    summaries = [_summary(row) for row in rows]
+    names = document_names(db, summaries)
+    for summary in summaries:
+        summary.display_name = names[summary.id]
+    return summaries
 
 
 def _page(db: Session, query, pagination: Pagination) -> tuple[list, int]:
@@ -206,9 +213,8 @@ def list_documents(db: Session, filters: RegisterFilters) -> dict:
         NoticeDocument.id,
     )
     rows, total = _page(db, query, filters)
-    names = document_names(db, [row[0] for row in rows])
     return {
-        "items": [_summary(row, names) for row in rows],
+        "items": _summaries(db, rows),
         "total": total,
         "page": filters.page,
         "page_size": filters.page_size,
@@ -216,8 +222,7 @@ def list_documents(db: Session, filters: RegisterFilters) -> dict:
 
 
 def document_detail(db: Session, document: NoticeDocument) -> DocumentDetail:
-    row = db.execute(_summary_query().where(NoticeDocument.id == document.id)).one()
-    summary = _summary(row, document_names(db, [document]))
+    [summary] = _summaries(db, db.execute(_summary_query().where(NoticeDocument.id == document.id)))
     notification = db.get(NoticeNotification, document.id)
     rows = db.execute(
         select(NoticePosition, RuoloAvviso, NoticeRecovery)

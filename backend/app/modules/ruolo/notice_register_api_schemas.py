@@ -91,7 +91,7 @@ class DocumentView(OrmView):
 
 
 class DocumentSummary(DocumentView):
-    display_name: str | None
+    display_name: str | None = None
     notification_state: str
     position_count: int
     unlinked_count: int
