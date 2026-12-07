@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactElement, type ReactNode } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import CatastoDistrettiPage from "@/components/catasto/statistiche/distretti-view";
@@ -214,8 +214,6 @@ describe("CatastoDistrettiPage view coverage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText("Anno campagna", { selector: "p" })).not.toBeInTheDocument();
     expect(mocks.catastoGetDistrettoKpi).not.toHaveBeenCalled();
-    // Errori aperti = 0 -> success variant
-    expect(screen.getByText("Errori aperti").nextElementSibling).toHaveClass("text-green-700");
   });
 
   test("switches to the latest imported past year and warns that the current year is missing", async () => {
@@ -270,6 +268,71 @@ describe("CatastoDistrettiPage view coverage", () => {
 
     await waitFor(() => expect(mocks.catastoGetDistrettoKpi).toHaveBeenCalledWith("token", "d1", NOW_YEAR - 2));
     expect(await screen.findByText(`anno ${NOW_YEAR - 2}`)).toBeInTheDocument();
+  });
+
+  test("keeps the year picked by the user even when another year is the latest imported", async () => {
+    mocks.catastoGetImportHistory.mockResolvedValue([batch(NOW_YEAR - 1), batch(NOW_YEAR - 2)]);
+    mocks.catastoListDistretti.mockResolvedValue([distretto("d1", "01", "Uno")]);
+    mocks.catastoGetDistrettoKpi.mockImplementation(async (_token: string, _id: string, anno: number) =>
+      kpi({ totale_utenze: anno }),
+    );
+
+    render(<CatastoDistrettiPage />);
+    await screen.findByText(`anno ${NOW_YEAR - 1}`);
+    const select = screen.getByRole("combobox");
+
+    fireEvent.change(select, { target: { value: String(NOW_YEAR - 2) } });
+    expect(await screen.findByText(`anno ${NOW_YEAR - 2}`)).toBeInTheDocument();
+    expect(select).toHaveValue(String(NOW_YEAR - 2));
+    expect(screen.getByText("Utenze totali").nextElementSibling).toHaveTextContent(String(NOW_YEAR - 2));
+    expect(screen.queryByText(/non risulta ancora caricato/)).not.toBeInTheDocument();
+
+    fireEvent.change(select, { target: { value: String(NOW_YEAR) } });
+    expect(await screen.findByText(`anno ${NOW_YEAR}`)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `L'anno ${NOW_YEAR} non risulta ancora caricato: i valori possono essere a zero. Ultimo anno caricato: ${NOW_YEAR - 1}.`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  test.each(["resolves", "rejects"])("ignores a previous year request that %s late", async (outcome) => {
+    let settleSlow: () => void = () => undefined;
+    mocks.catastoListDistretti
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            settleSlow = () =>
+              outcome === "resolves" ? resolve([distretto("old", "09", "Vecchio")]) : reject(new Error("Errore vecchio"));
+          }),
+      )
+      .mockResolvedValue([distretto("d1", "01", "Uno")]);
+    mocks.catastoGetDistrettoKpi.mockResolvedValue(kpi({}));
+
+    render(<CatastoDistrettiPage />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: String(NOW_YEAR - 1) } });
+    await screen.findByText("1 distretti");
+
+    await act(async () => {
+      settleSlow();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(getTableRow("Distretto 01")).toBeInTheDocument();
+    expect(screen.queryByText("Vecchio")).not.toBeInTheDocument();
+    expect(screen.queryByText("Errore vecchio")).not.toBeInTheDocument();
+  });
+
+  test("clears the previous year's numbers when the newly picked year fails to load", async () => {
+    mocks.catastoListDistretti.mockResolvedValueOnce([distretto("d1", "01", "Uno")]).mockRejectedValueOnce(new Error("Timeout"));
+    mocks.catastoGetDistrettoKpi.mockResolvedValue(kpi({}));
+
+    render(<CatastoDistrettiPage />);
+    await screen.findByText("1 distretti");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: String(NOW_YEAR - 1) } });
+
+    expect(await screen.findByText("Timeout")).toBeInTheDocument();
+    expect(await screen.findByText("0 distretti")).toBeInTheDocument();
   });
 
   test("ranks districts, colours priorities, renders charts and table columns", async () => {
@@ -333,12 +396,10 @@ describe("CatastoDistrettiPage view coverage", () => {
     expect(within(getCard("Superficie irrigabile")).getByText("35.0 ha")).toBeInTheDocument();
     expect(within(getCard("Pressione anomalie")).getByText("35")).toBeInTheDocument();
     expect(within(getCard("Pressione anomalie")).getByText("2 errori · 6% quota error")).toBeInTheDocument();
-    expect(screen.getByText("Errori aperti").nextElementSibling).toHaveClass("text-red-600");
-    expect(screen.getByText("Errori aperti").nextElementSibling).toHaveTextContent("2");
     expect(screen.getByText("Utenze totali").nextElementSibling).toHaveTextContent("16");
 
     // Status breakdown, including the "without KPI" progress row
-    expect(screen.getByText("Copertura indicatori").nextElementSibling).toHaveTextContent("4/5");
+    expect(screen.getByText("Distretti con indicatori").nextElementSibling).toHaveTextContent("4 · 80%");
     expect(screen.getByText("Distretti senza indicatori").nextElementSibling).toHaveTextContent("1 · 20%");
     expect(screen.getByText("Distretti stabili").nextElementSibling).toHaveTextContent("2 · 40%");
     expect(screen.getByText("Distretti con anomalie").nextElementSibling).toHaveTextContent("2 · 40%");

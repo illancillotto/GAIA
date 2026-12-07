@@ -43,9 +43,28 @@ e i giorni di turno del Tecnico/Turnista seguono il teorico giornaliero INAZ. Il
 “almeno sette ore” dell’accordo è una soglia per il buono, non la definizione
 universale della durata del turno. CCNL 47 disciplina l’orario settimanale e le
 medie: non si deduce che tutte le ore oltre sette in una singola giornata siano
-automaticamente straordinario pagabile. L’export conserva l’eccedenza operativa
-secondo la configurazione locale, da confrontare con il turno pianificato e
-l’autorizzazione amministrativa.
+automaticamente straordinario pagabile. Per i turnisti la regola aziendale
+esclude ogni anticipo, anche oltre mezz’ora. Una volta completato l’ordinario,
+si sommano i minuti effettivamente lavorati dopo la fine dell’ultima fascia
+INAZ. Da 30 minuti compresi si riconosce l’intera durata utile. Con 29 minuti
+l’extra automatico è zero. Le pause timbrate sono escluse.
+
+Su un turno 07:00–14:00, le timbrature 06:53–14:01 e 06:57–14:16 danno zero
+extra. Con 06:48–15:00 si riconoscono 60 minuti. Le timbrature restano visibili
+per intero. Quando manca una fascia utilizzabile, il sistema non può attestare
+un prolungamento in uscita e calcola al massimo le ore ordinarie.
+
+Nei riposi lavorati (SAB, DOM, RIPTURN, SMONTO) e negli orari INAZ di tipo
+«Libero» non esiste un inizio turno: non c’è anticipo da escludere e l’extra
+resta calcolato sull’intera durata timbrata. Per gli operai non turnisti con
+codice OPESAC, IRRSE, IRRSE_2 o IRRSEA e senza formula GAIA, la maggior presenza
+INAZ è limitata ai minuti lavorati dopo la fine della fascia.
+Un extra maggiore dei minuti timbrati fuori fascia (per esempio un servizio
+esterno) resta quello INAZ.
+
+GAIA pubblica la regola come `shift-ccnl-v4`. GATE rilegge gli snapshot
+precedenti con la nuova soglia. Le rettifiche amministrative esplicite e
+l’autorizzazione allo straordinario seguono il percorso dedicato.
 
 ## Maggiorazioni contrattuali
 

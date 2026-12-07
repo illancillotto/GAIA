@@ -29,3 +29,4 @@ class DayClassification:
     operai_day_policy: OperaiDayPolicy | None = None
     shift_calendar: list[bool] | None = None
     shift_ccnl: dict | None = None
+    shift_overtime_attested: bool = False
