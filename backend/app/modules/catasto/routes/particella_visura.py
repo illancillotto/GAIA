@@ -13,6 +13,7 @@ from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.models.catasto import CatastoDocument, CatastoVisuraRequest
 from app.models.catasto_phase1 import CatParticella
+from app.services.catasto_documents import document_read_filter
 
 router = APIRouter(prefix="/catasto/particelle", tags=["catasto-particelle"])
 
@@ -31,7 +32,7 @@ def _matches_reference(
 
 
 def _matching_documents(
-    parcel: CatParticella, codice_catastale: str, user_id: int
+    parcel: CatParticella, codice_catastale: str, user: ApplicationUser
 ) -> Select[tuple[CatastoDocument]]:
     comune_sister = func.upper(func.trim(CatastoVisuraRequest.comune_codice))
     section = func.upper(func.trim(func.coalesce(CatastoVisuraRequest.sezione, "")))
@@ -39,7 +40,7 @@ def _matching_documents(
         select(CatastoDocument)
         .join(CatastoVisuraRequest, CatastoVisuraRequest.id == CatastoDocument.request_id)
         .where(
-            CatastoDocument.user_id == user_id,
+            document_read_filter(user),
             CatastoDocument.search_mode == "immobile",
             CatastoDocument.catasto == "Terreni",
             or_(
@@ -69,7 +70,7 @@ def get_particella_visura(
     if not codice_catastale:
         return None
 
-    for document in db.scalars(_matching_documents(parcel, codice_catastale, current_user.id)):
+    for document in db.scalars(_matching_documents(parcel, codice_catastale, current_user)):
         if Path(document.filepath).is_file():
             return ParticellaVisuraResponse(id=document.id, created_at=document.created_at)
     return None

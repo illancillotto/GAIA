@@ -25,8 +25,10 @@ from app.modules.ruolo.parcel_control_models import ParcelControlCase, ParcelCon
 from app.modules.ruolo.routes.parcel_history_routes import HistoryFilters
 from app.modules.ruolo.services.parcel_history import history, list_parcels, normalized
 
+from . import test_parcel_control
 from .test_parcel_control import seed
-from .test_parcel_control import workspace as workspace
+
+workspace = test_parcel_control.workspace
 
 PREFIX = "/ruolo/particelle/storia"
 
@@ -222,9 +224,13 @@ def test_document_access_and_canonical_links_are_preserved(workspace):
     result = client.get(f"{PREFIX}/{row.id}").json()
     assert result["taxes"][0]["catasto_id"] == str(cat.id)
     assert len(result["cadastre"]["documents"]) == 1
+    user.role = "viewer"
+    user.module_ruolo = True
     doc.user_id = other.id
     db.commit()
-    assert client.get(f"{PREFIX}/{row.id}").json()["cadastre"]["documents"] == []
+    assert [
+        item["id"] for item in client.get(f"{PREFIX}/{row.id}").json()["cadastre"]["documents"]
+    ] == [str(doc.id)]
 
 
 def test_events_from_multiple_surveys_are_chronological_with_undated_evidence_last(workspace):
@@ -311,7 +317,7 @@ def test_postgres_real_search_and_history_keep_canonical_numbers_and_decimal_amo
             db.commit()
             result = list_parcels(db, HistoryFilters(foglio="01", particella="100"))
             assert result["total"] == 1 and result["items"][0]["years_count"] == 2
-            result = history(db, row.id, 1)
+            result = history(db, row.id, ApplicationUser(id=1, module_ruolo=True))
             assert result["first_year"] == 2010 and result["last_year"] == 2025
             assert result["taxes"][0]["total"] == Decimal("0.30")
     finally:

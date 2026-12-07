@@ -186,3 +186,81 @@ def test_particella_returns_no_document_without_matching_file_or_code(archive, t
         client.get(f"/catasto/particelle/{uuid4()}/visura-sister", headers=_headers(1)).status_code
         == 404
     )
+
+
+@pytest.mark.parametrize("module", ["catasto", "ruolo"])
+def test_shared_visura_uses_current_module_grants(archive, tmp_path, module):
+    db, client = archive
+    reader = db.get(ApplicationUser, 2)
+    setattr(reader, f"module_{module}", True)
+    parcel = CatParticella(
+        cod_comune_capacitas=1, codice_catastale="E972", foglio="12", particella="494"
+    )
+    pdf = tmp_path / "archiviata.pdf"
+    pdf.write_bytes(b"%PDF-1.4 shared")
+    db.add(parcel)
+    doc = _archive_document(db, pdf)
+    db.commit()
+
+    headers = _headers(reader.id)
+    detail = f"/catasto/documents/{doc.id}"
+    lookup = f"/catasto/particelle/{parcel.id}/visura-sister"
+    assert client.get(lookup, headers=headers).json()["id"] == str(doc.id)
+    assert client.get(detail, headers=headers).json()["id"] == str(doc.id)
+    assert client.get(f"{detail}/download", headers=headers).content == pdf.read_bytes()
+    assert client.get("/catasto/documents", headers=headers).json() == []
+    assert (
+        client.post(
+            "/catasto/documents/download", headers=headers, json={"document_ids": [str(doc.id)]}
+        ).status_code
+        == 404
+    )
+
+    pdf.unlink()
+    assert (
+        client.get(f"{detail}/download", headers=headers).json()["detail"]
+        == "Stored PDF document is missing"
+    )
+    setattr(reader, f"module_{module}", False)
+    db.commit()
+    assert client.get(detail, headers=headers).status_code == 404
+    assert client.get(f"{detail}/download", headers=headers).status_code == 404
+    assert client.get(detail).status_code == 401
+
+
+def test_personal_archive_date_filters_and_empty_selection(archive, tmp_path):
+    from app.services.catasto_documents import list_documents_by_ids_for_user
+
+    db, client = archive
+    doc = _archive_document(db, tmp_path / "archiviata.pdf")
+    _archive_document(db, tmp_path / "precedente.pdf", age=10)
+    db.commit()
+    assert list_documents_by_ids_for_user(db, 1, []) == []
+    params = {
+        "created_from": (doc.created_at - timedelta(days=1)).isoformat(),
+        "created_to": (doc.created_at + timedelta(days=1)).isoformat(),
+    }
+    result = client.get("/catasto/documents/search", params=params, headers=_headers(1))
+    assert [item["id"] for item in result.json()] == [str(doc.id)]
+
+
+def test_comuni_remain_administered_independently_of_shared_visure(archive):
+    db, client = archive
+    headers = _headers(1)
+    first = {"nome": "Primo", "codice_sister": "A001"}
+    second = {"nome": "Secondo", "codice_sister": "A002"}
+    url = "/catasto/comuni"
+    user = db.get(ApplicationUser, 1)
+    user.module_catasto = True
+    db.commit()
+    assert client.post(url, json=first, headers=headers).status_code == 403
+    user.role = "admin"
+    db.commit()
+    created = client.post(url, json=first, headers=headers)
+    assert created.status_code == 201
+    detail = f"{url}/{created.json()['id']}"
+    assert client.put(detail, json=second, headers=headers).json()["nome"] == "Secondo"
+    assert client.post(url, json=second, headers=headers).status_code == 409
+    assert client.post(url, json=first, headers=headers).status_code == 201
+    assert client.put(detail, json=first, headers=headers).status_code == 409
+    assert client.put(f"{url}/99999", json=first, headers=headers).status_code == 404
