@@ -318,12 +318,11 @@ export function getModuleSections({
       return [
         {
           label: "Panoramica",
-          items: [item("/catasto/statistiche", GridIcon, "Statistiche", { match: "prefix" })],
+          items: [item("/catasto/gis", GridIcon, "GIS", { match: "prefix" }), item("/catasto/statistiche", BookOpenIcon, "Statistiche", { match: "prefix" })],
         },
         {
           label: "Catasto operativo",
           items: [
-            item("/catasto/gis", GridIcon, "GIS", { match: "prefix" }),
             item("/catasto/particelle", FolderIcon, "Particelle", { match: "prefix" }),
             item("/catasto/domande-irrigue", DocumentIcon, "Domande irrigue", { match: "prefix" }),
             item("/catasto/letture-contatori", DocumentIcon, "Contatori irrigui", { match: "prefix" }),
