@@ -13,7 +13,6 @@ import {
   YAxis,
 } from "recharts";
 
-import { CatastoPage } from "@/components/catasto/catasto-page";
 import { DistrettoGisPreview } from "@/components/catasto/distretti/distretto-gis-preview";
 import { CatastoWorkspaceModal } from "@/components/catasto/workspace-modal";
 import { DataTable } from "@/components/table/data-table";
@@ -388,12 +387,6 @@ export default function CatastoDistrettiPage() {
   );
 
   return (
-    <CatastoPage
-      title="Distretti"
-      description="Vista operativa dei distretti catastali con priorità, carico anomalie e peso economico per anno campagna."
-      breadcrumb="Catasto / Distretti"
-      requiredModule="catasto"
-    >
       <div className="page-stack">
         <section className="overflow-hidden rounded-[2rem] border border-[#d8efe1] bg-[radial-gradient(circle_at_top_left,_rgba(34,197,94,0.18),_transparent_36%),linear-gradient(135deg,#f7fcf8_0%,#eef7f2_52%,#fdfdfb_100%)] shadow-[0_20px_60px_rgba(15,23,42,0.08)]">
           <div className="flex flex-col gap-6 p-6 md:p-7 xl:flex-row xl:items-end xl:justify-between">
@@ -630,6 +623,5 @@ export default function CatastoDistrettiPage() {
           ) : null}
         </CatastoWorkspaceModal>
       </div>
-    </CatastoPage>
   );
 }

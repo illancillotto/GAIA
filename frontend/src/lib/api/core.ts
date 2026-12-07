@@ -97,16 +97,26 @@ async function readResponseError(response: Response): Promise<ApiError> {
       detail = formatResponseErrorDetail(payload.detail);
     }
   } catch {
-    detail = SERVER_UNAVAILABLE_STATUSES.has(response.status)
-      ? `${SERVER_UNAVAILABLE_MESSAGE} (HTTP ${response.status})`
-      : response.statusText || detail;
+    detail = describeUnreadableErrorResponse(response, detail);
   }
 
   return new ApiError(detail, detailData, response.status);
 }
 
-function hasBearerAuthorization(headers: HeadersInit | undefined): boolean {
-  return new Headers(headers).get("Authorization")?.startsWith("Bearer ") ?? false;
+/** Message for an error response without a JSON body (e.g. an nginx 502 page). */
+function describeUnreadableErrorResponse(response: Response, fallback: string): string {
+  if (SERVER_UNAVAILABLE_STATUSES.has(response.status)) {
+    return `${SERVER_UNAVAILABLE_MESSAGE} (HTTP ${response.status})`;
+  }
+  return response.statusText || fallback;
+}
+
+/** Maps a rejected fetch to the error shown by the UI. */
+function describeFetchFailure(error: unknown, timedOut: boolean): unknown {
+  if (timedOut) {
+    return new ApiError(SESSION_BOOTSTRAP_TIMEOUT_MESSAGE);
+  }
+  return error instanceof TypeError ? new ApiError(NETWORK_ERROR_MESSAGE) : error;
 }
 
 export function redirectToLoginAfterExpiredSession(): void {
@@ -120,6 +130,19 @@ export function redirectToLoginAfterExpiredSession(): void {
   }
   const next = encodeURIComponent(`${pathname}${search}`);
   window.location.assign(`/login?reason=session_expired&next=${next}`);
+}
+
+/**
+ * A 401 on a request that carried the GAIA bearer token means the session is no longer
+ * valid: send the user back to login. Requests without a bearer (login itself) keep the
+ * backend message.
+ */
+function ensureActiveSession(response: Response, headers: HeadersInit | undefined): Response {
+  if (response.status === 401 && new Headers(headers).get("Authorization")?.startsWith("Bearer ")) {
+    redirectToLoginAfterExpiredSession();
+    throw new ApiError(SESSION_EXPIRED_MESSAGE, undefined, 401);
+  }
+  return response;
 }
 
 async function readResponseData<T>(response: Response): Promise<T> {
@@ -166,23 +189,12 @@ export async function request<T>(path: string, init?: ApiRequestInit): Promise<T
       signal: cancellation.signal,
     });
   } catch (error) {
-    if (cancellation.timedOut()) {
-      throw new ApiError(SESSION_BOOTSTRAP_TIMEOUT_MESSAGE);
-    }
-    if (error instanceof TypeError) {
-      throw new ApiError(NETWORK_ERROR_MESSAGE);
-    }
-    throw error;
+    throw describeFetchFailure(error, cancellation.timedOut());
   } finally {
     cancellation.cleanup();
   }
 
-  if (response.status === 401 && hasBearerAuthorization(fetchInit.headers)) {
-    redirectToLoginAfterExpiredSession();
-    throw new ApiError(SESSION_EXPIRED_MESSAGE, undefined, 401);
-  }
-
-  return readResponseData<T>(response);
+  return readResponseData<T>(ensureActiveSession(response, fetchInit.headers));
 }
 
 export async function requestBlob(path: string, init?: RequestInit): Promise<Blob> {
@@ -190,11 +202,6 @@ export async function requestBlob(path: string, init?: RequestInit): Promise<Blo
     ...init,
     cache: "no-store",
   });
-
-  if (response.status === 401 && hasBearerAuthorization(init?.headers)) {
-    redirectToLoginAfterExpiredSession();
-    throw new ApiError(SESSION_EXPIRED_MESSAGE, undefined, 401);
-  }
 
   if (!response.ok) {
     let detail = "Request failed";

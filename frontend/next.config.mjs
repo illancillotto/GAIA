@@ -36,6 +36,12 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Catasto: Dashboard, Distretti, Colture e Indici sono schede di /catasto/statistiche.
+      // Non permanenti, cosi la destinazione puo cambiare senza cache dei browser.
+      { source: "/catasto", destination: "/catasto/statistiche?tab=panoramica", permanent: false },
+      { source: "/catasto/distretti", destination: "/catasto/statistiche?tab=distretti", permanent: false },
+      { source: "/catasto/colture", destination: "/catasto/statistiche?tab=colture", permanent: false },
+      { source: "/catasto/indici", destination: "/catasto/statistiche?tab=indici", permanent: false },
       {
         source: "/accessi",
         destination: "/nas-control",

@@ -63,10 +63,12 @@ errori generici ("Failed to fetch", "Bad Gateway") mentre `/auth/me` rispondeva
 
 Comportamento centralizzato in `frontend/src/lib/api/core.ts`:
 
-- una risposta `401` a una richiesta con header `Authorization: Bearer ...`
-  (`request` e `requestBlob`) elimina il token e porta a
-  `/login?reason=session_expired&next=<pagina corrente>`; le richieste senza
-  bearer, come il login, conservano il messaggio del backend;
+- una risposta `401` a una richiesta `request` con header
+  `Authorization: Bearer ...` elimina il token e porta a
+  `/login?reason=session_expired&next=<pagina corrente>` (`ensureActiveSession`);
+  le richieste senza bearer, come il login, conservano il messaggio del backend.
+  I download `requestBlob` non hanno questo redirect e mostrano l'errore
+  ordinario;
 - la pagina di login mostra l'avviso "Sessione scaduta" e, dopo l'accesso,
   ritorna a `next` solo se e un percorso interno (`resolvePostLoginPath` in
   `frontend/src/lib/auth.ts` scarta URL assoluti, `//`, `/\` e `/login`);

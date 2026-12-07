@@ -7,7 +7,6 @@ import {
   CalendarIcon,
   CheckIcon,
   DocumentIcon,
-  EyeIcon,
   FolderIcon,
   GridIcon,
   LockIcon,
@@ -319,15 +318,12 @@ export function getModuleSections({
       return [
         {
           label: "Panoramica",
-          items: [item("/catasto", GridIcon, "Dashboard")],
+          items: [item("/catasto/statistiche", GridIcon, "Statistiche", { match: "prefix" })],
         },
         {
           label: "Catasto operativo",
           items: [
             item("/catasto/gis", GridIcon, "GIS", { match: "prefix" }),
-            item("/catasto/distretti", SearchIcon, "Distretti", { match: "prefix" }),
-            item("/catasto/indici", BookOpenIcon, "Indici", { match: "prefix" }),
-            item("/catasto/colture", EyeIcon, "Colture", { match: "prefix" }),
             item("/catasto/particelle", FolderIcon, "Particelle", { match: "prefix" }),
             item("/catasto/domande-irrigue", DocumentIcon, "Domande irrigue", { match: "prefix" }),
             item("/catasto/letture-contatori", DocumentIcon, "Contatori irrigui", { match: "prefix" }),
