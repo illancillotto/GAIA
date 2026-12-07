@@ -9,6 +9,7 @@ import { useParticellaDetailColumns } from "./particella-detail-columns";
 import { particellaReference } from "./particella-detail-helpers";
 import { AnomaliePanel, HistoryPanel, SubjectQuickView, UtenzePanel } from "./particella-related-sections";
 import { ConsorzioPanel, ParticellaSummaryPanel } from "./particella-summary-sections";
+import { ParticellaVisuraSection } from "./particella-visura-panel";
 import { useParticellaDetailController } from "./use-particella-detail-controller";
 
 function EmbeddedBackButton() {
@@ -43,6 +44,24 @@ function ParticellaSectionLinks() {
   );
 }
 
+function ParcelSummary({ controller, reference }: {
+  controller: ReturnType<typeof useParticellaDetailController>;
+  reference: string;
+}) {
+  return (
+    <ParticellaVisuraSection>
+      <ParticellaSummaryPanel
+        item={controller.item}
+        isLoading={controller.isLoading}
+        reference={reference}
+        syncBusy={controller.syncBusy}
+        syncMessage={controller.syncMessage}
+        onSync={controller.syncParticella}
+      />
+    </ParticellaVisuraSection>
+  );
+}
+
 export default function CatastoParticellaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const controller = useParticellaDetailController(id);
@@ -66,7 +85,7 @@ export default function CatastoParticellaDetailPage() {
     >
       <EmbeddedBackButton />
       {controller.error ? <AlertBanner variant="danger" title="Errore caricamento">{controller.error}</AlertBanner> : null}
-      <ParticellaSummaryPanel item={controller.item} isLoading={controller.isLoading} reference={reference} syncBusy={controller.syncBusy} syncMessage={controller.syncMessage} onSync={controller.syncParticella} />
+      <ParcelSummary key={id} controller={controller} reference={reference} />
       <ParticellaSectionLinks />
       <ConsorzioPanel consorzio={controller.consorzio} isLoading={controller.isLoading} columns={columns.occupancies} />
       <UtenzePanel

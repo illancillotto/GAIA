@@ -16,7 +16,7 @@ La pagina `/catasto/particelle` consente consultazione e ricerca delle particell
 Da una riga dell'elenco si apre `/catasto/particelle/{id}`. Il riepilogo mostra comune e distretto, superfici catastale e grafica, coltura a ruolo, IB territoriale, tariffa e costo stimato. La riga sotto gli indicatori mostra versione, validità, fonte, anno indice e ultimo aggiornamento Capacitas.
 
 - **Sincronizza con Capacitas** aggiorna i dati Capacitas della particella e mostra l'esito nella scheda.
-- **Apri visura PDF** compare quando la visura Sister corrispondente è disponibile nell'archivio dell'utente. Apre il PDF più recente disponibile, con anteprima e download nel visualizzatore Catasto.
+- **Apri visura PDF** mostra sotto il riepilogo la visura SISTER più recente disponibile per la particella. La data in testata indica quando è stata archiviata. Nel pannello puoi selezionare **Schermo intero** o **Scarica PDF**. Con **Chiudi visura PDF** torni al solo riepilogo.
 - **Genera scheda territoriale** compare in alto per chi ha accesso al GIS. Dopo la generazione, dalla stessa azione si scarica il PDF territoriale.
 - **Catasto consortile** mostra unità, intestatari rilevati in Capacitas e occupazioni. **Utenze** porta a utilizzatori e pagatori filtrabili per anno di campagna. **Anomalie** mostra le segnalazioni dell'anno e **Storico** mostra le versioni catastali precedenti.
 

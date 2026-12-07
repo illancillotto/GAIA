@@ -35,13 +35,20 @@ const sectionLinks = [
 
 for (const { width, withDocuments } of [
   { width: 1920, withDocuments: true },
-  { width: 390, withDocuments: false },
+  { width: 390, withDocuments: true },
+  { width: 768, withDocuments: false },
 ]) {
   test(`scheda particella, navigazione e documenti a ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 960 });
     await page.addInitScript(() => localStorage.setItem("gaia.access_token", "test-particella"));
+    let pdfRequests = 0;
     await page.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path === "/api/catasto/documents/sister-1/download") {
+        pdfRequests += 1;
+        expect(route.request().headers().authorization).toBe("Bearer test-particella");
+        return route.fulfill({ contentType: "application/pdf", path: "tests/fixtures/notice-preview.pdf" });
+      }
       if (path === "/api/gis/scheda-territoriale/territoriale-1/pdf") {
         return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
       }
@@ -71,19 +78,39 @@ for (const { width, withDocuments } of [
     await expect(breadcrumb.getByRole("link", { name: "Particelle", exact: true })).toHaveAttribute("href", "/catasto/particelle");
     const summary = page.getByRole("article").filter({ has: heading });
     await expect(summary.getByRole("button", { name: "Sincronizza con Capacitas" })).toBeVisible();
-    const sisterLink = summary.getByRole("link", { name: "Apri visura PDF" });
+    const sisterButton = summary.getByRole("button", { name: "Apri visura PDF" });
     const generate = summary.getByRole("button", { name: "Genera scheda territoriale" });
 
     if (withDocuments) {
-      await expect(sisterLink).toHaveAttribute("href", "/catasto/documents/sister-1");
-      await expect(summary.getByText(/Sister · /)).toBeVisible();
+      await expect(sisterButton).toHaveAttribute("aria-expanded", "false");
+      expect(pdfRequests).toBe(0);
+      await sisterButton.click();
+      const panel = page.getByRole("region", { name: "Anteprima visura SISTER" });
+      await expect(panel.getByTitle("PDF della visura SISTER")).toHaveAttribute("src", /^blob:/);
+      await expect(panel.getByRole("link", { name: "Scarica PDF" })).toHaveAttribute("href", /^blob:/);
+      await expect(panel.getByRole("button", { name: "Schermo intero" })).toBeVisible();
+      const requestsAfterOpen = pdfRequests;
+      expect(requestsAfterOpen).toBeGreaterThan(0);
+      const downloading = page.waitForEvent("download");
+      await panel.getByRole("link", { name: "Scarica PDF" }).click();
+      expect((await downloading).suggestedFilename()).toBe("visura-sister-1.pdf");
+      await panel.getByRole("button", { name: "Schermo intero" }).click();
+      await expect.poll(() => page.evaluate(() => document.fullscreenElement?.tagName)).toBe("IFRAME");
+      await page.evaluate(() => document.exitFullscreen());
+      await expect(page).toHaveURL(new RegExp(detailPath + "$"));
+      expect(pdfRequests).toBe(requestsAfterOpen);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await summary.getByRole("button", { name: "Chiudi visura PDF" }).click();
+      await expect(panel).toHaveCount(0);
+      await expect(summary.getByText(/SISTER · Archiviata il/)).toBeVisible();
       await expect(page.getByRole("button", { name: "Genera scheda territoriale" })).toHaveCount(1);
       const created = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/gis/scheda-territoriale"));
       await generate.click();
       expect((await created).postDataJSON()).toEqual({ particella_id: parcelId });
       await expect(summary.getByRole("link", { name: "Scarica scheda territoriale PDF" })).toHaveAttribute("href", /^blob:/);
     } else {
-      await expect(sisterLink).toHaveCount(0);
+      await expect(sisterButton).toHaveCount(0);
+      await expect(summary.getByText("Nessuna visura archiviata per questa particella.")).toBeVisible();
       await expect(generate).toHaveCount(0);
     }
 

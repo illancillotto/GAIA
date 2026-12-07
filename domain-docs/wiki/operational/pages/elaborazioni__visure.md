@@ -25,7 +25,7 @@ La modale mantiene il contesto operativo della pagina e offre comunque il fallba
 
 ## Consultare una visura dalla scheda Catasto
 
-Apri la [scheda della particella](catasto__particelle.md) e seleziona **Apri visura PDF**. L'azione compare quando l'archivio dell'utente contiene una visura per immobile del Catasto Terreni corrispondente alla particella. La scheda mostra la data di archiviazione del PDF disponibile più recente. Dal visualizzatore è possibile scaricarlo.
+Apri la [scheda della particella](catasto__particelle.md) e seleziona **Apri visura PDF** per consultare sotto il riepilogo la visura per immobile del Catasto Terreni più recente disponibile. La testata mostra la data di archiviazione. Dal pannello puoi aprire il PDF a schermo intero o scaricarlo.
 
 ## Dati utili
 
