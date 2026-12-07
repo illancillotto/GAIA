@@ -332,7 +332,6 @@ export function getModuleSections({
             ...(canManageCatastoAdmin
               ? [item("/catasto/punti-consegna-configurazione", LockIcon, "Config. punti consegna", { match: "prefix" })]
               : []),
-            item("/utenze", UserIcon, "Utenze", { match: "prefix" }),
           ],
         },
         {

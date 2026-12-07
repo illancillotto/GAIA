@@ -61189,7 +61189,7 @@
       "cognitive": 1,
       "cyclomatic": 2,
       "end_line": 343,
-      "fingerprint": "7f8cafdd01a84d43",
+      "fingerprint": "ada86609b008c9cb",
       "kind": "function",
       "line": 340,
       "loc": 4,
@@ -61630,7 +61630,7 @@
       "cognitive": 1,
       "cyclomatic": 2,
       "end_line": 398,
-      "fingerprint": "5e104d1c14ae82ca",
+      "fingerprint": "0a7ae3d0ed272e8d",
       "kind": "function",
       "line": 394,
       "loc": 5,
@@ -200294,7 +200294,7 @@
       "cognitive": 0,
       "cyclomatic": 1,
       "end_line": 53,
-      "fingerprint": "f81fe6b12ba350a3",
+      "fingerprint": "9d906a1731ad5d96",
       "kind": "react_component",
       "line": 14,
       "loc": 40,
@@ -265463,11 +265463,11 @@
     {
       "cognitive": 49,
       "cyclomatic": 26,
-      "end_line": 493,
-      "fingerprint": "acf178cdada0af13",
+      "end_line": 492,
+      "fingerprint": "9fa503d16b1b2377",
       "kind": "function",
       "line": 254,
-      "loc": 239,
+      "loc": 238,
       "name": "getModuleSections",
       "nesting": 1,
       "params": 1,
@@ -265495,7 +265495,7 @@
           "scope": "callable",
           "severity": "error",
           "threshold": 80,
-          "value": 239
+          "value": 238
         }
       ]
     },
@@ -376204,7 +376204,7 @@
       "cyclomatic_sum": 0,
       "dependency_count": 5,
       "imports": 5,
-      "loc": 51,
+      "loc": 52,
       "violations": []
     },
     "backend/app/modules/presenze/router/__init__.py": {
@@ -391685,12 +391685,12 @@
       "callables": 26,
       "cognitive_max": 49,
       "cognitive_sum": 63,
-      "complexity_density": 0.270042,
+      "complexity_density": 0.270613,
       "cyclomatic_max": 26,
       "cyclomatic_sum": 65,
       "dependency_count": 10,
       "imports": 10,
-      "loc": 474,
+      "loc": 473,
       "useEffect": 0,
       "useReducer": 0,
       "useState": 0,
@@ -399057,10 +399057,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-07T15:42:41.476303+00:00",
+  "generated_at": "2026-12-07T16:08:39.010911+00:00",
   "provenance": {
-    "repo_root": "/media/cbo/ARCHIVIO_SSD/CursorProjects/GAIA-scarichi",
-    "source_commit": "00c369833d6f1e9060eea3c5b618716567e5fc44",
+    "repo_root": "/home/cbo/CursorProjects/GAIA-scarichi",
+    "source_commit": "da5848235b261efd15dcbe7eace85b983250d3c7",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -399090,5 +399090,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "00c369833d6f1e9060eea3c5b618716567e5fc44"
+  "source_commit": "da5848235b261efd15dcbe7eace85b983250d3c7"
 }
