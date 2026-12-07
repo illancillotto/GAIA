@@ -24,6 +24,8 @@ L'API sorgente continua ad applicare i propri controlli di accesso.
 | `search_gaia` | `/api/search` | Utenze, Catasto e Ruolo; `utenze.subjects`, `catasto.dashboard`, `ruolo.avvisi`, tutti obbligatori |
 | `get_subject` | `/utenze/subjects/{record_id}` | `utenze` / `utenze.subjects` |
 | `get_role_notice` | `/ruolo/avvisi/{record_id}` | `ruolo` / `ruolo.avvisi` |
+| `list_drainage_years` | `/ruolo/scarichi/years` | `ruolo` / `ruolo.scarichi.view` |
+| `get_drainage_position` | `/ruolo/scarichi/subjects/{record_id}` | `ruolo` / `ruolo.scarichi.view` |
 | `search_parcels` | `/catasto/parcels` | `ruolo` / `ruolo.avvisi`, coerente con l'API esistente |
 | `search_assets` | `/api/dotazioni/assets` | `dotazioni` / `dotazioni.view` |
 | `get_asset` | `/api/dotazioni/assets/{record_id}` | `dotazioni` / `dotazioni.view` |

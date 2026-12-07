@@ -1,0 +1,40 @@
+# API, MCP e interfaccia
+
+Prefisso `/ruolo/scarichi`. Importi e superfici sono testo decimale.
+Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
+
+| Permesso | Ruolo minimo | Operazioni |
+| --- | --- | --- |
+| `ruolo.scarichi.view` | viewer | Letture e download |
+| `ruolo.scarichi.manage` | reviewer | Annualità, copia, indici, superfici, contribuenti, importazione, calcolo, simulazione, bozze |
+| `ruolo.scarichi.approve` | admin | Importo e atti, verifica, autorizzazione, approvazione, rollback, definitivo, protocollo, annullamento |
+
+| Metodo e percorso | Uso |
+| --- | --- |
+| `GET, POST /years` | Elenco e creazione |
+| `GET, PATCH /years/{year}` | Dettaglio; importo, atti, testi, chiusura |
+| `PUT /years/{year}/clearance` | Autorizza o revoca l'emissione |
+| `POST /years/{year}/copy`, `/verify`, `/simulate` | Copia selettiva, verifica, simulazione |
+| `PUT /years/{year}/indexes`, `/payers/{cf}` | Indici e contribuenti |
+| `GET, POST /years/{year}/areas`, `PUT …/areas/{id}` | Superfici |
+| `GET /years/{year}/audit` | Storico |
+| `POST /years/{year}/imports` | Caricamento in anteprima (massimo 20 MB) |
+| `GET /imports/{id}`, `/anomalies.csv`; `POST …/confirm`, `/rollback` | Importazione |
+| `POST /runs` | Calcolo di più anni, errori isolati |
+| `GET /runs/{id}`, `/export.csv`, `/payers/{cf}`, `/compare/{altro}?threshold=` | Consultazione e confronto |
+| `POST /runs/{id}/approve` | Approvazione |
+| `GET /matrix`, `/subjects/{uuid}` | Posizioni pluriennali |
+| `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP |
+| `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
+
+## MCP
+
+`list_drainage_years` e `get_drainage_position` leggono le API con i permessi
+dell'utente. Nessuno strumento scrive, approva o genera avvisi.
+
+## Interfaccia
+
+- **Annualità**: riepilogo, calcolo multiplo, dettaglio con dati e atti, importazione,
+  superfici, contribuenti, indici, riparti e storico.
+- **Posizioni pluriennali**: contribuenti per anni, con tante colonne quante sono le annualità.
+- **Avvisi**: PDF, ZIP, definitivo, protocollo, annullamento.
