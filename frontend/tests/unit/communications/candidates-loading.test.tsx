@@ -24,8 +24,8 @@ it("debounces typing, aborts obsolete requests and reuses catalogs across search
   expect(api.mock.calls.at(-1)![1]).toContain("q=montisci");
   expect(originalSignal.aborted).toBe(true);
   expect(result.current.loading).toBe(false);
-  await act(async () => result.current.setPage(2));
-  expect(api.mock.calls.at(-1)![1]).toContain("page=2");
+  await act(async () => result.current.list.loadMore());
+  expect(api.mock.calls.some(call => call[1].includes("candidates?page=2&"))).toBe(true);
   expect(api.mock.calls.filter(call => call[1] === "/accounts")).toHaveLength(1);
   expect(api.mock.calls.filter(call => call[1] === "/templates")).toHaveLength(1);
   await act(async () => result.current.reload());
@@ -51,7 +51,7 @@ it("ignores late success and errors after a filter change or unmount", async () 
   const { result, unmount } = renderHook(() => useCandidates("token", "pec", false));
   const oldResolve = resolveList;
   const oldReject = rejectList;
-  await act(async () => result.current.setPage(2));
+  await act(async () => result.current.setFilters(value => ({ ...value, state: "draft" })));
   await act(async () => oldResolve({ items: [candidate], total: 99 }));
   expect(result.current.data.items).toEqual([]);
   expect(result.current.loading).toBe(true);

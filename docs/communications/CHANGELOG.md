@@ -1,4 +1,10 @@
 # Changelog
+## 7 dicembre 2026 · Scorrimento continuo degli elenchi PEC ed Email
+
+- Gli elenchi caricano altri 25 avvisi avvicinandosi al fondo del riquadro. **Carica altri** resta disponibile da tastiera e diventa **Riprova** dopo un errore. Il conteggio mostra gli avvisi caricati e il totale.
+- L’aggiornamento degli stati ricarica tutte le righe già mostrate e mantiene la posizione. Se il totale cambia o una riga si ripete, l’elenco caricato viene riletto dall’inizio. Il cambio di filtro riparte dal primo avviso.
+- Il controllo automatico segue al massimo 25 invii in coda o in corso, a partire dal messaggio aperto. API invariata; il Registro invii resta a pagine.
+
 ## 1 dicembre 2026 · Modifica avviso
 
 Il flusso crea copie per eredi o coobbligati di avvisi GAIA definitivi,
