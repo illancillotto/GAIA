@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -15,11 +17,20 @@ from app.db.base import Base
 from app.main import app
 from app.models.application_user import ApplicationUser, ApplicationUserRole
 from app.models.catasto import CatastoDocument
-from app.models.catasto_phase1 import CatImportBatch, CatParticella, CatUtenzaIntestatario, CatUtenzaIrrigua
+from app.models.catasto_phase1 import (
+    CatImportBatch,
+    CatParticella,
+    CatUtenzaIntestatario,
+    CatUtenzaIrrigua,
+)
 from app.modules.ruolo.models import RuoloAvviso, RuoloImportJob
 from app.modules.search.service import search_operational
-from app.modules.utenze.models import AnagraficaCompany, AnagraficaPaymentNotice, AnagraficaPerson, AnagraficaSubject
-
+from app.modules.utenze.models import (
+    AnagraficaCompany,
+    AnagraficaPaymentNotice,
+    AnagraficaPerson,
+    AnagraficaSubject,
+)
 
 engine = create_engine(
     "sqlite://",
@@ -78,6 +89,20 @@ def _create_user(
 def _auth_headers(username: str) -> dict[str, str]:
     response = client.post("/auth/login", json={"username": username, "password": "secret123"})
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@contextmanager
+def _recorded_search_queries() -> Generator[list[str], None, None]:
+    statements = []
+
+    def capture_statement(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", capture_statement)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", capture_statement)
 
 
 def _seed_search_rows(user_id: int) -> None:
@@ -255,6 +280,74 @@ def test_operational_search_is_available_under_api_prefix() -> None:
     payload = response.json()
     assert payload["query"] == "rossi"
     assert payload["items"]
+
+
+def test_home_suggestions_skip_notice_queries_until_six_consecutive_digits() -> None:
+    user = _create_user("search-home-suggestions")
+    _seed_search_rows(user.id)
+    with TestingSessionLocal() as db:
+        db.scalars(select(AnagraficaPaymentNotice)).one().source_notice_id = "avviso-012345"
+        db.scalars(select(RuoloAvviso).where(RuoloAvviso.nominativo_raw == "Rossi Mario")).one().codice_cnc = "AVVISO-012345"
+        db.commit()
+    headers = _auth_headers("search-home-suggestions")
+    full = client.get("/search", params={"q": "Rossi", "limit": 20}, headers=headers).json()
+    notice_types = {"payment_notice", "avviso"}
+    assert {item["type"] for item in full["items"]} >= notice_types
+
+    with _recorded_search_queries() as statements:
+        for query, include_notices in (("Rossi", False), ("01234", False), ("012 345", False), ("avviso 012345", True)):
+            statements.clear()
+            response = client.get("/search", params={"q": query, "limit": 20, "suggestions": True}, headers=headers)
+            assert response.status_code == 200
+            items = response.json()["items"]
+            assert {item["type"] for item in items} & notice_types == (notice_types if include_notices else set())
+            if query == "Rossi":
+                assert items == [item for item in full["items"] if item["type"] not in notice_types]
+                assert response.json()["modules"] == full["modules"]
+            for table in ("ana_payment_notices", "ruolo_avvisi"):
+                assert sum(f"FROM {table}" in stmt for stmt in statements) == int(include_notices)
+            parcel_queries = [stmt.split("FROM cat_particelle", 1)[0] for stmt in statements if "FROM cat_particelle" in stmt]
+            assert len(parcel_queries) == 3
+            assert all("cat_particelle.geometry" not in stmt and "cat_particelle.cfm" in stmt for stmt in parcel_queries)
+
+
+@pytest.mark.parametrize(
+    ("module_utenze", "module_ruolo", "expected_types"),
+    [(True, True, {"payment_notice", "avviso"}), (True, False, {"payment_notice"}),
+     (False, True, {"avviso"}), (False, False, set())],
+)
+@pytest.mark.parametrize("number", ["0123456789", "01.12345678901234"])
+def test_numeric_suggestions_use_only_authorized_exact_notice_queries(
+    module_utenze: bool, module_ruolo: bool, expected_types: set[str], number: str
+) -> None:
+    user = _create_user("search-exact-notice", module_utenze=module_utenze, module_ruolo=module_ruolo)
+    _seed_search_rows(user.id)
+    with TestingSessionLocal() as db:
+        db.scalars(select(AnagraficaPaymentNotice)).one().source_notice_id = number
+        db.scalars(select(RuoloAvviso).where(RuoloAvviso.nominativo_raw == "Rossi Mario")).one().codice_cnc = number
+        db.commit()
+    headers = _auth_headers("search-exact-notice")
+
+    with _recorded_search_queries() as exact_sql:
+        exact = client.get("/search", params={"q": number, "suggestions": True}, headers=headers)
+    assert exact.status_code == 200
+    items = exact.json()["items"]
+    assert {item["type"] for item in items} == expected_types
+    assert all(item["score"] == 100 and item["title"].endswith(number) for item in items)
+    assert any("ana_payment_notices.source_notice_id =" in stmt for stmt in exact_sql) == module_utenze
+    assert any("ruolo_avvisi.codice_cnc =" in stmt for stmt in exact_sql) == module_ruolo
+    assert not any("LIKE" in stmt and ("FROM ruolo_avvisi" in stmt or "FROM ana_payment_notices" in stmt) for stmt in exact_sql)
+    assert any("FROM cat_particelle" in stmt for stmt in exact_sql) == (not expected_types)
+
+    with _recorded_search_queries() as fallback_sql:
+        partial_number = number.rsplit(".", 1)[-1][:6]
+        partial = client.get("/search", params={"q": partial_number, "suggestions": True}, headers=headers)
+        complete = client.get("/search", params={"q": number}, headers=headers)
+    assert partial.status_code == complete.status_code == 200
+    assert {item["id"] for item in items} <= {item["id"] for item in partial.json()["items"]}
+    assert {item["id"] for item in items} <= {item["id"] for item in complete.json()["items"]}
+    assert sum("LIKE" in stmt and "FROM ruolo_avvisi" in stmt for stmt in fallback_sql) == 2 * module_ruolo
+    assert sum("LIKE" in stmt and "FROM ana_payment_notices" in stmt for stmt in fallback_sql) == 2 * module_utenze
 
 
 def test_operational_search_ranks_linked_utenza_first_for_tax_identifiers() -> None:

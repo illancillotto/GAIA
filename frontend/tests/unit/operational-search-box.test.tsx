@@ -148,7 +148,11 @@ describe("OperationalSearchBox compact mode", () => {
       await vi.advanceTimersByTimeAsync(180);
     });
 
-    expect(mocks.searchOperational).toHaveBeenLastCalledWith("token", "porcu alberto", { limit: 30 });
+    expect(mocks.searchOperational).toHaveBeenLastCalledWith("token", "porcu alberto", {
+      limit: 30,
+      suggestions: false,
+      signal: expect.any(AbortSignal),
+    });
     expect(screen.getByRole("heading", { name: "Risultati per “porcu alberto”" })).toBeInTheDocument();
     vi.useRealTimers();
   });
@@ -204,6 +208,50 @@ describe("OperationalSearchBox compact mode", () => {
     expect(screen.getByText("Dettaglio cliente")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
     expect(mocks.push).toHaveBeenCalledWith("/search?q=cliente");
+    vi.useRealTimers();
+  });
+
+  test.each(["success", "error"] as const)("ignores a late %s after aborting the home suggestions", async (outcome) => {
+    vi.useFakeTimers();
+    const subject = { id: "person-1", module: "utenze", type: "subject_person", title: "Rossi Mario", subtitle: "Utenze", href: "/utenze/person-1" };
+    const notice = { id: "notice-1", module: "ruolo", type: "avviso", title: "Avviso Rossi", subtitle: "Ruolo", href: "/ruolo/avvisi/notice-1" };
+    let finish!: () => void;
+    mocks.searchOperational.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => outcome === "success"
+        ? resolve({ items: [{ ...subject, title: "Risultato superato" }] })
+        : reject(new Error("Richiesta superata"));
+    }));
+    mocks.searchOperational.mockResolvedValueOnce({ items: [subject] });
+    mocks.searchOperational.mockResolvedValueOnce({ items: [subject, notice] });
+
+    render(<OperationalSearchBox currentUser={adminUser} grantedSectionKeys={[]} variant="hero" />);
+    const input = screen.getByPlaceholderText("Cerca utenza, ruolo, catasto o coordinate…");
+    fireEvent.change(input, { target: { value: "ross" } });
+    await act(() => vi.advanceTimersByTimeAsync(180));
+    const signal = mocks.searchOperational.mock.calls[0][2].signal as AbortSignal;
+    expect(signal.aborted).toBe(false);
+
+    fireEvent.change(input, { target: { value: "rossi" } });
+    expect(signal.aborted).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(180));
+    expect(mocks.searchOperational).toHaveBeenLastCalledWith("token", "rossi", {
+      limit: 8,
+      suggestions: true,
+      signal: expect.any(AbortSignal),
+    });
+    expect(screen.getByText("Rossi Mario")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Vedi tutti i risultati" }));
+    await act(() => vi.advanceTimersByTimeAsync(180));
+    expect(mocks.searchOperational).toHaveBeenLastCalledWith("token", "rossi", {
+      limit: 30,
+      suggestions: false,
+      signal: expect.any(AbortSignal),
+    });
+    await act(async () => finish());
+    expect(screen.getByRole("dialog")).toHaveTextContent("Avviso Rossi");
+    expect(screen.queryByText("Risultato superato")).not.toBeInTheDocument();
+    expect(screen.queryByText("Richiesta superata")).not.toBeInTheDocument();
     vi.useRealTimers();
   });
 

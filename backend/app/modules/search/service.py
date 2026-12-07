@@ -1,16 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+import re
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.models.application_user import ApplicationUser
 from app.models.catasto import CatastoDocument
 from app.models.catasto_phase1 import CatParticella, CatUtenzaIntestatario, CatUtenzaIrrigua
 from app.modules.ruolo.models import RuoloAvviso
 from app.modules.search.schemas import (
+    OperationalSearchQuery,
     OperationalSearchResponse,
     OperationalSearchResult,
     SearchModule,
@@ -19,29 +21,68 @@ from app.modules.utenze.models import AnagraficaCompany, AnagraficaPaymentNotice
 
 _MODULE_PRIORITY: dict[SearchModule, int] = {"utenze": 0, "ruolo": 1, "catasto": 2}
 _SUBJECT_RESULT_TYPES = frozenset({"subject_person", "subject_company"})
+_NOTICE_NUMBER = re.compile(r"[0-9]{6}")
+_EXACT_NOTICE_CODE = re.compile(r"(?:[0-9]{2}\.)?[0-9]{6,}")
+_INCASS_NOTICES = select(AnagraficaPaymentNotice).order_by(
+    AnagraficaPaymentNotice.anno.desc().nullslast(), AnagraficaPaymentNotice.updated_at.desc()
+)
+_RUOLO_AVVISI = select(RuoloAvviso).order_by(RuoloAvviso.anno_tributario.desc(), RuoloAvviso.codice_cnc)
+_PARCEL_SEARCH_FIELDS = (
+    CatParticella.id,
+    CatParticella.nome_comune,
+    CatParticella.foglio,
+    CatParticella.particella,
+    CatParticella.subalterno,
+    CatParticella.cfm,
+    CatParticella.nome_distretto,
+)
+_SearchSource = Callable[[Session, str, int], list[OperationalSearchResult]]
 
 
-def search_operational(db: Session, current_user: ApplicationUser, query: str, limit: int = 12) -> OperationalSearchResponse:
-    normalized = _normalize_query(query)
+def search_operational(
+    db: Session, current_user: ApplicationUser, query: str | OperationalSearchQuery, limit: int = 12
+) -> OperationalSearchResponse:
+    request = OperationalSearchQuery.model_construct(q=query, limit=limit) if isinstance(query, str) else query
+    normalized = _normalize_query(request.q)
     if not normalized:
         return OperationalSearchResponse(query="", items=[], total=0, modules=[])
-
-    module_hits: list[OperationalSearchResult] = []
-    modules: list[SearchModule] = []
-    per_module_limit = max(limit, 3)
-
-    if _can_search_module(current_user, "utenze"):
-        modules.append("utenze")
-        module_hits.extend(_search_utenze(db, normalized, per_module_limit))
-    if _can_search_module(current_user, "ruolo"):
-        modules.append("ruolo")
-        module_hits.extend(_search_ruolo(db, normalized, per_module_limit))
-    if _can_search_module(current_user, "catasto"):
-        modules.append("catasto")
-        module_hits.extend(_search_catasto(db, normalized, per_module_limit))
-
-    items = _sort_results(module_hits, limit)
+    modules = [module for module in _MODULE_PRIORITY if _can_search_module(current_user, module)]
+    hits = _search_hits(db, normalized, request, modules)
+    items = _sort_results(hits, request.limit)
     return OperationalSearchResponse(query=normalized, items=items, total=len(items), modules=modules)
+
+
+def _search_hits(
+    db: Session, query: str, request: OperationalSearchQuery, modules: list[SearchModule]
+) -> list[OperationalSearchResult]:
+    limit = max(request.limit, 3)
+    if request.suggestions and _EXACT_NOTICE_CODE.fullmatch(query):
+        exact = _collect_hits(db, query, limit, modules, {
+            "utenze": (_search_exact_payment_notices,),
+            "ruolo": (_search_exact_ruolo,),
+        })
+        if exact:
+            return exact
+    return _collect_hits(db, query, limit, modules, _search_sources(query, request.suggestions))
+
+
+def _search_sources(query: str, suggestions: bool) -> dict[SearchModule, tuple[_SearchSource, ...]]:
+    include_notices = not suggestions or _NOTICE_NUMBER.search(query) is not None
+    return {
+        "utenze": (_search_utenze, _search_payment_notices) if include_notices else (_search_utenze,),
+        "ruolo": (_search_ruolo,) if include_notices else (),
+        "catasto": (_search_catasto,),
+    }
+
+
+def _collect_hits(
+    db: Session, query: str, limit: int, modules: list[SearchModule], sources: dict[SearchModule, tuple[_SearchSource, ...]]
+) -> list[OperationalSearchResult]:
+    hits: list[OperationalSearchResult] = []
+    for module in modules:
+        for search in sources.get(module, ()):
+            hits.extend(search(db, query, limit))
+    return hits
 
 
 def _normalize_query(query: str) -> str:
@@ -170,9 +211,12 @@ def _search_utenze(db: Session, query: str, limit: int) -> list[OperationalSearc
             )
         )
 
+    return hits
+
+
+def _search_payment_notices(db: Session, query: str, limit: int) -> list[OperationalSearchResult]:
     notices = db.scalars(
-        select(AnagraficaPaymentNotice)
-        .where(
+        _INCASS_NOTICES.where(
             or_(
                 _contains(AnagraficaPaymentNotice.source_notice_id, query),
                 _contains(AnagraficaPaymentNotice.codice_fiscale, query),
@@ -189,32 +233,33 @@ def _search_utenze(db: Session, query: str, limit: int) -> list[OperationalSearc
                 ),
             )
         )
-        .order_by(AnagraficaPaymentNotice.anno.desc().nullslast(), AnagraficaPaymentNotice.updated_at.desc())
         .limit(limit)
     ).all()
-    for notice in notices:
-        href = f"/utenze/{notice.subject_id}" if notice.subject_id else "/utenze/import#utenze-soggetti"
-        hits.append(
-            OperationalSearchResult(
-                id=str(notice.id),
-                module="utenze",
-                type="payment_notice",
-                title=f"Avviso inCASS {notice.source_notice_id}",
-                subtitle="Utenze · Avviso pagamento",
-                description=_clean_parts(notice.display_name, notice.anno, notice.stato_label),
-                href=href,
-                score=_score(query, [notice.source_notice_id, notice.codice_fiscale, notice.partita_iva, notice.display_name]),
-                metadata={"subject_id": str(notice.subject_id) if notice.subject_id else None, "anno": notice.anno},
-            )
-        )
+    return [_payment_notice_hit(notice, query) for notice in notices]
 
-    return hits
+
+def _search_exact_payment_notices(db: Session, query: str, limit: int) -> list[OperationalSearchResult]:
+    notices = db.scalars(_INCASS_NOTICES.where(AnagraficaPaymentNotice.source_notice_id == query).limit(limit)).all()
+    return [_payment_notice_hit(notice, query) for notice in notices]
+
+
+def _payment_notice_hit(notice: AnagraficaPaymentNotice, query: str) -> OperationalSearchResult:
+    return OperationalSearchResult(
+        id=str(notice.id),
+        module="utenze",
+        type="payment_notice",
+        title=f"Avviso inCASS {notice.source_notice_id}",
+        subtitle="Utenze · Avviso pagamento",
+        description=_clean_parts(notice.display_name, notice.anno, notice.stato_label),
+        href=f"/utenze/{notice.subject_id}" if notice.subject_id else "/utenze/import#utenze-soggetti",
+        score=_score(query, [notice.source_notice_id, notice.codice_fiscale, notice.partita_iva, notice.display_name]),
+        metadata={"subject_id": str(notice.subject_id) if notice.subject_id else None, "anno": notice.anno},
+    )
 
 
 def _search_ruolo(db: Session, query: str, limit: int) -> list[OperationalSearchResult]:
     avvisi = db.scalars(
-        select(RuoloAvviso)
-        .where(
+        _RUOLO_AVVISI.where(
             or_(
                 _contains(RuoloAvviso.codice_cnc, query),
                 _contains(RuoloAvviso.codice_utenza, query),
@@ -231,30 +276,35 @@ def _search_ruolo(db: Session, query: str, limit: int) -> list[OperationalSearch
                 ),
             )
         )
-        .order_by(RuoloAvviso.anno_tributario.desc(), RuoloAvviso.codice_cnc)
         .limit(limit)
     ).all()
-    return [
-        OperationalSearchResult(
-            id=str(avviso.id),
-            module="ruolo",
-            type="avviso",
-            title=f"Avviso {avviso.codice_cnc}",
-            subtitle=f"Ruolo · {avviso.anno_tributario}",
-            description=_clean_parts(avviso.nominativo_raw, avviso.codice_fiscale_raw, avviso.codice_utenza),
-            href=f"/ruolo/avvisi/{avviso.id}",
-            score=_score(query, [avviso.codice_cnc, avviso.codice_utenza, avviso.codice_fiscale_raw, avviso.nominativo_raw]),
-            metadata={"anno_tributario": avviso.anno_tributario, "subject_id": str(avviso.subject_id) if avviso.subject_id else None},
-        )
-        for avviso in avvisi
-    ]
+    return [_ruolo_avviso_hit(avviso, query) for avviso in avvisi]
+
+
+def _search_exact_ruolo(db: Session, query: str, limit: int) -> list[OperationalSearchResult]:
+    avvisi = db.scalars(_RUOLO_AVVISI.where(RuoloAvviso.codice_cnc == query).limit(limit)).all()
+    return [_ruolo_avviso_hit(avviso, query) for avviso in avvisi]
+
+
+def _ruolo_avviso_hit(avviso: RuoloAvviso, query: str) -> OperationalSearchResult:
+    return OperationalSearchResult(
+        id=str(avviso.id),
+        module="ruolo",
+        type="avviso",
+        title=f"Avviso {avviso.codice_cnc}",
+        subtitle=f"Ruolo · {avviso.anno_tributario}",
+        description=_clean_parts(avviso.nominativo_raw, avviso.codice_fiscale_raw, avviso.codice_utenza),
+        href=f"/ruolo/avvisi/{avviso.id}",
+        score=_score(query, [avviso.codice_cnc, avviso.codice_utenza, avviso.codice_fiscale_raw, avviso.nominativo_raw]),
+        metadata={"anno_tributario": avviso.anno_tributario, "subject_id": str(avviso.subject_id) if avviso.subject_id else None},
+    )
 
 
 def _search_catasto(db: Session, query: str, limit: int) -> list[OperationalSearchResult]:
     hits: list[OperationalSearchResult] = []
 
     particelle = db.scalars(
-        select(CatParticella)
+        select(CatParticella).options(load_only(*_PARCEL_SEARCH_FIELDS))
         .where(
             or_(
                 _contains(CatParticella.foglio, query),
@@ -295,7 +345,7 @@ def _search_catasto(db: Session, query: str, limit: int) -> list[OperationalSear
 
     seen_particella_ids = {item.id for item in particelle}
     utenze_particelle = db.scalars(
-        select(CatParticella)
+        select(CatParticella).options(load_only(*_PARCEL_SEARCH_FIELDS))
         .join(CatUtenzaIrrigua, CatUtenzaIrrigua.particella_id == CatParticella.id)
         .where(
             or_(
@@ -339,7 +389,7 @@ def _search_catasto(db: Session, query: str, limit: int) -> list[OperationalSear
         )
 
     intestatari_particelle = db.scalars(
-        select(CatParticella)
+        select(CatParticella).options(load_only(*_PARCEL_SEARCH_FIELDS))
         .join(CatUtenzaIrrigua, CatUtenzaIrrigua.particella_id == CatParticella.id)
         .join(CatUtenzaIntestatario, CatUtenzaIntestatario.utenza_id == CatUtenzaIrrigua.id)
         .where(

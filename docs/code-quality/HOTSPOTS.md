@@ -12,6 +12,7 @@ La preparazione della richiesta visura porta `DetailContent` a 256/224
 e la funzione dedicata a 8/9. Con il ripristino condiviso dell’anteprima,
 `openPreviewFromBlob` rientra nelle soglie (8/7, 49 righe) e `DetailContent`
 scende a 255/223. La pagina ha 441 rami coperti su 441 e resta sopra soglia. Dettagli in `PROGRESS.md`.
+
 ## 2026-11-23 — Audit globale e filtri giorno nella matrice Presenze
 
 `PresenzeGiornalierePage` passa da 360/316 a 347/303 di cognitiva e
