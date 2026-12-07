@@ -718,7 +718,7 @@ describe("Ruolo pages", () => {
 
     await waitFor(() => expect(screen.getByText("Confronto tra ruolo inCASS, Excel Capacitas e calcolo GAIA.")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText("ROSSI MARIO")).toBeInTheDocument());
-    expect(screen.getByText("Priorita GAIA")).toBeInTheDocument();
+    expect(screen.getByText("Priorita GAIA", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("BIANCHI LUCA")).toBeInTheDocument();
     expect(screen.getByText("Allineato")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Esporta CSV" })).toHaveAttribute("href", "/api/ruolo/stats/calcolo-gaia/export?anno=2025&token=token");
