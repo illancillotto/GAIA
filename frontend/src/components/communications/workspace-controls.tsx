@@ -22,14 +22,31 @@ const scopeFilters = [
   ] },
 ] as const;
 
+function ScopeFilters({ workspace }: { workspace: Workspace }) {
+  const { filters, setPage, setFilters, setSelected, setMessage } = workspace;
+  function chooseVersion(value: string) {
+    setPage(1);
+    setFilters({ ...filters, prefer_interest: value });
+    setSelected(null);
+    setMessage(null);
+  }
+  return <>
+    {filters.prefer_interest && <label>Versioni dell’avviso PEC<select className="block rounded-lg border p-2" value={filters.prefer_interest} onChange={event => chooseVersion(event.target.value)}>
+      <option value="true">Preferisci la versione con interessi</option>
+      <option value="false">Mostra entrambe le versioni</option>
+    </select></label>}
+      {scopeFilters.map(({ key, label, options }) => <label key={key}>{label}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setPage(1); setFilters({ ...filters, [key]: event.target.value }); }}>
+        {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select></label>)}
+  </>;
+}
+
 function QuickCandidateFilters({ workspace }: { workspace: Workspace }) {
   const { filters, setFilters, setPage, status, refresh } = workspace;
   return <>
       <label>Cerca nominativo, CF o avviso<input className="block rounded-lg border p-2" value={filters.q} onChange={(event) => { setPage(1); setFilters({ ...filters, q: event.target.value }); }} /></label>
       {(["has_pec", "has_email"] as const).map((key) => <label key={key}>{key === "has_pec" ? "Presenza PEC" : "Presenza email"}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setPage(1); setFilters({ ...filters, [key]: event.target.value }); }}><option value="">Tutti</option><option value="true">Presente</option><option value="false">Assente</option></select></label>)}
-      {scopeFilters.map(({ key, label, options }) => <label key={key}>{label}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setPage(1); setFilters({ ...filters, [key]: event.target.value }); }}>
-        {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-      </select></label>)}
+      <ScopeFilters workspace={workspace} />
       <button className="btn-secondary" disabled={status.busy} onClick={() => void refresh()}>Aggiorna stati</button>
   </>;
 }
@@ -64,10 +81,15 @@ function CandidateNoticeCell({ item }: { item: Candidate }) {
   return <td className="break-words p-2 align-top">
     <strong className="block">{item.notice_number}</strong>
     {item.step_assigned && <span className="my-1 inline-block rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">In gestione a STEP</span>}
-    <span className="block text-slate-600">{item.batch_title}</span>
+    <span className="block text-slate-600">{item.batch_title} <strong>{item.interest_variant}</strong></span>
     <span className="mt-1 block">{candidateYears(item)} · {item.amount} €</span>
     <span className="mt-1 flex flex-wrap items-center gap-1">{item.document_state}<PaymentStatusBadges states={item.payment_state} /></span>
   </td>;
+}
+
+function CandidateDispatchStatus({ item, channel }: { item: Candidate; channel: Channel }) {
+  if (item.other_pec_state) return <span>Altra versione · <DispatchStatus channel="pec" state={item.other_pec_state} /></span>;
+  return <DispatchStatus channel={channel} state={item.communication_state} />;
 }
 
 function CandidateRow({ workspace, item, channel, canEdit }: { workspace: Workspace; item: Candidate; channel: Channel; canEdit: boolean }) {
@@ -86,7 +108,7 @@ function CandidateRow({ workspace, item, channel, canEdit }: { workspace: Worksp
     }}>
     <td className="p-2 align-top"><input type="checkbox" aria-label={`Seleziona ${item.notice_number}`} checked={isSelected} disabled={!canEdit || status.busy} onClick={(event) => event.stopPropagation()} onChange={(event) => { setMessage(null); setSelected(event.target.checked ? item : null); setCompose({ recipient: item[channel] || "", account_id: "", template_id: "", subject: "", body: "", expected_source_sha256: "" }); }} /></td>
     <CandidateNoticeCell item={item} />
-    <td className="break-words p-2 align-top"><strong className="block">{item.display_name}</strong><span className="block">{item.tax_code}</span><span className="my-1 block break-all">{item[channel] || "Da verificare"}</span><span className="block">{item.notification_state}</span><DispatchStatus channel={channel} state={item.communication_state} /><span className="block">{item.last_event_at}</span>{item.communication_state === "cancelled" && canEdit && <button type="button" className="btn-secondary" disabled={status.busy} onClick={(event) => { event.stopPropagation(); void open(item, true); }}>Nuova revisione</button>}</td>
+    <td className="break-words p-2 align-top"><strong className="block">{item.display_name}</strong><span className="block">{item.tax_code}</span><span className="my-1 block break-all">{item[channel] || "Da verificare"}</span><span className="block">{item.notification_state}</span><CandidateDispatchStatus item={item} channel={channel} /><span className="block">{item.last_event_at}</span>{item.communication_state === "cancelled" && canEdit && <button type="button" className="btn-secondary" disabled={status.busy} onClick={(event) => { event.stopPropagation(); void open(item, true); }}>Nuova revisione</button>}</td>
   </tr>;
 }
 
@@ -121,7 +143,7 @@ function EligibilityNotice({ workspace, selected, token, channel, superAdmin, te
 }) {
   const { compose } = workspace;
   return <>
-      {template.blocked && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900"><strong>Invio bloccato:</strong> {template.blocked}. Verifica la posizione nel Registro avvisi e aggiorna gli stati.</p>}
+      {template.blocked && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900"><strong>Invio bloccato:</strong> {template.blocked}. Verifica la posizione in Notifiche e recupero (STEP) e aggiorna gli stati.</p>}
       {superAdmin && (template.blocked || !template.templateId) && <EligibilityOverrideAction key={`${selected.id}:${channel}:${template.templateId}:${repair.revision}`} sourceId={selected.id} channel={channel} token={token} create={workspace.createOverride} ready={[template.textReady, !repair.busy, !workspace.status.busy, compose.expected_source_sha256, compose.recipient].every(Boolean)} />}
   </>;
 }

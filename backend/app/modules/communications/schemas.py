@@ -159,6 +159,7 @@ class CandidateFilters(Command):
     batch_id: UUID | None = None
     step_assigned: bool | None = None
     only_postal_sent: bool = False
+    prefer_interest: bool = True
     has_contact: bool | None = None
     has_pec: bool | None = None
     has_email: bool | None = None

@@ -21,7 +21,7 @@ it("selects notices across accounts and demands one qualification per original f
   mocks.request.mockImplementation((path: string) => {
     if (path === `${api}/avvisi/m`) return Promise.resolve(mario);
     if (path === `${api}/avvisi/p`) return Promise.resolve(paolo);
-    if (path.startsWith(`${api}/avvisi?q=`)) return Promise.resolve([mario, paolo]);
+    if (path.startsWith(`${api}/avvisi?q=`)) return Promise.resolve(path.endsWith("Sconosciuto") ? [] : [mario, paolo]);
     if (path === api) return Promise.resolve(draft);
     if (path.endsWith("/pubblica")) return Promise.resolve({ status: "generated" });
     throw new Error(path);
@@ -34,15 +34,21 @@ it("selects notices across accounts and demands one qualification per original f
   render(<CumulativeNoticeEditor token="test" itemId="m" />);
   expect(screen.getByRole("status")).toHaveTextContent("Caricamento");
   const query = await screen.findByRole("textbox", { name: /Cerca altri avvisi/ });
+  expect(screen.getByText("Aggiungi almeno un altro avviso.")).toBeVisible();
+  fireEvent.change(query, { target: { value: "Sconosciuto" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cerca avvisi" }));
+  expect(await screen.findByText("Nessun avviso trovato.")).toBeVisible();
   fireEvent.change(query, { target: { value: "Paolo" } });
   fireEvent.click(screen.getByRole("button", { name: "Cerca avvisi" }));
   expect(await screen.findByRole("button", { name: /M21 · Mario/ })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: /P22 · Paolo/ }));
-  expect(await screen.findByText(/2022 · Utenza/)).toBeVisible();
+  expect(await within(await screen.findByRole("list", { name: "Avvisi inclusi" })).findByText("2022")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Rimuovi avviso P22" }));
-  expect(screen.queryByText(/2022 · Utenza/)).toBeNull();
+  expect(within(screen.getByRole("list", { name: "Avvisi inclusi" })).queryByText("2022")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /P22 · Paolo/ }));
-  await screen.findByText(/2022 · Utenza/);
+  await within(await screen.findByRole("list", { name: "Avvisi inclusi" })).findByText("2022");
+  expect(within(screen.getByRole("complementary", { name: "Riepilogo cumulativo" })).getByText(/32,00/)).toBeVisible();
+  expect(screen.getByText("Seleziona almeno un destinatario in Utenze.")).toBeVisible();
   for (const name of ["Anna", "Luca"]) {
     fireEvent.click(screen.getByRole("button", { name: `Seleziona ${name}` }));
     const group = screen.getByRole("group", { name });
@@ -52,15 +58,19 @@ it("selects notices across accounts and demands one qualification per original f
   expect(screen.getAllByRole("group")).toHaveLength(2);
   const prepare = screen.getByRole("button", { name: "Prepara anteprime del cumulativo" });
   expect(prepare).toBeDisabled();
+  expect(screen.getByText("Indica tutte le qualifiche prima di proseguire.")).toBeVisible();
   for (const name of ["Anna", "Luca"]) {
     fireEvent.change(within(screen.getByRole("group", { name })).getByRole("combobox", { name: /Paolo/ }), { target: { value: "coobligor" } });
   }
   fireEvent.click(prepare);
   const save = await screen.findByRole("button", { name: "Salva cumulativo e ritira originali" });
   expect(save).toBeDisabled();
-  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toEqual({ sources: ["m", "p"], recipients: ["anna", "luca"].map(subject_id => ({ subject_id, roles: { mario: "heir", paolo: "coobligor" } })) });
+  expect(screen.getByText("Anteprime aperte · 0 di 2")).toBeVisible();
+  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toEqual({ sources: ["m", "p"], recipients: ["anna", "luca"].map(subject_id => ({ subject_id, roles: { mario: "heir", paolo: "coobligor" } })), notice_number: null });
   fireEvent.click(screen.getByRole("button", { name: "Anteprima per Anna" }));
   expect(await screen.findByTitle("Anteprima PDF del cumulativo")).toHaveAttribute("src", "blob:test");
+  expect(screen.getByText("Anteprime aperte · 1 di 2")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Riapri anteprima per Anna" })).toHaveAttribute("aria-pressed", "true");
   expect(save).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Anteprima per Luca" }));
   await waitFor(() => expect(save).toBeEnabled());
@@ -97,19 +107,21 @@ it("reports failed source lookups and allows the formation and approval of the d
   fireEvent.click(add);
   expect(await screen.findByRole("alert")).toHaveTextContent("Avviso già ritirato");
   fireEvent.click(add);
-  await screen.findByText(/2022 · Utenza/);
+  await within(await screen.findByRole("list", { name: "Avvisi inclusi" })).findByText("2022");
   fireEvent.click(screen.getByRole("button", { name: "Seleziona Luca" }));
   fireEvent.click(screen.getByRole("button", { name: "Rimuovi Luca" }));
   expect(screen.queryByRole("group", { name: "Luca" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Seleziona Anna" }));
-  for (const owner of [/Mario/, /Paolo/]) {
-    fireEvent.change(screen.getByRole("combobox", { name: owner }), { target: { value: "heir" } });
-  }
+  fireEvent.change(screen.getByRole("combobox", { name: /Mario/ }), { target: { value: "heir" } });
+  fireEvent.change(screen.getByRole("combobox", { name: /Paolo/ }), { target: { value: "new_holder" } });
   const prepare = screen.getByRole("button", { name: "Prepara anteprime del cumulativo" });
+  const manualNumber = screen.getByRole("textbox", { name: "Numero del nuovo avviso" });
+  fireEvent.change(manualNumber, { target: { value: "0012345" } });
   fireEvent.click(prepare);
   expect(await screen.findByRole("alert")).toHaveTextContent("Posizione già assegnata");
   fireEvent.click(prepare);
   const preview = await screen.findByRole("button", { name: "Anteprima per Anna" });
+  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toMatchObject({ notice_number: "0012345", recipients: [{ subject_id: "anna", roles: { [paolo.subject_id]: "new_holder" } }] });
   fireEvent.click(preview);
   expect(await screen.findByRole("alert")).toHaveTextContent("La qualifica completa non entra nello spazio del bollettino TD 896");
   fireEvent.click(preview);
@@ -124,7 +136,10 @@ it("reports failed source lookups and allows the formation and approval of the d
   fireEvent.click(save);
   expect(await screen.findByRole("alert")).toHaveTextContent("Importo aggiornato");
   fireEvent.click(screen.getByRole("button", { name: "Torna alla selezione" }));
-  expect(screen.getByText(/2022 · Utenza/)).toBeVisible();
+  expect(manualNumber).toHaveValue("0012345");
+  fireEvent.change(manualNumber, { target: { value: "" } });
+  expect(manualNumber).toHaveValue("");
+  expect(within(screen.getByRole("list", { name: "Avvisi inclusi" })).getByText("2022")).toBeVisible();
   const anna = screen.getByRole("group", { name: "Anna" });
   expect(within(anna).getByRole("combobox", { name: /Mario/ })).toHaveValue("heir");
 });
@@ -135,7 +150,7 @@ it("ignores a failed response for the previous original after navigating away", 
   mocks.request.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectOld = reject; })).mockResolvedValueOnce(paolo);
   const view = render(<CumulativeNoticeEditor token="test" itemId="old" />);
   view.rerender(<CumulativeNoticeEditor token="test" itemId="p" />);
-  await screen.findByText(/2022 · Utenza/);
+  await within(await screen.findByRole("list", { name: "Avvisi inclusi" })).findByText("2022");
   rejectOld(new Error("Risposta precedente"));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });

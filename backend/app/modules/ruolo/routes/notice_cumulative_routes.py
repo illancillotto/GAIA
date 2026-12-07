@@ -3,7 +3,7 @@
 from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_module, require_section
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
+from app.modules.ruolo.notice_cumulative_schemas import DraftInput
 from app.modules.ruolo.routes.poste_dispatch_routes import _command
 from app.modules.ruolo.services import notice_cumulative as cumulative
 from app.modules.ruolo.services import notice_cumulative_payment as payments
@@ -33,16 +34,6 @@ Database = Annotated[Session, Depends(get_db)]
 Hash = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
-class RecipientInput(BaseModel):
-    subject_id: UUID
-    roles: dict[UUID, Literal["heir", "coobligor"]] = Field(min_length=1, max_length=10)
-
-
-class DraftInput(BaseModel):
-    sources: list[UUID] = Field(min_length=2, max_length=10)
-    recipients: list[RecipientInput] = Field(min_length=1, max_length=12)
-
-
 class ApprovalInput(BaseModel):
     hashes: dict[UUID, Hash] = Field(min_length=1, max_length=12)
 
@@ -61,7 +52,7 @@ def source_details(identity: UUID, db: Database, user: Editor):
 
 @router.post("")
 def prepare(body: DraftInput, db: Database, user: Editor):
-    return _command(db, lambda: cumulative.prepare(db, body.sources, body.recipients, user.id))
+    return _command(db, lambda: cumulative.prepare(db, body, user.id))
 
 
 @router.get("/{identity}/anteprima/{item_id}")

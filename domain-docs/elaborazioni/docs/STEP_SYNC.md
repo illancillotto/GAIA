@@ -64,8 +64,9 @@ Regole del connettore (dal checkpoint dello scraper verificato):
 interessi: vengono aggiornati dall'elenco ma **non** fanno riscaricare la
 scheda. La verifica live del 2026-10-21 ha trovato 570 righe cambiate solo per
 interessi e una sola modifica reale (pagamento); il `sync` riapre quindi solo
-la scheda effettivamente cambiata. Una variazione che non tocca le colonne
-dell'elenco (es. solo una procedura) richiede `force_details`.
+la scheda effettivamente cambiata. Una variazione che interessa solo la scheda
+(per esempio una procedura) viene acquisita con la rilettura completa,
+disponibile manualmente e programmata ogni domenica quando l'autosync è attivo.
 
 ## Dati
 
@@ -148,14 +149,19 @@ Sul dataset del 2026-10-20 i riferimenti sono 7.355 gruppi documento/avviso;
    `raccolta-completa.zip`. Il job verifica i totali con `verification.json`
    prima di scrivere e ogni PDF con lo SHA-256 della scheda; reimportare lo
    stesso archivio non duplica nulla. Tempo misurato in locale: circa 50 s.
-5. Inserire la credenziale STEP, eseguire **Test login**, poi un `sync`.
+5. Come super admin, aprire **Elaborazioni → Credenziali → STEP**, inserire
+   la credenziale e usare **Test login**. Lo stesso tab mostra l'esito del
+   test. Poi avviare un `sync` da **Elaborazioni → STEP riscossione**.
    Misurato il 2026-10-21: elenco completo 336 pagine in circa 6 minuti.
 6. Facoltativo: autosync notturno con `STEP_AUTOSYNC_ENABLED=true` nel `.env`
    del worker STEP (`STEP_AUTOSYNC_TIME`, default `02:15`,
    `STEP_AUTOSYNC_TIMEZONE`, default `Europe/Rome`). Come l'auto import
    registry del worker principale, il controllo gira nel loop inattivo del
-   worker: un solo job `sync` al giorno dopo l'orario configurato, saltato se
-   un job STEP e attivo o se non c'e una credenziale attiva.
+   worker: un solo job `sync` per giorno locale dopo l'orario configurato.
+   Un job STEP già attivo rinvia la verifica al successivo ciclo inattivo del
+   worker. L'autosync richiede una credenziale attiva. La domenica il job
+   usa `force_details=true` senza limite di schede. Negli altri giorni si
+   rileggono soltanto le schede nuove o con variazioni rilevate dall'elenco.
 
 Variabili: `STEP_DOCUMENT_STORAGE_PATH` (default
 `/data/catasto/step/documents`), `STEP_IMPORT_ROOT` (default
@@ -232,6 +238,13 @@ Rilascio parziale, solo backend, come overlay dell'immagine in esercizio
 
 - menu Elaborazioni: voce **STEP riscossione** (sezioni del modulo in
   `frontend/src/components/layout/elaborazioni-navigation.ts`);
+- **Elaborazioni → Credenziali → STEP** per i super admin
+  (`/elaborazioni/settings#credenziali-step`). Il pannello usa le credenziali
+  cifrate già salvate in GAIA, con lo stesso pannello di Presenze INAZ.
+  **Nuova credenziale STEP** apre il modulo di inserimento. **Modifica** apre
+  il modulo per la credenziale salvata, con etichetta e utente precompilati.
+  Lasciare la password vuota per conservarla, oppure inserire quella nuova.
+  Il tab mostra l'esito dell'ultimo test di login;
 - dettaglio avviso ruolo `/ruolo/avvisi/{id}`: riquadro **Riscossione coattiva
   STEP** con i documenti collegati (`components/ruolo/step-avviso-card.tsx`,
   API `GET /elaborazioni/step/ruolo-avvisi/{id}`);

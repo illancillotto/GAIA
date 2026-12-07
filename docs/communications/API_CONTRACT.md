@@ -27,7 +27,7 @@ Le tre route Ruolo richiedono entrambi i moduli Ruolo e Utenze oltre a
 
 ## Candidati e comandi di collaudo · 30 novembre 2026
 
-`GET /communications/ruolo/candidates` restituisce `step_assigned` booleano per ogni riga. Il parametro opzionale omonimo seleziona gli avvisi con almeno una posizione in gestione STEP (`true`) oppure quelli senza (`false`). Se omesso, include entrambi. Le pagine operative inviano `false` all’apertura. Totale, paginazione e stato della comunicazione si riferiscono ai filtri applicati e al canale richiesto.
+`GET /communications/ruolo/candidates` restituisce `step_assigned` booleano per ogni riga. Il parametro opzionale omonimo seleziona gli avvisi con almeno una posizione in gestione STEP (`true`) oppure quelli senza (`false`). Con `false` sono incluse anche le copie cumulative con posizioni in gestione STEP, che mantengono il valore `true` nella risposta. Se omesso, include entrambi. Le pagine operative inviano `false` all’apertura. Totale, paginazione e stato della comunicazione si riferiscono ai filtri applicati e al canale richiesto.
 
 `payment_state=not_settled` filtra i candidati prima del conteggio e della paginazione. Esclude un avviso se ha almeno una posizione e tutte le posizioni risultano pagate o in eccedenza secondo lo stesso calcolo effettivo delle etichette. Avvisi senza posizioni o con almeno una posizione da verificare restano visibili. Il compositore PEC invia questo valore inizialmente. Con **Tutti** il parametro viene omesso.
 

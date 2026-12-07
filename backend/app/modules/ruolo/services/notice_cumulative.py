@@ -6,6 +6,7 @@ from hashlib import sha256
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.modules.ruolo.models import RuoloTributiNoticeNumber
 from app.modules.ruolo.models import RuoloTributiReminderBatch as Batch
@@ -16,6 +17,9 @@ from app.modules.ruolo.notice_cumulative_models import (
     CumulativeQualification,
     CumulativeRecipient,
 )
+from app.modules.ruolo.notice_cumulative_schemas import DraftInput
+from app.modules.ruolo.notice_qualification import recipient_qualification
+from app.modules.ruolo.notice_register_models import NoticeDocument
 from app.modules.ruolo.services import notice_cumulative_sources as sources
 from app.modules.ruolo.services import notice_recipient_copy as copies
 from app.modules.ruolo.services import poste_dispatch_recipient as postal
@@ -24,7 +28,13 @@ from app.modules.ruolo.services.notice_generation import register_batch_item
 from app.modules.ruolo.services.payer_assignments import load_payer
 from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict, DispatchNotFound
 from app.modules.ruolo.services.td896 import td896_customer_code
-from app.modules.ruolo.services.tributi_notice_registry import reserve_notice_number
+from app.modules.ruolo.services.tributi_notice_registry import (
+    MAX_NOTICE_PROGRESSIVE,
+    build_notice_identity_key,
+    next_notice_progressive,
+    notice_number_variants,
+    reserve_notice_number,
+)
 from app.modules.ruolo.services.tributi_reminder_service import (
     GAIA_PROPOSAL_TEMPLATE_KEY,
     REGISTERED_MAIL_NOTIFICATION_AMOUNT,
@@ -34,16 +44,31 @@ from app.modules.utenze.models import AnagraficaSubject
 from app.modules.utenze.services.electronic_contacts import contact_values
 
 
-def prepare(db, source_ids, recipients, actor_id):
-    selected = sources.load(db, source_ids)
-    people = _recipients(db, selected, recipients)
-    identity = uuid4()
-    now = datetime.now(UTC)
-    payload = _financial_payload(db, selected, identity, now)
+def prepare(db, selection: DraftInput, actor_id):
+    selected = sources.load(db, selection.sources)
+    people = _recipients(db, selected, selection.recipients)
+    identity, now = uuid4(), datetime.now(UTC)
+    payload = _financial_payload(db, _require_gaia_original(selected), identity, now)
+    payload["notice_number"] = selection.notice_number
     row = _new_notice(db, identity, actor_id, now, payload)
     row.draft = {"sources": selected, "recipients": people, "payload": payload}
-    db.flush()
+    _flush_draft(db)
     return view(row)
+
+
+def _flush_draft(db):
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        raise DispatchConflict(
+            "Numero di avviso non disponibile. Verifica il numero e riprova"
+        ) from exc
+
+
+def _require_gaia_original(selected):
+    if selected[0].get("ruolo_position"):
+        raise DispatchConflict("Apri un avviso definitivo GAIA per creare il cumulativo")
+    return selected
 
 
 def _financial_payload(db, selected, identity, now):
@@ -72,12 +97,7 @@ def _financial_payload(db, selected, identity, now):
 
 
 def _new_notice(db, identity, actor_id, now, payload):
-    number = reserve_notice_number(
-        db,
-        emission_year=now.year,
-        reference_years=payload["years"],
-        candidate={**payload, "codice_fiscale": f"CUMULATIVO{identity.hex}"},
-    )
+    number = _reserve_cumulative_number(db, identity, now.year, payload)
     fee = Decimal(payload["notification_amount"])
     total = Decimal(payload["saldo_amount"]) + fee
     payload.update(
@@ -103,6 +123,43 @@ def _new_notice(db, identity, actor_id, now, payload):
     return row
 
 
+def _reserve_cumulative_number(db, identity, emission_year, payload):
+    candidate = {**payload, "codice_fiscale": f"CUMULATIVO{identity.hex}"}
+    manual_number = payload["notice_number"]
+    if manual_number is None:
+        return reserve_notice_number(
+            db, emission_year=emission_year, reference_years=payload["years"], candidate=candidate
+        )
+    _ensure_number_available(db, manual_number)
+    progressive = next_notice_progressive(db, emission_year=emission_year)
+    if progressive > MAX_NOTICE_PROGRESSIVE:
+        raise DispatchConflict(f"Progressivi sollecito esauriti per l'anno {emission_year}")
+    reservation = RuoloTributiNoticeNumber(
+        emission_year=emission_year,
+        progressive=progressive,
+        notice_number=manual_number,
+        identity_key=build_notice_identity_key(
+            candidate, emission_year=emission_year, reference_years=payload["years"]
+        ),
+        status="reserved",
+    )
+    db.add(reservation)
+    _flush_draft(db)
+    return reservation
+
+
+def _ensure_number_available(db, number):
+    equivalent = notice_number_variants(number)
+    used = select(RuoloTributiNoticeNumber.id).where(
+        RuoloTributiNoticeNumber.notice_number.in_(equivalent),
+    ).union_all(
+        select(NoticeDocument.id).where(NoticeDocument.document_number.in_(equivalent)),
+        select(Item.id).where(Item.payload_json["notice_number"].as_string().in_(equivalent)),
+    )
+    if db.scalar(used.limit(1)) is not None:
+        raise DispatchConflict("Il numero di avviso o il codice di pagamento è già utilizzato")
+
+
 def _recipients(db, selected, recipients):
     original_ids = {source["subject_id"] for source in selected}
     names = {source["subject_id"]: source["name"] for source in selected}
@@ -123,10 +180,7 @@ def _recipient(db, value, original_ids, names):
     payer = load_payer(db, value.subject_id)
     if subject is None or subject.status != "active" or payer is None:
         raise DispatchConflict("Seleziona un destinatario attivo in Utenze")
-    labels = [
-        f"in qualità di {copies.QUALIFICATIONS[roles[key]]} di {names[key]}"
-        for key in sorted(roles)
-    ]
+    labels = [recipient_qualification(roles[key], names[key]) for key in sorted(roles)]
     qualification = "; ".join(labels)
     address = copies._postal_recipient(payer, qualification)
     if postal.recipient_problems(address) and not any(
@@ -224,7 +278,7 @@ def _publish_copies(db, row, original, recipients, pdfs, hashes):
                 CumulativePosition(
                     avviso_id=UUID(position["id"]),
                     notice_id=row.id,
-                    source_id=UUID(source["id"]),
+                    source_id=_batch_source_id(source),
                     amount=Decimal(position["saldo_amount"]),
                 )
             )
@@ -232,6 +286,10 @@ def _publish_copies(db, row, original, recipients, pdfs, hashes):
     for person in recipients:
         identity = person["item_id"]
         _publish_copy(db, row, batch, person, pdfs[identity], hashes[identity])
+
+
+def _batch_source_id(source):
+    return None if source.get("ruolo_position") else UUID(source["id"])
 
 
 def _publish_copy(db, row, batch, person, content, digest):

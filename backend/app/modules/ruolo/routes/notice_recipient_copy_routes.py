@@ -1,7 +1,7 @@
 """Authenticated preview and publication of a recipient copy."""
 
 from hashlib import sha256
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_module, require_section
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
+from app.modules.ruolo.notice_qualification import NoticeRole
 from app.modules.ruolo.routes.poste_dispatch_routes import _command
 from app.modules.ruolo.services import notice_recipient_copy as copies
 from app.modules.ruolo.services.notice_recipient_pending import original_poste_pending
@@ -30,7 +31,7 @@ router = APIRouter(
 
 class CopyInput(BaseModel):
     subject_id: UUID
-    role: Literal["heir", "coobligor"]
+    role: NoticeRole
 
 
 class CopyApproval(CopyInput):

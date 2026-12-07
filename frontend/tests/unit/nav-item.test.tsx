@@ -40,7 +40,7 @@ describe("navigation path and hash matching", () => {
     ["/ruolo/tributi/123", "Tributi"],
     ["/ruolo/tributi/solleciti", "Invio solleciti"],
     ["/ruolo/tributi/solleciti/pec", "Invio solleciti"],
-    ["/ruolo/tributi/registro-avvisi", "Registro avvisi"],
+    ["/ruolo/tributi/registro-avvisi", "Notifiche e recupero (STEP)"],
   ])("highlights only the relevant Ruolo item on %s", (pathname, activeLabel) => {
     state.pathname = pathname;
     render(<ModuleSidebar currentModuleKey="ruolo" />);

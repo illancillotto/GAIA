@@ -89,3 +89,71 @@ for (const width of [1440, 390]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("salva un indirizzo ordinario e mostra il vincolo del PDF approvato per un erede", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("gaia.access_token", "recipient-correction-test"));
+  const recipient = {
+    name: "ROSSI MARIO", name_extra: "", address: "VIA ROMA 1", cap: "09170", city: "ORISTANO", province: "OR",
+  };
+  const heir = { ...recipient, name: "VERDI ANNA", name_extra: "IN QUALITÀ DI EREDE DI MARIO ROSSI" };
+  const item = { status: "address_review", address_review: { reason: "Indirizzo da rivedere" }, price_amount: null };
+  const ordinary = { ...item, id: "ordinary", shipment_name: "GAIA 1", recipient };
+  const approved = {
+    ...item, id: "approved", shipment_name: "GAIA 2 E123", recipient: {
+      ...heir,
+      cumulative_subject_id: "subject-1",
+      heir_reference: "GAIA 2 E123",
+      heir_source_item_id: "source-1",
+      heir_pdf_sha256: "a".repeat(64),
+    },
+  };
+  const lot = {
+    id: "lot-1", title: "Lotto di verifica", status: "open", created_at: "2026-12-02T10:00:00Z",
+    counts: { address_review: 2 }, priced_total: 0, events: [], items: [ordinary, approved],
+  };
+  await page.route("**/api/**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    let data: unknown = [];
+    if (path.endsWith("/auth/me")) {
+      data = { id: 1, username: "operatore", role: "operator", is_active: true, enabled_modules: ["ruolo"] };
+    } else if (path.endsWith("/auth/my-permissions")) {
+      data = { sections: [], granted_keys: ["ruolo.tributi.view", "ruolo.tributi.manage_status"] };
+    } else if (path.endsWith("/solleciti/workspace")) {
+      data = { items: [], groups: [], total: 0, page: 1, page_size: 20 };
+    } else if (path.endsWith("/poste-dispatch/candidates") || path.endsWith("/batches")) {
+      data = { items: [], total: 0, page: 1, page_size: 50 };
+    } else if (path.endsWith("/poste-dispatch/lots")) {
+      data = { items: [lot], total: 1, page: 1, page_size: 50 };
+    } else if (path.endsWith("/lots/lot-1")) {
+      data = lot;
+    } else if (path.endsWith("/items/ordinary/recipient")) {
+      expect(request.method()).toBe("PUT");
+      expect(request.postDataJSON()).toEqual({ ...recipient, address: "VIA VERDI 21" });
+      ordinary.recipient = { ...recipient, address: "VIA VERDI 21" };
+      data = ordinary;
+    } else if (path.endsWith("/items/approved/recipient")) {
+      expect(request.method()).toBe("PUT");
+      expect(request.postDataJSON()).toEqual({ ...heir, address: "VIA VERDI 21" });
+      await route.fulfill({ status: 409, json: { detail: "Copia erede approvata: aggiornare prima il PDF e il destinatario" } });
+      return;
+    }
+    await route.fulfill({ status: 200, json: data });
+  });
+
+  await page.goto("/ruolo/tributi/solleciti/poste?embedded=1");
+  await page.getByRole("button", { name: /Lotto di verifica/ }).click();
+  const detail = page.getByRole("region", { name: "Dettaglio lotto Poste" });
+  const rows = detail.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Correggi destinatario" }) });
+  const ordinaryRow = rows.filter({ hasText: "GAIA 1" });
+  const approvedRow = rows.filter({ hasText: "GAIA 2 E123" });
+  for (const row of [ordinaryRow, approvedRow]) {
+    await row.getByRole("button", { name: "Correggi destinatario" }).click();
+    await row.getByLabel("Indirizzo", { exact: true }).fill("VIA VERDI 21");
+    await row.getByRole("button", { name: "Salva e riverifica" }).click();
+  }
+  await expect(ordinaryRow.getByText("VIA VERDI 21, 09170 ORISTANO OR")).toBeVisible();
+  await expect(ordinaryRow.getByLabel("Indirizzo", { exact: true })).toHaveCount(0);
+  await expect(approvedRow.getByRole("alert")).toHaveText("Copia erede approvata: aggiornare prima il PDF e il destinatario");
+  await expect(approvedRow.getByText("VIA ROMA 1, 09170 ORISTANO OR")).toBeVisible();
+});

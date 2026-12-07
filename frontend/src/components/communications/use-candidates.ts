@@ -6,7 +6,7 @@ import { communications } from "@/lib/communications-api";
 import type { Account, Candidate, Channel, Template } from "@/types/communications";
 
 export function useCandidates(token: string, channel: Channel, canEdit: boolean) {
-  const [filters, setFilters] = useState({ q: initialNoticeSearch(250), step_assigned: "false", only_postal_sent: "", has_contact: "", state: "", date_from: "", date_to: "", account_id: "", batch_id: "", payment_state: { pec: "not_settled", email: "" }[channel], notification_state: "", has_pec: "", has_email: "", [`has_${channel}`]: "true" });
+  const [filters, setFilters] = useState({ q: initialNoticeSearch(250), step_assigned: "false", only_postal_sent: "", prefer_interest: { pec: "true", email: "" }[channel], has_contact: "", state: "", date_from: "", date_to: "", account_id: "", batch_id: "", payment_state: { pec: "not_settled", email: "" }[channel], notification_state: "", has_pec: "", has_email: "", [`has_${channel}`]: "true" });
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision(value => value + 1), []);

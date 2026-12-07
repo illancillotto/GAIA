@@ -35,6 +35,7 @@ from .candidate_states import (
     page_states,
     step_assignment,
 )
+from .interest_variants import InterestVariants
 from .models import CommunicationMessage
 from .pdf_access import source_error
 from .policy import Conflict, Missing, digest, sha256
@@ -105,26 +106,34 @@ def _delivery_position(review, item, value):
     current = repo.get_tributi_avviso(review.db, UUID(value))
     if current is None or current["avviso"].anno_tributario not in item.years_json:
         raise Conflict("Posizione mancante o annualità diversa da quella del documento")
-    reasons = review.evaluate(current)["reasons"]
-    if not _reminder_enabled(review, current, item):
-        assigned_to_step = current["avviso"].id in _step_assigned_avviso_ids(review.db)
-        reasons.append(
-            "la posizione è in gestione a STEP" if assigned_to_step else "sollecito_non_abilitato"
-        )
+    reasons = _position_reasons(review, item, current)
     if reasons:
         review.position_block(current["avviso"].id, reasons)
     return current
 
 
-def _reminder_enabled(review, current, item):
-    if not (item.payload_json or {}).get("cumulative_id"):
-        return current.get("reminder_enabled")
-    # Cumulative copies already have their own notice and a recipient-aware history review.
-    # Generation eligibility would reject the next copy after the first one was sent.
-    return (
-        repo._item_can_generate_reminder(current)
-        and current["avviso"].id not in _step_assigned_avviso_ids(review.db)
-    )
+def _position_reasons(review, item, current):
+    if (item.payload_json or {}).get("cumulative_id"):
+        return _cumulative_position_reasons(review, current)
+    reasons = review.evaluate(current)["reasons"]
+    if not current.get("reminder_enabled"):
+        assigned_to_step = current["avviso"].id in _step_assigned_avviso_ids(review.db)
+        reasons.append(
+            "la posizione è in gestione a STEP" if assigned_to_step else "sollecito_non_abilitato"
+        )
+    return reasons
+
+
+def _cumulative_position_reasons(review, current):
+    # A recipient copy can use GAIA's validated balance even while STEP manages recovery.
+    if current.get("calculation_policy") == "external_recovery" and current.get(
+        "annuality_manager_key"
+    ) == "step":
+        current = {**current, "calculation_policy": "internal_gaia"}
+    reasons = set(review.evaluate(current)["reasons"]) - {"step_non_liberato"}
+    if not repo._item_can_generate_reminder(current):
+        reasons.add("sollecito_non_abilitato")
+    return sorted(reasons)
 
 
 def _positions(review, item):
@@ -189,19 +198,18 @@ def inspect(db, identity, *, own_message_id=None):
 def list_candidates(db, *, channel, filters, page, page_size):
     exclude_paid = filters.get("payment_state") == "not_settled"
     query = _candidate_query(db, filters | {"payment_state": None} if exclude_paid else filters, channel)
+    variants = InterestVariants.load(db, channel)
+    query = variants.preferred(query, filters.get("prefer_interest", True))
     rows, total = candidate_page(db, query, page, page_size, exclude_paid=exclude_paid)
-    return {
-        "items": _candidate_rows(db, rows, channel),
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-    }
+    items = variants.annotate(_candidate_rows(db, rows, channel))
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
 def _candidate_query(db, filters, channel):
     item = RuoloTributiReminderBatchItem
     person, company = AnagraficaPerson, AnagraficaCompany
-    year = (func.replace(cast(item.years_json, String), " ", "") == "[2021]") | item.payload_json["cumulative_id"].as_string().is_not(None)
+    cumulative = item.payload_json["cumulative_id"].as_string().is_not(None)
+    year = (func.replace(cast(item.years_json, String), " ", "") == "[2021]") | cumulative
     assigned = step_assignment(db)
     query = (
         select(
@@ -215,9 +223,16 @@ def _candidate_query(db, filters, channel):
         .outerjoin(person).outerjoin(company)
         .where(year, item.payload_json["recipient_replaced"].as_boolean().is_not(True))
     )
-    if filters.get("step_assigned") is not None:
-        query = query.where(assigned == filters["step_assigned"])
+    query = query.where(_step_filter(filters.get("step_assigned"), assigned, cumulative))
     return _candidate_filters(query, filters, channel)
+
+
+def _step_filter(value, assigned, cumulative):
+    if value is None:
+        return True
+    if value:
+        return assigned
+    return ~assigned | cumulative
 
 
 def _candidate_rows(db, rows, channel):

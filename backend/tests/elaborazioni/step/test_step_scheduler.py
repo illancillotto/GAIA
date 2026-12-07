@@ -31,6 +31,8 @@ def test_autosync_queues_once_per_day_after_the_configured_time(
     job_id = scheduler.queue_due_autosync(db, now=AFTER)
     job = db.get(StepSyncJob, job_id)
     assert job.mode == "sync" and job.requested_by_user_id is None
+    assert job.payload_json["force_details"] is False
+    assert job.payload_json["max_details"] is None
     assert scheduler.queue_due_autosync(db, now=AFTER) is None
 
     finish_job(db, job_id, status="succeeded", result={})
@@ -50,3 +52,33 @@ def test_autosync_uses_current_time_and_custom_schedule(
     monkeypatch.setenv("STEP_AUTOSYNC_TIMEZONE", "UTC")
     create_credential(db, StepCredentialCreate(label="STEP", username="u", password="p"))
     assert scheduler.queue_due_autosync(db) is not None
+
+
+def test_autosync_refreshes_all_details_on_local_sunday(
+    db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("STEP_AUTOSYNC_ENABLED", "true")
+    monkeypatch.setenv("STEP_AUTOSYNC_TIME", "00:00")
+    monkeypatch.setenv("STEP_AUTOSYNC_TIMEZONE", "Europe/Rome")
+    create_credential(db, StepCredentialCreate(label="STEP", username="u", password="p"))
+
+    job_id = scheduler.queue_due_autosync(db, now=datetime(2026, 10, 24, 22, 5, tzinfo=UTC))
+    job = db.get(StepSyncJob, job_id)
+    assert job.payload_json["force_details"] is True
+    assert job.payload_json["max_details"] is None
+
+
+def test_autosync_queues_only_once_on_the_spring_clock_change(
+    db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("STEP_AUTOSYNC_ENABLED", "true")
+    monkeypatch.setenv("STEP_AUTOSYNC_TIME", "02:15")
+    monkeypatch.setenv("STEP_AUTOSYNC_TIMEZONE", "Europe/Rome")
+    create_credential(db, StepCredentialCreate(label="STEP", username="u", password="p"))
+    now = datetime(2026, 3, 29, 1, 5, tzinfo=UTC)  # 03:05 CEST, after the clock jump.
+
+    job_id = scheduler.queue_due_autosync(db, now=now)
+    finish_job(db, job_id, status="succeeded", result={})
+    db.get(StepSyncJob, job_id).created_at = now
+    db.commit()
+    assert scheduler.queue_due_autosync(db, now=now) is None

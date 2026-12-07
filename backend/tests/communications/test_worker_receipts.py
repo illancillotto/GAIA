@@ -174,6 +174,8 @@ def test_connection_test_and_reconciliation_are_queued_and_archived(api, monkeyp
     worker = run_job(api, UUID(test["id"]), monkeypatch)
     assert len(worker.smtp.tests) == len(worker.imap.tests) == 1
     task = api.client.post(f"/communications/accounts/{api.account_ids[0]}/reconcile").json()
+    with api.session.begin() as db:
+        db.get(models.CommunicationJob, UUID(task["id"])).error_code = "imap_message_oversized"
     run_job(
         api,
         UUID(task["id"]),
@@ -184,7 +186,8 @@ def test_connection_test_and_reconciliation_are_queued_and_archived(api, monkeyp
         account = db.get(models.CommunicationAccount, api.account_ids[0])
         assert account.imap_last_uid == 1 and account.imap_uidvalidity == "42"
         assert account.last_sync_at and account.last_test_at
-        assert db.get(models.CommunicationJob, UUID(task["id"])).state == "done"
+        job = db.get(models.CommunicationJob, UUID(task["id"]))
+        assert (job.state, job.error_code) == ("done", None)
     assert len(api.client.get("/communications/admin/unmatched-receipts").json()) == 1
 
 

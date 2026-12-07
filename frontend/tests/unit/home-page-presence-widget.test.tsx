@@ -912,7 +912,7 @@ describe("HomePage presence widget", () => {
     fireEvent.change(screen.getByPlaceholderText("Cerca utenza, ruolo, catasto o coordinate…"), { target: { value: "catasto" } });
 
     expect(await screen.findByText("Backend ricerca non disponibile")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Catasto · Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Catasto · Statistiche" })).toBeInTheDocument();
   });
 
   test("normalizes non-error operational search failures", async () => {
@@ -973,7 +973,7 @@ describe("HomePage presence widget", () => {
     const input = screen.getByPlaceholderText("Cerca utenza, ruolo, catasto o coordinate…");
 
     fireEvent.change(input, { target: { value: "dashboard" } });
-    expect(screen.getByRole("button", { name: "Catasto · Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Catasto · Statistiche" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ruolo · Dashboard" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Vedi tutti i risultati/i }));
     expect(screen.getByRole("dialog", { name: /Risultati per “dashboard”/i })).toBeInTheDocument();
@@ -997,7 +997,7 @@ describe("HomePage presence widget", () => {
     expect(mocks.push).toHaveBeenCalledWith("/search?q=dashboard");
 
     fireEvent.change(input, { target: { value: "catasto" } });
-    expect(screen.getByRole("button", { name: "Catasto · Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Catasto · Statistiche" })).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "gis platform · catalogo gis catalogo layer postgis martin" } });
     expect(screen.getByRole("button", { name: "GIS Platform · Catalogo" })).toBeInTheDocument();

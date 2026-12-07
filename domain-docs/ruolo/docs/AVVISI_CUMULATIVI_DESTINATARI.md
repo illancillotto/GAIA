@@ -1,21 +1,48 @@
-# Avviso cumulativo per eredi e coobbligati
+# Destinatari delle copie singole e degli avvisi cumulativi
 
-Da **Modifica avviso**, aprire **Aggiungi avvisi al cumulativo**. Cercare gli
-altri avvisi definitivi GAIA per numero, codice utenza, nominativo o codice
-fiscale. Gli avvisi possono riguardare altre annualità e utenze. Se il
-destinatario manca, aprire **Crea destinatario in Utenze** e selezionarlo dopo averlo salvato.
-Per ogni destinatario selezionato in Utenze, indicare il rapporto con ciascun
+Da **Modifica avviso**, aprire un avviso definitivo GAIA e scegliere
+**Avviso cumulativo**. **Copia singola** prepara invece una copia
+dell’avviso di partenza per il destinatario scelto. La ricerca degli avvisi
+da includere nel cumulativo accetta numero, codice CNC, numero inCASS
+collegato, codice utenza, nominativo e codice fiscale. Si possono
+aggiungere anche posizioni importate nel Ruolo e collegate a Utenze, comprese
+quelle di altre annualità e utenze. Gli avvisi scelti sono contrassegnati con
+**Incluso** nei risultati. Il **Riepilogo cumulativo** mostra il numero di
+avvisi, le posizioni e la somma dei residui prima delle spese di notifica.
+
+La ricerca del destinatario per nome, codice fiscale o partita IVA comprende
+tutta l’anagrafica Utenze. Le schede inattive e duplicate mostrano il relativo
+stato. Con più di 20 risultati, **Successiva** e **Precedente** scorrono le
+pagine della stessa ricerca. Per la copia singola e per il cumulativo si seleziona una scheda attiva
+e si indica la qualifica **Erede**, **Coobbligato** o **Nuovo intestatario**.
+Con **Nuovo intestatario**, il PDF indica «in qualità di nuovo intestatario
+in sostituzione di» seguito dal nome dell’intestatario originario.
+Se il destinatario manca,
+**Crea destinatario in Utenze** lo inserisce nell’anagrafica e lo seleziona
+dopo il salvataggio. Per ogni destinatario, indicare il rapporto con ciascun
 intestatario originario. Ogni posizione inclusa deve avere lo stesso insieme
 di destinatari. Se gli insiemi differiscono, preparare cumulativi distinti.
 Se una posizione compare anche in un altro avviso GAIA ancora attivo,
 risolvere la sovrapposizione prima di preparare il cumulativo.
+Le posizioni affidate a STEP possono essere incluse nel cumulativo e
+inviate ai destinatari selezionati. Nei candidati PEC ed email il badge
+continua a indicare la gestione STEP. Restano applicabili le verifiche di
+saldo, collegamenti e storico previste per l’invio.
 
-La bozza riserva un nuovo numero dal progressivo GAIA dell’anno di emissione.
-Con una sola annualità il numero contiene le sue ultime due cifre. Con due
+Nel campo **Numero del nuovo avviso** si può indicare un numero manuale da
+1 a 15 cifre, con almeno una cifra diversa da zero. GAIA verifica la
+disponibilità del numero e del codice di pagamento TD 896, anche in presenza
+di zeri iniziali. Con il campo vuoto, la bozza riserva un nuovo numero dal
+progressivo GAIA dell’anno di emissione. Con una sola annualità il numero
+automatico contiene le sue ultime due cifre. Con due
 o più annualità contiene la prima e l’ultima secondo la regola multiannualità
 GAIA, per esempio `2225` per il periodo 2022–2025. Il documento conserva tutte
-le annualità incluse. La bozza mostra il totale. Aprire l’anteprima di
-ogni copia prima di confermare. Il bollettino TD 896 riporta il nominativo
+le annualità incluse. **Prepara anteprime del cumulativo** apre la verifica
+delle copie con il totale comprensivo delle spese di notifica. Il contatore
+indica quante anteprime sono state aperte. **Torna alla selezione** permette
+di rivedere avvisi, destinatari e qualifiche prima di preparare una nuova
+bozza. Dopo aver aperto l’anteprima di ogni copia, è disponibile
+**Salva cumulativo e ritira originali**. Il bollettino TD 896 riporta il nominativo
 nel campo **Eseguito da** con la qualifica per ciascun intestatario.
 La pubblicazione controlla l’impronta delle anteprime e rilegge le posizioni
 prima di ritirare gli originali dalle code. Lo storico degli invii resta nel
@@ -31,7 +58,8 @@ intestatari inclusi nel cumulativo.
 ## Relazioni e pagamento
 
 Il cumulativo conserva numero e codice cliente TD 896, importo e spesa di
-notifica. Ogni posizione punta all’avviso tributario e al documento di origine.
+notifica. Ogni posizione punta all’avviso tributario del Ruolo. Per i solleciti già
+generati da GAIA conserva anche il riferimento al documento di origine.
 Ogni copia punta al destinatario di Utenze e conserva la qualifica per ciascuna
 posizione. Il vincolo sulla posizione tributaria impedisce di includere lo
 stesso debito in due cumulativi. Tutte le copie condividono numero, codice

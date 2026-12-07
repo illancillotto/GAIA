@@ -16,6 +16,7 @@ from app.modules.ruolo.models import (
 from app.modules.ruolo.models import (
     RuoloTributiReminderBatchItem as Item,
 )
+from app.modules.ruolo.notice_qualification import recipient_qualification
 from app.modules.ruolo.notice_register_models import NoticeDocument
 from app.modules.ruolo.services import poste_dispatch_recipient as postal
 from app.modules.ruolo.services.notice_generation import register_batch_item
@@ -33,7 +34,6 @@ from app.modules.utenze.models import AnagraficaSubject
 from app.modules.utenze.services.electronic_contacts import contact_values
 
 COPY_KEY = "recipient_copy"
-QUALIFICATIONS = {"heir": "erede", "coobligor": "coobbligato"}
 
 
 @dataclass(frozen=True)
@@ -102,7 +102,7 @@ def _validate_original(db, item):
         )
     )
     if registered is None:
-        raise DispatchConflict("Avviso originale non verificato nel Registro avvisi")
+        raise DispatchConflict("Avviso originale non verificato in Notifiche e recupero (STEP)")
     return item
 
 
@@ -125,7 +125,7 @@ def prepare(db, source, subject_id, role):
     payload = {
         key: value for key, value in source.payload_json.items() if key != "recipient_replaced"
     }
-    label = f"in qualità di {QUALIFICATIONS[role]} di {name}"
+    label = recipient_qualification(role, name)
     recipient = _postal_recipient(payer, label)
     contacts = contact_values(db, subject_id)
     if not any(contacts.values()) and postal.recipient_problems(recipient):

@@ -85,7 +85,7 @@ La versione mobile dispone elenco e composizione verticalmente.
 
 Ogni bozza lega UUID sorgente/documento Registro e numero stampato a versione
 account, destinatario, testo, purpose e fingerprint dei dati correnti. Il PDF
-viene copiato come BYTEA una volta. Preview e MIME leggono questi stessi byte. Nelle nuove bozze PEC il nome del PDF principale è composto da nome, cognome e numero avviso, usando i campi anagrafici collegati.
+viene copiato come BYTEA una volta. Preview e MIME leggono questi stessi byte. Nelle nuove bozze PEC ed email il nome del PDF principale è composto da nome, cognome e numero avviso, usando i campi anagrafici collegati.
 Prima di approvare/accodare/inviare: confronto sorgente, revisione Registro,
 SHA256 e fingerprint account. Il worker non rigenera.
 

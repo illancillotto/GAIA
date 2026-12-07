@@ -517,6 +517,20 @@ def test_filters_search_and_pagination_are_consistent(api):
     assert attempts["items"][0]["tracking_code"] == "tracking-123"
 
 
+def test_avviso_filter_returns_only_documents_linked_to_that_notice(api):
+    avviso = _seed_avviso(api)
+    linked = _create(api, document_number="linked")
+    _link(api, linked, _add_position(api, linked), avviso)
+    unlinked = _create(api, document_number="unlinked")
+    _add_position(api, unlinked, reference="other-reference")
+    result = api.client.get(URL, params={"avviso_id": str(avviso)}).json()
+    assert [item["id"] for item in result["items"]] == [linked]
+    filters = {"avviso_id": str(avviso), "tax_year": 2023}
+    assert api.client.get(URL, params=filters).json()["total"] == 0
+    assert api.client.get(URL, params={"avviso_id": str(uuid4())}).json()["total"] == 0
+    assert api.client.get(URL, params={"avviso_id": "invalid"}).status_code == 422
+
+
 def test_year_and_step_filters_must_match_the_same_position(api):
     doc = _create(api)
     _add_position(api, doc, year=2022, reference="ref-2022")

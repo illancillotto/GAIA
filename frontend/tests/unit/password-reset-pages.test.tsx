@@ -28,6 +28,7 @@ vi.mock("@/lib/api", () => ({
   getApiBaseUrl: mocks.getApiBaseUrl,
   getAuthProviders: mocks.getAuthProviders,
   login: mocks.login,
+  SESSION_EXPIRED_MESSAGE: "Sessione scaduta o non valida. Effettua di nuovo l'accesso.",
 }));
 
 vi.mock("@/lib/password-reset-api", () => ({
@@ -40,6 +41,7 @@ vi.mock("@/lib/auth", () => ({
   getClientDeviceLabel: mocks.getClientDeviceLabel,
   getStoredAccessToken: mocks.getStoredAccessToken,
   getStoredClientDeviceId: mocks.getStoredClientDeviceId,
+  resolvePostLoginPath: (next: string | null) => (next?.startsWith("/catasto") ? next : "/"),
   setStoredAccessToken: mocks.setStoredAccessToken,
 }));
 
@@ -133,6 +135,22 @@ describe("password reset pages", () => {
       cleanup();
       vi.unstubAllGlobals();
     }
+  });
+
+  test("explains an expired session and returns to the original page after login", async () => {
+    mocks.searchParams = new URLSearchParams("reason=session_expired&next=%2Fcatasto%2Fcolture");
+    mocks.getStoredAccessToken.mockReturnValue(null);
+    mocks.getAuthProviders.mockResolvedValue({ password: true, google: false });
+    mocks.login.mockResolvedValueOnce({ access_token: "jwt", token_type: "bearer" });
+
+    render(<LoginPage />);
+    expect(await screen.findByText("Sessione scaduta")).toBeInTheDocument();
+    expect(screen.getByText("Sessione scaduta o non valida. Effettua di nuovo l'accesso.")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Username o email"), { target: { value: "admin" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Accedi alla piattaforma" }));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/catasto/colture"));
   });
 
   test("submits login form and handles validation and failures", async () => {

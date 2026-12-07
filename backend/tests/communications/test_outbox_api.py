@@ -27,7 +27,8 @@ from .conftest import account_input, approved, create, pdf
         (None, "avviso"),
     ],
 )
-def test_pec_attachment_uses_the_canonical_holder_name_in_the_mime(api, kind, name):
+@pytest.mark.parametrize("channel", ["pec", "email"])
+def test_attachment_uses_the_canonical_holder_name_in_the_mime(api, kind, name, channel):
     with api.session() as db:
         source = db.get(RuoloTributiReminderBatchItem, api.source_id)
         source.display_name = "Da archivio" if kind else None
@@ -54,7 +55,7 @@ def test_pec_attachment_uses_the_canonical_holder_name_in_the_mime(api, kind, na
                 )
             )
         db.commit()
-    value = create(api)
+    value = create(api, channel)
     with api.session() as db:
         message = db.get(models.CommunicationMessage, UUID(value["id"]))
         account = db.get(models.CommunicationAccount, message.account_id)

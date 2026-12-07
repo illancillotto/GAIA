@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import CatastoDistrettiPage from "@/app/catasto/distretti/page";
+import CatastoDistrettiPage from "@/components/catasto/statistiche/distretti-view";
 
 const mocks = vi.hoisted(() => ({
   getStoredAccessToken: vi.fn(),

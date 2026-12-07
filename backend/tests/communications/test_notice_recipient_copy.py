@@ -180,6 +180,20 @@ def test_preview_preserves_payment_and_delivers_distinct_copies(api, scenario, p
             ruolo_source.read_pdf(copy)
 
 
+def test_new_holder_is_printed_and_can_be_prepared_for_poste(api, scenario):
+    from uuid import UUID
+
+    path, ids = scenario
+    identity, content = _save(api, path, ids[0], "new_holder")
+    front = " ".join(PdfReader(BytesIO(content)).pages[0].extract_text().split())
+    assert "in qualità di nuovo intestatario in sostituzione di Mario Rossi" in front
+    with api.session() as db:
+        item = db.get(Item, UUID(identity))
+        assert item.payload_json["recipient_copy"]["role"] == "new_holder"
+        assert item.payload_json["heir_delivery"]["kind"] == "new_holder"
+        poste_preparation.prepare(db, item_ids=[item.id], credential_id=1, actor_id=1)
+
+
 def test_approved_recipient_pdf_cannot_be_regenerated(api, scenario):
     from uuid import UUID
 

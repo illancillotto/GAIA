@@ -42,6 +42,25 @@ Per PEC ed email accettate dal server SMTP, il worker salva nella casella mitten
 
 **Archiviazione in Inviati** e **Acquisizione sottocartelle ricevute** compaiono tra le attività di servizio. Sulle caselle Aruba interessate le cartelle di destinazione sono `INBOX.Inviata` (PEC) e `INBOX.Sent` (email). GAIA legge anche le sottocartelle Accettazione, Accettazioni, Consegna, Consegne, Ricevute, DSN e Receipts quando presenti. Ogni cartella ha un cursore indipendente. La prima scansione parte dalla data del primo tentativo archiviato da GAIA per la casella. Le ricevute PEC richiedono la CA di fiducia e l’impronta approvata del firmatario per la correlazione automatica. Gli amministratori possono consultare nel registro anche le ricevute archiviate come non verificate. Per l’email, un rapporto di consegna o mancata consegna compare se il provider lo ha prodotto e la casella lo contiene.
 
+### Recuperare il certificato del firmatario PEC
+
+Per una casella Aruba, partire dall’EML originale della ricevuta. Sul sistema di verifica scaricare dalla pagina AgID **Certificati per i Gestori PEC e per Siti Web** il certificato **AGID CA1** e la **Actalis Authentication Root CA**. Convertire i due certificati DER in PEM con `openssl x509 -inform DER -in certificato.cer -out certificato.pem`. Le pubblicazioni ufficiali riportano anche le informazioni per verificare l’integrità delle CA. [Certificati e documentazione AgID](https://www.agid.gov.it/it/piattaforme/posta-elettronica-certificata/certificati-gestori-pec-siti-web.html).
+
+```bash
+cat agid-ca1.pem actalis-root.pem > ca-pec.pem
+openssl smime -verify -in ricevuta.eml -CAfile ca-pec.pem -purpose smimesign -signer firmatario.pem -out /dev/null
+openssl x509 -in firmatario.pem -noout -subject -issuer -dates -fingerprint -sha256
+openssl x509 -in firmatario.pem -noout -ocsp_uri
+```
+
+Dopo l’esito positivo della verifica S/MIME, controllare che il titolare sia il gestore atteso e verificare lo stato di revoca con una risposta OCSP firmata e corrente dell’emittente. Per i certificati Aruba emessi da AgID CA1 il comando è il seguente.
+
+```bash
+openssl ocsp -issuer agid-ca1.pem -cert firmatario.pem -url http://ca1.agid.gov.it/OCSP -CAfile actalis-root.pem -verify_other agid-ca1.pem -no_nonce -validity_period 300 -status_age 86400
+```
+
+Il responsabile IT approva l’impronta SHA-256 del certificato del firmatario. Configurare il PEM delle CA nel volume trust del worker al percorso indicato da `COMMUNICATIONS_PEC_CA_BUNDLE`; per `COMMUNICATIONS_PEC_SIGNER_SHA256` usare l’impronta approvata in esadecimale minuscolo senza separatori. Registrare la scadenza per la rotazione. L’impronta del certificato server IMAP o della CA identifica un certificato diverso.
+
 ## Ricevute nella scheda dell’avviso
 
 Nel compositore, **Ricevute PEC** indica acquisizione, esito ed eventuale causa di mancata consegna disponibile. **Aggiorna ricevute** interroga l’archivio GAIA. **Apri registro per questo avviso** apre la vista Ricevute con numero esatto e canale precompilati. Per le email la scheda presenta i rapporti del gestore disponibili. Gli originali associati all’invio si scaricano in formato EML.
@@ -231,11 +250,27 @@ Il test SMTP/IMAP non invia messaggi; la connessione reale richiede autorizzazio
   Message-ID/destinatario/CA/pin/formato. Non correggere stati tramite SQL.
 - IMAP indisponibile: backoff poi failed; admin può accodare nuova acquisizione.
   UIDVALIDITY cambiata: rilettura readonly con deduplica hash. Messaggio oltre
-  32 MiB blocca il cursore: triage autorizzato, senza eliminazione automatica.
+  32 MiB blocca il cursore con il codice `imap_message_oversized`. Seguire il triage INBOX qui sotto.
 - Worker fermo: health per processo e heartbeat DB. Lease prima di sending
   recuperabile; dopo sending uncertain. Riavvio solo dopo diagnosi.
 - Emergenza: pausa globale/account, trasporto false e arresto servizio.
   Nessuna pausa può richiamare un DATA già iniziato.
+
+### Sbloccare un messaggio INBOX oltre 32 MiB
+
+Dal CED, usare l’UUID della casella interessata. Il primo comando apre INBOX in sola lettura e mostra UIDVALIDITY, primo UID da acquisire e dimensione dichiarata dal provider. Il corpo resta nella casella.
+
+```bash
+docker exec gaia-communications-worker python -m app.modules.communications.imap_triage --account-id "$COMMUNICATIONS_ACCOUNT_ID"
+```
+
+Dopo aver verificato il messaggio da gestire separatamente, riportare i tre valori esatti. Il comando autorizza il rinvio del singolo originale oltre limite. Conservare il riferimento per l’esame manuale nella casella.
+
+```bash
+docker exec gaia-communications-worker python -m app.modules.communications.imap_triage --account-id "$COMMUNICATIONS_ACCOUNT_ID" --defer "$UIDVALIDITY_IMAP" "$UID_IMAP" "$BYTE_IMAP"
+```
+
+Il comando acquisisce lo stesso lock del worker e ricontrolla i valori sul server. L’evento di casella `imap_oversized_deferred` conserva cartella, UIDVALIDITY, UID e numero di byte nella stessa transazione del cursore. L’originale resta sul provider. Un comando ripetuto con valori superati viene rifiutato. Se la casella è occupata, attendere il rilascio del lock. Il worker prosegue dal successivo UID al ciclo ordinario. Verificare che `reconcile_pec` o `reconcile_email` torni a `done` e consultare separatamente le ricevute di ciascun avviso.
 
 Una operazione per account; più processi consentono parallelismo fra account.
 Non si configurano più invii simultanei nella stessa casella nella v1.

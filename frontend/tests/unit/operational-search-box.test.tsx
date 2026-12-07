@@ -265,8 +265,8 @@ describe("OperationalSearchBox compact mode", () => {
     const input = screen.getByPlaceholderText("Cerca in GAIA…");
     fireEvent.keyDown(input, { key: "Enter" });
     fireEvent.mouseDown(document);
-    fireEvent.change(input, { target: { value: "Catasto · Dashboard" } });
-    expect(screen.getByText("Catasto · Dashboard")).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "Catasto · Statistiche" } });
+    expect(screen.getByText("Catasto · Statistiche")).toBeInTheDocument();
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "cliente" } });
     await act(async () => {

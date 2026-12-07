@@ -367,6 +367,8 @@ def test_worker_grants_allow_rbac_without_password_or_personal_data(postgres):
     grants = re.sub(r"--[^\n]*", "", grants)
     targets = re.findall(r"GRANT\s+.+?\s+ON\s+(.+?)\s+TO\s+communications_worker\s*;", grants, re.S)
     with engine.begin() as connection:
+        with Operations.context(MigrationContext.configure(connection)):
+            migration("20261202_1000_cumulative_notice_recipients.py").upgrade()
         schema = connection.scalar(sa.text("SELECT current_schema()"))
         existing = set(sa.inspect(connection).get_table_names())
         for group in targets:
@@ -397,6 +399,12 @@ def test_worker_grants_allow_rbac_without_password_or_personal_data(postgres):
                     )
                     is False
                 )
+            assert connection.exec_driver_sql(
+                "SELECT avviso_id, payment_id FROM ruolo_cumulative_positions"
+            ).all() == []
+            with pytest.raises(sa.exc.DBAPIError) as denied, connection.begin_nested():
+                connection.exec_driver_sql("SELECT amount FROM ruolo_cumulative_positions")
+            assert denied.value.orig.sqlstate == "42501"
             with Session(bind=connection) as db:
                 assert _authorize_operator(db, 1) is None
                 assert contact_values(db, uuid4()) == {"email": None, "pec": None}
@@ -968,3 +976,105 @@ def test_recipient_reservation_can_roll_back_until_copies_exist(postgres, tmp_pa
 
     with factory() as db:
         assert db.get(RuoloTributiReminderBatchItem, document_id).payload_json["recipient_copy"]
+
+def test_cumulative_ruolo_sources_migration_preserves_existing_origin(postgres):
+    from app.modules.ruolo.notice_cumulative_models import CumulativeNotice, CumulativePosition
+    from app.modules.ruolo.services.tributi_notice_registry import reserve_notice_number
+
+    engine, factory, (source_id, _, _) = postgres
+    old = migration("20261202_1000_cumulative_notice_recipients.py")
+    revision = migration("20261202_1200_cumulative_ruolo_sources.py")
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        old.upgrade()
+        revision.upgrade()
+        revision.downgrade()
+        columns = sa.inspect(connection).get_columns("ruolo_cumulative_positions")
+        assert not next(column["nullable"] for column in columns if column["name"] == "source_id")
+
+    with factory() as db:
+        generated = _avviso(db)
+        imported = _avviso(db)
+        reservation = reserve_notice_number(
+            db, emission_year=2026, reference_years=[2022],
+            candidate={"codice_fiscale": "TEST", "avvisi": [{"id": generated.id}]},
+        )
+        notice = CumulativeNotice(
+            number_id=reservation.id, number=reservation.notice_number,
+            payment_code="012345678901234567", total=20, fee=0,
+            actor_id=1, draft={}, status="generated",
+        )
+        db.add(notice)
+        db.flush()
+        db.add(CumulativePosition(
+            avviso_id=generated.id, notice_id=notice.id, source_id=source_id, amount=10,
+        ))
+        notice_id, imported_id, generated_id = notice.id, imported.id, generated.id
+        db.commit()
+
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        revision.upgrade()
+
+    with factory() as db:
+        db.add(CumulativePosition(avviso_id=imported_id, notice_id=notice_id, amount=10))
+        db.commit()
+        assert db.get(CumulativePosition, generated_id).source_id == source_id
+        assert db.get(CumulativePosition, imported_id).source_id is None
+
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        with pytest.raises(RuntimeError, match="posizioni cumulative importate dal Ruolo"):
+            revision.downgrade()
+
+
+def test_oversized_triage_respects_worker_mutex_and_commits_one_deferral(postgres, monkeypatch):
+    from app.modules.communications import imap_triage
+    from app.modules.communications.policy import MAX_BYTES, Conflict
+
+    engine, sessions, (_, account_id, _) = postgres
+    entry = ("42", 7, MAX_BYTES + 1)
+    confirm = list(map(str, entry))
+    monkeypatch.setenv("COMMUNICATIONS_TRANSPORT_ENABLED", "true")
+    monkeypatch.setattr(imap_triage, "_first_entry", lambda _account: entry)
+    with queue.account_mutex(engine, account_id) as held, sessions() as db:
+        assert held
+        with pytest.raises(Conflict, match="occupata"):
+            imap_triage.triage(db, account_id, confirm)
+    with sessions() as db:
+        assert imap_triage.triage(db, account_id, confirm) == entry
+    with sessions() as db:
+        account = db.get(models.CommunicationAccount, account_id)
+        assert (account.imap_uidvalidity, account.imap_last_uid) == entry[:2]
+        events = db.scalars(sa.select(models.CommunicationEvent).where(
+            models.CommunicationEvent.kind == "imap_oversized_deferred"
+        )).all()
+        assert [event.detail["uid"] for event in events] == [7]
+
+
+def test_interest_pair_uses_reserved_document_across_batches_on_postgres(postgres, tmp_path):
+    from app.modules.communications.interest_variants import InterestVariants
+    from app.modules.utenze.models import AnagraficaSubject
+
+    _, factory, (source_id, _, message_id) = postgres
+    with factory() as db:
+        source = db.get(RuoloTributiReminderBatchItem, source_id)
+        subject = AnagraficaSubject(source_name_raw="Destinatario sintetico")
+        db.add(subject)
+        db.flush()
+        source.subject_id = subject.id
+        source.avviso_ids_json = [str(uuid4()), str(uuid4())]
+        source.interest_amount = 0
+        positive = seed_batch_item(
+            db,
+            tmp_path,
+            subject_id=subject.id,
+            avviso_ids_json=source.avviso_ids_json[::-1],
+            payload_json=source.payload_json,
+            interest_amount=12,
+        )
+        message = db.get(models.CommunicationMessage, message_id)
+        message.state = "submitted"
+        message.active_key = message.notice_number
+        db.flush()
+        variants = InterestVariants.load(db, "pec")
+        assert variants.hidden == {positive.id}
+        assert variants.reserved[source.id].state == "submitted"
+        assert variants.annotate([{"id": positive.id}])[0]["other_pec_state"] == "submitted"

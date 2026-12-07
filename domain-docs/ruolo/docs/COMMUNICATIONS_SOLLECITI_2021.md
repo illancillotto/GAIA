@@ -1,4 +1,11 @@
 # Invio PEC/email dei solleciti2021
+
+Dopo **Invia PEC** o **Invia Email**, l’elenco e il dettaglio mostrano **In coda**.
+La pagina aggiorna automaticamente gli invii in coda o in corso. Quando il gestore
+accetta il messaggio compare la dicitura di invio, anche se si è aperto un altro
+avviso dell’elenco. Un errore di trasmissione o un esito incerto hanno uno stato
+distinto. Le ricevute PEC documentano separatamente l’accettazione e la consegna.
+
 ## Copie per eredi e coobbligati
 
 Aprire **Modifica avviso** nel compositore o nel registro degli invii.
@@ -12,13 +19,13 @@ e l’invio segue i controlli del canale.
 
 ## Invio ordinario e facsimili dal 30 novembre 2026
 
-In **Invio PEC** e **Invio Email**, **Gestione STEP** si trova accanto a **Presenza email**. All’apertura è selezionato **Escludi STEP**. **Tutti** include le posizioni STEP e **Solo STEP** mostra esclusivamente le righe contrassegnate **In gestione a STEP**. Gli altri filtri, compresa la presenza del recapito del canale, continuano ad applicarsi. Il totale e le pagine seguono la selezione.
+In **Invio PEC** e **Invio Email**, **Gestione STEP** si trova accanto a **Presenza email**. All’apertura è selezionato **Escludi STEP**. Le copie di avvisi cumulativi restano visibili anche in questa vista quando almeno una posizione è in gestione STEP. **Tutti** include le posizioni STEP e **Solo STEP** mostra esclusivamente le righe contrassegnate **In gestione a STEP**. Gli altri filtri, compresa la presenza del recapito del canale, continuano ad applicarsi. Il totale e le pagine seguono la selezione.
 
 Accanto a **Gestione STEP**, scegliere **Spedizione Poste → Solo spediti tramite Poste** per vedere le righe con spedizione confermata in Posta Online o con una raccomandata datata collegata al documento nel Registro. Bozze, prenotazioni e spedizioni da riconciliare restano fuori. **Tutti gli avvisi** ripristina la vista ordinaria mantenendo ricerca e altri filtri.
 
 Nella colonna **Avviso / lotto**, lo stato del pagamento è indicato da un’etichetta colorata: **Non pagato**, **Pagato in parte**, **Pagato**, **Eccedenza** o **Da verificare**. Se l’avviso riunisce posizioni con stati diversi, la riga mostra ciascuno stato. Il filtro rapido **Pagamento** permette di selezionare gli stati contabili. In **Invio PEC** l’opzione iniziale **Escludi saldati** nasconde gli avvisi le cui posizioni sono tutte pagate o in eccedenza. Restano visibili gli avvisi con posizioni aperte, parzialmente pagate o da verificare. Per ritrovare un avviso saldato, selezionare **Pagamento → Tutti**. In **Invio Email** il filtro parte da **Tutti**.
 
-È sufficiente che una delle posizioni dell’avviso sia ancora di competenza STEP. GAIA usa i collegamenti confermati ai documenti STEP e considera liberata una posizione quando il recupero risulta revocato. Visualizzare l’avviso consente di consultarne il PDF. Il controllo di invio verifica la posizione e indica esplicitamente la gestione STEP.
+È sufficiente che una delle posizioni dell’avviso sia ancora di competenza STEP. GAIA usa i collegamenti confermati ai documenti STEP e considera liberata una posizione quando il recupero risulta revocato. Visualizzare l’avviso consente di consultarne il PDF. Il controllo di invio degli avvisi ordinari verifica la posizione e indica esplicitamente la gestione STEP. Per le copie cumulative il badge resta informativo.
 
 Per un avviso definitivo 2021 già spedito per raccomandata si può inviare **una copia per PEC e una per email di cortesia**. La spedizione postale deve riferirsi allo stesso avviso. L’operatore seleziona il canale, verifica il PDF originale e approva la singola comunicazione. Se l’invio è bloccato, il motivo compare subito sotto il nome e il codice fiscale del contribuente, prima dei campi di composizione. Una prenotazione Poste aperta, un collegamento incoerente o un blocco contabile impediscono l’invio ordinario. Per i blocchi gestionali il super admin può usare la deroga individuale descritta di seguito. Il PDF già spedito è protetto dalla revisione.
 
@@ -30,7 +37,7 @@ Dopo **Crea bozza e snapshot PDF**, controllare destinatario, messaggio e allega
 
 In **Invio PEC**, l’elenco e il compositore mostrano **PEC già inviata · in attesa di ricevute** dopo l’accettazione SMTP. Usare **Aggiorna stati** per aggiornare la vista. Accettazione, consegna e mancata consegna hanno etichette distinte. Sotto lo stato, **Ricevute PEC** mostra data e ora, eventuale motivo della mancata consegna e il download dell’EML originale per le ricevute associate. **Ricevuta da verificare** segnala una possibile corrispondenza in attesa della verifica della firma. **Aggiorna ricevute** rilegge l’archivio GAIA. **Apri registro per questo avviso** apre direttamente la vista Ricevute filtrata per numero e canale. Le email espongono i rapporti del gestore quando disponibili.
 
-Per le nuove bozze PEC, il PDF principale viene allegato come `Nome_Cognome_NumeroAvviso.pdf`. Per le aziende si usa la ragione sociale. Se manca l’anagrafica collegata, si usa l’intestazione del lotto, con `avviso` come ultimo ripiego. Spazi e separatori diventano trattini bassi. Il nome è salvato nello snapshot della bozza.
+Per le nuove bozze PEC ed email, il PDF principale viene allegato come `Nome_Cognome_NumeroAvviso.pdf`. Per le aziende si usa la ragione sociale. Se manca l’anagrafica collegata, si usa l’intestazione del lotto, con `avviso` come ultimo ripiego. Spazi e separatori diventano trattini bassi. Il nome è salvato nello snapshot della bozza.
 
 Gli amministratori possono aprire **GAIA Communications → Servizio e code → Anteprima coda** e cercare il numero di avviso e il destinatario tra le prime 50 operazioni in attesa. Il riepilogo **Spedizioni PEC ed email** conta gli invii per stato, compreso ogni reinvio accodato. In **Attività di servizio delle caselle** si trovano i conteggi delle acquisizioni di ricevute e dei test SMTP/IMAP. Per accertare l’accettazione o la consegna, consultare lo storico della singola PEC e le relative ricevute. [Guida alla coda](../../../docs/communications/OPERATIONS.md).
 
@@ -114,3 +121,20 @@ Per le spedizioni da archivio locale, GAIA controlla l’accesso del worker al P
 
 
 Nel registro, **Copia in Inviati archiviata** indica che il messaggio SMTP originale è presente nella cartella Inviati della casella PEC o email. **Copia in Inviati da archiviare** indica che GAIA deve ancora confermare la copia IMAP. Il worker riprova l’archiviazione in autonomia. Per le ricevute PEC e i rapporti email consulta la vista **Ricevute**. [Dettagli sulle cartelle e sulla verifica delle ricevute](../../../docs/communications/OPERATIONS.md).
+
+### Versioni con e senza interessi nell’elenco PEC
+
+Il filtro **Versioni dell’avviso PEC** mostra di default la versione con interessi
+quando due documenti ordinari generati per il 2021 hanno lo stesso destinatario
+anagrafico, numero e insieme di posizioni, e uno solo ha interessi positivi
+mentre l’altro ha interessi pari a zero. Se una versione ha già una prenotazione
+PEC attiva, l’elenco mostra quella versione con il suo stato, anche quando è
+senza interessi. **Mostra entrambe le versioni** permette di confrontare le due
+righe e segnala lo stato PEC dell’altra versione. La preferenza si applica prima
+del conteggio e della paginazione. Gli avvisi singoli, i casi ambigui, le copie
+destinatario e i cumulativi restano consultabili individualmente. La scelta del
+filtro non crea bozze e non avvia invii.
+
+Il filtro identifica i numeri con entrambe le varianti con aggregati SQL a
+finestra. PostgreSQL legge una sola volta le righe ordinarie prima del confronto
+per destinatario e posizioni.

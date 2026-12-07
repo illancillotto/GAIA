@@ -63,11 +63,7 @@ def test_failed_dispatch_prepares_one_new_review_with_current_account_and_origin
         message["attachments"][0]["sha256"],
         policy.sha256(content),
     ]
-    primary = (
-        f"ROSSI_MARIO_{new['notice_number']}.pdf"
-        if channel == "pec"
-        else f"avviso-{new['id']}.pdf"
-    )
+    primary = f"ROSSI_MARIO_{new['notice_number']}.pdf"
     assert [a["filename"] for a in new["attachments"]] == [primary, "documento.pdf"]
     assert api.client.post(base + "/resend", json=command).json()["id"] == new["id"]
     assert api.client.get(base).json()["state"] == "failed"

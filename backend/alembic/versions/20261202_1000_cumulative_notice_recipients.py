@@ -1,5 +1,7 @@
 """Store cumulative financial notices and their source and recipient relationships."""
 
+import sqlalchemy as sa
+
 from alembic import op
 from app.modules.ruolo.notice_cumulative_models import (
     CumulativeNotice,
@@ -20,6 +22,8 @@ def upgrade():
     connection = op.get_bind()
     for model in _TABLES:
         model.__table__.create(connection)
+    with op.batch_alter_table(CumulativePosition.__tablename__) as batch:
+        batch.alter_column("source_id", existing_type=sa.Uuid(), nullable=False)
     if connection.dialect.name == "postgresql":
         connection.exec_driver_sql("""
             DO $$

@@ -53,6 +53,30 @@ restano l'autorita per ogni operazione protetta. Un errore auth durante la
 rivalidazione elimina cache e token e reindirizza a `/login`; un errore di rete
 puo mantenere visibile lo snapshot precedente, ma non aggira i controlli server.
 
+## Sessione scaduta durante l'uso delle pagine
+
+Dal `2026-12-07` anche le chiamate dati delle pagine gestiscono la scadenza della
+sessione, non solo la rivalidazione del bootstrap. Prima, con lo snapshot ancora
+valido in cache, una pagina come Catasto > Colture restava visibile e mostrava
+errori generici ("Failed to fetch", "Bad Gateway") mentre `/auth/me` rispondeva
+`401`.
+
+Comportamento centralizzato in `frontend/src/lib/api/core.ts`:
+
+- una risposta `401` a una richiesta `request` con header
+  `Authorization: Bearer ...` elimina il token e porta a
+  `/login?reason=session_expired&next=<pagina corrente>` (`ensureActiveSession`);
+  le richieste senza bearer, come il login, conservano il messaggio del backend.
+  I download `requestBlob` non hanno questo redirect e mostrano l'errore
+  ordinario;
+- la pagina di login mostra l'avviso "Sessione scaduta" e, dopo l'accesso,
+  ritorna a `next` solo se e un percorso interno (`resolvePostLoginPath` in
+  `frontend/src/lib/auth.ts` scarta URL assoluti, `//`, `/\` e `/login`);
+- le risposte `502`, `503` e `504` senza corpo JSON mostrano un messaggio che
+  indica il server GAIA non raggiungibile, con il codice HTTP;
+- un errore di rete di `fetch` (`TypeError`) diventa un `ApiError` con un
+  messaggio leggibile invece di "Failed to fetch".
+
 ## Test e coverage
 
 Il comportamento e caratterizzato da:

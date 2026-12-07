@@ -1,12 +1,18 @@
 "use client";
 
 import { FormEvent, Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { type ReadonlyURLSearchParams, useRouter, useSearchParams } from "next/navigation";
 
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { LoginHelpLinks } from "@/components/auth/login-help-links";
-import { getApiBaseUrl, getAuthProviders, login } from "@/lib/api";
-import { getClientDeviceLabel, getStoredAccessToken, getStoredClientDeviceId, setStoredAccessToken } from "@/lib/auth";
+import { getApiBaseUrl, getAuthProviders, login, SESSION_EXPIRED_MESSAGE } from "@/lib/api";
+import {
+  getClientDeviceLabel,
+  getStoredAccessToken,
+  getStoredClientDeviceId,
+  resolvePostLoginPath,
+  setStoredAccessToken,
+} from "@/lib/auth";
 import { cn } from "@/lib/cn";
 
 const modules = [
@@ -22,6 +28,32 @@ const modules = [
   { name: "GAIA Catasto", icon: "account_balance", status: "Non avviato", active: false },
   { name: "GAIA Inventario", icon: "inventory_2", status: "Non avviato", active: false },
 ];
+
+type LoginRouter = ReturnType<typeof useRouter>;
+
+/** Internal page to open after login (`?next=`); users already logged in go there directly. */
+function usePostLoginPath(router: LoginRouter, searchParams: ReadonlyURLSearchParams): string {
+  const postLoginPath = resolvePostLoginPath(searchParams.get("next"));
+  useEffect(() => {
+    if (getStoredAccessToken()) {
+      router.replace(postLoginPath);
+    }
+  }, [router, postLoginPath]);
+  return postLoginPath;
+}
+
+function SessionExpiredNotice({ searchParams, hidden }: { searchParams: ReadonlyURLSearchParams; hidden: boolean }) {
+  if (hidden || searchParams.get("reason") !== "session_expired") {
+    return null;
+  }
+  return (
+    <div className="mb-6">
+      <AlertBanner variant="warning" title="Sessione scaduta">
+        {SESSION_EXPIRED_MESSAGE}
+      </AlertBanner>
+    </div>
+  );
+}
 
 export default function LoginPage() {
   return (
@@ -43,11 +75,7 @@ function LoginPageContent() {
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [googleStartUrl, setGoogleStartUrl] = useState(`${getApiBaseUrl()}/auth/google/start`);
 
-  useEffect(() => {
-    if (getStoredAccessToken()) {
-      router.replace("/");
-    }
-  }, [router]);
+  const postLoginPath = usePostLoginPath(router, searchParams);
 
   useEffect(() => {
     const accessToken = searchParams.get("access_token");
@@ -106,7 +134,7 @@ function LoginPageContent() {
         deviceLabel: getClientDeviceLabel(),
       });
       setStoredAccessToken(response.access_token);
-      router.push("/");
+      router.push(postLoginPath);
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Accesso non riuscito");
@@ -201,6 +229,7 @@ function LoginPageContent() {
               </p>
             </div>
 
+            <SessionExpiredNotice searchParams={searchParams} hidden={Boolean(error)} />
             {error ? (
               <div className="mb-6">
                 <AlertBanner variant="danger" title="Accesso non riuscito">

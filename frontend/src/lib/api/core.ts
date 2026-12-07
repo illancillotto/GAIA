@@ -1,4 +1,11 @@
+import { clearStoredAccessToken } from "@/lib/auth";
+
 const DEFAULT_API_BASE_URL = "/api";
+const SERVER_UNAVAILABLE_STATUSES = new Set([502, 503, 504]);
+export const SESSION_EXPIRED_MESSAGE = "Sessione scaduta o non valida. Effettua di nuovo l'accesso.";
+export const SERVER_UNAVAILABLE_MESSAGE =
+  "Il server GAIA non risponde in questo momento. Riprova tra qualche minuto; se il problema persiste avvisa il CED.";
+export const NETWORK_ERROR_MESSAGE = "Impossibile contattare il server GAIA. Verifica la connessione e riprova.";
 export const SESSION_BOOTSTRAP_TIMEOUT_MS = 8_000;
 export const SESSION_BOOTSTRAP_TIMEOUT_MESSAGE =
   "Timeout durante la verifica della sessione. Ricarica la pagina o ripeti il login.";
@@ -90,10 +97,52 @@ async function readResponseError(response: Response): Promise<ApiError> {
       detail = formatResponseErrorDetail(payload.detail);
     }
   } catch {
-    detail = response.statusText || detail;
+    detail = describeUnreadableErrorResponse(response, detail);
   }
 
   return new ApiError(detail, detailData, response.status);
+}
+
+/** Message for an error response without a JSON body (e.g. an nginx 502 page). */
+function describeUnreadableErrorResponse(response: Response, fallback: string): string {
+  if (SERVER_UNAVAILABLE_STATUSES.has(response.status)) {
+    return `${SERVER_UNAVAILABLE_MESSAGE} (HTTP ${response.status})`;
+  }
+  return response.statusText || fallback;
+}
+
+/** Maps a rejected fetch to the error shown by the UI. */
+function describeFetchFailure(error: unknown, timedOut: boolean): unknown {
+  if (timedOut) {
+    return new ApiError(SESSION_BOOTSTRAP_TIMEOUT_MESSAGE);
+  }
+  return error instanceof TypeError ? new ApiError(NETWORK_ERROR_MESSAGE) : error;
+}
+
+export function redirectToLoginAfterExpiredSession(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  clearStoredAccessToken();
+  const { pathname, search } = window.location;
+  if (pathname.startsWith("/login")) {
+    return;
+  }
+  const next = encodeURIComponent(`${pathname}${search}`);
+  window.location.assign(`/login?reason=session_expired&next=${next}`);
+}
+
+/**
+ * A 401 on a request that carried the GAIA bearer token means the session is no longer
+ * valid: send the user back to login. Requests without a bearer (login itself) keep the
+ * backend message.
+ */
+function ensureActiveSession(response: Response, headers: HeadersInit | undefined): Response {
+  if (response.status === 401 && new Headers(headers).get("Authorization")?.startsWith("Bearer ")) {
+    redirectToLoginAfterExpiredSession();
+    throw new ApiError(SESSION_EXPIRED_MESSAGE, undefined, 401);
+  }
+  return response;
 }
 
 async function readResponseData<T>(response: Response): Promise<T> {
@@ -140,15 +189,12 @@ export async function request<T>(path: string, init?: ApiRequestInit): Promise<T
       signal: cancellation.signal,
     });
   } catch (error) {
-    if (cancellation.timedOut()) {
-      throw new ApiError(SESSION_BOOTSTRAP_TIMEOUT_MESSAGE);
-    }
-    throw error;
+    throw describeFetchFailure(error, cancellation.timedOut());
   } finally {
     cancellation.cleanup();
   }
 
-  return readResponseData<T>(response);
+  return readResponseData<T>(ensureActiveSession(response, fetchInit.headers));
 }
 
 export async function requestBlob(path: string, init?: RequestInit): Promise<Blob> {

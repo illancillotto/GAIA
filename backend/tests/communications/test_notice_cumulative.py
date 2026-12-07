@@ -395,6 +395,23 @@ def _without_current_incass_accreditation(api, monkeypatch):
         db.commit()
 
 
+def test_cumulative_prints_new_holder_for_the_selected_owner(api, monkeypatch):
+    body = _setup(api, monkeypatch)
+    roles = body["recipients"][0]["roles"]
+    roles[next(key for key in roles if roles[key] == "coobligor")] = "new_holder"
+    prepared = api.client.post(URL, json=body)
+    assert prepared.status_code == 200, prepared.text
+    draft = prepared.json()
+    recipient = next(person for person in draft["recipients"] if "nuovo" in person["qualification"])
+    response = api.client.get(f"{URL}/{draft['id']}/anteprima/{recipient['item_id']}")
+    assert response.status_code == 200, response.text
+    pages = PdfReader(BytesIO(response.content)).pages
+    for page in (pages[0], pages[-1]):
+        text = " ".join(page.extract_text().split())
+        assert "in qualità di erede di Mario Rossi" in text
+        assert "in qualità di nuovo intestatario in sostituzione di Paolo Rossi" in text
+
+
 def test_cumulative_refuses_missing_qualifications(api, monkeypatch):
     body = _setup(api, monkeypatch)
     body["recipients"][0]["roles"].pop(next(iter(body["recipients"][0]["roles"])))
@@ -472,6 +489,77 @@ def test_cumulative_uses_gaia_number_for_the_full_range_of_annualities(api, monk
         assert row.number == f"1{reservation.emission_year}2225{reservation.progressive:05d}"
         assert row.draft["payload"]["notice_reference_years"] == [2022, 2023, 2024, 2025]
         assert row.payment_code == td896_customer_code(row.number)
+
+
+def test_cumulative_reserves_manual_number_and_rejects_equivalent_payment_codes(api, monkeypatch):
+    body = _setup(api, monkeypatch)
+    for invalid in ("0000", "12A45", "1234567890123456", ""):
+        assert api.client.post(URL, json={**body, "notice_number": invalid}).status_code == 422
+
+    number = "00012345"
+    response = api.client.post(URL, json={**body, "notice_number": number})
+    assert response.status_code == 200, response.text
+    assert response.json()["number"] == number
+    with api.session() as db:
+        row = db.get(CumulativeNotice, UUID(response.json()["id"]))
+        assert db.get(RuoloTributiNoticeNumber, row.number_id).notice_number == number
+        assert row.payment_code == td896_customer_code(number)
+        assert row.draft["payload"]["bollettino_causale"] == number
+
+    response = api.client.post(URL, json={**body, "notice_number": "12345"})
+    assert response.status_code == 409
+    assert "codice di pagamento è già utilizzato" in response.json()["detail"]
+
+
+def test_automatic_cumulative_skips_candidate_with_an_equivalent_manual_number(api, monkeypatch):
+    from app.modules.ruolo.services.tributi_notice_registry import (
+        build_notice_number,
+        next_notice_progressive,
+    )
+
+    body = _setup(api, monkeypatch)
+    year = datetime.now(UTC).year
+    with api.session() as db:
+        following_progressive = next_notice_progressive(db, emission_year=year) + 1
+    next_number = build_notice_number(
+        emission_year=year, reference_years=[2021, 2022], progressive=following_progressive
+    )
+    manual = api.client.post(URL, json={**body, "notice_number": "0" + next_number})
+    assert manual.status_code == 200, manual.text
+    automatic = api.client.post(URL, json=body)
+    assert automatic.status_code == 200, automatic.text
+    assert automatic.json()["number"] == build_notice_number(
+        emission_year=year, reference_years=[2021, 2022], progressive=following_progressive + 1
+    )
+
+
+def test_manual_cumulative_handles_a_progressive_collision_and_exhaustion(api, monkeypatch):
+    from app.modules.ruolo.services import notice_cumulative
+    from app.modules.ruolo.services.tributi_notice_registry import MAX_NOTICE_PROGRESSIVE
+
+    body = _setup(api, monkeypatch)
+    first = api.client.post(URL, json={**body, "notice_number": "12345"})
+    assert first.status_code == 200, first.text
+    with api.session() as db:
+        row = db.get(CumulativeNotice, UUID(first.json()["id"]))
+        reservation = db.get(RuoloTributiNoticeNumber, row.number_id)
+        progressive = reservation.progressive
+        reservation_id = reservation.id
+
+    with monkeypatch.context() as concurrent:
+        concurrent.setattr(notice_cumulative, "next_notice_progressive", lambda *_a, **_kw: progressive)
+        collision = api.client.post(URL, json={**body, "notice_number": "23456"})
+    assert collision.status_code == 409
+    assert "Numero di avviso non disponibile" in collision.json()["detail"]
+
+    with api.session() as db:
+        db.get(RuoloTributiNoticeNumber, reservation_id).progressive = MAX_NOTICE_PROGRESSIVE
+        db.commit()
+    exhausted = api.client.post(URL, json={**body, "notice_number": "23456"})
+    assert exhausted.status_code == 409
+    assert "Progressivi sollecito esauriti" in exhausted.json()["detail"]
+    with api.session() as db:
+        assert db.scalars(select(CumulativeNotice.number)).all() == ["12345"]
 
 
 @pytest.mark.parametrize("layout", ["v1", "v2"])
@@ -565,7 +653,7 @@ def test_prepare_rejects_unavailable_or_inconsistent_source(api, monkeypatch, ch
     assert error in result.json()["detail"]
 
 
-def test_prepare_refuses_a_position_entrusted_to_step(api, monkeypatch):
+def test_step_assignment_does_not_block_cumulative_copies(api, monkeypatch):
     body = _setup(api, monkeypatch)
     now = datetime.now(UTC)
     with api.session() as db:
@@ -610,12 +698,50 @@ def test_prepare_refuses_a_position_entrusted_to_step(api, monkeypatch):
             notes=None,
             updated_by=1,
         )
+        for recovery in db.scalars(
+            select(NoticeRecovery).join(NoticePosition).where(NoticePosition.avviso_id == avviso.id)
+        ):
+            recovery.state = "affidato"
+            recovery.case_reference = "STEP-TEST-001"
         db.commit()
         listed, _ = ruolo_source.repo.list_tributi_avvisi(db, manager_key="gaia")
         assert avviso.id not in {entry["avviso"].id for entry in listed}
-    result = api.client.post(URL, json=body)
-    assert result.status_code == 409
-    assert "Una posizione è ancora in gestione STEP" in result.json()["detail"]
+
+    source = api.client.get(f"{URL}/avvisi/{body['sources'][0]}")
+    assert source.status_code == 200, source.text
+    monkeypatch.setattr(copies, "preview", lambda _: pdf())
+    draft = _publish_for_payment(api, body)
+    api.summary.update(
+        reminder_enabled=False, annuality_manager_key="step", calculation_policy="external_recovery"
+    )
+    for channel in ("pec", "email"):
+        candidates = api.client.get(
+            "/communications/ruolo/candidates",
+            params={"channel": channel, "q": draft["number"], "step_assigned": "false"},
+        ).json()["items"]
+        assert len(candidates) == 2 and all(row["step_assigned"] for row in candidates)
+        create(
+            api,
+            channel,
+            source_entity_id=candidates[0]["id"],
+            recipient=candidates[0][channel],
+        )
+    identity = UUID(draft["recipients"][0]["item_id"])
+    with api.session() as db:
+        lot = poste_preparation.prepare(db, item_ids=[identity], credential_id=1, actor_id=1)
+        assert lot.id is not None
+        db.rollback()
+    api.summary.update(payment_status="paid", saldo_amount="0")
+    result = api.client.get(f"/communications/ruolo/candidates/{identity}/eligibility")
+    assert result.status_code == 409 and "saldo_non_esigibile" in result.json()["detail"]
+    api.summary.update(
+        payment_status="unpaid",
+        saldo_amount="10.00",
+        calculation_policy="external_ade",
+        annuality_manager_key="agenzia_entrate",
+    )
+    result = api.client.get(f"/communications/ruolo/candidates/{identity}/eligibility")
+    assert result.status_code == 409 and "gestione_esterna" in result.json()["detail"]
 
 
 def _publish_for_payment(api, body):
@@ -717,3 +843,95 @@ def test_accounting_does_not_match_an_incass_notice_without_a_tax_code(api, monk
         assert current["incass_notice"]["source_notice_id"] is None
         assert current["saldo_amount"] == 10
         assert not current["reminder_enabled"]
+
+
+def _seed_imported_source(api, monkeypatch):
+    from app.modules.ruolo.models import RuoloPartita
+
+    body = _setup(api, monkeypatch)
+    RuoloPartita.__table__.create(api.engine)
+    with api.session() as db:
+        item = db.get(Item, UUID(body["sources"][0]))
+        owner = db.get(RuoloAvviso, UUID(item.avviso_ids_json[0]))
+        avviso = _avviso(db, year=2024)
+        avviso.subject_id = owner.subject_id
+        avviso.codice_cnc = "01.02024001234567"
+        avviso.codice_fiscale_raw = owner.codice_fiscale_raw
+        avviso.nominativo_raw = "Mario Rossi"
+        avviso.codice_utenza = "UT-IMPORT"
+        avviso.importo_totale_euro = Decimal("53.00")
+        db.add(
+            AnagraficaPaymentNotice(
+                source_system="incass",
+                subject_id=avviso.subject_id,
+                source_notice_id="020240012345670",
+                codice_fiscale=avviso.codice_fiscale_raw,
+                anno="2024",
+                detail_url="https://example.test/avviso",
+                importo_carico="53.00",
+                importo_riscosso="0.00",
+                importo_residuo="53.00",
+            )
+        )
+        db.commit()
+        identity = str(avviso.id)
+        original_owner = str(avviso.subject_id)
+    monkeypatch.setattr(ruolo_source.repo, "get_tributi_avviso", REAL_ACCOUNTING)
+    body["sources"][1] = identity
+    for person in body["recipients"]:
+        person["roles"] = {original_owner: "heir"}
+    return body, identity
+
+
+def test_search_and_publish_imported_ruolo_avviso_by_cnc_and_incass_code(api, monkeypatch):
+    body, identity = _seed_imported_source(api, monkeypatch)
+    for query in ("02024001234567", "020240012345670", "UT-IMPORT", "Mario Rossi"):
+        result = api.client.get(f"{URL}/avvisi", params={"q": query})
+        assert result.status_code == 200
+        assert identity in {row["id"] for row in result.json()}
+    detail = api.client.get(f"{URL}/avvisi/{identity}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["positions"][0]["saldo_amount"] == "53.00"
+    response = api.client.post(URL, json=body)
+    assert response.status_code == 200, response.text
+    draft = response.json()
+    assert draft["number"][5:9] == "2124"
+    hashes = {}
+    for person in draft["recipients"]:
+        preview = api.client.get(f"{URL}/{draft['id']}/anteprima/{person['item_id']}")
+        assert preview.status_code == 200, preview.text
+        document = PdfReader(BytesIO(preview.content))
+        assert "2024" in " ".join(document.pages[0].extract_text().split())
+        hashes[person["item_id"]] = preview.headers["X-Notice-SHA256"]
+    published = api.client.post(f"{URL}/{draft['id']}/pubblica", json={"hashes": hashes})
+    assert published.status_code == 200, published.text
+    with api.session() as db:
+        direct = db.get(CumulativePosition, UUID(identity))
+        assert direct.amount == Decimal("53.00") and direct.source_id is None
+        original = db.get(Item, UUID(body["sources"][0]))
+        assert original.status == "archived"
+        assert (
+            db.get(CumulativePosition, UUID(original.avviso_ids_json[0])).source_id == original.id
+        )
+
+
+def test_imported_sources_need_a_gaia_original_and_canonical_utenze_link(api, monkeypatch):
+    body, identity = _seed_imported_source(api, monkeypatch)
+    with api.session() as db:
+        source = db.get(RuoloAvviso, UUID(identity))
+        extra = _avviso(db, year=2025)
+        extra.subject_id = source.subject_id
+        extra.codice_fiscale_raw = source.codice_fiscale_raw
+        extra.importo_totale_euro = Decimal("10.00")
+        db.commit()
+        extra_id = str(extra.id)
+    result = api.client.post(URL, json={**body, "sources": [identity, extra_id]})
+    assert result.status_code == 409
+    assert "Apri un avviso definitivo GAIA" in result.json()["detail"]
+    with api.session() as db:
+        db.get(RuoloAvviso, UUID(identity)).subject_id = None
+        db.commit()
+    assert api.client.get(f"{URL}/avvisi", params={"q": "UT-IMPORT"}).json() == []
+    result = api.client.get(f"{URL}/avvisi/{identity}")
+    assert result.status_code == 409
+    assert "intestatario collegato a Utenze" in result.json()["detail"]

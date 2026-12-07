@@ -261,7 +261,8 @@ blocco non costituisce un registro gia utilizzabile dall'operatore.
 
 ## Terzo Blocco: Pagina Operatore
 
-La navigazione Ruolo include **Registro avvisi**. Le sezioni dichiarative Ruolo
+La navigazione Ruolo include la pagina come **Notifiche e recupero (STEP)**
+(fino al 7 dicembre 2026 **Registro avvisi**; URL invariato). Le sezioni dichiarative Ruolo
 sono isolate in `frontend/src/components/layout/ruolo-navigation.ts`, come gia
 avviene per Presenze; i collegamenti precedenti e i controlli di accesso restano
 invariati. I componenti della pagina vivono in
@@ -270,6 +271,9 @@ invariati. I componenti della pagina vivono in
 - Elenco paginato con viste Tutti, Anomalie e Affidamenti, ricerca e filtri per
   annualita, notifica e STEP. Importazioni ora offre i flussi del quarto blocco;
   nessuna autorizzazione implicita a inviare.
+- `?avviso=<uuid>` limita l'elenco ai documenti con una posizione collegata a
+  quell'avviso (filtro API `avviso_id`). Il dettaglio avviso apre questa vista
+  solo con il permesso `ruolo.tributi.view`.
 - Inserimento avviso storico, revisione metadati e posizioni, consultazione
   dell'originale non modificabile. Motivo e versione accompagnano le scritture.
 - Ricerca candidati della stessa annualita, confronto dei riferimenti,

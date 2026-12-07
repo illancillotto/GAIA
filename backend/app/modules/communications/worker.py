@@ -175,7 +175,7 @@ class Worker:
                 db.commit()  # Archive/cursor move atomically. Never DELETE or mark SEEN.
                 health.mark()
             job = queue.fenced_job(db, identity, token)
-            account.last_sync_at, job.state = now(), "done"
+            account.last_sync_at, job.state, job.error_code = now(), "done", None
             account.health = "imap_available"
             db.commit()
 
@@ -214,7 +214,7 @@ class Worker:
 
 
 def _failure_code(exc):
-    return exc.code if isinstance(exc, PdfAccessError) else "worker_error"
+    return exc.code if isinstance(exc, (PdfAccessError, SafeFailure)) else "worker_error"
 
 
 def main():

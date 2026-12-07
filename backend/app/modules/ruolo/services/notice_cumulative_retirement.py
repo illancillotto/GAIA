@@ -18,9 +18,13 @@ from app.modules.ruolo.services.notice_recipient_retirement import (
 def retire_sources(db, notice_id, sources, actor_id):
     for number in sorted({source["number"] for source in sources}):
         retire_originals(db, number, actor_id)
-    for source in sources:
-        item = db.get(Item, UUID(source["id"]))
+    for identity in _gaia_sources(sources):
+        item = db.get(Item, identity)
         item.payload_json = {**item.payload_json, "cumulative_replaced": str(notice_id)}
+
+
+def _gaia_sources(sources):
+    return [UUID(source["id"]) for source in sources if not source.get("ruolo_position")]
 
 
 def retire_copies(db, notice_id, actor_id):
