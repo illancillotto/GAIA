@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CommunicationsAccess } from "@/components/communications/workspace";
 import type { Candidate } from "@/types/communications";
@@ -42,6 +42,7 @@ it.each([["pec", 130], ["email", 110]] as const)("loads every %s notice while sc
   source = notices(total);
   render(<CommunicationsAccess channel={channel} />);
   await screen.findByText(`Mostrati 25 di ${total}`);
+  await waitFor(() => expect(reachEnd).not.toBeNull());
   await act(async () => reachEnd!(false));
   expect(requested).toEqual(["1/25"]);
   for (let count = 50; count < total + 25; count += 25) {

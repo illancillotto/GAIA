@@ -876,7 +876,7 @@ describe("HomePage presence widget", () => {
 
     expect(screen.getByText("Ricerca operativa in corso…")).toBeInTheDocument();
     await waitFor(() => {
-      expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", { limit: 8 });
+      expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", expect.objectContaining({ limit: 8, suggestions: true }));
     });
     const result = await screen.findByRole("button", { name: /Rossi Mario/i });
     expect(screen.getByRole("button", { name: /Vedi tutti i risultati/i })).toBeInTheDocument();
@@ -1069,11 +1069,11 @@ describe("HomePage presence widget", () => {
     const input = screen.getByPlaceholderText("Cerca utenza, ruolo, catasto o coordinate…");
     fireEvent.change(input, { target: { value: "rossi" } });
 
-    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", { limit: 8 }));
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", expect.objectContaining({ limit: 8, suggestions: true })));
     fireEvent.click(screen.getByRole("button", { name: /Vedi tutti i risultati/i }));
 
     expect(screen.getByRole("dialog", { name: /Risultati per “rossi”/i })).toBeInTheDocument();
-    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", { limit: 30 }));
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", expect.objectContaining({ limit: 30, suggestions: false })));
     expect(screen.getAllByText("Utenze").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Catasto").length).toBeGreaterThan(0);
     expect(screen.getByText("legacy")).toBeInTheDocument();
@@ -1107,11 +1107,11 @@ describe("HomePage presence widget", () => {
     await screen.findByText("Hub operativo GAIA");
     const input = screen.getByPlaceholderText("Cerca utenza, ruolo, catasto o coordinate…");
     fireEvent.change(input, { target: { value: "qq" } });
-    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "qq", { limit: 8 }));
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "qq", expect.objectContaining({ limit: 8, suggestions: true })));
 
     fireEvent.click(screen.getByRole("button", { name: /Vedi tutti i risultati/i }));
     expect(screen.getByRole("dialog", { name: /Risultati per “qq”/i })).toBeInTheDocument();
-    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "qq", { limit: 30 }));
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "qq", expect.objectContaining({ limit: 30, suggestions: false })));
     await waitFor(() => {
       expect(screen.getAllByText("Nessun risultato disponibile per i permessi correnti.").length).toBeGreaterThan(0);
     });
