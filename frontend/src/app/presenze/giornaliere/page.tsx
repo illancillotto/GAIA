@@ -37,7 +37,8 @@ import { collaboratorProfileFilterKey, selectMonthlyCollaboratorRows } from "./c
 import type { DayFocusFilter, ProfileFilterKey } from "./collaborator-rows";
 import { buildMonthlyRecordInsights } from "./monthly-record-insights";
 import { dailyCellIndicators, kmInputPresentation } from "./daily-cell-model";
-import type { CollaboratorMonthTotals, DayOperationalSummary, MonthlyRecordFacts } from "./monthly-record-insights";
+import { DayFocusButtons } from "./day-focus-buttons";
+import type { CollaboratorMonthTotals, MonthlyRecordFacts } from "./monthly-record-insights";
 import { anomalyPanelComparisons, anomalyPanelCounts as countAnomalyPanelRecords, buildAnomalyDayGroups, buildAnomalyCollaboratorGroups } from "./anomaly-panel-model";
 import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup } from "./anomaly-panel-model";
 
@@ -601,14 +602,6 @@ function operationalRuleHint(record: PresenzeDailyRecord): string | null {
     return "Extra/straordinario fino a 3 ore: non entra in anomalia se le timbrature quadrano.";
   }
   return null;
-}
-
-function daySummaryBadges(summary: DayOperationalSummary | undefined): string[] {
-  if (!summary) return [];
-  const badges: string[] = [];
-  if (summary.anomalies > 0) badges.push(`${summary.anomalies} anom.`);
-  if (summary.requests > 0) badges.push(`${summary.requests} ric.`);
-  return badges;
 }
 
 function formatAbsenceCause(cause: string | null | undefined): string {
@@ -2086,10 +2079,7 @@ export default function PresenzeGiornalierePage() {
                       profilo, ordinario, alert
                     </span>
                   </th>
-                  {days.map((column) => {
-                    const daySummary = dayTotals.get(column.iso);
-                    const badges = daySummaryBadges(daySummary);
-                    return (
+                  {days.map((column) => (
                     <th
                       key={column.iso}
                       className={`sticky top-0 z-30 min-w-[78px] border-b border-slate-200 px-1.5 py-2 text-center text-[11px] font-medium shadow-[0_10px_24px_-18px_rgba(15,23,42,0.45)] backdrop-blur ${column.isWeekend ? "bg-slate-100/95 text-slate-400" : "bg-slate-50/95 text-slate-500"} ${column.isToday ? "ring-1 ring-inset ring-slate-900/20" : ""}`}
@@ -2097,56 +2087,15 @@ export default function PresenzeGiornalierePage() {
                       <div className="uppercase leading-none">{column.weekday}</div>
                       <div className={`mt-1 text-base leading-none ${column.isToday ? "font-bold text-slate-950" : "text-slate-700"}`}>{column.day}</div>
                       <div className="mt-2 flex min-h-[32px] flex-col items-center justify-start gap-1">
-                        {badges.length > 0 ? (
-                          <>
-                            {daySummary && daySummary.anomalies > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDayFocusFilter((current) =>
-                                    current?.iso === column.iso && current.kind === "anomalies"
-                                      ? null
-                                      : { iso: column.iso, kind: "anomalies" },
-                                  )
-                                }
-                                className={`w-[68px] rounded-lg px-2 py-1 text-[10px] font-bold leading-none ring-1 ring-inset transition ${
-                                  dayFocusFilter?.iso === column.iso && dayFocusFilter.kind === "anomalies"
-                                    ? "bg-red-700 text-white ring-red-700"
-                                    : "bg-red-50 text-red-700 ring-red-200 hover:bg-red-100"
-                                }`}
-                                title={`${column.iso} · ${daySummary.anomalies} anomalie`}
-                              >
-                                {daySummary.anomalies} anom.
-                              </button>
-                            ) : null}
-                            {daySummary && daySummary.requests > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDayFocusFilter((current) =>
-                                    current?.iso === column.iso && current.kind === "requests"
-                                      ? null
-                                      : { iso: column.iso, kind: "requests" },
-                                  )
-                                }
-                                className={`w-[68px] rounded-lg px-2 py-1 text-[10px] font-bold leading-none ring-1 ring-inset transition ${
-                                  dayFocusFilter?.iso === column.iso && dayFocusFilter.kind === "requests"
-                                    ? "bg-sky-700 text-white ring-sky-700"
-                                    : "bg-sky-50 text-sky-700 ring-sky-200 hover:bg-sky-100"
-                                }`}
-                                title={`${column.iso} · ${daySummary.requests} richieste`}
-                              >
-                                {daySummary.requests} ric.
-                              </button>
-                            ) : null}
-                          </>
-                        ) : (
-                          <span className="text-[10px] leading-none text-slate-300">-</span>
-                        )}
+                        <DayFocusButtons
+                          iso={column.iso}
+                          summary={dayTotals.get(column.iso)}
+                          focus={dayFocusFilter}
+                          setFocus={setDayFocusFilter}
+                        />
                       </div>
                     </th>
-                    );
-                  })}
+                  ))}
                 </tr>
               </thead>
               <tbody>

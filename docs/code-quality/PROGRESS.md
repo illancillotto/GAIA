@@ -194,6 +194,64 @@ con il merge-base `a0385f5d`; la baseline cambia solo per i tre file runtime.
   e callable cambiate sono la pagina e il nuovo modulo di classificazione.
   Il checkout di lavoro conserva la sua baseline storica e le modifiche
   concorrenti. Il grafo del frontend è stato aggiornato con pruning.
+## 2026-11-23 — Audit globale e filtri giorno nella matrice Presenze
+
+- Checkout `743b21c1` con le riduzioni Bonifica e Operazioni già presenti.
+  Report AST completo: 1963 file, 22641 callable, 1900 segnalazioni error e
+  2951 warning, zero errori di parsing. I primi tre callable per cognitiva
+  sono dettaglio Utenze (391), anomalie Catasto (390) e Presenze giornaliere
+  (360). I primi tre file per somma delle cognitive sono il repository Tributi
+  (1335), Presenze giornaliere (1047) e il servizio terreni Capacitas (985).
+- Gate preliminari sui tre massimi, con Vitest/V8 e le suite che montano le
+  pagine: dettaglio Utenze 83,33% statement e 78,17% rami, anomalie Catasto
+  96,74% e 89,92%, Presenze giornaliere 100% su statement, rami, funzioni e
+  righe (1039/1109/309/857 elementi). Le due soglie UI sotto il 100% sono
+  fallite sul codice iniziale. Per Tributi 210 test verdi e coverage del file
+  1822/1822 statement, 686/686 rami. Il riepilogo Tributi (54/39) resta
+  candidato per il maggior debito aggregato del repository.
+- Scelto il massimo callable fra i tre con copertura completa:
+  `PresenzeGiornalierePage` (360/316, 1945 LOC). Slice limitata ai due
+  pulsanti di filtro giornaliero: conteggi positivi, ordine anomalie/richieste,
+  testi, colori, cambio giorno/categoria, deselezione, focus DOM e segnaposto.
+- `IMPROVED`. La pagina delega a `DayFocusButtons` la visualizzazione
+  dei conteggi e il toggle del filtro. Nel callable principale cognitiva
+  360 → 347, ciclomatica 316 → 303, LOC 1945 → 1901. Sommando pagina e
+  componente, cognitiva 1047 → 1022, ciclomatica 1191 → 1168, LOC
+  2801 → 2792. Il nuovo componente è sotto tutte le soglie. Nel report
+  globale cambiano solo i due file: error 1900 → 1899, warning 2951 → 2949.
+- 503 test Presenze passati, inclusa la conservazione del nodo DOM e del
+  focus da tastiera quando scompare il pulsante adiacente. Coverage completa
+  su tutti e due i file: 1037 statement, 1087 rami, 311 funzioni, 855 righe.
+  Typecheck, 18 smoke test, 270 test del tooling e lint superati. Il lint
+  della pagina conserva tre warning già presenti prima. Build Next di
+  produzione completata su `origin/main@a0385f5d` con la slice isolata.
+- Ratchet sull'intero scope superato contro il merge-base sia nel checkout
+  storico sia su origin/main. Il confronto con soli due file aveva associato
+  per nome `isSelected` al callable del modulo Poste escluso dalla scansione.
+  Nel confronto completo entrambi i file sono presenti e i finding sono zero.
+  Grafo frontend ricostruito con pruning dei simboli rimossi.
+- Baseline rigenerata esplicitamente nella copia isolata di origin/main con
+  Python 3.11.15: cambiano le metriche di pagina e componente. La baseline
+  storica del checkout condiviso rimane intatta.
+
+### Priorità dal report globale del 2026-11-23
+
+Checkout `743b21c1`, con Bonifica e Operazioni già ridotti. Prima della
+slice Presenze, lo scanner ha misurato 1963 file e 22641 callable.
+Nel frontend i tre massimi per funzione sono `DetailContent` (391 cognitiva,
+304 ciclomatica), `CatastoAnomaliePageContent` (390/342) e
+`PresenzeGiornalierePage` (360/316). Nel backend il massimo è
+`fuel_analytics` (217/148), nel worker `run_autodoc_sync_job_by_id` (122/46).
+
+| File con maggior debito cumulato prima della slice | Somma cognitiva | Segnalazioni error |
+| --- | ---: | ---: |
+| `backend/app/modules/ruolo/tributi_repositories.py` | 1335 | 58 |
+| `frontend/src/app/presenze/giornaliere/page.tsx` | 1047 | 11 |
+| `backend/app/services/elaborazioni_capacitas_terreni.py` | 985 | 42 |
+| `frontend/src/features/organigramma/organigramma-workspace.tsx` | 831 | 32 |
+| `frontend/src/app/catasto/anomalie/page.tsx` | 794 | 11 |
+
+Per anomalie Catasto la copertura misurata nell’audit era 89,92% dei rami.
 
 ## 2026-11-17 — Fallback intenti Wiki
 

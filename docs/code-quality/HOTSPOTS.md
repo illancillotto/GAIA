@@ -12,6 +12,11 @@ La preparazione della richiesta visura porta `DetailContent` a 256/224
 e la funzione dedicata a 8/9. Con il ripristino condiviso dell’anteprima,
 `openPreviewFromBlob` rientra nelle soglie (8/7, 49 righe) e `DetailContent`
 scende a 255/223. La pagina ha 441 rami coperti su 441 e resta sopra soglia. Dettagli in `PROGRESS.md`.
+## 2026-11-23 — Audit globale e filtri giorno nella matrice Presenze
+
+`PresenzeGiornalierePage` passa da 360/316 a 347/303 di cognitiva e
+ciclomatica. Il componente `DayFocusButtons` conserva la selezione e il
+focus da tastiera dei filtri per giorno. Evidenze in `PROGRESS.md`.
 
 ## 2026-11-17 — Fallback intenti Wiki
 
@@ -637,7 +642,7 @@ Audit baseline globale e ordine delle tranche:
 | reduced | `frontend/src/app/catasto/particelle/[id]/page.tsx` | Catasto-H1 `CatastoParticellaDetailPage` cyc `131 -> 3` cog `145 -> 2` LOC `656 -> 42` | Hotspot dedicato chiuso; perimetro aggregato senza violation error-level |
 | reduced | `frontend/src/app/gis/strumenti/tools-workspace.tsx` | GIS-H8 `GisToolsWorkspace` cyc `60 -> 2` cog `72 -> 1` LOC `226 -> 17` | Hotspot dedicato chiuso; warning LOC residuo sull'hook |
 | candidate | `frontend/src/lib/api.ts` | circa 5.833 righe | Valutare quanto e dichiarativo prima di priorizzarlo |
-| blocked | `frontend/src/app/presenze/giornaliere/page.tsx` | `PresenzeGiornalierePage` cog `573`, cyc `478`, LOC `2284` | 2026-09-30: 14 test verdi dopo isolamento WhatsApp; coverage reale statement 70,88%, branch 57,02%; esclusione v8 dell'intera pagina non dimostra il gate 100%; caratterizzazione necessaria prima della slice runtime |
+| reduced | `frontend/src/app/presenze/giornaliere/page.tsx` | `PresenzeGiornalierePage` cog `360 → 347`, cyc `316 → 303`, LOC `1945 → 1901` | 2026-11-23: filtri giorno, 503 test e 100% di statement, rami, funzioni e righe su pagina e componente. |
 | candidate | `backend/app/modules/ruolo/tributi_repositories.py` | circa 4.233 righe | Dominio critico; refactor solo con caratterizzazione forte |
 | candidate | `frontend/src/app/ruolo/tributi/page.tsx` | file molto grande | Dominio critico e UI complessa |
 | candidate | `frontend/src/components/elaborazioni/capacitas-workspace.tsx` | file molto grande | Verificare stato, effetti e confini feature |
