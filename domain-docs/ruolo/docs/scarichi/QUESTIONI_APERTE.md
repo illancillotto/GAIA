@@ -3,7 +3,8 @@
 ## Bloccano gli avvisi
 
 - [ ] Elenco degli avvisi 2020-2023 già emessi: destinatario, importo, notifica, pagamento, contestazione.
-- [ ] Regolamento scarichi e atti che approvano indici, somma e riparto.
+- [ ] Contributo regionale per 22 Comuni: atto, importi per Comune e anno, effetto sugli avvisi emessi.
+- [ ] Testo del regolamento scarichi (D.C.D. 4/2024) e atti che approvano indici, somma e riparto.
 - [ ] Annualità ancora esigibili: valutazione dell'ufficio legale.
 - [ ] Testo dell'avviso, modalità di pagamento e scadenza.
 - [ ] Formato: avvisi separati, cumulativo o comunicazione con allegati.
@@ -13,8 +14,10 @@
 - [ ] Somma da ripartire per ogni anno diverso dal 2024 e conferma che derivi dal rendiconto.
 - [ ] Criterio che assegna 12 o 15 ai centri abitati.
 - [ ] Arrotondamento per contribuente e gestione del residuo (0,03 € nel 2024).
+- [ ] Indice economico e maggiorazione per acque di processo: citati negli avvisi, assenti come colonne nel file 2024.
+- [ ] Superfici ANAS contate sia come strada sia come area agricola: è voluto?
 - [ ] Righe ripetute 313-315 e 1282/1284: superfici distinte o duplicati?
-- [ ] Consorzio industriale: 215.201 o 236.834 mq?
+- [ ] Consorzio industriale: 215.201, 236.834 o 236.944 mq?
 - [ ] Bacino «Binari» alla riga 377: qual è il codice corretto?
 - [ ] Superfici e indici 2024 validi anche per gli anni precedenti?
 

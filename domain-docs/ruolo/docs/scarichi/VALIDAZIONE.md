@@ -27,8 +27,12 @@ bozza, corrispondenza tra migrazione e modelli. Frontend: pagina, API, sola lett
 Prova guidata nel browser, con dati inventati: importazione, verifica, calcolo,
 approvazione, tre bozze e un avviso definitivo.
 
-Non eseguiti: test end-to-end versionati, carico con molti utenti, confronto
-sistematico tra i PDF di dettaglio e l'Excel. La catena Alembic completa non
+Test end-to-end `frontend/tests/e2e/ruolo-scarichi.spec.ts`: percorso principale,
+sola consultazione, errori e schermo da 390 px, con API simulate.
+
+Confronto locale tra i 56 PDF di dettaglio e l'Excel: nessuna differenza di superficie.
+
+Non eseguito: carico con molti utenti. La catena Alembic completa non
 parte da un database vuoto per un errore estraneo su `org_unit`: la nuova
 migrazione è provata da sola, su SQLite e PostgreSQL.
 
