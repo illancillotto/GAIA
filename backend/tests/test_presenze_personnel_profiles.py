@@ -250,6 +250,7 @@ def test_technician_shift_uses_inaz_theory_and_daily_export(code, minutes, worke
     )
 
     record = technician_day(code, minutes)
+    record.raw_payload_json["detail_time_slots"] = f"06:00 - {6 + minutes // 60:02}:00"
     punches = [SimpleNamespace(entry_time=time(6), exit_time=time(6 + worked // 60))]
     record.shift_punches = punches
     assert shift_worker_type(record) == "tecnico_turnista"
