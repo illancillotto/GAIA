@@ -124,6 +124,19 @@ for (const width of [1440, 390]) {
     await stepPanel.getByText("Nuova credenziale STEP").click();
     await expect(stepPanel.getByLabel("Utente STEP")).toBeVisible();
     await expect(stepPanel.getByLabel("Password STEP")).toHaveAttribute("type", "password");
+    await stepPanel.getByRole("button", { name: "Modifica" }).click();
+    await expect(stepPanel.getByLabel("Utente STEP")).toHaveValue("utente");
+    await expect(stepPanel.getByLabel("Password STEP")).toHaveValue("");
+    await expect(stepPanel.getByRole("button", { name: "Aggiorna credenziale" })).toBeEnabled();
+    await stepPanel.getByRole("button", { name: "Annulla modifica" }).click();
+    await expect(stepPanel.getByLabel("Utente STEP")).toBeHidden();
+    await stepPanel.getByRole("button", { name: "Modifica" }).click();
+    await stepPanel.getByLabel("Utente STEP").fill("utente-corretto");
+    const saved = page.waitForRequest((request) =>
+      request.method() === "PATCH" && new URL(request.url()).pathname.endsWith("/elaborazioni/step/credentials/1"));
+    await stepPanel.getByRole("button", { name: "Aggiorna credenziale" }).click();
+    expect((await saved).postDataJSON()).toEqual({ label: "STEP Consorzio", username: "utente-corretto" });
+    await expect(page.getByText("Credenziale STEP salvata.")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.goBack();
 

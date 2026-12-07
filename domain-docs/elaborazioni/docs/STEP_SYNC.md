@@ -241,8 +241,10 @@ Rilascio parziale, solo backend, come overlay dell'immagine in esercizio
 - **Elaborazioni → Credenziali → STEP** per i super admin
   (`/elaborazioni/settings#credenziali-step`). Il pannello usa le credenziali
   cifrate già salvate in GAIA, con lo stesso pannello di Presenze INAZ.
-  **Nuova credenziale STEP** apre il modulo di inserimento e il tab mostra
-  l'esito dell'ultimo test di login;
+  **Nuova credenziale STEP** apre il modulo di inserimento. **Modifica** apre
+  il modulo per la credenziale salvata, con etichetta e utente precompilati.
+  Lasciare la password vuota per conservarla, oppure inserire quella nuova.
+  Il tab mostra l'esito dell'ultimo test di login;
 - dettaglio avviso ruolo `/ruolo/avvisi/{id}`: riquadro **Riscossione coattiva
   STEP** con i documenti collegati (`components/ruolo/step-avviso-card.tsx`,
   API `GET /elaborazioni/step/ruolo-avvisi/{id}`);

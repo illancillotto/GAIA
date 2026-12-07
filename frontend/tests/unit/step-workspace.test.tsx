@@ -328,6 +328,51 @@ describe("StepCredentialsPanel", () => {
     rerender(<StepCredentialsPanel credentials={[]} onChanged={vi.fn()} onError={onError} token="token" />);
     expect(screen.getByText("Nessuna credenziale STEP")).toBeInTheDocument();
   });
+
+  it("modifica i dati della stessa credenziale senza mostrare la password salvata", async () => {
+    const onChanged = vi.fn().mockResolvedValue(undefined);
+    apiMocks.updateStepCredential.mockResolvedValue(credential());
+    render(<StepCredentialsPanel credentials={[credential()]} onChanged={onChanged} onError={vi.fn()} token="token" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Modifica" }));
+    expect(screen.getByText("Modifica credenziale #1").closest("details")).toHaveAttribute("open");
+    expect(screen.getByLabelText("Etichetta")).toHaveValue("STEP Consorzio");
+    expect(screen.getByLabelText("Utente STEP")).toHaveValue("utente");
+    expect(screen.getByLabelText("Password STEP")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Utente STEP"), { target: { value: "  accesso  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Aggiorna credenziale" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith("Credenziale STEP salvata."));
+    expect(apiMocks.updateStepCredential).toHaveBeenLastCalledWith("token", 1, {
+      label: "STEP Consorzio", username: "accesso", password: undefined,
+    });
+    expect(screen.getByText("Nuova credenziale STEP").closest("details")).not.toHaveAttribute("open");
+    expect(apiMocks.createStepCredential).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Modifica" }));
+    fireEvent.change(screen.getByLabelText("Password STEP"), { target: { value: "nuova-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aggiorna credenziale" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
+    expect(apiMocks.updateStepCredential).toHaveBeenLastCalledWith("token", 1, {
+      label: "STEP Consorzio", username: "utente", password: "nuova-password",
+    });
+  });
+
+  it("scarta le modifiche quando si annulla o si elimina la credenziale in modifica", async () => {
+    const onChanged = vi.fn().mockResolvedValue(undefined);
+    apiMocks.deleteStepCredential.mockResolvedValue(undefined);
+    render(<StepCredentialsPanel credentials={[credential()]} onChanged={onChanged} onError={vi.fn()} token="token" />);
+    fireEvent.click(screen.getByRole("button", { name: "Modifica" }));
+    fireEvent.change(screen.getByLabelText("Password STEP"), { target: { value: "da-scartare" } });
+    fireEvent.click(screen.getByRole("button", { name: "Annulla modifica" }));
+    expect(screen.getByLabelText("Password STEP")).toHaveValue("");
+    expect(apiMocks.updateStepCredential).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Modifica" }));
+    fireEvent.click(screen.getByRole("button", { name: "Elimina" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(null));
+    expect(apiMocks.deleteStepCredential).toHaveBeenCalledWith("token", 1);
+    expect(screen.getByText("Nuova credenziale STEP").closest("details")).not.toHaveAttribute("open");
+  });
 });
 
 describe("StepJobsPanel", () => {
