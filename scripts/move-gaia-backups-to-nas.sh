@@ -20,7 +20,7 @@ USAGE
 
 SOURCE_DIR="${SOURCE_DIR:-/mnt/gaia-backup/gaia/daily-db}"
 NAS_SHARE="${NAS_SHARE:-//192.168.1.2/Settore Catasto}"
-NAS_DIR="${NAS_DIR:-CED - SIT/GAIA/Backup}"
+NAS_DIR="${NAS_DIR:-CED - SIT/GAIA}"
 NAS_CREDENTIALS="${NAS_CREDENTIALS:-$HOME/.config/gaia-backup/nas-smb.credentials}"
 NAS_KEEP_COUNT="${NAS_KEEP_COUNT:-14}"
 MAX_AGE_HOURS="${MAX_AGE_HOURS:-36}"
