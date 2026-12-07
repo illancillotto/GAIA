@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import CatastoDashboardPage from "@/components/catasto/statistiche/panoramica-view";
-import type { CatDashboardDistrettoSummary, CatDashboardSummary, CatImportBatch } from "@/types/catasto";
+import type { CatDashboardSummary, CatImportBatch } from "@/types/catasto";
 
 const mocks = vi.hoisted(() => ({
   getStoredAccessToken: vi.fn(),
@@ -15,31 +15,6 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/api/catasto", () => ({
   catastoGetDashboardSummary: mocks.catastoGetDashboardSummary,
-}));
-
-vi.mock("@/components/catasto/workspace-modal", () => ({
-  CatastoWorkspaceModal: ({
-    open,
-    href,
-    title,
-    description,
-    onClose,
-  }: {
-    open: boolean;
-    href: string | null;
-    title: string;
-    description?: string | null;
-    onClose: () => void;
-  }) =>
-    open ? (
-      <div role="dialog" aria-label={title}>
-        <p data-testid="modal-href">{href}</p>
-        <p data-testid="modal-description">{description}</p>
-        <button type="button" onClick={onClose}>
-          Chiudi modale
-        </button>
-      </div>
-    ) : null,
 }));
 
 function buildBatch(overrides: Partial<CatImportBatch> = {}): CatImportBatch {
@@ -58,22 +33,6 @@ function buildBatch(overrides: Partial<CatImportBatch> = {}): CatImportBatch {
     created_at: "2025-03-10T08:00:00Z",
     completed_at: "2025-03-10T09:30:00Z",
     created_by: 1,
-    ...overrides,
-  };
-}
-
-function buildDistretto(overrides: Partial<CatDashboardDistrettoSummary> = {}): CatDashboardDistrettoSummary {
-  return {
-    distretto_id: "d-1",
-    num_distretto: "1",
-    nome_distretto: "Sinis",
-    attivo: true,
-    totale_particelle: 100,
-    totale_utenze: 50,
-    totale_anomalie_aperte: 0,
-    anomalie_error: 0,
-    superficie_irrigabile_mq: 10_000,
-    importo_totale: 1_000,
     ...overrides,
   };
 }
@@ -197,11 +156,12 @@ describe("CatastoDashboardPage (panoramica)", () => {
     expect(screen.getByText("9000 · 75%")).toBeInTheDocument();
     expect(screen.getByText("6000 · 50%")).toBeInTheDocument();
     expect(screen.getByText("3000 · 25%")).toBeInTheDocument();
-    expect(screen.getByText("50%")).toBeInTheDocument();
-    expect(screen.getByText("25%")).toBeInTheDocument();
-    expect(screen.getAllByText("411")).toHaveLength(2);
-    expect(screen.getAllByText("522")).toHaveLength(2);
-    expect(screen.getAllByText("3000").length).toBeGreaterThanOrEqual(2);
+    // Ogni numero di copertura compare una volta sola.
+    expect(screen.getByText("411")).toBeInTheDocument();
+    expect(screen.getByText("522")).toBeInTheDocument();
+    expect(screen.getByText("3000")).toBeInTheDocument();
+    // L'elenco dei distretti vive solo nella scheda Distretti.
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
 
     for (const label of ["CF mancanti", "CF invalidi", "Senza titolare", "Righe anomale"]) {
       expect(getStatCard(label).className).toContain("bg-emerald-50");
@@ -228,7 +188,7 @@ describe("CatastoDashboardPage (panoramica)", () => {
     expect(options).toEqual(["Ultimo caricato", ...expectedYears.map(String)]);
   });
 
-  test("evidenzia anomalie, qualità dati e distretti ordinati per priorità con modale di dettaglio", async () => {
+  test("evidenzia anomalie e qualità dati", async () => {
     mocks.catastoGetDashboardSummary.mockResolvedValue(
       buildSummary({
         imports: {
@@ -269,31 +229,12 @@ describe("CatastoDashboardPage (panoramica)", () => {
             { key: "VAL-06-imponibile", label: "f", count: 6 },
           ],
         },
-        distretti: [
-          buildDistretto({ distretto_id: "d-small", num_distretto: "3", nome_distretto: null, totale_particelle: 5 }),
-          buildDistretto({
-            distretto_id: "d-error",
-            num_distretto: "8",
-            nome_distretto: "Terralba",
-            anomalie_error: 1,
-            totale_anomalie_aperte: 4,
-            totale_particelle: 10,
-            importo_totale: 2_500,
-          }),
-          buildDistretto({
-            distretto_id: "d-warn",
-            num_distretto: "11",
-            nome_distretto: "Arborea",
-            totale_anomalie_aperte: 7,
-            totale_particelle: 20,
-          }),
-        ],
       }),
     );
 
     render(<CatastoDashboardPage />);
 
-    await waitFor(() => expect(screen.getByText("Distretto 8")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("manuale.csv")).toBeInTheDocument());
 
     expect(statusBadge()).toHaveTextContent("Da verificare");
     expect(statusBadge().className).toContain("bg-rose-100");
@@ -325,28 +266,6 @@ describe("CatastoDashboardPage (panoramica)", () => {
 
     expect(screen.getByText("manuale.csv")).toBeInTheDocument();
     expect(screen.getByText("— · anno —")).toBeInTheDocument();
-
-    // Ordinamento: errori > anomalie aperte > volume.
-    const rows = screen.getAllByRole("row").slice(1);
-    expect(rows.map((row) => within(row).getByText(/^Distretto /).textContent)).toEqual(["Distretto 8", "Distretto 11", "Distretto 3"]);
-    expect(within(rows[0]).getByText("4").className).toContain("bg-rose-50");
-    expect(within(rows[0]).getByText(/2500\s€/)).toBeInTheDocument();
-    expect(within(rows[1]).getByText("7").className).toContain("bg-amber-50");
-    expect(within(rows[2]).getByText("0").className).toContain("bg-emerald-50");
-    expect(within(rows[2]).getByText("—")).toBeInTheDocument();
-
-    // Apertura modale con descrizione del distretto.
-    fireEvent.click(rows[0]);
-    const dialog = screen.getByRole("dialog", { name: "Distretto 8" });
-    expect(within(dialog).getByTestId("modal-href")).toHaveTextContent("/catasto/distretti/d-error");
-    expect(within(dialog).getByTestId("modal-description")).toHaveTextContent("Terralba");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Chiudi modale" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-
-    // Distretto senza nome: descrizione di fallback.
-    fireEvent.click(rows[2]);
-    expect(screen.getByRole("dialog", { name: "Distretto 3" })).toBeInTheDocument();
-    expect(screen.getByTestId("modal-description")).toHaveTextContent("Dettaglio distretto aperto dalla dashboard Catasto.");
   });
 
   test("descrive le tipologie di anomalia rimanenti e il fallback generico", async () => {
@@ -556,22 +475,5 @@ describe("CatastoDashboardPage (panoramica)", () => {
     render(<CatastoDashboardPage />);
 
     expect(await screen.findByText("Ultimo download AdE: —")).toBeInTheDocument();
-  });
-
-  test("mostra al massimo 10 distretti", async () => {
-    mocks.catastoGetDashboardSummary.mockResolvedValue(
-      buildSummary({
-        distretti: Array.from({ length: 12 }, (_, index) =>
-          buildDistretto({ distretto_id: `d-${index}`, num_distretto: String(index + 1), totale_particelle: index }),
-        ),
-      }),
-    );
-
-    render(<CatastoDashboardPage />);
-
-    await waitFor(() => expect(screen.getByText("Distretto 12")).toBeInTheDocument());
-    expect(screen.getAllByRole("row")).toHaveLength(11);
-    expect(screen.queryByText("Distretto 1")).not.toBeInTheDocument();
-    expect(screen.queryByText("Distretto 2")).not.toBeInTheDocument();
   });
 });

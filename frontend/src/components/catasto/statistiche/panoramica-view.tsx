@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-import { CatastoWorkspaceModal } from "@/components/catasto/workspace-modal";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { RefreshIcon } from "@/components/ui/icons";
 import { catastoGetDashboardSummary } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
-import type { CatDashboardDistrettoSummary, CatDashboardSummary } from "@/types/catasto";
+import type { CatDashboardSummary } from "@/types/catasto";
 
 function currentYear(): number {
   return new Date().getFullYear();
@@ -134,7 +133,6 @@ export default function CatastoDashboardPage() {
   const [summary, setSummary] = useState<CatDashboardSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selectedDistretto, setSelectedDistretto] = useState<CatDashboardDistrettoSummary | null>(null);
   const [alignmentPopupDismissed, setAlignmentPopupDismissed] = useState(false);
 
   useEffect(() => {
@@ -162,14 +160,6 @@ export default function CatastoDashboardPage() {
       .filter((value): value is number => typeof value === "number")
       .sort((a, b) => b - a);
     return Array.from(new Set(values));
-  }, [summary]);
-
-  const sortedDistretti = useMemo(() => {
-    return [...(summary?.distretti ?? [])].sort((a, b) => {
-      const scoreA = a.anomalie_error * 1000 + a.totale_anomalie_aperte * 10 + a.totale_particelle;
-      const scoreB = b.anomalie_error * 1000 + b.totale_anomalie_aperte * 10 + b.totale_particelle;
-      return scoreB - scoreA;
-    });
   }, [summary]);
 
   const activeYear = summary?.anno ?? anno;
@@ -288,41 +278,7 @@ export default function CatastoDashboardPage() {
               <ProgressRow label="Associate a distretto" value={summary?.particelle.in_distretto ?? 0} total={summary?.particelle.totale_correnti ?? 0} tone="blue" />
               <ProgressRow label="Collegate al ruolo" value={summary?.utenze.particelle_collegate ?? 0} total={summary?.particelle.totale_correnti ?? 0} tone="amber" />
             </div>
-            <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Fuori distretto</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-900">{formatNumber(summary?.particelle.fuori_distretto)}</p>
-              </div>
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Senza distretto</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-900">{formatNumber(summary?.particelle.senza_distretto)}</p>
-              </div>
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Senza geometria</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-900">{formatNumber(summary?.particelle.senza_geometria)}</p>
-              </div>
-            </div>
-            <div className="mt-6 grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
-              <div className="rounded-[1.5rem] border border-emerald-100 bg-emerald-50/70 p-5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Lettura rapida</p>
-                <h3 className="mt-2 text-lg font-semibold text-slate-950">Quanto è completa la copertura</h3>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-2xl bg-white/80 p-4">
-                    <p className="text-xs uppercase tracking-[0.16em] text-slate-400">In distretto</p>
-                    <p className="mt-2 text-2xl font-semibold text-slate-950">
-                      {percent(summary?.particelle.in_distretto ?? 0, summary?.particelle.totale_correnti ?? 0)}%
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">particelle già assegnate a un distretto</p>
-                  </div>
-                  <div className="rounded-2xl bg-white/80 p-4">
-                    <p className="text-xs uppercase tracking-[0.16em] text-slate-400">A ruolo</p>
-                    <p className="mt-2 text-2xl font-semibold text-slate-950">
-                      {percent(summary?.utenze.particelle_collegate ?? 0, summary?.particelle.totale_correnti ?? 0)}%
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">particelle già collegate ai dati ruolo</p>
-                  </div>
-                </div>
-              </div>
+            <div className="mt-6">
               <div className="rounded-[1.5rem] border border-amber-100 bg-amber-50/70 p-5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700">Dati tecnici del comprensorio</p>
                 <h3 className="mt-2 text-lg font-semibold text-slate-950">Quadro numerico fuori dal ruolo</h3>
@@ -389,80 +345,22 @@ export default function CatastoDashboardPage() {
           </article>
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[0.8fr_1.2fr]">
-          <article className="panel-card">
-            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-slate-500">Stato import</p>
-            <h2 className="mt-1 text-xl font-semibold text-slate-950">Freschezza del dato</h2>
-            <div className="mt-5 space-y-3">
-              <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
-                <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Ultimo completato</p>
-                <p className="mt-2 font-semibold text-slate-900">{summary?.imports.latest_completed?.filename ?? "—"}</p>
-                <p className="mt-1 text-sm text-slate-500">{formatDate(summary?.imports.latest_completed?.completed_at)} · anno {summary?.imports.latest_completed?.anno_campagna ?? "—"}</p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <StatCard label="Completati" value={formatNumber(summary?.imports.completed_batch)} sub="Batch import" tone="success" />
-                <StatCard label="In corso" value={formatNumber(summary?.imports.processing_batch)} sub="Da monitorare" tone={(summary?.imports.processing_batch ?? 0) > 0 ? "warning" : "default"} />
-                <StatCard label="Falliti" value={formatNumber(summary?.imports.failed_batch)} sub="Richiedono verifica" tone={(summary?.imports.failed_batch ?? 0) > 0 ? "danger" : "default"} />
-              </div>
+        <article className="panel-card">
+          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-slate-500">Stato import</p>
+          <h2 className="mt-1 text-xl font-semibold text-slate-950">Freschezza del dato</h2>
+          <div className="mt-5 space-y-3">
+            <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+              <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Ultimo completato</p>
+              <p className="mt-2 font-semibold text-slate-900">{summary?.imports.latest_completed?.filename ?? "—"}</p>
+              <p className="mt-1 text-sm text-slate-500">{formatDate(summary?.imports.latest_completed?.completed_at)} · anno {summary?.imports.latest_completed?.anno_campagna ?? "—"}</p>
             </div>
-          </article>
-
-          <article className="panel-card overflow-hidden">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.16em] text-emerald-700">Distretti</p>
-                <h2 className="mt-1 text-xl font-semibold text-slate-950">Priorità operative</h2>
-                <p className="mt-1 text-sm text-slate-500">Ordinati per errori, anomalie e volume particelle.</p>
-              </div>
-              <Link className="text-sm font-medium text-[#1D4E35] underline underline-offset-2" href="/catasto/distretti">
-                Lista completa
-              </Link>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <StatCard label="Completati" value={formatNumber(summary?.imports.completed_batch)} sub="Batch import" tone="success" />
+              <StatCard label="In corso" value={formatNumber(summary?.imports.processing_batch)} sub="Da monitorare" tone={(summary?.imports.processing_batch ?? 0) > 0 ? "warning" : "default"} />
+              <StatCard label="Falliti" value={formatNumber(summary?.imports.failed_batch)} sub="Richiedono verifica" tone={(summary?.imports.failed_batch ?? 0) > 0 ? "danger" : "default"} />
             </div>
-            <div className="mt-5 max-w-full overflow-x-auto">
-              <table className="min-w-[512px] text-left text-sm md:min-w-full">
-                <thead className="text-xs uppercase tracking-[0.14em] text-slate-400">
-                  <tr>
-                    <th className="pb-3 pr-4 font-semibold">Distretto</th>
-                    <th className="pb-3 pr-4 font-semibold">Particelle</th>
-                    <th className="pb-3 pr-4 font-semibold">Utenze</th>
-                    <th className="pb-3 pr-4 font-semibold">Anomalie</th>
-                    <th className="pb-3 pr-4 font-semibold">Importo</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {sortedDistretti.slice(0, 10).map((distretto) => (
-                    <tr
-                      key={distretto.distretto_id}
-                      className="cursor-pointer transition hover:bg-emerald-50/70"
-                      onClick={() => setSelectedDistretto(distretto)}
-                    >
-                      <td className="py-3 pr-4">
-                        <p className="font-semibold text-slate-900">Distretto {distretto.num_distretto}</p>
-                        <p className="max-w-[220px] truncate text-xs text-slate-500">{distretto.nome_distretto ?? "—"}</p>
-                      </td>
-                      <td className="py-3 pr-4 text-slate-700">{formatNumber(distretto.totale_particelle)}</td>
-                      <td className="py-3 pr-4 text-slate-700">{formatNumber(distretto.totale_utenze)}</td>
-                      <td className="py-3 pr-4">
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${distretto.anomalie_error > 0 ? "bg-rose-50 text-rose-700" : distretto.totale_anomalie_aperte > 0 ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
-                          {formatNumber(distretto.totale_anomalie_aperte)}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-4 font-medium text-slate-900">{formatEuro(distretto.importo_totale)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </article>
-        </div>
-
-        <CatastoWorkspaceModal
-          open={selectedDistretto != null}
-          href={selectedDistretto ? `/catasto/distretti/${selectedDistretto.distretto_id}` : null}
-          title={selectedDistretto ? `Distretto ${selectedDistretto.num_distretto}` : "Dettaglio distretto"}
-          description={selectedDistretto?.nome_distretto ?? "Dettaglio distretto aperto dalla dashboard Catasto."}
-          onClose={() => setSelectedDistretto(null)}
-        />
+          </div>
+        </article>
 
         {showAdeAlignmentPopup ? (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm">

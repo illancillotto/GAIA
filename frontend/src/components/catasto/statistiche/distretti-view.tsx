@@ -92,6 +92,46 @@ type DistrettoRow = CatDistretto & {
   priorityScore: number;
 };
 
+/** Campaign year notice: `selectedAnno` is the user's explicit choice, null means "latest imported". */
+function describeAnnoNotice(selectedAnno: number | null, latestImportedAnno: number | null): string | null {
+  if (latestImportedAnno == null) return null;
+  if (selectedAnno != null) {
+    return selectedAnno > latestImportedAnno
+      ? `L'anno ${selectedAnno} non risulta ancora caricato: i valori possono essere a zero. Ultimo anno caricato: ${latestImportedAnno}.`
+      : null;
+  }
+  const nowYear = currentYear();
+  return latestImportedAnno < nowYear
+    ? `L'anno corrente (${nowYear}) non risulta ancora caricato. Mostro i dati dell'anno ${latestImportedAnno}.`
+    : null;
+}
+
+function buildDistrettoRow(distretto: CatDistretto, kpi: CatDistrettoKpi | null): DistrettoRow {
+  if (!kpi) return { ...distretto, kpi, superficieHa: 0, importoTotale: 0, priorityScore: 0 };
+  return {
+    ...distretto,
+    kpi,
+    superficieHa: Number(kpi.superficie_irrigabile_mq || 0) / 10_000,
+    importoTotale: Number(kpi.importo_totale_0648 || 0) + Number(kpi.importo_totale_0985 || 0),
+    priorityScore: (kpi.anomalie_error ?? 0) * 1000 + (kpi.totale_anomalie ?? 0) * 25 + (kpi.totale_utenze ?? 0),
+  };
+}
+
+async function loadDistrettiRows(
+  token: string,
+  selectedAnno: number | null,
+): Promise<{ rows: DistrettoRow[]; latestImportedAnno: number | null }> {
+  const [distretti, importHistory] = await Promise.all([catastoListDistretti(token), catastoGetImportHistory(token)]);
+  const latestImportedAnno = getLatestImportedAnno(importHistory);
+  const anno = selectedAnno ?? latestImportedAnno ?? currentYear();
+  const rows = await Promise.all(
+    distretti
+      .filter((distretto) => distretto.num_distretto !== "FD")
+      .map(async (distretto) => buildDistrettoRow(distretto, await catastoGetDistrettoKpi(token, distretto.id, anno).catch(() => null))),
+  );
+  return { rows, latestImportedAnno };
+}
+
 function DistrettoKpiCard({
   title,
   value,
@@ -183,74 +223,42 @@ function StatusProgressRow({
 }
 
 export default function CatastoDistrettiPage() {
-  const [anno, setAnno] = useState<number>(currentYear());
+  const [selectedAnno, setSelectedAnno] = useState<number | null>(null);
+  const [latestImportedAnno, setLatestImportedAnno] = useState<number | null>(null);
   const [rows, setRows] = useState<DistrettoRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [annoNotice, setAnnoNotice] = useState<string | null>(null);
   const [selectedDistretto, setSelectedDistretto] = useState<DistrettoRow | null>(null);
 
+  const anno = selectedAnno ?? latestImportedAnno ?? currentYear();
+  const annoNotice = describeAnnoNotice(selectedAnno, latestImportedAnno);
+
   useEffect(() => {
-    async function load(): Promise<void> {
-      const token = getStoredAccessToken();
-      if (!token) return;
+    // A slower response for a previously selected year must not replace the current one.
+    let isCurrent = true;
+    const token = getStoredAccessToken();
+    if (!token) return;
 
-      setIsLoading(true);
-      try {
-        const [distretti, importHistory] = await Promise.all([
-          catastoListDistretti(token),
-          catastoGetImportHistory(token),
-        ]);
-        const relevantDistretti = distretti.filter((distretto) => distretto.num_distretto !== "FD");
-
-        const latestImportedAnno = getLatestImportedAnno(importHistory);
-        const nowYear = currentYear();
-        if (latestImportedAnno != null && latestImportedAnno !== anno) {
-          setAnno(latestImportedAnno);
-          setAnnoNotice(
-            latestImportedAnno < nowYear
-              ? `L'anno corrente (${nowYear}) non risulta ancora caricato. Mostro i dati dell'anno ${latestImportedAnno}.`
-              : null,
-          );
-          return;
-        }
-        if (latestImportedAnno != null && latestImportedAnno < nowYear) {
-          setAnnoNotice(`L'anno corrente (${nowYear}) non risulta ancora caricato. Mostro i dati dell'anno ${latestImportedAnno}.`);
-        } else {
-          setAnnoNotice(null);
-        }
-
-        const kpis = await Promise.all(
-          relevantDistretti.map(async (d) => {
-            try {
-              const kpi = await catastoGetDistrettoKpi(token, d.id, anno);
-              return { distrettoId: d.id, kpi } as const;
-            } catch {
-              return { distrettoId: d.id, kpi: null } as const;
-            }
-          }),
-        );
-        const kpiIndex = Object.fromEntries(kpis.map((k) => [k.distrettoId, k.kpi]));
-        setRows(
-          relevantDistretti.map((d) => {
-            const kpi = kpiIndex[d.id] ?? null;
-            const superficieHa = kpi ? Number(kpi.superficie_irrigabile_mq || 0) / 10_000 : 0;
-            const importoTotale = kpi ? Number(kpi.importo_totale_0648 || 0) + Number(kpi.importo_totale_0985 || 0) : 0;
-            const priorityScore = kpi
-              ? (kpi.anomalie_error ?? 0) * 1000 + (kpi.totale_anomalie ?? 0) * 25 + (kpi.totale_utenze ?? 0)
-              : 0;
-            return { ...d, kpi, superficieHa, importoTotale, priorityScore };
-          }),
-        );
+    setIsLoading(true);
+    loadDistrettiRows(token, selectedAnno)
+      .then((result) => {
+        if (!isCurrent) return;
+        setRows(result.rows);
+        setLatestImportedAnno(result.latestImportedAnno);
         setLoadError(null);
-      } catch (error) {
+      })
+      .catch((error: unknown) => {
+        if (!isCurrent) return;
+        setRows([]);
         setLoadError(error instanceof Error ? error.message : "Errore caricamento distretti");
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    void load();
-  }, [anno]);
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoading(false);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [selectedAnno]);
 
   const totals = useMemo(() => {
     const activeRows = rows.filter((row) => row.attivo);
@@ -406,7 +414,7 @@ export default function CatastoDistrettiPage() {
             <div className="flex flex-wrap items-end gap-3">
               <label className="block">
                 <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Anno campagna</span>
-                <select className="form-control mt-1 w-[170px] bg-white" value={String(anno)} onChange={(e) => setAnno(Number(e.target.value))}>
+                <select className="form-control mt-1 w-[170px] bg-white" value={String(anno)} onChange={(e) => setSelectedAnno(Number(e.target.value))}>
                   {[currentYear() + 1, currentYear(), currentYear() - 1, currentYear() - 2].map((y) => (
                     <option key={y} value={String(y)}>
                       {y}
@@ -486,29 +494,10 @@ export default function CatastoDistrettiPage() {
               <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-[#5f7d68]">Bilanciamento</p>
               <h2 className="mt-1 text-xl font-semibold text-slate-950">Stato del parco distretti</h2>
             </div>
-            <div className="grid gap-4 px-6 py-5 sm:grid-cols-2">
+            <div className="grid gap-4 px-6 py-5">
               <MetricCard label="Utenze totali" value={isLoading ? "—" : totals.totaleUtenze} sub="Somma indicatori caricati" />
-              <MetricCard label="Errori aperti" value={isLoading ? "—" : totals.anomalieError} sub="Parte più urgente delle anomalie" variant={totals.anomalieError > 0 ? "danger" : "success"} />
-              <div className="sm:col-span-2 rounded-[1.25rem] border border-slate-100 bg-slate-50 p-4">
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-2xl bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Copertura indicatori</p>
-                    <p className="mt-2 text-2xl font-semibold text-slate-900">{statusBreakdown.withKpi}/{rows.length}</p>
-                    <p className="mt-1 text-xs text-slate-500">distretti con indicatori caricati</p>
-                  </div>
-                  <div className="rounded-2xl bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Stabili</p>
-                    <p className="mt-2 text-2xl font-semibold text-emerald-700">{statusBreakdown.stabili}</p>
-                    <p className="mt-1 text-xs text-slate-500">nessuna anomalia aperta</p>
-                  </div>
-                  <div className="rounded-2xl bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-[0.16em] text-slate-400">Da seguire</p>
-                    <p className="mt-2 text-2xl font-semibold text-amber-700">{statusBreakdown.conAnomalie}</p>
-                    <p className="mt-1 text-xs text-slate-500">almeno una anomalia aperta</p>
-                  </div>
-                </div>
-
-                <div className="mt-5 space-y-4">
+              <div className="rounded-[1.25rem] border border-slate-100 bg-slate-50 p-4">
+                <div className="space-y-4">
                   <StatusProgressRow label="Distretti con indicatori" value={statusBreakdown.withKpi} total={rows.length} tone="slate" />
                   <StatusProgressRow label="Distretti stabili" value={statusBreakdown.stabili} total={rows.length} tone="emerald" />
                   <StatusProgressRow label="Distretti con anomalie" value={statusBreakdown.conAnomalie} total={rows.length} tone="amber" />
