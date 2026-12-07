@@ -53,6 +53,15 @@ Su un turno 07:00–14:00, le timbrature 06:53–14:01 e 06:57–14:16 danno zer
 extra. Con 06:48–15:00 si riconoscono 60 minuti. Le timbrature restano visibili
 per intero. Quando manca una fascia utilizzabile, il sistema non può attestare
 un prolungamento in uscita e calcola al massimo le ore ordinarie.
+
+Nei riposi lavorati (SAB, DOM, RIPTURN, SMONTO) e negli orari INAZ di tipo
+«Libero» non esiste un inizio turno: non c’è anticipo da escludere e l’extra
+resta calcolato sull’intera durata timbrata. Per gli operai non turnisti con
+codice OPESAC, IRRSE, IRRSE_2 o IRRSEA e senza formula GAIA, la maggior presenza
+INAZ è limitata ai minuti lavorati dopo la fine della fascia.
+Un extra maggiore dei minuti timbrati fuori fascia (per esempio un servizio
+esterno) resta quello INAZ.
+
 GAIA pubblica la regola come `shift-ccnl-v4`. GATE rilegge gli snapshot
 precedenti con la nuova soglia. Le rettifiche amministrative esplicite e
 l’autorizzazione allo straordinario seguono il percorso dedicato.

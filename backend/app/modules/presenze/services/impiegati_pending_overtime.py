@@ -6,10 +6,15 @@ import re
 from itertools import pairwise
 
 from app.modules.presenze.models import PresenzeDailyRecord
+from app.modules.presenze.services.imported_early_minutes import without_early_minutes
 from app.modules.presenze.services.parser import parse_clock, parse_schedule_code_from_detail
 
 
 def effective_inaz_mpe_minutes(record: PresenzeDailyRecord) -> int | None:
+    return without_early_minutes(record, _pending_inaz_mpe_minutes(record))
+
+
+def _pending_inaz_mpe_minutes(record: PresenzeDailyRecord) -> int | None:
     """Use the imported punch snapshot consistently in lists, totals and exports.
 
     The morning's provisional MPE is replaced, not added to the afternoon.

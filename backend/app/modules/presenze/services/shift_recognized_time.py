@@ -5,6 +5,12 @@ import re
 SLOT = re.compile(r"([01]\d|2[0-3]):([0-5]\d)\s*[-\u2013]\s*([01]\d|2[0-3]):([0-5]\d)")
 
 
+def shift_without_scheduled_start(schedule_code, schedule_type):
+    """Work on a rest day or a free schedule has no start to be early for."""
+    rest = str(schedule_code or "").strip().upper() in {"SAB", "DOM", "RIPTURN", "SMONTO"}
+    return rest or str(schedule_type or "").strip().casefold() == "libero"
+
+
 def _schedule_window(slots, first_entry):
     first_start = None
     previous_end = first_entry - 720

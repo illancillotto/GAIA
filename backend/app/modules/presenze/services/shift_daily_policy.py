@@ -7,7 +7,10 @@ from app.modules.presenze.services.personnel_profiles import (
 )
 from app.modules.presenze.services.shift_assignments import shift_assignment_values
 from app.modules.presenze.services.shift_ccnl import shift_ccnl_breakdown
-from app.modules.presenze.services.shift_recognized_time import shift_recognized_intervals
+from app.modules.presenze.services.shift_recognized_time import (
+    shift_recognized_intervals,
+    shift_without_scheduled_start,
+)
 
 INAZ_SHIFT_TYPES = {TECHNICIAN_PROFILE, "adduttore"}
 
@@ -29,8 +32,10 @@ def shift_countable_limit(record):
 
 def _shift_counted_intervals(record, intervals, limit):
     raw = getattr(record, "raw_payload_json", None)
-    slots = extract_detail_payload(raw)["time_slots"] if isinstance(raw, dict) else None
-    return shift_recognized_intervals(intervals, slots, limit)
+    detail = extract_detail_payload(raw) if isinstance(raw, dict) else {}
+    if shift_without_scheduled_start(getattr(record, "schedule_code", None), detail.get("schedule_type")):
+        return intervals, False
+    return shift_recognized_intervals(intervals, detail.get("time_slots"), limit)
 
 
 def shift_classification_minutes(record, punches, calendar):
