@@ -556,6 +556,9 @@ Archiviazione e retention CED:
 - `./scripts/archive-gaia-artifacts.sh --apply` conserva localmente il dump DB completo piu recente (dimensione minima predefinita `1 GiB`) e gli ultimi tre artefatti release per famiglia; dump parziali, metadati ausiliari e artefatti release legacy vengono sempre archiviati. Ogni sorgente viene rimossa solo dopo copia e verifica SHA-256;
 - il log `logs/gate-mobile-sync-cron.log` viene ruotato coordinandosi con il lock del cron, archiviato con checksum e compresso sull'HDD; il cron puo continuare a scrivere sul nuovo file senza mantenere aperto quello storico;
 - eseguire prima del deploy e almeno una volta al giorno tramite scheduler operativo del server, dopo aver verificato che `/mnt/gaia-archive` sia montato.
+- `./scripts/move-gaia-backups-to-nas.sh` copia i dump notturni in `Settore Catasto/CED - SIT/GAIA/Backup/daily-db` e lascia sul server solo il piu recente, anch'esso copiato sul NAS. Senza `--apply` mostra il piano; ogni file locale viene rimosso solo dopo aver riletto la copia dal NAS e confrontato lo SHA-256. Sul NAS restano gli ultimi 14 dump notturni (`NAS_KEEP_COUNT`);
+- `--storico FILE` sposta un singolo dump pre-rilascio in `Backup/storici`, dove non c'e retention;
+- lo script usa `smbclient` con `~/.config/gaia-backup/nas-smb.credentials` (permessi `600`) e termina con errore se l'ultimo backup ha piu di 36 ore. I dump contengono dati personali: la cartella NAS deve essere accessibile solo agli amministratori GAIA.
 
 Modello operativo:
 
