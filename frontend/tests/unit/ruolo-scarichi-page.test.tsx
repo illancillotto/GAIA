@@ -186,6 +186,7 @@ describe("year archive", () => {
     api.uploadScarichi.mockResolvedValueOnce({ ...PREVIEW, anomalies: [{ severity: "error", code: "x", message: "Bacino mancante", row: 4 }, { severity: "info", code: "y", message: "Nota", row: null }] });
     fireEvent.change(input, { target: { files: [new File(["x"], "finto.xlsx")] } });
     expect(await screen.findByText("Bacino mancante")).toBeInTheDocument();
+    expect(api.uploadScarichi).toHaveBeenCalledWith("token", "/years/2024/imports", expect.any(File));
     expect(screen.getByRole("button", { name: "Conferma importazione" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "finto.xlsx" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Conferma importazione" })).toBeEnabled());
@@ -304,11 +305,54 @@ describe("positions and notices", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
     await screen.findByLabelText("Anno 2024");
     expect(screen.queryByLabelText("Formato avvisi")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Importi già richiesti" })).toBeNull();
     cleanup();
     responses["/matrix"] = new Error("rete");
     render(<ScarichiPage />);
     fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("rete");
+  });
+
+  it("previews the amounts already requested and records them only on confirmation", async () => {
+    const row = { row: 2, tax_code: PAYER.tax_code, year: 2024, amount: "1234.5", reference: "Nota finta", name: PAYER.name, status: "valid", message: null };
+    const broken = { ...row, row: 3, tax_code: null, year: null, amount: null, name: null, status: "rejected", message: "Anno non valido" };
+    const good = { sha256: "abc", total: "1234.5", counts: { valid: 1, equal: 0, conflict: 0, rejected: 0 }, rows: [row] };
+    const file = new File(["x"], "importi.csv");
+    render(<ScarichiPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
+    const box = within(await screen.findByRole("group", { name: "Importi già richiesti" }));
+    const input = box.getByLabelText("File degli importi (.xlsx o .csv)");
+    fireEvent.click(box.getByRole("button", { name: "Scarica modello" }));
+    await waitFor(() => expect(api.downloadScarichi).toHaveBeenCalledWith("token", "/requested/template.xlsx", "importi_scarichi_richiesti.xlsx"));
+    fireEvent.change(input, { target: { files: [] } });
+    expect(api.uploadScarichi).not.toHaveBeenCalled();
+
+    api.uploadScarichi.mockResolvedValueOnce({ ...good, counts: { ...good.counts, rejected: 1 }, rows: [broken, row] });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(await box.findByText("Anno non valido")).toBeInTheDocument();
+    expect(box.getByText(/Correggi il file/)).toBeInTheDocument();
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(box.getByRole("button", { name: "Registra 1 importi" })).toBeDisabled();
+
+    api.uploadScarichi.mockResolvedValueOnce({ ...good, counts: { ...good.counts, valid: 0, equal: 1 }, rows: [{ ...row, status: "equal" }] });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(await box.findByText("Già uguale")).toBeInTheDocument();
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(box.getByRole("button", { name: "Registra 0 importi" })).toBeDisabled();
+
+    api.uploadScarichi.mockResolvedValueOnce(good);
+    fireEvent.change(input, { target: { files: [file] } });
+    const button = await box.findByRole("button", { name: "Registra 1 importi" });
+    expect(box.getByText("SHA-256: abc")).toBeInTheDocument();
+    await waitFor(() => expect(button).toBeEnabled());
+    api.uploadScarichi.mockRejectedValueOnce(new Error("1 righe da correggere"));
+    fireEvent.click(button);
+    expect(await box.findByRole("alert")).toHaveTextContent("1 righe da correggere");
+    api.uploadScarichi.mockResolvedValueOnce(good);
+    fireEvent.click(button);
+    expect(await box.findByRole("status")).toHaveTextContent("Importi registrati: 1.");
+    expect(api.uploadScarichi).toHaveBeenLastCalledWith("token", "/requested/confirm", file, { sha256: "abc" });
+    expect(box.queryByRole("table")).toBeNull();
   });
 
   it("finalizes, records the protocol, cancels and downloads", async () => {

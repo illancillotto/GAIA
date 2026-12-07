@@ -225,11 +225,15 @@ def _payers(areas, recipients, report):
     return payers
 
 
-def parse(content: bytes) -> dict:
+def load(content: bytes):
     try:
-        book = load_workbook(BytesIO(content), data_only=True, read_only=False)
+        return load_workbook(BytesIO(content), data_only=True, read_only=False)
     except (BadZipFile, InvalidFileException, KeyError, ValueError) as exc:
         raise WorkbookError("Il file non è un workbook Excel leggibile") from exc
+
+
+def parse(content: bytes) -> dict:
+    book = load(content)
     sheet = _find(book, REQUIRED)
     if sheet is None:
         raise WorkbookError(f"Nessun foglio con le colonne {', '.join(sorted(REQUIRED))}")

@@ -49,6 +49,13 @@ export type MatrixRow = { tax_code: string; name: string; subject_id: string | n
 
 export type Matrix = { years: number[]; items: MatrixRow[] };
 
+export type RequestedStatus = "rejected" | "conflict" | "valid" | "equal";
+
+export type RequestedPreview = {
+  sha256: string; total: string; counts: Record<RequestedStatus, number>;
+  rows: { row: number; tax_code: string | null; year: number | null; amount: string | null; reference: string | null; name: string | null; status: RequestedStatus; message: string | null }[];
+};
+
 export type ScarichiNotice = {
   id: string; tax_code: string; name: string; total: string; status: string; sha256: string; protocol_reference: string | null;
   cancel_reason: string | null; positions: { year: number; amount: string }[];

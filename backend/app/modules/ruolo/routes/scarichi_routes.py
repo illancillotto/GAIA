@@ -4,14 +4,14 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_module, require_section
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.ruolo.routes.poste_dispatch_routes import _command
-from app.modules.ruolo.scarichi import exports, imports, notices, runs, schemas, years
+from app.modules.ruolo.scarichi import exports, imports, notices, requested, runs, schemas, years
 
 router = APIRouter(
     prefix="/scarichi",
@@ -26,6 +26,7 @@ Editor = Annotated[ApplicationUser, Depends(require_section("ruolo.scarichi.mana
 Approver = Annotated[ApplicationUser, Depends(require_section("ruolo.scarichi.approve"))]
 Page = Annotated[int, Query(ge=1)]
 PageSize = Annotated[int, Query(ge=1, le=200)]
+Upload = Annotated[UploadFile, File()]
 MAX_UPLOAD = 20 * 1024 * 1024
 PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 
@@ -33,6 +34,13 @@ PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosn
 def _download(content: bytes | str, media_type: str, name: str) -> Response:
     headers = {**PRIVATE, "Content-Disposition": f'attachment; filename="{name}"'}
     return Response(content, media_type=media_type, headers=headers)
+
+
+def _read(file: UploadFile) -> bytes:
+    content = file.file.read(MAX_UPLOAD + 1)
+    if len(content) > MAX_UPLOAD:
+        raise HTTPException(413, "File oltre 20 MB")
+    return content
 
 
 @router.get("/years")
@@ -109,10 +117,8 @@ def year_audit(year: int, db: Database, page: Page = 1, page_size: PageSize = 50
 
 
 @router.post("/years/{year}/imports")
-def stage_import(year: int, db: Database, user: Editor, file: Annotated[UploadFile, File()]):
-    content = file.file.read(MAX_UPLOAD + 1)
-    if len(content) > MAX_UPLOAD:
-        raise HTTPException(413, "File oltre 20 MB")
+def stage_import(year: int, db: Database, user: Editor, file: Upload):
+    content = _read(file)
     name = file.filename or "riparto.xlsx"
     return _command(db, lambda: imports.stage(db, year, name, content, user.id))
 
@@ -193,6 +199,24 @@ def approve_run(run_id: UUID, body: schemas.ReasonInput, db: Database, user: App
 @router.get("/matrix")
 def matrix(db: Database):
     return runs.matrix(db)
+
+
+@router.get("/requested/template.xlsx")
+def requested_template(user: Editor):
+    media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return _download(requested.template(), media_type, "importi_scarichi_richiesti.xlsx")
+
+
+@router.post("/requested/preview")
+def preview_requested(db: Database, user: Editor, file: Upload):
+    content = _read(file)
+    return _command(db, lambda: requested.preview(db, content))
+
+
+@router.post("/requested/confirm")
+def confirm_requested(db: Database, user: Editor, file: Upload, sha256: Annotated[str, Form()]):
+    content, name = _read(file), file.filename or "importi"
+    return _command(db, lambda: requested.confirm(db, name, content, sha256, user.id))
 
 
 @router.get("/subjects/{subject_id}")

@@ -21,10 +21,28 @@ approvazione. Il riparto precedente resta consultabile come «Superato».
    accertamenti 2020-2023: senza questo elenco si rischia di chiedere due volte la stessa somma.
 2. Crea gli anni e copia superfici e indici dal 2024 solo come base di lavoro.
 3. Correggi i dati secondo la situazione di ciascun anno.
-4. Per ogni contribuente già avvisato compila **Importo già richiesto** e il
-   riferimento; per quelli in riesame compila **Motivo di sospensione**.
+4. Registra gli importi già richiesti da file (sezione seguente) o dalla scheda
+   del contribuente; per quelli in riesame compila **Motivo di sospensione**.
 5. Inserisci importo e atto propri di ogni anno, verifica, calcola e approva.
 6. L'ufficio decide quali anni sono esigibili e autorizza gli avvisi anno per anno.
+
+## Caricare gli importi già richiesti
+
+1. In **Posizioni pluriennali**, riquadro **Importi già richiesti**, scarica il modello.
+2. Compila una riga per contribuente e anno. Esempio inventato:
+
+   | CF/P.IVA | Anno | Importo | Riferimento |
+   | --- | --- | --- | --- |
+   | 00000000022 | 2021 | 1.234,56 | Prot. 10 del 12/05/2022 |
+
+3. Carica il file e controlla l'anteprima: non registra nulla.
+4. Se ci sono righe scartate o in conflitto, la conferma è bloccata. Correggi il
+   file e ricaricalo; un valore già registrato si cambia dalla scheda contribuente.
+5. Premi **Registra**. Ricaricare lo stesso file non cambia nulla.
+
+Anni e contribuenti devono già esistere. Una riga viene scartata anche se
+l'annualità è chiusa o se GAIA ha un avviso attivo, bozze comprese. Il CSV usa il
+punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaquattro.
 
 ## Avvisi
 

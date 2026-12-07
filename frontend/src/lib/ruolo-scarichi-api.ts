@@ -14,10 +14,11 @@ export function sendScarichi<T>(token: string, method: "POST" | "PUT" | "PATCH",
   return request<T>(`${BASE}${path}`, { method, headers: auth(token), body: JSON.stringify(body) });
 }
 
-export function uploadScarichi<T>(token: string, year: number, file: File): Promise<T> {
+export function uploadScarichi<T>(token: string, path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
   const body = new FormData();
   body.append("file", file);
-  return request<T>(`${BASE}/years/${year}/imports`, { method: "POST", headers: auth(token), body });
+  for (const [name, value] of Object.entries(fields)) body.append(name, value);
+  return request<T>(`${BASE}${path}`, { method: "POST", headers: auth(token), body });
 }
 
 export async function downloadScarichi(token: string, path: string, filename: string, ids?: string[]): Promise<void> {

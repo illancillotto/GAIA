@@ -6,7 +6,7 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | Permesso | Ruolo minimo | Operazioni |
 | --- | --- | --- |
 | `ruolo.scarichi.view` | viewer | Letture e download |
-| `ruolo.scarichi.manage` | reviewer | Annualità, copia, indici, superfici, contribuenti, importazione, calcolo, simulazione, bozze |
+| `ruolo.scarichi.manage` | reviewer | Annualità, copia, indici, superfici, contribuenti, importazione, importi già richiesti, calcolo, simulazione, bozze |
 | `ruolo.scarichi.approve` | admin | Importo e atti, verifica, autorizzazione, approvazione, rollback, definitivo, protocollo, annullamento |
 
 | Metodo e percorso | Uso |
@@ -24,8 +24,19 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `GET /runs/{id}`, `/export.csv`, `/payers/{cf}`, `/compare/{altro}?threshold=` | Consultazione e confronto |
 | `POST /runs/{id}/approve` | Approvazione |
 | `GET /matrix`, `/subjects/{uuid}` | Posizioni pluriennali |
+| `GET /requested/template.xlsx` | Modello degli importi già richiesti |
+| `POST /requested/preview` | Anteprima del file senza scritture (massimo 20 MB) |
+| `POST /requested/confirm` | Stesso file più `sha256` dell'anteprima; registra tutto o niente |
 | `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP |
 | `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
+
+## Importi già richiesti
+
+Ogni riga dell'anteprima ha un esito: `valid`, `equal`, `conflict` o `rejected`,
+con numero di riga e motivo. La conferma blocca gli anni in ordine crescente,
+ripete i controlli e risponde 409 se trova scarti, conflitti o un file diverso.
+Scrive un evento di storico per ogni contribuente modificato. Il file non viene
+conservato e non crea anni o contribuenti.
 
 ## MCP
 
@@ -36,5 +47,6 @@ dell'utente. Nessuno strumento scrive, approva o genera avvisi.
 
 - **Annualità**: riepilogo, calcolo multiplo, dettaglio con dati e atti, importazione,
   superfici, contribuenti, indici, riparti e storico.
-- **Posizioni pluriennali**: contribuenti per anni, con tante colonne quante sono le annualità.
+- **Posizioni pluriennali**: contribuenti per anni, con tante colonne quante sono le annualità;
+  caricamento degli importi già richiesti.
 - **Avvisi**: PDF, ZIP, definitivo, protocollo, annullamento.
