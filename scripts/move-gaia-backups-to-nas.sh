@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Copia i dump GAIA sul NAS via SMB e lascia sul server solo il piu recente.
-# Un file locale viene rimosso solo dopo aver riletto la copia dal NAS e
-# confrontato il suo SHA-256. Default: dry-run.
+# Retention dei dump GAIA su tre livelli. Default: dry-run.
+#   SSD interno (LATEST_DIR): l'ultimo dump.
+#   Disco di backup (SOURCE_DIR): gli ultimi LOCAL_KEEP_COUNT dump.
+#   NAS: ogni dump appena creato; restano gli ultimi NAS_DAILY_COUNT, poi uno
+#   per settimana fino a NAS_MAX_DAYS giorni.
+# Un dump lascia il disco di backup solo dopo aver riletto la copia dal NAS e
+# confrontato lo SHA-256. Se l'ultimo backup e vecchio non si elimina nulla.
 set -Eeuo pipefail
 umask 077
 
@@ -13,8 +17,8 @@ Uso: move-gaia-backups-to-nas.sh [--apply] [--storico FILE]...
   --storico FILE  Sposta anche questo dump in "storici" sul NAS. Ripetibile.
                   I dump storici non vengono mai eliminati dal NAS.
 
-Variabili: SOURCE_DIR, NAS_SHARE, NAS_DIR, NAS_CREDENTIALS, NAS_KEEP_COUNT,
-MAX_AGE_HOURS, SMB_PROTECTION.
+Variabili: SOURCE_DIR, LATEST_DIR, LOCAL_KEEP_COUNT, NAS_SHARE, NAS_DIR,
+NAS_CREDENTIALS, NAS_DAILY_COUNT, NAS_MAX_DAYS, MAX_AGE_HOURS, SMB_PROTECTION.
 USAGE
 }
 
@@ -22,7 +26,10 @@ SOURCE_DIR="${SOURCE_DIR:-/mnt/gaia-backup/gaia/daily-db}"
 NAS_SHARE="${NAS_SHARE:-//192.168.1.2/Settore Catasto}"
 NAS_DIR="${NAS_DIR:-CED - SIT/GAIA}"
 NAS_CREDENTIALS="${NAS_CREDENTIALS:-$HOME/.config/gaia-backup/nas-smb.credentials}"
-NAS_KEEP_COUNT="${NAS_KEEP_COUNT:-14}"
+LATEST_DIR="${LATEST_DIR:-/mnt/gaia-archive/gaia/latest-db}"
+LOCAL_KEEP_COUNT="${LOCAL_KEEP_COUNT:-14}"
+NAS_DAILY_COUNT="${NAS_DAILY_COUNT:-14}"
+NAS_MAX_DAYS="${NAS_MAX_DAYS:-30}"
 MAX_AGE_HOURS="${MAX_AGE_HOURS:-36}"
 SMB_PROTECTION="${SMB_PROTECTION:-encrypt}"
 APPLY=no
@@ -40,7 +47,9 @@ while (( $# )); do
   esac
 done
 
-[[ "$NAS_KEEP_COUNT" =~ ^[1-9][0-9]*$ ]] || fail 'NAS_KEEP_COUNT deve essere almeno 1'
+for value in "$LOCAL_KEEP_COUNT" "$NAS_DAILY_COUNT" "$NAS_MAX_DAYS"; do
+  [[ "$value" =~ ^[1-9][0-9]*$ ]] || fail 'I valori di retention devono essere almeno 1'
+done
 [[ -d "$SOURCE_DIR" ]] || fail "Cartella dei backup assente: $SOURCE_DIR"
 
 # I nomi contengono il timestamp UTC: l'ordine alfabetico e quello cronologico.
@@ -48,6 +57,7 @@ mapfile -t dumps < <(find "$SOURCE_DIR" -maxdepth 1 -type f -printf '%f\n' \
   | grep -E '^gaia-nightly-[0-9]{8}T[0-9]{6}Z\.dump$' | sort)
 (( ${#dumps[@]} )) || fail "Nessun dump notturno in $SOURCE_DIR"
 latest="${dumps[-1]}"
+mapfile -t expired_local < <(printf '%s\n' "${dumps[@]}" | head -n "-$LOCAL_KEEP_COUNT")
 
 for file in "${STORICI[@]}"; do
   [[ -f "$file" && ! -L "$file" ]] || fail "Dump storico non valido: $file"
@@ -57,16 +67,16 @@ done
 
 if [[ "$APPLY" != yes ]]; then
   for name in "${dumps[@]}"; do
-    if [[ "$name" == "$latest" ]]; then
-      log "DRY-RUN copia sul NAS e mantieni sul server: $name"
-    else
-      log "DRY-RUN sposta sul NAS: $name"
-    fi
+    [[ -f "$SOURCE_DIR/$name.nas-ok" ]] || log "DRY-RUN copia sul NAS: $name"
   done
+  for name in "${expired_local[@]}"; do log "DRY-RUN togli dal disco di backup: $name"; done
+  log "DRY-RUN ultimo backup in $LATEST_DIR: $latest"
   for file in "${STORICI[@]}"; do log "DRY-RUN sposta in storici: $file"; done
   exit 0
 fi
 
+[[ -d "$LATEST_DIR" ]] || fail "Cartella dell'ultimo backup assente: $LATEST_DIR"
+[[ "$(findmnt -no TARGET -T "$LATEST_DIR")" != / ]] || fail "$LATEST_DIR e sul disco di sistema"
 command -v smbclient >/dev/null || fail 'smbclient non installato'
 [[ -f "$NAS_CREDENTIALS" ]] || fail "Credenziali NAS assenti: $NAS_CREDENTIALS"
 [[ "$(stat -c %a "$NAS_CREDENTIALS")" == 600 ]] || fail 'Le credenziali NAS devono avere permessi 600'
@@ -121,16 +131,36 @@ for sub in daily-db storici; do
 done
 
 errors=0
+# Il marker .nas-ok evita di rileggere ogni notte i dump gia verificati.
 # Prima il piu recente: e quello che conta di piu avere fuori dal server.
+on_nas="$(nas_names "$NAS_DIR/daily-db")" || fail 'Elenco NAS non leggibile'
 for (( i=${#dumps[@]}-1; i>=0; i-- )); do
   name="${dumps[i]}"
-  if ! publish "$SOURCE_DIR/$name" "$NAS_DIR/daily-db"; then
+  if [[ -f "$SOURCE_DIR/$name.nas-ok" ]] && grep -Fxq -- "$name" <<<"$on_nas"; then continue; fi
+  if publish "$SOURCE_DIR/$name" "$NAS_DIR/daily-db"; then
+    touch "$SOURCE_DIR/$name.nas-ok"
+  else
+    rm -f -- "$SOURCE_DIR/$name.nas-ok"
     errors=$((errors + 1))
-  elif [[ "$name" != "$latest" ]]; then
-    rm -f -- "$SOURCE_DIR/$name" "$SOURCE_DIR/$name.sha256"
-    log "REMOVED dal server: $name"
   fi
 done
+
+# La copia precedente esce prima: il dump e gia sul disco di backup e sul NAS.
+if [[ ! -f "$LATEST_DIR/$latest" && -f "$SOURCE_DIR/$latest.nas-ok" ]]; then
+  find "$LATEST_DIR" -maxdepth 1 -type f -name 'gaia-nightly-*' -delete
+  if cp -- "$SOURCE_DIR/$latest" "$LATEST_DIR/$latest.partial" \
+    && read -r expected _ < "$SOURCE_DIR/$latest.sha256" \
+    && [[ "$(sha256sum "$LATEST_DIR/$latest.partial" | cut -d ' ' -f 1)" == "$expected" ]]; then
+    cp -- "$SOURCE_DIR/$latest.sha256" "$LATEST_DIR/"
+    mv -- "$LATEST_DIR/$latest.partial" "$LATEST_DIR/$latest"
+    log "LATEST $LATEST_DIR/$latest"
+  else
+    rm -f -- "$LATEST_DIR/$latest.partial"
+    log "ERROR: copia sul disco interno fallita: $latest" >&2
+    errors=$((errors + 1))
+  fi
+fi
+
 for file in "${STORICI[@]}"; do
   # La cartella di origine distingue dump omonimi, ad esempio database.dump.
   if publish "$file" "$NAS_DIR/storici" "$(basename "$(dirname "$(realpath "$file")")")__$(basename "$file")"; then
@@ -140,15 +170,30 @@ for file in "${STORICI[@]}"; do
     errors=$((errors + 1))
   fi
 done
-(( errors == 0 )) || fail "$errors dump non trasferiti: i relativi file restano sul server, retention NAS non eseguita"
+(( errors == 0 )) || fail "$errors operazioni non riuscite: nessuna retention eseguita"
 
+age_hours=$(( ($(date +%s) - $(stat -c %Y "$SOURCE_DIR/$latest")) / 3600 ))
+(( age_hours <= MAX_AGE_HOURS )) || fail "Ultimo backup vecchio di $age_hours ore, nessuna retention eseguita: $latest"
+
+for name in "${expired_local[@]}"; do
+  publish "$SOURCE_DIR/$name" "$NAS_DIR/daily-db" || fail "Copia NAS non verificata, dump mantenuto: $name"
+  rm -f -- "$SOURCE_DIR/$name" "$SOURCE_DIR/$name.sha256" "$SOURCE_DIR/$name.nas-ok"
+  log "REMOVED dal disco di backup: $name"
+done
+
+dump_day() { date -u -d "${1:13:8}" "$2"; }
 names="$(nas_names "$NAS_DIR/daily-db")" || fail 'Elenco NAS non leggibile'
-mapfile -t expired < <(grep -E '^gaia-nightly-[0-9]{8}T[0-9]{6}Z\.dump$' <<<"$names" | sort | head -n "-$NAS_KEEP_COUNT")
-for name in "${expired[@]}"; do
+mapfile -t older < <(grep -E '^gaia-nightly-[0-9]{8}T[0-9]{6}Z\.dump$' <<<"$names" | sort | head -n "-$NAS_DAILY_COUNT" | tac)
+latest_day="$(dump_day "$latest" +%s)"
+kept_week=''
+for name in "${older[@]}"; do
+  week="$(dump_day "$name" +%G-%V)"
+  age_days=$(( (latest_day - $(dump_day "$name" +%s)) / 86400 ))
+  if (( age_days <= NAS_MAX_DAYS )) && [[ "$week" != "$kept_week" ]]; then
+    kept_week="$week"
+    continue
+  fi
   nas "$NAS_DIR/daily-db" "del \"$name\"; del \"$name.sha256\"" >/dev/null || fail "Retention NAS fallita: $name"
   log "RETENTION rimosso dal NAS: $name"
 done
-
-age_hours=$(( ($(date +%s) - $(stat -c %Y "$SOURCE_DIR/$latest")) / 3600 ))
-(( age_hours <= MAX_AGE_HOURS )) || fail "Ultimo backup vecchio di $age_hours ore: $latest"
-log "SUCCESS sul server resta $latest"
+log "SUCCESS ultimo backup $latest"
