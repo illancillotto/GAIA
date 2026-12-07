@@ -13,14 +13,15 @@ Originali fuori dal repository, nella cartella locale `runtime-data/scarichi-fon
 | ZIP di dettaglio ANAS (78 MB) | Non letto: oltre il limite del connettore |
 | Rendiconti di gestione 2022, 2023, 2024 | Letta la voce «Gestione manutenzione opere di bonifica» |
 | Registri di protocollo 2025 e 2026 | Letti gli oggetti, non i testi |
+| Regolamento scarichi, D.C.D. 4/2024 (74 pagine) | Letto: confronto in [REGOLE_E_CALCOLO.md](REGOLE_E_CALCOLO.md) |
 | Due avvisi di accertamento 2020-2023 in PDF, novembre 2025 | Letti per intero. Senza numero di protocollo |
 
-Non trovati: testo del regolamento scarichi, atti elencati sotto, elenco completo
+Non trovati: gli altri atti elencati sotto, elenco completo
 degli avvisi emessi, prove di notifica.
 
 ## Avvisi 2020-2023
 
-Atti citati dai due avvisi, non letti:
+Atti citati dai due avvisi. Letto solo il primo:
 
 | Atto | Oggetto |
 | --- | --- |
@@ -58,7 +59,7 @@ costante nei quattro anni, ma non coincide con quello delle superfici 2024:
 | Una superficie intestata a un ministero, recapito a un suo istituto con altro CF | Obbligato incerto | Segnalato, nessuna unione |
 | Consorzio industriale: 236.834 mq nei recapiti, 215.201 nel riparto, 236.944 nell'avviso 2020-2023 | L'importo 2024 usa 215.201 | Segnalato, vale il riparto |
 | 3 righe ripetute in eccesso (due gruppi) | Possibile doppio conteggio | Segnalato, nessuna eliminazione |
-| «Centro Abitato» con indice 12 e 15 | Criterio ignoto | Due tipologie distinte |
+| «Centro Abitato» con indice 12 e 15 | Dipende dalla classe del Comune | Due tipologie distinte |
 | Superfici ANAS presenti due volte, come strada (indice 10) e area agricola (indice 1) | Possibile doppio conteggio | Da chiarire, nessuna eliminazione |
 | Bacino «Binari» | Codice anomalo | Segnalato |
 | 1.015 superfici senza scarico indicato | Tracciabilità ridotta | Segnalato |
