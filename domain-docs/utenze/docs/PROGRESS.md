@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-11-23 — Verifica della scheda soggetto
+
+La pagina `/utenze/[id]` gestisce il form persona/azienda, la visura e
+l’anteprima. La riga documento condivide le opzioni del tipo con il modulo di
+caricamento. La classificazione di lettura è raccolta in
+`frontend/src/lib/utenze-document-classification.ts`.
+
+I test della pagina verificano il payload salvato, le priorità degli
+identificativi, i comandi sui documenti e il download durante la conversione.
+Resta un limite preesistente: se due anteprime si sovrappongono, una risposta
+tardiva della prima può mostrare il suo contenuto sotto il nome della seconda.
+I casi riproducibili sono nella suite `campaign-utenze-preview-r23`.
+
+Le regole d’uso sono nella sezione 6 di `PRD_anagrafica.md`. Le metriche
+prima e dopo il ciclo sono in `docs/code-quality/PROGRESS.md`.
+
 ## 2026-10-11 — caratterizzazione comandi documento R32
 
 - 33 nuovi casi sul componente originale: tipo documento con transizioni

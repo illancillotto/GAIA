@@ -1,5 +1,18 @@
 # Hotspot backlog
 
+## 2026-11-23 — Dettaglio Utenze
+
+`DetailContent` scende da 391/304 a 304/260 di cognitiva/ciclomatica.
+Copertura completa di pagina e classificazione documenti su 525 rami.
+Il successivo intervento sull’anteprima porta il componente a 292/248,
+con 490/490 rami coperti nella pagina. Con la riga documento il componente arriva a 275/232. I test coprono tutti
+i 459 rami della pagina e i 26 della riga. Con il decesso manuale,
+`handleSave` rientra nelle soglie (13/8) e `DetailContent` scende a 262/224.
+La preparazione della richiesta visura porta `DetailContent` a 256/224
+e la funzione dedicata a 8/9. Con il ripristino condiviso dell’anteprima,
+`openPreviewFromBlob` rientra nelle soglie (8/7, 49 righe) e `DetailContent`
+scende a 255/223. La pagina ha 441 rami coperti su 441 e resta sopra soglia. Dettagli in `PROGRESS.md`.
+
 ## 2026-11-17 — Fallback intenti Wiki
 
 - `classify_intent` in `wiki/services/intent_classifier.py`: `reduced`,
