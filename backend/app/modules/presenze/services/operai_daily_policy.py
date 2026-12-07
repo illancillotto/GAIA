@@ -238,6 +238,12 @@ def _classified_extra_values(classification: object, straordinario: int, *, reco
 
 
 def classified_extra_minutes(imported: int, classification: object) -> int:
+    if getattr(classification, "shift_overtime_attested", False):
+        return imported
+    return _classified_nonshift_extra_minutes(imported, classification)
+
+
+def _classified_nonshift_extra_minutes(imported: int, classification: object) -> int:
     if getattr(classification, "recognized_minutes", None) is not None:
         return classification.extra_minutes or 0
     return max(imported, classification.extra_minutes or 0)

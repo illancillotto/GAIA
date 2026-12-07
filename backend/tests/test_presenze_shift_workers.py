@@ -71,6 +71,7 @@ def simple(kind="acquaiolo", punches=None, **extra):
 def test_adduttore_daily_inaz_theory(theory, ordinary, extra):
     punches = [punch("06:00", "13:00")]
     record = simple("adduttore", punches, teo_minutes=theory)
+    record.raw_payload_json = {"detail_time_slots": "06:00 - 12:30"}
     quality = shift_quality(record, punches)
     assert quality.formula_code == "TURNISTA_INAZ"
     assert quality.expected_minutes == theory
@@ -148,6 +149,7 @@ def test_short_extra_rest_and_partial_absence():
     record.justified_minutes = 60
     record.request_status = "ACC"
     assert shift_quality(record, rows).missing_minutes == 0
+    record.raw_payload_json = {"detail_time_slots": "21:00 - 04:00"}
     c = shift_classification(
         record,
         [punch("21:00", "05:00")],
@@ -227,7 +229,7 @@ def test_attested_shift_snapshot_does_not_restore_imported_overtime(monkeypatch)
     for records in [outbound["giornaliere"], lan.json()["records"]]:
         day = next(row for row in records if row["record_id"] == str(rid))
         assert day["detail_time_slots"] == "07:00 - 14:00"
-        assert day["shift_rules_version"] == "shift-ccnl-v3"
+        assert day["shift_rules_version"] == "shift-ccnl-v4"
         assert day["export_ordinary_minutes"] == 420
         assert day["extra_minutes"] == day["export_extra_minutes"] == day["operational_mpe_minutes"] == 0
 

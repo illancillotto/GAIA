@@ -137,7 +137,7 @@ def shift_classification(
 
 
 def _shift_classification_source(attested):
-    return "shift-ccnl-v3" if attested else "shift-ccnl-v2"
+    return "shift-ccnl-v4" if attested else "shift-ccnl-v2"
 
 
 def shift_covered_absence_minutes(record):
