@@ -19,7 +19,7 @@ e l’invio segue i controlli del canale.
 
 ## Invio ordinario e facsimili dal 30 novembre 2026
 
-In **Invio PEC** e **Invio Email**, **Gestione STEP** si trova accanto a **Presenza email**. All’apertura è selezionato **Escludi STEP**. Le copie di avvisi cumulativi restano visibili anche in questa vista quando almeno una posizione è in gestione STEP. **Tutti** include le posizioni STEP e **Solo STEP** mostra esclusivamente le righe contrassegnate **In gestione a STEP**. Gli altri filtri, compresa la presenza del recapito del canale, continuano ad applicarsi. Il totale e le pagine seguono la selezione.
+In **Invio PEC** e **Invio Email**, **Gestione STEP** si trova accanto a **Presenza email**. All’apertura è selezionato **Escludi STEP**. Le copie di avvisi cumulativi restano visibili anche in questa vista quando almeno una posizione è in gestione STEP. **Tutti** include le posizioni STEP e **Solo STEP** mostra esclusivamente le righe contrassegnate **In gestione a STEP**. Gli altri filtri, compresa la presenza del recapito del canale, continuano ad applicarsi. Il totale segue la selezione. L’elenco carica altri 25 avvisi durante lo scorrimento; **Carica altri** è il comando equivalente. Quando cambia un filtro, l’elenco riparte dal primo avviso.
 
 Accanto a **Gestione STEP**, scegliere **Spedizione Poste → Solo spediti tramite Poste** per vedere le righe con spedizione confermata in Posta Online o con una raccomandata datata collegata al documento nel Registro. Bozze, prenotazioni e spedizioni da riconciliare restano fuori. **Tutti gli avvisi** ripristina la vista ordinaria mantenendo ricerca e altri filtri.
 

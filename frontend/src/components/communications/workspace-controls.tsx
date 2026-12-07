@@ -6,6 +6,7 @@ import { MessageBodyEditor } from "./message-body-editor";
 import { EligibilityOverrideAction } from "./eligibility-override";
 import { SourcePreviewActions } from "./source-preview-actions";
 import { useTemplateComposition } from "./use-template-composition";
+import { InfiniteList } from "./infinite-list";
 import { useSourceRepair } from "./use-source-repair";
 import { PortalAccessNote } from "./portal-access-note";
 import { DispatchStatus } from "./dispatch-status";
@@ -23,9 +24,8 @@ const scopeFilters = [
 ] as const;
 
 function ScopeFilters({ workspace }: { workspace: Workspace }) {
-  const { filters, setPage, setFilters, setSelected, setMessage } = workspace;
+  const { filters, setFilters, setSelected, setMessage } = workspace;
   function chooseVersion(value: string) {
-    setPage(1);
     setFilters({ ...filters, prefer_interest: value });
     setSelected(null);
     setMessage(null);
@@ -35,42 +35,41 @@ function ScopeFilters({ workspace }: { workspace: Workspace }) {
       <option value="true">Preferisci la versione con interessi</option>
       <option value="false">Mostra entrambe le versioni</option>
     </select></label>}
-      {scopeFilters.map(({ key, label, options }) => <label key={key}>{label}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setPage(1); setFilters({ ...filters, [key]: event.target.value }); }}>
+      {scopeFilters.map(({ key, label, options }) => <label key={key}>{label}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setFilters({ ...filters, [key]: event.target.value }); }}>
         {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
       </select></label>)}
   </>;
 }
 
 function QuickCandidateFilters({ workspace }: { workspace: Workspace }) {
-  const { filters, setFilters, setPage, status, refresh } = workspace;
+  const { filters, setFilters, status, refresh } = workspace;
   return <>
-      <label>Cerca nominativo, CF o avviso<input className="block rounded-lg border p-2" value={filters.q} onChange={(event) => { setPage(1); setFilters({ ...filters, q: event.target.value }); }} /></label>
-      {(["has_pec", "has_email"] as const).map((key) => <label key={key}>{key === "has_pec" ? "Presenza PEC" : "Presenza email"}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setPage(1); setFilters({ ...filters, [key]: event.target.value }); }}><option value="">Tutti</option><option value="true">Presente</option><option value="false">Assente</option></select></label>)}
+      <label>Cerca nominativo, CF o avviso<input className="block rounded-lg border p-2" value={filters.q} onChange={(event) => { setFilters({ ...filters, q: event.target.value }); }} /></label>
+      {(["has_pec", "has_email"] as const).map((key) => <label key={key}>{key === "has_pec" ? "Presenza PEC" : "Presenza email"}<select className="block rounded-lg border p-2" value={filters[key]} onChange={(event) => { setFilters({ ...filters, [key]: event.target.value }); }}><option value="">Tutti</option><option value="true">Presente</option><option value="false">Assente</option></select></label>)}
       <ScopeFilters workspace={workspace} />
       <button className="btn-secondary" disabled={status.busy} onClick={() => void refresh()}>Aggiorna stati</button>
   </>;
 }
 
 export function CandidateFilters({ workspace }: { workspace: Workspace }) {
-  const { filters, setFilters, setPage, data } = workspace;
+  const { filters, setFilters, data } = workspace;
   return <div className="min-w-0 space-y-3 rounded-2xl border bg-white p-3 xl:col-span-2"><div className="flex flex-wrap items-end gap-3">
       <QuickCandidateFilters workspace={workspace} />
       </div><details><summary className="cursor-pointer text-sm font-medium">Altri filtri · stato, account, date e lotto</summary><div className="mt-3 flex flex-wrap items-end gap-3">
-      <label>Recapito<select className="block rounded-lg border p-2" value={filters.has_contact} onChange={(event) => { setPage(1); setFilters({ ...filters, has_contact: event.target.value }); }}><option value="">Tutti</option><option value="true">Presente</option><option value="false">Assente</option></select></label>
-      <label>Stato<select className="block rounded-lg border p-2" value={filters.state} onChange={(event) => { setPage(1); setFilters({ ...filters, state: event.target.value }); }}><option value="">Tutti</option>{["draft", "ready", "approved", "queued", "sending", "submitted", "accepted", "delivered", "not_delivered", "uncertain", "failed", "cancelled"].map((value) => <option key={value}>{value}</option>)}</select></label>
-      <label>Account<select className="block rounded-lg border p-2" value={filters.account_id} onChange={(event) => { setPage(1); setFilters({ ...filters, account_id: event.target.value }); }}><option value="">Tutti</option>{data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-      <label>Dal<input className="block rounded-lg border p-2" type="date" value={filters.date_from} onChange={(event) => { setPage(1); setFilters({ ...filters, date_from: event.target.value }); }} /></label>
-      <label>Al<input className="block rounded-lg border p-2" type="date" value={filters.date_to} onChange={(event) => { setPage(1); setFilters({ ...filters, date_to: event.target.value }); }} /></label>
-      <label>Lotto (UUID)<input className="block rounded border p-2" value={filters.batch_id} onChange={(event) => { setPage(1); setFilters({ ...filters, batch_id: event.target.value }); }} /></label>
-      <label>Notifica<select className="block rounded border p-2" value={filters.notification_state} onChange={(event) => { setPage(1); setFilters({ ...filters, notification_state: event.target.value }); }}><option value="">Tutte</option>{["nessuna_evidenza", "invio_in_corso", "tentativo_senza_notifica", "perfezionata", "da_verificare"].map((value) => <option key={value}>{value}</option>)}</select></label>
+      <label>Recapito<select className="block rounded-lg border p-2" value={filters.has_contact} onChange={(event) => { setFilters({ ...filters, has_contact: event.target.value }); }}><option value="">Tutti</option><option value="true">Presente</option><option value="false">Assente</option></select></label>
+      <label>Stato<select className="block rounded-lg border p-2" value={filters.state} onChange={(event) => { setFilters({ ...filters, state: event.target.value }); }}><option value="">Tutti</option>{["draft", "ready", "approved", "queued", "sending", "submitted", "accepted", "delivered", "not_delivered", "uncertain", "failed", "cancelled"].map((value) => <option key={value}>{value}</option>)}</select></label>
+      <label>Account<select className="block rounded-lg border p-2" value={filters.account_id} onChange={(event) => { setFilters({ ...filters, account_id: event.target.value }); }}><option value="">Tutti</option>{data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+      <label>Dal<input className="block rounded-lg border p-2" type="date" value={filters.date_from} onChange={(event) => { setFilters({ ...filters, date_from: event.target.value }); }} /></label>
+      <label>Al<input className="block rounded-lg border p-2" type="date" value={filters.date_to} onChange={(event) => { setFilters({ ...filters, date_to: event.target.value }); }} /></label>
+      <label>Lotto (UUID)<input className="block rounded border p-2" value={filters.batch_id} onChange={(event) => { setFilters({ ...filters, batch_id: event.target.value }); }} /></label>
+      <label>Notifica<select className="block rounded border p-2" value={filters.notification_state} onChange={(event) => { setFilters({ ...filters, notification_state: event.target.value }); }}><option value="">Tutte</option>{["nessuna_evidenza", "invio_in_corso", "tentativo_senza_notifica", "perfezionata", "da_verificare"].map((value) => <option key={value}>{value}</option>)}</select></label>
       </div></details>
     </div>;
 }
 
 export function CandidateTable({ workspace, channel, canEdit }: { workspace: Workspace; channel: Channel; canEdit: boolean }) {
-  const { data, page, setPage } = workspace;
-  return <section aria-label="Elenco avvisi" className="min-w-0 space-y-3 xl:sticky xl:top-4"><div className="max-h-[70vh] overflow-auto rounded-2xl border bg-white"><table className="w-full table-fixed text-left text-xs"><caption className="p-3 text-left"><strong className="block text-sm">Solleciti e cumulativi · {data.total} risultati</strong>Clicca un avviso per aprire composizione e PDF. L&apos;eleggibilità viene ricontrollata alla composizione e all&apos;invio.</caption><thead className="sticky top-0 z-20 bg-white"><tr><th className="w-9 p-2"><span className="sr-only">Selezione</span></th><th className="w-[40%] p-2">Avviso / lotto</th><th className="p-2">Contribuente / recapito</th></tr></thead><tbody>{data.items.map((item) => <CandidateRow key={item.id} workspace={workspace} item={item} channel={channel} canEdit={canEdit} />)}</tbody></table></div>
-    <nav aria-label="Paginazione candidati" className="flex gap-3"><button className="btn-secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Precedente</button><span>{page} / {Math.max(1, Math.ceil(data.total / 25))}</span><button className="btn-secondary" disabled={page * 25 >= data.total} onClick={() => setPage(page + 1)}>Successiva</button></nav></section>;
+  const { data, list, status } = workspace;
+  return <section aria-label="Elenco avvisi" className="min-w-0 space-y-3 xl:sticky xl:top-4"><InfiniteList list={list} busy={status.loading}><table className="w-full table-fixed text-left text-xs"><caption className="p-3 text-left"><strong className="block text-sm">Solleciti e cumulativi · {data.total} risultati</strong>Clicca un avviso per aprire composizione e PDF. L&apos;eleggibilità viene ricontrollata alla composizione e all&apos;invio.</caption><thead className="sticky top-0 z-20 bg-white"><tr><th className="w-9 p-2"><span className="sr-only">Selezione</span></th><th className="w-[40%] p-2">Avviso / lotto</th><th className="p-2">Contribuente / recapito</th></tr></thead><tbody>{data.items.map((item) => <CandidateRow key={item.id} workspace={workspace} item={item} channel={channel} canEdit={canEdit} />)}</tbody></table></InfiniteList></section>;
 }
 
 function candidateYears(item: Candidate) {
