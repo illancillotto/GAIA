@@ -715,7 +715,10 @@ essere in qualsiasi ordine, ma devono stare tutte nello stesso record. I
 documenti senza posizioni collegate si trovano per nome tramite il loro CF o
 P.IVA. Una corrispondenza non crea collegamenti e la ricerca della
 riconciliazione Poste (`reconciliation_candidates`) resta sui soli riferimenti
-del documento. Codice in `notice_register_search.py`. I caratteri
+del documento. Codice in `notice_register_search.py`. Ogni documento espone
+`display_name`, solo informativo: intestatario dell'avviso collegato, altrimenti
+nominativo Utenze o Ruolo con lo stesso CF/P.IVA, altrimenti destinatario della
+raccomandata (`notice_register_names.py`). I caratteri
 SQL LIKE sono trattati letteralmente. Annualita e filtro STEP devono riguardare
 la **stessa posizione**, non due posizioni diverse del medesimo cumulativo.
 

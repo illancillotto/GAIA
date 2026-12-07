@@ -144,6 +144,15 @@ describe("registro avvisi workspace", () => {
     expect(await screen.findByRole("button", { name: "Apri CUM-2022-2023" })).toBeVisible();
   });
 
+  it("shows the holder name, or says when it is missing", async () => {
+    const { unmount } = render(<NoticeRegisterPage />);
+    expect(await screen.findByText("ROSSI MARIO")).toBeVisible();
+    unmount();
+    document = noticeFixture({ display_name: null });
+    render(<NoticeRegisterPage />);
+    expect(await screen.findByText("Nominativo non disponibile")).toBeVisible();
+  });
+
   it("applies all filters, resets page and supports refresh", async () => {
     total = 21;
     render(<NoticeRegisterPage />);

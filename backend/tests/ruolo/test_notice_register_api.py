@@ -526,6 +526,11 @@ def test_filters_search_and_pagination_are_consistent(api):
     assert attempts["items"][0]["tracking_code"] == "tracking-123"
 
 
+def _names(api):
+    items = api.client.get(URL).json()["items"]
+    return {item["document_number"]: item["display_name"] for item in items}
+
+
 def _found(api, q, **params):
     response = api.client.get(URL, params={"q": q, **params})
     assert response.status_code == 200, response.text
@@ -588,6 +593,13 @@ def test_search_finds_documents_through_utenze_registry(api):
     linked = _create(api, document_number="company-linked", tax_code=None)
     _link(api, linked, _add_position(api, linked), avviso)
     _create(api, document_number="no-tax-code", tax_code=None)
+    assert _names(api) == {
+        "person": "De Murtas Anna",
+        "company": "Agricola Tirso SRL",
+        "company-linked": "DENOMINAZIONE VECCHIA",
+        "no-tax-code": None,
+    }
+    assert _detail(api, linked)["display_name"] == "DENOMINAZIONE VECCHIA"
     assert _found(api, "anna de murtas") == {"person"}
     assert _found(api, "tirso agricola") == {"company", "company-linked"}
     assert _found(api, "01234567890") == {"company", "company-linked"}
@@ -615,6 +627,10 @@ def test_search_finds_unlinked_documents_by_ruolo_name_and_mail_recipient(api):
             )
         )
         db.commit()
+    assert _names(api) == {
+        "same-tax-code": "PINNA GIOVANNI",
+        "posted": "EREDI SANNA LUCIA",
+    }
     assert _found(api, "giovanni pinna") == {"same-tax-code"}
     assert _found(api, "lucia sanna") == {"posted"}
 

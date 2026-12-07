@@ -28,6 +28,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticePosition,
     NoticeRecovery,
 )
+from app.modules.ruolo.notice_register_names import document_names
 from app.modules.ruolo.notice_register_search import search_documents
 
 
@@ -151,7 +152,7 @@ def _matching_position(filters: RegisterFilters):
     return query.exists()
 
 
-def _summary(row) -> DocumentSummary:
+def _summary(row, names: dict) -> DocumentSummary:
     document, state, count, unlinked, conflicting, recovery_review = row
     anomalies = [
         key
@@ -168,6 +169,7 @@ def _summary(row) -> DocumentSummary:
         anomalies = []
     return DocumentSummary(
         **DocumentView.model_validate(document).model_dump(),
+        display_name=names[document.id],
         notification_state=state,
         position_count=count,
         unlinked_count=unlinked,
@@ -204,8 +206,9 @@ def list_documents(db: Session, filters: RegisterFilters) -> dict:
         NoticeDocument.id,
     )
     rows, total = _page(db, query, filters)
+    names = document_names(db, [row[0] for row in rows])
     return {
-        "items": [_summary(row) for row in rows],
+        "items": [_summary(row, names) for row in rows],
         "total": total,
         "page": filters.page,
         "page_size": filters.page_size,
@@ -213,7 +216,8 @@ def list_documents(db: Session, filters: RegisterFilters) -> dict:
 
 
 def document_detail(db: Session, document: NoticeDocument) -> DocumentDetail:
-    summary = _summary(db.execute(_summary_query().where(NoticeDocument.id == document.id)).one())
+    row = db.execute(_summary_query().where(NoticeDocument.id == document.id)).one()
+    summary = _summary(row, document_names(db, [document]))
     notification = db.get(NoticeNotification, document.id)
     rows = db.execute(
         select(NoticePosition, RuoloAvviso, NoticeRecovery)
