@@ -212,3 +212,35 @@ for (const channel of ["pec", "email"] as const) for (const scenario of ["storic
     await expect(review).toHaveCount(0);
   }
 });
+
+test("PEC mostra la versione prenotata e permette di confrontare le varianti con e senza interessi", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("gaia.access_token", "communications-test"));
+  const source = { notice_number: "1/2021", display_name: "Contribuente sintetico", tax_code: "SYNTHETIC", year: 2021,
+    document_state: "generated", payment_state: "unpaid", notification_state: "nessuna_evidenza", pec: "recipient@example.org" };
+  const sent = { ...source, id: "original", interest_variant: "Senza interessi", amount: "100.00", communication_state: "submitted", message_id: "sent" };
+  const alternate = { ...source, id: "alternate", interest_variant: "Con interessi", amount: "115.00", other_pec_state: "submitted" };
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.includes("/communications/")) expect(route.request().method()).toBe("GET");
+    let json: unknown = [];
+    if (url.pathname.endsWith("/auth/me")) json = { id: 1, username: "synthetic", role: "admin", is_active: true, enabled_modules: ["ruolo"] };
+    if (url.pathname.endsWith("/auth/my-permissions")) json = { sections: [], granted_keys: ["ruolo.tributi.view", "ruolo.tributi.manage_status"] };
+    if (url.pathname.endsWith("/candidates")) {
+      const items = url.searchParams.get("prefer_interest") === "false" ? [sent, alternate] : [sent];
+      json = { items, total: items.length };
+    }
+    await route.fulfill({ json });
+  });
+  await page.goto("/ruolo/tributi/solleciti/pec?embedded=1");
+  const picker = page.getByLabel("Versioni dell’avviso PEC");
+  const rows = page.getByRole("row", { name: "Apri avviso 1/2021" });
+  await expect(picker).toHaveValue("true");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Senza interessi");
+  await expect(rows.first()).toContainText("PEC già inviata");
+  await picker.selectOption("false");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Con interessi" })).toContainText("Altra versione · PEC già inviata");
+  await picker.selectOption("true");
+  await expect(rows).toHaveCount(1);
+});

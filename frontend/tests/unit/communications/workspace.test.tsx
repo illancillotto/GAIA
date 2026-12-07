@@ -587,3 +587,19 @@ it("refreshes another row without replacing the open message and ignores an obso
     expect(screen.getByRole("row", { name: "Apri avviso 1/2021" })).toHaveTextContent("PEC già inviata");
   } finally { cleanup(); vi.useRealTimers(); }
 });
+
+it("prefers the PEC version with interest and shows the other version's reserved state in comparison", async () => {
+  const versions = [{ ...candidate, interest_variant: "Senza interessi", communication_state: "queued" },
+    { ...candidate, id: "alternate", interest_variant: "Con interessi", other_pec_state: "queued" }];
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?")
+    ? { items: path.includes("prefer_interest=false") ? versions : versions.slice(0, 1), total: 26 } : []));
+  render(<CommunicationsAccess channel="pec" />);
+  const filter = screen.getByLabelText("Versioni dell’avviso PEC");
+  expect(filter).toHaveValue("true");
+  expect(await screen.findByText("Senza interessi")).toBeVisible();
+  fireEvent.click(screen.getByText("Successiva"));
+  fireEvent.change(filter, { target: { value: "false" } });
+  expect(await screen.findByText("Con interessi")).toBeVisible();
+  expect(screen.getByText("Altra versione ·")).toHaveTextContent("In coda");
+  expect(mocks.api.mock.calls.filter(([, path]) => path.includes("candidates?")).at(-1)?.[1]).toMatch(/page=1.*prefer_interest=false/);
+});
