@@ -24,6 +24,7 @@ export function ChannelComposition({ workspace, token, channel, canEdit, superAd
 
 type Update = (message: Communication) => void;
 const pending = new Set(["queued", "sending"]);
+const MAX_WATCHED = 25;
 
 function useMessageUpdate(setMessage: Dispatch<SetStateAction<Communication | null>>, reload: () => void): Update {
   return useCallback((next) => {
@@ -35,12 +36,16 @@ function useMessageUpdate(setMessage: Dispatch<SetStateAction<Communication | nu
 function DispatchUpdates({ token, items, message, onChange }: {
   token: string; items: Candidate[]; message: Communication | null; onChange: Update;
 }) {
-  const states = new Map(items.map(item => [item.message_id, item.communication_state]));
-  if (message) states.set(message.id, message.state);
-  return <>{Array.from(states, ([id, state]) =>
-    id && state && pending.has(state)
-      ? <WatchDispatch key={id} token={token} id={id} state={state} onChange={onChange} />
-      : null)}</>;
+  return <>{watchedDispatches(items, message).map(({ id, state }) =>
+    <WatchDispatch key={id} token={token} id={id} state={state} onChange={onChange} />)}</>;
+}
+
+/** The list grows while scrolling: cap concurrent polling, keeping the open message first. */
+function watchedDispatches(items: Candidate[], message: Communication | null) {
+  const listed = items.filter(item => item.message_id !== message?.id)
+    .map(item => ({ id: item.message_id ?? "", state: item.communication_state ?? "" }));
+  const unique = new Map([...(message ? [message] : []), ...listed].map(({ id, state }) => [id, { id, state }]));
+  return Array.from(unique.values()).filter(({ id, state }) => id && pending.has(state)).slice(0, MAX_WATCHED);
 }
 
 function WatchDispatch({ token, id, state, onChange }: { token: string; id: string; state: string; onChange: Update }) {
