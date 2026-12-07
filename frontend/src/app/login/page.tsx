@@ -5,8 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { LoginHelpLinks } from "@/components/auth/login-help-links";
-import { getApiBaseUrl, getAuthProviders, login } from "@/lib/api";
-import { getClientDeviceLabel, getStoredAccessToken, getStoredClientDeviceId, setStoredAccessToken } from "@/lib/auth";
+import { getApiBaseUrl, getAuthProviders, login, SESSION_EXPIRED_MESSAGE } from "@/lib/api";
+import {
+  getClientDeviceLabel,
+  getStoredAccessToken,
+  getStoredClientDeviceId,
+  resolvePostLoginPath,
+  setStoredAccessToken,
+} from "@/lib/auth";
 import { cn } from "@/lib/cn";
 
 const modules = [
@@ -42,12 +48,14 @@ function LoginPageContent() {
   const [didAttemptSubmit, setDidAttemptSubmit] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [googleStartUrl, setGoogleStartUrl] = useState(`${getApiBaseUrl()}/auth/google/start`);
+  const postLoginPath = resolvePostLoginPath(searchParams.get("next"));
+  const sessionExpired = searchParams.get("reason") === "session_expired";
 
   useEffect(() => {
     if (getStoredAccessToken()) {
-      router.replace("/");
+      router.replace(postLoginPath);
     }
-  }, [router]);
+  }, [router, postLoginPath]);
 
   useEffect(() => {
     const accessToken = searchParams.get("access_token");
@@ -106,7 +114,7 @@ function LoginPageContent() {
         deviceLabel: getClientDeviceLabel(),
       });
       setStoredAccessToken(response.access_token);
-      router.push("/");
+      router.push(postLoginPath);
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Accesso non riuscito");
@@ -200,6 +208,14 @@ function LoginPageContent() {
                 Inserisci le tue credenziali autorizzate per accedere ai moduli GAIA abilitati sul tuo profilo.
               </p>
             </div>
+
+            {sessionExpired && !error ? (
+              <div className="mb-6">
+                <AlertBanner variant="warning" title="Sessione scaduta">
+                  {SESSION_EXPIRED_MESSAGE}
+                </AlertBanner>
+              </div>
+            ) : null}
 
             {error ? (
               <div className="mb-6">

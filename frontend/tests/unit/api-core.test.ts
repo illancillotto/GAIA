@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   ApiError,
+  NETWORK_ERROR_MESSAGE,
+  SERVER_UNAVAILABLE_MESSAGE,
+  SESSION_EXPIRED_MESSAGE,
   SESSION_BOOTSTRAP_TIMEOUT_MESSAGE,
   createQueryString,
   getApiBaseUrl,
@@ -104,7 +107,7 @@ describe("api core helpers", () => {
     await expect(request<void>("/empty-length")).resolves.toBeUndefined();
     await expect(request<{ ok: boolean }>("/plain-json")).resolves.toEqual({ ok: true });
     await expect(request("/bad-status")).rejects.toMatchObject({
-      message: "Bad Gateway",
+      message: `${SERVER_UNAVAILABLE_MESSAGE} (HTTP 502)`,
       status: 502,
     });
 
@@ -174,16 +177,96 @@ describe("api core helpers", () => {
     { body: "null", statusText: "", message: "Request failed" },
   ])("retains the status fallback for $body / $statusText", async ({ body, statusText, message }) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, {
-      status: 502,
+      status: 500,
       statusText,
     })));
 
     await expect(request("/error")).rejects.toMatchObject({
       name: "ApiError",
       message,
-      status: 502,
+      status: 500,
       detailData: undefined,
     });
+  });
+
+  test.each([502, 503, 504])("explains an unreachable backend for HTTP %i without JSON", async (status) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>gateway</html>", {
+      status,
+      statusText: "Bad Gateway",
+    })));
+
+    await expect(request("/catasto/colture/overview")).rejects.toMatchObject({
+      name: "ApiError",
+      message: `${SERVER_UNAVAILABLE_MESSAGE} (HTTP ${status})`,
+      status,
+    });
+  });
+
+  test("request turns fetch network failures into a readable ApiError", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+    await expect(request("/catasto/distretti/")).rejects.toMatchObject({
+      name: "ApiError",
+      message: NETWORK_ERROR_MESSAGE,
+      status: undefined,
+    });
+  });
+
+  test("authenticated 401 clears the token and redirects to login with the current page", async () => {
+    const assign = vi.fn();
+    const removeItem = vi.fn();
+    vi.stubGlobal("window", {
+      location: { pathname: "/catasto/colture", search: "?anno=2026", assign },
+      localStorage: { removeItem },
+    } as unknown as Window & typeof globalThis);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(
+      JSON.stringify({ detail: "Sessione scaduta o non valida. Effettua di nuovo l'accesso." }),
+      { status: 401, headers: { "content-type": "application/json" } },
+    ))));
+
+    await expect(
+      request("/catasto/colture/overview", { headers: { Authorization: "Bearer expired" } }),
+    ).rejects.toMatchObject({ name: "ApiError", message: SESSION_EXPIRED_MESSAGE, status: 401 });
+    await expect(
+      requestBlob("/catasto/export", { headers: { Authorization: "Bearer expired" } }),
+    ).rejects.toMatchObject({ name: "ApiError", message: SESSION_EXPIRED_MESSAGE, status: 401 });
+
+    expect(removeItem).toHaveBeenCalledWith("gaia.access_token");
+    expect(assign).toHaveBeenCalledWith("/login?reason=session_expired&next=%2Fcatasto%2Fcolture%3Fanno%3D2026");
+  });
+
+  test("401 without a bearer token keeps the backend message and does not redirect", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("window", {
+      location: { pathname: "/login", search: "", assign },
+      localStorage: { removeItem: vi.fn() },
+    } as unknown as Window & typeof globalThis);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ detail: "Credenziali non valide" }),
+      { status: 401, headers: { "content-type": "application/json" } },
+    )));
+
+    await expect(request("/auth/login", { method: "POST" })).rejects.toMatchObject({
+      message: "Credenziali non valide",
+      status: 401,
+    });
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  test("expired-session redirect is skipped on the login page and outside the browser", async () => {
+    const { redirectToLoginAfterExpiredSession } = await import("@/lib/api");
+    const assign = vi.fn();
+    const removeItem = vi.fn();
+    vi.stubGlobal("window", {
+      location: { pathname: "/login", search: "?reason=session_expired", assign },
+      localStorage: { removeItem },
+    } as unknown as Window & typeof globalThis);
+    redirectToLoginAfterExpiredSession();
+    expect(removeItem).toHaveBeenCalledWith("gaia.access_token");
+    expect(assign).not.toHaveBeenCalled();
+
+    vi.stubGlobal("window", undefined);
+    expect(() => redirectToLoginAfterExpiredSession()).not.toThrow();
   });
 
   test("retains parsed detailData when serialization fails", async () => {
