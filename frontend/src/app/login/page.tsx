@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { type ReadonlyURLSearchParams, useRouter, useSearchParams } from "next/navigation";
 
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { LoginHelpLinks } from "@/components/auth/login-help-links";
@@ -29,6 +29,32 @@ const modules = [
   { name: "GAIA Inventario", icon: "inventory_2", status: "Non avviato", active: false },
 ];
 
+type LoginRouter = ReturnType<typeof useRouter>;
+
+/** Internal page to open after login (`?next=`); users already logged in go there directly. */
+function usePostLoginPath(router: LoginRouter, searchParams: ReadonlyURLSearchParams): string {
+  const postLoginPath = resolvePostLoginPath(searchParams.get("next"));
+  useEffect(() => {
+    if (getStoredAccessToken()) {
+      router.replace(postLoginPath);
+    }
+  }, [router, postLoginPath]);
+  return postLoginPath;
+}
+
+function SessionExpiredNotice({ searchParams, hidden }: { searchParams: ReadonlyURLSearchParams; hidden: boolean }) {
+  if (hidden || searchParams.get("reason") !== "session_expired") {
+    return null;
+  }
+  return (
+    <div className="mb-6">
+      <AlertBanner variant="warning" title="Sessione scaduta">
+        {SESSION_EXPIRED_MESSAGE}
+      </AlertBanner>
+    </div>
+  );
+}
+
 export default function LoginPage() {
   return (
     <Suspense fallback={null}>
@@ -48,14 +74,8 @@ function LoginPageContent() {
   const [didAttemptSubmit, setDidAttemptSubmit] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [googleStartUrl, setGoogleStartUrl] = useState(`${getApiBaseUrl()}/auth/google/start`);
-  const postLoginPath = resolvePostLoginPath(searchParams.get("next"));
-  const sessionExpired = searchParams.get("reason") === "session_expired";
 
-  useEffect(() => {
-    if (getStoredAccessToken()) {
-      router.replace(postLoginPath);
-    }
-  }, [router, postLoginPath]);
+  const postLoginPath = usePostLoginPath(router, searchParams);
 
   useEffect(() => {
     const accessToken = searchParams.get("access_token");
@@ -209,14 +229,7 @@ function LoginPageContent() {
               </p>
             </div>
 
-            {sessionExpired && !error ? (
-              <div className="mb-6">
-                <AlertBanner variant="warning" title="Sessione scaduta">
-                  {SESSION_EXPIRED_MESSAGE}
-                </AlertBanner>
-              </div>
-            ) : null}
-
+            <SessionExpiredNotice searchParams={searchParams} hidden={Boolean(error)} />
             {error ? (
               <div className="mb-6">
                 <AlertBanner variant="danger" title="Accesso non riuscito">

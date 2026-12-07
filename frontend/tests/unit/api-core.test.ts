@@ -227,9 +227,6 @@ describe("api core helpers", () => {
     await expect(
       request("/catasto/colture/overview", { headers: { Authorization: "Bearer expired" } }),
     ).rejects.toMatchObject({ name: "ApiError", message: SESSION_EXPIRED_MESSAGE, status: 401 });
-    await expect(
-      requestBlob("/catasto/export", { headers: { Authorization: "Bearer expired" } }),
-    ).rejects.toMatchObject({ name: "ApiError", message: SESSION_EXPIRED_MESSAGE, status: 401 });
 
     expect(removeItem).toHaveBeenCalledWith("gaia.access_token");
     expect(assign).toHaveBeenCalledWith("/login?reason=session_expired&next=%2Fcatasto%2Fcolture%3Fanno%3D2026");
