@@ -24,16 +24,7 @@ export function YearsPanel({ access, years, selected, onSelect, onChange }: {
     <ErrorNote error={command.error} />
     {years.length === 0 && <p className="text-sm text-slate-600">Nessuna annualità. Creane una, in qualsiasi ordine.</p>}
     {years.length > 0 && <Table head={["", "Anno", "Importo da ripartire", "Superfici", "Contribuenti", "Da verificare", "Riparto", "Avvisi"]}>
-      {years.map((row) => <tr key={row.year} className={row.year === selected ? "bg-[#eef3ea]" : ""}>
-        <td><input type="checkbox" aria-label={`Seleziona ${row.year}`} checked={checked.includes(row.year)} onChange={() => toggle(row.year)} /></td>
-        <td><button type="button" className="font-semibold underline" onClick={() => onSelect(row.year)}>{row.year}</button>{row.closed && " (chiusa)"}</td>
-        <td>{euro(row.amount)}</td>
-        <td>{row.areas} · {squareMetres(row.surface)}</td>
-        <td>{row.payers}{row.held > 0 && ` (${row.held} sospesi)`}</td>
-        <td>{row.unverified}</td>
-        <td>{row.approved_run_id ? "Approvato" : row.runs.length > 0 ? "Da approvare" : "Non calcolato"}</td>
-        <td>{row.notices_cleared ? "Autorizzati" : "Non autorizzati"}</td>
-      </tr>)}
+      {years.map((row) => <YearRow key={row.year} row={row} selected={row.year === selected} checked={checked.includes(row.year)} onToggle={() => toggle(row.year)} onSelect={() => onSelect(row.year)} />)}
     </Table>}
     {access.canManage && <div className="space-y-4">
       <button type="button" className="btn-primary" disabled={command.busy || checked.length === 0} onClick={calculate}>Calcola le annualità selezionate</button>
@@ -43,4 +34,17 @@ export function YearsPanel({ access, years, selected, onSelect, onChange }: {
       <FieldsForm label="Crea annualità" busy={command.busy} fields={[{ name: "year", label: "Nuovo anno", required: true }]} onSubmit={(values) => void command.run(() => sendScarichi(access.token, "POST", "/years", { year: Number(values.year) }))} />
     </div>}
   </Card>;
+}
+
+function YearRow({ row, selected, checked, onToggle, onSelect }: { row: ScarichiYear; selected: boolean; checked: boolean; onToggle: () => void; onSelect: () => void }) {
+  return <tr className={selected ? "bg-[#eef3ea]" : ""}>
+    <td><input type="checkbox" aria-label={`Seleziona ${row.year}`} checked={checked} onChange={onToggle} /></td>
+    <td><button type="button" className="font-semibold underline" onClick={onSelect}>{row.year}</button>{row.closed && " (chiusa)"}</td>
+    <td>{euro(row.amount)}</td>
+    <td>{row.areas} · {squareMetres(row.surface)}</td>
+    <td>{row.payers}{row.held > 0 && ` (${row.held} sospesi)`}</td>
+    <td>{row.unverified}</td>
+    <td>{row.approved_run_id ? "Approvato" : row.runs.length > 0 ? "Da approvare" : "Non calcolato"}</td>
+    <td>{row.notices_cleared ? "Autorizzati" : "Non autorizzati"}</td>
+  </tr>;
 }

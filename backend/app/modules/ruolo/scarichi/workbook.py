@@ -101,19 +101,23 @@ def _recipients(book, report):
     return found
 
 
-def _area(position, row, report):
-    values = {name: decimal(row[name]) for name in ("Superficie", "Indice", "Ind_Bac")}
+def _row_errors(values, code, basin):
     for name, value in values.items():
         if value is None or not value.is_finite() or value <= 0:
-            report.add("error", "invalid_number", f"{name} mancante o non valido", position)
-            return None
-    code = tax_code(row["CF-PI"])
+            yield "invalid_number", f"{name} mancante o non valido"
     if not code or not TAX_CODE.fullmatch(code):
-        report.add("error", "invalid_tax_code", f"CF/P.IVA non valido: {code}", position)
-        return None
-    basin = text(row["Bacino"])
+        yield "invalid_tax_code", f"CF/P.IVA non valido: {code}"
     if not basin:
-        report.add("error", "missing_basin", "Bacino mancante", position)
+        yield "missing_basin", "Bacino mancante"
+
+
+def _area(position, row, report):
+    values = {name: decimal(row[name]) for name in ("Superficie", "Indice", "Ind_Bac")}
+    code, basin = tax_code(row["CF-PI"]), text(row["Bacino"])
+    errors = list(_row_errors(values, code, basin))
+    for kind, message in errors:
+        report.add("error", kind, message, position)
+    if errors:
         return None
     if not BASIN.fullmatch(basin):
         report.add("warning", "unusual_basin", f"Codice bacino anomalo: {basin}", position)
@@ -186,34 +190,38 @@ def _duplicates(areas, report):
             report.add("warning", "duplicate_rows", f"Righe identiche: {rows}", rows[0])
 
 
-def _payers(areas, recipients, report):
-    payers, surfaces = {}, defaultdict(Decimal)
-    for area in areas:
-        code, name = area["tax_code"], area.pop("payer_name")
-        surfaces[code] += Decimal(area["surface"])
-        if code in payers:
-            continue
-        recipient = {
-            key: value for key, value in recipients.get(code, {}).items() if key != "surface"
-        }
-        payers[code] = recipient or {"name": name or code}
-        if not recipient:
-            report.add(
-                "warning", "recipient_missing", f"{code} ({name}) senza recapiti", area["row"]
-            )
-        if not name or name.startswith("#"):
-            report.add("warning", "broken_name", f"Competenza illeggibile per {code}", area["row"])
+def _payer(area, recipient, report):
+    code, name, row = area["tax_code"], area["payer_name"], area["row"]
+    if not name or name.startswith("#"):
+        report.add("warning", "broken_name", f"Competenza illeggibile per {code}", row)
+    if recipient is None:
+        report.add("warning", "recipient_missing", f"{code} ({name}) senza recapiti", row)
+        return {"name": name or code}
+    return {key: value for key, value in recipient.items() if key != "surface"}
+
+
+def _check_recipients(recipients, surfaces, report):
     for code, recipient in recipients.items():
-        if code not in payers:
-            report.add(
-                "warning", "recipient_unused", f"{recipient['name']} ({code}) senza superfici"
-            )
-        elif Decimal(recipient["surface"]) != surfaces[code]:
+        name, declared = recipient["name"], recipient["surface"]
+        if code not in surfaces:
+            report.add("warning", "recipient_unused", f"{name} ({code}) senza superfici")
+        elif Decimal(declared) != surfaces[code]:
             report.add(
                 "warning",
                 "surface_mismatch",
-                f"{recipient['name']}: {recipient['surface']} mq nei recapiti, {surfaces[code]} nel riparto",
+                f"{name}: {declared} mq nei recapiti, {surfaces[code]} nel riparto",
             )
+
+
+def _payers(areas, recipients, report):
+    payers, surfaces = {}, defaultdict(Decimal)
+    for area in areas:
+        code = area["tax_code"]
+        surfaces[code] += Decimal(area["surface"])
+        if code not in payers:
+            payers[code] = _payer(area, recipients.get(code), report)
+        del area["payer_name"]
+    _check_recipients(recipients, surfaces, report)
     return payers
 
 

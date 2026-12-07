@@ -141,14 +141,14 @@ def update_year(db: Session, year: int, body: schemas.YearUpdate, actor_id: int)
     record = lock_year(db, year, editable=values.get("closed") is not False)
     if values.get("closed", 0) is None:
         raise Conflict("Stato dell'annualità non valido")
-    change(db, record, values, actor_id, "year", year, body.reason)
+    change(db, record, values, actor_id, "year", body.reason)
     return summary(db, year)
 
 
 def clear_notices(db: Session, year: int, body: schemas.ClearanceInput, actor_id: int) -> dict:
     """Records the office decision; GAIA does not assess whether a claim is still due."""
     values = {"notices_cleared": body.cleared, "clearance_note": body.note}
-    change(db, lock_year(db, year), values, actor_id, "clearance", year, body.note)
+    change(db, lock_year(db, year), values, actor_id, "clearance", body.note)
     return summary(db, year)
 
 
@@ -208,7 +208,6 @@ def save_index(db: Session, year: int, body: schemas.IndexInput, actor_id: int) 
         {"value": body.value, "source": body.source},
         actor_id,
         entity,
-        year,
         body.source,
     ):
         record.verified = False
@@ -240,7 +239,7 @@ def save_payer(
         db.add(record)
         audit(db, actor_id, "create", entity, year=year, reason=body.reason)
     else:
-        change(db, record, values, actor_id, entity, year, body.reason)
+        change(db, record, values, actor_id, entity, body.reason)
     db.flush()
     return fields(record, *PAYER_FIELDS)
 
@@ -281,7 +280,7 @@ def save_area(
         record = require(db, ScarichiArea, area_id, "Superficie")
         if record.year != year:
             raise Conflict("La superficie appartiene a un'altra annualità")
-        if change(db, record, values, actor_id, f"area:{area_id}", year, body.reason):
+        if change(db, record, values, actor_id, f"area:{area_id}", body.reason):
             record.verified = False
     db.flush()
     return fields(record, *AREA_FIELDS)

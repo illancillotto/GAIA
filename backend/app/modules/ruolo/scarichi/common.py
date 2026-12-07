@@ -54,7 +54,7 @@ def audit(db: Session, actor_id: int, action: str, entity: str, **values) -> Non
     db.add(ScarichiAudit(actor_id=actor_id, action=action, entity=entity, **values))
 
 
-def change(db: Session, record, values: dict, actor_id: int, entity: str, year: int, reason: str):
+def change(db: Session, record, values: dict, actor_id: int, entity: str, reason: str):
     """Apply edits and keep old and new values of what really changed."""
     changed = {name: value for name, value in values.items() if getattr(record, name) != value}
     before = fields(record, *changed)
@@ -62,7 +62,16 @@ def change(db: Session, record, values: dict, actor_id: int, entity: str, year: 
         setattr(record, name, value)
     if changed:
         after = {name: plain(value) for name, value in changed.items()}
-        audit(db, actor_id, "update", entity, year=year, before=before, after=after, reason=reason)
+        audit(
+            db,
+            actor_id,
+            "update",
+            entity,
+            year=record.year,
+            before=before,
+            after=after,
+            reason=reason,
+        )
     # lock_year re-reads its row: pending edits must reach the database first.
     db.flush()
     return bool(changed)

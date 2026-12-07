@@ -102,6 +102,7 @@ describe("access", () => {
     expect(screen.queryByRole("button", { name: /Salva|Crea|Calcola|Copia/ })).toBeNull();
     for (const view of ["Importazione", "Superfici", "Contribuenti", "Bacini e indici", "Riparti"]) {
       fireEvent.click(screen.getByRole("tab", { name: view }));
+      if (view === "Superfici") await screen.findByText("Copiata dal 2020");
       expect(screen.queryByRole("button", { name: /Modifica|Salva|Nuov|Simula/ })).toBeNull();
     }
     cleanup();

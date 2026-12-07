@@ -9,7 +9,7 @@ import type { DetailProps } from "./year-detail";
 
 function PayerTable({ payers }: { payers: RunPayer[] }) {
   return <Table head={["Contribuente", "Superficie", "Ponderata", "Importo"]}>
-    {payers.map((payer) => <tr key={payer.tax_code}><td>{payer.name}<br /><small>{payer.tax_code}</small></td><td>{squareMetres(payer.surface)}</td><td>{Number(payer.weighted).toLocaleString("it-IT")}</td><td>{euro(payer.amount)}</td></tr>)}
+    {payers.map((payer) => <tr key={payer.tax_code}><td>{payer.name}<br /><small>{payer.tax_code}</small></td><td>{squareMetres(payer.surface)}</td><td>{Number(payer.weighted).toLocaleString("it-IT", { useGrouping: true })}</td><td>{euro(payer.amount)}</td></tr>)}
   </Table>;
 }
 
@@ -36,7 +36,7 @@ function RunDetail({ id, access, revision, others, onChange }: { id: string; acc
   const check = run.reconciliation;
   return <div className="space-y-3 rounded-xl border border-slate-200 p-4">
     <ErrorNote error={command.error} />
-    <p className="text-sm">Ripartiti {euro(run.allocated)} su {euro(run.amount)}. Residuo da arrotondamento: {euro(run.residual)}. Coefficiente {run.coefficient}, regola {run.rules_version}.</p>
+    <p className="text-sm">Ripartiti {euro(run.allocated)} su {euro(run.amount)}. Residuo da arrotondamento: {euro(run.residual)}. Coefficiente {run.coefficient.replace(".", ",")}, regola {run.rules_version}.</p>
     {check && <p className="text-sm">Confronto con l&apos;Excel: {check.compared} contribuenti, {check.differences.length} differenze, totale Excel {euro(check.expected_total)}.</p>}
     <ul className="list-disc pl-5 text-sm text-amber-800">{run.anomalies.map((item) => <li key={item.code}>{item.message}</li>)}</ul>
     <div className="flex flex-wrap gap-2">

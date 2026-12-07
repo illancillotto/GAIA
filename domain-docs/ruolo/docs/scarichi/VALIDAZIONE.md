@@ -24,8 +24,13 @@ Dati inventati, su SQLite e PostgreSQL: motore, importazione, rollback, copia ne
 due sensi, revisioni, anni chiusi, permessi, avvisi, duplicati, concorrenza sulla
 bozza, corrispondenza tra migrazione e modelli. Frontend: pagina, API, sola lettura, errori.
 
-Non eseguiti: test end-to-end nel browser, carico con molti utenti, confronto
-sistematico tra i PDF di dettaglio e l'Excel.
+Prova guidata nel browser, con dati inventati: importazione, verifica, calcolo,
+approvazione, tre bozze e un avviso definitivo.
+
+Non eseguiti: test end-to-end versionati, carico con molti utenti, confronto
+sistematico tra i PDF di dettaglio e l'Excel. La catena Alembic completa non
+parte da un database vuoto per un errore estraneo su `org_unit`: la nuova
+migrazione è provata da sola, su SQLite e PostgreSQL.
 
 ## Sicurezza e dati personali
 

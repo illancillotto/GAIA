@@ -32,12 +32,7 @@ export function AreasPanel({ access, detail, revision, onChange }: DetailProps) 
     <input aria-label="Cerca superfici" placeholder="Nome, CF, tipologia, bacino o comune" value={query} className="form-control max-w-md" onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
     {data && <>
       <Table head={["Contribuente", "Superficie", "Tipologia", "Bacino", "Mq", "Origine", "Stato", ""]}>
-        {data.items.map((area) => <tr key={area.id}>
-          <td>{area.tax_code}</td><td>{area.name}<br /><small>{area.municipality}</small></td><td>{area.category}</td><td>{area.basin}</td><td>{squareMetres(area.surface)}</td>
-          <td>{PROVENANCE[area.provenance]}{area.source_year && ` dal ${area.source_year}`}{area.source_row && `, riga ${area.source_row}`}</td>
-          <td>{area.excluded_reason ? `Esclusa: ${area.excluded_reason}` : area.verified ? "Verificata" : "Da verificare"}</td>
-          <td>{access.canManage && <button type="button" className="underline" onClick={() => setEditing(area)}>Modifica</button>}</td>
-        </tr>)}
+        {data.items.map((area) => <AreaRow key={area.id} area={area} onEdit={access.canManage ? setEditing : null} />)}
       </Table>
       <nav aria-label="Pagine superfici" className="flex items-center gap-2 text-sm">
         <button type="button" className="btn-secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Precedente</button>
@@ -46,15 +41,29 @@ export function AreasPanel({ access, detail, revision, onChange }: DetailProps) 
       </nav>
     </>}
     {access.canManage && <button type="button" className="btn-secondary" onClick={() => setEditing("new")}>Nuova superficie</button>}
-    {editing && <FieldsForm key={current?.id ?? "new"} label="Salva superficie" busy={command.busy} onSubmit={save} fields={[
-      { name: "tax_code", label: "CF/P.IVA", value: current?.tax_code, required: true },
-      { name: "name", label: "Descrizione", value: current?.name, required: true },
-      { name: "category", label: "Tipologia", value: current?.category, required: true },
-      { name: "basin", label: "Bacino", value: current?.basin, required: true },
-      { name: "surface", label: "Superficie mq", value: current?.surface, required: true },
-      { name: "municipality", label: "Comune", value: current?.municipality },
-      { name: "excluded_reason", label: "Motivo di esclusione dal riparto", value: current?.excluded_reason },
-      { name: "reason", label: "Motivo della modifica", required: true },
-    ]} />}
+    {editing && <AreaForm key={current?.id ?? "new"} area={current} busy={command.busy} onSubmit={save} />}
   </Card>;
+}
+
+function AreaRow({ area, onEdit }: { area: ScarichiArea; onEdit: ((area: ScarichiArea) => void) | null }) {
+  return <tr>
+    <td>{area.tax_code}</td><td>{area.name}<br /><small>{area.municipality}</small></td><td>{area.category}</td><td>{area.basin}</td><td>{squareMetres(area.surface)}</td>
+    <td>{PROVENANCE[area.provenance]}{area.source_year && ` dal ${area.source_year}`}{area.source_row && `, riga ${area.source_row}`}</td>
+    <td>{area.excluded_reason ? `Esclusa: ${area.excluded_reason}` : area.verified ? "Verificata" : "Da verificare"}</td>
+    <td>{onEdit && <button type="button" className="underline" onClick={() => onEdit(area)}>Modifica</button>}</td>
+  </tr>;
+}
+
+function AreaForm({ area, busy, onSubmit }: { area: ScarichiArea | null; busy: boolean; onSubmit: (values: Record<string, string | null>) => void }) {
+  const value = (name: keyof ScarichiArea) => area && String(area[name] ?? "");
+  return <FieldsForm label="Salva superficie" busy={busy} onSubmit={onSubmit} fields={[
+    { name: "tax_code", label: "CF/P.IVA", value: value("tax_code"), required: true },
+    { name: "name", label: "Descrizione", value: value("name"), required: true },
+    { name: "category", label: "Tipologia", value: value("category"), required: true },
+    { name: "basin", label: "Bacino", value: value("basin"), required: true },
+    { name: "surface", label: "Superficie mq", value: value("surface"), required: true },
+    { name: "municipality", label: "Comune", value: value("municipality") },
+    { name: "excluded_reason", label: "Motivo di esclusione dal riparto", value: value("excluded_reason") },
+    { name: "reason", label: "Motivo della modifica", required: true },
+  ]} />;
 }

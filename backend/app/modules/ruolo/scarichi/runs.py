@@ -231,30 +231,29 @@ def approve(db: Session, run_id: UUID, reason: str, actor_id: int) -> dict:
     return fields(run, *RUN_FIELDS)
 
 
+def _difference(after, before, threshold: Decimal) -> dict:
+    known = after or before
+    amount, previous = (payer.amount if payer else Decimal(0) for payer in (after, before))
+    surface, earlier = (payer.surface if payer else Decimal(0) for payer in (after, before))
+    variation = (amount - previous) * 100 / previous if previous else None
+    return {
+        **fields(known, "tax_code", "name"),
+        "amount": str(amount),
+        "previous": str(previous),
+        "difference": str(amount - previous),
+        "surface_difference": str(surface - earlier),
+        "variation": None if variation is None else str(round(variation, 2)),
+        "flagged": variation is None or abs(variation) > threshold,
+    }
+
+
 def compare(db: Session, run_id: UUID, other_id: UUID, threshold: Decimal) -> dict:
     """Payer differences between two versions or two years; threshold is a percentage."""
     for identity in (run_id, other_id):
         require(db, ScarichiRun, identity, "Riparto")
     new, old = ({p.tax_code: p for p in payer_rows(db, key)} for key in (run_id, other_id))
-    rows = []
-    for code in sorted(new.keys() | old.keys()):
-        after, before = new.get(code), old.get(code)
-        amount, previous = (p.amount if p else Decimal(0) for p in (after, before))
-        variation = (amount - previous) * 100 / previous if previous else None
-        rows.append(
-            {
-                "tax_code": code,
-                "name": (after or before).name,
-                "amount": str(amount),
-                "previous": str(previous),
-                "difference": str(amount - previous),
-                "surface_difference": str(
-                    (after.surface if after else 0) - (before.surface if before else 0)
-                ),
-                "variation": None if variation is None else str(round(variation, 2)),
-                "flagged": variation is None or abs(variation) > threshold,
-            }
-        )
+    codes = sorted(new.keys() | old.keys())
+    rows = [_difference(new.get(code), old.get(code), threshold) for code in codes]
     return {"items": rows, "flagged": sum(row["flagged"] for row in rows)}
 
 
