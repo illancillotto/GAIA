@@ -5,6 +5,7 @@ import {
   formatEuro,
   formatJobMode,
   formatJobStatus,
+  formatStoricoKind,
   jobStatusClassName,
   summarizeJob,
 } from "@/components/elaborazioni/step/step-format";
@@ -34,6 +35,8 @@ describe("step-format", () => {
     expect(formatJobStatus("weird")).toBe("weird");
     expect(formatJobMode("archive_import")).toBe("Import archivio");
     expect(formatJobMode("other")).toBe("other");
+    expect(formatStoricoKind("riapparso")).toBe("Di nuovo nell'elenco STEP");
+    expect(formatStoricoKind("altro")).toBe("altro");
   });
 
   it("colora gli stati", () => {
@@ -63,6 +66,9 @@ describe("step-format", () => {
     );
     expect(summarizeJob(job({ result_json: { progress: { imported: 4, list_rows: 5, details: 6 }, errors: [] } }))).toBe(
       "4 schede importate · 5 righe elenco · 6 schede lette",
+    );
+    expect(summarizeJob(job({ result_json: { missing_new: 1, missing_skipped: 30 } }))).toBe(
+      "1 non più su STEP · 30 assenze da verificare: elenco STEP troppo ridotto",
     );
     expect(summarizeJob(job({ result_json: { imported: "x", errors: "none" } }))).toBe("—");
   });

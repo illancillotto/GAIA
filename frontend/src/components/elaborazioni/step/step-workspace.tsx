@@ -13,6 +13,7 @@ import { getStoredAccessToken } from "@/lib/auth";
 import { formatDateTime } from "@/lib/presentation";
 import type { StepOverview, StepSyncJob } from "@/types/step";
 
+import { StepAbsentPanel } from "./step-absent-panel";
 import { StepContribuentiPanel } from "./step-contribuenti-panel";
 import { ACTIVE_JOB_STATUSES, LINK_STATUS_LABELS, formatEuro } from "./step-format";
 import { StepJobsPanel } from "./step-jobs-panel";
@@ -31,6 +32,16 @@ function OverviewStats({ overview }: { overview: StepOverview | null }) {
       />
       <ElaborazioneMiniStat eyebrow="Ultimo aggiornamento" value={overview?.ultimo_aggiornamento ? formatDateTime(overview.ultimo_aggiornamento) : "Mai"} description="Ultima lettura elenco o import." />
     </div>
+  );
+}
+
+function ArchivePanels(props: { token: string; onError: (message: string) => void }) {
+  return (
+    <>
+      <StepAbsentPanel {...props} />
+      <StepContribuentiPanel {...props} />
+      <StepLinkAnomaliesPanel {...props} />
+    </>
   );
 }
 
@@ -97,8 +108,7 @@ export function StepWorkspaceContent() {
           <StepJobsPanel archives={overview?.import_archives ?? []} jobs={jobs} onChanged={changed} onError={setError} token={token} />
         </div>
       ) : null}
-      <StepContribuentiPanel onError={setError} token={token} />
-      <StepLinkAnomaliesPanel onError={setError} token={token} />
+      <ArchivePanels onError={setError} token={token} />
     </div>
   );
 }

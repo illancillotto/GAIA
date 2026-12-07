@@ -9,6 +9,7 @@ from sqlalchemy import select
 from step_fixtures import add_avviso, scheda, tributo
 
 from app.modules.elaborazioni.step import register_projection
+from app.modules.elaborazioni.step.models import StepContribuente
 from app.modules.elaborazioni.step.persistence import StoredPdf, persist_scheda
 from app.modules.elaborazioni.step.register_projection import desired_recovery, publish_recoveries
 from app.modules.elaborazioni.step.ruolo_link import link_documents
@@ -76,9 +77,15 @@ def _position(db, avviso_id, *, number: str) -> NoticePosition:
     return position
 
 
-def _import_step(db, imp_carpag: str = "10,00") -> None:
+def _import_step(db, imp_carpag: str = "10,00", imp_dis: str = "0,00") -> None:
     rows = [
-        tributo("20241421500000003", f"Avv. N. {CNC} Not.", IMP_CAR="50,00", IMP_CARPAG=imp_carpag)
+        tributo(
+            "20241421500000003",
+            f"Avv. N. {CNC} Not.",
+            IMP_CAR="50,00",
+            IMP_CARPAG=imp_carpag,
+            IMP_DIS=imp_dis,
+        )
     ]
     result = persist_scheda(
         db,
@@ -141,6 +148,8 @@ def test_publish_projects_step_state_and_respects_operator_decisions(db) -> None
         "operator_decision": 1,
         "conflicts": 0,
         "without_position": 1,
+        "discharge_review": 0,
+        "absent": 0,
     }
     recovery = _recovery(db, owned)
     assert recovery.state == "affidato" and recovery.case_reference == "20241421500000003"
@@ -170,3 +179,22 @@ def test_publish_reports_register_conflicts(db, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(register_projection, "assess_recovery", conflict)
     assert publish_recoveries(db, actor_id=1, job_id=1, now=NOW)["conflicts"] == 1
     assert _recovery(db, position).state == "da_verificare"
+
+
+def test_discharges_and_absent_contribuenti_keep_the_register_state(db) -> None:
+    position = _position(db, add_avviso(db, GAIA_CNC, 2019), number="DOC-A")
+    _import_step(db)
+    assert publish_recoveries(db, actor_id=1, job_id=1, now=NOW)["updated"] == 1
+
+    _import_step(db, imp_carpag="0,00", imp_dis="50,00")
+    discharged = publish_recoveries(db, actor_id=1, job_id=2, now=NOW)
+    assert discharged["discharge_review"] == 1 and discharged["updated"] == 0
+    assert _recovery(db, position).state == "affidato"
+
+    _import_step(db, imp_carpag="50,00")
+    contribuente = db.scalar(select(StepContribuente))
+    contribuente.missing_since = NOW
+    db.commit()
+    absent = publish_recoveries(db, actor_id=1, job_id=3, now=NOW)
+    assert absent["absent"] == 1 and absent["updated"] == 0
+    assert _recovery(db, position).state == "affidato"

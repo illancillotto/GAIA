@@ -37,6 +37,7 @@ from app.modules.elaborazioni.step.credentials import (
     mark_credential_used,
     pick_credential,
 )
+from app.modules.elaborazioni.step.history import record_presence
 from app.modules.elaborazioni.step.jobs import finish_job, update_progress
 from app.modules.elaborazioni.step.models import StepContribuente, StepSyncJob
 from app.modules.elaborazioni.step.persistence import (
@@ -249,11 +250,17 @@ class _LiveSync:
             self._store_page(state, page_number, seen)
             if page_number % 10 == 0:
                 self._progress("elenco")
+        self._complete_scan(seen)
+        return state
+
+    def _complete_scan(self, seen: set[str]) -> None:
         if len(seen) != self.reference.total:
             raise StepIntegrityError(
                 "Il numero di contribuenti STEP letti non coincide con il totale"
             )
-        return state
+        with self.ctx.session_factory() as db:
+            self.counts |= record_presence(db, job_id=self.ctx.job_id, now=datetime.now(UTC))
+            db.commit()
 
     def _store_page(self, state: dict, page_number: int, seen: set[str]) -> None:
         now = datetime.now(UTC)

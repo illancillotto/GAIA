@@ -46,6 +46,7 @@ describe("STEP api client", () => {
     await step.listStepContribuenti("token");
     await step.listStepContribuenti("token", { q: "ROSSI", onlyResiduo: true, page: 2, pageSize: 25 });
     await step.listStepContribuenti("token", { q: "", onlyResiduo: false });
+    await step.listStepAbsent("token");
     await step.getStepContribuente("token", "abc");
     await step.listStepLinkAnomalies("token");
     await step.listStepLinkAnomalies("token", { status: "ambiguous", page: 3, pageSize: 50 });
@@ -57,6 +58,7 @@ describe("STEP api client", () => {
       "/elaborazioni/step/contribuenti",
       "/elaborazioni/step/contribuenti?q=ROSSI&only_residuo=true&page=2&page_size=25",
       "/elaborazioni/step/contribuenti",
+      "/elaborazioni/step/assenti",
       "/elaborazioni/step/contribuenti/abc",
       "/elaborazioni/step/ruolo-links",
       "/elaborazioni/step/ruolo-links?status=ambiguous&page=3&page_size=50",

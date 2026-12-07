@@ -10,11 +10,12 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_module, require_section, require_super_admin_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
-from app.modules.elaborazioni.step import credentials, jobs, queries
+from app.modules.elaborazioni.step import credentials, history, jobs, queries
 from app.modules.elaborazioni.step.models import StepSyncJob
 from app.modules.elaborazioni.step.schemas import (
     StepAvvisoLinkOut,
     StepContribuenteDetail,
+    StepContribuenteRow,
     StepContribuentiPage,
     StepCredentialCreate,
     StepCredentialOut,
@@ -150,6 +151,11 @@ def delete_step_job(job_id: int, _: SuperAdmin, db: Database) -> None:
 @router.get("/overview", response_model=StepOverviewOut, dependencies=_read_dependencies)
 def step_overview(db: Database) -> StepOverviewOut:
     return queries.overview(db)
+
+
+@router.get("/assenti", response_model=list[StepContribuenteRow], dependencies=_read_dependencies)
+def list_step_absent(db: Database) -> list[StepContribuenteRow]:
+    return history.absent_contribuenti(db)
 
 
 @router.get("/contribuenti", response_model=StepContribuentiPage, dependencies=_read_dependencies)

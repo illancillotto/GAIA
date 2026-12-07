@@ -31,6 +31,7 @@ const contribuente = {
   residuo: "53.49",
   stato_documenti: "Non Pagato",
   detail_synced_at: now,
+  missing_since: null,
 };
 
 function apiBody(path: string): unknown {
@@ -70,8 +71,10 @@ function apiBody(path: string): unknown {
         links: [link],
       }],
       pagamenti: [],
+      storico: [],
     };
   }
+  if (path.endsWith("/elaborazioni/step/assenti")) return [];
   if (path.endsWith("/elaborazioni/step/contribuenti")) return { items: [contribuente], total: 1, page: 1, page_size: 25 };
   if (path.endsWith("/elaborazioni/step/ruolo-links")) return { items: [], total: 0, page: 1, page_size: 25 };
   if (path.endsWith(`/elaborazioni/step/ruolo-avvisi/${AVVISO_ID}`)) {

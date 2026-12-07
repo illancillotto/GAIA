@@ -73,6 +73,7 @@ export interface StepContribuenteRow {
   residuo: string | null;
   stato_documenti: string | null;
   detail_synced_at: string | null;
+  missing_since: string | null;
 }
 
 export interface StepPage<T> {
@@ -143,6 +144,16 @@ export interface StepPagamento {
   riferimento: string | null;
 }
 
+export interface StepStorico {
+  id: string;
+  kind: string;
+  observed_at: string;
+  stato_documenti: string | null;
+  pagato: string | null;
+  residuo: string | null;
+  discaricato: string | null;
+}
+
 export interface StepContribuenteDetail extends StepContribuenteRow {
   anagrafica_json: Record<string, unknown> | null;
   situazione_contabile_json: Record<string, unknown> | null;
@@ -151,6 +162,7 @@ export interface StepContribuenteDetail extends StepContribuenteRow {
   last_seen_at: string;
   documenti: StepDocumento[];
   pagamenti: StepPagamento[];
+  storico: StepStorico[];
 }
 
 export interface StepLinkAnomaly extends StepRuoloLink {

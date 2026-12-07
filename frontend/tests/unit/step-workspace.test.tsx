@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ElaborazioniStepPage from "@/app/elaborazioni/step/page";
 import { StepContribuenteDetailPanel } from "@/components/elaborazioni/step/step-contribuente-detail";
+import { StepAbsentPanel } from "@/components/elaborazioni/step/step-absent-panel";
 import { StepContribuentiPanel } from "@/components/elaborazioni/step/step-contribuenti-panel";
 import { StepCredentialSettings } from "@/components/elaborazioni/step/step-credential-settings";
 import { StepCredentialsPanel } from "@/components/elaborazioni/step/step-credentials-panel";
@@ -21,6 +22,7 @@ const apiMocks = vi.hoisted(() => ({
   downloadStepDocumentoPdf: vi.fn(),
   getStepContribuente: vi.fn(),
   getStepOverview: vi.fn(),
+  listStepAbsent: vi.fn(),
   listStepContribuenti: vi.fn(),
   listStepCredentials: vi.fn(),
   listStepJobs: vi.fn(),
@@ -106,6 +108,7 @@ const row = {
   residuo: "100.00",
   stato_documenti: "Non Pagato",
   detail_synced_at: null,
+  missing_since: null,
 };
 
 function detail(overrides: Partial<StepContribuenteDetail> = {}): StepContribuenteDetail {
@@ -160,6 +163,10 @@ function detail(overrides: Partial<StepContribuenteDetail> = {}): StepContribuen
         links: [],
       },
     ],
+    storico: [
+      { id: "s2", kind: "assente", observed_at: "2026-12-08T01:20:00Z", stato_documenti: null, pagato: "0.00", residuo: "315.57", discaricato: null },
+      { id: "s1", kind: "scheda", observed_at: "2026-10-22T12:15:00Z", stato_documenti: "Non Pagato", pagato: "0.00", residuo: "315.57", discaricato: "0.00" },
+    ],
     pagamenti: [
       { num_quietanza: "q1", num_doc: "20241421500000003", data_pagamento: "2025-09-04", data_accredito: null, modalita: "PagoPA", importo: "258.27", importo_pagato: "178.63", annullato: false, stato: null, riferimento: "Rif" },
       { num_quietanza: "q2", num_doc: null, data_pagamento: null, data_accredito: null, modalita: null, importo: "-10.00", importo_pagato: null, annullato: true, stato: "STORNATO", riferimento: null },
@@ -176,6 +183,7 @@ beforeEach(() => {
   apiMocks.getStepOverview.mockResolvedValue(overview);
   apiMocks.listStepCredentials.mockResolvedValue([credential()]);
   apiMocks.listStepJobs.mockResolvedValue([job()]);
+  apiMocks.listStepAbsent.mockResolvedValue([]);
   apiMocks.listStepContribuenti.mockResolvedValue({ items: [row], total: 1, page: 1, page_size: 25 });
   apiMocks.listStepLinkAnomalies.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 50 });
 });
@@ -450,7 +458,7 @@ describe("StepContribuentiPanel", () => {
     fireEvent.change(screen.getByLabelText("Cerca contribuente"), { target: { value: " ROSSI " } });
     fireEvent.click(screen.getByRole("button", { name: "Cerca" }));
     await waitFor(() => expect(apiMocks.listStepContribuenti).toHaveBeenLastCalledWith("token", { q: "ROSSI", onlyResiduo: false, page: 1, pageSize: 25 }));
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Solo con residuo" }));
     await waitFor(() => expect(apiMocks.listStepContribuenti).toHaveBeenLastCalledWith("token", { q: "ROSSI", onlyResiduo: true, page: 1, pageSize: 25 }));
     fireEvent.click(screen.getByRole("button", { name: "ROSSI MARIO" }));
     expect(await screen.findByText("Documento 20241421500000003")).toBeInTheDocument();
@@ -507,6 +515,35 @@ describe("StepContribuenteDetailPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "PDF" }));
     await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledTimes(2));
     click.mockRestore();
+  });
+
+  it("mostra lo storico e segnala chi non e piu su STEP", () => {
+    const value = detail();
+    const { rerender } = render(<StepContribuenteDetailPanel detail={value} onError={vi.fn()} token="token" />);
+    expect(screen.queryByText(/Non è più nell'elenco STEP/)).not.toBeInTheDocument();
+    const storico = screen.getByRole("table", { name: "Storico STEP" });
+    expect(storico).toHaveTextContent("08/12/2026Non più nell'elenco STEP—");
+    expect(storico).toHaveTextContent("22/10/2026Scheda aggiornataNon Pagato");
+    rerender(<StepContribuenteDetailPanel detail={{ ...value, missing_since: "2026-12-08T01:20:00Z" }} onError={vi.fn()} token="token" />);
+    expect(screen.getByText(/Non è più nell'elenco STEP dal 08\/12\/2026/)).toBeInTheDocument();
+  });
+
+  it("elenca chi non e piu su STEP e segnala gli errori", async () => {
+    const onError = vi.fn();
+    apiMocks.listStepAbsent.mockResolvedValueOnce([
+      { ...row, missing_since: "2026-12-08T01:20:00Z" },
+      { ...row, id: "c2", denominazione: null, missing_since: null },
+    ]);
+    const first = render(<StepAbsentPanel onError={onError} token="token" />);
+    expect(await screen.findByText("Non più su STEP (2)")).toBeInTheDocument();
+    expect(screen.getByText(/assente dal 08\/12\/2026/)).toBeInTheDocument();
+    first.unmount();
+    apiMocks.listStepAbsent.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce("x");
+    const second = render(<StepAbsentPanel onError={onError} token="token" />);
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("offline"));
+    second.unmount();
+    render(<StepAbsentPanel onError={onError} token="token" />);
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("Errore caricamento assenti STEP"));
   });
 
   it("mostra un collegamento senza avviso come anomalia", () => {

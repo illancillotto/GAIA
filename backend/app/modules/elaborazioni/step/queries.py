@@ -9,7 +9,7 @@ from pathlib import Path
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.modules.elaborazioni.step import storage
+from app.modules.elaborazioni.step import history, storage
 from app.modules.elaborazioni.step.models import (
     StepContribuente,
     StepDocumento,
@@ -35,6 +35,14 @@ from app.modules.elaborazioni.step.schemas import (
 
 def _count(db: Session, model) -> int:
     return int(db.scalar(select(func.count()).select_from(model)) or 0)
+
+
+def _residuo_totale(db: Session) -> Decimal:
+    return db.scalar(
+        select(func.coalesce(func.sum(StepContribuente.residuo), 0)).where(
+            StepContribuente.missing_since.is_(None)
+        )
+    ) or Decimal("0")
 
 
 def list_import_archives() -> list[str]:
@@ -65,8 +73,7 @@ def overview(db: Session) -> StepOverviewOut:
             )
             or 0
         ),
-        residuo_totale=db.scalar(select(func.coalesce(func.sum(StepContribuente.residuo), 0)))
-        or Decimal("0"),
+        residuo_totale=_residuo_totale(db),
         ultimo_aggiornamento=db.scalar(select(func.max(StepContribuente.last_seen_at))),
         links=links,
         import_archives=list_import_archives(),
@@ -123,6 +130,15 @@ def _documento_out(db: Session, documento: StepDocumento) -> StepDocumentoOut:
     return out
 
 
+def _pagamenti_out(db: Session, contribuente_id: uuid.UUID) -> list[StepPagamentoOut]:
+    pagamenti = db.scalars(
+        select(StepPagamento)
+        .where(StepPagamento.contribuente_id == contribuente_id)
+        .order_by(StepPagamento.position)
+    ).all()
+    return [StepPagamentoOut.model_validate(row) for row in pagamenti]
+
+
 def contribuente_detail(db: Session, contribuente_id: uuid.UUID) -> StepContribuenteDetail | None:
     contribuente = db.get(StepContribuente, contribuente_id)
     if contribuente is None:
@@ -132,14 +148,10 @@ def contribuente_detail(db: Session, contribuente_id: uuid.UUID) -> StepContribu
         .where(StepDocumento.contribuente_id == contribuente_id)
         .order_by(StepDocumento.num_doc)
     ).all()
-    pagamenti = db.scalars(
-        select(StepPagamento)
-        .where(StepPagamento.contribuente_id == contribuente_id)
-        .order_by(StepPagamento.position)
-    ).all()
     detail = StepContribuenteDetail.model_validate(contribuente)
     detail.documenti = [_documento_out(db, documento) for documento in documenti]
-    detail.pagamenti = [StepPagamentoOut.model_validate(row) for row in pagamenti]
+    detail.pagamenti = _pagamenti_out(db, contribuente_id)
+    detail.storico = history.timeline(db, contribuente_id)
     return detail
 
 

@@ -260,6 +260,17 @@ def test_sync_fetches_new_schede_and_skips_unchanged(factory) -> None:
     assert portal.extracted == ["C1"]
 
 
+def test_list_scan_tracks_contribuenti_that_leave_the_portal(factory) -> None:
+    portal = Portal([_summary("C1"), _summary("C2")])
+    _run(factory, _job(factory, "list_only"), portal)
+    portal.rows.pop()
+    job = _run(factory, _job(factory, "list_only"), portal)
+    assert job.result_json["missing_new"] == 1
+    with factory() as db:
+        gone = select(StepContribuente).where(StepContribuente.missing_since.is_not(None))
+        assert [row.codice_fiscale for row in db.scalars(gone)] == ["C2"]
+
+
 def test_sync_records_errors_reconnects_and_stops_after_three(factory) -> None:
     rows = [_summary(f"E{index}") for index in range(6)]
     portal = Portal(rows)

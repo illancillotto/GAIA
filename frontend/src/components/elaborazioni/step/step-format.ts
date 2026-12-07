@@ -54,9 +54,33 @@ export function formatDate(value: string | null | undefined): string {
   return day && month && year ? `${day}/${month}/${year}` : value;
 }
 
+export function formatDay(value: string | null): string {
+  if (!value) return "—";
+  return new Date(value).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Rome" });
+}
+
+const STORICO_LABELS: Record<string, string> = {
+  scheda: "Scheda aggiornata",
+  assente: "Non più nell'elenco STEP",
+  riapparso: "Di nuovo nell'elenco STEP",
+};
+
+export function formatStoricoKind(kind: string): string {
+  return STORICO_LABELS[kind] ?? kind;
+}
+
 function resultCount(result: Record<string, unknown>, key: string): number | null {
   const value = result[key];
   return typeof value === "number" ? value : null;
+}
+
+function absenceParts(result: Record<string, unknown>): string[] {
+  const missing = resultCount(result, "missing_new");
+  const skipped = resultCount(result, "missing_skipped");
+  const parts: string[] = [];
+  if (missing) parts.push(`${missing} non più su STEP`);
+  if (skipped) parts.push(`${skipped} assenze da verificare: elenco STEP troppo ridotto`);
+  return parts;
 }
 
 export function summarizeJob(job: StepSyncJob): string {
@@ -64,7 +88,7 @@ export function summarizeJob(job: StepSyncJob): string {
   const result = job.result_json ?? {};
   const progress = (result.progress as Record<string, unknown> | undefined) ?? {};
   if (result.ok === true) return "Login verificato";
-  const parts: string[] = [];
+  const parts = absenceParts(result);
   const imported = resultCount(result, "imported") ?? resultCount(progress, "imported");
   const rows = resultCount(result, "list_rows") ?? resultCount(progress, "list_rows");
   const details = resultCount(result, "details") ?? resultCount(progress, "details");

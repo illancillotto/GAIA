@@ -97,6 +97,10 @@ export function listStepContribuenti(
   return request<StepPage<StepContribuenteRow>>(`${STEP_API_BASE}/contribuenti${search}`, { headers: authHeaders(token) });
 }
 
+export function listStepAbsent(token: string): Promise<StepContribuenteRow[]> {
+  return request<StepContribuenteRow[]>(`${STEP_API_BASE}/assenti`, { headers: authHeaders(token) });
+}
+
 export function getStepContribuente(token: string, contribuenteId: string): Promise<StepContribuenteDetail> {
   return request<StepContribuenteDetail>(`${STEP_API_BASE}/contribuenti/${contribuenteId}`, { headers: authHeaders(token) });
 }

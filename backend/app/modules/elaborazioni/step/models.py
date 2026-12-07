@@ -110,6 +110,8 @@ class StepContribuente(Base):
         ForeignKey("step_sync_jobs.id", ondelete="SET NULL"), nullable=True, index=True
     )
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Set when a complete list scan no longer contains the contribuente (see history.py).
+    missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     detail_synced_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -219,7 +221,7 @@ class StepPagamento(Base):
 
 
 class StepObservation(Base):
-    """Append-only history: one row each time a sync sees a new version of a scheda."""
+    """Append-only history: new versions of a scheda and list exits/returns (``history.py``)."""
 
     __tablename__ = "step_observations"
 

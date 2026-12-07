@@ -4,13 +4,16 @@ For every ``ruolo_avvisi`` row with ``linked`` STEP documents, each register
 position of that avviso receives the state proven by STEP:
 
 - ``affidato`` while any linked charge is not covered by payments/discharges;
-- ``revocato`` when the whole charge was discharged (sgravio);
+- ``revocato`` when the whole charge was discharged (sgravio): computed but not
+  published, because it would release the avviso for new GAIA notices while the
+  reason of the discharge is unknown (counted in ``discharge_review``);
 - ``chiuso`` when it is covered by payments (and discharges).
 
 Writes go through ``assess_recovery`` (document lock, version check, audit).
 An operator decision is never overwritten: a position is updated only while
 it is ``da_verificare`` or still carries evidence written by this projection.
-Absence from STEP is never interpreted: ``non_affidato_verificato`` is not set
+An avviso whose contribuente left the STEP list keeps its last register state
+(counted in ``absent``). Absence from STEP is never interpreted: ``non_affidato_verificato`` is not set
 and positions without STEP links are left untouched.
 """
 
@@ -25,13 +28,25 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.elaborazioni.step.models import StepDocumento, StepRuoloLink
+from app.modules.elaborazioni.step.models import (
+    StepContribuente,
+    StepDocumento,
+    StepRuoloLink,
+)
 from app.modules.ruolo.notice_register_models import NoticeDocument, NoticePosition, NoticeRecovery
 from app.modules.ruolo.notice_register_schemas import OperatorChange, RecoveryDecision
 from app.modules.ruolo.services.notice_register import RegisterConflict, assess_recovery
 
 EVIDENCE_PREFIX = "STEP sync"
-PUBLISH_COUNTERS = ("updated", "unchanged", "operator_decision", "conflicts", "without_position")
+PUBLISH_COUNTERS = (
+    "updated",
+    "unchanged",
+    "operator_decision",
+    "conflicts",
+    "without_position",
+    "discharge_review",
+    "absent",
+)
 _ZERO = Decimal("0")
 
 
@@ -67,11 +82,25 @@ def desired_recovery(links: list[tuple[StepRuoloLink, str]]) -> DesiredRecovery:
     return DesiredRecovery(state=state, case_reference=case_reference, amount=charged)
 
 
+def _absent():
+    """Avvisi with at least one document of a contribuente no longer in the STEP list."""
+
+    return (
+        select(StepRuoloLink.ruolo_avviso_id)
+        .join(StepDocumento, StepDocumento.id == StepRuoloLink.documento_id)
+        .join(StepContribuente, StepContribuente.id == StepDocumento.contribuente_id)
+        .where(
+            StepRuoloLink.ruolo_avviso_id.is_not(None), StepContribuente.missing_since.is_not(None)
+        )
+        .distinct()
+    )
+
+
 def _linked_by_avviso(db: Session) -> dict[uuid.UUID, list[tuple[StepRuoloLink, str]]]:
     rows = db.execute(
         select(StepRuoloLink, StepDocumento.num_doc)
         .join(StepDocumento, StepDocumento.id == StepRuoloLink.documento_id)
-        .where(StepRuoloLink.status == "linked")
+        .where(StepRuoloLink.status == "linked", ~StepRuoloLink.ruolo_avviso_id.in_(_absent()))
     ).all()
     grouped: dict[uuid.UUID, list[tuple[StepRuoloLink, str]]] = defaultdict(list)
     for link, num_doc in rows:
@@ -93,12 +122,18 @@ def _owned_by_projection(recovery: NoticeRecovery) -> bool:
     )
 
 
-def _apply(db: Session, position: NoticePosition, desired: DesiredRecovery, context: dict) -> str:
-    recovery = db.get(NoticeRecovery, position.id)
+def _skip_reason(recovery: NoticeRecovery, desired: DesiredRecovery) -> str | None:
     if _is_current(recovery, desired):
         return "unchanged"
     if not _owned_by_projection(recovery):
         return "operator_decision"
+    return "discharge_review" if desired.state == "revocato" else None
+
+
+def _apply(db: Session, position: NoticePosition, desired: DesiredRecovery, context: dict) -> str:
+    recovery = db.get(NoticeRecovery, position.id)
+    if skipped := _skip_reason(recovery, desired):
+        return skipped
     document = db.get(NoticeDocument, position.document_id)
     decision = RecoveryDecision(
         state=desired.state,
@@ -124,7 +159,7 @@ def _apply(db: Session, position: NoticePosition, desired: DesiredRecovery, cont
 def publish_recoveries(
     db: Session, *, actor_id: int, job_id: int | None, now: datetime
 ) -> dict[str, int]:
-    counts = dict.fromkeys(PUBLISH_COUNTERS, 0)
+    counts = dict.fromkeys(PUBLISH_COUNTERS, 0) | {"absent": len(db.scalars(_absent()).all())}
     linked = _linked_by_avviso(db)
     if not linked:
         return counts

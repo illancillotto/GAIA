@@ -1,6 +1,6 @@
 # STEP riscossione: sync e collegamento al ruolo
 
-Aggiornamento: 2026-10-21.
+Aggiornamento: 2026-12-07.
 
 Integrazione in sola lettura del portale STEP (Prunesenti/servizienti,
 ente `14215`, sezione Contribuenti) per la riscossione coattiva delle
@@ -68,6 +68,24 @@ la scheda effettivamente cambiata. Una variazione che interessa solo la scheda
 (per esempio una procedura) viene acquisita con la rilettura completa,
 disponibile manualmente e programmata ogni domenica quando l'autosync è attivo.
 
+### Storico delle assenze
+
+Al termine di ogni lettura completa e validata dell'elenco (`sync` e
+`list_only`) `step/history.py` confronta l'archivio con l'elenco:
+
+- chi non compare più riceve `step_contribuenti.missing_since` e
+  un'osservazione `assente` con gli ultimi dati noti; niente viene cancellato;
+- chi ricompare perde `missing_since` e riceve un'osservazione `riapparso`;
+- se le nuove assenze superano 20 contribuenti e il 5% dell'archivio non viene
+  registrato nulla: il job riporta `missing_skipped` (probabile guasto o filtro
+  del portale);
+- gli assenti sono esclusi dal residuo totale. L'assenza non ha un motivo
+  dichiarato da STEP e non viene mai letta come pagamento o sgravio.
+
+La scheda contribuente mostra lo **Storico STEP** (versioni, uscite, rientri,
+pagato, annullato, residuo); `/elaborazioni/step` elenca gli assenti nel
+riquadro **Non più su STEP** (`GET /elaborazioni/step/assenti`).
+
 ## Dati
 
 - `step_contribuenti`: riga elenco (importi correnti), anagrafica e situazione
@@ -113,7 +131,7 @@ collegate agli avvisi `linked` (`step/register_projection.py`):
 | Evidenza STEP sui documenti collegati all'avviso | Stato registro |
 | --- | --- |
 | almeno un carico non coperto da pagamenti/discarichi | `affidato` |
-| carico interamente discaricato (sgravio) | `revocato` |
+| carico interamente discaricato (sgravio) | nessuna scrittura, in verifica (`register.discharge_review`) |
 | carico coperto da pagamenti (ed eventuali discarichi) | `chiuso` |
 
 - scrittura tramite `assess_recovery` del registro: lock del documento,
@@ -127,6 +145,11 @@ collegate agli avvisi `linked` (`step/register_projection.py`):
 - documenti del registro gia riconciliati, posizioni senza avviso e avvisi
   senza posizioni (`without_position`) non vengono toccati; un conflitto di
   versione e contato e ritentato al job successivo;
+- uno sgravio totale corrisponde a `revocato`, che libererebbe l'avviso per
+  nuovi invii GAIA: dal 2026-12-07 non viene pubblicato finché non è definita
+  la regola di confronto con inCASS. Lo stato precedente resta invariato;
+- gli avvisi di contribuenti assenti dall'elenco mantengono l'ultimo stato del
+  registro (`register.absent`);
 - l'assenza da STEP non prova nulla: `non_affidato_verificato` non viene mai
   impostato; `affidato` e `chiuso` bloccano la generazione come previsto da
   `notice_eligibility`, `revocato` la libera;
@@ -233,6 +256,18 @@ Rilascio parziale, solo backend, come overlay dell'immagine in esercizio
 - Residuo: credenziale STEP non inserita (poi **Test login** e primo `sync`);
   autosync spento (`STEP_AUTOSYNC_ENABLED` e `STEP_REGISTER_ACTOR_USER_ID`
   assenti dal `.env`).
+
+## Stato in produzione (2026-12-07)
+
+- Credenziale STEP attiva; primo `sync` live (job 11) riuscito: 3.353 righe
+  elenco, 68 schede aggiornate, 1 contribuente non più in elenco.
+- Autosync notturno attivo alle 02:15 con l'overlay
+  `/mnt/gaia-archive/gaia/step-autosync-env-20261207.3QnZ7Z/worker.overlay.json`
+  (da mantenere nella lista `-f` dei rilasci del worker STEP).
+- `STEP_REGISTER_ACTOR_USER_ID` non ancora impostato: autore scelto `admin`
+  (id 1), da attivare insieme al rilascio di storico e verifica sgravi.
+- Rilascio dello storico: migration `20261207_1500`, poi backend, worker STEP
+  e frontend.
 
 ## Interfaccia
 

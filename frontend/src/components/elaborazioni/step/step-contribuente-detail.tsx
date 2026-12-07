@@ -3,9 +3,9 @@
 import Link from "next/link";
 
 import { downloadStepDocumentoPdf } from "@/lib/api";
-import type { StepContribuenteDetail, StepDocumento, StepPagamento, StepRuoloLink } from "@/types/step";
+import type { StepContribuenteDetail, StepDocumento, StepPagamento, StepRuoloLink, StepStorico } from "@/types/step";
 
-import { LINK_STATUS_LABELS, formatDate, formatEuro } from "./step-format";
+import { LINK_STATUS_LABELS, formatDate, formatDay, formatEuro, formatStoricoKind } from "./step-format";
 
 type DetailProps = {
   token: string;
@@ -105,21 +105,60 @@ function PagamentiTable({ pagamenti }: { pagamenti: StepPagamento[] }) {
   );
 }
 
+function StoricoTable({ storico }: { storico: StepStorico[] }) {
+  return (
+    <table aria-label="Storico STEP" className="min-w-full text-xs">
+      <tbody className="divide-y divide-gray-100">
+        {storico.map((evento) => (
+          <tr key={evento.id}>
+            <td className="py-1 pr-3">{formatDay(evento.observed_at)}</td>
+            <td className="py-1 pr-3">{formatStoricoKind(evento.kind)}</td>
+            <td className="py-1 pr-3">{evento.stato_documenti ?? "—"}</td>
+            <td className="py-1 text-right">
+              pagato {formatEuro(evento.pagato)} · annullato {formatEuro(evento.discaricato)} · residuo {formatEuro(evento.residuo)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function MissingNotice({ since }: { since: string | null }) {
+  if (!since) return null;
+  return (
+    <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      Non è più nell&apos;elenco STEP dal {formatDay(since)}. Gli importi sono gli ultimi letti; STEP non indica il motivo.
+    </p>
+  );
+}
+
+function DetailHeader({ detail }: { detail: StepContribuenteDetail }) {
+  return (
+    <div>
+      <p className="text-lg font-semibold text-gray-900">{detail.denominazione ?? detail.codice_fiscale}</p>
+      <p className="text-sm text-gray-600">
+        {detail.codice_fiscale} · residuo {formatEuro(detail.residuo)} · {detail.stato_documenti ?? "—"}
+      </p>
+      <MissingNotice since={detail.missing_since} />
+    </div>
+  );
+}
+
 export function StepContribuenteDetailPanel({ token, detail, onError }: DetailProps) {
   return (
     <div className="space-y-4">
-      <div>
-        <p className="text-lg font-semibold text-gray-900">{detail.denominazione ?? detail.codice_fiscale}</p>
-        <p className="text-sm text-gray-600">
-          {detail.codice_fiscale} · residuo {formatEuro(detail.residuo)} · {detail.stato_documenti ?? "—"}
-        </p>
-      </div>
+      <DetailHeader detail={detail} />
       {detail.documenti.map((documento) => (
         <DocumentoCard key={documento.id} documento={documento} onError={onError} token={token} />
       ))}
       <div>
         <p className="mb-2 text-sm font-semibold text-gray-900">Pagamenti STEP</p>
         <PagamentiTable pagamenti={detail.pagamenti} />
+      </div>
+      <div>
+        <p className="mb-2 text-sm font-semibold text-gray-900">Storico STEP</p>
+        <StoricoTable storico={detail.storico} />
       </div>
     </div>
   );

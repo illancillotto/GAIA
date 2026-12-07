@@ -120,6 +120,7 @@ class StepContribuenteRow(BaseModel):
     residuo: Decimal | None = None
     stato_documenti: str | None = None
     detail_synced_at: datetime | None = None
+    missing_since: datetime | None = None
 
 
 class StepContribuentiPage(BaseModel):
@@ -198,6 +199,16 @@ class StepPagamentoOut(BaseModel):
     riferimento: str | None = None
 
 
+class StepStoricoOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    observed_at: datetime
+    stato_documenti: str | None = None
+    pagato: Decimal | None = None
+    residuo: Decimal | None = None
+    discaricato: Decimal | None = None
+
+
 class StepContribuenteDetail(StepContribuenteRow):
     anagrafica_json: dict[str, Any] | None = None
     situazione_contabile_json: dict[str, Any] | None = None
@@ -206,6 +217,7 @@ class StepContribuenteDetail(StepContribuenteRow):
     last_seen_at: datetime
     documenti: list[StepDocumentoOut] = Field(default_factory=list)
     pagamenti: list[StepPagamentoOut] = Field(default_factory=list)
+    storico: list[StepStoricoOut] = Field(default_factory=list)
 
 
 class StepLinkAnomalyOut(StepRuoloLinkOut):
