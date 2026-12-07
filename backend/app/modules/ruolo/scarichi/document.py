@@ -1,5 +1,6 @@
 """Notice layout. Wording and payment instructions come only from the office texts."""
 
+import re
 import tempfile
 from decimal import Decimal
 from html import escape
@@ -88,14 +89,25 @@ def _annex(year, run, payer) -> str:
     )
 
 
-def _texts(pages, name: str) -> str:
+def _filled(text: str, notice, pages) -> str:
+    """Single pass, so a recipient name is never read as a placeholder."""
+    values = {
+        "{nome}": notice.name,
+        "{codice_fiscale}": notice.tax_code,
+        "{anni}": ", ".join(str(year.year) for year, _, _ in pages),
+        "{totale}": italian(notice.total),
+    }
+    return re.sub("|".join(map(re.escape, values)), lambda match: values[match[0]], text)
+
+
+def _texts(notice, pages, name: str) -> str:
     """Each distinct text once, labelled by year only when the years disagree."""
     groups: dict[str, list[str]] = {}
     for year, _, _ in pages:
         groups.setdefault(getattr(year, name) or MISSING, []).append(str(year.year))
     return "".join(
         (f"<h3>Anno {', '.join(years)}</h3>" if len(groups) > 1 else "")
-        + f'<p class="text">{escape(text)}</p>'
+        + f'<p class="text">{escape(_filled(text, notice, pages))}</p>'
         for text, years in groups.items()
     )
 
@@ -127,11 +139,11 @@ def html(notice, pages) -> str:
         f'<div class="recipient">{"<br>".join(escape(line) for line in address if line)}<br>'
         f"CF/P.IVA {escape(notice.tax_code)}</div>"
         f"<h2>Contributi per scarichi su canali consortili, anno {years}</h2>"
-        f"{_texts(pages, 'notice_text')}"
+        f"{_texts(notice, pages, 'notice_text')}"
         f"<table><thead>{_row('Anno', 'Atto', 'Superficie mq', 'Importo €', tag='th', numeric=(2, 3))}"
         f"</thead><tbody>{summary}</tbody></table>"
         f"<p><strong>Totale € {italian(notice.total)}</strong></p>"
-        f"{_texts(pages, 'payment_text')}{annexes}"
+        f"{_texts(notice, pages, 'payment_text')}{annexes}"
         f"<p><small>Documento GAIA {notice.id}</small></p></body></html>"
     )
 

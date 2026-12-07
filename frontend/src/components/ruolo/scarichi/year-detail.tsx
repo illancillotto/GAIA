@@ -48,8 +48,8 @@ function DataPanel({ access, detail, onChange }: DetailProps) {
         { name: "amount_source", label: "Fonte dell'importo", value: detail.amount_source },
         { name: "act_reference", label: "Atto di riferimento", value: detail.act_reference },
         { name: "reason", label: "Motivo della modifica", required: true },
-        { name: "notice_text", label: "Testo dell'avviso validato dall'ufficio", value: detail.notice_text, multiline: true },
-        { name: "payment_text", label: "Modalità di pagamento e scadenza", value: detail.payment_text, multiline: true },
+        { name: "notice_text", label: "Testo dell'avviso validato dall'ufficio (segnaposto: {nome}, {codice_fiscale}, {anni}, {totale})", value: detail.notice_text, multiline: true },
+        { name: "payment_text", label: "Modalità di pagamento e scadenza (stessi segnaposto)", value: detail.payment_text, multiline: true },
       ]} />
       <div className="flex flex-wrap gap-2">
         <ReasonButton label="Segna dati verificati" busy={command.busy || detail.unverified === 0} onConfirm={(reason) => send("POST", "/verify", { reason })} />

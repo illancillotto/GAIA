@@ -34,6 +34,10 @@ approvazione. Il riparto precedente resta consultabile come «Superato».
 | Avviso cumulativo | Un documento con il riepilogo degli anni |
 | Comunicazione con allegati annuali | Un documento con riepilogo e dettaglio di ogni anno |
 
+Nei testi dell'anno puoi scrivere `{nome}`, `{codice_fiscale}`, `{anni}` e
+`{totale}`: GAIA li sostituisce con i dati di ogni destinatario. Altre parentesi
+graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
+
 La bozza riporta la filigrana. Per il definitivo servono autorizzazione
 dell'anno, testo dell'avviso, modalità di pagamento e riparto ancora valido.
 Protocollo e PEC si gestiscono fuori da GAIA.

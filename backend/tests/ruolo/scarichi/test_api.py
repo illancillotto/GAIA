@@ -298,6 +298,24 @@ def test_notice_lifecycle_never_duplicates_a_debt(api):
     assert "Dettaglio delle superfici" not in text and "<h3>Anno 2023</h3>" in text
 
 
+def test_office_texts_are_filled_for_each_recipient(api):
+    call = api.call
+    api.approved(2023)
+    api.approved(2024)
+    for wrong in ("{totle}", "{totale", "{}"):
+        call("PATCH", "/years/2024", 422, json={"notice_text": wrong, **WHY})
+    long_text = "x" * 5000 + " {nome} deve {totale} per {anni}"
+    for year in (2023, 2024):
+        texts = {"notice_text": long_text, "payment_text": "Causale {codice_fiscale}", **WHY}
+        call("PATCH", f"/years/{year}", json=texts)
+    draft = call("POST", "/notices", json=_notice(2023, 2024, layout="cumulative"))["items"][0]
+    text = call("GET", f"/notices/{draft['id']}/pdf").text
+    assert f"{draft['name']} deve 2.160,00 per 2023, 2024" in text
+    assert f"Causale {TOWN}" in text
+    notice = SimpleNamespace(name="{totale}", tax_code=TOWN, total=1)
+    assert document._filled("{nome}", notice, []) == "{totale}"
+
+
 def test_holds_previous_requests_and_missing_runs_block_notices(api):
     call = api.call
     api.approved(2024)

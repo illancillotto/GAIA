@@ -1,10 +1,11 @@
 """Request contracts of the drainage contribution API."""
 
+import re
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 Year = Annotated[int, Field(ge=1900, le=2200)]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
@@ -16,6 +17,24 @@ TaxCode = Annotated[
     ),
 ]
 Amount = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
+NOTICE_PLACEHOLDERS = ("{nome}", "{codice_fiscale}", "{anni}", "{totale}")
+
+
+def _known_placeholders(text: str) -> str:
+    """A typo must fail on save, not reach a recipient."""
+    rest = text
+    for name in NOTICE_PLACEHOLDERS:
+        rest = rest.replace(name, "")
+    if re.search(r"[{}]", rest):
+        raise ValueError("Segnaposto ammessi: " + ", ".join(NOTICE_PLACEHOLDERS))
+    return text
+
+
+NoticeText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=20000),
+    AfterValidator(_known_placeholders),
+]
 
 
 class Body(BaseModel):
@@ -32,8 +51,8 @@ class YearUpdate(Body):
     amount: Amount | None = None
     amount_source: Text | None = None
     act_reference: Text | None = None
-    notice_text: Text | None = None
-    payment_text: Text | None = None
+    notice_text: NoticeText | None = None
+    payment_text: NoticeText | None = None
 
 
 class ClearanceInput(Body):
