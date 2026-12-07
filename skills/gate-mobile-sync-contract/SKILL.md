@@ -44,6 +44,14 @@ che 500-a.
 
 Header connector: `X-GAIA-Connector-Token`.
 
+Il builder condiviso delle giornaliere pubblica `inaz_company_code` dal
+collaboratore Presenze, insieme a `employee_code`. La pagina **Personale** su
+GaTe usa la coppia azienda e matricola per collegare le giornaliere al
+rapporto dell'organico INAZ del mese. Il codice azienda può essere nullo.
+GaTe lascia i totali indisponibili per gli abbinamenti assenti o ambigui.
+I mesi già sincronizzati prima dell'aggiunta del campo richiedono un
+aggiornamento delle giornaliere per mostrare il riepilogo individuale.
+
 ## Trappola `mobile-operators` (fail-hard voluto)
 
 `build_mobile_operator_push_payload` -> per ogni `WCOperator` con email chiama
