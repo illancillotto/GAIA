@@ -2,13 +2,17 @@
 
 ## Dashboard e navigazione — 7 dicembre 2026
 
-- `/ruolo` mostra solo un riepilogo degli scostamenti Capacitas, con link ad
-  Audit Capacitas. Tabelle, filtri, export e confronto per comune restano in
+- `/ruolo` mostra solo un riepilogo degli scostamenti Capacitas, con link agli
+  scostamenti dello stesso anno. Tabelle, filtri, export e confronto per comune restano in
   `/ruolo/controlli-capacitas`, che li offriva gia.
 - Voci di menu rinominate, URL invariati: Registro avvisi diventa **Notifiche e
   recupero (STEP)**, Particelle diventa **Storico e recupero particelle**.
 - Dal dettaglio avviso si aprono i documenti del registro collegati all'avviso.
-- Da fare, a parte: unire Calcolo ruolo e Audit Capacitas in una sola voce.
+- Calcolo ruolo e Audit Capacitas sono ora una sola voce di menu, **Calcolo e
+  scostamenti**, con due schede: Calcolo per soggetto (`/ruolo/calcolo-gaia`) e
+  Scostamenti da verificare (`/ruolo/controlli-capacitas`). URL, permessi, API ed
+  export invariati; l'anno passa da una scheda all'altra con `?anno=`. I riquadri
+  esplicativi delle due pagine sono riuniti in "Come leggere il confronto".
 
 ## Filtro anno Tributi — 12 novembre, candidata locale bloccata
 

@@ -1,4 +1,4 @@
-import { AlertTriangleIcon, DocumentIcon, FolderIcon, GridIcon, LockIcon, RefreshIcon, SearchIcon } from "@/components/ui/icons";
+import { DocumentIcon, FolderIcon, GridIcon, LockIcon, RefreshIcon, SearchIcon } from "@/components/ui/icons";
 import type { NavigationSection } from "./navigation";
 
 export const ruoloNavigationSections: NavigationSection[] = [
@@ -14,9 +14,11 @@ export const ruoloNavigationSections: NavigationSection[] = [
     { href: "/ruolo/raccomandate", icon: DocumentIcon, label: "Raccomandate", match: "prefix" },
     { href: "/ruolo/scarichi", icon: FolderIcon, label: "Scarichi — Riparti e avvisi", match: "prefix" },
     { href: "/ruolo/particelle", icon: FolderIcon, label: "Storico e recupero particelle", match: "prefix" },
-    { href: "/ruolo/calcolo-gaia", icon: SearchIcon, label: "Calcolo ruolo", match: "prefix" },
+    {
+      href: "/ruolo/calcolo-gaia", aliases: ["/ruolo/controlli-capacitas"], icon: SearchIcon,
+      label: "Calcolo e scostamenti", match: "prefix",
+    },
     { href: "/ruolo/stats", icon: SearchIcon, label: "Statistiche", match: "prefix" },
-    { href: "/ruolo/controlli-capacitas", icon: AlertTriangleIcon, label: "Audit Capacitas", match: "prefix" },
   ] },
   { label: "Gestione", items: [{ href: "/ruolo/import", icon: RefreshIcon, label: "Storico workflow", match: "prefix" }] },
 ];
