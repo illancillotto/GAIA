@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models.posta_online import PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
 from app.modules.ruolo.services.poste_dispatch_recipient import shipment_name
-from app.modules.ruolo.services.poste_dispatch_state import transition
+from app.modules.ruolo.services.poste_dispatch_state import source_key, transition
 
 SNAPSHOT_MAX_AGE = timedelta(minutes=30)
 
@@ -68,7 +68,8 @@ def _item_evidence(item, lot) -> dict:
     return {
         "item_id": str(item.id),
         "lot_id": str(item.lot_id),
-        "batch_item_id": str(item.batch_item_id),
+        "batch_item_id": str(item.batch_item_id) if item.batch_item_id else None,
+        "scarichi_notice_id": str(item.scarichi_notice_id) if item.scarichi_notice_id else None,
         "notice_number": item.notice_number,
         "poste_username": _account(lot.poste_username) or None,
         "credential_id": lot.credential_id,
@@ -90,7 +91,7 @@ def _groups(items, lots, snapshots) -> dict:
         groups[("notice", _name(shipment_name(item.notice_number, item.recipient)))][
             "items"
         ].append(evidence)
-        groups[("source", str(item.batch_item_id))]["items"].append(evidence)
+        groups[("source", source_key(item))]["items"].append(evidence)
     for account, (checked, snapshot) in snapshots.items():
         for row in snapshot.get("drafts", snapshot.get("foreign_drafts", [])):
             name = _name(row["name"])
@@ -156,7 +157,7 @@ def allow_upload(
     conflicts = [f for f in findings if any(r["item_id"] == str(item.id) for r in f["items"])]
     valid_keys = (
         item.active_key == item.shipment_name == shipment_name(item.notice_number, item.recipient)
-        and item.active_source_key == str(item.batch_item_id)
+        and item.active_source_key == source_key(item)
         and item.artifact_sha256 == item.recipient.get("heir_pdf_sha256", item.artifact_sha256)
     )
     if valid_keys and not conflicts:

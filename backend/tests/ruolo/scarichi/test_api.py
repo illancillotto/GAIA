@@ -358,13 +358,17 @@ def test_migration_matches_the_models(engine):
     folder = str(Path(__file__).parents[3] / "alembic" / "versions")
     migration = load_python_file(folder, "20261207_1000_ruolo_scarichi.py")
     sending = load_python_file(folder, "20261209_1000_scarichi_invii.py")
+    # Poste items reference the notices: their source column goes and comes back first.
+    poste = load_python_file(folder, "20261209_1100_poste_scarichi_source.py")
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):
+            poste.downgrade()
             sending.downgrade()
             migration.downgrade()
             migration.upgrade()
             sending.upgrade()
+            poste.upgrade()
         names = {table.name for table in TABLES}
         changes = compare_metadata(context, metadata())
         assert not [change for change in changes if any(name in str(change) for name in names)]

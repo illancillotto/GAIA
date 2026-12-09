@@ -40,6 +40,11 @@ REGISTER_TABLES = (
     "ruolo_notice_evidence", "ruolo_notice_notifications", "ruolo_notice_recoveries",
     "ruolo_notice_audit",
 )  # fmt: skip
+POSTE_TABLES = (
+    "ruolo_poste_dispatch_lots", "ruolo_poste_dispatch_items", "ruolo_poste_dispatch_events",
+    "posta_online_credentials", "posta_online_registered_mail_sync_jobs",
+    "ruolo_tributi_registered_mails",
+)  # fmt: skip
 RECIPIENTS = [
     ["Comune Finto", 80000000011, 2000, 1080, "comune@example.test", "FINTO", "Via Uno 1", "09170"],
     ["Ente Strade", ROADS, 4000, 800, "strade@example.test", "FINTO", "Via Due 2", "09170"],
@@ -74,7 +79,7 @@ def metadata():
     names = {
         "application_users", "sections", "role_section_permissions", "user_section_permissions",
         "ana_subjects", "ana_persons", "ana_companies", "ana_electronic_contacts",
-        "ana_audit_log", "communication_messages", *REGISTER_TABLES,
+        "ana_audit_log", "communication_messages", *REGISTER_TABLES, *POSTE_TABLES,
         *(table.name for table in TABLES),
     }  # fmt: skip
     for name in names:
