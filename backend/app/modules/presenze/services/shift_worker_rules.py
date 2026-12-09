@@ -92,9 +92,9 @@ def shift_voucher_travel_review(record):
 
 
 def shift_quality(record, punches):
-    from app.modules.presenze.services.operational_quality import OperaiOperationalQuality
+    from app.modules.presenze.services.adduttore_shift import adduttore_shift_quality
 
-    return OperaiOperationalQuality(**shift_quality_values(record, punches))
+    return adduttore_shift_quality(shift_quality_values(record, punches), record, punches)
 
 
 def shift_classification(
