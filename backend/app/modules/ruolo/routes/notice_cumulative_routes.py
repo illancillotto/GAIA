@@ -18,6 +18,7 @@ from app.modules.ruolo.routes.poste_dispatch_routes import _command
 from app.modules.ruolo.services import notice_cumulative as cumulative
 from app.modules.ruolo.services import notice_cumulative_payment as payments
 from app.modules.ruolo.services import notice_cumulative_sources as sources
+from app.modules.ruolo.services import notice_duplicate_cancellation as duplicates
 
 router = APIRouter(
     prefix="/tributi/solleciti/cumulativi",
@@ -48,6 +49,25 @@ def list_sources(
 @router.get("/avvisi/{identity}")
 def source_details(identity: UUID, db: Database, user: Editor):
     return _command(db, lambda: sources.load(db, [identity])[0])
+
+
+class CancellationInput(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+
+
+@router.get("/avvisi/{identity}/doppioni")
+def duplicate_notices(identity: UUID, db: Database, user: Editor):
+    return _command(db, lambda: duplicates.duplicates(db, identity))
+
+
+@router.post("/avvisi/{identity}/doppioni/{duplicate}/annulla")
+def cancel_duplicate(
+    identity: UUID, duplicate: UUID, body: CancellationInput, db: Database, user: Editor
+):
+    return _command(
+        db,
+        lambda: duplicates.cancel(db, identity, duplicate, reason=body.reason, actor_id=user.id),
+    )
 
 
 @router.post("")
