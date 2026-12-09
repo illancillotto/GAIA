@@ -27,6 +27,7 @@ class OperaiDayPolicy:
     rule: ResolvedOperaiRule | None
     recognized_minutes: RecognizedOperaiMinutes | None = None
     individual_saturday: bool = False
+    saturday_swap: object = None
 
 
 def has_individual_saturday(record, template, rules):
