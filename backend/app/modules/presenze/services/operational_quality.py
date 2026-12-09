@@ -30,6 +30,7 @@ from app.modules.presenze.services.operai_rules import (
 )
 from app.modules.presenze.services.operai_schedule_policy import OperaiDayPolicy
 from app.modules.presenze.services.punch_time_order import review_time_ordered
+from app.modules.presenze.services.saturday_swap import review_saturday_swap
 from app.modules.presenze.services.shift_worker_rules import daily_quality_kind, shift_quality
 from app.modules.presenze.services.union_assembly import review_union_assembly, union_worked_minutes
 
@@ -78,7 +79,7 @@ def build_operai_operational_quality(
 
 def evaluate_operai_operational_quality(collaborator, record, punches, **options) -> OperaiOperationalQuality:
     corrected = with_corrected_direction(punches)
-    return review_time_ordered(review_corrected_direction(_evaluate_operai_quality(collaborator, record, corrected, **options), punches, corrected), corrected)
+    return review_saturday_swap(review_time_ordered(review_corrected_direction(_evaluate_operai_quality(collaborator, record, corrected, **options), punches, corrected), corrected), options.get("day_policy"))
 
 
 def _evaluate_operai_quality(

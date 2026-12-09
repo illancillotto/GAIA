@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, time, timedelta
 
 from sqlalchemy import select
@@ -18,6 +18,7 @@ from app.modules.presenze.models import (
     PresenzeScheduleRule,
     PresenzeScheduleTemplate,
 )
+from app.modules.presenze.services import saturday_swap
 from app.modules.presenze.services.day_classification import DayClassification
 from app.modules.presenze.services.inaz_minute_buckets import (
     inaz_special_day,
@@ -35,7 +36,6 @@ from app.modules.presenze.services.operai_rules import (
 )
 from app.modules.presenze.services.operai_schedule_policy import (
     build_operai_day_policy,
-    has_individual_saturday,
     resolve_individual_operai_rule,
 )
 from app.modules.presenze.services.operational_quality import (
@@ -81,6 +81,7 @@ class ScheduleContext:
     templates_by_id: dict[int, PresenzeScheduleTemplate]
     rules_by_template_id: dict[int, list[PresenzeScheduleRule]]
     operai_rule_configs: tuple[OperaiRuleConfig, ...] = ()
+    saturday_swaps: dict = field(default_factory=dict)
 
 
 def build_schedule_context(
@@ -94,13 +95,10 @@ def build_schedule_context(
         select(PresenzeHoliday).where(PresenzeHoliday.holiday_date >= date_from, PresenzeHoliday.holiday_date <= date_to + timedelta(days=1))
     ).scalars().all()
     assignments = db.execute(
-        select(PresenzeCollaboratorScheduleAssignment).where(
-            PresenzeCollaboratorScheduleAssignment.collaborator_id.in_(collaborator_ids)
-        )
+        select(PresenzeCollaboratorScheduleAssignment).where(PresenzeCollaboratorScheduleAssignment.collaborator_id.in_(collaborator_ids))
     ).scalars().all()
     template_ids = sorted({item.template_id for item in assignments})
-    templates = []
-    rules = []
+    templates, rules = [], []
     if template_ids:
         templates = db.execute(select(PresenzeScheduleTemplate).where(PresenzeScheduleTemplate.id.in_(template_ids))).scalars().all()
         rules = db.execute(select(PresenzeScheduleRule).where(PresenzeScheduleRule.template_id.in_(template_ids))).scalars().all()
@@ -127,6 +125,7 @@ def build_schedule_context(
         templates_by_id={item.id: item for item in templates},
         rules_by_template_id=rules_by_template_id,
         operai_rule_configs=load_operai_rule_configs(db),
+        saturday_swaps=saturday_swap.load_saturday_swaps(db, collaborator_ids, date_from, date_to),
     )
 
 
@@ -167,12 +166,12 @@ def classify_daily_record(
         # A scheduled Saturday/weekday should be exported as ordinary ferial, not festive.
         special_day = False
 
-    individual_saturday = has_individual_saturday(record, template, rules)
+    individual_saturday, swap, matched_rules = saturday_swap.saturday_calendar(context, collaborator, record, template, rules, matched_rules)
     operai_punches = with_corrected_direction(punches)
-    policy = build_operai_day_policy(
+    policy = saturday_swap.with_saturday_swap(swap, build_operai_day_policy(
         resolve_individual_operai_rule(collaborator, record, context.operai_rule_configs if context else None, individual_saturday),
         record, operai_punches, AssignedDaySchedule(template, matched_rules), individual_saturday,
-    )
+    ))
     operai_quality = evaluate_operai_operational_quality(
         collaborator, record, operai_punches,
         operai_rule_configs=context.operai_rule_configs if context is not None else None,
