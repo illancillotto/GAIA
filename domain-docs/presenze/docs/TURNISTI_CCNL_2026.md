@@ -62,17 +62,6 @@ INAZ è limitata ai minuti lavorati dopo la fine della fascia.
 Un extra maggiore dei minuti timbrati fuori fascia (per esempio un servizio
 esterno) resta quello INAZ.
 
-**Dal 1° novembre 2026 (decisione del 9 dicembre 2026).** I turni cambiano per
-motivi tecnici, quindi la fascia INAZ non limita più la giornata del turnista:
-si contano le ore timbrate, in ordine, fino al teorico del turno (il «valore da
-fare») e nulla oltre, perché i turnisti non fanno straordinario. L'anticipo
-conta; l'eccedenza oltre il teorico non compare. Le ore notturne e festive dentro
-il teorico restano nei rispettivi bucket CCNL. Uno straordinario inserito a mano
-dall'ufficio resta valido. Caso guida: matricola 1792, 03/11/2026, turno ADD_8
-10:30–17:30 e timbrature 09:33–17:00: ordinario 7:00, nessuna ora mancante.
-I giorni fino al 31 ottobre 2026 restano calcolati con la regola precedente
-(`shift_worked_hours.py`).
-
 GAIA pubblica la regola come `shift-ccnl-v4`. GATE rilegge gli snapshot
 precedenti con la nuova soglia. Le rettifiche amministrative esplicite e
 l’autorizzazione allo straordinario seguono il percorso dedicato.

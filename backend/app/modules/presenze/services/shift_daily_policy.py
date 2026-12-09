@@ -1,12 +1,16 @@
 """Technician and Adduttore shifts use the daily INAZ theory."""
 
+from app.modules.presenze.services.parser import extract_detail_payload
 from app.modules.presenze.services.personnel_profiles import (
     TECHNICIAN_PROFILE,
     technician_profile,
 )
 from app.modules.presenze.services.shift_assignments import shift_assignment_values
 from app.modules.presenze.services.shift_ccnl import shift_ccnl_breakdown
-from app.modules.presenze.services.shift_worked_hours import shift_counted_intervals
+from app.modules.presenze.services.shift_recognized_time import (
+    shift_recognized_intervals,
+    shift_without_scheduled_start,
+)
 from app.modules.presenze.services.union_assembly import union_shift_minutes
 
 INAZ_SHIFT_TYPES = {TECHNICIAN_PROFILE, "adduttore"}
@@ -27,6 +31,14 @@ def shift_countable_limit(record):
     return limit if limit is not None else 0
 
 
+def _shift_counted_intervals(record, intervals, limit):
+    raw = getattr(record, "raw_payload_json", None)
+    detail = extract_detail_payload(raw) if isinstance(raw, dict) else {}
+    if shift_without_scheduled_start(getattr(record, "schedule_code", None), detail.get("schedule_type")):
+        return intervals, False
+    return shift_recognized_intervals(intervals, detail.get("time_slots"), limit)
+
+
 def shift_classification_minutes(record, punches, calendar):
     from app.modules.presenze.services.shift_worker_rules import (
         shift_expected_minutes,
@@ -35,7 +47,7 @@ def shift_classification_minutes(record, punches, calendar):
 
     limit = shift_expected_minutes(record, punches)
     intervals = shift_punch_intervals(punches) if limit else None
-    eligible, attested = shift_counted_intervals(record, intervals, limit)
+    eligible, attested = _shift_counted_intervals(record, intervals, limit)
     counts = shift_ccnl_breakdown(eligible or [], calendar, limit or 0)
     if eligible is None and limit != 0:
         return counts, None, None, attested
@@ -62,7 +74,7 @@ def _shift_worked_minutes(record, punches, expected):
 
     intervals = shift_punch_intervals(punches)
     worked = sum(end - start for start, end in intervals) if intervals is not None else None
-    eligible, _ = shift_counted_intervals(record, intervals, expected)
+    eligible, _ = _shift_counted_intervals(record, intervals, expected)
     return worked, sum(end - start for start, end in eligible or [])
 
 
