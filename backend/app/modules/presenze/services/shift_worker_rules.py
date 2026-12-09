@@ -16,9 +16,9 @@ from app.modules.presenze.services.shift_daily_policy import (
     shift_countable_limit,
     shift_ordinary_limit,
     shift_quality_values,
-    shift_voucher_worked_minutes,
 )
 from app.modules.presenze.services.shift_repeated_punches import without_repeated_punches
+from app.modules.presenze.services.shift_voucher_minutes import shift_dated_voucher_minutes
 from app.modules.presenze.services.shift_voucher_policy import shift_voucher_profile
 
 SHIFT_WORKER_TYPES = {"acquaiolo", "adduttore", "telecontrollo", "tecnico_turnista"}
@@ -80,7 +80,7 @@ def shift_meal_voucher(record):
     return (
         shift_voucher_profile(record)
         and record.work_date >= date(2026, 8, 26)
-        and shift_voucher_worked_minutes(record) >= SHIFT_EXPECTED_MINUTES
+        and shift_dated_voucher_minutes(record) >= SHIFT_EXPECTED_MINUTES
         and not shift_voucher_travel_review(record)
     )
 
