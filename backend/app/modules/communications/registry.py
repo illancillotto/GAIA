@@ -10,7 +10,12 @@ from .rich_template import render_template
 from .store import event
 from .template_catalog import load_catalog
 
-VARIABLES = dict.fromkeys(load_catalog()["variables"], "esempio")
+CATALOG = load_catalog()
+VARIABLES = dict.fromkeys(CATALOG["variables"], "esempio")
+MODULE_VARIABLES = {"ruolo": VARIABLES} | {
+    module: dict.fromkeys(values, "esempio")
+    for module, values in CATALOG["module_variables"].items()
+}
 
 
 def account(db, identity):
@@ -26,18 +31,31 @@ def account(db, identity):
 
 
 def allowed(value, channel, actor_id):
+    return module_allowed(value, channel, actor_id, "ruolo")
+
+
+def module_allowed(value, channel, actor_id, module):
     return (
         value.active
         and value.channel == channel
-        and "ruolo" in value.allowed_modules
+        and module in value.allowed_modules
         and (not value.allowed_user_ids or actor_id in value.allowed_user_ids)
     )
 
 
 def route_account(db, channel, actor_id, explicit=None):
+    return route(db, channel, actor_id, explicit, "ruolo")
+
+
+def message_route(db, message, actor_id, explicit):
+    return route(db, message.channel, actor_id, explicit, message.source_module)
+
+
+def route(db, channel, actor_id, explicit, module):
+    """Account of the source module: explicit if allowed, else its default."""
     if explicit:
         value = account(db, explicit)
-        if not allowed(value, channel, actor_id):
+        if not module_allowed(value, channel, actor_id, module):
             raise Conflict("Account disabilitato, canale errato o utilizzo non autorizzato")
         return value
     values = db.scalars(
@@ -45,9 +63,9 @@ def route_account(db, channel, actor_id, explicit=None):
         .where(CommunicationAccount.channel == channel, CommunicationAccount.active.is_(True))
         .order_by(CommunicationAccount.priority, CommunicationAccount.id)
     )
-    usable = [value for value in values if allowed(value, channel, actor_id)]
+    usable = [value for value in values if module_allowed(value, channel, actor_id, module)]
     for value in usable:
-        if "ruolo" in value.default_modules:
+        if module in value.default_modules:
             return value
     for value in usable:
         if value.is_default:
@@ -78,8 +96,8 @@ def save_account(db, payload, actor_id, identity=None):
 
 
 def create_template(db, payload, actor_id):
-    render_template(payload.subject, VARIABLES)
-    render_template(payload.body, VARIABLES)
+    render_template(payload.subject, MODULE_VARIABLES[payload.module])
+    render_template(payload.body, MODULE_VARIABLES[payload.module])
     if "\n" in payload.subject or "\r" in payload.subject:
         raise Conflict("Oggetto template non valido")
     version = (
@@ -98,11 +116,15 @@ def create_template(db, payload, actor_id):
 
 
 def approved_template(db, identity, channel):
+    return module_template(db, identity, channel, "ruolo")
+
+
+def module_template(db, identity, channel, module):
     template = db.get(CommunicationTemplate, identity)
     if (
         template is None
         or template.status != "approved"
-        or template.module != "ruolo"
+        or template.module != module
         or template.channel != channel
     ):
         raise Conflict("Template non approvato o incompatibile")

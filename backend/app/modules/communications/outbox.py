@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.modules.ruolo.services.notice_revision import lock_revision, read_revision
 
-from . import eligibility_override, recipient_copies, registry, ruolo_source, store
+from . import eligibility_override, registry, sources, store
 from .models import (
     CommunicationAttachment,
     CommunicationAttempt,
@@ -15,13 +15,12 @@ from .models import (
     CommunicationMessage,
     CommunicationReview,
 )
-from .notice_attachment_name import primary_filename
 from .policy import (
     EDITABLE,
     Conflict,
     account_fingerprint,
     envelope_digest,
-    pdf_pages,
+    pdf_page_count,
     sha256,
     verify_snapshots,
 )
@@ -32,8 +31,7 @@ from .source_preview import verify_preview
 def _composition(db, payload, source):
     subject, body = payload.subject, payload.body
     if payload.template_id:
-        template = registry.approved_template(db, payload.template_id, payload.channel)
-        variables = ruolo_source.template_variables(source, db=db)
+        template, variables = _template(db, payload, source)
         rendered_subject = render_template(template.subject, variables)
         rendered_body = render_template(template.body, variables)
         subject = subject or rendered_subject
@@ -43,16 +41,22 @@ def _composition(db, payload, source):
     return subject, body
 
 
+def _template(db, payload, source):
+    origin = sources.get(payload.source_module)
+    template = registry.module_template(db, payload.template_id, payload.channel, origin.module)
+    return template, origin.variables(db, source)
+
+
 def create(db, payload, actor_id):
     if payload.channel == "email" and payload.purpose != "courtesy":
         raise Conflict("Email ordinaria abilitata esclusivamente per cortesia")
-    source_result, override = eligibility_override.locked_draft_source(db, payload, actor_id)
-    source, document, content, fingerprint = source_result
+    (source, document, content, fingerprint), override = sources.draft(db, payload, actor_id)
     pages = verify_preview(content, payload.expected_source_sha256)
-    account = registry.route_account(db, payload.channel, actor_id, payload.account_id)
+    account = registry.message_route(db, payload, actor_id, payload.account_id)
     subject, body = _composition(db, payload, source)
     value = CommunicationMessage(
         id=uuid4(),
+        source_module=payload.source_module,
         source_entity_id=source.id,
         document_id=document.id,
         notice_number=document.document_number,
@@ -71,11 +75,21 @@ def create(db, payload, actor_id):
         state="draft",
         eligibility_override=override,
     )
-    _save_draft(db, value, primary_attachment(db, value, source, content, pages))
+    _save_draft(db, value, *_draft_parts(db, value, source, content, pages))
     return value
 
 
-def _save_draft(db, value, attachment):
+def _draft_parts(db, value, source, content, pages):
+    """The definitive PDF, then the files its source freezes with it, within limits."""
+    origin = sources.get(value.source_module)
+    parts = [primary_attachment(db, value, source, content, pages)]
+    for name, data, count in origin.attachments(db, source):
+        parts.append(_pdf_attachment(value.id, name, data, count, primary=False))
+    sources.check_limits(origin, [(part.size, part.pages) for part in parts])
+    return parts
+
+
+def _save_draft(db, value, *attachments):
     db.add(value)
     db.flush()
     if value.eligibility_override is not None:
@@ -87,7 +101,7 @@ def _save_draft(db, value, attachment):
             channel=value.channel,
             **value.eligibility_override,
         )
-    db.add(attachment)
+    db.add_all(attachments)
     store.event(
         db, value.id, "draft_created", actor_id=value.created_by, source_digest=value.source_digest
     )
@@ -107,7 +121,7 @@ def update(db, identity, payload, actor_id):
         raise Conflict("Comunicazione non più modificabile; annullare prima della trasmissione")
     if "\r" in payload.subject or "\n" in payload.subject:
         raise Conflict("Oggetto su una sola riga")
-    account = registry.route_account(db, value.channel, actor_id, payload.account_id)
+    account = registry.message_route(db, value, actor_id, payload.account_id)
     for key in ("account_id", "recipient", "subject", "body"):
         setattr(value, key, getattr(payload, key))
     value.sender, value.account_digest = account.sender, account_fingerprint(account)
@@ -122,10 +136,10 @@ def update(db, identity, payload, actor_id):
 def verify(db, value, actor_id):
     connection = db.connection()
     revision = read_revision(connection) if connection.dialect.name == "postgresql" else None
-    account = registry.route_account(db, value.channel, actor_id, value.account_id)
+    account = registry.message_route(db, value, actor_id, value.account_id)
     if account_fingerprint(account) != value.account_digest:
         raise Conflict("Account cambiato: salvare e ripetere la revisione")
-    _, document, content, fingerprint = eligibility_override.verify_delivery_source(db, value, actor_id)
+    _, document, content, fingerprint = sources.verify_delivery(db, value, actor_id)
     if fingerprint != value.source_digest or document.id != value.document_id:
         raise Conflict("Documento o dati cambiati: annullare e creare una nuova revisione")
     parts = store.attachments(db, value.id)
@@ -160,7 +174,7 @@ def start_review(db, value, attachment, actor_id):
 
 
 def primary_attachment(db, message, source, content, pages):
-    filename = primary_filename(db, message, source)
+    filename = sources.get(message.source_module).filename(db, message, source)
     return _pdf_attachment(message.id, filename, content, pages, primary=True)
 
 
@@ -180,14 +194,10 @@ def add_attachment(db, identity, version, content, actor_id):
     value = _command_message(db, identity, version, actor_id)
     if value.state not in EDITABLE:
         raise Conflict("Allegati modificabili solo prima dell'accodamento")
-    parts = store.attachments(db, value.id)
-    pages = pdf_pages(content)
-    if (
-        len(parts) >= 10
-        or sum(part.size for part in parts) + len(content) > 32 * 1024 * 1024
-        or sum(part.pages for part in parts) + pages > 200
-    ):
-        raise Conflict("Limite complessivo: 10 allegati, 32 MiB e 200 pagine")
+    origin = sources.get(value.source_module)
+    pages = pdf_page_count(content, origin.limits.file_bytes, strict=True)
+    sizes = [(part.size, part.pages) for part in store.attachments(db, value.id)]
+    sources.check_limits(origin, [*sizes, (len(content), pages)])
     part = _pdf_attachment(value.id, f"allegato-{uuid4()}.pdf", content, pages, primary=False)
     db.add(part)
     value.version += 1
@@ -259,7 +269,7 @@ def approve(db, identity, payload, actor_id):
     _require_rendered(db, value, parts, actor_id)
     if value.state == "draft":
         _record_validation(db, value, actor_id)
-    value.active_key = recipient_copies.delivery_key(ruolo_source.source_item(db, value.source_entity_id), value.notice_number)
+    value.active_key = sources.get(value.source_module).delivery_key(db, value)
     db.add(
         CommunicationAuthorization(
             message_id=value.id,

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, literal, or_, select
+from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_active_user
@@ -56,7 +56,7 @@ def _dispatch_fields(job, message, db, user):
         and_(
             job.state == "failed",
             message.state == "failed",
-            safe_failure(message.id),
+            safe_failure(message.id) & (message.source_module == "ruolo"),
             or_(message.eligibility_override.is_(None), user.is_super_admin),
             can_access_section(db, user, "ruolo.tributi.manage_status"),
         ).label("can_resend"),
@@ -67,8 +67,13 @@ def _dispatch_identity(message, db, user):
     editable = (user.module_utenze or user.is_super_admin) and can_access_section(
         db, user, "ruolo.tributi.manage_status"
     )
-    source = message.source_entity_id if editable else literal(None)
+    source = _ruolo_source(message) if editable else literal(None)
     return message.id.label("message_id"), message.notice_number, message.recipient, source.label("editable_notice_id")
+
+
+def _ruolo_source(message):
+    """Only Ruolo sources open the Ruolo notice editor; other modules have their pages."""
+    return case((message.source_module == "ruolo", message.source_entity_id))
 
 
 def _receipts(user):

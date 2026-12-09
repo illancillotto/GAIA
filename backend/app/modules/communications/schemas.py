@@ -11,6 +11,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validat
 from .rich_template import validate_body
 
 Channel = Literal["pec", "email"]
+SourceModule = Literal["ruolo", "scarichi"]
 Short = Annotated[str, Field(min_length=1, max_length=250)]
 Body = Annotated[str, Field(min_length=1, max_length=20000), AfterValidator(validate_body)]
 
@@ -43,12 +44,13 @@ class AccountInput(Command):
     secret_ref: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,100}$")]
     active: bool = False
     paused: bool = True
-    allowed_modules: list[Literal["ruolo"]] = Field(default_factory=lambda: ["ruolo"])
+    allowed_modules: list[SourceModule] = Field(default_factory=lambda: ["ruolo"])
     allowed_user_ids: list[int] = Field(default_factory=list, max_length=500)
-    default_modules: list[Literal["ruolo"]] = Field(default_factory=list)
+    default_modules: list[SourceModule] = Field(default_factory=list)
     is_default: bool = False
     priority: int = Field(default=100, ge=0, le=10000)
-    max_bytes: int = Field(default=16 * 1024 * 1024, ge=1024, le=32 * 1024 * 1024)
+    # The MIME envelope of a 100 MiB scarichi message is about 134 MiB in base64.
+    max_bytes: int = Field(default=16 * 1024 * 1024, ge=1024, le=140 * 1024 * 1024)
     hourly_limit: int = Field(default=30, ge=1, le=10000)
 
     _sender = field_validator("sender")(address)
@@ -76,7 +78,7 @@ class TemplateInput(Command):
     code: Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,80}$")]
     name: Annotated[str, Field(min_length=1, max_length=120)]
     channel: Channel
-    module: Literal["ruolo"] = "ruolo"
+    module: SourceModule = "ruolo"
     subject: Short
     body: Body
 
@@ -92,6 +94,7 @@ class EligibilityOverride(Command):
 
 class MessageCreate(Command):
     eligibility_override: EligibilityOverride | None = None
+    source_module: SourceModule = "ruolo"
     source_entity_id: UUID
     expected_source_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
     channel: Channel
