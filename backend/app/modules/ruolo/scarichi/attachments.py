@@ -17,6 +17,7 @@ from pypdf import PdfReader
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules.ruolo.scarichi import reduction
 from app.modules.ruolo.scarichi.common import Conflict, audit, fields, lock_year, require
 from app.modules.ruolo.scarichi.models import (
     ScarichiAttachment,
@@ -346,8 +347,45 @@ def active_for(db: Session, years: list[int], tax_code: str) -> list[ScarichiAtt
     return sorted(rows, key=lambda row: (row.year, order[row.kind], row.filename))
 
 
-def freeze(db: Session, notice_id: UUID, years: list[int], tax_code: str) -> list[dict]:
-    rows = active_for(db, years, tax_code)
+def _reduced(db: Session, row: ScarichiAttachment, actor_id: int) -> ScarichiAttachment:
+    """Stores the 150 dpi copy and supersedes the original, which stays archived."""
+    try:
+        smaller = reduction.shrink(row.content)
+    except reduction.ReductionUnavailable as exc:
+        raise Conflict(f"{exc}: allegati oltre 70 MB non riducibili") from exc
+    if len(smaller) >= row.size:
+        return row
+    copy = _store(
+        db, row.year, (row.filename, smaller, row.source_archive), row.pages, row.kind, actor_id
+    )
+    copy.tax_code, copy.match_method = row.tax_code, row.match_method
+    copy.match_note = f"Copia a 150 dpi dell'originale {row.sha256[:12]} ({row.size} byte)"
+    row.superseded_by = copy.id
+    audit(
+        db,
+        actor_id,
+        "attachment_reduced",
+        f"attachment:{row.id}",
+        year=row.year,
+        before={"sha256": row.sha256, "size": row.size},
+        after={"id": str(copy.id), "sha256": copy.sha256, "size": copy.size},
+    )
+    return copy
+
+
+def _fit_pec(db: Session, rows: list[ScarichiAttachment], actor_id: int) -> list:
+    """Over 70 MB the files of one notice would not fit in a 100 MB PEC: reduce them."""
+    if sum(row.size for row in rows) <= reduction.PEC_BUDGET_BYTES:
+        return rows
+    reduced = [_reduced(db, row, actor_id) for row in rows]
+    db.flush()
+    return reduced
+
+
+def freeze(
+    db: Session, notice_id: UUID, years: list[int], tax_code: str, actor_id: int
+) -> list[dict]:
+    rows = _fit_pec(db, active_for(db, years, tax_code), actor_id)
     for position, row in enumerate(rows, start=1):
         db.add(
             ScarichiNoticeAttachment(notice_id=notice_id, attachment_id=row.id, position=position)

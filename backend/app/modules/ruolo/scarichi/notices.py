@@ -165,7 +165,7 @@ def finalize(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
     register.assign_number(db, notice, years)
     notice.status = "final"
     _render(db, notice)
-    frozen = attachments.freeze(db, notice.id, years, notice.tax_code)
+    frozen = attachments.freeze(db, notice.id, years, notice.tax_code, actor_id)
     audit(
         db,
         actor_id,

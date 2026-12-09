@@ -9,7 +9,7 @@ Online. Nessun canale viene duplicato: ogni canale accetta una seconda sorgente.
 | Tema | Decisione |
 | --- | --- |
 | Contenuto della PEC | Avviso GAIA, mappa e dettaglio aree in un unico messaggio |
-| Limite allegati | Il gestore PEC accetta messaggi fino a 100 MB (confermato il 2026-12-09): l'account si configura con `max_bytes` = 100 MB, quindi circa 72 MB di PDF dopo la codifica. Oltre, i PDF si riducono a 150 dpi prima del caricamento (ANAS 2024: da 76 a 63 MB, mappe verificate leggibili) |
+| Limite allegati | Il gestore PEC accetta messaggi fino a 100 MB (confermato il 2026-12-09): l'account si configura con `max_bytes` = 100 MB, quindi circa 72 MB di PDF dopo la codifica. Oltre 70 MB di allegati per avviso GAIA li riduce da sola al definitivo: copia a 150 dpi con Ghostscript, congelata nell'avviso; l'originale resta archiviato come sostituito (ANAS 2024: da 76 a 63 MB, mappe verificate leggibili) |
 | Senza PEC | Raccomandata; possibile anche PEC e raccomandata per lo stesso avviso |
 | Email ordinaria | Solo cortesia, come nei ruoli |
 | Anagrafica | Le utenze mancanti si creano in Utenze; PEC diverse si decidono caso per caso |

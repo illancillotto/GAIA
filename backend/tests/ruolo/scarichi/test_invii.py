@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.modules.ruolo.notice_register_models import NoticeDocument
 from app.modules.ruolo.routes import scarichi_invii_routes
-from app.modules.ruolo.scarichi import attachments, recipients, register
+from app.modules.ruolo.scarichi import attachments, recipients, reduction, register
 from app.modules.ruolo.scarichi.models import ScarichiPayer
 from app.modules.utenze.contact_models import AnagraficaElectronicContact as Contact
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaSubject
@@ -354,3 +354,87 @@ def test_person_split_needs_a_unique_match():
     assert recipients._pec_status(None, None, True) == "missing"
     assert recipients._pec_status(None, "a@example.test", True) == "only_utenze"
     assert recipients._pec_status("a@example.test", None, True) == "only_excel"
+
+
+def test_attachments_over_the_pec_budget_are_reduced_when_frozen(api, monkeypatch):
+    api.approved(2024)
+    send(
+        api,
+        ("Comune_Finto_Dettaglio_aree.pdf", pdf(f"Dettaglio aree {TOWN}")),
+        ("Comune_Finto.pdf", pdf("Mappa", pages=3)),
+    )
+    monkeypatch.setattr(reduction, "PEC_BUDGET_BYTES", 1)
+
+    def fake_shrink(content):
+        # The detail does not get smaller; the map does.
+        return content if b"Dettaglio" in content else b"%PDF-ridotto-" + content[:20]
+
+    monkeypatch.setattr(reduction, "shrink", fake_shrink)
+    notice = _final_notice(api)
+    detail, mappa = notice["attachments"]
+    assert "150 dpi" not in (detail["match_note"] or "")
+    assert "150 dpi" in mappa["match_note"] and mappa["tax_code"] == TOWN
+    assert mappa["pages"] == 3
+    listed = api.call("GET", "/years/2024/attachments", params={"include_superseded": True})[
+        "items"
+    ]
+    originals = [
+        row for row in listed if row["filename"] == "Comune_Finto.pdf" and row["id"] != mappa["id"]
+    ]
+    assert [row["superseded_by"] for row in originals] == [mappa["id"]]
+    audit = api.call("GET", "/years/2024/audit")["items"]
+    assert any(row["action"] == "attachment_reduced" for row in audit)
+
+
+def test_reduction_unavailable_blocks_the_final_notice(api, monkeypatch):
+    api.approved(2024)
+    send(api, ("Comune_Finto_Dettaglio_aree.pdf", pdf(f"Dettaglio aree {TOWN}")))
+    monkeypatch.setattr(reduction, "PEC_BUDGET_BYTES", 1)
+
+    def broken(content):
+        raise reduction.ReductionUnavailable("Ghostscript non disponibile sul server")
+
+    monkeypatch.setattr(reduction, "shrink", broken)
+    api.call("PUT", "/years/2024/clearance", json={"cleared": True, "note": "nota finta"})
+    texts = {"notice_text": "Testo finto", "payment_text": "Pagamento finto", **WHY}
+    api.call("PATCH", "/years/2024", json=texts)
+    assert "non riducibili" in _expect_conflict(api, TOWN)
+
+
+def test_shrink_keeps_the_smaller_file(monkeypatch, tmp_path):
+    original = pdf("Mappa", pages=2)
+    monkeypatch.setattr(reduction.shutil, "which", lambda name: None)
+    with pytest.raises(reduction.ReductionUnavailable):
+        reduction.shrink(original)
+
+    monkeypatch.setattr(reduction.shutil, "which", lambda name: "/usr/bin/gs")
+
+    def failing(command, **kwargs):
+        raise reduction.subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(reduction.subprocess, "run", failing)
+    with pytest.raises(reduction.ReductionUnavailable):
+        reduction.shrink(original)
+
+    def writes(payload):
+        def run(command, **kwargs):
+            target = next(arg for arg in command if arg.startswith("-sOutputFile="))
+            if payload is not None:
+                open(target.split("=", 1)[1], "wb").write(payload)
+
+        return run
+
+    monkeypatch.setattr(reduction.subprocess, "run", writes(b"%PDF-piccolo"))
+    assert reduction.shrink(original) == b"%PDF-piccolo"
+    monkeypatch.setattr(reduction.subprocess, "run", writes(original + b"in piu"))
+    assert reduction.shrink(original) == original
+    monkeypatch.setattr(reduction.subprocess, "run", writes(None))
+    assert reduction.shrink(original) == original
+
+
+@pytest.mark.skipif(reduction.shutil.which("gs") is None, reason="Ghostscript assente")
+def test_shrink_runs_ghostscript_on_a_real_pdf():
+    original = pdf("Mappa", pages=2)
+    result = reduction.shrink(original)
+    assert len(result) <= len(original)
+    assert len(PdfReader(io.BytesIO(result)).pages) == 2

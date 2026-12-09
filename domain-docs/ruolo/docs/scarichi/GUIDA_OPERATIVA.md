@@ -71,7 +71,9 @@ Prima di tutto, nell'annualità, scheda **Invii**:
    un file alla volta fino a 120 MB. Il dettaglio si abbina dal codice fiscale
    stampato; la mappa dal nome uguale a quello del dettaglio. Quelli rimasti
    «Non abbinati» si assegnano a mano. Un file già congelato in un avviso
-   definitivo non si modifica più.
+   definitivo non si modifica più. Se gli allegati di un contribuente superano 70 MB,
+   al definitivo GAIA li riduce a 150 dpi per farli stare in una PEC: nella lista
+   la copia ridotta riporta «Copia a 150 dpi» e l'originale risulta sostituito.
 2. **Destinatari**: con *Crea/collega anagrafiche* GAIA mostra cosa farebbe e
    crea i soggetti mancanti in Utenze solo dopo la conferma; i privati il cui
    nome non torna con il codice fiscale vanno creati a mano. Se la PEC
@@ -100,6 +102,7 @@ inviato non si può più annullare.
 | «Chromium non disponibile» | Verifica il browser nel container backend |
 | «PEC da decidere» | Scegli la PEC in Invii → Destinatari |
 | «Contribuente senza PEC» | Usa la raccomandata |
+| «allegati oltre 70 MB non riducibili» | Ghostscript manca nel container backend: ricostruisci l'immagine |
 | Lotto Poste rifiutato oltre 7 MB | Usa la PEC o crea il lotto senza mappe |
 | «Scegliere l'account Poste del lotto» | Indica l'account Posta Online |
 
