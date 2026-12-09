@@ -103,6 +103,17 @@ def test_no_missing_channel_note_when_all_have_one():
     assert parsed["anomalies"] == []
 
 
+def test_hyperlink_prefix_is_removed_from_the_pec():
+    linked = [*RECIPIENTS[1][:4], "MailTo:strade@example.test", *RECIPIENTS[1][5:]]
+    empty = [*RECIPIENTS[0][:4], "mailto: ", *RECIPIENTS[0][5:]]
+    parsed = workbook.parse(workbook_bytes(ROWS[:3], [linked, empty]))
+    assert parsed["payers"][ROADS]["pec"] == "strade@example.test"
+    assert parsed["payers"][TOWN]["pec"] is None
+    codes = [item["code"] for item in parsed["anomalies"]]
+    assert codes.count("pec_mailto") == 2
+    assert "PEC assente: Comune Finto" in {item["message"] for item in parsed["anomalies"]}
+
+
 def test_csv_neutralizes_formulas_but_keeps_numbers():
     text = exports.to_csv(["a", "b", "c", "d"], [{"a": "=1+1", "b": "-3.5", "c": None, "d": ""}])
     assert "'=1+1;-3.5;;" in text

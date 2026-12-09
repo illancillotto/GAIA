@@ -39,3 +39,33 @@
 - [ ] File di origine del riparto privati, a cui puntano i collegamenti interrotti.
 - [ ] Shapefile delle aree, necessari per la vista GIS.
 - [ ] Conferma della collocazione del menu in Ruolo.
+
+## File aggiornato del 9 dicembre 2026
+
+Workbook «FILE FINALE PER CALCOLI-r10_2» (SHA-256 `80068529…`), con i dettagli
+aree rigenerati. Originale fuori dal repository, in
+`runtime-data/scarichi-fonti/aggiornato_r1-20261209/`. Stessi fogli e colonne del
+file 2024: GAIA lo legge senza modifiche. Il ricalcolo coincide con gli importi
+Excel al centesimo.
+
+Cosa cambia nel file. Le decisioni restano da confermare con un atto:
+
+- bacini b07, b14, b33, b33A e b34: indice 1,5625 invece di 1,563;
+- bacino b35 (Mogoro): 1,25 invece di 1,563;
+- Santa Giusta: due righe «Centro Abitato» passano da 15 a 12;
+- Consorzio industriale: 215.201 mq anche nei recapiti;
+- l'istituto penitenziario diventa «Ministero Giustizia (verificare destinatario)»,
+  con la PEC dell'istituto scritta come link `mailto:`. GAIA toglie il prefisso
+  all'importazione e lo segnala come anomalia `pec_mailto`.
+
+Il nuovo foglio «somma da ripartire» va chiarito:
+
+- [ ] 2024 scritto 76.766,64: il riparto usa 767.666,64.
+- [ ] Somme 2020-2023 (1.083.053,66, 1.348.479,23, 520.493,07, 992.998,55): quale
+  atto le approva? Il 2022 non coincide con il rendiconto (1.610.199,72).
+- [ ] Il nome «(verificare destinatario)» finirebbe nell'avviso: correggerlo
+  nell'anagrafica dell'annualità prima di generare.
+
+Restano aperti nel nuovo file: 23 righe di Oristano con indice 15, bacino
+«Binari» a 1,563, superfici ANAS doppie, righe ripetute 313-315 e 1282/1284,
+PEC assente per quattro contribuenti.
