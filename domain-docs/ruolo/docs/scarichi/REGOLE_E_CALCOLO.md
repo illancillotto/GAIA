@@ -78,6 +78,8 @@ GAIA non corregge nulla da sola: decide l'ufficio.
 | Istanza in autotutela | Art. 5, c. 6, lett. h | 30 giorni, risposta entro altri 30 |
 | Scarico parziale nei canali consortili | Art. 5, c. 6, lett. r | Superficie ridotta in proporzione, già a monte di GAIA |
 | Arrotondamento e residuo | Non trattati | Scelta tecnica da confermare |
+| Annualità a soli privati (2021) | Indicazione dell'ufficio, 2026-12-09 | Quota calcolata su tutti, richiesta ai soli privati; atto di riferimento da registrare |
+| Pubblico o privato | Decisione dell'operatore per soggetto | GAIA propone pubblici i Comuni; nessuna regola automatica |
 | Scadenza di pagamento, rate, minimi, interessi | Non trattati | Non implementati |
 
 Una regola diversa richiede una nuova versione del motore; i riparti salvati

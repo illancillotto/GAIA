@@ -1,6 +1,8 @@
 """Calculation versions: simulate, calculate, compare, approve and look across years."""
 
+import json
 from decimal import Decimal
+from hashlib import sha256
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -56,25 +58,61 @@ def _allocate(db: Session, year: int, amount: Decimal | None):
     return result, indexes, rows
 
 
+def _classes(db: Session, year: int) -> dict[str, tuple[str, bool | None]]:
+    query = select(ScarichiPayer.tax_code, ScarichiPayer.name, ScarichiPayer.private)
+    return {
+        code: (name, private)
+        for code, name, private in db.execute(query.where(ScarichiPayer.year == year))
+    }
+
+
+def _charged(db: Session, record: ScarichiYear, result) -> tuple[list, str, Decimal]:
+    """A private-only year allocates over everyone and charges the private payers only."""
+    charged, digest = result.payers, result.input_hash
+    if record.scope == "private":
+        classes = _classes(db, record.year)
+        unknown = sum(classes.get(p.tax_code, ("", None))[1] is None for p in result.payers)
+        if unknown:
+            raise Conflict(f"Annualità {record.year}: {unknown} contribuenti da classificare")
+        charged = [payer for payer in result.payers if classes[payer.tax_code][1]]
+        payload = [digest, "private", [payer.tax_code for payer in charged]]
+        digest = sha256(json.dumps(payload).encode()).hexdigest()
+    return charged, digest, sum((payer.amount for payer in charged), Decimal(0))
+
+
+def _preview_rows(classes: dict, payers: list) -> list[dict]:
+    rows = []
+    for payer in payers:
+        name, private = classes.get(payer.tax_code, (payer.tax_code, None))
+        rows.append(
+            {
+                "name": name,
+                "private": private,
+                **fields(payer, "tax_code", "surface", "weighted", "amount"),
+            }
+        )
+    return rows
+
+
+def _preview_charge(scope: str, rows: list[dict]) -> dict:
+    """What the year would charge, and how many payers still wait for a decision."""
+    private = scope == "private"
+    charged = (Decimal(row["amount"]) for row in rows if not private or row["private"])
+    unclassified = sum(row["private"] is None for row in rows) if private else 0
+    return {"charged": str(sum(charged, Decimal(0))), "unclassified": unclassified}
+
+
 def simulate(db: Session, year: int, amount: Decimal | None) -> dict:
     """Nothing is stored: a what-if has no administrative effect."""
     record = require(db, ScarichiYear, year, "Annualità")
     result, _, _ = _allocate(db, year, amount or record.amount)
-    names = dict(
-        db.execute(
-            select(ScarichiPayer.tax_code, ScarichiPayer.name).where(ScarichiPayer.year == year)
-        ).all()
-    )
+    rows = _preview_rows(_classes(db, year), result.payers)
     return {
         "year": year,
+        "scope": record.scope,
         **fields(result, "amount", "weighted_total", "allocated", "residual", "coefficient"),
-        "payers": [
-            {
-                "name": names.get(payer.tax_code, payer.tax_code),
-                **fields(payer, "tax_code", "surface", "weighted", "amount"),
-            }
-            for payer in result.payers
-        ],
+        **_preview_charge(record.scope, rows),
+        "payers": rows,
     }
 
 
@@ -128,6 +166,7 @@ def _reconcile(db: Session, year: int, result) -> dict | None:
 def calculate(db: Session, year: int, note: str | None, actor_id: int) -> dict:
     record = lock_year(db, year)
     result, indexes, rows = _allocate(db, year, record.amount)
+    charged, digest, allocated = _charged(db, record, result)
     latest = db.scalar(
         select(ScarichiRun)
         .where(ScarichiRun.year == year)
@@ -146,11 +185,13 @@ def calculate(db: Session, year: int, note: str | None, actor_id: int) -> dict:
         version=latest.version + 1 if latest else 1,
         status="calculated",
         rules_version=engine.RULES_VERSION,
-        input_hash=result.input_hash,
+        input_hash=digest,
         amount=result.amount,
         weighted_total=result.weighted_total,
-        allocated=result.allocated,
+        allocated=allocated,
         inputs={
+            "scope": record.scope,
+            "uncharged": engine.number(result.allocated - allocated),
             "amount_source": record.amount_source,
             "act_reference": record.act_reference,
             "indexes": {
@@ -158,14 +199,21 @@ def calculate(db: Session, year: int, note: str | None, actor_id: int) -> dict:
                 for kind, values in indexes.items()
             },
         },
-        anomalies=_anomalies(result, rows, [payers[p.tax_code] for p in result.payers]),
+        anomalies=_anomalies(result, rows, [payers[p.tax_code] for p in charged]),
         reconciliation=_reconcile(db, year, result),
         note=note,
         actor_id=actor_id,
     )
     db.add(run)
     db.flush()
-    for payer in result.payers:
+    _add_payers(db, run, charged, payers)
+    audit(db, actor_id, "calculate", f"run:{run.id}", year=year, after={"version": run.version})
+    return fields(run, *RUN_FIELDS)
+
+
+def _add_payers(db: Session, run: ScarichiRun, charged: list, payers: dict) -> None:
+    """Each charged payer with the recipient data known when the run was calculated."""
+    for payer in charged:
         current = payers[payer.tax_code]
         db.add(
             ScarichiRunPayer(
@@ -180,8 +228,16 @@ def calculate(db: Session, year: int, note: str | None, actor_id: int) -> dict:
             )
         )
     db.flush()
-    audit(db, actor_id, "calculate", f"run:{run.id}", year=year, after={"version": run.version})
-    return fields(run, *RUN_FIELDS)
+
+
+def _totals(run: ScarichiRun) -> dict:
+    """The part of public payers in a private-only year is neither charged nor residual."""
+    uncharged = Decimal(run.inputs.get("uncharged", "0"))
+    return {
+        "uncharged": engine.number(uncharged),
+        "residual": str(run.amount - run.allocated - uncharged),
+        "coefficient": str(engine.coefficient(run.amount, run.weighted_total)),
+    }
 
 
 def get(db: Session, run_id: UUID) -> dict:
@@ -189,8 +245,7 @@ def get(db: Session, run_id: UUID) -> dict:
     payers = payer_rows(db, run_id)
     return {
         **fields(run, *RUN_FIELDS, "inputs"),
-        "residual": str(run.amount - run.allocated),
-        "coefficient": str(engine.coefficient(run.amount, run.weighted_total)),
+        **_totals(run),
         "payers": [
             fields(payer, "tax_code", "name", "surface", "weighted", "amount") for payer in payers
         ],
@@ -219,7 +274,7 @@ def approve(db: Session, run_id: UUID, reason: str, actor_id: int) -> dict:
     if summary(db, run.year)["unverified"]:
         raise Conflict("Superfici o indici ancora da verificare")
     current, _, _ = _allocate(db, run.year, year.amount)
-    if current.input_hash != run.input_hash:
+    if _charged(db, year, current)[1] != run.input_hash:
         raise Conflict("I dati dell'annualità sono cambiati: ricalcolare il riparto")
     for previous in db.scalars(
         select(ScarichiRun).where(ScarichiRun.year == run.year, ScarichiRun.status == "approved")

@@ -68,6 +68,11 @@ def clear_notices(year: int, body: schemas.ClearanceInput, db: Database, user: A
     return _command(db, lambda: years.clear_notices(db, year, body, user.id))
 
 
+@router.put("/years/{year}/classification")
+def classify_payers(year: int, body: schemas.ClassificationInput, db: Database, user: Approver):
+    return _command(db, lambda: years.classify(db, year, body, user.id))
+
+
 @router.post("/years/{year}/copy")
 def copy_year(year: int, body: schemas.CopyInput, db: Database, user: Editor):
     return _command(db, lambda: years.copy(db, year, body, user.id))

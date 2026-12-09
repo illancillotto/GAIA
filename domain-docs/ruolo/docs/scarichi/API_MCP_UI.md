@@ -12,10 +12,11 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | Metodo e percorso | Uso |
 | --- | --- |
 | `GET, POST /years` | Elenco e creazione |
-| `GET, PATCH /years/{year}` | Dettaglio; importo, atti, testi, chiusura |
+| `GET, PATCH /years/{year}` | Dettaglio; importo, atti, testi, chiusura, `scope` (`all` o `private`) |
 | `PUT /years/{year}/clearance` | Autorizza o revoca l'emissione |
 | `POST /years/{year}/copy`, `/verify`, `/simulate` | Copia selettiva, verifica, simulazione |
 | `PUT /years/{year}/indexes`, `/payers/{cf}` | Indici e contribuenti |
+| `PUT /years/{year}/classification` | Pubblico o privato per più contribuenti, con motivo (approve) |
 | `GET, POST /years/{year}/areas`, `PUT …/areas/{id}` | Superfici |
 | `GET /years/{year}/audit` | Storico |
 | `POST /years/{year}/imports` | Caricamento in anteprima (massimo 20 MB) |
@@ -30,6 +31,14 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP |
 | `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
 | Allegati, destinatari, PEC, Poste | Vedi [INVII.md](INVII.md#api) |
+
+## Annualità a soli privati
+
+Con `scope = private` la simulazione restituisce `charged` (quanto si richiede) e
+`unclassified` (contribuenti senza classificazione). Il calcolo risponde 409 finché
+qualcuno non è classificato, e salva solo i privati; `inputs.uncharged` e
+`uncharged` nel dettaglio del riparto riportano la quota dei pubblici. L'impronta dei
+dati include la classificazione: cambiarla rende il riparto da ricalcolare.
 
 ## Importi già richiesti
 
@@ -46,6 +55,9 @@ dell'utente. Nessuno strumento scrive, approva o genera avvisi.
 
 ## Interfaccia
 
+- **Riparto** (scheda iniziale): un riquadro per anno dal 2021 al 2026 con cifra,
+  anteprima immediata, calcolo e approvazione; dettaglio dei soggetti e classificazione
+  pubblico o privato. Vedi [GUIDA_OPERATIVA.md](GUIDA_OPERATIVA.md#dashboard-del-riparto).
 - **Annualità**: riepilogo, calcolo multiplo, dettaglio con dati e atti, importazione,
   superfici, contribuenti, indici, riparti e storico.
 - **Posizioni pluriennali**: contribuenti per anni, con tante colonne quante sono le annualità;

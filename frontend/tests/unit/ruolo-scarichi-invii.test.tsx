@@ -83,17 +83,22 @@ beforeEach(() => {
   api.previewScarichi.mockResolvedValue(undefined);
 });
 
+function showYears() {
+  render(<ScarichiPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "Annualità" }));
+}
+
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 async function openInvii() {
-  render(<ScarichiPage />);
+  showYears();
   fireEvent.click(await screen.findByRole("button", { name: "2024" }));
   fireEvent.click(await screen.findByRole("tab", { name: "Invii" }));
   return { files: await screen.findByRole("region", { name: "Allegati 2024" }), recipients: await screen.findByRole("region", { name: "Destinatari 2024" }) };
 }
 
 async function openNotices() {
-  render(<ScarichiPage />);
+  showYears();
   fireEvent.click(await screen.findByRole("tab", { name: "Avvisi" }));
   await screen.findByText("220262400001");
 }

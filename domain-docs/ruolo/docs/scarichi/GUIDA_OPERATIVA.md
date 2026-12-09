@@ -1,5 +1,33 @@
 # Guida operativa
 
+## Dashboard del riparto
+
+La scheda **Riparto** è la prima di `/ruolo/scarichi` e mostra le annualità dal 2021
+al 2026, una per riquadro. Se ne manca qualcuna, **Predisponi …** le crea tutte con
+un clic.
+
+1. Scrivi la cifra da ripartire (`767.666,64` o `767666.64`). Dopo una breve pausa il
+   riquadro mostra quanto si richiede e a quanti soggetti, senza salvare nulla.
+2. Inserisci fonte e atto: servono per l'approvazione.
+3. **Salva e calcola** salva cifra, fonte e atto e crea il riparto; se non hai
+   cambiato nulla il pulsante è **Calcola**. Poi **Approva vN**.
+4. Il cartellino in alto indica cosa manca: dati mancanti, da verificare, da
+   classificare, da calcolare, calcolato, approvato. Passa il mouse per il dettaglio.
+5. Clicca l'anno per vedere sotto l'elenco dei soggetti con superficie, peso e quota.
+   Senza cifra scritta, l'elenco è quello del riparto approvato.
+
+### Annualità a soli privati
+
+Con **Solo privati** attivo (previsto per il 2021) il riparto si calcola su tutti i
+soggetti, come se pagassero tutti, ma si richiede la quota ai soli privati. La parte
+dei pubblici è mostrata come «Quota pubblici» e non viene richiesta né distribuita.
+
+Prima del calcolo ogni soggetto va classificato nel dettaglio dell'anno con
+**Pubblico** o **Privato**. GAIA propone pubblici i soli nomi che iniziano con
+«Comune», in corsivo: è una proposta e non vale finché non premi
+**Salva pubblici e privati**. Cambiare una classificazione dopo il calcolo
+richiede di ricalcolare prima di approvare.
+
 ## Preparare un'annualità
 
 1. Crea l'anno.
@@ -117,7 +145,8 @@ inviato non si può più annullare.
 1. Backup del database.
 2. Migrazioni `20261207_1000`, poi `20261209_1200` e `20261209_1300` per gli
    invii (nuove colonne e tabelle; `batch_item_id` delle prenotazioni Poste
-   diventa facoltativo).
+   diventa facoltativo); `20261210_1000` per la dashboard (`scope` dell'anno,
+   `private` del contribuente; valori nulli, nessun dato riscritto).
 3. Per la PEC: aggiungere `scarichi` agli `allowed_modules` dell'account PEC e
    verificare il limite di dimensione del gestore (fino a ~135 MB di messaggio).
 4. `make bootstrap-sections` per i tre permessi.
