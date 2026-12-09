@@ -271,9 +271,26 @@ teorico giornaliero (385, 420, 580…) e serve a convertire in giorni.
 | `maggiorazione_minutes`, `trasferta_minutes` | 0 | — | — | GAIA vuoto nel mese |
 
 Questi primi risultati usavano ancora le conversioni e contavano le
-coincidenze zero con zero. Il calcolo corretto (commit `312a174a`: solo minuti,
-zero con zero esclusi, somme di causali) è pronto ma non ancora rilasciato sul
-worker: va rieseguito su ottobre.
+coincidenze zero con zero. Rieseguito alle 17:50 con il calcolo corretto
+(overlay `312a174a`: solo minuti, zero con zero esclusi, somme di causali):
+
+| Campo GAIA | Giorni con valore | Formula trovata | Uguali | Diversi | Quota |
+|---|---:|---|---:|---:|---:|
+| `teo_minutes` | 4.430 | `ORETEO` | 4.426 | 4 | 0,999 |
+| `ordinary_minutes` | 3.717 | `ORD` | 3.706 | 136 | 0,965 |
+| `absence_minutes` | 4.412 | `ORETEO` | 4.155 | 275 | 0,938 |
+| `justified_minutes` | 542 | `MAL + FERIE + PSERV + P. ORD + ASPNR + EXFEST` | 481 | 209 | 0,697 |
+| `mpe_minutes` | 3.121 | `MPR + EXT + *STR25` | 2.867 | 386 | 0,881 |
+| `straordinario_minutes` | 3 | nessuna | 0 | 3 | — |
+| `maggiorazione_minutes`, `trasferta_minutes` | 0 | nessuna | — | — | — |
+
+`absence_minutes` coincide con il teorico nel 94% dei giorni: in GAIA quel
+campo contiene probabilmente un'altra colonna del cartellino, non l'assenza. Va
+verificato sul parser dello scraper prima di cercare causali. Per
+`justified_minutes` le singole causali coprono un giorno ciascuna (malattia,
+ferie, permessi); il 30% di giorni diversi indica causali sommate nello stesso
+giorno, che la ricerca a passi non trova, oppure giustificativi che GAIA non
+somma.
 
 ### Primo esito per la dismissione
 
@@ -384,6 +401,56 @@ Una tabella con più di 64 colonne viene rifiutata dal limite del connettore.
 Se ComSql non restituisce l'intestazione con zero righe, la sonda registra
 l'errore: in quel caso servirà `TOP 1`, che legge una riga di dati personali e va
 autorizzato.
+
+### Esito della sonda — 9 dicembre 2026
+
+La policy è stata estesa alle 36 tabelle (copia in
+`portal-policy.json.before-sonda-20261209`). ComSql restituisce l'intestazione
+anche con `TOP 0`: 35 tabelle hanno risposto. `ev_rapp_eventi` è rifiutata dal
+connettore (`Invalid columns`, probabilmente oltre 64 colonne o nomi non
+validi). Il validatore accetta anche `COUNT(*)` con `GROUP BY` e `JOIN`, quindi
+le verifiche si fanno per aggregati, senza righe personali.
+
+**Timbrature.** La tabella giusta è `pr_rapp_timbrature`: `kpadre` è il
+rapporto (`rapp_lavoro_ris.kint`), con `data`, `orario`, `verso`,
+`versoassegnato`, `tipotimbratura`, `kterminali`, `coddaterminale`,
+`progressivo`. Non serve passare dal badge. Ottobre: 11.315 timbrature; tipo
+`TR` (terminale) 10.707, `SW` 560, `IT` (app) 44, `MM` 4; verso `T` 2.
+`pr_rapp_timbrature_nonvalide` è vuota per ottobre. `wwpr_rapp_timbric` ha le
+richieste di timbratura (`FATTO` 664, `INS` 25, `CANC` 1), collegate con
+`krichiesta`. `pr_rapp_iterm_timbrature` ha le 44 timbrature da app, con
+coordinate: non vanno lette.
+
+Confronto per rapporto con `presenze_daily_punches` (entrate più uscite):
+211 rapporti INAZ con timbrature, 179 in GAIA, tutti in comune. Uguali 50, GAIA
+con meno timbrature 126, GAIA con più 3; totale 8.941 INAZ contro 8.495 GAIA
+(−5%). Il prossimo confronto va fatto per giorno, separando `SW`, `IT` e le
+timbrature inserite a posteriori.
+
+**Richieste.** `wf_instances` (`tabella = rapp_lavoro_ris`, `kinttabella` è il
+rapporto) ha 2.264 richieste con inizio in ottobre, per workflow:
+`ZZ_TIMBRALIVELLI` 654, `ZZ_EVENTIALIVELLI` 798, `CAUT` 435,
+`ZZ_STRAORDINARI` 366, `TRASF` 10, `ZZ_ANNULLAEVENTI` 1. `statorichiesta` è
+una chiave di `wf_workflowstate` (`codice`, `descrizione`). Il dettaglio di
+ogni evento è in `ev_rapp_evencau`: `stato_evento_dett` (FRU 1.764, NFR 132,
+ANN 46, ACC 35, RIC 5, STO 5), `dalle/alle`, `qta_prev/qta_eff`, `kcausali`,
+`keventi`. Gli stati coincidono con quelli che lo scraper legge.
+
+**Anomalie.** `wf_instances.anomalia` vale `NONE` per tutte le richieste di
+ottobre. Per giorno, `pr_rapp_giornortp` ha solo `statogiornata` (1 = 6.522,
+2 = 355, 3 = 35) e `statocambiora`: il codice dell'anomalia (OREM, TIMB…) non
+è in nessuna tabella sondata. Il catalogo `pr_anomaliegiornata` descrive i
+codici; resta da trovare dove INAZ salva le anomalie calcolate, oppure se le
+calcola a video.
+
+**Saldi.** `ev_rapp_spettanzeist` ha una riga per rapporto, istituto e mese,
+con `spettbase`, `spettagg`, `fruito`, `saldo` e i campi di maturazione.
+Ottobre: circa 232 rapporti per istituto su `CPO`, `CPS`, `CXFEHH`, `FER`,
+`XFE`. GAIA ha 3.807 riepiloghi eventi che coprono ottobre. I movimenti sono
+in `ev_rapp_movimenti` (`kconta`, `quantitaacca`, `scarcar`).
+
+Le query aggregate usate sono nello script `check_october.py`, conservato fuori
+dal repository; i conteggi sopra sono il suo output.
 
 ## Prossimi passi
 
