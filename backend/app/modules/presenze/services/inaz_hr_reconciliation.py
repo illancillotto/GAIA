@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecord
 
+from .inaz_hr_causal_fit import fit_field, formula
 from .inaz_hr_month import CATALOGS, month_bounds, read_dataset
 
 DATASETS = ("rapporti", "giornate", "movimenti")
@@ -34,7 +35,6 @@ FIELDS = (
 )
 DAY_FORMATS = ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y", "%d/%m/%Y %H:%M:%S", "%Y%m%d")
 SAMPLE = 20
-TOLERANCE = 1
 
 
 def text(value):
@@ -59,14 +59,6 @@ def parse_number(value):
         return float(raw)
     except ValueError:
         return None
-
-
-def conversions(quantity, divisor):
-    """Candidate readings of an INAZ quantity as minutes."""
-    values = {"quantita": quantity, "ore_in_minuti": quantity * 60}
-    if divisor:
-        values["quantita_su_divisore_in_minuti"] = quantity / divisor * 60
-    return values
 
 
 async def collect_inaz(service, month):
@@ -176,15 +168,6 @@ def causale_profile(data):
     }
 
 
-def divisors(data):
-    found = {}
-    for m in data["movimenti"]:
-        value = parse_number(m["divisore"])
-        if value:
-            found[text(m["causale"])] = value
-    return found
-
-
 def compare_days(days, gaia_days):
     shared = sorted(days.keys() & gaia_days.keys())
     states = Counter((days[k]["stato"], gaia_days[k]["stato"]) for k in shared)
@@ -227,32 +210,6 @@ def state_mapping(states):
     return result
 
 
-def score_field(field, shared, moves, gaia_days, divisor_of):
-    with_value = {k for k in shared if gaia_days[k][field]}
-    candidates = []
-    causali = {c for k in shared for c in moves.get(k, {})}
-    for causale in sorted(causali):
-        present = {k for k in shared if causale in moves.get(k, {})}
-        support = len(with_value | present)
-        equal = Counter()
-        for k in present:
-            readings = conversions(moves[k][causale], divisor_of.get(causale))
-            for name, minutes in readings.items():
-                equal[name] += abs(round(minutes) - (gaia_days[k][field] or 0)) <= TOLERANCE
-        for name, hits in equal.items():
-            candidates.append(
-                {
-                    "causale": causale,
-                    "conversione": name,
-                    "uguali": hits,
-                    "supporto": support,
-                    "quota": round(hits / support, 4),
-                }
-            )
-    candidates.sort(key=lambda c: (-c["quota"], -c["uguali"], c["causale"], c["conversione"]))
-    return {"giorni_con_valore": len(with_value), "candidati": candidates[:3]}
-
-
 def reconcile(month, inaz, gaia):
     links, methods, conflicts = link_people(inaz["rapporti"], gaia["collaboratori"])
     days, moves, duplicates = index_inaz(inaz)
@@ -263,15 +220,12 @@ def reconcile(month, inaz, gaia):
             continue
         gaia_days[(links[row["collaboratore"]], row["giorno"])] = row
     shared, day_report = compare_days(days, gaia_days)
-    divisor_of = divisors(inaz)
     return {
         "month": month,
         "identita": identity_report(inaz, gaia, links, methods, conflicts),
         "giornate": day_report
         | {"giornate_inaz_duplicate": duplicates, "giornaliere_gaia_non_collegate": unlinked},
-        "campi": {
-            field: score_field(field, shared, moves, gaia_days, divisor_of) for field in FIELDS
-        },
+        "campi": {field: fit_field(field, shared, moves, gaia_days) for field in FIELDS},
         "causali": causale_profile(inaz),
     }
 
@@ -319,14 +273,8 @@ def summary_lines(report):
     yield f"attivi senza giornaliere {len(identity['attivi_senza_giornaliere'])}"
     yield f"giorni entrambi {days['giorni_entrambi']} solo INAZ {days['solo_inaz']} solo GAIA {days['solo_gaia']}"
     yield f"orario {days['orario']}"
-    for field, scored in report["campi"].items():
-        best = scored["candidati"][:1]
-        label = (
-            f"{best[0]['causale']} {best[0]['conversione']} {best[0]['quota']}"
-            if best
-            else "nessuna causale"
-        )
-        yield f"{field} giorni {scored['giorni_con_valore']} migliore {label}"
+    for field, fit in report["campi"].items():
+        yield f"{field} giorni {fit['giorni_con_valore']} = {formula(fit)}"
 
 
 def reconciler(month, session_factory):

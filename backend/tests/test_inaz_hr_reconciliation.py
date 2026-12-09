@@ -61,9 +61,15 @@ def seed(factory):
         db.flush()
         db.add_all(
             [
-                day(ADA, date(2026, 10, 1), ordinary_minutes=390),
-                day(ADA, date(2026, 10, 2), schedule_code="XX", ordinary_minutes=0),
-                day(BRUNO, date(2026, 10, 1), stato="Aperta", straordinario_minutes=30),
+                day(ADA, date(2026, 10, 1), ordinary_minutes=390, absence_minutes=0),
+                day(ADA, date(2026, 10, 2), schedule_code="XX", absence_minutes=390),
+                day(
+                    BRUNO,
+                    date(2026, 10, 1),
+                    stato="Aperta",
+                    straordinario_minutes=30,
+                    absence_minutes=390,
+                ),
                 day(ADA, date(2026, 9, 30)),
                 day(ADA, date(2026, 11, 1)),
                 day(ELSA, date(2026, 10, 5)),
@@ -93,17 +99,13 @@ def inaz_data():
             g("13", "boh", "9", "9"),
         ],
         "movimenti": [
-            {"rapporto": "10", "giorno": "2026-10-01", "causale": "ORETEO", "quantita": "6,5"}
-            | move,
-            {"rapporto": "10", "giorno": "2026-10-01", "causale": "ORD", "quantita": "6.5"} | move,
-            {"rapporto": "10", "giorno": "2026-10-02", "causale": "ORETEO", "quantita": "6,5"}
-            | move,
-            {"rapporto": "11", "giorno": "2026-10-01", "causale": "ORETEO", "quantita": "1.234,5"}
-            | move,
-            {"rapporto": "11", "giorno": "2026-10-01", "causale": "STR", "quantita": "x"} | move,
-            {"rapporto": "11", "giorno": "2026-10-01", "causale": "MIN", "quantita": "1"}
-            | move
-            | {"divisore": "2", "forzatura": "1"},
+            mv("10", "2026-10-01", "ORETEO", "390,0") | move,
+            mv("10", "2026-10-01", "ORD", "390.0") | move,
+            mv("10", "2026-10-02", "ORETEO", "390") | move,
+            mv("11", "2026-10-01", "ORETEO", "390") | move,
+            mv("11", "2026-10-01", "XNUM", "1.234,5") | move,
+            mv("11", "2026-10-01", "STR", "x") | move,
+            mv("11", "2026-10-01", "MIN", "30") | move | {"divisore": "2", "forzatura": "1"},
         ],
         "orari": [
             {"id_orario": "7", "codice": "OPE0613", "descrizione": "operai"},
@@ -118,6 +120,10 @@ def inaz_data():
             }
         ],
     }
+
+
+def mv(rapporto, giorno, causale, quantita):
+    return {"rapporto": rapporto, "giorno": giorno, "causale": causale, "quantita": quantita}
 
 
 def g(rapporto, giorno, prg, eff, stato="2"):
@@ -136,8 +142,6 @@ def test_parsers():
     assert rec.parse_number("1.234,5") == 1234.5
     assert rec.parse_number("7.5") == 7.5
     assert rec.parse_number("") is None
-    assert rec.conversions(2, None) == {"quantita": 2, "ore_in_minuti": 120}
-    assert rec.conversions(2, 4)["quantita_su_divisore_in_minuti"] == 30
 
 
 def test_reconcile_links_days_states_schedules_and_fields():
@@ -174,21 +178,21 @@ def test_reconcile_links_days_states_schedules_and_fields():
 
     teo = report["campi"]["teo_minutes"]
     assert teo["giorni_con_valore"] == 3
-    assert teo["candidati"][0] == {
-        "causale": "ORETEO",
-        "conversione": "ore_in_minuti",
+    assert teo["singole"][0] == {"causale": "ORETEO", "uguali": 3, "diversi": 0, "quota": 1.0}
+    assert teo["somma"]["termini"] == [{"causale": "ORETEO", "segno": "+"}]
+    absence = report["campi"]["absence_minutes"]["somma"]
+    assert absence == {
+        "termini": [{"causale": "ORETEO", "segno": "+"}, {"causale": "ORD", "segno": "-"}],
         "uguali": 2,
-        "supporto": 3,
-        "quota": 0.6667,
-    }
-    assert report["campi"]["straordinario_minutes"]["candidati"][0] == {
-        "causale": "MIN",
-        "conversione": "quantita_su_divisore_in_minuti",
-        "uguali": 1,
-        "supporto": 1,
+        "diversi": 0,
         "quota": 1.0,
     }
-    assert report["campi"]["trasferta_minutes"]["giorni_con_valore"] == 0
+    extra = report["campi"]["straordinario_minutes"]
+    assert [s["causale"] for s in extra["singole"]] == ["MIN", "STR", "XNUM"]
+    assert extra["somma"]["termini"] == [{"causale": "MIN", "segno": "+"}]
+    transfer = report["campi"]["trasferta_minutes"]
+    assert transfer["giorni_con_valore"] == 0
+    assert transfer["somma"] == {"termini": [], "uguali": 0, "diversi": 0, "quota": 0.0}
 
     causali = report["causali"]
     assert causali["ORETEO"]["descrizione"] == "ore teoriche"
@@ -212,7 +216,11 @@ def test_conflict_between_key_and_code_is_reported():
     assert report["identita"]["conflitti_kint_matricola"] == [
         {"collaboratore": "a", "kint": "10", "matricola": ["11"]}
     ]
-    assert report["campi"]["teo_minutes"] == {"giorni_con_valore": 0, "candidati": []}
+    assert report["campi"]["teo_minutes"] == {
+        "giorni_con_valore": 0,
+        "singole": [],
+        "somma": {"termini": [], "uguali": 0, "diversi": 0, "quota": 0.0},
+    }
     assert "nessuna causale" in "\n".join(rec.summary_lines(report))
 
 
@@ -233,7 +241,8 @@ def test_collect_save_and_print(tmp_path, monkeypatch, capsys):
     assert saved.stat().st_mode & 0o777 == 0o600
     assert json.loads(saved.read_text())["month"] == "2026-10"
     out = capsys.readouterr().out
-    assert "teo_minutes giorni 3 migliore ORETEO ore_in_minuti 0.6667" in out
+    assert "teo_minutes giorni 3 = ORETEO 1.0" in out
+    assert "absence_minutes giorni 2 = ORETEO - ORD 1.0" in out
     assert "0001" not in out
 
 
