@@ -9,11 +9,12 @@ Online. Nessun canale viene duplicato: ogni canale accetta una seconda sorgente.
 | Tema | Decisione |
 | --- | --- |
 | Contenuto della PEC | Avviso GAIA, mappa e dettaglio aree in un unico messaggio |
-| Limite allegati | 100 MB per gli avvisi scarichi |
+| Limite allegati | Il gestore PEC accetta messaggi fino a 100 MB (confermato il 2026-12-09): l'account si configura con `max_bytes` = 100 MB, quindi circa 72 MB di PDF dopo la codifica. Oltre, i PDF si riducono a 150 dpi prima del caricamento (ANAS 2024: da 76 a 63 MB, mappe verificate leggibili) |
 | Senza PEC | Raccomandata; possibile anche PEC e raccomandata per lo stesso avviso |
 | Email ordinaria | Solo cortesia, come nei ruoli |
 | Anagrafica | Le utenze mancanti si creano in Utenze; PEC diverse si decidono caso per caso |
-| Numero avviso | Numero GAIA con annualità, come gli avvisi del ruolo |
+| Numero avviso | Numero GAIA con annualità, come gli avvisi del ruolo; prefisso `2` confermato il 2026-12-09 |
+| So.ge.a.or. | Mappe e dettaglio intestati a ENAC valgono per So.ge.a.or.: si assegnano a mano al suo codice fiscale (decisione del 2026-12-09) |
 | Ordine | Prima definitivo e protocollo, poi invio |
 | Importi | Gli admin inseriscono la somma da ripartire, la formula genera importi e avvisi |
 
@@ -119,7 +120,7 @@ non cambia.
 | Impronta | Cambia se cambiano PDF, allegati congelati, PEC, protocollo o Registro: la bozza va annullata e rifatta |
 | Unicità | `active_key` = numero avviso all'approvazione, come per i ruoli |
 | Modelli | `communication_templates.module = "scarichi"` con variabili `nome`, `codice_fiscale`, `numero_avviso`, `anni`, `totale`, `protocollo` |
-| Account | `allowed_modules` deve contenere `scarichi` (`default_modules` per la scelta automatica); `max_bytes` fino a 140 MiB per l'involucro MIME di 100 MiB di PDF (default invariato) |
+| Account | `allowed_modules` deve contenere `scarichi` (`default_modules` per la scelta automatica); `max_bytes` = 100 MB, limite reale del gestore (il codice ammette fino a 140 MiB) |
 | Ricevute | Le PEC scarichi chiedono la ricevuta breve (`X-TipoRicevuta: breve`): la completa conterrebbe di nuovo gli allegati oltre il limite IMAP di 32 MiB. Tentativo ed evidenze vanno sul documento del Registro come per i ruoli |
 | Annullamento | Un avviso con PEC o email in coda, in invio, inviata, incerta, accettata o consegnata non si annulla |
 
