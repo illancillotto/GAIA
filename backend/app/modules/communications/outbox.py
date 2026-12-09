@@ -95,10 +95,7 @@ def _save_draft(db, value, attachment):
 
 
 def _command_message(db, identity, version, actor_id):
-    value = store.message(db, identity, expected_version=version)
-    if value.eligibility_override is not None:
-        eligibility_override.require_override_actor(db, actor_id)
-    return value
+    return store.message(db, identity, expected_version=version)
 
 
 def update(db, identity, payload, actor_id):

@@ -8,7 +8,7 @@
 | Totali completi oltre il limite di 50 righe e ordine deterministico per data e ID | `backend/tests/communications/test_queue_monitor.py` |
 | Conteggi distinti, orario italiano, apertura del dettaglio, aggiornamento e coda svuotata | `frontend/tests/unit/communications/admin.test.tsx` |
 | Apertura da tastiera del monitor a larghezza desktop e mobile, tipi di operazione, aggiornamento senza comandi sulla coda | `frontend/tests/e2e/communications-queue-preview.spec.ts` |
-| Posizione della deroga tra avviso di blocco e account, accesso secondo ruolo e creazione bozza con revisione | `frontend/tests/e2e/communications.spec.ts` |
+| Posizione del riquadro degli avvisi prima dell'account, conferma obbligatoria, blocco del destinatario discordante e creazione bozza con revisione | `frontend/tests/e2e/communications.spec.ts` |
 
 ## Ciclo avvisi 2021 del 30 novembre 2026
 
@@ -294,4 +294,4 @@ integrale). Ripristino mirato, migrazione e privilegi sul clone PASS; runtime
 worker ristretto, otto GET autenticati, persone/aziende e PDF reale PASS.
 Frontend invariato; suite generale storica non ricertificata. Limiti e prove: [CONTACT_RELEASE_2026-11-05](CONTACT_RELEASE_2026-11-05.md).
 
-Le prove della deroga super admin in `test_eligibility_override.py` attraversano API, approvazione, coda e worker con SMTP simulato per entrambi i canali. Coprono il rifiuto dell'admin, la revoca del ruolo dopo l'accodamento, i blocchi cambiati e la protezione dal doppio invio. Il vincolo tra deroga e prenotazione Poste è verificato su PostgreSQL in `test_postgres.py`.
+Le prove della conferma degli avvisi in `test_eligibility_override.py` attraversano API, approvazione, coda e worker con SMTP simulato per entrambi i canali. Coprono la conferma da parte di un admin non super admin, il rifiuto senza permesso di gestione, la revoca del modulo dopo l'accodamento, gli avvisi cambiati e la protezione dal doppio invio. Il vincolo tra deroga e prenotazione Poste è verificato su PostgreSQL in `test_postgres.py`.

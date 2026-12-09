@@ -1,4 +1,9 @@
 # Changelog
+## 9 dicembre 2026 · PEC ed email sempre inviabili con conferma
+
+- I blocchi gestionali di PEC ed email diventano avvisi: ogni operatore con la gestione dei tributi li vede in un riquadro arancione e invia dopo una conferma esplicita, con nota facoltativa. Non serve più la deroga del super admin.
+- Restano bloccanti destinatario discordante o non verificato, annualità discordante, collegamenti mancanti e i controlli su documento e PDF. [Procedura per l'operatore](../../domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md#invio-con-avvisi-da-confermare), [contratto API](API_CONTRACT.md#avvisi-da-confermare-prima-dellinvio).
+
 ## 7 dicembre 2026 · Scorrimento continuo degli elenchi PEC ed Email
 
 - Gli elenchi caricano altri 25 avvisi avvicinandosi al fondo del riquadro. **Carica altri** resta disponibile da tastiera e diventa **Riprova** dopo un errore. Il conteggio mostra gli avvisi caricati e il totale.

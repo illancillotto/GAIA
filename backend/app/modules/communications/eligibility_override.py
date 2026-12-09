@@ -1,31 +1,18 @@
-"""Super-admin review of the business blockers on one definitive notice and channel."""
+"""Operator confirmation of the warnings on one definitive notice and channel.
+
+Warnings never stop an electronic copy: the operator who manages the notices
+reviews them and confirms. Identity and document mismatches stay blocking.
+"""
 
 import os
 from pathlib import Path
 
-from sqlalchemy import select
-
 from app.core.config import settings
-from app.models.application_user import ApplicationUser, ApplicationUserRole
 
 from . import recipient_copies, ruolo_source
 from .pdf_access import WORKER_UID, ensure_worker_access
 from .policy import Conflict, digest
 from .postal_copies import DeliveryRequest
-
-
-class OverrideForbidden(Conflict):
-    """Only an active super administrator can operate this draft."""
-
-
-def require_override_actor(db, actor_id):
-    authorized = select(ApplicationUser.id).where(
-        ApplicationUser.id == actor_id,
-        ApplicationUser.is_active.is_(True),
-        ApplicationUser.role == ApplicationUserRole.SUPER_ADMIN.value,
-    )
-    if db.scalar(authorized) is None:
-        raise OverrideForbidden("Invio in deroga riservato al super admin")
 
 
 def review_source(db, source_id, channel, message_id=None):
@@ -37,9 +24,8 @@ def review_source(db, source_id, channel, message_id=None):
 
 def preview(db, source_id, channel):
     _, blocks, fingerprint = review_source(db, source_id, channel)
-    if not blocks:
-        raise Conflict("Avviso già eleggibile sul canale selezionato")
-    return {"blockers": sorted(set(blocks.values())), "fingerprint": fingerprint}
+    warnings = sorted(set(blocks.values()))
+    return {"warnings": warnings, "fingerprint": fingerprint if blocks else None}
 
 
 def locked_draft_source(db, payload, actor_id):
@@ -53,10 +39,9 @@ def draft_source(db, payload, actor_id):
         return ruolo_source.inspect(
             db, DeliveryRequest(payload.source_entity_id, payload.channel)
         ), None
-    require_override_actor(db, actor_id)
     result, blocks, fingerprint = review_source(db, payload.source_entity_id, payload.channel)
     if not blocks or fingerprint != override.fingerprint:
-        raise Conflict("Blocchi cambiati: verificare nuovamente la deroga")
+        raise Conflict("Avvisi cambiati: rileggerli e confermare di nuovo")
     return result, {"reason": override.reason, "blocks": blocks, "fingerprint": fingerprint}
 
 
@@ -65,10 +50,9 @@ def verify_source(db, value, actor_id):
         return ruolo_source.inspect(
             db, DeliveryRequest(value.source_entity_id, value.channel, value.id)
         )
-    require_override_actor(db, actor_id)
     result, _, fingerprint = review_source(db, value.source_entity_id, value.channel, value.id)
     if fingerprint != value.eligibility_override["fingerprint"]:
-        raise Conflict("Dati o blocchi cambiati: creare una nuova bozza in deroga")
+        raise Conflict("Dati o avvisi cambiati: creare una nuova bozza e confermare di nuovo")
     return result
 
 

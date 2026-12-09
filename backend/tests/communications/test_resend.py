@@ -78,21 +78,19 @@ def test_failed_dispatch_prepares_one_new_review_with_current_account_and_origin
         assert db.scalar(select(func.count()).select_from(models.CommunicationJob)) == 1
 
 
-def test_resend_requires_renewed_super_admin_reason_and_preserves_reservation_on_failure(api):
+@pytest.mark.parametrize(
+    "note,expected",
+    [(None, "Copia richiesta dall'ufficio"), ("Nuova richiesta", "Nuova richiesta")],
+)
+def test_resend_keeps_the_operator_confirmation_and_optional_note(api, note, expected):
     api.summary["reminder_enabled"] = False
-    role(api, "super_admin")
-    message, base = failed_before_smtp(api, "pec", eligibility_override=requested(api, "pec"))
     role(api, "admin")
-    assert not api.client.get(REGISTER).json()["items"][0]["can_resend"]
-    command = {"expected_version": 1, "reason": "Nuova richiesta"}
-    assert api.client.post(base + "/resend", json=command).status_code == 403
-    role(api, "super_admin")
-    assert api.client.post(base + "/resend", json={"expected_version": 1}).status_code == 409
+    message, base = failed_before_smtp(api, "pec", eligibility_override=requested(api, "pec"))
+    assert api.client.get(REGISTER).json()["items"][0]["can_resend"]
     assert api.client.get(base).json()["active_key"] == message["notice_number"]
-    assert (
-        api.client.post(base + "/resend", json=command).json()["eligibility_override"]["reason"]
-        == "Nuova richiesta"
-    )
+    resent = api.client.post(base + "/resend", json={"expected_version": 1, "reason": note})
+    assert resent.status_code == 200, resent.text
+    assert resent.json()["eligibility_override"]["reason"] == expected
 
 
 @pytest.mark.parametrize(

@@ -57,7 +57,6 @@ def _dispatch_fields(job, message, db, user):
             job.state == "failed",
             message.state == "failed",
             safe_failure(message.id),
-            or_(message.eligibility_override.is_(None), user.is_super_admin),
             can_access_section(db, user, "ruolo.tributi.manage_status"),
         ).label("can_resend"),
     )

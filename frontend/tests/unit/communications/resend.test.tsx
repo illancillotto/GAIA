@@ -16,10 +16,8 @@ it.each([true,false])("opens a new revision for explicit approval (override %s)"
   mocks.api.mockImplementation((_token, path) => Promise.resolve(path === "/accounts" ? [account] : path.endsWith("resend") ? { ...source, id:"new" } : source));
   render(await Page({ params: Promise.resolve({ messageId: source.id }) }));
   const submit = await screen.findByText("Prepara reinvio");
-  if (override) {
-    expect(submit).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Motivo della nuova deroga"), {target:{value:"  Copia richiesta  "}});
-  }
+  expect(submit).toBeEnabled();
+  if (override) fireEvent.change(screen.getByLabelText("Nota per il reinvio (facoltativa)"), {target:{value:"  Copia richiesta  "}});
   expect(mocks.api.mock.calls.every(([, path]) => !path.endsWith("resend"))).toBe(true);
   fireEvent.click(submit);
   expect(await screen.findByText("Revisione new")).toBeVisible();
