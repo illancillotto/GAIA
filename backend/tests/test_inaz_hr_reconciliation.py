@@ -3,7 +3,7 @@ import json
 import runpy
 import sys
 import uuid
-from datetime import date
+from datetime import date, time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -13,7 +13,11 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
-from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecord
+from app.modules.presenze.models import (
+    PresenzeCollaborator,
+    PresenzeDailyPunch,
+    PresenzeDailyRecord,
+)
 from app.modules.presenze.services import inaz_hr_query_worker as worker
 from app.modules.presenze.services import inaz_hr_reconciliation as rec
 
@@ -22,6 +26,7 @@ BRUNO = uuid.UUID("00000000-0000-0000-0000-000000000002")
 CARLA = uuid.UUID("00000000-0000-0000-0000-000000000003")
 DINO = uuid.UUID("00000000-0000-0000-0000-000000000004")
 ELSA = uuid.UUID("00000000-0000-0000-0000-000000000005")
+ADA_DAY = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
 
 
 def session_factory():
@@ -31,7 +36,12 @@ def session_factory():
         poolclass=StaticPool,
     )
     Base.metadata.create_all(
-        engine, tables=[PresenzeCollaborator.__table__, PresenzeDailyRecord.__table__]
+        engine,
+        tables=[
+            PresenzeCollaborator.__table__,
+            PresenzeDailyRecord.__table__,
+            PresenzeDailyPunch.__table__,
+        ],
     )
     return sessionmaker(bind=engine)
 
@@ -61,7 +71,7 @@ def seed(factory):
         db.flush()
         db.add_all(
             [
-                day(ADA, date(2026, 10, 1), ordinary_minutes=390, absence_minutes=0),
+                day(ADA, date(2026, 10, 1), id=ADA_DAY, ordinary_minutes=390, absence_minutes=0),
                 day(ADA, date(2026, 10, 2), schedule_code="XX", absence_minutes=390),
                 day(
                     BRUNO,
@@ -74,6 +84,12 @@ def seed(factory):
                 day(ADA, date(2026, 11, 1)),
                 day(ELSA, date(2026, 10, 5)),
             ]
+        )
+        db.flush()
+        db.add(
+            PresenzeDailyPunch(
+                daily_record_id=ADA_DAY, sequence=1, entry_time=time(7, 30), exit_time=time(14, 0)
+            )
         )
         db.commit()
 
@@ -107,6 +123,12 @@ def inaz_data():
             mv("11", "2026-10-01", "STR", "x") | move,
             mv("11", "2026-10-01", "MIN", "30") | move | {"divisore": "2", "forzatura": "1"},
         ],
+        "timbrature": [
+            punch("1", "10", "2026-10-01 00:00:00", "450", "E"),
+            punch("2", "10", "2026-10-01 00:00:00", "452", "E"),
+            punch("3", "10", "2026-10-01 00:00:00", "840", "U"),
+            punch("4", "15", "2026-10-01 00:00:00", "x", "E"),
+        ],
         "orari": [
             {"id_orario": "7", "codice": "OPE0613", "descrizione": "operai"},
             {"id_orario": "9", "codice": "IMP", "descrizione": "impiegati"},
@@ -119,6 +141,18 @@ def inaz_data():
                 "codice_inaz": "",
             }
         ],
+    }
+
+
+def punch(row, rapporto, giorno, minuto, verso):
+    return {
+        "id_riga": row,
+        "rapporto": rapporto,
+        "giorno": giorno,
+        "minuto": minuto,
+        "verso": verso,
+        "verso_assegnato": "",
+        "tipo": "TR",
     }
 
 
@@ -211,6 +245,7 @@ def test_conflict_between_key_and_code_is_reported():
             {"id": "a", "kint": "10", "matricola": "0002", "azienda": "01", "attivo": True}
         ],
         "giornaliere": [],
+        "timbrature": [],
     }
     report = rec.reconcile("2026-10", inaz_data(), gaia)
     assert report["identita"]["conflitti_kint_matricola"] == [
@@ -236,13 +271,15 @@ def test_collect_save_and_print(tmp_path, monkeypatch, capsys):
     factory = session_factory()
     seed(factory)
     asyncio.run(rec.reconciler("2026-10", factory)(SimpleNamespace(private=tmp_path)))
-    assert calls == ["rapporti", "giornate", "movimenti", "orari", "causali"]
+    assert calls == ["rapporti", "giornate", "movimenti", "orari", "causali", "timbrature"]
     saved = tmp_path / "hr-riconciliazione-2026-10.json"
     assert saved.stat().st_mode & 0o777 == 0o600
     assert json.loads(saved.read_text())["month"] == "2026-10"
     out = capsys.readouterr().out
     assert "teo_minutes giorni 3 = ORETEO 1.0" in out
     assert "absence_minutes giorni 2 = ORETEO - ORD 1.0" in out
+    assert "timbrature quota 1.0 giorni {'uguali': 1}" in out
+    assert "doppioni 1" in out
     assert "0001" not in out
 
 

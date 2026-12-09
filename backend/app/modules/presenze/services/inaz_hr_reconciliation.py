@@ -21,6 +21,7 @@ from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecor
 
 from .inaz_hr_causal_fit import fit_field, formula
 from .inaz_hr_month import CATALOGS, month_bounds, read_dataset
+from .inaz_hr_punch_match import compare_punches, load_gaia_punches
 
 DATASETS = ("rapporti", "giornate", "movimenti")
 FIELDS = (
@@ -81,6 +82,7 @@ def load_gaia(db, month):
     return {
         "collaboratori": [collaborator_row(person) for person in people],
         "giornaliere": [record_row(person_id, record) for person_id, record in rows],
+        "timbrature": load_gaia_punches(db, start, end),
     }
 
 
@@ -102,6 +104,19 @@ def record_row(person_id, record):
         "orario": text(record.schedule_code),
     }
     return row | {field: getattr(record, field) for field in FIELDS}
+
+
+def punch_stamps(rows):
+    for row in rows:
+        minute = parse_number(row["minuto"])
+        yield (
+            text(row["rapporto"]),
+            parse_day(row["giorno"]),
+            None if minute is None else int(minute),
+            text(row["verso"]).upper(),
+            text(row["verso_assegnato"]).upper(),
+            text(row["tipo"]).upper(),
+        )
 
 
 def link_people(rapporti, collaboratori):
@@ -227,6 +242,9 @@ def reconcile(month, inaz, gaia):
         | {"giornate_inaz_duplicate": duplicates, "giornaliere_gaia_non_collegate": unlinked},
         "campi": {field: fit_field(field, shared, moves, gaia_days) for field in FIELDS},
         "causali": causale_profile(inaz),
+        "timbrature": compare_punches(
+            punch_stamps(inaz["timbrature"]), gaia["timbrature"], links, gaia_days
+        ),
     }
 
 
@@ -275,6 +293,10 @@ def summary_lines(report):
     yield f"orario {days['orario']}"
     for field, fit in report["campi"].items():
         yield f"{field} giorni {fit['giorni_con_valore']} = {formula(fit)}"
+    punches = report["timbrature"]
+    yield f"timbrature quota {punches['quota']} giorni {punches['giorni']}"
+    yield f"timbrature esiti {punches['timbrature']} doppioni {punches['doppioni_scartati']}"
+    yield f"timbrature senza giornaliera {punches['giorni_inaz_senza_giornaliera']}"
 
 
 def reconciler(month, session_factory):
