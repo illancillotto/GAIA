@@ -67,6 +67,7 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `POST /years/{year}/recipients/{tax_code}/pec` | approve | Decide la PEC da usare quando Excel e Utenze differiscono |
 | `GET /notices/{id}/delivery` | view | Stato per canale di un avviso |
 | `POST /notices/{id}/pec` | approve | Crea la bozza PEC o email nel modulo `communications` |
+| `GET /pec/options` | approve | Account e modelli approvati utilizzabili per PEC ed email scarichi |
 | `POST /poste/lots` | approve | Crea un lotto Posta Online da avvisi protocollati |
 
 Dopo la creazione la PEC segue i comandi esistenti di `/communications`
@@ -98,6 +99,43 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
   dopo il lotto a `/ruolo/tributi/solleciti/poste`, dove l'operatore preme INVIA.
 - Se un endpoint non esiste ancora nel backend (404 `Not Found` o 405), la UI
   mostra «Funzione non ancora disponibile» invece di un errore generico.
+
+## PEC ed email
+
+Il modulo `communications` gestisce una seconda sorgente: i messaggi hanno
+`source_module = "scarichi"`, `source_entity_id` = id dell'avviso e
+`document_id` = `register_document_id`. Il comportamento dei messaggi `ruolo`
+non cambia.
+
+| Tema | Regola |
+| --- | --- |
+| Bozza | `POST /ruolo/scarichi/notices/{id}/pec` con `channel` (`pec` o `email`), `account_id`, `template_id`, `recipient`, `subject`, `body` facoltativi; una sola comunicazione aperta per avviso e canale |
+| Allegati | Avviso GAIA come documento principale, poi i file congelati nell'ordine (`01_…`, `02_…`); limite 60 allegati, 100 MiB, 400 pagine (ruolo: 10, 32 MiB, 200) |
+| Blocchi | Avviso non definitivo o annullato, protocollo o voce del Registro assenti, PDF o allegati alterati; per la PEC contribuente senza PEC o PEC Utenze diversa ("PEC da decidere") |
+| Destinatario PEC | PEC del contribuente dell'ultima annualità dell'avviso, ricontrollata a verifica, approvazione e invio |
+| Email | Solo cortesia; destinatario predefinito l'email attiva in Utenze |
+| Impronta | Cambia se cambiano PDF, allegati congelati, PEC, protocollo o Registro: la bozza va annullata e rifatta |
+| Unicità | `active_key` = numero avviso all'approvazione, come per i ruoli |
+| Modelli | `communication_templates.module = "scarichi"` con variabili `nome`, `codice_fiscale`, `numero_avviso`, `anni`, `totale`, `protocollo` |
+| Account | `allowed_modules` deve contenere `scarichi` (`default_modules` per la scelta automatica); `max_bytes` fino a 140 MiB per l'involucro MIME di 100 MiB di PDF (default invariato) |
+| Ricevute | Le PEC scarichi chiedono la ricevuta breve (`X-TipoRicevuta: breve`): la completa conterrebbe di nuovo gli allegati oltre il limite IMAP di 32 MiB. Tentativo ed evidenze vanno sul documento del Registro come per i ruoli |
+| Annullamento | Un avviso con PEC o email in coda, in invio, inviata, incerta, accettata o consegnata non si annulla |
+
+Permessi sui comandi `/communications`: per i messaggi scarichi lettura con
+`ruolo.scarichi.view`, comandi (modifica, verifica, attestazione, approvazione,
+accodamento, annullamento, reinvio) con `ruolo.scarichi.view` e
+`ruolo.scarichi.approve`; il worker ricontrolla `ruolo.scarichi.approve`
+dell'approvatore. I messaggi ruolo restano su `ruolo.tributi.view` e
+`ruolo.tributi.manage_status`. Elenco messaggi, account, modelli, candidati,
+job e registro invii di `/communications` restano del ruolo (sezione
+`ruolo.tributi.view`) ed elencano solo messaggi `ruolo`; per la composizione
+degli scarichi `GET /ruolo/scarichi/pec/options` (approve) restituisce gli
+account utilizzabili dall'utente per `scarichi` e i modelli approvati del modulo.
+
+`GET /ruolo/scarichi/notices/{id}/delivery` restituisce lo stato della PEC
+(destinatario o blocco), i messaggi per canale con ultimo evento e ultima
+ricevuta, le prenotazioni Poste (`lot_id`, `status`, `tracking_number`) e lo
+stato di notifica del Registro.
 
 ## Sicurezza operativa
 

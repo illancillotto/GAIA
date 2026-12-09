@@ -8,11 +8,17 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_module, require_section, require_super_admin_user
+from app.api.deps import (
+    require_active_user,
+    require_module,
+    require_section,
+    require_super_admin_user,
+)
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
+from app.services.permission_resolver import can_access_section
 
-from . import eligibility_override, outbox, registry, resend, ruolo_source, store
+from . import eligibility_override, outbox, registry, resend, ruolo_source, sources, store
 from .delivery_register import router as register_router
 from .models import (
     CommunicationAccount,
@@ -35,14 +41,47 @@ from .schemas import (
 from .source_preview import router as source_preview_router
 
 MANAGE = "ruolo.tributi.manage_status"
+# Ruolo resources keep the Ruolo sections; a message follows its source module.
+Viewer = Depends(require_section("ruolo.tributi.view"))
 router = APIRouter(
     prefix="/communications",
     tags=["communications"],
-    dependencies=[Depends(require_module("ruolo")), Depends(require_section("ruolo.tributi.view"))],
+    dependencies=[Depends(require_module("ruolo"))],
 )
 
 router.include_router(source_preview_router)
-router.include_router(register_router)
+router.include_router(register_router, dependencies=[Viewer])
+
+
+def _sections(source, command):
+    if source is None:
+        return ()
+    return (source.view, source.command) if command else (source.view,)
+
+
+def _message_access(command):
+    """Read: the view section of the message's module. Commands: view and command."""
+
+    def dependency(
+        identity: UUID,
+        db: Session = Depends(get_db),
+        user: ApplicationUser = Depends(require_active_user),
+    ):
+        module = db.scalar(
+            select(CommunicationMessage.source_module).where(CommunicationMessage.id == identity)
+        )
+        if module is None:
+            raise HTTPException(404, detail="Comunicazione non trovata")
+        names = _sections(sources.SOURCES.get(module), command)
+        if not names or not all(can_access_section(db, user, name) for name in names):
+            raise HTTPException(403, detail="Section access denied")
+        return user
+
+    return dependency
+
+
+MessageReader = Depends(_message_access(False))
+MessageCommand = Depends(_message_access(True))
 
 
 def command(db, action):
@@ -58,7 +97,7 @@ def command(db, action):
 def _command_error(exc):
     if isinstance(exc, IntegrityError):
         return HTTPException(409, detail="Risorsa già prenotata o comando concorrente")
-    status = {Missing: 404, eligibility_override.OverrideForbidden: 403}
+    status = {Missing: 404, eligibility_override.OverrideForbidden: 403, sources.Forbidden: 403}
     return HTTPException(status.get(type(exc), 409), detail=str(exc))
 
 
@@ -69,7 +108,7 @@ def _resource(db, identity):
         raise HTTPException(404, detail=str(exc)) from exc
 
 
-@router.get("/accounts")
+@router.get("/accounts", dependencies=[Viewer])
 def accounts(
     db: Session = Depends(get_db), user: ApplicationUser = Depends(require_section(MANAGE))
 ):
@@ -82,7 +121,7 @@ def accounts(
     ]
 
 
-@router.get("/templates")
+@router.get("/templates", dependencies=[Viewer])
 def templates(db: Session = Depends(get_db)):
     return [
         store.public_model(value)
@@ -94,7 +133,7 @@ def templates(db: Session = Depends(get_db)):
     ]
 
 
-@router.get("/ruolo/candidates")
+@router.get("/ruolo/candidates", dependencies=[Viewer])
 def candidates(filters: Annotated[CandidateFilters, Query()], db: Session = Depends(get_db)):
     return ruolo_source.list_candidates(
         db,
@@ -105,7 +144,7 @@ def candidates(filters: Annotated[CandidateFilters, Query()], db: Session = Depe
     )
 
 
-@router.get("/ruolo/candidates/{identity}/eligibility")
+@router.get("/ruolo/candidates/{identity}/eligibility", dependencies=[Viewer])
 def eligibility(identity: UUID, db: Session = Depends(get_db)):
     _, document, _, fingerprint = command(db, lambda: ruolo_source.inspect(db, identity))
     return {
@@ -118,13 +157,13 @@ def eligibility(identity: UUID, db: Session = Depends(get_db)):
 
 @router.get(
     "/ruolo/candidates/{identity}/override-preview",
-    dependencies=[Depends(require_super_admin_user)],
+    dependencies=[Viewer, Depends(require_super_admin_user)],
 )
 def override_preview(identity: UUID, channel: Channel, db: Session = Depends(get_db)):
     return command(db, lambda: eligibility_override.preview(db, identity, channel))
 
 
-@router.get("/messages")
+@router.get("/messages", dependencies=[Viewer])
 def messages(
     channel: Channel | None = None,
     state: str | None = None,
@@ -133,7 +172,7 @@ def messages(
     page_size: int = Query(25, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    query = select(CommunicationMessage)
+    query = select(CommunicationMessage).where(CommunicationMessage.source_module == "ruolo")
     for key, value in (("channel", channel), ("state", state), ("account_id", account_id)):
         if value:
             query = query.where(getattr(CommunicationMessage, key) == value)
@@ -146,7 +185,7 @@ def messages(
     return {"items": [store.public_model(value) for value in rows], "total": total}
 
 
-@router.post("/messages", status_code=201)
+@router.post("/messages", status_code=201, dependencies=[Viewer])
 def create(
     payload: MessageCreate,
     db: Session = Depends(get_db),
@@ -156,7 +195,7 @@ def create(
     return store.detail(db, value)
 
 
-@router.get("/messages/{identity}")
+@router.get("/messages/{identity}", dependencies=[MessageReader])
 def message(identity: UUID, db: Session = Depends(get_db)):
     return store.detail(db, _resource(db, identity))
 
@@ -166,7 +205,7 @@ def update(
     identity: UUID,
     payload: MessageChange,
     db: Session = Depends(get_db),
-    user: ApplicationUser = Depends(require_section(MANAGE)),
+    user: ApplicationUser = MessageCommand,
 ):
     value = command(db, lambda: outbox.update(db, identity, payload, user.id))
     return store.detail(db, value)
@@ -177,7 +216,7 @@ def prepare_resend(
     identity: UUID,
     payload: resend.ResendCommand,
     db: Session = Depends(get_db),
-    user: ApplicationUser = Depends(require_section(MANAGE)),
+    user: ApplicationUser = MessageCommand,
 ):
     return store.detail(db, command(db, lambda: resend.prepare(db, identity, payload, user.id)))
 
@@ -187,7 +226,7 @@ def validate(
     identity: UUID,
     payload: VersionCommand,
     db: Session = Depends(get_db),
-    user: ApplicationUser = Depends(require_section(MANAGE)),
+    user: ApplicationUser = MessageCommand,
 ):
     return store.detail(db, command(db, lambda: outbox.validate(db, identity, payload, user.id)))
 
@@ -197,7 +236,7 @@ def approve(
     identity: UUID,
     payload: Approval,
     db: Session = Depends(get_db),
-    user: ApplicationUser = Depends(require_section(MANAGE)),
+    user: ApplicationUser = MessageCommand,
 ):
     return store.detail(db, command(db, lambda: outbox.approve(db, identity, payload, user.id)))
 
@@ -207,7 +246,7 @@ def dispatch(
     identity: UUID,
     payload: VersionCommand,
     db: Session = Depends(get_db),
-    user: ApplicationUser = Depends(require_section(MANAGE)),
+    user: ApplicationUser = MessageCommand,
 ):
     return store.public_model(
         command(db, lambda: outbox.dispatch(db, identity, payload, user.id)), omit=("lease_token",)
@@ -219,12 +258,12 @@ def cancel(
     identity: UUID,
     payload: VersionCommand,
     db: Session = Depends(get_db),
-    user: ApplicationUser = Depends(require_section(MANAGE)),
+    user: ApplicationUser = MessageCommand,
 ):
     return store.detail(db, command(db, lambda: outbox.cancel(db, identity, payload, user.id)))
 
 
-@router.get("/messages/{identity}/attachments")
+@router.get("/messages/{identity}/attachments", dependencies=[MessageReader])
 def attachments(identity: UUID, db: Session = Depends(get_db)):
     _resource(db, identity)
     return [
@@ -238,9 +277,9 @@ async def add_attachment(
     upload: UploadFile,
     expected_version: Annotated[int, Form(ge=1)],
     db: Session = Depends(get_db),
-    user: ApplicationUser = Depends(require_section(MANAGE)),
+    user: ApplicationUser = MessageCommand,
 ):
-    content = await upload.read(32 * 1024 * 1024 + 1)
+    content = await upload.read(sources.MAX_FILE_BYTES + 1)
     value = command(
         db, lambda: outbox.add_attachment(db, identity, expected_version, content, user.id)
     )
@@ -252,7 +291,7 @@ def preview(
     identity: UUID,
     attachment_id: UUID,
     db: Session = Depends(get_db),
-    user: ApplicationUser = Depends(require_section("ruolo.tributi.view")),
+    user: ApplicationUser = MessageReader,
 ):
     value = _resource(db, identity)
     part = next(
@@ -283,13 +322,13 @@ def rendered(
     attachment_id: UUID,
     payload: Rendered,
     db: Session = Depends(get_db),
-    user: ApplicationUser = Depends(require_section(MANAGE)),
+    user: ApplicationUser = MessageCommand,
 ):
     command(db, lambda: outbox.rendered(db, identity, attachment_id, payload, user.id))
     return {"recorded": True}
 
 
-@router.get("/messages/{identity}/events")
+@router.get("/messages/{identity}/events", dependencies=[MessageReader])
 def events(identity: UUID, db: Session = Depends(get_db)):
     _resource(db, identity)
     return [
@@ -302,7 +341,7 @@ def events(identity: UUID, db: Session = Depends(get_db)):
     ]
 
 
-@router.get("/messages/{identity}/receipts")
+@router.get("/messages/{identity}/receipts", dependencies=[MessageReader])
 def receipts(identity: UUID, db: Session = Depends(get_db)):
     _resource(db, identity)
     return [
@@ -313,7 +352,7 @@ def receipts(identity: UUID, db: Session = Depends(get_db)):
     ]
 
 
-@router.get("/messages/{identity}/receipts/{receipt_id}/original")
+@router.get("/messages/{identity}/receipts/{receipt_id}/original", dependencies=[MessageReader])
 def original_receipt(identity: UUID, receipt_id: UUID, db: Session = Depends(get_db)):
     _resource(db, identity)
     value = db.get(CommunicationReceipt, receipt_id)
@@ -330,7 +369,7 @@ def original_receipt(identity: UUID, receipt_id: UUID, db: Session = Depends(get
     )
 
 
-@router.get("/jobs")
+@router.get("/jobs", dependencies=[Viewer])
 def jobs(
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
@@ -345,7 +384,7 @@ def jobs(
     return [store.public_model(value, omit=("lease_token",)) for value in rows]
 
 
-@router.get("/jobs/{identity}")
+@router.get("/jobs/{identity}", dependencies=[Viewer])
 def job(identity: UUID, db: Session = Depends(get_db)):
     value = db.get(CommunicationJob, identity)
     if value is None:

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.modules.communications.models import CommunicationMessage
 from app.modules.ruolo.scarichi import attachments, document, register, schemas
 from app.modules.ruolo.scarichi.common import Conflict, audit, fields, lock_year, require
 from app.modules.ruolo.scarichi.models import (
@@ -35,6 +36,8 @@ NOTICE_FIELDS = (
     "cancel_reason",
     "created_at",
 )
+# A PEC or email past approval may already be with the provider: the notice stays.
+DISPATCHED = ("queued", "sending", "submitted", "uncertain", "accepted", "delivered")
 
 
 def _positions(db: Session, notice_id: UUID):
@@ -183,7 +186,7 @@ def cancel(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
     positions = _positions(db, notice_id)
     for row in positions:
         lock_year(db, row.year)
-    db.refresh(notice)
+    _refresh_undispatched(db, notice)
     if notice.status == "cancelled":
         raise Conflict("Avviso già annullato")
     before = {"status": notice.status}
@@ -201,6 +204,20 @@ def cancel(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
     )
     db.flush()
     return describe(db, notice)
+
+
+def _refresh_undispatched(db: Session, notice: ScarichiNotice) -> None:
+    """Locks the notice against the outbox checks, which share it, then refuses
+    a notice whose PEC or email may already be with the provider."""
+    db.scalar(select(ScarichiNotice.id).where(ScarichiNotice.id == notice.id).with_for_update())
+    db.refresh(notice)
+    query = select(CommunicationMessage.id).where(
+        CommunicationMessage.source_module == "scarichi",
+        CommunicationMessage.source_entity_id == notice.id,
+        CommunicationMessage.state.in_(DISPATCHED),
+    )
+    if db.scalar(query.limit(1)) is not None:
+        raise Conflict("Avviso già in invio o inviato via PEC/email: annullamento non consentito")
 
 
 def set_protocol(db: Session, notice_id: UUID, reference: str, actor_id: int) -> dict:

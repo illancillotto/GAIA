@@ -7,6 +7,10 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
+from app.modules.communications.schemas import Body as MessageBody
+from app.modules.communications.schemas import Short as MessageSubject
+from app.modules.communications.schemas import address
+
 Year = Annotated[int, Field(ge=1900, le=2200)]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -141,3 +145,14 @@ class PecDecisionInput(Body):
 class AttachmentInput(Body):
     tax_code: Annotated[str, StringConstraints(min_length=11, max_length=16)] | None = None
     kind: Literal["detail", "map", "other"]
+
+
+class PecInput(Body):
+    """Draft of a notice PEC, or of a courtesy email, in the communications outbox."""
+
+    channel: Literal["pec", "email"] = "pec"
+    account_id: UUID | None = None
+    template_id: UUID | None = None
+    recipient: Annotated[str, AfterValidator(address)] | None = None
+    subject: MessageSubject | None = None
+    body: MessageBody | None = None

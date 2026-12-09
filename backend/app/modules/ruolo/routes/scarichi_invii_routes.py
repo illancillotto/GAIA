@@ -6,9 +6,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
 from app.api.deps import require_module, require_section
+from app.modules.communications.policy import Missing
 from app.modules.ruolo.routes.poste_dispatch_routes import _command
 from app.modules.ruolo.routes.scarichi_routes import PRIVATE, Approver, Database, Editor
-from app.modules.ruolo.scarichi import attachments, recipients, schemas
+from app.modules.ruolo.scarichi import attachments, delivery, recipients, schemas
 
 router = APIRouter(
     prefix="/scarichi",
@@ -82,3 +83,27 @@ def recipient_pec(
     return _command(
         db, lambda: recipients.decide_pec(db, year, tax_code, body.use, body.reason, user.id)
     )
+
+
+def _delivery(db, action):
+    """Communications report a missing notice with its own exception."""
+    try:
+        return _command(db, action)
+    except Missing as exc:
+        db.rollback()
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.get("/notices/{notice_id}/delivery")
+def notice_delivery(notice_id: UUID, db: Database):
+    return _delivery(db, lambda: delivery.status(db, notice_id))
+
+
+@router.post("/notices/{notice_id}/pec", status_code=201)
+def notice_pec(notice_id: UUID, body: schemas.PecInput, db: Database, user: Approver):
+    return _delivery(db, lambda: delivery.create_draft(db, notice_id, body, user.id))
+
+
+@router.get("/pec/options")
+def pec_options(db: Database, user: Approver):
+    return delivery.options(db, user.id)

@@ -43,12 +43,7 @@ def read_secret(reference):
 
 def mime_message(message, account, attachments, technical_id):
     result = EmailMessage(policy=SMTP)
-    result["From"] = formataddr((account.display_name, message.sender))
-    result["To"] = message.recipient
-    result["Subject"] = message.subject
-    result["Date"] = format_datetime(now())
-    result["Message-ID"] = technical_id
-    result["X-GAIA-Communication-ID"] = str(message.id)
+    _headers(result, message, account, technical_id)
     set_message_content(result, message.body)
     for attachment in attachments:
         result.add_attachment(
@@ -58,6 +53,19 @@ def mime_message(message, account, attachments, technical_id):
     if len(content) > account.max_bytes:
         raise Conflict("MIME oltre il limite dell'account")
     return content
+
+
+def _headers(result, message, account, technical_id):
+    result["From"] = formataddr((account.display_name, message.sender))
+    result["To"] = message.recipient
+    result["Subject"] = message.subject
+    result["Date"] = format_datetime(now())
+    result["Message-ID"] = technical_id
+    result["X-GAIA-Communication-ID"] = str(message.id)
+    # A complete PEC receipt would embed up to 100 MiB of scarichi files again, beyond
+    # the IMAP intake limit: the short receipt keeps their hashes instead.
+    if getattr(message, "source_module", "ruolo") == "scarichi" and message.channel == "pec":
+        result["X-TipoRicevuta"] = "breve"
 
 
 def _oauth(username, secret):
