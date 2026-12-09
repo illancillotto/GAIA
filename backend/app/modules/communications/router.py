@@ -8,12 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import (
-    require_active_user,
-    require_module,
-    require_section,
-    require_super_admin_user,
-)
+from app.api.deps import require_active_user, require_module, require_section
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.services.permission_resolver import can_access_section
@@ -99,7 +94,7 @@ def command(db, action):
 def _command_error(exc):
     if isinstance(exc, IntegrityError):
         return HTTPException(409, detail="Risorsa già prenotata o comando concorrente")
-    status = {Missing: 404, eligibility_override.OverrideForbidden: 403, sources.Forbidden: 403}
+    status = {Missing: 404, sources.Forbidden: 403}
     return HTTPException(status.get(type(exc), 409), detail=str(exc))
 
 
@@ -159,7 +154,7 @@ def eligibility(identity: UUID, db: Session = Depends(get_db)):
 
 @router.get(
     "/ruolo/candidates/{identity}/override-preview",
-    dependencies=[Viewer, Depends(require_super_admin_user)],
+    dependencies=[Depends(require_section(MANAGE))],
 )
 def override_preview(identity: UUID, channel: Channel, db: Session = Depends(get_db)):
     return command(db, lambda: eligibility_override.preview(db, identity, channel))

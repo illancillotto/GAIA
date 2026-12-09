@@ -37,8 +37,6 @@ def safe_failure(message_id):
 
 def prepare(db, identity, payload, actor_id):
     old = store.message(db, identity, expected_version=payload.expected_version)
-    if old.eligibility_override is not None:
-        eligibility_override.require_override_actor(db, actor_id)
     previous = db.scalar(
         select(CommunicationEvent).where(
             CommunicationEvent.aggregate_id == old.id, CommunicationEvent.kind == "resend_prepared"
@@ -73,9 +71,7 @@ def _replacement(db, old, payload, actor_id):
     verify_snapshots(parts, sha256(content), account.max_bytes, old.body)
     override = old.eligibility_override
     if override is not None:
-        if not payload.reason:
-            raise Conflict("Indicare il motivo della nuova deroga")
-        override = {**override, "reason": payload.reason}
+        override = {**override, **payload.model_dump(include={"reason"}, exclude_none=True)}
     fields = (
         "source_module",
         "source_entity_id",

@@ -6,7 +6,14 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from email_validator import EmailNotValidError, validate_email
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 from .rich_template import validate_body
 
@@ -88,7 +95,13 @@ class TemplateDeletion(Command):
 
 
 class EligibilityOverride(Command):
-    reason: Annotated[str, Field(min_length=1, max_length=500, pattern=r"\S")]
+    confirmed: Literal[True]
+    reason: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True), Field(min_length=1, max_length=500)
+        ]
+        | None
+    ) = None
     fingerprint: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 

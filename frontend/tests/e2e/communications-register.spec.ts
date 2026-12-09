@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 for (const role of ["operator", "admin", "super_admin"]) {
   test(`registro PEC ed email da ${role}`, async ({ page }) => {
     const manages = role !== "operator";
-    const override = role === "super_admin";
+    const note = role === "super_admin";
     await page.addInitScript(() => localStorage.setItem("gaia.access_token", "register-test"));
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());
@@ -28,9 +28,9 @@ for (const role of ["operator", "admin", "super_admin"]) {
         data = { items, total: items.length };
       }
       if (url.pathname.endsWith("/messages/original")) {
-        data = { id:"original", notice_number:"AVV-001", channel:"pec", version:1, recipient:"dest@example.org", eligibility_override: override ? {reason:"Copia"} : null };
+        data = { id:"original", notice_number:"AVV-001", channel:"pec", version:1, recipient:"dest@example.org", eligibility_override: manages ? {confirmed:true, reason:"Copia"} : null };
       } else if (url.pathname.endsWith("/messages/original/resend")) {
-        expect(route.request().postDataJSON()).toEqual({ expected_version:1, reason: override ? "Richiesta aggiornata" : null });
+        expect(route.request().postDataJSON()).toEqual({ expected_version:1, reason: note ? "Richiesta aggiornata" : null });
         data = { id:"replacement", notice_number:"AVV-001", channel:"pec", state:"draft", version:1, sender:"ufficio@example.org", recipient:"dest@example.org", subject:"Avviso", body:"Testo", attachments:[] };
       } else if (url.pathname.endsWith("/dispatch")) throw new Error("Invio prima della revisione");
       await route.fulfill({ json: data });
@@ -55,10 +55,8 @@ for (const role of ["operator", "admin", "super_admin"]) {
     if (manages) {
       await retry.click();
       const prepare = page.getByRole("button", { name:"Prepara reinvio" });
-      if (override) {
-        await expect(prepare).toBeDisabled();
-        await page.getByLabel("Motivo della nuova deroga").fill("Richiesta aggiornata");
-      }
+      await expect(prepare).toBeEnabled();
+      if (note) await page.getByLabel("Nota per il reinvio (facoltativa)").fill("Richiesta aggiornata");
       await prepare.click();
       await expect(page.getByRole("region", {name:"Compositore comunicazione"})).toBeVisible();
       await expect(page.getByRole("button", {name:"Invia PEC"})).toBeDisabled();

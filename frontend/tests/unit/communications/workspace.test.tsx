@@ -327,14 +327,14 @@ it("blocks additional row and revision actions while loading history and recover
 
 
 it("shows the postal reservation blocker before the form while keeping incomplete text visible", async () => {
-  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?") ? {items:[candidate],total:1} : path === "/accounts" ? [account] : path === "/templates" ? [template] : path.includes("template-preview?") ? { ...templatePreview, body: "Accesso [Da verificare: pin_utenza]", missing_variables: ["pin_utenza"], send_blockers: ["Prenotazione Poste in corso o spedizione non riconciliata con questo avviso"] } : message));
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?") ? {items:[candidate],total:1} : path === "/accounts" ? [account] : path === "/templates" ? [template] : path.includes("template-preview?") ? { ...templatePreview, body: "Accesso [Da verificare: pin_utenza]", missing_variables: ["pin_utenza"], send_blockers: ["Prenotazione Poste in corso o spedizione non riconciliata con questo avviso"] } : path.includes("override-preview?") ? { warnings: ["Prenotazione Poste in corso o spedizione non riconciliata con questo avviso"], fingerprint: "c".repeat(64) } : message));
   render(<PecPage />);
   fireEvent.click(await screen.findByLabelText("Seleziona 1/2021"));
   await waitFor(() => expect(screen.getByLabelText("Oggetto")).toHaveValue("Avviso"));
   expect(screen.getByLabelText("Testo")).toHaveValue("Accesso [Da verificare: pin_utenza]");
   expect(screen.getByText(/Testo incompleto: dati mancanti/)).toBeVisible();
-  const blocker = screen.getByText(/Prenotazione Poste in corso/);
-  expect(screen.queryByText("Verifica blocchi derogabili")).not.toBeInTheDocument();
+  const blocker = await screen.findByText(/Prenotazione Poste in corso/);
+  expect(screen.getByRole("button", { name: "Crea bozza con conferma" })).toBeDisabled();
   expect(blocker).toBeVisible();
   expect(screen.getByText(/CF SYNTHETIC/).compareDocumentPosition(blocker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(blocker.compareDocumentPosition(screen.getByLabelText("Recapito verificato")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -453,57 +453,70 @@ it.each(["pec", "email"] as const)("filters %s by confirmed postal shipments and
   await screen.findByRole("row", { name: "Apri avviso 1/2021" });
 });
 
-it.each(["pec", "email"] as const)("creates a reviewed %s override only through the super admin action", async (channel) => {
-  mocks.session.mockReturnValue({ ...session, currentUser: { ...session.currentUser, role: "super_admin" } });
-  let reviewAttempts = 0;
+it.each([["pec", ""], ["email", " Copia richiesta "]] as const)("lets any operator send %s after confirming the warnings", async (channel, note) => {
   const fingerprint = "b".repeat(64);
-  mocks.api.mockImplementation((_token, path) => {
-    if (path.includes("override-preview?")) {
-      if (++reviewAttempts === 1) return Promise.reject(new Error("Stati da aggiornare"));
-      return Promise.resolve({ blockers: ["Saldo non esigibile"], fingerprint });
-    }
-    return Promise.resolve(path.includes("candidates?") ? { items: [candidate], total: 1 }
-      : path === "/accounts" ? [account] : path === "/templates" ? [{ ...template, channel }]
-      : path.includes("template-preview?") ? { ...templatePreview, send_blockers: ["Saldo non esigibile"] } : message);
-  });
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("override-preview?")
+    ? { warnings: ["Sollecito non eleggibile: saldo_non_esigibile, storico_non_verificato", "Prenotazione Poste in corso"], fingerprint }
+    : path.includes("candidates?") ? { items: [candidate], total: 1 }
+    : path === "/accounts" ? [account] : path === "/templates" ? [{ ...template, channel }]
+    : path.includes("template-preview?") ? { ...templatePreview, send_blockers: ["Sollecito non eleggibile: saldo_non_esigibile"] } : message));
   render(<CommunicationsAccess channel={channel} />);
   fireEvent.click(await screen.findByLabelText("Seleziona 1/2021"));
-  const inspect = await screen.findByRole("button", { name: "Verifica blocchi derogabili" });
-  fireEvent.click(inspect);
-  expect(await screen.findByText("Stati da aggiornare")).toBeVisible();
-  fireEvent.click(inspect);
-  const reason = await screen.findByLabelText("Motivo della deroga");
-  const create = screen.getByRole("button", { name: "Crea bozza in deroga" });
+  expect(await screen.findByText("Saldo non positivo o stato contabile non ammissibile.")).toBeVisible();
+  expect(screen.getByText("Manca uno storico collegato e verificato.")).toBeVisible();
+  expect(screen.getByText("Prenotazione Poste in corso")).toBeVisible();
+  expect(screen.queryByText(/Invio bloccato/)).not.toBeInTheDocument();
+  const create = screen.getByRole("button", { name: "Crea bozza con conferma" });
   expect(create).toBeDisabled();
   expect(screen.getByText("Crea bozza e snapshot PDF")).toBeDisabled();
-  fireEvent.change(reason, { target: { value: " Copia richiesta " } });
+  fireEvent.change(screen.getByLabelText("Nota (facoltativa)"), { target: { value: note } });
+  fireEvent.click(screen.getByLabelText("Ho verificato questi punti e confermo l'invio"));
+  await waitFor(() => expect(create).toBeEnabled());
   fireEvent.click(create);
   expect(await screen.findByText("Composer message")).toBeVisible();
   expect(mocks.api).toHaveBeenCalledWith("synthetic", "/messages", expect.objectContaining({
-    channel, eligibility_override: { reason: "Copia richiesta", fingerprint },
+    channel, eligibility_override: { confirmed: true, reason: note.trim() || null, fingerprint },
   }));
 });
 
-it.each([["admin", "false"], ["super_admin", "true"]])("reopens an exceptional draft for %s with the correct edit rights", async (role, editable) => {
+it("keeps identity mismatches blocking with the reason returned by the check", async () => {
+  mocks.api.mockImplementation((_token, path) => path.includes("override-preview?")
+    ? Promise.reject(new Error("Sollecito non eleggibile: destinatario_discordante"))
+    : Promise.resolve(path.includes("candidates?") ? { items: [candidate], total: 1 } : path === "/templates" ? [template]
+      : path.includes("template-preview?") ? { ...templatePreview, send_blockers: ["Sollecito non eleggibile: destinatario_discordante"] } : []));
+  render(<PecPage />);
+  fireEvent.click(await screen.findByLabelText("Seleziona 1/2021"));
+  expect(await screen.findByText(/destinatario_discordante/)).toBeVisible();
+  expect(screen.getByText("Invio bloccato:")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Crea bozza con conferma" })).not.toBeInTheDocument();
+});
+
+it.each(["admin", "super_admin"])("reopens a confirmed draft for %s with edit rights", async (role) => {
   mocks.session.mockReturnValue({ ...session, currentUser: { ...session.currentUser, role } });
   mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("candidates?")
     ? { items: [{ ...candidate, message_id: message.id }], total: 1 }
-    : path.includes("/messages/") ? { ...message, eligibility_override: { reason: "Copia richiesta" } } : []));
+    : path.includes("/messages/") ? { ...message, eligibility_override: { confirmed: true, reason: null } } : []));
   render(<PecPage />);
   fireEvent.click(await screen.findByLabelText("Apri avviso 1/2021"));
-  expect(await screen.findByText("Composer message")).toHaveAttribute("data-editable", editable);
+  expect(await screen.findByText("Composer message")).toHaveAttribute("data-editable", "true");
 });
 
-it("lets a super admin verify a custom message without a template and keeps creation closed on failure", async () => {
-  mocks.session.mockReturnValue({ ...session, currentUser: { ...session.currentUser, role: "super_admin" } });
+it("shows no warning for an eligible custom message and reports a failed check", async () => {
+  mocks.api.mockImplementation((_token, path) => Promise.resolve(path.includes("override-preview?")
+    ? { warnings: [], fingerprint: null } : path.includes("candidates?") ? { items: [candidate], total: 1 } : []));
+  render(<PecPage />);
+  fireEvent.click(await screen.findByLabelText("Seleziona 1/2021"));
+  await waitFor(() => expect(mocks.api.mock.calls.some(([, path]) => path.includes("override-preview?"))).toBe(true));
+  await waitFor(() => expect(screen.queryByText("Verifica degli avvisi in corso...")).not.toBeInTheDocument());
+  expect(screen.queryByLabelText("Avvisi prima dell'invio")).not.toBeInTheDocument();
+  cleanup();
   mocks.api.mockImplementation((_token, path) => path.includes("override-preview?")
     ? Promise.reject(undefined)
     : Promise.resolve(path.includes("candidates?") ? { items: [candidate], total: 1 } : []));
   render(<PecPage />);
   fireEvent.click(await screen.findByLabelText("Seleziona 1/2021"));
-  fireEvent.click(await screen.findByRole("button", { name: "Verifica blocchi derogabili" }));
-  expect(await screen.findByText("Verifica della deroga fallita")).toBeVisible();
-  expect(screen.queryByText("Crea bozza in deroga")).not.toBeInTheDocument();
+  expect(await screen.findByText("Verifica degli avvisi non riuscita")).toBeVisible();
+  expect(screen.queryByText("Crea bozza con conferma")).not.toBeInTheDocument();
 });
 
 it.each([
