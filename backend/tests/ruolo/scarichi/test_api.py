@@ -1,3 +1,4 @@
+from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -394,3 +395,32 @@ def test_annex_marks_row_quotas_as_indicative():
     run = SimpleNamespace(version=1, amount=1234567, weighted_total=10)
     text = document._annex(SimpleNamespace(year=2020), run, ScarichiRunPayer(lines=[line]))
     assert "1.234.567,00" in text and "1,5" in text and "indicative" in text
+
+
+def test_letter_follows_the_office_layout():
+    recipient = {"address": "Via Finta 1", "cap": "09170", "city": "FINTO", "pec": None}
+    notice = SimpleNamespace(
+        id="n", name="Ente {firma}", tax_code=TOWN, total=Decimal("30"), status="final",
+        notice_number="2", template_version=document.version("separate"),
+    )  # fmt: skip
+    texts = {
+        "notice_text": "Spett.le {nome},",
+        "payment_text": "Paga {totale}\n{firma}\nIl Direttore",
+    }
+    pages = [
+        (
+            SimpleNamespace(year=year, act_reference=None, **texts),
+            SimpleNamespace(version=1, amount=100, weighted_total=10),
+            SimpleNamespace(surface=surface, amount=Decimal("15"), lines=[], recipient=recipient),
+        )
+        for year, surface in ((2023, 1000), (2024, 1200))
+    ]
+    text = document.html(notice, pages)
+    assert "Spett.le<br>Ente {firma}<br>Via Finta 1<br>09170 - FINTO<br>CF/P.IVA" in text
+    assert "OGGETTO: Concessione scarichi e Avviso di accertamento 2023, 2024" in text
+    assert "<th>2023 (€)</th><th>2024 (€)</th><th>Tot (€)</th>" in text
+    assert "<td>1.000 / 1.200</td>" in text and "pec:" not in text
+    assert '<p class="signature">Il Direttore</p>' in text and "Spett.le Ente {firma}," in text
+    assert "Sede Legale: Via Cagliari" in document.CSS
+    without = document._paragraphs("Solo testo\n{firma}\n", notice, pages)
+    assert "signature" not in without

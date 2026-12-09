@@ -1,0 +1,78 @@
+# Modello della lettera di accertamento
+
+Fonte: le due lettere di accertamento 2020-2023 di novembre 2025 (Comune di
+Arborea e Consorzio Industriale), lette per intero. Il testo è dell'ufficio:
+GAIA lo stampa così come è salvato nell'annualità e non aggiunge clausole.
+
+## Cosa compone GAIA
+
+| Parte | Origine |
+| --- | --- |
+| Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
+| «Spett.le», nome, indirizzo, CAP - città, PEC, CF/P.IVA | Anagrafica dell'annualità |
+| Numero dell'avviso | Assegnato al definitivo |
+| «OGGETTO: Concessione scarichi e Avviso di accertamento» seguito dagli anni | Come nelle lettere |
+| Testo dell'avviso | Campo «Testo dell'avviso» dell'annualità |
+| Tabella: superficie, importo per anno, totale | Riparto approvato |
+| Modalità di pagamento, scadenza, ricorso, informativa, firma | Campo «Modalità di pagamento» |
+| Piè di pagina con sede legale, CF, sito e PEC | Come nelle lettere |
+| Dettaglio delle superfici (avvisi separati) | Riparto approvato |
+
+Segnaposto: `{nome}`, `{codice_fiscale}`, `{anni}`, `{totale}`, `{numero_avviso}`.
+Una riga con `{firma}` separa il blocco della firma, stampato a destra come
+nelle lettere.
+
+## Testo dell'avviso
+
+Le premesse marcate come «da aggiornare» citano gli atti 2020-2023: per ogni
+altra annualità vanno sostituite con gli atti di quell'anno. Il saluto e il
+paragrafo sugli scarichi cambiano tra Comune e altri soggetti, ma il testo è
+uno per annualità: l'ufficio sceglie una formulazione valida per tutti i
+destinatari, oppure servono testi distinti per tipo di destinatario, non
+ancora previsti.
+
+```text
+Spett.le Amministrazione,
+- richiamato l’art. 166, comma 3, del decreto legislativo n. 152 del 2006 ai sensi del quale chiunque, non associato ai consorzi di bonifica ed irrigazione, utilizza canali consortili o acque irrigue come recapito di scarichi, anche se depurati e compatibili con l'uso irriguo, provenienti da insediamenti di qualsiasi natura, deve contribuire alle spese sostenute dal consorzio tenendo conto della portata di acqua scaricata;
+- richiamato l’art. 11 della Legge Regionale 23.05.2008 n. 6 ai sensi del quale tutti coloro che utilizzano canali consortili come recapito di scarichi, in regola con le norme vigenti in materia di depurazione e provenienti da insediamenti di qualunque natura, sono obbligati a contribuire alle spese consortili in proporzione al beneficio ottenuto;
+- considerato che mediante Deliberazione n. 4 emessa dal Consiglio dei Delegati in data 26.03.2024, veniva approvato il testo definitivo del Regolamento attuativo ex art. 11 della Legge Regionale 23.05. 2008, n. 6;
+- richiamato lo stesso Regolamento sopra citato (pubblicato nel sito istituzionale dell’Ente all’indirizzo www.bonificaoristanese.it) divenuto esecutivo ai sensi di legge il quale prevede che col tributo in argomento il consorzio recuperi da coloro che, non associati all’ente, utilizzano canali consortili come recapito di scarichi, l’importo pari al costo sostenuto per la manutenzione e gestione della rete di colo al netto di tutti i contributi (ordinari e straordinari) concessi dalla Regione per l’abbattimento di tali costi;
+- [da aggiornare] dato atto che mediante Deliberazione n. 109 emessa dal Consiglio di Amministrazione in data 05.09.2025 disposto l’avvio delle procedure finalizzate alla riscossione dei contributi per gli scarichi per le annualità 2020, 2021, 2022, 2023;
+- [da aggiornare] richiamata la determina n. 373 RG 750 emessa dal Direttore dell’Area Amministrativa in data 17.10.2025, mediante la quale venivano individuati, sulla base delle risultanze dei Rendiconti di Gestione 2020, 2021, 2022, 2023 e dei successivi utilizzi di contributi regionali straordinari, gli importi dei contributi da mettere a ruolo per gli scarichi;
+- [da aggiornare] richiamata la Deliberazione n. 143 emessa dal Consiglio di Amministrazione in data 14.11.2025 mediante la quale veniva approvato il piano di riparto e autorizzato l’avvio della riscossione del tributo;
+Tanto premesso, a seguito di avvenuto censimento, effettuato su base GIS, di tutti gli immobili che traggono beneficio dalla gestione della rete di dreno consortile, è emerso che il Comune in indirizzo raccoglie le acque meteoriche dal centro abitato (o da parte di esso) coi propri canali/condotte e scarica le acque nei canali consortili (Allegato 1: planimetria). È inoltre risultato che anche diverse strade o altre aree di competenza comunale scaricano le acque meteoriche nei canali consortili. Anche tali aree sono indicate nella planimetria allegata nonché precisate nella tabella indicante le aree censite, con relative superfici e indici (Allegato 2).
+Con la presente comunicazione tali scarichi vengono formalmente autorizzati dal Consorzio di Bonifica dell’Oristanese, ai sensi dell’art. 11 comma 3 della LR 06/08 e dell’art. 5 comma 6 lettera f del Regolamento citato, in ragione della loro compatibilità con il regime idraulico delle opere di bonifica gestite dal Consorzio;
+Si comunica inoltre che, essendo stato effettuato il riparto delle spese, calcolato in proporzione alla superficie di competenza e dell’indice di beneficio (a sua volta calcolato sulla base degli indici idraulici, della eventuale maggiorazione prevista per gli scarichi delle acque di processo, nonché dell'indice economico applicabile risultanti dal Regolamento sopra citato) con la presente si chiede il pagamento del tributo a carico di codesto Comune per gli anni {anni} quantificati in € {totale}.
+Si indicano di seguito gli importi dovuti, per un totale di € {totale}:
+```
+
+Variante della lettera al Consorzio Industriale, per saluto e paragrafo sugli
+scarichi:
+
+```text
+Spett.le Consorzio,
+...
+beneficio dalla gestione della rete di dreno consortile, è emerso che il Consorzio in indirizzo raccoglie le acque meteoriche dalle aree di propria competenza, o comunque gestite dallo stesso, e le scarica nei canali consortili (aree indicate nell’Allegato 1 “planimetria”, con le relative superfici censite Allegato 2).
+```
+
+Adattati rispetto alle lettere: «per gli anni 2020-2023 quantificati in €»
+diventa `per gli anni {anni} quantificati in € {totale}`; la frase «per le
+quattro annualità pregresse» è tolta perché il numero di anni varia.
+
+## Modalità di pagamento
+
+```text
+Modalità di pagamento. Il pagamento potrà essere effettuato anche mediante bonifico bancario al Conto Corrente intestato a: Consorzio Di Bonifica dell’Oristanese Iban: IT15L0760117400001007214826 - Causale: cod. fisc.: {codice_fiscale} – “Quota scarichi anno {anni}”.
+Scadenza del Pagamento. Il termine ultimo per effettuare il pagamento è di 60 giorni dalla data di ricezione, trascorsi i quali l’ente procederà a termini di legge;
+Natura del tributo. Le somme richieste hanno natura tributaria e sono esigibili con le norme per l’esazione dei tributi (art. 21 del R.D. 215/1933 e art. 9 L.R. 06/2008), le stesse seguono il regime di riscossione delle imposte (art. 864 c.c., art. 103 D.P.R. 603/73). Il contributo è annuale.
+Modalità di ricorso. Avverso il presente atto può presentarsi formale istanza di modifica o annullamento in autotutela direttamente al Consorzio di Bonifica dell’Oristanese (art. 112 R.D. 368/1904) mediante raccomandata A/R da inviarsi alla sede legale: Via Cagliari 170, 09170 Oristano, ovvero mediante PEC all’indirizzo protocollo.cbo@pec.it. entro 30 giorni dalla data di ricezione. Resta valida la facoltà per il destinatario di presentare ricorso alla Corte di giustizia tributaria di primo grado di Oristano entro 60 giorni dalla data di ricezione.
+Informativa sul Trattamento dei Dati Personali: Ai sensi e per gli effetti degli articoli 13 e 14 del Regolamento 679/2016/UE General Data Protection Regulation, informiamo che il Consorzio di Bonifica dell’Oristanese, titolare del trattamento dei dati personali, li utilizza esclusivamente per le finalità istituzionali previste dalla legge, anche quando comunicate a terzi. Il trattamento avviene anche mediante l’utilizzo di strumenti elettronici, con logistiche strettamente correlate alle predette finalità nel rispetto del D.lgs n. 196/2003 ss.mm.ii.
+Il Responsabile del Procedimento è il Direttore Generale del Consorzio, Dott. Maurizio Scanu.
+{firma}
+Il Direttore Generale
+Dott. Maurizio Scanu
+```
+
+L'IBAN, la scadenza, i termini di ricorso e il nome del responsabile vanno
+riconfermati dall'ufficio per ogni annualità. Le lettere riportano anche la sigla
+«DG/MS/aagg/CLF», qui non inclusa.

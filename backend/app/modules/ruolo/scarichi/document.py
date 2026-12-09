@@ -13,22 +13,32 @@ from app.modules.ruolo.services.tributi_reminder_service import (
     _find_chromium_binary,
 )
 
-TEMPLATE_VERSION = "scarichi-1"
+TEMPLATE_VERSION = "scarichi-2"
+SIGNATURE = "{firma}"
+# Institutional data printed on every page of the office letters, not legal wording.
+FOOTER = (
+    "Sede Legale: Via Cagliari, 170, 09170 - Oristano - Tel. 0783 3150 - C.F. 90022600952\\A "
+    "www.bonificaoristanese.it ~ protocollo.cbo@pec.it"
+)
 MISSING = "[Testo da definire a cura dell'ufficio]"
 CSS = (
     NOTICE_BRANDING_CSS
     + """
-@page { size: A4; margin: 14mm; }
+@page { size: A4; margin: 14mm 16mm 22mm;
+  @bottom-center { content: "FOOTER"; white-space: pre-wrap; font: 7.5pt Arial, sans-serif;
+    color: #172033; border-top: .5pt solid #172033; vertical-align: top; padding-top: 1.5mm; } }
 body { font: 10pt Arial, sans-serif; color: #172033; }
 table { width: 100%; border-collapse: collapse; margin: 4mm 0; }
 th, td { border-bottom: .5pt solid #ccd7e5; padding: 1.2mm; text-align: left; }
 td.n, th.n { text-align: right; white-space: nowrap; }
 thead { display: table-header-group; } tr { break-inside: avoid; }
-.recipient { margin: 8mm 0 8mm 95mm; } .text { white-space: pre-wrap; }
+.recipient { margin: 8mm 0 6mm 95mm; } .text { white-space: pre-wrap; text-align: justify; }
+.subject { margin: 6mm 0 4mm; } .signature { margin: 8mm 0 0 95mm; white-space: pre-wrap; }
+.amounts th, .amounts td { text-align: center; }
 .annex { break-before: page; } .annex table { font-size: 7.5pt; }
 .draft { position: fixed; top: 45%; left: 0; right: 0; text-align: center; font-size: 70pt;
   color: rgba(190, 30, 30, .16); transform: rotate(-30deg); }
-"""
+""".replace("FOOTER", FOOTER)
 )
 
 
@@ -108,9 +118,18 @@ def _texts(notice, pages, name: str) -> str:
         groups.setdefault(getattr(year, name) or MISSING, []).append(str(year.year))
     return "".join(
         (f"<h3>Anno {', '.join(years)}</h3>" if len(groups) > 1 else "")
-        + f'<p class="text">{escape(_filled(text, notice, pages))}</p>'
+        + _paragraphs(text, notice, pages)
         for text, years in groups.items()
     )
+
+
+def _paragraphs(text: str, notice, pages) -> str:
+    """What follows {firma} is the signature block, aligned as in the office letters."""
+    body, _, signature = text.partition(SIGNATURE)
+    result = f'<p class="text">{escape(_filled(body, notice, pages).strip())}</p>'
+    if signature.strip():
+        result += f'<p class="signature">{escape(_filled(signature, notice, pages).strip())}</p>'
+    return result
 
 
 def _number(notice) -> str:
@@ -119,20 +138,25 @@ def _number(notice) -> str:
     return f"<p><strong>Avviso n. {escape(notice.notice_number)}</strong></p>"
 
 
+def _amounts(notice, pages) -> str:
+    """One row as in the office letters: surface, one column per year, total."""
+    surfaces = list(dict.fromkeys(italian(payer.surface, 0) for _, _, payer in pages))
+    head = _row(
+        "Superficie (mq)", *(f"{year.year} (€)" for year, _, _ in pages), "Tot (€)", tag="th"
+    )
+    row = _row(
+        " / ".join(surfaces),
+        *(italian(payer.amount) for _, _, payer in pages),
+        italian(notice.total),
+    )
+    return f'<table class="amounts"><thead>{head}</thead><tbody>{row}</tbody></table>'
+
+
 def html(notice, pages) -> str:
     recipient = pages[-1][2].recipient
-    city = " ".join(filter(None, (recipient["cap"], recipient["city"])))
-    address = (notice.name, recipient["address"], city, recipient["pec"])
-    summary = "".join(
-        _row(
-            year.year,
-            year.act_reference,
-            italian(payer.surface, 0),
-            italian(payer.amount),
-            numeric=(2, 3),
-        )
-        for year, _, payer in pages
-    )
+    city = " - ".join(filter(None, (recipient["cap"], recipient["city"])))
+    address = ("Spett.le", notice.name, recipient["address"], city)
+    pec = f"<br>pec: {escape(recipient['pec'])}" if recipient["pec"] else ""
     years = ", ".join(str(year.year) for year, _, _ in pages)
     annexes = (
         ""
@@ -143,15 +167,14 @@ def html(notice, pages) -> str:
     return (
         f'<!doctype html><html lang="it"><meta charset="utf-8"><style>{CSS}</style><body>{draft}'
         f"{notice_header_html()}"
-        f'<div class="recipient">{"<br>".join(escape(line) for line in address if line)}<br>'
-        f"CF/P.IVA {escape(notice.tax_code)}</div>"
-        f"<h2>Contributi per scarichi su canali consortili, anno {years}</h2>"
+        f'<div class="recipient">{"<br>".join(escape(line) for line in address if line)}'
+        f"{pec}<br>CF/P.IVA {escape(notice.tax_code)}</div>"
         f"{_number(notice)}"
-        f"{_texts(notice, pages, 'notice_text')}"
-        f"<table><thead>{_row('Anno', 'Atto', 'Superficie mq', 'Importo €', tag='th', numeric=(2, 3))}"
-        f"</thead><tbody>{summary}</tbody></table>"
-        f"<p><strong>Totale € {italian(notice.total)}</strong></p>"
-        f"{_texts(notice, pages, 'payment_text')}{annexes}"
+        f'<p class="subject"><strong>OGGETTO: Concessione scarichi e Avviso di accertamento '
+        f"{years}</strong></p>"
+        f"{_texts(notice, pages, 'notice_text')}{_amounts(notice, pages)}"
+        f"{_texts(notice, pages, 'payment_text')}"
+        f"{annexes}"
         f"<p><small>Documento GAIA {notice.id}</small></p></body></html>"
     )
 
