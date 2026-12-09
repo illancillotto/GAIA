@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy import String, case, cast, func, or_, select, tuple_
 
+from app.models.application_user import ApplicationUser
 from app.modules.ruolo.models import RuoloAvviso, RuoloParticella, RuoloPartita
 from app.modules.ruolo.services.parcel_control_identity import source_identity, token
 
@@ -161,7 +162,7 @@ def tax_entry(parcel, partita, notice):
     }
 
 
-def history(db, identity: UUID, user_id: int):
+def history(db, identity: UUID, user: ApplicationUser):
     from .parcel_history_cadastre import cadastral_history
 
     reference, rows = parcel_rows(db, identity)
@@ -173,5 +174,5 @@ def history(db, identity: UUID, user_id: int):
         "first_year": entries[0]["year"],
         "last_year": entries[-1]["year"],
         "taxes": entries,
-        "cadastre": cadastral_history(db, rows, user_id),
+        "cadastre": cadastral_history(db, rows, user),
     }

@@ -1,5 +1,258 @@
 # Progress - GAIA Code Complexity Program
 
+## 2026-11-23 — Chiusura del ciclo sul Dettaglio Utenze
+
+- Le sei riduzioni portano `DetailContent` da 391/304 a 255/223 di
+  cognitiva/ciclomatica e da 1908 a 1693 righe effettive. Sommando pagina,
+  riga documento e classificazione, la cognitiva passa da 729 a 456 e la
+  ciclomatica da 723 a 578. Le segnalazioni passano da 16 errori e 6 warning
+  a 6 errori e zero warning. Restano sopra soglia cognitiva, ciclomatica e
+  lunghezza di `DetailContent`, oltre alla lunghezza del file e al numero di
+  `useState` e `useEffect` nella pagina.
+- Le 16 suite Utenze eseguono 357 test con copertura completa di ciascun file
+  runtime. I contatori V8 sono riportati come elementi coperti sul totale.
+
+| File | Istruzioni | Rami | Funzioni | Righe |
+| --- | ---: | ---: | ---: | ---: |
+| `app/utenze/[id]/page.tsx` | 530/530 | 441/441 | 169/169 | 489/489 |
+| `app/utenze/[id]/document-row.tsx` | 29/29 | 26/26 | 16/16 | 26/26 |
+| `lib/utenze-document-classification.ts` | 13/13 | 20/20 | 5/5 | 11/11 |
+
+I test attraversano la pagina per verificare form e payload API, filtri,
+visura e interazioni tra comandi documento e anteprima. La suite della
+classificazione controlla categorie, priorità e soglie di confidenza.
+Le richieste concorrenti dell’anteprima mantengono il comportamento
+precedente, documentato nel registro del dominio Utenze.
+
+La suite unitaria frontend completa supera 5780 test in 371 file. Passano
+anche i 18 smoke test, i 270 test del tooling di qualità, il typecheck
+dell’app e delle suite Utenze modificate e la build Next di produzione.
+ESLint sui file del ciclo passa senza segnalazioni. Il lint globale riporta
+35 warning in altri file. Il controllo di complessità confronta la modifica
+con il merge-base `a0385f5d`; la baseline cambia solo per i tre file runtime.
+
+## 2026-11-23 — Apertura e chiusura dell’anteprima Utenze
+
+- Prima della modifica `openPreviewFromBlob` misura 9/8/59 e `DetailContent`
+  256/224/1703 (cognitiva/ciclomatica/righe effettive). La pagina somma
+  429/531. L’unico warning della pagina riguarda la lunghezza del caricamento.
+- I 58 test dell’anteprima passano sul codice iniziale. Verificano lo stato
+  del download durante la conversione e dopo gli errori, la revoca degli URL,
+  la chiusura con pulsante o Escape e l’ordine degli aggiornamenti tardivi.
+- `IMPROVED`. Apertura, sostituzione e chiusura condividono il ripristino
+  dello stato di anteprima. Il documento da mostrare determina la visibilità
+  della finestra e lo stato di caricamento. I convertitori e la gestione dei
+  risultati asincroni mantengono la sequenza precedente.
+- `openPreviewFromBlob` scende a 8/7/49 e rientra nelle soglie.
+  `DetailContent` scende a 255/223/1693. La pagina somma 427/530 e passa
+  da 1 a 0 warning. Restano 6 segnalazioni di errore sulla pagina.
+- I 357 test delle 16 suite Utenze passano nel checkout e sulla copia di
+  `origin/main@a0385f5d` con le cinque riduzioni precedenti. La copertura
+  della pagina raggiunge il 100% su 530 istruzioni, 441 rami, 169 funzioni
+  e 489 righe in entrambi i checkout. Passano anche il controllo TypeScript,
+  ESLint della pagina e i 18 smoke test.
+
+## 2026-11-23 — Identificativo per la visura nel Dettaglio Utenze
+
+- Prima dell’intervento `getSubjectVisuraRequestState` misura 14/9 e
+  `DetailContent` 262/224 di cognitiva/ciclomatica. La pagina somma 441/531.
+- La visura usa il codice fiscale della persona anche in una scheda mista.
+  Per l’azienda ha precedenza la partita IVA, seguita dal codice fiscale.
+  Conservare etichetta, normalizzazione, intestazione di ripiego e stato
+  disabilitato in assenza di identificativo valido.
+- `IMPROVED`. Dopo aver selezionato l’identificativo, la pagina costruisce
+  la richiesta in un solo punto e usa il tipo già esposto dalla scheda visura.
+  La funzione passa da 14/9 a 8/9 e da 29 a 13 righe effettive. Nel componente
+  la cognitiva passa da 262 a 256 e nell’intero file da 441 a 429. La
+  ciclomatica resta rispettivamente 224 e 531, con 168 callable, 6 errori
+  e 1 warning sulla pagina.
+- I 52 test mirati della pagina e della scheda visura passano prima della
+  modifica. Due nuovi casi verificano la diversa precedenza degli
+  identificativi aziendali tra intestazione e visura e il blocco della
+  richiesta sul soggetto misto privo di codice fiscale personale.
+- I 357 test delle 16 suite Utenze passano nel checkout e sulla copia
+  di `origin/main@a0385f5d` con le quattro riduzioni precedenti.
+  Copertura della pagina al 100% su 443 rami, 538 istruzioni, 168 funzioni
+  e 497 righe. Passano typecheck, lint dei file toccati e 18 smoke test.
+
+## 2026-11-23 — Decesso manuale nella scheda Utenze
+
+- Prima dell’intervento `handleSave` misura 19/11 e `DetailContent` 275/232
+  di cognitiva/ciclomatica. La pagina somma 469/549.
+- Il form carica data e comune di decesso anche quando la casella è
+  disattivata. Attivarla conserva entrambi i valori, disattivarla li
+  svuota. Il salvataggio invia i due valori solo nello stato deceduto
+  e rappresenta ogni campo assente con `null`.
+- `IMPROVED`. Data e comune usano la stessa lista nel caricamento, nel
+  reset e nel payload. La casella applica una sola transizione per i due
+  campi e la modalità modifica ne controlla l’abilitazione.
+- `handleSave` passa a 13/8 e rientra nelle soglie. `DetailContent` scende a
+  262/224 e la pagina a 441/531, con gli stessi 168 callable. I warning
+  della pagina scendono da 3 a 1 e gli errori restano 6.
+- I 43 test della scheda passano sul codice iniziale, inclusi i due casi
+  aggiunti per i dati parziali già presenti. Dopo la modifica passano i
+  355 test delle 16 suite Utenze sia nel checkout sia nella copia di
+  `origin/main@a0385f5d` con i tre interventi precedenti. Copertura della
+  pagina in entrambi: 443/443 rami, 544/544 statement, 168/168 funzioni,
+  504/504 righe.
+- Superati typecheck, lint dei file modificati, 18 smoke test, build Next
+  e controllo globale della complessità. Il ratchet passa in entrambi i
+  checkout rispetto al rispettivo merge-base con `origin/main`.
+  Nel report globale i warning passano da 2946 a 2944 e gli errori restano 1889.
+
+## 2026-11-23 — Riga documento nel Dettaglio Utenze
+
+- Prima della modifica il callback di `group.items.map` misura 18/18/109
+  (cognitiva/ciclomatica/LOC), `DetailContent` 292/248/1818 e la pagina
+  somma 524 di cognitiva e 607 di ciclomatica. I 91 test di anteprima e
+  mutazioni passano.
+- Perimetro: rendering della singola riga dei documenti associati. Conservare
+  la chiave ID/percorso NAS, l'ordine delle opzioni, le note opzionali,
+  l'attivazione da tastiera e il comportamento dei comandi annidati.
+  Classificazione e rimozione richiedono un ID persistito. Un documento NAS
+  senza ID resta visibile nell’elenco. Il comando Preview segnala che manca
+  l’identificativo e la selezione del tipo non produce scritture.
+- `IMPROVED`. La riga riusa le otto opzioni del caricamento manuale,
+  gestisce il clic dei pulsanti in un solo punto e mostra in ordine le
+  sole note presenti. La pagina continua a gestire le chiamate API e lo
+  stato della conferma di rimozione.
+- `DetailContent` scende a 275/232/1723 e `DocumentRow` misura 6/6/41.
+  Sommando pagina e nuovo file, la cognitiva scende da 524 a 487 e la
+  ciclomatica da 607 a 581. Gli errori passano da 10 a 6 e i warning da
+  5 a 3. Tutte le segnalazioni residue appartengono alla pagina.
+- I 353 test delle 16 suite Utenze passano sia nel checkout sia sulla
+  copia di `origin/main@a0385f5d` con le due riduzioni Utenze precedenti.
+  La pagina copre 459/459 rami e il nuovo file 26/26. Entrambi raggiungono
+  il 100% anche su istruzioni, funzioni e righe. Passano inoltre typecheck,
+  ESLint dei due file e i 18 smoke test del frontend.
+
+## 2026-11-23 — Anteprima documenti nel Dettaglio Utenze
+
+- Secondo intervento su `DetailContent`, dopo il refactoring anagrafico.
+  Prima della modifica il componente misura 304/260/1831 e
+  `openPreviewFromBlob` 11/10/73 (cognitiva/ciclomatica/LOC).
+  Il file pagina somma 538 di cognitiva e 621 di ciclomatica.
+- Perimetro: selezione e visualizzazione del formato di anteprima. Conservare
+  disponibilità del link di download durante la conversione e dopo un errore,
+  messaggi di caricamento ed errore indipendenti, sei formati, limiti sulle
+  tabelle, precedenza dei risultati asincroni, chiusura e revoca URL.
+- `IMPROVED`. Il formato rilevato viene pubblicato una sola volta, dopo
+  l'eventuale conversione di DOCX, foglio di calcolo o testo. Un unico
+  controllo di caricamento ed errore determina il formato visualizzabile.
+  Il link di download resta legato alla disponibilità dell'URL.
+- `DetailContent` scende a 292/248/1818, `openPreviewFromBlob` a 9/8/59.
+  Il file passa da 538/621 a 524/607 di cognitiva/ciclomatica, con gli stessi
+  175 callable. I warning scendono da 6 a 5 e gli errori restano 10.
+- I 58 test di anteprima passano sul codice iniziale. Dopo la modifica
+  passano i 353 test delle 16 suite Utenze. La pagina raggiunge 553/553
+  statement, 490/490 rami, 175/175 funzioni e 513/513 righe. Restano
+  coperti i casi in cui un risultato tardivo della prima richiesta arriva
+  dopo l'apertura del secondo documento.
+- Anche sulla copia di `origin/main@a0385f5d` con il primo intervento Utenze
+  applicato passano 353 test, con gli stessi contatori e build Next completata.
+  Typecheck, ESLint della pagina, 18 smoke test e ratchet globale superati.
+  Nel report complessivo restano 1893 errori e i warning passano da 2949 a
+  2948. Il componente resta sopra soglia. Un candidato per un intervento
+  successivo è il rendering delle righe documento (18 di cognitiva, 18 di
+  ciclomatica e 109 LOC).
+
+## 2026-11-23 — Dettaglio Utenze, scheda soggetto
+
+- `IMPROVED` su `743b21c1`. Per `DetailContent` cognitiva/ciclomatica/LOC
+  passano da 391/304/1908 a 304/260/1831. Il caricamento dei campi passa da
+  51/24/44 a 14/9/29, il salvataggio da 57/27/53 a 19/11/37. Sommando
+  pagina e classificazione documenti, cognitiva 729 → 549 e ciclomatica
+  723 → 637. Nel perimetro gli errori dello scanner scendono da 16 a 10
+  e i warning restano 6. La pagina è ancora sopra soglia.
+- Caricamento e salvataggio condividono l’elenco dei campi modificabili per
+  persona e azienda. I test verificano stringhe vuote, null, zeri iniziali,
+  spazi, decesso e payload dei soggetti importati senza classificazione.
+  I primi nove casi sul runtime originale portavano i rami da 480/614 a
+  518/614. La candidata anagrafica isolata aveva ancora 95 rami scoperti.
+- Sul perimetro esteso si verificano ricerca, ordinamento e filtri documenti,
+  ultima visura, richieste embedded, conferma di una visura dopo un cambio
+  soggetto, registro attività, metadati, NAS, pagamenti e risposta ANPR
+  tardiva. I valori predefiniti di categoria, priorità ed etichetta dei
+  documenti sono verificati anche in assenza dei metadati di classificazione.
+- La scheda crea i gestori solo quando esistono i dati necessari. La
+  cancellazione richiede un documento persistito e la password. L’anteprima
+  conserva il nome del file; il riconoscimento del formato usa la funzione
+  condivisa. Il gestore Escape mantiene la precedenza dell’anteprima quando
+  entrambe le modali sono aperte.
+- Vitest/V8 con le 16 suite Utenze copre l’intera pagina (564 statement,
+  505 rami, 175 funzioni, 524 righe) e il modulo classificazione (13, 20,
+  5 e 11). Soglie ed esclusioni restano quelle del repository. I test NAS
+  attendono il ritorno in sola lettura prima di riaprire la modifica,
+  riprendendo le attese già presenti su `origin/main`.
+- Passano i 353 test Utenze nel checkout e su una copia di
+  `origin/main@a0385f5d`, con gli stessi contatori V8. Verificati anche
+  i 18 smoke test, i 270 test del tooling, ESLint sui file toccati, typecheck
+  del progetto e delle suite modificate e build Next di produzione isolata.
+  Il ratchet globale contro il merge-base è passato in entrambi i checkout.
+  Il report di lavoro ora conta 1893 errori e 2949 warning su 1965 file.
+- Baseline rigenerata su `origin/main` dopo il ratchet. Le sole voci file
+  e callable cambiate sono la pagina e il nuovo modulo di classificazione.
+  Il checkout di lavoro conserva la sua baseline storica e le modifiche
+  concorrenti. Il grafo del frontend è stato aggiornato con pruning.
+## 2026-11-23 — Audit globale e filtri giorno nella matrice Presenze
+
+- Checkout `743b21c1` con le riduzioni Bonifica e Operazioni già presenti.
+  Report AST completo: 1963 file, 22641 callable, 1900 segnalazioni error e
+  2951 warning, zero errori di parsing. I primi tre callable per cognitiva
+  sono dettaglio Utenze (391), anomalie Catasto (390) e Presenze giornaliere
+  (360). I primi tre file per somma delle cognitive sono il repository Tributi
+  (1335), Presenze giornaliere (1047) e il servizio terreni Capacitas (985).
+- Gate preliminari sui tre massimi, con Vitest/V8 e le suite che montano le
+  pagine: dettaglio Utenze 83,33% statement e 78,17% rami, anomalie Catasto
+  96,74% e 89,92%, Presenze giornaliere 100% su statement, rami, funzioni e
+  righe (1039/1109/309/857 elementi). Le due soglie UI sotto il 100% sono
+  fallite sul codice iniziale. Per Tributi 210 test verdi e coverage del file
+  1822/1822 statement, 686/686 rami. Il riepilogo Tributi (54/39) resta
+  candidato per il maggior debito aggregato del repository.
+- Scelto il massimo callable fra i tre con copertura completa:
+  `PresenzeGiornalierePage` (360/316, 1945 LOC). Slice limitata ai due
+  pulsanti di filtro giornaliero: conteggi positivi, ordine anomalie/richieste,
+  testi, colori, cambio giorno/categoria, deselezione, focus DOM e segnaposto.
+- `IMPROVED`. La pagina delega a `DayFocusButtons` la visualizzazione
+  dei conteggi e il toggle del filtro. Nel callable principale cognitiva
+  360 → 347, ciclomatica 316 → 303, LOC 1945 → 1901. Sommando pagina e
+  componente, cognitiva 1047 → 1022, ciclomatica 1191 → 1168, LOC
+  2801 → 2792. Il nuovo componente è sotto tutte le soglie. Nel report
+  globale cambiano solo i due file: error 1900 → 1899, warning 2951 → 2949.
+- 503 test Presenze passati, inclusa la conservazione del nodo DOM e del
+  focus da tastiera quando scompare il pulsante adiacente. Coverage completa
+  su tutti e due i file: 1037 statement, 1087 rami, 311 funzioni, 855 righe.
+  Typecheck, 18 smoke test, 270 test del tooling e lint superati. Il lint
+  della pagina conserva tre warning già presenti prima. Build Next di
+  produzione completata su `origin/main@a0385f5d` con la slice isolata.
+- Ratchet sull'intero scope superato contro il merge-base sia nel checkout
+  storico sia su origin/main. Il confronto con soli due file aveva associato
+  per nome `isSelected` al callable del modulo Poste escluso dalla scansione.
+  Nel confronto completo entrambi i file sono presenti e i finding sono zero.
+  Grafo frontend ricostruito con pruning dei simboli rimossi.
+- Baseline rigenerata esplicitamente nella copia isolata di origin/main con
+  Python 3.11.15: cambiano le metriche di pagina e componente. La baseline
+  storica del checkout condiviso rimane intatta.
+
+### Priorità dal report globale del 2026-11-23
+
+Checkout `743b21c1`, con Bonifica e Operazioni già ridotti. Prima della
+slice Presenze, lo scanner ha misurato 1963 file e 22641 callable.
+Nel frontend i tre massimi per funzione sono `DetailContent` (391 cognitiva,
+304 ciclomatica), `CatastoAnomaliePageContent` (390/342) e
+`PresenzeGiornalierePage` (360/316). Nel backend il massimo è
+`fuel_analytics` (217/148), nel worker `run_autodoc_sync_job_by_id` (122/46).
+
+| File con maggior debito cumulato prima della slice | Somma cognitiva | Segnalazioni error |
+| --- | ---: | ---: |
+| `backend/app/modules/ruolo/tributi_repositories.py` | 1335 | 58 |
+| `frontend/src/app/presenze/giornaliere/page.tsx` | 1047 | 11 |
+| `backend/app/services/elaborazioni_capacitas_terreni.py` | 985 | 42 |
+| `frontend/src/features/organigramma/organigramma-workspace.tsx` | 831 | 32 |
+| `frontend/src/app/catasto/anomalie/page.tsx` | 794 | 11 |
+
+Per anomalie Catasto la copertura misurata nell’audit era 89,92% dei rami.
+
 ## 2026-11-17 — Fallback intenti Wiki
 
 - Turno precedente `PROGRESS` per caratterizzazione e candidato autosync

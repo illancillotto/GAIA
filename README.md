@@ -558,7 +558,8 @@ Archiviazione e retention CED:
 - eseguire prima del deploy e almeno una volta al giorno tramite scheduler operativo del server, dopo aver verificato che `/mnt/gaia-archive` sia montato.
 - `./scripts/backup-gaia-db-to-hdd.sh` crea ogni notte il dump sul disco di backup. `./scripts/move-gaia-backups-to-nas.sh` gestisce la retention: ultimo dump su `/mnt/gaia-archive/gaia/latest-db`, ultimi 14 sul disco di backup, copia giornaliera in `Settore Catasto/CED - SIT/GAIA/daily-db` con gli ultimi 14 e poi uno a settimana fino a 30 giorni. Senza `--apply` mostra il piano; un dump lascia il disco di backup solo dopo aver riletto la copia dal NAS e confrontato lo SHA-256, e nulla viene eliminato se l'ultimo backup e vecchio;
 - `--storico FILE` sposta un singolo dump pre-rilascio in `CED - SIT/GAIA/storici`, dove non c'e retention;
-- `./scripts/check-gaia-backups.sh` controlla ogni mattina eta dell'ultimo backup, copie su NAS e SSD e spazio dei dischi. Scrive ad `ALERT_EMAIL` tramite il servizio email di `gaia-backend` se c'e un problema e, come conferma, ogni lunedi;
+- sul CED il backup parte alle 00:30; il trasferimento sul NAS gira tra le 19:00 e le 22:00, quando il NAS e acceso, e viene interrotto alle 22:00 se non ha finito; il controllo email parte alle 22:15;
+- `./scripts/check-gaia-backups.sh` controlla ogni sera eta dell'ultimo backup, copie su NAS e SSD e spazio dei dischi. Scrive ad `ALERT_EMAIL` tramite il servizio email di `gaia-backend` se c'e un problema e, come conferma, ogni lunedi;
 - lo script usa `smbclient` con `~/.config/gaia-backup/nas-smb.credentials` (permessi `600`) e termina con errore se l'ultimo backup ha piu di 36 ore. I dump contengono dati personali: la cartella NAS deve essere accessibile solo agli amministratori GAIA.
 
 Modello operativo:

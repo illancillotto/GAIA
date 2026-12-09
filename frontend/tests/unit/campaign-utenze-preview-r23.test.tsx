@@ -197,6 +197,69 @@ describe("R23 actual public preview selection", () => {
     expect(api.downloadUtenzeDocumentBlob).not.toHaveBeenCalled();
     expect(api.createElaborazioneRichiesta).not.toHaveBeenCalled();
   });
+  test("opening the type selector in edit mode does not open the preview", async () => {
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Modifica" }));
+    fireEvent.click(screen.getByRole("button", { name: "Abilita modifica" }));
+    fireEvent.click(within(row("report.PDF")).getByRole("combobox"));
+    expect(api.downloadUtenzeDocumentBlob).not.toHaveBeenCalled();
+    expect(screen.queryByText("Anteprima documento")).toBeNull();
+  });
+
+  test("selects the newest Catasto visura and ignores navigation keys on older documents", async () => {
+    const catasto = ["2025-02-01", "2025-03-01", "2025-01-01"].map((date, index) => ({
+      ...catastoFixture(), created_at: date, id: date, filename: date + ".pdf",
+      codice_fiscale: null, subalterno: String(index + 1),
+    }));
+    await ready([], catasto);
+    const oldestRow = row("2025-01-01.pdf", "Correlazioni Catasto");
+    expect(oldestRow).toHaveTextContent("CF non disponibile");
+    expect(oldestRow).toHaveTextContent("Sub. 3");
+    fireEvent.keyDown(oldestRow, { key: "ArrowDown" });
+    expect(api.downloadCatastoDocumentBlob).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Visualizza visura" }));
+    await pdf("2025-03-01.pdf");
+    expect(api.downloadCatastoDocumentBlob).toHaveBeenCalledWith("campaign-token", "2025-03-01");
+  });
+
+  test("groups documents by priority, expands the list and combines text and category filters", async () => {
+    const groups = [
+      ["legal_action", "Azioni legali", 100], ["delivery_proof", "Prove invio", 80],
+      ["internal_practice", "Pratiche interne", 40], ["other", "Varie", 10],
+      ["custom", "Allegati", 10], ["contract", "Contratti", 50],
+    ] as const;
+    const documents = groups.map(([key, label, priority], index) => documentFixture({
+      id: key, filename: key + ".pdf", nas_path: "/archive/" + key, smart_priority: priority,
+      smart_category_label: label, smart_category: key, smart_confidence: 0.7,
+      smart_reason: "archivio", content_classification_status: "failed",
+      content_reason: index === 0 ? "notifica" : null, content_excerpt: index === 1 ? "consegna" : null,
+      content_classification_error: index === 5 ? "testo assente" : null,
+    }));
+    await ready(documents);
+    expect(screen.getByText("Visualizzati 5 documenti su 6.")).toBeVisible();
+    expect(screen.queryByText("other.pdf")).toBeNull();
+    expect(row("legal_action.pdf")).toHaveTextContent("Formula: archivio");
+    expect(row("legal_action.pdf")).toHaveTextContent("confidenza media");
+    expect(row("legal_action.pdf")).toHaveTextContent("Contenuto: notifica");
+    expect(row("delivery_proof.pdf")).toHaveTextContent("consegna");
+    expect(row("contract.pdf")).toHaveTextContent("Nota: testo assente");
+    fireEvent.click(screen.getByRole("button", { name: "Mostra altri 1 documenti" }));
+    expect(screen.getByText("other.pdf")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Mostra meno" }));
+    expect(screen.queryByText("other.pdf")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Azioni legali 1/ }));
+    expect(screen.getByText("1 documenti su 6")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Tutti 6/ }));
+    const search = screen.getByRole("searchbox", { name: "Cerca documenti associati" });
+    fireEvent.change(search, { target: { value: "  CONSEGNA " } });
+    expect(await screen.findByText("1 documenti su 6")).toBeVisible();
+    expect(row("delivery_proof.pdf")).toBeVisible();
+    fireEvent.change(search, { target: { value: "nessun risultato" } });
+    expect(await screen.findByText("Nessun documento corrisponde al filtro impostato.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Azzera filtri" }));
+    expect(screen.getByText("Visualizzati 5 documenti su 6.")).toBeVisible();
+  });
+
   test("real latest-visura card previews an existing document without a visura request", async () => {
     await ready([], [catastoFixture()]);
     fireEvent.click(screen.getByRole("button", { name: "Visualizza visura" }));

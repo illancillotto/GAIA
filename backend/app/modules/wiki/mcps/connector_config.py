@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -13,6 +14,18 @@ from .oauth_provider import https_url
 
 OAUTH_PATH = "/api/wiki/mcp/connector/oauth"
 DATA_PATH = "/api/wiki/mcp/connector/data"
+
+
+class ConnectorSource(StrEnum):
+    SYNTHETIC = "synthetic"
+    PRODUCTION_SUMMARIES = "production-summaries"
+
+    @property
+    def resource_name(self):
+        return {
+            self.SYNTHETIC: "GAIA Synthetic Data MCP",
+            self.PRODUCTION_SUMMARIES: "GAIA Production Summaries MCP",
+        }[self]
 
 
 def approved_client(item):
@@ -40,6 +53,7 @@ class ConnectorConfig:
     requests_per_minute: int = 60
     tools_per_minute: int = 20
     oauth_policy: OAuthPolicy = field(default_factory=OAuthPolicy)
+    source: ConnectorSource = ConnectorSource.SYNTHETIC
 
     def __post_init__(self):
         issuer = urlsplit(https_url(self.issuer))
@@ -60,13 +74,27 @@ class ConnectorConfig:
         if self.clients_file.stat().st_size > 65536:
             raise ValueError("Client configuration too large")
         try:
-            clients = [approved_client(item) for item in json.loads(self.clients_file.read_text())]
+            clients = self.parse_clients(self.clients_file.read_text())
         except (ValueError, TypeError):
             raise ValueError("Invalid approved clients configuration") from None
         approved = {client.client_id: client for client in clients}
         if not approved or len(approved) != len(clients):
             raise ValueError("Unique preapproved clients required")
         return approved
+
+    def parse_clients(self, content):
+        clients = [approved_client(item) for item in json.loads(content)]
+        if self.source == ConnectorSource.PRODUCTION_SUMMARIES:
+            for client in clients:
+                client.client_name = (
+                    f"{client.client_name or client.client_id} · riepiloghi aggregati di produzione"
+                )
+        return clients
+
+    def store_path(self, path):
+        if self.source == ConnectorSource.SYNTHETIC:
+            return path
+        return path.parent / self.source / path.name
 
 
 def configuration(environ):
@@ -80,11 +108,18 @@ def configuration(environ):
         issuer=environ[prefix + "ISSUER"],
         resource=environ[prefix + "RESOURCE"],
         consent_url=environ[prefix + "CONSENT_URL"],
-        clients_file=Path(environ[prefix + "CLIENTS_FILE"]),
-        oauth_database=Path(environ[prefix + "DATABASE"]),
-        data_database=Path(environ["GAIA_MCP_CONNECTOR_DATA_DATABASE"]),
-        audit_database=Path(environ["GAIA_MCP_CONNECTOR_AUDIT_DATABASE"]),
+        **connector_paths(environ),
         requests_per_minute=int(environ.get("GAIA_MCP_CONNECTOR_REQUESTS_PER_MINUTE", "60")),
         tools_per_minute=int(environ.get("GAIA_MCP_CONNECTOR_TOOLS_PER_MINUTE", "20")),
         oauth_policy=OAuthPolicy.from_environment(environ),
+        source=ConnectorSource(environ.get("GAIA_MCP_CONNECTOR_SOURCE", "synthetic")),
     )
+
+
+def connector_paths(environ):
+    return {
+        "clients_file": Path(environ["GAIA_MCP_OAUTH_CLIENTS_FILE"]),
+        "oauth_database": Path(environ["GAIA_MCP_OAUTH_DATABASE"]),
+        "data_database": Path(environ["GAIA_MCP_CONNECTOR_DATA_DATABASE"]),
+        "audit_database": Path(environ["GAIA_MCP_CONNECTOR_AUDIT_DATABASE"]),
+    }
