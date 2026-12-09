@@ -10,15 +10,19 @@ export function readScarichi<T>(token: string, path: string): Promise<T> {
   return request<T>(`${BASE}${path}`, { headers: auth(token) });
 }
 
-export function sendScarichi<T>(token: string, method: "POST" | "PUT" | "PATCH", path: string, body: unknown = {}): Promise<T> {
+export function sendScarichi<T>(token: string, method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body: unknown = {}): Promise<T> {
   return request<T>(`${BASE}${path}`, { method, headers: auth(token), body: JSON.stringify(body) });
 }
 
-export function uploadScarichi<T>(token: string, path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
+/** Multipart POST: every part keeps the name the backend expects (`file`, `files`, `sha256`...). */
+export function uploadScarichiForm<T>(token: string, path: string, parts: Record<string, string | Blob>): Promise<T> {
   const body = new FormData();
-  body.append("file", file);
-  for (const [name, value] of Object.entries(fields)) body.append(name, value);
+  for (const [name, value] of Object.entries(parts)) body.append(name, value);
   return request<T>(`${BASE}${path}`, { method: "POST", headers: auth(token), body });
+}
+
+export function uploadScarichi<T>(token: string, path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
+  return uploadScarichiForm<T>(token, path, { file, ...fields });
 }
 
 export async function downloadScarichi(token: string, path: string, filename: string, ids?: string[]): Promise<void> {
@@ -31,4 +35,11 @@ export async function downloadScarichi(token: string, path: string, filename: st
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+/** Opens a PDF in a new tab: the token stays in the request, never in the address. */
+export async function previewScarichi(token: string, path: string): Promise<void> {
+  const url = URL.createObjectURL(await requestBlob(`${BASE}${path}`, { headers: auth(token) }));
+  window.open(url, "_blank", "noopener");
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

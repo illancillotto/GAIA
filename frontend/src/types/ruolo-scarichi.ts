@@ -56,9 +56,39 @@ export type RequestedPreview = {
   rows: { row: number; tax_code: string | null; year: number | null; amount: string | null; reference: string | null; name: string | null; status: RequestedStatus; message: string | null }[];
 };
 
+export type AttachmentKind = "detail" | "map" | "other";
+
+export type ScarichiAttachment = {
+  id: string; year: number; tax_code: string | null; kind: AttachmentKind; filename: string; source_archive: string | null; sha256: string;
+  size: number; pages: number; match_method: "tax_code" | "filename" | "manual" | string | null; match_note: string | null;
+  superseded_by: string | null; created_at: string;
+};
+
+export type UploadOutcome = { filename: string; error: string | null; id?: string; tax_code?: string | null; kind?: AttachmentKind };
+
+export type PecStatus = "unlinked" | "same" | "different" | "only_excel" | "only_utenze" | "missing";
+
+export type ScarichiRecipient = {
+  tax_code: string; name: string; subject_id: string | null; pec: string | null; utenze_pec: string | null; utenze_email: string | null;
+  pec_status: PecStatus; address: string | null; city: string | null; cap: string | null; province: string | null; postal_ready: boolean;
+  attachments: Record<AttachmentKind, number>; hold_reason: string | null;
+};
+
+export type SubjectPlan = {
+  tax_code: string; name: string; action: "link" | "create_company" | "create_person" | "manual";
+  surname?: string; first_name?: string; note?: string; subject_id?: string;
+};
+
+export type NoticeDelivery = {
+  messages: { id: string; channel: string; status: string; recipient: string | null }[];
+  poste: { id: string; lot_id: string; status: string; tracking_number: string | null }[];
+  notification_state: string | null;
+};
+
 export type ScarichiNotice = {
-  id: string; tax_code: string; name: string; total: string; status: string; sha256: string; protocol_reference: string | null;
-  cancel_reason: string | null; positions: { year: number; amount: string }[];
+  id: string; notice_number: string | null; register_document_id: string | null; tax_code: string; name: string; total: string; status: string;
+  sha256: string; protocol_reference: string | null; cancel_reason: string | null; positions: { year: number; amount: string }[];
+  attachments?: ScarichiAttachment[];
 };
 
 export type AuditRow = { id: number; action: string; entity: string; before: unknown; after: unknown; reason: string | null; actor_id: number; created_at: string };
