@@ -445,7 +445,7 @@ I giorni con almeno una timbratura sono 3.888 in entrambi: 3.512 identici, 376
 diversi. I doppioni distano dal gemello 0–4 minuti in 417 casi su 423, mai più
 di 9. La regola che riproduce il cartellino è quindi: **tra timbrature
 consecutive con lo stesso verso a meno di 5 minuti, tenere la prima**. Con
-questa regola le differenze residue sono 51 timbrature su 8.941 (0,6%).
+questa regola le differenze residue sono 54 timbrature su 8.941 (0,6%): le 51 sopra più i 3 casi in cui GAIA tiene la seconda.
 
 Dei 678 giorni INAZ con timbrature senza giornaliera GAIA, 658 sono di rapporti
 non collegati a un collaboratore GAIA. 20 sono di rapporti collegati: giorni che
