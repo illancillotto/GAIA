@@ -422,6 +422,25 @@ Se ComSql non restituisce l'intestazione con zero righe, la sonda registra
 l'errore: in quel caso servirà `TOP 1`, che legge una riga di dati personali e va
 autorizzato.
 
+### Esito della riconciliazione completa — 9 dicembre 2026, ore 22
+
+Overlay `gaia-ricon-presenze-worker:333179c2`, costruito sopra
+`gaia-asm2-presenze-worker:8e518d4f` (PR #59). Campi e giornate invariati
+rispetto all'esecuzione delle 17:50.
+
+**Timbrature.** Quota 0,989: 8.455 uguali, 7 riconosciute con
+`versoassegnato`, 54 mancanti in GAIA (44 da terminale, 10 `SW`), 33 solo GAIA;
+425 doppioni scartati. Giornate: 3.834 uguali, 62 diverse. Le 33 solo GAIA
+(erano 3 contando a mano) sono letture che la regola dei 5 minuti scarta e che
+il cartellino invece mostra: la regola va rifinita guardando il campione.
+Giornate INAZ con timbrature senza giornaliera GAIA: 658 di rapporti non
+collegati, 20 di rapporti collegati.
+
+**Anomalie.** OREM 241 in entrambi, 315 solo GAIA, 1 solo INAZ; TMBU 30, 76, 2;
+TMBE 19, 32, 2. Intervalli uguali 283 su 290. Nascoste nel self-service: STRNA
+837, ECCEV 4. Giornate INAZ con anomalie senza giornaliera GAIA: 121, tutte di
+rapporti non collegati.
+
 ### Esito della sonda — 9 dicembre 2026
 
 La policy è stata estesa alle 36 tabelle (copia in
