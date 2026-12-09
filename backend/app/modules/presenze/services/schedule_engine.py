@@ -23,6 +23,7 @@ from app.modules.presenze.services.inaz_minute_buckets import (
     inaz_special_day,
     reconcile_inaz_minute_buckets,
 )
+from app.modules.presenze.services.operai_corrected_direction import with_corrected_direction
 from app.modules.presenze.services.operai_daily_policy import (
     PENDING_PUNCH_REQUEST_SOURCE,
     AssignedDaySchedule,
@@ -167,14 +168,13 @@ def classify_daily_record(
         special_day = False
 
     individual_saturday = has_individual_saturday(record, template, rules)
+    operai_punches = with_corrected_direction(punches)
     policy = build_operai_day_policy(
         resolve_individual_operai_rule(collaborator, record, context.operai_rule_configs if context else None, individual_saturday),
-        record, punches, AssignedDaySchedule(template, matched_rules), individual_saturday,
+        record, operai_punches, AssignedDaySchedule(template, matched_rules), individual_saturday,
     )
     operai_quality = evaluate_operai_operational_quality(
-        collaborator,
-        record,
-        punches,
+        collaborator, record, operai_punches,
         operai_rule_configs=context.operai_rule_configs if context is not None else None,
         day_policy=policy,
     )
@@ -182,7 +182,7 @@ def classify_daily_record(
         if holiday is None:
             special_day = False
         worked_buckets = classify_worked_minute_buckets(
-            punches,
+            operai_punches,
             matched_rules,
             special_day=special_day,
         )
