@@ -111,6 +111,18 @@ def test_requires_a_known_workday_without_work(kwargs):
     assert not values(synthetic(), **kwargs).get("avventizio_no_punches")
 
 
+def test_inaz_theoretical_minutes_stand_in_for_a_schedule_without_gaia_formula():
+    # 02/11/2026 CBO_3HOP "orario ridotto 3h per festivita": GAIA has no formula, INAZ expects 3h.
+    record = synthetic(teo_minutes=180, resolved_absence_cause="assenza_da_giustificare")
+    result = values(record, expected=None)
+    assert result["export_absence_code"] == "AG"
+    assert result["operational_expected_minutes"] == 180
+    assert values(record)["operational_expected_minutes"] == 420
+    assert "export_absence_code" not in values(synthetic(teo_minutes=None), expected=None)
+    assert "export_absence_code" not in values(record, expected=None, special=True)
+    assert "export_absence_code" not in values(record, quality=False)
+
+
 def test_relationship_validity_and_expiry_override_legacy_profile():
     record = synthetic(employment_periods=[])
     assert employment_period_values(record) == {}
