@@ -512,6 +512,7 @@ backend/app/modules/utenze/
 frontend/src/app/utenze/
   page.tsx                    # Dashboard modulo
   [id]/page.tsx               # Scheda soggetto con documenti
+  [id]/document-row.tsx       # Riga documento, comandi e opzioni di tipo
   import/page.tsx             # Workspace import NAS / registro soggetti
   subjects/page.tsx           # Redirect legacy al workspace import
   visure-routing-anomalies/   # Monitor anomalie visure
@@ -538,6 +539,29 @@ Note architetturali operative:
 | `/utenze/[id]` | Scheda soggetto: dati anagrafici, lista documenti, audit log, storico snapshot persona, ANPR e integrazioni embedded |
 | `/utenze/import` | Workspace import NAS: selezione lettera, preview, conferma, storico job e sezione soggetti |
 | `/utenze/subjects` | Redirect legacy al workspace import |
+
+### Comportamento della scheda soggetto
+
+- La scheda si apre in sola lettura. Dopo la conferma di modifica, un campo
+  anagrafico opzionale svuotato viene salvato come `null`. Per le persone,
+  selezionare «Soggetto deceduto» conserva la data o il comune già presenti.
+  Deselezionarlo svuota entrambi i campi.
+- Per una visura personale serve il codice fiscale della persona, anche quando
+  la scheda contiene dati aziendali. Per un’azienda la richiesta usa prima la
+  partita IVA, poi il codice fiscale. Nell’intestazione della pagina il codice
+  fiscale ha precedenza. In assenza dell’identificativo richiesto il pulsante
+  della visura è disabilitato.
+- Nella lista documenti, priorità ed etichetta esplicite prevalgono. In loro
+  assenza il frontend cerca i valori della categoria, poi del tipo salvato e
+  infine di «Altro da classificare». La riga consente di aprire l’anteprima
+  con clic, Invio o spazio. Un documento NAS senza ID resta visibile, ma il
+  comando Preview segnala l’identificativo mancante. Analisi del contenuto
+  e rimozione richiedono un ID. La rimozione richiede anche modalità modifica
+  e conferma con password.
+- L’anteprima mostra PDF, immagini, DOCX, fogli di calcolo e testo. Per i fogli
+  presenta al massimo tre schede e 25 righe per scheda. Negli altri formati
+  offre il download. Appena ricevuto il file, il download è disponibile anche
+  durante la conversione e in caso di errore del convertitore.
 
 ---
 
