@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecord
 
+from .inaz_hr_anomaly_match import compare_anomalies, load_gaia_anomalies
 from .inaz_hr_causal_fit import fit_field, formula
 from .inaz_hr_month import CATALOGS, month_bounds, read_dataset
 from .inaz_hr_punch_match import compare_punches, load_gaia_punches
@@ -83,6 +84,7 @@ def load_gaia(db, month):
         "collaboratori": [collaborator_row(person) for person in people],
         "giornaliere": [record_row(person_id, record) for person_id, record in rows],
         "timbrature": load_gaia_punches(db, start, end),
+        "anomalie": load_gaia_anomalies(db, start, end),
     }
 
 
@@ -116,6 +118,19 @@ def punch_stamps(rows):
             text(row["verso"]).upper(),
             text(row["verso_assegnato"]).upper(),
             text(row["tipo"]).upper(),
+        )
+
+
+def anomaly_rows(rows):
+    for row in rows:
+        start, end = parse_number(row["dalle"]), parse_number(row["alle"])
+        yield (
+            text(row["rapporto"]),
+            parse_day(row["giorno"]),
+            text(row["codice"]).upper(),
+            None if start is None else int(start),
+            None if end is None else int(end),
+            text(row["nascosta_self_service"]).upper() == "SI",
         )
 
 
@@ -245,6 +260,9 @@ def reconcile(month, inaz, gaia):
         "timbrature": compare_punches(
             punch_stamps(inaz["timbrature"]), gaia["timbrature"], links, gaia_days
         ),
+        "anomalie": compare_anomalies(
+            anomaly_rows(inaz["anomalie"]), gaia["anomalie"], links, gaia_days
+        ),
     }
 
 
@@ -297,6 +315,11 @@ def summary_lines(report):
     yield f"timbrature quota {punches['quota']} giorni {punches['giorni']}"
     yield f"timbrature esiti {punches['timbrature']} doppioni {punches['doppioni_scartati']}"
     yield f"timbrature senza giornaliera {punches['giorni_inaz_senza_giornaliera']}"
+    anomalies = report["anomalie"]
+    yield f"anomalie giorni {anomalies['giorni']} intervalli {anomalies['intervalli']}"
+    yield f"anomalie codici {anomalies['codici']}"
+    yield f"anomalie nascoste nel self-service {anomalies['nascoste_self_service']}"
+    yield f"anomalie senza giornaliera {anomalies['giorni_inaz_senza_giornaliera']}"
 
 
 def reconciler(month, session_factory):

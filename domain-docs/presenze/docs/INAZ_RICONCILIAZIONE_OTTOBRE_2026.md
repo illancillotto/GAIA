@@ -164,6 +164,12 @@ tolleranza; se non la trova, si prova il verso di `versoassegnato`. Le
 giornate senza giornaliera GAIA si contano a parte. Il report conserva un
 campione di 20 giorni diversi con i minuti di INAZ e di GAIA.
 
+**Anomalie.** La query `anomalie.sql` legge `pr_rapp_giornortp_stato` con la
+data della giornata e il flag `nascondiss` del catalogo. I codici nascosti nel
+self-service si contano a parte; gli altri si confrontano per giornata e codice
+con le anomalie salvate dallo scraper in `raw_payload_json`, con dalle/alle
+vuoti letti come 00:00. Il report conserva un campione di 20 giornate diverse.
+
 **Profilo causali.** Per ogni causale: descrizione, righe, distribuzione di
 `unita`, `divisore` e `forzatura`. Serve a capire le unità e le rettifiche
 manuali prima di fissare una conversione.
@@ -184,6 +190,9 @@ manuali prima di fissare una conversione.
 | `timbrature.quota` | timbrature uguali sul totale confrontato | ≥ 0,99 |
 | `timbrature.timbrature` | uguali, `verso_assegnato`, `mancanti_in_gaia_<tipo>`, `solo_gaia` | mancanti e solo GAIA vicini a zero |
 | `timbrature.giorni_inaz_senza_giornaliera` | giorni INAZ con timbrature e senza giornaliera GAIA, per rapporto collegato o no | `collegato` = 0 |
+| `anomalie.codici` | per codice: in entrambi, solo GAIA (risolte dopo lo scraper), solo INAZ | solo INAZ vicino a zero |
+| `anomalie.intervalli` | dalle/alle uguali o diversi nei codici in entrambi | diversi vicino a zero |
+| `anomalie.nascoste_self_service` | codici che il cartellino self-service non mostra (STRNA, ECCEV) | informativo |
 | `causali` | unità, divisori, forzature | unità coerente con la conversione scelta |
 
 Soglie e decisioni vanno confermate da chi gestisce le Presenze: sono proposte,

@@ -71,7 +71,22 @@ def seed(factory):
         db.flush()
         db.add_all(
             [
-                day(ADA, date(2026, 10, 1), id=ADA_DAY, ordinary_minutes=390, absence_minutes=0),
+                day(
+                    ADA,
+                    date(2026, 10, 1),
+                    id=ADA_DAY,
+                    ordinary_minutes=390,
+                    absence_minutes=0,
+                    raw_payload_json={
+                        "detail_anomalies": [
+                            {
+                                "anomaliagiornata": "OREM-Ore mancanti",
+                                "dalle": "07:30",
+                                "alle": "08:00",
+                            }
+                        ]
+                    },
+                ),
                 day(ADA, date(2026, 10, 2), schedule_code="XX", absence_minutes=390),
                 day(
                     BRUNO,
@@ -129,6 +144,10 @@ def inaz_data():
             punch("3", "10", "2026-10-01 00:00:00", "840", "U"),
             punch("4", "15", "2026-10-01 00:00:00", "x", "E"),
         ],
+        "anomalie": [
+            anomaly("1", "10", "2026-10-01 00:00:00", "OREM", "450", "480", "NO"),
+            anomaly("2", "10", "2026-10-01 00:00:00", "STRNA", "840", "900", "SI"),
+        ],
         "orari": [
             {"id_orario": "7", "codice": "OPE0613", "descrizione": "operai"},
             {"id_orario": "9", "codice": "IMP", "descrizione": "impiegati"},
@@ -141,6 +160,18 @@ def inaz_data():
                 "codice_inaz": "",
             }
         ],
+    }
+
+
+def anomaly(row, rapporto, giorno, codice, dalle, alle, nascosta):
+    return {
+        "id_riga": row,
+        "rapporto": rapporto,
+        "giorno": giorno,
+        "codice": codice,
+        "dalle": dalle,
+        "alle": alle,
+        "nascosta_self_service": nascosta,
     }
 
 
@@ -246,6 +277,7 @@ def test_conflict_between_key_and_code_is_reported():
         ],
         "giornaliere": [],
         "timbrature": [],
+        "anomalie": [],
     }
     report = rec.reconcile("2026-10", inaz_data(), gaia)
     assert report["identita"]["conflitti_kint_matricola"] == [
@@ -271,7 +303,15 @@ def test_collect_save_and_print(tmp_path, monkeypatch, capsys):
     factory = session_factory()
     seed(factory)
     asyncio.run(rec.reconciler("2026-10", factory)(SimpleNamespace(private=tmp_path)))
-    assert calls == ["rapporti", "giornate", "movimenti", "orari", "causali", "timbrature"]
+    assert calls == [
+        "rapporti",
+        "giornate",
+        "movimenti",
+        "orari",
+        "causali",
+        "timbrature",
+        "anomalie",
+    ]
     saved = tmp_path / "hr-riconciliazione-2026-10.json"
     assert saved.stat().st_mode & 0o777 == 0o600
     assert json.loads(saved.read_text())["month"] == "2026-10"
@@ -280,6 +320,8 @@ def test_collect_save_and_print(tmp_path, monkeypatch, capsys):
     assert "absence_minutes giorni 2 = ORETEO - ORD 1.0" in out
     assert "timbrature quota 1.0 giorni {'uguali': 1}" in out
     assert "doppioni 1" in out
+    assert "anomalie codici {'OREM:entrambi': 1}" in out
+    assert "anomalie nascoste nel self-service {'STRNA': 1}" in out
     assert "0001" not in out
 
 

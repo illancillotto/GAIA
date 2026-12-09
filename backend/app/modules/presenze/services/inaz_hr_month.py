@@ -24,6 +24,7 @@ CATALOGS = {
     "orari": "id_orario codice descrizione",
     "causali": "id_causale codice descrizione codice_inaz",
     "timbrature": "id_riga rapporto giorno minuto verso verso_assegnato tipo",
+    "anomalie": "id_riga rapporto giorno codice dalle alle nascosta_self_service",
 }
 GROUPS = {
     "I": "impiegati",
