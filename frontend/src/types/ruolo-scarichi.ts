@@ -79,10 +79,18 @@ export type SubjectPlan = {
   surname?: string; first_name?: string; note?: string; subject_id?: string;
 };
 
+export type DeliveryMessage = {
+  id: string; channel: "pec" | "email"; state: string; recipient: string | null;
+  last_event: { kind: string; at: string } | null; last_receipt: { kind: string; at: string } | null;
+};
+
 export type NoticeDelivery = {
-  messages: { id: string; channel: string; status: string; recipient: string | null }[];
-  poste: { id: string; lot_id: string; status: string; tracking_number: string | null }[];
   notification_state: string | null;
+  pec: { recipient: string | null; blocker: string | null };
+  channels: {
+    pec: DeliveryMessage[]; email: DeliveryMessage[];
+    poste: { id: string; lot_id: string; status: string; tracking_number: string | null }[];
+  };
 };
 
 export type ScarichiNotice = {

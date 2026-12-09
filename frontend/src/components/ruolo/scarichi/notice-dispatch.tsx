@@ -30,6 +30,8 @@ export function sendable(notice: ScarichiNotice): boolean {
 }
 
 type Channel = "pec" | "email";
+
+export const messagePath = (id: string) => `/ruolo/scarichi/comunicazioni/${id}`;
 type Outcome = { text: string; href: string; link: string };
 
 export function useDispatch(token: string, command: Command) {
@@ -40,10 +42,10 @@ export function useDispatch(token: string, command: Command) {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
   const preparePec = (notice: ScarichiNotice) => void command.run(async () => {
-    await available(sendScarichi(token, "POST", `/notices/${notice.id}/pec`, { channel }));
+    const draft = await available(sendScarichi<{ id: string }>(token, "POST", `/notices/${notice.id}/pec`, { channel }));
     setOutcome({
-      text: `Bozza ${channel === "pec" ? "PEC" : "email"} creata per ${notice.notice_number ?? notice.tax_code}. Va verificata e approvata nel modulo Comunicazioni prima dell'invio.`,
-      href: `/ruolo/tributi/solleciti/${channel}`, link: "Apri Comunicazioni",
+      text: `Bozza ${channel === "pec" ? "PEC" : "email"} creata per ${notice.notice_number ?? notice.tax_code}. Va verificata e approvata prima dell'invio.`,
+      href: messagePath(draft.id), link: "Apri la bozza",
     });
   });
   const prepareLot = () => void command.run(async () => {
@@ -88,13 +90,18 @@ export function DeliveryDetails({ token, id, revision }: { token: string; id: st
   const { data, error } = useResource<NoticeDelivery>(token, `/notices/${id}/delivery`, revision);
   if (error) return <p role="alert" className="text-xs text-rose-800">{availability(error)}</p>;
   if (!data) return <p role="status" className="text-xs">Caricamento consegna...</p>;
-  const empty = data.messages.length === 0 && data.poste.length === 0;
+  const { pec, email, poste } = data.channels;
+  const messages = [...pec, ...email];
   return <div aria-label="Stato consegna" className="text-xs">
     <p>Notifica: {data.notification_state ?? "nessuna evidenza"}</p>
-    {empty && <p>Nessun invio preparato.</p>}
+    {data.pec.blocker && <p className="text-amber-800">PEC: {data.pec.blocker}</p>}
+    {messages.length + poste.length === 0 && <p>Nessun invio preparato.</p>}
     <ul>
-      {data.messages.map((item) => <li key={item.id}>{item.channel.toUpperCase()}: {item.status}{item.recipient && ` a ${item.recipient}`}</li>)}
-      {data.poste.map((item) => <li key={item.id}>Raccomandata: {item.status}{item.tracking_number && `, ${item.tracking_number}`}</li>)}
+      {messages.map((item) => <li key={item.id}>
+        <Link className="underline" href={messagePath(item.id)}>{item.channel.toUpperCase()}</Link>: {item.state}{item.recipient && ` a ${item.recipient}`}
+        {item.last_receipt && ` · ricevuta ${item.last_receipt.kind}`}
+      </li>)}
+      {poste.map((item) => <li key={item.id}>Raccomandata: {item.status}{item.tracking_number && `, ${item.tracking_number}`}</li>)}
     </ul>
   </div>;
 }

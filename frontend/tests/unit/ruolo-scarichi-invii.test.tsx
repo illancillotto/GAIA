@@ -54,8 +54,12 @@ const NOTICES = { items: [
 ] };
 const DELIVERY = {
   notification_state: "nessuna_evidenza",
-  messages: [{ id: "m1", channel: "pec", status: "draft", recipient: "excel@example.test" }, { id: "m2", channel: "email", status: "queued", recipient: null }],
-  poste: [{ id: "p1", lot_id: "l1", status: "draft", tracking_number: "RR000" }, { id: "p2", lot_id: "l1", status: "draft", tracking_number: null }],
+  pec: { recipient: null, blocker: "PEC da decidere" },
+  channels: {
+    pec: [{ id: "m1", channel: "pec", state: "draft", recipient: "excel@example.test", last_event: null, last_receipt: { kind: "delivered", at: "2026-12-09" } }],
+    email: [{ id: "m2", channel: "email", state: "queued", recipient: null, last_event: null, last_receipt: null }],
+    poste: [{ id: "p1", lot_id: "l1", status: "draft", tracking_number: "RR000" }, { id: "p2", lot_id: "l1", status: "draft", tracking_number: null }],
+  },
 };
 
 let responses: Record<string, unknown>;
@@ -242,7 +246,9 @@ describe("notice dispatch", () => {
     expect(within(rows[2]).getByRole("status")).toHaveTextContent("Caricamento consegna");
     const delivery = await within(rows[2]).findByLabelText("Stato consegna");
     expect(delivery).toHaveTextContent("Notifica: nessuna_evidenza");
-    expect(delivery).toHaveTextContent("PEC: draft a excel@example.test");
+    expect(delivery).toHaveTextContent("PEC: draft a excel@example.test · ricevuta delivered");
+    expect(delivery).toHaveTextContent("PEC: PEC da decidere");
+    expect(within(delivery).getByRole("link", { name: "PEC" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m1");
     expect(delivery).toHaveTextContent("EMAIL: queued");
     expect(delivery).toHaveTextContent("Raccomandata: draft, RR000");
     fireEvent.click(within(rows[2]).getByRole("button", { name: "Consegna" }));
@@ -250,7 +256,7 @@ describe("notice dispatch", () => {
 
     fireEvent.click(within(rows[3]).getByRole("button", { name: "Consegna" }));
     expect(await within(rows[3]).findByRole("alert")).toHaveTextContent(UNAVAILABLE);
-    responses["/notices/n4/delivery"] = { notification_state: null, messages: [], poste: [] };
+    responses["/notices/n4/delivery"] = { notification_state: null, pec: { recipient: "a@example.test", blocker: null }, channels: { pec: [], email: [], poste: [] } };
     cleanup();
     await openNotices();
     fireEvent.click(within(screen.getAllByRole("row")[3]).getByRole("button", { name: "Consegna" }));
@@ -264,17 +270,18 @@ describe("notice dispatch", () => {
     expect(screen.getByText(/GAIA prepara soltanto/)).toBeInTheDocument();
     expect(screen.getAllByRole("checkbox", { name: /per raccomandata/ })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Prepara PEC" })).toHaveLength(2);
+    api.sendScarichi.mockResolvedValueOnce({ id: "m7" }).mockResolvedValueOnce({ id: "m8" });
     fireEvent.click(screen.getAllByRole("button", { name: "Prepara PEC" })[0]);
     await sent("POST", "/notices/n2/pec", { channel: "pec" });
     expect(await screen.findByRole("status")).toHaveTextContent("Bozza PEC creata per 220262400001");
-    expect(screen.getByRole("link", { name: "Apri Comunicazioni" })).toHaveAttribute("href", "/ruolo/tributi/solleciti/pec");
+    expect(screen.getByRole("link", { name: "Apri la bozza" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m7");
 
     fireEvent.change(screen.getByLabelText("Canale per «Prepara PEC»"), { target: { value: "email" } });
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Prepara PEC" })[1]).toBeEnabled());
     fireEvent.click(screen.getAllByRole("button", { name: "Prepara PEC" })[1]);
     await sent("POST", "/notices/n4/pec", { channel: "email" });
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Bozza email creata per 00000000022"));
-    expect(screen.getByRole("link", { name: "Apri Comunicazioni" })).toHaveAttribute("href", "/ruolo/tributi/solleciti/email");
+    expect(screen.getByRole("link", { name: "Apri la bozza" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m8");
 
     const lot = screen.getByRole("button", { name: "Prepara raccomandate (0)" });
     expect(lot).toBeDisabled();

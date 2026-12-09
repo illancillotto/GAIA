@@ -26,7 +26,7 @@ from app.modules.ruolo.scarichi.common import Conflict, plain
 
 MODULE = scarichi_source.MODULE
 CLOSED = ("cancelled", "failed")
-ACCOUNT_FIELDS = ("id", "name", "channel", "sender", "display_name", "paused", "max_bytes")
+ACCOUNT_FIELDS = ("id", "name", "channel", "provider", "sender", "display_name", "paused", "max_bytes")
 
 
 def _messages(db: Session, notice_id: UUID) -> list[CommunicationMessage]:
