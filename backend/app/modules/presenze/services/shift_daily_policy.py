@@ -1,5 +1,6 @@
 """Technician and Adduttore shifts use the daily INAZ theory."""
 
+from app.modules.presenze.services.adduttore_shift import adduttore_slots
 from app.modules.presenze.services.parser import extract_detail_payload
 from app.modules.presenze.services.personnel_profiles import (
     TECHNICIAN_PROFILE,
@@ -36,7 +37,7 @@ def _shift_counted_intervals(record, intervals, limit):
     detail = extract_detail_payload(raw) if isinstance(raw, dict) else {}
     if shift_without_scheduled_start(getattr(record, "schedule_code", None), detail.get("schedule_type")):
         return intervals, False
-    return shift_recognized_intervals(intervals, detail.get("time_slots"), limit)
+    return shift_recognized_intervals(intervals, adduttore_slots(record, intervals, detail.get("time_slots"), limit), limit)
 
 
 def shift_classification_minutes(record, punches, calendar):
