@@ -46,10 +46,10 @@ function ResendReview({ id, token }: { id: string; token: string }) {
       <h2 className="font-semibold">Avviso {original.notice_number} · {original.channel.toUpperCase()}</h2>
       <p>Destinatario: {original.recipient}</p>
       <p>Prepara la bozza, verifica il PDF e approva il nuovo invio.</p>
-      {original.eligibility_override && <label className="block">Motivo della nuova deroga
+      {original.eligibility_override && <label className="block">Nota per il reinvio (facoltativa)
         <textarea className="block rounded border p-2" value={reason} maxLength={500} onChange={event => setReason(event.target.value)} />
       </label>}
-      <button className="btn-primary" disabled={busy || Boolean(original.eligibility_override && !reason.trim())} onClick={() => void prepare(original)}>Prepara reinvio</button>
+      <button className="btn-primary" disabled={busy} onClick={() => void prepare(original)}>Prepara reinvio</button>
     </>}
   </section>;
 }

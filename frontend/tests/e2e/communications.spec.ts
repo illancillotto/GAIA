@@ -145,26 +145,30 @@ async function expectSidebarLayout(page: Page, width: number) {
   }
 }
 
-for (const channel of ["pec", "email"] as const) for (const scenario of ["storico e credenziali", "prenotazione Poste", "deroga super admin"]) test(`Anteprima ${channel} con invio bloccato ${scenario}`, async ({ page }) => {
-  const exceptional = scenario === "deroga super admin";
+for (const channel of ["pec", "email"] as const) for (const scenario of ["storico e credenziali", "prenotazione Poste", "destinatario discordante"]) test(`Anteprima ${channel} con avviso ${scenario}`, async ({ page }) => {
+  const hard = scenario === "destinatario discordante";
   const poste = scenario !== "storico e credenziali";
   await page.addInitScript(() => localStorage.setItem("gaia.access_token", "communications-test"));
   let revised = false, repairs = 0, drafts = 0, previews = 0;
-  const blocker = poste ? "Prenotazione Poste in corso o spedizione non riconciliata con questo avviso" : "Sollecito non eleggibile: storico_non_verificato";
+  const blocker = hard ? "Sollecito non eleggibile: destinatario_discordante" : poste ? "Prenotazione Poste in corso o spedizione non riconciliata con questo avviso" : "Sollecito non eleggibile: storico_non_verificato";
+  const label = hard || poste ? blocker : "Manca uno storico collegato e verificato.";
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
     let data: unknown = [];
-    if (path.endsWith("/auth/me")) data = { id: 1, username: "synthetic", role: exceptional ? "super_admin" : "admin", is_active: true, enabled_modules: ["ruolo"] };
+    if (path.endsWith("/auth/me")) data = { id: 1, username: "synthetic", role: "admin", is_active: true, enabled_modules: ["ruolo"] };
     else if (path.endsWith("/auth/my-permissions")) data = { sections: [], granted_keys: ["ruolo.tributi.view", "ruolo.tributi.manage_status"] };
     else if (path.endsWith("/candidates")) data = { items: [{ id: "source", batch_title: "Sintetico", notice_number: "1/2021", display_name: "Contribuente di prova", tax_code: "SYNTHETIC", year: 2021, amount: "10.00", [channel]: "recipient@example.org", document_state: "generated", payment_state: "unpaid", notification_state: "da_verificare" }], total: 1 };
     else if (path.endsWith("/templates")) data = [{ id: "approved", name: "Sollecito ufficio", channel, status: "approved", version: 2 }];
     else if (path.endsWith("/template-preview")) data = { subject: "Avviso sintetico 1/2021", body: revised || poste ? "Credenziali sintetiche verificate" : "PIN [Da verificare: pin_utenza]", source_sha256: sha256, missing_variables: revised || poste ? [] : ["pin_utenza"], send_blockers: [blocker] };
     else if (path.endsWith("/complete-portal-snapshot")) { expect(route.request().method()).toBe("POST"); expect(new URL(route.request().url()).searchParams.get("expected_source_sha256")).toBe(sha256); revised = true; repairs++; data = { source_sha256: sha256 }; }
     else if (path.endsWith("/preview")) { previews++; await route.fulfill({ contentType: "application/pdf", body: pdf, headers: { "X-Content-SHA256": sha256, "X-PDF-Pages": "3" } }); return; }
-    else if (path.endsWith("/override-preview")) data = { blockers: [blocker], fingerprint: sha256 };
+    else if (path.endsWith("/override-preview")) {
+      if (hard) { await route.fulfill({ status: 409, json: { detail: blocker } }); return; }
+      data = { warnings: [blocker], fingerprint: sha256 };
+    }
     else if (path.endsWith("/messages") && route.request().method() === "POST") {
       const payload = route.request().postDataJSON();
-      expect(payload.eligibility_override).toEqual({ reason: "Copia richiesta", fingerprint: sha256 });
+      expect(payload.eligibility_override).toEqual({ confirmed: true, reason: null, fingerprint: sha256 });
       drafts++;
       data = { ...payload, notice_number: "1/2021", id: "draft", state: "draft", version: 1, attachments: [] };
     }
@@ -175,8 +179,8 @@ for (const channel of ["pec", "email"] as const) for (const scenario of ["storic
   await page.getByRole("row", { name: "Apri avviso 1/2021" }).click();
   await expect(page.getByLabel("Oggetto", { exact: true })).toHaveValue("Avviso sintetico 1/2021");
   const panel = page.getByRole("region", { name: "Nuova comunicazione" });
-  const alert = panel.getByRole("alert").filter({ hasText: "Invio bloccato:" });
-  await expect(alert).toHaveText(`Invio bloccato: ${blocker}. Verifica la posizione in Notifiche e recupero (STEP) e aggiorna gli stati.`);
+  const alert = hard ? panel.getByRole("alert").filter({ hasText: "Invio bloccato:" }) : panel.getByRole("region", { name: "Avvisi prima dell'invio" });
+  await expect(alert).toContainText(label);
   await expect(alert).toBeVisible();
   const identity = (await panel.getByText(/CF SYNTHETIC/).boundingBox())!;
   const warning = (await alert.boundingBox())!;
@@ -195,21 +199,15 @@ for (const channel of ["pec", "email"] as const) for (const scenario of ["storic
   }
   await expect(page.getByRole("button", { name: "Crea bozza e snapshot PDF" })).toBeDisabled();
   expect(drafts).toBe(0);
-  const review = panel.getByRole("button", { name: "Verifica blocchi derogabili" });
-  if (exceptional) {
-    await expect(review).toBeVisible();
-    const button = (await review.boundingBox())!;
-    expect(button.y).toBeGreaterThanOrEqual(warning.y + warning.height);
-    expect(button.y + button.height).toBeLessThanOrEqual(account.y);
-    await review.click();
-    const create = panel.getByRole("button", { name: "Crea bozza in deroga" });
+  const create = panel.getByRole("button", { name: "Crea bozza con conferma" });
+  if (!hard) {
     await expect(create).toBeDisabled();
-    await panel.getByLabel("Motivo della deroga").fill("Copia richiesta");
+    await panel.getByLabel("Ho verificato questi punti e confermo l'invio").check();
     await create.click();
-    await expect(page.getByText("Invio in deroga · super admin", { exact: true })).toBeVisible();
+    await expect(page.getByText("Invio confermato nonostante gli avvisi", { exact: true })).toBeVisible();
     expect(drafts).toBe(1);
   } else {
-    await expect(review).toHaveCount(0);
+    await expect(create).toHaveCount(0);
   }
 });
 

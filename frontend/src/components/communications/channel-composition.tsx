@@ -9,16 +9,16 @@ import { NewCommunication } from "./workspace-controls";
 
 type Workspace = ReturnType<typeof useCommunicationsWorkspace>;
 
-export function ChannelComposition({ workspace, token, channel, canEdit, superAdmin }: {
-  workspace: Workspace; token: string; channel: Channel; canEdit: boolean; superAdmin: boolean;
+export function ChannelComposition({ workspace, token, channel, canEdit }: {
+  workspace: Workspace; token: string; channel: Channel; canEdit: boolean;
 }) {
   const update = useMessageUpdate(workspace.setMessage, workspace.reload);
   const { message } = workspace;
   return <aside aria-label="Composizione avviso" className="min-w-0 rounded-2xl border border-[#d8dfd3] bg-[#f7f9f5] p-3">
     <DispatchUpdates token={token} items={workspace.data.items} message={message} onChange={update} />
     {message
-      ? <CommunicationComposer key={`${message.id}:${message.version}`} token={token} message={message} accounts={workspace.data.accounts} canEdit={canEdit && (!message.eligibility_override || superAdmin)} onChange={update} />
-      : <NewCommunication superAdmin={superAdmin} key={workspace.selected?.id} token={token} workspace={workspace} channel={channel} canEdit={canEdit} />}
+      ? <CommunicationComposer key={`${message.id}:${message.version}`} token={token} message={message} accounts={workspace.data.accounts} canEdit={canEdit} onChange={update} />
+      : <NewCommunication key={workspace.selected?.id} token={token} workspace={workspace} channel={channel} canEdit={canEdit} />}
   </aside>;
 }
 

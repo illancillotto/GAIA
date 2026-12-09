@@ -34,7 +34,7 @@ function ComposerAttachments({ token, message, canReview, onRender }: {
 function MessageHeading({ message }: { message: Communication }) {
   return <>
     <div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-semibold">Componi avviso {message.notice_number} · {message.channel.toUpperCase()}</h2><div role="status" className="flex items-center gap-2"><DispatchStatus channel={message.channel} state={message.state} /><span className="text-sm text-slate-600">Revisione {message.version}</span></div></div>
-    {message.eligibility_override && <p className="rounded-lg border border-amber-300 p-3"><strong>Invio in deroga · super admin</strong> · {message.eligibility_override.reason}</p>}
+    {message.eligibility_override && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3"><strong>Invio confermato nonostante gli avvisi</strong><span className="block empty:hidden">{message.eligibility_override.reason}</span></p>}
   </>;
 }
 

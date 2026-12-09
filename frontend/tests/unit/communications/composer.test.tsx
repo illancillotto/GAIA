@@ -113,9 +113,10 @@ it("places message fields above the PDF and the approval command after it", asyn
   await screen.findByLabelText("Storico comunicazione");
 });
 
-it("shows the recorded reason when consulting a super admin override", async () => {
-  render(<CommunicationComposer token="token" message={{ ...message, eligibility_override: { reason: "Richiesta documentale", fingerprint: "a".repeat(64) } }} accounts={[]} canEdit={false} onChange={vi.fn()} />);
-  expect(await screen.findByText("Invio in deroga · super admin")).toBeVisible();
-  expect(screen.getByText(/Richiesta documentale/)).toBeVisible();
+it.each([["Richiesta documentale", /Richiesta documentale/], [null, null]])("shows the recorded confirmation and optional note (%s)", async (reason, note) => {
+  render(<CommunicationComposer token="token" message={{ ...message, eligibility_override: { confirmed: true, reason, fingerprint: "a".repeat(64) } }} accounts={[]} canEdit={false} onChange={vi.fn()} />);
+  expect(await screen.findByText("Invio confermato nonostante gli avvisi")).toBeVisible();
+  if (note) expect(screen.getByText(note)).toBeVisible();
+  else expect(screen.getByText("Invio confermato nonostante gli avvisi").nextElementSibling).toBeEmptyDOMElement();
   expect(screen.queryByRole("button", { name: "Invia PEC" })).not.toBeInTheDocument();
 });
