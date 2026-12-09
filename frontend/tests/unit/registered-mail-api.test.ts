@@ -4,6 +4,7 @@ import {
   checkRegisteredMailReferences,
   getRegisteredMailCampaignPreview,
   getTributiRegisteredMailSummary,
+  updateRegisteredMailCategory,
   updateTributiRegisteredMailAssociation,
 } from "@/lib/registered-mail-api";
 
@@ -32,6 +33,15 @@ describe("registered mail API", () => {
     await updateTributiRegisteredMailAssociation("token", "mail", { avviso_ids: ["a22", "a23"] });
     expect(request).toHaveBeenLastCalledWith("/ruolo/tributi/raccomandate/mail/association", {
       method: "PATCH", headers: { Authorization: "Bearer token" }, body: JSON.stringify({ avviso_ids: ["a22", "a23"] }),
+    });
+  });
+
+  test("posts category changes", async () => {
+    await updateRegisteredMailCategory("token", { shipment_ids: ["S1"], category: "riordino_fondiario", reason: "Riordino" });
+    expect(request).toHaveBeenCalledWith("/ruolo/tributi/raccomandate/category", {
+      method: "POST",
+      headers: { Authorization: "Bearer token" },
+      body: JSON.stringify({ shipment_ids: ["S1"], category: "riordino_fondiario", reason: "Riordino" }),
     });
   });
 });

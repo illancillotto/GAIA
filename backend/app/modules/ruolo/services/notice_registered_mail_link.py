@@ -24,6 +24,7 @@ from app.modules.ruolo.services.registered_mail_association import (
     get_registered_mail,
     manual_association,
 )
+from app.modules.ruolo.services.registered_mail_category import is_riordino
 
 
 def _scope(db: Session, document) -> list[RuoloAvviso]:
@@ -85,6 +86,15 @@ def _lock_tracking(db: Session, mail: RuoloTributiRegisteredMail) -> None:
         )
 
 
+def _registered_mail(db: Session, mail_id: UUID) -> RuoloTributiRegisteredMail:
+    mail = get_registered_mail(db, mail_id)
+    if mail is None:
+        raise RegisterNotFound("Raccomandata non trovata")
+    if is_riordino(mail):
+        raise RegisterConflict("Raccomandata classificata come Riordino fondiario")
+    return mail
+
+
 def _validate_mail_scope(mail, avvisi) -> None:
     selected_ids = {avviso.id for avviso in avvisi}
     previous_ids = associated_avviso_ids(mail)
@@ -111,9 +121,7 @@ def associate_registered_mail(
     db: Session, document_id: UUID, mail_id: UUID, change: OperatorChange
 ) -> RuoloTributiRegisteredMail:
     """Caller owns authorization and transaction; preserve notification and recovery decisions."""
-    mail = get_registered_mail(db, mail_id)
-    if mail is None:
-        raise RegisterNotFound("Raccomandata non trovata")
+    mail = _registered_mail(db, mail_id)
     _lock_tracking(db, mail)
     document = _document(db, document_id, change)
     avvisi = _scope(db, document)

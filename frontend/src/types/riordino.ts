@@ -524,3 +524,60 @@ export type RiordinoIssueTypeConfigInput = {
   is_active?: boolean;
   sort_order?: number;
 };
+
+export type RiordinoRegistrySubject = {
+  subject_id: string;
+  display_name: string;
+  subject_type: string;
+  tax_code: string | null;
+};
+
+export type RiordinoRegisteredMailLinkInfo = RiordinoRegistrySubject & {
+  link_source: "tax_code" | "operator" | string;
+  created_at: string | null;
+};
+
+export type RiordinoRegisteredMail = {
+  id: string;
+  sent_at: string | null;
+  shipment_id: string;
+  shipment_name: string | null;
+  tracking_number: string | null;
+  status_label: string | null;
+  recipient_name: string | null;
+  recipient_address: string | null;
+  recipient_city: string | null;
+  recipient_tax_code: string | null;
+  price_amount: number | null;
+  link: RiordinoRegisteredMailLinkInfo | null;
+  candidates: RiordinoRegistrySubject[];
+};
+
+export type RiordinoRegisteredMailList = {
+  items: RiordinoRegisteredMail[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+export type RiordinoRegisteredMailSummary = {
+  total: number;
+  linked: number;
+  unlinked: number;
+};
+
+export type RiordinoTaxCodeLinkReport = {
+  applied: boolean;
+  linked: number;
+  ambiguous: number;
+  not_found: number;
+  without_tax_code: number;
+};
+
+export type RiordinoRegisteredMailFilters = {
+  q?: string;
+  sent_on?: string;
+  link_status?: "linked" | "unlinked" | "";
+  page?: number;
+  page_size?: number;
+};

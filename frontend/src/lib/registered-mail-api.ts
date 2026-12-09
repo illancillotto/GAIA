@@ -1,8 +1,12 @@
 import { request } from "@/lib/api";
 import type {
+  RegisteredMailCategoryRequest,
+  RegisteredMailCategoryResponse,
+  RegisteredMailSummary,
+} from "@/types/registered-mail-category";
+import type {
   RuoloTributiRegisteredMailAssociationRequest,
   RuoloTributiRegisteredMailResponse,
-  RuoloTributiRegisteredMailSummaryResponse,
 } from "@/types/ruolo";
 import type { RegisteredMailCampaignPreview, RegisteredMailReviewEvidence } from "@/types/registered-mail-campaign";
 
@@ -22,8 +26,8 @@ export async function checkRegisteredMailReferences(
   });
 }
 
-export async function getTributiRegisteredMailSummary(token: string): Promise<RuoloTributiRegisteredMailSummaryResponse> {
-  return request<RuoloTributiRegisteredMailSummaryResponse>("/ruolo/tributi/raccomandate/summary", {
+export async function getTributiRegisteredMailSummary(token: string): Promise<RegisteredMailSummary> {
+  return request<RegisteredMailSummary>("/ruolo/tributi/raccomandate/summary", {
     headers: { Authorization: `Bearer ${token}` },
   });
 }
@@ -35,6 +39,17 @@ export async function updateTributiRegisteredMailAssociation(
 ): Promise<RuoloTributiRegisteredMailResponse> {
   return request<RuoloTributiRegisteredMailResponse>(`/ruolo/tributi/raccomandate/${mailId}/association`, {
     method: "PATCH",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateRegisteredMailCategory(
+  token: string,
+  payload: RegisteredMailCategoryRequest,
+): Promise<RegisteredMailCategoryResponse> {
+  return request<RegisteredMailCategoryResponse>("/ruolo/tributi/raccomandate/category", {
+    method: "POST",
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
   });

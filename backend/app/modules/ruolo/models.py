@@ -548,6 +548,11 @@ class RuoloTributiRegisteredMail(Base):
         ForeignKey("ruolo_tributi_payments.id", ondelete="SET NULL"), nullable=True, index=True
     )
     raw_payload_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Non-tax mailings (e.g. Riordino fondiario) leave the anomaly queue and the matcher.
+    category: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    category_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category_updated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    category_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
     )
