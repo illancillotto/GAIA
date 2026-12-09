@@ -265,7 +265,7 @@ def test_non_shift_worker_holiday_and_legacy_buckets_are_preserved():
 def test_shift_overtime_uses_attested_start(start, end, ordinary, extra, missing):
     record = SimpleNamespace(
         schedule_code="OPE0714",
-        work_date=date(2026, 11, 3),
+        work_date=date(2026, 10, 27),
         shift_worker_type="acquaiolo",
         raw_payload_json={"detail_time_slots": "07:00 - 14:00"},
         request_description=None,
