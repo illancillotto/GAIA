@@ -28,6 +28,7 @@ YEAR_FIELDS = (
     "payment_text",
     "notices_cleared",
     "clearance_note",
+    "scope",
 )
 PAYER_FIELDS = (
     "tax_code",
@@ -41,6 +42,7 @@ PAYER_FIELDS = (
     "hold_reason",
     "requested_amount",
     "requested_reference",
+    "private",
 )
 AREA_FIELDS = (
     "id",
@@ -105,12 +107,19 @@ def summary(db: Session, year: int) -> dict:
         )
         + count(db, ScarichiIndex, ScarichiIndex.year == year, ScarichiIndex.verified.is_(False)),
         "surface": str(db.scalar(surface) or 0),
-        "payers": count(db, ScarichiPayer, ScarichiPayer.year == year),
-        "held": count(
-            db, ScarichiPayer, ScarichiPayer.year == year, ScarichiPayer.hold_reason.is_not(None)
-        ),
+        **_payer_counts(db, year),
         "runs": [fields(run, "id", "version", "status", "amount", "allocated") for run in runs],
         "approved_run_id": str(approved.id) if approved else None,
+    }
+
+
+def _payer_counts(db: Session, year: int) -> dict:
+    """All payers, those on hold and those not yet classified as public or private."""
+    where = ScarichiPayer.year == year
+    return {
+        "payers": count(db, ScarichiPayer, where),
+        "held": count(db, ScarichiPayer, where, ScarichiPayer.hold_reason.is_not(None)),
+        "unclassified": count(db, ScarichiPayer, where, ScarichiPayer.private.is_(None)),
     }
 
 
@@ -140,9 +149,20 @@ def detail(db: Session, year: int) -> dict:
 def update_year(db: Session, year: int, body: schemas.YearUpdate, actor_id: int) -> dict:
     values = body.model_dump(exclude_unset=True, exclude={"reason"})
     record = lock_year(db, year, editable=values.get("closed") is not False)
-    if values.get("closed", 0) is None:
+    if None in (values.get("closed", 0), values.get("scope", 0)):
         raise Conflict("Stato dell'annualità non valido")
     change(db, record, values, actor_id, "year", body.reason)
+    return summary(db, year)
+
+
+def classify(db: Session, year: int, body: schemas.ClassificationInput, actor_id: int) -> dict:
+    """Public or private is an operator decision: GAIA only records it."""
+    lock_year(db, year)
+    for item in body.items:
+        record = require(db, ScarichiPayer, (year, item.tax_code), "Contribuente")
+        change(
+            db, record, {"private": item.private}, actor_id, f"payer:{item.tax_code}", body.reason
+        )
     return summary(db, year)
 
 

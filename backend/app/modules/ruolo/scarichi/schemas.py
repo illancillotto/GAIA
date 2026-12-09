@@ -59,6 +59,7 @@ class YearUpdate(Body):
     act_reference: Text | None = None
     notice_text: NoticeText | None = None
     payment_text: NoticeText | None = None
+    scope: Literal["all", "private"] | None = None
 
 
 class ClearanceInput(Body):
@@ -105,6 +106,16 @@ class PayerInput(Body):
 
 class ReasonInput(Body):
     reason: Text
+
+
+class Classification(Body):
+    tax_code: TaxCode
+    private: bool
+
+
+class ClassificationInput(Body):
+    reason: Text
+    items: list[Classification] = Field(min_length=1, max_length=500)
 
 
 class SimulationInput(Body):

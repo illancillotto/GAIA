@@ -61,10 +61,15 @@ beforeEach(() => {
   api.downloadScarichi.mockResolvedValue(undefined);
 });
 
+function showYears() {
+  render(<ScarichiPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "Annualità" }));
+}
+
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 async function openYear(view?: string) {
-  render(<ScarichiPage />);
+  showYears();
   fireEvent.click(await screen.findByRole("button", { name: "2024" }));
   await screen.findByRole("tablist", { name: "Dettaglio 2024" });
   if (view) fireEvent.click(screen.getByRole("tab", { name: view }));
@@ -115,7 +120,7 @@ describe("access", () => {
 describe("years", () => {
   it("creates and calculates years, reporting each outcome", async () => {
     responses["/years"] = { items: [YEAR, { ...YEAR, year: 2023, closed: true, held: 0, approved_run_id: "x", notices_cleared: true }, { ...YEAR, year: 1998, amount: null, runs: [] }] };
-    render(<ScarichiPage />);
+    showYears();
     expect(await screen.findByText("Non calcolato")).toBeInTheDocument();
     const box = screen.getByLabelText("Seleziona 2024");
     fireEvent.click(box); fireEvent.click(box); fireEvent.click(box);
@@ -133,16 +138,16 @@ describe("years", () => {
 
   it("handles an empty archive and loading errors", async () => {
     responses["/years"] = { items: [] };
-    render(<ScarichiPage />);
+    showYears();
     expect(await screen.findByText(/Nessuna annualità/)).toBeInTheDocument();
     cleanup();
     responses["/years"] = new Error("rete");
-    render(<ScarichiPage />);
+    showYears();
     expect(await screen.findByRole("alert")).toHaveTextContent("rete");
     cleanup();
     responses["/years"] = { items: [YEAR] };
     responses["/years/2024"] = new Error("guasto");
-    render(<ScarichiPage />);
+    showYears();
     fireEvent.click(await screen.findByRole("button", { name: "2024" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("guasto");
   });
@@ -278,7 +283,7 @@ describe("year archive", () => {
 
 describe("positions and notices", () => {
   it("prepares drafts payer by payer and keeps failures apart", async () => {
-    render(<ScarichiPage />);
+    showYears();
     fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
     expect(screen.getByText("Caricamento posizioni...")).toBeInTheDocument();
     expect(await screen.findByText("Bozza: riparto superato, da annullare e rigenerare")).toBeInTheDocument();
@@ -301,14 +306,14 @@ describe("positions and notices", () => {
 
   it("shows read-only positions and their loading error", async () => {
     grant("view");
-    render(<ScarichiPage />);
+    showYears();
     fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
     await screen.findByLabelText("Anno 2024");
     expect(screen.queryByLabelText("Formato avvisi")).toBeNull();
     expect(screen.queryByRole("group", { name: "Importi già richiesti" })).toBeNull();
     cleanup();
     responses["/matrix"] = new Error("rete");
-    render(<ScarichiPage />);
+    showYears();
     fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("rete");
   });
@@ -318,7 +323,7 @@ describe("positions and notices", () => {
     const broken = { ...row, row: 3, tax_code: null, year: null, amount: null, name: null, status: "rejected", message: "Anno non valido" };
     const good = { sha256: "abc", total: "1234.5", counts: { valid: 1, equal: 0, conflict: 0, rejected: 0 }, rows: [row] };
     const file = new File(["x"], "importi.csv");
-    render(<ScarichiPage />);
+    showYears();
     fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
     const box = within(await screen.findByRole("group", { name: "Importi già richiesti" }));
     const input = box.getByLabelText("File degli importi (.xlsx o .csv)");
@@ -356,7 +361,7 @@ describe("positions and notices", () => {
   });
 
   it("finalizes, records the protocol, cancels and downloads", async () => {
-    render(<ScarichiPage />);
+    showYears();
     fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
     await screen.findByText("1/2026");
     await confirm("Rendi definitivo");

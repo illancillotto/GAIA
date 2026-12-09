@@ -5,13 +5,15 @@ export type ScarichiYear = {
   year: number; closed: boolean; amount: string | null; amount_source: string | null; act_reference: string | null;
   notice_text: string | null; payment_text: string | null; notices_cleared: boolean; clearance_note: string | null;
   areas: number; unverified: number; surface: string; payers: number; held: number; runs: RunSummary[]; approved_run_id: string | null;
+  /** "private": allocated over everyone, charged to private payers only. */
+  scope: "all" | "private"; unclassified: number;
 };
 
 export type ScarichiIndex = { kind: "category" | "basin"; code: string; value: string; source: string | null; verified: boolean };
 
 export type ScarichiPayer = {
   tax_code: string; name: string; subject_id: string | null; pec: string | null; address: string | null; city: string | null; cap: string | null;
-  hold_reason: string | null; requested_amount: string | null; requested_reference: string | null;
+  hold_reason: string | null; requested_amount: string | null; requested_reference: string | null; private: boolean | null;
 };
 
 export type ImportSummary = { id: string; filename: string; sha256: string; status: string; created_at: string };
@@ -36,7 +38,12 @@ export type ScarichiRun = RunSummary & {
   reconciliation: { expected_total: string; compared: number; differences: { tax_code: string; expected: string; amount: string }[] } | null;
 };
 
-export type Simulation = { amount: string; allocated: string; residual: string; coefficient: string; payers: RunPayer[] };
+export type SimulatedPayer = RunPayer & { private: boolean | null };
+
+export type Simulation = {
+  year: number; scope: "all" | "private"; amount: string; weighted_total: string; allocated: string; residual: string; coefficient: string;
+  charged: string; unclassified: number; payers: SimulatedPayer[];
+};
 
 export type ComparisonRow = { tax_code: string; name: string; amount: string; previous: string; difference: string; variation: string | null; flagged: boolean };
 

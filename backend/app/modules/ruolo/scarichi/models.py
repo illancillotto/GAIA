@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -25,6 +26,9 @@ from app.core.database import Base
 
 class ScarichiYear(Base):
     __tablename__ = "ruolo_scarichi_years"
+    __table_args__ = (
+        CheckConstraint("scope IN ('all', 'private')", name="ck_scarichi_year_scope"),
+    )
 
     year: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
     closed: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -37,6 +41,8 @@ class ScarichiYear(Base):
     # Administrative clearance, distinct from the technical approval of a run.
     notices_cleared: Mapped[bool] = mapped_column(Boolean, default=False)
     clearance_note: Mapped[str | None] = mapped_column(Text)
+    # "private": the whole amount is allocated, but only private payers are charged.
+    scope: Mapped[str] = mapped_column(String(10), default="all", server_default="all")
 
 
 class ScarichiIndex(Base):
@@ -70,6 +76,8 @@ class ScarichiPayer(Base):
     hold_reason: Mapped[str | None] = mapped_column(Text)
     requested_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     requested_reference: Mapped[str | None] = mapped_column(Text)
+    # Decided by an operator; None means not classified yet.
+    private: Mapped[bool | None] = mapped_column(Boolean)
 
 
 class ScarichiImport(Base):

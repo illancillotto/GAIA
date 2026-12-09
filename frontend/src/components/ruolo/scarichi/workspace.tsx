@@ -4,13 +4,14 @@ import { useCallback, useState } from "react";
 
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 import type { ScarichiYear } from "@/types/ruolo-scarichi";
+import { RipartoDashboard } from "./dashboard";
 import { NoticesPanel } from "./notices-panel";
 import { PositionsPanel } from "./positions-panel";
 import { ErrorNote, useResource, type Access } from "./shared";
 import { YearDetail } from "./year-detail";
 import { YearsPanel } from "./years-panel";
 
-const TABS = { annualita: "Annualità", posizioni: "Posizioni pluriennali", avvisi: "Avvisi" };
+const TABS = { riparto: "Riparto", annualita: "Annualità", posizioni: "Posizioni pluriennali", avvisi: "Avvisi" };
 type Tab = keyof typeof TABS;
 
 export function ScarichiAccess() {
@@ -22,7 +23,7 @@ export function ScarichiAccess() {
 }
 
 function ScarichiWorkspace({ access }: { access: Access }) {
-  const [tab, setTab] = useState<Tab>("annualita");
+  const [tab, setTab] = useState<Tab>("riparto");
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
@@ -33,9 +34,18 @@ function ScarichiWorkspace({ access }: { access: Access }) {
     </div>
     <p className="text-sm text-slate-600">GAIA calcola e prepara i documenti. Protocollo, invio e valutazione delle somme dovute restano agli uffici.</p>
     <ErrorNote error={years.error} />
-    {tab === "annualita" && years.data && <YearsPanel access={access} years={years.data.items} selected={selected} onSelect={setSelected} onChange={refresh} />}
-    {tab === "annualita" && selected !== null && <YearDetail key={selected} access={access} year={selected} revision={revision} onChange={refresh} />}
+    {tab === "riparto" && years.data && <RipartoDashboard access={access} years={years.data.items} revision={revision} onChange={refresh} />}
+    {tab === "annualita" && <YearsTab access={access} years={years.data?.items} selected={selected} onSelect={setSelected} revision={revision} onChange={refresh} />}
     {tab === "posizioni" && <PositionsPanel access={access} revision={revision} onChange={refresh} />}
     {tab === "avvisi" && <NoticesPanel access={access} revision={revision} onChange={refresh} />}
   </div>;
+}
+
+type YearsTabProps = { access: Access; years?: ScarichiYear[]; selected: number | null; onSelect: (year: number) => void; revision: number; onChange: () => void };
+
+function YearsTab({ access, years, selected, onSelect, revision, onChange }: YearsTabProps) {
+  return <>
+    {years && <YearsPanel access={access} years={years} selected={selected} onSelect={onSelect} onChange={onChange} />}
+    {selected !== null && <YearDetail key={selected} access={access} year={selected} revision={revision} onChange={onChange} />}
+  </>;
 }
