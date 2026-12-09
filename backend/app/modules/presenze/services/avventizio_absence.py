@@ -19,6 +19,16 @@ from app.modules.presenze.services.daily_details import (
 from app.modules.presenze.services.employment_periods import employment_period_values
 
 AVVENTIZIO_NO_PUNCHES_LABEL = "Assenza di timbrature (Avventizio)"
+# Fixed presentation of an unworked avventizio day: AG, no missing minutes, no hours.
+AVVENTIZIO_AG_VALUES = {
+    "avventizio_no_punches": True,
+    "attendance_note": AVVENTIZIO_NO_PUNCHES_LABEL,
+    "resolved_absence_cause": "assenza_giustificata",
+    "absence_cause": "assenza_giustificata",
+    "export_absence_code": "AG",
+    "operational_missing_minutes": 0,
+    "missing_minutes": 0,
+}
 
 
 def avventizio_absence_values(record, classification=None, quality=None, *, today=None):
@@ -29,27 +39,29 @@ def avventizio_absence_values(record, classification=None, quality=None, *, toda
     if record.work_date >= today or not avventizio_unworked_record(record):
         return values
     classification, quality = avventizio_day_context(record, classification, quality)
-    if not avventizio_unworked_day(classification, quality):
+    expected = avventizio_expected_minutes(record, quality)
+    if not avventizio_unworked_day(classification, expected):
         return values
-    return values | {
-        "avventizio_no_punches": True,
-        "attendance_note": AVVENTIZIO_NO_PUNCHES_LABEL,
-        "resolved_absence_cause": "assenza_giustificata",
-        "absence_cause": "assenza_giustificata",
-        "export_absence_code": "AG",
+    return values | AVVENTIZIO_AG_VALUES | {
         "operational_status": avventizio_operational_status(record),
-        "operational_missing_minutes": 0,
-        "missing_minutes": 0,
+        "operational_expected_minutes": expected,
         "operational_notes": [AVVENTIZIO_NO_PUNCHES_LABEL, *quality.notes],
     }
 
 
-def avventizio_unworked_day(classification, quality):
-    if classification is None or quality is None:
+def avventizio_expected_minutes(record, quality):
+    """GAIA formula minutes, else INAZ theoretical ones (e.g. CBO_3HOP has no GAIA formula)."""
+    if quality is None:
+        return 0
+    return quality.expected_minutes or getattr(record, "teo_minutes", None) or 0
+
+
+def avventizio_unworked_day(classification, expected):
+    if classification is None:
         return False
     return (
         not classification.special_day
-        and (quality.expected_minutes or 0) > 0
+        and expected > 0
         and not any(
             (minutes or 0) > 0
             for minutes in (classification.ordinary_minutes, classification.extra_minutes)
