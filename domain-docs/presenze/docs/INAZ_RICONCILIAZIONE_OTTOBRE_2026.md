@@ -473,12 +473,37 @@ ogni evento è in `ev_rapp_evencau`: `stato_evento_dett` (FRU 1.764, NFR 132,
 ANN 46, ACC 35, RIC 5, STO 5), `dalle/alle`, `qta_prev/qta_eff`, `kcausali`,
 `keventi`. Gli stati coincidono con quelli che lo scraper legge.
 
-**Anomalie.** `wf_instances.anomalia` vale `NONE` per tutte le richieste di
-ottobre. Per giorno, `pr_rapp_giornortp` ha solo `statogiornata` (1 = 6.522,
-2 = 355, 3 = 35) e `statocambiora`: il codice dell'anomalia (OREM, TIMB…) non
-è in nessuna tabella sondata. Il catalogo `pr_anomaliegiornata` descrive i
-codici; resta da trovare dove INAZ salva le anomalie calcolate, oppure se le
-calcola a video.
+**Anomalie.** INAZ non salva le anomalie del giorno in una tabella: il
+cartellino le calcola a video. Il catalogo delle query del portale (oltre 700
+tabelle) ha solo il catalogo `pr_anomaliegiornata`, con 12 codici (OREM, TMBE,
+TMBU, STRNA, CADG, CRDC, ORNC, INTCT, OCNC, ECCEV, DMFNR, TMBNA) e i flag
+`bloccante`, `giornataregolare`, `warning`. Sondati il 9 dicembre 12 candidati
+(`pr_rapp_svilgio`, `pr_rapp_fascepres`, tabelle di ricalcolo e chiusura, copia
+della policy in `portal-policy.json.before-anomalie-20261209`) e 16 nomi
+plausibili di una tabella per rapporto: nessuno esiste.
+
+In GAIA, a ottobre, lo scraper ha registrato 726 anomalie su 586 giornate:
+OREM 569, TMBU 106, TMBE 51. Si ricostruiscono così:
+
+- **OREM** (ore mancanti) è la causale `ASS` dello sviluppo giornaliero
+  `pr_rapp_svilgio` (`kpadre`, `data`, `kcausali`, `dalle`, `alle`, `qta`,
+  in minuti): nei 236 giorni con `ASS`, GAIA ha sempre OREM, e in 229 lo stesso
+  intervallo dalle/alle.
+- **TMBE/TMBU** si ricavano dalle timbrature, dopo aver tolto i doppioni: uscita
+  senza entrata prima, entrata senza uscita dopo. Coincidono con GAIA in 51
+  giorni; INAZ ne darebbe 42 in più, che vanno guardati (turni a cavallo della
+  mezzanotte, giornate ancora aperte).
+
+Le altre anomalie di GAIA non si ritrovano oggi in INAZ perché sono state
+risolte dopo la lettura dello scraper. Delle 320 OREM senza `ASS`, 197 giorni
+hanno oggi una causale di assenza (permessi, ferie, festività); 123 no. Delle
+106 TMBE/TMBU non ricavate, 98 hanno una richiesta di timbratura in
+`wwpr_rapp_timbric`. Lo scraper fotografa il cartellino del momento; la query
+legge lo stato attuale. Per la dismissione va deciso quale dei due serve: per la
+mail anomalie e la revisione conta lo stato attuale, che la query dà
+direttamente. Gli altri 9 codici non compaiono in ottobre: per STRNA la
+candidata è la famiglia di causali `XCX…-NSEXT`, da verificare su un mese in
+cui compare.
 
 **Saldi.** `ev_rapp_spettanzeist` ha una riga per rapporto, istituto e mese,
 con `spettbase`, `spettagg`, `fruito`, `saldo` e i campi di maturazione.
