@@ -21,7 +21,9 @@ TaxCode = Annotated[
     ),
 ]
 Amount = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
-NOTICE_PLACEHOLDERS = ("{nome}", "{codice_fiscale}", "{anni}", "{totale}", "{numero_avviso}")
+NOTICE_PLACEHOLDERS = (
+    "{nome}", "{codice_fiscale}", "{anni}", "{totale}", "{numero_avviso}", "{firma}",
+)  # fmt: skip
 
 
 def _known_placeholders(text: str) -> str:

@@ -52,8 +52,14 @@ punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaqua
 | Avviso cumulativo | Un documento con il riepilogo degli anni |
 | Comunicazione con allegati annuali | Un documento con riepilogo e dettaglio di ogni anno |
 
+L'avviso segue le lettere di accertamento dell'ufficio: «Spett.le» e recapiti,
+OGGETTO, testo dell'avviso, tabella con superficie e importo per anno,
+modalità di pagamento e firma, sede legale a piè di pagina. Il modello del
+testo, ricavato dalle lettere 2020-2023, è in [MODELLO_LETTERA.md](MODELLO_LETTERA.md).
+
 Nei testi dell'anno puoi scrivere `{nome}`, `{codice_fiscale}`, `{anni}`,
-`{totale}` e `{numero_avviso}`: GAIA li sostituisce con i dati di ogni destinatario. Altre parentesi
+`{totale}` e `{numero_avviso}`: GAIA li sostituisce con i dati di ogni destinatario.
+Una riga con `{firma}` separa il blocco della firma, stampato a destra. Altre parentesi
 graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 
 La bozza riporta la filigrana. Per il definitivo servono autorizzazione
