@@ -66,7 +66,9 @@ def test_assembly_day_matches_inaz_with_or_without_the_final_exit(shift, punches
     ordinary, quality = evaluate(day(312, 108, shift=shift), rows(*punches))
     assert quality.formula_code == ("TURNISTA_7H" if shift else "OPE0714")
     assert (ordinary, quality.worked_minutes) == (312, 312)
-    assert (quality.missing_minutes, quality.status) == (0, "ok")
+    # The exit swiped after the assembly is a punch error: the operaio day stays red.
+    rebuilt = shift is None and len(punches) == 2
+    assert (quality.missing_minutes, quality.status) == (0, "blocking" if rebuilt else "ok")
 
 
 def test_unpaired_exit_does_not_pay_early_minutes():
@@ -79,7 +81,8 @@ def test_unpaired_punch_without_union_leave_is_unchanged():
     ordinary, _ = evaluate(
         day(312, 108, requests=(permit,)), rows(("06:42", "12:07"), (None, "14:01"))
     )
-    assert ordinary == 325
+    # The lone exit is left out (punch_time_order.py); the operaio rules count from 07:00.
+    assert ordinary == 312
 
 
 def test_shift_rules_still_apply_to_other_schedules_extra_time_and_missing_payload():
@@ -125,7 +128,8 @@ def test_unapproved_cancelled_or_second_absence_does_not_replace_the_first(reque
     assert resolve_absence_cause(record.raw_payload_json) != "permesso_sindacale"
 
 
-@pytest.mark.parametrize("ordinary,status", [(117, "in_analysis"), (None, "blocking")])
+# A rebuilt wrong-direction day stays red (punch_time_order.py).
+@pytest.mark.parametrize("ordinary,status", [(117, "blocking"), (None, "blocking")])
 def test_assembly_longer_than_four_hours_needs_review(ordinary, status):
     punches = [("06:45", None), ("12:03", "14:01")] if ordinary else [("06:45", None)]
     _, quality = evaluate(day(ordinary, 303), rows(*punches))
