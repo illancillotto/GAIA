@@ -1,4 +1,4 @@
-"""Find the approved union leave among all the INAZ requests of a day."""
+"""Find the approved absence among all the INAZ requests of a day."""
 
 from app.modules.presenze.services.inaz_absences import (
     UNION_LEAVE_CODES,
@@ -9,14 +9,14 @@ from app.modules.presenze.services.inaz_absences import (
 
 
 def absence_request_row(requests):
-    """First request, or the approved union leave following one that is not an absence.
+    """First request, or the approved absence following one that is not an absence.
 
     INAZ may list punch changes or overtime before the leave of the same day.
     """
     rows = [row for row in requests if row]
     if not rows or _is_absence(rows[0]):
         return rows[0] if rows else None
-    return next((row for row in rows if _approved_union_leave(row)), rows[0])
+    return next((row for row in rows if _approved_absence(row)), rows[0])
 
 
 def _event(row):
@@ -31,12 +31,16 @@ def _is_absence(row):
     return normalized_absence_cause(None, _event(row), None) is not None
 
 
-def _approved_union_leave(row):
+def _approved_absence(row):
     return (
-        inaz_event_code(_event(row)) in UNION_LEAVE_CODES
+        _is_absence(row)
         and _status(row) in VALID_LEAVE_STATUSES
         and str(row.get("richiestacanc") or "NO").upper() == "NO"
     )
+
+
+def _approved_union_leave(row):
+    return inaz_event_code(_event(row)) in UNION_LEAVE_CODES and _approved_absence(row)
 
 
 def union_request_status(record):

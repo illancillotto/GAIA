@@ -12,6 +12,7 @@ from app.modules.presenze.models import (
     PresenzeDailyPunch,
     PresenzeDailyRecord,
 )
+from app.modules.presenze.services.absence_ordinary_cap import cap_ordinary_beside_absence
 from app.modules.presenze.services.daily_details import normalized_daily_detail
 from app.modules.presenze.services.operai_corrected_direction import (
     review_corrected_direction,
@@ -124,7 +125,7 @@ def _evaluate_operai_quality(
         )
 
     worked_minutes_value = worked_minutes or 0
-    recognized_minutes = policy.recognized_minutes or recognized_record_minutes(record, punches, resolved_rule)
+    recognized_minutes = cap_ordinary_beside_absence(policy.recognized_minutes or recognized_record_minutes(record, punches, resolved_rule), record, expected_minutes, covered_absence_minutes)
     worked_minutes_value, missing_minutes, mpe_minutes = _operai_accounted_totals(
         record, recognized_minutes, worked_minutes_value, expected_minutes, covered_absence_minutes,
     )

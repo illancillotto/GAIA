@@ -312,7 +312,13 @@ def resolve_request_code(daily_row: dict[str, Any]) -> str | None:
 def resolve_absence_cause(daily_row: dict[str, Any]) -> str | None:
     from app.modules.presenze.services.inaz_absences import normalized_absence_cause
 
-    return normalized_absence_cause(resolve_request_code(daily_row), resolve_request_description(daily_row), resolve_evidenze(daily_row))
+    return normalized_absence_cause(resolve_request_code(daily_row), _absence_description(daily_row), resolve_evidenze(daily_row))
+
+
+def _absence_description(daily_row: dict[str, Any]) -> str | None:
+    """The absence found after other requests names the cause, not the first request."""
+    absence = _request_value(_absence_request_row(daily_row), "KEvento", "Descrizione", "Description", "col_3")
+    return absence or resolve_request_description(daily_row)
 
 
 def effective_cause(record: Any) -> str | None:
