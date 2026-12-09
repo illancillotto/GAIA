@@ -1051,7 +1051,7 @@ Gli esiti precedenti restano storici; il gate globale include lavoro Wiki unrela
 - [x] Cataloghi `orari.sql` e `causali.sql`; comando `inaz_hr_reconciliation --month`.
 - [x] Report privato: identità, giornate, stato, orario, causale → campo minuti.
 - [x] Test SQLite e servizio ComSql simulato; coverage statement/branch 100% sui moduli toccati.
-- [ ] Policy ComSql con `pr_orari`, rilascio sul worker ed esecuzione su ottobre.
+- [x] Policy con `pr_orari`, overlay `gaia-ricon-presenze-worker:d23ef506`, ottobre riconciliato il 2026-12-09.
 - [ ] Verifica sul cartellino e tabella causale → campo approvata.
 
 Dettagli: [INAZ_RICONCILIAZIONE_OTTOBRE_2026.md](INAZ_RICONCILIAZIONE_OTTOBRE_2026.md).
