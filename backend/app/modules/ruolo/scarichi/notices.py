@@ -20,6 +20,7 @@ from app.modules.ruolo.scarichi.models import (
     ScarichiRun,
     ScarichiRunPayer,
 )
+from app.modules.ruolo.services import poste_dispatch_scarichi
 
 NOTICE_FIELDS = (
     "id",
@@ -186,6 +187,7 @@ def cancel(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
     db.refresh(notice)
     if notice.status == "cancelled":
         raise Conflict("Avviso già annullato")
+    poste_dispatch_scarichi.cancel_guard(db, notice_id)
     before = {"status": notice.status}
     notice.status, notice.cancel_reason = "cancelled", reason
     for row in positions:

@@ -67,11 +67,50 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `POST /years/{year}/recipients/{tax_code}/pec` | approve | Decide la PEC da usare quando Excel e Utenze differiscono |
 | `GET /notices/{id}/delivery` | view | Stato per canale di un avviso |
 | `POST /notices/{id}/pec` | approve | Crea la bozza PEC o email nel modulo `communications` |
-| `POST /poste/lots` | approve | Crea un lotto Posta Online da avvisi protocollati |
+| `POST /poste/lots` | approve | Crea un lotto Posta Online da avvisi protocollati (vedi [Raccomandate](#raccomandate)) |
 
 Dopo la creazione la PEC segue i comandi esistenti di `/communications`
 (verifica, attestazione di lettura dei PDF, approvazione, accodamento) e il
 lotto Poste quelli di `/ruolo/tributi/poste` (indirizzi, bozze, controllo, INVIA manuale).
+
+## Raccomandate
+
+Il lotto scarichi usa la tabella, gli stati, il worker e i comandi dei solleciti
+ruolo: cambia solo la creazione.
+
+- **Richiesta.** `POST /ruolo/scarichi/poste/lots` con `notice_ids` (da 1 a 50,
+  distinti), `title` facoltativo (default «Avvisi scarichi»), `credential_id`
+  facoltativo e `include_maps` (default `true`). Senza `credential_id` si usa
+  l'unico account Poste attivo; con più account attivi la richiesta è rifiutata.
+  La risposta è il dettaglio del lotto, come per `/ruolo/tributi/poste-dispatch/lots`.
+- **Avvisi ammessi.** Solo definitivi con protocollo registrato (voce nel Registro);
+  un avviso annullato, in bozza o senza protocollo rifiuta l'intero comando.
+- **Un solo invio attivo per avviso.** Nome spedizione `GAIA <numero avviso>`
+  (`active_key`) e prenotazione `scarichi:<numero avviso>` (`active_source_key`),
+  globali fra tutti i lotti e gli account. Un secondo lotto con lo stesso avviso è
+  rifiutato finché il primo non è annullato; dopo «sent» la prenotazione resta.
+- **Destinatario.** Nome e indirizzo stampati sull'avviso (riparto dell'ultima
+  annualità). Se il riparto è anteriore al campo provincia, si usa la provincia
+  dell'anagrafica scarichi solo se via, comune e CAP coincidono con quelli stampati.
+  Senza via, comune, CAP a 5 cifre e provincia a 2 lettere l'avviso resta in
+  «Indirizzo da rivedere»; la correzione richiede comunque CAP e provincia.
+- **Documento spedito.** Un solo PDF: avviso, poi gli allegati congelati
+  nell'ordine dell'avviso (dettaglio aree, mappe, altri). Ogni pagina diversa da
+  A4 è scalata su A4 verticale mantenendo le proporzioni; le pagine orizzontali
+  (le mappe A2 di QGIS) sono ruotate di un quarto per usare il lato lungo. Con
+  `include_maps: false` le mappe restano fuori dal lotto. Nessuna compressione
+  con perdita: oltre 7 MB l'avviso è rifiutato con il peso del documento e
+  l'indicazione di inviarlo via PEC (o di escludere le mappe).
+- **Esito.** Quando la riconciliazione trova la spedizione inviata, l'avviso
+  diventa «Spedito» e il documento del Registro (`gaia_scarichi`) riceve un
+  tentativo `raccomandata` con tracking e raccomandata collegata
+  (`source_system = gaia_poste_dispatch`). La raccomandata non viene associata
+  a un avviso del ruolo.
+- **Annullamento.** Un avviso scarichi con un invio Poste attivo o già spedito
+  non si annulla: prima si annulla l'avviso nel lotto (ed eventualmente si elimina
+  la bozza su Poste).
+- **Esclusioni.** La ricerca candidati e la preparazione per anno/account del
+  workspace solleciti restano dedicate ai ruoli.
 
 ## Sicurezza operativa
 

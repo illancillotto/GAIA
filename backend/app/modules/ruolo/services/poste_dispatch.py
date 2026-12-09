@@ -149,6 +149,65 @@ def _new_item(lot: PosteDispatchLot, item: RuoloTributiReminderBatchItem, read: 
     return dispatch
 
 
+def open_lot(
+    db: Session, *, title: str, credential_id: int, actor_id: int, options: dict | None = None
+) -> PosteDispatchLot:
+    """An empty lot bound to its Poste account; the caller adds the items with fill_lot."""
+    lot = PosteDispatchLot(
+        title=title.strip(),
+        status="open",
+        postal_options={**POSTAL_OPTIONS, **(options or {})},
+        created_by=actor_id,
+        created_by_username=db.scalar(
+            select(ApplicationUser.username).where(ApplicationUser.id == actor_id)
+        ),
+    )
+    accounts.assign_account(lot, accounts.selected_account(db, credential_id))
+    db.add(lot)
+    db.flush()
+    return lot
+
+
+def fill_lot(
+    db: Session,
+    lot: PosteDispatchLot,
+    build: Callable[[], list[PosteDispatchItem]],
+    *,
+    actor_id: int,
+    conflict: str,
+    manual: bool = False,
+) -> PosteDispatchLot:
+    """Reserve the items, send incomplete recipients to review and queue the address check.
+
+    ``manual`` requires CAP and province already at creation, as a manual address does.
+    """
+    try:
+        with db.begin_nested():
+            dispatches = build()
+            db.add_all(dispatches)
+            db.flush()
+    except IntegrityError as exc:
+        raise DispatchConflict(conflict) from exc
+    record_event(db, lot, None, "lot_created", actor_id=actor_id, detail={"items": len(dispatches)})
+    for dispatch in dispatches:
+        problems = recipients.recipient_problems(dispatch.recipient, manual=manual)
+        if problems:
+            transition(
+                db,
+                dispatch,
+                "address_review",
+                "recipient_incomplete",
+                actor_id=actor_id,
+                detail={"problems": problems},
+            )
+            dispatch.address_review = {
+                "reason": "Dati destinatario incompleti",
+                "problems": problems,
+            }
+    enqueue_job(db, lot, "addresses", actor_id=actor_id, required=False)
+    return lot
+
+
 def create_lot(
     db: Session,
     *,
@@ -169,39 +228,15 @@ def create_lot(
     )
     if len(items) != len(batch_item_ids):
         raise DispatchNotFound("Uno o più solleciti non esistono")
-    lot = PosteDispatchLot(
-        title=title.strip(), status="open", postal_options=dict(POSTAL_OPTIONS), created_by=actor_id,
-        created_by_username=db.scalar(select(ApplicationUser.username).where(ApplicationUser.id == actor_id)),
+    lot = open_lot(db, title=title, credential_id=credential_id, actor_id=actor_id)
+    reader = read or (lambda item: read_batch_document(db, item, actor_id))
+    return fill_lot(
+        db,
+        lot,
+        lambda: [_new_item(lot, item, reader) for item in items],
+        actor_id=actor_id,
+        conflict="Un sollecito è già in un altro lotto Poste attivo",
     )
-    accounts.assign_account(lot, accounts.selected_account(db, credential_id))
-    db.add(lot)
-    db.flush()
-    try:
-        with db.begin_nested():
-            reader = read or (lambda item: read_batch_document(db, item, actor_id))
-            dispatches = [_new_item(lot, item, reader) for item in items]
-            db.add_all(dispatches)
-            db.flush()
-    except IntegrityError as exc:
-        raise DispatchConflict("Un sollecito è già in un altro lotto Poste attivo") from exc
-    record_event(db, lot, None, "lot_created", actor_id=actor_id, detail={"items": len(dispatches)})
-    for dispatch in dispatches:
-        problems = recipients.recipient_problems(dispatch.recipient)
-        if problems:
-            transition(
-                db,
-                dispatch,
-                "address_review",
-                "recipient_incomplete",
-                actor_id=actor_id,
-                detail={"problems": problems},
-            )
-            dispatch.address_review = {
-                "reason": "Dati destinatario incompleti",
-                "problems": problems,
-            }
-    enqueue_job(db, lot, "addresses", actor_id=actor_id, required=False)
-    return lot
 
 
 def active_job(db: Session, lot_id: UUID) -> PostaOnlineRegisteredMailSyncJob | None:
@@ -272,7 +307,8 @@ def update_recipient(
     if item.recipient.get("heir_reference"):
         raise DispatchConflict("Copia erede approvata: aggiornare prima il PDF e il destinatario")
     recipient = recipients.normalize_recipient(fields)
-    problems = recipients.recipient_problems(recipient)
+    # Scarichi notices carry no payload for the directory to complete: CAP and province first.
+    problems = recipients.recipient_problems(recipient, manual=item.scarichi_notice_id is not None)
     if problems:
         raise DispatchConflict("; ".join(problems))
     before = dict(item.recipient)
