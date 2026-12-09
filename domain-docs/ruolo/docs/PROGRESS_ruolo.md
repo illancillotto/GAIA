@@ -1602,3 +1602,6 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
 - Il breakdown per comune di `capacitas-check/comuni` normalizza frazioni e alias territoriali prima del confronto (`FRAZIONE*COMUNE -> COMUNE`, `SILI -> ORISTANO`, `SAN NICOLO D'ARCIDANO -> SAN NICOLO ARCIDANO`) ed espone le denominazioni sorgenti aggregate.
 - Aggiunta l'anteprima delle righe Excel Capacitas nel drilldown `Apri calcolo`, con importi originali, campi sorgente e segnali di anomalia.
 - Verifiche eseguite: `backend/tests/ruolo/test_api.py`, `frontend/tests/unit/ruolo-pages.test.tsx`, lint frontend mirato e controllo coverage puntuale sulle linee runtime modificate.
+
+### 2026-12-07
+- Aggiunta la pagina `/ruolo/scarichi` con annualità, importazione Excel, riparti versionati, posizioni pluriennali e bozze di avviso. Documentazione in `scarichi/README.md`.

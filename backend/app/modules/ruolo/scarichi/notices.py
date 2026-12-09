@@ -1,0 +1,239 @@
+"""Notices: drafts from approved runs, duplicate protection and explicit finalization."""
+
+from datetime import UTC, datetime
+from decimal import Decimal
+from hashlib import sha256
+from io import BytesIO
+from uuid import UUID
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.modules.ruolo.scarichi import document, schemas
+from app.modules.ruolo.scarichi.common import Conflict, audit, fields, lock_year, require
+from app.modules.ruolo.scarichi.models import (
+    ScarichiNotice,
+    ScarichiNoticePosition,
+    ScarichiPayer,
+    ScarichiRun,
+    ScarichiRunPayer,
+)
+
+NOTICE_FIELDS = (
+    "id",
+    "tax_code",
+    "name",
+    "total",
+    "status",
+    "template_version",
+    "sha256",
+    "protocol_reference",
+    "cancel_reason",
+    "created_at",
+)
+
+
+def _positions(db: Session, notice_id: UUID):
+    query = select(ScarichiNoticePosition).where(ScarichiNoticePosition.notice_id == notice_id)
+    return db.scalars(query.order_by(ScarichiNoticePosition.year)).all()
+
+
+def describe(db: Session, notice: ScarichiNotice) -> dict:
+    years = [fields(row, "year", "amount", "run_id") for row in _positions(db, notice.id)]
+    return {**fields(notice, *NOTICE_FIELDS), "positions": years}
+
+
+def _payable(db: Session, year: int, tax_code: str) -> ScarichiRunPayer:
+    lock_year(db, year)
+    payer = db.get(ScarichiPayer, (year, tax_code))
+    if payer and payer.hold_reason:
+        raise Conflict(f"{year}: posizione sospesa ({payer.hold_reason})")
+    if payer and (payer.requested_amount is not None or payer.requested_reference):
+        raise Conflict(f"{year}: importo già richiesto ({payer.requested_reference})")
+    row = db.scalar(
+        select(ScarichiRunPayer)
+        .join(ScarichiRun, ScarichiRun.id == ScarichiRunPayer.run_id)
+        .where(
+            ScarichiRun.year == year,
+            ScarichiRun.status == "approved",
+            ScarichiRunPayer.tax_code == tax_code,
+        )
+    )
+    if row is None:
+        raise Conflict(f"{year}: nessun riparto approvato per {tax_code}")
+    return row
+
+
+def _active(db: Session, year: int, tax_code: str) -> ScarichiNotice | None:
+    return db.scalar(
+        select(ScarichiNotice)
+        .join(ScarichiNoticePosition, ScarichiNoticePosition.notice_id == ScarichiNotice.id)
+        .where(ScarichiNoticePosition.active_key == f"{year}:{tax_code}")
+    )
+
+
+def _draft(db: Session, tax_code: str, years: list[int], layout: str, actor_id: int):
+    rows = {year: _payable(db, year, tax_code) for year in years}
+    active = {notice.id: notice for year in years if (notice := _active(db, year, tax_code))}
+    if active:
+        notice = next(iter(active.values()))
+        same = [row.year for row in _positions(db, notice.id)] == years
+        if len(active) == 1 and same and notice.template_version == document.version(layout):
+            return {**describe(db, notice), "existing": True}
+        raise Conflict("Esiste già un avviso attivo per una delle annualità selezionate")
+    latest = rows[years[-1]]
+    notice = ScarichiNotice(
+        tax_code=tax_code,
+        name=latest.name,
+        total=sum((row.amount for row in rows.values()), Decimal(0)),
+        status="draft",
+        template_version=document.version(layout),
+        pdf=b"",
+        sha256="",
+        actor_id=actor_id,
+        created_at=datetime.now(UTC),
+    )
+    db.add(notice)
+    db.flush()
+    for year, row in rows.items():
+        db.add(
+            ScarichiNoticePosition(
+                notice_id=notice.id,
+                year=year,
+                run_id=row.run_id,
+                amount=row.amount,
+                active_key=f"{year}:{tax_code}",
+            )
+        )
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise Conflict("Avviso già in preparazione per una delle annualità") from exc
+    _render(db, notice)
+    audit(db, actor_id, "draft", f"notice:{notice.id}", year=years[-1], after={"years": years})
+    return {**describe(db, notice), "existing": False}
+
+
+def create(db: Session, body: schemas.NoticeInput, actor_id: int) -> dict:
+    """Repeating the same request returns the drafts already prepared."""
+    years = sorted(body.years)
+    groups = [[year] for year in years] if body.layout == "separate" else [years]
+    return {"items": [_draft(db, body.tax_code, group, body.layout, actor_id) for group in groups]}
+
+
+def _render(db: Session, notice: ScarichiNotice) -> None:
+    positions = _positions(db, notice.id)
+    pages = [
+        (
+            lock_year(db, row.year, editable=False),
+            db.get(ScarichiRun, row.run_id),
+            db.get(ScarichiRunPayer, (row.run_id, notice.tax_code)),
+        )
+        for row in positions
+    ]
+    notice.pdf = document.render(notice, pages)
+    notice.sha256 = sha256(notice.pdf).hexdigest()
+    db.flush()
+
+
+def finalize(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
+    """Freezes the document. Protocol and delivery stay outside GAIA."""
+    notice = require(db, ScarichiNotice, notice_id, "Avviso")
+    positions = _positions(db, notice_id)
+    for row in positions:
+        year = lock_year(db, row.year)
+        if not year.notices_cleared:
+            raise Conflict(f"{row.year}: emissione avvisi non autorizzata dall'ufficio")
+        if not year.notice_text or not year.payment_text:
+            raise Conflict(f"{row.year}: testo dell'avviso o modalità di pagamento mancanti")
+        if _payable(db, row.year, notice.tax_code).run_id != row.run_id:
+            raise Conflict(f"{row.year}: riparto superato, annullare e rigenerare l'avviso")
+    db.refresh(notice)
+    if notice.status != "draft":
+        raise Conflict("Solo una bozza può diventare definitiva")
+    notice.status = "final"
+    _render(db, notice)
+    audit(
+        db,
+        actor_id,
+        "finalize",
+        f"notice:{notice.id}",
+        year=positions[-1].year,
+        after={"sha256": notice.sha256},
+        reason=reason,
+    )
+    return describe(db, notice)
+
+
+def cancel(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
+    notice = require(db, ScarichiNotice, notice_id, "Avviso")
+    positions = _positions(db, notice_id)
+    for row in positions:
+        lock_year(db, row.year)
+    db.refresh(notice)
+    if notice.status == "cancelled":
+        raise Conflict("Avviso già annullato")
+    before = {"status": notice.status}
+    notice.status, notice.cancel_reason = "cancelled", reason
+    for row in positions:
+        row.active_key = None
+    audit(
+        db,
+        actor_id,
+        "cancel",
+        f"notice:{notice.id}",
+        year=positions[-1].year,
+        before=before,
+        reason=reason,
+    )
+    db.flush()
+    return describe(db, notice)
+
+
+def set_protocol(db: Session, notice_id: UUID, reference: str, actor_id: int) -> dict:
+    """Records a protocol number assigned elsewhere; nothing is transmitted."""
+    notice = require(db, ScarichiNotice, notice_id, "Avviso")
+    if notice.status != "final":
+        raise Conflict("Il protocollo si registra solo su un avviso definitivo")
+    before = {"protocol_reference": notice.protocol_reference}
+    notice.protocol_reference = reference
+    audit(
+        db,
+        actor_id,
+        "protocol",
+        f"notice:{notice.id}",
+        year=_positions(db, notice_id)[-1].year,
+        before=before,
+        after={"protocol_reference": reference},
+    )
+    db.flush()
+    return describe(db, notice)
+
+
+def listing(db: Session, year: int | None) -> dict:
+    query = select(ScarichiNotice).order_by(ScarichiNotice.created_at.desc(), ScarichiNotice.id)
+    if year is not None:
+        ids = select(ScarichiNoticePosition.notice_id).where(ScarichiNoticePosition.year == year)
+        query = query.where(ScarichiNotice.id.in_(ids))
+    return {"items": [describe(db, notice) for notice in db.scalars(query)]}
+
+
+def pdf(db: Session, notice_id: UUID) -> ScarichiNotice:
+    return require(db, ScarichiNotice, notice_id, "Avviso")
+
+
+def filename(db: Session, notice: ScarichiNotice) -> str:
+    years = "-".join(str(row.year) for row in _positions(db, notice.id))
+    return f"scarichi_{notice.tax_code}_{years}_{notice.status}_{str(notice.id)[:8]}.pdf"
+
+
+def archive(db: Session, ids: list[UUID]) -> bytes:
+    output = BytesIO()
+    with ZipFile(output, "w", ZIP_DEFLATED) as bundle:
+        for notice_id in dict.fromkeys(ids):
+            notice = pdf(db, notice_id)
+            bundle.writestr(filename(db, notice), notice.pdf)
+    return output.getvalue()

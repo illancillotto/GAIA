@@ -1,0 +1,34 @@
+import { beforeEach, expect, it, vi } from "vitest";
+
+import { downloadScarichi, readScarichi, sendScarichi, uploadScarichi } from "@/lib/ruolo-scarichi-api";
+
+const core = vi.hoisted(() => ({ request: vi.fn(), requestBlob: vi.fn() }));
+vi.mock("@/lib/api", () => core);
+const headers = { Authorization: "Bearer t" };
+
+beforeEach(() => vi.clearAllMocks());
+
+it("sends authenticated requests", async () => {
+  await readScarichi("t", "/years");
+  expect(core.request).toHaveBeenCalledWith("/ruolo/scarichi/years", { headers });
+  await sendScarichi("t", "POST", "/runs");
+  expect(core.request).toHaveBeenCalledWith("/ruolo/scarichi/runs", { method: "POST", headers, body: "{}" });
+  await uploadScarichi("t", "/years/2024/imports", new File(["x"], "a.xlsx"));
+  expect(core.request.mock.calls[2][0]).toBe("/ruolo/scarichi/years/2024/imports");
+  expect(core.request.mock.calls[2][1].body.get("file").name).toBe("a.xlsx");
+  await uploadScarichi("t", "/requested/confirm", new File(["x"], "a.csv"), { sha256: "abc" });
+  expect(core.request.mock.calls[3][1].body.get("sha256")).toBe("abc");
+});
+
+it("downloads files and archives", async () => {
+  URL.createObjectURL = vi.fn(() => "blob:x");
+  URL.revokeObjectURL = vi.fn();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  core.requestBlob.mockResolvedValue(new Blob());
+  await downloadScarichi("t", "/runs/1/export.csv", "a.csv");
+  expect(core.requestBlob).toHaveBeenCalledWith("/ruolo/scarichi/runs/1/export.csv", { headers });
+  await downloadScarichi("t", "/notices/archive", "a.zip", ["n1"]);
+  expect(core.requestBlob.mock.calls[1][1]).toMatchObject({ method: "POST", body: '{"ids":["n1"]}' });
+  expect(click).toHaveBeenCalledTimes(2);
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
+});

@@ -148,6 +148,10 @@ from app.modules.ruolo.payer_assignment_models import RuoloTributiPayerAssignmen
 from app.modules.ruolo.poste_dispatch_models import (
     PosteDispatchEvent, PosteDispatchItem, PosteDispatchLot,
 )
+from app.modules.ruolo.scarichi.models import (
+    ScarichiArea, ScarichiAudit, ScarichiImport, ScarichiIndex, ScarichiNotice,
+    ScarichiNoticePosition, ScarichiPayer, ScarichiRun, ScarichiRunPayer, ScarichiYear,
+)
 from app.modules.ruolo.notice_register_models import (
     NoticeDocument, NoticePosition, NoticeAttempt, NoticeEvidence,
     NoticeNotification, NoticeRecovery, NoticeAudit,
