@@ -13,6 +13,10 @@ from app.modules.presenze.models import (
     PresenzeDailyRecord,
 )
 from app.modules.presenze.services.daily_details import normalized_daily_detail
+from app.modules.presenze.services.operai_corrected_direction import (
+    review_corrected_direction,
+    with_corrected_direction,
+)
 from app.modules.presenze.services.operai_daily_policy import (
     recognized_extra_minutes,
     recognized_record_minutes,
@@ -71,7 +75,12 @@ def build_operai_operational_quality(
     )
 
 
-def evaluate_operai_operational_quality(
+def evaluate_operai_operational_quality(collaborator, record, punches, **options) -> OperaiOperationalQuality:
+    corrected = with_corrected_direction(punches)
+    return review_corrected_direction(_evaluate_operai_quality(collaborator, record, corrected, **options), punches, corrected)
+
+
+def _evaluate_operai_quality(
     collaborator: PresenzeCollaborator | None,
     record: PresenzeDailyRecord,
     punches: list[PresenzeDailyPunch],

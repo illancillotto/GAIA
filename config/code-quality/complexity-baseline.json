@@ -63262,6 +63262,113 @@
       ]
     },
     {
+      "cognitive": 1,
+      "cyclomatic": 2,
+      "end_line": 20,
+      "fingerprint": "739bab2344a46c66",
+      "kind": "function",
+      "line": 17,
+      "loc": 4,
+      "name": "with_corrected_direction",
+      "nesting": 0,
+      "params": 1,
+      "path": "backend/app/modules/presenze/services/operai_corrected_direction.py",
+      "violations": []
+    },
+    {
+      "cognitive": 15,
+      "cyclomatic": 9,
+      "end_line": 31,
+      "fingerprint": "3d3b54618120e336",
+      "kind": "function",
+      "line": 23,
+      "loc": 9,
+      "name": "_folded",
+      "nesting": 2,
+      "params": 1,
+      "path": "backend/app/modules/presenze/services/operai_corrected_direction.py",
+      "violations": [
+        {
+          "excepted": false,
+          "metric": "cognitive",
+          "scope": "callable",
+          "severity": "warning",
+          "threshold": 15,
+          "value": 15
+        }
+      ]
+    },
+    {
+      "cognitive": 2,
+      "cyclomatic": 3,
+      "end_line": 38,
+      "fingerprint": "97feac3a800ca11b",
+      "kind": "function",
+      "line": 34,
+      "loc": 5,
+      "name": "review_corrected_direction",
+      "nesting": 1,
+      "params": 3,
+      "path": "backend/app/modules/presenze/services/operai_corrected_direction.py",
+      "violations": []
+    },
+    {
+      "cognitive": 4,
+      "cyclomatic": 4,
+      "end_line": 45,
+      "fingerprint": "6dbdbf7f71942eba",
+      "kind": "function",
+      "line": 41,
+      "loc": 5,
+      "name": "_is_correction",
+      "nesting": 1,
+      "params": 1,
+      "path": "backend/app/modules/presenze/services/operai_corrected_direction.py",
+      "violations": []
+    },
+    {
+      "cognitive": 2,
+      "cyclomatic": 3,
+      "end_line": 49,
+      "fingerprint": "e3407de70b9b2b00",
+      "kind": "function",
+      "line": 48,
+      "loc": 2,
+      "name": "_open_entry",
+      "nesting": 0,
+      "params": 1,
+      "path": "backend/app/modules/presenze/services/operai_corrected_direction.py",
+      "violations": []
+    },
+    {
+      "cognitive": 2,
+      "cyclomatic": 3,
+      "end_line": 53,
+      "fingerprint": "30deaf6cfb685546",
+      "kind": "function",
+      "line": 52,
+      "loc": 2,
+      "name": "_open_exit",
+      "nesting": 0,
+      "params": 1,
+      "path": "backend/app/modules/presenze/services/operai_corrected_direction.py",
+      "violations": []
+    },
+    {
+      "cognitive": 1,
+      "cyclomatic": 2,
+      "end_line": 58,
+      "fingerprint": "cdc1dc0d0ddfe72a",
+      "kind": "function",
+      "line": 56,
+      "loc": 3,
+      "name": "_pair",
+      "nesting": 0,
+      "params": 2,
+      "path": "backend/app/modules/presenze/services/operai_corrected_direction.py",
+      "violations": []
+    },
+    {
       "cognitive": 4,
       "cyclomatic": 5,
       "end_line": 59,
@@ -63985,10 +64092,10 @@
     {
       "cognitive": 2,
       "cyclomatic": 3,
-      "end_line": 45,
+      "end_line": 49,
       "fingerprint": "0e5870586af028ef",
       "kind": "function",
-      "line": 44,
+      "line": 48,
       "loc": 2,
       "name": "OperaiOperationalQuality.is_applicable",
       "nesting": 0,
@@ -63999,10 +64106,10 @@
     {
       "cognitive": 8,
       "cyclomatic": 6,
-      "end_line": 56,
+      "end_line": 60,
       "fingerprint": "52344519d6299bd6",
       "kind": "function",
-      "line": 48,
+      "line": 52,
       "loc": 9,
       "name": "complete_punch_minutes",
       "nesting": 2,
@@ -64013,10 +64120,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 71,
+      "end_line": 75,
       "fingerprint": "f42e0b963b96c0a1",
       "kind": "function",
-      "line": 59,
+      "line": 63,
       "loc": 13,
       "name": "build_operai_operational_quality",
       "nesting": 0,
@@ -64034,14 +64141,28 @@
       ]
     },
     {
+      "cognitive": 0,
+      "cyclomatic": 1,
+      "end_line": 80,
+      "fingerprint": "8a3e20bce3979873",
+      "kind": "function",
+      "line": 78,
+      "loc": 3,
+      "name": "evaluate_operai_operational_quality",
+      "nesting": 0,
+      "params": 4,
+      "path": "backend/app/modules/presenze/services/operational_quality.py",
+      "violations": []
+    },
+    {
       "cognitive": 16,
       "cyclomatic": 14,
-      "end_line": 130,
-      "fingerprint": "3914fdbc9b520cee",
+      "end_line": 139,
+      "fingerprint": "1bc8df3228b323c6",
       "kind": "function",
-      "line": 74,
+      "line": 83,
       "loc": 54,
-      "name": "evaluate_operai_operational_quality",
+      "name": "_evaluate_operai_quality",
       "nesting": 1,
       "params": 6,
       "path": "backend/app/modules/presenze/services/operational_quality.py",
@@ -64083,10 +64204,10 @@
     {
       "cognitive": 8,
       "cyclomatic": 7,
-      "end_line": 148,
+      "end_line": 157,
       "fingerprint": "5ec4d03d13072b8f",
       "kind": "function",
-      "line": 133,
+      "line": 142,
       "loc": 15,
       "name": "_operai_expected_minutes",
       "nesting": 1,
@@ -64106,10 +64227,10 @@
     {
       "cognitive": 9,
       "cyclomatic": 10,
-      "end_line": 160,
+      "end_line": 169,
       "fingerprint": "136fbdb24dadce1b",
       "kind": "function",
-      "line": 151,
+      "line": 160,
       "loc": 10,
       "name": "_catasto_month_covers_saturday",
       "nesting": 0,
@@ -64137,10 +64258,10 @@
     {
       "cognitive": 2,
       "cyclomatic": 3,
-      "end_line": 168,
+      "end_line": 177,
       "fingerprint": "6eaf23d910a3160c",
       "kind": "function",
-      "line": 163,
+      "line": 172,
       "loc": 6,
       "name": "_operai_status",
       "nesting": 1,
@@ -64151,10 +64272,10 @@
     {
       "cognitive": 12,
       "cyclomatic": 11,
-      "end_line": 186,
+      "end_line": 195,
       "fingerprint": "a1fd8b1eb8348257",
       "kind": "function",
-      "line": 171,
+      "line": 180,
       "loc": 15,
       "name": "_with_operai_notes",
       "nesting": 1,
@@ -64174,10 +64295,10 @@
     {
       "cognitive": 0,
       "cyclomatic": 1,
-      "end_line": 212,
+      "end_line": 221,
       "fingerprint": "a0ec6cec897cdea3",
       "kind": "function",
-      "line": 189,
+      "line": 198,
       "loc": 24,
       "name": "build_daily_operational_quality",
       "nesting": 0,
@@ -64197,10 +64318,10 @@
     {
       "cognitive": 24,
       "cyclomatic": 22,
-      "end_line": 270,
+      "end_line": 279,
       "fingerprint": "3ca9139f01e167f4",
       "kind": "function",
-      "line": 215,
+      "line": 224,
       "loc": 56,
       "name": "build_non_operai_operational_quality",
       "nesting": 1,
@@ -64236,10 +64357,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 280,
+      "end_line": 289,
       "fingerprint": "74753aefe93de08d",
       "kind": "function",
-      "line": 273,
+      "line": 282,
       "loc": 8,
       "name": "_operai_accounted_totals",
       "nesting": 1,
@@ -64259,10 +64380,10 @@
     {
       "cognitive": 10,
       "cyclomatic": 8,
-      "end_line": 289,
+      "end_line": 298,
       "fingerprint": "934addcc6cfa2bfe",
       "kind": "function",
-      "line": 283,
+      "line": 292,
       "loc": 7,
       "name": "_record_has_inaz_anomaly",
       "nesting": 2,
@@ -64273,10 +64394,10 @@
     {
       "cognitive": 1,
       "cyclomatic": 2,
-      "end_line": 297,
+      "end_line": 306,
       "fingerprint": "e04b337123b3ccc5",
       "kind": "function",
-      "line": 292,
+      "line": 301,
       "loc": 6,
       "name": "_minutes_between",
       "nesting": 1,
@@ -65833,10 +65954,10 @@
     {
       "cognitive": 11,
       "cyclomatic": 11,
-      "end_line": 129,
+      "end_line": 130,
       "fingerprint": "23798d867c43fd3b",
       "kind": "function",
-      "line": 85,
+      "line": 86,
       "loc": 41,
       "name": "build_schedule_context",
       "nesting": 1,
@@ -65857,10 +65978,10 @@
       "cognitive": 55,
       "cyclomatic": 49,
       "end_line": 260,
-      "fingerprint": "6acf33cb76cc0de1",
+      "fingerprint": "00cbfdddef1a4a8d",
       "kind": "function",
-      "line": 132,
-      "loc": 121,
+      "line": 133,
+      "loc": 120,
       "name": "classify_daily_record",
       "nesting": 2,
       "params": 4,
@@ -65888,7 +66009,7 @@
           "scope": "callable",
           "severity": "error",
           "threshold": 80,
-          "value": 121
+          "value": 120
         }
       ]
     },
@@ -377770,6 +377891,18 @@
       "loc": 48,
       "violations": []
     },
+    "backend/app/modules/presenze/services/operai_corrected_direction.py": {
+      "callables": 7,
+      "cognitive_max": 15,
+      "cognitive_sum": 27,
+      "complexity_density": 1.325,
+      "cyclomatic_max": 9,
+      "cyclomatic_sum": 26,
+      "dependency_count": 3,
+      "imports": 3,
+      "loc": 40,
+      "violations": []
+    },
     "backend/app/modules/presenze/services/operai_daily_policy.py": {
       "callables": 21,
       "cognitive_max": 12,
@@ -377819,15 +377952,15 @@
       "violations": []
     },
     "backend/app/modules/presenze/services/operational_quality.py": {
-      "callables": 13,
+      "callables": 14,
       "cognitive_max": 24,
       "cognitive_sum": 93,
-      "complexity_density": 0.695817,
+      "complexity_density": 0.681481,
       "cyclomatic_max": 22,
-      "cyclomatic_sum": 90,
-      "dependency_count": 13,
-      "imports": 13,
-      "loc": 263,
+      "cyclomatic_sum": 91,
+      "dependency_count": 14,
+      "imports": 14,
+      "loc": 270,
       "violations": []
     },
     "backend/app/modules/presenze/services/ordinary_permits.py": {
@@ -377933,8 +378066,8 @@
       "complexity_density": 0.755793,
       "cyclomatic_max": 49,
       "cyclomatic_sum": 207,
-      "dependency_count": 16,
-      "imports": 16,
+      "dependency_count": 17,
+      "imports": 17,
       "loc": 561,
       "violations": [
         {
@@ -399870,10 +400003,10 @@
       "violations": []
     }
   },
-  "generated_at": "2026-12-09T07:02:33.129728+00:00",
+  "generated_at": "2026-12-09T07:36:27.047390+00:00",
   "provenance": {
-    "repo_root": "/home/cbo/CursorProjects/GAIA-assemblea-sindacale",
-    "source_commit": "3efee5affc51c97e5aa003836e95593d4bc1dc35",
+    "repo_root": "/home/cbo/CursorProjects/GAIA-timbratura-doppia",
+    "source_commit": "e25c68b3e99cc4f46b6a72b005a0f1283acdd812",
     "tool": "tools/code_quality/complexity.py"
   },
   "schema_version": 2,
@@ -399893,7 +400026,7 @@
       "**/fixtures/**",
       "**/__snapshots__/**"
     ],
-    "files": 2088,
+    "files": 2089,
     "include": [
       "backend/app/**/*.py",
       "frontend/src/**/*.js",
@@ -399903,5 +400036,5 @@
       "modules/elaborazioni/worker/**/*.py"
     ]
   },
-  "source_commit": "3efee5affc51c97e5aa003836e95593d4bc1dc35"
+  "source_commit": "e25c68b3e99cc4f46b6a72b005a0f1283acdd812"
 }
