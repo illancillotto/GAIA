@@ -171,6 +171,8 @@ export type PresenzeDailyRecord = {
   employment_valid_from?: string | null;
   employment_valid_to?: string | null;
   avventizio_no_punches?: boolean;
+  avventizio_hours_label?: string | null;
+  avventizio_inaz_anomaly?: boolean;
   attendance_note?: string | null;
   export_absence_code?: string | null;
   shift_worker_type?: "none" | "acquaiolo" | "adduttore" | "telecontrollo" | "tecnico_turnista";
