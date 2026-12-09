@@ -75,6 +75,13 @@ def transition(db: Session, item: PosteDispatchItem, status: str, kind: str, **v
     record_event(db, None, item, kind, from_status=before, to_status=status, **values)
 
 
+def source_key(item: PosteDispatchItem) -> str:
+    """Global reservation of the source: one active shipment per reminder or scarichi notice."""
+    if item.batch_item_id is not None:
+        return str(item.batch_item_id)
+    return f"scarichi:{item.notice_number}"
+
+
 def attach_artifact(item: PosteDispatchItem, artifact: bytes) -> None:
     item.artifact = artifact
     item.artifact_sha256 = hashlib.sha256(artifact).hexdigest()

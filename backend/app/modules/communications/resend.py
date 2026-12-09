@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from pydantic import Field, StringConstraints
 from sqlalchemy import exists, select
 
-from . import eligibility_override, outbox, registry, store
+from . import eligibility_override, outbox, registry, sources, store
 from .models import (
     CommunicationAttachment,
     CommunicationAttempt,
@@ -63,8 +63,8 @@ def prepare(db, identity, payload, actor_id):
 
 
 def _replacement(db, old, payload, actor_id):
-    account = registry.route_account(db, old.channel, actor_id, old.account_id)
-    source, document, content, fingerprint = eligibility_override.verify_source(db, old, actor_id)
+    account = registry.message_route(db, old, actor_id, old.account_id)
+    source, document, content, fingerprint = sources.verify(db, old, actor_id)
     if fingerprint != old.source_digest or document.id != old.document_id:
         raise Conflict("Dati dell'avviso cambiati: ricomporre dal documento aggiornato")
     parts = store.attachments(db, old.id)

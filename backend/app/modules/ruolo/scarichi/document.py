@@ -96,6 +96,7 @@ def _filled(text: str, notice, pages) -> str:
         "{codice_fiscale}": notice.tax_code,
         "{anni}": ", ".join(str(year.year) for year, _, _ in pages),
         "{totale}": italian(notice.total),
+        "{numero_avviso}": notice.notice_number or "",
     }
     return re.sub("|".join(map(re.escape, values)), lambda match: values[match[0]], text)
 
@@ -110,6 +111,12 @@ def _texts(notice, pages, name: str) -> str:
         + f'<p class="text">{escape(_filled(text, notice, pages))}</p>'
         for text, years in groups.items()
     )
+
+
+def _number(notice) -> str:
+    if not getattr(notice, "notice_number", None):
+        return ""
+    return f"<p><strong>Avviso n. {escape(notice.notice_number)}</strong></p>"
 
 
 def html(notice, pages) -> str:
@@ -139,6 +146,7 @@ def html(notice, pages) -> str:
         f'<div class="recipient">{"<br>".join(escape(line) for line in address if line)}<br>'
         f"CF/P.IVA {escape(notice.tax_code)}</div>"
         f"<h2>Contributi per scarichi su canali consortili, anno {years}</h2>"
+        f"{_number(notice)}"
         f"{_texts(notice, pages, 'notice_text')}"
         f"<table><thead>{_row('Anno', 'Atto', 'Superficie mq', 'Importo €', tag='th', numeric=(2, 3))}"
         f"</thead><tbody>{summary}</tbody></table>"

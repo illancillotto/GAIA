@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { downloadScarichi, readScarichi, sendScarichi, uploadScarichi } from "@/lib/ruolo-scarichi-api";
+import { downloadScarichi, previewScarichi, readScarichi, sendScarichi, uploadScarichi, uploadScarichiForm } from "@/lib/ruolo-scarichi-api";
 
 const core = vi.hoisted(() => ({ request: vi.fn(), requestBlob: vi.fn() }));
 vi.mock("@/lib/api", () => core);
@@ -18,6 +18,10 @@ it("sends authenticated requests", async () => {
   expect(core.request.mock.calls[2][1].body.get("file").name).toBe("a.xlsx");
   await uploadScarichi("t", "/requested/confirm", new File(["x"], "a.csv"), { sha256: "abc" });
   expect(core.request.mock.calls[3][1].body.get("sha256")).toBe("abc");
+  await uploadScarichiForm("t", "/years/2024/attachments", { files: new File(["x"], "b.pdf") });
+  expect(core.request.mock.calls[4][1].body.get("files").name).toBe("b.pdf");
+  await sendScarichi("t", "DELETE", "/attachments/1");
+  expect(core.request).toHaveBeenCalledWith("/ruolo/scarichi/attachments/1", { method: "DELETE", headers, body: "{}" });
 });
 
 it("downloads files and archives", async () => {
@@ -31,4 +35,19 @@ it("downloads files and archives", async () => {
   expect(core.requestBlob.mock.calls[1][1]).toMatchObject({ method: "POST", body: '{"ids":["n1"]}' });
   expect(click).toHaveBeenCalledTimes(2);
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
+});
+
+it("opens a PDF preview in a new tab and releases it later", async () => {
+  vi.useFakeTimers();
+  URL.createObjectURL = vi.fn(() => "blob:p");
+  URL.revokeObjectURL = vi.fn();
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  core.requestBlob.mockResolvedValue(new Blob());
+  await previewScarichi("t", "/attachments/1/pdf");
+  expect(core.requestBlob).toHaveBeenCalledWith("/ruolo/scarichi/attachments/1/pdf", { headers });
+  expect(open).toHaveBeenCalledWith("blob:p", "_blank", "noopener");
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(60_000);
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:p");
+  vi.useRealTimers();
 });

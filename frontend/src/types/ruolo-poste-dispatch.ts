@@ -35,7 +35,9 @@ export interface PosteDispatchRecipient {
 
 export interface PosteDispatchItem {
   id: string;
-  batch_item_id: string;
+  /** Exactly one source: a Ruolo reminder or a scarichi notice. */
+  batch_item_id: string | null;
+  scarichi_notice_id?: string | null;
   notice_number: string;
   shipment_name: string;
   status: string;

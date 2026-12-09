@@ -49,10 +49,16 @@ def sha256(content: bytes) -> str:
 
 
 def pdf_pages(content: bytes) -> int:
-    if not content.startswith(b"%PDF-") or len(content) > MAX_BYTES:
-        raise Conflict("PDF non valido o oltre 32 MiB")
+    return pdf_page_count(content, MAX_BYTES, strict=True)
+
+
+def pdf_page_count(content: bytes, max_bytes: int, *, strict: bool) -> int:
+    """Pages of a PDF within a size limit; strict=False accepts files already validated
+    leniently at upload, such as heavy scarichi maps."""
+    if not content.startswith(b"%PDF-") or len(content) > max_bytes:
+        raise Conflict(f"PDF non valido o oltre {max_bytes // (1024 * 1024)} MiB")
     try:
-        reader = PdfReader(io.BytesIO(content), strict=True)
+        reader = PdfReader(io.BytesIO(content), strict=strict)
         count = len(reader.pages) if not reader.is_encrypted else 0
     except Exception as exc:
         raise Conflict("PDF illeggibile") from exc

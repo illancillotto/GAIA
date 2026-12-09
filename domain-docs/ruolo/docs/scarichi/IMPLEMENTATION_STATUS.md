@@ -1,6 +1,6 @@
 # Stato dell'implementazione
 
-Aggiornato al 2026-12-07. Branch `feat/scarichi-riparto-avvisi`.
+Aggiornato al 2026-12-09. Branch `feat/scarichi-invii` (riparto in produzione dal 2026-12-07).
 
 | Wave | Stato | Note |
 | --- | --- | --- |
@@ -11,7 +11,8 @@ Aggiornato al 2026-12-07. Branch `feat/scarichi-riparto-avvisi`.
 | 4 Multiannualità | Completata | Copia, calcolo multiplo, posizioni |
 | 5 Frontend | Completata | `/ruolo/scarichi` |
 | 6 Avvisi | Completata come software | Testi e autorizzazioni a carico degli uffici |
-| 7 GIS, MCP, integrazioni | Parziale | MCP in lettura; GIS assente per mancanza di geometrie; nessun invio PEC o protocollo |
+| 7 GIS, MCP, integrazioni | Parziale | MCP in lettura; GIS assente per mancanza di geometrie |
+| 9 Invii | Completata come software | Allegati, anagrafica, Registro avvisi, PEC/email, raccomandate: vedi [INVII.md](INVII.md). Nessun invio reale eseguito |
 | 8 Validazione | Parziale | Test automatici e prova locale; manca la validazione degli uffici |
 
 ## Per riprendere

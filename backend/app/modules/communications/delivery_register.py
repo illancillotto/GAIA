@@ -3,9 +3,9 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, literal, or_, select
+from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_active_user
@@ -26,6 +26,8 @@ from .resend import safe_failure
 from .schemas import Channel
 
 router = APIRouter()
+# Per-message reads follow the message's module, not the Ruolo register section.
+message_router = APIRouter()
 
 
 def _dispatches(db, user):
@@ -56,7 +58,7 @@ def _dispatch_fields(job, message, db, user):
         and_(
             job.state == "failed",
             message.state == "failed",
-            safe_failure(message.id),
+            safe_failure(message.id) & (message.source_module == "ruolo"),
             can_access_section(db, user, "ruolo.tributi.manage_status"),
         ).label("can_resend"),
     )
@@ -66,8 +68,13 @@ def _dispatch_identity(message, db, user):
     editable = (user.module_utenze or user.is_super_admin) and can_access_section(
         db, user, "ruolo.tributi.manage_status"
     )
-    source = message.source_entity_id if editable else literal(None)
+    source = _ruolo_source(message) if editable else literal(None)
     return message.id.label("message_id"), message.notice_number, message.recipient, source.label("editable_notice_id")
+
+
+def _ruolo_source(message):
+    """Only Ruolo sources open the Ruolo notice editor; other modules have their pages."""
+    return case((message.source_module == "ruolo", message.source_entity_id))
 
 
 def _receipts(user):
@@ -136,10 +143,8 @@ def delivery_register(
     return {"total": total, "items": list(items)}
 
 
-@router.get("/messages/{identity}/receipt-status")
+@message_router.get("/messages/{identity}/receipt-status")
 def message_receipt_status(identity: UUID, response: Response, db: Session = Depends(get_db)):
-    message = db.get(CommunicationMessage, identity)
-    if message is None:
-        raise HTTPException(404, detail="Comunicazione non trovata")
+    """The router dependency has already checked that the message exists and is readable."""
     response.headers["Cache-Control"] = "private, no-store"
-    return receipt_details(db, message)
+    return receipt_details(db, db.get(CommunicationMessage, identity))

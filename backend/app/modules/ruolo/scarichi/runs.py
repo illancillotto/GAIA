@@ -21,7 +21,7 @@ from app.modules.ruolo.scarichi.models import (
 )
 from app.modules.ruolo.scarichi.years import RUN_FIELDS, summary
 
-RECIPIENT = ("pec", "address", "city", "cap")
+RECIPIENT = ("pec", "address", "city", "cap", "province")
 
 
 def _inputs(db: Session, year: int):

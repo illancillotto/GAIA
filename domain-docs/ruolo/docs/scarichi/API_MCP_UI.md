@@ -29,6 +29,7 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `POST /requested/confirm` | Stesso file più `sha256` dell'anteprima; registra tutto o niente |
 | `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP |
 | `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
+| Allegati, destinatari, PEC, Poste | Vedi [INVII.md](INVII.md#api) |
 
 ## Importi già richiesti
 
@@ -49,4 +50,8 @@ dell'utente. Nessuno strumento scrive, approva o genera avvisi.
   superfici, contribuenti, indici, riparti e storico.
 - **Posizioni pluriennali**: contribuenti per anni, con tante colonne quante sono le annualità;
   caricamento degli importi già richiesti.
-- **Avvisi**: PDF, ZIP, definitivo, protocollo, annullamento.
+- **Annualità → Invii**: allegati e destinatari.
+- **Avvisi**: PDF, ZIP, definitivo, protocollo, annullamento, stato di consegna,
+  preparazione di PEC/email e lotti di raccomandate.
+- **Comunicazione** (`/ruolo/scarichi/comunicazioni/{id}`): verifica, approvazione
+  e accodamento della singola PEC o email.

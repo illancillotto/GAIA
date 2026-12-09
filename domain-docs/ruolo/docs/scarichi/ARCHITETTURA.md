@@ -16,6 +16,9 @@
 | PDF | Chromium e intestazione degli avvisi Ruolo |
 | Errori e transazioni API | `_command` delle route Ruolo |
 | MCP | Catalogo live in sola lettura |
+| Registro avvisi | `ruolo_notice_*`, `source_system = gaia_scarichi`, al protocollo |
+| PEC ed email | Modulo `communications`, sorgente `scarichi` |
+| Raccomandate | Lotti Posta Online, `scarichi_notice_id` sulle prenotazioni |
 
 Non riusati: `ruolo_avvisi` e gli avvisi cumulativi, perché richiedono una
 posizione irrigua inCASS.
@@ -31,6 +34,7 @@ posizione irrigua inCASS.
 | `ruolo_scarichi_areas` | Superfici con provenienza, riga di origine e verifica |
 | `ruolo_scarichi_runs`, `_run_payers` | Riparto e dettaglio copiati per valore |
 | `ruolo_scarichi_notices`, `_notice_positions` | PDF, hash, stato e annualità incluse |
+| `ruolo_scarichi_attachments`, `_notice_attachments` | Mappe e dettagli aree per anno, congelati negli avvisi definitivi |
 | `ruolo_scarichi_audit` | Chi, cosa, valori prima e dopo, motivo |
 
 `lineage_id` identifica la stessa superficie negli anni copiati. Le copie nascono

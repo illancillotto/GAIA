@@ -26,12 +26,20 @@ def message(db, identity, *, expected_version=None):
     return result
 
 
+# Primary first, then by name: numbered scarichi files keep their frozen order.
+ATTACHMENT_ORDER = (
+    CommunicationAttachment.primary_document.desc(),
+    CommunicationAttachment.filename,
+    CommunicationAttachment.id,
+)
+
+
 def attachments(db, identity):
     return list(
         db.scalars(
             select(CommunicationAttachment)
             .where(CommunicationAttachment.message_id == identity)
-            .order_by(CommunicationAttachment.primary_document.desc(), CommunicationAttachment.id)
+            .order_by(*ATTACHMENT_ORDER)
         )
     )
 

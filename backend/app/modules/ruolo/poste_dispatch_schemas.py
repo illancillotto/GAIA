@@ -34,6 +34,19 @@ class PosteDispatchLotCreate(BaseModel):
     credential_id: int = Field(gt=0)
 
 
+class ScarichiPosteLotCreate(BaseModel):
+    """Scarichi notices for a Posta Online lot; maps can be left out per lot."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notice_ids: list[UUID] = Field(min_length=1, max_length=50)
+    title: Annotated[
+        str | None, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+    ] = None
+    credential_id: int | None = Field(default=None, gt=0)
+    include_maps: bool = True
+
+
 class PosteDispatchAccountChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -68,7 +81,9 @@ class PosteDispatchItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    batch_item_id: UUID
+    # Exactly one source: a Ruolo reminder or a scarichi notice.
+    batch_item_id: UUID | None
+    scarichi_notice_id: UUID | None = None
     notice_number: str
     shipment_name: str
     status: str

@@ -5,33 +5,42 @@ import { useState } from "react";
 import { sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { ScarichiYearDetail } from "@/types/ruolo-scarichi";
 import { AreasPanel } from "./areas-panel";
+import { AttachmentsPanel } from "./attachments-panel";
 import { ImportPanel } from "./import-panel";
 import { AuditPanel, IndexesPanel, PayersPanel } from "./registry-panels";
+import { RecipientsPanel } from "./recipients-panel";
 import { RunsPanel } from "./runs-panel";
 import { Card, ErrorNote, FieldsForm, ReasonButton, useCommand, useResource, type Access } from "./shared";
 
-const VIEWS = { dati: "Dati e atti", import: "Importazione", superfici: "Superfici", contribuenti: "Contribuenti", indici: "Bacini e indici", riparti: "Riparti", storico: "Storico" };
+const VIEWS = { dati: "Dati e atti", import: "Importazione", superfici: "Superfici", contribuenti: "Contribuenti", indici: "Bacini e indici", riparti: "Riparti", invii: "Invii", storico: "Storico" };
 type View = keyof typeof VIEWS;
 
 export type DetailProps = { access: Access; detail: ScarichiYearDetail; revision: number; onChange: () => void };
+
+const PANELS: Record<View, (props: DetailProps) => JSX.Element> = {
+  dati: DataPanel, import: ImportPanel, superfici: AreasPanel, contribuenti: PayersPanel, indici: IndexesPanel, riparti: RunsPanel, invii: InviiPanel, storico: AuditPanel,
+};
 
 export function YearDetail({ access, year, revision, onChange }: { access: Access; year: number; revision: number; onChange: () => void }) {
   const [view, setView] = useState<View>("dati");
   const { data: detail, error } = useResource<ScarichiYearDetail>(access.token, `/years/${year}`, revision);
   if (!detail) return error ? <ErrorNote error={error} /> : <p role="status">Caricamento {year}...</p>;
   const props = { access, detail, revision, onChange };
+  const Panel = PANELS[view];
   return <div className="space-y-4">
     <div role="tablist" aria-label={`Dettaglio ${year}`} className="flex flex-wrap gap-2">
       {(Object.keys(VIEWS) as View[]).map((key) => <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? "btn-primary" : "btn-secondary"} onClick={() => setView(key)}>{VIEWS[key]}</button>)}
     </div>
-    {view === "dati" && <DataPanel {...props} />}
-    {view === "import" && <ImportPanel {...props} />}
-    {view === "superfici" && <AreasPanel {...props} />}
-    {view === "contribuenti" && <PayersPanel {...props} />}
-    {view === "indici" && <IndexesPanel {...props} />}
-    {view === "riparti" && <RunsPanel {...props} />}
-    {view === "storico" && <AuditPanel {...props} />}
+    <Panel {...props} />
   </div>;
+}
+
+function InviiPanel(props: DetailProps) {
+  return <>
+    <p className="text-sm text-slate-600">Qui si preparano allegati e destinatari. PEC e raccomandate si preparano dalla scheda Avvisi, solo per avvisi definitivi e protocollati.</p>
+    <AttachmentsPanel {...props} />
+    <RecipientsPanel {...props} />
+  </>;
 }
 
 function DataPanel({ access, detail, onChange }: DetailProps) {
@@ -48,7 +57,7 @@ function DataPanel({ access, detail, onChange }: DetailProps) {
         { name: "amount_source", label: "Fonte dell'importo", value: detail.amount_source },
         { name: "act_reference", label: "Atto di riferimento", value: detail.act_reference },
         { name: "reason", label: "Motivo della modifica", required: true },
-        { name: "notice_text", label: "Testo dell'avviso validato dall'ufficio (segnaposto: {nome}, {codice_fiscale}, {anni}, {totale})", value: detail.notice_text, multiline: true },
+        { name: "notice_text", label: "Testo dell'avviso validato dall'ufficio (segnaposto: {nome}, {codice_fiscale}, {anni}, {totale}, {numero_avviso})", value: detail.notice_text, multiline: true },
         { name: "payment_text", label: "Modalità di pagamento e scadenza (stessi segnaposto)", value: detail.payment_text, multiline: true },
       ]} />
       <div className="flex flex-wrap gap-2">

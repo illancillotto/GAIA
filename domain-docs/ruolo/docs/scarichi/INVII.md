@@ -1,0 +1,188 @@
+# Invio degli avvisi scarichi
+
+Gli avvisi scarichi si inviano con gli stessi strumenti degli avvisi del ruolo:
+registro avvisi, PEC/email del modulo `communications` e raccomandate Posta
+Online. Nessun canale viene duplicato: ogni canale accetta una seconda sorgente.
+
+## Decisioni dell'ufficio (9 dicembre 2026)
+
+| Tema | Decisione |
+| --- | --- |
+| Contenuto della PEC | Avviso GAIA, mappa e dettaglio aree in un unico messaggio |
+| Limite allegati | Il gestore PEC accetta messaggi fino a 100 MB (confermato il 2026-12-09): l'account si configura con `max_bytes` = 100 MB, quindi circa 72 MB di PDF dopo la codifica. Oltre 70 MB di allegati per avviso GAIA li riduce da sola al definitivo: copia a 150 dpi con Ghostscript, congelata nell'avviso; l'originale resta archiviato come sostituito (ANAS 2024: da 76 a 63 MB, mappe verificate leggibili) |
+| Senza PEC | Raccomandata; possibile anche PEC e raccomandata per lo stesso avviso |
+| Email ordinaria | Solo cortesia, come nei ruoli |
+| Anagrafica | Le utenze mancanti si creano in Utenze; PEC diverse si decidono caso per caso |
+| Numero avviso | Numero GAIA con annualità, come gli avvisi del ruolo; prefisso `2` confermato il 2026-12-09 |
+| So.ge.a.or. | Mappe e dettaglio intestati a ENAC valgono per So.ge.a.or.: si assegnano a mano al suo codice fiscale (decisione del 2026-12-09) |
+| Ordine | Prima definitivo e protocollo, poi invio |
+| Importi | Gli admin inseriscono la somma da ripartire, la formula genera importi e avvisi |
+
+## Flusso
+
+1. **Allegati.** Si caricano mappe e dettagli aree dell'annualità (PDF o ZIP).
+   GAIA legge il CF/P.IVA nel testo del dettaglio aree; la mappa si abbina al
+   dettaglio dallo stesso nome file. I casi non risolti restano da assegnare a mano.
+2. **Destinatari.** Ogni contribuente si collega a un soggetto Utenze per CF/P.IVA.
+   I soggetti mancanti si creano dai dati dell'Excel dopo un'anteprima. La PEC
+   dell'Excel si confronta con quella di Utenze; le differenze si decidono una per una.
+3. **Definitivo.** L'avviso riceve il numero e congela gli allegati abbinati.
+4. **Protocollo.** Registrato il protocollo, l'avviso entra nel Registro avvisi
+   (`source_system = gaia_scarichi`) con stato di notifica `nessuna_evidenza`.
+5. **Invio.** PEC (avviso più allegati, fino a 100 MB) e/o raccomandata (bozza su
+   Posta Online, INVIA premuto dall'operatore). Ricevute ed esiti aggiornano il
+   Registro come per i ruoli.
+
+## Numero avviso
+
+Stessa costruzione dei numeri GAIA del ruolo, con prima cifra `2` invece di `1`:
+`2` + anno di emissione + annualità (prima e ultima, due cifre ciascuna) +
+progressivo a 5 cifre. Un avviso 2024 emesso nel 2026 ha il numero
+`220262400001`; uno che riunisce 2020-2023 ha `22026202300001`. Il numero si
+assegna al definitivo e non cambia più.
+
+## Modello dati
+
+| Tabella | Novità |
+| --- | --- |
+| `ruolo_scarichi_payers` | `province` per Poste |
+| `ruolo_scarichi_notices` | `notice_number`, `emission_year`, `progressive`, `register_document_id` |
+| `ruolo_scarichi_attachments` | Mappe e dettagli: contenuto, hash, pagine, abbinamento, sostituzione |
+| `ruolo_scarichi_notice_attachments` | Allegati congelati con l'avviso definitivo |
+| `ruolo_poste_dispatch_items` | `batch_item_id` facoltativo, `scarichi_notice_id`: una sola sorgente |
+
+## API
+
+Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
+`ruolo.scarichi.manage`, approvazioni e invii con `ruolo.scarichi.approve`.
+
+| Metodo e percorso | Permesso | Uso |
+| --- | --- | --- |
+| `POST /years/{year}/attachments` | manage | Carica PDF o ZIP (multipart `files`), abbina e risponde con l'esito per file |
+| `GET /years/{year}/attachments` | view | Elenco senza contenuto |
+| `GET /attachments/{id}/pdf` | view | PDF dell'allegato |
+| `PUT /attachments/{id}` | manage | Assegna a mano `tax_code` e `kind` |
+| `DELETE /attachments/{id}` | manage | Ritira un allegato non ancora congelato |
+| `GET /years/{year}/recipients` | view | Stato di anagrafica, PEC, indirizzo e allegati per contribuente |
+| `POST /years/{year}/recipients/subjects` | manage | Anteprima (`confirm: false`) e creazione dei soggetti mancanti |
+| `POST /years/{year}/recipients/{tax_code}/pec` | approve | Decide la PEC da usare quando Excel e Utenze differiscono |
+| `GET /notices/{id}/delivery` | view | Stato per canale di un avviso |
+| `POST /notices/{id}/pec` | approve | Crea la bozza PEC o email nel modulo `communications` |
+| `GET /pec/options` | approve | Account e modelli approvati utilizzabili per PEC ed email scarichi |
+| `POST /poste/lots` | approve | Crea un lotto Posta Online da avvisi protocollati (vedi [Raccomandate](#raccomandate)) |
+
+Dopo la creazione la PEC segue i comandi esistenti di `/communications`
+(verifica, attestazione di lettura dei PDF, approvazione, accodamento) e il
+lotto Poste quelli di `/ruolo/tributi/poste` (indirizzi, bozze, controllo, INVIA manuale).
+
+## Interfaccia
+
+Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/`.
+
+- **Annualità → Invii** (`attachments-panel.tsx`, `recipients-panel.tsx`).
+  - *Allegati*: trascinamento o scelta di più PDF/ZIP; l'interfaccia invia un file
+    per richiesta e mostra «Caricamento N di M» e gli errori per file. La tabella
+    riporta contribuente, tipo, pagine, metodo e nota di abbinamento, con il filtro
+    «Solo non abbinati». Anteprima del PDF in una nuova scheda (blob scaricato con
+    il token, mai nell'indirizzo). Con `manage`: *Assegna* (contribuente e tipo) e
+    *Ritira*.
+  - *Destinatari*: riepilogo e badge dello stato PEC, indirizzo postale completo o
+    incompleto, allegati per tipo. *Crea/collega anagrafiche* (`manage`) mostra
+    prima l'anteprima delle azioni e crea solo dopo *Conferma*, per i soli codici
+    in anteprima e non manuali. Per `pec_status = different`, con `approve`:
+    *Usa PEC Excel* / *Usa PEC Utenze* con motivazione obbligatoria.
+- **Avvisi** (`notices-panel.tsx`, `notice-dispatch.tsx`): numero avviso, allegati
+  congelati con anteprima e stato di consegna su richiesta (*Consegna*). Con
+  `approve`, solo per avvisi definitivi con protocollo: *Prepara PEC* (canale PEC
+  o email di cortesia) e selezione multipla per *Prepara raccomandate* (mappe
+  incluse a scelta, titolo facoltativo). Dopo la bozza PEC la pagina rimanda a
+  `/ruolo/scarichi/comunicazioni/{id}`, che riusa il compositore di
+  Comunicazioni con gli account ammessi per gli scarichi (verifica dei PDF,
+  approvazione, accodamento); lo stato di consegna collega ogni messaggio alla
+  stessa pagina. Dopo il lotto a `/ruolo/tributi/solleciti/poste`, dove l'operatore preme INVIA.
+- Se un endpoint non esiste ancora nel backend (404 `Not Found` o 405), la UI
+  mostra «Funzione non ancora disponibile» invece di un errore generico.
+
+## PEC ed email
+
+Il modulo `communications` gestisce una seconda sorgente: i messaggi hanno
+`source_module = "scarichi"`, `source_entity_id` = id dell'avviso e
+`document_id` = `register_document_id`. Il comportamento dei messaggi `ruolo`
+non cambia.
+
+| Tema | Regola |
+| --- | --- |
+| Bozza | `POST /ruolo/scarichi/notices/{id}/pec` con `channel` (`pec` o `email`), `account_id`, `template_id`, `recipient`, `subject`, `body` facoltativi; una sola comunicazione aperta per avviso e canale |
+| Allegati | Avviso GAIA come documento principale, poi i file congelati nell'ordine (`01_…`, `02_…`); limite 60 allegati, 100 MiB, 400 pagine (ruolo: 10, 32 MiB, 200) |
+| Blocchi | Avviso non definitivo o annullato, protocollo o voce del Registro assenti, PDF o allegati alterati; per la PEC contribuente senza PEC o PEC Utenze diversa ("PEC da decidere") |
+| Destinatario PEC | PEC del contribuente dell'ultima annualità dell'avviso, ricontrollata a verifica, approvazione e invio |
+| Email | Solo cortesia; destinatario predefinito l'email attiva in Utenze |
+| Impronta | Cambia se cambiano PDF, allegati congelati, PEC, protocollo o Registro: la bozza va annullata e rifatta |
+| Unicità | `active_key` = numero avviso all'approvazione, come per i ruoli |
+| Modelli | `communication_templates.module = "scarichi"` con variabili `nome`, `codice_fiscale`, `numero_avviso`, `anni`, `totale`, `protocollo` |
+| Account | `allowed_modules` deve contenere `scarichi` (`default_modules` per la scelta automatica); `max_bytes` = 100 MB, limite reale del gestore (il codice ammette fino a 140 MiB) |
+| Ricevute | Le PEC scarichi chiedono la ricevuta breve (`X-TipoRicevuta: breve`): la completa conterrebbe di nuovo gli allegati oltre il limite IMAP di 32 MiB. Tentativo ed evidenze vanno sul documento del Registro come per i ruoli |
+| Annullamento | Un avviso con PEC o email in coda, in invio, inviata, incerta, accettata o consegnata non si annulla |
+
+Permessi sui comandi `/communications`: per i messaggi scarichi lettura con
+`ruolo.scarichi.view`, comandi (modifica, verifica, attestazione, approvazione,
+accodamento, annullamento, reinvio) con `ruolo.scarichi.view` e
+`ruolo.scarichi.approve`; il worker ricontrolla `ruolo.scarichi.approve`
+dell'approvatore. I messaggi ruolo restano su `ruolo.tributi.view` e
+`ruolo.tributi.manage_status`. Elenco messaggi, account, modelli, candidati,
+job e registro invii di `/communications` restano del ruolo (sezione
+`ruolo.tributi.view`) ed elencano solo messaggi `ruolo`; per la composizione
+degli scarichi `GET /ruolo/scarichi/pec/options` (approve) restituisce gli
+account utilizzabili dall'utente per `scarichi` e i modelli approvati del modulo.
+
+`GET /ruolo/scarichi/notices/{id}/delivery` restituisce lo stato della PEC
+(destinatario o blocco), i messaggi per canale con ultimo evento e ultima
+ricevuta, le prenotazioni Poste (`lot_id`, `status`, `tracking_number`) e lo
+stato di notifica del Registro.
+
+## Raccomandate
+
+Il lotto scarichi usa la tabella, gli stati, il worker e i comandi dei solleciti
+ruolo: cambia solo la creazione.
+
+- **Richiesta.** `POST /ruolo/scarichi/poste/lots` con `notice_ids` (da 1 a 50,
+  distinti), `title` facoltativo (default «Avvisi scarichi»), `credential_id`
+  facoltativo e `include_maps` (default `true`). Senza `credential_id` si usa
+  l'unico account Poste attivo; con più account attivi la richiesta è rifiutata.
+  La risposta è il dettaglio del lotto, come per `/ruolo/tributi/poste-dispatch/lots`.
+- **Avvisi ammessi.** Solo definitivi con protocollo registrato (voce nel Registro);
+  un avviso annullato, in bozza o senza protocollo rifiuta l'intero comando.
+- **Un solo invio attivo per avviso.** Nome spedizione `GAIA <numero avviso>`
+  (`active_key`) e prenotazione `scarichi:<numero avviso>` (`active_source_key`),
+  globali fra tutti i lotti e gli account. Un secondo lotto con lo stesso avviso è
+  rifiutato finché il primo non è annullato; dopo «sent» la prenotazione resta.
+- **Destinatario.** Nome e indirizzo stampati sull'avviso (riparto dell'ultima
+  annualità). Se il riparto è anteriore al campo provincia, si usa la provincia
+  dell'anagrafica scarichi solo se via, comune e CAP coincidono con quelli stampati.
+  Senza via, comune, CAP a 5 cifre e provincia a 2 lettere l'avviso resta in
+  «Indirizzo da rivedere»; la correzione richiede comunque CAP e provincia.
+- **Documento spedito.** Un solo PDF: avviso, poi gli allegati congelati
+  nell'ordine dell'avviso (dettaglio aree, mappe, altri). Ogni pagina diversa da
+  A4 è scalata su A4 verticale mantenendo le proporzioni; le pagine orizzontali
+  (le mappe A2 di QGIS) sono ruotate di un quarto per usare il lato lungo. Con
+  `include_maps: false` le mappe restano fuori dal lotto. Nessuna compressione
+  con perdita: oltre 7 MB l'avviso è rifiutato con il peso del documento e
+  l'indicazione di inviarlo via PEC (o di escludere le mappe).
+- **Esito.** Quando la riconciliazione trova la spedizione inviata, l'avviso
+  diventa «Spedito» e il documento del Registro (`gaia_scarichi`) riceve un
+  tentativo `raccomandata` con tracking e raccomandata collegata
+  (`source_system = gaia_poste_dispatch`). La raccomandata non viene associata
+  a un avviso del ruolo.
+- **Annullamento.** Un avviso scarichi con un invio Poste attivo o già spedito
+  non si annulla: prima si annulla l'avviso nel lotto (ed eventualmente si elimina
+  la bozza su Poste).
+- **Esclusioni.** La ricerca candidati e la preparazione per anno/account del
+  workspace solleciti restano dedicate ai ruoli.
+
+## Sicurezza operativa
+
+- L'invio PEC resta spento finché `COMMUNICATIONS_TRANSPORT_ENABLED` è falso
+  e l'account non è attivo per il modulo.
+- GAIA non preme mai INVIA su Posta Online.
+- Un avviso senza protocollo non è inviabile.
+- I documenti originali restano fuori dal repository; i test usano dati inventati.

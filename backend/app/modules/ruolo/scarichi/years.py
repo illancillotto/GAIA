@@ -37,6 +37,7 @@ PAYER_FIELDS = (
     "address",
     "city",
     "cap",
+    "province",
     "hold_reason",
     "requested_amount",
     "requested_reference",

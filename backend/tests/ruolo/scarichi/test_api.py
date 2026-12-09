@@ -312,7 +312,7 @@ def test_office_texts_are_filled_for_each_recipient(api):
     text = call("GET", f"/notices/{draft['id']}/pdf").text
     assert f"{draft['name']} deve 2.160,00 per 2023, 2024" in text
     assert f"Causale {TOWN}" in text
-    notice = SimpleNamespace(name="{totale}", tax_code=TOWN, total=1)
+    notice = SimpleNamespace(name="{totale}", tax_code=TOWN, total=1, notice_number=None)
     assert document._filled("{nome}", notice, []) == "{totale}"
 
 
@@ -357,11 +357,18 @@ def test_concurrent_draft_is_rejected_by_the_database(api, monkeypatch):
 def test_migration_matches_the_models(engine):
     folder = str(Path(__file__).parents[3] / "alembic" / "versions")
     migration = load_python_file(folder, "20261207_1000_ruolo_scarichi.py")
+    sending = load_python_file(folder, "20261209_1200_scarichi_invii.py")
+    # Poste items reference the notices: their source column goes and comes back first.
+    poste = load_python_file(folder, "20261209_1300_poste_scarichi_source.py")
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):
+            poste.downgrade()
+            sending.downgrade()
             migration.downgrade()
             migration.upgrade()
+            sending.upgrade()
+            poste.upgrade()
         names = {table.name for table in TABLES}
         changes = compare_metadata(context, metadata())
         assert not [change for change in changes if any(name in str(change) for name in names)]

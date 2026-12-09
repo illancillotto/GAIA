@@ -12,6 +12,16 @@
     "codice_utenza": "Codice utenza univoco già associato al PDF; zeri iniziali conservati",
     "pin_utenza": "PIN personale decifrato dallo snapshot del PDF; dati assenti, ambigui o non decifrabili bloccano i modelli che lo richiedono"
   },
+  "module_variables": {
+    "scarichi": {
+      "nome": "Intestatario dell'avviso scarichi",
+      "codice_fiscale": "CF/P.IVA dell'intestatario",
+      "numero_avviso": "Numero GAIA dell'avviso scarichi",
+      "anni": "Annualità comprese nell'avviso, separate da virgola",
+      "totale": "Totale dell'avviso in formato italiano",
+      "protocollo": "Protocollo registrato per l'avviso"
+    }
+  },
   "note": "Modelli adattati dall'esempio dell'ufficio ai solleciti 2021, con condizioni e termine del 31 dicembre 2026 confermati dall'operatore. Salvare come bozza e approvare il testo prima dell'uso. Codice utenza e PIN provengono dai dati associati al PDF: in caso di assenza o ambiguità il modello non può essere composto.",
   "proposals": [
     {

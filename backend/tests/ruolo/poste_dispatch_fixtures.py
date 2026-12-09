@@ -25,6 +25,7 @@ from app.modules.ruolo.poste_dispatch_models import (
     PosteDispatchItem,
     PosteDispatchLot,
 )
+from app.modules.ruolo.scarichi.models import ScarichiNotice
 
 from .test_notice_register import _metadata
 
@@ -41,6 +42,7 @@ MODELS = (
     RuoloTributiReminderBatch,
     RuoloTributiNoticeNumber,
     RuoloTributiReminderBatchItem,
+    ScarichiNotice,
     PostaOnlineCredential,
     PostaOnlineRegisteredMailSyncJob,
     PosteDispatchLot,

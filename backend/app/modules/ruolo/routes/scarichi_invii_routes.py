@@ -1,0 +1,109 @@
+"""Contributi di scarico: allegati, destinatari e preparazione degli invii."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+
+from app.api.deps import require_module, require_section
+from app.modules.communications.policy import Missing
+from app.modules.ruolo.routes.poste_dispatch_routes import _command
+from app.modules.ruolo.routes.scarichi_routes import PRIVATE, Approver, Database, Editor
+from app.modules.ruolo.scarichi import attachments, delivery, recipients, schemas
+
+router = APIRouter(
+    prefix="/scarichi",
+    tags=["ruolo-scarichi"],
+    dependencies=[
+        Depends(require_module("ruolo")),
+        Depends(require_section("ruolo.scarichi.view")),
+    ],
+)
+# The proxy accepts 128 MB per request: the interface sends files one request at a time.
+MAX_FILE = 120 * 1024 * 1024
+
+
+def _read(file: UploadFile) -> tuple[str, bytes]:
+    content = file.file.read(MAX_FILE + 1)
+    if len(content) > MAX_FILE:
+        raise HTTPException(413, f"{file.filename}: file oltre 120 MB")
+    return file.filename or "allegato.pdf", content
+
+
+@router.post("/years/{year}/attachments")
+def upload_attachments(
+    year: int, db: Database, user: Editor, files: Annotated[list[UploadFile], File()]
+):
+    contents = [_read(file) for file in files]
+    return _command(db, lambda: attachments.upload(db, year, contents, user.id))
+
+
+@router.get("/years/{year}/attachments")
+def list_attachments(year: int, db: Database, include_superseded: bool = False):
+    return attachments.listing(db, year, active_only=not include_superseded)
+
+
+@router.get("/attachments/{attachment_id}/pdf")
+def attachment_pdf(attachment_id: UUID, db: Database):
+    row = _command(db, lambda: attachments.content(db, attachment_id))
+    headers = {**PRIVATE, "Content-Disposition": f'inline; filename="{row.id}.pdf"'}
+    return Response(row.content, media_type="application/pdf", headers=headers)
+
+
+@router.put("/attachments/{attachment_id}")
+def assign_attachment(
+    attachment_id: UUID, body: schemas.AttachmentInput, db: Database, user: Editor
+):
+    return _command(
+        db, lambda: attachments.assign(db, attachment_id, body.tax_code, body.kind, user.id)
+    )
+
+
+@router.delete("/attachments/{attachment_id}")
+def withdraw_attachment(attachment_id: UUID, db: Database, user: Editor):
+    return _command(db, lambda: attachments.withdraw(db, attachment_id, user.id))
+
+
+@router.get("/years/{year}/recipients")
+def year_recipients(year: int, db: Database):
+    return _command(db, lambda: recipients.overview(db, year))
+
+
+@router.post("/years/{year}/recipients/subjects")
+def recipient_subjects(year: int, body: schemas.SubjectsInput, db: Database, user: Editor):
+    return _command(
+        db, lambda: recipients.subjects(db, year, body.tax_codes, body.confirm, user.id)
+    )
+
+
+@router.post("/years/{year}/recipients/{tax_code}/pec")
+def recipient_pec(
+    year: int, tax_code: str, body: schemas.PecDecisionInput, db: Database, user: Approver
+):
+    return _command(
+        db, lambda: recipients.decide_pec(db, year, tax_code, body.use, body.reason, user.id)
+    )
+
+
+def _delivery(db, action):
+    """Communications report a missing notice with its own exception."""
+    try:
+        return _command(db, action)
+    except Missing as exc:
+        db.rollback()
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.get("/notices/{notice_id}/delivery")
+def notice_delivery(notice_id: UUID, db: Database):
+    return _delivery(db, lambda: delivery.status(db, notice_id))
+
+
+@router.post("/notices/{notice_id}/pec", status_code=201)
+def notice_pec(notice_id: UUID, body: schemas.PecInput, db: Database, user: Approver):
+    return _delivery(db, lambda: delivery.create_draft(db, notice_id, body, user.id))
+
+
+@router.get("/pec/options")
+def pec_options(db: Database, user: Approver):
+    return delivery.options(db, user.id)

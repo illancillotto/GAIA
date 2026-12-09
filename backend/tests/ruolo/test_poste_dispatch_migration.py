@@ -26,6 +26,10 @@ def test_outbox_migration_matches_models_and_roundtrips():
         str(Path(__file__).parents[2] / "alembic" / "versions"),
         "20261103_0900_poste_dispatch_accounts.py",
     )
+    scarichi = load_python_file(
+        str(Path(__file__).parents[2] / "alembic" / "versions"),
+        "20261209_1300_poste_scarichi_source.py",
+    )
     engine = dispatch_engine()
     with engine.begin() as connection:
         for model in MODELS:
@@ -33,9 +37,11 @@ def test_outbox_migration_matches_models_and_roundtrips():
         with Operations.context(MigrationContext.configure(connection)):
             migration.upgrade()
             accounts.upgrade()
+            scarichi.upgrade()
             assert (
                 compare_metadata(MigrationContext.configure(connection), dispatch_metadata()) == []
             )
+            scarichi.downgrade()
             accounts.downgrade()
             migration.downgrade()
             assert not {model.__tablename__ for model in MODELS} & set(

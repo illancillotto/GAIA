@@ -12,7 +12,7 @@ from sqlalchemy.orm import load_only
 from app.models.application_user import ApplicationUser
 from app.services.permission_resolver import can_access_section
 
-from . import health, mailbox_jobs, outbox, queue, receipts, registry, store
+from . import health, mailbox_jobs, outbox, queue, receipts, registry, sources, store
 from .models import CommunicationAccount, CommunicationAttempt, CommunicationJob
 from .pdf_access import PdfAccessError
 from .policy import Conflict, now, sha256, transport_enabled
@@ -20,6 +20,11 @@ from .transports import IMAPAdapter, SafeFailure, SMTPAdapter, Uncertain, mime_m
 
 
 def _authorize_operator(db, actor_id):
+    return authorize_approver(db, actor_id, "ruolo.tributi.manage_status")
+
+
+def authorize_approver(db, actor_id, section):
+    """The approver must still hold the command section of the message's module."""
     actor = db.get(
         ApplicationUser,
         actor_id,
@@ -37,7 +42,7 @@ def _authorize_operator(db, actor_id):
         actor is None
         or not actor.is_active
         or not (actor.is_super_admin or actor.module_ruolo)
-        or not can_access_section(db, actor, "ruolo.tributi.manage_status")
+        or not can_access_section(db, actor, section)
     ):
         raise Conflict("Operatore approvatore non più autorizzato")
 
@@ -92,8 +97,8 @@ class Worker:
         if queue.control(db).paused or not transport_enabled():
             raise Conflict("Invio sospeso globalmente")
         auth = outbox.authorization(db, value, store.attachments(db, value.id))
-        _authorize_operator(db, auth.actor_id)
-        account = registry.route_account(db, value.channel, auth.actor_id, value.account_id)
+        authorize_approver(db, auth.actor_id, sources.get(value.source_module).command)
+        account = registry.message_route(db, value, auth.actor_id, value.account_id)
         if account.paused or job.account_id != value.account_id:
             raise Conflict("Account sospeso o job incoerente")
         recent = db.scalar(
