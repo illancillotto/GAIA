@@ -374484,15 +374484,15 @@
       "violations": []
     },
     "backend/app/modules/communications/eligibility_override.py": {
-      "callables": 8,
+      "callables": 7,
       "cognitive_max": 6,
-      "cognitive_sum": 15,
-      "complexity_density": 0.538462,
+      "cognitive_sum": 14,
+      "complexity_density": 0.603774,
       "cyclomatic_max": 5,
-      "cyclomatic_sum": 20,
-      "dependency_count": 9,
-      "imports": 9,
-      "loc": 65,
+      "cyclomatic_sum": 18,
+      "dependency_count": 7,
+      "imports": 7,
+      "loc": 53,
       "violations": []
     },
     "backend/app/modules/communications/health.py": {
@@ -392962,16 +392962,16 @@
       "violations": []
     },
     "frontend/src/components/communications/eligibility-override.tsx": {
-      "callables": 6,
+      "callables": 11,
       "cognitive_max": 6,
-      "cognitive_sum": 9,
-      "complexity_density": 0.6875,
+      "cognitive_sum": 10,
+      "complexity_density": 0.666667,
       "cyclomatic_max": 6,
-      "cyclomatic_sum": 13,
-      "dependency_count": 3,
-      "imports": 3,
-      "loc": 32,
-      "useEffect": 0,
+      "cyclomatic_sum": 20,
+      "dependency_count": 4,
+      "imports": 4,
+      "loc": 45,
+      "useEffect": 1,
       "useReducer": 0,
       "useState": 3,
       "violations": []
