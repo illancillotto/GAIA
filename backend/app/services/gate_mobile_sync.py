@@ -80,6 +80,7 @@ from app.modules.presenze.services.operai_rules import (
 )
 from app.schemas.users import normalize_email
 from app.services.gate_mobile_action_receipt import apply_once
+from app.modules.presenze.services.anomaly_reread import with_anomaly_reread
 from app.services.gate_mobile_run_lease import outbound_lease
 from app.services.gate_mobile_snapshot_push import push_monthly_snapshots
 from app.services.gate_mobile_snapshot_push import task_months as _task_months
@@ -651,7 +652,7 @@ async def process_presenze_pending_actions(db: Session, *, client: httpx.AsyncCl
     for action in [item for item in actions if isinstance(item, dict)]:
         action_id = _queued_action_id(action)
         try:
-            result = apply_once(db, action, action_id, _pending_action_payload(action), _apply_presenze_pending_action)
+            result = apply_once(db, action, action_id, _pending_action_payload(action), with_anomaly_reread(_apply_presenze_pending_action))
         except PendingActionApplyError as exc:
             db.rollback()
             await _fail_pending_action(client, headers=headers, action_id=action_id, message=str(exc), retryable=exc.retryable)
@@ -1038,9 +1039,7 @@ def _queued_action_id(action: dict[str, Any]) -> str:
 
 def _pending_action_id(action: dict[str, Any]) -> str:
     value = action.get("id") or action.get("pending_action_id") or action.get("cloud_event_id") or action.get("client_request_id")
-    if value is None:
-        return str(uuid.uuid4())
-    return str(value)
+    return str(uuid.uuid4()) if value is None else str(value)
 
 
 def _pending_action_user(db: Session, payload: dict[str, Any]) -> ApplicationUser:

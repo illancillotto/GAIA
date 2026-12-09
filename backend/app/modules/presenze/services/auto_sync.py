@@ -15,6 +15,7 @@ from app.core.datetime_compat import UTC
 from app.models.application_user import ApplicationUser
 from app.modules.presenze.models import PresenzeAutoSyncConfig, PresenzeCollaborator, PresenzeCredential, PresenzeSyncJob
 from app.modules.presenze.schemas import PresenzeAutoSyncConfigResponse, PresenzeAutoSyncConfigUpdate
+from app.modules.presenze.services.anomaly_reread import split_closing_month
 from app.modules.presenze.services.inaz_sync_status import build_auto_retry_history_entry
 from app.modules.presenze.services.sync_runtime import (
     _as_utc,
@@ -407,8 +408,8 @@ def trigger_auto_sync_job(db: Session) -> PresenzeSyncJob | None:
             return _requeue_auto_sync_job(db, latest_auto_sync_job, now=now)
 
     local_now = datetime.now(ZoneInfo(settings.presenze_auto_sync_timezone))
-    period_start, period_end, target_months, target_scope = _resolve_auto_sync_period(local_now)
     requested_by_user_id = _resolve_trigger_user_id(db, config, credential)
+    period_start, period_end, target_months, target_scope = split_closing_month(db, _resolve_auto_sync_period(local_now), credential_id=credential.id, requested_by_user_id=requested_by_user_id)
 
     if settings.presenze_auto_sync_parallel_enabled:
         open_codes = _open_employee_codes_for_period(

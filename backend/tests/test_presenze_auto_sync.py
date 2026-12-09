@@ -689,14 +689,17 @@ def test_trigger_auto_sync_job_includes_previous_month_at_first_daily_slot(
         )
         monkeypatch.setattr("app.modules.presenze.services.auto_sync.datetime", fake_now)
 
+        monkeypatch.setattr("app.modules.presenze.services.anomaly_reread.anomalous_employee_codes", lambda db, month: ["7"])
         job = trigger_auto_sync_job(db)
 
+        # Since 9/12/2026 the closing month is reread only for the people with anomalies.
         assert job is not None
         assert job.worker_pid is None
-        assert job.params_json["target_scope"] == "previous_and_current_month"
-        assert job.params_json["target_months"] == ["2026-06", "2026-07"]
-        assert job.period_start == date(2026, 6, 1)
-        assert job.period_end == date(2026, 7, 31)
+        assert job.params_json["target_scope"] == "current_month_only"
+        assert job.params_json["target_months"] == ["2026-07"]
+        assert (job.period_start, job.period_end) == (date(2026, 7, 1), date(2026, 7, 31))
+        closing = db.scalars(select(PresenzeSyncJob).where(PresenzeSyncJob.period_start == date(2026, 6, 1))).all()
+        assert [item.params_json["employee_codes"] for item in closing] == [["7"]]
     finally:
         db.close()
 
