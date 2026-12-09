@@ -156,6 +156,14 @@ come `ORETEO - ORD`. Non trova una somma in cui nessuna causale, da sola,
 migliora il punteggio: due causali che si sommano nello stesso giorno senza
 che una delle due coincida già.
 
+**Timbrature.** La query `timbrature.sql` legge `pr_rapp_timbrature` del mese.
+Per rapporto e giorno, tra letture consecutive con lo stesso verso a meno di
+5 minuti si tiene la prima, come il cartellino. Ogni lettura rimasta cerca in
+GAIA un'entrata (`E`) o un'uscita (`U`) allo stesso minuto, con 1 minuto di
+tolleranza; se non la trova, si prova il verso di `versoassegnato`. Le
+giornate senza giornaliera GAIA si contano a parte. Il report conserva un
+campione di 20 giorni diversi con i minuti di INAZ e di GAIA.
+
 **Profilo causali.** Per ogni causale: descrizione, righe, distribuzione di
 `unita`, `divisore` e `forzatura`. Serve a capire le unità e le rettifiche
 manuali prima di fissare una conversione.
@@ -173,6 +181,9 @@ manuali prima di fissare una conversione.
 | `giornate.stati` | corrispondenza stato INAZ → GAIA | quota ≥ 0,99 per ogni stato frequente |
 | `giornate.orario` | coincidenze per colonna | `effettivo` ≥ 99% dei giorni condivisi |
 | `campi.<campo>.somma` | formula di causali con uguali, diversi e quota | quota ≥ 0,98 su molti giorni |
+| `timbrature.quota` | timbrature uguali sul totale confrontato | ≥ 0,99 |
+| `timbrature.timbrature` | uguali, `verso_assegnato`, `mancanti_in_gaia_<tipo>`, `solo_gaia` | mancanti e solo GAIA vicini a zero |
+| `timbrature.giorni_inaz_senza_giornaliera` | giorni INAZ con timbrature e senza giornaliera GAIA, per rapporto collegato o no | `collegato` = 0 |
 | `causali` | unità, divisori, forzature | unità coerente con la conversione scelta |
 
 Soglie e decisioni vanno confermate da chi gestisce le Presenze: sono proposte,
