@@ -312,7 +312,7 @@ def test_office_texts_are_filled_for_each_recipient(api):
     text = call("GET", f"/notices/{draft['id']}/pdf").text
     assert f"{draft['name']} deve 2.160,00 per 2023, 2024" in text
     assert f"Causale {TOWN}" in text
-    notice = SimpleNamespace(name="{totale}", tax_code=TOWN, total=1)
+    notice = SimpleNamespace(name="{totale}", tax_code=TOWN, total=1, notice_number=None)
     assert document._filled("{nome}", notice, []) == "{totale}"
 
 

@@ -129,7 +129,8 @@ def _detail_match(text: str, payers: dict) -> tuple[str | None, str | None]:
     return None, "Nessun codice fiscale riconosciuto nel testo"
 
 
-def _store(db, year, name, content, pages, kind, archive, actor_id) -> ScarichiAttachment:
+def _store(db, year, member, pages, kind, actor_id) -> ScarichiAttachment:
+    name, content, archive = member
     digest = sha256(content).hexdigest()
     existing = db.scalar(
         select(ScarichiAttachment).where(
@@ -183,24 +184,31 @@ def _frozen(db: Session, attachment_id: UUID) -> bool:
     )
 
 
+def _readable(name: str, content: bytes) -> tuple[list, list[dict]]:
+    """PDFs of one uploaded file (a ZIP may hold many) with their text, and the refusals."""
+    try:
+        members = _files(name, content)
+    except Conflict as exc:
+        return [], [{"filename": name, "error": str(exc)}]
+    readable, errors = [], []
+    for member in members:
+        try:
+            readable.append((member, *_pdf(member[1], member[0])))
+        except Conflict as exc:
+            errors.append({"filename": member[0], "error": str(exc)})
+    return readable, errors
+
+
 def upload(db: Session, year: int, files: list[tuple[str, bytes]], actor_id: int) -> dict:
     """Store every PDF, then match details by tax code and maps by shared name."""
     lock_year(db, year)
     payers = _payers(db, year)
     stored, results = [], []
     for name, content in files:
-        try:
-            members = _files(name, content)
-        except Conflict as exc:
-            results.append({"filename": name, "error": str(exc)})
-            continue
-        for member, data, archive in members:
-            try:
-                pages, text = _pdf(data, member)
-            except Conflict as exc:
-                results.append({"filename": member, "error": str(exc)})
-                continue
-            row = _store(db, year, member, data, pages, _kind(member, text), archive, actor_id)
+        readable, errors = _readable(name, content)
+        results.extend(errors)
+        for member, pages, text in readable:
+            row = _store(db, year, member, pages, _kind(member[0], text), actor_id)
             stored.append((row, text))
     for row, text in stored:
         if row.kind == "detail" and row.match_method != "manual":
@@ -232,8 +240,6 @@ def _pair_maps(db: Session, year: int, rows: list[ScarichiAttachment]) -> None:
     """Maps and ZIP contents follow the detail with the same name."""
     groups = _known_groups(db, year)
     for row in rows:
-        if row.kind == "detail" or row.match_method == "manual":
-            continue
         archive = row.source_archive and _key(row.source_archive)
         tax_code = _group_for(_key(row.filename), groups) or (
             archive and _group_for(archive, groups)
@@ -287,8 +293,6 @@ def assign(
 ) -> dict:
     row = require(db, ScarichiAttachment, attachment_id, "Allegato")
     lock_year(db, row.year)
-    if kind not in KINDS:
-        raise Conflict("Tipo allegato non valido")
     if _frozen(db, row.id):
         raise Conflict("Allegato già congelato in un avviso definitivo")
     code = tax_code.strip().upper() if tax_code else None

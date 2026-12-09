@@ -96,7 +96,7 @@ def _filled(text: str, notice, pages) -> str:
         "{codice_fiscale}": notice.tax_code,
         "{anni}": ", ".join(str(year.year) for year, _, _ in pages),
         "{totale}": italian(notice.total),
-        "{numero_avviso}": getattr(notice, "notice_number", None) or "",
+        "{numero_avviso}": notice.notice_number or "",
     }
     return re.sub("|".join(map(re.escape, values)), lambda match: values[match[0]], text)
 
