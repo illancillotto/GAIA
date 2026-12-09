@@ -26,6 +26,7 @@ REFERENCES = {
 }
 TAX_CODE = re.compile(r"\d{11}|[A-Z]{6}[A-Z0-9]{10}")
 BASIN = re.compile(r"b\d+[A-Z]?")
+MAILTO = re.compile(r"mailto:", re.IGNORECASE)
 
 
 class WorkbookError(ValueError):
@@ -79,6 +80,15 @@ class _Report:
         self.items.append({"severity": severity, "code": code, "message": message, "row": row})
 
 
+def _pec(value, name, position, report) -> str | None:
+    """A cell copied from a hyperlink keeps "mailto:", which no PEC server accepts."""
+    address = text(value)
+    if address and MAILTO.match(address):
+        address = address[len("mailto:") :].strip() or None
+        report.add("warning", "pec_mailto", f"Prefisso mailto: tolto dalla PEC di {name}", position)
+    return address
+
+
 def _recipients(book, report):
     sheet = _find(book, {"Competenza", "CF-PI", "Pec", "Indirizzo"})
     found = {}
@@ -88,11 +98,12 @@ def _recipients(book, report):
             continue
         if isinstance(row["CF-PI"], int | float):
             report.add("warning", "numeric_tax_code", f"CF numerico ricostruito: {code}", position)
-        if not text(row["Pec"]):
+        pec = _pec(row["Pec"], row["Competenza"], position, report)
+        if not pec:
             report.add("warning", "missing_pec", f"PEC assente: {row['Competenza']}", position)
         found[code] = {
             "name": text(row["Competenza"]) or code,
-            "pec": text(row["Pec"]),
+            "pec": pec,
             "address": text(row["Indirizzo"]),
             "city": text(row.get("Comune")),
             "cap": text(row.get("Cap")),
