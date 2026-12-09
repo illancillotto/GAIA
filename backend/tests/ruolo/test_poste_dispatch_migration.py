@@ -28,7 +28,7 @@ def test_outbox_migration_matches_models_and_roundtrips():
     )
     scarichi = load_python_file(
         str(Path(__file__).parents[2] / "alembic" / "versions"),
-        "20261209_1100_poste_scarichi_source.py",
+        "20261209_1300_poste_scarichi_source.py",
     )
     engine = dispatch_engine()
     with engine.begin() as connection:

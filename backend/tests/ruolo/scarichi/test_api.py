@@ -357,9 +357,9 @@ def test_concurrent_draft_is_rejected_by_the_database(api, monkeypatch):
 def test_migration_matches_the_models(engine):
     folder = str(Path(__file__).parents[3] / "alembic" / "versions")
     migration = load_python_file(folder, "20261207_1000_ruolo_scarichi.py")
-    sending = load_python_file(folder, "20261209_1000_scarichi_invii.py")
+    sending = load_python_file(folder, "20261209_1200_scarichi_invii.py")
     # Poste items reference the notices: their source column goes and comes back first.
-    poste = load_python_file(folder, "20261209_1100_poste_scarichi_source.py")
+    poste = load_python_file(folder, "20261209_1300_poste_scarichi_source.py")
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):
