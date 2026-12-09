@@ -357,11 +357,14 @@ def test_concurrent_draft_is_rejected_by_the_database(api, monkeypatch):
 def test_migration_matches_the_models(engine):
     folder = str(Path(__file__).parents[3] / "alembic" / "versions")
     migration = load_python_file(folder, "20261207_1000_ruolo_scarichi.py")
+    sending = load_python_file(folder, "20261209_1000_scarichi_invii.py")
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):
+            sending.downgrade()
             migration.downgrade()
             migration.upgrade()
+            sending.upgrade()
         names = {table.name for table in TABLES}
         changes = compare_metadata(context, metadata())
         assert not [change for change in changes if any(name in str(change) for name in names)]

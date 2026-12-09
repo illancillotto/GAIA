@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -51,14 +52,30 @@ class PosteDispatchItem(Base):
     __table_args__ = (
         UniqueConstraint("active_key", name="uq_poste_dispatch_item_active_key"),
         UniqueConstraint("active_source_key", name="uq_poste_dispatch_item_active_source"),
+        CheckConstraint(
+            "(batch_item_id IS NULL) <> (scarichi_notice_id IS NULL)",
+            name="ck_poste_dispatch_item_one_source",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     lot_id: Mapped[UUID] = mapped_column(
         ForeignKey("ruolo_poste_dispatch_lots.id", ondelete="RESTRICT"), index=True
     )
-    batch_item_id: Mapped[UUID] = mapped_column(
-        ForeignKey("ruolo_tributi_reminder_batch_items.id", ondelete="RESTRICT"), index=True
+    # Exactly one source: a Ruolo reminder batch item or a scarichi notice.
+    batch_item_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("ruolo_tributi_reminder_batch_items.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=True,
+    )
+    scarichi_notice_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "ruolo_scarichi_notices.id",
+            ondelete="RESTRICT",
+            name="fk_poste_dispatch_item_scarichi_notice",
+        ),
+        index=True,
+        nullable=True,
     )
     notice_number: Mapped[str] = mapped_column(String(40))
     shipment_name: Mapped[str] = mapped_column(String(40), index=True)

@@ -65,6 +65,8 @@ class ScarichiPayer(Base):
     address: Mapped[str | None] = mapped_column(String(255))
     city: Mapped[str | None] = mapped_column(String(120))
     cap: Mapped[str | None] = mapped_column(String(10))
+    # Poste needs the province; the workbook does not carry it.
+    province: Mapped[str | None] = mapped_column(String(2))
     hold_reason: Mapped[str | None] = mapped_column(Text)
     requested_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     requested_reference: Mapped[str | None] = mapped_column(Text)
@@ -148,8 +150,21 @@ class ScarichiRunPayer(Base):
 
 class ScarichiNotice(Base):
     __tablename__ = "ruolo_scarichi_notices"
+    __table_args__ = (
+        UniqueConstraint("emission_year", "progressive", name="uq_scarichi_notice_progressive"),
+        UniqueConstraint("notice_number", name="uq_scarichi_notice_number"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    # Assigned when the notice becomes final; drafts have no number.
+    notice_number: Mapped[str | None] = mapped_column(String(40))
+    emission_year: Mapped[int | None] = mapped_column(Integer)
+    progressive: Mapped[int | None] = mapped_column(Integer)
+    # Notice Register document created when the protocol is recorded.
+    register_document_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("ruolo_notice_documents.id", name="fk_scarichi_notice_register_document"),
+        index=True,
+    )
     tax_code: Mapped[str] = mapped_column(String(16), index=True)
     name: Mapped[str] = mapped_column(String(255))
     total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
@@ -175,6 +190,46 @@ class ScarichiNoticePosition(Base):
     run_id: Mapped[UUID] = mapped_column(ForeignKey("ruolo_scarichi_runs.id"))
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     active_key: Mapped[str | None] = mapped_column(String(32), unique=True)
+
+
+class ScarichiAttachment(Base):
+    """A map or area detail supplied by the office. Rows are immutable: a new upload
+    of the same payer and kind supersedes the old one instead of overwriting it."""
+
+    __tablename__ = "ruolo_scarichi_attachments"
+    __table_args__ = (UniqueConstraint("year", "sha256", name="uq_scarichi_attachment_sha"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    year: Mapped[int] = mapped_column(ForeignKey("ruolo_scarichi_years.year"), index=True)
+    tax_code: Mapped[str | None] = mapped_column(String(16), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # map | detail | other
+    filename: Mapped[str] = mapped_column(String(255))
+    # Name of the ZIP the file came from: files of one ZIP belong to one payer.
+    source_archive: Mapped[str | None] = mapped_column(String(255))
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    sha256: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    pages: Mapped[int] = mapped_column(Integer)
+    # How the payer was found: tax_code (read in the PDF), filename, manual.
+    match_method: Mapped[str | None] = mapped_column(String(16))
+    match_note: Mapped[str | None] = mapped_column(Text)
+    superseded_by: Mapped[UUID | None] = mapped_column(ForeignKey("ruolo_scarichi_attachments.id"))
+    actor_id: Mapped[int] = mapped_column(ForeignKey("application_users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ScarichiNoticeAttachment(Base):
+    """Attachments frozen with the final notice: what is sent is what was approved."""
+
+    __tablename__ = "ruolo_scarichi_notice_attachments"
+
+    notice_id: Mapped[UUID] = mapped_column(
+        ForeignKey("ruolo_scarichi_notices.id"), primary_key=True
+    )
+    attachment_id: Mapped[UUID] = mapped_column(
+        ForeignKey("ruolo_scarichi_attachments.id"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
 
 
 class ScarichiAudit(Base):
@@ -203,6 +258,8 @@ TABLES = [
         ScarichiRunPayer,
         ScarichiNotice,
         ScarichiNoticePosition,
+        ScarichiAttachment,
+        ScarichiNoticeAttachment,
         ScarichiAudit,
     )
 ]

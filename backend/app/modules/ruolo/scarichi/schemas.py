@@ -17,7 +17,7 @@ TaxCode = Annotated[
     ),
 ]
 Amount = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
-NOTICE_PLACEHOLDERS = ("{nome}", "{codice_fiscale}", "{anni}", "{totale}")
+NOTICE_PLACEHOLDERS = ("{nome}", "{codice_fiscale}", "{anni}", "{totale}", "{numero_avviso}")
 
 
 def _known_placeholders(text: str) -> str:
@@ -91,6 +91,7 @@ class PayerInput(Body):
     address: Annotated[str, StringConstraints(max_length=255)] | None = None
     city: Short | None = None
     cap: Annotated[str, StringConstraints(pattern=r"^\d{5}$")] | None = None
+    province: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")] | None = None
     hold_reason: Text | None = None
     requested_amount: Amount | None = None
     requested_reference: Text | None = None
@@ -123,3 +124,20 @@ class ProtocolInput(Body):
 
 class ArchiveInput(Body):
     ids: list[UUID] = Field(min_length=1, max_length=300)
+
+
+class SubjectsInput(Body):
+    """Without confirm the request only previews what would be created or linked."""
+
+    tax_codes: list[Annotated[str, StringConstraints(min_length=11, max_length=16)]] | None = None
+    confirm: bool = False
+
+
+class PecDecisionInput(Body):
+    use: Literal["excel", "utenze"]
+    reason: Text
+
+
+class AttachmentInput(Body):
+    tax_code: Annotated[str, StringConstraints(min_length=11, max_length=16)] | None = None
+    kind: Literal["detail", "map", "other"]

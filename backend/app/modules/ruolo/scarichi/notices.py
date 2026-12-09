@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.modules.ruolo.scarichi import document, schemas
+from app.modules.ruolo.scarichi import attachments, document, register, schemas
 from app.modules.ruolo.scarichi.common import Conflict, audit, fields, lock_year, require
 from app.modules.ruolo.scarichi.models import (
     ScarichiNotice,
@@ -23,6 +23,8 @@ from app.modules.ruolo.scarichi.models import (
 
 NOTICE_FIELDS = (
     "id",
+    "notice_number",
+    "register_document_id",
     "tax_code",
     "name",
     "total",
@@ -42,7 +44,8 @@ def _positions(db: Session, notice_id: UUID):
 
 def describe(db: Session, notice: ScarichiNotice) -> dict:
     years = [fields(row, "year", "amount", "run_id") for row in _positions(db, notice.id)]
-    return {**fields(notice, *NOTICE_FIELDS), "positions": years}
+    files = [attachments.describe(row) for row in attachments.frozen(db, notice.id)]
+    return {**fields(notice, *NOTICE_FIELDS), "positions": years, "attachments": files}
 
 
 def _payable(db: Session, year: int, tax_code: str) -> ScarichiRunPayer:
@@ -140,7 +143,7 @@ def _render(db: Session, notice: ScarichiNotice) -> None:
 
 
 def finalize(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
-    """Freezes the document. Protocol and delivery stay outside GAIA."""
+    """Numbers the notice and freezes the document with its maps and area details."""
     notice = require(db, ScarichiNotice, notice_id, "Avviso")
     positions = _positions(db, notice_id)
     for row in positions:
@@ -154,15 +157,22 @@ def finalize(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
     db.refresh(notice)
     if notice.status != "draft":
         raise Conflict("Solo una bozza può diventare definitiva")
+    years = [row.year for row in positions]
+    register.assign_number(db, notice, years)
     notice.status = "final"
     _render(db, notice)
+    frozen = attachments.freeze(db, notice.id, years, notice.tax_code)
     audit(
         db,
         actor_id,
         "finalize",
         f"notice:{notice.id}",
         year=positions[-1].year,
-        after={"sha256": notice.sha256},
+        after={
+            "sha256": notice.sha256,
+            "notice_number": notice.notice_number,
+            "attachments": [row["sha256"] for row in frozen],
+        },
         reason=reason,
     )
     return describe(db, notice)
@@ -194,18 +204,26 @@ def cancel(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
 
 
 def set_protocol(db: Session, notice_id: UUID, reference: str, actor_id: int) -> dict:
-    """Records a protocol number assigned elsewhere; nothing is transmitted."""
+    """Records a protocol number assigned elsewhere and enters the Notice Register.
+
+    The protocol can be corrected later; the Register entry is created only once.
+    """
     notice = require(db, ScarichiNotice, notice_id, "Avviso")
+    positions = _positions(db, notice_id)
+    for row in positions:
+        lock_year(db, row.year, editable=False)
+    db.refresh(notice)
     if notice.status != "final":
         raise Conflict("Il protocollo si registra solo su un avviso definitivo")
     before = {"protocol_reference": notice.protocol_reference}
     notice.protocol_reference = reference
+    register.register(db, notice, positions, actor_id)
     audit(
         db,
         actor_id,
         "protocol",
         f"notice:{notice.id}",
-        year=_positions(db, notice_id)[-1].year,
+        year=positions[-1].year,
         before=before,
         after={"protocol_reference": reference},
     )
@@ -227,7 +245,8 @@ def pdf(db: Session, notice_id: UUID) -> ScarichiNotice:
 
 def filename(db: Session, notice: ScarichiNotice) -> str:
     years = "-".join(str(row.year) for row in _positions(db, notice.id))
-    return f"scarichi_{notice.tax_code}_{years}_{notice.status}_{str(notice.id)[:8]}.pdf"
+    identity = notice.notice_number or str(notice.id)[:8]
+    return f"scarichi_{notice.tax_code}_{years}_{notice.status}_{identity}.pdf"
 
 
 def archive(db: Session, ids: list[UUID]) -> bytes:
