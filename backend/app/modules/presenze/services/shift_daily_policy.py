@@ -11,6 +11,7 @@ from app.modules.presenze.services.shift_recognized_time import (
     shift_recognized_intervals,
     shift_without_scheduled_start,
 )
+from app.modules.presenze.services.union_assembly import union_shift_minutes
 
 INAZ_SHIFT_TYPES = {TECHNICIAN_PROFILE, "adduttore"}
 
@@ -53,6 +54,21 @@ def shift_classification_minutes(record, punches, calendar):
     return counts, sum(counts[:4]), sum(counts[4:]), attested
 
 
+def shift_accounted_classification(record, punches, calendar):
+    """Union leave closing a flexible daytime schedule follows the INAZ minutes."""
+    accounted = None if calendar[0] else union_shift_minutes(record)
+    if accounted is None:
+        return shift_classification_minutes(record, punches, calendar)
+    return [accounted, *[0] * 7], accounted, 0, False
+
+
+def _shift_accounted_worked(record, punches, expected):
+    accounted = union_shift_minutes(record)
+    if accounted is None:
+        return _shift_worked_minutes(record, punches, expected)
+    return accounted, accounted
+
+
 def _shift_worked_minutes(record, punches, expected):
     from app.modules.presenze.services.shift_worker_rules import shift_punch_intervals
 
@@ -82,7 +98,7 @@ def shift_quality_values(record, punches):
 
     kind = shift_worker_type(record)
     expected = shift_expected_minutes(record, punches)
-    worked, recognized = _shift_worked_minutes(record, punches, expected)
+    worked, recognized = _shift_accounted_worked(record, punches, expected)
     covered = min(expected or 0, shift_covered_absence_minutes(record))
     missing = max(0, (expected or 0) - recognized - covered)
     status = shift_status(punches, worked, missing) if expected is not None else "blocking"
