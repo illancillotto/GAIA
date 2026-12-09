@@ -137,12 +137,24 @@ effettivo, del programmato e con le chiavi grezze. Un giorno può coincidere con
 più colonne; quelli senza alcuna coincidenza sono contati in `nessuno`, con un
 campione di 20 casi.
 
-**Minuti.** Per ogni campo GAIA e ogni causale, il report somma per giorno le
-quantità della causale e prova tre letture: `quantita`, `ore_in_minuti`
-(×60) e `quantita_su_divisore_in_minuti` (÷divisore ×60, quando c'è un
-divisore). Il supporto è l'unione dei giorni con il campo GAIA diverso da zero e
-dei giorni con la causale. Un giorno è uguale se la differenza è al massimo
-1 minuto. Il report conserva i tre candidati migliori per quota.
+**Minuti.** Le quantità di `pr_rapp_riepgio` sono già in minuti
+(`um_riepgio = 1` su tutto ottobre); il divisore è il teorico del giorno e serve
+solo per convertire in giorni. Per ogni giorno condiviso si confronta il campo
+GAIA con la quantità INAZ, con tolleranza di 1 minuto. I giorni in cui entrambi
+valgono zero non contano; ogni altro giorno vale +1 se coincide e -1 se no.
+Per ogni campo il report contiene:
+
+- `singole`: le tre causali che da sole ottengono il punteggio più alto;
+- `somma`: una formula costruita a passi. A ogni passo si aggiunge o si
+  sottrae la causale che migliora di più il punteggio; ci si ferma quando nessuna
+  lo migliora, oppure dopo 6 termini. A parità si preferisce l'addizione e poi
+  l'ordine alfabetico.
+
+La ricerca a passi trova somme in cui ogni giorno è spiegato da una causale
+diversa (ad esempio ferie un giorno e malattia un altro), oppure una differenza
+come `ORETEO - ORD`. Non trova una somma in cui nessuna causale, da sola,
+migliora il punteggio: due causali che si sommano nello stesso giorno senza
+che una delle due coincida già.
 
 **Profilo causali.** Per ogni causale: descrizione, righe, distribuzione di
 `unita`, `divisore` e `forzatura`. Serve a capire le unità e le rettifiche
@@ -160,7 +172,7 @@ manuali prima di fissare una conversione.
 | `giornate.giornaliere_gaia_non_collegate` | giornaliere GAIA di collaboratori non collegati | 0 dopo aver risolto l'identità |
 | `giornate.stati` | corrispondenza stato INAZ → GAIA | quota ≥ 0,99 per ogni stato frequente |
 | `giornate.orario` | coincidenze per colonna | `effettivo` ≥ 99% dei giorni condivisi |
-| `campi.<campo>.candidati` | causale e conversione migliori | quota ≥ 0,98 su supporto significativo |
+| `campi.<campo>.somma` | formula di causali con uguali, diversi e quota | quota ≥ 0,98 su molti giorni |
 | `causali` | unità, divisori, forzature | unità coerente con la conversione scelta |
 
 Soglie e decisioni vanno confermate da chi gestisce le Presenze: sono proposte,
@@ -258,9 +270,10 @@ teorico giornaliero (385, 420, 580…) e serve a convertire in giorni.
 | `straordinario_minutes` | 3 | — | — | GAIA quasi vuoto, INAZ ha 319 righe STRd |
 | `maggiorazione_minutes`, `trasferta_minutes` | 0 | — | — | GAIA vuoto nel mese |
 
-Per i campi con pochi o zero valori GAIA, le quote dei candidati derivano da
-coincidenze zero con zero e non vanno considerate. Il calcolo va corretto
-escludendole, e va aggiunto il confronto con somme di causali.
+Questi primi risultati usavano ancora le conversioni e contavano le
+coincidenze zero con zero. Il calcolo corretto (commit `312a174a`: solo minuti,
+zero con zero esclusi, somme di causali) è pronto ma non ancora rilasciato sul
+worker: va rieseguito su ottobre.
 
 ### Primo esito per la dismissione
 
@@ -268,6 +281,109 @@ Possono già passare a query, dopo il controllo a campione sul cartellino:
 organico, orario effettivo e programmato, ore teoriche (ORETEO) e ore ordinarie
 (ORD). Prima vanno chiariti assenza, giustificati, maggior presenza e
 straordinari. Timbrature, richieste, anomalie e saldi restano sullo scraper.
+
+## Timbrature, richieste, anomalie e saldi: tabelle candidate
+
+Lo scraper legge queste informazioni dal cartellino (`Cartellino_Giorno.aspx`
+e griglie `#TblAnom`, `#TblRich`) e dal riepilogo eventi. Il dizionario
+`inaz-admin-scraper` indica le tabelle candidate qui sotto; per molte non
+conosce le colonne.
+
+| Dato GAIA | Campi usati | Tabelle candidate | Colonne già note |
+|---|---|---|---|
+| Timbrature (`presenze_daily_punches`) | ora, verso E/U, sequenza | `pr_rapp_badge` (rapporto → badge, con validità) e `pr_badge_timbrature` | `pr_badge_timbrature`: `kpadre`, `data`, `orario`, `verso`, `kterminali`, `coddaterminale`, `progressivo`, `tipotimbratura_org` |
+| | | `pr_rapp_timbrature`, `pr_rapp_iterm_timbrature`, `pr_rapp_timbrature_nonvalide` | nessuna |
+| Terminale | etichetta | `pr_terminali`, `pr_codterminali` | nessuna |
+| Timbrature inserite a posteriori | tipo e nota | `wwpr_rapp_timbric`, `pr_rapp_timbric`, `pr_rapp_tv_timbratureorig`, `wwinstances_timb` | `wwpr_rapp_timbric`: `data`, `orario`, `verso`, `tipotimbric`, `notetimb_ric` |
+| Richieste | tipo/codice evento, stato (FRU, ACC, RIF), autorizzato da | `wf_instances`, `wf_workflow`, `wf_workflowstate`, `sk_richiesta`, `ev_eventi` | `wf_instances`: `codworkflow`, `statorichiesta`, `ris_richiesta`, `richiestada`, `dini`, `dend`, `tabella`, `kinttabella`… |
+| Anomalie del giorno | codice-descrizione (OREM, TIMB…) | `pr_anomaliegiornata` (catalogo), `wwpr_anomaliegiornata`, altre colonne di `pr_rapp_giornortp` | catalogo: `anomaliegiornata`, `descr` |
+| Cambi orario richiesti | orario programmato/effettivo/richiesto | `wwpr_rapp_giornoric` | `codice_prg`, `codice_eff`, `codice_ric`, `stato_ric_cambiora` |
+| Saldi (`presenze_event_summaries`) | spettante, fruito, residuo precedente, saldo, autorizzato, pianificato, richiesto | `ev_rapp_spettanzeist`, `ev_rapp_varfruiti`, `ev_rapp_varspett`, `ev_rapp_movimenti`, `ev_gestresidui`, `ev_rapp_conta`, `ev_conta` | `ev_rapp_varspett`: `kpadre`, `keventi`, `qtahh`, `segno`, `dini`, `dend`… |
+
+### Sonda delle colonne
+
+Il validatore SQL del connettore accetta `SELECT TOP 0 * FROM UserhrCBO.<tabella>`:
+restituisce l'intestazione senza righe e quindi senza dati personali. La sonda
+`probe_columns.py` interroga così le 36 tabelle sopra e salva l'esito in
+`hr-sonda-colonne.json` nella directory privata. Per eseguirla:
+
+1. aggiungere le tabelle a `select.tables` della policy, dopo averne fatto una
+   copia;
+2. `docker exec -i gaia-presenze-worker python - < probe_columns.py`, con lo script riportato sotto;
+3. per ogni gruppo scegliere la tabella, scrivere la query del mese e
+   aggiungerla alla riconciliazione, confrontando con le tabelle GAIA
+   corrispondenti (`presenze_daily_punches`, campi `request_*`, anomalie in
+   `raw_payload_json`, `presenze_event_summaries`).
+
+```python
+"""Sonda una tantum: colonne delle tabelle INAZ candidate (nessuna riga di dati).
+
+Esecuzione nel worker, con le tabelle già aggiunte alla policy ComSql:
+  docker exec -i gaia-presenze-worker python - < probe_columns.py
+Scrive /var/lib/gaia/inaz-query-hr/hr-sonda-colonne.json (0600) e stampa solo
+nomi di tabelle e colonne.
+"""
+
+import json
+import os
+
+from app.modules.presenze.services.inaz_hr_query_worker import execute_command, run_monthly
+
+GROUPS = {
+    "timbrature": [
+        "pr_rapp_timbrature", "pr_rapp_badge", "pr_badge", "pr_badge_timbrature",
+        "pr_terminali", "pr_codterminali", "pr_rapp_timbric", "wwpr_rapp_timbric",
+        "pr_rapp_tv_timbratureorig", "pr_rapp_timbrature_nonvalide",
+        "pr_rapp_iterm_timbrature", "pr_timbrature_riconsidera", "pr_arrtimbrature",
+        "wwinstances_timb",
+    ],
+    "richieste": [
+        "wf_instances", "wf_workflow", "wf_workflowstate", "sk_richiesta",
+        "sk_richiesta_par", "ev_eventi", "ev_eventival",
+    ],
+    "anomalie": [
+        "pr_anomaliegiornata", "wwpr_anomaliegiornata", "pr_rapp_giornortp",
+        "wwpr_rapp_giornoric",
+    ],
+    "saldi": [
+        "ev_conta", "ev_rapp_conta", "ev_rapp_spettanzeist", "ev_rapp_varfruiti",
+        "ev_rapp_varspett", "ev_rapp_movimenti", "ev_gestresidui", "ev_rapp_evencau",
+        "ev_rapp_eventi", "ev_istituti", "ev_codspettistituti",
+    ],
+}
+OUT = "/var/lib/gaia/inaz-query-hr/hr-sonda-colonne.json"
+
+
+async def probe(service, table):
+    try:
+        plan = service.preview({"sql": f"SELECT TOP 0 * FROM UserhrCBO.{table}"})
+        result = await service.execute(plan["plan_id"], "select")
+    except Exception as exc:  # noqa: BLE001 - ogni tabella resta indipendente
+        return {"errore": type(exc).__name__, "dettaglio": str(exc)[:200]}
+    columns = [c.lower().removesuffix("clear") for c in result["columns"]]
+    return {"colonne": columns, "righe": len(result["rows"])}
+
+
+async def collect(service):
+    report = {}
+    for group, tables in GROUPS.items():
+        report[group] = {table: await probe(service, table) for table in tables}
+    fd = os.open(OUT, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        json.dump(report, handle, ensure_ascii=False, indent=1)
+    for group, tables in report.items():
+        print("##", group)
+        for table, found in tables.items():
+            print(table, found.get("colonne") or found)
+
+
+raise SystemExit(execute_command(lambda: run_monthly(collect)))
+```
+
+Una tabella con più di 64 colonne viene rifiutata dal limite del connettore.
+Se ComSql non restituisce l'intestazione con zero righe, la sonda registra
+l'errore: in quel caso servirà `TOP 1`, che legge una riga di dati personali e va
+autorizzato.
 
 ## Prossimi passi
 
