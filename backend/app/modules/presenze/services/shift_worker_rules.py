@@ -8,6 +8,7 @@ from sqlalchemy.orm import object_session
 from app.modules.presenze.models import PresenzeDailyPunch, PresenzeDailyRecord
 from app.modules.presenze.services.inaz_absences import covered_inaz_absence_minutes
 from app.modules.presenze.services.personnel_profiles import technician_shift_type
+from app.modules.presenze.services.punch_time_order import time_ordered_punches
 from app.modules.presenze.services.shift_assignments import shift_assignment_values
 from app.modules.presenze.services.shift_ccnl import shift_ccnl_assessment
 from app.modules.presenze.services.shift_daily_policy import (
@@ -34,7 +35,7 @@ def shift_punch_intervals(punches):
     if not punches:
         return None
     intervals = []
-    for punch in without_repeated_punches(punches):
+    for punch in time_ordered_punches(without_repeated_punches(punches)):
         interval = _shift_punch_interval(punch, intervals)
         if interval is None:
             return None

@@ -29,10 +29,16 @@ def union_accounted_minutes(record):
 
 def union_worked_minutes(record, punches, worked):
     """An unpaired punch must not turn early minutes into ordinary time."""
-    if all(punch.entry_time is not None and punch.exit_time is not None for punch in punches):
+    if all(_proves_worked(punch) for punch in punches):
         return worked
     accounted = union_accounted_minutes(record)
     return worked if accounted is None else accounted
+
+
+def _proves_worked(punch):
+    # Rows rebuilt from wrong-direction swipes do not prove the time around a union leave.
+    complete = punch.entry_time is not None and punch.exit_time is not None
+    return complete and not getattr(punch, "time_ordered", False)
 
 
 def union_shift_minutes(record):

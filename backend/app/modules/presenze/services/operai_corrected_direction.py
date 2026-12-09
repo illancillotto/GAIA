@@ -8,6 +8,7 @@ row it completes restores the day; the day stays under review because the swipes
 from dataclasses import replace
 from types import SimpleNamespace
 
+from app.modules.presenze.services.punch_time_order import time_ordered_punches
 from app.modules.presenze.services.shift_repeated_punches import without_repeated_punches
 
 CORRECTION_MINUTES = 2
@@ -17,7 +18,7 @@ CORRECTION_NOTE = "Timbratura con verso sbagliato corretta subito: ore calcolate
 def with_corrected_direction(punches):
     """Fold the correction pair; the swipes repeated around it go as on shift days."""
     rows = _folded(list(punches))
-    return without_repeated_punches(rows) if len(rows) != len(punches) else rows
+    return time_ordered_punches(without_repeated_punches(rows) if len(rows) != len(punches) else rows)
 
 
 def _folded(rows):
