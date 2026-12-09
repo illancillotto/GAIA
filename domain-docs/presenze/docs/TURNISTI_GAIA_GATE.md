@@ -22,6 +22,11 @@ GAIA offre lo stesso controllo nel dettaglio della giornaliera e una T nella mat
 - Timbrature INAZ complete e positive attestano il turno. Una durata inferiore al teorico lascia minuti mancanti.
   Sotto 420 minuti lavorati il buono automatico vale zero. Timbrature mancanti, incomplete o
   sovrapposte: verifica bloccante e nessun buono automatico.
+- Una timbratura ripetuta nello stesso verso entro 10 minuti da una coppia
+  completa non annulla il turno: valgono la prima uscita e l'ultima entrata, come
+  in INAZ. Esempio: 06:52–14:01 più una seconda uscita alle 14:02 vale 06:52–14:01.
+  La riga resta visibile e la diagnostica INAZ non viene rimossa. Oltre i 10
+  minuti la giornata resta da verificare. GATE applica la stessa regola.
 - Buono manuale e buono da turno danno complessivamente un solo buono nella giornata.
 - Mattina e sera usano la stessa durata; non si deduce un'entrata obbligatoria né
   una pausa non timbrata. L'alternanza settimanale comunicata non richiede di

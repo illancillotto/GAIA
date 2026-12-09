@@ -17,6 +17,7 @@ from app.modules.presenze.services.shift_daily_policy import (
     shift_quality_values,
     shift_voucher_worked_minutes,
 )
+from app.modules.presenze.services.shift_repeated_punches import without_repeated_punches
 from app.modules.presenze.services.shift_voucher_policy import shift_voucher_profile
 
 SHIFT_WORKER_TYPES = {"acquaiolo", "adduttore", "telecontrollo", "tecnico_turnista"}
@@ -33,7 +34,7 @@ def shift_punch_intervals(punches):
     if not punches:
         return None
     intervals = []
-    for punch in punches:
+    for punch in without_repeated_punches(punches):
         interval = _shift_punch_interval(punch, intervals)
         if interval is None:
             return None
