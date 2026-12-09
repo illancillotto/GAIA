@@ -19,6 +19,7 @@ from app.models.application_user import ApplicationUser
 from app.services.permission_resolver import can_access_section
 
 from . import eligibility_override, outbox, registry, resend, ruolo_source, sources, store
+from .delivery_register import message_router as register_message_router
 from .delivery_register import router as register_router
 from .models import (
     CommunicationAccount,
@@ -82,6 +83,7 @@ def _message_access(command):
 
 MessageReader = Depends(_message_access(False))
 MessageCommand = Depends(_message_access(True))
+router.include_router(register_message_router, dependencies=[MessageReader])
 
 
 def command(db, action):

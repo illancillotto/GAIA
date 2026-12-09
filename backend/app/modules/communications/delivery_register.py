@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.orm import Session
@@ -26,6 +26,8 @@ from .resend import safe_failure
 from .schemas import Channel
 
 router = APIRouter()
+# Per-message reads follow the message's module, not the Ruolo register section.
+message_router = APIRouter()
 
 
 def _dispatches(db, user):
@@ -142,10 +144,8 @@ def delivery_register(
     return {"total": total, "items": list(items)}
 
 
-@router.get("/messages/{identity}/receipt-status")
+@message_router.get("/messages/{identity}/receipt-status")
 def message_receipt_status(identity: UUID, response: Response, db: Session = Depends(get_db)):
-    message = db.get(CommunicationMessage, identity)
-    if message is None:
-        raise HTTPException(404, detail="Comunicazione non trovata")
+    """The router dependency has already checked that the message exists and is readable."""
     response.headers["Cache-Control"] = "private, no-store"
-    return receipt_details(db, message)
+    return receipt_details(db, db.get(CommunicationMessage, identity))

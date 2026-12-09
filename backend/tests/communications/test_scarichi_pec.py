@@ -365,6 +365,9 @@ def test_pec_receipts_land_on_the_scarichi_register_document(api, monkeypatch):
         db.commit()
     status = api.call("GET", f"{api.notice_path}/delivery")
     assert status["channels"]["pec"][0]["last_receipt"]["kind"] == "delivered"
+    receipt_status = f"/communications/messages/{value['id']}/receipt-status"
+    assert api.call("GET", receipt_status, user=SCARICHI_ONLY)
+    api.call("GET", receipt_status, 403, user=TRIBUTI_ONLY)
     api.call("POST", f"{api.notice_path}/cancel", 409, json={"reason": "errore"})
 
 
