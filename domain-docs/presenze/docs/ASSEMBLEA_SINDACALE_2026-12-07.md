@@ -16,4 +16,15 @@ Regole applicate in GAIA dal 2026-12-07, dopo i casi del 19 novembre 2026.
    analisi con una nota: di solito indica un verso di timbratura errato.
 
 Le regole 2 e 3 non si applicano con almeno 15 minuti di MPE o straordinario
-INAZ. Il trattamento delle ore lavorate dopo l'assemblea resta da definire.
+INAZ.
+
+5. **Ore lavorate accanto a un'assenza** (deciso il 2026-12-09). Ore ordinarie
+   più assenza giustificata da INAZ non superano il teorico: le ore lavorate
+   oltre sono straordinario, anche sotto i 15 minuti. Vale per assemblea,
+   permessi sindacali, ferie e permessi. Esempio: Fara il 19/11 ha 5:18
+   ordinarie, 1:42 di assemblea e il resto straordinario.
+6. **Assenza dopo un'altra richiesta** (deciso il 2026-12-09). Se INAZ elenca
+   prima uno straordinario o una modifica di timbratura, la causale è la prima
+   assenza approvata e non annullata, di qualunque tipo (ferie, ex festività a
+   ore, permessi). La causale si fissa all'importazione: i giorni già letti
+   vanno riletti da INAZ.
