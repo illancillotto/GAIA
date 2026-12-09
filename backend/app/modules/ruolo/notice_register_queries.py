@@ -28,6 +28,8 @@ from app.modules.ruolo.notice_register_models import (
     NoticePosition,
     NoticeRecovery,
 )
+from app.modules.ruolo.notice_register_names import document_names
+from app.modules.ruolo.notice_register_search import search_documents
 
 
 def _position_counts():
@@ -98,31 +100,6 @@ def _summary_query():
     )
 
 
-def _search_documents(q: str):
-    position_matches = (
-        select(NoticePosition.id)
-        .where(
-            NoticePosition.document_id == NoticeDocument.id,
-            NoticePosition.source_reference.icontains(q, autoescape=True),
-        )
-        .exists()
-    )
-    tracking_matches = (
-        select(NoticeAttempt.id)
-        .where(
-            NoticeAttempt.document_id == NoticeDocument.id,
-            NoticeAttempt.tracking_code.icontains(q, autoescape=True),
-        )
-        .exists()
-    )
-    return or_(
-        NoticeDocument.document_number.icontains(q, autoescape=True),
-        NoticeDocument.tax_code.icontains(q, autoescape=True),
-        position_matches,
-        tracking_matches,
-    )
-
-
 def _filter_query(query, filters: RegisterFilters):
     columns = query.selected_columns
     if filters.view == "riconciliati":
@@ -132,7 +109,7 @@ def _filter_query(query, filters: RegisterFilters):
     if filters.reconciliation_candidates:
         query = query.where(NoticeDocument.source_system != "poste_db", columns.position_count > 0)
     if filters.q is not None:
-        query = query.where(_search_documents(filters.q))
+        query = query.where(search_documents(filters.q, filters.reconciliation_candidates))
     if (
         filters.tax_year is not None
         or filters.recovery_state is not None
@@ -201,6 +178,14 @@ def _summary(row) -> DocumentSummary:
     )
 
 
+def _summaries(db: Session, rows) -> list[DocumentSummary]:
+    summaries = [_summary(row) for row in rows]
+    names = document_names(db, summaries)
+    for summary in summaries:
+        summary.display_name = names[summary.id]
+    return summaries
+
+
 def _page(db: Session, query, pagination: Pagination) -> tuple[list, int]:
     total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
     rows = list(
@@ -229,7 +214,7 @@ def list_documents(db: Session, filters: RegisterFilters) -> dict:
     )
     rows, total = _page(db, query, filters)
     return {
-        "items": [_summary(row) for row in rows],
+        "items": _summaries(db, rows),
         "total": total,
         "page": filters.page,
         "page_size": filters.page_size,
@@ -237,7 +222,7 @@ def list_documents(db: Session, filters: RegisterFilters) -> dict:
 
 
 def document_detail(db: Session, document: NoticeDocument) -> DocumentDetail:
-    summary = _summary(db.execute(_summary_query().where(NoticeDocument.id == document.id)).one())
+    [summary] = _summaries(db, db.execute(_summary_query().where(NoticeDocument.id == document.id)))
     notification = db.get(NoticeNotification, document.id)
     rows = db.execute(
         select(NoticePosition, RuoloAvviso, NoticeRecovery)

@@ -27,6 +27,7 @@ from app.modules.ruolo.routes.reminder_batch_overview_routes import (
     router as reminder_batch_overview_router,
 )
 from app.modules.ruolo.routes.reminder_document_routes import router as reminder_document_router
+from app.modules.ruolo.routes.scarichi_routes import router as scarichi_router
 from app.modules.ruolo.routes.solleciti_workspace_routes import router as solleciti_workspace_router
 from app.modules.ruolo.routes.tributi_routes import router as tributi_router
 
@@ -51,3 +52,4 @@ router.include_router(notice_register_router)
 router.include_router(registered_mail_router)
 router.include_router(registered_mail_document_router)
 router.include_router(solleciti_workspace_router)
+router.include_router(scarichi_router)

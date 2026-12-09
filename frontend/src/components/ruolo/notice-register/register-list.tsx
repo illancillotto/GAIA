@@ -16,7 +16,7 @@ function RegisterFilters({ onApply }: { onApply: (filters: Filters) => void }) {
       notification_state: String(form.get("notification_state")), recovery_state: String(form.get("recovery_state")) });
   }
   return <form aria-label="Filtri registro" onSubmit={submit} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-    <Field label="Numero, CF, riferimento o tracking"><input className={inputClass} name="q" minLength={3} maxLength={100} type="search" /></Field>
+    <Field label="Cerca avviso o intestatario"><input className={inputClass} name="q" placeholder="Nome, CF, P.IVA, numero, tracking" minLength={3} maxLength={100} type="search" /></Field>
     <Field label="Annualita"><input className={inputClass} name="tax_year" type="number" min={1900} max={9999} /></Field>
     <Field label="Notifica"><select className={inputClass} name="notification_state"><option value="">Tutte</option>{Object.entries(NOTIFICATIONS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></Field>
     <Field label="STEP"><select className={inputClass} name="recovery_state"><option value="">Tutti</option>{Object.entries(RECOVERIES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></Field>
@@ -24,11 +24,18 @@ function RegisterFilters({ onApply }: { onApply: (filters: Filters) => void }) {
   </form>;
 }
 
+function DocumentHolder({ document }: { document: RegisterSummary }) {
+  return <>
+    <p className="font-medium text-gray-800">{document.display_name ?? "Nominativo non disponibile"}</p>
+    <p className="text-sm text-gray-600">{document.tax_code ?? "CF non disponibile"} | {document.source_system}</p>
+  </>;
+}
+
 function DocumentCard({ document, onSelect }: { document: RegisterSummary; onSelect: (id: string) => void }) {
   return <article className={panelClass}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0"><h3 className="break-all text-lg font-semibold">{document.document_number}</h3>
-        <p className="text-sm text-gray-600">{document.tax_code ?? "CF non disponibile"} | {document.source_system}</p>
+        <DocumentHolder document={document} />
       </div><button className="btn-secondary" onClick={() => onSelect(document.id)}>Apri {document.document_number}</button>
     </div>
     <dl className="my-3 grid gap-2 text-sm sm:grid-cols-3">

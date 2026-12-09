@@ -120,7 +120,7 @@ mcp-data-http:
 	PYTHONPATH=backend $(QUALITY_PYTHON) -m app.modules.wiki.mcps --data-only --database "$(MCP_DATA_DATABASE)" --audit-database "$(MCP_AUDIT_DATABASE)"
 
 test-mcp:
-	$(QUALITY_PYTHON) -m pytest backend/tests/test_wiki_docs_mcp.py backend/tests/test_wiki_data_mcp.py backend/tests/test_wiki_mcp_http.py backend/tests/test_wiki_mcp_integration.py backend/tests/test_wiki_mcp_evaluation.py backend/tests/test_wiki_mcp_experiment.py backend/tests/test_wiki_mcp_console.py backend/tests/test_wiki_mcp_discovery.py backend/tests/test_wiki_mcp_oauth.py backend/tests/test_wiki_mcp_connector.py backend/tests/test_wiki_mcp_live.py backend/tests/test_wiki_mcp_live_integration.py --cov=app.modules.wiki.mcps --cov=app.modules.wiki.router --cov-branch --cov-report=term-missing:skip-covered --cov-report=json:backend/coverage-mcp.json --cov-fail-under=100
+	$(QUALITY_PYTHON) -m pytest backend/tests/test_wiki_docs_mcp.py backend/tests/test_wiki_data_mcp.py backend/tests/test_wiki_mcp_http.py backend/tests/test_wiki_mcp_integration.py backend/tests/test_wiki_mcp_evaluation.py backend/tests/test_wiki_mcp_experiment.py backend/tests/test_wiki_mcp_console.py backend/tests/test_wiki_mcp_discovery.py backend/tests/test_wiki_mcp_oauth.py backend/tests/test_wiki_mcp_connector.py backend/tests/test_wiki_mcp_production_queries.py backend/tests/test_wiki_mcp_live.py backend/tests/test_wiki_mcp_live_integration.py --cov=app.modules.wiki.mcps --cov=app.modules.wiki.router --cov-branch --cov-report=term-missing:skip-covered --cov-report=json:backend/coverage-mcp.json --cov-fail-under=100
 
 .PHONY: mcp-live test-mcp-live
 mcp-live:
@@ -138,7 +138,7 @@ mcp-connector:
 	PYTHONPATH=backend $(QUALITY_PYTHON) -m uvicorn app.modules.wiki.mcps.connector:create_configured_app --factory --host 127.0.0.1 --port 8769 --no-access-log
 
 test-mcp-connector:
-	$(QUALITY_PYTHON) -m pytest backend/tests/test_wiki_mcp_connector.py backend/tests/test_wiki_mcp_oauth.py --cov=app.modules.wiki.mcps.connector --cov=app.modules.wiki.mcps.connector_config --cov=app.modules.wiki.mcps.connector_budget --cov=app.modules.wiki.mcps.oauth_provider --cov=app.modules.wiki.mcps.oauth_policy --cov=app.modules.wiki.mcps.oauth_maintenance --cov=app.modules.wiki.mcps.oauth_admin --cov-branch --cov-report=term-missing --cov-report=json:/tmp/gaia-connector-coverage.json --cov-fail-under=100
+	$(QUALITY_PYTHON) -m pytest backend/tests/test_wiki_mcp_connector.py backend/tests/test_wiki_mcp_production_queries.py backend/tests/test_wiki_mcp_oauth.py --cov=app.modules.wiki.mcps.connector --cov=app.modules.wiki.mcps.connector_config --cov=app.modules.wiki.mcps.production --cov=app.modules.wiki.mcps.production_queries --cov=app.modules.wiki.mcps.connector_budget --cov=app.modules.wiki.mcps.oauth_provider --cov=app.modules.wiki.mcps.oauth_policy --cov=app.modules.wiki.mcps.oauth_maintenance --cov=app.modules.wiki.mcps.oauth_admin --cov-branch --cov-report=term-missing --cov-report=json:/tmp/gaia-connector-coverage.json --cov-fail-under=100
 
 test-mcp-consent:
 	cd frontend && VITEST_COVERAGE_INCLUDE='src/features/wiki/mcp-consent.tsx,src/features/wiki/mcp-consent-api.ts,src/app/mcp/consent/page.tsx' npm run test:coverage -- tests/unit/mcp-consent.test.tsx --coverage.reportsDirectory=/tmp/gaia-mcp-consent-frontend-coverage

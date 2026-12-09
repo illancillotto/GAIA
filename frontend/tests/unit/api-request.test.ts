@@ -113,6 +113,20 @@ describe("api request helper", () => {
     );
   });
 
+  test("forwards suggestion mode and the cancellation signal to search fetch", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [] }), {
+      headers: { "content-type": "application/json" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { signal } = new AbortController();
+
+    await searchOperational("token", "rossi", { limit: 8, suggestions: true, signal });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/search?q=rossi&limit=8&suggestions=true",
+      expect.objectContaining({ signal }),
+    );
+  });
+
   test("calls password reset endpoints", async () => {
     const fetchMock = vi
       .fn()

@@ -26,7 +26,7 @@ export function decideMCPConsent(token: string, requestId: string, allowed: bool
 export function returnToMCPClient(target: string, registered: string): void {
   const redirect = new URL(target);
   const approved = new URL(registered);
-  if (redirect.protocol !== "https:" || redirect.origin !== approved.origin ||
+  if (!/^(?:https:\/\/.+|http:\/\/127\.0\.0\.1:[1-9]\d*)$/.test(approved.origin) || redirect.origin !== approved.origin ||
       redirect.pathname !== approved.pathname || redirect.username || redirect.password || redirect.hash) {
     throw new Error("Redirect del connettore non valido");
   }

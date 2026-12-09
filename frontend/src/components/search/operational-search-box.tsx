@@ -185,6 +185,14 @@ function directSearchHrefForEnter(
   return operationalResults[0]?.href ?? menuResults[0].href;
 }
 
+function canExpandResults(query: string, resultCount: number, isHero: boolean): boolean {
+  return query.length >= 2 && (isHero || resultCount !== 1);
+}
+
+function searchOptions(isHero: boolean, isResultsModalOpen: boolean) {
+  return isResultsModalOpen ? { limit: 30, suggestions: false } : { limit: 8, suggestions: isHero };
+}
+
 export function OperationalSearchBox({
   currentUser,
   grantedSectionKeys,
@@ -218,36 +226,33 @@ export function OperationalSearchBox({
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setIsOperationalSearchLoading(true);
     setOperationalSearchError(null);
 
     const timeoutId = window.setTimeout(() => {
-      searchOperational(token, query, { limit: isResultsModalOpen ? 30 : 8 })
+      searchOperational(token, query, { ...searchOptions(isHero, isResultsModalOpen), signal: controller.signal })
         .then((response) => {
-          /* v8 ignore next -- defensive guard for stale in-flight searches after cleanup. */
-          if (cancelled) return;
+          if (controller.signal.aborted) return;
           setOperationalSearchResults(response.items);
         })
         .catch((error) => {
-          /* v8 ignore next -- defensive guard for stale in-flight searches after cleanup. */
-          if (cancelled) return;
+          if (controller.signal.aborted) return;
           setOperationalSearchResults([]);
           setOperationalSearchError(error instanceof Error ? error.message : "Ricerca non disponibile");
         })
         .finally(() => {
-          /* v8 ignore next -- defensive guard for stale in-flight searches after cleanup. */
-          if (!cancelled) {
+          if (!controller.signal.aborted) {
             setIsOperationalSearchLoading(false);
           }
         });
     }, 180);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearTimeout(timeoutId);
     };
-  }, [isResultsModalOpen, searchQuery]);
+  }, [isHero, isResultsModalOpen, searchQuery]);
 
   useEffect(() => {
     function handleDocumentClick(event: MouseEvent) {
@@ -288,7 +293,7 @@ export function OperationalSearchBox({
   const placeholder = isHero ? "Cerca utenza, ruolo, catasto o coordinate…" : "Cerca in GAIA…";
   const normalizedQuery = searchQuery.trim();
   const resultCount = operationalSearchResults.length + menuSearchResults.length;
-  const shouldShowResultsModal = normalizedQuery.length >= 2 && resultCount !== 1;
+  const shouldShowResultsModal = canExpandResults(normalizedQuery, resultCount, isHero);
 
   function navigateTo(href: string): void {
     setIsSearchOpen(false);

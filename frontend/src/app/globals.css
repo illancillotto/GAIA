@@ -157,27 +157,27 @@
       padding: 0.25rem;
     }
 
-    .ruolo-module-content .overflow-x-auto:has(> table:has(thead th:nth-child(7))) {
+    .ruolo-module-content .overflow-x-auto:has(> table:not(.table-scroll):has(thead th:nth-child(7))) {
       overflow-x: visible;
       padding: 0.75rem;
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)) {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)) {
       display: block;
       min-width: 0;
       width: 100%;
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)) thead {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)) thead {
       display: none;
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)) tbody {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)) tbody {
       display: grid;
       gap: 0.75rem;
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)) tr {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)) tr {
       display: block;
       overflow: hidden;
       border: 1px solid #e8ddd0;
@@ -186,19 +186,19 @@
       box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)) td {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)) td {
       display: block;
       padding: 0.75rem 0.875rem;
       border-top: 1px solid #f4eee6;
       white-space: normal;
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)) td:first-child {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)) td:first-child {
       border-top: 0;
       background: #fffaf4;
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)) td::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)) td::before {
       display: block;
       margin-bottom: 0.35rem;
       color: #6b7280;
@@ -209,113 +209,113 @@
       text-transform: uppercase;
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)) td:last-child button,
-    .ruolo-module-content table:has(thead th:nth-child(7)) td:last-child a {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)) td:last-child button,
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)) td:last-child a {
       justify-content: center;
       width: 100%;
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(1)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(1)::before {
       content: "Comune";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(2)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(2)::before {
       content: "Ruolo inCASS";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(3)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(3)::before {
       content: "Calcolo GAIA";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(4)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(4)::before {
       content: "Excel Capacitas";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(5)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(5)::before {
       content: "Delta";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(6)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(6)::before {
       content: "Lettura";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(7)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) td:nth-child(7)::before {
       content: "Azioni";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(1)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(1)::before {
       content: "Soggetto";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(2)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(2)::before {
       content: "Copertura";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(3)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(3)::before {
       content: "Ruolo inCASS";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(4)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(4)::before {
       content: "Calcolo GAIA";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(5)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(5)::before {
       content: "Excel Capacitas";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(6)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(6)::before {
       content: "Diagnosi";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(7)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(7)::before {
       content: "Gap";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(8)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(8)::before {
       content: "Segnale";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(9)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(9)):not(:has(thead th:nth-child(10))) td:nth-child(9)::before {
       content: "Azioni";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(1)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(1)::before {
       content: "Posizione";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(2)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(2)::before {
       content: "Stato";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(3)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(3)::before {
       content: "Diagnosi";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(4)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(4)::before {
       content: "Segnale GAIA";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(5)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(5)::before {
       content: "Ruolo inCASS";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(6)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(6)::before {
       content: "Calcolo GAIA";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(7)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(7)::before {
       content: "Excel Capacitas";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(8)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(8)::before {
       content: "Delta";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(9)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(9)::before {
       content: "Valutazione";
     }
 
-    .ruolo-module-content table:has(thead th:nth-child(10)) td:nth-child(10)::before {
+    .ruolo-module-content table:not(.table-scroll):has(thead th:nth-child(10)) td:nth-child(10)::before {
       content: "Azioni";
     }
   }

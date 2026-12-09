@@ -8,7 +8,8 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, event, select
+from sqlalchemy import Uuid, bindparam, create_engine, delete, event, select
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import StaticPool
@@ -27,6 +28,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeRecovery,
 )
 from app.modules.ruolo.router import catasto_router, router
+from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson
 
 from .test_notice_register import _avviso, _metadata
 
@@ -36,7 +38,14 @@ URL = "/ruolo/tributi/registro-avvisi"
 def _api_metadata():
     metadata = _metadata()
     metadata.remove(metadata.tables["application_users"])
-    for model in (ApplicationUser, Section, RoleSectionPermission, UserSectionPermission):
+    for model in (
+        ApplicationUser,
+        Section,
+        RoleSectionPermission,
+        UserSectionPermission,
+        AnagraficaPerson,
+        AnagraficaCompany,
+    ):
         model.__table__.to_metadata(metadata)
     return metadata
 
@@ -515,6 +524,115 @@ def test_filters_search_and_pagination_are_consistent(api):
     assert pages[2]["items"] == []
     attempts = api.client.get(f"{URL}/{doc}/invii").json()
     assert attempts["items"][0]["tracking_code"] == "tracking-123"
+
+
+def _names(api):
+    items = api.client.get(URL).json()["items"]
+    return {item["document_number"]: item["display_name"] for item in items}
+
+
+def _found(api, q, **params):
+    response = api.client.get(URL, params={"q": q, **params})
+    assert response.status_code == 200, response.text
+    return {item["document_number"] for item in response.json()["items"]}
+
+
+def _seed_subject(api, model, **values):
+    subject_id = uuid4()
+    with api.session() as db:
+        db.execute(
+            sql_text("INSERT INTO ana_subjects (id) VALUES (:id)").bindparams(
+                bindparam("id", subject_id, Uuid)
+            )
+        )
+        db.add(model(subject_id=subject_id, **values))
+        db.commit()
+    return subject_id
+
+
+def test_search_finds_linked_documents_by_notice_holder(api):
+    avviso = _seed_avviso(
+        api,
+        nominativo_raw="ROSSI MARIO",
+        codice_fiscale_raw="RSSMRA70A01G113X",
+        codice_cnc="01.0202200012345",
+        codice_utenza="UT-778899",
+    )
+    linked = _create(api, document_number="linked", tax_code=None)
+    _link(api, linked, _add_position(api, linked), avviso)
+    _create(api, document_number="unrelated", tax_code="OTHER")
+    for q in ("rossi", "Mario Rossi", "rossi  mar", "RSSMRA70A01", "0202200012345", "UT-778899"):
+        assert _found(api, q) == {"linked"}, q
+    assert _found(api, "Rossi Luigi") == set()
+    assert _found(api, "ROS%") == set()
+    assert _found(api, "Mario Rossi", tax_year=2022) == {"linked"}
+    assert _found(api, "Mario Rossi", tax_year=2023) == set()
+    # La ricerca della riconciliazione Poste resta limitata ai riferimenti del documento.
+    assert _found(api, "Mario Rossi", reconciliation_candidates=True) == set()
+    assert _found(api, "020220001834880", reconciliation_candidates=True) == {"linked"}
+
+
+def test_search_finds_documents_through_utenze_registry(api):
+    _seed_subject(
+        api,
+        AnagraficaPerson,
+        cognome="De Murtas",
+        nome="Anna",
+        codice_fiscale="DMRNNA80A41G113Y",
+    )
+    company = _seed_subject(
+        api,
+        AnagraficaCompany,
+        ragione_sociale="Agricola Tirso SRL",
+        partita_iva="01234567890",
+        codice_fiscale="",
+    )
+    avviso = _seed_avviso(api, subject_id=company, nominativo_raw="DENOMINAZIONE VECCHIA")
+    _create(api, document_number="person", tax_code="dmrnna80a41g113y")
+    _create(api, document_number="company", tax_code="01234567890")
+    linked = _create(api, document_number="company-linked", tax_code=None)
+    _link(api, linked, _add_position(api, linked), avviso)
+    _create(api, document_number="no-tax-code", tax_code=None)
+    assert _names(api) == {
+        "person": "De Murtas Anna",
+        "company": "Agricola Tirso SRL",
+        "company-linked": "DENOMINAZIONE VECCHIA",
+        "no-tax-code": None,
+    }
+    assert _detail(api, linked)["display_name"] == "DENOMINAZIONE VECCHIA"
+    assert _found(api, "anna de murtas") == {"person"}
+    assert _found(api, "tirso agricola") == {"company", "company-linked"}
+    assert _found(api, "01234567890") == {"company", "company-linked"}
+
+
+def test_search_finds_unlinked_documents_by_ruolo_name_and_mail_recipient(api):
+    _seed_avviso(api, nominativo_raw="PINNA GIOVANNI", codice_fiscale_raw="PNNGNN60A01G113Z")
+    _create(api, document_number="same-tax-code", tax_code="PNNGNN60A01G113Z")
+    posted = _create(api, document_number="posted", tax_code=None)
+    mail_id = uuid4()
+    with api.session() as db:
+        db.execute(
+            sql_text(
+                "INSERT INTO ruolo_tributi_registered_mails (id, recipient_name) "
+                "VALUES (:id, 'EREDI SANNA LUCIA')"
+            ).bindparams(bindparam("id", mail_id, Uuid))
+        )
+        db.add(
+            NoticeAttempt(
+                document_id=UUID(posted),
+                source_system="poste_db",
+                source_key="mail",
+                channel="raccomandata",
+                registered_mail_id=mail_id,
+            )
+        )
+        db.commit()
+    assert _names(api) == {
+        "same-tax-code": "PINNA GIOVANNI",
+        "posted": "EREDI SANNA LUCIA",
+    }
+    assert _found(api, "giovanni pinna") == {"same-tax-code"}
+    assert _found(api, "lucia sanna") == {"posted"}
 
 
 def test_avviso_filter_returns_only_documents_linked_to_that_notice(api):

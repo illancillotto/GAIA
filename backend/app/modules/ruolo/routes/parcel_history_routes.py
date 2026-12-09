@@ -42,6 +42,6 @@ def listing(
 def detail(identity: UUID, db: Database, user: Reader, response: Response):
     response.headers["Cache-Control"] = "private, no-store"
     try:
-        return parcel_history.history(db, identity, user.id)
+        return parcel_history.history(db, identity, user)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc

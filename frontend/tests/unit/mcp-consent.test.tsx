@@ -150,3 +150,19 @@ test.each([
   expect(() => returnToMCPClient(target, details.redirect_uri)).toThrow();
   expect(mocks.assign).not.toHaveBeenCalled();
 });
+
+test("desktop consent returns to the exact registered loopback port and path", () => {
+  const registered = "http://127.0.0.1:18771/callback/example";
+  const target = `${registered}?code=synthetic-code&state=synthetic-state`;
+  returnToMCPClient(target, registered);
+  expect(mocks.assign).toHaveBeenCalledWith(target);
+  expect(() => returnToMCPClient(target.replace("18771", "18772"), registered)).toThrow();
+  expect(() => returnToMCPClient(target.replace("/example", "/other"), registered)).toThrow();
+});
+
+test.each(["http://127.0.0.1/callback", "http://localhost:18771/callback"])(
+  "desktop consent rejects an unsupported registered callback %s", registered => {
+    expect(() => returnToMCPClient(`${registered}?code=synthetic-code`, registered)).toThrow();
+    expect(mocks.assign).not.toHaveBeenCalled();
+  },
+);
