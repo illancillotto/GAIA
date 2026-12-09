@@ -110,6 +110,8 @@ class PresenzeDailyRecordResponse(PresenzeDailyRecordMealVoucherFields):
     employment_valid_to: date | None = None
     employment_source_sha256: str | None = None
     avventizio_no_punches: bool = False
+    avventizio_hours_label: str | None = None
+    avventizio_inaz_anomaly: bool = False
     attendance_note: str | None = None
     export_absence_code: str | None = None
     validation_status: str
@@ -170,6 +172,15 @@ class PresenzeDailyRecordResponse(PresenzeDailyRecordMealVoucherFields):
     created_at: datetime
     updated_at: datetime
     punches: list[PresenzeDailyPunchResponse] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def apply_avventizio_hours_notice(self) -> PresenzeDailyRecordResponse:
+        from app.modules.presenze.services.avventizio_hours_notice import (
+            avventizio_hours_notice,
+        )
+
+        self.avventizio_hours_label, self.avventizio_inaz_anomaly = avventizio_hours_notice(self)
+        return self
 
 
 class PresenzeDailyRecordListResponse(BaseModel):

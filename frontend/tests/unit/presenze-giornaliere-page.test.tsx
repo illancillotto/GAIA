@@ -1834,6 +1834,24 @@ describe("Presenze giornaliere workspace", () => {
     expect(screen.queryByRole("button", { name: /^OPESAB/ })).not.toBeInTheDocument();
   });
 
+  test("shows an accepted avventizio day in orange when INAZ marks it as anomalous", async () => {
+    const avventizio = {
+      ...baseDailyRecord,
+      operational_status: "ok" as const,
+      avventizio_hours_label: "Personale avventizio · ore lavorate 4:37 su 6:30",
+      avventizio_inaz_anomaly: true,
+    };
+    mocks.listPresenzeDailyMatrixRecords.mockResolvedValue({ items: [avventizio], total: 1, page: 1, page_size: 5000 });
+    mocks.getPresenzeDailyRecord.mockResolvedValue(avventizio);
+    render(<PresenzeGiornalierePage />);
+    fireEvent.change(await screen.findByLabelText("Mese operativo"), { target: { value: "2026-05" } });
+    const dayCell = await screen.findByTitle("2026-05-16 · Personale avventizio · ore lavorate 4:37 su 6:30 · Su INAZ la giornata è in anomalia");
+    expect(dayCell.className).toContain("bg-orange-100");
+    fireEvent.click(dayCell);
+    expect(await screen.findByText("Su INAZ la giornata è in anomalia")).toBeInTheDocument();
+    expect(screen.queryByText("GAIA bloccante")).not.toBeInTheDocument();
+  });
+
   test("renders the monthly matrix, opens the day modal and lets a supervisor validate only", async () => {
     mocks.getPresenzeDailyRecord.mockResolvedValue({
       ...baseDailyRecord,
