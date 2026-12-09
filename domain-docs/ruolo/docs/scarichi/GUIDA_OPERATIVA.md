@@ -52,13 +52,43 @@ punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaqua
 | Avviso cumulativo | Un documento con il riepilogo degli anni |
 | Comunicazione con allegati annuali | Un documento con riepilogo e dettaglio di ogni anno |
 
-Nei testi dell'anno puoi scrivere `{nome}`, `{codice_fiscale}`, `{anni}` e
-`{totale}`: GAIA li sostituisce con i dati di ogni destinatario. Altre parentesi
+Nei testi dell'anno puoi scrivere `{nome}`, `{codice_fiscale}`, `{anni}`,
+`{totale}` e `{numero_avviso}`: GAIA li sostituisce con i dati di ogni destinatario. Altre parentesi
 graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 
 La bozza riporta la filigrana. Per il definitivo servono autorizzazione
 dell'anno, testo dell'avviso, modalità di pagamento e riparto ancora valido.
-Protocollo e PEC si gestiscono fuori da GAIA.
+Al definitivo GAIA assegna il numero avviso (`2` + anno di emissione +
+annualità + progressivo) e congela mappe e dettaglio aree del contribuente.
+Il protocollo si assegna fuori da GAIA; registrarlo inserisce l'avviso nel
+Registro avvisi.
+
+## Invii
+
+Prima di tutto, nell'annualità, scheda **Invii**:
+
+1. **Allegati**: carica i PDF delle mappe e dei dettagli aree, anche dentro ZIP,
+   un file alla volta fino a 120 MB. Il dettaglio si abbina dal codice fiscale
+   stampato; la mappa dal nome uguale a quello del dettaglio. Quelli rimasti
+   «Non abbinati» si assegnano a mano. Un file già congelato in un avviso
+   definitivo non si modifica più.
+2. **Destinatari**: con *Crea/collega anagrafiche* GAIA mostra cosa farebbe e
+   crea i soggetti mancanti in Utenze solo dopo la conferma; i privati il cui
+   nome non torna con il codice fiscale vanno creati a mano. Se la PEC
+   dell'Excel e quella di Utenze sono diverse, un admin sceglie quale usare
+   indicando il motivo.
+
+Poi, nella scheda **Avvisi**, solo per avvisi definitivi e protocollati:
+
+| Canale | Cosa fa GAIA | Cosa fa l'ufficio |
+| --- | --- | --- |
+| PEC | *Prepara PEC* crea la bozza con avviso, dettaglio e mappe | Apre la bozza, controlla ogni PDF, approva e accoda |
+| Email | Solo cortesia, stessa procedura | Come sopra |
+| Raccomandata | *Prepara raccomandate* crea un lotto Posta Online con un PDF A4 per avviso (mappe ridotte, oltre 7 MB rifiuta) | Controlla indirizzi e bozze e preme INVIA su Posta Online |
+
+PEC e raccomandata possono partire per lo stesso avviso. Ricevute PEC e
+raccomandate spedite tornano nel Registro avvisi. Un avviso in invio o
+inviato non si può più annullare.
 
 ## Problemi frequenti
 
@@ -68,13 +98,21 @@ Protocollo e PEC si gestiscono fuori da GAIA.
 | «I dati dell'annualità sono cambiati» | Ricalcola il riparto |
 | «riparto superato» | Annulla l'avviso e preparane uno nuovo |
 | «Chromium non disponibile» | Verifica il browser nel container backend |
+| «PEC da decidere» | Scegli la PEC in Invii → Destinatari |
+| «Contribuente senza PEC» | Usa la raccomandata |
+| Lotto Poste rifiutato oltre 7 MB | Usa la PEC o crea il lotto senza mappe |
+| «Scegliere l'account Poste del lotto» | Indica l'account Posta Online |
 
 ## Rilascio e ritorno indietro
 
 1. Backup del database.
-2. Migrazione `20261207_1000` (solo nuove tabelle).
-3. `make bootstrap-sections` per i tre permessi.
-4. Controllo di `/ruolo/scarichi` con un utente viewer e uno admin.
+2. Migrazioni `20261207_1000`, poi `20261209_1200` e `20261209_1300` per gli
+   invii (nuove colonne e tabelle; `batch_item_id` delle prenotazioni Poste
+   diventa facoltativo).
+3. Per la PEC: aggiungere `scarichi` agli `allowed_modules` dell'account PEC e
+   verificare il limite di dimensione del gestore (fino a ~135 MB di messaggio).
+4. `make bootstrap-sections` per i tre permessi.
+5. Controllo di `/ruolo/scarichi` con un utente viewer e uno admin.
 
 Per tornare indietro basta ripubblicare la versione precedente: le tabelle
 restano inutilizzate. Il downgrade **elimina** dati e avvisi degli scarichi.

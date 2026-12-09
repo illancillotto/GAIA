@@ -3,8 +3,9 @@
 Gestione dei contributi per scarichi su canali consortili: annualità, superfici,
 riparti, posizioni pluriennali e bozze di avviso. Pagina: `/ruolo/scarichi`.
 
-Il software calcola e prepara documenti. Non stabilisce se una somma è dovuta,
-non protocolla e non invia.
+Il software calcola e prepara documenti e invii. Non stabilisce se una somma è
+dovuta e non protocolla; PEC e raccomandate partono solo dopo l'approvazione e
+l'azione di un operatore.
 
 | File | Contenuto | Documenti del mandato coperti |
 | --- | --- | --- |
@@ -15,4 +16,5 @@ non protocolla e non invia.
 | [API_MCP_UI.md](API_MCP_UI.md) | Endpoint, strumenti MCP, schermate | API_SPECIFICATION, MCP_SPECIFICATION, UX_UI_SPECIFICATION |
 | [GUIDA_OPERATIVA.md](GUIDA_OPERATIVA.md) | Uso, importazione, recupero degli arretrati, avvisi, rilascio | USER_GUIDE, OPERATOR_RUNBOOK, IMPORT_MIGRATION_PLAN, HISTORICAL_DATA_RECONSTRUCTION, HISTORICAL_BACKLOG_RECOVERY_PLAN, MULTI_YEAR_NOTICE_SPECIFICATION |
 | [VALIDAZIONE.md](VALIDAZIONE.md) | Test, riconciliazione 2024, sicurezza, tracciabilità | TEST_PLAN, VALIDATION_REPORT, SECURITY_PRIVACY, TRACEABILITY_MATRIX, RELEASE_READINESS |
+| [INVII.md](INVII.md) | Allegati, anagrafica, Registro avvisi, PEC, email e raccomandate | — |
 | [QUESTIONI_APERTE.md](QUESTIONI_APERTE.md) | Decisioni che spettano agli uffici | OPEN_QUESTIONS, ADMINISTRATIVE_VALIDATION_CHECKLIST |

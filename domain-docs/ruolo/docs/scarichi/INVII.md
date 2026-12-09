@@ -95,8 +95,10 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
   `approve`, solo per avvisi definitivi con protocollo: *Prepara PEC* (canale PEC
   o email di cortesia) e selezione multipla per *Prepara raccomandate* (mappe
   incluse a scelta, titolo facoltativo). Dopo la bozza PEC la pagina rimanda a
-  `/ruolo/tributi/solleciti/pec` (o `/email`) per verifica, approvazione e invio;
-  dopo il lotto a `/ruolo/tributi/solleciti/poste`, dove l'operatore preme INVIA.
+  `/ruolo/scarichi/comunicazioni/{id}`, che riusa il compositore di
+  Comunicazioni con gli account ammessi per gli scarichi (verifica dei PDF,
+  approvazione, accodamento); lo stato di consegna collega ogni messaggio alla
+  stessa pagina. Dopo il lotto a `/ruolo/tributi/solleciti/poste`, dove l'operatore preme INVIA.
 - Se un endpoint non esiste ancora nel backend (404 `Not Found` o 405), la UI
   mostra «Funzione non ancora disponibile» invece di un errore generico.
 
