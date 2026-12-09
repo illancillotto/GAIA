@@ -473,43 +473,62 @@ ogni evento è in `ev_rapp_evencau`: `stato_evento_dett` (FRU 1.764, NFR 132,
 ANN 46, ACC 35, RIC 5, STO 5), `dalle/alle`, `qta_prev/qta_eff`, `kcausali`,
 `keventi`. Gli stati coincidono con quelli che lo scraper legge.
 
-**Anomalie.** INAZ non salva le anomalie del giorno in una tabella: il
-cartellino le calcola a video. Il catalogo delle query del portale (oltre 700
-tabelle) ha solo il catalogo `pr_anomaliegiornata`, con 12 codici (OREM, TMBE,
-TMBU, STRNA, CADG, CRDC, ORNC, INTCT, OCNC, ECCEV, DMFNR, TMBNA) e i flag
-`bloccante`, `giornataregolare`, `warning`. Sondati il 9 dicembre 12 candidati
-(`pr_rapp_svilgio`, `pr_rapp_fascepres`, tabelle di ricalcolo e chiusura, copia
-della policy in `portal-policy.json.before-anomalie-20261209`) e 16 nomi
-plausibili di una tabella per rapporto: nessuno esiste.
+**Anomalie.** Sono salvate in `pr_rapp_giornortp_stato`, una tabella che il
+dizionario non conosceva, trovata il 9 dicembre leggendo `INFORMATION_SCHEMA`
+(policy estesa a `information_schema.tables` e `columns`, copia precedente in
+`portal-policy.json.before-information-schema-20261209`). Colonne: `kint`,
+`kpadre` (la giornata, `pr_rapp_giornortp.kint`), `progressivo`,
+`anomaliagiornata` (codice del catalogo `pr_anomaliegiornata`), `dalle`, `alle`
+(minuti, vuoti quando il cartellino mostra 00:00), `datareale`.
 
-In GAIA, a ottobre, lo scraper ha registrato 726 anomalie su 586 giornate:
-OREM 569, TMBU 106, TMBE 51. Si ricostruiscono così:
+```sql
+SELECT TOP 100 s.kint AS id_riga, g.kpadre AS rapporto, g.data AS giorno,
+       s.anomaliagiornata AS codice, s.dalle AS dalle, s.alle AS alle
+FROM UserhrCBO.pr_rapp_giornortp_stato s
+JOIN UserhrCBO.pr_rapp_giornortp g ON g.kint = s.kpadre
+JOIN UserhrCBO.pr_anomaliegiornata a ON a.anomaliegiornata = s.anomaliagiornata
+WHERE s.kint > {ultimo} AND g.data >= '{inizio}' AND g.data < '{fine}'
+  AND a.nascondiss = 'NO'
+ORDER BY s.kint
+```
 
-- **OREM** (ore mancanti) è la causale `ASS` dello sviluppo giornaliero
-  `pr_rapp_svilgio` (`kpadre`, `data`, `kcausali`, `dalle`, `alle`, `qta`,
-  in minuti): nei 236 giorni con `ASS`, GAIA ha sempre OREM, e in 229 lo stesso
-  intervallo dalle/alle.
-- **TMBE/TMBU** si ricavano dalle timbrature, dopo aver tolto i doppioni: uscita
-  senza entrata prima, entrata senza uscita dopo. Coincidono con GAIA in 51
-  giorni; INAZ ne darebbe 42 in più, che vanno guardati (turni a cavallo della
-  mezzanotte, giornate ancora aperte).
+Ottobre in INAZ: 1.229 anomalie su 1.161 giornate (STRNA 806, OREM 362, TMBU 33,
+TMBE 24, ECCEV 4). STRNA ed ECCEV hanno `nascondiss = SI`: il self-service, cioè
+il cartellino che legge lo scraper, non le mostra, e infatti GAIA non ne ha.
+Il filtro `a.nascondiss = 'NO'` dà quello che vede lo scraper; senza filtro la
+query dà in più gli straordinari non autorizzati.
 
-Le altre anomalie di GAIA non si ritrovano oggi in INAZ perché sono state
-risolte dopo la lettura dello scraper. Delle 320 OREM senza `ASS`, 197 giorni
-hanno oggi una causale di assenza (permessi, ferie, festività); 123 no. Delle
-106 TMBE/TMBU non ricavate, 98 hanno una richiesta di timbratura in
-`wwpr_rapp_timbric`. Lo scraper fotografa il cartellino del momento; la query
-legge lo stato attuale. Per la dismissione va deciso quale dei due serve: per la
-mail anomalie e la revisione conta lo stato attuale, che la query dà
-direttamente. Gli altri 9 codici non compaiono in ottobre: per STRNA la
-candidata è la famiglia di causali `XCX…-NSEXT`, da verificare su un mese in
-cui compare.
+Confronto con GAIA per giornata e codice:
+
+| Codice | In entrambi | Solo GAIA | Solo INAZ |
+|---|---:|---:|---:|
+| OREM | 241 | 315 | 1 |
+| TMBU | 30 | 76 | 2 |
+| TMBE | 19 | 32 | 2 |
+
+Gli intervalli dalle/alle dei codici in entrambi coincidono in 283 casi su 290
+(i 7 diversi sono OREM). Le anomalie solo GAIA sono quelle risolte dopo la
+lettura dello scraper: la query legge lo stato attuale, lo scraper una foto.
+Lo stesso si vede ricostruendo le anomalie: OREM coincide con la causale `ASS`
+di `pr_rapp_svilgio` (229 intervalli uguali su 236) e le TMBE/TMBU solo GAIA
+hanno quasi tutte (98 su 106) una richiesta di timbratura in
+`wwpr_rapp_timbric`. 156 giornate INAZ con anomalie non hanno giornaliera GAIA
+(rapporti non collegati o giorni non acquisiti).
+
+Il catalogo del database contiene 1.513 tabelle e viste (`UserhrCBO` 1.092
+tabelle e 386 viste, `DDS` 27, `DWH` 8): il dizionario di
+`inaz-admin-scraper` ne conosce circa la metà. Prima di dichiarare assente un
+dato va cercato in `INFORMATION_SCHEMA`.
 
 **Saldi.** `ev_rapp_spettanzeist` ha una riga per rapporto, istituto e mese,
 con `spettbase`, `spettagg`, `fruito`, `saldo` e i campi di maturazione.
 Ottobre: circa 232 rapporti per istituto su `CPO`, `CPS`, `CXFEHH`, `FER`,
 `XFE`. GAIA ha 3.807 riepiloghi eventi che coprono ottobre. I movimenti sono
-in `ev_rapp_movimenti` (`kconta`, `quantitaacca`, `scarcar`).
+in `ev_rapp_movimenti` (`kconta`, `quantitaacca`, `scarcar`). Il catalogo ha anche `ev_riepilogoeventi`
+(`krapp_lavoro_ris`, `dataelab`, `datarif`, `keventi`, `um`, `fruibile`, `fruito`,
+`residuoap`, `saldo`, `richiesto`, `accettato`, `pianificato`, `totale`,
+`maturato`, `rateo`, `fruitomese`): ha già tutti i valori dei riepiloghi eventi
+di GAIA ed è la candidata da confrontare per prima.
 
 Le query aggregate usate sono nello script `check_october.py`, conservato fuori
 dal repository; i conteggi sopra sono il suo output.
