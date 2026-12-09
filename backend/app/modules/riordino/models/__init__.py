@@ -16,6 +16,7 @@ from app.modules.riordino.models.parcel_link import RiordinoParcelLink
 from app.modules.riordino.models.party_link import RiordinoPartyLink
 from app.modules.riordino.models.phase import RiordinoPhase
 from app.modules.riordino.models.practice import RiordinoPractice
+from app.modules.riordino.models.registered_mail_link import RiordinoRegisteredMailLink
 from app.modules.riordino.models.step import RiordinoStep
 from app.modules.riordino.models.step_template import RiordinoStepTemplate
 from app.modules.riordino.models.task import RiordinoTask
@@ -37,6 +38,7 @@ __all__ = [
     "RiordinoPartyLink",
     "RiordinoPhase",
     "RiordinoPractice",
+    "RiordinoRegisteredMailLink",
     "RiordinoStep",
     "RiordinoStepTemplate",
     "RiordinoTask",

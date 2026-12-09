@@ -24,6 +24,7 @@ import type { CurrentUser } from "@/types/api";
 
 import { elaborazioniNavigationSections } from "./elaborazioni-navigation";
 import { presenzeNavigationSections } from "./presenze-navigation";
+import { riordinoNavigationSections } from "./riordino-navigation";
 import { ruoloNavigationSections } from "./ruolo-navigation";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
@@ -427,19 +428,7 @@ export function getModuleSections({
         },
       ];
     case "riordino":
-      return [
-        {
-          label: "Panoramica",
-          items: [
-            item("/riordino", GridIcon, "Dashboard"),
-            item("/riordino/pratiche", FolderIcon, "Pratiche", { match: "prefix" }),
-          ],
-        },
-        {
-          label: "Gestione",
-          items: [item("/riordino/configurazione", LockIcon, "Configurazione", { match: "prefix" })],
-        },
-      ];
+      return riordinoNavigationSections;
     case "ruolo":
       return ruoloNavigationSections;
     case "presenze":
