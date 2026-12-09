@@ -88,3 +88,12 @@ l'avviso in Elaborazioni e sospende i login automatici successivi. Il pulsante
 salvarla con **Modifica** e verificare con **Test**. Anche un test autenticato
 della stessa credenziale chiude l'avviso osservato. MFA e CAPTCHA seguono il
 percorso di verifica interattiva.
+
+## Riconciliazione con i dati dello scraper
+
+`python -m app.modules.presenze.services.inaz_hr_reconciliation --month YYYY-MM`
+legge il mese da INAZ con le stesse query, aggiunge i cataloghi `pr_orari` e
+`pr_causali`, confronta il risultato con le giornaliere GAIA e salva
+`hr-riconciliazione-YYYY-MM.json` nella directory privata. La policy deve
+includere anche `pr_orari`. Procedura, regole di confronto e criteri di
+lettura: [INAZ_RICONCILIAZIONE_OTTOBRE_2026.md](INAZ_RICONCILIAZIONE_OTTOBRE_2026.md).

@@ -1044,3 +1044,14 @@ Dettagli, backup, override operativo e matrice test: `GATE_MEAL_VOUCHER_ENTRY.md
 Il 2026-10-05 sono state rimosse le19regressioni del ciclo, senza cambiare
 baseline/soglie. Risultati e stato corrente: [report slice](TURNISTI_COMPLEXITY_SLICES_2026-10-05.md).
 Gli esiti precedenti restano storici; il gate globale include lavoro Wiki unrelated.
+
+
+## Riconciliazione query INAZ ↔ scraper — 2026-12-09
+
+- [x] Cataloghi `orari.sql` e `causali.sql`; comando `inaz_hr_reconciliation --month`.
+- [x] Report privato: identità, giornate, stato, orario, causale → campo minuti.
+- [x] Test SQLite e servizio ComSql simulato; coverage statement/branch 100% sui moduli toccati.
+- [ ] Policy ComSql con `pr_orari`, rilascio sul worker ed esecuzione su ottobre.
+- [ ] Verifica sul cartellino e tabella causale → campo approvata.
+
+Dettagli: [INAZ_RICONCILIAZIONE_OTTOBRE_2026.md](INAZ_RICONCILIAZIONE_OTTOBRE_2026.md).
