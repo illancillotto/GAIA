@@ -110,6 +110,7 @@ from app.modules.riordino.models import (
     RiordinoPartyLink,
     RiordinoPhase,
     RiordinoPractice,
+    RiordinoRegisteredMailLink,
     RiordinoStep,
     RiordinoStepTemplate,
     RiordinoTask,

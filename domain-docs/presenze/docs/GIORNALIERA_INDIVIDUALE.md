@@ -205,3 +205,7 @@ a 2, senza variazioni funzionali; 709 test backend e 600 frontend PASS e coverag
 del runtime toccato al 100%. I due incrementi LOC residui mantengono il blocco
 non ammesso al rilascio. Metriche, controlli aggiuntivi e limiti in
 [Avventizi: complessità e controlli](AVVENTIZI_COMPLEXITY_2026-11-09.md).
+
+Aggiornamento del 9 dicembre: sopra le 3 ore i minuti mancanti degli avventizi
+non bloccano la giornata; se INAZ la segna anomala compare un avviso arancione.
+Regole in [Avventizi pagati a ora](AVVENTIZI_ORE_LAVORATE_2026-12-09.md).

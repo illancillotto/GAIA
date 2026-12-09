@@ -41,6 +41,7 @@ import { DayFocusButtons } from "./day-focus-buttons";
 import type { CollaboratorMonthTotals, MonthlyRecordFacts } from "./monthly-record-insights";
 import { anomalyPanelComparisons, anomalyPanelCounts as countAnomalyPanelRecords, buildAnomalyDayGroups, buildAnomalyCollaboratorGroups } from "./anomaly-panel-model";
 import type { MonthAnomalyRecord, AnomalyPanelDayGroup, AnomalyPanelCollaboratorGroup } from "./anomaly-panel-model";
+import { GaiaStatusBadges, dayCellTone, dayCellTooltip } from "./gaia-day-status";
 
 type DailyEditForm = {
   kmValue: string;
@@ -2192,8 +2193,8 @@ export default function PresenzeGiornalierePage() {
                                 setReturnToCollaboratorModalId("");
                                 setSelectedRecordId(record.id);
                               }}
-                              title={record.work_date + " · " + cellTooltipLabel(record)}
-                              className={`relative mx-auto flex h-[66px] w-[68px] flex-col items-center justify-center rounded-xl px-1 text-[13px] font-semibold shadow-sm transition ${CELL_TONE[kind]} ${isSelected ? "outline outline-2 outline-slate-950" : ""}`}
+                              title={record.work_date + " · " + dayCellTooltip(record, cellTooltipLabel(record))}
+                              className={`relative mx-auto flex h-[66px] w-[68px] flex-col items-center justify-center rounded-xl px-1 text-[13px] font-semibold shadow-sm transition ${dayCellTone(record, CELL_TONE[kind])} ${isSelected ? "outline outline-2 outline-slate-950" : ""}`}
                             >
                               <span>{cellPrimaryLabel(record, kind)}<ShiftWorkerBadge record={record} /></span>
                               <span className="mt-0.5 min-h-[12px] text-[9px] font-medium leading-none opacity-80">
@@ -2275,8 +2276,7 @@ export default function PresenzeGiornalierePage() {
                 <Badge variant={detailBadgeVariant(selectedRecord)}>
                   {selectedRecord.detail_status ?? selectedRecord.stato ?? "n/d"}
                 </Badge>
-                {selectedRecord.operational_status === "in_analysis" ? <Badge variant="warning">GAIA in analisi</Badge> : null}
-                {selectedRecord.operational_status === "blocking" ? <Badge variant="danger">GAIA bloccante</Badge> : null}
+                <GaiaStatusBadges record={selectedRecord} />
                 <Badge variant={validationBadgeVariant(selectedRecord)}>{validationLabel(selectedRecord)}</Badge>
                 {requestBadgeLabel(selectedRecord) ? <Badge variant="warning">{requestBadgeLabel(selectedRecord)}</Badge> : null}
                 {selectedRecord.effective_extra_minutes ? <Badge variant="success">extra {formatHours(selectedRecord.effective_extra_minutes)}</Badge> : null}

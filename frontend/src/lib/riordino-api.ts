@@ -39,6 +39,12 @@ import type {
   RiordinoPhaseCompleteInput,
   RiordinoPracticeDetail,
   RiordinoPracticeListResponse,
+  RiordinoRegisteredMail,
+  RiordinoRegisteredMailFilters,
+  RiordinoRegisteredMailList,
+  RiordinoRegisteredMailSummary,
+  RiordinoRegistrySubject,
+  RiordinoTaxCodeLinkReport,
   RiordinoStep,
   RiordinoStepAdvanceInput,
   RiordinoStepSkipInput,
@@ -514,4 +520,51 @@ export async function deleteRiordinoIssueType(token: string, configId: string): 
 
 export async function listRiordinoMunicipalities(token: string): Promise<string[]> {
   return riordinoRequest<string[]>("/api/riordino/config/municipalities", token);
+}
+
+const REGISTERED_MAILS = "/api/riordino/registered-mails";
+
+export async function listRiordinoRegisteredMails(
+  token: string,
+  filters: RiordinoRegisteredMailFilters = {},
+): Promise<RiordinoRegisteredMailList> {
+  const query = createQueryString({
+    q: filters.q,
+    sent_on: filters.sent_on,
+    link_status: filters.link_status,
+    page: String(filters.page ?? 1),
+    page_size: String(filters.page_size ?? 50),
+  });
+  return riordinoRequest<RiordinoRegisteredMailList>(`${REGISTERED_MAILS}${query}`, token);
+}
+
+export async function getRiordinoRegisteredMailSummary(token: string): Promise<RiordinoRegisteredMailSummary> {
+  return riordinoRequest<RiordinoRegisteredMailSummary>(`${REGISTERED_MAILS}/summary`, token);
+}
+
+export async function searchRiordinoRegistrySubjects(token: string, q: string): Promise<RiordinoRegistrySubject[]> {
+  return riordinoRequest<RiordinoRegistrySubject[]>(`${REGISTERED_MAILS}/subjects${createQueryString({ q })}`, token);
+}
+
+export async function linkRiordinoRegisteredMail(
+  token: string,
+  mailId: string,
+  subjectId: string,
+): Promise<RiordinoRegisteredMail> {
+  return riordinoRequest<RiordinoRegisteredMail>(`${REGISTERED_MAILS}/${mailId}/link`, token, {
+    method: "PUT",
+    body: JSON.stringify({ subject_id: subjectId }),
+  });
+}
+
+export async function unlinkRiordinoRegisteredMail(token: string, mailId: string): Promise<RiordinoRegisteredMail> {
+  return riordinoRequest<RiordinoRegisteredMail>(`${REGISTERED_MAILS}/${mailId}/link`, token, { method: "DELETE" });
+}
+
+export async function previewRiordinoTaxCodeLinks(token: string): Promise<RiordinoTaxCodeLinkReport> {
+  return riordinoRequest<RiordinoTaxCodeLinkReport>(`${REGISTERED_MAILS}/tax-code-links/preview`, token);
+}
+
+export async function applyRiordinoTaxCodeLinks(token: string): Promise<RiordinoTaxCodeLinkReport> {
+  return riordinoRequest<RiordinoTaxCodeLinkReport>(`${REGISTERED_MAILS}/tax-code-links`, token, { method: "POST" });
 }

@@ -4,18 +4,22 @@ import Link from "next/link";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from "react";
 
 import { EmptyState } from "@/components/ui/empty-state";
-import { DocumentIcon, RefreshIcon, SearchIcon } from "@/components/ui/icons";
+import { DocumentIcon, RefreshIcon } from "@/components/ui/icons";
 import { getStoredAccessToken } from "@/lib/auth";
 import { getTributiRegisteredMailSummary } from "@/lib/registered-mail-api";
 import { listTributiRegisteredMails } from "@/lib/ruolo-api";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
-import type {
-  RuoloTributiRegisteredMailListResponse,
-  RuoloTributiRegisteredMailResponse,
-  RuoloTributiRegisteredMailSummaryResponse,
-} from "@/types/ruolo";
+import type { RegisteredMailSummary } from "@/types/registered-mail-category";
+import type { RuoloTributiRegisteredMailListResponse, RuoloTributiRegisteredMailResponse } from "@/types/ruolo";
 import { RegisteredMailAssociationModal } from "./registered-mail-association-modal";
 import { RegisteredMailCards } from "./registered-mail-cards";
+import { isAnomaly, RegisteredMailCategoryControls } from "./registered-mail-category-action";
+import {
+  INITIAL_REGISTERED_MAIL_FILTERS,
+  RegisteredMailFilters,
+  type RegisteredMailFilterState,
+  registeredMailListParams,
+} from "./registered-mail-filters";
 import { RegisteredMailReconciliation } from "./registered-mail-reconciliation";
 
 const PAGE_SIZE = 25;
@@ -63,10 +67,6 @@ function matchStatusClassName(value: string): string {
   if (value === "ambiguous") return "border-amber-200 bg-amber-50 text-amber-800";
   if (value === "unmatched") return "border-red-200 bg-red-50 text-red-700";
   return "border-gray-200 bg-gray-100 text-gray-700";
-}
-
-function isAnomaly(item: RuoloTributiRegisteredMailResponse): boolean {
-  return item.match_status !== "matched" || Boolean(item.anomaly_key);
 }
 
 type RegisteredMailsConsoleProps = {
@@ -130,32 +130,30 @@ function resolveAccessToken(token: string | null | undefined): string | null {
   return token === undefined ? getStoredAccessToken() : token;
 }
 
-function RegisteredMailSummary({
-  response,
-  summary,
-}: {
-  response: RuoloTributiRegisteredMailListResponse;
-  summary: RuoloTributiRegisteredMailSummaryResponse;
-}) {
+const SUMMARY_CARDS = [
+  { label: "Risultati", box: "border-[#e2e9df] bg-[#fbfcfb]", title: "text-gray-500", value: "text-gray-900" },
+  { label: "Associati totali", box: "border-emerald-100 bg-emerald-50", title: "text-emerald-700", value: "text-emerald-800" },
+  { label: "Anomalie totali", box: "border-amber-100 bg-amber-50", title: "text-amber-700", value: "text-amber-800" },
+  { label: "Riordino fondiario", box: "border-sky-100 bg-sky-50", title: "text-sky-700", value: "text-sky-800" },
+] as const;
+
+function RegisteredMailSummary({ response, summary }: { response: RuoloTributiRegisteredMailListResponse; summary: RegisteredMailSummary }) {
+  const values = [response.total, summary.associated, summary.anomalies, summary.riordino];
   return (
-    <div className="grid gap-3 md:grid-cols-3">
-      <div className="rounded-2xl border border-[#e2e9df] bg-[#fbfcfb] p-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">Risultati</p>
-        <p className="mt-1 text-2xl font-semibold text-gray-900">{response.total}</p>
-      </div>
-      <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Associati totali</p>
-        <p className="mt-1 text-2xl font-semibold text-emerald-800">{summary.associated}</p>
-      </div>
-      <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">Anomalie totali</p>
-        <p className="mt-1 text-2xl font-semibold text-amber-800">{summary.anomalies}</p>
-      </div>
+    <div className="grid gap-3 md:grid-cols-4">
+      {SUMMARY_CARDS.map((card, index) => (
+        <div className={`rounded-2xl border p-4 ${card.box}`} key={card.label}>
+          <p className={`text-xs font-semibold uppercase tracking-[0.18em] ${card.title}`}>{card.label}</p>
+          <p className={`mt-1 text-2xl font-semibold ${card.value}`}>{values[index]}</p>
+        </div>
+      ))}
     </div>
   );
 }
 
-function RegisteredMailRow({ canEdit, mail, onOpen, token }: AssociationActionProps & { token: string | null }) {
+type RegisteredMailRowProps = AssociationActionProps & { token: string | null; onChanged: () => void };
+
+function RegisteredMailRow({ canEdit, mail, onChanged, onOpen, token }: RegisteredMailRowProps) {
   return (
     <tr className={isAnomaly(mail) ? "bg-amber-50/35" : undefined}>
       <td className="max-w-[320px] px-4 py-3">
@@ -177,7 +175,7 @@ function RegisteredMailRow({ canEdit, mail, onOpen, token }: AssociationActionPr
         <p className="mt-2 text-xs leading-5 text-gray-500">
           Score {mail.match_score ?? "-"} · {mail.match_reason ?? mail.anomaly_key ?? "nessuna nota"}
         </p>
-        <AssociationAction canEdit={canEdit} mail={mail} onOpen={onOpen} />
+        <RegisteredMailCategoryControls association={<AssociationAction canEdit={canEdit} mail={mail} onOpen={onOpen} />} canEdit={canEdit} mail={mail} onChanged={onChanged} token={token} />
       </td>
       <td className="px-4 py-3 text-gray-600">
         <p>{recoveryStatusLabel(mail.recovery_status)}</p>
@@ -198,13 +196,10 @@ function RegisteredMailRow({ canEdit, mail, onOpen, token }: AssociationActionPr
 
 export function RegisteredMailsConsole({ className = "", token, canEdit = false }: RegisteredMailsConsoleProps) {
   const [response, setResponse] = useState<RuoloTributiRegisteredMailListResponse>(EMPTY_RESPONSE);
-  const [summary, setSummary] = useState<RuoloTributiRegisteredMailSummaryResponse>({ total: 0, associated: 0, anomalies: 0 });
+  const [summary, setSummary] = useState<RegisteredMailSummary>({ total: 0, associated: 0, anomalies: 0, riordino: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [matchStatus, setMatchStatus] = useState("");
-  const [recoveryStatus, setRecoveryStatus] = useState("");
-  const [anomaliesOnly, setAnomaliesOnly] = useState(true);
+  const [filters, setFilters] = useState(INITIAL_REGISTERED_MAIL_FILTERS);
   const [page, setPage] = useState(1);
   const accessToken = resolveAccessToken(token);
   const association = useMailAssociation(setResponse);
@@ -213,16 +208,8 @@ export function RegisteredMailsConsole({ className = "", token, canEdit = false 
     if (!accessToken) return;
     setLoading(true);
     try {
-      const trimmedQuery = query.trim();
       const [data, totals] = await Promise.all([
-        listTributiRegisteredMails(accessToken, {
-          q: trimmedQuery.length >= 3 ? trimmedQuery : undefined,
-          match_status: matchStatus || undefined,
-          recovery_status: recoveryStatus || undefined,
-          anomalies_only: anomaliesOnly,
-          page: nextPage,
-          page_size: PAGE_SIZE,
-        }),
+        listTributiRegisteredMails(accessToken, registeredMailListParams(filters, nextPage, PAGE_SIZE)),
         getTributiRegisteredMailSummary(accessToken),
       ]);
       setResponse(data);
@@ -233,7 +220,7 @@ export function RegisteredMailsConsole({ className = "", token, canEdit = false 
     } finally {
       setLoading(false);
     }
-  }, [accessToken, anomaliesOnly, matchStatus, query, recoveryStatus]);
+  }, [accessToken, filters]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -245,6 +232,10 @@ export function RegisteredMailsConsole({ className = "", token, canEdit = false 
 
   const canGoBack = page > 1;
   const canGoForward = page * response.page_size < response.total;
+
+  function updateFilters(changes: Partial<RegisteredMailFilterState>): void {
+    setFilters({ ...filters, ...changes });
+  }
 
   function goToPage(nextPage: number): void {
     setPage(nextPage);
@@ -273,42 +264,7 @@ export function RegisteredMailsConsole({ className = "", token, canEdit = false 
       </div>
 
       <div className="space-y-5 p-6">
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.3fr),180px,180px,auto]">
-          <label className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
-            <SearchIcon className="h-5 w-5 text-gray-400" />
-            <input
-              className="w-full border-0 bg-transparent text-sm outline-none"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Destinatario, tracking, indirizzo, shipment id..."
-              type="search"
-              value={query}
-            />
-          </label>
-          <select
-            className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none"
-            onChange={(event) => setMatchStatus(event.target.value)}
-            value={matchStatus}
-          >
-            <option value="">Tutti i match</option>
-            <option value="matched">Associati</option>
-            <option value="unmatched">Non associati</option>
-            <option value="ambiguous">Ambigui</option>
-          </select>
-          <select
-            className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none"
-            onChange={(event) => setRecoveryStatus(event.target.value)}
-            value={recoveryStatus}
-          >
-            <option value="">Tutti recuperi</option>
-            <option value="pending">Da recuperare</option>
-            <option value="recovered">Recuperati</option>
-            <option value="not_applicable">Non applicabili</option>
-          </select>
-          <label className="flex items-center gap-2 rounded-xl border border-[#e3e9e0] bg-[#fbfcfb] px-4 py-3 text-sm text-gray-700">
-            <input checked={anomaliesOnly} onChange={(event) => setAnomaliesOnly(event.target.checked)} type="checkbox" />
-            Solo anomalie
-          </label>
-        </div>
+        <RegisteredMailFilters filters={filters} onChange={updateFilters} />
 
         <RegisteredMailSummary response={response} summary={summary} />
 
@@ -332,7 +288,7 @@ export function RegisteredMailsConsole({ className = "", token, canEdit = false 
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {response.items.map((item) => (
-                  <RegisteredMailRow canEdit={canEdit} key={item.id} mail={item} onOpen={association.open} token={accessToken} />
+                  <RegisteredMailRow canEdit={canEdit} key={item.id} mail={item} onChanged={() => void loadData(page)} onOpen={association.open} token={accessToken} />
                 ))}
               </tbody>
             </table>

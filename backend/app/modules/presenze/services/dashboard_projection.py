@@ -16,6 +16,7 @@ from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecor
 from app.modules.presenze.schemas import (
     PresenzeDashboardSummaryResponse,
 )
+from app.modules.presenze.services.avventizio_hours_notice import accepted_review_kind
 from app.modules.presenze.services.operai_daily_policy import effective_extra_values
 from app.modules.presenze.services.operai_rules import load_operai_rule_configs
 from app.modules.presenze.services.parser import extract_detail_payload
@@ -239,7 +240,7 @@ def _build_review_case(record, quality, classification, collaborator_names):
     )
     anomalies = detail.get("anomalies") or []
     kind = _review_case_kind(quality.status, anomalies, detail.get("error"))
-    if kind is None:
+    if accepted_review_kind(kind, record, quality, classification, detail) is None:
         return None
     extra_minutes = _number(
         effective_extra_values(record, classification)["effective_extra_minutes"]
