@@ -73,6 +73,32 @@ Dopo la creazione la PEC segue i comandi esistenti di `/communications`
 (verifica, attestazione di lettura dei PDF, approvazione, accodamento) e il
 lotto Poste quelli di `/ruolo/tributi/poste` (indirizzi, bozze, controllo, INVIA manuale).
 
+## Interfaccia
+
+Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/`.
+
+- **Annualità → Invii** (`attachments-panel.tsx`, `recipients-panel.tsx`).
+  - *Allegati*: trascinamento o scelta di più PDF/ZIP; l'interfaccia invia un file
+    per richiesta e mostra «Caricamento N di M» e gli errori per file. La tabella
+    riporta contribuente, tipo, pagine, metodo e nota di abbinamento, con il filtro
+    «Solo non abbinati». Anteprima del PDF in una nuova scheda (blob scaricato con
+    il token, mai nell'indirizzo). Con `manage`: *Assegna* (contribuente e tipo) e
+    *Ritira*.
+  - *Destinatari*: riepilogo e badge dello stato PEC, indirizzo postale completo o
+    incompleto, allegati per tipo. *Crea/collega anagrafiche* (`manage`) mostra
+    prima l'anteprima delle azioni e crea solo dopo *Conferma*, per i soli codici
+    in anteprima e non manuali. Per `pec_status = different`, con `approve`:
+    *Usa PEC Excel* / *Usa PEC Utenze* con motivazione obbligatoria.
+- **Avvisi** (`notices-panel.tsx`, `notice-dispatch.tsx`): numero avviso, allegati
+  congelati con anteprima e stato di consegna su richiesta (*Consegna*). Con
+  `approve`, solo per avvisi definitivi con protocollo: *Prepara PEC* (canale PEC
+  o email di cortesia) e selezione multipla per *Prepara raccomandate* (mappe
+  incluse a scelta, titolo facoltativo). Dopo la bozza PEC la pagina rimanda a
+  `/ruolo/tributi/solleciti/pec` (o `/email`) per verifica, approvazione e invio;
+  dopo il lotto a `/ruolo/tributi/solleciti/poste`, dove l'operatore preme INVIA.
+- Se un endpoint non esiste ancora nel backend (404 `Not Found` o 405), la UI
+  mostra «Funzione non ancora disponibile» invece di un errore generico.
+
 ## Sicurezza operativa
 
 - L'invio PEC resta spento finché `COMMUNICATIONS_TRANSPORT_ENABLED` è falso
