@@ -86,6 +86,8 @@ def _pec(value, name, position, report) -> str | None:
     if address and MAILTO.match(address):
         address = address[len("mailto:") :].strip() or None
         report.add("warning", "pec_mailto", f"Prefisso mailto: tolto dalla PEC di {name}", position)
+    if not address:
+        report.add("warning", "missing_pec", f"PEC assente: {name}", position)
     return address
 
 
@@ -98,12 +100,9 @@ def _recipients(book, report):
             continue
         if isinstance(row["CF-PI"], int | float):
             report.add("warning", "numeric_tax_code", f"CF numerico ricostruito: {code}", position)
-        pec = _pec(row["Pec"], row["Competenza"], position, report)
-        if not pec:
-            report.add("warning", "missing_pec", f"PEC assente: {row['Competenza']}", position)
         found[code] = {
             "name": text(row["Competenza"]) or code,
-            "pec": pec,
+            "pec": _pec(row["Pec"], row["Competenza"], position, report),
             "address": text(row["Indirizzo"]),
             "city": text(row.get("Comune")),
             "cap": text(row.get("Cap")),
