@@ -3,6 +3,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { request } from "@/lib/api";
 import { DraftApproval, type Draft } from "./cumulative-notice-approval";
+import { ACTIVE_OVERLAP, DuplicateNotices } from "./duplicate-notices";
 import { NOTICE_FIELD, NOTICE_PANEL, NoticeError, NoticePanel, noticeMoney } from "./notice-edit-ui";
 import { NoticeRoleOptions, type NoticeRole } from "./notice-role-options";
 import { NoticeRecipientPicker, type NoticeRecipient } from "./notice-recipient-picker";
@@ -14,14 +15,19 @@ export function CumulativeNoticeEditor({ token, itemId }: { token: string; itemI
   const [selected, setSelected] = useState<NoticeSource[]>([]);
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    setError("");
     request<NoticeSource>(`${CUMULATIVE_API}/avvisi/${itemId}`, { headers: cumulativeHeaders(token), signal: controller.signal })
       .then(source => setSelected([source]))
       .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
-  }, [itemId, token]);
-  if (error) return <NoticeError>{error}</NoticeError>;
+  }, [itemId, token, attempt]);
+  if (error) return <>
+    <NoticeError>{error}</NoticeError>
+    {error.includes(ACTIVE_OVERLAP) && <DuplicateNotices token={token} itemId={itemId} onCancelled={() => setAttempt(value => value + 1)} />}
+  </>;
   if (!selected.length) return <p role="status" className={NOTICE_PANEL}>Caricamento delle posizioni…</p>;
   return <>
     <CumulativeSelection token={token} selected={selected} hidden={Boolean(draft)} onChange={setSelected} onDraft={setDraft} />

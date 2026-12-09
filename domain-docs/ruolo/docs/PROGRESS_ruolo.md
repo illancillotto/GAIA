@@ -1,5 +1,20 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Doppioni mai spediti nel cumulativo — 9 dicembre 2026
+
+- Caso reale: un avviso 2021 era stato generato due volte (un lotto di prova di cinque
+  avvisi del 30/10, mai spedito, e un lotto Excel del 03/11), quindi il cumulativo
+  veniva bloccato con «Una posizione compare anche in un altro avviso GAIA ancora
+  attivo». Lo stesso lotto di prova duplica tutti i suoi cinque avvisi.
+- Da Modifica avviso, il riquadro **Avvisi doppi** elenca gli avvisi sovrapposti
+  (`GET /ruolo/tributi/solleciti/cumulativi/avvisi/{id}/doppioni`) e permette di annullare
+  quelli mai spediti (`POST .../doppioni/{doppione}/annulla`, motivo obbligatorio).
+- Il doppione diventa `archived` con `duplicate_cancelled` nel payload; il documento
+  del Registro è riconciliato nell'avviso tenuto con audit `cancel_unsent_duplicate`
+  su entrambi. Blocchi: posizioni non coperte, pratica Poste non annullata,
+  messaggio PEC/email non annullato, tentativi, prove diverse da `documento_generato`,
+  notifica diversa da `nessuna_evidenza`.
+
 ## Dashboard e navigazione — 7 dicembre 2026
 
 - `/ruolo` mostra solo un riepilogo degli scostamenti Capacitas, con link agli

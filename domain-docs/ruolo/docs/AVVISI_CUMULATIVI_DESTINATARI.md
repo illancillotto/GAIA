@@ -23,7 +23,15 @@ dopo il salvataggio. Per ogni destinatario, indicare il rapporto con ciascun
 intestatario originario. Ogni posizione inclusa deve avere lo stesso insieme
 di destinatari. Se gli insiemi differiscono, preparare cumulativi distinti.
 Se una posizione compare anche in un altro avviso GAIA ancora attivo,
-risolvere la sovrapposizione prima di preparare il cumulativo.
+risolvere la sovrapposizione prima di preparare il cumulativo. Sotto l'errore,
+il riquadro **Avvisi doppi** elenca gli altri avvisi attivi con le stesse
+posizioni. **Annulla doppione mai spedito** richiede un motivo e vale solo per
+un doppione che riporta soltanto posizioni dell'avviso aperto e che non ha
+pratiche Poste, invii PEC o email non annullati, tentativi o prove di notifica
+(la prova «documento generato» non conta). Il doppione non viene cancellato:
+diventa archiviato, il suo documento nel Registro viene riconciliato nell'avviso
+aperto e lo storico di entrambi registra l'azione `cancel_unsent_duplicate`.
+Un doppione già in spedizione mostra il motivo per cui non è annullabile.
 Le posizioni affidate a STEP possono essere incluse nel cumulativo e
 inviate ai destinatari selezionati. Nei candidati PEC ed email il badge
 continua a indicare la gestione STEP. Restano applicabili le verifiche di
