@@ -56,6 +56,7 @@ from app.modules.ruolo.services import (
     notice_cumulative_payment,
     notice_drafts,
     notice_recipient_identity,
+    registered_mail_category,
 )
 from app.modules.ruolo.services.candidate_avviso_entry import candidate_avviso_entry
 from app.modules.ruolo.services.capacitas_role_codes import (
@@ -2470,19 +2471,17 @@ def list_registered_mails(
     match_status: str | None = None,
     recovery_status: str | None = None,
     q: str | None = None,
-    anomalies_only: bool = False,
+    scope: registered_mail_category.RegisteredMailScope | None = None,
     page: int = 1,
     page_size: int = 50,
 ) -> tuple[list[RuoloTributiRegisteredMail], int]:
-    query = select(RuoloTributiRegisteredMail)
+    query = select(RuoloTributiRegisteredMail).where(registered_mail_category.scope_filter(scope))
     if import_job_id is not None:
         query = query.where(RuoloTributiRegisteredMail.import_job_id == import_job_id)
     if match_status:
         query = query.where(RuoloTributiRegisteredMail.match_status == match_status)
     if recovery_status:
         query = query.where(RuoloTributiRegisteredMail.recovery_status == recovery_status)
-    if anomalies_only:
-        query = query.where(RuoloTributiRegisteredMail.match_status != RuoloTributiRegisteredMailMatchStatus.MATCHED.value)
     if q:
         term = f"%{q.strip()}%"
         query = query.where(
@@ -2704,15 +2703,12 @@ def _upsert_posta_online_registered_mail(
     annualita: list[int],
     preserve_associations: bool = False,
 ) -> RuoloTributiRegisteredMail:
-    automatic_match = None if preserve_associations else _match_registered_mail_avviso(db, row=row, annualita=annualita)
     source_shipment_id = _posta_online_limited_text(row.get("source_shipment_id"), 80) or "missing"
-    existing = db.execute(
-        select(RuoloTributiRegisteredMail).where(
-            RuoloTributiRegisteredMail.source_system == "posta_online",
-            RuoloTributiRegisteredMail.source_shipment_id == source_shipment_id,
-            RuoloTributiRegisteredMail.recipient_index == row["recipient_index"],
-        )
-    ).scalar_one_or_none()
+    existing = db.scalars(select(RuoloTributiRegisteredMail).filter_by(
+        source_system="posta_online", source_shipment_id=source_shipment_id, recipient_index=row["recipient_index"]
+    )).one_or_none()
+    preserve_associations = registered_mail_category.keeps_associations(existing, preserve_associations)
+    automatic_match = None if preserve_associations else _match_registered_mail_avviso(db, row=row, annualita=annualita)
     mail = existing or RuoloTributiRegisteredMail(
         source_system="posta_online",
         source_shipment_id=source_shipment_id,

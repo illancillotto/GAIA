@@ -189,6 +189,11 @@ registrata. Riposi, festivi, oggi/futuro e righe mancanti restano distinti.
 La proiezione è condivisa da dettaglio, matrice, export e payload GATE e non
 modifica la giornaliera INAZ, accredita ore o aumenta le giornate pagate.
 Gli errori tecnici restano visibili; il solo residuo OREM viene coperto.
+Il teorico è quello della formula GAIA; se GAIA non ha una formula per
+l'orario del giorno vale il teorico INAZ (`teo_minutes`), riportato in
+`operational_expected_minutes`. Caso guida (9 dicembre 2026): il 2 novembre
+2026 con `CBO_3HOP` (orario ridotto di 3 ore per festività) 21 avventizi assenti
+restavano senza codice e GATE li mostrava "Da verificare"; ora sono AG.
 
 La migrazione `20261106_1000` è additiva e il downgrade rifiuta una tabella
 popolata. Il lotto transazionale rifiuta conflitti di periodo, drift dei mapping

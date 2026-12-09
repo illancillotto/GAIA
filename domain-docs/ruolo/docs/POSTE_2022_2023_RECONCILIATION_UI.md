@@ -324,3 +324,32 @@ Non e stata riattivata e nessun job massivo e stato avviato. La presenza
 del dato non dimostra aggiornamento rispetto a Capacitas corrente.
 Il job REGISTRY esistente importa documenti NAS, non indirizzi Capacitas;
 il job storico Capacitas supporta solo persone e non va usato per aziende.
+
+## Collegamento documentale di due solleciti di novembre 2024 del 2026-12-09
+
+Il lotto `poste-nov2024-documental-2-20261209` collega due raccomandate
+di fine novembre 2024 ai solleciti 2022-2023 gia presenti nel Registro,
+dopo l'approvazione esplicita dell'utente. La prima (tracking
+619591487217, documento 12024222300083) riguarda gli avvisi
+020220002431060 e 020230002352240, la seconda (tracking 619591538467,
+documento 12024222301228) gli avvisi 020220021747190 e 020230020776180.
+Per entrambe nome e indirizzo Poste concordano con gli avvisi; il PDF del sollecito e stato
+creato il 26/11/2024, prima della spedizione, e non aveva tentativi.
+
+Il servizio `associate_registered_mail` ha creato un tentativo
+`raccomandata` per documento, portato i documenti alla versione 5 e
+registrato l'audit con l'account `admin`. Il preflight con rollback ha
+preceduto il commit atomico. Il backup `0600` e
+`/opt/gaia/runtime-data/poste-recovery-backup/poste-nov2024-documental-2-20261209-apply-backup.json`,
+SHA-256 `67b81651622316767ab7db6dd697411b95d88c7b32ad6f47f75f995e23c99113`.
+La notifica resta `da_verificare`.
+
+Dopo il lotto risultano 2822 raccomandate, 1633 associate e 1189
+anomalie. L'analisi delle anomalie le attribuisce al Riordino fondiario:
+878 del 26/07/2024, con la dicitura nel nominativo, e 311 del 05/08/2024,
+attribuite per inferenza (spedizioni massive, 154 destinatari con CF
+senza avvisi a ruolo, mittente Ufficio Riordino Fondiario dove presente).
+Non vanno associate agli avvisi. Le 69 raccomandate del 05/08/2024 gia
+associate da lotti precedenti sono sospette, perche sette dei solleciti
+collegati hanno PDF creati a fine novembre 2024; restano invariate in
+attesa della conferma dell'Ufficio Riordino.

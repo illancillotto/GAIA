@@ -1605,3 +1605,6 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
 
 ### 2026-12-07
 - Aggiunta la pagina `/ruolo/scarichi` con annualità, importazione Excel, riparti versionati, posizioni pluriennali e bozze di avviso. Documentazione in `scarichi/README.md`.
+
+### 2026-12-09
+- Aggiunta la categoria `riordino_fondiario` per le raccomandate Poste Online che non sono solleciti tributari: le classificate escono dalle anomalie, non sono rivalutate alle reimportazioni e non si possono associare ad avvisi. Azioni e filtro per categoria in `/ruolo/raccomandate`. Documentazione in `../../riordino/docs/RACCOMANDATE_RIORDINO_2026-12-09.md`.

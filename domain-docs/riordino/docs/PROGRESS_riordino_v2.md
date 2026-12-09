@@ -206,6 +206,7 @@
 | 2026-07-17 | Blocco sopra pratica | Serve a gestire dashboard operativa, assegnazioni e snapshot AdE prima della pratica workflow |
 | 2026-07-17 | Fonte iniziale sempre AdE | Capacitas/Catasto consortile sono confronto/allineamento, non perimetro iniziale del riordino |
 | 2026-07-17 | Visura Sister come stato per particella | La Fase 1 deve permettere richiesta/scarico/associazione visura per ogni particella del blocco |
+| 2026-12-09 | Raccomandate del Riordino collegate all'anagrafica in una tabella del modulo | Le raccomandate restano nell'archivio Ruolo, il collegamento al soggetto non altera i dati tributari; automatico solo con codice fiscale univoco. Vedi `RACCOMANDATE_RIORDINO_2026-12-09.md` |
 
 ---
 
