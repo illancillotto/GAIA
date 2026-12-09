@@ -427,7 +427,33 @@ con meno timbrature 126, GAIA con più 3; totale 8.941 INAZ contro 8.495 GAIA
 (−5%). Il prossimo confronto va fatto per giorno, separando `SW`, `IT` e le
 timbrature inserite a posteriori.
 
-**Richieste.** `wf_instances` (`tabella = rapp_lavoro_ris`, `kinttabella` è il
+**Timbrature giorno per giorno.** `orario` è in minuti dalla mezzanotte
+(intero, 455 = 7:35). Per ogni rapporto e giorno, ogni timbratura INAZ cerca in
+GAIA un'entrata (verso `E`) o un'uscita (`U`) allo stesso minuto, con 1 minuto
+di tolleranza:
+
+| Esito | Timbrature |
+|---|---:|
+| uguale al minuto | 8.470 (94,7%) |
+| doppione con lo stesso verso, GAIA tiene la prima | 420 |
+| doppione, GAIA tiene la seconda | 3 |
+| mancante in GAIA | 42 (33 da terminale, 9 `SW`) |
+| verso diverso (2 coincidono con `versoassegnato`) | 6 |
+| in GAIA ma non in INAZ | 3 |
+
+I giorni con almeno una timbratura sono 3.888 in entrambi: 3.512 identici, 376
+diversi. I doppioni distano dal gemello 0–4 minuti in 417 casi su 423, mai più
+di 9. La regola che riproduce il cartellino è quindi: **tra timbrature
+consecutive con lo stesso verso a meno di 5 minuti, tenere la prima**. Con
+questa regola le differenze residue sono 51 timbrature su 8.941 (0,6%).
+
+Dei 678 giorni INAZ con timbrature senza giornaliera GAIA, 658 sono di rapporti
+non collegati a un collaboratore GAIA. 20 sono di rapporti collegati: giorni che
+lo scraper non ha acquisito. `versoassegnato` è vuoto in 441 timbrature e
+opposto a `verso` in 25: va letto anch'esso, perché indica il verso corretto da
+INAZ.
+
+ (`tabella = rapp_lavoro_ris`, `kinttabella` è il
 rapporto) ha 2.264 richieste con inizio in ottobre, per workflow:
 `ZZ_TIMBRALIVELLI` 654, `ZZ_EVENTIALIVELLI` 798, `CAUT` 435,
 `ZZ_STRAORDINARI` 366, `TRASF` 10, `ZZ_ANNULLAEVENTI` 1. `statorichiesta` è
