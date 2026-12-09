@@ -20,7 +20,9 @@ INAZ.
 
 5. **Ore lavorate accanto a un'assenza** (deciso il 2026-12-09). Ore ordinarie
    più assenza giustificata da INAZ non superano il teorico: le ore lavorate
-   oltre sono straordinario, anche sotto i 15 minuti. Vale per assemblea,
+   oltre sono straordinario da 15 minuti in su; sotto i 15 minuti non contano
+   e le ordinarie si fermano al teorico meno l'assenza (scelta B, corretta il
+   2026-12-09 sera dopo la prima versione che li contava). Vale per assemblea,
    permessi sindacali, ferie e permessi. Esempio: Fara il 19/11 ha 5:18
    ordinarie, 1:42 di assemblea e il resto straordinario.
 6. **Assenza dopo un'altra richiesta** (deciso il 2026-12-09). Se INAZ elenca

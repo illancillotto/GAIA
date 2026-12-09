@@ -112,3 +112,7 @@ def test_cap_moves_the_excess_to_overtime_and_uses_justified_minutes():
     full = Minutes(300, 0, 0)
     assert cap_ordinary_beside_absence(full, SimpleNamespace(justified_minutes=None), 420, 120) is full
     assert cap_ordinary_beside_absence(Minutes(400, 0, 0), SimpleNamespace(justified_minutes=None), 420, 120) == Minutes(300, 100, 0)
+    # Choice B: below 15 minutes the day stops at the theory and the extra minutes do not count.
+    assert cap_ordinary_beside_absence(Minutes(377, 0, 0), SimpleNamespace(justified_minutes=52), 420, 52) == Minutes(368, 0, 0)
+    assert cap_ordinary_beside_absence(Minutes(320, 5, 0), SimpleNamespace(justified_minutes=114), 420, 114) == Minutes(306, 5, 0)
+    assert cap_ordinary_beside_absence(Minutes(321, 0, 0), SimpleNamespace(justified_minutes=114), 420, 114) == Minutes(306, 15, 0)
