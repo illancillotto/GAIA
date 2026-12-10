@@ -25,6 +25,10 @@ CATALOGS = {
     "causali": "id_causale codice descrizione codice_inaz",
     "timbrature": "id_riga rapporto giorno minuto verso verso_assegnato tipo",
     "anomalie": "id_riga rapporto giorno codice dalle alle nascosta_self_service",
+    "spettanze": "id_riga rapporto anno mese istituto spettanza_base spettanza_aggiuntiva spettanza_altra decurtazione fruito",
+    "variazioni_spettanza": "id_riga rapporto istituto inizio segno minuti giorni",
+    "contatori": "id_riga rapporto contatore tipo causale giorno quantita unita",
+    "conti": "id_contatore codice descrizione",
 }
 GROUPS = {
     "I": "impiegati",

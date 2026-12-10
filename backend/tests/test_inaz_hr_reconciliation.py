@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import runpy
 import sys
 import uuid
@@ -13,10 +14,12 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
+from app.models.application_user import ApplicationUser
 from app.modules.presenze.models import (
     PresenzeCollaborator,
     PresenzeDailyPunch,
     PresenzeDailyRecord,
+    PresenzeEventSummary,
 )
 from app.modules.presenze.services import inaz_hr_query_worker as worker
 from app.modules.presenze.services import inaz_hr_reconciliation as rec
@@ -41,6 +44,8 @@ def session_factory():
             PresenzeCollaborator.__table__,
             PresenzeDailyRecord.__table__,
             PresenzeDailyPunch.__table__,
+            ApplicationUser.__table__,
+            PresenzeEventSummary.__table__,
         ],
     )
     return sessionmaker(bind=engine)
@@ -102,6 +107,18 @@ def seed(factory):
         )
         db.flush()
         db.add(
+            PresenzeEventSummary(
+                collaborator_id=ADA,
+                period_start=date(2026, 10, 1),
+                period_end=date(2026, 10, 31),
+                event_code="10001",
+                description="Ferie",
+                raw_payload_json={
+                    "values": {"spettante": "24,000", "fruito": "2,000", "saldo": "22,000"}
+                },
+            )
+        )
+        db.add(
             PresenzeDailyPunch(
                 daily_record_id=ADA_DAY, sequence=1, entry_time=time(7, 30), exit_time=time(14, 0)
             )
@@ -148,6 +165,23 @@ def inaz_data():
             anomaly("1", "10", "2026-10-01 00:00:00", "OREM", "450", "480", "NO"),
             anomaly("2", "10", "2026-10-01 00:00:00", "STRNA", "840", "900", "SI"),
         ],
+        "spettanze": [
+            {
+                "id_riga": "1",
+                "rapporto": "10",
+                "anno": "2026",
+                "mese": "10",
+                "istituto": "10001",
+                "spettanza_base": "24.0000",
+                "spettanza_aggiuntiva": "0",
+                "spettanza_altra": "0",
+                "decurtazione": "0",
+                "fruito": "2.0000",
+            }
+        ],
+        "variazioni_spettanza": [],
+        "contatori": [],
+        "conti": [],
         "orari": [
             {"id_orario": "7", "codice": "OPE0613", "descrizione": "operai"},
             {"id_orario": "9", "codice": "IMP", "descrizione": "impiegati"},
@@ -278,6 +312,7 @@ def test_conflict_between_key_and_code_is_reported():
         "giornaliere": [],
         "timbrature": [],
         "anomalie": [],
+        "saldi": [],
     }
     report = rec.reconcile("2026-10", inaz_data(), gaia)
     assert report["identita"]["conflitti_kint_matricola"] == [
@@ -311,6 +346,10 @@ def test_collect_save_and_print(tmp_path, monkeypatch, capsys):
         "causali",
         "timbrature",
         "anomalie",
+        "spettanze",
+        "variazioni_spettanza",
+        "contatori",
+        "conti",
     ]
     saved = tmp_path / "hr-riconciliazione-2026-10.json"
     assert saved.stat().st_mode & 0o777 == 0o600
@@ -322,7 +361,8 @@ def test_collect_save_and_print(tmp_path, monkeypatch, capsys):
     assert "doppioni 1" in out
     assert "anomalie codici {'OREM:entrambi': 1}" in out
     assert "anomalie nascoste nel self-service {'STRNA': 1}" in out
-    assert "0001" not in out
+    assert "saldi istituto:10001 residuo 1/1 spettante 1/1 fruito 1/1 saldo 1/1" in out
+    assert re.search(r"(?<!\d)0001(?!\d)", out) is None
 
 
 def test_cli(monkeypatch, capsys):

@@ -31,7 +31,7 @@ query: sono i passi successivi (vedi in fondo).
 | Timbrature inserite a posteriori | indiretto | no | candidate `wwpr_rapp_timbric`, `pr_rapp_tv_timbratureorig` |
 | Richieste e autorizzazioni | sì | no | candidate `wf_instances`, `sk_richiesta` |
 | Anomalie del giorno | sì | no | tabella giornaliera da individuare (`pr_anomaliegiornata` è il catalogo) |
-| Saldi ferie/permessi/banca ore | sì | no | candidate famiglia `ev_rapp_*`, `ev_conta` |
+| Saldi ferie/permessi/banca ore | sì | sì | `ev_rapp_spettanzeist`, `ev_rapp_varspett`, `ev_rapp_movimenti`, `ev_conta` |
 
 Nella pipeline GAIA lo scraper esegue solo letture: le scritture su INAZ
 (giustificazioni, richieste) esistono solo nella CLI personale `inaz-scraper`.
@@ -555,11 +555,60 @@ Ottobre: circa 232 rapporti per istituto su `CPO`, `CPS`, `CXFEHH`, `FER`,
 in `ev_rapp_movimenti` (`kconta`, `quantitaacca`, `scarcar`). Il catalogo ha anche `ev_riepilogoeventi`
 (`krapp_lavoro_ris`, `dataelab`, `datarif`, `keventi`, `um`, `fruibile`, `fruito`,
 `residuoap`, `saldo`, `richiesto`, `accettato`, `pianificato`, `totale`,
-`maturato`, `rateo`, `fruitomese`): ha già tutti i valori dei riepiloghi eventi
-di GAIA ed è la candidata da confrontare per prima.
+`maturato`, `rateo`, `fruitomese`), ma è vuota: INAZ calcola il riepilogo al
+momento. Vedi la sezione «Saldi» sotto.
 
 Le query aggregate usate sono nello script `check_october.py`, conservato fuori
 dal repository; i conteggi sopra sono il suo output.
+
+## Saldi — 10 dicembre 2026
+
+GAIA salva per ogni collaboratore e periodo i riepiloghi eventi letti dal
+self-service (`presenze_event_summaries`, valori grezzi in
+`raw_payload_json.values`). Vale sempre saldo = residuo anno precedente +
+spettante − fruito e totale = saldo − richiesto. Le unità sono giorni
+(`"26,000"`) o ore (`"hh:mm"` oppure `"38"`); le colonne `*_minutes` non sono
+affidabili per i giorni, quindi il confronto usa i valori grezzi.
+
+Il codice evento GAIA degli istituti è la chiave di `ev_istituti`
+(10001 FER, 10003 XFE, 10010 CXFEHH, 10011 CPO, 10012 CPS). Banca ore e ferie
+congelate non hanno codice in GAIA: la descrizione corrisponde a
+`ev_conta.descr`.
+
+| Valore GAIA | INAZ |
+|---|---|
+| spettante istituto | `spettbase + spettagg + spettalt − decurtaz` della riga anno/mese, più le variazioni `ev_rapp_varspett` dell'anno con inizio entro il mese (`qtagg` giorni, altrimenti `qtahh` minuti, segno `segno`; per le ex festività le variazioni `FX` entrano una per festività) |
+| fruito istituto | `fruito` della riga anno/mese |
+| residuo istituto | somma sugli anni precedenti (righe di dicembre) di spettante + variazioni − fruito; zero per CPO e CPS, che si azzerano a fine anno (evento `AZZPORD`) |
+| contatori | `ev_rapp_movimenti`: `scarcar` C carico, F fruito, R richiesto; quantità in minuti se `um_hgn` = 2. Un contatore con carichi di causale R (riporto) si somma sul solo anno: residuo = carichi R, spettante = altri carichi, fruito = F. Gli altri (ferie congelate) sono cumulativi |
+
+`ev_rapp_riportoist`, `ev_rapp_recuperoist` (aggiunte alla policy il 10/12) ed
+`ev_gestresidui` sono vuote. La regola di azzeramento dei permessi è una
+costante nel codice; la configurazione INAZ dei riporti sarebbe in
+`ev_spettanzeist_rip`, non ancora nella policy.
+
+Gli eventi che non sono istituti né contatori (congedi `MA8`, permessi
+sindacali `PSIEST`/`PSIRSA`, trasformazioni `TRASF*`, `RicBOFT`, malattia)
+sono contati per codice e non confrontati. La descrizione GAIA del congedo di
+paternità contiene il nome del familiare: report e output non riportano mai le
+descrizioni degli eventi.
+
+Esito (prova sul worker, 10 dicembre), voci uguali / confrontate:
+
+| Voce | Ottobre residuo | spettante | fruito | saldo | Dicembre residuo | spettante | fruito | saldo |
+|---|---|---|---|---|---|---|---|---|
+| Ferie 10001 | 126/129 | 118/129 | 83/129 | 74/129 | 120/123 | 121/123 | 121/123 | 117/123 |
+| Ex festività 10003 | 127/128 | 126/128 | 116/128 | 113/128 | 121/122 | 122/122 | 122/122 | 121/122 |
+| Ex fest./ferie ore 10010 | 182/185 | 178/185 | 170/185 | 169/185 | 165/168 | 168/168 | 167/168 | 165/168 |
+| Permesso ordinario 10011 | 185/185 | 181/185 | 117/185 | 115/185 | 168/168 | 168/168 | 168/168 | 168/168 |
+| Permesso straordinario 10012 | 185/185 | 179/185 | 169/185 | 164/185 | 168/168 | 167/168 | 168/168 | 167/168 |
+| Banca ore | 185/185 | 182/185 | 168/185 | 166/185 | 170/170 | 169/170 | 170/170 | 169/170 |
+| Ferie congelate | 10/10 | 10/10 | 10/10 | 10/10 | 9/9 | 9/9 | 9/9 | 9/9 |
+
+Dicembre confronta l'import GAIA del 9 dicembre con INAZ al 10: le query
+riproducono il riepilogo eventi. A ottobre il fruito differisce perché GAIA
+conserva il riepilogo come lo scraper l'ha letto durante il mese, mentre la
+riga INAZ di ottobre comprende anche le assenze inserite dopo.
 
 ## Prossimi passi
 
@@ -578,9 +627,15 @@ dal repository; i conteggi sopra sono il suo output.
 ```bash
 cd backend
 python -m pytest -q tests/test_inaz_hr_reconciliation.py tests/test_inaz_hr_month.py \
+  tests/test_inaz_hr_causal_fit.py tests/test_inaz_hr_punch_match.py \
+  tests/test_inaz_hr_anomaly_match.py tests/test_inaz_hr_balance_match.py \
   --cov=app.modules.presenze.services.inaz_hr_reconciliation \
-  --cov=app.modules.presenze.services.inaz_hr_month --cov-branch
+  --cov=app.modules.presenze.services.inaz_hr_month \
+  --cov=app.modules.presenze.services.inaz_hr_causal_fit \
+  --cov=app.modules.presenze.services.inaz_hr_punch_match \
+  --cov=app.modules.presenze.services.inaz_hr_anomaly_match \
+  --cov=app.modules.presenze.services.inaz_hr_balance_match --cov-branch
 ```
 
 I test usano SQLite in memoria e un servizio ComSql simulato: nessun contatto con INAZ.
-Coverage statement e branch al 100% sui due moduli.
+Coverage statement e branch al 100% sui moduli elencati.

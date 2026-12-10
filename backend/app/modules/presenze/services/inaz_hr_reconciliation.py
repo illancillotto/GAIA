@@ -20,6 +20,7 @@ from sqlalchemy import select
 from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecord
 
 from .inaz_hr_anomaly_match import compare_anomalies, load_gaia_anomalies
+from .inaz_hr_balance_match import balance_lines, compare_balances, load_gaia_balances
 from .inaz_hr_causal_fit import fit_field, formula
 from .inaz_hr_month import CATALOGS, month_bounds, read_dataset
 from .inaz_hr_punch_match import compare_punches, load_gaia_punches
@@ -85,6 +86,7 @@ def load_gaia(db, month):
         "giornaliere": [record_row(person_id, record) for person_id, record in rows],
         "timbrature": load_gaia_punches(db, start, end),
         "anomalie": load_gaia_anomalies(db, start, end),
+        "saldi": load_gaia_balances(db, start, end),
     }
 
 
@@ -263,6 +265,7 @@ def reconcile(month, inaz, gaia):
         "anomalie": compare_anomalies(
             anomaly_rows(inaz["anomalie"]), gaia["anomalie"], links, gaia_days
         ),
+        "saldi": compare_balances(gaia["saldi"], inaz, links, int(month[:4])),
     }
 
 
@@ -320,6 +323,7 @@ def summary_lines(report):
     yield f"anomalie codici {anomalies['codici']}"
     yield f"anomalie nascoste nel self-service {anomalies['nascoste_self_service']}"
     yield f"anomalie senza giornaliera {anomalies['giorni_inaz_senza_giornaliera']}"
+    yield from balance_lines(report["saldi"])
 
 
 def reconciler(month, session_factory):
