@@ -844,6 +844,15 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
   template (2023) e dagli avvisi emessi 2021, 2022, 2024, 2025. Per 2021 e 2022
   si stampa anche la nota sul rimborso tributi 2017 (CdA 42/2020), una sola
   volta anche negli avvisi pluriennali.
+- 2026-12-10: ripartizione per tributo (0648/0668/0985) recuperata in produzione
+  per 21.958 avvisi creati da inCASS con il solo totale: righe del partitario
+  inCASS che tornano al centesimo col totale (scarti fino a 5 centesimi sul
+  tributo maggiore). Elenco e regola in `ruolo_avvisi_ripartizione_backup_20261210`.
+  Restano senza ripartizione gli avvisi con partitario vuoto (serie 780/709/701)
+  o con righe che non tornano col totale imposta. Quando un avviso cumulativo
+  riprende una posizione da un documento gia generato, la ripartizione mancante
+  nella copia salvata viene presa dal Registro (`missing_breakdown`); una
+  ripartizione gia stampata non viene mai sostituita.
 - 2026-12-10: aggiunti 2019 (CdA 61/2020) e 2020 (CdA 88/2021), comunicati
   dall'ufficio Ruolo come delibera unica per anno, senza date di pubblicazione
   all'albo. Per questi anni il paragrafo stampa solo "con delibera CdA n. ..."
