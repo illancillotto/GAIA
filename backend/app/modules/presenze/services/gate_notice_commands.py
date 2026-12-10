@@ -1,7 +1,8 @@
 """Avvisi al collaboratore chiesti dalla console GATE: WhatsApp e mail.
 
 GATE tiene questi comandi fuori dall'elenco predefinito delle pending action:
-il poller degli avvisi (``app.scripts.gate_notice_polling``, ogni 30 secondi) li chiede per tipo e li completa con ``ack`` o ``fail``. Un
+il poller degli avvisi (``app.scripts.gate_notice_polling``, ogni 30 secondi) li chiede per tipo e li completa con ``ack`` o ``fail``.
+Anche l'invio di prova di HR (``send_notice_test``) passa da qui. Un
 comando rimandato (WhatsApp in pausa o fuori fascia) resta in coda.
 """
 
@@ -11,10 +12,15 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.modules.presenze.services.gate_email_command import run_email_command
+from app.modules.presenze.services.gate_notice_test_command import run_test_command
 from app.modules.presenze.services.gate_whatsapp_command import run_whatsapp_command
 
 PATH = "/api/mobile/connector/presenze/pending-actions"
-RUNNERS = {"send_whatsapp_anomaly": run_whatsapp_command, "send_email_anomaly": run_email_command}
+RUNNERS = {
+    "send_whatsapp_anomaly": run_whatsapp_command,
+    "send_email_anomaly": run_email_command,
+    "send_notice_test": run_test_command,
+}
 
 
 async def process_notice_commands(db: Session, client: httpx.AsyncClient, headers: dict) -> None:

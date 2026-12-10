@@ -189,7 +189,7 @@ def test_poll_leaves_deferred_commands_untouched(db, sample, monkeypatch):
         return httpx.Response(200, json={"actions": [action(record, user)]})
 
     asyncio.run(poll(db, handler))
-    assert methods == ["GET", "GET"]
+    assert methods == ["GET", "GET", "GET"]
 
 
 async def poll(db, handler):
