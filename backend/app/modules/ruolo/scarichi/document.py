@@ -43,13 +43,6 @@ PRIVACY_NOTE = (
     "elettronici, con logistiche strettamente correlate alle predette finalità nel rispetto del "
     "D.LGS n. 196/2003."
 )
-# The ruolo notice text, with the address the office gave for the scarichi payments.
-PAID_NOTE = (
-    "Qualora il pagamento sia già stato effettuato, si invita a darne comunicazione "
-    "all'indirizzo catasto@bonificaoristanese.it, indicando il numero dell'avviso e allegando "
-    "copia della ricevuta, per consentire le opportune verifiche e l'eventuale aggiornamento "
-    "della posizione contributiva."
-)
 # A short lead such as "Modalità di pagamento." opens a paragraph and is printed in bold.
 LEAD = re.compile(r"^([A-ZÀ-Ý][\wÀ-ÿ\u2019']*(?: [\wÀ-ÿ\u2019']+){1,7}[.:])(\s)")
 MISSING = "[Testo da definire a cura dell'ufficio]"
@@ -308,8 +301,7 @@ def _pay_band(notice, pages) -> str:
         f'<div class="euro">€. {italian(notice.total)}</div>'
         f"<div>Totale {'anno' if len(pages) == 1 else 'anni'} {years}</div></div>"
         f'<div class="instructions"><h2>Come pagare</h2><p>{_how_to_pay(notice, pages)}</p>'
-        '<div class="payment-already-made"><h3>PAGAMENTO GIÀ EFFETTUATO</h3>'
-        f"<p>{escape(PAID_NOTE)}</p></div></div></div>"
+        "</div></div>"
     )
 
 

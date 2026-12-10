@@ -487,7 +487,7 @@ def test_letter_follows_the_office_layout():
     without = document._paragraphs("Solo testo\n{firma}\n", notice, pages)
     assert "signature" not in without
     assert "Lunedi e giovedì 11.00 - 13.00" in text and "D.LGS n. 196/2003." in text
-    assert "PAGAMENTO GIÀ EFFETTUATO" in text and "catasto@bonificaoristanese.it" in text
+    assert "PAGAMENTO GIÀ EFFETTUATO" not in text
     assert "Canale WhatsApp del Consorzio" in text and "0 (0 aree)" in text
     area = {"category": "Strada", "surface": "10"}
     years = [

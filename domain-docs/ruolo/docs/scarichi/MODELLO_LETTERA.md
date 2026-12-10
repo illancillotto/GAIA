@@ -19,7 +19,6 @@ pagamento è quello indicato nel testo dell'ufficio. I testi restano dell'uffici
 | 1 | Riquadro «Destinatario avviso»: nome, indirizzo, CAP - città, codice fiscale, PEC | Anagrafica dell'annualità |
 | 1 | «Quanto pagare»: totale e anni | Riparto approvato |
 | 1 | «Come pagare» | Primo paragrafo del campo «Modalità di pagamento» dell'ultimo anno |
-| 1 | «Pagamento già effettuato» con l'indirizzo catasto@bonificaoristanese.it | Testo dell'avviso del ruolo, indirizzo confermato dall'ufficio il 10/12/2026 |
 | 1 | Tabella anno, superficie, importo, totale | Riparto approvato |
 | 1 | Riquadro «Superfici censite»: superficie e numero di aree per tipologia e anno, con il rinvio agli allegati 1 e 2 | Righe del riparto approvato |
 | 1 | QR del canale WhatsApp del Consorzio | Come negli avvisi del ruolo (senza Irrighiamo Insieme, che riguarda l'irrigazione) |
