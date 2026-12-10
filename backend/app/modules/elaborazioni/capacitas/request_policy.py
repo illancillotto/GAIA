@@ -37,12 +37,20 @@ def source_failed(response: httpx.Response) -> bool:
     )
 
 
+UNSCORED_PATHS = (
+    "login.aspx",
+    "main.aspx",
+    "ajaxTiles.aspx",
+    "xhrSSOPublic.ashx",
+    "avviaTile.aspx",
+    "handlerKeepSessionAlive.ashx",
+)
+
+
 def source_outcome(request: httpx.Request, response: httpx.Response) -> bool | None:
     if source_failed(response):
         return True
-    if request.url.path.endswith(
-        ("login.aspx", "main.aspx", "ajaxTiles.aspx", "handlerKeepSessionAlive.ashx")
-    ):
+    if request.url.path.endswith(UNSCORED_PATHS):
         return None
     return False
 

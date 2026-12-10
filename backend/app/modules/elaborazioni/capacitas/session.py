@@ -8,24 +8,24 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import quote, unquote_plus
+from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
 
 from app.core.config import settings
 from app.modules.elaborazioni.capacitas.apps import get_app_hosts, get_capacitas_app
-from app.modules.elaborazioni.capacitas.decoder import decode_response
 from app.modules.elaborazioni.capacitas.request_policy import polite_http_client
 
 logger = logging.getLogger(__name__)
 
 SSO_BASE = "https://sso.servizicapacitas.com"
 LOGIN_URL = f"{SSO_BASE}/pages/login.aspx"
-SSO_TILES_URL = f"{SSO_BASE}/pages/ajax/ajaxTiles.aspx"
+SSO_TILES_URL = f"{SSO_BASE}/pages/v3/ajax/xhrSSOPublic.ashx"
+SSO_LAUNCH_URL = f"{SSO_BASE}/pages/v3/avviaTile.aspx"
+SSO_HOME_URL = f"{SSO_BASE}/home"
 KEEP_ALIVE_PATH = "/pages/handler/handlerKeepSessionAlive.ashx"
 KEEP_ALIVE_INTERVAL = 120
-SSO_MAIN_URL_TEMPLATE = f"{SSO_BASE}/pages/main.aspx?token={{token}}&app=&tenant="
 
 APP_HOSTS = get_app_hosts()
 
@@ -135,20 +135,20 @@ class CapacitasSessionManager:
         app_config = get_capacitas_app(app)
         response = await self._http.post(
             SSO_TILES_URL,
-            data={"op": "tiles", "key": quote("root", safe="")},
+            data={"op": "get-tiles"},
             headers={
                 "Accept": "*/*",
                 "X-Requested-With": "XMLHttpRequest",
                 "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-                "Referer": SSO_MAIN_URL_TEMPLATE.format(token=self._session.token),
+                "Referer": SSO_HOME_URL,
             },
         )
         response.raise_for_status()
 
         try:
-            tiles_payload = decode_response(response.text)
-        except Exception as exc:
-            logger.warning("Capacitas activate_app: decode tile root fallito per app=%s err=%s", app_config.key, exc)
+            tiles_payload = response.json().get("results")
+        except (ValueError, AttributeError) as exc:
+            logger.warning("Capacitas activate_app: tile non leggibili per app=%s err=%s", app_config.key, exc)
             return app_config.main_url(self._session.token)
 
         if not isinstance(tiles_payload, list):
@@ -162,38 +162,16 @@ class CapacitasSessionManager:
         launch = self._match_app_launch_url(tiles_payload, app_config)
         return launch or app_config.main_url(self._session.token)
 
-    def _match_app_launch_url(self, tiles_payload: list[object], app_config) -> str | None:
-        normalized_targets = {app_config.key, *app_config.aliases, app_config.display_name.lower()}
-        for item in tiles_payload:
-            if not isinstance(item, dict):
-                continue
-            tile_payload = item.get("tile")
-            if not isinstance(tile_payload, str) or not tile_payload.strip():
-                continue
-
-            tile_html = unquote_plus(tile_payload)
-            tile_app = self._extract_tile_attr(tile_html, "app").lower()
-            tile_descr = self._extract_tile_attr(tile_html, "descriz").lower()
-            tile_url = unquote_plus(self._extract_tile_attr(tile_html, "url"))
-            tile_cod_cons = self._extract_tile_attr(tile_html, "codcons")
-            tile_id_run = self._extract_tile_attr(tile_html, "idrun")
-
-            if tile_app not in normalized_targets and tile_descr not in normalized_targets:
-                continue
-            if not tile_url or not tile_id_run:
-                continue
-
-            return (
-                f"{tile_url}?token={self._session.token}"
-                f"&codConsApp={quote(tile_cod_cons, safe='')}"
-                f"&idRun={quote(tile_id_run, safe='')}"
-            )
-        return None
-
     @staticmethod
-    def _extract_tile_attr(tile_html: str, attr_name: str) -> str:
-        match = re.search(rf"data-{re.escape(attr_name)}='([^']*)'", tile_html, re.IGNORECASE)
-        return html.unescape(match.group(1)) if match else ""
+    def _match_app_launch_url(tiles_payload: list[object], app_config) -> str | None:
+        """The SSO v3 page opens an app through avviaTile.aspx, which adds token and idRun server side."""
+        normalized_targets = {app_config.key, *app_config.aliases, app_config.display_name.lower()}
+        for tile in tiles_payload:
+            if not isinstance(tile, dict) or not tile.get("strID"):
+                continue
+            if str(tile.get("strApp") or "").strip().lower() in normalized_targets:
+                return f"{SSO_LAUNCH_URL}?id={quote(str(tile['strID']), safe='')}"
+        return None
 
     async def start_keepalive(self, app: str) -> None:
         app_config = get_capacitas_app(app)

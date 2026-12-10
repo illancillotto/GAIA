@@ -219,13 +219,14 @@ GET  sso.servizicapacitas.com/pages/login.aspx?op=&codCons=<CODCONS>&app=&tenant
 
 POST sso.servizicapacitas.com/pages/login.aspx?op=&codCons=<CODCONS>&app=&tenant=
   body: username + password + viewstate
-  → redirect a /pages/main.aspx?token=<UUID>
+  → redirect a /pages/v3/main.aspx?token=<UUID>, poi /home (portale v3 dal 2 dicembre 2026)
 
-POST sso.servizicapacitas.com/pages/ajax/ajaxTiles.aspx
-  body: op=tiles&key=root
-  → restituisce le tile SSO con data-url, data-codcons, data-idrun
+POST sso.servizicapacitas.com/pages/v3/ajax/xhrSSOPublic.ashx
+  body: op=get-tiles
+  → JSON {"results": [{"strID", "strApp", ...}]}
 
-GET  <tile.data-url>?token=<UUID>&codConsApp=<tile.data-codcons>&idRun=<tile.data-idrun>
+GET  sso.servizicapacitas.com/pages/v3/avviaTile.aspx?id=<strID>
+  → il portale aggiunge token, consorzio e idRun e reindirizza al login dell'app
   → redirect a involture1/.../pages/main.aspx?token=<UUID>&app=involture&tenant=
   → imposta cookie/sessione validi per l'app
 
@@ -241,7 +242,7 @@ Nota implementativa:
 
 - l'attivazione di un'app non usa piu host hardcoded in `session.py`
 - `CapacitasSessionManager.activate_app()` risolve la configurazione tramite registry e tile SSO
-- per `inVOLTURE` il launch corretto parte da `login.aspx?token=...&codConsApp=...&idRun=...`, non da `main.aspx?...&app=involture`
+- dal portale SSO v3 (2 dicembre 2026) `ajaxTiles.aspx` e `/pages/main.aspx` del SSO rispondono 404: l'app si apre solo da `avviaTile.aspx?id=<strID>`, e anche `main.aspx?...&app=<app>` diretto finisce su `errore.aspx`
 - alias applicativi come `visure` o `invisure` vengono normalizzati alla chiave canonica `involture`
 
 ## Flusso Terreni da supportare
@@ -250,8 +251,8 @@ Sequenza osservata dai file HTML di riferimento:
 
 1. login SSO su `https://sso.servizicapacitas.com/pages/login.aspx?op=&codCons=...&app=&tenant=`
 2. redirect su `main.aspx?token=...`
-3. lookup tile SSO `involture` via `ajaxTiles.aspx`
-4. attivazione app su `login.aspx?token=...&codConsApp=...&idRun=...`
+3. lookup tile SSO `involture` via `xhrSSOPublic.ashx` (`op=get-tiles`)
+4. attivazione app da `avviaTile.aspx?id=...`, che reindirizza a `login.aspx?token=...&codConsApp=...&idRun=...`
 5. apertura:
    - `https://involture1.servizicapacitas.com/pages/ricerche.aspx?...`
    - `https://involture1.servizicapacitas.com/pages/ricercaTerreni.aspx?...`
