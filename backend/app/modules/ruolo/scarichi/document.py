@@ -66,6 +66,9 @@ body { margin: 0; color: #1c2633; font: 10.2pt/1.28 Arial, Helvetica, sans-serif
   padding: 12mm 18mm 12mm 13mm; }
 .page:last-child { break-after: auto; }
 .front { line-height: 1.24; padding-top: 10mm; padding-bottom: 10mm; }
+/* The free space of page 1 is shared between the blocks, not left above the footer. */
+.front { justify-content: space-between; }
+.front > .notice-footer { margin-top: 0; }
 .notice-title { margin: 3mm 0 3.5mm; padding: 2.5mm 4mm; border-radius: 2.5mm;
   background: linear-gradient(90deg, #2b5793, #3e72b3); color: white; font-weight: 800;
   text-align: center; font-size: 13.2pt; }
