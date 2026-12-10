@@ -105,44 +105,32 @@ async def test_context_and_uninitialized_session(monkeypatch):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("payload", [[], {}, ValueError("bad tiles")])
-async def test_app_launch_fallback(monkeypatch, payload):
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json=[]),
+        httpx.Response(200, json={"results": {}}),
+        httpx.Response(200, json={"results": []}),
+    ],
+)
+async def test_app_launch_fallback(response):
     manager = CapacitasSessionManager("synthetic", "synthetic")
     manager._session = CapacitasSession(token=TOKEN)
-    manager._http = httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda request: httpx.Response(200, text="tiles"))
-    )
-
-    def decode(_payload):
-        if isinstance(payload, Exception):
-            raise payload
-        return payload
-
-    monkeypatch.setattr(session_module, "decode_response", decode)
+    manager._http = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: response))
     assert TOKEN in await manager._resolve_app_launch_url("involture")
     await manager.close()
 
 
-def test_launch_tiles_and_html_attributes():
+def test_launch_tiles_from_sso_v3():
     from app.modules.elaborazioni.capacitas.apps import get_capacitas_app
 
-    manager = CapacitasSessionManager("synthetic", "synthetic")
-    manager._session = CapacitasSession(token=TOKEN)
-    invalid = [
-        "invalid",
-        {},
-        {"tile": 4},
-        {"tile": ""},
-        {"tile": "data-app='other'"},
-        {"tile": "data-app='involture'"},
-    ]
-    tile = "data-app='involture' data-url='https://example.test/login' data-codcons='090' data-idrun='run'"
-    result = manager._match_app_launch_url(
-        [*invalid, {"tile": tile}], get_capacitas_app("involture")
+    invalid = ["invalid", {}, {"strID": "", "strApp": "involture"}, {"strID": "x", "strApp": "other"}, {"strID": "y"}]
+    result = CapacitasSessionManager._match_app_launch_url(
+        [*invalid, {"strID": "tile id", "strApp": " INVOLTURE "}], get_capacitas_app("involture")
     )
-    assert result == f"https://example.test/login?token={TOKEN}&codConsApp=090&idRun=run"
-    assert manager._extract_tile_attr("data-app='in&amp;volture'", "app") == "in&volture"
-    assert manager._extract_tile_attr("missing", "app") == ""
+    assert result == "https://sso.servizicapacitas.com/pages/v3/avviaTile.aspx?id=tile%20id"
+    assert CapacitasSessionManager._match_app_launch_url(invalid, get_capacitas_app("involture")) is None
 
 
 @pytest.mark.anyio

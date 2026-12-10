@@ -79,7 +79,8 @@ disponibile.
 ### 4.1 SSO e bootstrap
 
 - `GET/POST https://sso.servizicapacitas.com/pages/login.aspx`
-- `POST https://sso.servizicapacitas.com/pages/ajax/ajaxTiles.aspx`
+- `POST https://sso.servizicapacitas.com/pages/v3/ajax/xhrSSOPublic.ashx` (`op=get-tiles`)
+- `GET https://sso.servizicapacitas.com/pages/v3/avviaTile.aspx?id=...`
 
 ### 4.2 inVOLTURE anagrafica e storico
 
