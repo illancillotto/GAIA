@@ -21,6 +21,14 @@ FOOTER = (
     "www.bonificaoristanese.it ~ protocollo.cbo@pec.it"
 )
 MISSING = "[Testo da definire a cura dell'ufficio]"
+UNCLASSIFIED = "[Contribuente da classificare come Comune, altro ente o privato]"
+# Which office text each kind of recipient receives.
+NOTICE_TEXTS = {
+    "comune": "notice_text",
+    "ente": "notice_text_ente",
+    "privato": "notice_text_privato",
+}
+RECIPIENTS = {"comune": "per i Comuni", "ente": "per gli altri enti", "privato": "per i privati"}
 CSS = (
     NOTICE_BRANDING_CSS
     + """
@@ -40,6 +48,17 @@ thead { display: table-header-group; } tr { break-inside: avoid; }
   color: rgba(190, 30, 30, .16); transform: rotate(-30deg); }
 """.replace("FOOTER", FOOTER)
 )
+
+
+class RecipientYear:
+    """A year as one kind of recipient reads it: notice_text is the text meant for it."""
+
+    def __init__(self, year, category: str | None):
+        self._year = year
+        self.notice_text = getattr(year, NOTICE_TEXTS[category]) if category else UNCLASSIFIED
+
+    def __getattr__(self, name: str):
+        return getattr(self._year, name)
 
 
 def version(layout: str) -> str:

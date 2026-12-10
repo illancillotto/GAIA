@@ -24,6 +24,14 @@ from app.modules.ruolo.scarichi import document
 from app.modules.ruolo.scarichi.models import TABLES
 
 TOWN, ROADS, PERSON = "80000000011", "00000000022", "RSSMRA80A01H501U"
+CLASSIFIED = {
+    "reason": "prova",
+    "items": [
+        {"tax_code": TOWN, "category": "comune"},
+        {"tax_code": ROADS, "category": "ente"},
+        {"tax_code": PERSON, "category": "privato"},
+    ],
+}
 HEADER = [
     "Tipo", "Nome", "Competenza", "Superficie", "Indice", "COMUNE", "CODI_FISC_", "SEZI_CENS",
     "NUME_FOGL", "NUME_PART", "Scarico", "Bacino", "Ind_Bac", "CF-PI", "Sup con Indici",
@@ -179,9 +187,10 @@ def api(engine, monkeypatch):
             return call("POST", f"/years/{year}/imports", expected, files=files)
 
         def approved(year):
-            """A year imported, verified, calculated and approved."""
+            """A year imported, classified, verified, calculated and approved."""
             call("POST", "/years", json={"year": year})
             call("POST", f"/imports/{upload(year)['id']}/confirm")
+            call("PUT", f"/years/{year}/classification", json=CLASSIFIED)
             return approve(year)
 
         def approve(year):

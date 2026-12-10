@@ -32,6 +32,10 @@
 - [ ] Ministero o istituto penitenziario: chi è il soggetto obbligato?
 - [ ] Recapiti PEC mancanti per 5 contribuenti.
 - [ ] Un soggetto citato nel protocollo non compare nel riparto 2024: va incluso?
+- [ ] Testo dell'avviso per gli altri enti pubblici e per i privati: esiste solo la
+  variante per il Consorzio Industriale (saluto e paragrafo sugli scarichi).
+- [ ] Società a partecipazione pubblica (gestori di acqua, strade, ferrovie): enti o
+  privati? Cambia il testo dell'avviso e, negli anni a soli privati, chi paga.
 
 ## Riguardano i dati
 

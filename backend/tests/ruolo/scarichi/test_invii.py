@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.modules.ruolo.notice_register_models import NoticeDocument
 from app.modules.ruolo.routes import scarichi_invii_routes
-from app.modules.ruolo.scarichi import attachments, recipients, reduction, register
+from app.modules.ruolo.scarichi import attachments, document, recipients, reduction, register
 from app.modules.ruolo.scarichi.models import ScarichiPayer
 from app.modules.utenze.contact_models import AnagraficaElectronicContact as Contact
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaSubject
@@ -18,6 +18,7 @@ from app.modules.utenze.models import AnagraficaCompany, AnagraficaSubject
 from .conftest import PERSON, ROADS, TOWN
 
 WHY = {"reason": "prova"}
+ALL_TEXTS = {name: "Testo finto" for name in document.NOTICE_TEXTS.values()}
 
 
 def pdf(text: str = "", pages: int = 1) -> bytes:
@@ -181,7 +182,8 @@ def test_upload_limits_and_unreadable_maps(api, monkeypatch):
 
 def _final_notice(api, tax_code=TOWN):
     api.call("PUT", "/years/2024/clearance", json={"cleared": True, "note": "nota finta"})
-    texts = {"notice_text": "Testo finto {numero_avviso}", "payment_text": "Pagamento finto", **WHY}
+    texts = {**ALL_TEXTS, "notice_text": "Testo finto {numero_avviso}", **WHY}
+    texts["payment_text"] = "Pagamento finto"
     api.call("PATCH", "/years/2024", json=texts)
     notice = api.call(
         "POST", "/notices", json={"tax_code": tax_code, "years": [2024], "layout": "separate"}
@@ -396,7 +398,7 @@ def test_reduction_unavailable_blocks_the_final_notice(api, monkeypatch):
 
     monkeypatch.setattr(reduction, "shrink", broken)
     api.call("PUT", "/years/2024/clearance", json={"cleared": True, "note": "nota finta"})
-    texts = {"notice_text": "Testo finto", "payment_text": "Pagamento finto", **WHY}
+    texts = {**ALL_TEXTS, "payment_text": "Pagamento finto", **WHY}
     api.call("PATCH", "/years/2024", json=texts)
     assert "non riducibili" in _expect_conflict(api, TOWN)
 

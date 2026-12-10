@@ -13,7 +13,7 @@ vi.mock("@/components/ruolo/module-page", () => ({ RuoloModulePage: ({ children 
 
 // Invented data only: codes, names and addresses do not belong to anybody.
 const YEAR = {
-  year: 2024, closed: false, amount: "2000", amount_source: null, act_reference: null, notice_text: null, payment_text: null,
+  year: 2024, closed: false, amount: "2000", amount_source: null, act_reference: null, notice_text: null, notice_text_ente: null, notice_text_privato: null, payment_text: null,
   notices_cleared: true, clearance_note: "nota", areas: 1, unverified: 0, surface: "1", payers: 2, held: 0, runs: [], approved_run_id: null,
 };
 const PAYER = { tax_code: "80000000011", name: "Comune Finto", subject_id: "s1", pec: null, address: null, city: null, cap: null, hold_reason: null, requested_amount: null, requested_reference: null };

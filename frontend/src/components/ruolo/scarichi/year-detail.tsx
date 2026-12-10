@@ -43,6 +43,22 @@ function InviiPanel(props: DetailProps) {
   </>;
 }
 
+const PLACEHOLDERS = "segnaposto: {nome}, {codice_fiscale}, {anni}, {totale}, {numero_avviso}; {firma} su una riga separa la firma";
+
+/** Amount, act and the office texts: one notice text per kind of recipient. */
+function yearFields(detail: ScarichiYearDetail) {
+  return [
+    { name: "amount", label: "Importo da ripartire (€, senza separatore delle migliaia)", value: detail.amount },
+    { name: "amount_source", label: "Fonte dell'importo", value: detail.amount_source },
+    { name: "act_reference", label: "Atto di riferimento", value: detail.act_reference },
+    { name: "reason", label: "Motivo della modifica", required: true },
+    { name: "notice_text", label: `Testo dell'avviso per i Comuni, validato dall'ufficio (${PLACEHOLDERS})`, value: detail.notice_text, multiline: true },
+    { name: "notice_text_ente", label: "Testo dell'avviso per gli altri enti pubblici (stessi segnaposto)", value: detail.notice_text_ente, multiline: true },
+    { name: "notice_text_privato", label: "Testo dell'avviso per i privati, persone e imprese (stessi segnaposto)", value: detail.notice_text_privato, multiline: true },
+    { name: "payment_text", label: "Modalità di pagamento e scadenza (stessi segnaposto)", value: detail.payment_text, multiline: true },
+  ];
+}
+
 function DataPanel({ access, detail, onChange }: DetailProps) {
   const command = useCommand(onChange);
   const path = `/years/${detail.year}`;
@@ -52,14 +68,7 @@ function DataPanel({ access, detail, onChange }: DetailProps) {
     <p className="text-sm text-slate-600">{detail.notices_cleared ? `Avvisi autorizzati: ${detail.clearance_note}` : "Avvisi non autorizzati: si possono preparare solo bozze."}</p>
     {!access.canApprove && <dl className="text-sm"><dt>Atto di riferimento</dt><dd>{detail.act_reference ?? "Non indicato"}</dd><dt>Fonte dell&apos;importo</dt><dd>{detail.amount_source ?? "Non indicata"}</dd></dl>}
     {access.canApprove && <>
-      <FieldsForm key={JSON.stringify([detail.amount, detail.act_reference, detail.amount_source, detail.notice_text, detail.payment_text])} label="Salva dati annualità" busy={command.busy} onSubmit={(values) => send("PATCH", "", { ...values, amount: values.amount && values.amount.replace(",", ".") })} fields={[
-        { name: "amount", label: "Importo da ripartire (€, senza separatore delle migliaia)", value: detail.amount },
-        { name: "amount_source", label: "Fonte dell'importo", value: detail.amount_source },
-        { name: "act_reference", label: "Atto di riferimento", value: detail.act_reference },
-        { name: "reason", label: "Motivo della modifica", required: true },
-        { name: "notice_text", label: "Testo dell'avviso validato dall'ufficio (segnaposto: {nome}, {codice_fiscale}, {anni}, {totale}, {numero_avviso}; {firma} su una riga separa la firma)", value: detail.notice_text, multiline: true },
-        { name: "payment_text", label: "Modalità di pagamento e scadenza (stessi segnaposto)", value: detail.payment_text, multiline: true },
-      ]} />
+      <FieldsForm key={JSON.stringify(yearFields(detail).map((field) => field.value))} label="Salva dati annualità" busy={command.busy} onSubmit={(values) => send("PATCH", "", { ...values, amount: values.amount && values.amount.replace(",", ".") })} fields={yearFields(detail)} />
       <div className="flex flex-wrap gap-2">
         <ReasonButton label="Segna dati verificati" busy={command.busy || detail.unverified === 0} onConfirm={(reason) => send("POST", "/verify", { reason })} />
         <ReasonButton label={detail.notices_cleared ? "Revoca autorizzazione avvisi" : "Autorizza avvisi"} prompt="Atto o nota dell'ufficio" busy={command.busy} onConfirm={(note) => send("PUT", "/clearance", { cleared: !detail.notices_cleared, note })} />

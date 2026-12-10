@@ -12,7 +12,7 @@ vi.mock("@/components/ruolo/module-page", () => ({ RuoloModulePage: ({ children 
 
 const RUNS = [{ id: "r2", version: 2, status: "calculated", amount: "2000", allocated: "2000.01" }, { id: "r1", version: 1, status: "superseded", amount: "2000", allocated: "2000" }];
 const YEAR = {
-  year: 2024, closed: false, amount: "2000", amount_source: "Excel", act_reference: "Atto finto", notice_text: null, payment_text: null,
+  year: 2024, closed: false, amount: "2000", amount_source: "Excel", act_reference: "Atto finto", notice_text: null, notice_text_ente: null, notice_text_privato: null, payment_text: null,
   notices_cleared: false, clearance_note: null, areas: 2, unverified: 3, surface: "12000", payers: 2, held: 1, runs: RUNS, approved_run_id: null as string | null,
 };
 const PAYER = { tax_code: "80000000011", name: "Comune Finto", subject_id: "s1" as string | null, pec: "c@example.test" as string | null, address: null, city: null, cap: null, hold_reason: "riesame" as string | null, requested_amount: "10" as string | null, requested_reference: "Nota" as string | null };
@@ -156,7 +156,7 @@ describe("years", () => {
     await openYear();
     const form = screen.getByRole("form", { name: "Salva dati annualità" });
     fill(form, { "Motivo della modifica": "rettifica", "Importo da ripartire (€, senza separatore delle migliaia)": "2100,50" });
-    await sent("PATCH", "/years/2024", { amount: "2100.50", amount_source: "Excel", act_reference: "Atto finto", reason: "rettifica", notice_text: null, payment_text: null });
+    await sent("PATCH", "/years/2024", { amount: "2100.50", amount_source: "Excel", act_reference: "Atto finto", reason: "rettifica", notice_text: null, notice_text_ente: null, notice_text_privato: null, payment_text: null });
     await confirm("Segna dati verificati");
     await sent("POST", "/years/2024/verify", { reason: "motivo" });
     await confirm("Autorizza avvisi", "nota", "Atto o nota dell'ufficio");

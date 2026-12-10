@@ -58,12 +58,11 @@ def _allocate(db: Session, year: int, amount: Decimal | None):
     return result, indexes, rows
 
 
-def _classes(db: Session, year: int) -> dict[str, tuple[str, bool | None]]:
-    query = select(ScarichiPayer.tax_code, ScarichiPayer.name, ScarichiPayer.private)
-    return {
-        code: (name, private)
-        for code, name, private in db.execute(query.where(ScarichiPayer.year == year))
-    }
+def _classes(db: Session, year: int) -> dict[str, tuple[str, bool | None, str | None]]:
+    query = select(
+        ScarichiPayer.tax_code, ScarichiPayer.name, ScarichiPayer.private, ScarichiPayer.category
+    )
+    return {code: rest for code, *rest in db.execute(query.where(ScarichiPayer.year == year))}
 
 
 def _charged(db: Session, record: ScarichiYear, result) -> tuple[list, str, Decimal]:
@@ -71,7 +70,7 @@ def _charged(db: Session, record: ScarichiYear, result) -> tuple[list, str, Deci
     charged, digest = result.payers, result.input_hash
     if record.scope == "private":
         classes = _classes(db, record.year)
-        unknown = sum(classes.get(p.tax_code, ("", None))[1] is None for p in result.payers)
+        unknown = sum(classes.get(p.tax_code, ("", None, None))[1] is None for p in result.payers)
         if unknown:
             raise Conflict(f"Annualità {record.year}: {unknown} contribuenti da classificare")
         charged = [payer for payer in result.payers if classes[payer.tax_code][1]]
@@ -83,11 +82,12 @@ def _charged(db: Session, record: ScarichiYear, result) -> tuple[list, str, Deci
 def _preview_rows(classes: dict, payers: list) -> list[dict]:
     rows = []
     for payer in payers:
-        name, private = classes.get(payer.tax_code, (payer.tax_code, None))
+        name, private, category = classes.get(payer.tax_code, (payer.tax_code, None, None))
         rows.append(
             {
                 "name": name,
                 "private": private,
+                "category": category,
                 **fields(payer, "tax_code", "surface", "weighted", "amount"),
             }
         )
@@ -242,14 +242,21 @@ def _totals(run: ScarichiRun) -> dict:
 
 def get(db: Session, run_id: UUID) -> dict:
     run = require(db, ScarichiRun, run_id, "Riparto")
-    payers = payer_rows(db, run_id)
     return {
         **fields(run, *RUN_FIELDS, "inputs"),
         **_totals(run),
-        "payers": [
-            fields(payer, "tax_code", "name", "surface", "weighted", "amount") for payer in payers
-        ],
+        "payers": _run_payers(db, run),
     }
+
+
+def _run_payers(db: Session, run: ScarichiRun) -> list[dict]:
+    """Charged payers with the category decided for them, which picks the notice text."""
+    kinds = {code: kind for code, (_, _, kind) in _classes(db, run.year).items()}
+    names = ("tax_code", "name", "surface", "weighted", "amount")
+    return [
+        {**fields(payer, *names), "category": kinds.get(payer.tax_code)}
+        for payer in payer_rows(db, run.id)
+    ]
 
 
 def payer_rows(db: Session, run_id: UUID):
