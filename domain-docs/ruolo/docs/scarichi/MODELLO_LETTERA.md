@@ -32,10 +32,16 @@ Nella seconda pagina ogni riga del testo è un paragrafo: le righe che iniziano 
 «- » sono rientrate come elenco e un breve titolo iniziale chiuso da punto o due
 punti («Modalità di pagamento.», «Natura del tributo.») è stampato in grassetto.
 
-Quando gli anni dell'avviso hanno testi diversi (oggi i privati: 2021-2023 e
-2024), la seconda pagina riporta un testo per gruppo di anni con un carattere più
-piccolo (7,2 pt invece di 8,9 pt), così tutto resta in una pagina. Se un testo più
-lungo dovesse comunque passare alla pagina successiva, questa conserva i margini.
+Come negli avvisi del ruolo, ogni avviso stampa un solo testo, anche quando
+riguarda più anni: quello dell'anno più recente dell'avviso (lo stesso da cui
+viene «Come pagare»). Per i privati con avviso 2021-2024 vale quindi il testo 2024,
+che deve citare gli atti di tutti gli anni richiesti. Dal 10/12/2026 il testo è
+organizzato come la pagina «Comunicazioni per il Contribuente» degli avvisi del
+ruolo: paragrafi tematici con titolo in grassetto («Informazioni di carattere
+generale.», «Regolamento degli scarichi.», «Informazioni sul tributo.»,
+«Censimento degli scarichi.», «Autorizzazione degli scarichi.», «Determinazione
+del tributo.»), senza saluto iniziale. Se il testo dovesse passare alla pagina
+successiva, questa conserva i margini.
 
 Il primo paragrafo del campo «Modalità di pagamento» deve quindi contenere le
 istruzioni di pagamento (oggi: bonifico, IBAN e causale).
@@ -46,9 +52,9 @@ riga è la carica, le altre il nome.
 
 ## Testo dell'avviso
 
-Le premesse marcate come «da aggiornare» citano gli atti 2020-2023: per ogni
-altra annualità vanno sostituite con gli atti di quell'anno. Il saluto e il
-paragrafo sugli scarichi cambiano tra Comune e altri soggetti: per questo
+Il paragrafo «Informazioni sul tributo.» cita gli atti 2020-2023; gli atti
+dell'annualità 2024 sono segnati «[Annualità 2024: atti da indicare a cura
+dell'ufficio …]» finché l'ufficio non li inserisce. Il paragrafo sugli scarichi cambiano tra Comune e altri soggetti: per questo
 l'annualità ha tre testi dell'avviso, uno per i Comuni, uno per gli altri enti
 pubblici e uno per i privati (persone e imprese). Ogni avviso usa il testo della
 classe del contribuente (Comune, ente o privato), decisa dall'operatore. Senza

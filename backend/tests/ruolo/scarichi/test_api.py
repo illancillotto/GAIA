@@ -303,8 +303,9 @@ def test_notice_lifecycle_never_duplicates_a_debt(api):
     joined = call("POST", "/notices", json=_notice(2024, 2023, layout="cumulative"))["items"]
     assert len(joined) == 1 and joined[0]["total"] == "2160"
     text = call("GET", f"/notices/{joined[0]['id']}/pdf").text
-    assert "Dettaglio delle superfici" not in text and "<h3>Anno 2023</h3>" in text
-    assert '<section class="page legal dense">' in text
+    assert "Dettaglio delle superfici" not in text and "<h3>Anno" not in text
+    # one text per notice, the latest year's: 2024 has none yet, 2023's is not printed
+    assert "Testo da definire" in text and "Testo &lt;finto&gt;" not in text
 
 
 def test_office_texts_are_filled_for_each_recipient(api):
