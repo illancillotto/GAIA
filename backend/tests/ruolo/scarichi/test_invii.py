@@ -204,7 +204,7 @@ def test_finalized_notice_freezes_attachments_and_enters_the_register(api):
     assert [row["kind"] for row in notice["attachments"]] == ["detail", "map"]
     text = api.call("GET", f"/notices/{notice['id']}/pdf").text
     assert (
-        f"Avviso n. {notice['notice_number']}" in text
+        f"ACCERTAMENTO N. {notice['notice_number']}" in text
         and f"Testo finto {notice['notice_number']}" in text
     )
     frozen = notice["attachments"][0]["id"]

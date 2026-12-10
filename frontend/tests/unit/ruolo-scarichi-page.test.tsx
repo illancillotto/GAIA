@@ -408,6 +408,8 @@ describe("positions and notices", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Scarica ZIP (2)" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Scarica ZIP (2)" }));
     await waitFor(() => expect(api.downloadScarichi).toHaveBeenCalledWith("token", "/notices/archive", "avvisi_scarichi.zip", ["n1", "n2"]));
+    fireEvent.click(screen.getByRole("button", { name: "Aggiorna le bozze" }));
+    await sent("POST", "/notices/refresh-drafts", {});
   });
 });
 

@@ -97,10 +97,16 @@ punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaqua
 | Avviso cumulativo | Un documento con il riepilogo degli anni |
 | Comunicazione con allegati annuali | Un documento con riepilogo e dettaglio di ogni anno |
 
-L'avviso segue le lettere di accertamento dell'ufficio: «Spett.le» e recapiti,
-OGGETTO, testo dell'avviso, tabella con superficie e importo per anno,
-modalità di pagamento e firma, sede legale a piè di pagina. Il modello del
-testo, ricavato dalle lettere 2020-2023, è in [MODELLO_LETTERA.md](MODELLO_LETTERA.md).
+L'avviso segue l'impostazione degli avvisi del ruolo. La prima pagina riassume
+ente creditore, destinatario, quanto pagare, come pagare (primo paragrafo delle
+modalità di pagamento) e importi per anno. La seconda, «Comunicazioni per il
+Contribuente», riporta il testo dell'avviso, la tabella degli importi, le modalità
+di pagamento e la firma. Il modello è in [MODELLO_LETTERA.md](MODELLO_LETTERA.md).
+
+Le bozze conservano il PDF di quando sono state create. Dopo aver cambiato i
+testi, o con una nuova grafica, premi **Aggiorna le bozze** in **Avvisi**: GAIA
+ridisegna tutte le bozze con grafica e testi attuali. Gli avvisi definitivi non
+cambiano.
 
 Nei testi dell'anno puoi scrivere `{nome}`, `{codice_fiscale}`, `{anni}`,
 `{totale}` e `{numero_avviso}`: GAIA li sostituisce con i dati di ogni destinatario.

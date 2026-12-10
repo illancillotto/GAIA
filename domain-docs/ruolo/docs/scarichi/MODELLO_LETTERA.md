@@ -6,21 +6,38 @@ GAIA lo stampa così come è salvato nell'annualità e non aggiunge clausole.
 
 ## Cosa compone GAIA
 
-| Parte | Origine |
-| --- | --- |
-| Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
-| «Spett.le», nome, indirizzo, CAP - città, PEC, CF/P.IVA | Anagrafica dell'annualità |
-| Numero dell'avviso | Assegnato al definitivo |
-| «OGGETTO: Concessione scarichi e Avviso di accertamento» seguito dagli anni | Come nelle lettere |
-| Testo dell'avviso | Campo «Testo dell'avviso» dell'annualità per la classe del contribuente (Comuni, altri enti, privati) |
-| Tabella: superficie, importo per anno, totale | Riparto approvato |
-| Modalità di pagamento, scadenza, ricorso, informativa, firma | Campo «Modalità di pagamento» |
-| Piè di pagina con sede legale, CF, sito e PEC | Come nelle lettere |
-| Dettaglio delle superfici (avvisi separati) | Riparto approvato |
+Dal 10/12/2026 l'avviso segue l'impostazione degli avvisi del ruolo (versione
+`scarichi-3`): prima pagina di riepilogo, seconda pagina «Comunicazioni per il
+Contribuente» con la firma, poi le pagine di dettaglio. Non c'è bollettino: il
+pagamento è quello indicato nel testo dell'ufficio. I testi restano dell'ufficio.
+
+| Pagina | Parte | Origine |
+| --- | --- | --- |
+| 1 | Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
+| 1 | Fascia «Avviso di accertamento», numero (al definitivo), «Concessione scarichi» e anni | Come l'oggetto delle lettere |
+| 1 | Riquadro «Ente creditore»: CF, sede, telefono, sito, PEC | Dati istituzionali delle lettere |
+| 1 | Riquadro «Destinatario avviso»: nome, indirizzo, CAP - città, codice fiscale, PEC | Anagrafica dell'annualità |
+| 1 | «Quanto pagare»: totale e anni | Riparto approvato |
+| 1 | «Come pagare» | Primo paragrafo del campo «Modalità di pagamento» dell'ultimo anno |
+| 1 | Tabella anno, superficie, importo, totale | Riparto approvato |
+| 1 | Riquadro «Superfici censite»: superficie e numero di aree per tipologia e anno, con il rinvio agli allegati 1 e 2 | Righe del riparto approvato |
+| 1 | QR del canale WhatsApp del Consorzio | Come negli avvisi del ruolo (senza Irrighiamo Insieme, che riguarda l'irrigazione) |
+| 1 | Nota per chiarimenti (orari, telefono, sito) e informativa sul trattamento dei dati a piè di pagina | Testi della prima pagina degli avvisi del ruolo, indicati dall'ufficio |
+| 2 | Testo dell'avviso | Campo «Testo dell'avviso» dell'annualità per la classe del contribuente (Comuni, altri enti, privati) |
+| 2 | Tabella: superficie, importo per anno, totale | Riparto approvato |
+| 2 | Modalità di pagamento, scadenza, ricorso, informativa, firma | Campo «Modalità di pagamento» |
+| 3+ | Dettaglio delle superfici (avvisi separati) | Riparto approvato |
+
+Nella seconda pagina ogni riga del testo è un paragrafo: le righe che iniziano con
+«- » sono rientrate come elenco e un breve titolo iniziale chiuso da punto o due
+punti («Modalità di pagamento.», «Natura del tributo.») è stampato in grassetto.
+
+Il primo paragrafo del campo «Modalità di pagamento» deve quindi contenere le
+istruzioni di pagamento (oggi: bonifico, IBAN e causale).
 
 Segnaposto: `{nome}`, `{codice_fiscale}`, `{anni}`, `{totale}`, `{numero_avviso}`.
-Una riga con `{firma}` separa il blocco della firma, stampato a destra come
-nelle lettere.
+Una riga con `{firma}` separa il blocco della firma, stampato a destra: la prima
+riga è la carica, le altre il nome.
 
 ## Testo dell'avviso
 
