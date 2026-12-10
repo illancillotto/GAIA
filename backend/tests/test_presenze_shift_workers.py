@@ -87,28 +87,15 @@ def test_adduttore_daily_inaz_theory(theory, ordinary, extra):
     assert shift_meal_voucher(record)
 
 
-def _november_day(kind, punches, theory, schedule_code, slots):
-    record = simple(kind, punches, teo_minutes=theory)
-    record.work_date, record.schedule_code = date(2026, 11, 6), schedule_code
-    record.raw_payload_json = {"detail_time_slots": slots}
-    return record
-
-
-def test_shift_voucher_follows_recognized_hours_from_november():
-    """Utente 09/12/2026: from 01/11/2026 the voucher needs 420 recognized minutes, no margin."""
-    serra = _november_day("adduttore", [punch("07:44", "14:45")], 420, "ADD_8", "10:30 - 17:30")
+def test_shift_voucher_keeps_punched_span_after_october():
+    """Utente 10/12/2026: shifted INAZ bands must not cost the voucher after 31/10."""
+    serra = simple("adduttore", [punch("07:44", "14:45")], teo_minutes=420)
+    serra.work_date, serra.schedule_code = date(2026, 11, 6), "ADD_8"
+    serra.raw_payload_json = {"detail_time_slots": "10:30 - 17:30"}
     assert shift_quality(serra, serra.shift_punches).missing_minutes == 15
+    assert shift_meal_voucher(serra)
+    serra.shift_punches = [punch("07:44", "14:43")]
     assert not shift_meal_voucher(serra)
-    serra.shift_punches = [punch("07:44", "15:00")]
-    assert shift_meal_voucher(serra)
-    serra.shift_punches, serra.work_date = [punch("07:44", "14:45")], date(2026, 10, 31)
-    assert shift_meal_voucher(serra)
-    short = _november_day("adduttore", [punch("05:40", "12:50")], 390, "ADD_8", "06:00 - 12:30")
-    assert shift_quality(short, short.shift_punches).missing_minutes == 0
-    assert not shift_meal_voucher(short)
-    assert not shift_meal_voucher(_november_day("adduttore", [punch("06:00", "13:21")], None, "ADD_8", "06:00 - 12:30"))
-    assert not shift_meal_voucher(_november_day("acquaiolo", [punch("07:00", "13:59")], None, "OPE0714", "07:00 - 14:00"))
-    assert shift_meal_voucher(_november_day("acquaiolo", [punch("07:00", "14:00")], None, "OPE0714", "07:00 - 14:00"))
 
 
 @pytest.mark.parametrize("kind", ["acquaiolo", "telecontrollo"])

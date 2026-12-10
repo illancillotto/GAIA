@@ -89,18 +89,6 @@ def shift_voucher_worked_minutes(record):
     return worked
 
 
-def shift_recognized_voucher_minutes(record):
-    """Minutes recognized from the shift start, as shown in the daily record; no theory: zero."""
-    from app.modules.presenze.services.shift_worker_rules import (
-        record_shift_punches,
-        shift_expected_minutes,
-    )
-
-    punches = record_shift_punches(record)
-    expected = shift_expected_minutes(record, punches)
-    return 0 if expected is None else _shift_accounted_worked(record, punches, expected)[1]
-
-
 def shift_quality_values(record, punches):
     from app.modules.presenze.services.shift_worker_rules import (
         shift_covered_absence_minutes,
