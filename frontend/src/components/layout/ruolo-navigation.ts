@@ -1,10 +1,11 @@
-import { DocumentIcon, FolderIcon, GridIcon, LockIcon, RefreshIcon, SearchIcon } from "@/components/ui/icons";
+import { CopyIcon, DocumentIcon, FolderIcon, GridIcon, LockIcon, RefreshIcon, SearchIcon } from "@/components/ui/icons";
 import type { NavigationSection } from "./navigation";
 
 export const ruoloNavigationSections: NavigationSection[] = [
   { label: "Panoramica", items: [{ href: "/ruolo", icon: GridIcon, label: "Dashboard" }] },
   { label: "Dati", items: [
     { href: "/ruolo/avvisi", icon: DocumentIcon, label: "Avvisi", match: "prefix" },
+    { href: "/ruolo/crea-avviso", icon: CopyIcon, label: "Crea avviso", match: "prefix" },
     {
       href: "/ruolo/tributi", icon: LockIcon, label: "Tributi", match: "prefix",
       inactivePathPrefixes: ["/ruolo/tributi/solleciti", "/ruolo/tributi/registro-avvisi"],
