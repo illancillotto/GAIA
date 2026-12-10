@@ -1,5 +1,16 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Pratiche tributi: motore di calcolo — 10 dicembre 2026
+
+- Nuovo pacchetto `backend/app/modules/ruolo/pratiche/`: calcolo del dovuto per
+  pratica (netti, maggiorazione, interessi, acconto, bollettino per centri di costo,
+  piano rate) con i due metodi degli interessi, `ufficio_tributi` e `regole_gaia`.
+- Verificato contro il motore JS dell'app su 43 casi (29 pratiche reali anonime e
+  14 varianti): stessi importi al centesimo e stessi avvisi.
+- 16 pratiche su 29 del registro, ricalcolate oggi, non danno più il totale
+  salvato: all'import si congelano i totali originali. Dettagli in
+  `PRATICHE_TRIBUTI_MOTORE.md`.
+
 ## Crea avviso — 10 dicembre 2026
 
 - Nuova pagina `/ruolo/crea-avviso`: avviso nuovo per un contribuente esistente o
