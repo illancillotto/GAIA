@@ -74,23 +74,32 @@ restituita non coincide, il comando si interrompe senza scrivere il report
 
 ### INAZ (ComSql, pagine da 100 righe per chiave crescente)
 
-Già in uso: `rapporti.sql`, `giornate.sql`, `movimenti.sql` in
-`backend/app/modules/presenze/services/inaz_hr_sql/`. Nuove:
+Le query stanno in `backend/app/modules/presenze/services/inaz_hr_sql/`, un
+file per catalogo. Ognuna legge `SELECT TOP 100 ... WHERE kint > {ultimo}
+ORDER BY kint`: il modulo `inaz_hr_month` ripete la query con l'ultima chiave
+letta finché la pagina torna vuota. `{inizio}` e `{fine}` sono il primo giorno
+del mese e del mese successivo (fine esclusa); `{anno}` e `{mese}` il mese
+richiesto. Le colonne sono rinominate in italiano e i nomi sono quelli di
+`CATALOGS` in `inaz_hr_month.py`.
 
-```sql
--- orari.sql
-SELECT TOP 100 o.kint AS id_orario, o.codice AS codice, o.descr AS descrizione
-FROM UserhrCBO.pr_orari o
-WHERE o.kint > {ultimo}
-ORDER BY o.kint
+| File | Tabelle INAZ | Filtro | Uso nel confronto |
+|---|---|---|---|
+| `rapporti.sql` | `rapp_lavoro_ris`, `ris_umane`, `rapp_qualifica`, `qual` | rapporti attivi nel mese, con le qualifiche valide nel mese | identità (kint, matricola) |
+| `avventizi.sql` | `rapp_lavoro_ris`, `rapp_contratti`, `contratti` | operai (`tipodip_ris = 'N'`) con contratto `3` nel mese | elenco avventizi |
+| `giornate.sql` | `pr_rapp_giornortp` | giornate del mese (stato, orario programmato ed effettivo) | stato e orario |
+| `movimenti.sql` | `pr_rapp_riepgio`, `pr_causali` | quantità giornaliere del mese | minuti per causale |
+| `orari.sql` | `pr_orari` | catalogo | codice orario |
+| `causali.sql` | `pr_causali` | catalogo | profilo causali |
+| `timbrature.sql` | `pr_rapp_timbrature` | timbrature del mese | timbrature |
+| `anomalie.sql` | `pr_rapp_giornortp_stato`, `pr_rapp_giornortp`, `pr_anomaliegiornata` | anomalie delle giornate del mese, con `nascondiss` | anomalie |
+| `spettanze.sql` | `ev_rapp_spettanzeist` | riga di dicembre degli anni precedenti e riga del mese richiesto | saldi istituti |
+| `variazioni_spettanza.sql` | `ev_rapp_varspett` | variazioni con inizio (`dini`) prima della fine del mese | saldi istituti |
+| `contatori.sql` | `ev_rapp_movimenti` | movimenti con data operazione prima della fine del mese | saldi contatori |
+| `conti.sql` | `ev_conta` | catalogo contatori | nome del contatore (banca ore, ferie congelate) |
 
--- causali.sql
-SELECT TOP 100 c.kint AS id_causale, c.codice AS codice, c.descr AS descrizione,
-       c.codinaz AS codice_inaz
-FROM UserhrCBO.pr_causali c
-WHERE c.kint > {ultimo}
-ORDER BY c.kint
-```
+Ogni tabella deve essere nella policy del portale; senza, la preview ComSql
+rifiuta la query. Le regole di calcolo dei saldi sono nella sezione
+[Saldi](#saldi--10-dicembre-2026).
 
 ### GAIA (PostgreSQL)
 
@@ -612,14 +621,15 @@ riga INAZ di ottobre comprende anche le assenze inserite dopo.
 
 ## Prossimi passi
 
-1. Eseguire il comando su ottobre, leggere il report e risolvere identità e
-   giorni mancanti.
-2. Fissare la tabella causale → campo GAIA con la verifica sul cartellino.
-3. Esplorare con `SELECT TOP` le tabelle di timbrature, terminali, richieste,
-   anomalie e saldi, aggiungendole alla policy una alla volta.
-4. Costruire il payload dello scraper (`ParsedCollaboratorPayload`) dalle query
+Fatti: riconciliazione di ottobre, timbrature, anomalie e saldi nel confronto
+mensile (vedi sopra). Restano:
+
+1. Fissare la tabella causale → campo GAIA con la verifica sul cartellino.
+2. Sostituire la costante di azzeramento dei permessi con
+   `ev_spettanzeist_rip`, se entra nella policy.
+3. Costruire il payload dello scraper (`ParsedCollaboratorPayload`) dalle query
    in modalità ombra, con un report giornaliero delle differenze.
-5. Passare a query un gruppo di campi alla volta; ridurre lo scraper a un
+4. Passare a query un gruppo di campi alla volta; ridurre lo scraper a un
    controllo giornaliero e poi spegnerlo.
 
 ## Collaudo del codice

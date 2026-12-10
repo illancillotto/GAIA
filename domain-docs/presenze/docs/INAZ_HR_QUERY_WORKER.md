@@ -92,8 +92,13 @@ percorso di verifica interattiva.
 ## Riconciliazione con i dati dello scraper
 
 `python -m app.modules.presenze.services.inaz_hr_reconciliation --month YYYY-MM`
-legge il mese da INAZ con le stesse query, aggiunge i cataloghi `pr_orari` e
-`pr_causali`, confronta il risultato con le giornaliere GAIA e salva
-`hr-riconciliazione-YYYY-MM.json` nella directory privata. La policy deve
-includere anche `pr_orari`. Procedura, regole di confronto e criteri di
+legge il mese da INAZ con le stesse query e con quelle di timbrature, anomalie
+e saldi, aggiunge i cataloghi `pr_orari`, `pr_causali` ed `ev_conta`, confronta
+il risultato con giornaliere, timbrature, anomalie e riepiloghi eventi GAIA e
+salva `hr-riconciliazione-YYYY-MM.json` nella directory privata. Oltre alle
+tabelle dell'acquisizione, la policy deve includere `pr_orari`,
+`pr_rapp_timbrature`, `pr_rapp_giornortp_stato`, `pr_anomaliegiornata`,
+`ev_rapp_spettanzeist`, `ev_rapp_varspett`, `ev_rapp_movimenti` ed `ev_conta`.
+L'output a terminale riporta solo conteggi; gli eventi sono indicati per
+codice, mai per descrizione. Procedura, regole di confronto e criteri di
 lettura: [INAZ_RICONCILIAZIONE_OTTOBRE_2026.md](INAZ_RICONCILIAZIONE_OTTOBRE_2026.md).
