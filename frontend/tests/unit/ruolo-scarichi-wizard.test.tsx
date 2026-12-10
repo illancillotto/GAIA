@@ -1,0 +1,171 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { NoticeWizard } from "@/components/ruolo/scarichi/wizard";
+
+const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), previewScarichi: vi.fn(), previewScarichiBody: vi.fn() }));
+vi.mock("@/lib/ruolo-scarichi-api", () => api);
+
+const RUN = { id: "r1", version: 2, status: "approved", amount: "100", allocated: "100" };
+const BASE = {
+  closed: false, amount: "100", amount_source: null, act_reference: null, notice_text: "Testo Comuni", notice_text_ente: "Testo enti", notice_text_privato: "Testo privati",
+  payment_text: "Pagamento", notices_cleared: true, clearance_note: null, areas: 1, unverified: 0, surface: "10", payers: 3, held: 0, runs: [RUN], approved_run_id: "r1",
+  scope: "all" as const, unclassified: 0,
+};
+const YEARS = [
+  { ...BASE, year: 2024 },
+  { ...BASE, year: 2023, notices_cleared: false },
+  { ...BASE, year: 2025, runs: [], approved_run_id: null },
+];
+const NOTICE = { id: "n1", notice_number: null as string | null, register_document_id: null, tax_code: "RSSMRA80A01G113X", name: "Rossi (prova)", total: "50", status: "draft", sha256: "x", protocol_reference: null, cancel_reason: null, positions: [{ year: 2023, amount: "20" }, { year: 2024, amount: "30" }] };
+const PLAN_ITEM = { tax_code: "00000000011", name: "Comune (prova)", category: "comune", years: [2024], total: "30", reason: null };
+const ACCESS = { token: "t", canManage: true, canApprove: true };
+
+let notices: unknown[];
+let plan: unknown;
+
+beforeEach(() => {
+  notices = [NOTICE, { ...NOTICE, id: "n2", status: "final", notice_number: "2024000001" }, { ...NOTICE, id: "n3", status: "cancelled" }, { ...NOTICE, id: "n4", positions: [{ year: 2020, amount: "1" }] }];
+  plan = { years: [2023, 2024], layout: "cumulative", items: [{ ...PLAN_ITEM, state: "existing" }], skipped: [] };
+  api.readScarichi.mockImplementation(async () => ({ items: notices }));
+  api.sendScarichi.mockImplementation(async (_token: string, _method: string, path: string) => (path === "/notices/plan" ? plan : {}));
+  api.previewScarichi.mockResolvedValue(undefined);
+  api.previewScarichiBody.mockResolvedValue(undefined);
+});
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+function show(access = ACCESS) {
+  const onChange = vi.fn();
+  render(<NoticeWizard access={access} years={YEARS} revision={0} onChange={onChange} />);
+  return onChange;
+}
+
+const step = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
+/** Through texts and drafts, once the notices have loaded. */
+async function toConfirm() {
+  step(/Avanti: il testo/);
+  step(/Avanti: le bozze/);
+  await screen.findAllByRole("button", { name: "Apri" });
+  step(/Avanti: la conferma/);
+}
+
+describe("Prepara gli avvisi", () => {
+  it("chooses only the years with an approved riparto", () => {
+    show();
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes.map((box) => (box as HTMLInputElement).checked)).toEqual([true, true, false]);
+    expect(boxes[2]).toBeDisabled();
+    expect(screen.getByText(/Riparto non approvato/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /2\. Testo/ })).toBeDisabled();
+    fireEvent.click(boxes[0]); fireEvent.click(boxes[1]);
+    expect(screen.getByRole("button", { name: "Avanti: il testo" })).toBeDisabled();
+    fireEvent.click(boxes[1]); fireEvent.click(boxes[0]);
+    step(/Avanti: il testo/);
+    expect(screen.getByLabelText("Testo: Comuni")).toHaveValue("Testo Comuni");
+    step(/1\. Anni/);
+    expect(screen.getByRole("button", { name: /1\. Anni/ })).toHaveAttribute("aria-current", "step");
+  });
+
+  it("edits, previews and saves the texts of every kind of recipient", async () => {
+    const onChange = show();
+    step(/Avanti: il testo/);
+    fireEvent.click(screen.getByRole("tab", { name: "Privati" }));
+    fireEvent.change(screen.getByLabelText("Testo: Privati"), { target: { value: "Nuovo privati" } });
+    expect(screen.getByRole("status")).toHaveTextContent("salvalo");
+    expect(screen.getByRole("button", { name: "Avanti: le bozze" })).toBeDisabled();
+    step(/Vedi l'anteprima/);
+    await waitFor(() => expect(api.previewScarichiBody).toHaveBeenCalledWith("t", "/wizard/preview", { years: [2023, 2024], category: "privato", notice_text: "Nuovo privati", payment_text: "Pagamento" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Pagamento (per tutti)" }));
+    fireEvent.change(screen.getByLabelText("Testo: Pagamento (per tutti)"), { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "Salva il testo" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Testo: Pagamento (per tutti)"), { target: { value: "Paga {totale}" } });
+    api.sendScarichi.mockRejectedValueOnce(new Error("Segnaposto sconosciuto"));
+    step(/Salva il testo/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Segnaposto sconosciuto");
+    step(/Salva il testo/);
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(api.sendScarichi).toHaveBeenLastCalledWith("t", "POST", "/wizard/texts", { years: [2023, 2024], notice_text: "Testo Comuni", notice_text_ente: "Testo enti", notice_text_privato: "Nuovo privati", payment_text: "Paga {totale}" });
+    step(/Indietro/);
+    expect(screen.getByRole("button", { name: "Avanti: il testo" })).toBeInTheDocument();
+  });
+
+  it("needs the approval permission to save the texts and confirm", async () => {
+    show({ ...ACCESS, canApprove: false });
+    step(/Avanti: il testo/);
+    expect(screen.getByText(/Per salvare il testo/)).toBeInTheDocument();
+    step(/Indietro/);
+    await toConfirm();
+    expect(await screen.findByText(/Per confermare/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Conferma 1 avvisi/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Annulla e rifai la bozza" })).not.toBeInTheDocument();
+  });
+
+  it("creates the missing drafts and opens them", async () => {
+    plan = { years: [2023, 2024], layout: "cumulative", items: [{ ...PLAN_ITEM, state: "new" }, { ...PLAN_ITEM, tax_code: "2", name: "Altro (prova)", state: "new" }], skipped: [] };
+    const onChange = show();
+    step(/Avanti: il testo/);
+    step(/Avanti: le bozze/);
+    const confirm = await screen.findByRole("button", { name: "Conferma: crea 2 bozze" });
+    expect(screen.getByRole("button", { name: "Avanti: la conferma" })).toBeDisabled();
+    api.sendScarichi.mockRejectedValueOnce(new Error("Avviso già attivo"));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(screen.getByRole("status")).toHaveTextContent("Bozze create 2 di 2");
+    expect(screen.getByText("Comune (prova): Avviso già attivo")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Apri" })[0]);
+    expect(api.previewScarichi).toHaveBeenCalledWith("t", "/notices/n1/pdf");
+  });
+
+  it("reports a plan that cannot be prepared", async () => {
+    api.sendScarichi.mockRejectedValueOnce(new Error("Annualità chiusa"));
+    show();
+    step(/Avanti: il testo/);
+    step(/Avanti: le bozze/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Annualità chiusa");
+    step(/Indietro/);
+    expect(screen.getByLabelText("Testo: Comuni")).toBeInTheDocument();
+  });
+
+  it("authorizes the years, confirms the drafts and redoes a confirmed notice", async () => {
+    const onChange = show();
+    await toConfirm();
+    const confirm = await screen.findByRole("button", { name: "Conferma 1 avvisi" });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    api.sendScarichi.mockImplementation(async (_token: string, _method: string, path: string) => {
+      if (path.endsWith("/finalize")) throw new Error("Testo mancante");
+      return path === "/notices/plan" ? plan : {};
+    });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(api.sendScarichi).toHaveBeenCalledWith("t", "PUT", "/years/2023/clearance", expect.objectContaining({ cleared: true }));
+    expect(screen.getByText("Rossi (prova): Testo mancante")).toBeInTheDocument();
+    expect(screen.getByText("Avvisi confermati (1)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Annulla e rifai la bozza" }));
+    fireEvent.change(screen.getByLabelText("Perché si annulla: Annulla e rifai la bozza"), { target: { value: "importo errato" } });
+    fireEvent.click(screen.getByRole("button", { name: "Conferma annulla e rifai la bozza" }));
+    await waitFor(() => expect(api.sendScarichi).toHaveBeenCalledWith("t", "POST", "/notices", { tax_code: NOTICE.tax_code, years: [2023, 2024], layout: "cumulative" }));
+    expect(api.sendScarichi).toHaveBeenCalledWith("t", "POST", "/notices/n2/cancel", { reason: "importo errato" });
+    step(/Indietro/);
+    expect(await screen.findByRole("button", { name: "Avanti: la conferma" })).toBeInTheDocument();
+  });
+
+  it("asks no authorization when every year is already cleared", async () => {
+    notices = [{ ...NOTICE, positions: [{ year: 2024, amount: "30" }] }];
+    render(<NoticeWizard access={ACCESS} years={[YEARS[0]]} revision={0} onChange={vi.fn()} />);
+    await toConfirm();
+    expect(await screen.findByRole("button", { name: "Conferma 1 avvisi" })).toBeEnabled();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("starts from empty texts when the year has none", () => {
+    const empty = { ...YEARS[0], notice_text: null, notice_text_ente: null, notice_text_privato: null, payment_text: null };
+    render(<NoticeWizard access={ACCESS} years={[empty]} revision={0} onChange={vi.fn()} />);
+    step(/Avanti: il testo/);
+    expect(screen.getByLabelText("Testo: Comuni")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Vedi l'anteprima" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Avanti: le bozze" })).toBeDisabled();
+  });
+});

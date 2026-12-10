@@ -55,7 +55,7 @@ export function NoticeBatch({ access, years, onChange }: { access: Access; years
   </div>;
 }
 
-function PlanPreview({ plan, todo, busy, onConfirm }: { plan: NoticePlan; todo: number; busy: boolean; onConfirm: () => void }) {
+export function PlanPreview({ plan, todo, busy, onConfirm }: { plan: NoticePlan; todo: number; busy: boolean; onConfirm: () => void }) {
   return <section aria-label="Anteprima degli avvisi" className="space-y-3">
     <p className="text-sm">{plan.items.length} avvisi per le annualità {plan.years.join(", ")}: {todo} da creare. Ogni contribuente riceve solo gli anni che deve.</p>
     <Table head={["Contribuente", "Classe", "Anni", "Totale", "Stato"]}>

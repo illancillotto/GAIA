@@ -41,7 +41,9 @@ ruolo: paragrafi tematici con titolo in grassetto («Informazioni di carattere
 generale.», «Regolamento degli scarichi.», «Informazioni sul tributo.»,
 «Censimento degli scarichi.», «Autorizzazione degli scarichi.», «Determinazione
 del tributo.»), senza saluto iniziale. Se il testo dovesse passare alla pagina
-successiva, questa conserva i margini.
+successiva, questa conserva i margini. La procedura guidata «Prepara gli avvisi»
+salva lo stesso testo su tutti gli anni scelti, così ogni avviso stampa quel testo
+qualunque sia il suo anno più recente.
 
 Il primo paragrafo del campo «Modalità di pagamento» deve quindi contenere le
 istruzioni di pagamento (oggi: bonifico, IBAN e causale).
