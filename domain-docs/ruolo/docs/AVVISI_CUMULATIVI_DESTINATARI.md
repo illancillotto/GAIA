@@ -88,3 +88,13 @@ L’endpoint dedicato è `POST /ruolo/tributi/solleciti/cumulativi/{numero_o_cod
 La procedura ordinaria di importazione degli accrediti gestisce le posizioni
 singole. L’import automatico del riferimento cumulativo richiede un raccordo
 con il tracciato di rendicontazione in uso all’ente.
+
+**Modifica avviso** su una copia di un cumulativo già pubblicato usa il
+cumulativo stesso come avviso di partenza: la nuova copia mantiene numero,
+importo e posizioni del cumulativo, entra fra i suoi destinatari con la
+qualifica scelta e viene rifiutata se il destinatario ha già una copia dello
+stesso cumulativo. Un avviso originale ritirato nel cumulativo non è più
+modificabile: l'errore indica il numero del cumulativo da aprire. Nella pagina
+Solleciti gli avvisi ritirati riportano **Modificato con nuovo intestatario**
+con i destinatari attivi e il numero del cumulativo o dell'avviso che li
+sostituisce.
