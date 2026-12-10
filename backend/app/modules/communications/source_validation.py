@@ -3,10 +3,10 @@
 import re
 from uuid import UUID
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 
 from app.modules.ruolo.models import RuoloAvviso
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticePosition
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
 from app.modules.ruolo.services.incass_notice_numbering import incass_year_checker
 from app.modules.utenze.models import AnagraficaPaymentNotice
@@ -47,11 +47,24 @@ def definitive_number(db, item, number, reservation):
     )
 
 
+def _same_document(item):
+    """The GAIA document of this item and any register document carrying its number."""
+    number = str((item.payload_json or {}).get("notice_number") or "")
+    return select(NoticeDocument.id).where(
+        or_(
+            and_(
+                NoticeDocument.source_system == "gaia_batch_item",
+                NoticeDocument.source_key == str(item.id),
+            ),
+            and_(NoticeDocument.document_number != "", NoticeDocument.document_number == number),
+        )
+    )
+
+
 def exclude_mailed_pdf_revision(db, item):
-    identities = [UUID(value) for value in item.avviso_ids_json or []]
+    """Only a raccomandata of this same document freezes its PDF; other notices keep their proof."""
     linked = exists().where(
-        NoticePosition.document_id == NoticeAttempt.document_id,
-        NoticePosition.avviso_id.in_(identities),
+        NoticeAttempt.document_id.in_(_same_document(item)),
         NoticeAttempt.registered_mail_id.is_not(None),
     )
     dispatched = exists().where(
