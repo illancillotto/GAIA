@@ -219,6 +219,56 @@ provider: se la console indica modalita di prova, anche il manuale rimane una
 simulazione. Per invii reali serve la scelta esplicita **Invio attivo** nella
 configurazione super_admin, con sessione WAHA collegata.
 
+### Invio richiesto dalla console GATE (dal 2026-12-10)
+
+Dal dettaglio anomalia o giornaliera della console GATE, HR, capi operai e
+responsabili possono chiedere l'invio dello stesso avviso manuale. GATE accoda
+la pending action `send_whatsapp_anomaly` (payload `record_id`, `reason`,
+`gaia_user_id` dell'autore); il poller degli avvisi di GAIA
+(`app/scripts/gate_notice_polling.py`, ogni 30 secondi, thread separato da
+quello dei refresh collaboratore che resta a 3 secondi) la legge con
+`?action_type=send_whatsapp_anomaly` e `?action_type=send_email_anomaly`
+(`services/gate_notice_commands.py`) ed esegue
+`services/gate_whatsapp_command.py` o `services/gate_email_command.py`.
+
+- L'autore deve vedere la giornata in GAIA come per le altre pending action
+  GATE: ruoli con visibilita completa, oppure capo squadra della squadra del
+  collaboratore in quella data. Il resto dei controlli e quello dell'invio
+  manuale (mapping, numero, STOP, giornata chiusa non validata, gia notificata).
+- Invio gia in corso, pausa tra messaggi e fascia oraria non fanno fallire il
+  comando: resta in coda e parte al primo controllo utile. Non esiste la
+  casella "fuori fascia" per gli invii da GATE.
+- Ogni altro rifiuto completa il comando come fallito, con il motivo leggibile
+  mostrato in GATE.
+- La ricevuta `gate_mobile_action_receipt` viene salvata prima dell'invio. Se
+  il poller si ferma durante un invio, il comando viene chiuso con
+  `GAIA_WHATSAPP_OUTCOME_UNCERTAIN` e non viene ripetuto: verificare lo storico.
+- L'esito (`SENT`, `DRY_RUN`, `FAILED`, `UNKNOWN`) torna a GATE
+  nell'acknowledgement (`details.status`); lo storico GAIA registra
+  `requested_by_user_id` dell'autore GATE.
+
+Con il provider in `dry_run` anche gli invii da GATE restano simulazioni.
+Una simulazione non segna la giornata come avvisata: l'invio reale resta possibile.
+
+**Numero mancante.** Se GAIA non ha il numero, il comando fallisce con
+`GAIA_CONTACT_PHONE_MISSING`. Chi vede la giornata in GATE (HR o capo
+squadra) puo reinviare con `payload.phone`: GAIA lo normalizza (prefisso
+internazionale) e lo salva su `operator_profile.phone` prima dell'anteprima.
+
+**Mail (`send_email_anomaly`).** Stesso payload e stessa verifica dell'autore.
+GAIA invia con l'SMTP notifiche (`app/services/email.py`) e registra ogni
+invio in `presenze_anomaly_emails`. Regole:
+- una sola mail `SENT` o `UNKNOWN` per collaboratore e giornata, `FAILED` no;
+- destinatario: `presenze_notice_contacts.email` se presente, altrimenti
+  l'email dell'account. L'email inserita da GATE (`payload.email`) va solo in
+  `presenze_notice_contacts`: l'email dell'account, usata per inviti e
+  accesso, non viene mai modificata da GATE;
+- email mancante o non valida: `GAIA_CONTACT_EMAIL_MISSING`;
+- SMTP disattivato o rifiuto del server: `GAIA_EMAIL_FAILED`, la mail si puo
+  richiedere di nuovo;
+- connessione caduta durante l'invio: riga `UNKNOWN` e comando chiuso con
+  `GAIA_EMAIL_OUTCOME_UNCERTAIN`, mai ripetuto in automatico.
+
 ### Console WhatsApp
 
 #### Modificare la fascia oraria
