@@ -17,11 +17,22 @@ function payerFields(current: ScarichiPayer | null) {
     { name: "city", label: "Comune", value: current?.city },
     { name: "cap", label: "CAP", value: current?.cap },
     { name: "province", label: "Provincia (sigla, es. OR)", value: current?.province },
+    { name: "second_name", label: "Secondo indirizzo: presso o ufficio", value: current?.second_name },
+    { name: "second_address", label: "Secondo indirizzo: via", value: current?.second_address },
+    { name: "second_city", label: "Secondo indirizzo: comune", value: current?.second_city },
+    { name: "second_cap", label: "Secondo indirizzo: CAP", value: current?.second_cap },
+    { name: "second_province", label: "Secondo indirizzo: provincia", value: current?.second_province },
     { name: "hold_reason", label: "Motivo di sospensione", value: current?.hold_reason },
     { name: "requested_amount", label: "Importo già richiesto fuori da GAIA", value: current?.requested_amount },
     { name: "requested_reference", label: "Riferimento della richiesta", value: current?.requested_reference },
     { name: "reason", label: "Motivo della modifica", required: true },
   ];
+}
+
+function SecondAddress({ payer }: { payer: ScarichiPayer }) {
+  if (!payer.second_address) return null;
+  const parts = [payer.second_address, payer.second_cap, payer.second_city, payer.second_province];
+  return <small className="block">2° indirizzo: {parts.filter(Boolean).join(" ")}</small>;
 }
 
 export function PayersPanel({ access, detail, onChange }: DetailProps) {
@@ -41,7 +52,7 @@ export function PayersPanel({ access, detail, onChange }: DetailProps) {
     <Table head={["Contribuente", "Recapito", "Utenze", "Sospensione", "Già richiesto", ""]}>
       {detail.payer_rows.map((payer) => <tr key={payer.tax_code}>
         <td>{payer.name}<br /><small>{payer.tax_code}</small></td>
-        <td>{payer.pec ?? "PEC assente"}</td>
+        <td>{payer.pec ?? "PEC assente"}<SecondAddress payer={payer} /></td>
         <td>{payer.subject_id ? <a className="underline" href={`/utenze/${payer.subject_id}`}>Apri scheda</a> : "Non collegato"}</td>
         <td>{payer.hold_reason ?? "—"}</td>
         <td>{euro(payer.requested_amount)} {payer.requested_reference}</td>

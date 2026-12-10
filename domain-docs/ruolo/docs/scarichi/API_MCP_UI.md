@@ -29,6 +29,7 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `POST /requested/preview` | Anteprima del file senza scritture (massimo 20 MB) |
 | `POST /requested/confirm` | Stesso file più `sha256` dell'anteprima; registra tutto o niente |
 | `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP |
+| `POST /notices/plan` | Anteprima delle bozze per gli anni scelti (`years`, `layout`): per contribuente i soli anni dovuti, stato `new`/`existing`/`conflict` e anni esclusi; non crea nulla |
 | `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
 | Allegati, destinatari, PEC, Poste | Vedi [INVII.md](INVII.md#api) |
 
@@ -62,7 +63,8 @@ dell'utente. Nessuno strumento scrive, approva o genera avvisi.
 - **Riparto** (scheda iniziale): un riquadro per anno dal 2021 al 2026 con cifra,
   anteprima immediata, calcolo e approvazione; dettaglio dei soggetti e classificazione
   Comune, ente o privato. Vedi [GUIDA_OPERATIVA.md](GUIDA_OPERATIVA.md#dashboard-del-riparto).
-- **Annualità**: riepilogo, calcolo multiplo, dettaglio con dati e atti, importazione,
+- **Annualità**: riepilogo, calcolo multiplo, bozze degli avvisi degli anni selezionati
+  (anteprima e conferma, una richiesta per bozza), dettaglio con dati e atti, importazione,
   superfici, contribuenti, indici, riparti e storico.
 - **Posizioni pluriennali**: contribuenti per anni, con tante colonne quante sono le annualità;
   caricamento degli importi già richiesti.

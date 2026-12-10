@@ -303,16 +303,20 @@ describe("notice dispatch", () => {
     fireEvent.click(screen.getByLabelText("Seleziona 00000000022 per raccomandata"));
     fireEvent.click(screen.getByLabelText("Includi le mappe nelle raccomandate"));
     fireEvent.change(screen.getByLabelText("Titolo del lotto (facoltativo)"), { target: { value: " Scarichi 2024 " } });
+    fireEvent.change(screen.getByLabelText("Raccomandate a"), { target: { value: "both" } });
+    api.sendScarichi.mockResolvedValueOnce({ items: [{}, {}, {}] });
     fireEvent.click(screen.getByRole("button", { name: "Prepara raccomandate (2)" }));
-    await sent("POST", "/poste/lots", { notice_ids: ["n2", "n4"], include_maps: false, title: "Scarichi 2024" });
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Lotto di 2 raccomandate creato"));
+    await sent("POST", "/poste/lots", { notice_ids: ["n2", "n4"], include_maps: false, addresses: "both", title: "Scarichi 2024" });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Lotto di 3 raccomandate creato"));
     expect(screen.getByRole("link", { name: "Apri Posta Online" })).toHaveAttribute("href", "/ruolo/tributi/solleciti/poste");
     expect(screen.getByRole("button", { name: "Prepara raccomandate (0)" })).toBeDisabled();
     expect(screen.getByLabelText("Titolo del lotto (facoltativo)")).toHaveValue("");
 
     fireEvent.click(screen.getByLabelText("Seleziona 220262400001 per raccomandata"));
+    fireEvent.change(screen.getByLabelText("Raccomandate a"), { target: { value: "second" } });
+    api.sendScarichi.mockResolvedValueOnce({ items: [{}] });
     fireEvent.click(screen.getByRole("button", { name: "Prepara raccomandate (1)" }));
-    await sent("POST", "/poste/lots", { notice_ids: ["n2"], include_maps: false, title: null });
+    await sent("POST", "/poste/lots", { notice_ids: ["n2"], include_maps: false, addresses: "second", title: null });
   });
 
   it("reports routes that the backend does not offer yet", async () => {

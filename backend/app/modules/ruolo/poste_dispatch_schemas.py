@@ -45,6 +45,8 @@ class ScarichiPosteLotCreate(BaseModel):
     ] = None
     credential_id: int | None = Field(default=None, gt=0)
     include_maps: bool = True
+    # The address on the notice, the payer's second address, or both (two letters).
+    addresses: Literal["primary", "second", "both"] = "primary"
 
 
 class PosteDispatchAccountChoice(BaseModel):

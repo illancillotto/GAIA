@@ -81,6 +81,12 @@ class ScarichiPayer(Base):
     cap: Mapped[str | None] = mapped_column(String(10))
     # Poste needs the province; the workbook does not carry it.
     province: Mapped[str | None] = mapped_column(String(2))
+    # A second postal address, e.g. an office of the same payer: one more registered letter.
+    second_name: Mapped[str | None] = mapped_column(String(255))
+    second_address: Mapped[str | None] = mapped_column(String(255))
+    second_city: Mapped[str | None] = mapped_column(String(120))
+    second_cap: Mapped[str | None] = mapped_column(String(10))
+    second_province: Mapped[str | None] = mapped_column(String(2))
     hold_reason: Mapped[str | None] = mapped_column(Text)
     requested_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     requested_reference: Mapped[str | None] = mapped_column(Text)

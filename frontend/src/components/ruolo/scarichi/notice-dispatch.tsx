@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
 
 import { previewScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { NoticeDelivery, ScarichiAttachment, ScarichiNotice } from "@/types/ruolo-scarichi";
@@ -30,6 +30,9 @@ export function sendable(notice: ScarichiNotice): boolean {
 }
 
 type Channel = "pec" | "email";
+type Addresses = "primary" | "second" | "both";
+type LotOptions = { includeMaps: boolean; addresses: Addresses };
+const ADDRESSES: Record<Addresses, string> = { primary: "indirizzo dell'avviso", second: "secondo indirizzo", both: "entrambi gli indirizzi" };
 
 export const messagePath = (id: string) => `/ruolo/scarichi/comunicazioni/${id}`;
 type Outcome = { text: string; href: string; link: string };
@@ -37,7 +40,7 @@ type Outcome = { text: string; href: string; link: string };
 export function useDispatch(token: string, command: Command) {
   const [selected, setSelected] = useState<string[]>([]);
   const [channel, setChannel] = useState<Channel>("pec");
-  const [includeMaps, setIncludeMaps] = useState(true);
+  const [options, setOptions] = useState<LotOptions>({ includeMaps: true, addresses: "primary" });
   const [title, setTitle] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
@@ -49,18 +52,32 @@ export function useDispatch(token: string, command: Command) {
     });
   });
   const prepareLot = () => void command.run(async () => {
-    await available(sendScarichi(token, "POST", "/poste/lots", { notice_ids: selected, include_maps: includeMaps, title: title.trim() || null }));
+    const lot = await available(sendScarichi<{ items: unknown[] }>(token, "POST", "/poste/lots", { notice_ids: selected, include_maps: options.includeMaps, addresses: options.addresses, title: title.trim() || null }));
     setOutcome({
-      text: `Lotto di ${selected.length} raccomandate creato. Le bozze si controllano e si inviano dall'operatore su Posta Online.`,
+      text: `Lotto di ${lot.items.length} raccomandate creato. Le bozze si controllano e si inviano dall'operatore su Posta Online.`,
       href: "/ruolo/tributi/solleciti/poste", link: "Apri Posta Online",
     });
     setSelected([]);
     setTitle("");
   });
-  return { selected, toggle, channel, setChannel, includeMaps, setIncludeMaps, title, setTitle, outcome, preparePec, prepareLot };
+  return { selected, toggle, channel, setChannel, options, setOptions, title, setTitle, outcome, preparePec, prepareLot };
 }
 
 export type Dispatch = ReturnType<typeof useDispatch>;
+
+const addressOption = ([value, label]: [string, string]) => <option key={value} value={value}>{label}</option>;
+
+function LotChoices({ dispatch }: { dispatch: Dispatch }) {
+  const { options, setOptions } = dispatch;
+  const chooseAddresses = (event: ChangeEvent<HTMLSelectElement>) => setOptions({ ...options, addresses: event.target.value as Addresses });
+  const toggleMaps = () => setOptions({ ...options, includeMaps: !options.includeMaps });
+  return <>
+    <label>Raccomandate a <select className="form-control w-56" value={options.addresses} onChange={chooseAddresses}>
+      {Object.entries(ADDRESSES).map(addressOption)}
+    </select></label>
+    <label><input type="checkbox" checked={options.includeMaps} onChange={toggleMaps} /> Includi le mappe nelle raccomandate</label>
+  </>;
+}
 
 export function DispatchBar({ dispatch, busy }: { dispatch: Dispatch; busy: boolean }) {
   return <fieldset className="space-y-2 rounded-xl border border-slate-200 p-4 text-sm">
@@ -70,7 +87,7 @@ export function DispatchBar({ dispatch, busy }: { dispatch: Dispatch; busy: bool
       <label>Canale per «Prepara PEC» <select className="form-control w-48" value={dispatch.channel} onChange={(event) => dispatch.setChannel(event.target.value as Channel)}>
         <option value="pec">PEC</option><option value="email">Email di cortesia</option>
       </select></label>
-      <label><input type="checkbox" checked={dispatch.includeMaps} onChange={() => dispatch.setIncludeMaps(!dispatch.includeMaps)} /> Includi le mappe nelle raccomandate</label>
+      <LotChoices dispatch={dispatch} />
       <input aria-label="Titolo del lotto (facoltativo)" placeholder="Titolo del lotto (facoltativo)" className="form-control w-56" value={dispatch.title} onChange={(event) => dispatch.setTitle(event.target.value)} />
       <button type="button" className="btn-primary" disabled={busy || dispatch.selected.length === 0} onClick={dispatch.prepareLot}>Prepara raccomandate ({dispatch.selected.length})</button>
     </div>

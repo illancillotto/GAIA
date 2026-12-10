@@ -81,15 +81,22 @@ def _active(db: Session, year: int, tax_code: str) -> ScarichiNotice | None:
     )
 
 
+def existing(db: Session, tax_code: str, years: list[int], layout: str) -> ScarichiNotice | None:
+    """The draft already prepared for exactly these years; any other active notice conflicts."""
+    active = {notice.id: notice for year in years if (notice := _active(db, year, tax_code))}
+    if not active:
+        return None
+    notice = next(iter(active.values()))
+    same = [row.year for row in _positions(db, notice.id)] == years
+    if len(active) == 1 and same and notice.template_version == document.version(layout):
+        return notice
+    raise Conflict("Esiste già un avviso attivo per una delle annualità selezionate")
+
+
 def _draft(db: Session, tax_code: str, years: list[int], layout: str, actor_id: int):
     rows = {year: _payable(db, year, tax_code) for year in years}
-    active = {notice.id: notice for year in years if (notice := _active(db, year, tax_code))}
-    if active:
-        notice = next(iter(active.values()))
-        same = [row.year for row in _positions(db, notice.id)] == years
-        if len(active) == 1 and same and notice.template_version == document.version(layout):
-            return {**describe(db, notice), "existing": True}
-        raise Conflict("Esiste già un avviso attivo per una delle annualità selezionate")
+    if found := existing(db, tax_code, years, layout):
+        return {**describe(db, found), "existing": True}
     latest = rows[years[-1]]
     notice = ScarichiNotice(
         tax_code=tax_code,

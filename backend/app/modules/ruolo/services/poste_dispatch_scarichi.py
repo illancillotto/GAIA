@@ -5,6 +5,7 @@ and other files. Only a final notice with a registered protocol is shippable, an
 the sent shipment lands on the notice's own Notice Register document.
 """
 
+from itertools import chain
 from uuid import UUID, uuid4
 
 from sqlalchemy import or_, select
@@ -15,6 +16,7 @@ from app.modules.ruolo.models import RuoloTributiRegisteredMail
 from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument
 from app.modules.ruolo.notice_register_schemas import OperatorChange
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
+from app.modules.ruolo.poste_dispatch_schemas import ScarichiPosteLotCreate
 from app.modules.ruolo.scarichi import attachments
 from app.modules.ruolo.scarichi.models import (
     ScarichiNotice,
@@ -42,6 +44,9 @@ from app.modules.ruolo.services.poste_dispatch_state import (
 ATTEMPT_SOURCE = "gaia_poste_dispatch"
 _SETTLED = ("cancelled",)
 _ADDRESS_FIELDS = ("address", "city", "cap")
+_SECOND_FIELDS = (*_ADDRESS_FIELDS, "province")
+# The second letter of the same notice: its own shipment name and reservation.
+SECOND_SUFFIX = "B"
 
 
 def _default_account(db: Session) -> int:
@@ -54,18 +59,35 @@ def _default_account(db: Session) -> int:
     return active[0]
 
 
+def _latest(db: Session, notice: ScarichiNotice) -> ScarichiNoticePosition:
+    return db.scalar(
+        select(ScarichiNoticePosition)
+        .where(ScarichiNoticePosition.notice_id == notice.id)
+        .order_by(ScarichiNoticePosition.year.desc())
+        .limit(1)
+    )
+
+
+def second_recipient(db: Session, notice: ScarichiNotice) -> dict[str, str] | None:
+    """The second address in the payer's card of the latest annuality, if any."""
+    payer = db.get(ScarichiPayer, (_latest(db, notice).year, notice.tax_code))
+    if payer is None or not recipients.clean(payer.second_address):
+        return None
+    name, extra = recipients.split_name(recipients.clean(notice.name))
+    return {
+        "name": name,
+        "name_extra": recipients.clean(payer.second_name) or extra,
+        **{field: recipients.clean(getattr(payer, f"second_{field}")) for field in _SECOND_FIELDS},
+    }
+
+
 def recipient(db: Session, notice: ScarichiNotice) -> dict[str, str]:
     """Name and address printed on the notice, from the run of its latest annuality.
 
     Runs calculated before the province existed lack it: the payer's current
     province is used only if the payer still has the same printed address.
     """
-    position = db.scalar(
-        select(ScarichiNoticePosition)
-        .where(ScarichiNoticePosition.notice_id == notice.id)
-        .order_by(ScarichiNoticePosition.year.desc())
-        .limit(1)
-    )
+    position = _latest(db, notice)
     printed = db.get(ScarichiRunPayer, (position.run_id, notice.tax_code)).recipient or {}
     province = printed.get("province")
     if not province:
@@ -103,37 +125,54 @@ def artifact(db: Session, notice: ScarichiNotice, *, include_maps: bool) -> byte
 
 
 def _new_item(
-    db: Session, lot: PosteDispatchLot, notice: ScarichiNotice, include_maps: bool
+    lot: PosteDispatchLot, notice: ScarichiNotice, document: bytes, letter: tuple[str, dict]
 ) -> PosteDispatchItem:
+    number, address = letter
+    name = recipients.shipment_name(number)
+    item = PosteDispatchItem(
+        lot_id=lot.id,
+        scarichi_notice_id=notice.id,
+        notice_number=number,
+        shipment_name=name,
+        active_key=name,
+        status="address_pending",
+        recipient=address,
+    )
+    item.active_source_key = source_key(item)
+    attach_artifact(item, document)
+    return item
+
+
+def _letters(db: Session, notice: ScarichiNotice, addresses: str) -> list[tuple[str, dict]]:
+    """Number and address of each letter; ``both`` adds the second only where the card has one."""
+    number = notice.notice_number
+    letters = [] if addresses == "second" else [(number, recipient(db, notice))]
+    second = second_recipient(db, notice) if addresses != "primary" else None
+    if second:
+        letters.append((f"{number} {SECOND_SUFFIX}", second))
+    elif addresses == "second":
+        raise DispatchConflict(
+            f"Avviso {number}: nessun secondo indirizzo nella scheda del contribuente"
+        )
+    return letters
+
+
+def _items(
+    db: Session, lot: PosteDispatchLot, notice: ScarichiNotice, body: ScarichiPosteLotCreate
+) -> list[PosteDispatchItem]:
+    """The letters of one notice, all with the same document."""
     if notice.status != "final" or notice.register_document_id is None:
         raise DispatchConflict(
             f"Avviso {notice.notice_number or notice.id}: spedibile solo se definitivo "
             "e con il protocollo registrato"
         )
-    name = recipients.shipment_name(notice.notice_number)
-    item = PosteDispatchItem(
-        lot_id=lot.id,
-        scarichi_notice_id=notice.id,
-        notice_number=notice.notice_number,
-        shipment_name=name,
-        active_key=name,
-        status="address_pending",
-        recipient=recipient(db, notice),
-    )
-    item.active_source_key = source_key(item)
-    attach_artifact(item, artifact(db, notice, include_maps=include_maps))
-    return item
+    letters = _letters(db, notice, body.addresses)
+    document = artifact(db, notice, include_maps=body.include_maps)
+    return [_new_item(lot, notice, document, letter) for letter in letters]
 
 
-def create_lot(
-    db: Session,
-    *,
-    notice_ids: list[UUID],
-    title: str | None,
-    credential_id: int | None,
-    include_maps: bool,
-    actor_id: int,
-) -> PosteDispatchLot:
+def create_lot(db: Session, body: ScarichiPosteLotCreate, *, actor_id: int) -> PosteDispatchLot:
+    notice_ids = body.notice_ids
     if not 1 <= len(set(notice_ids)) == len(notice_ids) <= dispatch.MAX_LOT_ITEMS:
         raise DispatchConflict(
             f"Un lotto contiene da 1 a {dispatch.MAX_LOT_ITEMS} avvisi scarichi distinti"
@@ -152,15 +191,15 @@ def create_lot(
         raise DispatchNotFound("Uno o più avvisi scarichi non esistono")
     lot = dispatch.open_lot(
         db,
-        title=title or "Avvisi scarichi",
-        credential_id=credential_id or _default_account(db),
+        title=body.title or "Avvisi scarichi",
+        credential_id=body.credential_id or _default_account(db),
         actor_id=actor_id,
-        options={"source": "scarichi", "include_maps": include_maps},
+        options={"source": "scarichi", "include_maps": body.include_maps},
     )
     return dispatch.fill_lot(
         db,
         lot,
-        lambda: [_new_item(db, lot, notice, include_maps) for notice in notices],
+        lambda: list(chain.from_iterable(_items(db, lot, notice, body) for notice in notices)),
         actor_id=actor_id,
         conflict="Un avviso scarichi è già in un altro lotto Poste attivo o spedito",
         manual=True,

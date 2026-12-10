@@ -107,6 +107,20 @@ Nei testi dell'anno puoi scrivere `{nome}`, `{codice_fiscale}`, `{anni}`,
 Una riga con `{firma}` separa il blocco della firma, stampato a destra. Altre parentesi
 graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 
+### Preparare le bozze di più anni in un colpo
+
+1. In **Annualità** spunta gli anni con il riparto approvato.
+2. Scegli l'impaginazione (proposta: avviso cumulativo) e premi **Prepara le bozze
+   degli avvisi**. GAIA mostra l'anteprima e non crea nulla: un avviso per
+   contribuente con i soli anni che deve (negli anni a soli privati Comuni ed enti
+   non compaiono), classe, totale e stato. «Bozza già pronta» non si ricrea;
+   «Avviso diverso già attivo» va annullato prima; gli anni sospesi o già richiesti
+   sono elencati a parte.
+3. **Conferma: crea N bozze** le crea una per volta («Creazione N di M»): un errore
+   resta sul suo contribuente, ripetere il comando riprende da dove manca.
+
+Numero, definitivo, protocollo e invio restano passaggi distinti, avviso per avviso.
+
 La bozza riporta la filigrana. Per il definitivo servono autorizzazione
 dell'anno, classe del contribuente (Comune, ente o privato, uguale in tutti gli anni
 dell'avviso), il testo dell'avviso per quella classe, modalità di pagamento e
@@ -139,7 +153,7 @@ Poi, nella scheda **Avvisi**, solo per avvisi definitivi e protocollati:
 | --- | --- | --- |
 | PEC | *Prepara PEC* crea la bozza con avviso, dettaglio e mappe | Apre la bozza, controlla ogni PDF, approva e accoda |
 | Email | Solo cortesia, stessa procedura | Come sopra |
-| Raccomandata | *Prepara raccomandate* crea un lotto Posta Online con un PDF A4 per avviso (mappe ridotte, oltre 7 MB rifiuta) | Controlla indirizzi e bozze e preme INVIA su Posta Online |
+| Raccomandata | *Prepara raccomandate* crea un lotto Posta Online con un PDF A4 per avviso (mappe ridotte, oltre 7 MB rifiuta); «Raccomandate a» sceglie l'indirizzo dell'avviso, il secondo indirizzo o entrambi | Controlla indirizzi e bozze e preme INVIA su Posta Online |
 
 PEC e raccomandata possono partire per lo stesso avviso. Ricevute PEC e
 raccomandate spedite tornano nel Registro avvisi. Un avviso in invio o
@@ -172,6 +186,8 @@ inviato non si può più annullare.
    per Comuni, enti e privati (`category` del contribuente, testi
    `notice_text_ente` e `notice_text_privato` dell'anno; i contribuenti già privati
    diventano `privato`, i pubblici tornano da classificare).
+   `20261210_1600` per il secondo indirizzo postale (cinque colonne `second_*` del
+   contribuente, vuote).
 3. Per la PEC: aggiungere `scarichi` agli `allowed_modules` dell'account PEC e
    verificare il limite di dimensione del gestore (fino a ~135 MB di messaggio).
 4. `make bootstrap-sections` per i tre permessi.

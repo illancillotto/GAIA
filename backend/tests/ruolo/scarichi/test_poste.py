@@ -284,3 +284,55 @@ def test_sent_shipment_becomes_a_register_attempt_and_freezes_the_notice(office,
         notice.register_document_id = None
         assert scarichi.link_register(db, item, linked, 1).startswith("Avviso non presente")
         db.rollback()
+
+
+SECOND = {
+    "second_name": "Ufficio tecnico", "second_address": "Piazza Due 2",
+    "second_city": "Altrove", "second_cap": "09100", "second_province": "ca",
+}  # fmt: skip
+
+
+def _items(db, lot_id) -> list[PosteDispatchItem]:
+    query = select(PosteDispatchItem).where(PosteDispatchItem.lot_id == UUID(lot_id))
+    return list(db.scalars(query.order_by(PosteDispatchItem.shipment_name)))
+
+
+def test_second_address_gets_its_own_letter_of_the_same_notice(office):
+    call = office.call
+    town, roads = _notice(office), _notice(office, tax_code=ROADS)
+    detail = call("POST", "/poste/lots", 409, json={"notice_ids": [town], "addresses": "second"})
+    assert "nessun secondo indirizzo" in detail["detail"]
+    call("PUT", f"/years/2024/payers/{TOWN}", 422, json={"name": "Comune Finto", **SECOND, **WHY})
+    payer = {"name": "Comune Finto", **SECOND, "second_province": "CA", **WHY}
+    saved = call("PUT", f"/years/2024/payers/{TOWN}", json=payer)
+    assert saved["second_address"] == "Piazza Due 2" and saved["second_cap"] == "09100"
+
+    lot = call("POST", "/poste/lots", json={"notice_ids": [town, roads], "addresses": "both"})
+    rows = {row["shipment_name"]: row for row in lot["items"]}
+    with office.session() as db:
+        number = db.get(ScarichiNotice, UUID(town)).notice_number
+        other = db.get(ScarichiNotice, UUID(roads)).notice_number
+        # ROADS has no second address: only its first letter.
+        assert set(rows) == {f"GAIA {number}", f"GAIA {number} B", f"GAIA {other}"}
+        assert rows[f"GAIA {number} B"]["recipient"] == {
+            "name": "COMUNE FINTO", "name_extra": "UFFICIO TECNICO", "address": "PIAZZA DUE 2",
+            "city": "ALTROVE", "cap": "09100", "province": "CA",
+        }  # fmt: skip
+        second = next(i for i in _items(db, lot["id"]) if i.shipment_name.endswith(" B"))
+        assert second.active_source_key == f"scarichi:{number} B"
+        assert second.notice_number == f"{number} B" and second.artifact
+        assert duplicate_report(db)["findings"] == []
+        # A corrected address keeps the letter apart from the first one.
+        dispatch.update_recipient(
+            db, second.lot_id, second.id, {**second.recipient, "cap": "09101"}, actor_id=1
+        )
+        assert duplicate_report(db)["findings"] == []
+        for item in _items(db, lot["id"]):
+            dispatch.cancel_item(db, item.lot_id, item.id, actor_id=1)
+        db.commit()
+
+    only = call("POST", "/poste/lots", json={"notice_ids": [town], "addresses": "second"})
+    assert [row["shipment_name"] for row in only["items"]] == [f"GAIA {number} B"]
+    taken = call("POST", "/poste/lots", 409, json={"notice_ids": [town], "addresses": "both"})
+    assert "già in un altro lotto" in taken["detail"]
+    call("POST", "/poste/lots", 422, json={"notice_ids": [town], "addresses": "altro"})

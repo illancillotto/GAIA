@@ -7,7 +7,7 @@ import type { Matrix, MatrixCell } from "@/types/ruolo-scarichi";
 import { RequestedImport } from "./requested-import";
 import { Card, ErrorNote, euro, message, statusLabel, Table, useResource, type Access } from "./shared";
 
-const LAYOUTS = { separate: "Un avviso per anno", cumulative: "Avviso cumulativo", attachments: "Comunicazione con allegati annuali" };
+export const LAYOUTS = { separate: "Un avviso per anno", cumulative: "Avviso cumulativo", attachments: "Comunicazione con allegati annuali" };
 
 function toggled<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];

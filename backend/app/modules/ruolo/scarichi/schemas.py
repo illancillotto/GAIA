@@ -101,6 +101,11 @@ class PayerInput(Body):
     city: Short | None = None
     cap: Annotated[str, StringConstraints(pattern=r"^\d{5}$")] | None = None
     province: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")] | None = None
+    second_name: Annotated[str, StringConstraints(max_length=255)] | None = None
+    second_address: Annotated[str, StringConstraints(max_length=255)] | None = None
+    second_city: Short | None = None
+    second_cap: Annotated[str, StringConstraints(pattern=r"^\d{5}$")] | None = None
+    second_province: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")] | None = None
     hold_reason: Text | None = None
     requested_amount: Amount | None = None
     requested_reference: Text | None = None
@@ -131,6 +136,11 @@ class BatchInput(Body):
 
 class NoticeInput(Body):
     tax_code: TaxCode
+    years: set[Year] = Field(min_length=1, max_length=20)
+    layout: Literal["separate", "cumulative", "attachments"]
+
+
+class NoticePlanInput(Body):
     years: set[Year] = Field(min_length=1, max_length=20)
     layout: Literal["separate", "cumulative", "attachments"]
 

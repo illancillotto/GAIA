@@ -14,6 +14,7 @@ export type ScarichiIndex = { kind: "category" | "basin"; code: string; value: s
 
 export type ScarichiPayer = {
   tax_code: string; name: string; subject_id: string | null; pec: string | null; address: string | null; city: string | null; cap: string | null; province: string | null;
+  second_name?: string | null; second_address?: string | null; second_city?: string | null; second_cap?: string | null; second_province?: string | null;
   hold_reason: string | null; requested_amount: string | null; requested_reference: string | null; category: PayerCategory | null; private: boolean | null;
 };
 
@@ -105,6 +106,16 @@ export type NoticeDelivery = {
     poste: { id: string; lot_id: string; status: string; tracking_number: string | null }[];
   };
 };
+
+/** One draft proposed for the selected years: only the years the payer owes. */
+export type NoticePlanItem = {
+  tax_code: string; name: string; category: PayerCategory | null; years: number[]; total: string;
+  state: "new" | "existing" | "conflict"; reason: string | null;
+};
+export type NoticePlan = {
+  years: number[]; layout: NoticeLayout; items: NoticePlanItem[]; skipped: { tax_code: string; name: string; reason: string }[];
+};
+export type NoticeLayout = "separate" | "cumulative" | "attachments";
 
 export type ScarichiNotice = {
   id: string; notice_number: string | null; register_document_id: string | null; tax_code: string; name: string; total: string; status: string;
