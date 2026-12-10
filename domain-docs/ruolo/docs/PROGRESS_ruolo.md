@@ -1,5 +1,17 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Crea avviso — 10 dicembre 2026
+
+- Nuova pagina `/ruolo/crea-avviso`: avviso nuovo per un contribuente esistente o
+  creato al momento, con partite e particelle, calcolo 0648/0985 da aliquote per anno
+  e indice spese fisse, correzioni motivate, 0668 manuale, bozza e conferma.
+- Regole: un solo avviso per codice fiscale e anno, anche contro avvisi importati,
+  bozze attive e avvisi inCASS; particelle non a ruolo di altri nell'anno, con la
+  regola dei subalterni (intera blocca i sub, un sub blocca l'intera).
+- La conferma scrive avviso, partite e particelle, assegna il numero GAIA, genera PDF
+  e bollettino definitivi per qualsiasi anno (anche STEP e AdE) e registra il
+  documento nel Registro avvisi. Dettagli in `CREA_AVVISO.md`.
+
 ## Doppioni mai spediti nel cumulativo — 9 dicembre 2026
 
 - Caso reale: un avviso 2021 era stato generato due volte (un lotto di prova di cinque
