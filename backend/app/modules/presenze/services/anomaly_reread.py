@@ -6,7 +6,9 @@ wrong, so the reread skips the people whose days are all in order:
 - the automatic sync of days 1-10 rereads the previous month only for the
   people with red or yellow days, and the current month for everyone;
 - the GATE console command ``sync_month_anomalies`` queues the same reread
-  for the month it names.
+  for the month it names. From 10/12/2026 GATE console admins may ask for it
+  too, for their own teams only: those teams live in GATE, so GATE sends their
+  people as ``employee_codes`` and GAIA rereads, among them, the anomalies.
 
 The GAIA outbound push publishes the current and previous month, so the
 reread reaches GATE with the next push.
@@ -65,9 +67,14 @@ def queue_anomaly_reread(
     db: Session, *, month: str, credential_id: int, requested_by_user_id: int, trigger: str, priority: int = 100,
 ) -> list[PresenzeSyncJob]:
     """Queue sharded INAZ jobs for the people with anomalies not already queued."""
+    fields = {"credential_id": credential_id, "requested_by_user_id": requested_by_user_id, "priority": priority, "trigger": trigger}
+    return _queue_people(db, month, anomalous_employee_codes(db, month), fields)
+
+
+def _queue_people(db: Session, month: str, people: list[str], fields: dict[str, Any]) -> list[PresenzeSyncJob]:
     start, end = build_period(int(month[:4]), int(month[5:]))
     queued = _open_codes(db, start, end)
-    codes = [code for code in anomalous_employee_codes(db, month) if code not in queued]
+    codes = [code for code in people if code not in queued]
     if not codes:
         return []
     group = uuid.uuid4().hex
@@ -75,11 +82,11 @@ def queue_anomaly_reread(
     jobs = []
     for index, chunk in enumerate(chunks, start=1):
         job = PresenzeSyncJob(
-            status="pending", requested_by_user_id=requested_by_user_id, credential_id=credential_id,
-            period_start=start, period_end=end, collaborator_limit=len(chunk), priority=priority,
+            status="pending", requested_by_user_id=fields["requested_by_user_id"], credential_id=fields["credential_id"],
+            period_start=start, period_end=end, collaborator_limit=len(chunk), priority=fields["priority"],
             max_attempts=settings.presenze_sync_max_attempts,
             params_json={
-                "auth_mode": "credential", "year": start.year, "month": start.month, "trigger": trigger,
+                "auth_mode": "credential", "year": start.year, "month": start.month, "trigger": fields["trigger"],
                 "target_scope": "month_anomalies_shard", "target_months": [month], "employee_codes": chunk,
                 "sync_group_id": group, "shard_index": index, "shard_count": len(chunks),
             },
@@ -120,8 +127,23 @@ def _command_month(payload: dict[str, Any]) -> str:
     return month
 
 
-def apply_anomaly_reread_command(db: Session, action: dict[str, Any]) -> dict[str, Any]:
+def _command_codes(payload: dict[str, Any], actor) -> frozenset[str] | None:
+    """People named by GATE for a console admin; without them the author must see all the staff."""
     from app.modules.presenze.gate_router import _can_view_all_data
+
+    codes = payload.get("employee_codes")
+    if codes is None:
+        if not _can_view_all_data(actor):
+            raise ValueError("Rilettura delle anomalie riservata a chi vede tutto il personale")
+        return None
+    if not isinstance(codes, list) or not all(isinstance(code, str) and code for code in codes):
+        raise ValueError("Matricole delle squadre non valide")
+    if not actor.module_presenze and not actor.is_super_admin:
+        raise ValueError("Utente non abilitato al modulo Presenze")
+    return frozenset(codes)
+
+
+def apply_anomaly_reread_command(db: Session, action: dict[str, Any]) -> dict[str, Any]:
     from app.services.gate_mobile_sync import (
         _ack_payload,
         _pending_action_id,
@@ -131,17 +153,17 @@ def apply_anomaly_reread_command(db: Session, action: dict[str, Any]) -> dict[st
 
     payload = _pending_action_payload(action)
     actor = _pending_action_user(db, payload)
-    if not _can_view_all_data(actor):
-        raise ValueError("Rilettura delle anomalie riservata a chi vede tutto il personale")
+    only_codes = _command_codes(payload, actor)
     month = _command_month(payload)
     config = db.get(PresenzeAutoSyncConfig, 1)
     credential = db.get(PresenzeCredential, config.credential_id) if config and config.credential_id else None
     if credential is None or not credential.active:
         raise ValueError("Configurare una credenziale INAZ attiva nella sincronizzazione automatica GAIA")
-    jobs = queue_anomaly_reread(
-        db, month=month, credential_id=credential.id, requested_by_user_id=actor.id,
-        trigger="gate_month_anomalies", priority=0,
-    )
+    # A console admin's command names the people of the admin's teams: the anomalies among them.
+    named = [code for code in anomalous_employee_codes(db, month) if only_codes is None or code in only_codes]
+    jobs = _queue_people(db, month, named, {
+        "credential_id": credential.id, "requested_by_user_id": actor.id, "priority": 0, "trigger": "gate_month_anomalies",
+    })
     people = sum(len(job.params_json["employee_codes"]) for job in jobs)
     ack = _ack_payload("presenze_sync_group", jobs[0].params_json["sync_group_id"] if jobs else month, action_id=_pending_action_id(action))
     ack["extra"].update({"month": month, "people": people, "jobs": len(jobs)})
