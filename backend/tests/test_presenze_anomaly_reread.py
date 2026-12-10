@@ -165,3 +165,37 @@ def test_dispatcher_routes_only_the_anomaly_command(monkeypatch, db):
     assert dispatch(db, {"id": "y", "action_type": ACTION_TYPE}) == {"reread": "y"}
     assert dispatch(db, {"id": "z", "action_type": "patch_daily_record"}) == {"other": "z"}
     assert anomaly_reread.ANOMALY_STATUSES == {"blocking", "in_analysis"}
+
+
+def test_gate_command_for_a_console_admin_rereads_only_the_named_people(monkeypatch, db):
+    owner = user(db)
+    credential(db, owner)
+    admin = user(db, "capo", role=ApplicationUserRole.VIEWER.value)
+    anomalies(monkeypatch, ["1", "2", "3"])
+    ack = apply_anomaly_reread_command(db, action(admin, payload={"month": "2026-11", "gaia_user_id": str(admin.id), "employee_codes": ["3", "1", "9"]}))
+    assert (ack["extra"]["people"], ack["extra"]["jobs"]) == (2, 1)
+    assert jobs(db)[0].params_json["employee_codes"] == ["1", "3"]
+    empty = apply_anomaly_reread_command(db, action(admin, payload={"month": "2026-11", "gaia_user_id": str(admin.id), "employee_codes": []}))
+    assert (empty["extra"]["people"], empty["extra"]["jobs"]) == (0, 0)
+
+
+@pytest.mark.parametrize("codes", ["1", [1], [""], [None]])
+def test_gate_command_rejects_malformed_team_codes(monkeypatch, db, codes):
+    admin = user(db, "capo", role=ApplicationUserRole.VIEWER.value)
+    with pytest.raises(ValueError, match="Matricole"):
+        apply_anomaly_reread_command(db, action(admin, payload={"month": "2026-11", "gaia_user_id": str(admin.id), "employee_codes": codes}))
+
+
+def test_gate_command_with_team_codes_requires_the_presenze_module(monkeypatch, db):
+    outsider = user(db, "outsider", role=ApplicationUserRole.VIEWER.value)
+    outsider.module_presenze = False
+    db.commit()
+    with pytest.raises(ValueError, match="modulo Presenze"):
+        apply_anomaly_reread_command(db, action(outsider, payload={"month": "2026-11", "gaia_user_id": str(outsider.id), "employee_codes": ["1"]}))
+    boss = user(db, "boss", role=ApplicationUserRole.SUPER_ADMIN.value)
+    boss.module_presenze = False
+    db.commit()
+    credential(db, boss)
+    anomalies(monkeypatch, ["1"])
+    ack = apply_anomaly_reread_command(db, action(boss, payload={"month": "2026-11", "gaia_user_id": str(boss.id), "employee_codes": ["1"]}))
+    assert ack["extra"]["people"] == 1
