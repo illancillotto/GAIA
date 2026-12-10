@@ -11,7 +11,16 @@ from app.api.deps import require_module, require_section
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.ruolo.routes.poste_dispatch_routes import _command
-from app.modules.ruolo.scarichi import exports, imports, notices, requested, runs, schemas, years
+from app.modules.ruolo.scarichi import (
+    batch,
+    exports,
+    imports,
+    notices,
+    requested,
+    runs,
+    schemas,
+    years,
+)
 
 router = APIRouter(
     prefix="/scarichi",
@@ -237,6 +246,12 @@ def list_notices(db: Database, year: int | None = None):
 @router.post("/notices")
 def create_notices(body: schemas.NoticeInput, db: Database, user: Editor):
     return _command(db, lambda: notices.create(db, body, user.id))
+
+
+@router.post("/notices/plan")
+def plan_notices(body: schemas.NoticePlanInput, db: Database, user: Editor):
+    """Preview of the drafts for the selected years; it creates nothing."""
+    return _command(db, lambda: batch.plan(db, body))
 
 
 @router.post("/notices/archive")

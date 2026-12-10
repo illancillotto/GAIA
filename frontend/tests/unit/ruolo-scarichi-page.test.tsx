@@ -16,7 +16,7 @@ const YEAR = {
   notices_cleared: false, clearance_note: null, areas: 2, unverified: 3, surface: "12000", payers: 2, held: 1, runs: RUNS, approved_run_id: null as string | null,
 };
 const PAYER = { tax_code: "80000000011", name: "Comune Finto", subject_id: "s1" as string | null, pec: "c@example.test" as string | null, address: null, city: null, cap: null, province: "OR" as string | null, hold_reason: "riesame" as string | null, requested_amount: "10" as string | null, requested_reference: "Nota" as string | null };
-const OTHER = { ...PAYER, tax_code: "00000000022", name: "Ente Strade", subject_id: null, pec: null, hold_reason: null, requested_amount: null, requested_reference: null };
+const OTHER = { ...PAYER, second_address: "Piazza Due 2", second_cap: "09100", second_city: "Altrove", second_province: null, tax_code: "00000000022", name: "Ente Strade", subject_id: null, pec: null, hold_reason: null, requested_amount: null, requested_reference: null };
 const DETAIL = {
   ...YEAR, payer_rows: [PAYER, OTHER],
   indexes: [{ kind: "category", code: "Strada", value: "1.5", source: "Atto", verified: true }, { kind: "basin", code: "b01", value: "2", source: null, verified: false }],
@@ -136,6 +136,38 @@ describe("years", () => {
     await sent("POST", "/years", { year: 2031 });
   });
 
+  it("previews the drafts of the selected years and creates them one by one", async () => {
+    showYears();
+    const prepare = await screen.findByRole("button", { name: "Prepara le bozze degli avvisi" });
+    expect(prepare).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Seleziona 2024"));
+    api.sendScarichi.mockRejectedValueOnce(new Error("Annualità chiusa"));
+    fireEvent.click(prepare);
+    expect(await screen.findByText("Annualità chiusa")).toBeInTheDocument();
+    const item = { tax_code: "RSSMRA80A01H501U", name: "Rossi Mario", category: "privato", years: [2021, 2024], total: "30", state: "new", reason: null };
+    const plan = { years: [2021, 2024], layout: "separate", skipped: [{ tax_code: "00000000022", name: "Ente Strade", reason: "2024: posizione sospesa (riesame)" }], items: [
+      item,
+      { ...item, tax_code: "80000000011", name: "Comune Finto", category: "comune", years: [2024], state: "existing" },
+      { ...item, tax_code: "00000000033", name: "Ditta", category: null, years: [2024], state: "conflict", reason: "Esiste già un avviso attivo" },
+      { ...item, tax_code: "00000000044", name: "Altra Ditta", years: [2024] },
+    ] };
+    fireEvent.change(screen.getByLabelText("Impaginazione degli avvisi"), { target: { value: "separate" } });
+    api.sendScarichi.mockResolvedValueOnce(plan).mockResolvedValueOnce({ items: [] }).mockRejectedValueOnce(new Error("Riparto superato"));
+    fireEvent.click(prepare);
+    const preview = await screen.findByRole("region", { name: "Anteprima degli avvisi" });
+    await sent("POST", "/notices/plan", { years: [2024], layout: "separate" });
+    expect(preview).toHaveTextContent("4 avvisi per le annualità 2021, 2024: 2 da creare");
+    for (const text of ["Bozza già pronta", "Avviso diverso già attivo", "Da classificare", "Comune", "2021, 2024", "Ente Strade: 2024: posizione sospesa (riesame)"]) expect(preview).toHaveTextContent(text);
+    fireEvent.click(screen.getByRole("button", { name: "Conferma: crea 2 bozze" }));
+    expect(await screen.findByText(/Creazione 2 di 2: bozze pronte/)).toBeInTheDocument();
+    expect(screen.getByText("Altra Ditta: Riparto superato")).toBeInTheDocument();
+    await sent("POST", "/notices", { tax_code: "RSSMRA80A01H501U", years: [2021, 2024], layout: "separate" });
+    expect(screen.queryByRole("region", { name: "Anteprima degli avvisi" })).toBeNull();
+    api.sendScarichi.mockResolvedValueOnce({ ...plan, items: [{ ...item, state: "existing" }], skipped: [] });
+    fireEvent.click(prepare);
+    expect(await screen.findByRole("button", { name: "Conferma: crea 0 bozze" })).toBeDisabled();
+  });
+
   it("handles an empty archive and loading errors", async () => {
     responses["/years"] = { items: [] };
     showYears();
@@ -228,10 +260,11 @@ describe("year archive", () => {
     await openYear("Contribuenti");
     expect(screen.getByRole("link", { name: "Apri scheda" })).toHaveAttribute("href", "/utenze/s1");
     expect(screen.getByText("PEC assente")).toBeInTheDocument();
+    expect(screen.getByText("2° indirizzo: Piazza Due 2 09100 Altrove")).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Modifica" })[0]);
-    fill(screen.getByRole("form", { name: "Salva contribuente" }), { "Motivo di sospensione": "", "Provincia (sigla, es. OR)": "CA", "Importo già richiesto fuori da GAIA": "10,5", "Motivo della modifica": "chiuso" });
+    fill(screen.getByRole("form", { name: "Salva contribuente" }), { "Motivo di sospensione": "", "Provincia (sigla, es. OR)": "CA", "Secondo indirizzo: via": "Piazza Due 2", "Secondo indirizzo: CAP": "09100", "Importo già richiesto fuori da GAIA": "10,5", "Motivo della modifica": "chiuso" });
     await waitFor(() => expect(screen.queryByRole("form", { name: "Salva contribuente" })).toBeNull());
-    expect(api.sendScarichi.mock.calls[0]).toMatchObject(["token", "PUT", "/years/2024/payers/80000000011", { hold_reason: null, province: "CA", requested_amount: "10.5" }]);
+    expect(api.sendScarichi.mock.calls[0]).toMatchObject(["token", "PUT", "/years/2024/payers/80000000011", { hold_reason: null, province: "CA", second_address: "Piazza Due 2", second_cap: "09100", second_name: null, requested_amount: "10.5" }]);
     fireEvent.click(screen.getByRole("button", { name: "Nuovo contribuente" }));
     fill(screen.getByRole("form", { name: "Salva contribuente" }), { "CF/P.IVA": "00000000033", Denominazione: "Ente" });
     await waitFor(() => expect(api.sendScarichi.mock.calls[1]).toMatchObject(["token", "PUT", "/years/2024/payers/00000000033", { name: "Ente", requested_amount: null }]));

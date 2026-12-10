@@ -151,7 +151,8 @@ ruolo: cambia solo la creazione.
 
 - **Richiesta.** `POST /ruolo/scarichi/poste/lots` con `notice_ids` (da 1 a 50,
   distinti), `title` facoltativo (default «Avvisi scarichi»), `credential_id`
-  facoltativo e `include_maps` (default `true`). Senza `credential_id` si usa
+  facoltativo, `include_maps` (default `true`) e `addresses`: `primary` (default,
+  l'indirizzo dell'avviso), `second` (solo il secondo indirizzo) o `both`. Senza `credential_id` si usa
   l'unico account Poste attivo; con più account attivi la richiesta è rifiutata.
   La risposta è il dettaglio del lotto, come per `/ruolo/tributi/poste-dispatch/lots`.
 - **Avvisi ammessi.** Solo definitivi con protocollo registrato (voce nel Registro);
@@ -160,6 +161,13 @@ ruolo: cambia solo la creazione.
   (`active_key`) e prenotazione `scarichi:<numero avviso>` (`active_source_key`),
   globali fra tutti i lotti e gli account. Un secondo lotto con lo stesso avviso è
   rifiutato finché il primo non è annullato; dopo «sent» la prenotazione resta.
+- **Secondo indirizzo.** Nella scheda del contribuente (ultima annualità
+  dell'avviso) si registrano «presso o ufficio», via, comune, CAP e provincia. La
+  seconda raccomandata spedisce lo stesso PDF con nome `GAIA <numero avviso> B` e
+  prenotazione `scarichi:<numero avviso> B`, indipendenti dalla prima; il nome
+  dell'avviso resta, «presso o ufficio» va nella seconda riga. Con `both` gli
+  avvisi senza secondo indirizzo hanno solo la prima lettera; con `second` sono
+  rifiutati. Una correzione manuale dell'indirizzo non cambia il nome spedizione.
 - **Destinatario.** Nome e indirizzo stampati sull'avviso (riparto dell'ultima
   annualità). Se il riparto è anteriore al campo provincia, si usa la provincia
   dell'anagrafica scarichi solo se via, comune e CAP coincidono con quelli stampati.

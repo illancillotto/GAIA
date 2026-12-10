@@ -4,9 +4,17 @@ import { useState } from "react";
 
 import { sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { ScarichiYear } from "@/types/ruolo-scarichi";
+import { NoticeBatch } from "./notice-batch";
 import { Card, ErrorNote, euro, FieldsForm, squareMetres, Table, useCommand, type Access } from "./shared";
 
 type Outcome = { year: number; run: { version: number } | null; error: string | null };
+
+function RunOutcomes({ outcomes }: { outcomes: Outcome[] }) {
+  if (outcomes.length === 0) return null;
+  return <ul aria-label="Esito dei calcoli" className="text-sm">
+    {outcomes.map((item) => <li key={item.year} className={item.run ? "text-emerald-800" : "text-rose-800"}>{item.year}: {item.run ? `calcolata la versione ${item.run.version}` : item.error}</li>)}
+  </ul>;
+}
 
 export function YearsPanel({ access, years, selected, onSelect, onChange }: {
   access: Access; years: ScarichiYear[]; selected: number | null; onSelect: (year: number) => void; onChange: () => void;
@@ -28,9 +36,8 @@ export function YearsPanel({ access, years, selected, onSelect, onChange }: {
     </Table>}
     {access.canManage && <div className="space-y-4">
       <button type="button" className="btn-primary" disabled={command.busy || checked.length === 0} onClick={calculate}>Calcola le annualità selezionate</button>
-      {outcomes.length > 0 && <ul aria-label="Esito dei calcoli" className="text-sm">
-        {outcomes.map((item) => <li key={item.year} className={item.run ? "text-emerald-800" : "text-rose-800"}>{item.year}: {item.run ? `calcolata la versione ${item.run.version}` : item.error}</li>)}
-      </ul>}
+      <RunOutcomes outcomes={outcomes} />
+      <NoticeBatch access={access} years={checked} onChange={onChange} />
       <FieldsForm label="Crea annualità" busy={command.busy} fields={[{ name: "year", label: "Nuovo anno", required: true }]} onSubmit={(values) => void command.run(() => sendScarichi(access.token, "POST", "/years", { year: Number(values.year) }))} />
     </div>}
   </Card>;
