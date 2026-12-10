@@ -79,13 +79,22 @@ class SubjectCreate(BaseModel):
 
     @model_validator(mode="after")
     def _required_by_type(self):
-        if self.subject_type == "person" and not (
-            self.cognome and self.nome and self.codice_fiscale
-        ):
-            raise ValueError("Per una persona servono cognome, nome e codice fiscale")
-        if self.subject_type == "company" and not (self.ragione_sociale and self.partita_iva):
-            raise ValueError("Per una societa servono ragione sociale e partita IVA")
+        fields, message = _REQUIRED_BY_TYPE[self.subject_type]
+        if not all(getattr(self, field) for field in fields):
+            raise ValueError(message)
         return self
+
+
+_REQUIRED_BY_TYPE = {
+    "person": (
+        ("cognome", "nome", "codice_fiscale"),
+        "Per una persona servono cognome, nome e codice fiscale",
+    ),
+    "company": (
+        ("ragione_sociale", "partita_iva"),
+        "Per una societa servono ragione sociale e partita IVA",
+    ),
+}
 
 
 class SubjectYearIssue(_Out):

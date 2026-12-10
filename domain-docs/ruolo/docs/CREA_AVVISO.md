@@ -105,3 +105,30 @@ Prefisso `/ruolo/crea-avviso`. Lettura con `ruolo.tributi.view`, scrittura con
   operatore, avviso e documento collegati. Un indice unico parziale impedisce due
   bozze o avvisi attivi per lo stesso codice fiscale e anno.
 - Migration `20261210_1800_ruolo_crea_avviso`.
+
+## Verifica (10 dicembre 2026)
+
+- Test backend `tests/ruolo/crea_avviso`: coverage statement e branch 100% su
+  tutti i runtime della sezione e su `routes/crea_avviso_routes.py`. Migration
+  verificata in round-trip su SQLite e, con `GAIA_TEST_POSTGRES_URL`, su
+  PostgreSQL (indice unico parziale e lock per anno).
+- Test frontend `tests/unit/ruolo-crea-avviso-*`: 27 test, coverage 100% su
+  statement, branch, funzioni e righe dei runtime nuovi; typecheck ed ESLint
+  senza errori.
+- Contro-test a mutazione: 14 mutazioni, tutte rilevate dai test. Backend
+  (10): regola dei subalterni in entrambe le direzioni; regola un avviso per
+  anno su ruolo, bozze e inCASS; esenzione 0648; arrotondamento; conflitti
+  particelle in bozza; ricontrollo alla conferma; rollback API. Frontend (4):
+  indice obbligatorio, motivazione obbligatoria, permessi di scrittura e di
+  amministrazione aliquote.
+- Complessità: `complexity-ratchet` contro il merge-base senza findings e
+  nessuna violation di livello errore. Restano warning:
+  - parametri: `calculation.compute` (5), `eligibility.search_parcels` (6) e
+    la route `search_parcels` (5);
+  - `NewSubjectForm`: 51 righe;
+  - `usePreview`: ciclomatica 10.
+
+  Il validatore `SubjectCreate` è passato da ciclomatica 12 e cognitiva 15 a
+  3 e 3. Baseline non sincronizzata: `baseline-verify` era già non
+  riproducibile su main e `complexity check` segnala una regressione legacy
+  preesistente in `cumulative-notice-editor.tsx`, estranea a questa modifica.
