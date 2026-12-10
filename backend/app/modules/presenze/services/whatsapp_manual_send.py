@@ -24,6 +24,10 @@ from app.modules.presenze.services.whatsapp_waha import WhatsAppSendError, build
 from app.modules.presenze.whatsapp_models import PresenzeWhatsAppMessage
 
 
+class SendDeferred(HTTPException):
+    """Temporary refusal: the same request can succeed later unchanged."""
+
+
 class ManualSendRequest(BaseModel):
     fingerprint: str = Field(min_length=64, max_length=64)
     reason: str = Field(min_length=5, max_length=1500)
@@ -35,7 +39,7 @@ def send_manual(
 ) -> dict[str, str]:
     with _advisory_lock(db) as acquired:
         if not acquired:
-            raise HTTPException(409, "Un invio WhatsApp e gia in corso; riprova piu tardi")
+            raise SendDeferred(409, "Un invio WhatsApp e gia in corso; riprova piu tardi")
         db.rollback()
         preview = manual_preview(db, record_id)
         if preview["fingerprint"] != payload.fingerprint:
@@ -45,7 +49,7 @@ def send_manual(
         config = load_whatsapp_config(db)
         now = datetime.now(UTC)
         if not (payload.allow_outside_window or is_within_send_window(now, config.send_start_hour, config.send_end_hour)):
-            raise HTTPException(
+            raise SendDeferred(
                 409, "Invio consentito solo nella fascia oraria configurata, lun-ven"
             )
         recent = db.scalar(
@@ -57,7 +61,7 @@ def send_manual(
             .limit(1)
         )
         if recent is not None:
-            raise HTTPException(429, "Attendi la pausa configurata prima di un altro invio")
+            raise SendDeferred(429, "Attendi la pausa configurata prima di un altro invio")
         try:
             sender = build_whatsapp_sender(config)
         except ValueError as exc:

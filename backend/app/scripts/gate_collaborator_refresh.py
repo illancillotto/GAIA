@@ -1,4 +1,4 @@
-"""Independent polling thread, so bulk sync never delays interactive refreshes."""
+"""Independent polling thread, so bulk sync never delays interactive refreshes and notices."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import httpx
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.modules.presenze.services.gate_collaborator_refresh import process_collaborator_refreshes
+from app.modules.presenze.services.gate_whatsapp_command import process_whatsapp_commands
 
 logger = logging.getLogger(__name__)
 POLL_SECONDS = 3
@@ -21,9 +22,9 @@ async def _poll_once() -> None:
         async with httpx.AsyncClient(
             base_url=settings.gate_mobile_gateway_base_url.rstrip("/"), timeout=30
         ) as client:
-            await process_collaborator_refreshes(
-                db, client, {"Authorization": f"Bearer {settings.gate_mobile_connector_token}"}
-            )
+            headers = {"Authorization": f"Bearer {settings.gate_mobile_connector_token}"}
+            await process_collaborator_refreshes(db, client, headers)
+            await process_whatsapp_commands(db, client, headers)
 
 
 def _run(stop: threading.Event) -> None:

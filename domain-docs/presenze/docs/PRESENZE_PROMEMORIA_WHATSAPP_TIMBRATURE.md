@@ -219,6 +219,34 @@ provider: se la console indica modalita di prova, anche il manuale rimane una
 simulazione. Per invii reali serve la scelta esplicita **Invio attivo** nella
 configurazione super_admin, con sessione WAHA collegata.
 
+### Invio richiesto dalla console GATE (dal 2026-12-10)
+
+Dal dettaglio anomalia o giornaliera della console GATE, HR, capi operai e
+responsabili possono chiedere l'invio dello stesso avviso manuale. GATE accoda
+la pending action `send_whatsapp_anomaly` (payload `record_id`, `reason`,
+`gaia_user_id` dell'autore); il poller rapido di GAIA
+(`app/scripts/gate_collaborator_refresh.py`, ogni 3 secondi) la legge con
+`?action_type=send_whatsapp_anomaly` ed esegue
+`services/gate_whatsapp_command.py`.
+
+- L'autore deve vedere la giornata in GAIA come per le altre pending action
+  GATE: ruoli con visibilita completa, oppure capo squadra della squadra del
+  collaboratore in quella data. Il resto dei controlli e quello dell'invio
+  manuale (mapping, numero, STOP, giornata chiusa non validata, gia notificata).
+- Invio gia in corso, pausa tra messaggi e fascia oraria non fanno fallire il
+  comando: resta in coda e parte al primo controllo utile. Non esiste la
+  casella "fuori fascia" per gli invii da GATE.
+- Ogni altro rifiuto completa il comando come fallito, con il motivo leggibile
+  mostrato in GATE.
+- La ricevuta `gate_mobile_action_receipt` viene salvata prima dell'invio. Se
+  il poller si ferma durante un invio, il comando viene chiuso con
+  `GAIA_WHATSAPP_OUTCOME_UNCERTAIN` e non viene ripetuto: verificare lo storico.
+- L'esito (`SENT`, `DRY_RUN`, `FAILED`, `UNKNOWN`) torna a GATE
+  nell'acknowledgement (`details.status`); lo storico GAIA registra
+  `requested_by_user_id` dell'autore GATE.
+
+Con il provider in `dry_run` anche gli invii da GATE restano simulazioni.
+
 ### Console WhatsApp
 
 #### Modificare la fascia oraria

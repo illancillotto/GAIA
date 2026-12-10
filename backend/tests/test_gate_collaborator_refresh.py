@@ -313,10 +313,12 @@ def test_poll_once_opens_own_session_and_client(monkeypatch):
     client.__aenter__ = AsyncMock(return_value=client)
     client.__aexit__ = AsyncMock()
     monkeypatch.setattr(polling.httpx, "AsyncClient", lambda **_: client)
-    process = AsyncMock()
+    process, notices = AsyncMock(), AsyncMock()
     monkeypatch.setattr(polling, "process_collaborator_refreshes", process)
+    monkeypatch.setattr(polling, "process_whatsapp_commands", notices)
     asyncio.run(polling._poll_once())
     process.assert_awaited_once()
+    notices.assert_awaited_once_with(db, client, process.await_args.args[2])
 
 
 def test_refresh_team_scope_and_own_identity(db, action):
