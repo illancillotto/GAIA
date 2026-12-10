@@ -23,6 +23,23 @@ CREDITOR = (
     ("Sito", "www.bonificaoristanese.it"),
     ("PEC", "protocollo.cbo@pec.it"),
 )
+# Front page notes of the ruolo notices, given by the office for the scarichi notices too.
+CONTACT_NOTE = (
+    "Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede nei seguenti giorni: "
+    "Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150212. È possibile consultare il sito "
+    "internet www.bonificaoristanese.it per una migliore individuazione delle proprietà "
+    "assoggettate a tributo, degli indici applicati nel calcolo, e la normativa inerente "
+    "l\u2019attività istituzionale dell\u2019Ente."
+)
+PRIVACY_NOTE = (
+    "lo scrivente Consorzio, titolare del trattamento dei dati personali, li utilizza "
+    "esclusivamente per le finalità istituzionali previste dalla legge, anche quando comunicate "
+    "a terzi. Il trattamento dei Suoi dati avviene anche mediante l'utilizzo di strumenti "
+    "elettronici, con logistiche strettamente correlate alle predette finalità nel rispetto del "
+    "D.LGS n. 196/2003."
+)
+# A short lead such as "Modalità di pagamento." opens a paragraph and is printed in bold.
+LEAD = re.compile(r"^([A-ZÀ-Ý][\wÀ-ÿ\u2019']*(?: [\wÀ-ÿ\u2019']+){1,7}[.:])(\s)")
 MISSING = "[Testo da definire a cura dell'ufficio]"
 UNCLASSIFIED = "[Contribuente da classificare come Comune, altro ente o privato]"
 # Which office text each kind of recipient receives.
@@ -74,12 +91,18 @@ table { width: 100%; border-collapse: collapse; }
 .summary td:first-child { text-align: left; font-weight: 800; }
 .front .summary th:first-child { width: 20%; } .front .summary th { text-align: right; }
 .front .summary th:first-child { text-align: left; }
-.legal h2 { text-align: center; margin: 0 0 2.4mm; font-size: 10.2pt; font-weight: 800; }
-.legal h3 { margin: 1.5mm 0 .8mm; font-size: 8pt; }
-.legal-copy { font-size: 7.75pt; line-height: 1.05; }
-.legal-copy .text { margin: 0 0 .8mm; white-space: pre-wrap; text-align: justify; }
-.legal-copy .summary { margin: 1mm 0 1.6mm; font-size: 7.75pt; }
-.signature { width: 78mm; margin: 8mm 12mm 0 auto; text-align: center; break-inside: avoid;
+.legal h2 { text-align: center; margin: 0 0 2.5mm; font-size: 12pt; font-weight: 800;
+  color: #2b5793; }
+.legal h3 { margin: 2mm 0 1mm; font-size: 9.6pt; color: #2b5793; }
+.legal-copy { font-size: 8.9pt; line-height: 1.24; }
+.legal-copy p { margin: 0 0 1.2mm; text-align: justify; }
+.legal-copy p.item { margin: 0 0 .8mm 5mm; text-indent: -3mm; text-align: left; }
+.legal-copy p b { color: #2b5793; }
+.legal-copy .summary { margin: 1.5mm 0 2.5mm; font-size: 8.6pt; }
+.front > .note { margin-top: 3mm; padding-top: 2mm; border-top: 1px solid #ccd7e5;
+  font-size: 9.15pt; line-height: 1.16; color: #344154; text-align: justify; }
+.notice-footer .privacy { font-size: 7.8pt; }
+.signature { width: 78mm; margin: 4mm 12mm 0 auto; text-align: center; break-inside: avoid;
   font-family: Georgia, 'Times New Roman', serif; color: #1d2633; }
 .signature .title { font-size: 7.8pt; font-weight: 700; letter-spacing: .25pt;
   text-transform: uppercase; }
@@ -197,10 +220,21 @@ def _texts(notice, pages, name: str) -> str:
     )
 
 
+def _line(line: str) -> str:
+    """One paragraph of the office text: a list item, or a paragraph with its bold lead."""
+    if line.startswith("- "):
+        return f'<p class="item">{escape(line)}</p>'
+    if lead := LEAD.match(line):
+        rest = line[lead.end(1) :]
+        return f"<p><b>{escape(lead[1])}</b>{escape(rest)}</p>"
+    return f"<p>{escape(line)}</p>"
+
+
 def _paragraphs(text: str, notice, pages) -> str:
     """What follows {firma} is the signature block: its first line is the office title."""
     body, _, signature = text.partition(SIGNATURE)
-    result = f'<p class="text">{escape(_filled(body, notice, pages).strip())}</p>'
+    lines = [line.strip() for line in _filled(body, notice, pages).splitlines()]
+    result = "".join(_line(line) for line in lines if line)
     lines = [line.strip() for line in _filled(signature, notice, pages).splitlines()]
     if lines := [line for line in lines if line]:
         names = "".join(f'<div class="name">{escape(line)}</div>' for line in lines[1:])
@@ -289,6 +323,9 @@ def html(notice, pages) -> str:
         f'<!doctype html><html lang="it"><meta charset="utf-8"><style>{CSS}</style><body>{draft}'
         f'<section class="page front">{notice_header_html()}{_title(notice, pages)}'
         f"{_cards(notice, pages)}{_pay_band(notice, pages)}{_summary(notice, pages)}"
+        f'<div class="note">{escape(CONTACT_NOTE)}</div><div class="notice-footer">'
+        '<div class="privacy"><strong>INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI:</strong> '
+        f"{escape(PRIVACY_NOTE)}</div></div>"
         f'<div class="rev">Documento GAIA {notice.id}</div></section>'
         '<section class="page legal"><h2>Comunicazioni per il Contribuente</h2>'
         f'<div class="legal-copy">{_texts(notice, pages, "notice_text")}'

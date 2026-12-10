@@ -486,6 +486,13 @@ def test_letter_follows_the_office_layout():
     assert "Totale anno 2023" in single
     without = document._paragraphs("Solo testo\n{firma}\n", notice, pages)
     assert "signature" not in without
+    assert "Lunedi e giovedì 11.00 - 13.00" in text and "D.LGS n. 196/2003." in text
+    lines = "Spett.le Ente,\n- richiamato l\u2019art. 1;\nModalità di pagamento. Bonifico.\nTanto premesso."
+    formatted = document._paragraphs(lines, notice, pages)
+    assert formatted == (
+        '<p>Spett.le Ente,</p><p class="item">- richiamato l\u2019art. 1;</p>'
+        "<p><b>Modalità di pagamento.</b> Bonifico.</p><p>Tanto premesso.</p>"
+    )
     signed = document._paragraphs("Testo\n{firma}\nIl Direttore\n\nDott. Finto\n", notice, pages)
     assert '<div class="title">Il Direttore</div><div class="name">Dott. Finto</div>' in signed
     missing = SimpleNamespace(year=2023, payment_text=None)

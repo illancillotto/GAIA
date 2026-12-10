@@ -20,10 +20,15 @@ pagamento è quello indicato nel testo dell'ufficio. I testi restano dell'uffici
 | 1 | «Quanto pagare»: totale e anni | Riparto approvato |
 | 1 | «Come pagare» | Primo paragrafo del campo «Modalità di pagamento» dell'ultimo anno |
 | 1 | Tabella anno, superficie, importo, totale | Riparto approvato |
+| 1 | Nota per chiarimenti (orari, telefono, sito) e informativa sul trattamento dei dati a piè di pagina | Testi della prima pagina degli avvisi del ruolo, indicati dall'ufficio |
 | 2 | Testo dell'avviso | Campo «Testo dell'avviso» dell'annualità per la classe del contribuente (Comuni, altri enti, privati) |
 | 2 | Tabella: superficie, importo per anno, totale | Riparto approvato |
 | 2 | Modalità di pagamento, scadenza, ricorso, informativa, firma | Campo «Modalità di pagamento» |
 | 3+ | Dettaglio delle superfici (avvisi separati) | Riparto approvato |
+
+Nella seconda pagina ogni riga del testo è un paragrafo: le righe che iniziano con
+«- » sono rientrate come elenco e un breve titolo iniziale chiuso da punto o due
+punti («Modalità di pagamento.», «Natura del tributo.») è stampato in grassetto.
 
 Il primo paragrafo del campo «Modalità di pagamento» deve quindi contenere le
 istruzioni di pagamento (oggi: bonifico, IBAN e causale).
