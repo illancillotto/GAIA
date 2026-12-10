@@ -27,6 +27,7 @@ from app.modules.presenze.models import (
     PresenzeDailyPunch,
     PresenzeDailyRecord,
 )
+from app.modules.presenze.services.absence_coverage import full_justified_absence
 from app.modules.presenze.services.gate_mobile_payloads import canonical_record_gaia_user_id
 from app.modules.presenze.services.punch_reminder_dispatch import (
     OUTCOME_FAILED,
@@ -234,8 +235,7 @@ def _is_validated(record: PresenzeDailyRecord) -> bool:
 def _is_justified_absence(record: PresenzeDailyRecord) -> bool:
     if resolve_export_absence_code(record) is not None:
         return True
-    teo_minutes = record.teo_minutes or 0
-    return teo_minutes > 0 and (record.absence_minutes or 0) >= teo_minutes
+    return full_justified_absence(record)
 
 
 def _is_expected_work_day(record: PresenzeDailyRecord) -> bool:

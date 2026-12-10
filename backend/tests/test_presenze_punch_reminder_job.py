@@ -177,9 +177,14 @@ def test_reminder_input_marks_validated_and_justified_days(db: Session) -> None:
     ferie = _record(db, collaborator, date(2026, 9, 9), [], request_description="FERIE - Ferie")
     absence = _record(db, collaborator, date(2026, 9, 8), [], teo_minutes=390, absence_minutes=390)
     mismatch = _record(db, collaborator, date(2026, 9, 7), [], application_user_id=999)
+    to_justify = _record(
+        db, collaborator, date(2026, 9, 4), [], teo_minutes=180, absence_minutes=180,
+        raw_payload_json={"detail_day_summary": {"Assenza da Giustificare": "03:00"}},
+    )
     assert job.reminder_input(validated, collaborator, ()).validated is True
     assert job.reminder_input(ferie, collaborator, ()).justified_absence is True
     assert job.reminder_input(absence, collaborator, ()).justified_absence is True
+    assert job.reminder_input(to_justify, collaborator, ()).justified_absence is False
     assert job.reminder_input(mismatch, collaborator, ()).application_user_id is None
     assert job.load_reminder_contacts(db, [None]) == {}
     assert job._punches_by_record(db, []) == {}

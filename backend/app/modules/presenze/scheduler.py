@@ -20,6 +20,7 @@ from app.modules.presenze.services.whatsapp_config import (
     WhatsAppRuntimeConfig,
     load_whatsapp_config,
 )
+from app.modules.presenze.services.whatsapp_session_alert import check_whatsapp_session
 from app.modules.presenze.services.whatsapp_waha import build_whatsapp_sender
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,10 @@ def _run_job_wrapper(get_db: Callable[[], Any]) -> None:
 
 def _run_punch_reminder_wrapper(get_db: Callable[[], Any]) -> None:
     _run_with_db(get_db, _run_punch_reminder_job, "Presenze WhatsApp punch reminder job failed")
+
+
+def _run_session_watch_wrapper(get_db: Callable[[], Any]) -> None:
+    _run_with_db(get_db, check_whatsapp_session, "Presenze WhatsApp session watch failed")
 
 
 def _run_punch_reminder_job(db: Any) -> None:
@@ -98,8 +103,21 @@ def register_punch_reminder_scheduler(
         misfire_grace_time=3600,
         kwargs={"get_db": get_db},
     )
-    logger.info(
-        "Presenze WhatsApp dynamic schedule watcher registered",
+    register_whatsapp_session_watch(scheduler, get_db)
+    logger.info("Presenze WhatsApp dynamic schedule watcher registered")
+
+
+def register_whatsapp_session_watch(
+    scheduler: AsyncIOScheduler, get_db: Callable[[], Any]
+) -> None:
+    scheduler.add_job(
+        _run_session_watch_wrapper,
+        trigger=CronTrigger.from_crontab("*/5 * * * *", timezone=ROME),
+        id="presenze_whatsapp_session_watch",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        kwargs={"get_db": get_db},
     )
 
 

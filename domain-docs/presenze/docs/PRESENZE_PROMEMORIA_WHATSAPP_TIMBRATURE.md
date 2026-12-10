@@ -72,7 +72,16 @@ READ/DELIVERED non vengono retrocesse da callback tardive FAILED.
   e orario diverso da SAB/DOM/RIPTURN. Ritardi, uscite anticipate, permessi e ore mancanti non
   generano messaggi.
 - **Esclusi**: giornate validate; assenze giustificate (`resolve_export_absence_code`, oppure
-  `absence_minutes >= teo_minutes`).
+  `absence_minutes >= teo_minutes` se il riepilogo INAZ non lo smentisce). Dal 2026-12-10
+  (`services/absence_coverage.py`) non e giustificata una giornata il cui riepilogo
+  (`detail_day_summary`) riporta "Assenza da Giustificare" maggiore di zero o "Giorno
+  Lavorato": `absence_minutes` conta anche le ore mancanti di una giornata senza timbrature e,
+  quando INAZ indica zero ore di assenza, l'import lo valorizza da un altro campo. Prima della
+  correzione queste giornate venivano scartate in silenzio, compreso l'avviso chiesto da GATE
+  (es. 02/11/2026, rifiuto "Giornata non chiusa, validata o assenza gia giustificata"). Su
+  1/11-9/12 la correzione rende segnalabili 573 giornate: 529 senza timbrature (inviate solo
+  su richiesta manuale, il job automatico ha `include_missing_punches=false`) e 44 con
+  timbrature incomplete. Festivita godute e permessi restano esclusi.
 - **Identità fail closed**: solo `presenze_collaborators.application_user_id`, con la stessa
   coerenza record/collaboratore del payload GATE (`canonical_record_gaia_user_id`). Nessun
   matching per nome, matricola o telefono.
@@ -397,6 +406,24 @@ Gli errori del gateway vengono restituiti senza cicli automatici di riavvio.
 
 Verifica in produzione: `FAILED -> STARTING -> SCAN_QR_CODE`, PNG disponibile,
 backend healthy e provider ancora `dry_run`, senza invii reali.
+
+### Avviso al CED se la sessione si scollega (dal 2026-12-10)
+
+Lo scheduler di piattaforma controlla la sessione ogni 5 minuti
+(`presenze_whatsapp_session_watch`, `services/whatsapp_session_alert.py`). Se il
+provider e `waha` e la sessione non e `WORKING` da almeno 10 minuti, invia una sola
+mail con lo stato, l'ora del guasto e i passi per ricollegare il telefono; quando la
+sessione torna `WORKING` invia una seconda mail. Riavvii brevi di WAHA non generano
+mail; con provider vuoto o `dry_run` non viene inviato nulla. Destinatario:
+`PRESENZE_WHATSAPP_ALERT_EMAIL`, altrimenti `SMTP_FROM_EMAIL` (casella del CED). Lo
+stato vive nel processo dello scheduler: dopo un suo riavvio un guasto ancora aperto
+viene segnalato di nuovo. Se l'invio della mail fallisce, si riprova al controllo
+successivo.
+
+Caso reale: la sessione e rimasta scollegata dal 2026-10-15 al 2026-12-10 senza che
+nessuno se ne accorgesse. WhatsApp rifiutava la versione della vecchia immagine WAHA
+(`Connection Failure` al login, anche dopo il logout): il QR e ricomparso solo dopo
+`docker compose pull waha && docker compose up -d waha` in `/opt/gaia`.
 
 ## Copertura anagrafica (verifica 2026-09-15)
 
