@@ -32,6 +32,11 @@ Nella seconda pagina ogni riga del testo è un paragrafo: le righe che iniziano 
 «- » sono rientrate come elenco e un breve titolo iniziale chiuso da punto o due
 punti («Modalità di pagamento.», «Natura del tributo.») è stampato in grassetto.
 
+Quando gli anni dell'avviso hanno testi diversi (oggi i privati: 2021-2023 e
+2024), la seconda pagina riporta un testo per gruppo di anni con un carattere più
+piccolo (7,2 pt invece di 8,9 pt), così tutto resta in una pagina. Se un testo più
+lungo dovesse comunque passare alla pagina successiva, questa conserva i margini.
+
 Il primo paragrafo del campo «Modalità di pagamento» deve quindi contenere le
 istruzioni di pagamento (oggi: bonifico, IBAN e causale).
 
