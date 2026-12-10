@@ -13,6 +13,7 @@ from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict
 from app.modules.utenze.models import AnagraficaPaymentNotice
 
 AMOUNTS = ("due_amount", "paid_amount", "saldo_amount", "surcharge_amount", "interest_amount")
+BREAKDOWN = ("importo_totale_0648", "importo_totale_0668", "importo_totale_0985")
 
 
 def search(db, term, limit):
@@ -125,9 +126,20 @@ def snapshot(position, saved, current):
         key: str(Decimal(str(current.get(key) or 0)).quantize(Decimal("0.01"))) for key in AMOUNTS
     }
     return {
-        **saved,
+        **(saved | missing_breakdown(position, saved)),
         **amounts,
         "anno_tributario": position.anno_tributario,
         "codice_utenza": position.codice_utenza,
         "codice_fiscale": position.codice_fiscale_raw,
+    }
+
+
+def missing_breakdown(position, saved):
+    """Tribute split recovered on the register after the snapshot was taken; saved values win."""
+    if any(saved.get(key) is not None for key in BREAKDOWN):
+        return {}
+    return {
+        key: str(Decimal(str(value)).quantize(Decimal("0.01")))
+        for key in BREAKDOWN
+        if (value := getattr(position, key)) is not None
     }
