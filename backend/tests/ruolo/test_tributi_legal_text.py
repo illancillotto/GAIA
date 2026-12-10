@@ -64,6 +64,35 @@ def test_single_year_legal_page_prints_the_year_resolutions(
     assert "RSSMRA80A01H501Z" in text and "020210000637550" in text
 
 
+@pytest.mark.parametrize(("year", "resolution"), [(2019, "61/2020"), (2020, "88/2021")])
+def test_single_resolution_year_prints_one_resolution_without_albo_dates(
+    year: int, resolution: str
+) -> None:
+    text = _legal_text([year])
+
+    assert (
+        f"L'emissione dei ruoli per l'anno {year} è stata disposta con delibera Consiglio di "
+        f"Amministrazione (di seguito CdA) n. {resolution}."
+    ) in text
+    assert "pubblicata all'albo" not in text
+    assert f"(Delib. CdA n. {resolution})" in text
+    assert f"delibera CdA n. {resolution}." in text
+    assert f"giusta Delibera del CdA n. {resolution}" in text
+    assert "esercizio 2017" not in text
+
+
+def test_cumulative_from_2019_mixes_single_and_double_resolutions() -> None:
+    text = _legal_text([2022, 2020, 2019, 2021])
+
+    assert "L'emissione dei ruoli per gli anni 2019, 2020, 2021 e 2022 è stata disposta" in text
+    assert "(di seguito CdA) n. 61/2020 per l'anno 2019, con delibera CdA n. 88/2021 per l'anno 2020, " in text
+    assert "con delibera CdA n. 89/2022, pubblicata all'albo in data 03.08.2022" in text
+    assert text.count("(di seguito CdA)") == 1
+    assert text.count("esercizio 2017") == 1
+    assert "(Delib. CdA n. 131/2023)" in text
+    assert "in base al bilancio 2019, 2020, 2021 e 2022, e successive variazioni" in text
+
+
 def test_tribute_info_label_stays_bold() -> None:
     rendered = legal_page_html(_template_blocks(), FIELD_VALUES, [2024])
 

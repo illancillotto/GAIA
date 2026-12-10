@@ -844,6 +844,13 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
   template (2023) e dagli avvisi emessi 2021, 2022, 2024, 2025. Per 2021 e 2022
   si stampa anche la nota sul rimborso tributi 2017 (CdA 42/2020), una sola
   volta anche negli avvisi pluriennali.
+- 2026-12-10: aggiunti 2019 (CdA 61/2020) e 2020 (CdA 88/2021), comunicati
+  dall'ufficio Ruolo come delibera unica per anno, senza date di pubblicazione
+  all'albo. Per questi anni il paragrafo stampa solo "con delibera CdA n. ..."
+  e la stessa delibera vale come riferimento di emissione e di approvazione
+  quando l'anno e il piu recente dell'avviso. Nessuna nota rimborso 2017 sugli
+  avvisi solo 2019/2020 finche non viene confermata. Sblocca i cumulativi che
+  includono annualita 2019-2020 (prima: "Delibere ruolo non configurate").
 - Impaginazione: corpo del testo legale 7.75pt (prima 8.75pt), spazio fra
   paragrafi .8mm (prima .08mm). Uno script
   eseguito da Chromium prima del print-to-pdf sceglie l'interlinea massima
