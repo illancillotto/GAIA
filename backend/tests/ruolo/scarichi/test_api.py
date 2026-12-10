@@ -304,6 +304,7 @@ def test_notice_lifecycle_never_duplicates_a_debt(api):
     assert len(joined) == 1 and joined[0]["total"] == "2160"
     text = call("GET", f"/notices/{joined[0]['id']}/pdf").text
     assert "Dettaglio delle superfici" not in text and "<h3>Anno 2023</h3>" in text
+    assert '<section class="page legal dense">' in text
 
 
 def test_office_texts_are_filled_for_each_recipient(api):
@@ -477,6 +478,7 @@ def test_letter_follows_the_office_layout():
     assert "<th>2023 (€)</th><th>2024 (€)</th><th>Tot (€)</th>" in text
     assert "<td>1.000 / 1.200</td>" in text and "<b>PEC</b><span>protocollo" in text
     assert "Comunicazioni per il Contribuente" in text and "Spett.le Ente {firma}," in text
+    assert '<section class="page legal">' in text
     assert '<div class="title">Il Direttore</div><div class="rule">' in text
     assert "Dettaglio delle superfici, anno 2023" in text
     recipient["pec"] = "ente@pec.finto"
