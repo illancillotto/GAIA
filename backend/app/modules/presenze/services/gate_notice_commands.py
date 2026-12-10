@@ -1,7 +1,7 @@
 """Avvisi al collaboratore chiesti dalla console GATE: WhatsApp e mail.
 
 GATE tiene questi comandi fuori dall'elenco predefinito delle pending action:
-il poller veloce li chiede per tipo e li completa con ``ack`` o ``fail``. Un
+il poller degli avvisi (``app.scripts.gate_notice_polling``, ogni 30 secondi) li chiede per tipo e li completa con ``ack`` o ``fail``. Un
 comando rimandato (WhatsApp in pausa o fuori fascia) resta in coda.
 """
 

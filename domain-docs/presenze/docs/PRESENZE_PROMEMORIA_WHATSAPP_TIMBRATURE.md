@@ -224,8 +224,9 @@ configurazione super_admin, con sessione WAHA collegata.
 Dal dettaglio anomalia o giornaliera della console GATE, HR, capi operai e
 responsabili possono chiedere l'invio dello stesso avviso manuale. GATE accoda
 la pending action `send_whatsapp_anomaly` (payload `record_id`, `reason`,
-`gaia_user_id` dell'autore); il poller rapido di GAIA
-(`app/scripts/gate_collaborator_refresh.py`, ogni 3 secondi) la legge con
+`gaia_user_id` dell'autore); il poller degli avvisi di GAIA
+(`app/scripts/gate_notice_polling.py`, ogni 30 secondi, thread separato da
+quello dei refresh collaboratore che resta a 3 secondi) la legge con
 `?action_type=send_whatsapp_anomaly` e `?action_type=send_email_anomaly`
 (`services/gate_notice_commands.py`) ed esegue
 `services/gate_whatsapp_command.py` o `services/gate_email_command.py`.

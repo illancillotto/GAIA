@@ -11,7 +11,7 @@ from app.scripts import gate_mobile_sync_runner
 @pytest.fixture(autouse=True)
 def isolate_background_refresh_polling(monkeypatch: pytest.MonkeyPatch) -> None:
     # Runner tests must never start a real poller or use local gateway credentials.
-    monkeypatch.setattr(gate_mobile_sync_runner, "start_refresh_polling", lambda _stop: None)
+    monkeypatch.setattr(gate_mobile_sync_runner, "start_gate_polling", lambda _stop: None)
     monkeypatch.setattr("app.scripts.gate_collaborator_refresh.start_refresh_polling", lambda _stop: None)
 
 
