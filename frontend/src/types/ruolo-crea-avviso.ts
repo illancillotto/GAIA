@@ -1,0 +1,171 @@
+/** Mirror of backend/app/modules/ruolo/crea_avviso/schemas.py. Decimals may arrive as strings or numbers. */
+export type Decimal = string | number;
+
+export type DraftStatus = "preview" | "draft" | "confirmed" | "discarded";
+export type ConflictReason = "same" | "whole_blocks_sub" | "sub_blocks_whole";
+export type IndexSource = "utenza" | "operatore";
+
+export type RateIn = { aliquota_0648: string; aliquota_0985: string; notes?: string | null };
+
+export type RateOut = {
+  anno_tributario: number;
+  aliquota_0648: Decimal;
+  aliquota_0985: Decimal;
+  notes: string | null;
+  updated_at: string | null;
+};
+
+export type SubjectOption = {
+  subject_id: string;
+  subject_type: string;
+  codice_fiscale: string | null;
+  partita_iva: string | null;
+  display_name: string;
+  indirizzo: string | null;
+  comune: string | null;
+  cap: string | null;
+};
+
+export type SubjectType = "person" | "company";
+
+export type SubjectCreate = {
+  subject_type: SubjectType;
+  codice_fiscale?: string | null;
+  partita_iva?: string | null;
+  cognome?: string | null;
+  nome?: string | null;
+  ragione_sociale?: string | null;
+  indirizzo?: string | null;
+  comune?: string | null;
+  cap?: string | null;
+  email?: string | null;
+  pec?: string | null;
+};
+
+export type SubjectYearIssue = {
+  code: "avviso_esistente" | "bozza_esistente" | "avviso_incass_esistente";
+  message: string;
+  avviso_id?: string | null;
+  codice_cnc?: string | null;
+  draft_id?: string | null;
+};
+
+export type SubjectYearCheck = {
+  codice_fiscale: string;
+  anno_tributario: number;
+  allowed: boolean;
+  issues: SubjectYearIssue[];
+};
+
+export type ParcelConflict = {
+  avviso_id: string;
+  codice_cnc: string;
+  nominativo: string | null;
+  codice_fiscale: string | null;
+  foglio: string;
+  particella: string;
+  subalterno: string | null;
+  reason: ConflictReason;
+};
+
+export type UtenzaValues = {
+  sup_irrigabile_mq: Decimal | null;
+  ind_spese_fisse: Decimal | null;
+  esente_0648: boolean;
+  num_distretto: number | null;
+};
+
+export type ParcelOption = {
+  cat_particella_id: string;
+  comune_nome: string | null;
+  codice_catastale: string | null;
+  cod_comune_capacitas: number | null;
+  sezione_catastale: string | null;
+  foglio: string;
+  particella: string;
+  subalterno: string | null;
+  superficie_mq: Decimal | null;
+  num_distretto: string | null;
+  utenza: UtenzaValues | null;
+  available: boolean;
+  conflicts: ParcelConflict[];
+};
+
+export type DraftLineIn = {
+  cat_particella_id: string;
+  indice_spese_fisse?: string | null;
+  override_0648?: string | null;
+  override_0985?: string | null;
+  importo_0668?: string | null;
+  motivazione?: string | null;
+};
+
+export type DraftIn = { anno_tributario: number; subject_id: string; lines: DraftLineIn[] };
+
+export type DraftLineOut = {
+  cat_particella_id: string;
+  comune_nome: string;
+  codice_catastale: string | null;
+  sezione_catastale: string | null;
+  foglio: string;
+  particella: string;
+  subalterno: string | null;
+  num_distretto: string | null;
+  superficie_mq: Decimal | null;
+  sup_irrigabile_mq: Decimal;
+  indice_spese_fisse: Decimal;
+  indice_source: IndexSource;
+  imponibile: Decimal;
+  esente_0648: boolean;
+  calc_0648: Decimal;
+  calc_0985: Decimal;
+  importo_0648: Decimal;
+  importo_0985: Decimal;
+  importo_0668: Decimal;
+  motivazione: string | null;
+};
+
+export type PartitaOut = {
+  codice_partita: string;
+  comune_nome: string;
+  comune_codice: string | null;
+  importo_0648: Decimal;
+  importo_0985: Decimal;
+  importo_0668: Decimal;
+  lines: DraftLineOut[];
+};
+
+export type DraftOut = {
+  id: string | null;
+  status: DraftStatus;
+  anno_tributario: number;
+  subject: SubjectOption;
+  aliquota_0648: Decimal;
+  aliquota_0985: Decimal;
+  partite: PartitaOut[];
+  totale_0648: Decimal;
+  totale_0985: Decimal;
+  totale_0668: Decimal;
+  totale: Decimal;
+  avviso_id?: string | null;
+  codice_cnc?: string | null;
+  notice_number?: string | null;
+  batch_item_id?: string | null;
+  document_available?: boolean;
+  created_by?: number | null;
+  created_at?: string | null;
+  confirmed_at?: string | null;
+};
+
+export type DraftSummary = {
+  id: string;
+  status: DraftStatus;
+  anno_tributario: number;
+  codice_fiscale: string;
+  display_name: string;
+  totale: Decimal;
+  notice_number: string | null;
+  avviso_id: string | null;
+  created_at: string;
+  confirmed_at: string | null;
+};
