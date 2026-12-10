@@ -1639,3 +1639,6 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
 
 ### 2026-12-09
 - Aggiunta la categoria `riordino_fondiario` per le raccomandate Poste Online che non sono solleciti tributari: le classificate escono dalle anomalie, non sono rivalutate alle reimportazioni e non si possono associare ad avvisi. Azioni e filtro per categoria in `/ruolo/raccomandate`. Documentazione in `../../riordino/docs/RACCOMANDATE_RIORDINO_2026-12-09.md`.
+
+### 2026-12-10
+- La revisione dei PDF (ripartizione tributi, credenziali) è bloccata solo dalla raccomandata dello stesso documento, cioè lo stesso sollecito GAIA o lo stesso numero di avviso. Prima bastava che una delle annualità fosse stata raccomandata con un altro avviso, e un cumulativo non ancora spedito non si poteva correggere.

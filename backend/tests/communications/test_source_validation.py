@@ -209,6 +209,32 @@ def test_unrelated_registered_notice_cannot_authorize_a_copy(api):
             ruolo_source.inspect(db, ruolo_source.DeliveryRequest(api.source_id, "email"))
 
 
+@pytest.mark.parametrize(("number", "blocked"), [("different", False), (None, True)])
+def test_revision_is_frozen_only_by_a_raccomandata_of_the_same_document(api, number, blocked):
+    with api.session() as db:
+        item = ruolo_source.source_item(db, api.source_id)
+        other = db.scalar(select(NoticeDocument).where(NoticeDocument.source_system == "incass"))
+        other.document_number = number or item.payload_json["notice_number"]
+        mail = RuoloTributiRegisteredMail(source_shipment_id="shared", recipient_index=0)
+        db.add(mail)
+        db.flush()
+        db.add(
+            NoticeAttempt(
+                document_id=other.id,
+                channel="posta",
+                registered_mail_id=mail.id,
+                source_system="poste",
+                source_key="shared",
+            )
+        )
+        db.commit()
+        if blocked:
+            with pytest.raises(Conflict, match="revisione non consentita"):
+                source_validation.exclude_mailed_pdf_revision(db, item)
+        else:
+            source_validation.exclude_mailed_pdf_revision(db, item)
+
+
 def test_postal_notification_requires_evidence_from_allowed_attempt(api):
     from datetime import date
 
