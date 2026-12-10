@@ -2,9 +2,10 @@
 
 Decided with HR on 9/12/2026 and revised on 10/12/2026: Adduttore workers follow their punches,
 not the INAZ ADD_ grid, which INAZ would count as absence before its start. For fixed ADD_
-schedules the shift starts at the first entry and lasts the INAZ theory; every punched minute
-after it is excess to authorize, with no minimum. When the rebuilt shift differs from the INAZ
-grid the day stays under review until HR records the real schedule in INAZ. ADD_4 and ADD_5 are free shifts
+schedules the shift starts at the first entry and lasts the INAZ theory; minutes punched after
+it count as overtime to authorize only from 30 minutes, as for the other shifts (HR, 10/12/2026).
+When the rebuilt shift differs from the INAZ grid the day stays under review until HR records
+the real schedule in INAZ. ADD_4 and ADD_5 are free shifts
 and ADD_SM is a rest day, so they keep the existing rule. Only workers assigned as Adduttore:
 technicians on ADD_ codes keep their own rule.
 """
@@ -32,11 +33,10 @@ def adduttore_slots(record, intervals, slots, limit):
 
 
 def adduttore_intervals(record, intervals, slots, limit):
-    """Rebuilt Adduttore days count every punched minute; others keep the INAZ slots."""
+    """Payable minutes in the rebuilt Adduttore shift, or in the INAZ slots for the other days."""
     from app.modules.presenze.services.shift_recognized_time import shift_recognized_intervals
 
-    rebuilt = adduttore_slots(record, intervals, slots, limit)
-    return (intervals, True) if rebuilt != slots else shift_recognized_intervals(intervals, slots, limit)
+    return shift_recognized_intervals(intervals, adduttore_slots(record, intervals, slots, limit), limit)
 
 
 def adduttore_shift_quality(values, record, punches):
