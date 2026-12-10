@@ -468,23 +468,30 @@ def test_letter_follows_the_office_layout():
         for year, surface in ((2023, 1000), (2024, 1200))
     ]
     text = document.html(notice, pages)
-    assert '<div class="recipient">Spett.le Ente {firma}</div>' in text
-    assert "Via Finta 1<br>09170 - FINTO<br>CF/P.IVA" in text
-    assert "AVVISO DI ACCERTAMENTO N. 2<br>ANNI 2023, 2024</div>" in text
-    assert "<th>2023 (€)</th><th>2024 (€)</th><th>Tot (€)</th>" in text
-    assert "<td>1.000 / 1.200</td>" in text and "pec:" not in text
     assert (
-        '<div class="title">Il Direttore</div></div>' in text and "Spett.le Ente {firma}," in text
+        '<div class="recipient">Ente {firma}</div><div>Via Finta 1<br>09170 - FINTO</div>' in text
     )
-    assert "Dettaglio delle superfici, anno 2023" in text and "Ente creditore" in text
-    assert "Sede Legale: Via Cagliari" in document.CSS
+    assert "AVVISO DI ACCERTAMENTO N. 2<br>Concessione scarichi anni 2023, 2024</div>" in text
+    assert "<h2>Come pagare</h2><p>Paga 30,00</p>" in text and "Totale anni 2023, 2024" in text
+    assert "<tr><td>2023</td><td>1.000</td><td>15,00</td></tr>" in text
+    assert "<th>2023 (€)</th><th>2024 (€)</th><th>Tot (€)</th>" in text
+    assert "<td>1.000 / 1.200</td>" in text and "<b>PEC</b><span>protocollo" in text
+    assert "Comunicazioni per il Contribuente" in text and "Spett.le Ente {firma}," in text
+    assert '<div class="title">Il Direttore</div><div class="rule">' in text
+    assert "Dettaglio delle superfici, anno 2023" in text
     recipient["pec"] = "ente@pec.finto"
     single = document.html(SimpleNamespace(**{**vars(notice), "notice_number": None}), pages[:1])
-    assert "pec: ente@pec.finto" in single and "ACCERTAMENTO<br>ANNO 2023</div>" in single
+    assert "<b>PEC</b><span>ente@pec.finto</span>" in single
+    assert "ACCERTAMENTO<br>Concessione scarichi anno 2023</div>" in single
+    assert "Totale anno 2023" in single
     without = document._paragraphs("Solo testo\n{firma}\n", notice, pages)
     assert "signature" not in without
     signed = document._paragraphs("Testo\n{firma}\nIl Direttore\n\nDott. Finto\n", notice, pages)
     assert '<div class="title">Il Direttore</div><div class="name">Dott. Finto</div>' in signed
+    missing = SimpleNamespace(year=2023, payment_text=None)
+    assert document._how_to_pay(notice, [(missing, None, None)]) == document.MISSING.replace(
+        "'", "&#x27;"
+    )
 
 
 def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):

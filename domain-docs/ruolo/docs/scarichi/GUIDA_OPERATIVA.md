@@ -97,11 +97,11 @@ punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaqua
 | Avviso cumulativo | Un documento con il riepilogo degli anni |
 | Comunicazione con allegati annuali | Un documento con riepilogo e dettaglio di ogni anno |
 
-L'avviso ha la grafica degli avvisi del ruolo e i testi delle lettere di
-accertamento dell'ufficio: titolo con anni, riquadri «Ente creditore» e
-«Destinatario avviso», testo dell'avviso, importo dovuto con la tabella di
-superficie e importo per anno, modalità di pagamento e firma, sede legale a piè
-di pagina. Il modello è in [MODELLO_LETTERA.md](MODELLO_LETTERA.md).
+L'avviso segue l'impostazione degli avvisi del ruolo. La prima pagina riassume
+ente creditore, destinatario, quanto pagare, come pagare (primo paragrafo delle
+modalità di pagamento) e importi per anno. La seconda, «Comunicazioni per il
+Contribuente», riporta il testo dell'avviso, la tabella degli importi, le modalità
+di pagamento e la firma. Il modello è in [MODELLO_LETTERA.md](MODELLO_LETTERA.md).
 
 Le bozze conservano il PDF di quando sono state create. Dopo aver cambiato i
 testi, o con una nuova grafica, premi **Aggiorna le bozze** in **Avvisi**: GAIA

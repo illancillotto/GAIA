@@ -15,12 +15,7 @@ from app.modules.ruolo.services.tributi_reminder_service import (
 
 TEMPLATE_VERSION = "scarichi-3"
 SIGNATURE = "{firma}"
-# Institutional data printed on every page of the office letters, not legal wording.
-FOOTER = (
-    "Sede Legale: Via Cagliari, 170, 09170 - Oristano - Tel. 0783 3150 - C.F. 90022600952\\A "
-    "www.bonificaoristanese.it ~ protocollo.cbo@pec.it"
-)
-# The same institutional data, in the creditor card of the ruolo notices.
+# Institutional data of the creditor card, as in the ruolo notices; not legal wording.
 CREDITOR = (
     ("Codice fiscale", "90022600952"),
     ("Sede", "Via Cagliari 170 - 09170 Oristano"),
@@ -37,56 +32,71 @@ NOTICE_TEXTS = {
     "privato": "notice_text_privato",
 }
 RECIPIENTS = {"comune": "per i Comuni", "ente": "per gli altri enti", "privato": "per i privati"}
-# The look of the ruolo notices: masthead, title band, cards, amount box and tables.
+# The page logic of the ruolo notices: a summary front page, the communication to the
+# taxpayer with the signature, then the detail pages. Same measures and colours.
 CSS = (
     NOTICE_BRANDING_CSS
     + """
-@page { size: A4; margin: 12mm 15mm 20mm 13mm;
-  @bottom-center { content: "FOOTER"; white-space: pre-wrap; font: 7.5pt Arial, sans-serif;
-    color: #5b6b80; border-top: .5pt solid #ccd7e5; vertical-align: top; padding-top: 1.5mm; } }
-* { box-sizing: border-box; }
-body { margin: 0; font: 9.6pt/1.26 Arial, Helvetica, sans-serif; color: #1c2633; }
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; color: #1c2633; font: 10.2pt/1.28 Arial, Helvetica, sans-serif; }
+.page { width: 210mm; min-height: 297mm; break-after: page; position: relative;
+  padding: 12mm 18mm 12mm 13mm; }
+.page:last-child { break-after: auto; }
+.front { line-height: 1.24; padding-top: 10mm; padding-bottom: 10mm; }
 .notice-title { margin: 3mm 0 3.5mm; padding: 2.5mm 4mm; border-radius: 2.5mm;
   background: linear-gradient(90deg, #2b5793, #3e72b3); color: white; font-weight: 800;
-  text-align: center; font-size: 13.2pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  text-align: center; font-size: 13.2pt; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
 .card { border: 1pt solid #ccd7e5; border-radius: 3mm; overflow: hidden; background: #fff; }
-.card h2, .section h2 { margin: 0; padding: 2mm 3mm; background: #eaf0f7; color: #2b5793;
-  font-size: 10.2pt; text-transform: uppercase; letter-spacing: .4pt; }
-.card .body { padding: 2.5mm; }
+.card h2 { margin: 0; padding: 2mm 3mm; background: #eaf0f7; color: #2b5793; font-size: 10.2pt;
+  text-transform: uppercase; letter-spacing: .4pt; }
+.body { padding: 2.5mm; }
 .kv { display: grid; grid-template-columns: 28mm 1fr; gap: .6mm 2mm; }
 .kv b { color: #5b6b80; font-size: 8.9pt; }
 .recipient { font-weight: 800; font-size: 11.3pt; }
-.recipient-lines { margin-top: 1mm; }
-.section { margin-top: 3.5mm; border: 1pt solid #ccd7e5; border-radius: 3mm; }
-.section h2 { border-radius: 3mm 3mm 0 0; }
-.section h3 { margin: 2.5mm 3mm 0; color: #2b5793; font-size: 9.6pt; }
-.text { margin: 0; padding: 2.5mm 3mm; white-space: pre-wrap; text-align: justify; }
-.pay-band { margin-top: 3.5mm; display: grid; grid-template-columns: 62mm 1fr; gap: 4mm;
-  align-items: stretch; break-inside: avoid; }
-.amount { background: #f2f6fa; border: 1.3pt solid #2b5793; border-radius: 3mm; padding: 3mm; }
+.pay-band { margin-top: 3mm; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.amount { background: #f2f6fa; border: 1.3pt solid #2b5793; border-radius: 3mm; padding: 3mm;
+  margin-right: 4mm; }
 .amount .label { text-transform: uppercase; color: #2b5793; font-size: 8.7pt; font-weight: 800;
   letter-spacing: .4pt; }
-.amount .euro { font-size: 20pt; color: #2b5793; font-weight: 900; margin: 1mm 0; white-space: nowrap; }
-table { width: 100%; border-collapse: collapse; font-size: 8.6pt; }
-th { background: #f0f4f9; color: #2b5793; border: 1px solid #ccd7e5; padding: 1mm; text-align: left; }
-td { border: 1px solid #ccd7e5; padding: 1mm; text-align: left; }
-td.n, th.n { text-align: right; white-space: nowrap; }
-.summary th, .summary td { text-align: center; }
-.summary td:last-child { font-weight: 800; }
-thead { display: table-header-group; } tr { break-inside: avoid; }
-.signature { width: 78mm; margin: 6mm 0 0 auto; text-align: center; break-inside: avoid;
+.amount .euro { font-size: 20pt; color: #2b5793; font-weight: 900; margin: 1mm 0;
+  white-space: nowrap; }
+.instructions { border-left: 3pt solid #2b5793; padding-left: 4mm; min-width: 0;
+  overflow-wrap: anywhere; font-size: 9.2pt; line-height: 1.16; }
+.instructions h2 { margin: 0 0 2mm; color: #2b5793; font-size: 13pt; }
+.instructions p { margin: 1mm 0; white-space: pre-wrap; }
+table { width: 100%; border-collapse: collapse; }
+.summary { margin-top: 3mm; font-size: 8.05pt; }
+.summary th { background: #f0f4f9; color: #2b5793; border: 1px solid #ccd7e5;
+  padding: 1mm .75mm; text-align: left; }
+.summary td { border: 1px solid #ccd7e5; padding: .75mm; text-align: right; }
+.summary td:first-child { text-align: left; font-weight: 800; }
+.front .summary th:first-child { width: 20%; } .front .summary th { text-align: right; }
+.front .summary th:first-child { text-align: left; }
+.legal h2 { text-align: center; margin: 0 0 2.4mm; font-size: 10.2pt; font-weight: 800; }
+.legal h3 { margin: 1.5mm 0 .8mm; font-size: 8pt; }
+.legal-copy { font-size: 7.75pt; line-height: 1.05; }
+.legal-copy .text { margin: 0 0 .8mm; white-space: pre-wrap; text-align: justify; }
+.legal-copy .summary { margin: 1mm 0 1.6mm; font-size: 7.75pt; }
+.signature { width: 78mm; margin: 8mm 12mm 0 auto; text-align: center; break-inside: avoid;
   font-family: Georgia, 'Times New Roman', serif; color: #1d2633; }
-.signature .title { font-size: 8.4pt; font-weight: 700; letter-spacing: .25pt; text-transform: uppercase; }
-.signature .name { font-size: 9pt; font-weight: 600; margin-top: .3mm; }
-.annex { break-before: page; }
+.signature .title { font-size: 7.8pt; font-weight: 700; letter-spacing: .25pt;
+  text-transform: uppercase; }
+.signature .name { font-size: 8.4pt; font-weight: 600; margin-top: .3mm; }
+.signature .rule { width: 38mm; border-top: .7pt solid #8797ad; margin: 1mm auto .75mm; }
 .annex-title { margin: 0 0 3mm; color: #2b5793; font: 800 14pt Arial, sans-serif;
   border-bottom: 1.2pt solid #2b5793; padding-bottom: 2mm; }
+.annex p { font-size: 8.5pt; }
 .annex table { font-size: 7.5pt; }
-.document-id { margin-top: 3mm; font-size: 7.5pt; color: #5b6b80; }
+.annex th, .annex td { border: 1px solid #ccd7e5; padding: .75mm; text-align: left; }
+.annex th { background: #f0f4f9; color: #2b5793; }
+.annex .n { text-align: right; white-space: nowrap; }
+thead { display: table-header-group; } tr { break-inside: avoid; }
+.rev { position: absolute; bottom: 4mm; left: 13mm; font-size: 7.5pt; color: #5b6b80; }
 .draft { position: fixed; top: 45%; left: 0; right: 0; text-align: center; font-size: 70pt;
   color: rgba(190, 30, 30, .16); transform: rotate(-30deg); }
-""".replace("FOOTER", FOOTER)
+"""
 )
 
 
@@ -155,7 +165,7 @@ def _annex(year, run, payer) -> str:
         for line in sorted(payer.lines, key=lambda line: (line["category"], line["name"]))
     )
     return (
-        f'<section class="annex"><h2 class="annex-title">Dettaglio delle superfici, anno {year.year}</h2>'
+        f'<section class="page annex"><h2 class="annex-title">Dettaglio delle superfici, anno {year.year}</h2>'
         f"<p>Riparto versione {run.version}. Importo ripartito € {italian(run.amount)}, "
         f"superficie ponderata totale {italian(run.weighted_total, 3)}. "
         "Le quote di riga sono indicative: l'importo dovuto è arrotondato sul totale.</p>"
@@ -194,7 +204,10 @@ def _paragraphs(text: str, notice, pages) -> str:
     lines = [line.strip() for line in _filled(signature, notice, pages).splitlines()]
     if lines := [line for line in lines if line]:
         names = "".join(f'<div class="name">{escape(line)}</div>' for line in lines[1:])
-        result += f'<div class="signature"><div class="title">{escape(lines[0])}</div>{names}</div>'
+        result += (
+            f'<div class="signature"><div class="title">{escape(lines[0])}</div>{names}'
+            '<div class="rule"></div></div>'
+        )
     return result
 
 
@@ -203,31 +216,60 @@ def _title(notice, pages) -> str:
     years = ", ".join(str(year.year) for year, _, _ in pages)
     label = "anno" if len(pages) == 1 else "anni"
     return (
-        f'<div class="notice-title">CONCESSIONE SCARICHI E AVVISO DI ACCERTAMENTO{number}'
-        f"<br>{label.upper()} {years}</div>"
+        f'<div class="notice-title">AVVISO DI ACCERTAMENTO{number}'
+        f"<br>Concessione scarichi {label} {years}</div>"
     )
 
 
 def _cards(notice, pages) -> str:
     recipient = pages[-1][2].recipient
     city = " - ".join(filter(None, (recipient["cap"], recipient["city"])))
-    lines = [recipient["address"], city]
+    lines = "<br>".join(escape(line) for line in (recipient["address"], city) if line)
+    details = [("Codice fiscale", notice.tax_code)]
     if recipient["pec"]:
-        lines.append(f"pec: {recipient['pec']}")
-    lines.append(f"CF/P.IVA {notice.tax_code}")
-    creditor = "".join(f"<b>{label}</b><span>{value}</span>" for label, value in CREDITOR)
+        details.append(("PEC", recipient["pec"]))
     return (
-        '<div class="grid-2">'
-        f'<div class="card"><h2>Ente creditore</h2><div class="body kv">{creditor}</div></div>'
-        '<div class="card"><h2>Destinatario avviso</h2><div class="body">'
-        f'<div class="recipient">Spett.le {escape(notice.name)}</div>'
-        f'<div class="recipient-lines">{"<br>".join(escape(line) for line in lines if line)}</div>'
-        "</div></div></div>"
+        '<div class="grid-2"><div class="card"><h2>Ente creditore</h2><div class="body kv">'
+        + "".join(f"<b>{label}</b><span>{value}</span>" for label, value in CREDITOR)
+        + '</div></div><div class="card"><h2>Destinatario avviso</h2><div class="body">'
+        f'<div class="recipient">{escape(notice.name)}</div><div>{lines}</div>'
+        '<div class="kv">'
+        + "".join(f"<b>{label}</b><span>{escape(value)}</span>" for label, value in details)
+        + "</div></div></div></div>"
     )
 
 
+def _how_to_pay(notice, pages) -> str:
+    """The first paragraph of the office payment text: the payment instructions."""
+    year = pages[-1][0]
+    text = _filled(year.payment_text or MISSING, notice, pages).partition(SIGNATURE)[0]
+    return escape(text.strip().split("\n", 1)[0])
+
+
+def _pay_band(notice, pages) -> str:
+    years = ", ".join(str(year.year) for year, _, _ in pages)
+    return (
+        '<div class="pay-band"><div class="amount"><div class="label">Quanto pagare</div>'
+        f'<div class="euro">€. {italian(notice.total)}</div>'
+        f"<div>Totale {'anno' if len(pages) == 1 else 'anni'} {years}</div></div>"
+        f'<div class="instructions"><h2>Come pagare</h2><p>{_how_to_pay(notice, pages)}</p>'
+        "</div></div>"
+    )
+
+
+def _summary(notice, pages) -> str:
+    """One row per year, as the ruolo summary: surface and amount, then the total."""
+    head = _row("Anno", "Superficie (mq)", "Importo (€)", tag="th")
+    rows = "".join(
+        _row(year.year, italian(payer.surface, 0), italian(payer.amount))
+        for year, _, payer in pages
+    )
+    total = _row("Totale", "", italian(notice.total))
+    return f'<table class="summary"><thead>{head}</thead><tbody>{rows}{total}</tbody></table>'
+
+
 def _amounts(notice, pages) -> str:
-    """The total as in the ruolo amount box, beside the office row: surface, years, total."""
+    """The office row of the letters: surface, one column per year, total."""
     surfaces = list(dict.fromkeys(italian(payer.surface, 0) for _, _, payer in pages))
     head = _row(
         "Superficie (mq)", *(f"{year.year} (€)" for year, _, _ in pages), "Tot (€)", tag="th"
@@ -237,11 +279,7 @@ def _amounts(notice, pages) -> str:
         *(italian(payer.amount) for _, _, payer in pages),
         italian(notice.total),
     )
-    return (
-        '<div class="pay-band"><div class="amount"><div class="label">Importo dovuto</div>'
-        f'<div class="euro">€ {italian(notice.total)}</div></div>'
-        f'<table class="summary"><thead>{head}</thead><tbody>{row}</tbody></table></div>'
-    )
+    return f'<table class="summary"><thead>{head}</thead><tbody>{row}</tbody></table>'
 
 
 def html(notice, pages) -> str:
@@ -249,13 +287,13 @@ def html(notice, pages) -> str:
     draft = '<div class="draft">BOZZA</div>' if notice.status == "draft" else ""
     return (
         f'<!doctype html><html lang="it"><meta charset="utf-8"><style>{CSS}</style><body>{draft}'
-        f"{notice_header_html()}{_title(notice, pages)}{_cards(notice, pages)}"
-        f'<section class="section"><h2>Comunicazione</h2>{_texts(notice, pages, "notice_text")}'
-        f"</section>{_amounts(notice, pages)}"
-        f'<section class="section"><h2>Pagamento e informazioni</h2>'
-        f"{_texts(notice, pages, 'payment_text')}</section>"
-        f"{annexes}"
-        f'<p class="document-id">Documento GAIA {notice.id}</p></body></html>'
+        f'<section class="page front">{notice_header_html()}{_title(notice, pages)}'
+        f"{_cards(notice, pages)}{_pay_band(notice, pages)}{_summary(notice, pages)}"
+        f'<div class="rev">Documento GAIA {notice.id}</div></section>'
+        '<section class="page legal"><h2>Comunicazioni per il Contribuente</h2>'
+        f'<div class="legal-copy">{_texts(notice, pages, "notice_text")}'
+        f"{_amounts(notice, pages)}{_texts(notice, pages, 'payment_text')}</div></section>"
+        f"{annexes}</body></html>"
     )
 
 

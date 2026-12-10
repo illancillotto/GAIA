@@ -6,21 +6,27 @@ GAIA lo stampa così come è salvato nell'annualità e non aggiunge clausole.
 
 ## Cosa compone GAIA
 
-Dal 10/12/2026 l'avviso usa la grafica degli avvisi del ruolo (versione
-`scarichi-3`): testata, fascia blu del titolo, riquadri, riquadro dell'importo e
-tabelle. I testi restano quelli dell'ufficio, nello stesso ordine.
+Dal 10/12/2026 l'avviso segue l'impostazione degli avvisi del ruolo (versione
+`scarichi-3`): prima pagina di riepilogo, seconda pagina «Comunicazioni per il
+Contribuente» con la firma, poi le pagine di dettaglio. Non c'è bollettino: il
+pagamento è quello indicato nel testo dell'ufficio. I testi restano dell'ufficio.
 
-| Parte | Origine |
-| --- | --- |
-| Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
-| Fascia del titolo: «Concessione scarichi e Avviso di accertamento», numero (al definitivo) e anni | Come l'oggetto delle lettere |
-| Riquadro «Ente creditore»: CF, sede, telefono, sito, PEC | Dati istituzionali del piè di pagina |
-| Riquadro «Destinatario avviso»: «Spett.le», nome, indirizzo, CAP - città, PEC, CF/P.IVA | Anagrafica dell'annualità |
-| Sezione «Comunicazione» | Campo «Testo dell'avviso» dell'annualità per la classe del contribuente (Comuni, altri enti, privati) |
-| Riquadro «Importo dovuto» e tabella superficie, importo per anno, totale | Riparto approvato |
-| Sezione «Pagamento e informazioni»: pagamento, scadenza, ricorso, informativa, firma | Campo «Modalità di pagamento» |
-| Piè di pagina con sede legale, CF, sito e PEC | Come nelle lettere |
-| Dettaglio delle superfici (avvisi separati) | Riparto approvato |
+| Pagina | Parte | Origine |
+| --- | --- | --- |
+| 1 | Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
+| 1 | Fascia «Avviso di accertamento», numero (al definitivo), «Concessione scarichi» e anni | Come l'oggetto delle lettere |
+| 1 | Riquadro «Ente creditore»: CF, sede, telefono, sito, PEC | Dati istituzionali delle lettere |
+| 1 | Riquadro «Destinatario avviso»: nome, indirizzo, CAP - città, codice fiscale, PEC | Anagrafica dell'annualità |
+| 1 | «Quanto pagare»: totale e anni | Riparto approvato |
+| 1 | «Come pagare» | Primo paragrafo del campo «Modalità di pagamento» dell'ultimo anno |
+| 1 | Tabella anno, superficie, importo, totale | Riparto approvato |
+| 2 | Testo dell'avviso | Campo «Testo dell'avviso» dell'annualità per la classe del contribuente (Comuni, altri enti, privati) |
+| 2 | Tabella: superficie, importo per anno, totale | Riparto approvato |
+| 2 | Modalità di pagamento, scadenza, ricorso, informativa, firma | Campo «Modalità di pagamento» |
+| 3+ | Dettaglio delle superfici (avvisi separati) | Riparto approvato |
+
+Il primo paragrafo del campo «Modalità di pagamento» deve quindi contenere le
+istruzioni di pagamento (oggi: bonifico, IBAN e causale).
 
 Segnaposto: `{nome}`, `{codice_fiscale}`, `{anni}`, `{totale}`, `{numero_avviso}`.
 Una riga con `{firma}` separa il blocco della firma, stampato a destra: la prima
