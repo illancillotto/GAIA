@@ -1,4 +1,4 @@
-"""Adduttore shifts rebuilt from the first entry on fixed ADD_ schedules."""
+"""Adduttore shifts rebuilt from the first entry on fixed ADD_ schedules (HR, 10/12/2026)."""
 
 from datetime import date, time
 from types import SimpleNamespace
@@ -25,25 +25,27 @@ def day(code, slots, entry, exit_, theory=420):
 
 
 @pytest.mark.parametrize(
-    "code,slots,entry,exit_,theory,ordinary,missing,status,rebuilt",
+    "code,slots,entry,exit_,theory,ordinary,extra,missing,status,rebuilt",
     [
-        # Ortu 5/11: ADD_7 is 03:30-10:30, the shift ran 03:00-10:00.
-        ("ADD_7", "03:30 - 10:30", "02:45", "10:00", 420, 420, 0, "in_analysis", "03:00-10:00"),
-        # Ortu 3/11: out at 09:47, 13 minutes are really missing.
-        ("ADD_7", "03:30-10:30", "02:32", "09:47", 420, 407, 13, "blocking", "03:00-10:00"),
-        # Serra 4/11: ADD_8 is 10:30-17:30, in at 09:29 the shift is 09:30-16:30.
-        ("ADD_8", "10:30-17:30", "09:29", "16:32", 420, 420, 0, "in_analysis", "09:30-16:30"),
+        # Ortu 5/11: ADD_7 is 03:30-10:30, the shift ran 02:45-09:45 and 15 minutes are excess.
+        ("ADD_7", "03:30 - 10:30", "02:45", "10:00", 420, 420, 15, 0, "in_analysis", "02:45-09:45"),
+        # Ortu 3/11: in at 02:32 and out at 09:47, seven hours and 15 minutes of excess.
+        ("ADD_7", "03:30-10:30", "02:32", "09:47", 420, 420, 15, 0, "in_analysis", "02:32-09:32"),
+        # Serra 6/11: ADD_8 is 10:30-17:30, 07:44-14:45 is seven hours and one minute.
+        ("ADD_8", "10:30-17:30", "07:44", "14:45", 420, 420, 1, 0, "in_analysis", "07:44-14:44"),
+        # Out before seven hours from the first entry: the minutes are really missing.
+        ("ADD_8", "10:30-17:30", "09:30", "16:00", 420, 390, 0, 30, "blocking", "09:30-16:30"),
         # ADD_10 crosses midnight with an eight-hour theory.
-        ("ADD_10", "17:30" + chr(0x2013) + "01:30", "17:20", "01:30", 480, 480, 0, "ok", None),
-        ("ADD_7", "03:30-10:30", "03:30", "10:30", 420, 420, 0, "ok", None),
+        ("ADD_10", "17:30" + chr(0x2013) + "01:30", "17:20", "01:20", 480, 480, 0, 0, "in_analysis", "17:20-01:20"),
+        ("ADD_7", "03:30-10:30", "03:30", "10:30", 420, 420, 0, 0, "ok", None),
     ],
 )
 def test_fixed_add_schedule_starts_at_the_first_entry(
-    code, slots, entry, exit_, theory, ordinary, missing, status, rebuilt
+    code, slots, entry, exit_, theory, ordinary, extra, missing, status, rebuilt
 ):
     quality, result = day(code, slots, entry, exit_, theory)
     assert result.ordinary_minutes == ordinary
-    assert result.extra_minutes == 0
+    assert result.extra_minutes == extra
     assert quality.missing_minutes == missing
     assert quality.status == status
     note = f"Turno adduttore ricostruito dalle timbrature {rebuilt}: registrare l'orario in INAZ"
