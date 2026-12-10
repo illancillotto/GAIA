@@ -38,6 +38,14 @@ GAIA offre lo stesso controllo nel dettaglio della giornaliera e una T nella mat
 - Una giornata senza timbrature con codice INAZ SAB/DOM/RIPTURN/SMONTO è riposo,
   senza ore lavorate né buono. Le assenze seguono il riconoscimento INAZ già
   esistente; non si accetta un generico numero di minuti come giustificazione.
+- Adduttore sui codici fissi `ADD_` (decisione HR del 10/12/2026, che sostituisce
+  l'arrotondamento alla mezz'ora del 9/12): contano le timbrature, non la griglia INAZ.
+  Il turno parte dalla prima entrata e dura il teorico INAZ. Ogni minuto timbrato dopo
+  è eccedenza da autorizzare, senza soglia minima. Se il turno ricostruito differisce
+  dalla griglia, la giornata resta in analisi finché HR non registra l'orario reale in
+  INAZ. `ADD_4`, `ADD_5` (turni liberi) e `ADD_SM` (riposo) seguono la regola generale;
+  i tecnici sui codici `ADD_` mantengono la propria. Serra e Ortu sono assegnati
+  Adduttore dal 1/11 al 30/11/2026.
 - Un’assegnazione esplicita Adduttore vale anche per un tecnico in una giornata
   ordinaria OPE. La revoca esplicita conserva la precedenza sul profilo.
 

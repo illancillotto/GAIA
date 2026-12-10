@@ -1,11 +1,10 @@
 """Adduttore shifts start when the worker clocks in, not at the INAZ ADD_ grid time.
 
-Decided on 9/12/2026 with HR: Adduttore workers run shifts that move by half hours
-(for example 03:00-10:00 on an ADD_7 03:30-10:30 day) and INAZ counts the minutes before the
-grid start as absence. For fixed ADD_ schedules the shift starts at the first entry rounded
-up to the next half hour and lasts the INAZ theory; minutes before that start are not paid,
-as for every other shift. When the rebuilt shift differs from the INAZ grid the day stays
-under review until HR records the real schedule in INAZ. ADD_4 and ADD_5 are free shifts
+Decided with HR on 9/12/2026 and revised on 10/12/2026: Adduttore workers follow their punches,
+not the INAZ ADD_ grid, which INAZ would count as absence before its start. For fixed ADD_
+schedules the shift starts at the first entry and lasts the INAZ theory; every punched minute
+after it is excess to authorize, with no minimum. When the rebuilt shift differs from the INAZ
+grid the day stays under review until HR records the real schedule in INAZ. ADD_4 and ADD_5 are free shifts
 and ADD_SM is a rest day, so they keep the existing rule. Only workers assigned as Adduttore:
 technicians on ADD_ codes keep their own rule.
 """
@@ -21,7 +20,7 @@ def _clock(minutes):
 
 
 def adduttore_slots(record, intervals, slots, limit):
-    """The INAZ slots, or the half-hour shift rebuilt from the first entry on ADD_ days."""
+    """The INAZ slots, or the shift rebuilt from the first entry on ADD_ days."""
     from app.modules.presenze.services.shift_worker_rules import shift_worker_type
 
     code = (getattr(record, "schedule_code", None) or "").strip().upper()
@@ -29,8 +28,15 @@ def adduttore_slots(record, intervals, slots, limit):
         return slots
     if shift_worker_type(record) != "adduttore":  # Technicians on ADD_ codes keep their rule.
         return slots
-    start = -(-intervals[0][0] // 30) * 30
-    return f"{_clock(start)}-{_clock(start + limit)}"
+    return f"{_clock(intervals[0][0])}-{_clock(intervals[0][0] + limit)}"
+
+
+def adduttore_intervals(record, intervals, slots, limit):
+    """Rebuilt Adduttore days count every punched minute; others keep the INAZ slots."""
+    from app.modules.presenze.services.shift_recognized_time import shift_recognized_intervals
+
+    rebuilt = adduttore_slots(record, intervals, slots, limit)
+    return (intervals, True) if rebuilt != slots else shift_recognized_intervals(intervals, slots, limit)
 
 
 def adduttore_shift_quality(values, record, punches):

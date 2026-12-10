@@ -92,7 +92,7 @@ def test_shift_voucher_keeps_punched_span_after_october():
     serra = simple("adduttore", [punch("07:44", "14:45")], teo_minutes=420)
     serra.work_date, serra.schedule_code = date(2026, 11, 6), "ADD_8"
     serra.raw_payload_json = {"detail_time_slots": "10:30 - 17:30"}
-    assert shift_quality(serra, serra.shift_punches).missing_minutes == 15
+    assert shift_quality(serra, serra.shift_punches).missing_minutes == 0  # 10/12/2026: counted from the first entry
     assert shift_meal_voucher(serra)
     serra.shift_punches = [punch("07:44", "14:43")]
     assert not shift_meal_voucher(serra)
