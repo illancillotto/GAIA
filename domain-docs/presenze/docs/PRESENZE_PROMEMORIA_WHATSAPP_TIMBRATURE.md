@@ -92,6 +92,12 @@ READ/DELIVERED non vengono retrocesse da callback tardive FAILED.
 Motivi di scarto: `operator_not_linked`, `operator_profile_missing`, `operator_disabled`,
 `opted_out`, `phone_missing`, `phone_invalid` (restituiti nel report del job e nel log).
 
+`operator_disabled` dipende solo da `operator_profile.is_active`. Fino al 2026-12-10 serviva
+anche l'utente GAIA attivo (`application_users.is_active`): 94 dei 183 collaboratori attivi
+con giornaliere da novembre hanno l'utente disattivato perché non entrano in GAIA, e nessun
+promemoria o avviso li raggiungeva. L'utente resta disattivato e non può accedere; chi ha
+lasciato il CBO è escluso dal collaboratore non attivo in INAZ.
+
 ## Ritmo di invio (`services/punch_reminder_dispatch.py`)
 
 | Parametro | Variabile | Default |
