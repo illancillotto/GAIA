@@ -187,6 +187,10 @@ def test_reminder_input_marks_validated_and_justified_days(db: Session) -> None:
     assert job.reminder_input(to_justify, collaborator, ()).justified_absence is False
     assert job.reminder_input(mismatch, collaborator, ()).application_user_id is None
     assert job.load_reminder_contacts(db, [None]) == {}
+    login_disabled = _user(db, "operaio")
+    login_disabled.is_active = False
+    db.flush()
+    assert job.load_reminder_contacts(db, [login_disabled.id])[login_disabled.id].active is True
     assert job._punches_by_record(db, []) == {}
 
 

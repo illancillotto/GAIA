@@ -254,11 +254,11 @@ def load_reminder_contacts(
         .join(ApplicationUser, ApplicationUser.id == OperatorProfile.user_id)
         .where(OperatorProfile.user_id.in_(ids))
     ).all()
+    # Conta il profilo operatore, non l'accesso a GAIA: molti operai hanno l'utente
+    # disattivato perché non entrano in GAIA, ma restano collaboratori attivi in INAZ.
     return {
-        profile.user_id: ReminderContact(
-            profile.user_id, profile.phone, profile.is_active and user.is_active
-        )
-        for profile, user in rows
+        profile.user_id: ReminderContact(profile.user_id, profile.phone, profile.is_active)
+        for profile, _user in rows
     }
 
 
