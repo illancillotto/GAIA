@@ -269,6 +269,24 @@ invio in `presenze_anomaly_emails`. Regole:
 - connessione caduta durante l'invio: riga `UNKNOWN` e comando chiuso con
   `GAIA_EMAIL_OUTCOME_UNCERTAIN`, mai ripetuto in automatico.
 
+### Prova avvisi dalla console GATE (dal 2026-12-10)
+
+HR e super admin GATE hanno il pulsante "Prova avvisi" nella barra delle
+Giornaliere. Scrivono un numero o una mail e GATE accoda `send_notice_test`
+(`payload.channel` = `whatsapp` o `email`, con `phone` o `email`). Il poller
+degli avvisi lo esegue in `gate_notice_test_command.py`:
+
+- WhatsApp parte sempre via WAHA, anche con il provider in `dry_run`: serve a
+  provare il canale prima di accenderlo per i collaboratori. Gli avvisi veri
+  restano simulati finche il provider e `dry_run`;
+- numero e mail non vengono salvati su nessun collaboratore e la prova non
+  entra nello storico WhatsApp;
+- con un invio di promemoria in corso la prova resta in coda;
+- numero senza WhatsApp, WAHA non configurato o rifiuto: `GAIA_WHATSAPP_REFUSED`;
+  SMTP disattivato: `GAIA_EMAIL_FAILED`; dati non validi: `GAIA_TEST_INVALID`;
+- invio interrotto: `GAIA_WHATSAPP_OUTCOME_UNCERTAIN` o
+  `GAIA_EMAIL_OUTCOME_UNCERTAIN`, mai ripetuto.
+
 ### Console WhatsApp
 
 #### Modificare la fascia oraria
