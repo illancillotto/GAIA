@@ -58,6 +58,8 @@ class YearUpdate(Body):
     amount_source: Text | None = None
     act_reference: Text | None = None
     notice_text: NoticeText | None = None
+    notice_text_ente: NoticeText | None = None
+    notice_text_privato: NoticeText | None = None
     payment_text: NoticeText | None = None
     scope: Literal["all", "private"] | None = None
 
@@ -110,7 +112,7 @@ class ReasonInput(Body):
 
 class Classification(Body):
     tax_code: TaxCode
-    private: bool
+    category: Literal["comune", "ente", "privato"]
 
 
 class ClassificationInput(Body):
@@ -148,6 +150,11 @@ class SubjectsInput(Body):
 
     tax_codes: list[Annotated[str, StringConstraints(min_length=11, max_length=16)]] | None = None
     confirm: bool = False
+
+
+class ProvinceInput(Body):
+    province: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
+    reason: Text
 
 
 class PecDecisionInput(Body):

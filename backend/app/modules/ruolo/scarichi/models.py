@@ -36,7 +36,10 @@ class ScarichiYear(Base):
     amount_source: Mapped[str | None] = mapped_column(Text)
     act_reference: Mapped[str | None] = mapped_column(Text)
     # Texts written by the office: GAIA never supplies legal wording of its own.
+    # One text per kind of recipient: notice_text is the one for the Comuni.
     notice_text: Mapped[str | None] = mapped_column(Text)
+    notice_text_ente: Mapped[str | None] = mapped_column(Text)
+    notice_text_privato: Mapped[str | None] = mapped_column(Text)
     payment_text: Mapped[str | None] = mapped_column(Text)
     # Administrative clearance, distinct from the technical approval of a run.
     notices_cleared: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -60,6 +63,11 @@ class ScarichiPayer(Base):
     """Obliged party as known for one year; subject_id links the Utenze registry."""
 
     __tablename__ = "ruolo_scarichi_payers"
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('comune', 'ente', 'privato')", name="ck_scarichi_payer_category"
+        ),
+    )
 
     year: Mapped[int] = mapped_column(ForeignKey("ruolo_scarichi_years.year"), primary_key=True)
     tax_code: Mapped[str] = mapped_column(String(16), primary_key=True)
@@ -76,7 +84,9 @@ class ScarichiPayer(Base):
     hold_reason: Mapped[str | None] = mapped_column(Text)
     requested_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     requested_reference: Mapped[str | None] = mapped_column(Text)
-    # Decided by an operator; None means not classified yet.
+    # Decided by an operator; None means not classified yet. private follows the
+    # category (privato) and stays for the years charged to private payers only.
+    category: Mapped[str | None] = mapped_column(String(10))
     private: Mapped[bool | None] = mapped_column(Boolean)
 
 

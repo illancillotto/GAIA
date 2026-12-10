@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { sendScarichi } from "@/lib/ruolo-scarichi-api";
-import type { RunPayer, ScarichiRun, ScarichiYear, SimulatedPayer, Simulation } from "@/types/ruolo-scarichi";
+import type { PayerCategory, RunPayer, ScarichiRun, ScarichiYear, SimulatedPayer, Simulation } from "@/types/ruolo-scarichi";
 import { ErrorNote, euro, message, squareMetres, useCommand, useResource, type Access } from "./shared";
 
 export const DASHBOARD_YEARS = [2021, 2022, 2023, 2024, 2025, 2026];
@@ -23,10 +23,16 @@ function italian(value: string | null): string {
   return value === null ? "" : Number(value).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true });
 }
 
-/** Only a proposal: the operator confirms every public or private choice. */
-export function proposedPrivate(name: string): boolean {
-  return !/^comune\b/i.test(name.trim());
+const PUBLIC_BODY = /^(ministero|regione|provincia|prefettura|consorzio industriale|unione dei comuni|azienda sanitaria|asl|agenzia|universit|camera di commercio)/i;
+
+/** Only a proposal from the name: the operator confirms every choice. */
+export function proposedCategory(name: string): PayerCategory {
+  const clean = name.trim();
+  if (/^comune\b/i.test(clean)) return "comune";
+  return PUBLIC_BODY.test(clean) ? "ente" : "privato";
 }
+
+const CATEGORIES: [PayerCategory, string][] = [["comune", "Comune"], ["ente", "Ente"], ["privato", "Privato"]];
 
 function Tip({ text }: { text: string }) {
   return <span role="img" aria-label={text} title={text} className="ml-1 inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-600">i</span>;
@@ -38,7 +44,7 @@ export function yearStatus(row: ScarichiYear): Status {
   const approved = row.runs.find((run) => run.id === row.approved_run_id);
   if (row.areas === 0) return { label: "Dati mancanti", tone: "idle", tip: "Nessuna superficie: carica l'Excel dalla scheda Annualità." };
   if (row.unverified > 0) return { label: `${row.unverified} da verificare`, tone: "warn", tip: "Superfici o indici copiati o modificati: vanno segnati come verificati prima dell'approvazione." };
-  if (row.scope === "private" && row.unclassified > 0) return { label: `${row.unclassified} da classificare`, tone: "warn", tip: "Indica nel dettaglio chi è pubblico e chi è privato." };
+  if (row.scope === "private" && row.unclassified > 0) return { label: `${row.unclassified} da classificare`, tone: "warn", tip: "Indica nel dettaglio chi è Comune, altro ente o privato." };
   if (approved) return { label: `Approvato v${approved.version}`, tone: "done", tip: "Il riparto approvato è la base degli avvisi." };
   if (row.runs[0]?.status === "calculated") return { label: `Calcolato v${row.runs[0].version}`, tone: "info", tip: "Riparto salvato, da approvare." };
   return { label: "Da calcolare", tone: "idle", tip: "Scrivi la cifra, fonte e atto, poi calcola." };
@@ -175,7 +181,7 @@ type DetailProps = { access: Access; row: ScarichiYear; preview: Simulation | nu
 function PayersDetail({ access, row, preview, revision, onChange }: DetailProps) {
   return <section aria-label={`Dettaglio ${row.year}`} className="space-y-3 rounded-[28px] border border-[#d8dfd3] bg-white p-5 shadow-panel">
     <h2 className="text-lg font-semibold text-slate-900">Soggetti {row.year}</h2>
-    {preview && <PayerList access={access} row={row} classify={row.scope === "private"} payers={preview.payers} total={preview.weighted_total} onChange={onChange} />}
+    {preview && <PayerList access={access} row={row} payers={preview.payers} total={preview.weighted_total} onChange={onChange} />}
     {!preview && row.approved_run_id && <ApprovedList access={access} row={row} id={row.approved_run_id} revision={revision} onChange={onChange} />}
     {!preview && !row.approved_run_id && <p className="text-sm text-slate-600">Scrivi la cifra da ripartire per vedere le quote.</p>}
   </section>;
@@ -185,23 +191,23 @@ function ApprovedList({ access, row, id, revision, onChange }: { access: Access;
   const { data, error } = useResource<ScarichiRun>(access.token, `/runs/${id}`, revision);
   if (!data) return <ErrorNote error={error} />;
   const total = String(data.payers.reduce((sum, payer) => sum + Number(payer.weighted), 0));
-  return <PayerList access={access} row={row} classify={false} payers={data.payers} total={total} onChange={onChange} />;
+  return <PayerList access={access} row={row} payers={data.payers} total={total} onChange={onChange} />;
 }
 
-type ListProps = { access: Access; row: ScarichiYear; classify: boolean; payers: AnyPayer[]; total: string; onChange: () => void };
+type ListProps = { access: Access; row: ScarichiYear; payers: AnyPayer[]; total: string; onChange: () => void };
 
 type AnyPayer = RunPayer | SimulatedPayer;
 
-const knownClass = (payer: AnyPayer) => ("private" in payer ? payer.private : null);
+const knownClass = (payer: AnyPayer) => payer.category ?? null;
 
-/** Public or private choices: saved ones, the operator's changes, otherwise GAIA's proposal. */
+/** Comune, ente or privato: saved choices, the operator's changes, otherwise GAIA's proposal. */
 function useClassification(payers: AnyPayer[]) {
-  const [choice, setChoice] = useState<Record<string, boolean>>({});
-  const effective = (payer: AnyPayer) => choice[payer.tax_code] ?? knownClass(payer) ?? proposedPrivate(payer.name);
+  const [choice, setChoice] = useState<Record<string, PayerCategory>>({});
+  const effective = (payer: AnyPayer) => choice[payer.tax_code] ?? knownClass(payer) ?? proposedCategory(payer.name);
   const changed = (payer: AnyPayer) => payer.tax_code in choice && choice[payer.tax_code] !== knownClass(payer);
   const pending = payers.filter((payer) => knownClass(payer) === null || changed(payer));
   const proposed = (payer: AnyPayer) => knownClass(payer) === null && !(payer.tax_code in choice);
-  const pick = (code: string, value: boolean) => setChoice((current) => ({ ...current, [code]: value }));
+  const pick = (code: string, value: PayerCategory) => setChoice((current) => ({ ...current, [code]: value }));
   return { effective, pending, proposed, pick };
 }
 
@@ -210,41 +216,42 @@ function visible(payers: AnyPayer[], filter: string): AnyPayer[] {
   return payers.filter((payer) => !needle || `${payer.name} ${payer.tax_code}`.toLowerCase().includes(needle)).sort((a, b) => Number(b.amount) - Number(a.amount));
 }
 
-function PayerList({ access, row, classify, payers, total, onChange }: ListProps) {
+function PayerList({ access, row, payers, total, onChange }: ListProps) {
   const command = useCommand(onChange);
   const [filter, setFilter] = useState("");
   const classes = useClassification(payers);
   const { pending } = classes;
-  const save = () => void command.run(() => sendScarichi(access.token, "PUT", `/years/${row.year}/classification`, { reason: "Dashboard riparto: pubblici e privati", items: pending.map((payer) => ({ tax_code: payer.tax_code, private: classes.effective(payer) })) }));
+  const save = () => void command.run(() => sendScarichi(access.token, "PUT", `/years/${row.year}/classification`, { reason: "Dashboard riparto: Comuni, enti e privati", items: pending.map((payer) => ({ tax_code: payer.tax_code, category: classes.effective(payer) })) }));
+  const editable = access.canApprove && !row.closed;
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-2">
       <input aria-label="Cerca soggetto" placeholder="Cerca nome o codice fiscale" value={filter} onChange={(event) => setFilter(event.target.value)} className="form-control w-64" />
-      {classify && access.canApprove && pending.length > 0 && <button type="button" className="btn-primary" disabled={command.busy} onClick={save}>Salva pubblici e privati ({pending.length})</button>}
-      {classify && <span className="text-xs text-slate-500">In corsivo le proposte di GAIA (Comuni pubblici), da confermare.</span>}
+      {editable && pending.length > 0 && <button type="button" className="btn-primary" disabled={command.busy} onClick={save}>Salva classificazione ({pending.length})</button>}
+      <span className="text-xs text-slate-500">La classe sceglie il testo dell&apos;avviso e vale anche per gli altri anni ancora da classificare. In corsivo le proposte di GAIA, da confermare.</span>
     </div>
     <ErrorNote error={command.error} />
     <div className="max-h-[55vh] overflow-auto"><table className="data-table table-scroll">
-      <thead><tr><th scope="col">Soggetto</th>{classify && <th scope="col">Pubblico / privato</th>}<th scope="col">Superficie</th><th scope="col">Peso</th><th scope="col">Quota</th></tr></thead>
-      <tbody>{visible(payers, filter).map((payer) => <PayerRow key={payer.tax_code} payer={payer} total={total} classify={classify} enabled={access.canApprove} classes={classes} />)}</tbody>
+      <thead><tr><th scope="col">Soggetto</th><th scope="col">Comune / ente / privato</th><th scope="col">Superficie</th><th scope="col">Peso</th><th scope="col">Quota</th></tr></thead>
+      <tbody>{visible(payers, filter).map((payer) => <PayerRow key={payer.tax_code} payer={payer} total={total} privateOnly={row.scope === "private"} enabled={editable} classes={classes} />)}</tbody>
     </table></div>
   </div>;
 }
 
-type RowProps = { payer: AnyPayer; total: string; classify: boolean; enabled: boolean; classes: ReturnType<typeof useClassification> };
+type RowProps = { payer: AnyPayer; total: string; privateOnly: boolean; enabled: boolean; classes: ReturnType<typeof useClassification> };
 
-function PayerRow({ payer, total, classify, enabled, classes }: RowProps) {
-  const skipped = classify && !classes.effective(payer);
+function PayerRow({ payer, total, privateOnly, enabled, classes }: RowProps) {
+  const skipped = privateOnly && classes.effective(payer) !== "privato";
   return <tr className={skipped ? "text-slate-400" : ""}>
     <td>{payer.name}<br /><small>{payer.tax_code}</small></td>
-    {classify && <td><Choice payer={payer} value={classes.effective(payer)} proposed={classes.proposed(payer)} enabled={enabled} onPick={(value) => classes.pick(payer.tax_code, value)} /></td>}
+    <td><Choice payer={payer} value={classes.effective(payer)} proposed={classes.proposed(payer)} enabled={enabled} onPick={(value) => classes.pick(payer.tax_code, value)} /></td>
     <td>{squareMetres(payer.surface)}</td>
     <td>{(Number(payer.weighted) * 100 / Number(total)).toLocaleString("it-IT", { maximumFractionDigits: 2 })}%</td>
     <td>{euro(payer.amount)}{skipped && <small className="block">non richiesta</small>}</td>
   </tr>;
 }
 
-function Choice({ payer, value, proposed, enabled, onPick }: { payer: RunPayer; value: boolean; proposed: boolean; enabled: boolean; onPick: (value: boolean) => void }) {
-  return <span role="group" aria-label={`Classe di ${payer.name}`} className={`inline-flex overflow-hidden rounded-lg border border-slate-300 text-xs ${proposed ? "italic" : ""}`}>
-    {([[false, "Pubblico"], [true, "Privato"]] as const).map(([option, label]) => <button key={label} type="button" aria-pressed={value === option} disabled={!enabled} onClick={() => onPick(option)} className={`px-2 py-1 ${value === option ? "bg-[#1d4e35] text-white" : "bg-white text-slate-700"}`}>{label}</button>)}
+function Choice({ payer, value, proposed, enabled, onPick }: { payer: RunPayer; value: PayerCategory; proposed: boolean; enabled: boolean; onPick: (value: PayerCategory) => void }) {
+  return <span role="group" aria-label={`Classe di ${payer.name}`} title={proposed ? "Proposta di GAIA dal nome: da confermare" : undefined} className={`inline-flex overflow-hidden rounded-lg border border-slate-300 text-xs ${proposed ? "italic" : ""}`}>
+    {CATEGORIES.map(([option, label]) => <button key={label} type="button" aria-pressed={value === option} disabled={!enabled} onClick={() => onPick(option)} className={`px-2 py-1 ${value === option ? "bg-[#1d4e35] text-white" : "bg-white text-slate-700"}`}>{label}</button>)}
   </span>;
 }

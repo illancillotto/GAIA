@@ -317,6 +317,42 @@ def test_office_texts_are_filled_for_each_recipient(api):
     assert document._filled("{nome}", notice, []) == "{totale}"
 
 
+def test_each_kind_of_recipient_receives_its_own_text(api):
+    call = api.call
+    api.approved(2024)
+    call("PUT", "/years/2024/clearance", json={"cleared": True, "note": "nota finta"})
+    texts = {
+        "notice_text": "Testo Comuni",
+        "notice_text_privato": "Testo privati",
+        "payment_text": "Pagamento finto",
+        **WHY,
+    }
+    call("PATCH", "/years/2024", json=texts)
+    with api.session() as db:
+        db.get(ScarichiPayer, (2024, ROADS)).category = None
+        db.commit()
+    drafts = {
+        code: call("POST", "/notices", json=_notice(2024, tax_code=code))["items"][0]["id"]
+        for code in (TOWN, PERSON, ROADS)
+    }
+    shown = {code: call("GET", f"/notices/{id_}/pdf").text for code, id_ in drafts.items()}
+    assert "Testo Comuni" in shown[TOWN] and "Testo privati" not in shown[TOWN]
+    assert "Testo privati" in shown[PERSON] and "Testo Comuni" not in shown[PERSON]
+    assert "Contribuente da classificare" in shown[ROADS]
+
+    finalize = f"/notices/{drafts[ROADS]}/finalize"
+    assert "Classificare" in call("POST", finalize, 409, json=WHY)["detail"]
+    kind = {"items": [{"tax_code": ROADS, "category": "ente"}], **WHY}
+    call("PUT", "/years/2024/classification", json=kind)
+    assert "per gli altri enti" in call("POST", finalize, 409, json=WHY)["detail"]
+    call("PATCH", "/years/2024", json={"notice_text_ente": "Testo enti", **WHY})
+    assert call("POST", finalize, json=WHY)["status"] == "final"
+    assert "Testo enti" in call("GET", f"/notices/{drafts[ROADS]}/pdf").text
+    run = call("GET", "/years/2024")["runs"][0]["id"]
+    payers = call("GET", f"/runs/{run}")["payers"]
+    assert {row["tax_code"]: row["category"] for row in payers}[ROADS] == "ente"
+
+
 def test_holds_previous_requests_and_missing_runs_block_notices(api):
     call = api.call
     api.approved(2024)
@@ -362,9 +398,11 @@ def test_migration_matches_the_models(engine):
     # Poste items reference the notices: their source column goes and comes back first.
     poste = load_python_file(folder, "20261209_1300_poste_scarichi_source.py")
     private = load_python_file(folder, "20261210_1000_scarichi_privati.py")
+    kinds = load_python_file(folder, "20261210_1200_scarichi_categorie.py")
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):
+            kinds.downgrade()
             private.downgrade()
             poste.downgrade()
             sending.downgrade()
@@ -373,6 +411,7 @@ def test_migration_matches_the_models(engine):
             sending.upgrade()
             poste.upgrade()
             private.upgrade()
+            kinds.upgrade()
         names = {table.name for table in TABLES}
         changes = compare_metadata(context, metadata())
         assert not [change for change in changes if any(name in str(change) for name in names)]

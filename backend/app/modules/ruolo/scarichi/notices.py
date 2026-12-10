@@ -131,33 +131,61 @@ def create(db: Session, body: schemas.NoticeInput, actor_id: int) -> dict:
     return {"items": [_draft(db, body.tax_code, group, body.layout, actor_id) for group in groups]}
 
 
+def category(db: Session, tax_code: str, years: list[int]) -> str | None:
+    """The kind of recipient, when every year of the notice agrees on it."""
+    found = {
+        db.scalar(
+            select(ScarichiPayer.category).where(
+                ScarichiPayer.year == year, ScarichiPayer.tax_code == tax_code
+            )
+        )
+        for year in years
+    }
+    return found.pop() if len(found) == 1 else None
+
+
 def _render(db: Session, notice: ScarichiNotice) -> None:
+    notice.pdf = document.render(notice, _pages(db, notice))
+    notice.sha256 = sha256(notice.pdf).hexdigest()
+    db.flush()
+
+
+def _pages(db: Session, notice: ScarichiNotice) -> list[tuple]:
+    """Each year with its run and quota, read with the text meant for this recipient."""
     positions = _positions(db, notice.id)
-    pages = [
+    kind = category(db, notice.tax_code, [row.year for row in positions])
+    return [
         (
-            lock_year(db, row.year, editable=False),
+            document.RecipientYear(lock_year(db, row.year, editable=False), kind),
             db.get(ScarichiRun, row.run_id),
             db.get(ScarichiRunPayer, (row.run_id, notice.tax_code)),
         )
         for row in positions
     ]
-    notice.pdf = document.render(notice, pages)
-    notice.sha256 = sha256(notice.pdf).hexdigest()
-    db.flush()
+
+
+def _ready(db: Session, notice: ScarichiNotice, positions) -> None:
+    """Clearance, the office texts for this kind of recipient and a current run."""
+    years = [lock_year(db, row.year) for row in positions]
+    for year in years:
+        if not year.notices_cleared:
+            raise Conflict(f"{year.year}: emissione avvisi non autorizzata dall'ufficio")
+    kind = category(db, notice.tax_code, [year.year for year in years])
+    if kind is None:
+        raise Conflict("Classificare il contribuente come Comune, altro ente o privato")
+    for year, row in zip(years, positions, strict=True):
+        if not getattr(year, document.NOTICE_TEXTS[kind]) or not year.payment_text:
+            missing = document.RECIPIENTS[kind]
+            raise Conflict(f"{row.year}: testo dell'avviso {missing} o pagamento mancanti")
+        if _payable(db, row.year, notice.tax_code).run_id != row.run_id:
+            raise Conflict(f"{row.year}: riparto superato, annullare e rigenerare l'avviso")
 
 
 def finalize(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
     """Numbers the notice and freezes the document with its maps and area details."""
     notice = require(db, ScarichiNotice, notice_id, "Avviso")
     positions = _positions(db, notice_id)
-    for row in positions:
-        year = lock_year(db, row.year)
-        if not year.notices_cleared:
-            raise Conflict(f"{row.year}: emissione avvisi non autorizzata dall'ufficio")
-        if not year.notice_text or not year.payment_text:
-            raise Conflict(f"{row.year}: testo dell'avviso o modalità di pagamento mancanti")
-        if _payable(db, row.year, notice.tax_code).run_id != row.run_id:
-            raise Conflict(f"{row.year}: riparto superato, annullare e rigenerare l'avviso")
+    _ready(db, notice, positions)
     db.refresh(notice)
     if notice.status != "draft":
         raise Conflict("Solo una bozza può diventare definitiva")

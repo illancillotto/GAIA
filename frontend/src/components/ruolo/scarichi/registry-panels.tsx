@@ -7,6 +7,23 @@ import type { AuditRow, ScarichiIndex, ScarichiPayer } from "@/types/ruolo-scari
 import { Card, ErrorNote, euro, FieldsForm, Table, useCommand, useResource } from "./shared";
 import type { DetailProps } from "./year-detail";
 
+/** Identity, address as Poste needs it (province included), holds and earlier requests. */
+function payerFields(current: ScarichiPayer | null) {
+  return [
+    ...(current ? [] : [{ name: "tax_code", label: "CF/P.IVA", required: true }]),
+    { name: "name", label: "Denominazione", value: current?.name, required: true },
+    { name: "pec", label: "PEC", value: current?.pec },
+    { name: "address", label: "Indirizzo", value: current?.address },
+    { name: "city", label: "Comune", value: current?.city },
+    { name: "cap", label: "CAP", value: current?.cap },
+    { name: "province", label: "Provincia (sigla, es. OR)", value: current?.province },
+    { name: "hold_reason", label: "Motivo di sospensione", value: current?.hold_reason },
+    { name: "requested_amount", label: "Importo già richiesto fuori da GAIA", value: current?.requested_amount },
+    { name: "requested_reference", label: "Riferimento della richiesta", value: current?.requested_reference },
+    { name: "reason", label: "Motivo della modifica", required: true },
+  ];
+}
+
 export function PayersPanel({ access, detail, onChange }: DetailProps) {
   const command = useCommand(onChange);
   const [editing, setEditing] = useState<ScarichiPayer | "new" | null>(null);
@@ -32,18 +49,7 @@ export function PayersPanel({ access, detail, onChange }: DetailProps) {
       </tr>)}
     </Table>
     {access.canManage && <button type="button" className="btn-secondary" onClick={() => setEditing("new")}>Nuovo contribuente</button>}
-    {editing && <FieldsForm key={current?.tax_code ?? "new"} label="Salva contribuente" busy={command.busy} onSubmit={save} fields={[
-      ...(current ? [] : [{ name: "tax_code", label: "CF/P.IVA", required: true }]),
-      { name: "name", label: "Denominazione", value: current?.name, required: true },
-      { name: "pec", label: "PEC", value: current?.pec },
-      { name: "address", label: "Indirizzo", value: current?.address },
-      { name: "city", label: "Comune", value: current?.city },
-      { name: "cap", label: "CAP", value: current?.cap },
-      { name: "hold_reason", label: "Motivo di sospensione", value: current?.hold_reason },
-      { name: "requested_amount", label: "Importo già richiesto fuori da GAIA", value: current?.requested_amount },
-      { name: "requested_reference", label: "Riferimento della richiesta", value: current?.requested_reference },
-      { name: "reason", label: "Motivo della modifica", required: true },
-    ]} />}
+    {editing && <FieldsForm key={current?.tax_code ?? "new"} label="Salva contribuente" busy={command.busy} onSubmit={save} fields={payerFields(current)} />}
   </Card>;
 }
 

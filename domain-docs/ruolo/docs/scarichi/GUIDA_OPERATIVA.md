@@ -22,11 +22,28 @@ Con **Solo privati** attivo (previsto per il 2021) il riparto si calcola su tutt
 soggetti, come se pagassero tutti, ma si richiede la quota ai soli privati. La parte
 dei pubblici è mostrata come «Quota pubblici» e non viene richiesta né distribuita.
 
-Prima del calcolo ogni soggetto va classificato nel dettaglio dell'anno con
-**Pubblico** o **Privato**. GAIA propone pubblici i soli nomi che iniziano con
-«Comune», in corsivo: è una proposta e non vale finché non premi
-**Salva pubblici e privati**. Cambiare una classificazione dopo il calcolo
-richiede di ricalcolare prima di approvare.
+Prima del calcolo ogni soggetto va classificato (vedi sotto). Cambiare una
+classificazione dopo il calcolo richiede di ricalcolare prima di approvare.
+
+### Comuni, altri enti e privati
+
+Nel dettaglio di ogni anno, accanto a ciascun soggetto, scegli **Comune**, **Ente**
+(altro ente pubblico) o **Privato** (persone e imprese), poi premi
+**Salva classificazione (N)**. La classe serve a due cose:
+
+- sceglie il testo dell'avviso: Comuni, altri enti e privati ricevono ciascuno il
+  proprio testo, scritto dall'ufficio in **Dati e atti**;
+- negli anni **Solo privati** decide chi paga.
+
+Le scelte in corsivo sono proposte di GAIA dal nome: «Comune …» come Comune;
+Ministero, Regione, Provincia, Prefettura, Consorzio industriale e simili come ente;
+tutti gli altri come privati. Non valgono finché non salvi. Le società a
+partecipazione pubblica (per esempio gestori di acqua, strade o ferrovie) risultano
+proposte come privati: decide l'ufficio.
+
+Una scelta salvata vale anche negli altri anni aperti in cui lo stesso soggetto
+non è ancora classificato o aveva la stessa classe: si classifica una volta, di
+solito sul 2024. Gli anni chiusi e le scelte diverse già fatte non cambiano.
 
 ## Preparare un'annualità
 
@@ -91,7 +108,9 @@ Una riga con `{firma}` separa il blocco della firma, stampato a destra. Altre pa
 graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 
 La bozza riporta la filigrana. Per il definitivo servono autorizzazione
-dell'anno, testo dell'avviso, modalità di pagamento e riparto ancora valido.
+dell'anno, classe del contribuente (Comune, ente o privato, uguale in tutti gli anni
+dell'avviso), il testo dell'avviso per quella classe, modalità di pagamento e
+riparto ancora valido.
 Al definitivo GAIA assegna il numero avviso (`2` + anno di emissione +
 annualità + progressivo) e congela mappe e dettaglio aree del contribuente.
 Il protocollo si assegna fuori da GAIA; registrarlo inserisce l'avviso nel
@@ -136,6 +155,9 @@ inviato non si può più annullare.
 | «Chromium non disponibile» | Verifica il browser nel container backend |
 | «PEC da decidere» | Scegli la PEC in Invii → Destinatari |
 | «Contribuente senza PEC» | Usa la raccomandata |
+| Indirizzo postale «Incompleto» | Leggi «Manca: …» in Invii → Destinatari; per la provincia usa *Usa provincia XX* o la scheda del contribuente |
+| «Classificare il contribuente come Comune, altro ente o privato» | Classificalo nel dettaglio dell'anno, scheda Riparto |
+| «testo dell'avviso per gli altri enti (o per i privati) … mancanti» | Inserisci quel testo in Dati e atti |
 | «allegati oltre 70 MB non riducibili» | Ghostscript manca nel container backend: ricostruisci l'immagine |
 | Lotto Poste rifiutato oltre 7 MB | Usa la PEC o crea il lotto senza mappe |
 | «Scegliere l'account Poste del lotto» | Indica l'account Posta Online |
@@ -146,7 +168,10 @@ inviato non si può più annullare.
 2. Migrazioni `20261207_1000`, poi `20261209_1200` e `20261209_1300` per gli
    invii (nuove colonne e tabelle; `batch_item_id` delle prenotazioni Poste
    diventa facoltativo); `20261210_1000` per la dashboard (`scope` dell'anno,
-   `private` del contribuente; valori nulli, nessun dato riscritto).
+   `private` del contribuente; valori nulli, nessun dato riscritto); `20261210_1200`
+   per Comuni, enti e privati (`category` del contribuente, testi
+   `notice_text_ente` e `notice_text_privato` dell'anno; i contribuenti già privati
+   diventano `privato`, i pubblici tornano da classificare).
 3. Per la PEC: aggiungere `scarichi` agli `allowed_modules` dell'account PEC e
    verificare il limite di dimensione del gestore (fino a ~135 MB di messaggio).
 4. `make bootstrap-sections` per i tre permessi.

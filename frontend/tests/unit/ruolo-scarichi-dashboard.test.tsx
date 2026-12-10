@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ScarichiPage from "@/app/ruolo/scarichi/page";
-import { parseAmount, proposedPrivate, yearStatus } from "@/components/ruolo/scarichi/dashboard";
+import { parseAmount, proposedCategory, yearStatus } from "@/components/ruolo/scarichi/dashboard";
 import type { ScarichiYear, Simulation } from "@/types/ruolo-scarichi";
 
 // Synthetic data: every name, code and amount is invented.
@@ -13,7 +13,7 @@ vi.mock("@/lib/use-session-bootstrap", () => ({ useSessionBootstrap: session }))
 vi.mock("@/components/ruolo/module-page", () => ({ RuoloModulePage: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 
 const BASE: ScarichiYear = {
-  year: 2024, closed: false, amount: "2000", amount_source: "Rendiconto finto", act_reference: "Atto finto", notice_text: null, payment_text: null,
+  year: 2024, closed: false, amount: "2000", amount_source: "Rendiconto finto", act_reference: "Atto finto", notice_text: null, notice_text_ente: null, notice_text_privato: null, payment_text: null,
   notices_cleared: false, clearance_note: null, areas: 3, unverified: 0, surface: "12000", payers: 3, held: 0,
   runs: [{ id: "r1", version: 1, status: "calculated", amount: "2000", allocated: "2000" }], approved_run_id: null, scope: "all", unclassified: 0,
 };
@@ -25,9 +25,9 @@ const APPROVED: ScarichiYear = {
 };
 const EMPTY: ScarichiYear = { ...BASE, year: 2026, areas: 0, amount: null, runs: [] };
 const PAYERS = [
-  { tax_code: "80000000011", name: "Comune Finto", surface: "2000", weighted: "54000", amount: "1080", private: null },
-  { tax_code: "00000000022", name: "Ente Strade", surface: "4000", weighted: "40000", amount: "800", private: false },
-  { tax_code: "RSSMRA80A01H501U", name: "Rossi Mario", surface: "6000", weighted: "6000", amount: "120", private: true },
+  { tax_code: "80000000011", name: "Comune Finto", surface: "2000", weighted: "54000", amount: "1080", private: null, category: null },
+  { tax_code: "00000000022", name: "Ente Strade", surface: "4000", weighted: "40000", amount: "800", private: false, category: "ente" as const },
+  { tax_code: "RSSMRA80A01H501U", name: "Rossi Mario", surface: "6000", weighted: "6000", amount: "120", private: true, category: "privato" as const },
 ];
 const SIMULATION: Simulation = {
   year: 2024, scope: "all", amount: "2000", weighted_total: "100000", allocated: "2000", residual: "0", coefficient: "0.02", charged: "2000", unclassified: 0, payers: PAYERS,
@@ -87,8 +87,10 @@ describe("helpers", () => {
   });
 
   it("proposes only towns as public", () => {
-    expect(proposedPrivate(" Comune Finto")).toBe(false);
-    expect(proposedPrivate("Comunello srl")).toBe(true);
+    expect(proposedCategory(" Comune Finto")).toBe("comune");
+    expect(proposedCategory("Comunello srl")).toBe("privato");
+    expect(proposedCategory("Ministero Finto")).toBe("ente");
+    expect(proposedCategory("REGIONE FINTA")).toBe("ente");
   });
 
   it("explains the state of a year", () => {
@@ -157,20 +159,20 @@ describe("dashboard", () => {
     expect(api.sendScarichi).not.toHaveBeenCalledWith("token", "PATCH", "/years/2025", expect.anything());
   });
 
-  it("classifies public and private payers from the detail", async () => {
+  it("classifies Comuni, other public bodies and private payers from the detail", async () => {
     render(<ScarichiPage />);
     fireEvent.change(await screen.findByLabelText("Cifra da ripartire 2021"), { target: { value: "2000" } });
     expect(await tile(2021).findByText("Quota pubblici")).toBeInTheDocument();
     fireEvent.click(tile(2021).getByRole("button", { name: "2021" }));
     const detail = within(await screen.findByRole("region", { name: "Dettaglio 2021" }));
     const town = within(detail.getByRole("group", { name: "Classe di Comune Finto" }));
-    expect(town.getByRole("button", { name: "Pubblico" })).toHaveAttribute("aria-pressed", "true");
+    expect(town.getByRole("button", { name: "Comune" })).toHaveAttribute("aria-pressed", "true");
     expect(detail.getAllByText("non richiesta")).toHaveLength(2);
-    fireEvent.click(within(detail.getByRole("group", { name: "Classe di Ente Strade" })).getByRole("button", { name: "Pubblico" }));
-    fireEvent.click(within(detail.getByRole("group", { name: "Classe di Rossi Mario" })).getByRole("button", { name: "Pubblico" }));
-    fireEvent.click(detail.getByRole("button", { name: "Salva pubblici e privati (2)" }));
-    await sent("PUT", "/years/2021/classification", { reason: "Dashboard riparto: pubblici e privati", items: [
-      { tax_code: "80000000011", private: false }, { tax_code: "RSSMRA80A01H501U", private: false },
+    fireEvent.click(within(detail.getByRole("group", { name: "Classe di Ente Strade" })).getByRole("button", { name: "Ente" }));
+    fireEvent.click(within(detail.getByRole("group", { name: "Classe di Rossi Mario" })).getByRole("button", { name: "Ente" }));
+    fireEvent.click(detail.getByRole("button", { name: "Salva classificazione (2)" }));
+    await sent("PUT", "/years/2021/classification", { reason: "Dashboard riparto: Comuni, enti e privati", items: [
+      { tax_code: "80000000011", category: "comune" }, { tax_code: "RSSMRA80A01H501U", category: "ente" },
     ] });
     fireEvent.change(detail.getByLabelText("Cerca soggetto"), { target: { value: "rossi" } });
     expect(detail.queryByText("Ente Strade")).toBeNull();
@@ -183,7 +185,7 @@ describe("dashboard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "2025" }));
     const detail = within(await screen.findByRole("region", { name: "Dettaglio 2025" }));
     expect(await detail.findByText("Ente Strade")).toBeInTheDocument();
-    expect(detail.queryByRole("group")).toBeNull();
+    expect(within(detail.getByRole("group", { name: "Classe di Ente Strade" })).getByRole("button", { name: "Ente" })).toBeDisabled();
     expect(tile(2025).getByText("500,00 €", { exact: false })).toBeInTheDocument();
     expect(tile(2024).getByText(/3 soggetti/)).toBeInTheDocument();
     expect(tile(2024).getByLabelText("Cifra da ripartire 2024")).toBeDisabled();
@@ -212,7 +214,7 @@ describe("dashboard", () => {
     fireEvent.click(tile(2021).getByRole("button", { name: "2021" }));
     const detail = within(await screen.findByRole("region", { name: "Dettaglio 2021" }));
     expect(within(await detail.findByRole("group", { name: "Classe di Comune Finto" })).getByRole("button", { name: "Privato" })).toBeDisabled();
-    expect(detail.queryByRole("button", { name: /Salva pubblici/ })).toBeNull();
+    expect(detail.queryByRole("button", { name: /Salva classificazione/ })).toBeNull();
   });
 
   it("ignores previews overtaken by newer typing and reports failures", async () => {

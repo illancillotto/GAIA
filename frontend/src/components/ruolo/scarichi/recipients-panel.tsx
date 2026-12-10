@@ -47,7 +47,7 @@ export function RecipientsPanel({ access, detail, revision, onChange }: DetailPr
     {access.canManage && <button type="button" className="btn-secondary" disabled={command.busy} onClick={preview}>Crea/collega anagrafiche</button>}
     {plans && <SubjectsPreview plans={plans} busy={command.busy} onConfirm={confirm} onCancel={() => setPlans(null)} />}
     {data && <Table head={["Contribuente", "PEC", "Indirizzo postale", "Allegati", "Azioni"]}>
-      {data.items.map((row) => <RecipientRow key={row.tax_code} row={row} path={path} token={access.token} canApprove={access.canApprove} command={command} />)}
+      {data.items.map((row) => <RecipientRow key={row.tax_code} row={row} path={path} token={access.token} canApprove={access.canApprove} canManage={access.canManage} command={command} />)}
     </Table>}
   </Card>;
 }
@@ -70,9 +70,11 @@ function SubjectsPreview({ plans, busy, onConfirm, onCancel }: { plans: SubjectP
   </section>;
 }
 
-function RecipientRow({ row, path, token, canApprove, command }: { row: ScarichiRecipient; path: string; token: string; canApprove: boolean; command: Command }) {
+type RowProps = { row: ScarichiRecipient; path: string; token: string; canApprove: boolean; canManage: boolean; command: Command };
+
+function RecipientRow({ row, path, token, canApprove, canManage, command }: RowProps) {
   const decide = (use: "excel" | "utenze", reason: string) => void command.run(() => sendScarichi(token, "POST", `${path}/${row.tax_code}/pec`, { use, reason }));
-  const address = [row.address, [row.cap, row.city, row.province].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const province = (reason: string) => void command.run(() => sendScarichi(token, "PUT", `${path}/${row.tax_code}/province`, { province: row.suggested_province, reason }));
   return <tr>
     <td>{row.name}<br /><small>{row.tax_code}</small>{row.hold_reason && <small className="block text-amber-700">Sospeso: {row.hold_reason}</small>}</td>
     <td><Badge status={row.pec_status} />
@@ -80,11 +82,22 @@ function RecipientRow({ row, path, token, canApprove, command }: { row: Scarichi
       {row.utenze_pec && <small className="block">Utenze: {row.utenze_pec}</small>}
       {row.utenze_email && <small className="block">Email: {row.utenze_email}</small>}
     </td>
-    <td>{row.postal_ready ? "Completo" : <span className="text-amber-700">Incompleto</span>}<small className="block">{address || "—"}</small></td>
+    <PostalCell row={row} canManage={canManage} busy={command.busy} onProvince={province} />
     <td>{row.attachments.detail} dettagli · {row.attachments.map} mappe · {row.attachments.other} altri</td>
     <td>{canApprove && row.pec_status === "different" && <div className="flex flex-wrap gap-2">
       <ReasonButton label="Usa PEC Excel" busy={command.busy} onConfirm={(reason) => decide("excel", reason)} />
       <ReasonButton label="Usa PEC Utenze" busy={command.busy} onConfirm={(reason) => decide("utenze", reason)} />
     </div>}</td>
   </tr>;
+}
+
+/** Poste needs the province: GAIA proposes the one of the address town, an editor confirms it. */
+function PostalCell({ row, canManage, busy, onProvince }: { row: ScarichiRecipient; canManage: boolean; busy: boolean; onProvince: (reason: string) => void }) {
+  const address = [row.address, [row.cap, row.city, row.province].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const missing = row.postal_ready ? null : ["via", "CAP", "città", "provincia"].filter((_, index) => ![row.address, row.cap, row.city, row.province][index]);
+  return <td>{missing ? <span className="text-amber-700" title={`Manca: ${missing.join(", ")}`}>Incompleto</span> : "Completo"}
+    <small className="block">{address || "—"}</small>
+    {missing && <small className="block text-amber-700">Manca: {missing.join(", ")}</small>}
+    {canManage && row.suggested_province && <ReasonButton label={`Usa provincia ${row.suggested_province}`} busy={busy} onConfirm={onProvince} />}
+  </td>;
 }
