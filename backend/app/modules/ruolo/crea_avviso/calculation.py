@@ -37,13 +37,19 @@ def _parcel_label(parcel: ParcelOption) -> str:
     return label
 
 
-def _surface(parcel: ParcelOption) -> Decimal:
+def _surface(line: DraftLineIn, parcel: ParcelOption) -> tuple[Decimal, str]:
+    """Operator value first, then the irrigable surface of the utenza, then the cadastral one."""
+    if line.sup_irrigabile_mq is not None:
+        return Decimal(line.sup_irrigabile_mq), "operatore"
     utenza = parcel.utenza
     if utenza is not None and utenza.sup_irrigabile_mq is not None:
-        return Decimal(utenza.sup_irrigabile_mq)
+        return Decimal(utenza.sup_irrigabile_mq), "utenza"
     if parcel.superficie_mq is not None:
-        return Decimal(parcel.superficie_mq)
-    raise errors.Invalid(f"Superficie mancante per la particella {_parcel_label(parcel)}")
+        return Decimal(parcel.superficie_mq), "catasto"
+    raise errors.Invalid(
+        f"Indicare la superficie irrigabile per la particella {_parcel_label(parcel)}",
+        detail={"cat_particella_id": str(parcel.cat_particella_id)},
+    )
 
 
 def _index(line: DraftLineIn, parcel: ParcelOption) -> tuple[Decimal, str]:
@@ -63,7 +69,7 @@ def _pick(override: Decimal | None, computed: Decimal) -> Decimal:
 
 
 def _line(line: DraftLineIn, parcel: ParcelOption, rate: RuoloNoticeRate) -> DraftLineOut:
-    surface = _surface(parcel)
+    surface, surface_source = _surface(line, parcel)
     index, index_source = _index(line, parcel)
     imponibile = round2(surface * index)
     esente = bool(parcel.utenza and parcel.utenza.esente_0648)
@@ -80,6 +86,7 @@ def _line(line: DraftLineIn, parcel: ParcelOption, rate: RuoloNoticeRate) -> Dra
         num_distretto=parcel.num_distretto,
         superficie_mq=parcel.superficie_mq,
         sup_irrigabile_mq=surface,
+        superficie_source=surface_source,
         indice_spese_fisse=index,
         indice_source=index_source,
         imponibile=imponibile,

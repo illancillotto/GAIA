@@ -1,3 +1,4 @@
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -37,3 +38,11 @@ def test_a_parcel_appears_once():
     with pytest.raises(ValidationError, match="piu volte"):
         DraftIn(anno_tributario=2025, subject_id=uuid4(), lines=[line, line])
     assert len(DraftIn(anno_tributario=2025, subject_id=uuid4(), lines=[line]).lines) == 1
+
+
+def test_operator_surface_must_be_positive_square_metres() -> None:
+    line = DraftLineIn(cat_particella_id=uuid4(), sup_irrigabile_mq="1234.5")
+    assert line.sup_irrigabile_mq == Decimal("1234.5")
+    for value in ("0", "-1", "1.234"):
+        with pytest.raises(ValidationError):
+            DraftLineIn(cat_particella_id=uuid4(), sup_irrigabile_mq=value)

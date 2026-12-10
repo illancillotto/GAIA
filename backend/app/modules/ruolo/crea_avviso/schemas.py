@@ -11,6 +11,7 @@ Year = Annotated[int, Field(ge=1990, le=2200)]
 Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 Rate = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=6)]
 Index = Annotated[Decimal, Field(gt=0, max_digits=6, decimal_places=4)]
+Surface = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Optional = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
@@ -25,6 +26,7 @@ SubjectType = Literal["person", "company"]
 DraftStatus = Literal["preview", "draft", "confirmed", "discarded"]
 ConflictReason = Literal["same", "whole_blocks_sub", "sub_blocks_whole"]
 IndexSource = Literal["utenza", "operatore"]
+SurfaceSource = Literal["utenza", "catasto", "operatore"]
 
 
 class _Out(BaseModel):
@@ -157,6 +159,7 @@ class DraftLineIn(BaseModel):
 
     cat_particella_id: UUID
     indice_spese_fisse: Index | None = None
+    sup_irrigabile_mq: Surface | None = None
     override_0648: Money | None = None
     override_0985: Money | None = None
     importo_0668: Money | None = None
@@ -194,6 +197,7 @@ class DraftLineOut(_Out):
     num_distretto: str | None
     superficie_mq: Decimal | None
     sup_irrigabile_mq: Decimal
+    superficie_source: SurfaceSource
     indice_spese_fisse: Decimal
     indice_source: IndexSource
     imponibile: Decimal

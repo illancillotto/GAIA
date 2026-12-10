@@ -25,11 +25,11 @@ const PARCELS = [
 ];
 const LINE = {
   cat_particella_id: "p1", comune_nome: "Arborea", codice_catastale: "A357", sezione_catastale: null, foglio: "5", particella: "10", subalterno: null, num_distretto: "8", superficie_mq: "1000",
-  sup_irrigabile_mq: "900", indice_spese_fisse: "1", indice_source: "utenza", imponibile: "900", esente_0648: false, calc_0648: "2.74", calc_0985: "1.95", importo_0648: "3.00", importo_0985: "1.95", importo_0668: "0", motivazione: "rettifica",
+  sup_irrigabile_mq: "900", superficie_source: "utenza", indice_spese_fisse: "1", indice_source: "utenza", imponibile: "900", esente_0648: false, calc_0648: "2.74", calc_0985: "1.95", importo_0648: "3.00", importo_0985: "1.95", importo_0668: "0", motivazione: "rettifica",
 };
 const PREVIEW = {
   id: null, status: "preview", anno_tributario: YEAR, subject: SUBJECT, aliquota_0648: "0.003042", aliquota_0985: "0.002172",
-  partite: [{ codice_partita: "P001", comune_nome: "Arborea", comune_codice: "A357", importo_0648: "3.00", importo_0985: "1.95", importo_0668: "0", lines: [LINE, { ...LINE, cat_particella_id: "p2", particella: "11", indice_source: "operatore", esente_0648: true, importo_0648: "0", calc_0648: "0", motivazione: null }] }],
+  partite: [{ codice_partita: "P001", comune_nome: "Arborea", comune_codice: "A357", importo_0648: "3.00", importo_0985: "1.95", importo_0668: "0", lines: [LINE, { ...LINE, cat_particella_id: "p2", particella: "11", superficie_source: "operatore", indice_source: "operatore", esente_0648: true, importo_0648: "0", calc_0648: "0", motivazione: null }] }],
   totale_0648: "3.00", totale_0985: "3.90", totale_0668: "0", totale: "6.90",
 };
 const SAVED = { ...PREVIEW, id: "d1", status: "draft" };
@@ -263,6 +263,8 @@ describe("particelle", () => {
     fireEvent.click(screen.getByRole("button", { name: "1,2" }));
     expect(screen.getByLabelText(`Indice spese fisse ${label}`)).toHaveValue("1,2");
     fireEvent.change(screen.getByLabelText(`Indice spese fisse ${label}`), { target: { value: "1" } });
+    expect(screen.getByText(/Indicare la superficie irrigabile/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(`Superficie irrigabile mq ${label}`), { target: { value: "2500" } });
     fireEvent.click(screen.getByRole("button", { name: "Aggiungi 5/10" }));
     const line = "Arborea — fg. 5 part. 10";
     expect(screen.getByText("Indice e superficie dall'utenza irrigua dell'anno.")).toBeInTheDocument();
@@ -272,13 +274,13 @@ describe("particelle", () => {
     expect(await screen.findByText("Calcolo in corso...")).toBeInTheDocument();
     const result = await screen.findByRole("table", { name: "Calcolo importi" });
     expect(within(result).getByText("Partita P001 — Arborea")).toBeInTheDocument();
-    expect(within(result).getByText("(operatore)", { exact: false })).toBeInTheDocument();
+    expect(within(result).getAllByText("(operatore)", { exact: false })).toHaveLength(2);
     expect(within(result).getByText(/calc\. 2,74/)).toBeInTheDocument();
     expect(screen.getByText("6,90 €")).toBeInTheDocument();
     const body = JSON.parse(JSON.stringify(api.sendCreaAvviso.mock.calls.at(-1)?.[3]));
     expect(body.lines).toEqual([
-      { cat_particella_id: "p2", indice_spese_fisse: "1", override_0648: null, override_0985: null, importo_0668: null, motivazione: null },
-      { cat_particella_id: "p1", indice_spese_fisse: null, override_0648: "3", override_0985: "3", importo_0668: "3", motivazione: "rettifica" },
+      { cat_particella_id: "p2", indice_spese_fisse: "1", sup_irrigabile_mq: "2500", override_0648: null, override_0985: null, importo_0668: null, motivazione: null },
+      { cat_particella_id: "p1", indice_spese_fisse: null, sup_irrigabile_mq: null, override_0648: "3", override_0985: "3", importo_0668: "3", motivazione: "rettifica" },
     ]);
     fireEvent.click(screen.getByRole("button", { name: `Rimuovi ${label}` }));
     expect(screen.queryByRole("article", { name: label })).toBeNull();
@@ -389,5 +391,17 @@ describe("bozze", () => {
     reads["/bozze?status=draft"] = new Error("Bozze non disponibili");
     render(<CreaAvvisoPage />);
     expect(await screen.findByText("Bozze non disponibili")).toBeInTheDocument();
+  });
+});
+
+describe("righe senza superficie", () => {
+  it("asks only the surface when the utenza gives the index", async () => {
+    const { LinesPanel } = await import("@/components/ruolo/crea-avviso/lines-panel");
+    const line = { id: "p9", label: "Riga p9", needsIndex: false, indice: "", needsSurface: true, superficie: "", override0648: "", override0985: "", importo0668: "", motivazione: "" };
+    const onUpdate = vi.fn();
+    render(<LinesPanel lines={[line]} preview={{ preview: null, error: null, pending: false }} onRemove={vi.fn()} onUpdate={onUpdate} />);
+    expect(screen.getByText("Indice dall'utenza irrigua dell'anno.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Superficie irrigabile mq Riga p9"), { target: { value: "300" } });
+    expect(onUpdate).toHaveBeenCalledWith("p9", { superficie: "300" });
   });
 });
