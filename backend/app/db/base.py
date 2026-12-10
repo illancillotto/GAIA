@@ -85,6 +85,8 @@ from app.modules.presenze.models import (
     PresenzeSyncJob,
 )
 from app.modules.presenze.whatsapp_models import (
+    PresenzeAnomalyEmail,
+    PresenzeNoticeContact,
     PresenzeWhatsAppConfig,
     PresenzeWhatsAppMessage,
     PresenzeWhatsAppNotifiedDay,

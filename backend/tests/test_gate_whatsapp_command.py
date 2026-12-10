@@ -14,6 +14,7 @@ from test_presenze_whatsapp_admin import db as db
 from app.modules.operazioni.models.gate_mobile_sync_run import GateMobileActionReceipt
 from app.modules.operazioni.models.organizational import OperatorProfile
 from app.modules.presenze.models import PresenzeDailyPunch, PresenzeDailyRecord
+from app.modules.presenze.services import gate_notice_commands as notices
 from app.modules.presenze.services import gate_whatsapp_command as command
 from app.modules.presenze.services import whatsapp_manual_preview as preview
 from app.modules.presenze.services import whatsapp_manual_send as sending
@@ -91,7 +92,9 @@ def test_deferred_refusals_keep_the_command_queued(db, sample, monkeypatch):
         ("validated", "GAIA_WHATSAPP_REFUSED", False),
         ("short_reason", "GAIA_WHATSAPP_INVALID", False),
         ("no_record", "GAIA_WHATSAPP_INVALID", False),
-        ("phone", "GAIA_WHATSAPP_REFUSED", False),
+        ("phone", "GAIA_CONTACT_PHONE_MISSING", False),
+        ("bad_phone", "GAIA_WHATSAPP_INVALID", False),
+        ("no_user", "GAIA_WHATSAPP_REFUSED", False),
         ("unreachable", "GAIA_WHATSAPP_REFUSED", True),
     ],
 )
@@ -106,6 +109,11 @@ def test_refusals_fail_with_readable_reason(db, sample, monkeypatch, mutation, c
         del item["payload_json"]["record_id"]
     if mutation == "phone":
         db.scalar(select(OperatorProfile)).phone = None
+    if mutation == "bad_phone":
+        item["payload_json"]["phone"] = "123"
+    if mutation == "no_user":
+        item["payload_json"]["phone"] = "+393339999999"
+        db.get(command.PresenzeCollaborator, record.collaborator_id).application_user_id = None
     if mutation == "unreachable":
 
         def refuse(*args):
@@ -118,6 +126,15 @@ def test_refusals_fail_with_readable_reason(db, sample, monkeypatch, mutation, c
     assert body["message"] and db.get(GateMobileActionReceipt, item["id"]) is None
     if mutation == "phone":
         assert body["message"].startswith("Numero WhatsApp mancante")
+
+
+def test_phone_entered_in_gate_is_saved_before_sending(db, sample):
+    record, user = sample
+    db.scalar(select(OperatorProfile)).phone = None
+    db.commit()
+    kind, _ = command.run_whatsapp_command(db, action(record, user, phone="0039 333 111-2233"))
+    assert kind == "ack"
+    assert db.scalar(select(OperatorProfile)).phone == "+393331112233"
 
 
 def test_author_must_see_the_day(db, sample):
@@ -146,8 +163,9 @@ def test_poll_completes_commands_and_tolerates_older_gate(db, sample):
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append((request.method, request.url.path))
+        if request.method == "GET" and request.url.params["action_type"] != command.ACTION_TYPE:
+            return httpx.Response(200, json={"actions": []})
         if request.method == "GET":
-            assert request.url.params["action_type"] == command.ACTION_TYPE
             return httpx.Response(
                 200, json={"actions": [{"id": "other", "action_type": "x"}, item]}
             )
@@ -155,7 +173,7 @@ def test_poll_completes_commands_and_tolerates_older_gate(db, sample):
         return httpx.Response(200, json={})
 
     asyncio.run(poll(db, handler))
-    assert calls[-1] == ("POST", f"{command.PATH}/{item['id']}/ack")
+    assert ("POST", f"{notices.PATH}/{item['id']}/ack") in calls
     asyncio.run(poll(db, lambda request: httpx.Response(400, json={})))
 
 
@@ -166,14 +184,16 @@ def test_poll_leaves_deferred_commands_untouched(db, sample, monkeypatch):
 
     def handler(request):
         methods.append(request.method)
+        if request.url.params["action_type"] != command.ACTION_TYPE:
+            return httpx.Response(200, json={"actions": []})
         return httpx.Response(200, json={"actions": [action(record, user)]})
 
     asyncio.run(poll(db, handler))
-    assert methods == ["GET"]
+    assert methods == ["GET", "GET"]
 
 
 async def poll(db, handler):
     async with httpx.AsyncClient(
         base_url="https://gate.test", transport=httpx.MockTransport(handler)
     ) as client:
-        await command.process_whatsapp_commands(db, client, {})
+        await notices.process_notice_commands(db, client, {})

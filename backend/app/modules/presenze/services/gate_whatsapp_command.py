@@ -17,14 +17,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
 from typing import Any
 
-import httpx
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.modules.operazioni.models.gate_mobile_sync_run import GateMobileActionReceipt
+from app.modules.presenze.models import PresenzeCollaborator
+from app.modules.presenze.services.whatsapp_admin import update_phone
 from app.modules.presenze.services.whatsapp_manual_preview import manual_preview
 from app.modules.presenze.services.whatsapp_manual_send import (
     ManualSendRequest,
@@ -33,24 +35,9 @@ from app.modules.presenze.services.whatsapp_manual_send import (
 )
 
 ACTION_TYPE = "send_whatsapp_anomaly"
-PATH = "/api/mobile/connector/presenze/pending-actions"
+CONTACT_CODES = {"operator_profile_missing", "phone_missing", "phone_invalid"}
+PHONE = re.compile(r"^\+?[1-9]\d{7,14}$")
 UNCERTAIN = "Invio interrotto: verificare lo storico WhatsApp in GAIA prima di riprovare"
-
-
-async def process_whatsapp_commands(db: Session, client: httpx.AsyncClient, headers: dict) -> None:
-    response = await client.get(PATH, params={"action_type": ACTION_TYPE}, headers=headers)
-    if response.status_code == 400:
-        return  # GATE without this command yet
-    response.raise_for_status()
-    for action in response.json()["actions"]:
-        if action.get("action_type") != ACTION_TYPE:
-            continue
-        outcome = run_whatsapp_command(db, action)
-        if outcome is not None:
-            result = await client.post(
-                f"{PATH}/{action['id']}/{outcome[0]}", headers=headers, json=outcome[1]
-            )
-            result.raise_for_status()
 
 
 def run_whatsapp_command(db: Session, action: dict[str, Any]) -> tuple[str, dict] | None:
@@ -77,9 +64,7 @@ def run_whatsapp_command(db: Session, action: dict[str, Any]) -> tuple[str, dict
         return None
     except HTTPException as exc:
         _release(db, action_id)
-        return "fail", _failure(
-            "GAIA_WHATSAPP_REFUSED", _detail(exc.detail), exc.status_code >= 500
-        )
+        return "fail", _failure(_refusal_code(exc), _detail(exc.detail), exc.status_code >= 500)
     except (ValueError, KeyError, TypeError) as exc:
         _release(db, action_id)
         return "fail", _failure("GAIA_WHATSAPP_INVALID", str(exc), False)
@@ -102,9 +87,32 @@ def _send_request(db: Session, action: dict[str, Any]) -> tuple[uuid.UUID, Manua
     actor = _pending_action_user(db, payload)
     record = _pending_action_record(db, payload, actor)
     reason = str(payload.get("reason") or "").strip()
+    if payload.get("phone"):
+        _save_phone(db, record.collaborator_id, str(payload["phone"]))
     preview = manual_preview(db, record.id)
     request = ManualSendRequest(fingerprint=preview["fingerprint"], reason=reason)
     return record.id, request, actor.id
+
+
+def _save_phone(db: Session, collaborator_id: uuid.UUID, phone: str) -> None:
+    """Numero inserito dalla console GATE da chi vede la giornata (HR o capo squadra)."""
+    normalized = re.sub(r"[\s().-]", "", phone)
+    normalized = "+" + normalized[2:] if normalized.startswith("00") else normalized
+    if not PHONE.fullmatch(normalized):
+        raise ValueError("Numero di telefono non valido: usa il prefisso internazionale (es. +39)")
+    collaborator = db.get(PresenzeCollaborator, collaborator_id)
+    if collaborator is None or collaborator.application_user_id is None:
+        raise HTTPException(409, "Collaboratore senza utente GAIA: il numero va inserito in GAIA")
+    update_phone(db, collaborator.application_user_id, normalized)
+
+
+def _refusal_code(exc: HTTPException) -> str:
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    return (
+        "GAIA_CONTACT_PHONE_MISSING"
+        if detail.get("code") in CONTACT_CODES
+        else "GAIA_WHATSAPP_REFUSED"
+    )
 
 
 def _release(db: Session, action_id: str) -> None:

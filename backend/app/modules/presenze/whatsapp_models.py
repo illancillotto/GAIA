@@ -141,3 +141,52 @@ class PresenzeWhatsAppConfig(Base):
     updated_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("application_users.id", ondelete="SET NULL"), nullable=True
     )
+
+
+class PresenzeNoticeContact(Base):
+    """Email per gli avvisi Presenze inserita dalla console GATE (dal 10/12/2026).
+
+    Separata dall'email dell'account, che resta quella usata per inviti e accesso:
+    HR e capi squadra possono inserirla senza poter dirottare l'account.
+    """
+
+    __tablename__ = "presenze_notice_contacts"
+
+    application_user_id: Mapped[int] = mapped_column(
+        ForeignKey("application_users.id", ondelete="CASCADE"), primary_key=True
+    )
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    updated_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class PresenzeAnomalyEmail(Base):
+    """Mail di avviso anomalia chiesta dalla console GATE (dal 10/12/2026).
+
+    Una mail inviata (``SENT``) o con esito da verificare (``UNKNOWN``) per
+    collaboratore e giornata blocca la successiva; ``FAILED`` no.
+    """
+
+    __tablename__ = "presenze_anomaly_emails"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    collaborator_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("presenze_collaborators.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    work_date: Mapped[date] = mapped_column(Date, nullable=False)
+    record_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    to_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    text_body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requested_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    gate_action_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

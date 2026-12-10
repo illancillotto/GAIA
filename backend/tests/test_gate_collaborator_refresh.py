@@ -315,7 +315,7 @@ def test_poll_once_opens_own_session_and_client(monkeypatch):
     monkeypatch.setattr(polling.httpx, "AsyncClient", lambda **_: client)
     process, notices = AsyncMock(), AsyncMock()
     monkeypatch.setattr(polling, "process_collaborator_refreshes", process)
-    monkeypatch.setattr(polling, "process_whatsapp_commands", notices)
+    monkeypatch.setattr(polling, "process_notice_commands", notices)
     asyncio.run(polling._poll_once())
     process.assert_awaited_once()
     notices.assert_awaited_once_with(db, client, process.await_args.args[2])

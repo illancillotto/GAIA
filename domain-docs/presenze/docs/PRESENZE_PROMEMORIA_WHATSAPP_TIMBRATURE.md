@@ -226,8 +226,9 @@ responsabili possono chiedere l'invio dello stesso avviso manuale. GATE accoda
 la pending action `send_whatsapp_anomaly` (payload `record_id`, `reason`,
 `gaia_user_id` dell'autore); il poller rapido di GAIA
 (`app/scripts/gate_collaborator_refresh.py`, ogni 3 secondi) la legge con
-`?action_type=send_whatsapp_anomaly` ed esegue
-`services/gate_whatsapp_command.py`.
+`?action_type=send_whatsapp_anomaly` e `?action_type=send_email_anomaly`
+(`services/gate_notice_commands.py`) ed esegue
+`services/gate_whatsapp_command.py` o `services/gate_email_command.py`.
 
 - L'autore deve vedere la giornata in GAIA come per le altre pending action
   GATE: ruoli con visibilita completa, oppure capo squadra della squadra del
@@ -246,6 +247,26 @@ la pending action `send_whatsapp_anomaly` (payload `record_id`, `reason`,
   `requested_by_user_id` dell'autore GATE.
 
 Con il provider in `dry_run` anche gli invii da GATE restano simulazioni.
+Una simulazione non segna la giornata come avvisata: l'invio reale resta possibile.
+
+**Numero mancante.** Se GAIA non ha il numero, il comando fallisce con
+`GAIA_CONTACT_PHONE_MISSING`. Chi vede la giornata in GATE (HR o capo
+squadra) puo reinviare con `payload.phone`: GAIA lo normalizza (prefisso
+internazionale) e lo salva su `operator_profile.phone` prima dell'anteprima.
+
+**Mail (`send_email_anomaly`).** Stesso payload e stessa verifica dell'autore.
+GAIA invia con l'SMTP notifiche (`app/services/email.py`) e registra ogni
+invio in `presenze_anomaly_emails`. Regole:
+- una sola mail `SENT` o `UNKNOWN` per collaboratore e giornata, `FAILED` no;
+- destinatario: `presenze_notice_contacts.email` se presente, altrimenti
+  l'email dell'account. L'email inserita da GATE (`payload.email`) va solo in
+  `presenze_notice_contacts`: l'email dell'account, usata per inviti e
+  accesso, non viene mai modificata da GATE;
+- email mancante o non valida: `GAIA_CONTACT_EMAIL_MISSING`;
+- SMTP disattivato o rifiuto del server: `GAIA_EMAIL_FAILED`, la mail si puo
+  richiedere di nuovo;
+- connessione caduta durante l'invio: riga `UNKNOWN` e comando chiuso con
+  `GAIA_EMAIL_OUTCOME_UNCERTAIN`, mai ripetuto in automatico.
 
 ### Console WhatsApp
 
