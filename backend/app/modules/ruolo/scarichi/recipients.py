@@ -9,11 +9,12 @@ never resolved automatically: an approver decides each one with a reason.
 import re
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models.catasto_phase1 import CatComune
 from app.modules.ruolo.scarichi.attachments import active_for
-from app.modules.ruolo.scarichi.common import Conflict, audit, lock_year, require
+from app.modules.ruolo.scarichi.common import Conflict, audit, change, lock_year, require
 from app.modules.ruolo.scarichi.models import ScarichiPayer
 from app.modules.ruolo.scarichi.years import find_subject
 from app.modules.utenze.contact_models import AnagraficaElectronicContact as Contact
@@ -95,12 +96,32 @@ def _row(db: Session, payer: ScarichiPayer) -> dict:
     }
 
 
+def _suggest(db: Session, row: dict) -> dict:
+    """Province of the address town, only when the comuni table gives a single answer."""
+    found: set[str] = set()
+    if row["city"] and not row["province"]:
+        town = func.upper(CatComune.nome_comune) == row["city"].strip().upper()
+        query = select(CatComune.sigla_provincia).where(
+            town, CatComune.sigla_provincia.is_not(None)
+        )
+        found = set(db.scalars(query))
+    return {**row, "suggested_province": found.pop() if len(found) == 1 else None}
+
+
+def set_province(db: Session, year: int, tax_code: str, province: str, reason: str, actor_id: int):
+    """Poste needs the province and the workbook does not carry it: an operator sets it."""
+    lock_year(db, year)
+    payer = require(db, ScarichiPayer, (year, tax_code.upper()), "Contribuente")
+    change(db, payer, {"province": province}, actor_id, f"payer:{payer.tax_code}", reason)
+    return _suggest(db, _row(db, payer))
+
+
 def overview(db: Session, year: int) -> dict:
     lock_year(db, year, editable=False)
     payers = db.scalars(
         select(ScarichiPayer).where(ScarichiPayer.year == year).order_by(ScarichiPayer.name)
     ).all()
-    rows = [_row(db, payer) for payer in payers]
+    rows = [_suggest(db, _row(db, payer)) for payer in payers]
     counts: dict[str, int] = {}
     for row in rows:
         counts[row["pec_status"]] = counts.get(row["pec_status"], 0) + 1

@@ -152,6 +152,11 @@ class SubjectsInput(Body):
     confirm: bool = False
 
 
+class ProvinceInput(Body):
+    province: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
+    reason: Text
+
+
 class PecDecisionInput(Body):
     use: Literal["excel", "utenze"]
     reason: Text

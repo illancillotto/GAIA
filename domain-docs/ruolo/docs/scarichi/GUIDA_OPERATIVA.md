@@ -155,6 +155,7 @@ inviato non si può più annullare.
 | «Chromium non disponibile» | Verifica il browser nel container backend |
 | «PEC da decidere» | Scegli la PEC in Invii → Destinatari |
 | «Contribuente senza PEC» | Usa la raccomandata |
+| Indirizzo postale «Incompleto» | Leggi «Manca: …» in Invii → Destinatari; per la provincia usa *Usa provincia XX* o la scheda del contribuente |
 | «Classificare il contribuente come Comune, altro ente o privato» | Classificalo nel dettaglio dell'anno, scheda Riparto |
 | «testo dell'avviso per gli altri enti (o per i privati) … mancanti» | Inserisci quel testo in Dati e atti |
 | «allegati oltre 70 MB non riducibili» | Ghostscript manca nel container backend: ricostruisci l'immagine |

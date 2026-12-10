@@ -29,11 +29,12 @@ const FILES = { items: [
 ] };
 const RECIPIENT = {
   tax_code: PAYER.tax_code, name: PAYER.name, subject_id: "s1", pec: "excel@example.test", utenze_pec: "utenze@example.test", utenze_email: "info@example.test",
-  pec_status: "different", address: "Via Finta 1", city: "Paese", cap: "00000", province: "XX", postal_ready: true, attachments: { detail: 1, map: 2, other: 0 }, hold_reason: "riesame",
+  pec_status: "different", address: "Via Finta 1", city: "Paese", cap: "00000", province: "XX", postal_ready: true, suggested_province: null, attachments: { detail: 1, map: 2, other: 0 }, hold_reason: "riesame",
 };
 const RECIPIENTS = { pec_status: { different: 1, unlinked: 1 }, items: [
   RECIPIENT,
   { ...RECIPIENT, tax_code: "00000000022", name: "Ente Strade", subject_id: null, pec: null, utenze_pec: null, utenze_email: null, pec_status: "unlinked", address: null, city: null, cap: null, province: null, postal_ready: false, hold_reason: null },
+  { ...RECIPIENT, tax_code: "00000000044", name: "Ditta Finta", pec_status: "same", address: "Via Due 2", city: "Paese", cap: "00000", province: null, suggested_province: "OR", postal_ready: false, hold_reason: null },
   { ...RECIPIENT, tax_code: "00000000033", name: "Ente Parziale", pec_status: "same", address: null, cap: null, postal_ready: false, hold_reason: null },
 ] };
 const PLANS = { confirmed: false, items: [
@@ -189,7 +190,7 @@ describe("attachments", () => {
     const view = await openInvii();
     await within(view.files).findByText("orfana.pdf");
     expect(within(view.files).queryByRole("button", { name: /Assegna|Ritira/ })).toBeNull();
-    expect(within(view.recipients).queryByRole("button", { name: /Crea|Usa PEC/ })).toBeNull();
+    expect(within(view.recipients).queryByRole("button", { name: /Crea|Usa PEC|Usa provincia/ })).toBeNull();
   });
 });
 
@@ -203,9 +204,15 @@ describe("recipients", () => {
     expect(within(recipients).getByText("Via Finta 1, 00000 Paese XX")).toBeInTheDocument();
     expect(within(recipients).getByText("Paese XX")).toBeInTheDocument();
     expect(within(recipients).getByText("—")).toBeInTheDocument();
-    expect(within(recipients).getAllByText("Incompleto")).toHaveLength(2);
+    expect(within(recipients).getAllByText("Incompleto")).toHaveLength(3);
+    expect(within(recipients).getByText("Manca: provincia")).toBeInTheDocument();
+    expect(within(recipients).getByText("Manca: via, CAP, città, provincia")).toBeInTheDocument();
+    fireEvent.click(within(recipients).getByRole("button", { name: "Usa provincia OR" }));
+    fireEvent.change(within(recipients).getByLabelText("Motivazione: Usa provincia OR"), { target: { value: "comune di sede" } });
+    fireEvent.click(within(recipients).getByRole("button", { name: "Conferma usa provincia or" }));
+    await sent("PUT", "/years/2024/recipients/00000000044/province", { province: "OR", reason: "comune di sede" });
     expect(within(recipients).getByText("Sospeso: riesame")).toBeInTheDocument();
-    expect(within(recipients).getAllByText("1 dettagli · 2 mappe · 0 altri")).toHaveLength(3);
+    expect(within(recipients).getAllByText("1 dettagli · 2 mappe · 0 altri")).toHaveLength(4);
     for (const [label, use] of [["Usa PEC Excel", "excel"], ["Usa PEC Utenze", "utenze"]]) {
       fireEvent.click(within(recipients).getByRole("button", { name: label }));
       fireEvent.change(within(recipients).getByLabelText(`Motivazione: ${label}`), { target: { value: "verificata" } });

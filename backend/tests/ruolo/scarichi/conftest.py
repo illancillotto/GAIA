@@ -87,7 +87,7 @@ def metadata():
     names = {
         "application_users", "sections", "role_section_permissions", "user_section_permissions",
         "ana_subjects", "ana_persons", "ana_companies", "ana_electronic_contacts",
-        "ana_audit_log", "communication_messages", *REGISTER_TABLES, *POSTE_TABLES,
+        "ana_audit_log", "communication_messages", "cat_comuni", *REGISTER_TABLES, *POSTE_TABLES,
         *(table.name for table in TABLES),
     }  # fmt: skip
     for name in names:

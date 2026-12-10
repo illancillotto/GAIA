@@ -13,7 +13,7 @@ export type ScarichiYear = {
 export type ScarichiIndex = { kind: "category" | "basin"; code: string; value: string; source: string | null; verified: boolean };
 
 export type ScarichiPayer = {
-  tax_code: string; name: string; subject_id: string | null; pec: string | null; address: string | null; city: string | null; cap: string | null;
+  tax_code: string; name: string; subject_id: string | null; pec: string | null; address: string | null; city: string | null; cap: string | null; province: string | null;
   hold_reason: string | null; requested_amount: string | null; requested_reference: string | null; category: PayerCategory | null; private: boolean | null;
 };
 
@@ -82,6 +82,8 @@ export type PecStatus = "unlinked" | "same" | "different" | "only_excel" | "only
 export type ScarichiRecipient = {
   tax_code: string; name: string; subject_id: string | null; pec: string | null; utenze_pec: string | null; utenze_email: string | null;
   pec_status: PecStatus; address: string | null; city: string | null; cap: string | null; province: string | null; postal_ready: boolean;
+  /** Province of the address town from the comuni table, when missing and unambiguous. */
+  suggested_province: string | null;
   attachments: Record<AttachmentKind, number>; hold_reason: string | null;
 };
 

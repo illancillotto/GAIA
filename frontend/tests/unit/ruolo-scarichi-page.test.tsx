@@ -15,7 +15,7 @@ const YEAR = {
   year: 2024, closed: false, amount: "2000", amount_source: "Excel", act_reference: "Atto finto", notice_text: null, notice_text_ente: null, notice_text_privato: null, payment_text: null,
   notices_cleared: false, clearance_note: null, areas: 2, unverified: 3, surface: "12000", payers: 2, held: 1, runs: RUNS, approved_run_id: null as string | null,
 };
-const PAYER = { tax_code: "80000000011", name: "Comune Finto", subject_id: "s1" as string | null, pec: "c@example.test" as string | null, address: null, city: null, cap: null, hold_reason: "riesame" as string | null, requested_amount: "10" as string | null, requested_reference: "Nota" as string | null };
+const PAYER = { tax_code: "80000000011", name: "Comune Finto", subject_id: "s1" as string | null, pec: "c@example.test" as string | null, address: null, city: null, cap: null, province: "OR" as string | null, hold_reason: "riesame" as string | null, requested_amount: "10" as string | null, requested_reference: "Nota" as string | null };
 const OTHER = { ...PAYER, tax_code: "00000000022", name: "Ente Strade", subject_id: null, pec: null, hold_reason: null, requested_amount: null, requested_reference: null };
 const DETAIL = {
   ...YEAR, payer_rows: [PAYER, OTHER],
@@ -229,9 +229,9 @@ describe("year archive", () => {
     expect(screen.getByRole("link", { name: "Apri scheda" })).toHaveAttribute("href", "/utenze/s1");
     expect(screen.getByText("PEC assente")).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Modifica" })[0]);
-    fill(screen.getByRole("form", { name: "Salva contribuente" }), { "Motivo di sospensione": "", "Importo già richiesto fuori da GAIA": "10,5", "Motivo della modifica": "chiuso" });
+    fill(screen.getByRole("form", { name: "Salva contribuente" }), { "Motivo di sospensione": "", "Provincia (sigla, es. OR)": "CA", "Importo già richiesto fuori da GAIA": "10,5", "Motivo della modifica": "chiuso" });
     await waitFor(() => expect(screen.queryByRole("form", { name: "Salva contribuente" })).toBeNull());
-    expect(api.sendScarichi.mock.calls[0]).toMatchObject(["token", "PUT", "/years/2024/payers/80000000011", { hold_reason: null, requested_amount: "10.5" }]);
+    expect(api.sendScarichi.mock.calls[0]).toMatchObject(["token", "PUT", "/years/2024/payers/80000000011", { hold_reason: null, province: "CA", requested_amount: "10.5" }]);
     fireEvent.click(screen.getByRole("button", { name: "Nuovo contribuente" }));
     fill(screen.getByRole("form", { name: "Salva contribuente" }), { "CF/P.IVA": "00000000033", Denominazione: "Ente" });
     await waitFor(() => expect(api.sendScarichi.mock.calls[1]).toMatchObject(["token", "PUT", "/years/2024/payers/00000000033", { name: "Ente", requested_amount: null }]));
