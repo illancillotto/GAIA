@@ -14,7 +14,14 @@ from sqlalchemy import select
 
 from app.modules.ruolo.routes import scarichi_routes
 from app.modules.ruolo.scarichi import document, notices
-from app.modules.ruolo.scarichi.models import TABLES, ScarichiArea, ScarichiPayer, ScarichiRunPayer
+from app.modules.ruolo.scarichi.models import (
+    TABLES,
+    ScarichiArea,
+    ScarichiAudit,
+    ScarichiNotice,
+    ScarichiPayer,
+    ScarichiRunPayer,
+)
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson, AnagraficaSubject
 
 from .conftest import PERSON, ROADS, ROWS, TOWN, metadata, workbook_bytes
@@ -461,11 +468,49 @@ def test_letter_follows_the_office_layout():
         for year, surface in ((2023, 1000), (2024, 1200))
     ]
     text = document.html(notice, pages)
-    assert "Spett.le<br>Ente {firma}<br>Via Finta 1<br>09170 - FINTO<br>CF/P.IVA" in text
-    assert "OGGETTO: Concessione scarichi e Avviso di accertamento 2023, 2024" in text
+    assert '<div class="recipient">Spett.le Ente {firma}</div>' in text
+    assert "Via Finta 1<br>09170 - FINTO<br>CF/P.IVA" in text
+    assert "AVVISO DI ACCERTAMENTO N. 2<br>ANNI 2023, 2024</div>" in text
     assert "<th>2023 (€)</th><th>2024 (€)</th><th>Tot (€)</th>" in text
     assert "<td>1.000 / 1.200</td>" in text and "pec:" not in text
-    assert '<p class="signature">Il Direttore</p>' in text and "Spett.le Ente {firma}," in text
+    assert (
+        '<div class="title">Il Direttore</div></div>' in text and "Spett.le Ente {firma}," in text
+    )
+    assert "Dettaglio delle superfici, anno 2023" in text and "Ente creditore" in text
     assert "Sede Legale: Via Cagliari" in document.CSS
+    recipient["pec"] = "ente@pec.finto"
+    single = document.html(SimpleNamespace(**{**vars(notice), "notice_number": None}), pages[:1])
+    assert "pec: ente@pec.finto" in single and "ACCERTAMENTO<br>ANNO 2023</div>" in single
     without = document._paragraphs("Solo testo\n{firma}\n", notice, pages)
     assert "signature" not in without
+    signed = document._paragraphs("Testo\n{firma}\nIl Direttore\n\nDott. Finto\n", notice, pages)
+    assert '<div class="title">Il Direttore</div><div class="name">Dott. Finto</div>' in signed
+
+
+def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
+    api.approved(2023)
+    api.approved(2024)
+    drafts = api.call("POST", "/notices", json=_notice(2023, 2024))["items"]
+    api.call("PUT", "/years/2023/clearance", json={"cleared": True, "note": "nota finta"})
+    texts = {"notice_text": "Testo finto", "payment_text": "Pagamento finto", **WHY}
+    api.call("PATCH", "/years/2023", json=texts)
+    final = api.call("POST", f"/notices/{drafts[0]['id']}/finalize", json=WHY)
+    with api.session() as db:
+        for notice in db.scalars(select(ScarichiNotice)):
+            notice.template_version = notice.template_version.replace("-3-", "-2-")
+            notice.pdf = b"vecchio"
+        db.commit()
+    api.call("PATCH", "/years/2024", json={**texts, "notice_text": "Testo nuovo"})
+    assert api.call("POST", "/notices/refresh-drafts") == {"refreshed": 1}
+    assert api.call("GET", f"/notices/{final['id']}/pdf").content == b"vecchio"
+    redrawn = api.call("GET", f"/notices/{drafts[1]['id']}/pdf").text
+    assert "Testo nuovo" in redrawn and "Dettaglio delle superfici, anno 2024" in redrawn
+    again = api.call("POST", "/notices", json=_notice(2023, 2024))["items"]
+    assert again[1] == {**again[1], "id": drafts[1]["id"], "existing": True}
+    with api.session() as db:
+        versions = dict(
+            db.execute(select(ScarichiNotice.id, ScarichiNotice.template_version)).all()
+        )
+        actions = db.scalars(select(ScarichiAudit.action)).all()
+    assert sorted(versions.values()) == ["scarichi-2-separate", "scarichi-3-separate"]
+    assert "refresh_drafts" in actions

@@ -88,7 +88,7 @@ def existing(db: Session, tax_code: str, years: list[int], layout: str) -> Scari
         return None
     notice = next(iter(active.values()))
     same = [row.year for row in _positions(db, notice.id)] == years
-    if len(active) == 1 and same and notice.template_version == document.version(layout):
+    if len(active) == 1 and same and document.layout(notice) == layout:
         return notice
     raise Conflict("Esiste già un avviso attivo per una delle annualità selezionate")
 
@@ -149,6 +149,21 @@ def category(db: Session, tax_code: str, years: list[int]) -> str | None:
         for year in years
     }
     return found.pop() if len(found) == 1 else None
+
+
+def refresh_drafts(db: Session, actor_id: int) -> dict:
+    """Redraws every draft with the current graphics and office texts; numbered notices stay."""
+    drafts = db.scalars(
+        select(ScarichiNotice)
+        .where(ScarichiNotice.status == "draft")
+        .order_by(ScarichiNotice.created_at, ScarichiNotice.id)
+        .with_for_update()
+    ).all()
+    for notice in drafts:
+        notice.template_version = document.version(document.layout(notice))
+        _render(db, notice)
+    audit(db, actor_id, "refresh_drafts", "notices", after={"drafts": len(drafts)})
+    return {"refreshed": len(drafts)}
 
 
 def _render(db: Session, notice: ScarichiNotice) -> None:

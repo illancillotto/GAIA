@@ -13,16 +13,25 @@ export function NoticesPanel({ access, revision, onChange }: { access: Access; r
   const command = useCommand(onChange);
   const dispatch = useDispatch(access.token, command);
   const { data, error } = useResource<{ items: ScarichiNotice[] }>(access.token, "/notices", revision);
-  const active = (data?.items ?? []).filter((notice) => notice.status !== "cancelled").map((notice) => notice.id).slice(0, ARCHIVE_LIMIT);
+  const active = (data?.items ?? []).filter((notice) => notice.status !== "cancelled").map((notice) => notice.id);
   return <Card title="Avvisi">
     <ErrorNote error={command.error ?? error} />
     <p className="text-sm text-slate-600">«Definitivo» assegna il numero e congela documento e allegati. Il protocollo si registra qui dopo averlo ottenuto: GAIA non invia nulla.</p>
-    <button type="button" className="btn-secondary" disabled={command.busy || active.length === 0} onClick={() => void command.run(() => downloadScarichi(access.token, "/notices/archive", "avvisi_scarichi.zip", active))}>Scarica ZIP ({active.length})</button>
+    <NoticeTools access={access} command={command} active={active} />
     {access.canApprove && <DispatchBar dispatch={dispatch} busy={command.busy} />}
     {data && <Table head={[access.canApprove ? "Sel." : "", "Avviso", "Contribuente", "Anni", "Totale", "Stato", "Allegati", "Azioni"]}>
       {data.items.map((notice) => <NoticeRow key={notice.id} notice={notice} access={access} revision={revision} command={command} dispatch={access.canApprove ? dispatch : null} />)}
     </Table>}
   </Card>;
+}
+
+/** Actions on all the notices at once: the archive download and the redraw of the drafts. */
+function NoticeTools({ access, command, active }: { access: Access; command: Command; active: string[] }) {
+  const archived = active.slice(0, ARCHIVE_LIMIT);
+  return <>
+    <button type="button" className="btn-secondary" disabled={command.busy || archived.length === 0} onClick={() => void command.run(() => downloadScarichi(access.token, "/notices/archive", "avvisi_scarichi.zip", archived))}>Scarica ZIP ({archived.length})</button>
+    {access.canManage && <button type="button" className="btn-secondary" disabled={command.busy} title="Ridisegna le bozze con la grafica e i testi attuali; gli avvisi definitivi non cambiano" onClick={() => void command.run(() => sendScarichi(access.token, "POST", "/notices/refresh-drafts", {}))}>Aggiorna le bozze</button>}
+  </>;
 }
 
 type RowProps = { notice: ScarichiNotice; access: Access; revision: number; command: Command; dispatch: Dispatch | null };

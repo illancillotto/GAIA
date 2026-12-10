@@ -6,21 +6,25 @@ GAIA lo stampa così come è salvato nell'annualità e non aggiunge clausole.
 
 ## Cosa compone GAIA
 
+Dal 10/12/2026 l'avviso usa la grafica degli avvisi del ruolo (versione
+`scarichi-3`): testata, fascia blu del titolo, riquadri, riquadro dell'importo e
+tabelle. I testi restano quelli dell'ufficio, nello stesso ordine.
+
 | Parte | Origine |
 | --- | --- |
 | Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
-| «Spett.le», nome, indirizzo, CAP - città, PEC, CF/P.IVA | Anagrafica dell'annualità |
-| Numero dell'avviso | Assegnato al definitivo |
-| «OGGETTO: Concessione scarichi e Avviso di accertamento» seguito dagli anni | Come nelle lettere |
-| Testo dell'avviso | Campo «Testo dell'avviso» dell'annualità per la classe del contribuente (Comuni, altri enti, privati) |
-| Tabella: superficie, importo per anno, totale | Riparto approvato |
-| Modalità di pagamento, scadenza, ricorso, informativa, firma | Campo «Modalità di pagamento» |
+| Fascia del titolo: «Concessione scarichi e Avviso di accertamento», numero (al definitivo) e anni | Come l'oggetto delle lettere |
+| Riquadro «Ente creditore»: CF, sede, telefono, sito, PEC | Dati istituzionali del piè di pagina |
+| Riquadro «Destinatario avviso»: «Spett.le», nome, indirizzo, CAP - città, PEC, CF/P.IVA | Anagrafica dell'annualità |
+| Sezione «Comunicazione» | Campo «Testo dell'avviso» dell'annualità per la classe del contribuente (Comuni, altri enti, privati) |
+| Riquadro «Importo dovuto» e tabella superficie, importo per anno, totale | Riparto approvato |
+| Sezione «Pagamento e informazioni»: pagamento, scadenza, ricorso, informativa, firma | Campo «Modalità di pagamento» |
 | Piè di pagina con sede legale, CF, sito e PEC | Come nelle lettere |
 | Dettaglio delle superfici (avvisi separati) | Riparto approvato |
 
 Segnaposto: `{nome}`, `{codice_fiscale}`, `{anni}`, `{totale}`, `{numero_avviso}`.
-Una riga con `{firma}` separa il blocco della firma, stampato a destra come
-nelle lettere.
+Una riga con `{firma}` separa il blocco della firma, stampato a destra: la prima
+riga è la carica, le altre il nome.
 
 ## Testo dell'avviso
 

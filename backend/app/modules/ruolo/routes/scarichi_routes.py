@@ -254,6 +254,11 @@ def plan_notices(body: schemas.NoticePlanInput, db: Database, user: Editor):
     return _command(db, lambda: batch.plan(db, body))
 
 
+@router.post("/notices/refresh-drafts")
+def refresh_notice_drafts(db: Database, user: Editor):
+    return _command(db, lambda: notices.refresh_drafts(db, user.id))
+
+
 @router.post("/notices/archive")
 def archive_notices(body: schemas.ArchiveInput, db: Database):
     content = _command(db, lambda: notices.archive(db, body.ids))

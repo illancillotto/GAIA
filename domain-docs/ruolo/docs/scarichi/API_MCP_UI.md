@@ -29,6 +29,7 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `POST /requested/preview` | Anteprima del file senza scritture (massimo 20 MB) |
 | `POST /requested/confirm` | Stesso file più `sha256` dell'anteprima; registra tutto o niente |
 | `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP |
+| `POST /notices/refresh-drafts` | Ridisegna tutte le bozze con grafica e testi attuali; risponde `refreshed`. I definitivi non cambiano |
 | `POST /notices/plan` | Anteprima delle bozze per gli anni scelti (`years`, `layout`): per contribuente i soli anni dovuti, stato `new`/`existing`/`conflict` e anni esclusi; non crea nulla |
 | `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
 | Allegati, destinatari, PEC, Poste | Vedi [INVII.md](INVII.md#api) |
