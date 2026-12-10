@@ -487,6 +487,18 @@ def test_letter_follows_the_office_layout():
     without = document._paragraphs("Solo testo\n{firma}\n", notice, pages)
     assert "signature" not in without
     assert "Lunedi e giovedì 11.00 - 13.00" in text and "D.LGS n. 196/2003." in text
+    assert "PAGAMENTO GIÀ EFFETTUATO" in text and "catasto@bonificaoristanese.it" in text
+    assert "Canale WhatsApp del Consorzio" in text and "0 (0 aree)" in text
+    area = {"category": "Strada", "surface": "10"}
+    years = [
+        (SimpleNamespace(year=2023), None, SimpleNamespace(lines=[area], surface=10)),
+        (SimpleNamespace(year=2024), None, SimpleNamespace(lines=[area, area], surface=20)),
+    ]
+    years[1][2].lines.append({"category": "Area", "surface": "5"})
+    surfaces = document._surfaces(years)
+    assert "<tr><td>Area</td><td>—</td><td>5 (1 area)</td></tr>" in surfaces
+    assert "<tr><td>Strada</td><td>10 (1 area)</td><td>20 (2 aree)</td></tr>" in surfaces
+    assert '<tr class="total"><td>Totale</td><td>10 (1 area)</td><td>20 (3 aree)</td>' in surfaces
     lines = "Spett.le Ente,\n- richiamato l\u2019art. 1;\nModalità di pagamento. Bonifico.\nTanto premesso."
     formatted = document._paragraphs(lines, notice, pages)
     assert formatted == (

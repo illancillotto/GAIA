@@ -6,7 +6,12 @@ from decimal import Decimal
 from html import escape
 from pathlib import Path
 
-from app.modules.ruolo.services.notice_branding import NOTICE_BRANDING_CSS, notice_header_html
+from app.modules.ruolo.services.notice_branding import (
+    NOTICE_BRANDING_CSS,
+    WHATSAPP_CHANNEL_URL,
+    _image,
+    notice_header_html,
+)
 from app.modules.ruolo.services.notice_html_pdf import _render_gaia_html_to_pdf
 from app.modules.ruolo.services.tributi_reminder_service import (
     _chromium_accessible_temp_parent,
@@ -37,6 +42,13 @@ PRIVACY_NOTE = (
     "a terzi. Il trattamento dei Suoi dati avviene anche mediante l'utilizzo di strumenti "
     "elettronici, con logistiche strettamente correlate alle predette finalità nel rispetto del "
     "D.LGS n. 196/2003."
+)
+# The ruolo notice text, with the address the office gave for the scarichi payments.
+PAID_NOTE = (
+    "Qualora il pagamento sia già stato effettuato, si invita a darne comunicazione "
+    "all'indirizzo catasto@bonificaoristanese.it, indicando il numero dell'avviso e allegando "
+    "copia della ricevuta, per consentire le opportune verifiche e l'eventuale aggiornamento "
+    "della posizione contributiva."
 )
 # A short lead such as "Modalità di pagamento." opens a paragraph and is printed in bold.
 LEAD = re.compile(r"^([A-ZÀ-Ý][\wÀ-ÿ\u2019']*(?: [\wÀ-ÿ\u2019']+){1,7}[.:])(\s)")
@@ -102,6 +114,15 @@ table { width: 100%; border-collapse: collapse; }
 .front > .note { margin-top: 3mm; padding-top: 2mm; border-top: 1px solid #ccd7e5;
   font-size: 9.15pt; line-height: 1.16; color: #344154; text-align: justify; }
 .notice-footer .privacy { font-size: 7.8pt; }
+.notice-services { grid-template-columns: 1fr; width: 50%; }
+.surfaces { margin-top: 3mm; }
+.surfaces table { font-size: 8.05pt; }
+.surfaces th { background: #f0f4f9; color: #2b5793; border: 1px solid #ccd7e5;
+  padding: 1mm .75mm; text-align: right; }
+.surfaces td { border: 1px solid #ccd7e5; padding: .75mm; text-align: right; }
+.surfaces th:first-child, .surfaces td:first-child { text-align: left; }
+.surfaces tr.total td { font-weight: 800; }
+.surfaces p { margin: 0 0 1.5mm; font-size: 8.5pt; }
 .signature { width: 78mm; margin: 4mm 12mm 0 auto; text-align: center; break-inside: avoid;
   font-family: Georgia, 'Times New Roman', serif; color: #1d2633; }
 .signature .title { font-size: 7.8pt; font-weight: 700; letter-spacing: .25pt;
@@ -287,7 +308,8 @@ def _pay_band(notice, pages) -> str:
         f'<div class="euro">€. {italian(notice.total)}</div>'
         f"<div>Totale {'anno' if len(pages) == 1 else 'anni'} {years}</div></div>"
         f'<div class="instructions"><h2>Come pagare</h2><p>{_how_to_pay(notice, pages)}</p>'
-        "</div></div>"
+        '<div class="payment-already-made"><h3>PAGAMENTO GIÀ EFFETTUATO</h3>'
+        f"<p>{escape(PAID_NOTE)}</p></div></div></div>"
     )
 
 
@@ -300,6 +322,47 @@ def _summary(notice, pages) -> str:
     )
     total = _row("Totale", "", italian(notice.total))
     return f'<table class="summary"><thead>{head}</thead><tbody>{rows}{total}</tbody></table>'
+
+
+def _area(count: int, surface) -> str:
+    return f"{italian(surface, 0)} ({count} {'area' if count == 1 else 'aree'})"
+
+
+def _surfaces(pages) -> str:
+    """The surveyed areas of the approved run by kind and year, detailed in the annexes."""
+    kinds: dict[str, dict[int, list]] = {}
+    for year, _, payer in pages:
+        for line in payer.lines:
+            cell = kinds.setdefault(line["category"], {}).setdefault(year.year, [0, Decimal(0)])
+            cell[0] += 1
+            cell[1] += Decimal(str(line["surface"]))
+    head = _row("Tipologia", *(f"{year.year} mq" for year, _, _ in pages), tag="th")
+    rows = "".join(
+        _row(
+            kind,
+            *(_area(*by_year[year.year]) if year.year in by_year else "—" for year, _, _ in pages),
+        )
+        for kind, by_year in sorted(kinds.items())
+    )
+    total = _row(
+        "Totale", *(_area(len(payer.lines), payer.surface) for _, _, payer in pages)
+    ).replace("<tr>", '<tr class="total">', 1)
+    return (
+        '<div class="card surfaces"><h2>Superfici censite</h2><div class="body">'
+        "<p>Le aree che scaricano nei canali consortili sono indicate nella planimetria "
+        "(Allegato 1) e nel dettaglio delle superfici (Allegato 2).</p>"
+        f"<table><thead>{head}</thead><tbody>{rows}{total}</tbody></table></div></div>"
+    )
+
+
+def _whatsapp() -> str:
+    qr = _image("notice-whatsapp-qr.png", "QR del canale WhatsApp del Consorzio", "qr")
+    return (
+        '<div class="notice-services"><div class="notice-service whatsapp">'
+        f'<a href="{WHATSAPP_CHANNEL_URL}" aria-label="Canale WhatsApp del Consorzio">{qr}</a>'
+        "<div><h2>Canale WhatsApp del Consorzio</h2><p>Comunicazioni e aggiornamenti sulle "
+        "attività del Consorzio. Inquadra il QR per accedere.</p></div></div></div>"
+    )
 
 
 def _amounts(notice, pages) -> str:
@@ -323,7 +386,8 @@ def html(notice, pages) -> str:
         f'<!doctype html><html lang="it"><meta charset="utf-8"><style>{CSS}</style><body>{draft}'
         f'<section class="page front">{notice_header_html()}{_title(notice, pages)}'
         f"{_cards(notice, pages)}{_pay_band(notice, pages)}{_summary(notice, pages)}"
-        f'<div class="note">{escape(CONTACT_NOTE)}</div><div class="notice-footer">'
+        f"{_surfaces(pages)}"
+        f'<div class="note">{escape(CONTACT_NOTE)}</div><div class="notice-footer">{_whatsapp()}'
         '<div class="privacy"><strong>INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI:</strong> '
         f"{escape(PRIVACY_NOTE)}</div></div>"
         f'<div class="rev">Documento GAIA {notice.id}</div></section>'
