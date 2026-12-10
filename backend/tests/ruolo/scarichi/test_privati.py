@@ -4,9 +4,9 @@ from tests.ruolo.scarichi.conftest import PERSON, ROADS, TOWN
 
 WHY = {"reason": "prova"}
 PRIVATE = [
-    {"tax_code": TOWN, "private": False},
-    {"tax_code": ROADS, "private": False},
-    {"tax_code": PERSON.lower(), "private": True},
+    {"tax_code": TOWN, "category": "comune"},
+    {"tax_code": ROADS, "category": "ente"},
+    {"tax_code": PERSON.lower(), "category": "privato"},
 ]
 
 
@@ -41,7 +41,7 @@ def test_private_year_charges_private_payers_only(api):
     assert detail["inputs"]["scope"] == "private"
 
     # A changed decision invalidates the calculation.
-    change = {"items": [{"tax_code": ROADS, "private": True}], **WHY}
+    change = {"items": [{"tax_code": ROADS, "category": "privato"}], **WHY}
     call("PUT", "/years/2021/classification", json=change)
     approve = call("POST", f"/runs/{run['id']}/approve", 409, json={"reason": "ok"})
     assert "ricalcolare" in approve["detail"]
@@ -56,8 +56,10 @@ def test_private_year_charges_private_payers_only(api):
 
 def test_classification_and_scope_are_validated(api):
     call = _prepared(api, 2022)
-    unknown = {"items": [{"tax_code": "00000000099", "private": True}], **WHY}
+    unknown = {"items": [{"tax_code": "00000000099", "category": "privato"}], **WHY}
     call("PUT", "/years/2022/classification", 404, json=unknown)
+    wrong = {"items": [{"tax_code": TOWN, "category": "pubblico"}], **WHY}
+    call("PUT", "/years/2022/classification", 422, json=wrong)
     call("PUT", "/years/2022/classification", 422, json={"items": [], **WHY})
     call("PATCH", "/years/2022", 422, json={"scope": "pubblici", **WHY})
     call("PATCH", "/years/2022", 409, json={"scope": None, **WHY})
@@ -67,3 +69,33 @@ def test_classification_and_scope_are_validated(api):
     run = call("POST", "/runs", json={"years": [2022]})["items"][0]["run"]
     detail = call("GET", f"/runs/{run['id']}")
     assert len(detail["payers"]) == 3 and detail["uncharged"] == "0"
+
+
+def test_a_decision_reaches_the_open_years_of_the_same_payer(api):
+    call = _prepared(api, 2021)
+    for year in (2022, 2023):
+        call("POST", "/years", json={"year": year})
+        call("POST", f"/years/{year}/copy", json={"source_year": 2021, "parts": ["payers"]})
+    call("PATCH", "/years/2022", json={"closed": True, **WHY})
+
+    def categories(year):
+        rows = call("GET", f"/years/{year}")["payer_rows"]
+        return {row["tax_code"]: row["category"] for row in rows}
+
+    call("PUT", "/years/2021/classification", json={"items": PRIVATE, **WHY})
+    expected = {TOWN: "comune", ROADS: "ente", PERSON: "privato"}
+    assert categories(2021) == categories(2023) == expected
+    assert set(categories(2022).values()) == {None}
+
+    # A correction moves together with the years that shared the earlier decision.
+    fix = {"items": [{"tax_code": ROADS, "category": "privato"}], **WHY}
+    call("PUT", "/years/2023/classification", json=fix)
+    assert categories(2021)[ROADS] == "privato"
+
+    # A different decision already taken in another year is kept.
+    call("PATCH", "/years/2022", json={"closed": False, **WHY})
+    back = {"items": [{"tax_code": ROADS, "category": "ente"}], **WHY}
+    assert call("PUT", "/years/2022/classification", json=back)["unclassified"] == 2
+    assert categories(2022)[ROADS] == "ente" and categories(2021)[ROADS] == "privato"
+    preview = call("POST", "/years/2021/simulate", json={})
+    assert {row["tax_code"]: row["category"] for row in preview["payers"]}[ROADS] == "privato"

@@ -65,6 +65,7 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `DELETE /attachments/{id}` | manage | Ritira un allegato non ancora congelato |
 | `GET /years/{year}/recipients` | view | Stato di anagrafica, PEC, indirizzo e allegati per contribuente |
 | `POST /years/{year}/recipients/subjects` | manage | Anteprima (`confirm: false`) e creazione dei soggetti mancanti |
+| `PUT /years/{year}/recipients/{tax_code}/province` | manage | Registra la provincia (due lettere) con motivo; la panoramica propone `suggested_province` dal comune di sede quando la tabella dei comuni dà una sola risposta |
 | `POST /years/{year}/recipients/{tax_code}/pec` | approve | Decide la PEC da usare quando Excel e Utenze differiscono |
 | `GET /notices/{id}/delivery` | view | Stato per canale di un avviso |
 | `POST /notices/{id}/pec` | approve | Crea la bozza PEC o email nel modulo `communications` |
@@ -87,7 +88,10 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
     il token, mai nell'indirizzo). Con `manage`: *Assegna* (contribuente e tipo) e
     *Ritira*.
   - *Destinatari*: riepilogo e badge dello stato PEC, indirizzo postale completo o
-    incompleto, allegati per tipo. *Crea/collega anagrafiche* (`manage`) mostra
+    incompleto con l'elenco di cosa manca (via, CAP, città, provincia), allegati per
+    tipo. L'Excel non porta la provincia: con `manage`, *Usa provincia XX* la
+    registra dal comune di sede, con motivo; per i comuni fuori tabella si inserisce
+    da Contribuenti → Modifica (campo Provincia). *Crea/collega anagrafiche* (`manage`) mostra
     prima l'anteprima delle azioni e crea solo dopo *Conferma*, per i soli codici
     in anteprima e non manuali. Per `pec_status = different`, con `approve`:
     *Usa PEC Excel* / *Usa PEC Utenze* con motivazione obbligatoria.

@@ -76,6 +76,16 @@ def recipient_subjects(year: int, body: schemas.SubjectsInput, db: Database, use
     )
 
 
+@router.put("/years/{year}/recipients/{tax_code}/province")
+def recipient_province(
+    year: int, tax_code: str, body: schemas.ProvinceInput, db: Database, user: Editor
+):
+    return _command(
+        db,
+        lambda: recipients.set_province(db, year, tax_code, body.province, body.reason, user.id),
+    )
+
+
 @router.post("/years/{year}/recipients/{tax_code}/pec")
 def recipient_pec(
     year: int, tax_code: str, body: schemas.PecDecisionInput, db: Database, user: Approver

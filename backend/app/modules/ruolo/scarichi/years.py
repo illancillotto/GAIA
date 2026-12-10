@@ -25,6 +25,8 @@ YEAR_FIELDS = (
     "amount_source",
     "act_reference",
     "notice_text",
+    "notice_text_ente",
+    "notice_text_privato",
     "payment_text",
     "notices_cleared",
     "clearance_note",
@@ -42,6 +44,7 @@ PAYER_FIELDS = (
     "hold_reason",
     "requested_amount",
     "requested_reference",
+    "category",
     "private",
 )
 AREA_FIELDS = (
@@ -114,12 +117,12 @@ def summary(db: Session, year: int) -> dict:
 
 
 def _payer_counts(db: Session, year: int) -> dict:
-    """All payers, those on hold and those not yet classified as public or private."""
+    """All payers, those on hold and those not yet classified as Comune, ente or privato."""
     where = ScarichiPayer.year == year
     return {
         "payers": count(db, ScarichiPayer, where),
         "held": count(db, ScarichiPayer, where, ScarichiPayer.hold_reason.is_not(None)),
-        "unclassified": count(db, ScarichiPayer, where, ScarichiPayer.private.is_(None)),
+        "unclassified": count(db, ScarichiPayer, where, ScarichiPayer.category.is_(None)),
     }
 
 
@@ -156,13 +159,30 @@ def update_year(db: Session, year: int, body: schemas.YearUpdate, actor_id: int)
 
 
 def classify(db: Session, year: int, body: schemas.ClassificationInput, actor_id: int) -> dict:
-    """Public or private is an operator decision: GAIA only records it."""
+    """Comune, ente or privato is an operator decision: GAIA only records it.
+
+    A payer keeps its nature from year to year, so the decision also reaches the open
+    years where the same payer is still unclassified or had the same earlier decision.
+    """
     lock_year(db, year)
+    open_years = select(ScarichiYear.year).where(
+        ScarichiYear.year != year, ScarichiYear.closed.is_(False)
+    )
+    others = [
+        lock_year(db, other).year for other in db.scalars(open_years.order_by(ScarichiYear.year))
+    ]
     for item in body.items:
         record = require(db, ScarichiPayer, (year, item.tax_code), "Contribuente")
-        change(
-            db, record, {"private": item.private}, actor_id, f"payer:{item.tax_code}", body.reason
-        )
+        previous = record.category
+        rows = [record] + [
+            row
+            for other in others
+            if (row := db.get(ScarichiPayer, (other, item.tax_code)))
+            and row.category in (None, previous)
+        ]
+        for row in rows:
+            values = {"category": item.category, "private": item.category == "privato"}
+            change(db, row, values, actor_id, f"payer:{item.tax_code}", body.reason)
     return summary(db, year)
 
 

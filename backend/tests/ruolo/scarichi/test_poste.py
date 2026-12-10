@@ -31,6 +31,7 @@ from .conftest import PERSON, ROADS, TOWN
 
 A4, A2 = (595.276, 841.89), (1684, 1191)
 WHY = {"reason": "prova"}
+ALL_TEXTS = {name: "Testo finto" for name in document.NOTICE_TEXTS.values()}
 
 
 def _pdf(size, label: str) -> bytes:
@@ -48,7 +49,7 @@ def office(api, monkeypatch):
     monkeypatch.setattr(document, "render", lambda *args: _pdf(A4, "avviso"))
     api.approved(2024)
     api.call("PUT", "/years/2024/clearance", json={"cleared": True, "note": "nota finta"})
-    texts = {"notice_text": "Testo finto", "payment_text": "Pagamento finto", **WHY}
+    texts = {**ALL_TEXTS, "payment_text": "Pagamento finto", **WHY}
     api.call("PATCH", "/years/2024", json=texts)
     with api.session() as db:
         db.add(

@@ -12,7 +12,7 @@ GAIA lo stampa così come è salvato nell'annualità e non aggiunge clausole.
 | «Spett.le», nome, indirizzo, CAP - città, PEC, CF/P.IVA | Anagrafica dell'annualità |
 | Numero dell'avviso | Assegnato al definitivo |
 | «OGGETTO: Concessione scarichi e Avviso di accertamento» seguito dagli anni | Come nelle lettere |
-| Testo dell'avviso | Campo «Testo dell'avviso» dell'annualità |
+| Testo dell'avviso | Campo «Testo dell'avviso» dell'annualità per la classe del contribuente (Comuni, altri enti, privati) |
 | Tabella: superficie, importo per anno, totale | Riparto approvato |
 | Modalità di pagamento, scadenza, ricorso, informativa, firma | Campo «Modalità di pagamento» |
 | Piè di pagina con sede legale, CF, sito e PEC | Come nelle lettere |
@@ -26,10 +26,14 @@ nelle lettere.
 
 Le premesse marcate come «da aggiornare» citano gli atti 2020-2023: per ogni
 altra annualità vanno sostituite con gli atti di quell'anno. Il saluto e il
-paragrafo sugli scarichi cambiano tra Comune e altri soggetti, ma il testo è
-uno per annualità: l'ufficio sceglie una formulazione valida per tutti i
-destinatari, oppure servono testi distinti per tipo di destinatario, non
-ancora previsti.
+paragrafo sugli scarichi cambiano tra Comune e altri soggetti: per questo
+l'annualità ha tre testi dell'avviso, uno per i Comuni, uno per gli altri enti
+pubblici e uno per i privati (persone e imprese). Ogni avviso usa il testo della
+classe del contribuente (Comune, ente o privato), decisa dall'operatore. Senza
+classe la bozza mostra «[Contribuente da classificare …]» e il definitivo è
+bloccato; senza il testo di quella classe il definitivo è bloccato e la bozza
+mostra «[Testo da definire …]». GAIA non scrive testi: le varianti per enti e
+privati sono dell'ufficio.
 
 ```text
 Spett.le Amministrazione,

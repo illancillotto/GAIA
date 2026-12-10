@@ -8,9 +8,10 @@ import pytest
 from pypdf import PdfReader, PdfWriter
 from sqlalchemy import select
 
+from app.models.catasto_phase1 import CatComune
 from app.modules.ruolo.notice_register_models import NoticeDocument
 from app.modules.ruolo.routes import scarichi_invii_routes
-from app.modules.ruolo.scarichi import attachments, recipients, reduction, register
+from app.modules.ruolo.scarichi import attachments, document, recipients, reduction, register
 from app.modules.ruolo.scarichi.models import ScarichiPayer
 from app.modules.utenze.contact_models import AnagraficaElectronicContact as Contact
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaSubject
@@ -18,6 +19,7 @@ from app.modules.utenze.models import AnagraficaCompany, AnagraficaSubject
 from .conftest import PERSON, ROADS, TOWN
 
 WHY = {"reason": "prova"}
+ALL_TEXTS = {name: "Testo finto" for name in document.NOTICE_TEXTS.values()}
 
 
 def pdf(text: str = "", pages: int = 1) -> bytes:
@@ -181,7 +183,8 @@ def test_upload_limits_and_unreadable_maps(api, monkeypatch):
 
 def _final_notice(api, tax_code=TOWN):
     api.call("PUT", "/years/2024/clearance", json={"cleared": True, "note": "nota finta"})
-    texts = {"notice_text": "Testo finto {numero_avviso}", "payment_text": "Pagamento finto", **WHY}
+    texts = {**ALL_TEXTS, "notice_text": "Testo finto {numero_avviso}", **WHY}
+    texts["payment_text"] = "Pagamento finto"
     api.call("PATCH", "/years/2024", json=texts)
     notice = api.call(
         "POST", "/notices", json={"tax_code": tax_code, "years": [2024], "layout": "separate"}
@@ -302,6 +305,7 @@ def test_recipients_are_linked_created_and_pec_differences_decided(api):
     assert rows[TOWN]["pec_status"] == "same" and rows[PERSON]["pec_status"] == "missing"
     assert rows[ROADS]["pec_status"] == "different" and rows["XX1"]["pec_status"] == "unlinked"
     assert rows[TOWN]["attachments"] == {"detail": 0, "map": 0, "other": 0}
+    assert rows[TOWN]["suggested_province"] is None and not rows[TOWN]["postal_ready"]
 
     pec = f"/years/2024/recipients/{ROADS}/pec"
     call("POST", pec, 403, user=2, json={"use": "excel", **WHY})
@@ -396,7 +400,7 @@ def test_reduction_unavailable_blocks_the_final_notice(api, monkeypatch):
 
     monkeypatch.setattr(reduction, "shrink", broken)
     api.call("PUT", "/years/2024/clearance", json={"cleared": True, "note": "nota finta"})
-    texts = {"notice_text": "Testo finto", "payment_text": "Pagamento finto", **WHY}
+    texts = {**ALL_TEXTS, "payment_text": "Pagamento finto", **WHY}
     api.call("PATCH", "/years/2024", json=texts)
     assert "non riducibili" in _expect_conflict(api, TOWN)
 
@@ -438,3 +442,29 @@ def test_shrink_runs_ghostscript_on_a_real_pdf():
     result = reduction.shrink(original)
     assert len(result) <= len(original)
     assert len(PdfReader(io.BytesIO(result)).pages) == 2
+
+
+def test_province_is_suggested_from_the_town_and_set_by_an_editor(api):
+    api.approved(2024)
+    call = api.call
+    with api.session() as db:
+        db.add(CatComune(nome_comune="Finto", codice_catastale="Z998", cod_comune_capacitas=998,
+                         sigla_provincia="OR"))  # fmt: skip
+        db.add(CatComune(nome_comune="FINTO", codice_catastale="Z997", cod_comune_capacitas=997,
+                         sigla_provincia="OR"))  # fmt: skip
+        db.get(ScarichiPayer, (2024, ROADS)).city = "Altrove"
+        db.get(ScarichiPayer, (2024, PERSON)).city = None
+        db.commit()
+    rows = {row["tax_code"]: row for row in call("GET", "/years/2024/recipients")["items"]}
+    assert rows[TOWN]["suggested_province"] == "OR"
+    assert rows[ROADS]["suggested_province"] is rows[PERSON]["suggested_province"] is None
+
+    path = f"/years/2024/recipients/{TOWN}/province"
+    call("PUT", path, 422, json={"province": "ORI", **WHY})
+    call("PUT", path, 422, json={"province": "or", **WHY})
+    call("PUT", path, 403, user=3, json={"province": "OR", **WHY})
+    row = call("PUT", path, json={"province": "OR", **WHY})
+    assert row["province"] == "OR" and row["postal_ready"] and row["suggested_province"] is None
+    call("PUT", f"/years/2024/recipients/{ROADS}0/province", 404, json={"province": "OR", **WHY})
+    history = call("GET", "/years/2024/audit")["items"]
+    assert history[0]["entity"] == f"payer:{TOWN}" and history[0]["after"] == {"province": "OR"}

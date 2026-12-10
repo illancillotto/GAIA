@@ -3,7 +3,8 @@ export type RunSummary = { id: string; version: number; status: string; amount: 
 
 export type ScarichiYear = {
   year: number; closed: boolean; amount: string | null; amount_source: string | null; act_reference: string | null;
-  notice_text: string | null; payment_text: string | null; notices_cleared: boolean; clearance_note: string | null;
+  /** notice_text goes to the Comuni; the other two to the other public bodies and to private payers. */
+  notice_text: string | null; notice_text_ente: string | null; notice_text_privato: string | null; payment_text: string | null; notices_cleared: boolean; clearance_note: string | null;
   areas: number; unverified: number; surface: string; payers: number; held: number; runs: RunSummary[]; approved_run_id: string | null;
   /** "private": allocated over everyone, charged to private payers only. */
   scope: "all" | "private"; unclassified: number;
@@ -12,9 +13,12 @@ export type ScarichiYear = {
 export type ScarichiIndex = { kind: "category" | "basin"; code: string; value: string; source: string | null; verified: boolean };
 
 export type ScarichiPayer = {
-  tax_code: string; name: string; subject_id: string | null; pec: string | null; address: string | null; city: string | null; cap: string | null;
-  hold_reason: string | null; requested_amount: string | null; requested_reference: string | null; private: boolean | null;
+  tax_code: string; name: string; subject_id: string | null; pec: string | null; address: string | null; city: string | null; cap: string | null; province: string | null;
+  hold_reason: string | null; requested_amount: string | null; requested_reference: string | null; category: PayerCategory | null; private: boolean | null;
 };
+
+/** Decided by an operator: it chooses the notice text and, in private-only years, who pays. */
+export type PayerCategory = "comune" | "ente" | "privato";
 
 export type ImportSummary = { id: string; filename: string; sha256: string; status: string; created_at: string };
 
@@ -30,7 +34,7 @@ export type ScarichiArea = {
   provenance: string; source_year: number | null; source_row: number | null; verified: boolean; excluded_reason: string | null;
 };
 
-export type RunPayer = { tax_code: string; name: string; surface: string; weighted: string; amount: string };
+export type RunPayer = { tax_code: string; name: string; surface: string; weighted: string; amount: string; category?: PayerCategory | null };
 
 export type ScarichiRun = RunSummary & {
   year: number; residual: string; coefficient: string; rules_version: string; payers: RunPayer[];
@@ -78,6 +82,8 @@ export type PecStatus = "unlinked" | "same" | "different" | "only_excel" | "only
 export type ScarichiRecipient = {
   tax_code: string; name: string; subject_id: string | null; pec: string | null; utenze_pec: string | null; utenze_email: string | null;
   pec_status: PecStatus; address: string | null; city: string | null; cap: string | null; province: string | null; postal_ready: boolean;
+  /** Province of the address town from the comuni table, when missing and unambiguous. */
+  suggested_province: string | null;
   attachments: Record<AttachmentKind, number>; hold_reason: string | null;
 };
 

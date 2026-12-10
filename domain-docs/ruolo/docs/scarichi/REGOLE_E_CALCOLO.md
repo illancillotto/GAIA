@@ -79,7 +79,7 @@ GAIA non corregge nulla da sola: decide l'ufficio.
 | Scarico parziale nei canali consortili | Art. 5, c. 6, lett. r | Superficie ridotta in proporzione, già a monte di GAIA |
 | Arrotondamento e residuo | Non trattati | Scelta tecnica da confermare |
 | Annualità a soli privati (2021) | Indicazione dell'ufficio, 2026-12-09 | Quota calcolata su tutti, richiesta ai soli privati; atto di riferimento da registrare |
-| Pubblico o privato | Decisione dell'operatore per soggetto | GAIA propone pubblici i Comuni; nessuna regola automatica |
+| Comune, altro ente o privato | Decisione dell'operatore per soggetto | Sceglie il testo dell'avviso e, negli anni a soli privati, chi paga; GAIA propone dal nome, nessuna regola automatica |
 | Scadenza di pagamento, rate, minimi, interessi | Non trattati | Non implementati |
 
 Una regola diversa richiede una nuova versione del motore; i riparti salvati
