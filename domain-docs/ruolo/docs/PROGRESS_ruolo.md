@@ -96,6 +96,15 @@
   salvato: all'import si congelano i totali originali. Dettagli in
   `PRATICHE_TRIBUTI_MOTORE.md`.
 
+## Pratiche tributi: analisi dell'app esterna — 10 dicembre 2026
+
+- Analizzata l'app HTML dell'ufficio tributi (Calcolo Tributi, Dashboard DUI,
+  Cartelle AdER, Rateizzazioni in essere) per portarla in GAIA.
+- Decisioni: entrambe le formule degli interessi, a scelta dell'utente; import
+  delle pratiche esistenti; prima calcolatore e rateizzazioni, poi DUI e AdER.
+- Aperti: scadenze dei ruoli 2020, 2022 e 2023, acquisizione dei file AdER,
+  materiali del collega. Dettagli in `PRATICHE_TRIBUTI_APP_ESTERNA_ANALISI.md`.
+
 ## Crea avviso — 10 dicembre 2026
 
 - Nuova pagina `/ruolo/crea-avviso`: avviso nuovo per un contribuente esistente o
