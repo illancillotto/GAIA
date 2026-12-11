@@ -28,7 +28,7 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `GET /requested/template.xlsx` | Modello degli importi già richiesti |
 | `POST /requested/preview` | Anteprima del file senza scritture (massimo 20 MB) |
 | `POST /requested/confirm` | Stesso file più `sha256` dell'anteprima; registra tutto o niente |
-| `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP |
+| `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP. L'elenco porta per ogni avviso `review`: classe, recapiti, indirizzo stampato e `checks` (`code`, `level` high/medium/info, `label`, `message`), calcolati in sola lettura da `checks.py` |
 | `POST /notices/refresh-drafts` | Ridisegna tutte le bozze con grafica e testi attuali; risponde `refreshed`. I definitivi non cambiano |
 | `POST /wizard/texts` | Procedura guidata: salva i tre testi dell'avviso e il testo del pagamento su tutti gli anni `years` (motivo fisso nel registro) e ridisegna le bozze; risponde `years` e `refreshed`. Permesso di approvazione |
 | `POST /wizard/preview` | PDF di un contribuente reale della classe `category` con il testo non ancora salvato (`notice_text`, `payment_text`); non salva nulla |

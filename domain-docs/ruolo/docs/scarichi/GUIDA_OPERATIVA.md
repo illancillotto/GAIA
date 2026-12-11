@@ -123,6 +123,32 @@ L'invio (PEC e raccomandate) e il protocollo restano nella scheda **Avvisi**.
 
 ## Avvisi
 
+Su ogni riga **Anteprima** apre l'avviso in una finestra, senza scaricarlo: a sinistra il
+PDF, a destra i punti da controllare, i recapiti e gli importi del contribuente. **Precedente** e
+**Successivo** scorrono gli avvisi dell'elenco; **Chiudi** o il tasto Esc tornano alla tabella.
+
+La colonna **Da controllare** segnala cosa guardare prima di confermare o inviare. Le stesse
+voci, sopra l'elenco, dicono quanti avvisi riguardano: premendole restano solo quelli. Rosso:
+da risolvere. Giallo: da verificare. Azzurro: nota. Le segnalazioni non bloccano e non
+cambiano nulla. Quelle comuni a tutti gli avvisi sono contate sopra l'elenco e descritte
+nell'anteprima, non ripetute su ogni riga.
+
+| Segnalazione | Cosa significa |
+| --- | --- |
+| PEC diverse | Excel e Utenze hanno due PEC diverse: la PEC non parte finché non se ne sceglie una |
+| PEC da confermare | La PEC è solo in Utenze: va confermata per usarla |
+| Più PEC in Utenze | In Utenze ci sono più PEC attive |
+| Senza PEC | Serve la raccomandata |
+| Senza anagrafica | Non è collegato a Utenze: la PEC non si può confrontare |
+| Indirizzo incompleto | Manca via, CAP, città o provincia. Rosso se non c'è nemmeno la PEC |
+| Indirizzo cambiato | La scheda è stata corretta dopo il riparto: l'avviso riporta ancora il vecchio indirizzo |
+| Secondo indirizzo | La scheda ha un secondo indirizzo per la raccomandata |
+| Deceduto | Lo indica Utenze: verificare a chi intestare l'avviso |
+| Liquidazione o cessazione | Lo indica la denominazione: verificare a chi notificare |
+| Allegati mancanti | Planimetria o dettaglio delle aree non caricati |
+| Sospeso, Già richiesto, Riparto superato, Da classificare | Solo sulle bozze: da risolvere prima di renderle definitive |
+| Testo mancante, Testo da completare | Solo sulle bozze: nel testo manca una parte o resta un segnaposto fra parentesi quadre. Mai ripetuto sulle righe |
+
 | Formato | Risultato |
 | --- | --- |
 | Avviso cumulativo | Un documento con il riepilogo degli anni: è quello della procedura guidata |
