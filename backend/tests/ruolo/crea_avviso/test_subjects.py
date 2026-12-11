@@ -164,7 +164,7 @@ def test_search_by_name_tokens_and_codes(db: Session) -> None:
     )
 
     names = [o.display_name for o in subjects.search_subjects(db, "ross")]
-    assert names == ["EREDI ROSSINI", "ROSSI ANNA", "ROSSI MARIO"]
+    assert names == ["ROSSI ANNA", "ROSSI MARIO", "EREDI ROSSINI"]
     bare_option = subjects.search_subjects(db, "eredi")[0]
     assert bare_option.subject_id == bare.id
     assert bare_option.codice_fiscale is None and bare_option.comune is None

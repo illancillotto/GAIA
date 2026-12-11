@@ -10,6 +10,7 @@ import { PosteHistory } from "./poste-history";
 import { usePosteWorkspace } from "./use-poste-workspace";
 import { WorkspaceGeneration } from "./workspace-generation";
 import { STAGES, STAGE_TONES } from "./workspace-status";
+import { ReplacementNote } from "./replacement-note";
 import type { WorkspaceNotice, WorkspaceStage } from "@/lib/ruolo-solleciti-workspace-api";
 
 type Props = { token: string; canEdit: boolean; legacy: ReactNode };
@@ -103,7 +104,7 @@ function NoticeList({ state, canEdit }: { state: State; canEdit: boolean }) {
         <span className="block break-words font-semibold">{row.label}</span>
         <span className="block break-words text-xs text-slate-600">{row.codice_fiscale} · {row.years.join(", ")} · {row.notice_number}</span>
         <span className="mt-1 flex flex-wrap items-center gap-2 text-sm"><span>{euro(row.amount)}</span><span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${STAGE_TONES[row.stage]}`}>{STAGES[row.stage]}</span><PaymentStatusBadges states={row.payment_state} /></span>
-        <NoticePosteEvidence row={row} />
+        <NoticePosteEvidence row={row} /><ReplacementNote replacement={row.replaced_by} />
       </button>
     </div>)}</div>
     <nav aria-label="Pagine avvisi" className="mt-3 flex flex-wrap gap-3"><button type="button" className="btn-secondary" disabled={data.page === 1} onClick={() => state.filter({ page: data.page - 1 })}>Precedenti avvisi</button><button type="button" className="btn-secondary" disabled={data.page * data.page_size >= data.total} onClick={() => state.filter({ page: data.page + 1 })}>Altri avvisi</button></nav>
@@ -132,5 +133,5 @@ function PrepareSelection({ state, token }: { state: State; token: string }) {
 }
 
 function NoticeDetailHeading({ row, canEdit }: { row: WorkspaceNotice; canEdit: boolean }) {
-  return <header><div><h3 className="text-lg font-semibold">Avviso {row.notice_number}</h3><p className="break-words">{row.label}</p><p className="text-sm text-slate-600">{row.codice_fiscale} · {row.years.join(", ")} · {euro(row.amount)}</p></div>{canEdit && row.download_url && <EditNoticeLink itemId={row.item_id} />}</header>;
+  return <header><div><h3 className="text-lg font-semibold">Avviso {row.notice_number}</h3><p className="break-words">{row.label}</p><p className="text-sm text-slate-600">{row.codice_fiscale} · {row.years.join(", ")} · {euro(row.amount)}</p><ReplacementNote replacement={row.replaced_by} /></div>{canEdit && row.download_url && <EditNoticeLink itemId={row.item_id} />}</header>;
 }
