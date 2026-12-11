@@ -82,7 +82,8 @@ Seconda fase della tappa 1. Tabelle (migrazione `20261211_1000`):
   Euribor, fasce e, per ruolo, scadenza, Euribor salvato, maggiorazione e
   interessi. Le versioni non si modificano: una correzione è una nuova versione,
   così ogni pratica si potrà ricalcolare con i parametri con cui è nata.
-- `ruolo_pratiche_euribor_3m`: un valore per data (frazione, 6 decimali) con la
+- `ruolo_euribor`: serie Euribor con la durata in colonna (`3M`, `6M`; oggi si salva solo
+  il 3M): un valore per durata e data (frazione, 6 decimali) con la
   fonte. Si inserisce o corregge a mano, come nell'app.
 
 Servizi: `parametri_store.py` (versioni, versione in vigore a una data, tassi

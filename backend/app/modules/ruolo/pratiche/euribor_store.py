@@ -11,15 +11,16 @@ from sqlalchemy.orm import Session
 
 from app.modules.ruolo.pratiche.engine_types import EuriborPoint
 from app.modules.ruolo.pratiche.errors import NonTrovato
-from app.modules.ruolo.pratiche.models import RuoloPraticheEuribor3m
+from app.modules.ruolo.pratiche.models import RuoloEuribor
 from app.modules.ruolo.pratiche.registro_legacy import data, numero_o_none
 from app.modules.ruolo.pratiche.schemas import EuriborImportOut, EuriborIn
 
 SEI_DECIMALI = Decimal("0.000001")
+DURATA = "3M"
 
 
-def lista(db: Session) -> list[RuoloPraticheEuribor3m]:
-    query = select(RuoloPraticheEuribor3m).order_by(RuoloPraticheEuribor3m.data)
+def lista(db: Session) -> list[RuoloEuribor]:
+    query = select(RuoloEuribor).where(RuoloEuribor.durata == DURATA).order_by(RuoloEuribor.data)
     return list(db.scalars(query))
 
 
@@ -27,13 +28,11 @@ def serie_motore(db: Session) -> tuple[EuriborPoint, ...]:
     return tuple(EuriborPoint(p.data, Decimal(p.valore)) for p in lista(db))
 
 
-def imposta(
-    db: Session, giorno: date, payload: EuriborIn, *, actor_id: int
-) -> RuoloPraticheEuribor3m:
+def imposta(db: Session, giorno: date, payload: EuriborIn, *, actor_id: int) -> RuoloEuribor:
     """Inserisce o corregge il valore del giorno; fa flush, il commit spetta al chiamante."""
     punto = _punto(db, giorno)
     if punto is None:
-        punto = RuoloPraticheEuribor3m(data=giorno)
+        punto = RuoloEuribor(durata=DURATA, data=giorno)
         db.add(punto)
     punto.valore = payload.valore
     punto.fonte = payload.fonte
@@ -87,5 +86,6 @@ def _valida(punti: Iterable[Mapping[str, Any]]) -> tuple[dict[date, EuriborIn], 
     return validi, scartati
 
 
-def _punto(db: Session, giorno: date) -> RuoloPraticheEuribor3m | None:
-    return db.scalar(select(RuoloPraticheEuribor3m).where(RuoloPraticheEuribor3m.data == giorno))
+def _punto(db: Session, giorno: date) -> RuoloEuribor | None:
+    query = select(RuoloEuribor).where(RuoloEuribor.durata == DURATA, RuoloEuribor.data == giorno)
+    return db.scalar(query)

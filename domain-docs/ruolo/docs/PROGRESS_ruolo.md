@@ -3,7 +3,7 @@
 ## Pratiche tributi: parametri versionati ed Euribor 3M — 11 dicembre 2026
 
 - Nuove tabelle `ruolo_pratiche_parametri` (versioni con data di validità, non
-  modificabili) e `ruolo_pratiche_euribor_3m` (serie con fonte), migrazione
+  modificabili) e `ruolo_euribor` (serie con durata e fonte), migrazione
   `20261211_1000`.
 - API `/ruolo/pratiche/parametri` e `/ruolo/pratiche/euribor-3m`, con import di
   `parametri.json` ed `euribor_3m.js` dell'app; il tasso «regole GAIA» di ogni
