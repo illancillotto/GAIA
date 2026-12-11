@@ -28,8 +28,10 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `GET /requested/template.xlsx` | Modello degli importi già richiesti |
 | `POST /requested/preview` | Anteprima del file senza scritture (massimo 20 MB) |
 | `POST /requested/confirm` | Stesso file più `sha256` dell'anteprima; registra tutto o niente |
-| `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP |
+| `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP. L'elenco porta per ogni avviso `review`: classe, recapiti, indirizzo stampato e `checks` (`code`, `level` high/medium/info, `label`, `message`), calcolati in sola lettura da `checks.py` |
 | `POST /notices/refresh-drafts` | Ridisegna tutte le bozze con grafica e testi attuali; risponde `refreshed`. I definitivi non cambiano |
+| `POST /wizard/texts` | Procedura guidata: salva i tre testi dell'avviso e il testo del pagamento su tutti gli anni `years` (motivo fisso nel registro) e ridisegna le bozze; risponde `years` e `refreshed`. Permesso di approvazione |
+| `POST /wizard/preview` | PDF di un contribuente reale della classe `category` con il testo non ancora salvato (`notice_text`, `payment_text`); non salva nulla |
 | `POST /notices/plan` | Anteprima delle bozze per gli anni scelti (`years`, `layout`): per contribuente i soli anni dovuti, stato `new`/`existing`/`conflict` e anni esclusi; non crea nulla |
 | `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
 | Allegati, destinatari, PEC, Poste | Vedi [INVII.md](INVII.md#api) |
@@ -61,15 +63,17 @@ dell'utente. Nessuno strumento scrive, approva o genera avvisi.
 
 ## Interfaccia
 
-- **Riparto** (scheda iniziale): un riquadro per anno dal 2021 al 2026 con cifra,
+- **Prepara gli avvisi** (scheda iniziale): anni, testo, bozze e conferma in quattro
+  passaggi. È l'unico punto dell'interfaccia che modifica i testi e crea le bozze.
+- **Riparto**: un riquadro per anno dal 2021 al 2026 con cifra,
   anteprima immediata, calcolo e approvazione; dettaglio dei soggetti e classificazione
   Comune, ente o privato. Vedi [GUIDA_OPERATIVA.md](GUIDA_OPERATIVA.md#dashboard-del-riparto).
-- **Annualità**: riepilogo, calcolo multiplo, bozze degli avvisi degli anni selezionati
-  (anteprima e conferma, una richiesta per bozza), dettaglio con dati e atti, importazione,
-  superfici, contribuenti, indici, riparti e storico.
-- **Posizioni pluriennali**: contribuenti per anni, con tante colonne quante sono le annualità;
-  caricamento degli importi già richiesti.
-- **Annualità → Invii**: allegati e destinatari.
+- **Gestione dati** (solo con `ruolo.scarichi.approve`; filtro di interfaccia, i permessi
+  delle API non cambiano):
+  - **Annualità**: riepilogo, calcolo multiplo, dettaglio con dati e atti, importazione,
+    superfici, contribuenti, indici, riparti, storico e **Invii** (allegati e destinatari);
+  - **Posizioni pluriennali**: contribuenti per anni in consultazione e caricamento degli
+    importi già richiesti.
 - **Avvisi**: PDF, ZIP, definitivo, protocollo, annullamento, stato di consegna,
   preparazione di PEC/email e lotti di raccomandate.
 - **Comunicazione** (`/ruolo/scarichi/comunicazioni/{id}`): verifica, approvazione

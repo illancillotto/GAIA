@@ -98,7 +98,6 @@ table { width: 100%; border-collapse: collapse; }
 .front .summary th:first-child { text-align: left; }
 .legal h2 { text-align: center; margin: 0 0 2.5mm; font-size: 12pt; font-weight: 800;
   color: #2b5793; }
-.legal h3 { margin: 2mm 0 1mm; font-size: 9.6pt; color: #2b5793; }
 .legal-copy { font-size: 8.9pt; line-height: 1.24; }
 .legal-copy p { margin: 0 0 1.2mm; text-align: justify; }
 .legal-copy p.item { margin: 0 0 .8mm 5mm; text-indent: -3mm; text-align: left; }
@@ -106,14 +105,6 @@ table { width: 100%; border-collapse: collapse; }
 .legal-copy .summary { margin: 1.5mm 0 2.5mm; font-size: 8.6pt; }
 /* A page that runs over keeps its top and bottom margins on the next sheet. */
 .page { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.legal.dense { padding-top: 10mm; padding-bottom: 10mm; }
-.legal.dense h2 { margin-bottom: 1.5mm; font-size: 11pt; }
-.legal.dense h3 { margin: 1.2mm 0 .5mm; font-size: 8.6pt; }
-.legal.dense .legal-copy { font-size: 7.2pt; line-height: 1.15; }
-.legal.dense .legal-copy p { margin-bottom: .5mm; }
-.legal.dense .legal-copy p.item { margin-bottom: .2mm; }
-.legal.dense .legal-copy .summary { margin: 1mm 0 1.5mm; font-size: 7.6pt; }
-.legal.dense .signature { margin-top: 1mm; }
 .front > .note { margin-top: 3mm; padding-top: 2mm; border-top: 1px solid #ccd7e5;
   font-size: 9.15pt; line-height: 1.16; color: #344154; text-align: justify; }
 .notice-footer .privacy { font-size: 7.8pt; }
@@ -233,20 +224,9 @@ def _filled(text: str, notice, pages) -> str:
 
 
 def _texts(notice, pages, name: str) -> str:
-    """Each distinct text once, labelled by year only when the years disagree."""
-    groups: dict[str, list[str]] = {}
-    for year, _, _ in pages:
-        groups.setdefault(getattr(year, name) or MISSING, []).append(str(year.year))
-    return "".join(
-        (f"<h3>Anno {', '.join(years)}</h3>" if len(groups) > 1 else "")
-        + _paragraphs(text, notice, pages)
-        for text, years in groups.items()
-    )
-
-
-def _density(pages) -> str:
-    """Two office texts (years that disagree) still fit the one Comunicazioni page."""
-    return " dense" if len({year.notice_text for year, _, _ in pages}) > 1 else ""
+    """One office text per notice, as in the ruolo notices: the one of its latest year."""
+    year = pages[-1][0]
+    return _paragraphs(getattr(year, name) or MISSING, notice, pages)
 
 
 def _line(line: str) -> str:
@@ -398,7 +378,7 @@ def html(notice, pages) -> str:
         '<div class="privacy"><strong>INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI:</strong> '
         f"{escape(PRIVACY_NOTE)}</div></div>"
         f'<div class="rev">Documento GAIA {notice.id}</div></section>'
-        f'<section class="page legal{_density(pages)}"><h2>Comunicazioni per il Contribuente</h2>'
+        f'<section class="page legal"><h2>Comunicazioni per il Contribuente</h2>'
         f'<div class="legal-copy">{_texts(notice, pages, "notice_text")}'
         f"{_amounts(notice, pages)}{_texts(notice, pages, 'payment_text')}</div></section>"
         f"{annexes}</body></html>"

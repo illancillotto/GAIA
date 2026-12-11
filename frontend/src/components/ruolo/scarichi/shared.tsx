@@ -80,7 +80,7 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
   </table></div>;
 }
 
-export type FieldSpec = { name: string; label: string; value?: string | null; required?: boolean; multiline?: boolean };
+export type FieldSpec = { name: string; label: string; value?: string | null; required?: boolean };
 
 /** Plain form: empty optional fields are sent as null so that they can be cleared. */
 export function FieldsForm({ label, fields, busy, onSubmit }: {
@@ -92,11 +92,9 @@ export function FieldsForm({ label, fields, busy, onSubmit }: {
     onSubmit(Object.fromEntries(fields.map(({ name }) => [name, String(data.get(name)).trim() || null])));
   }
   return <form aria-label={label} onSubmit={submit} className="grid gap-3 md:grid-cols-2">
-    {fields.map(({ name, label: text, value, required, multiline }) => <label key={name} className={`text-sm text-slate-700 ${multiline ? "md:col-span-2" : ""}`}>
+    {fields.map(({ name, label: text, value, required }) => <label key={name} className="text-sm text-slate-700">
       {text}
-      {multiline
-        ? <textarea name={name} rows={4} defaultValue={value ?? ""} required={required} className="form-textarea" />
-        : <input name={name} defaultValue={value ?? ""} required={required} className="form-control" />}
+      <input name={name} defaultValue={value ?? ""} required={required} className="form-control" />
     </label>)}
     <div className="md:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>{label}</button></div>
   </form>;

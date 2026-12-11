@@ -11,7 +11,9 @@ export type WorkspaceNotice = {
   payment_state: string | null;
   download_url: string | null; poste_dispatches: BatchPosteDispatch[]; account_key: string;
   account_label: string; lot_id: string | null; stage: WorkspaceStage;
+  replaced_by?: WorkspaceReplacement | null;
 };
+export type WorkspaceReplacement = { number: string; recipients: string[]; cumulative: boolean };
 export type WorkspaceResult = { groups: WorkspaceGroup[]; items: WorkspaceNotice[]; total: number; page: number; page_size: number };
 export type GenerationResult = { reused: string[]; created: string[]; problems: { item_id: string; detail: string }[] };
 

@@ -26,6 +26,7 @@ from app.modules.ruolo.crea_avviso.schemas import (
     DraftOut,
     DraftSummary,
     ParcelOption,
+    SubjectDetail,
     SubjectOption,
     SubjectYearCheck,
 )
@@ -160,6 +161,7 @@ def _rate() -> SimpleNamespace:
         anno_tributario=2025,
         aliquota_0648=Decimal("0.003042"),
         aliquota_0985=Decimal("0.002172"),
+        costo_0668=Decimal("40.743"),
         notes=None,
         updated_at=datetime(2026, 12, 10, tzinfo=UTC),
     )
@@ -169,7 +171,7 @@ def _draft_payload() -> dict:
     return {
         "anno_tributario": 2025,
         "subject_id": str(SUBJECT_ID),
-        "lines": [{"cat_particella_id": str(PARCEL_ID), "indice_spese_fisse": "1.0"}],
+        "lines": [{"cat_particella_id": str(PARCEL_ID), "distretto": "8"}],
     }
 
 
@@ -214,6 +216,8 @@ def test_viewer_can_read_but_not_write(api, monkeypatch):
     ("method", "path"),
     [
         ("post", "/soggetti"),
+        ("get", f"/soggetti/{SUBJECT_ID}/anagrafica"),
+        ("put", f"/soggetti/{SUBJECT_ID}"),
         ("post", "/calcolo"),
         ("post", "/bozze"),
         ("put", f"/bozze/{DRAFT_ID}"),
@@ -264,6 +268,14 @@ def test_put_rate_rejects_year_out_of_bounds(api, monkeypatch):
     upsert.assert_not_called()
 
 
+def test_tariff_options_are_readable(api):
+    response = api.client.get(f"{URL}/tariffe", headers=_headers(VIEWER))
+    assert response.status_code == 200
+    body = response.json()
+    assert {"codice": "08", "nome": None, "gruppo": "Canaletta"} in body["distretti"]
+    assert {"nome": "MAIS", "indice": "1.6"} in body["colture"]
+
+
 # --- Contribuente ------------------------------------------------------------------------------
 
 
@@ -304,6 +316,41 @@ def test_create_subject_conflict_rolls_back(api, monkeypatch):
         "message": "Soggetto gia presente",
         "detail": {"subject_id": str(SUBJECT_ID)},
     }
+    assert _rolled_back(api) and not _committed(api)
+
+
+def test_get_subject_detail(api, monkeypatch):
+    detail = SubjectDetail(subject_id=SUBJECT_ID, subject_type="person", type_locked=False)
+    read = _patch(monkeypatch, "subject_completion", "get_detail", detail)
+    response = api.client.get(f"{URL}/soggetti/{SUBJECT_ID}/anagrafica")
+    assert response.status_code == 200
+    assert response.json()["type_locked"] is False
+    assert read.call_args.args[1] == SUBJECT_ID
+
+
+def test_complete_subject_commits(api, monkeypatch):
+    complete = _patch(monkeypatch, "subject_completion", "complete_subject", _subject())
+    body = {
+        "subject_type": "person",
+        "codice_fiscale": "rssmra80a01h501u",
+        "cognome": "Rossi",
+        "nome": "Mario",
+    }
+    response = api.client.put(f"{URL}/soggetti/{SUBJECT_ID}", json=body)
+    assert response.status_code == 200
+    assert complete.call_args.args[1] == SUBJECT_ID
+    assert complete.call_args.args[2].codice_fiscale == "RSSMRA80A01H501U"
+    assert complete.call_args.kwargs == {"actor_id": ADMIN}
+    assert _committed(api)
+
+
+def test_complete_subject_conflict_rolls_back(api, monkeypatch):
+    error = Conflict("Soggetto gia presente", detail={"subject_id": str(DRAFT_ID)})
+    _patch(monkeypatch, "subject_completion", "complete_subject", error=error)
+    body = {"subject_type": "company", "partita_iva": "01234567890", "ragione_sociale": "ACME"}
+    response = api.client.put(f"{URL}/soggetti/{SUBJECT_ID}", json=body)
+    assert response.status_code == 409
+    assert response.json()["detail"]["detail"] == {"subject_id": str(DRAFT_ID)}
     assert _rolled_back(api) and not _committed(api)
 
 
