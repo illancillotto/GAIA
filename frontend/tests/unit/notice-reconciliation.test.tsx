@@ -144,9 +144,9 @@ it.each(["keep_existing", "register_evidence"])("resolves conflicts explicitly w
   expect(await screen.findByText(/Conflitto risolto:/)).toBeVisible();
   expect(screen.getByText(/Operatore #7/)).toHaveTextContent("Versione 5");
   expect(writes[0].body).toEqual({ expected_version: 4, reason: "Confronto documentale", data: { decision, fingerprint: "fp", document_id: "excel", confirmed: true } });
-  fireEvent.change(screen.getByLabelText("Stato conflitti"), { target: { value: "open" } });
+  fireEvent.change(screen.getByLabelText("Conflitti e abbinamenti"), { target: { value: "open" } });
   await screen.findByText("Nessuna riga per questo filtro.");
-  fireEvent.change(screen.getByLabelText("Stato conflitti"), { target: { value: "resolved" } });
+  fireEvent.change(screen.getByLabelText("Conflitti e abbinamenti"), { target: { value: "resolved" } });
   await screen.findByText(/Conflitto risolto:/);
   expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("review=resolved"), expect.anything());
 });
