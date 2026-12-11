@@ -27,14 +27,15 @@ _ACTIVE_SQL = "status IN ('draft', 'confirmed')"
 
 
 class RuoloNoticeRate(Base):
-    """Rates per square metre of taxable surface, one row per tax year."""
+    """Yearly rates: 0648 and 0985 per square metre of taxable surface, 0668 per hectare."""
 
     __tablename__ = "ruolo_crea_avviso_rates"
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     anno_tributario: Mapped[int] = mapped_column(Integer, unique=True)
-    aliquota_0648: Mapped[Decimal] = mapped_column(Numeric(10, 6))
-    aliquota_0985: Mapped[Decimal] = mapped_column(Numeric(10, 6))
+    aliquota_0648: Mapped[Decimal] = mapped_column(Numeric(12, 8))
+    aliquota_0985: Mapped[Decimal | None] = mapped_column(Numeric(12, 8), nullable=True)
+    costo_0668: Mapped[Decimal | None] = mapped_column(Numeric(10, 3), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_by: Mapped[int | None] = mapped_column(
         ForeignKey("application_users.id", ondelete="SET NULL"), nullable=True

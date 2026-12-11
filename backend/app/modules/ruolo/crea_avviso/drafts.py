@@ -35,6 +35,8 @@ def preview(db: Session, data: DraftIn, *, exclude_draft_id: UUID | None = None)
     rate = rates.get_rate(db, anno)
     if rate is None:
         raise Invalid(f"Aliquote dell'anno {anno} non configurate")
+    if rate.aliquota_0985 is None:
+        raise Invalid(f"Aliquota 0985 dell'anno {anno} non configurata")
     parcels = eligibility.load_parcels(db, anno, [line.cat_particella_id for line in data.lines])
     _check_parcels(db, anno, parcels, exclude_draft_id)
     return calculation.compute(

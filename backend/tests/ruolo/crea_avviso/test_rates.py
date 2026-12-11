@@ -48,6 +48,13 @@ def test_upsert_creates_then_updates(db: Session) -> None:
     assert db.query(RuoloNoticeRate).count() == 1
 
 
+def test_the_0668_cost_is_kept_when_omitted(db: Session) -> None:
+    data = _rate_in("0.003", "0.002").model_copy(update={"costo_0668": Decimal("40.743")})
+    assert rates.upsert_rate(db, 2025, data, actor_id=1).costo_0668 == Decimal("40.743")
+    kept = rates.upsert_rate(db, 2025, _rate_in("0.004", "0.002"), actor_id=1)
+    assert kept.costo_0668 == Decimal("40.743")
+
+
 def test_get_rate_returns_year_or_none(db: Session) -> None:
     rates.upsert_rate(db, 2024, _rate_in("0.001", "0.002"), actor_id=1)
     assert rates.get_rate(db, 2024).aliquota_0985 == Decimal("0.002")
