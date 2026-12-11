@@ -38,6 +38,7 @@ def test_month_bounds_and_full_snapshot(tmp_path, monkeypatch):
     send = AsyncMock()
     monkeypatch.setattr(hr, "read_dataset", read)
     monkeypatch.setattr(hr, "publish_summary", send)
+    monkeypatch.setattr(hr, "with_previous_codes", lambda summary: summary)
     service = SimpleNamespace(private=tmp_path)
     for publish in (False, True):
         asyncio.run(hr.collector("2026-10", publish)(service))
@@ -149,13 +150,17 @@ def test_recent_uses_two_months_in_order_in_one_session(monkeypatch):
     def collector(month, publish):
         async def collect(service):
             called.append((month, publish, service))
+            return month
 
         return collect
 
     monkeypatch.setattr(hr, "datetime", January)
     monkeypatch.setattr(hr, "collector", collector)
+    registered = []
+    monkeypatch.setattr(hr, "register_new_workers", lambda summary: registered.append(summary))
     asyncio.run(hr.recent_collector(True)("session"))
     assert called == [("2026-12", True, "session"), ("2027-01", True, "session")]
+    assert registered == ["2027-01"]
 
 
 def test_monthly_sql_resolves_names_by_resource_and_preserves_orphan_relationships():
