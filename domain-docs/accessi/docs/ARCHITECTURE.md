@@ -107,3 +107,17 @@ nel modulo canonico. Contratto e verifiche in
 - export strutturati
 - osservabilita applicativa e metriche
 - scheduling e retry della live sync via SSH
+
+## Collegamenti fra Utenti GAIA e Cruscotto operatori — 2026-12-11
+
+Le due pagine restano separate: `/gaia/users` gestisce gli account applicativi,
+`/gaia/users/operatori-cruscotto` (etichetta "Cruscotto operatori (Dati
+WhiteCompany)") consulta gli operatori WhiteCompany.
+
+- `/gaia/users?userId=<id>` apre la scheda dell'utente, se gestibile da chi naviga.
+- `/gaia/users/operatori-cruscotto?operatorId=<uuid>` seleziona l'operatore.
+- Il legame usa solo `wc_operator.gaia_user_id`, gia esposto come
+  `gate_mobile_console.operator_id`; parametri sconosciuti sono ignorati.
+- Il link verso il cruscotto e visibile solo ad `admin` e `super_admin`.
+
+I componenti condivisi sono in `frontend/src/app/gaia/users/operator-links.tsx`.

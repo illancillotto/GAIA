@@ -12,6 +12,7 @@ import {
   hasUnsavedSectionDraftChanges,
   type SectionOverrideValue,
 } from "./section-permissions";
+import { GaiaUserIdentityCell, GateMobileCard, useRequestedUser } from "./operator-links";
 import { ProtectedPage } from "@/components/app/protected-page";
 import { DataTable } from "@/components/table/data-table";
 import { Avatar } from "@/components/ui/avatar";
@@ -158,14 +159,6 @@ function formatDateTimeLabel(value: string | null): string {
   }).format(new Date(value));
 }
 
-function formatGateMobileConsoleRoleLabel(role: string | null | undefined): string {
-  if (role === "console_admin") return "Console admin";
-  if (role === "device_manager") return "Device manager";
-  if (role === "team_manager") return "Team manager";
-  if (role === "viewer") return "Viewer";
-  return "Ruolo non assegnato";
-}
-
 function formatPresenceRecency(minutes: number): string {
   if (minutes <= 0) return "Attivo adesso";
   if (minutes === 1) return "Attivo 1 min fa";
@@ -309,6 +302,7 @@ export default function GaiaUsersPage() {
   const deferredSectionSearchTerm = useDeferredValue(sectionSearchTerm);
   const selectedUser = users.find((user) => user.id === selectedUserId) ?? null;
   const isEditMode = selectedUser !== null;
+  useRequestedUser(users, setSelectedUserId);
   const availableModuleOptions = delegableModules(moduleOptions, currentUser);
   const managementAccess = userManagementAccess(currentUser);
   useEffect(() => {
@@ -559,15 +553,7 @@ export default function GaiaUsersPage() {
       {
         header: "Utente GAIA",
         accessorKey: "username",
-        cell: ({ row }) => (
-          <div className="flex items-center gap-3">
-            <Avatar label={row.original.username} />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-[#1D4E35]">{row.original.username}</p>
-              <p className="truncate text-xs text-gray-400">{row.original.email}</p>
-            </div>
-          </div>
-        ),
+        cell: ({ row }) => <GaiaUserIdentityCell user={row.original.item} />,
       },
       {
         header: "Ruolo",
@@ -916,50 +902,7 @@ export default function GaiaUsersPage() {
             <UserPresenceActivityCard selectedUser={selectedUser} selectedRow={rows.find((row) => row.id === selectedUser.id)} />
           ) : null}
 
-          {isEditMode && selectedUser ? (
-            <div className="rounded-2xl border border-[#dfe7dc] bg-[#f8fbf8] p-4 lg:col-span-6">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-800">GaTe Mobile</p>
-                  <p className="mt-1 text-xs leading-5 text-gray-500">
-                    Stato readonly ereditato dall&apos;operatore collegato in Operazioni. La modifica resta nel dominio Operazioni.
-                  </p>
-                </div>
-                {selectedUser.gate_mobile_console ? (
-                  <Badge variant={selectedUser.gate_mobile_console.enabled ? "success" : "neutral"}>
-                    {selectedUser.gate_mobile_console.enabled ? "Enabled" : "Disabled"}
-                  </Badge>
-                ) : (
-                  <Badge variant="neutral">Non collegato</Badge>
-                )}
-              </div>
-
-              {selectedUser.gate_mobile_console ? (
-                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="text-sm text-gray-600">
-                    <p>
-                      <span className="font-medium text-gray-900">Ruolo console:</span>{" "}
-                      {formatGateMobileConsoleRoleLabel(selectedUser.gate_mobile_console.role)}
-                    </p>
-                    <p className="mt-1">
-                      <span className="font-medium text-gray-900">Operatore linked:</span>{" "}
-                      {selectedUser.gate_mobile_console.operator_id}
-                    </p>
-                  </div>
-                  <a
-                    className="btn-secondary text-center"
-                    href={`/operazioni/operatori?operatorId=${encodeURIComponent(selectedUser.gate_mobile_console.operator_id)}&from=gaia-users`}
-                  >
-                    Gestisci in Operazioni
-                  </a>
-                </div>
-              ) : (
-                <p className="mt-4 text-sm text-gray-500">
-                  Nessun operatore Operazioni collegato a questo utente GAIA.
-                </p>
-              )}
-            </div>
-          ) : null}
+          {isEditMode && selectedUser ? <GateMobileCard user={selectedUser} currentUser={currentUser} /> : null}
 
           {isEditMode ? (
             <div ref={sectionPermissionsRef} className="rounded-2xl border border-[#dfe7dc] bg-[#f8fbf8] p-4 lg:col-span-6">

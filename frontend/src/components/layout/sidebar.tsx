@@ -198,7 +198,7 @@ function SidebarContent({
               )}
             >
               <UserIcon className="h-4 w-4 shrink-0" />
-              <span className="flex-1">Cruscotto operatori</span>
+              <span className="flex-1">Cruscotto operatori (Dati WhiteCompany)</span>
             </Link>
           </div>
         ) : null}
