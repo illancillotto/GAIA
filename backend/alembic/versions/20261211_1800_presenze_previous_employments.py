@@ -6,7 +6,7 @@ from alembic import op
 from app.modules.presenze.previous_employment_models import PresenzePreviousEmployment
 
 revision = "20261211_1800"
-down_revision = "20261211_1700"
+down_revision = "20261211_1400"
 branch_labels = None
 depends_on = None
 
