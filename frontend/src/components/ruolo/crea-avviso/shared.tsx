@@ -45,20 +45,21 @@ export function useDebounced<T>(value: T, delay: number): T {
   return current;
 }
 
+type Reader = <T>(token: string, path: string) => Promise<T>;
 type Resource<T> = { path: string | null; data: T | null; error: string | null };
 
-/** Loads `path` again whenever it or the revision changes; a null path loads nothing. */
-export function useResource<T>(token: string, path: string | null, revision = 0): Resource<T> {
+/** Loads `path` again whenever it or the revision changes; a null path loads nothing. `read` must be a stable function. */
+export function useResource<T>(token: string, path: string | null, revision = 0, read: Reader = readCreaAvviso): Resource<T> {
   const [state, setState] = useState<Resource<T>>({ path, data: null, error: null });
   useEffect(() => {
     if (path === null) return;
     let active = true;
-    readCreaAvviso<T>(token, path).then(
+    read<T>(token, path).then(
       (data) => active && setState({ path, data, error: null }),
       (error: unknown) => active && setState({ path, data: null, error: errorMessage(error) }),
     );
     return () => { active = false; };
-  }, [token, path, revision]);
+  }, [token, path, revision, read]);
   return state.path === path ? state : { path, data: null, error: null };
 }
 

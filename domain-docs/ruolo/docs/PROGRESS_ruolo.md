@@ -1,5 +1,24 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Avvisi morosi — 11 dicembre 2026
+
+- Nuova pagina `/ruolo/morosi`: contribuenti con avvisi ordinari scaduti e non pagati,
+  residuo aggiornato da inCASS, atti già inviati, notifica, STEP, decesso e aventi causa.
+- Filtri per anno, situazione dell'atto e importo; dalla scheda si apre l'atto del
+  registro. Sola lettura, nessuna tabella nuova. Regole in `AVVISI_MOROSI.md`.
+
+## Import degli Atti 2023 nel Registro avvisi — 11 dicembre 2026
+
+- In **Notifiche e recupero (STEP) → Importazioni** si carica il CSV degli avvisi morosi
+  del Consorzio (atti 2023 per i ruoli 2018-2020): anteprima, anomalie contate e
+  filtrabili, conferma separata. Un documento per atto, con gli aventi causa.
+- Contribuente e avvisi GAIA sono proposti nell'anteprima, mai collegati da soli.
+- Gli atti importati non bloccano i solleciti di annualità diverse dalle proprie.
+- Dopo gli atti si caricano le distinte di spedizione e poi si cercano PDF e cartoline
+  sul NAS: abbinamento automatico solo con numero e nominativo uguali, gli altri casi
+  in una coda **Da abbinare**. I PDF si aprono da GAIA e restano sul NAS.
+  Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
+
 ## Crea avviso: tariffe per distretto e coltura — 11 dicembre 2026
 
 - L'operatore non inserisce più aliquote e indici: GAIA li ricava da anno e distretto
