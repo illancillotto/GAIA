@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 from shapely.geometry import shape
-from sqlalchemy import and_, case, desc, func, or_, select, text
+from sqlalchemy import case, desc, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.models.catasto import CatastoParcel
@@ -55,7 +55,8 @@ from app.modules.catasto.schemas.gis_schemas import (
     WhiteCompanyReportLayerStats,
 )
 from app.modules.catasto.services.anomalie_payloads import build_anomalia_payload
-from app.modules.catasto.services.gis_popup_owner import load_popup_titolare
+from app.modules.catasto.services.gis_popup_owner import load_local_titolare
+from app.modules.catasto.services.gis_popup_ruolo import ruolo_parcel_match_condition
 from app.modules.operazioni.models.reports import FieldReport, FieldReportCategory
 from app.modules.ruolo.models import RuoloAvviso, RuoloParticella, RuoloPartita
 
@@ -686,21 +687,9 @@ def _to_float(value: Decimal | float | int | None, digits: int | None = None) ->
     return round(number, digits) if digits is not None else number
 
 
-def _ruolo_parcel_match_condition(particella: CatParticella):
-    subalterno = _norm_str(particella.subalterno)
-    legacy_conditions = [
-        CatastoParcel.comune_codice == particella.codice_catastale,
-        CatastoParcel.foglio == particella.foglio,
-        CatastoParcel.particella == particella.particella,
-    ]
-    if subalterno:
-        legacy_conditions.append(func.coalesce(CatastoParcel.subalterno, "") == subalterno)
-    return (RuoloParticella.cat_particella_id == particella.id) | and_(*legacy_conditions)
-
-
 def _load_particella_ruolo_summary(db: Session, particella: CatParticella) -> ParticellaPopupRuoloSummary | None:
     requested_year = datetime.now().year
-    match_condition = _ruolo_parcel_match_condition(particella)
+    match_condition = ruolo_parcel_match_condition(particella)
     selected_year = db.scalar(
         select(func.max(RuoloParticella.anno_tributario))
         .join(CatastoParcel, CatastoParcel.id == RuoloParticella.catasto_parcel_id)
@@ -1043,7 +1032,7 @@ def _has_valid_gis_key(particella: CatParticella) -> bool:
     )
 
 
-async def get_popup_data(db: Session, particella_id: str) -> ParticellaPopupData:
+def get_operational_particella(db: Session, particella_id: str) -> CatParticella:
     particella_uuid = _parse_uuid(particella_id, field_name="particella_id")
     particella = db.get(CatParticella, particella_uuid)
     if particella is None or not particella.is_current:
@@ -1052,6 +1041,12 @@ async def get_popup_data(db: Session, particella_id: str) -> ParticellaPopupData
         raise HTTPException(status_code=404, detail="Particella GIS soppressa")
     if not _has_valid_gis_key(particella):
         raise HTTPException(status_code=404, detail="Particella GIS incompleta o non operativa")
+    return particella
+
+
+def get_popup_data(db: Session, particella_id: str) -> ParticellaPopupData:
+    particella = get_operational_particella(db, particella_id)
+    particella_uuid = particella.id
 
     n_anomalie_aperte = db.scalar(
         select(func.count(CatAnomalia.id))
@@ -1065,7 +1060,7 @@ async def get_popup_data(db: Session, particella_id: str) -> ParticellaPopupData
     ruolo_summary = _load_particella_ruolo_summary(db, particella)
     has_exact_ruolo_match = ruolo_summary is not None and ruolo_summary.source_mode == "exact"
     has_inferred_ruolo_match = ruolo_summary is not None and ruolo_summary.source_mode != "exact"
-    titolare = await load_popup_titolare(db, particella)
+    titolare = load_local_titolare(db, particella)
     swapped_capacitas = _load_popup_swapped_capacitas(db, particella_uuid)
     parcel_fields = (
         ("comune", particella.nome_comune),

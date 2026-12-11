@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, test, vi } from "vitest";
 
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
 import type { AdeAlignmentReportResponse, AdeWfsRunStatusResponse } from "@/types/gis";
@@ -81,9 +81,26 @@ const reportWithSamples: AdeAlignmentReportResponse = {
   ],
 };
 
+const reportState = (report: AdeAlignmentReportResponse | null) => ({ report, loading: false, error: null, loadReport: vi.fn() });
+
 describe("AdeAlignmentPanel", () => {
+  test("loads the report only on request and shows progress and errors", () => {
+    const state = reportState(null);
+    const { rerender } = render(<AdeAlignmentPanel isDark={false} adeRunStatus={completedRun} adeReport={state} />);
+    expect(state.loadReport).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Mostra report differenze" }));
+    expect(state.loadReport).toHaveBeenCalledWith(completedRun.run_id);
+
+    rerender(<AdeAlignmentPanel isDark={false} adeRunStatus={completedRun} adeReport={{ ...state, loading: true }} />);
+    expect(screen.getByRole("button", { name: "Calcolo differenze in corso..." })).toBeDisabled();
+    rerender(<AdeAlignmentPanel isDark={false} adeRunStatus={completedRun} adeReport={{ ...state, error: "Report non disponibile" }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Report non disponibile");
+    rerender(<AdeAlignmentPanel isDark={false} adeRunStatus={runningRun} adeReport={state} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   test("renders run status, report counters, map preview and samples", () => {
-    render(<AdeAlignmentPanel isDark={false} adeRunStatus={completedRun} adeReport={reportWithSamples} />);
+    render(<AdeAlignmentPanel isDark={false} adeRunStatus={completedRun} adeReport={reportState(reportWithSamples)} />);
 
     expect(screen.getByRole("link", { name: /Apri workspace/i })).toHaveAttribute("href", "/elaborazioni/ade-alignment");
     expect(screen.getByText("Run run-1234")).toBeInTheDocument();
@@ -101,18 +118,18 @@ describe("AdeAlignmentPanel", () => {
   });
 
   test("renders empty, running, failed and dark variants without report", () => {
-    const { rerender } = render(<AdeAlignmentPanel isDark adeRunStatus={null} adeReport={null} />);
+    const { rerender } = render(<AdeAlignmentPanel isDark adeRunStatus={null} adeReport={reportState(null)} />);
 
     expect(screen.getByText(/Nessun run AdE disponibile/)).toBeInTheDocument();
 
-    rerender(<AdeAlignmentPanel isDark adeRunStatus={runningRun} adeReport={{ ...reportWithSamples, geojson: null, samples: [] }} />);
+    rerender(<AdeAlignmentPanel isDark adeRunStatus={runningRun} adeReport={reportState({ ...reportWithSamples, geojson: null, samples: [] })} />);
     expect(screen.getByText("running")).toBeInTheDocument();
     expect(screen.getByText(/fetch_tiles/)).toBeInTheDocument();
     expect(screen.getByText(/42,5%/)).toBeInTheDocument();
     expect(screen.queryByText(/Preview in mappa/)).not.toBeInTheDocument();
     expect(screen.queryByText("A001-001-0001")).not.toBeInTheDocument();
 
-    rerender(<AdeAlignmentPanel isDark={false} adeRunStatus={failedRun} adeReport={null} />);
+    rerender(<AdeAlignmentPanel isDark={false} adeRunStatus={failedRun} adeReport={reportState(null)} />);
     expect(screen.getByText("Fallito")).toBeInTheDocument();
     expect(screen.getByText("Errore WFS")).toBeInTheDocument();
   });
@@ -128,7 +145,7 @@ describe("AdeAlignmentPanel", () => {
           started_at: "not-a-date",
           completed_at: "not-a-date",
         }}
-        adeReport={{
+        adeReport={reportState({
           ...reportWithSamples,
           completed_at: "not-a-date",
           geojson: { type: "FeatureCollection", features: [] },
@@ -143,7 +160,7 @@ describe("AdeAlignmentPanel", () => {
               distance_m: null,
             },
           ],
-        }}
+        })}
       />,
     );
 

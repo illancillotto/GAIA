@@ -417,7 +417,7 @@ Layout operativo:
 Responsabilità:
 - Inizializza MapLibre GL JS con basemap OSM
 - Aggiunge sorgente MVT distretti (`/tiles/cat_distretti/{z}/{x}/{y}`)
-- Aggiunge sorgente MVT confini distretti (`/tiles/cat_distretti_boundaries/{z}/{x}/{y}`), derivata da una view PostGIS `MULTILINESTRING` dissolta
+- Aggiunge sorgente MVT confini distretti (`/tiles/cat_distretti_boundaries/{z}/{x}/{y}`), derivata da una view PostGIS `MULTILINESTRING` dissolta Dalla migration `20261212_0900` i confini sono precalcolati: Martin pubblica la vista a tratti `cat_distretti_boundary_tiles`, mentre `cat_distretti_boundaries` mantiene una riga per distretto per catalogo e QGIS.
 - Aggiunge sorgente MVT particelle (`/tiles/cat_particelle_current/{z}/{x}/{y}`)
 - Gestisce click su particella → fetch `/catasto/gis/particella/{id}/popup` → aggiorna una scheda React contestuale con CTA per `ParticellaDetailDialog`
 - `gis_popup_owner.load_popup_titolare` esamina gli intestatari annuali delle 25 utenze più recenti collegate alla particella. Scarta le righe senza identificativi o nominativo e i titoli con quota 0/0. Per una riga associata a uno snapshot Capacitas tramite istante di raccolta, CCO e identificativo soggetto, verifica comune e presenza di foglio, particella e subalterno tra i terreni del certificato. Per i numeri ignora gli zeri iniziali e per il subalterno considera equivalenti zero e valore assente.

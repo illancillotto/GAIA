@@ -5737,13 +5737,12 @@ def test_gis_popup_falls_back_to_live_capacitas_for_missing_titolare(
     )
 
     response = client.get(
-        f"/catasto/gis/particella/{particella_id}/popup",
+        f"/catasto/gis/particella/{particella_id}/titolare",
         headers=auth_headers(),
     )
 
     assert response.status_code == 200
-    payload = response.json()
-    assert payload["titolare"] == {
+    assert response.json() == {
         "codice_fiscale": "RSSMRA80A01H501U",
         "partita_iva": None,
         "denominazione": "Rossi Mario",
@@ -5753,6 +5752,12 @@ def test_gis_popup_falls_back_to_live_capacitas_for_missing_titolare(
         "subject_display_name": "Rossi Mario",
         "cco": None,
     }
+
+    popup = client.get(
+        f"/catasto/gis/particella/{particella_id}/popup",
+        headers=auth_headers(),
+    )
+    assert (popup.status_code, popup.json()["titolare"]) == (200, None)
 
 
 def test_gis_popup_rejects_incomplete_gis_particella() -> None:
