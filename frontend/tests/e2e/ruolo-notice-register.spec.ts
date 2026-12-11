@@ -146,9 +146,9 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
     await conflict.getByRole("button", { name: "Salva registrazione" }).click();
     await expect(page.getByText("Conflitto risolto: Conserva variante come evidenza")).toBeVisible();
-    await page.getByLabel("Stato conflitti").selectOption("open");
+    await page.getByLabel("Conflitti e abbinamenti").selectOption("open");
     await expect(page.getByText("Nessuna riga per questo filtro.")).toBeVisible();
-    await page.getByLabel("Stato conflitti").selectOption("resolved");
+    await page.getByLabel("Conflitti e abbinamenti").selectOption("resolved");
     await expect(page.getByText("Conflitto risolto: Conserva variante come evidenza")).toBeVisible();
     expect(writes[1]).toEqual({ expected_version: 2, reason: "Variante conservata per ulteriore verifica", data: { decision: "register_evidence", fingerprint: "fingerprint", document_id: "excel", confirmed: true } });
     expect(errors).toEqual([]);
@@ -285,5 +285,44 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole("heading", { name: "CUM-2022-2023", exact: true })).toBeVisible();
     expect(confirmations).toBe(1);
     expect(errors).toEqual([]);
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`cartolina da abbinare a un atto 2023 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockRegister(page);
+    const writes: Record<string, unknown>[] = [];
+    const batch: ImportBatch = { id: "batch", filename: "pdf-e-cartoline-nas.json", source: "atti_2023_file", status: "confirmed", digest: "sha256", parser_version: "v1", actor_id: 1, confirmed_by: 1, created_at: "2026-12-11", confirmed_at: "2026-12-11", reason: "Prima importazione", summary: { rows: 1, ignored_non_operational: 0, outcomes: { review: 1 }, anomalies: { raccomandata_non_trovata: 1 } } };
+    const row: ImportRow = { id: "row", row_number: 1, source_key: "cartolina", fingerprint: "fingerprint", outcome: "review", document_id: null, anomalies: ["raccomandata_non_trovata"], resolution: null, payload: { document_number: "20177445077-9_ROSSI_MARIO.pdf", tax_code: null, positions: [], original: {}, name: "ROSSI MARIO", file: { name: "20177445077-9_ROSSI_MARIO.pdf" }, suggestions: [{ act_number: "2023_0001", name: "ROSSI MARIO", tracking_code: "201774450773" }] } };
+    await page.route("**/api/ruolo/tributi/registro-avvisi/importazioni**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/file")) return route.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4" });
+      let data: unknown = { items: url.pathname.endsWith("/righe") ? [row] : [batch], total: 1, page: 1, page_size: 10 };
+      if (url.pathname.endsWith("/batch")) data = batch;
+      if (url.pathname.endsWith("/abbinamento")) {
+        const payload = route.request().postDataJSON();
+        writes.push(payload);
+        row.resolution = { decision: payload.decision, reason: payload.reason, actor_id: 1, decided_at: "2026-12-11", document_id: "doc-1", document_version: 3, evidence_id: "evidence" };
+        data = row;
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(data) });
+    });
+    await page.goto("/ruolo/tributi/registro-avvisi?embedded=1");
+    await page.getByRole("button", { name: "Importazioni", exact: true }).click();
+    await page.getByRole("button", { name: "pdf-e-cartoline-nas.json", exact: true }).click();
+    const form = page.getByRole("form", { name: "Registra decisione" });
+    await expect(form.getByLabel("Numero atto")).toHaveValue("2023_0001");
+    await form.getByRole("button", { name: "Registra decisione" }).click();
+    expect(writes).toHaveLength(0);
+    await form.getByLabel("Motivo della decisione").fill("Numero errato, stesso destinatario");
+    await form.getByRole("checkbox").check();
+    await page.screenshot({ path: `/tmp/gaia-atti-2023-review-${width}.png`, fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    await page.getByRole("button", { name: "Apri PDF" }).click();
+    await expect(page.getByTitle("PDF 20177445077-9_ROSSI_MARIO.pdf")).toBeVisible();
+    await form.getByRole("button", { name: "Registra decisione" }).click();
+    await expect(page.getByText(/Abbina all'atto \| Operatore #1/)).toBeVisible();
+    expect(writes).toEqual([{ decision: "associate", act_number: "2023_0001", fingerprint: "fingerprint", reason: "Numero errato, stesso destinatario", confirmed: true }]);
   });
 }

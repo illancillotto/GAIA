@@ -11,8 +11,17 @@ from app.modules.ruolo.notice_import_models import NoticeImportBatch, NoticeImpo
 from app.modules.ruolo.notice_import_schemas import ImportRowFilters, ImportSnapshot
 from app.modules.ruolo.notice_register_api_schemas import Pagination
 from app.modules.ruolo.services.notice_import_excel import digest
-from app.modules.ruolo.services.notice_import_register import classify_row, publish_row
+from app.modules.ruolo.services.notice_import_rows import classify_row, publish_row
 from app.modules.ruolo.services.notice_register import RegisterConflict, RegisterNotFound
+
+
+def row_summary(summary: dict, rows) -> dict:
+    """Recount anomalies only where the preview shows them: matching can change them."""
+    counts = {"outcomes": dict(Counter(row.outcome for row in rows))}
+    if "anomalies" in summary:
+        names = Counter(name for row in rows for name in row.anomalies)
+        counts["anomalies"] = dict(names.most_common())
+    return {**summary, **counts}
 
 
 def require_batch(db: Session, batch_id: UUID, *, lock: bool = False):
@@ -46,16 +55,16 @@ def stage_import(db: Session, snapshot: ImportSnapshot, actor_id: int):
     db.add(batch)
     db.flush()
     seen = {}
-    outcomes = Counter()
+    rows = []
     for values in snapshot.rows:
         row = NoticeImportRow(batch_id=batch.id, **values)
         row.outcome = classify_row(db, batch, row)
         if row.outcome == "new" and row.source_key in seen:
             row.outcome = "duplicate" if seen[row.source_key] == row.fingerprint else "conflict"
         seen.setdefault(row.source_key, row.fingerprint)
-        outcomes[row.outcome] += 1
+        rows.append(row)
         db.add(row)
-    batch.summary = {**snapshot.summary, "outcomes": dict(outcomes)}
+    batch.summary = row_summary(snapshot.summary, rows)
     db.flush()
     return batch
 
@@ -76,7 +85,7 @@ def confirm_import(db: Session, batch_id: UUID, checksum: str, actor_id: int, re
         publish_row(db, batch, row)
     batch.status = "confirmed"
     batch.confirmed_at = datetime.now(UTC)
-    batch.summary = {**batch.summary, "outcomes": dict(Counter(row.outcome for row in rows))}
+    batch.summary = row_summary(batch.summary, rows)
     db.flush()
     return batch
 
@@ -87,7 +96,7 @@ def _filter_rows(query, filters: ImportRowFilters):
         anomalies = cast(NoticeImportRow.anomalies, String)
         query = query.where(anomalies.contains(f'"{filters.anomaly}"', autoescape=True))
     if filters.review != "all":
-        query = query.where(NoticeImportRow.outcome == "conflict")
+        query = query.where(NoticeImportRow.outcome.in_(("conflict", "review")))
         # JSON null and SQL NULL must both count as an unresolved row.
         resolved = NoticeImportRow.resolution["decision"].as_string().is_not(None)
         query = query.where(resolved if filters.review == "resolved" else ~resolved)
