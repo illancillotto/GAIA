@@ -32,6 +32,10 @@ def _district(value: str) -> str:
     return value
 
 
+def _canonical_district(value: str) -> str:
+    return tariffs.known_district(_district(value))
+
+
 def _crop(value: str) -> str:
     if value not in tariffs.CROPS:
         raise ValueError("Coltura non presente nella tabella delle tariffe")
@@ -48,6 +52,9 @@ Surface = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
 District = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=10), AfterValidator(_district)
+]
+CanonicalDistrict = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=10), AfterValidator(_canonical_district)
 ]
 CropName = Annotated[
     str, StringConstraints(strip_whitespace=True, to_upper=True), AfterValidator(_crop)
@@ -67,6 +74,8 @@ ConflictReason = Literal["same", "whole_blocks_sub", "sub_blocks_whole"]
 IndexSource = Literal["utenza", "distretto"]
 DistrictSource = Literal["utenza", "catasto", "ruolo", "operatore"]
 SurfaceSource = Literal["utenza", "catasto", "operatore"]
+ChangeStatus = Literal["da_confermare", "confermata", "scartata"]
+ChangeOrigin = Literal["ruolo", "catasto"]
 
 
 class _Out(BaseModel):
@@ -215,6 +224,17 @@ class UtenzaValues(_Out):
     num_distretto: int | None
 
 
+class DistrictChangeRef(_Out):
+    """The parcel's latest district change and the office's decision on it."""
+
+    distretto_da: str
+    distretto_a: str
+    anno_da: int
+    anno_a: int | None
+    origine: ChangeOrigin
+    stato: ChangeStatus
+
+
 class ParcelOption(_Out):
     cat_particella_id: UUID
     comune_nome: str | None
@@ -234,6 +254,7 @@ class ParcelOption(_Out):
     distretto_anno: int | None = None
     distretto_attuale: str | None = None
     distretti_ruolo: list[str] = []
+    cambio_distretto: DistrictChangeRef | None = None
     available: bool
     conflicts: list[ParcelConflict]
 
@@ -295,6 +316,7 @@ class DraftLineOut(_Out):
     distretto_anno: int | None = None
     distretto_attuale: str | None = None
     distretti_ruolo: list[str] = []
+    cambio_distretto: DistrictChangeRef | None = None
     superficie_mq: Decimal | None
     sup_irrigabile_mq: Decimal
     superficie_source: SurfaceSource
@@ -358,3 +380,69 @@ class DraftSummary(_Out):
     avviso_id: UUID | None
     created_at: datetime
     confirmed_at: datetime | None
+
+
+# --- Registro dei cambi di distretto -----------------------------------------------------------
+
+
+class DistrictChangeOut(_Out):
+    id: UUID
+    cat_particella_id: UUID
+    comune: str | None
+    foglio: str
+    particella: str
+    subalterno: str | None
+    distretto_gaia: str | None
+    distretto_da: str
+    distretto_a: str
+    anno_da: int
+    anno_a: int | None
+    origine: ChangeOrigin
+    stato: ChangeStatus
+    motivo: str | None
+    deciso_da: int | None
+    deciso_il: datetime | None
+
+
+class DistrictChangePage(BaseModel):
+    total: int
+    items: list[DistrictChangeOut]
+
+
+class DistrictChangeGroup(BaseModel):
+    """Changes of one comune between the same two districts."""
+
+    comune: str | None
+    distretto_da: str
+    distretto_a: str
+    stato: ChangeStatus
+    particelle: int
+    dal_anno: int | None
+
+
+class DistrictChangeRefresh(BaseModel):
+    nuove: int
+    aggiornate: int
+    rimosse: int
+    da_confermare: int
+
+
+class DistrictChangeGroupKey(BaseModel):
+    comune: Short
+    distretto_da: CanonicalDistrict
+    distretto_a: CanonicalDistrict
+
+
+class DistrictChangeDecision(BaseModel):
+    """Either some changes by id, or every pending change of a block."""
+
+    stato: Literal["confermata", "scartata"]
+    motivo: Reason
+    ids: list[UUID] = Field(default=[], max_length=1000)
+    gruppo: DistrictChangeGroupKey | None = None
+
+    @model_validator(mode="after")
+    def _one_target(self):
+        if bool(self.ids) == (self.gruppo is None):
+            return self
+        raise ValueError("Indicare i cambi oppure il gruppo, non entrambi.")

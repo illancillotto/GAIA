@@ -10,10 +10,15 @@ from sqlalchemy.pool import StaticPool
 
 import app.db.base  # noqa: F401 - registers every model referenced by the foreign keys
 from app.core.database import Base
-from app.modules.ruolo.crea_avviso.models import RuoloCreatedNotice, RuoloNoticeRate
+from app.modules.ruolo.crea_avviso.models import (
+    RuoloCreatedNotice,
+    RuoloDistrictChange,
+    RuoloNoticeRate,
+)
 
 RATES_TABLE = RuoloNoticeRate.__tablename__
-TABLES = {RuoloCreatedNotice.__tablename__, RATES_TABLE}
+CHANGES_TABLE = RuoloDistrictChange.__tablename__
+TABLES = {RuoloCreatedNotice.__tablename__, RATES_TABLE, CHANGES_TABLE}
 
 
 def _ours(obj, name, type_, *_args):
@@ -28,14 +33,17 @@ def _migration(name):
 def test_migrations_match_models_seed_the_ruoli_rates_and_roundtrip():
     migration = _migration("20261210_1800_ruolo_crea_avviso.py")
     tariffs = _migration("20261211_1700_ruolo_crea_avviso_tariffe.py")
+    changes = _migration("20261212_0900_ruolo_distretto_eccezioni.py")
     engine = create_engine("sqlite://", poolclass=StaticPool)
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
         RuoloCreatedNotice.__table__.drop(connection)
         RuoloNoticeRate.__table__.drop(connection)
+        RuoloDistrictChange.__table__.drop(connection)
         with Operations.context(MigrationContext.configure(connection)):
             migration.upgrade()
             tariffs.upgrade()
+            changes.upgrade()
             context = MigrationContext.configure(connection, opts={"include_object": _ours})
             assert compare_metadata(context, Base.metadata) == []
             rates = {
@@ -49,6 +57,8 @@ def test_migrations_match_models_seed_the_ruoli_rates_and_roundtrip():
                 text("SELECT sql FROM sqlite_master WHERE name = 'uq_crea_avviso_active_tax_year'")
             ).scalar_one()
             assert "WHERE status IN ('draft', 'confirmed')" in index_sql
+            changes.downgrade()
+            assert CHANGES_TABLE not in inspect(connection).get_table_names()
             tariffs.downgrade()
             columns = {column["name"] for column in inspect(connection).get_columns(RATES_TABLE)}
             assert "costo_0668" not in columns

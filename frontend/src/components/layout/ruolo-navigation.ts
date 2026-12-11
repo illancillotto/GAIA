@@ -5,7 +5,11 @@ export const ruoloNavigationSections: NavigationSection[] = [
   { label: "Panoramica", items: [{ href: "/ruolo", icon: GridIcon, label: "Dashboard" }] },
   { label: "Dati", items: [
     { href: "/ruolo/avvisi", icon: DocumentIcon, label: "Avvisi", match: "prefix" },
-    { href: "/ruolo/crea-avviso", icon: CopyIcon, label: "Crea avviso", match: "prefix" },
+    {
+      href: "/ruolo/crea-avviso", icon: CopyIcon, label: "Crea avviso", match: "prefix",
+      inactivePathPrefixes: ["/ruolo/crea-avviso/distretti"],
+    },
+    { href: "/ruolo/crea-avviso/distretti", icon: GridIcon, label: "Cambi di distretto", match: "prefix" },
     {
       href: "/ruolo/tributi", icon: LockIcon, label: "Tributi", match: "prefix",
       inactivePathPrefixes: ["/ruolo/tributi/solleciti", "/ruolo/tributi/registro-avvisi"],

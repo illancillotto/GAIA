@@ -90,3 +90,55 @@ class RuoloCreatedNotice(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+CHANGE_STATUSES = ("da_confermare", "confermata", "scartata")
+CHANGE_ORIGINS = ("ruolo", "catasto")
+
+
+class RuoloDistrictChange(Base):
+    """A parcel that moved district: the office confirms or discards the change.
+
+    ``ruolo`` changes come from two ruoli; ``catasto`` ones from the last ruolo against GAIA.
+    """
+
+    __tablename__ = "ruolo_distretto_eccezioni"
+    __table_args__ = (
+        CheckConstraint(
+            "stato IN ('da_confermare', 'confermata', 'scartata')", name="ck_distretto_eccezione_stato"
+        ),
+        CheckConstraint("origine IN ('ruolo', 'catasto')", name="ck_distretto_eccezione_origine"),
+        CheckConstraint(
+            "stato = 'da_confermare' OR (motivo IS NOT NULL AND deciso_il IS NOT NULL)",
+            name="ck_distretto_eccezione_decisione",
+        ),
+        Index(
+            "uq_distretto_eccezione",
+            "cat_particella_id",
+            "distretto_da",
+            "distretto_a",
+            "origine",
+            unique=True,
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    cat_particella_id: Mapped[UUID] = mapped_column(
+        ForeignKey("cat_particelle.id", ondelete="CASCADE"), index=True
+    )
+    distretto_da: Mapped[str] = mapped_column(String(10))
+    distretto_a: Mapped[str] = mapped_column(String(10))
+    origine: Mapped[str] = mapped_column(String(10))
+    # Last ruolo year on the old district; first on the new one (none when only GAIA has it).
+    anno_da: Mapped[int] = mapped_column(Integer)
+    anno_a: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stato: Mapped[str] = mapped_column(String(16), default="da_confermare", index=True)
+    motivo: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deciso_da: Mapped[int | None] = mapped_column(
+        ForeignKey("application_users.id", ondelete="SET NULL"), nullable=True
+    )
+    deciso_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
