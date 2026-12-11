@@ -146,6 +146,7 @@ from app.modules.ruolo.notice_cumulative_models import (
 from app.modules.ruolo.notice_import_models import NoticeImportBatch, NoticeImportRow
 from app.modules.ruolo.notice_draft_models import NoticeDraft
 from app.modules.ruolo.crea_avviso.models import RuoloCreatedNotice, RuoloNoticeRate
+from app.modules.ruolo.pratiche.models import RuoloEuribor, RuoloPraticheParametri
 from app.modules.ruolo.notice_confirmation_models import NoticeGenerationConfirmation
 from app.modules.ruolo.notice_revision_models import NoticeGenerationRevision
 from app.modules.ruolo.payer_assignment_models import RuoloTributiPayerAssignment

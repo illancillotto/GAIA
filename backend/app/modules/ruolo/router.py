@@ -20,6 +20,7 @@ from app.modules.ruolo.routes.parcel_control_routes import router as parcel_cont
 from app.modules.ruolo.routes.parcel_history_routes import router as parcel_history_router
 from app.modules.ruolo.routes.payer_assignment_routes import router as payer_assignment_router
 from app.modules.ruolo.routes.poste_dispatch_routes import router as poste_dispatch_router
+from app.modules.ruolo.routes.pratiche_routes import router as pratiche_router
 from app.modules.ruolo.routes.query_routes import catasto_router as catasto_router
 from app.modules.ruolo.routes.query_routes import router as query_router
 from app.modules.ruolo.routes.registered_mail_document_routes import (
@@ -63,3 +64,4 @@ router.include_router(scarichi_router)
 router.include_router(scarichi_invii_router)
 router.include_router(scarichi_poste_router)
 router.include_router(crea_avviso_router)
+router.include_router(pratiche_router)
