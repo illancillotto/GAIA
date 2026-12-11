@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.catasto.services.validation import _check_digit_piva, _is_valid_cf_checksum
@@ -84,14 +84,18 @@ def _to_option(
 
 
 def search_subjects(db: Session, q: str, *, limit: int = 20) -> list[SubjectOption]:
-    """Search by codice fiscale, partita IVA or name (min 3 chars, else [])."""
+    """Search by codice fiscale, partita IVA or name (min 3 chars, else []).
+
+    Subjects without person and company data, still to be completed, come last."""
     text = (q or "").strip().lower()
     if len(text) < MIN_QUERY_LENGTH:
         return []
     query = _subject_rows()
     for token in text.split():
         query = query.where(_token_filter(token))
+    incomplete = and_(AnagraficaPerson.subject_id.is_(None), AnagraficaCompany.subject_id.is_(None))
     query = query.order_by(
+        case((incomplete, 1), else_=0),
         func.coalesce(
             AnagraficaPerson.cognome,
             AnagraficaCompany.ragione_sociale,
@@ -110,12 +114,14 @@ def get_subject_option(db: Session, subject_id: UUID) -> SubjectOption:
     return _to_option(*row)
 
 
+def _valid_tax_code(code: str) -> bool:
+    return _check_digit_piva(code) if code.isdigit() else _is_valid_cf_checksum(code)
+
+
 def _validate_codes(data: SubjectCreate) -> None:
     cf = data.codice_fiscale
-    if cf is not None:
-        valid = _check_digit_piva(cf) if cf.isdigit() else _is_valid_cf_checksum(cf)
-        if not valid:
-            raise errors.Invalid(f"Codice fiscale {cf} non valido: carattere di controllo errato")
+    if cf is not None and not _valid_tax_code(cf):
+        raise errors.Invalid(f"Codice fiscale {cf} non valido: carattere di controllo errato")
     if data.partita_iva is not None and not _check_digit_piva(data.partita_iva):
         raise errors.Invalid(
             f"Partita IVA {data.partita_iva} non valida: cifra di controllo errata"
@@ -126,22 +132,25 @@ def _normalized(column):
     return func.upper(func.replace(func.coalesce(column, ""), " ", ""))
 
 
-def _find_duplicate(db: Session, code: str) -> UUID | None:
+def _find_duplicate(db: Session, code: str, exclude: UUID | None) -> UUID | None:
     for column, owner in (
         (AnagraficaPerson.codice_fiscale, AnagraficaPerson.subject_id),
         (AnagraficaCompany.codice_fiscale, AnagraficaCompany.subject_id),
         (AnagraficaCompany.partita_iva, AnagraficaCompany.subject_id),
     ):
-        found = db.scalar(select(owner).where(_normalized(column) == code).limit(1))
+        query = select(owner).where(_normalized(column) == code).limit(1)
+        if exclude is not None:
+            query = query.where(owner != exclude)
+        found = db.scalar(query)
         if found is not None:
             return found
     return None
 
 
-def _refuse_duplicates(db: Session, data: SubjectCreate) -> None:
+def _refuse_duplicates(db: Session, data: SubjectCreate, *, exclude: UUID | None = None) -> None:
     labels = (("codice fiscale", data.codice_fiscale), ("partita IVA", data.partita_iva))
     for label, code in labels:
-        existing = code and _find_duplicate(db, code.replace(" ", "").upper())
+        existing = code and _find_duplicate(db, code.replace(" ", "").upper(), exclude)
         if existing:
             raise errors.Conflict(
                 f"Esiste gia un soggetto con {label} {code}",

@@ -26,17 +26,17 @@ test("CED opens user management without NAS and creates only standard accounts",
     await route.fulfill({ json });
   });
   await page.goto("/gaia/users");
-  await expect(page.getByText("Nuovo utente GAIA", { exact: true })).toBeVisible();
-  const editor = page.locator("article").filter({ has: page.getByText("Nuovo utente GAIA", { exact: true }) });
+  await page.getByRole("button", { name: "Nuovo utente" }).click();
+  const editor = page.getByRole("dialog", { name: "Nuovo utente" });
   await expect(editor.getByText("NAS Control", { exact: true })).toHaveCount(0);
   await expect(editor.getByText("Rete", { exact: true })).toHaveCount(0);
   await expect(editor.getByRole("combobox", { name: /^Ruolo/ }).locator("option")).toHaveText(["Operatore", "Viewer", "Reviewer", "HR Manager"]);
   await editor.getByLabel("Username", { exact: true }).fill("ced-standard");
   await editor.getByLabel("Email", { exact: true }).fill("standard@example.local");
-  await editor.getByRole("button", { name: "Crea e apri permessi sezione" }).click();
+  await editor.getByRole("button", { name: "Crea utente" }).click();
   await expect.poll(() => createdPayloads.length).toBe(1);
   expect(createdPayloads[0]).toMatchObject({ role: "viewer", module_accessi: false, module_rete: false });
-  await expect(page.getByText("Utente ced-standard creato e mail di attivazione inviata.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Utente ced-standard creato: email di attivazione inviata.", { exact: true })).toBeVisible();
 });
 
 test("a standard viewer cannot open GAIA user management", async ({ page }) => {
@@ -52,6 +52,6 @@ test("a standard viewer cannot open GAIA user management", async ({ page }) => {
   });
   await page.goto("/gaia/users");
   await expect(page.getByText("Accesso non autorizzato", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Crea e apri permessi sezione" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nuovo utente" })).toHaveCount(0);
   expect(managementRequests).toEqual([]);
 });

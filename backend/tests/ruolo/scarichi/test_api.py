@@ -303,8 +303,9 @@ def test_notice_lifecycle_never_duplicates_a_debt(api):
     joined = call("POST", "/notices", json=_notice(2024, 2023, layout="cumulative"))["items"]
     assert len(joined) == 1 and joined[0]["total"] == "2160"
     text = call("GET", f"/notices/{joined[0]['id']}/pdf").text
-    assert "Dettaglio delle superfici" not in text and "<h3>Anno 2023</h3>" in text
-    assert '<section class="page legal dense">' in text
+    assert "Dettaglio delle superfici" not in text and "<h3>Anno" not in text
+    # one text per notice, the latest year's: 2024 has none yet, 2023's is not printed
+    assert "Testo da definire" in text and "Testo &lt;finto&gt;" not in text
 
 
 def test_office_texts_are_filled_for_each_recipient(api):
@@ -542,3 +543,45 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
         actions = db.scalars(select(ScarichiAudit.action)).all()
     assert sorted(versions.values()) == ["scarichi-2-separate", "scarichi-3-separate"]
     assert "refresh_drafts" in actions
+
+
+def test_guided_steps_preview_and_save_the_comunicazioni_texts(api):
+    call = api.call
+    api.approved(2024)
+    draft = call("POST", "/notices", json=_notice(2024, layout="cumulative"))["items"][0]
+    with api.session() as db:
+        db.get(ScarichiPayer, (2024, ROADS)).category = None
+        db.commit()
+    proposed = {"notice_text": "Bozza Comuni {nome}", "payment_text": "Paga {totale}"}
+    shown = call(
+        "POST", "/wizard/preview", json={"years": [2024], "category": "comune", **proposed}
+    )
+    assert shown.headers["content-type"] == "application/pdf"
+    town = call("GET", "/years/2024/audit")  # nothing was saved by the preview
+    assert (
+        "Bozza Comuni" not in str(town)
+        and "Bozza Comuni" not in call("GET", f"/notices/{draft['id']}/pdf").text
+    )
+    assert "Bozza Comuni" in shown.text and draft["name"] in shown.text
+    missing = {"years": [2024], "category": "ente", **proposed}
+    assert "per gli altri enti" in call("POST", "/wizard/preview", 409, json=missing)["detail"]
+
+    texts = {
+        "notice_text": "Nuovo Comuni",
+        "notice_text_ente": "Nuovo enti",
+        "notice_text_privato": "Nuovo privati",
+        "payment_text": "Paga {totale}",
+    }
+    assert call("POST", "/wizard/texts", json={"years": [2024], **texts}) == {
+        "years": [2024],
+        "refreshed": 1,
+    }
+    assert "Nuovo Comuni" in call("GET", f"/notices/{draft['id']}/pdf").text
+    assert call("GET", "/years/2024")["notice_text_privato"] == "Nuovo privati"
+    with api.session() as db:
+        reasons = db.scalars(
+            select(ScarichiAudit.reason).where(ScarichiAudit.action == "update")
+        ).all()
+    assert any("procedura guidata" in (reason or "") for reason in reasons)
+    wrong = {"years": [2024], **texts, "notice_text": "{sconosciuto}"}
+    call("POST", "/wizard/texts", 422, json=wrong)

@@ -362,3 +362,18 @@ it("keeps absent Poste metadata explicit without fabricating a shipment date or 
   expect(screen.getByText("ID Poste: Non registrato · Caricato il -")).toBeVisible();
   expect(within(screen.getByRole("navigation", { name: "Stati avvisi su Poste" })).getByRole("button", { name: "Tutti · 0" })).toBeInTheDocument();
 });
+
+it("tells which new recipient replaced a retired notice in the list and details", async () => {
+  const values = [
+    { ...sent, label: "Titolare sintetico", replaced_by: { number: "12026000000001", recipients: ["Erede sintetico"], cumulative: true } },
+    { ...available, item_id: "i3", notice_number: "N3", replaced_by: { number: "N3", recipients: [], cumulative: false } },
+  ];
+  api.getSollecitiWorkspace.mockResolvedValue({ ...data(), items: values, total: values.length });
+  mount();
+  const replaced = await screen.findByRole("button", { name: "Apri avviso N2" });
+  expect(within(replaced).getByText("Modificato con nuovo intestatario: Erede sintetico nel cumulativo 12026000000001")).toBeVisible();
+  expect(within(screen.getByRole("button", { name: "Apri avviso N3" })).getByText("Modificato con nuovo intestatario: nessuna copia attiva con l'avviso N3")).toBeVisible();
+  fireEvent.click(replaced);
+  const detail = within(screen.getByRole("region", { name: "Dettaglio avviso" }));
+  expect(detail.getByText(/nel cumulativo 12026000000001/)).toBeVisible();
+});

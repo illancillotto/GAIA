@@ -18,7 +18,7 @@ from app.modules.ruolo.crea_avviso import (
     drafts,
 )
 from app.modules.ruolo.crea_avviso.errors import Conflict, NotFound
-from app.modules.ruolo.crea_avviso.models import RuoloCreatedNotice
+from app.modules.ruolo.crea_avviso.models import RuoloCreatedNotice, RuoloNoticeRate
 from app.modules.ruolo.models import (
     RuoloAvviso,
     RuoloImportJob,
@@ -105,9 +105,11 @@ def test_confirmation_writes_the_avviso_prints_and_registers_it(make_world, rend
     particella = world.db.scalar(
         select(RuoloParticella).where(RuoloParticella.partita_id == partita.id)
     )
-    assert (particella.foglio, particella.particella, particella.sup_irrigata_ha) == (
-        "1",
-        "100",
+    assert (particella.foglio, particella.particella) == ("1", "100")
+    assert (particella.coltura, particella.sup_irrigata_ha) == (None, None)
+    # Units of the imported rows: square metres and ares.
+    assert (particella.sup_catastale_are, particella.sup_catastale_ha) == (
+        Decimal("1000.0000"),
         Decimal("10.0000"),
     )
     assert (particella.cat_particella_match_status, particella.importo_manut) == (
@@ -266,6 +268,23 @@ def test_postgresql_confirmations_are_serialised_per_year() -> None:
     assert params == {"key": "ruolo-crea-avviso:2024"}
 
 
-def test_a_parcel_without_cadastral_surface_has_no_hectares() -> None:
-    assert confirmation_records._hectares(None) is None
-    assert confirmation_records._hectares(Decimal("12345")) == Decimal("1.2345")
+def test_an_irrigated_parcel_keeps_crop_and_irrigated_hectares(make_world, renders) -> None:
+    world = make_world(2024)
+    world.db.query(RuoloNoticeRate).one().costo_0668 = Decimal("40")
+    data = world.data(
+        coltura="PRATO-PASCOLO",
+        seconda_coltura=True,
+        sup_irrigata_mq=Decimal("12345"),
+        distretto="1",
+    )
+    draft = drafts.create_draft(world.db, data, actor_id=world.actor_id)
+    world.db.commit()
+    confirmation.confirm_draft(world.db, draft.id, actor_id=world.actor_id)
+    row = world.db.scalar(select(RuoloParticella))
+    assert (row.coltura, row.sup_irrigata_ha) == ("PRATO-PA", Decimal("1.2345"))
+    assert row.importo_irrig == Decimal("108.64")  # the utenza is in district 7: 40 x 2 x 1.1
+
+
+def test_a_parcel_without_cadastral_surface_uses_the_taxed_one() -> None:
+    line = SimpleNamespace(superficie_mq=None, sup_irrigabile_mq=Decimal("12345"))
+    assert confirmation_records._cadastral_surface(line) == Decimal("12345")
