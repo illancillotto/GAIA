@@ -29,7 +29,7 @@ function usePdf(token: string, id: string) {
 }
 
 /** Escape closes it and the page behind stays still, as in the other GAIA dialogs. */
-function useDialog(onClose: () => void) {
+export function useDialog(onClose: () => void) {
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     const overflow = document.body.style.overflow;

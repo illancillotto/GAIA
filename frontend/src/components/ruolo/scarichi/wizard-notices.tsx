@@ -75,13 +75,13 @@ export function DraftsStep({ access, years, notices, revision, onChange, nav }: 
     {drafts.length > 0 && <NoticeRows access={access} notices={drafts} />}
     <div className="flex flex-wrap gap-2">
       <button type="button" className="btn-secondary" onClick={nav.back}>Indietro</button>
-      <button type="button" className="btn-primary" disabled={todo.length > 0 || drafts.length === 0} onClick={nav.next}>Avanti: la conferma</button>
+      <button type="button" className="btn-primary" disabled={todo.length > 0 || notices.length === 0} onClick={nav.next}>Avanti: la conferma</button>
     </div>
   </div>;
 }
 
 /** Final notices get their number; going back means cancelling with a reason and drafting again. */
-export function ConfirmStep({ access, years, notices, onChange, back }: { access: Access; years: ScarichiYear[]; notices: ScarichiNotice[]; onChange: () => void; back: () => void }) {
+export function ConfirmStep({ access, years, notices, onChange, nav }: { access: Access; years: ScarichiYear[]; notices: ScarichiNotice[]; onChange: () => void; nav: Nav }) {
   const [allowed, setAllowed] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const command = useCommand(onChange);
@@ -100,7 +100,7 @@ export function ConfirmStep({ access, years, notices, onChange, back }: { access
 
   return <div className="space-y-4">
     <h2 className="text-lg font-semibold">Conferma degli avvisi</h2>
-    <p className="text-sm text-slate-600">Confermando, ogni bozza diventa un avviso definitivo con il suo numero. L&apos;invio (PEC e raccomandate) si fa poi dalla scheda Avvisi.</p>
+    <p className="text-sm text-slate-600">Confermando, ogni bozza diventa un avviso definitivo con il suo numero. L&apos;invio è il passaggio successivo.</p>
     {pending.length > 0 && <label className="flex items-start gap-2 text-sm">
       <input type="checkbox" checked={allowed} onChange={(event) => setAllowed(event.target.checked)} />
       <span>L&apos;ufficio autorizza l&apos;emissione degli avvisi per {pending.join(", ")}.</span>
@@ -109,8 +109,9 @@ export function ConfirmStep({ access, years, notices, onChange, back }: { access
     <ErrorNote error={command.error} />
     <ProgressNote progress={progress} />
     <div className="flex flex-wrap gap-2">
-      <button type="button" className="btn-secondary" onClick={back}>Indietro</button>
+      <button type="button" className="btn-secondary" onClick={nav.back}>Indietro</button>
       <button type="button" className="btn-primary" disabled={command.busy || drafts.length === 0 || !access.canApprove || (pending.length > 0 && !allowed)} onClick={confirm}>Conferma {drafts.length} avvisi</button>
+      <button type="button" className="btn-primary" disabled={command.busy || finals.length === 0} onClick={nav.next}>Avanti: l&apos;invio</button>
     </div>
     {finals.length > 0 && <>
       <h3 className="font-semibold">Avvisi confermati ({finals.length})</h3>
