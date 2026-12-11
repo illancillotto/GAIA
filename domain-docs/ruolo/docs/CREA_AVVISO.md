@@ -11,6 +11,17 @@ l'ufficio il 10 dicembre 2026.
    carattere di controllo verificato; società: ragione sociale e partita IVA).
    Un codice fiscale o una partita IVA già presenti non creano un doppione: la
    pagina propone il soggetto esistente.
+   **Completa anagrafica.** Se al soggetto trovato mancano il codice (fiscale o
+   partita IVA), l'indirizzo, il comune o il CAP, la ricerca lo segnala «Da
+   completare» e al posto di «Seleziona» offre «Completa». Il modulo parte dai dati
+   presenti; per i soggetti importati da Excel senza codice valido propone nome e
+   indirizzo della riga originale (audit `xlsx_import_anomaly`). Il codice è
+   obbligatorio, l'indirizzo no («Continua senza completare»). Il salvataggio
+   aggiorna l'anagrafica di Utenze con audit `manual_updated`; i campi vuoti
+   conservano il valore esistente. Da qui non si cambiano il tipo di un soggetto già
+   identificato né un codice già valido. Se il codice appartiene a un altro soggetto
+   si propone quello esistente. I soggetti da identificare compaiono in fondo alla
+   ricerca.
 2. **Anno**: qualunque anno tributario, compresi quelli affidati a STEP
    (2018-2021) e all'Agenzia delle Entrate (fino al 2017).
 3. **Particelle**: ricerca nel catasto GAIA per comune, foglio e particella.
@@ -93,6 +104,8 @@ Prefisso `/ruolo/crea-avviso`. Lettura con `ruolo.tributi.view`, scrittura con
 | --- | --- | --- |
 | GET, PUT | `/aliquote`, `/aliquote/{anno}` | aliquote per anno |
 | GET, POST | `/soggetti?q=`, `/soggetti` | ricerca e creazione contribuente |
+| GET | `/soggetti/{id}/anagrafica` | dati attuali o proposti per il completamento |
+| PUT | `/soggetti/{id}` | completamento dell'anagrafica |
 | GET | `/soggetti/{id}/verifica?anno=` | regola un avviso per anno |
 | GET | `/particelle?anno=&comune=&foglio=&particella=` | particelle e disponibilità |
 | POST | `/calcolo` | calcolo senza salvare |

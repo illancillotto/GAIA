@@ -43,6 +43,9 @@ export type SubjectCreate = {
   pec?: string | null;
 };
 
+/** Current values of the completion form: an unknown subject gets them from its import row. */
+export type SubjectDetail = SubjectCreate & { subject_id: string; type_locked: boolean };
+
 export type SubjectYearIssue = {
   code: "avviso_esistente" | "bozza_esistente" | "avviso_incass_esistente";
   message: string;

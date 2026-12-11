@@ -127,6 +127,54 @@ describe("contribuente", () => {
     expect(await screen.findByText("Ricerca fallita")).toBeInTheDocument();
   });
 
+  it("completes a subject without codes before going on", async () => {
+    const unknown = { ...SUBJECT, subject_id: "s9", subject_type: "unknown", codice_fiscale: null, display_name: "MURA LUIGI", indirizzo: null, comune: null, cap: null };
+    reads["/soggetti?q=mura"] = [unknown];
+    reads["/soggetti/s9/anagrafica"] = { subject_id: "s9", subject_type: "person", type_locked: false, cognome: "MURA", nome: "LUIGI", codice_fiscale: null, indirizzo: "VIA PARDU NOU POD. 72", comune: "SOLARUSSA", cap: "09077" };
+    sends["PUT /soggetti/s9"] = SUBJECT;
+    render(<CreaAvvisoPage />);
+    fireEvent.change(screen.getByPlaceholderText("Almeno 3 caratteri"), { target: { value: "mura" } });
+    expect(await screen.findByText("Da completare: codice fiscale o partita IVA, indirizzo, comune, CAP")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Completa MURA LUIGI" }));
+    const form = await screen.findByRole("form", { name: "Completa anagrafica" });
+    expect(within(form).getByLabelText("Cognome")).toHaveValue("MURA");
+    expect(within(form).getByLabelText("Indirizzo")).toHaveValue("VIA PARDU NOU POD. 72");
+    expect(screen.queryByRole("button", { name: "Continua senza completare" })).toBeNull();
+    expect(within(form).getByLabelText("Società o ente")).toBeEnabled();
+    fireEvent.click(within(form).getByRole("button", { name: "Annulla" }));
+    fireEvent.change(screen.getByPlaceholderText("Almeno 3 caratteri"), { target: { value: "mura" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Completa MURA LUIGI" }));
+    const again = await screen.findByRole("form", { name: "Completa anagrafica" });
+    fireEvent.change(within(again).getByLabelText("Codice fiscale"), { target: { value: "RSSMRA80A01H501U" } });
+    fireEvent.submit(again);
+    await waitFor(() => expect(api.sendCreaAvviso).toHaveBeenCalledWith("token", "PUT", "/soggetti/s9", {
+      subject_type: "person", cognome: "MURA", nome: "LUIGI", codice_fiscale: "RSSMRA80A01H501U", indirizzo: "VIA PARDU NOU POD. 72", comune: "SOLARUSSA", cap: "09077",
+    }));
+    expect(await screen.findByText(/si può procedere/)).toBeInTheDocument();
+  });
+
+  it("lets the operator go on when only the address is missing, or when the detail fails", async () => {
+    reads["/soggetti/s2/anagrafica"] = { subject_id: "s2", subject_type: "company", type_locked: true, ragione_sociale: "Acme Srl", partita_iva: "01234567890" };
+    reads[`/soggetti/s2/verifica?anno=${YEAR}`] = { ...OK_CHECK, codice_fiscale: "01234567890" };
+    render(<CreaAvvisoPage />);
+    const search = async () => {
+      fireEvent.change(screen.getByPlaceholderText("Almeno 3 caratteri"), { target: { value: "ros" } });
+      fireEvent.click(await screen.findByRole("button", { name: "Completa Acme Srl" }));
+    };
+    await search();
+    const form = await screen.findByRole("form", { name: "Completa anagrafica" });
+    expect(within(form).getByLabelText("Persona fisica")).toBeDisabled();
+    fireEvent.click(within(form).getByRole("button", { name: "Annulla" }));
+    reads["/soggetti/s2/anagrafica"] = new Error("Dettaglio non disponibile");
+    await search();
+    expect(await screen.findByText("Dettaglio non disponibile")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Torna alla ricerca" }));
+    await search();
+    fireEvent.click(await screen.findByRole("button", { name: "Continua senza completare" }));
+    expect(await screen.findByText(/si può procedere/)).toBeInTheDocument();
+    expect(api.sendCreaAvviso).not.toHaveBeenCalled();
+  });
+
   it("creates a person and a company", async () => {
     render(<CreaAvvisoPage />);
     fireEvent.click(screen.getByRole("button", { name: "Nuova anagrafica" }));
