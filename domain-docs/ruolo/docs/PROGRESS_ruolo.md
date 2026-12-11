@@ -1,5 +1,13 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Recupero degli avvisi dagli export inCASS — 11 dicembre 2026
+
+- Con il portale Capacitas spento, GAIA può essere completata dagli ultimi export Excel:
+  avvisi cambiati, avvisi nuovi con anagrafica certa e ripartizioni mancanti.
+- Comando da riga con prova a vuoto predefinita, elenco prima/dopo, scrittura vincolata
+  all'impronta approvata, copia dei valori e ripristino. Nessuna scrittura in produzione
+  eseguita. Regole e comandi in `RECUPERO_INCASS_EXCEL.md`.
+
 ## Avvisi morosi — 11 dicembre 2026
 
 - Nuova pagina `/ruolo/morosi`: contribuenti con avvisi ordinari scaduti e non pagati,
