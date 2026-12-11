@@ -61,42 +61,6 @@ vi.mock("@/components/app/protected-page", () => ({
   ),
 }));
 
-vi.mock("@/components/table/data-table", () => ({
-  DataTable: ({
-    columns,
-    data,
-    emptyTitle,
-    onRowClick,
-  }: {
-    columns?: Array<{
-      header?: string;
-      accessorKey?: string;
-      cell?: (context: { row: { original: Record<string, unknown> } }) => ReactNode;
-    }>;
-    data: Array<{ id: number; username: string }>;
-    emptyTitle?: string;
-    onRowClick?: (row: { id: number }) => void;
-  }) => (
-    <div>
-      {data.length === 0 ? <p>{emptyTitle}</p> : null}
-      {data.map((row) => (
-        <div key={row.id}>
-          <button type="button" onClick={() => onRowClick?.(row)}>
-            {row.username}
-          </button>
-          <div>
-            {columns?.map((column, index) => (
-              <div key={`${row.id}-${column.accessorKey ?? index}`}>
-                {column.cell ? column.cell({ row: { original: row as unknown as Record<string, unknown> } }) : null}
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  ),
-}));
-
 function buildCurrentUser() {
   return {
     id: 1,
@@ -250,15 +214,43 @@ function createDeferred<T>() {
   return { promise, resolve, reject };
 }
 
-function getModuleCheckbox(label: string): HTMLInputElement {
-  const textNode = screen.getAllByText(label).find((node) => node.closest(".rounded-\\[22px\\]"));
-  expect(textNode).toBeTruthy();
-  const card = textNode?.closest(".rounded-\\[22px\\]");
-  expect(card).toBeTruthy();
-  const checkbox = card?.querySelector('input[type="checkbox"]');
-  expect(checkbox).toBeInstanceOf(HTMLInputElement);
-  return checkbox as HTMLInputElement;
+async function openUser(username: string): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name: `Apri la scheda di ${username}` }));
+  return screen.findByRole("dialog", { name: `Scheda di ${username}` });
 }
+
+async function openCreate(): Promise<HTMLElement> {
+  const button = await screen.findByRole("button", { name: "Nuovo utente" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  return screen.findByRole("dialog", { name: "Nuovo utente" });
+}
+
+function fillIdentity(dialog: HTMLElement, username = "nuovo.utente") {
+  fireEvent.change(within(dialog).getByLabelText("Username"), { target: { value: username } });
+  fireEvent.change(within(dialog).getByLabelText("Email"), { target: { value: `${username}@example.local` } });
+}
+
+function presenceItem(overrides: Record<string, unknown> = {}) {
+  return {
+    user_id: 7, username: "mrossi", full_name: null, role: "viewer", module_key: "operazioni", route_label: "Attività",
+    action_label: "Apertura pratica", path: "/operazioni/attivita", visible: true, last_seen_at: "2026-06-29T10:00:00Z",
+    minutes_since_last_seen: 0, last_login_at: null, recent_routes: [], recent_actions: [], ...overrides,
+  };
+}
+
+function presenceSummary(items: unknown[]) {
+  return { window_minutes: 15, active_users: items.length, visible_users: 0, by_module: [], items };
+}
+
+function listedUsers(): string[] {
+  return screen.queryAllByRole("button", { name: /^Apri la scheda di/ }).map((button) => button.textContent ?? "");
+}
+
+const accessiSections = () => [
+  buildSection(),
+  buildSection({ id: 102, key: "accessi.audit", label: "Audit", description: null }),
+];
 
 describe("Gaia users page", () => {
   beforeEach(() => {
@@ -321,1032 +313,492 @@ describe("Gaia users page", () => {
     mocks.getApplicationUserPermissions.mockResolvedValue(buildPermissionsView());
     mocks.updateApplicationUserPermissions.mockResolvedValue(buildPermissionsView());
     mocks.deleteApplicationUserPermissionOverride.mockResolvedValue(undefined);
-    Element.prototype.scrollIntoView = vi.fn();
   });
 
-  test("does not preselect NAS Control or Operazioni for a new user", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([]);
+  describe("elenco", () => {
+    test("shows each user once with role, modules, last access and status", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([
+        buildUser({ id: 1, username: "root", role: "super_admin", module_accessi: true, module_rete: true, module_inventario: true, module_gis: true, module_catasto: true, last_login_at: "2026-06-29T09:30:00Z" }),
+        buildUser({ id: 2, username: "capo", role: "admin", is_active: false }),
+        { ...buildUser({ id: 3, username: "verdi.anna", role: "ruolo_ignoto", module_dotazioni: true }), full_name: "Anna Verdi" },
+        buildUser({ id: 4, username: "zeta", gate_mobile_console: { operator_id: "op-4", enabled: true, role: null } }),
+      ]);
+      mocks.getPresenceSummary.mockResolvedValue(presenceSummary([
+        presenceItem({ user_id: 1 }),
+        presenceItem({ user_id: 3, route_label: null, module_key: null, minutes_since_last_seen: 6 }),
+      ]));
+      render(<GaiaUsersPage />);
 
-    render(<GaiaUsersPage />);
+      await screen.findByRole("button", { name: "Apri la scheda di root" });
+      expect(listedUsers()).toEqual(["capo", "root", "Anna Verdi", "zeta"]);
+      const row = (name: string) => within(screen.getByRole("button", { name: `Apri la scheda di ${name}` }).closest("tr") as HTMLElement);
+      expect(row("root").getByText("Super Admin")).toBeInTheDocument();
+      expect(row("root").getByText("+2").parentElement).toHaveAttribute("title", "NAS Control, Rete, Inventario, GIS Platform, Catasto");
+      expect(row("root").getByText("Attività · adesso")).toBeInTheDocument();
+      expect(row("root").getByText(/29\/06\/2026/)).toBeInTheDocument();
+      expect(row("capo").getByText("Inattivo")).toBeInTheDocument();
+      expect(row("capo").getByText("Nessuno")).toBeInTheDocument();
+      expect(row("capo").getByText("Mai")).toBeInTheDocument();
+      expect(row("verdi.anna").getByText("ruolo_ignoto")).toBeInTheDocument();
+      expect(row("verdi.anna").getByText("verdi.anna · mrossi@example.local")).toBeInTheDocument();
+      expect(row("verdi.anna").getByText("6 min fa")).toBeInTheDocument();
+      expect(row("zeta").getByTitle("Collegato a un operatore WhiteCompany")).toBeInTheDocument();
+      expect(row("zeta").getByText("Attivo")).toBeInTheDocument();
 
-    await screen.findByText("Nuovo utente GAIA");
-
-    expect(getModuleCheckbox("NAS Control").checked).toBe(false);
-    expect(getModuleCheckbox("Operazioni").checked).toBe(false);
-  });
-
-  test("CED manages standard users without NAS, Network or privileged roles", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "ced", enabled_modules: [] });
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser(), buildUser({ id: 2, username: "root", role: "super_admin" }),
-      buildUser({ id: 3, username: "ced-peer", role: "ced" }),
-    ]);
-    render(<GaiaUsersPage />);
-    await screen.findByRole("button", { name: "mrossi" });
-    expect(screen.queryByRole("button", { name: "root" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "ced-peer" })).not.toBeInTheDocument();
-    const editor = (await screen.findByText("Nuovo utente GAIA")).closest("article") as HTMLElement;
-    expect(within(editor).queryByText("NAS Control")).not.toBeInTheDocument();
-    expect(within(editor).queryByText("Rete")).not.toBeInTheDocument();
-    expect(within(editor).queryByRole("option", { name: "Admin" })).not.toBeInTheDocument();
-    expect(within(editor).queryByRole("option", { name: "CED" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "mrossi" }));
-    await waitFor(() => expect(mocks.getApplicationUserPermissions).toHaveBeenCalled());
-    expect(mocks.getApplicationUserQgisDesktopAccess).not.toHaveBeenCalled();
-    expect(screen.queryByText("Permessi modificabili")).not.toBeInTheDocument();
-  });
-
-  test("handles missing token, denied access and load failures", async () => {
-    mocks.getStoredAccessToken.mockReturnValueOnce(null);
-    const missingTokenView = render(<GaiaUsersPage />);
-    expect(await screen.findByText("Nuovo utente GAIA")).toBeInTheDocument();
-    expect(mocks.getCurrentUser).not.toHaveBeenCalled();
-    missingTokenView.unmount();
-
-    mocks.getCurrentUser.mockResolvedValueOnce({ ...buildCurrentUser(), role: "viewer", enabled_modules: [] });
-    const deniedView = render(<GaiaUsersPage />);
-    await screen.findAllByText("Directory utenti applicativi");
-    expect(mocks.listAllApplicationUsers).not.toHaveBeenCalled();
-    deniedView.unmount();
-
-    mocks.getCurrentUser.mockRejectedValueOnce(new Error("Backend non disponibile"));
-    const loadFailureView = render(<GaiaUsersPage />);
-    expect(await screen.findByText("Backend non disponibile")).toBeInTheDocument();
-    loadFailureView.unmount();
-
-    mocks.getCurrentUser.mockRejectedValueOnce("boom");
-    render(<GaiaUsersPage />);
-    expect(await screen.findByText("Errore caricamento utenti GAIA")).toBeInTheDocument();
-  });
-
-  test("auto-dismisses toast notifications after the timeout", async () => {
-    vi.useFakeTimers();
-    mocks.getCurrentUser.mockRejectedValueOnce(new Error("Backend non disponibile"));
-
-    render(<GaiaUsersPage />);
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(screen.getByText("Backend non disponibile")).toBeInTheDocument();
-
-    await act(async () => {
-      vi.advanceTimersByTime(3500);
+      fireEvent.click(screen.getByRole("button", { name: /^Stato/ }));
+      expect(listedUsers().slice(-1)).toEqual(["capo"]);
+      fireEvent.click(screen.getByRole("button", { name: /^Moduli/ }));
+      expect(listedUsers()[0]).toBe("root");
     });
 
-    expect(screen.queryByText("Backend non disponibile")).not.toBeInTheDocument();
+    test("combines quick filters, search, role and module", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([
+        buildUser({ id: 1, username: "entrato", module_catasto: true, last_login_at: "2026-06-29T09:30:00Z" }),
+        buildUser({ id: 2, username: "mai-entrato", role: "admin" }),
+        buildUser({ id: 3, username: "spento", is_active: false, module_catasto: true }),
+      ]);
+      mocks.getPresenceSummary.mockResolvedValue(presenceSummary([presenceItem({ user_id: 1 })]));
+      render(<GaiaUsersPage />);
+      await screen.findByRole("button", { name: "Apri la scheda di entrato" });
+
+      const expected: [string, string[]][] = [
+        ["Attivi 2", ["entrato", "mai-entrato"]], ["Inattivi 1", ["spento"]], ["Online ora 1", ["entrato"]],
+        ["Attivi mai entrati 1", ["mai-entrato"]], ["Tutti 3", ["entrato", "mai-entrato", "spento"]],
+      ];
+      for (const [name, usernames] of expected) {
+        fireEvent.click(screen.getByRole("button", { name }));
+        expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+        await waitFor(() => expect(listedUsers()).toEqual(usernames));
+      }
+
+      fireEvent.change(screen.getByLabelText("Filtra per modulo"), { target: { value: "catasto" } });
+      expect(screen.getByRole("option", { name: "Catasto (2)" })).toBeInTheDocument();
+      await waitFor(() => expect(listedUsers()).toEqual(["entrato", "spento"]));
+      expect(screen.getByRole("button", { name: "Inattivi 1" })).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Cerca utenti"), { target: { value: "catasto ENTR" } });
+      await waitFor(() => expect(listedUsers()).toEqual(["entrato"]));
+      fireEvent.change(screen.getByLabelText("Filtra per ruolo"), { target: { value: "admin" } });
+      expect(await screen.findByText("Nessun utente trovato")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Azzera filtri" }));
+      await waitFor(() => expect(listedUsers()).toHaveLength(3));
+      expect(screen.queryByRole("button", { name: "Azzera filtri" })).not.toBeInTheDocument();
+    });
+
+    test("handles missing token, denied access and load failures", async () => {
+      mocks.getStoredAccessToken.mockReturnValueOnce(null);
+      const missingToken = render(<GaiaUsersPage />);
+      expect(screen.getByText("Caricamento utenti...")).toBeInTheDocument();
+      expect(mocks.getCurrentUser).not.toHaveBeenCalled();
+      missingToken.unmount();
+
+      mocks.getCurrentUser.mockResolvedValueOnce({ ...buildCurrentUser(), role: "viewer", enabled_modules: [] });
+      const denied = render(<GaiaUsersPage />);
+      expect(await screen.findByText("Nessun utente trovato")).toBeInTheDocument();
+      expect(mocks.listAllApplicationUsers).not.toHaveBeenCalled();
+      denied.unmount();
+
+      mocks.getCurrentUser.mockRejectedValueOnce("boom");
+      const unknownFailure = render(<GaiaUsersPage />);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Errore caricamento utenti GAIA");
+      unknownFailure.unmount();
+
+      mocks.getCurrentUser.mockRejectedValueOnce(new Error("Backend non disponibile"));
+      render(<GaiaUsersPage />);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Backend non disponibile");
+      fireEvent.click(screen.getByRole("button", { name: "Chiudi notifica" }));
+      expect(screen.queryByText("Backend non disponibile")).not.toBeInTheDocument();
+    });
+
+    test("hides notifications on their own and keeps working without presence data", async () => {
+      vi.useFakeTimers();
+      mocks.getCurrentUser.mockRejectedValueOnce(new Error("Backend non disponibile"));
+      const failed = render(<GaiaUsersPage />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(screen.getByText("Backend non disponibile")).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+      expect(screen.queryByText("Backend non disponibile")).not.toBeInTheDocument();
+      failed.unmount();
+      vi.useRealTimers();
+
+      mocks.getPresenceSummary.mockRejectedValue(new Error("Presence KO"));
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser()]);
+      render(<GaiaUsersPage />);
+      const dialog = await openUser("mrossi");
+      fireEvent.click(within(dialog).getByRole("tab", { name: "Attività" }));
+      expect(within(dialog).getByText("Non è online: nessuna attività negli ultimi 15 minuti.")).toBeVisible();
+    });
+
+    test("limits CED to standard users, roles and modules", async () => {
+      mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "ced", enabled_modules: [] });
+      mocks.listSectionCatalog.mockResolvedValue([buildSection({ module: "catasto", key: "catasto.x", label: "Particelle" })]);
+      mocks.listAllApplicationUsers.mockResolvedValue([
+        buildUser({ module_catasto: true, gate_mobile_console: { operator_id: "op-1", enabled: true, role: null } }),
+        buildUser({ id: 2, username: "root", role: "super_admin" }), buildUser({ id: 3, username: "ced-peer", role: "ced" }),
+      ]);
+      render(<GaiaUsersPage />);
+      const create = await openCreate();
+      expect(within(create).queryByRole("checkbox", { name: "NAS Control" })).not.toBeInTheDocument();
+      expect(within(create).queryByRole("checkbox", { name: "Rete" })).not.toBeInTheDocument();
+      expect(within(create).getAllByRole("option").map((option) => option.textContent)).toEqual(["Operatore", "Viewer", "Reviewer", "HR Manager"]);
+      fireEvent.click(within(create).getByRole("button", { name: "Chiudi" }));
+
+      expect(listedUsers()).toEqual(["mrossi"]);
+      const dialog = await openUser("mrossi");
+      expect(mocks.getApplicationUserQgisDesktopAccess).not.toHaveBeenCalled();
+      expect(within(dialog).getByText("Gestisci in Operazioni")).toBeInTheDocument();
+      expect(within(dialog).queryByText("Apri nel cruscotto operatori")).not.toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole("tab", { name: "Moduli e permessi" }));
+      expect(await within(dialog).findByText(/permessi di dettaglio di questo utente sono in sola lettura/)).toBeVisible();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Permessi Catasto" }));
+      expect(within(dialog).getByLabelText("Permesso Particelle")).toBeDisabled();
+    });
   });
 
-  test("renders mixed users, table cells and filters", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        id: 8,
-        username: "super-admin",
-        email: "super@example.local",
-        role: "super_admin",
-        module_accessi: true,
-        module_rete: true,
-        module_inventario: true,
-        module_dotazioni: true,
-        module_gis: true,
-        module_catasto: true,
-        module_utenze: true,
-        module_operazioni: true,
-        module_riordino: true,
-        module_ruolo: true,
-        module_presenze: true,
-        last_login_at: "2026-06-29T09:30:00Z",
-        last_login_ip: "10.0.0.8",
-        enabled_modules: ["accessi", "rete", "inventario", "catasto", "utenze", "operazioni", "riordino", "ruolo", "presenze"],
-      }),
-      buildUser({
-        id: 9,
-        username: "admin-inattivo",
-        email: "admin-inattivo@example.local",
-        role: "admin",
-        is_active: false,
-        module_accessi: true,
-        login_count: 3,
-        enabled_modules: ["accessi"],
-      }),
-      buildUser({
-        id: 10,
-        username: "operatore-bg",
-        email: "operatore-bg@example.local",
-        role: "operator",
-        module_operazioni: true,
-        enabled_modules: ["operazioni"],
-      }),
-      buildUser({
-        id: 11,
-        username: "ruolo-custom",
-        email: "ruolo-custom@example.local",
-        role: "custom_role",
-      }),
-    ]);
-    mocks.getPresenceSummary.mockResolvedValue({
-      window_minutes: 15,
-      active_users: 2,
-      visible_users: 1,
-      by_module: [{ module_key: "operazioni", count: 1 }],
-      items: [
-        {
-          user_id: 8,
-          username: "super-admin",
-          full_name: null,
-          role: "super_admin",
-          module_key: "accessi",
-          route_label: null,
-          action_label: null,
-          path: "/gaia/users",
-          visible: true,
-          last_seen_at: "2026-06-29T10:00:00Z",
-          minutes_since_last_seen: 0,
-          last_login_at: null,
-          recent_routes: [],
-          recent_actions: [],
-        },
-        {
-          user_id: 10,
-          username: "operatore-bg",
-          full_name: null,
-          role: "operator",
-          module_key: null,
-          route_label: null,
-          action_label: null,
-          path: "",
-          visible: false,
-          last_seen_at: "2026-06-29T09:55:00Z",
-          minutes_since_last_seen: 6,
-          last_login_at: null,
-          recent_routes: [],
-          recent_actions: [],
-        },
-      ],
-    });
+  describe("nuovo utente", () => {
+    test("sends the activation email and opens the new user on modules", async () => {
+      const created = buildUser({ id: 99, username: "nuovo.utente", module_accessi: true });
+      mocks.listAllApplicationUsers.mockResolvedValueOnce([]).mockResolvedValue([created]);
+      render(<GaiaUsersPage />);
+      const dialog = await openCreate();
+      const submit = within(dialog).getByRole("button", { name: "Crea utente" });
+      expect(submit).toBeDisabled();
+      expect(within(dialog).getAllByRole("checkbox").every((box) => !(box as HTMLInputElement).checked)).toBe(true);
+      expect(within(dialog).getByText("Inserisci lo username.")).toBeInTheDocument();
+      fireEvent.change(within(dialog).getByLabelText("Username"), { target: { value: " nuovo.utente " } });
+      expect(within(dialog).getByText("Inserisci l'email.")).toBeInTheDocument();
+      fireEvent.change(within(dialog).getByLabelText("Email"), { target: { value: "nuovo.utente@example.local" } });
+      fireEvent.change(within(dialog).getByRole("combobox", { name: /^Ruolo/ }), { target: { value: "reviewer" } });
+      fireEvent.click(within(dialog).getByRole("checkbox", { name: "NAS Control" }));
+      fireEvent.click(submit);
 
-    render(<GaiaUsersPage />);
-
-    expect((await screen.findAllByText("super-admin")).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Super Admin").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Admin").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Inattivo").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Attivo adesso").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Attivo 6 min fa").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("In background").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("11 moduli abilitati").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Dotazioni/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("custom_role").length).toBeGreaterThan(0);
-
-    fireEvent.change(screen.getByLabelText("Stato"), { target: { value: "active" } });
-    await waitFor(() => expect(screen.getByText("Stato: attivi")).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText("Stato"), { target: { value: "inactive" } });
-    await waitFor(() => expect(screen.getByText("Stato: inattivi")).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText("Stato"), { target: { value: "all" } });
-
-    fireEvent.change(screen.getByPlaceholderText("Es. admin, maria.rossi, operazioni, dashboard..."), {
-      target: { value: "operazioni" },
-    });
-    await waitFor(() => expect(screen.getByText("Ricerca: operazioni")).toBeInTheDocument());
-
-    fireEvent.change(screen.getAllByLabelText("Ruolo")[0], { target: { value: "admin" } });
-    await waitFor(() => expect(screen.getByText("Ruolo: Admin")).toBeInTheDocument());
-
-    fireEvent.change(screen.getByLabelText("Stato"), { target: { value: "inactive" } });
-    await waitFor(() => expect(screen.getByText("Stato: inattivi")).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole("button", { name: "Reset filtri" }));
-    await waitFor(() => expect(screen.queryByText("Ricerca: operazioni")).not.toBeInTheDocument());
-  });
-
-  test("shows GIS Platform module in metrics, rows and edit form", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-gis",
-        module_gis: true,
-        enabled_modules: ["gis"],
-      }),
-    ]);
-
-    render(<GaiaUsersPage />);
-
-    expect((await screen.findAllByText("utente-gis")).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("GIS Platform").length).toBeGreaterThan(0);
-    expect(screen.getByText("Utenti con modulo GIS abilitato")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "utente-gis" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("Modifica utente GAIA")).toBeInTheDocument();
-    });
-    expect(getModuleCheckbox("GIS Platform").checked).toBe(true);
-    expect(screen.getByText("QGIS Desktop / PostGIS")).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole("button", { name: "Abilita QGIS Desktop" }));
-    expect(await screen.findByText("qgis-once")).toBeInTheDocument();
-  });
-
-  test("creates a user, sends activation mail and opens the created account", async () => {
-    const createdUser = buildUser({
-      id: 99,
-      username: "nuovo.utente",
-      email: "nuovo.utente@example.local",
-      role: "reviewer",
-      module_accessi: true,
-      enabled_modules: ["accessi"],
-    });
-    mocks.listAllApplicationUsers.mockResolvedValueOnce([]).mockResolvedValueOnce([createdUser]);
-    mocks.getPresenceSummary
-      .mockResolvedValueOnce({ window_minutes: 15, active_users: 0, visible_users: 0, items: [], by_module: [] })
-      .mockRejectedValueOnce(new Error("Presence non disponibile"));
-    mocks.createApplicationUser.mockResolvedValueOnce(createdUser);
-    mocks.getApplicationUserPermissions.mockResolvedValueOnce({ ...buildPermissionsView(), user_id: 99, username: "nuovo.utente", role: "reviewer" });
-
-    render(<GaiaUsersPage />);
-
-    const editor = (await screen.findByText("Nuovo utente GAIA")).closest("article") as HTMLElement;
-    fireEvent.change(within(editor).getByPlaceholderText("nome.cognome"), { target: { value: "nuovo.utente" } });
-    fireEvent.change(within(editor).getByPlaceholderText("utente@ente.local"), { target: { value: "nuovo.utente@example.local" } });
-    fireEvent.change(within(editor).getByPlaceholderText("Minimo 8 caratteri"), { target: { value: "password123" } });
-    fireEvent.change(within(editor).getByLabelText("Ruolo"), { target: { value: "reviewer" } });
-    fireEvent.click(getModuleCheckbox("NAS Control"));
-    fireEvent.click(within(editor).getByRole("button", { name: "Crea e apri permessi sezione" }));
-
-    await waitFor(() => {
-      expect(mocks.createApplicationUser).toHaveBeenCalledWith(
-        "token",
-        expect.objectContaining({
-          username: "nuovo.utente",
-          email: "nuovo.utente@example.local",
-          password: "password123",
-          role: "reviewer",
-          module_accessi: true,
-        }),
-      );
+      expect(await screen.findByText("Utente nuovo.utente creato: email di attivazione inviata.")).toBeInTheDocument();
+      expect(mocks.createApplicationUser).toHaveBeenCalledWith("token", expect.objectContaining({
+        username: "nuovo.utente", email: "nuovo.utente@example.local", password: undefined, role: "reviewer", module_accessi: true, module_rete: false,
+      }));
       expect(mocks.sendApplicationUserInvite).toHaveBeenCalledWith("token", 99);
-    });
-    expect(await screen.findByText("Utente nuovo.utente creato e mail di attivazione inviata.")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Chiudi notifica"));
-    await waitFor(() => expect(screen.queryByText("Utente nuovo.utente creato e mail di attivazione inviata.")).not.toBeInTheDocument());
-    expect(await screen.findByText("Modifica utente GAIA")).toBeInTheDocument();
-  });
-
-  test("falls back when presence summary loading fails", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ username: "utente-presenza-fallback" })]);
-    mocks.getPresenceSummary.mockRejectedValueOnce(new Error("Presence KO"));
-
-    render(<GaiaUsersPage />);
-
-    expect(await screen.findByRole("button", { name: "utente-presenza-fallback" })).toBeInTheDocument();
-    expect(screen.getByText("Fuori finestra 15 min")).toBeInTheDocument();
-  });
-
-  test("renders sparse recent presence details without module, route or action labels", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({ id: 31, username: "presenza-minima", module_rete: true }),
-      buildUser({ id: 32, username: "presenza-path", module_catasto: true }),
-    ]);
-    mocks.getPresenceSummary.mockResolvedValue({
-      window_minutes: 15,
-      active_users: 2,
-      visible_users: 0,
-      by_module: [],
-      items: [
-        {
-          user_id: 31,
-          username: "presenza-minima",
-          full_name: null,
-          role: "viewer",
-          module_key: null,
-          route_label: null,
-          action_label: null,
-          path: "",
-          visible: false,
-          last_seen_at: "2026-06-29T10:00:00Z",
-          minutes_since_last_seen: 2,
-          last_login_at: null,
-          recent_routes: [],
-          recent_actions: [],
-        },
-        {
-          user_id: 32,
-          username: "presenza-path",
-          full_name: null,
-          role: "viewer",
-          module_key: "catasto",
-          route_label: null,
-          action_label: null,
-          path: "/catasto",
-          visible: false,
-          last_seen_at: "2026-06-29T09:59:00Z",
-          minutes_since_last_seen: 1,
-          last_login_at: null,
-          recent_routes: [
-            {
-              path: "/catasto/mappa",
-              route_label: null,
-              module_key: "catasto",
-              seen_at: "2026-06-29T09:58:00Z",
-            },
-          ],
-          recent_actions: [],
-        },
-      ],
+      const edit = await screen.findByRole("dialog", { name: "Scheda di nuovo.utente" });
+      expect(within(edit).getByRole("tab", { name: "Moduli e permessi" })).toHaveAttribute("aria-selected", "true");
     });
 
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "presenza-minima" }));
-    await waitFor(() => expect(screen.getAllByText("In background").length).toBeGreaterThan(0));
-    expect(screen.getAllByText("n/d").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("Nessuna azione esplicita")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Apri pagina corrente" })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByLabelText("Chiudi modifica utente"));
-    await waitFor(() => expect(screen.queryByText("Attività GAIA recente")).not.toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole("button", { name: "presenza-path" }));
-    expect(await screen.findByRole("link", { name: "Apri pagina corrente" })).toHaveAttribute("href", "/catasto");
-    expect(screen.queryByRole("link", { name: "Vedi attività operatore" })).not.toBeInTheDocument();
-    expect(screen.getAllByText("/catasto/mappa").length).toBeGreaterThan(0);
-  });
-
-  test("creates a user without invite and handles submit errors", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([]);
-    mocks.createApplicationUser.mockRejectedValueOnce(new Error("Username duplicato")).mockResolvedValueOnce(
-      buildUser({ id: 100, username: "senza.invito", email: "senza.invito@example.local" }),
-    );
-    mocks.listAllApplicationUsers.mockResolvedValueOnce([]).mockResolvedValueOnce([buildUser({ id: 100, username: "senza.invito", email: "senza.invito@example.local" })]);
-
-    render(<GaiaUsersPage />);
-
-    const editor = (await screen.findByText("Nuovo utente GAIA")).closest("article") as HTMLElement;
-    fireEvent.change(within(editor).getByPlaceholderText("nome.cognome"), { target: { value: "senza.invito" } });
-    fireEvent.change(within(editor).getByPlaceholderText("utente@ente.local"), { target: { value: "senza.invito@example.local" } });
-    const inviteCheckbox = within(editor).getByText("Invia mail di attivazione").closest("label")?.querySelector('input[type="checkbox"]');
-    expect(inviteCheckbox).toBeInstanceOf(HTMLInputElement);
-    fireEvent.click(inviteCheckbox as HTMLInputElement);
-    fireEvent.click(within(editor).getByRole("button", { name: "Crea e apri permessi sezione" }));
-
-    expect(await screen.findByText("Username duplicato")).toBeInTheDocument();
-
-    fireEvent.click(within(editor).getByRole("button", { name: "Crea e apri permessi sezione" }));
-    expect(await screen.findByText("Utente senza.invito creato. Ora puoi configurare anche le singole sezioni del modulo.")).toBeInTheDocument();
-    expect(mocks.sendApplicationUserInvite).not.toHaveBeenCalled();
-  });
-
-  test("does not submit when the token disappears before saving a new user", async () => {
-    mocks.getStoredAccessToken.mockReturnValueOnce("token").mockReturnValueOnce("token").mockReturnValueOnce(null).mockReturnValue("token");
-    mocks.listAllApplicationUsers.mockResolvedValue([]);
-
-    render(<GaiaUsersPage />);
-
-    const editor = (await screen.findByText("Nuovo utente GAIA")).closest("article") as HTMLElement;
-    fireEvent.click(within(editor).getByRole("button", { name: "Crea e apri permessi sezione" }));
-
-    expect(mocks.createApplicationUser).not.toHaveBeenCalled();
-  });
-
-  test("does not reload users when the token disappears after creating a user", async () => {
-    mocks.getStoredAccessToken
-      .mockReturnValueOnce("token")
-      .mockReturnValueOnce("token")
-      .mockReturnValueOnce("token")
-      .mockReturnValueOnce(null)
-      .mockReturnValue("token");
-    mocks.listAllApplicationUsers.mockResolvedValue([]);
-    mocks.createApplicationUser.mockResolvedValueOnce(buildUser({ id: 120, username: "creato-senza-reload" }));
-
-    render(<GaiaUsersPage />);
-
-    const editor = (await screen.findByText("Nuovo utente GAIA")).closest("article") as HTMLElement;
-    const inviteCheckbox = within(editor).getByText("Invia mail di attivazione").closest("label")?.querySelector('input[type="checkbox"]');
-    fireEvent.click(inviteCheckbox as HTMLInputElement);
-    fireEvent.click(within(editor).getByRole("button", { name: "Crea e apri permessi sezione" }));
-
-    expect(await screen.findByText("Utente creato-senza-reload creato. Ora puoi configurare anche le singole sezioni del modulo.")).toBeInTheDocument();
-    expect(mocks.listAllApplicationUsers).toHaveBeenCalledTimes(1);
-  });
-
-  test("does not send an invite when the token disappears in edit mode", async () => {
-    mocks.getStoredAccessToken
-      .mockReturnValueOnce("token")
-      .mockReturnValueOnce("token")
-      .mockReturnValueOnce("token")
-      .mockReturnValueOnce("token")
-      .mockReturnValueOnce(null)
-      .mockReturnValue("token");
-    mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ username: "utente-invite-no-token" })]);
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-invite-no-token" }));
-    const dialog = (await screen.findByText("Modifica utente GAIA")).closest("article") as HTMLElement;
-    fireEvent.click(within(dialog).getByRole("button", { name: "Invia mail di accesso" }));
-
-    expect(mocks.sendApplicationUserInvite).not.toHaveBeenCalled();
-  });
-
-  test("does not save section permissions when the token disappears", async () => {
-    mocks.getStoredAccessToken.mockReturnValue("token");
-    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "super_admin" });
-    mocks.listSectionCatalog.mockResolvedValue([
-      buildSection({ id: 101, module: "accessi", key: "accessi.users", label: "Utenti" }),
-      buildSection({ id: 102, module: "accessi", key: "accessi.audit", label: "Audit" }),
-    ]);
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-permessi-no-token",
-        module_accessi: true,
-        enabled_modules: ["accessi"],
-      }),
-    ]);
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-permessi-no-token" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Apri componenti (2)" }));
-    const permissionSelects = await screen.findAllByLabelText("Permesso");
-    fireEvent.change(permissionSelects[1], { target: { value: "grant" } });
-    mocks.getStoredAccessToken.mockReturnValueOnce(null);
-    fireEvent.click(screen.getAllByRole("button", { name: "Salva" }).at(-1)!);
-
-    await waitFor(() => expect(mocks.updateApplicationUserPermissions).not.toHaveBeenCalled());
-  });
-
-  test("edit modal reflects stored module flags without forcing NAS Control or Operazioni", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-senza-moduli",
-        module_accessi: false,
-        module_operazioni: false,
-      }),
-    ]);
-
-    render(<GaiaUsersPage />);
-
-    const rowButton = await screen.findByRole("button", { name: "utente-senza-moduli" });
-    fireEvent.click(rowButton);
-
-    await waitFor(() => {
-      expect(screen.getByText("Modifica utente GAIA")).toBeInTheDocument();
+    test("requires a valid password when no email is sent and allows a retry", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([]);
+      mocks.createApplicationUser.mockRejectedValueOnce(new Error("Username duplicato")).mockRejectedValueOnce("boom");
+      render(<GaiaUsersPage />);
+      const dialog = await openCreate();
+      fillIdentity(dialog);
+      fireEvent.click(within(dialog).getByRole("radio", { name: /Imposto io la password/ }));
+      const submit = within(dialog).getByRole("button", { name: "Crea utente" });
+      expect(within(dialog).getByText("Inserisci una password di almeno 8 caratteri.")).toBeInTheDocument();
+      fireEvent.change(within(dialog).getByLabelText("Password"), { target: { value: "corta" } });
+      expect(within(dialog).getByText("Servono almeno 8 caratteri.")).toBeInTheDocument();
+      expect(submit).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText("Password"), { target: { value: "password123" } });
+      fireEvent.click(submit);
+      expect(await screen.findByText("Username duplicato")).toBeInTheDocument();
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
+      expect(await screen.findByText("Creazione utente non riuscita")).toBeInTheDocument();
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
+      expect(await screen.findByText("Utente nuovo.utente creato.")).toBeInTheDocument();
+      expect(mocks.createApplicationUser).toHaveBeenLastCalledWith("token", expect.objectContaining({ password: "password123" }));
+      expect(mocks.sendApplicationUserInvite).not.toHaveBeenCalled();
     });
 
-    const dialog = screen.getByText("Modifica utente GAIA").closest("article");
-    expect(dialog).toBeTruthy();
-    expect(within(dialog as HTMLElement).getByDisplayValue("utente-senza-moduli")).toBeInTheDocument();
-    expect(getModuleCheckbox("NAS Control").checked).toBe(false);
-    expect(getModuleCheckbox("Operazioni").checked).toBe(false);
-  });
-
-  test("edits module component permissions and restores draft", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "super_admin" });
-    mocks.listSectionCatalog.mockResolvedValue([
-      buildSection({ id: 101, module: "accessi", key: "accessi.users", label: "Utenti", description: "Gestione utenti" }),
-      buildSection({ id: 102, module: "accessi", key: "accessi.audit", label: "Audit", description: "Audit accessi" }),
-      buildSection({ id: 201, module: "presenze", key: "presenze.dashboard", label: "Dashboard giornaliere" }),
-      buildSection({ id: 202, module: "organigramma", key: "organigramma.read", label: "Organigramma" }),
-    ]);
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-permessi",
-        module_accessi: true,
-        module_presenze: true,
-        enabled_modules: ["accessi", "presenze"],
-      }),
-    ]);
-    mocks.updateApplicationUserPermissions.mockResolvedValueOnce({
-      ...buildPermissionsView(),
-      overrides: [
-        {
-          id: 502,
-          user_id: 7,
-          section_id: 102,
-          is_granted: true,
-          granted_by_id: 1,
-          created_at: "2026-06-23T08:00:00Z",
-          updated_at: "2026-06-23T08:00:00Z",
-        },
-      ],
+    test("opens the created user even when the activation email fails", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValueOnce([]).mockResolvedValue([buildUser({ id: 99, username: "nuovo.utente" })]);
+      mocks.sendApplicationUserInvite.mockRejectedValueOnce(new Error("SMTP KO"));
+      render(<GaiaUsersPage />);
+      const dialog = await openCreate();
+      fillIdentity(dialog);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Crea utente" }));
+      expect(await screen.findByText(/nuovo.utente creato, ma l'email di attivazione non è partita: SMTP KO/)).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Scheda di nuovo.utente" })).toBeInTheDocument();
+      expect(mocks.createApplicationUser).toHaveBeenCalledTimes(1);
     });
 
-    render(<GaiaUsersPage />);
+    test("does nothing without a session and asks before discarding", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([]);
+      render(<GaiaUsersPage />);
+      const dialog = await openCreate();
+      fillIdentity(dialog);
+      mocks.getStoredAccessToken.mockReturnValue(null);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Crea utente" }));
+      expect(await screen.findByText("Sessione scaduta: accedi di nuovo.")).toBeInTheDocument();
+      expect(mocks.createApplicationUser).not.toHaveBeenCalled();
 
-    fireEvent.click(await screen.findByRole("button", { name: "utente-permessi" }));
-    expect(await screen.findByText("Sezioni abilitate")).toBeInTheDocument();
-    expect(screen.getByText("1 override")).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "Enter" });
+      expect(within(dialog).queryByText("Hai modifiche non salvate.")).not.toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "Escape" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Continua a modificare" }));
+      expect(within(dialog).getByLabelText("Username")).toHaveValue("nuovo.utente");
+      fireEvent.click(screen.getByRole("button", { name: "Chiudi scheda" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Esci senza salvare" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Nuovo utente" })).toBeInTheDocument();
+    });
+  });
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Apri componenti (2)" })[0]);
-    expect(await screen.findByText("Componenti modulo")).toBeInTheDocument();
-    expect(screen.getByText("Modulo abilitato")).toBeInTheDocument();
-    expect(screen.getByLabelText("Chiudi componenti modulo").parentElement?.className).toContain("z-[75]");
-    expect(screen.getByLabelText("Chiudi modifica utente").parentElement?.className).toContain("z-[70]");
+  describe("scheda utente", () => {
+    test("keeps keyboard focus inside and returns it on close", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser()]);
+      render(<GaiaUsersPage />);
+      const trigger = await screen.findByRole("button", { name: "Apri la scheda di mrossi" });
+      trigger.focus();
+      const dialog = await openUser("mrossi");
+      expect(dialog).toHaveFocus();
+      expect(mocks.recordPresenceAction).toHaveBeenCalledWith("Modifica utente GAIA: mrossi");
+      within(dialog).getByLabelText("Email").focus();
+      expect(within(dialog).getByLabelText("Email")).toHaveFocus();
+      screen.getByLabelText("Cerca utenti").focus();
+      expect(dialog).toHaveFocus();
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+      expect(mocks.clearPresenceAction).toHaveBeenCalled();
+    });
 
-    const permissionSelects = screen.getAllByLabelText("Permesso");
-    fireEvent.change(permissionSelects[0], { target: { value: "inherit" } });
-    fireEvent.change(permissionSelects[1], { target: { value: "grant" } });
-    expect(screen.getByText("Modifiche non salvate")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Cerca componente"), { target: { value: "audit" } });
-    await waitFor(() => expect(screen.getByText("Ricerca: audit")).toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText("Mostra solo override"));
-    expect(screen.getByText("Solo override")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Ripristina draft" }));
-    fireEvent.change(screen.getByLabelText("Cerca componente"), { target: { value: "" } });
-    fireEvent.click(screen.getByLabelText("Mostra solo override"));
-    await waitFor(() => expect(screen.getAllByLabelText("Permesso").length).toBe(2));
-    const restoredPermissionSelects = screen.getAllByLabelText("Permesso");
-    fireEvent.change(restoredPermissionSelects[0], { target: { value: "inherit" } });
-    fireEvent.change(restoredPermissionSelects[1], { target: { value: "grant" } });
+    test("saves profile and modules with one button", async () => {
+      const user = buildUser({ module_accessi: true });
+      mocks.listAllApplicationUsers.mockResolvedValueOnce([user]).mockResolvedValue([{ ...user, email: "new@example.local", role: "reviewer", is_active: false }]);
+      render(<GaiaUsersPage />);
+      const dialog = await openUser("mrossi");
+      const save = within(dialog).getByRole("button", { name: "Salva modifiche" });
+      expect(save).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText("Email"), { target: { value: "scartata@example.local" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Annulla" }));
+      expect(within(dialog).getByLabelText("Email")).toHaveValue("mrossi@example.local");
 
-    const saveButton = screen.getAllByRole("button", { name: "Salva" }).find((button) => !(button as HTMLButtonElement).disabled);
-    expect(saveButton).toBeDefined();
-    fireEvent.click(saveButton!);
+      const password = within(dialog).getByLabelText("Nuova password");
+      fireEvent.change(password, { target: { value: "corta" } });
+      expect(save).toBeDisabled();
+      fireEvent.change(password, { target: { value: "newpass123" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Mostra password" }));
+      expect(password).toHaveAttribute("type", "text");
+      fireEvent.change(within(dialog).getByLabelText("Email"), { target: { value: "new@example.local" } });
+      fireEvent.change(within(dialog).getByRole("combobox", { name: /^Ruolo/ }), { target: { value: "reviewer" } });
+      fireEvent.click(within(dialog).getByRole("checkbox", { name: "Account attivo" }));
+      fireEvent.click(within(dialog).getByRole("tab", { name: "Moduli e permessi" }));
+      expect(within(dialog).getByRole("checkbox", { name: "NAS Control" })).toBeChecked();
+      fireEvent.click(within(dialog).getByRole("checkbox", { name: "Catasto" }));
+      fireEvent.click(save);
+      expect(save).toHaveTextContent("Salvataggio...");
 
-    await waitFor(() => {
+      expect(await screen.findByText("Modifiche a mrossi salvate.")).toBeInTheDocument();
+      expect(within(dialog).getByText("Inattivo")).toBeInTheDocument();
+      expect(mocks.updateApplicationUser).toHaveBeenCalledWith("token", 7, expect.objectContaining({
+        email: "new@example.local", password: "newpass123", role: "reviewer", is_active: false, module_accessi: true, module_catasto: true,
+      }));
+      expect(mocks.updateApplicationUserPermissions).not.toHaveBeenCalled();
+      expect(within(dialog).getByText("Tutto salvato")).toBeInTheDocument();
+      expect(password).toHaveValue("");
+    });
+
+    test("reports save and invite outcomes", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser()]);
+      mocks.updateApplicationUser.mockRejectedValueOnce("boom");
+      mocks.sendApplicationUserInvite.mockRejectedValueOnce("boom");
+      render(<GaiaUsersPage />);
+      const dialog = await openUser("mrossi");
+      const invite = within(dialog).getByRole("button", { name: "Invia email di accesso" });
+      fireEvent.click(invite);
+      expect(await screen.findByText("Invio email non riuscito")).toBeInTheDocument();
+      await waitFor(() => expect(invite).toBeEnabled());
+      fireEvent.click(invite);
+      expect(await screen.findByText("Email di accesso inviata a mrossi@example.local.")).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole("checkbox", { name: "Account attivo" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Salva modifiche" }));
+      expect(await screen.findByText("Salvataggio non riuscito")).toBeInTheDocument();
+      expect(within(dialog).getByText("Modifiche non salvate")).toBeInTheDocument();
+    });
+
+    test("edits, filters and resets module permissions", async () => {
+      mocks.listSectionCatalog.mockResolvedValue([
+        ...accessiSections(),
+        buildSection({ id: 201, module: "presenze", key: "presenze.dashboard", label: "Dashboard giornaliere" }),
+        buildSection({ id: 202, module: "organigramma", key: "organigramma.read", label: "Organigramma" }),
+      ]);
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ module_accessi: true })]);
+      render(<GaiaUsersPage />);
+      const dialog = await openUser("mrossi");
+      const panel = within(dialog);
+      fireEvent.click(panel.getByRole("tab", { name: "Moduli e permessi" }));
+      expect(await panel.findByText("1 personalizzato")).toBeInTheDocument();
+      fireEvent.click(panel.getByRole("button", { name: "Permessi NAS Control" }));
+      expect(panel.getByLabelText("Permesso Utenti")).toHaveValue("grant");
+      expect(panel.getByText("Oggi consentito")).toBeInTheDocument();
+      expect(panel.getByText("Oggi negato")).toBeInTheDocument();
+      expect(panel.getByText("accessi.audit")).toBeInTheDocument();
+
+      fireEvent.change(panel.getByLabelText("Permesso Audit"), { target: { value: "deny" } });
+      expect(panel.getByText("2 personalizzati")).toBeInTheDocument();
+      fireEvent.click(panel.getByRole("button", { name: "Annulla" }));
+      expect(panel.getByLabelText("Permesso Audit")).toHaveValue("inherit");
+
+      fireEvent.click(panel.getByRole("button", { name: "Permessi Giornaliere" }));
+      expect(panel.getByText("Abilita il modulo per rendere effettivi questi permessi.")).toBeInTheDocument();
+      expect(panel.getByLabelText("Permesso Organigramma")).toBeDisabled();
+
+      fireEvent.change(panel.getByLabelText("Cerca un permesso"), { target: { value: "audit" } });
+      expect(panel.getByLabelText("Permesso Audit")).toBeInTheDocument();
+      expect(panel.queryByRole("checkbox", { name: "Giornaliere" })).not.toBeInTheDocument();
+      fireEvent.click(panel.getByLabelText("Solo personalizzati"));
+      expect(panel.getByText("Nessun permesso trovato.")).toBeInTheDocument();
+      fireEvent.change(panel.getByLabelText("Cerca un permesso"), { target: { value: "" } });
+      expect(panel.getByLabelText("Permesso Utenti")).toBeInTheDocument();
+      fireEvent.click(panel.getByLabelText("Solo personalizzati"));
+
+      fireEvent.change(panel.getByLabelText("Permesso Utenti"), { target: { value: "inherit" } });
+      fireEvent.change(panel.getByLabelText("Permesso Audit"), { target: { value: "grant" } });
+      fireEvent.click(panel.getByRole("button", { name: "Salva modifiche" }));
+      expect(await screen.findByText("Modifiche a mrossi salvate.")).toBeInTheDocument();
       expect(mocks.deleteApplicationUserPermissionOverride).toHaveBeenCalledWith("token", 7, 101);
       expect(mocks.updateApplicationUserPermissions).toHaveBeenCalledWith("token", 7, [{ section_id: 102, is_granted: true }]);
+      expect(mocks.updateApplicationUser).not.toHaveBeenCalled();
     });
-    expect(await screen.findByText("Permessi di sezione aggiornati per utente-permessi.")).toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: "Enter" });
-    expect(screen.getByText("Componenti modulo")).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByText("Componenti modulo")).not.toBeInTheDocument());
-  });
+    test("removes the only custom permission and surfaces permission failures", async () => {
+      mocks.listSectionCatalog.mockResolvedValue(accessiSections());
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ module_accessi: true })]);
+      render(<GaiaUsersPage />);
+      const panel = within(await openUser("mrossi"));
+      await panel.findByText("1 personalizzato");
+      fireEvent.click(panel.getByRole("tab", { name: "Moduli e permessi" }));
+      fireEvent.click(panel.getByRole("button", { name: "Permessi NAS Control" }));
+      mocks.deleteApplicationUserPermissionOverride.mockRejectedValueOnce(new Error("Permessi KO"));
+      fireEvent.change(panel.getByLabelText("Permesso Utenti"), { target: { value: "inherit" } });
+      const save = panel.getByRole("button", { name: "Salva modifiche" });
+      fireEvent.click(save);
+      expect(await screen.findByText("Permessi KO")).toBeInTheDocument();
+      await waitFor(() => expect(save).toBeEnabled());
 
-  test("saves section permissions when only an existing override is removed", async () => {
-    const nextPermissions = {
-      ...buildPermissionsView(),
-      resolved: [
-        {
-          section_key: "accessi.users",
-          section_label: "Utenti",
-          module: "accessi",
-          is_granted: false,
-          source: "denied",
-        },
-      ],
-      overrides: [],
-    };
-    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "super_admin" });
-    mocks.listSectionCatalog.mockResolvedValue([
-      buildSection({ id: 101, module: "accessi", key: "accessi.users", label: "Utenti" }),
-    ]);
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-solo-delete",
-        module_accessi: true,
-        enabled_modules: ["accessi"],
-      }),
-    ]);
-    mocks.getApplicationUserPermissions.mockResolvedValueOnce(buildPermissionsView()).mockResolvedValueOnce(nextPermissions);
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-solo-delete" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Apri componenti (1)" }));
-    fireEvent.change((await screen.findByLabelText("Permesso")) as HTMLSelectElement, { target: { value: "inherit" } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Salva" }).find((button) => !(button as HTMLButtonElement).disabled)!);
-
-    await waitFor(() => {
-      expect(mocks.deleteApplicationUserPermissionOverride).toHaveBeenCalledWith("token", 7, 101);
-      expect(mocks.getApplicationUserPermissions).toHaveBeenCalledTimes(2);
+      mocks.getApplicationUserPermissions.mockResolvedValue({ ...buildPermissionsView(), overrides: [] });
+      fireEvent.click(save);
+      expect(await screen.findByText("Modifiche a mrossi salvate.")).toBeInTheDocument();
       expect(mocks.updateApplicationUserPermissions).not.toHaveBeenCalled();
-    });
-    expect(await screen.findByText("Permessi di sezione aggiornati per utente-solo-delete.")).toBeInTheDocument();
-    expect(await screen.findByText("Nessuna sezione concessa")).toBeInTheDocument();
-  });
-
-  test("surfaces section permission save failures", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "super_admin" });
-    mocks.listSectionCatalog.mockResolvedValue([
-      buildSection({ id: 101, module: "accessi", key: "accessi.users", label: "Utenti" }),
-      buildSection({ id: 102, module: "accessi", key: "accessi.audit", label: "Audit" }),
-    ]);
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-permessi-ko",
-        module_accessi: true,
-        enabled_modules: ["accessi"],
-      }),
-    ]);
-    mocks.updateApplicationUserPermissions.mockRejectedValueOnce(new Error("Permessi KO"));
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-permessi-ko" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Apri componenti (2)" }));
-
-    const permissionSelects = await screen.findAllByLabelText("Permesso");
-    fireEvent.change(permissionSelects[1], { target: { value: "grant" } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Salva" }).find((button) => !(button as HTMLButtonElement).disabled)!);
-
-    expect(await screen.findByText("Permessi KO")).toBeInTheDocument();
-
-    mocks.updateApplicationUserPermissions.mockRejectedValueOnce("boom");
-    fireEvent.click(screen.getAllByRole("button", { name: "Salva" }).find((button) => !(button as HTMLButtonElement).disabled)!);
-
-    expect(await screen.findByText("Aggiornamento permessi sezione non riuscito")).toBeInTheDocument();
-  });
-
-  test("saves section permissions when the permissions preview is unavailable", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "super_admin" });
-    mocks.listSectionCatalog.mockResolvedValue([
-      buildSection({ id: 101, module: "accessi", key: "accessi.users", label: "Utenti" }),
-    ]);
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-permessi-null",
-        module_accessi: true,
-        enabled_modules: ["accessi"],
-      }),
-    ]);
-    mocks.getApplicationUserPermissions.mockRejectedValueOnce(new Error("Permessi non disponibili"));
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-permessi-null" }));
-    expect(await screen.findByText("Anteprima permessi sezione non disponibile.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Apri componenti (1)" }));
-    fireEvent.change(await screen.findByLabelText("Permesso"), { target: { value: "grant" } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Salva" }).find((button) => !(button as HTMLButtonElement).disabled)!);
-
-    await waitFor(() => {
-      expect(mocks.updateApplicationUserPermissions).toHaveBeenCalledWith("token", 7, [{ section_id: 101, is_granted: true }]);
-    });
-    expect(await screen.findByText("Permessi di sezione aggiornati per utente-permessi-null.")).toBeInTheDocument();
-  });
-
-  test("shows readonly and unavailable states for component permissions", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "admin" });
-    mocks.listSectionCatalog.mockResolvedValue([
-      buildSection({ id: 101, module: "accessi", key: "accessi.users", label: "Utenti" }),
-    ]);
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "admin-target",
-        role: "admin",
-        module_accessi: false,
-      }),
-    ]);
-    mocks.getApplicationUserPermissions.mockRejectedValueOnce(new Error("Permessi non disponibili"));
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "admin-target" }));
-    expect(await screen.findByText("Anteprima permessi sezione non disponibile.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Apri componenti (1)" }));
-
-    expect(await screen.findByText("Modulo disattivato")).toBeInTheDocument();
-    expect(screen.getAllByText("Sola lettura").length).toBeGreaterThan(0);
-    expect(screen.getByText("Attiva il modulo per rendere effettivi i permessi")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Cerca componente"), { target: { value: "nessun-match" } });
-    expect(screen.getByText("Nessun componente visibile con i filtri attivi per questo modulo.")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Salva" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
-  });
-
-  test("shows component permission loading state and section description fallback", async () => {
-    const pendingPermissions = createDeferred<ReturnType<typeof buildPermissionsView>>();
-    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "super_admin" });
-    mocks.listSectionCatalog.mockResolvedValue([
-      buildSection({
-        id: 301,
-        module: "presenze",
-        key: "presenze.dashboard",
-        label: "Dashboard giornaliere",
-        description: null,
-      }),
-    ]);
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-loading-permessi",
-        module_presenze: true,
-        enabled_modules: ["presenze"],
-      }),
-    ]);
-    mocks.getApplicationUserPermissions.mockReturnValueOnce(pendingPermissions.promise);
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-loading-permessi" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Apri componenti (1)" }));
-
-    expect(await screen.findByText("Caricamento permessi in corso...")).toBeInTheDocument();
-
-    await act(async () => {
-      pendingPermissions.resolve(buildPermissionsView());
-    });
-    expect(await screen.findByText("presenze.dashboard")).toBeInTheDocument();
-  });
-
-  test("ignores late section permission responses after the editor is unmounted", async () => {
-    const resolvedPermissions = createDeferred<ReturnType<typeof buildPermissionsView>>();
-    mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ username: "utente-resolve-lento" })]);
-    mocks.getApplicationUserPermissions.mockReturnValueOnce(resolvedPermissions.promise);
-
-    const resolvedView = render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-resolve-lento" }));
-    expect(await screen.findByText("Modifica utente GAIA")).toBeInTheDocument();
-    resolvedView.unmount();
-
-    await act(async () => {
-      resolvedPermissions.resolve(buildPermissionsView());
+      expect(panel.queryByText("1 personalizzato")).not.toBeInTheDocument();
     });
 
-    const rejectedPermissions = createDeferred<ReturnType<typeof buildPermissionsView>>();
-    mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ username: "utente-reject-lento" })]);
-    mocks.getApplicationUserPermissions.mockReturnValueOnce(rejectedPermissions.promise);
+    test("stays usable when current permissions cannot be read", async () => {
+      mocks.listSectionCatalog.mockResolvedValue(accessiSections());
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ module_accessi: true })]);
+      mocks.getApplicationUserPermissions.mockRejectedValue(new Error("KO"));
+      const failed = render(<GaiaUsersPage />);
+      const panel = within(await openUser("mrossi"));
+      expect(await panel.findByText("Permessi attuali non disponibili.")).toBeInTheDocument();
+      fireEvent.click(panel.getByRole("tab", { name: "Moduli e permessi" }));
+      fireEvent.click(panel.getByRole("button", { name: "Permessi NAS Control" }));
+      expect(panel.queryByText("Oggi negato")).not.toBeInTheDocument();
+      failed.unmount();
 
-    const rejectedView = render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-reject-lento" }));
-    expect(await screen.findByText("Modifica utente GAIA")).toBeInTheDocument();
-    rejectedView.unmount();
-
-    await act(async () => {
-      rejectedPermissions.reject(new Error("Permessi tardivi"));
-    });
-  });
-
-  test("keeps delete user action disabled in edit mode", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "super_admin" });
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-eliminabile",
-        role: "super_admin",
-        is_active: false,
-      }),
-    ]);
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-eliminabile" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("Modifica utente GAIA")).toBeInTheDocument();
+      render(<GaiaUsersPage />);
+      const trigger = await screen.findByRole("button", { name: "Apri la scheda di mrossi" });
+      mocks.getStoredAccessToken.mockReturnValue(null);
+      fireEvent.click(trigger);
+      expect(await screen.findByText("Permessi attuali non disponibili.")).toBeInTheDocument();
     });
 
-    const deleteButton = screen.getByRole("button", { name: "Elimina utente" });
-    expect(screen.getAllByText("Inattivo").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Super Admin").length).toBeGreaterThan(0);
-    expect(deleteButton).toBeDisabled();
-    expect(deleteButton).toHaveAttribute("title", "Eliminazione utente disabilitata");
-  });
-
-  test("closes the inline edit form action and clears selection state", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ username: "utente-chiudi" })]);
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-chiudi" }));
-    const dialog = (await screen.findByText("Modifica utente GAIA")).closest("article") as HTMLElement;
-
-    fireEvent.keyDown(window, { key: "Enter" });
-    expect(screen.getByText("Modifica utente GAIA")).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Chiudi" }));
-
-    await waitFor(() => {
-      expect(screen.queryByText("Modifica utente GAIA")).not.toBeInTheDocument();
-      expect(screen.getByText("Nuovo utente GAIA")).toBeInTheDocument();
-    });
-    expect(mocks.clearPresenceAction).toHaveBeenCalled();
-  });
-
-  test("updates selected user and sends access invite from edit mode", async () => {
-    const editableUser = buildUser({
-      username: "utente-edit",
-      email: "old@example.local",
-      role: "viewer",
-      is_active: true,
-      module_accessi: true,
-      enabled_modules: ["accessi"],
-      last_login_at: "2026-06-29T08:00:00Z",
-      last_login_ip: "10.0.0.7",
-      login_count: 2,
-    });
-    mocks.listAllApplicationUsers.mockResolvedValue([editableUser]);
-    mocks.updateApplicationUser.mockResolvedValueOnce({ ...editableUser, email: "new@example.local", role: "admin" });
-    mocks.sendApplicationUserInvite.mockResolvedValueOnce({
-      user_id: editableUser.id,
-      email: "new@example.local",
-      expires_at: "2026-06-24T08:00:00Z",
-      activation_url: "https://gaia.local/activate",
-      activation_url_path: "/activate",
-      email_sent: true,
+    test("ignores permissions that arrive after closing", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser()]);
+      const resolved = createDeferred<ReturnType<typeof buildPermissionsView>>();
+      const rejected = createDeferred<ReturnType<typeof buildPermissionsView>>();
+      mocks.getApplicationUserPermissions.mockReturnValueOnce(resolved.promise).mockReturnValueOnce(rejected.promise);
+      render(<GaiaUsersPage />);
+      for (const settle of [() => resolved.resolve(buildPermissionsView()), () => rejected.reject(new Error("tardi"))]) {
+        const dialog = await openUser("mrossi");
+        expect(within(dialog).getByText("Caricamento permessi...")).toBeInTheDocument();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Chiudi" }));
+        await act(async () => { settle(); });
+      }
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
-    render(<GaiaUsersPage />);
+    test("shows access history and what the user is doing", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([
+        buildUser({ last_login_at: "2026-06-29T08:00:00Z", last_login_ip: "192.0.2.7", login_count: 12 }),
+        buildUser({ id: 8, username: "minimo" }), buildUser({ id: 9, username: "percorso" }),
+      ]);
+      mocks.getPresenceSummary.mockResolvedValue(presenceSummary([
+        presenceItem({ recent_routes: [
+          { path: "/operazioni/mezzi", route_label: "Mezzi", module_key: "operazioni", seen_at: "2026-06-29T09:58:00Z" },
+          { path: "/catasto/mappa", route_label: null, module_key: "catasto", seen_at: "2026-06-29T09:57:00Z" },
+        ] }),
+        presenceItem({ user_id: 8, module_key: null, route_label: null, action_label: null, path: "", visible: false, minutes_since_last_seen: 2 }),
+        presenceItem({ user_id: 9, module_key: "catasto", route_label: null, path: "/catasto" }),
+      ]));
+      render(<GaiaUsersPage />);
+      let panel = within(await openUser("mrossi"));
+      fireEvent.click(panel.getByRole("tab", { name: "Attività" }));
+      expect(panel.getByText("192.0.2.7")).toBeVisible();
+      expect(panel.getByText("12")).toBeVisible();
+      expect(panel.getByText("Apertura pratica")).toBeVisible();
+      expect(panel.getByText("Mezzi")).toBeVisible();
+      expect(panel.getByText("/catasto/mappa")).toBeVisible();
+      expect(panel.getByRole("link", { name: "Apri la stessa pagina" })).toHaveAttribute("href", "/operazioni/attivita");
+      expect(panel.getByRole("link", { name: "Vedi attività operatore" })).toHaveAttribute("href", "/operazioni/attivita?operator_user_id=7");
+      fireEvent.click(panel.getByRole("button", { name: "Chiudi" }));
 
-    fireEvent.click(await screen.findByRole("button", { name: "utente-edit" }));
-    const dialog = (await screen.findByText("Modifica utente GAIA")).closest("article") as HTMLElement;
+      panel = within(await openUser("minimo"));
+      fireEvent.click(panel.getByRole("tab", { name: "Attività" }));
+      expect(panel.getByText("2 min fa (scheda in secondo piano)")).toBeVisible();
+      expect(panel.queryByRole("link", { name: "Apri la stessa pagina" })).not.toBeInTheDocument();
+      fireEvent.click(panel.getByRole("button", { name: "Chiudi" }));
 
-    fireEvent.change(within(dialog).getByPlaceholderText("utente@ente.local"), { target: { value: "new@example.local" } });
-    fireEvent.change(within(dialog).getByPlaceholderText("Lascia vuoto per non cambiarla"), { target: { value: "newpass123" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Mostra password" }));
-    fireEvent.change(within(dialog).getByLabelText("Ruolo"), { target: { value: "admin" } });
-    fireEvent.click(within(dialog).getByLabelText("Account attivo"));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Invia mail di accesso" }));
-
-    expect(await screen.findByText("Mail di accesso inviata a new@example.local.")).toBeInTheDocument();
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Salva modifiche" }));
-    await waitFor(() => {
-      expect(mocks.updateApplicationUser).toHaveBeenCalledWith(
-        "token",
-        editableUser.id,
-        expect.objectContaining({
-          email: "new@example.local",
-          password: "newpass123",
-          role: "admin",
-          is_active: false,
-        }),
-      );
-    });
-    expect(await screen.findByText("Utente utente-edit aggiornato.")).toBeInTheDocument();
-  });
-
-  test("surfaces edit and invite failures", async () => {
-    const editableUser = buildUser({ username: "utente-errori" });
-    mocks.listAllApplicationUsers.mockResolvedValue([editableUser]);
-    mocks.updateApplicationUser.mockRejectedValueOnce("boom");
-    mocks.sendApplicationUserInvite.mockRejectedValueOnce("boom");
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-errori" }));
-    const dialog = (await screen.findByText("Modifica utente GAIA")).closest("article") as HTMLElement;
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Invia mail di accesso" }));
-    expect(await screen.findByText("Invio mail non riuscito")).toBeInTheDocument();
-
-    mocks.sendApplicationUserInvite.mockRejectedValueOnce(new Error("SMTP KO"));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Invia mail di accesso" }));
-    expect(await screen.findByText("SMTP KO")).toBeInTheDocument();
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Salva modifiche" }));
-    expect(await screen.findByText("Operazione non riuscita")).toBeInTheDocument();
-  });
-
-  test("edit modal shows readonly GaTe Mobile state and deep link when an operator is linked", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "operatore-mobile",
-        gate_mobile_console: {
-          operator_id: "11111111-1111-1111-1111-111111111111",
-          enabled: true,
-          role: "device_manager",
-        },
-      }),
-    ]);
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "operatore-mobile" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("GaTe Mobile")).toBeInTheDocument();
+      panel = within(await openUser("percorso"));
+      fireEvent.click(panel.getByRole("tab", { name: "Attività" }));
+      expect(panel.getByRole("link", { name: "Apri la stessa pagina" })).toHaveAttribute("href", "/catasto");
+      expect(panel.queryByRole("link", { name: "Vedi attività operatore" })).not.toBeInTheDocument();
     });
 
-    expect(screen.getByText("Enabled")).toBeInTheDocument();
-    expect(screen.getByText("Device manager")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Gestisci in Operazioni" })).toHaveAttribute(
-      "href",
-      "/operazioni/operatori?operatorId=11111111-1111-1111-1111-111111111111&from=gaia-users",
-    );
-  });
-
-  test("formats all GaTe Mobile console role variants", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        id: 21,
-        username: "console-admin",
-        gate_mobile_console: { operator_id: "op-console", enabled: false, role: "console_admin" },
-      }),
-      buildUser({
-        id: 22,
-        username: "console-viewer",
-        gate_mobile_console: { operator_id: "op-viewer", enabled: true, role: "viewer" },
-      }),
-      buildUser({
-        id: 24,
-        username: "console-team-manager",
-        gate_mobile_console: { operator_id: "op-team", enabled: true, role: "team_manager" },
-      }),
-      buildUser({
-        id: 23,
-        username: "console-senza-ruolo",
-        gate_mobile_console: { operator_id: "op-empty", enabled: false, role: null },
-      }),
-    ]);
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "console-admin" }));
-    expect(await screen.findByText("Console admin")).toBeInTheDocument();
-    expect(screen.getByText("Disabled")).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByText("Console admin")).not.toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole("button", { name: "console-viewer" }));
-    expect((await screen.findAllByText("Viewer")).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByLabelText("Chiudi modifica utente"));
-
-    fireEvent.click(screen.getByRole("button", { name: "console-team-manager" }));
-    expect(await screen.findByText("Team manager")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Chiudi modifica utente"));
-
-    fireEvent.click(screen.getByRole("button", { name: "console-senza-ruolo" }));
-    expect(await screen.findByText("Ruolo non assegnato")).toBeInTheDocument();
-  });
-
-  test("edit modal shows that GaTe Mobile is not linked when no operator is associated", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "utente-senza-operatore",
-        gate_mobile_console: null,
-      }),
-    ]);
-
-    render(<GaiaUsersPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "utente-senza-operatore" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("GaTe Mobile")).toBeInTheDocument();
+    test("keeps the one-time QGIS password while switching tabs", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ module_gis: true })]);
+      render(<GaiaUsersPage />);
+      const panel = within(await openUser("mrossi"));
+      fireEvent.click(panel.getByRole("tab", { name: "Collegamenti" }));
+      await waitFor(() => expect(panel.getByRole("button", { name: "Abilita QGIS Desktop" })).toBeEnabled());
+      fireEvent.click(panel.getByRole("button", { name: "Abilita QGIS Desktop" }));
+      expect(await panel.findByText("qgis-once")).toBeVisible();
+      fireEvent.click(panel.getByRole("tab", { name: "Profilo" }));
+      expect(panel.getByText("qgis-once")).not.toBeVisible();
+      fireEvent.click(panel.getByRole("tab", { name: "Collegamenti" }));
+      expect(panel.getByText("qgis-once")).toBeVisible();
     });
 
-    expect(screen.getByText("Non collegato")).toBeInTheDocument();
-    expect(screen.getByText("Nessun operatore Operazioni collegato a questo utente GAIA.")).toBeInTheDocument();
-  });
-
-  test("edit modal shows recent GAIA activity when the user is active in the presence window", async () => {
-    mocks.listAllApplicationUsers.mockResolvedValue([
-      buildUser({
-        username: "operatore-online",
-        module_operazioni: true,
-      }),
-    ]);
-    mocks.getPresenceSummary.mockResolvedValue({
-      window_minutes: 15,
-      active_users: 1,
-      visible_users: 1,
-      by_module: [{ module_key: "operazioni", count: 1 }],
-      items: [
-        {
-          user_id: 7,
-          username: "operatore-online",
-          full_name: null,
-          role: "viewer",
-          module_key: "operazioni",
-          route_label: "Operazioni / Attività",
-          action_label: "Modifica utente GAIA: operatore-online",
-          path: "/operazioni/attivita",
-          visible: true,
-          last_seen_at: "2026-06-29T10:00:00Z",
-          minutes_since_last_seen: 1,
-          last_login_at: "2026-06-29T09:00:00Z",
-          recent_routes: [
-            {
-              path: "/operazioni/attivita",
-              route_label: "Operazioni / Attività",
-              module_key: "operazioni",
-              seen_at: "2026-06-29T10:00:00Z",
-            },
-            {
-              path: "/operazioni",
-              route_label: "Operazioni",
-              module_key: "operazioni",
-              seen_at: "2026-06-29T09:57:00Z",
-            },
-          ],
-          recent_actions: [
-            {
-              action_label: "Modifica utente GAIA: operatore-online",
-              occurred_at: "2026-06-29T10:00:00Z",
-            },
-          ],
-        },
-      ],
+    test.each([
+      ["console_admin", true, "Console admin", "Attivo"], ["device_manager", true, "Device manager", "Attivo"],
+      ["team_manager", false, "Team manager", "Non attivo"], ["viewer", true, "Viewer", "Attivo"], [null, false, "Ruolo non assegnato", "Non attivo"],
+    ])("shows the GaTe Mobile console role %s", async (role, enabled, label, status) => {
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ role: "operator", gate_mobile_console: { operator_id: "op-1", enabled, role } })]);
+      render(<GaiaUsersPage />);
+      const dialog = await openUser("mrossi");
+      fireEvent.click(within(dialog).getByRole("tab", { name: "Collegamenti" }));
+      const links = within(within(dialog).getByRole("tabpanel", { name: "Collegamenti" }));
+      expect(links.getByText(label)).toBeVisible();
+      expect(links.getByText(status)).toBeVisible();
+      expect(links.getByRole("link", { name: "Gestisci in Operazioni" })).toHaveAttribute("href", "/operazioni/operatori?operatorId=op-1&from=gaia-users");
     });
 
-    render(<GaiaUsersPage />);
+    test("opens the user requested by URL and links admins to the operator dashboard", async () => {
+      mocks.listAllApplicationUsers.mockResolvedValue([
+        buildUser(),
+        { ...buildUser({ id: 9, username: "operatore", gate_mobile_console: { operator_id: "wc-op-9", enabled: false, role: null } }), full_name: "Olga Neri" },
+      ]);
+      window.history.replaceState(null, "", "/gaia/users?userId=9");
+      try {
+        const requested = render(<GaiaUsersPage />);
+        const dialog = await screen.findByRole("dialog", { name: "Scheda di operatore" });
+        expect(within(dialog).getByRole("heading", { name: "Olga Neri" })).toBeInTheDocument();
+        expect(within(dialog).getByText("Apri nel cruscotto operatori")).toHaveAttribute("href", "/gaia/users/operatori-cruscotto?operatorId=wc-op-9");
+        requested.unmount();
 
-    fireEvent.click(await screen.findByRole("button", { name: "operatore-online" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("Attività GAIA recente")).toBeInTheDocument();
+        window.history.replaceState(null, "", "/gaia/users?userId=404");
+        render(<GaiaUsersPage />);
+        const unlinked = await openUser("mrossi");
+        expect(within(unlinked).getByText("Nessun operatore collegato a questo utente.")).toBeInTheDocument();
+      } finally {
+        window.history.replaceState(null, "", "/");
+      }
     });
-
-    expect(screen.getAllByText("Scheda visibile").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Attivo 1 min fa/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Operazioni / Attività").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Modifica utente GAIA: operatore-online/)).toBeInTheDocument();
-    expect(screen.getByText("Ultimi passaggi")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Apri pagina corrente" })).toHaveAttribute("href", "/operazioni/attivita");
-    expect(screen.getByRole("link", { name: "Vedi attività operatore" })).toHaveAttribute(
-      "href",
-      "/operazioni/attivita?operator_user_id=7",
-    );
   });
 });

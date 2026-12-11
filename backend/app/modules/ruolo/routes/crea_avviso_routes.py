@@ -14,9 +14,11 @@ from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.ruolo.crea_avviso import (
     confirmation,
+    districts,
     drafts,
     eligibility,
     rates,
+    subject_completion,
     subjects,
 )
 from app.modules.ruolo.crea_avviso.errors import CreaAvvisoError, Invalid
@@ -29,8 +31,11 @@ from app.modules.ruolo.crea_avviso.schemas import (
     RateIn,
     RateOut,
     SubjectCreate,
+    SubjectDetail,
     SubjectOption,
+    SubjectUpdate,
     SubjectYearCheck,
+    TariffOptions,
 )
 
 router = APIRouter(
@@ -77,6 +82,12 @@ def put_rate(
     return row
 
 
+@router.get("/tariffe", response_model=TariffOptions)
+def list_tariff_options(db: Database):
+    """Districts and crops the operator can choose for a parcel."""
+    return TariffOptions(distretti=districts.list_districts(db), colture=districts.list_crops())
+
+
 # --- Contribuente ------------------------------------------------------------------------------
 
 
@@ -89,6 +100,20 @@ def search_subjects(q: Annotated[str, Query(max_length=100)], db: Database):
 def create_subject(payload: SubjectCreate, db: Database, user: Editor):
     with _domain(db):
         subject = subjects.create_subject(db, payload, actor_id=user.id)
+        db.commit()
+    return subject
+
+
+@router.get("/soggetti/{subject_id}/anagrafica", response_model=SubjectDetail)
+def get_subject_detail(subject_id: UUID, db: Database, user: Editor):
+    with _domain(db):
+        return subject_completion.get_detail(db, subject_id)
+
+
+@router.put("/soggetti/{subject_id}", response_model=SubjectOption)
+def complete_subject(subject_id: UUID, payload: SubjectUpdate, db: Database, user: Editor):
+    with _domain(db):
+        subject = subject_completion.complete_subject(db, subject_id, payload, actor_id=user.id)
         db.commit()
     return subject
 

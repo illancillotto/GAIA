@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.communications.models import CommunicationMessage
-from app.modules.ruolo.scarichi import attachments, document, register, schemas
+from app.modules.ruolo.scarichi import attachments, checks, document, register, schemas
 from app.modules.ruolo.scarichi.common import Conflict, audit, fields, lock_year, require
 from app.modules.ruolo.scarichi.models import (
     ScarichiNotice,
@@ -300,12 +300,16 @@ def set_protocol(db: Session, notice_id: UUID, reference: str, actor_id: int) ->
     return describe(db, notice)
 
 
+def _reviewed(db: Session, notice: ScarichiNotice) -> dict:
+    return {**describe(db, notice), "review": checks.review(db, notice)}
+
+
 def listing(db: Session, year: int | None) -> dict:
     query = select(ScarichiNotice).order_by(ScarichiNotice.created_at.desc(), ScarichiNotice.id)
     if year is not None:
         ids = select(ScarichiNoticePosition.notice_id).where(ScarichiNoticePosition.year == year)
         query = query.where(ScarichiNotice.id.in_(ids))
-    return {"items": [describe(db, notice) for notice in db.scalars(query)]}
+    return {"items": [_reviewed(db, notice) for notice in db.scalars(query).all()]}
 
 
 def pdf(db: Session, notice_id: UUID) -> ScarichiNotice:

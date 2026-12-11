@@ -80,7 +80,7 @@ lotto Poste quelli di `/ruolo/tributi/poste` (indirizzi, bozze, controllo, INVIA
 
 Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/`.
 
-- **Annualità → Invii** (`attachments-panel.tsx`, `recipients-panel.tsx`).
+- **Gestione dati → Annualità → Invii** (`attachments-panel.tsx`, `recipients-panel.tsx`).
   - *Allegati*: trascinamento o scelta di più PDF/ZIP; l'interfaccia invia un file
     per richiesta e mostra «Caricamento N di M» e gli errori per file. La tabella
     riporta contribuente, tipo, pagine, metodo e nota di abbinamento, con il filtro
