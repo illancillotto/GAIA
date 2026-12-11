@@ -298,3 +298,9 @@ def test_0668_without_a_yearly_cost_is_typed_by_hand() -> None:
     )
     assert (line.tariffa_0668_ha, line.calc_0668) == (None, Decimal("0.00"))
     assert line.importo_0668 == Decimal("12.00")
+
+
+def test_the_line_keeps_the_trace_of_the_district() -> None:
+    trace = {"distretto_anno": 2018, "distretto_attuale": "35", "distretti_ruolo": ["08", "35"]}
+    line = _only_line(_parcel().model_copy(update=trace))
+    assert {key: getattr(line, key) for key in trace} == trace

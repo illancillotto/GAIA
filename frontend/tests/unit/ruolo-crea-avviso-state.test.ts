@@ -17,10 +17,10 @@ import type { DraftLineOut, DraftOut, ParcelOption, SubjectOption } from "@/type
 const SUBJECT: SubjectOption = { subject_id: "s1", subject_type: "person", codice_fiscale: "RSSMRA80A01H501U", partita_iva: null, display_name: "Rossi Mario", indirizzo: null, comune: null, cap: null };
 const PARCEL: ParcelOption = {
   cat_particella_id: "p1", comune_nome: "Arborea", codice_catastale: "A357", cod_comune_capacitas: 1, sezione_catastale: null, foglio: "5", particella: "10", subalterno: null,
-  superficie_mq: "1000", num_distretto: "8", utenza: { sup_irrigabile_mq: "900", ind_spese_fisse: "1", esente_0648: false, num_distretto: 8 }, distretto: "8", distretto_source: "utenza", indice_distretto: "0.6", available: true, conflicts: [],
+  superficie_mq: "1000", num_distretto: "8", utenza: { sup_irrigabile_mq: "900", ind_spese_fisse: "1", esente_0648: false, num_distretto: 8 }, distretto: "8", distretto_source: "utenza", distretto_anno: null, distretto_attuale: null, distretti_ruolo: [], indice_distretto: "0.6", available: true, conflicts: [],
 };
 const LINE_OUT: DraftLineOut = {
-  cat_particella_id: "p2", comune_nome: "Arborea", codice_catastale: null, sezione_catastale: null, foglio: "5", particella: "11", subalterno: "2", num_distretto: "08", distretto_source: "operatore",
+  cat_particella_id: "p2", comune_nome: "Arborea", codice_catastale: null, sezione_catastale: null, foglio: "5", particella: "11", subalterno: "2", num_distretto: "08", distretto_source: "operatore", distretto_anno: 2022, distretto_attuale: null, distretti_ruolo: ["08", "19"],
   superficie_mq: 500, sup_irrigabile_mq: 500, superficie_source: "operatore", indice_spese_fisse: 1.2, indice_source: "distretto", imponibile: 600, esente_0648: false,
   calc_0648: "1.83", calc_0985: "1.30", coltura: "MAIS", seconda_coltura: true, sup_irrigata_mq: "200", tariffa_0668_ha: "46.08", calc_0668: "0.92", importo_0648: "2.00", importo_0985: "1.30", importo_0668: "5", motivazione: "accordo",
 };
@@ -94,13 +94,14 @@ describe("wizard state", () => {
     expect(parcelLabel({ comune_nome: null, foglio: "1", particella: "2", subalterno: "3" })).toBe("Comune n.d. — fg. 1 part. 2 sub 3");
     expect(lineFromParcel(PARCEL)).toMatchObject({ id: "p1", districtNote: "Distretto 8 dall'utenza irrigua dell'anno, indice 1.", needsDistrict: false, distretto: "", coltura: "", needsSurface: false, superficie: "" });
     expect(lineFromParcel({ ...PARCEL, utenza: null, distretto_source: "ruolo" }).districtNote).toBe("Distretto 8 dall'ultimo ruolo della particella, indice 0,6.");
-    expect(districtNote("8", null, null)).toBe("Distretto 8, indice —.");
+    expect(lineFromParcel({ ...PARCEL, utenza: null, distretto_source: "ruolo", distretto_anno: 2018, distretto_attuale: "35" }).districtNote).toBe("Distretto 8 dal ruolo 2018, indice 0,6. Oggi in GAIA è il 35.");
+    expect(districtNote("8", { distretto_source: null, distretto_anno: null, distretto_attuale: null }, null)).toBe("Distretto 8, indice —.");
     expect(lineFromParcel({ ...PARCEL, utenza: null, distretto: null, distretto_source: null, indice_distretto: null })).toMatchObject({ needsDistrict: true, districtNote: "" });
     expect(lineFromParcel({ ...PARCEL, utenza: null }).needsSurface).toBe(false);
     expect(lineFromParcel({ ...PARCEL, superficie_mq: null, utenza: null }).needsSurface).toBe(true);
     expect(lineFromParcel({ ...PARCEL, superficie_mq: null }).needsSurface).toBe(false);
     expect(lineFromDraft({ ...LINE_OUT, superficie_source: "catasto" })).toMatchObject({ needsSurface: false, superficie: "" });
-    expect(lineFromDraft(LINE_OUT)).toMatchObject({ needsDistrict: true, distretto: "08", coltura: "MAIS", secondaColtura: true, supIrrigata: "200", needsSurface: true, superficie: "500", override0648: "2.00", override0985: "", importo0668: "5", motivazione: "accordo" });
+    expect(lineFromDraft(LINE_OUT)).toMatchObject({ needsDistrict: true, distrettiRuolo: ["08", "19"], annoRuolo: 2022, distretto: "08", coltura: "MAIS", secondaColtura: true, supIrrigata: "200", needsSurface: true, superficie: "500", override0648: "2.00", override0985: "", importo0668: "5", motivazione: "accordo" });
     expect(lineFromDraft({ ...LINE_OUT, distretto_source: "catasto", sup_irrigata_mq: "500.00", importo_0668: "0.92", motivazione: null })).toMatchObject({ needsDistrict: false, distretto: "", supIrrigata: "", importo0668: "", motivazione: "" });
     expect(lineFromDraft({ ...LINE_OUT, coltura: null, seconda_coltura: false, sup_irrigata_mq: null })).toMatchObject({ coltura: "", secondaColtura: false, supIrrigata: "" });
   });
@@ -122,6 +123,7 @@ describe("wizard state", () => {
     expect(lineIssue({ ...bare, superficie: "100" })).toContain("distretto");
     const line = lineFromParcel(unknown);
     expect(lineIssue(line)).toContain("distretto");
+    expect(lineIssue({ ...line, distrettiRuolo: ["08", "19"], annoRuolo: 2022 })).toBe("Scegliere il distretto irriguo: nel ruolo 2022 la particella ne ha più di uno (08, 19).");
     expect(lineIssue({ ...line, distretto: "08", importo0668: "3", motivazione: "no" })).toContain("motivazione");
     expect(lineIssue({ ...line, distretto: "08", importo0668: "3", motivazione: "ok ok" })).toBeNull();
     const empty = initialState(2024);
