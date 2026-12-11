@@ -19,6 +19,17 @@
   in una coda **Da abbinare**. I PDF si aprono da GAIA e restano sul NAS.
   Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
 
+## Crea avviso: tariffe per distretto e coltura — 11 dicembre 2026
+
+- L'operatore non inserisce più aliquote e indici: GAIA li ricava da anno e distretto
+  della particella. Aliquote 2011-2025 precompilate dai ruoli (0985 del 2011 e 2012 da
+  inserire una volta).
+- Lo 0668 è calcolato da coltura e superficie irrigata, correggibile con motivazione.
+- Regole ed eccezioni verificate su tutte le righe dei ruoli 2011-2025. Dettagli in
+  `CREA_AVVISO.md`.
+- Corretto: le particelle confermate scrivono la superficie nelle unità delle righe
+  importate, quindi il partitario stampa i mq e non le are.
+
 ## Crea avviso: completamento dell'anagrafica — 11 dicembre 2026
 
 - La ricerca segnala i contribuenti «Da completare» e apre un passaggio per inserire

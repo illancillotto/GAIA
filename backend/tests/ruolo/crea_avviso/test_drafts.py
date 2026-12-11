@@ -124,6 +124,12 @@ def test_preview_needs_a_tax_code_and_the_year_rates(world: World) -> None:
         drafts.preview(world.db, data.model_copy(update={"subject_id": uuid4()}))
 
 
+def test_preview_needs_the_0985_rate(world: World) -> None:
+    world.db.query(RuoloNoticeRate).one().aliquota_0985 = None
+    with pytest.raises(Invalid, match="Aliquota 0985 dell'anno 2024 non configurata"):
+        drafts.preview(world.db, world.data())
+
+
 def test_a_taxpayer_already_on_the_ruolo_of_the_year_is_refused(world: World) -> None:
     avviso = add_ruolo_avviso(world.db, 2024, tax_code=TAX_CODE)
     with pytest.raises(Conflict) as error:

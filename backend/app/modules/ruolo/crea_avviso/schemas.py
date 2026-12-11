@@ -5,14 +5,53 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
+
+from app.modules.ruolo.crea_avviso import tariffs
+
+MAX_RATE = Decimal("0.01")
+
+
+def _plausible_rate(value: Decimal) -> Decimal:
+    """The ruoli never exceeded 0.0061 euro per square metre: more is a slipped decimal point."""
+    if value >= MAX_RATE:
+        raise ValueError("Aliquota fuori scala: va indicata in euro al mq, ad esempio 0,003042")
+    return value
+
+
+def _district(value: str) -> str:
+    if tariffs.known_district(value) is None:
+        raise ValueError("Distretto irriguo sconosciuto")
+    return value
+
+
+def _crop(value: str) -> str:
+    if value not in tariffs.CROPS:
+        raise ValueError("Coltura non presente nella tabella delle tariffe")
+    return value
+
 
 Year = Annotated[int, Field(ge=1990, le=2200)]
 Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
-Rate = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=6)]
-Index = Annotated[Decimal, Field(gt=0, max_digits=6, decimal_places=4)]
+Rate = Annotated[
+    Decimal, Field(gt=0, max_digits=10, decimal_places=8), AfterValidator(_plausible_rate)
+]
+Cost = Annotated[Decimal, Field(gt=0, lt=1000, max_digits=6, decimal_places=3)]
 Surface = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+District = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=10), AfterValidator(_district)
+]
+CropName = Annotated[
+    str, StringConstraints(strip_whitespace=True, to_upper=True), AfterValidator(_crop)
+]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Optional = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
 TaxCode = Annotated[
@@ -25,7 +64,8 @@ VatNumber = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^\
 SubjectType = Literal["person", "company"]
 DraftStatus = Literal["preview", "draft", "confirmed", "discarded"]
 ConflictReason = Literal["same", "whole_blocks_sub", "sub_blocks_whole"]
-IndexSource = Literal["utenza", "operatore"]
+IndexSource = Literal["utenza", "distretto"]
+DistrictSource = Literal["utenza", "catasto", "ruolo", "operatore"]
 SurfaceSource = Literal["utenza", "catasto", "operatore"]
 
 
@@ -39,15 +79,33 @@ class _Out(BaseModel):
 class RateIn(BaseModel):
     aliquota_0648: Rate
     aliquota_0985: Rate
+    costo_0668: Cost | None = None
     notes: Optional | None = None
 
 
 class RateOut(_Out):
     anno_tributario: int
     aliquota_0648: Decimal
-    aliquota_0985: Decimal
+    aliquota_0985: Decimal | None
+    costo_0668: Decimal | None
     notes: str | None
     updated_at: datetime | None
+
+
+class DistrictOption(_Out):
+    codice: str
+    nome: str | None
+    gruppo: str
+
+
+class CropOption(_Out):
+    nome: str
+    indice: Decimal
+
+
+class TariffOptions(_Out):
+    distretti: list[DistrictOption]
+    colture: list[CropOption]
 
 
 # --- Contribuente ------------------------------------------------------------------------------
@@ -169,6 +227,9 @@ class ParcelOption(_Out):
     superficie_mq: Decimal | None
     num_distretto: str | None
     utenza: UtenzaValues | None
+    distretto: str | None = None
+    distretto_source: DistrictSource | None = None
+    indice_distretto: Decimal | None = None
     available: bool
     conflicts: list[ParcelConflict]
 
@@ -177,11 +238,14 @@ class ParcelOption(_Out):
 
 
 class DraftLineIn(BaseModel):
-    """One parcel of the avviso. Any override or 0668 amount needs a reason."""
+    """One parcel of the avviso. Any amount typed by hand needs a reason."""
 
     cat_particella_id: UUID
-    indice_spese_fisse: Index | None = None
+    distretto: District | None = None
     sup_irrigabile_mq: Surface | None = None
+    coltura: CropName | None = None
+    seconda_coltura: bool = False
+    sup_irrigata_mq: Surface | None = None
     override_0648: Money | None = None
     override_0985: Money | None = None
     importo_0668: Money | None = None
@@ -192,6 +256,12 @@ class DraftLineIn(BaseModel):
         manual = (self.override_0648, self.override_0985, self.importo_0668)
         if any(value is not None for value in manual) and not self.motivazione:
             raise ValueError("Una correzione o un importo 0668 richiede la motivazione")
+        return self
+
+    @model_validator(mode="after")
+    def _crop_for_irrigation(self):
+        if self.coltura is None and (self.seconda_coltura or self.sup_irrigata_mq is not None):
+            raise ValueError("Indicare la coltura della superficie irrigata")
         return self
 
 
@@ -217,6 +287,7 @@ class DraftLineOut(_Out):
     particella: str
     subalterno: str | None
     num_distretto: str | None
+    distretto_source: DistrictSource | None = None
     superficie_mq: Decimal | None
     sup_irrigabile_mq: Decimal
     superficie_source: SurfaceSource
@@ -226,6 +297,11 @@ class DraftLineOut(_Out):
     esente_0648: bool
     calc_0648: Decimal
     calc_0985: Decimal
+    coltura: str | None = None
+    seconda_coltura: bool = False
+    sup_irrigata_mq: Decimal | None = None
+    tariffa_0668_ha: Decimal | None = None
+    calc_0668: Decimal = Decimal("0.00")
     importo_0648: Decimal
     importo_0985: Decimal
     importo_0668: Decimal

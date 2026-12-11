@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.modules.ruolo.crea_avviso.schemas import DraftIn, DraftLineIn, SubjectCreate
+from app.modules.ruolo.crea_avviso.schemas import DraftIn, DraftLineIn, RateIn, SubjectCreate
 
 
 def test_person_needs_name_and_tax_code():
@@ -46,3 +46,24 @@ def test_operator_surface_must_be_positive_square_metres() -> None:
     for value in ("0", "-1", "1.234"):
         with pytest.raises(ValidationError):
             DraftLineIn(cat_particella_id=uuid4(), sup_irrigabile_mq=value)
+
+
+def test_a_rate_out_of_scale_is_refused() -> None:
+    assert RateIn(aliquota_0648="0.00304189", aliquota_0985="0.0021").costo_0668 is None
+    with pytest.raises(ValidationError, match="euro al mq"):
+        RateIn(aliquota_0648="0.03", aliquota_0985="0.0021")
+
+
+def test_district_and_crop_must_be_in_the_tariff_tables() -> None:
+    line = DraftLineIn(
+        cat_particella_id=uuid4(), distretto=" 8 ", coltura="mais", seconda_coltura=True
+    )
+    assert (line.distretto, line.coltura) == ("8", "MAIS")
+    for extra, message in (
+        ({"distretto": "FD"}, "Distretto irriguo sconosciuto"),
+        ({"coltura": "BANANE"}, "Coltura non presente"),
+        ({"seconda_coltura": True}, "Indicare la coltura"),
+        ({"sup_irrigata_mq": "10"}, "Indicare la coltura"),
+    ):
+        with pytest.raises(ValidationError, match=message):
+            DraftLineIn(cat_particella_id=uuid4(), **extra)
