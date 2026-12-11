@@ -138,7 +138,7 @@ def review(db: Session, notice: ScarichiNotice) -> dict:
         found += _subject(db, notice, payer)
         found += _pec(db, payer, utenze.get("pec"))
         found += _postal(payer, printed)
-        files = attachments.active_for(db, years, notice.tax_code) if draft else None
+        files = attachments.active_for(db, notice.tax_code) if draft else None
         found += _enclosed(attachments.frozen(db, notice.id) if files is None else files)
     return {
         "category": category,
