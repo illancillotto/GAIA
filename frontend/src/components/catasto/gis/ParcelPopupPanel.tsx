@@ -9,10 +9,22 @@ type Props = {
   badgeLabel: string;
   anomalies: number;
   onClose: () => void;
+  /** Dati provvisori dal tile: il resto della scheda è in arrivo. */
+  loading?: boolean;
   children: ReactNode;
 };
 
-export default function ParcelPopupPanel({ title, location, badgeClass, badgeLabel, anomalies, onClose, children }: Props) {
+function ParcelPopupBody({ loading, children }: { loading?: boolean; children: ReactNode }) {
+  if (!loading) return children;
+  return (
+    <p role="status" className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+      <span className="material-symbols-outlined animate-spin text-base" aria-hidden="true">progress_activity</span>
+      Caricamento della scheda...
+    </p>
+  );
+}
+
+export default function ParcelPopupPanel({ title, location, badgeClass, badgeLabel, anomalies, onClose, loading, children }: Props) {
   const [expanded, setExpanded] = useState(false);
   const bodyId = useId();
   return (
@@ -50,7 +62,7 @@ export default function ParcelPopupPanel({ title, location, badgeClass, badgeLab
             <span className="material-symbols-outlined text-[16px]">close</span>
           </button>
         </div>
-        <div id={bodyId} data-parcel-body>{children}</div>
+        <div id={bodyId} data-parcel-body><ParcelPopupBody loading={loading}>{children}</ParcelPopupBody></div>
         <button type="button" data-parcel-toggle className="hidden" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(!expanded)}>
           {expanded ? "Riduci scheda" : "Mostra tutti i dati"}
           <span className="material-symbols-outlined text-base" aria-hidden="true">{expanded ? "expand_more" : "expand_less"}</span>

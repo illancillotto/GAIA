@@ -221,7 +221,7 @@ describe("MapContainer overlay marker click", () => {
     );
     const map = mocks.lastMap!;
     expect(mocks.lastMapOptions).toMatchObject({ center: [8.66, 39.875], zoom: 14 });
-    await act(async () => { await map.emit("load"); });
+    await act(async () => { await map.emit("style.load"); });
     await waitFor(() => expect(map.fitBounds).toHaveBeenCalled());
     expect(map.layerDefinitions.get("particelle-fill")).toMatchObject({ minzoom: 13, layout: { visibility: "none" } });
     expect(map.layerDefinitions.get("particelle-outline")).toMatchObject({ minzoom: 14 });
@@ -345,7 +345,7 @@ describe("MapContainer overlay marker click", () => {
       <MapContainer token={null} onGeometryDrawn={vi.fn()} onSelectionCleared={vi.fn()} selectedIds={[]} filters={{}} drawSignal={1} clearSignal={0} />,
     );
     const map = mocks.lastMap!;
-    await act(async () => { await map.emit("load"); });
+    await act(async () => { await map.emit("style.load"); });
     expect(map.getLayer("particelle-fill")).not.toBeNull();
     await act(async () => { await map.emit("click", { point: { x: 0, y: 0 } }); });
     expect(map.queryRenderedFeatures()).toEqual([]);
@@ -371,7 +371,7 @@ describe("MapContainer overlay marker click", () => {
     await waitFor(() => expect(mocks.lastMap).not.toBeNull());
     expect(onMapReady).toHaveBeenCalledWith(mocks.lastMap);
     await act(async () => {
-      await mocks.lastMap?.emit("load");
+      await mocks.lastMap?.emit("style.load");
     });
     await waitFor(() => expect(mocks.lastDraw).not.toBeNull());
     expect(mocks.lastDraw?.start).toHaveBeenCalledOnce();
@@ -446,7 +446,7 @@ describe("MapContainer overlay marker click", () => {
     const map = mocks.lastMap!;
 
     await act(async () => {
-      await map.emit("load");
+      await map.emit("style.load");
     });
 
     await waitFor(() => {
@@ -484,6 +484,59 @@ describe("MapContainer overlay marker click", () => {
       }),
       geometry: { type: "Point", coordinates: [8.6, 39.9] },
     });
+  });
+
+  function renderClickableMap(handlers: { onParticellaClick?: ReturnType<typeof vi.fn> }) {
+    render(
+      <MapContainer
+        token="token"
+        onGeometryDrawn={vi.fn()}
+        onSelectionCleared={vi.fn()}
+        onParticellaClick={handlers.onParticellaClick}
+        onOverlayFeatureClick={vi.fn()}
+        selectedIds={[]}
+        filters={{}}
+        overlayLayers={[]}
+        drawSignal={0}
+        clearSignal={0}
+      />,
+    );
+    return mocks.lastMap!;
+  }
+
+  test("adds the GAIA layers as soon as the style is ready, without waiting for the basemap, with tiles capped at zoom 16", async () => {
+    const map = renderClickableMap({});
+    const addSource = vi.spyOn(map, "addSource");
+    await act(async () => { await map.emit("load"); });
+    expect(addSource).not.toHaveBeenCalled();
+    await act(async () => { await map.emit("style.load"); });
+    expect(addSource.mock.calls.filter(([id]) => id === "particelle-source")).toHaveLength(1);
+    expect(map.handlers.get("click")).toHaveLength(1);
+    for (const id of ["particelle-source", "delivery-points-source", "irrigation-canals-source", "dui-2026-source"]) {
+      expect(map.getSource(id)).toMatchObject({ maxzoom: 16 });
+    }
+  });
+
+  test("reloads parcel tiles on return only when they are older than five minutes", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const map = renderClickableMap({});
+    await act(async () => { await map.emit("style.load"); });
+    const source = map.getSource("particelle-source") as { setTiles: ReturnType<typeof vi.fn> };
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(source.setTiles).not.toHaveBeenCalled();
+
+    now += 5 * 60 * 1000;
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(source.setTiles).toHaveBeenCalledTimes(1);
+    vi.mocked(Date.now).mockRestore();
   });
 
 });

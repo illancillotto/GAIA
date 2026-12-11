@@ -33,6 +33,7 @@ import {
   registerTerritorioPointerCursors,
 } from "@/components/catasto/gis/territorio-map-lifecycle";
 import { catastoGisGetDeliveryPointPopup, catastoGisGetPopup } from "@/lib/api/catasto";
+import { createStaleTileRefresher } from "@/components/catasto/gis/map-interaction";
 import {
   GIS_TILE_REVISION_STORAGE_KEY,
   GIS_TILE_REVISION_UPDATED_EVENT,
@@ -623,7 +624,9 @@ export default function MapContainer({
       map.triggerRepaint();
     };
 
-    map.on("load", () => {
+    // I layer GAIA partono appena lo stile è pronto: "load" aspetterebbe anche i tile dello sfondo.
+    // Oltre lo zoom 16 MapLibre ingrandisce i tile già scaricati invece di chiederne di nuovi.
+    map.on("style.load", () => {
       map.addSource("distretti-source", {
         type: "vector",
         tiles: [buildDistrettiTilesUrl(gisTilesRevisionRef.current)],
@@ -678,28 +681,28 @@ export default function MapContainer({
         type: "vector",
         tiles: [buildParticelleTilesUrl(gisTilesRevisionRef.current)],
         minzoom: 10,
-        maxzoom: 20,
+        maxzoom: 16,
       });
 
       map.addSource("delivery-points-source", {
         type: "vector",
         tiles: [buildDeliveryPointsTilesUrl(gisTilesRevisionRef.current)],
         minzoom: 11,
-        maxzoom: 20,
+        maxzoom: 16,
       });
 
       map.addSource("irrigation-canals-source", {
         type: "vector",
         tiles: [buildIrrigationCanalsTilesUrl(gisTilesRevisionRef.current)],
         minzoom: 10,
-        maxzoom: 20,
+        maxzoom: 16,
       });
 
       map.addSource("dui-2026-source", {
         type: "vector",
         tiles: [buildDui2026TilesUrl(gisTilesRevisionRef.current)],
         minzoom: 10,
-        maxzoom: 20,
+        maxzoom: 16,
       });
 
       map.addLayer({
@@ -987,12 +990,11 @@ export default function MapContainer({
       setMapReadyVersion((value) => value + 1);
     });
 
-    const handleWindowFocus = () => {
-      refreshParticelleTiles();
-    };
+    // Tornando sulla scheda le particelle si ricaricano solo se sono vecchie: focus e visibilitychange arrivano insieme.
+    const handleWindowFocus = createStaleTileRefresher(refreshParticelleTiles);
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        refreshParticelleTiles();
+        handleWindowFocus();
       }
     };
     window.addEventListener("focus", handleWindowFocus);
