@@ -21,8 +21,9 @@ from app.modules.communications.policy import Conflict as MessageConflict
 from app.modules.communications.schemas import MessageCreate
 from app.modules.ruolo.notice_register_models import NoticeNotification
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
-from app.modules.ruolo.scarichi import schemas
+from app.modules.ruolo.scarichi import pec_message, schemas
 from app.modules.ruolo.scarichi.common import Conflict, plain
+from app.modules.ruolo.scarichi.models import ScarichiNotice
 
 MODULE = scarichi_source.MODULE
 CLOSED = ("cancelled", "failed")
@@ -109,6 +110,30 @@ def status(db: Session, notice_id: UUID) -> dict:
     }
 
 
+def _outcome(db: Session, notice: ScarichiNotice) -> dict:
+    messages = [
+        row for row in _messages(db, notice.id) if row.channel == "pec" and row.state != "cancelled"
+    ]
+    poste = [row["status"] for row in _poste(db, notice.id) if row["status"] != "cancelled"]
+    return {
+        "notice_id": str(notice.id),
+        "message": (
+            {"id": str(messages[-1].id), "state": messages[-1].state} if messages else None
+        ),
+        "poste": poste[-1] if poste else None,
+        "blocker": _pec_state(db, notice)["blocker"],
+    }
+
+
+def overview(db: Session) -> dict:
+    """Where the sending of every final notice stands, for the last step of the procedure."""
+    query = select(ScarichiNotice).where(ScarichiNotice.status == "final")
+    return {
+        "message_saved": pec_message.describe(db)["saved"],
+        "items": [_outcome(db, notice) for notice in db.scalars(query.order_by(ScarichiNotice.id))],
+    }
+
+
 def create_draft(db: Session, notice_id: UUID, body: schemas.PecInput, actor_id: int):
     """One open message per notice and channel; a failed or cancelled one can be redone."""
     notice = scarichi_source.notice(db, notice_id)
@@ -124,7 +149,7 @@ def create_draft(db: Session, notice_id: UUID, body: schemas.PecInput, actor_id:
         recipient=recipient,
         subject=body.subject,
         body=body.body,
-        template_id=body.template_id,
+        template_id=pec_message.template_id(db, body),
         purpose="pec_notice" if body.channel == "pec" else "courtesy",
     )
     value = outbox.create(db, payload, actor_id)

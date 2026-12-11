@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NoticeWizard } from "@/components/ruolo/scarichi/wizard";
@@ -24,10 +24,12 @@ const ACCESS = { token: "t", canManage: true, canApprove: true };
 let notices: unknown[];
 let plan: unknown;
 
+const MESSAGE = { subject: "Avviso {numero_avviso}", body: "Spett.le {nome}", saved: false };
+
 beforeEach(() => {
   notices = [NOTICE, { ...NOTICE, id: "n2", status: "final", notice_number: "2024000001" }, { ...NOTICE, id: "n3", status: "cancelled" }, { ...NOTICE, id: "n4", positions: [{ year: 2020, amount: "1" }] }];
   plan = { years: [2023, 2024], layout: "cumulative", items: [{ ...PLAN_ITEM, state: "existing" }], skipped: [] };
-  api.readScarichi.mockImplementation(async () => ({ items: notices }));
+  api.readScarichi.mockImplementation(async (_token: string, path: string) => (path === "/pec/message" ? MESSAGE : path === "/dispatch" ? { message_saved: true, items: [] } : { items: notices }));
   api.sendScarichi.mockImplementation(async (_token: string, _method: string, path: string) => (path === "/notices/plan" ? plan : {}));
   api.readScarichiPdf.mockResolvedValue(new Blob(["%PDF"]));
   URL.createObjectURL = vi.fn(() => "blob:avviso");
@@ -200,6 +202,55 @@ describe("Prepara gli avvisi", () => {
     await toConfirm();
     expect(await screen.findByRole("button", { name: "Conferma 1 avvisi" })).toBeEnabled();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("writes the common PEC message next to the notice texts", async () => {
+    show();
+    step(/Avanti: il testo/);
+    fireEvent.click(screen.getByRole("tab", { name: "Messaggio PEC" }));
+    expect(screen.getByRole("heading", { name: /Il messaggio PEC/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Salva il testo" })).not.toBeInTheDocument();
+    expect(await screen.findByText(/Testo proposto, non ancora approvato/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Oggetto"), { target: { value: "Nuovo oggetto" } });
+    fireEvent.change(screen.getByLabelText("Testo della PEC"), { target: { value: "Nuovo testo" } });
+    expect(screen.getByText(/Messaggio PEC modificato/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Avanti: le bozze" })).toBeDisabled();
+    api.sendScarichi.mockRejectedValueOnce(new Error("Segnaposto ammessi"));
+    step(/Salva il messaggio PEC/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Segnaposto ammessi");
+    api.sendScarichi.mockResolvedValueOnce({ subject: "Nuovo oggetto", body: "Nuovo testo", saved: true });
+    step(/Salva il messaggio PEC/);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Avanti: le bozze" })).toBeEnabled());
+    expect(api.sendScarichi).toHaveBeenLastCalledWith("t", "PUT", "/pec/message", { subject: "Nuovo oggetto", body: "Nuovo testo" });
+    expect(screen.queryByText(/non ancora approvato/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salva il messaggio PEC" })).toBeDisabled();
+  });
+
+  it("reports a common message that cannot be read and ignores late answers", async () => {
+    api.readScarichi.mockImplementation(async (_token: string, path: string) => { if (path === "/pec/message") throw new Error("Non leggibile"); return { items: notices }; });
+    show();
+    step(/Avanti: il testo/);
+    expect(await screen.findByText("Non leggibile")).toBeInTheDocument();
+    cleanup();
+    for (const settle of [() => Promise.resolve(MESSAGE), () => Promise.reject(new Error("Tardi"))]) {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((done) => { release = done; });
+      api.readScarichi.mockImplementation((_token: string, path: string) => (path === "/pec/message" ? gate.then(settle) : Promise.resolve({ items: [] })));
+      show();
+      step(/Avanti: il testo/);
+      cleanup();
+      await act(async () => { release(); });
+    }
+  });
+
+  it("goes straight to the sending once there are confirmed notices", async () => {
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: "5. Invio" })).toBeEnabled());
+    step(/4\. Conferma/);
+    step(/Avanti: l'invio/);
+    expect(screen.getByRole("heading", { name: "L'invio degli avvisi" })).toBeInTheDocument();
+    step(/Indietro/);
+    expect(screen.getByRole("heading", { name: "Conferma degli avvisi" })).toBeInTheDocument();
   });
 
   it("starts from empty texts when the year has none", () => {

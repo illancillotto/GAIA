@@ -5,11 +5,12 @@ import { useState } from "react";
 import type { ScarichiNotice, ScarichiYear } from "@/types/ruolo-scarichi";
 import { useResource, type Access } from "./shared";
 import { ConfirmStep, DraftsStep } from "./wizard-notices";
+import { SendStep } from "./wizard-send";
 import { TextsStep } from "./wizard-texts";
 
-const STEPS = ["Anni", "Testo", "Bozze", "Conferma"];
+const STEPS = ["Anni", "Testo", "Bozze", "Conferma", "Invio"];
 
-/** «Prepara gli avvisi»: four steps in order, each one open only once the previous is done.
+/** «Prepara gli avvisi»: five steps in order, each one open only once the previous is done.
  * The amounts come from the approved riparti; only the Comunicazioni texts can change. */
 export function NoticeWizard({ access, years, revision, onChange }: { access: Access; years: ScarichiYear[]; revision: number; onChange: () => void }) {
   const usable = years.filter((year) => year.approved_run_id && !year.closed).map((year) => year.year).sort();
@@ -19,13 +20,15 @@ export function NoticeWizard({ access, years, revision, onChange }: { access: Ac
   const notices = useResource<{ items: ScarichiNotice[] }>(access.token, "/notices", revision);
   const campaign = (notices.data?.items ?? []).filter((notice) => notice.status !== "cancelled" && notice.positions.some((row) => chosen.includes(row.year)));
   const latest = years.find((year) => year.year === chosen[chosen.length - 1]);
+  // The sending lasts for days: once there are final notices every step stays open.
+  const unlocked = campaign.some((notice) => notice.status === "final") ? STEPS.length - 1 : reached;
   const go = (next: number) => { setStep(next); setReached((value) => Math.max(value, next)); };
   const back = () => setStep((value) => value - 1);
 
   return <section aria-label="Prepara gli avvisi" className="space-y-5 rounded-[28px] border border-[#d8dfd3] bg-white p-5 shadow-panel">
     <ol aria-label="Passaggi" className="flex flex-wrap gap-2">
       {STEPS.map((label, index) => <li key={label}>
-        <button type="button" aria-current={index === step ? "step" : undefined} disabled={index > reached} onClick={() => setStep(index)} className={index === step ? "btn-primary" : "btn-secondary"}>
+        <button type="button" aria-current={index === step ? "step" : undefined} disabled={index > unlocked} onClick={() => setStep(index)} className={index === step ? "btn-primary" : "btn-secondary"}>
           {index + 1}. {label}
         </button>
       </li>)}
@@ -33,7 +36,8 @@ export function NoticeWizard({ access, years, revision, onChange }: { access: Ac
     {step === 0 && <YearsStep years={years} chosen={chosen} onChoose={setChosen} onNext={() => go(1)} />}
     {step === 1 && latest && <TextsStep key={chosen.join("-")} access={access} years={chosen} source={latest} onSaved={onChange} nav={{ back, next: () => go(2) }} />}
     {step === 2 && <DraftsStep access={access} years={chosen} notices={campaign} revision={revision} onChange={onChange} nav={{ back, next: () => go(3) }} />}
-    {step === 3 && <ConfirmStep access={access} years={years.filter((year) => chosen.includes(year.year))} notices={campaign} onChange={onChange} back={back} />}
+    {step === 3 && <ConfirmStep access={access} years={years.filter((year) => chosen.includes(year.year))} notices={campaign} onChange={onChange} nav={{ back, next: () => go(4) }} />}
+    {step === 4 && <SendStep access={access} notices={campaign} revision={revision} onChange={onChange} back={back} />}
   </section>;
 }
 

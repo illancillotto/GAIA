@@ -32,7 +32,7 @@ export function useComposer({ token, message, canEdit, onChange }: Props) {
   return { form, status, dirty, editable, ready, onRender, change, action, upload };
 }
 
-async function submitCommand(token: string, message: Communication, name: string, form: Record<string, string>) {
+export async function submitCommand(token: string, message: Communication, name: string, form: Record<string, string>) {
   const path = `/messages/${message.id}`;
   const payload = commandPayload(name, message.version, form);
   if (name === "save") return communications<Communication>(token, path, payload, "PATCH");

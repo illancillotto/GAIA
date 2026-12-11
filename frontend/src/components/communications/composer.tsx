@@ -22,7 +22,7 @@ export function CommunicationComposer({ token, message, accounts, canEdit, onCha
   </section>;
 }
 
-function ComposerAttachments({ token, message, canReview, onRender }: {
+export function ComposerAttachments({ token, message, canReview, onRender }: {
   token: string; message: Communication; canReview: boolean; onRender: (id: string, ok: boolean) => void;
 }) {
   return <section aria-label="Anteprima allegati PDF" className="min-w-0 space-y-4 border-t pt-4">
