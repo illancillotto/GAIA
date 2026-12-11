@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { previewScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { NoticePlan, ScarichiNotice, ScarichiYear } from "@/types/ruolo-scarichi";
-import { PlanPreview } from "./notice-batch";
+import { PlanPreview } from "./plan-preview";
 import { ErrorNote, euro, message, ReasonButton, Table, useCommand, type Access } from "./shared";
 import type { Nav } from "./wizard-texts";
 

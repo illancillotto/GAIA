@@ -118,6 +118,17 @@ describe("Prepara gli avvisi", () => {
     expect(api.previewScarichi).toHaveBeenCalledWith("t", "/notices/n1/pdf");
   });
 
+  it("explains the state of every notice in the plan", async () => {
+    plan = { years: [2023, 2024], layout: "cumulative", skipped: [{ tax_code: "9", name: "Sospeso (prova)", reason: "2024: posizione sospesa" }], items: [
+      { ...PLAN_ITEM, state: "existing" }, { ...PLAN_ITEM, tax_code: "3", category: null, state: "conflict", reason: "Esiste già un avviso attivo" }, { ...PLAN_ITEM, tax_code: "4", state: "new" },
+    ] };
+    show();
+    step(/Avanti: il testo/);
+    step(/Avanti: le bozze/);
+    const preview = await screen.findByRole("region", { name: "Anteprima degli avvisi" });
+    for (const text of ["3 avvisi per le annualità 2023, 2024: 1 da creare", "Bozza già pronta", "Avviso diverso già attivo", "Esiste già un avviso attivo", "Da classificare", "Sospeso (prova): 2024: posizione sospesa"]) expect(preview).toHaveTextContent(text);
+  });
+
   it("reports a plan that cannot be prepared", async () => {
     api.sendScarichi.mockRejectedValueOnce(new Error("Annualità chiusa"));
     show();

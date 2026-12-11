@@ -63,15 +63,17 @@ dell'utente. Nessuno strumento scrive, approva o genera avvisi.
 
 ## Interfaccia
 
-- **Riparto** (scheda iniziale): un riquadro per anno dal 2021 al 2026 con cifra,
+- **Prepara gli avvisi** (scheda iniziale): anni, testo, bozze e conferma in quattro
+  passaggi. È l'unico punto dell'interfaccia che modifica i testi e crea le bozze.
+- **Riparto**: un riquadro per anno dal 2021 al 2026 con cifra,
   anteprima immediata, calcolo e approvazione; dettaglio dei soggetti e classificazione
   Comune, ente o privato. Vedi [GUIDA_OPERATIVA.md](GUIDA_OPERATIVA.md#dashboard-del-riparto).
-- **Annualità**: riepilogo, calcolo multiplo, bozze degli avvisi degli anni selezionati
-  (anteprima e conferma, una richiesta per bozza), dettaglio con dati e atti, importazione,
-  superfici, contribuenti, indici, riparti e storico.
-- **Posizioni pluriennali**: contribuenti per anni, con tante colonne quante sono le annualità;
-  caricamento degli importi già richiesti.
-- **Annualità → Invii**: allegati e destinatari.
+- **Gestione dati** (solo con `ruolo.scarichi.approve`; filtro di interfaccia, i permessi
+  delle API non cambiano):
+  - **Annualità**: riepilogo, calcolo multiplo, dettaglio con dati e atti, importazione,
+    superfici, contribuenti, indici, riparti, storico e **Invii** (allegati e destinatari);
+  - **Posizioni pluriennali**: contribuenti per anni in consultazione e caricamento degli
+    importi già richiesti.
 - **Avvisi**: PDF, ZIP, definitivo, protocollo, annullamento, stato di consegna,
   preparazione di PEC/email e lotti di raccomandate.
 - **Comunicazione** (`/ruolo/scarichi/comunicazioni/{id}`): verifica, approvazione

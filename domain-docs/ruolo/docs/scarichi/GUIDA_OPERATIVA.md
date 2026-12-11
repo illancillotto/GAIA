@@ -1,8 +1,14 @@
 # Guida operativa
 
+Schede di `/ruolo/scarichi`: **Prepara gli avvisi** (quella iniziale), **Riparto** e
+**Avvisi**. **Gestione dati**, a destra, compare solo a chi ha il permesso di
+approvazione e contiene **Annualità** (importazione, superfici, indici, contribuenti,
+allegati, storico) e **Posizioni pluriennali** (consultazione per anni e importi già
+richiesti).
+
 ## Dashboard del riparto
 
-La scheda **Riparto** è la prima di `/ruolo/scarichi` e mostra le annualità dal 2021
+La scheda **Riparto** mostra le annualità dal 2021
 al 2026, una per riquadro. Se ne manca qualcuna, **Predisponi …** le crea tutte con
 un clic.
 
@@ -32,7 +38,7 @@ Nel dettaglio di ogni anno, accanto a ciascun soggetto, scegli **Comune**, **Ent
 **Salva classificazione (N)**. La classe serve a due cose:
 
 - sceglie il testo dell'avviso: Comuni, altri enti e privati ricevono ciascuno il
-  proprio testo, scritto dall'ufficio in **Dati e atti**;
+  proprio testo, scritto dall'ufficio in **Prepara gli avvisi**;
 - negli anni **Solo privati** decide chi paga.
 
 Le scelte in corsivo sono proposte di GAIA dal nome: «Comune …» come Comune;
@@ -46,6 +52,8 @@ non è ancora classificato o aveva la stessa classe: si classifica una volta, di
 solito sul 2024. Gli anni chiusi e le scelte diverse già fatte non cambiano.
 
 ## Preparare un'annualità
+
+Si lavora in **Gestione dati → Annualità**.
 
 1. Crea l'anno.
 2. Carica l'Excel e controlla le segnalazioni. Gli errori bloccano la conferma:
@@ -73,7 +81,7 @@ approvazione. Il riparto precedente resta consultabile come «Superato».
 
 ## Caricare gli importi già richiesti
 
-1. In **Posizioni pluriennali**, riquadro **Importi già richiesti**, scarica il modello.
+1. In **Gestione dati → Posizioni pluriennali**, riquadro **Importi già richiesti**, scarica il modello.
 2. Compila una riga per contribuente e anno. Esempio inventato:
 
    | CF/P.IVA | Anno | Importo | Riferimento |
@@ -117,9 +125,9 @@ L'invio (PEC e raccomandate) e il protocollo restano nella scheda **Avvisi**.
 
 | Formato | Risultato |
 | --- | --- |
-| Un avviso per anno | Documenti separati con dettaglio delle superfici |
-| Avviso cumulativo | Un documento con il riepilogo degli anni |
-| Comunicazione con allegati annuali | Un documento con riepilogo e dettaglio di ogni anno |
+| Avviso cumulativo | Un documento con il riepilogo degli anni: è quello della procedura guidata |
+| Un avviso per anno | Documenti separati con dettaglio delle superfici (solo via API) |
+| Comunicazione con allegati annuali | Un documento con riepilogo e dettaglio di ogni anno (solo via API) |
 
 L'avviso segue l'impostazione degli avvisi del ruolo. La prima pagina riassume
 ente creditore, destinatario, quanto pagare, come pagare (primo paragrafo delle
@@ -137,17 +145,14 @@ Nei testi dell'anno puoi scrivere `{nome}`, `{codice_fiscale}`, `{anni}`,
 Una riga con `{firma}` separa il blocco della firma, stampato a destra. Altre parentesi
 graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 
-### Preparare le bozze di più anni in un colpo
+### Quali avvisi crea la procedura guidata
 
-1. In **Annualità** spunta gli anni con il riparto approvato.
-2. Scegli l'impaginazione (proposta: avviso cumulativo) e premi **Prepara le bozze
-   degli avvisi**. GAIA mostra l'anteprima e non crea nulla: un avviso per
-   contribuente con i soli anni che deve (negli anni a soli privati Comuni ed enti
-   non compaiono), classe, totale e stato. «Bozza già pronta» non si ricrea;
-   «Avviso diverso già attivo» va annullato prima; gli anni sospesi o già richiesti
-   sono elencati a parte.
-3. **Conferma: crea N bozze** le crea una per volta («Creazione N di M»): un errore
-   resta sul suo contribuente, ripetere il comando riprende da dove manca.
+Le bozze si creano solo da **Prepara gli avvisi**, sempre come avviso cumulativo. Al
+passaggio **Bozze** l'anteprima mostra un avviso per contribuente con i soli anni che
+deve (negli anni a soli privati Comuni ed enti non compaiono), classe, totale e stato.
+«Bozza già pronta» non si ricrea; «Avviso diverso già attivo» va annullato prima; gli
+anni sospesi o già richiesti sono elencati a parte. Se un avviso dà errore gli altri
+vengono creati lo stesso: ripetendo il comando si riprende da dove manca.
 
 Numero, definitivo, protocollo e invio restano passaggi distinti, avviso per avviso.
 
@@ -162,7 +167,7 @@ Registro avvisi.
 
 ## Invii
 
-Prima di tutto, nell'annualità, scheda **Invii**:
+Prima di tutto, in **Gestione dati → Annualità**, nell'anno, scheda **Invii**:
 
 1. **Allegati**: carica i PDF delle mappe e dei dettagli aree, anche dentro ZIP,
    un file alla volta fino a 120 MB. Il dettaglio si abbina dal codice fiscale
@@ -201,7 +206,7 @@ inviato non si può più annullare.
 | «Contribuente senza PEC» | Usa la raccomandata |
 | Indirizzo postale «Incompleto» | Leggi «Manca: …» in Invii → Destinatari; per la provincia usa *Usa provincia XX* o la scheda del contribuente |
 | «Classificare il contribuente come Comune, altro ente o privato» | Classificalo nel dettaglio dell'anno, scheda Riparto |
-| «testo dell'avviso per gli altri enti (o per i privati) … mancanti» | Inserisci quel testo in Dati e atti |
+| «testo dell'avviso per gli altri enti (o per i privati) … mancanti» | Scrivi quel testo in Prepara gli avvisi, passaggio 2 |
 | «allegati oltre 70 MB non riducibili» | Ghostscript manca nel container backend: ricostruisci l'immagine |
 | Lotto Poste rifiutato oltre 7 MB | Usa la PEC o crea il lotto senza mappe |
 | «Scegliere l'account Poste del lotto» | Indica l'account Posta Online |
