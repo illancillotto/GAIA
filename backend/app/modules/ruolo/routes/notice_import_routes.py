@@ -19,6 +19,12 @@ from app.modules.ruolo.notice_import_schemas import (
 from app.modules.ruolo.notice_register_api_schemas import Mutation, MutationResult, Page, Pagination
 from app.modules.ruolo.routes.notice_register_routes import Database, Editor, _command, _result
 from app.modules.ruolo.services import notice_import as service
+from app.modules.ruolo.services.notice_import_atti import (
+    ATTI_PARSER_VERSION,
+    ATTI_SOURCE,
+    parse_atti,
+)
+from app.modules.ruolo.services.notice_import_atti_match import propose_links
 from app.modules.ruolo.services.notice_import_conflicts import resolve_conflict
 from app.modules.ruolo.services.notice_import_excel import MAX_BYTES, parse_excel
 from app.modules.ruolo.services.notice_import_poste import snapshot_poste
@@ -68,6 +74,19 @@ def preview_excel(db: Database, user: Editor, file: Annotated[UploadFile, File()
         rows, summary = parse_excel(content)
         snapshot = ImportSnapshot(
             "excel_2022_2023", file.filename or "avvisi.xlsx", content, rows, summary
+        )
+        return ImportBatchView.model_validate(service.stage_import(db, snapshot, user.id))
+
+
+@router.post("/atti-2023", response_model=ImportBatchView, status_code=201)
+def preview_atti(db: Database, user: Editor, file: Annotated[UploadFile, File()]):
+    with transaction(db):
+        content = file.file.read(MAX_BYTES + 1)
+        rows, summary = parse_atti(content)
+        summary = propose_links(db, rows, summary)
+        filename = file.filename or "atti-2023.csv"
+        snapshot = ImportSnapshot(
+            ATTI_SOURCE, filename, content, rows, summary, ATTI_PARSER_VERSION
         )
         return ImportBatchView.model_validate(service.stage_import(db, snapshot, user.id))
 

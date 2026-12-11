@@ -5,19 +5,32 @@ import type { RegisterPage } from "@/types/notice-register";
 import { registerError } from "./client";
 import { downloadImport, type ImportBatch, type ImportRow } from "./import-client";
 import { ConfirmImport } from "./import-forms";
-import { AnomalyLabels, Field, inputClass, JsonDetails, Pagination, ReadState, panelClass } from "./presentation";
+import { AnomalyLabels, anomalyLabel, Field, inputClass, JsonDetails, Pagination, ReadState, panelClass } from "./presentation";
 import { useRegisterResource } from "./use-register-resource";
 import { ImportConflict } from "./import-conflict";
 
 export const OUTCOMES: Record<string, string> = { new: "Nuovo", duplicate: "Duplicato", conflict: "Conflitto da verificare", imported: "Importato" };
 
+function RowFilters({ anomalies, onPage, onChange }: { anomalies?: Record<string, number>; onPage: (page: number) => void; onChange: (query: string) => void }) {
+  const [review, setReview] = useState("all");
+  const [anomaly, setAnomaly] = useState("");
+  function change(nextReview: string, nextAnomaly: string) {
+    setReview(nextReview); setAnomaly(nextAnomaly); onPage(1);
+    onChange(`review=${nextReview}${nextAnomaly && `&anomaly=${nextAnomaly}`}`);
+  }
+  return <>
+    <Field label="Stato conflitti"><select className={inputClass} value={review} onChange={(event) => change(event.target.value, anomaly)}><option value="all">Tutte le righe</option><option value="open">Conflitti aperti</option><option value="resolved">Conflitti risolti</option></select></Field>
+    {anomalies && <Field label="Anomalia"><select className={inputClass} value={anomaly} onChange={(event) => change(review, event.target.value)}><option value="">Tutte</option>{Object.entries(anomalies).map(([key, count]) => <option key={key} value={key}>{anomalyLabel(key)} ({count})</option>)}</select></Field>}
+  </>;
+}
+
 function ImportRows({ token, batch, canEdit, onSelect }: { token: string; batch: ImportBatch; canEdit: boolean; onSelect: (id: string) => void }) {
   const [page, setPage] = useState(1);
-  const [review, setReview] = useState("all");
+  const [filters, setFilters] = useState("review=all");
   const [revision, setRevision] = useState(0);
-  const result = useRegisterResource<RegisterPage<ImportRow>>(token, `/importazioni/${batch.id}/righe?page=${page}&page_size=10&review=${review}`, revision);
+  const result = useRegisterResource<RegisterPage<ImportRow>>(token, `/importazioni/${batch.id}/righe?page=${page}&page_size=10&${filters}`, revision);
   return <section className="space-y-3"><h3 className="text-lg font-semibold">Righe e anomalie</h3>
-    <Field label="Stato conflitti"><select className={inputClass} value={review} onChange={(event) => { setPage(1); setReview(event.target.value); }}><option value="all">Tutte le righe</option><option value="open">Conflitti aperti</option><option value="resolved">Conflitti risolti</option></select></Field>
+    <RowFilters anomalies={batch.summary.anomalies} onPage={setPage} onChange={setFilters} />
     <ReadState {...result} />{result.data && <>
       {result.data.items.length === 0 && <p>Nessuna riga per questo filtro.</p>}
       {result.data.items.map((row) => <article key={row.id} className={panelClass}>
@@ -33,6 +46,13 @@ function ImportRows({ token, batch, canEdit, onSelect }: { token: string; batch:
   </section>;
 }
 
+function BatchCounts({ summary }: Pick<ImportBatch, "summary">) {
+  return <ul className="flex flex-wrap gap-3 text-sm">
+    {Object.entries(summary.outcomes).map(([key, count]) => <li key={key}>{OUTCOMES[key]}: {count}</li>)}
+    {Object.entries(summary.ignored_reasons ?? {}).map(([key, count]) => <li key={key}>Escluse, {anomalyLabel(key).toLowerCase()}: {count}</li>)}
+  </ul>;
+}
+
 function BatchContent({ token, batch, canEdit, onRefresh, onSelect }: { token: string; batch: ImportBatch; canEdit: boolean; onRefresh: () => void; onSelect: (id: string) => void }) {
   const [error, setError] = useState<string | null>(null);
   async function download() {
@@ -43,7 +63,7 @@ function BatchContent({ token, batch, canEdit, onRefresh, onSelect }: { token: s
   return <div className="space-y-5">
     <h3 className="break-all text-xl font-semibold">{batch.filename}</h3>
     <p className="text-sm">{batch.status === "confirmed" ? "Importazione confermata" : "Anteprima: registro non modificato"} | Righe: {batch.summary.rows} | Righe non operative escluse: {batch.summary.ignored_non_operational}</p>
-    <ul className="flex flex-wrap gap-3 text-sm">{Object.entries(batch.summary.outcomes).map(([key, count]) => <li key={key}>{OUTCOMES[key]}: {count}</li>)}</ul>
+    <BatchCounts summary={batch.summary} />
     <p className="break-all text-xs text-gray-600">SHA-256: {batch.digest} | Parser: {batch.parser_version}</p>
     <p className="text-sm">Preparato da utente {batch.actor_id} | {batch.created_at}</p>
     {batch.confirmed_by !== null && <p className="text-sm">Confermato da utente {batch.confirmed_by} | {batch.confirmed_at} | {batch.reason}</p>}

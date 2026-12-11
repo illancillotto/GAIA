@@ -30,12 +30,19 @@ function ImportForm({ token, path, title, children, body, onSaved }: ImportFormP
   </form>;
 }
 
+function FileSource({ label, accept, children, ...form }: Omit<ImportFormProps, "body"> & { label: string; accept: string }) {
+  return <ImportForm {...form} body={(data) => data}>
+    <Field label={label}><input className={inputClass} type="file" accept={accept} name="file" required /></Field>
+    <p className="text-sm">{children}</p>
+  </ImportForm>;
+}
+
 export function ImportSources({ token, onSaved }: Pick<ImportFormProps, "token" | "onSaved">) {
   return <div className="grid gap-6 lg:grid-cols-2">
-    <ImportForm token={token} onSaved={onSaved} path="/excel" title="Prepara anteprima Excel" body={(form) => form}>
-      <Field label="Excel avvisi 2022/2023"><input className={inputClass} type="file" accept=".xlsx" name="file" required /></Field>
-      <p className="text-sm">Tracciato approvato, foglio Dati. Massimo 12 MiB. Tutte le righe 2022/2023, anche pagate o dubbie.</p>
-    </ImportForm>
+    <FileSource token={token} onSaved={onSaved} path="/excel" title="Prepara anteprima Excel" label="Excel avvisi 2022/2023" accept=".xlsx">
+      Tracciato approvato, foglio Dati. Massimo 12 MiB. Tutte le righe 2022/2023, anche pagate o dubbie.</FileSource>
+    <FileSource token={token} onSaved={onSaved} path="/atti-2023" title="Prepara anteprima Atti 2023" label="CSV Atti 2023 (ruoli 2018-2020)" accept=".csv">
+      Elenco avvisi morosi del Consorzio, un documento per numero di atto con gli aventi causa. Contribuente e avvisi trovati in GAIA sono solo proposti. Si può caricare prima un elenco parziale: gli atti già importati restano duplicati.</FileSource>
     <ImportForm token={token} onSaved={onSaved} path="/poste" title="Prepara snapshot Poste" body={() => ({})}>
       <p className="text-sm">Copia nel registro i dati Poste gia presenti in GAIA, dopo la conferma. Non interroga il portale e non deduce la consegna da &quot;Servizio erogato&quot;.</p>
     </ImportForm>

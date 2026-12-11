@@ -1,5 +1,15 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Import degli Atti 2023 nel Registro avvisi — 11 dicembre 2026
+
+- In **Notifiche e recupero (STEP) → Importazioni** si carica il CSV degli avvisi morosi
+  del Consorzio (atti 2023 per i ruoli 2018-2020): anteprima, anomalie contate e
+  filtrabili, conferma separata. Un documento per atto, con gli aventi causa.
+- Contribuente e avvisi GAIA sono proposti nell'anteprima, mai collegati da soli.
+- Gli atti importati non bloccano i solleciti di annualità diverse dalle proprie.
+- Ancora da fare: PDF degli atti, raccomandate e cartoline; vista «Avvisi morosi».
+  Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
+
 ## Crea avviso: tariffe per distretto e coltura — 11 dicembre 2026
 
 - L'operatore non inserisce più aliquote e indici: GAIA li ricava da anno e distretto

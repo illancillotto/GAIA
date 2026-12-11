@@ -4,13 +4,13 @@ from collections import Counter
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.modules.ruolo.notice_import_models import NoticeImportBatch, NoticeImportRow
 from app.modules.ruolo.notice_import_schemas import ImportRowFilters, ImportSnapshot
 from app.modules.ruolo.notice_register_api_schemas import Pagination
-from app.modules.ruolo.services.notice_import_excel import PARSER_VERSION, digest
+from app.modules.ruolo.services.notice_import_excel import digest
 from app.modules.ruolo.services.notice_import_register import classify_row, publish_row
 from app.modules.ruolo.services.notice_register import RegisterConflict, RegisterNotFound
 
@@ -39,7 +39,7 @@ def stage_import(db: Session, snapshot: ImportSnapshot, actor_id: int):
         digest=checksum,
         filename=snapshot.filename[:255],
         content=snapshot.content,
-        parser_version=PARSER_VERSION,
+        parser_version=snapshot.parser_version,
         actor_id=actor_id,
         summary=snapshot.summary,
     )
@@ -81,17 +81,27 @@ def confirm_import(db: Session, batch_id: UUID, checksum: str, actor_id: int, re
     return batch
 
 
+def _filter_rows(query, filters: ImportRowFilters):
+    if filters.anomaly:
+        # The stored list is JSON text: the quotes keep the match on the whole code.
+        anomalies = cast(NoticeImportRow.anomalies, String)
+        query = query.where(anomalies.contains(f'"{filters.anomaly}"', autoescape=True))
+    if filters.review != "all":
+        query = query.where(NoticeImportRow.outcome == "conflict")
+        # JSON null and SQL NULL must both count as an unresolved row.
+        resolved = NoticeImportRow.resolution["decision"].as_string().is_not(None)
+        query = query.where(resolved if filters.review == "resolved" else ~resolved)
+    return query
+
+
 def list_imports(db: Session, pagination: Pagination, batch_id: UUID | None = None):
     model = NoticeImportBatch if batch_id is None else NoticeImportRow
     query = select(model)
     if batch_id is not None:
         require_batch(db, batch_id)
         query = query.where(NoticeImportRow.batch_id == batch_id)
-        if isinstance(pagination, ImportRowFilters) and pagination.review != "all":
-            query = query.where(NoticeImportRow.outcome == "conflict")
-            # JSON null and SQL NULL must both count as an unresolved row.
-            resolved = NoticeImportRow.resolution["decision"].as_string().is_not(None)
-            query = query.where(resolved if pagination.review == "resolved" else ~resolved)
+        if isinstance(pagination, ImportRowFilters):
+            query = _filter_rows(query, pagination)
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     order = (
         (NoticeImportBatch.created_at.desc(), NoticeImportBatch.id)

@@ -357,6 +357,45 @@ in directory pubbliche. La crescita dello storage va monitorata dopo il rilascio
   documento entra con notifica e STEP da verificare. Le evidenze importate non
   vengono scelte automaticamente per una valutazione dell'operatore.
 
+### Atti 2023 (Ruoli 2018-2020, Prima Di GAIA)
+
+Origine `atti_2023`, parser `atti-2023-v1` in `services/notice_import_atti.py`.
+Il file e il CSV "avvisi morosi" del Consorzio: 55 colonne con intestazioni
+verificate, UTF-8 oppure latin-1, date di notifica mese/giorno/anno. Limiti di
+12 MiB e 10000 righe come per l'Excel.
+
+- Un documento per numero `2023_NNNN`. La riga D (debitore) fornisce CF e
+  posizioni; le righe A (aventi causa) restano in `payload.recipients` con
+  spedizione, esito, motivazione e note. Senza un debitore unico il CF resta
+  vuoto, salvo il caso di una sola riga A.
+- Righe senza numero, con numero non standard o segnaposto `2023_9999` escluse e
+  contate per motivo in `summary.ignored_reasons`; l'originale resta completo.
+- Riferimenti Avv18/19/20 nel namespace `incass`; importi per anno, spese e
+  totale in `payload.amounts`. Giacenza, irreperibilita, date e note producono
+  solo anomalie: notifica e STEP restano da verificare.
+- `services/notice_import_atti_match.py` confronta in sola lettura con GAIA:
+  contribuente per codice fiscale esatto e avviso per CNC (prime 14 cifre del
+  riferimento inCASS) e annualita. Il risultato e in `payload.proposed_links`,
+  valido alla data dell'anteprima, e nelle anomalie `contribuente_*` e
+  `avviso_AAAA_*`. Non collega posizioni. La scheda importata e trovata per nome
+  e codice fiscale con le regole gia in uso nel registro.
+- Il fingerprint copre le righe originali dell'atto, non la loro posizione ne il
+  confronto con GAIA. Si puo quindi importare prima un CSV ridotto e poi quello
+  completo: gli atti gia importati risultano duplicati.
+- `summary.anomalies` conta le anomalie e `GET /righe?anomaly=<codice>` filtra le
+  righe, anche dalla pagina Importazioni.
+
+Regola `storici_da_collegare`: un documento con posizioni non collegate blocca i
+solleciti dello stesso codice fiscale. Per la sola origine `atti_2023` il blocco
+vale se la posizione non collegata e della stessa annualita dell'avviso; un atto
+senza posizioni continua a bloccare. Senza questa distinzione l'import avrebbe
+fermato circa 3500 avvisi 2022/2023 per riferimenti 2018-2020.
+
+Prova del 2026-12-11 sul CSV reale con il database locale, in transazione annullata:
+2896 documenti, 5269 riferimenti annuali, 165 righe escluse; contribuente unico
+per 2879 atti; 1929 riferimenti senza avviso in GAIA. Anteprima 3 s, conferma 9 s.
+PDF degli atti, raccomandate e cartoline non fanno parte di questo import.
+
 ### Poste E Riconciliazione
 
 Lo snapshot JSON conserva tutte le colonne e il raw payload della riga Poste.
@@ -527,9 +566,10 @@ route dinamica `/{document_id}`. Tutti gli endpoint sono protetti.
 | --- | --- | --- |
 | GET | radice | Storico batch paginato |
 | POST | `/excel` | Upload multipart `file`, staging e anteprima |
+| POST | `/atti-2023` | Upload multipart `file` CSV, staging e anteprima |
 | POST | `/poste` | Snapshot DB Poste, staging e anteprima |
 | GET | `/{batch_id}` | Stato e conteggi batch |
-| GET | `/{batch_id}/righe` | Righe, originali, anomalie ed esiti paginati |
+| GET | `/{batch_id}/righe` | Righe, originali, anomalie ed esiti paginati; filtri `review` e `anomaly` |
 | GET | `/{batch_id}/originale` | Download autenticato originale, no-store |
 | POST | `/{batch_id}/conferma` | `confirmed: true`, `digest`, `reason` obbligatori |
 | POST | `/{batch_id}/righe/{row_id}/risoluzione` | Decisione motivata e versionata sul conflitto |

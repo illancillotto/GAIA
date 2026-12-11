@@ -238,7 +238,7 @@ test("lettura sola e messaggio importazioni", async ({ page }) => {
   await expect(page.getByText("Accesso in sola lettura.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Registra avviso storico" })).toHaveCount(0);
   await page.getByRole("button", { name: "Importazioni", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Importazioni Excel e Poste" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Importazioni Excel, Atti 2023 e Poste" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Prepara anteprima Excel" })).toHaveCount(0);
 });
 
