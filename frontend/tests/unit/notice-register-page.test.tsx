@@ -110,7 +110,7 @@ describe("registro avvisi workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Affidamenti" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("view=affidamenti"), expect.anything()));
     fireEvent.click(screen.getByRole("button", { name: "Importazioni" }));
-    expect(screen.getByRole("heading", { name: "Importazioni Excel e Poste" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Importazioni Excel, Atti 2023 e Poste" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Prepara anteprima Excel" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Tutti gli avvisi" }));
     fireEvent.click(await screen.findByRole("button", { name: "Apri CUM-2022-2023" }));

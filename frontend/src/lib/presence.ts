@@ -61,6 +61,7 @@ const ROUTE_RULES: Array<{ prefix: string; moduleKey: string; routeLabel: string
 { prefix: "/ruolo/avvisi/", moduleKey: "ruolo", routeLabel: "Ruolo / Dettaglio avviso" },
 { prefix: "/ruolo/avvisi", moduleKey: "ruolo", routeLabel: "Ruolo / Avvisi" },
 { prefix: "/ruolo/crea-avviso", moduleKey: "ruolo", routeLabel: "Ruolo / Crea avviso" },
+{ prefix: "/ruolo/morosi", moduleKey: "ruolo", routeLabel: "Ruolo / Avvisi morosi" },
 { prefix: "/ruolo/raccomandate", moduleKey: "ruolo", routeLabel: "Ruolo / Raccomandate" },
 { prefix: "/ruolo/particelle", moduleKey: "ruolo", routeLabel: "Ruolo / Particelle" },
   { prefix: "/ruolo/stats", moduleKey: "ruolo", routeLabel: "Ruolo / Statistiche" },
