@@ -43,6 +43,18 @@
   `superficie_source = operatore`). Primo caso emerso nel test in produzione
   (Marrubiu fg. 17 part. 12).
 
+## Pratiche tributi: pratiche salvate con stati e storico — 11 dicembre 2026
+
+- Nuove tabelle `ruolo_pratiche`, `ruolo_pratiche_righe` e `ruolo_pratiche_eventi`
+  (migrazione `20261211_1400`): bozza, conferma e annullamento motivato, con
+  controllo delle modifiche concorrenti e storico per utente.
+- Nessuna copia dei dati Capacitas: la pratica si collega al soggetto
+  dell'anagrafica e ogni riga al suo avviso inCASS; gli importi si leggono da GAIA
+  con `pratiche/righe_gaia.py` e le correzioni a mano richiedono un motivo.
+- API `/ruolo/pratiche` per anteprima del calcolo, elenco, dettaglio, modifica,
+  conferma, annullamento ed eventi; la conferma è rifiutata se avvisi,
+  parametri o Euribor cambiati darebbero importi diversi. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
 ## Pratiche tributi: parametri versionati ed Euribor 3M — 11 dicembre 2026
 
 - Nuove tabelle `ruolo_pratiche_parametri` (versioni con data di validità, non
