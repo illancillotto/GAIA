@@ -54,7 +54,7 @@ def _surface(line: DraftLineIn, parcel: ParcelOption) -> tuple[Decimal, str]:
 
 
 def _district(line: DraftLineIn, parcel: ParcelOption) -> tuple[str | None, str | None]:
-    """The operator names the district only when no record does."""
+    """The operator names the district only when the records do not tell one."""
     if parcel.distretto is not None:
         return parcel.distretto, parcel.distretto_source
     return line.distretto, "operatore" if line.distretto else None
@@ -160,6 +160,9 @@ def _line(
         subalterno=parcel.subalterno,
         num_distretto=district or parcel.num_distretto,
         distretto_source=district_source,
+        distretto_anno=parcel.distretto_anno,
+        distretto_attuale=parcel.distretto_attuale,
+        distretti_ruolo=parcel.distretti_ruolo,
         superficie_mq=parcel.superficie_mq,
         sup_irrigabile_mq=surface,
         superficie_source=surface_source,

@@ -100,6 +100,10 @@ export type ParcelOption = {
   utenza: UtenzaValues | null;
   distretto: string | null;
   distretto_source: DistrictSource | null;
+  /** Ruolo year the district comes from; current district when it has changed; districts to choose from. */
+  distretto_anno: number | null;
+  distretto_attuale: string | null;
+  distretti_ruolo: string[];
   /** Index of 0648 and 0985 for the district in the chosen year. */
   indice_distretto: Decimal | null;
   available: boolean;
@@ -131,6 +135,10 @@ export type DraftLineOut = {
   subalterno: string | null;
   num_distretto: string | null;
   distretto_source: DistrictSource | null;
+  /** Ruolo year the district comes from; current district when it has changed; districts to choose from. */
+  distretto_anno: number | null;
+  distretto_attuale: string | null;
+  distretti_ruolo: string[];
   superficie_mq: Decimal | null;
   sup_irrigabile_mq: Decimal;
   superficie_source: SurfaceSource;

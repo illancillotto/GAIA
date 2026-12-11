@@ -230,6 +230,10 @@ class ParcelOption(_Out):
     distretto: str | None = None
     distretto_source: DistrictSource | None = None
     indice_distretto: Decimal | None = None
+    # Ruolo year the district comes from, current district when it changed, districts to choose from.
+    distretto_anno: int | None = None
+    distretto_attuale: str | None = None
+    distretti_ruolo: list[str] = []
     available: bool
     conflicts: list[ParcelConflict]
 
@@ -288,6 +292,9 @@ class DraftLineOut(_Out):
     subalterno: str | None
     num_distretto: str | None
     distretto_source: DistrictSource | None = None
+    distretto_anno: int | None = None
+    distretto_attuale: str | None = None
+    distretti_ruolo: list[str] = []
     superficie_mq: Decimal | None
     sup_irrigabile_mq: Decimal
     superficie_source: SurfaceSource

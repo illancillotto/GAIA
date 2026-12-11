@@ -10,6 +10,14 @@
 - Ancora da fare: PDF degli atti, raccomandate e cartoline; vista «Avvisi morosi».
   Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
 
+## Crea avviso: distretto dell'anno di riferimento — 11 dicembre 2026
+
+- Il distretto viene dal ruolo dell'anno, o dal più vicino, e non più da quello attuale
+  del catasto: una linea d'acqua spostata non cambia gli importi degli anni precedenti.
+- La riga mostra l'anno del ruolo e il distretto attuale quando è diverso. Se il ruolo
+  riporta più distretti per la particella, sceglie l'operatore.
+- Da decidere: registro delle eccezioni di distretto con conferma dell'ufficio.
+
 ## Crea avviso: tariffe per distretto e coltura — 11 dicembre 2026
 
 - L'operatore non inserisce più aliquote e indici: GAIA li ricava da anno e distretto

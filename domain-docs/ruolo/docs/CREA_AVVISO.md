@@ -74,10 +74,31 @@ importi si possono correggere riga per riga con motivazione obbligatoria.
 **Superficie**: utenza irrigua dell'anno, poi catasto. Se mancano entrambe la
 inserisce l'operatore; il campo accetta il punto delle migliaia («1.250» = 1250 mq).
 
-**Distretto** della particella: utenza irrigua dell'anno, poi catasto, poi
-l'ultima riga di ruolo della particella. Solo se nessuno lo riporta (o è FD)
-l'operatore lo sceglie dall'elenco. La pagina mostra la provenienza. L'indice
-scritto nell'utenza dell'anno prevale su quello della tabella.
+**Distretto** della particella, nell'ordine:
+
+1. utenza irrigua dell'anno;
+2. ruolo dell'anno o, se manca, quello più vicino (a parità di distanza il
+   successivo), purché non siano passati più di 2 anni dall'ultimo ruolo della
+   particella;
+3. distretto attuale del catasto GAIA;
+4. ultimo ruolo della particella, anche più vecchio.
+
+Se nel ruolo considerato la particella ha più distretti, l'operatore sceglie fra
+quelli. Se nessuna fonte riporta un distretto (o riporta FD), lo sceglie dall'elenco
+completo. La riga mostra provenienza, anno del ruolo e distretto attuale quando è
+diverso; la bozza conserva questi dati. L'indice scritto nell'utenza dell'anno
+prevale su quello della tabella.
+
+**Cambi di distretto** (decisione dell'11 dicembre 2026): quando la linea d'acqua
+arriva da un altro distretto, quello nuovo registrato in GAIA è corretto, ma ogni
+anno conserva il distretto con cui è stato emesso il suo ruolo. Esempio: Baratili
+foglio 7 particella 955 è nel distretto 8 fino al 2018 e nel 35 dal 2019. Non vanno
+confusi con i numeri di particella ripetuti, frequenti a Oristano: lì lo stesso ruolo
+riporta due distretti con superfici diverse.
+
+Prova sui ruoli 2011-2025 (857.000 combinazioni particella, anno e distretto), senza
+usare il ruolo dell'anno stesso e senza il limite dei 2 anni: indice sbagliato in circa 1.500 casi
+(10.900 con il solo catasto); in 24.000 casi sceglie l'operatore.
 
 | Gruppo | Distretti | 0648 e 0985 | 0668 |
 | --- | --- | --- | --- |
