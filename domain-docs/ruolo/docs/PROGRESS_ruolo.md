@@ -1,5 +1,24 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Avvisi morosi — 11 dicembre 2026
+
+- Nuova pagina `/ruolo/morosi`: contribuenti con avvisi ordinari scaduti e non pagati,
+  residuo aggiornato da inCASS, atti già inviati, notifica, STEP, decesso e aventi causa.
+- Filtri per anno, situazione dell'atto e importo; dalla scheda si apre l'atto del
+  registro. Sola lettura, nessuna tabella nuova. Regole in `AVVISI_MOROSI.md`.
+
+## Import degli Atti 2023 nel Registro avvisi — 11 dicembre 2026
+
+- In **Notifiche e recupero (STEP) → Importazioni** si carica il CSV degli avvisi morosi
+  del Consorzio (atti 2023 per i ruoli 2018-2020): anteprima, anomalie contate e
+  filtrabili, conferma separata. Un documento per atto, con gli aventi causa.
+- Contribuente e avvisi GAIA sono proposti nell'anteprima, mai collegati da soli.
+- Gli atti importati non bloccano i solleciti di annualità diverse dalle proprie.
+- Dopo gli atti si caricano le distinte di spedizione e poi si cercano PDF e cartoline
+  sul NAS: abbinamento automatico solo con numero e nominativo uguali, gli altri casi
+  in una coda **Da abbinare**. I PDF si aprono da GAIA e restano sul NAS.
+  Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
+
 ## Crea avviso: tariffe per distretto e coltura — 11 dicembre 2026
 
 - L'operatore non inserisce più aliquote e indici: GAIA li ricava da anno e distretto
@@ -23,6 +42,59 @@
   l'operatore inserisce i mq (campo `sup_irrigabile_mq` della riga, origine
   `superficie_source = operatore`). Primo caso emerso nel test in produzione
   (Marrubiu fg. 17 part. 12).
+
+## Pratiche tributi: pagina «Pratiche e rateizzazioni» — 11 dicembre 2026
+
+- Nuova pagina `/ruolo/pratiche`: elenco e dettaglio delle pratiche, nuova pratica
+  con calcolo in tempo reale sugli avvisi GAIA, conferma, annullamento, storico e PDF.
+- Scheda per parametri, Euribor e import dei file dell'app, con prova obbligatoria
+  prima di importare le pratiche. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: istanza, ricevuta e riepilogo in PDF — 11 dicembre 2026
+
+- `GET /ruolo/pratiche/{id}/documenti/{istanza|ricevuta|riepilogo}`: i tre documenti
+  dell'app stampati da GAIA sui dati salvati, con filigrana per bozze e annullate.
+- Nuovi campi per numero del bollettino e notifica dell'avviso, senza migration. Le
+  pratiche importate non si ristampano. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: import del registro dell'app — 11 dicembre 2026
+
+- `POST /ruolo/pratiche/import-registro`: importa le pratiche dell'app con totali
+  congelati, collegandole a soggetti e avvisi GAIA; prova senza salvare, nessun
+  doppione se ripetuto, elenco delle differenze da rivedere.
+- Da eseguire in produzione dopo il rilascio. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: pratiche salvate con stati e storico — 11 dicembre 2026
+
+- Nuove tabelle `ruolo_pratiche`, `ruolo_pratiche_righe` e `ruolo_pratiche_eventi`
+  (migrazione `20261211_1400`): bozza, conferma e annullamento motivato, con
+  controllo delle modifiche concorrenti e storico per utente.
+- Nessuna copia dei dati Capacitas: la pratica si collega al soggetto
+  dell'anagrafica e ogni riga al suo avviso inCASS; gli importi si leggono da GAIA
+  con `pratiche/righe_gaia.py` e le correzioni a mano richiedono un motivo.
+- API `/ruolo/pratiche` per anteprima del calcolo, elenco, dettaglio, modifica,
+  conferma, annullamento ed eventi; la conferma è rifiutata se avvisi,
+  parametri o Euribor cambiati darebbero importi diversi. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: parametri versionati ed Euribor 3M — 11 dicembre 2026
+
+- Nuove tabelle `ruolo_pratiche_parametri` (versioni con data di validità, non
+  modificabili) e `ruolo_euribor` (serie con durata e fonte), migrazione
+  `20261211_1000`.
+- API `/ruolo/pratiche/parametri` e `/ruolo/pratiche/euribor-3m`, con import di
+  `parametri.json` ed `euribor_3m.js` dell'app; il tasso «regole GAIA» di ogni
+  ruolo si legge dalle regole ruolo attive. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: motore di calcolo — 10 dicembre 2026
+
+- Nuovo pacchetto `backend/app/modules/ruolo/pratiche/`: calcolo del dovuto per
+  pratica (netti, maggiorazione, interessi, acconto, bollettino per centri di costo,
+  piano rate) con i due metodi degli interessi, `ufficio_tributi` e `regole_gaia`.
+- Verificato contro il motore JS dell'app su 43 casi (29 pratiche reali anonime e
+  14 varianti): stessi importi al centesimo e stessi avvisi.
+- 16 pratiche su 29 del registro, ricalcolate oggi, non danno più il totale
+  salvato: all'import si congelano i totali originali. Dettagli in
+  `PRATICHE_TRIBUTI_MOTORE.md`.
 
 ## Pratiche tributi: analisi dell'app esterna — 10 dicembre 2026
 

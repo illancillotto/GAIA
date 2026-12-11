@@ -12,7 +12,7 @@ from app.models.catasto_phase1 import CatComune
 from app.modules.ruolo.notice_register_models import NoticeDocument
 from app.modules.ruolo.routes import scarichi_invii_routes
 from app.modules.ruolo.scarichi import attachments, document, recipients, reduction, register
-from app.modules.ruolo.scarichi.models import ScarichiPayer
+from app.modules.ruolo.scarichi.models import ScarichiPayer, ScarichiYear
 from app.modules.utenze.contact_models import AnagraficaElectronicContact as Contact
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaSubject
 
@@ -142,6 +142,42 @@ def test_details_maps_and_archives_are_matched_to_payers(api):
     api.call("GET", f"/attachments/{uuid4()}/pdf", 404)
 
 
+def test_personal_tax_code_wrapped_in_its_cell_is_read():
+    payers = {PERSON: None, TOWN: None}
+    wrapped = f"Dettaglio aree\n{PERSON[:15].lower()}\n{PERSON[15:].lower()}\nOfficina"
+    assert attachments._detail_match(wrapped, payers) == (PERSON, None)
+    split_number = f"{TOWN[:6]}\n{TOWN[6:]}"  # digits of two cells are not a tax code
+    assert attachments._detail_match(split_number, payers)[0] is None
+
+
+def test_files_are_shared_by_every_year_and_can_come_back(api):
+    api.approved(2023)
+    api.approved(2024)
+    detail = ("Comune_Finto_Dettaglio_aree.pdf", pdf(f"Dettaglio aree {TOWN}"))
+    first = ("Comune_Finto.pdf", pdf("Mappa"))
+    send(api, detail, first, year=2024)
+    send(api, detail, first, year=2023)  # the same files are not stored twice
+    assert by_name(api, 2023) == by_name(api, 2024) and len(by_name(api, 2023)) == 2
+    for year in (2023, 2024):
+        rows = api.call("GET", f"/years/{year}/recipients")["items"]
+        town = next(row for row in rows if row["tax_code"] == TOWN)
+        assert town["attachments"] == {"detail": 1, "map": 1, "other": 0}
+
+    # A new map sent from another year replaces the old one; the old one can come back.
+    send(api, ("Comune_Finto.pdf", pdf("Mappa nuova")), year=2023)
+    newer = by_name(api)["Comune_Finto.pdf"]
+    assert newer["year"] == 2023 and newer["tax_code"] == TOWN
+    send(api, first)
+    back = by_name(api)["Comune_Finto.pdf"]
+    assert back["id"] != newer["id"] and back["tax_code"] == TOWN and len(by_name(api)) == 2
+
+    # A closed year does not freeze the files of the others.
+    with api.session() as db:
+        db.get(ScarichiYear, 2024).closed = True
+        db.commit()
+    assert api.call("DELETE", f"/attachments/{back['id']}")["superseded_by"] == back["id"]
+
+
 def test_upload_limits_and_unreadable_maps(api, monkeypatch):
     api.approved(2024)
     monkeypatch.setattr(scarichi_invii_routes, "MAX_FILE", 10)
@@ -201,7 +237,7 @@ def test_finalized_notice_freezes_attachments_and_enters_the_register(api):
     )
     notice = _final_notice(api)
     assert notice["notice_number"].startswith("2") and notice["notice_number"].endswith("2400001")
-    assert [row["kind"] for row in notice["attachments"]] == ["detail", "map"]
+    assert [row["kind"] for row in notice["attachments"]] == ["map", "detail"]
     text = api.call("GET", f"/notices/{notice['id']}/pdf").text
     assert (
         f"ACCERTAMENTO N. {notice['notice_number']}" in text
@@ -215,10 +251,13 @@ def test_finalized_notice_freezes_attachments_and_enters_the_register(api):
         ]
     )
     assert "congelato" in api.call("DELETE", f"/attachments/{frozen}", 409)["detail"]
-    # A frozen file is never superseded by a new upload with the same name.
+    # A new map replaces the frozen one for the next notices, not for this one.
+    before = [row["sha256"] for row in notice["attachments"]]
     send(api, ("Comune_Finto.pdf", pdf("Mappa nuova")))
     with api.session() as db:
-        assert len(attachments.frozen(db, UUID(notice["id"]))) == 2
+        assert [row.sha256 for row in attachments.frozen(db, UUID(notice["id"]))] == before
+        current = [row.sha256 for row in attachments.active_for(db, TOWN)]
+    assert len(current) == 2 and current[0] != before[0] and current[1] == before[1]
 
     protocol = api.call("PUT", f"/notices/{notice['id']}/protocol", json={"reference": "7/2026"})
     assert protocol["register_document_id"]
@@ -375,7 +414,7 @@ def test_attachments_over_the_pec_budget_are_reduced_when_frozen(api, monkeypatc
 
     monkeypatch.setattr(reduction, "shrink", fake_shrink)
     notice = _final_notice(api)
-    detail, mappa = notice["attachments"]
+    mappa, detail = notice["attachments"]
     assert "150 dpi" not in (detail["match_note"] or "")
     assert "150 dpi" in mappa["match_note"] and mappa["tax_code"] == TOWN
     assert mappa["pages"] == 3

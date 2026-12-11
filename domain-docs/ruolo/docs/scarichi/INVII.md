@@ -20,7 +20,11 @@ Online. Nessun canale viene duplicato: ogni canale accetta una seconda sorgente.
 
 ## Flusso
 
-1. **Allegati.** Si caricano mappe e dettagli aree dell'annualità (PDF o ZIP).
+1. **Allegati.** Planimetrie e dettagli aree (PDF o ZIP) sono gli stessi ogni anno:
+   si caricano una volta, da un'annualità qualsiasi, e valgono per gli avvisi di
+   tutti gli anni. Un file nuovo con lo stesso nome sostituisce il precedente negli
+   avvisi futuri; quelli definitivi conservano i file congelati. Ricaricare un file
+   ritirato o sostituito lo rimette in uso.
    GAIA legge il CF/P.IVA nel testo del dettaglio aree; la mappa si abbina al
    dettaglio dallo stesso nome file. I casi non risolti restano da assegnare a mano.
 2. **Destinatari.** Ogni contribuente si collega a un soggetto Utenze per CF/P.IVA.
@@ -59,7 +63,7 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | Metodo e percorso | Permesso | Uso |
 | --- | --- | --- |
 | `POST /years/{year}/attachments` | manage | Carica PDF o ZIP (multipart `files`), abbina e risponde con l'esito per file |
-| `GET /years/{year}/attachments` | view | Elenco senza contenuto |
+| `GET /years/{year}/attachments` | view | Elenco senza contenuto, uguale per ogni anno |
 | `GET /attachments/{id}/pdf` | view | PDF dell'allegato |
 | `PUT /attachments/{id}` | manage | Assegna a mano `tax_code` e `kind` |
 | `DELETE /attachments/{id}` | manage | Ritira un allegato non ancora congelato |
@@ -117,7 +121,7 @@ non cambia.
 | Tema | Regola |
 | --- | --- |
 | Bozza | `POST /ruolo/scarichi/notices/{id}/pec` con `channel` (`pec` o `email`), `account_id`, `template_id`, `recipient`, `subject`, `body` facoltativi; una sola comunicazione aperta per avviso e canale |
-| Allegati | Avviso GAIA come documento principale, poi i file congelati nell'ordine (`01_…`, `02_…`); limite 60 allegati, 100 MiB, 400 pagine (ruolo: 10, 32 MiB, 200) |
+| Allegati | Avviso GAIA come documento principale, poi i file congelati nell'ordine della lettera, planimetria (Allegato 1) e dettaglio (Allegato 2) (`01_…`, `02_…`); limite 60 allegati, 100 MiB, 400 pagine (ruolo: 10, 32 MiB, 200) |
 | Blocchi | Avviso non definitivo o annullato, protocollo o voce del Registro assenti, PDF o allegati alterati; per la PEC contribuente senza PEC o PEC Utenze diversa ("PEC da decidere") |
 | Destinatario PEC | PEC del contribuente dell'ultima annualità dell'avviso, ricontrollata a verifica, approvazione e invio |
 | Email | Solo cortesia; destinatario predefinito l'email attiva in Utenze |
@@ -174,7 +178,7 @@ ruolo: cambia solo la creazione.
   Senza via, comune, CAP a 5 cifre e provincia a 2 lettere l'avviso resta in
   «Indirizzo da rivedere»; la correzione richiede comunque CAP e provincia.
 - **Documento spedito.** Un solo PDF: avviso, poi gli allegati congelati
-  nell'ordine dell'avviso (dettaglio aree, mappe, altri). Ogni pagina diversa da
+  nell'ordine dell'avviso (planimetria, dettaglio aree, altri). Ogni pagina diversa da
   A4 è scalata su A4 verticale mantenendo le proporzioni; le pagine orizzontali
   (le mappe A2 di QGIS) sono ruotate di un quarto per usare il lato lungo. Con
   `include_maps: false` le mappe restano fuori dal lotto. Nessuna compressione
