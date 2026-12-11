@@ -154,3 +154,25 @@ avvisi della copia locale (inCASS al 20/09/2026): 28 importate e 1 doppione; 88
 righe su 104 collegate al loro avviso (5 sono AdE-R). Righe da rivedere: 10 con importi diversi (8
 per un centesimo di arrotondamento, 2 per uno sgravio), 9 avvisi 2018-2022 assenti
 dalla copia locale, 2 righe 2025 senza numero.
+
+## Documenti da stampare
+
+Quinta fase della tappa 1: `GET /ruolo/pratiche/{id}/documenti/{tipo}`
+(`ruolo.tributi.view`) restituisce il PDF di `istanza` (rateizzazione), `ricevuta`
+(consegna) o `riepilogo` (calcolo e piano rate). Testi e impaginazione sono quelli
+dell'app dell'ufficio.
+
+- I PDF si generano a richiesta con Chromium, come gli avvisi, e non si archiviano:
+  l'originale è la copia firmata. Si stampano i dati salvati, senza ricalcolare. Una
+  pratica confermata usa la fotografia di intestatario e richiedente in `atto_json`.
+- Bozze e pratiche annullate portano la filigrana `BOZZA` o `ANNULLATA`.
+- Le fasce delle rate si leggono dai parametri della pratica, non dal testo.
+- `istanza.bollettino` (numero del bollettino) e `notifica` sulla riga (data e
+  modalità) li scrive l'ufficio; i campi mancanti restano vuoti, da compilare a penna.
+- La ricevuta segna «per conto di» anche quando il richiedente ha un codice fiscale
+  diverso da quello del contribuente; l'app guardava solo la qualità dichiarata.
+- Le pratiche importate dall'app non si ristampano (409): il registro ne conserva
+  solo i totali e un ricalcolo darebbe importi diversi da quelli consegnati.
+
+Codice: `documenti_dati.py` (dati), `documenti_modelli.py` (testi),
+`documenti_layout.py` (impaginazione), `documenti_pdf.py` (stampa).
