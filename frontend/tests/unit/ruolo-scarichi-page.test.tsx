@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ScarichiPage from "@/app/ruolo/scarichi/page";
 import { euro, message, statusLabel } from "@/components/ruolo/scarichi/shared";
+import { YearDetail } from "@/components/ruolo/scarichi/year-detail";
 
 const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), uploadScarichi: vi.fn(), downloadScarichi: vi.fn() }));
 const session = vi.hoisted(() => vi.fn());
@@ -63,7 +64,7 @@ beforeEach(() => {
 
 function showYears() {
   render(<ScarichiPage />);
-  fireEvent.click(screen.getByRole("tab", { name: "Annualità" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Gestione dati" }));
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -99,11 +100,22 @@ describe("access", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("non autorizzato");
   });
 
-  it("shows no command to a read-only user", async () => {
-    grant("view");
+  it("keeps the source data to those who approve", () => {
+    for (const keys of [["view"], ["view", "manage"]]) {
+      grant(...keys);
+      render(<ScarichiPage />);
+      const tabs = within(screen.getByRole("tablist", { name: "Sezioni scarichi" })).getAllByRole("tab");
+      expect(tabs.map((tab) => tab.textContent)).toEqual(["Prepara gli avvisi", "Riparto", "Avvisi"]);
+      cleanup();
+    }
+  });
+
+  it("shows no command on a year to a read-only user", async () => {
+    const access = { token: "token", canManage: false, canApprove: false };
+    const year = () => render(<YearDetail access={access} year={2024} revision={0} onChange={vi.fn()} />);
     responses["/years/2024"] = { ...DETAIL, act_reference: null, amount_source: null };
-    await openYear();
-    expect(screen.getByText("Non indicato")).toBeInTheDocument();
+    year();
+    expect(await screen.findByText("Non indicato")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Salva|Crea|Calcola|Copia/ })).toBeNull();
     for (const view of ["Importazione", "Superfici", "Contribuenti", "Bacini e indici", "Riparti"]) {
       fireEvent.click(screen.getByRole("tab", { name: view }));
@@ -112,8 +124,8 @@ describe("access", () => {
     }
     cleanup();
     responses["/years/2024"] = DETAIL;
-    await openYear();
-    expect(screen.getByText("Atto finto")).toBeInTheDocument();
+    year();
+    expect(await screen.findByText("Atto finto")).toBeInTheDocument();
   });
 });
 
@@ -136,36 +148,10 @@ describe("years", () => {
     await sent("POST", "/years", { year: 2031 });
   });
 
-  it("previews the drafts of the selected years and creates them one by one", async () => {
-    showYears();
-    const prepare = await screen.findByRole("button", { name: "Prepara le bozze degli avvisi" });
-    expect(prepare).toBeDisabled();
-    fireEvent.click(screen.getByLabelText("Seleziona 2024"));
-    api.sendScarichi.mockRejectedValueOnce(new Error("Annualità chiusa"));
-    fireEvent.click(prepare);
-    expect(await screen.findByText("Annualità chiusa")).toBeInTheDocument();
-    const item = { tax_code: "RSSMRA80A01H501U", name: "Rossi Mario", category: "privato", years: [2021, 2024], total: "30", state: "new", reason: null };
-    const plan = { years: [2021, 2024], layout: "separate", skipped: [{ tax_code: "00000000022", name: "Ente Strade", reason: "2024: posizione sospesa (riesame)" }], items: [
-      item,
-      { ...item, tax_code: "80000000011", name: "Comune Finto", category: "comune", years: [2024], state: "existing" },
-      { ...item, tax_code: "00000000033", name: "Ditta", category: null, years: [2024], state: "conflict", reason: "Esiste già un avviso attivo" },
-      { ...item, tax_code: "00000000044", name: "Altra Ditta", years: [2024] },
-    ] };
-    fireEvent.change(screen.getByLabelText("Impaginazione degli avvisi"), { target: { value: "separate" } });
-    api.sendScarichi.mockResolvedValueOnce(plan).mockResolvedValueOnce({ items: [] }).mockRejectedValueOnce(new Error("Riparto superato"));
-    fireEvent.click(prepare);
-    const preview = await screen.findByRole("region", { name: "Anteprima degli avvisi" });
-    await sent("POST", "/notices/plan", { years: [2024], layout: "separate" });
-    expect(preview).toHaveTextContent("4 avvisi per le annualità 2021, 2024: 2 da creare");
-    for (const text of ["Bozza già pronta", "Avviso diverso già attivo", "Da classificare", "Comune", "2021, 2024", "Ente Strade: 2024: posizione sospesa (riesame)"]) expect(preview).toHaveTextContent(text);
-    fireEvent.click(screen.getByRole("button", { name: "Conferma: crea 2 bozze" }));
-    expect(await screen.findByText(/Creazione 2 di 2: bozze pronte/)).toBeInTheDocument();
-    expect(screen.getByText("Altra Ditta: Riparto superato")).toBeInTheDocument();
-    await sent("POST", "/notices", { tax_code: "RSSMRA80A01H501U", years: [2021, 2024], layout: "separate" });
-    expect(screen.queryByRole("region", { name: "Anteprima degli avvisi" })).toBeNull();
-    api.sendScarichi.mockResolvedValueOnce({ ...plan, items: [{ ...item, state: "existing" }], skipped: [] });
-    fireEvent.click(prepare);
-    expect(await screen.findByRole("button", { name: "Conferma: crea 0 bozze" })).toBeDisabled();
+  it("opens on the guided preparation of the notices", async () => {
+    render(<ScarichiPage />);
+    expect(screen.getByRole("tab", { name: "Prepara gli avvisi" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("region", { name: "Prepara gli avvisi" })).toBeInTheDocument();
   });
 
   it("handles an empty archive and loading errors", async () => {
@@ -187,8 +173,9 @@ describe("years", () => {
   it("edits data, verifies, authorizes, closes and copies", async () => {
     await openYear();
     const form = screen.getByRole("form", { name: "Salva dati annualità" });
+    expect(within(form).queryByLabelText(/Testo dell'avviso|Modalità di pagamento/)).toBeNull();
     fill(form, { "Motivo della modifica": "rettifica", "Importo da ripartire (€, senza separatore delle migliaia)": "2100,50" });
-    await sent("PATCH", "/years/2024", { amount: "2100.50", amount_source: "Excel", act_reference: "Atto finto", reason: "rettifica", notice_text: null, notice_text_ente: null, notice_text_privato: null, payment_text: null });
+    await sent("PATCH", "/years/2024", { amount: "2100.50", amount_source: "Excel", act_reference: "Atto finto", reason: "rettifica" });
     await confirm("Segna dati verificati");
     await sent("POST", "/years/2024/verify", { reason: "motivo" });
     await confirm("Autorizza avvisi", "nota", "Atto o nota dell'ufficio");
@@ -315,34 +302,25 @@ describe("year archive", () => {
 });
 
 describe("positions and notices", () => {
-  it("prepares drafts payer by payer and keeps failures apart", async () => {
+  it("shows every payer across the years, without preparing drafts", async () => {
     showYears();
     fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
     expect(screen.getByText("Caricamento posizioni...")).toBeInTheDocument();
     expect(await screen.findByText("Bozza: riparto superato, da annullare e rigenerare")).toBeInTheDocument();
     expect(screen.getByText("Nessun riparto approvato", { exact: false })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Seleziona i visibili" }));
-    fireEvent.click(screen.getByRole("button", { name: "Azzera selezione" }));
-    fireEvent.click(screen.getByLabelText("Seleziona Comune Finto"));
-    fireEvent.click(screen.getByLabelText("Seleziona Ente Strade"));
-    const year = screen.getByLabelText("Anno 2024");
-    fireEvent.click(year); fireEvent.click(year); fireEvent.click(year);
-    fireEvent.change(screen.getByLabelText("Formato avvisi"), { target: { value: "cumulative" } });
-    api.sendScarichi.mockRejectedValueOnce(new Error("posizione sospesa"));
-    fireEvent.click(screen.getByRole("button", { name: "Prepara bozze per 2 contribuenti" }));
-    expect(await screen.findByText("1 pronti, 1 non preparati.")).toBeInTheDocument();
-    expect(screen.getByText("80000000011: posizione sospesa")).toBeInTheDocument();
-    await sent("POST", "/notices", { tax_code: "00000000022", years: [2024], layout: "cumulative" });
+    expect(screen.queryByRole("button", { name: /Prepara.*bozze/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Cerca contribuente"), { target: { value: "strade" } });
-    expect(screen.queryByLabelText("Seleziona Comune Finto")).toBeNull();
+    expect(screen.queryByText("Comune Finto")).toBeNull();
+    expect(screen.getByText("Ente Strade")).toBeInTheDocument();
   });
 
-  it("shows read-only positions and their loading error", async () => {
-    grant("view");
+  it("offers no import without the manage permission and reports a loading error", async () => {
+    grant("view", "approve");
     showYears();
+    expect(await screen.findByRole("button", { name: "2024" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Calcola le annualità selezionate" })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
-    await screen.findByLabelText("Anno 2024");
-    expect(screen.queryByLabelText("Formato avvisi")).toBeNull();
+    await screen.findByLabelText("Cerca contribuente");
     expect(screen.queryByRole("group", { name: "Importi già richiesti" })).toBeNull();
     cleanup();
     responses["/matrix"] = new Error("rete");

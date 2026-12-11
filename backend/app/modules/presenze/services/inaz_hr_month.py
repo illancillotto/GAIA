@@ -19,6 +19,17 @@ COLUMNS = {
     "giornate": "id_riga rapporto giorno stato orario_programmato orario_effettivo",
     "movimenti": "id_riga rapporto giorno id_causale causale quantita unita divisore forzatura",
 }
+# Datasets read only by the reconciliation, not by the monthly snapshot.
+CATALOGS = {
+    "orari": "id_orario codice descrizione",
+    "causali": "id_causale codice descrizione codice_inaz",
+    "timbrature": "id_riga rapporto giorno minuto verso verso_assegnato tipo",
+    "anomalie": "id_riga rapporto giorno codice dalle alle nascosta_self_service",
+    "spettanze": "id_riga rapporto anno mese istituto spettanza_base spettanza_aggiuntiva spettanza_altra decurtazione fruito",
+    "variazioni_spettanza": "id_riga rapporto istituto inizio segno minuti giorni",
+    "contatori": "id_riga rapporto contatore tipo causale giorno quantita unita",
+    "conti": "id_contatore codice descrizione",
+}
 GROUPS = {
     "I": "impiegati",
     "Q": "impiegati",
@@ -43,7 +54,7 @@ def month_bounds(month):
 
 
 async def read_dataset(service, dataset, bounds):
-    columns = COLUMNS[dataset].split()
+    columns = (COLUMNS | CATALOGS)[dataset].split()
     template = (SQL / f"{dataset}.sql").read_text()
     last = 0
     values = []

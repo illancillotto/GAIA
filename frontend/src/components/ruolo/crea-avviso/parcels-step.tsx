@@ -2,9 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 
-import type { ConflictReason, DraftOut, ParcelConflict, ParcelOption } from "@/types/ruolo-crea-avviso";
+import type { ConflictReason, DraftOut, ParcelConflict, ParcelOption, TariffOptions } from "@/types/ruolo-crea-avviso";
 
-import { LinesPanel } from "./lines-panel";
+import { LinesPanel, NO_OPTIONS } from "./lines-panel";
 import { Card, decimal, ErrorNote, Table, useResource, type Access } from "./shared";
 import type { LinePatch, LineState } from "./state";
 
@@ -36,6 +36,7 @@ type Props = {
 export function ParcelsStep({ access, anno, lines, preview, onAdd, onRemove, onUpdate }: Props) {
   const [path, setPath] = useState<string | null>(null);
   const results = useResource<ParcelOption[]>(access.token, path);
+  const options = useResource<TariffOptions>(access.token, "/tariffe");
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPath(parcelSearchPath(anno, new FormData(event.currentTarget)));
@@ -52,7 +53,8 @@ export function ParcelsStep({ access, anno, lines, preview, onAdd, onRemove, onU
       <ErrorNote error={results.error} />
       {results.data && <ParcelResults parcels={results.data} selected={selected} onAdd={onAdd} />}
     </Card>
-    <LinesPanel lines={lines} preview={preview} onRemove={onRemove} onUpdate={onUpdate} />
+    <ErrorNote error={options.error} />
+    <LinesPanel lines={lines} options={options.data ?? NO_OPTIONS} preview={preview} onRemove={onRemove} onUpdate={onUpdate} />
   </div>;
 }
 
@@ -64,7 +66,11 @@ function ParcelResults({ parcels, selected, onAdd }: { parcels: ParcelOption[]; 
 }
 
 function UtenzaCell({ parcel }: { parcel: ParcelOption }) {
-  if (!parcel.utenza) return <span className="text-amber-700">Senza utenza: indice a cura dell&apos;operatore</span>;
+  if (!parcel.utenza) {
+    return parcel.distretto
+      ? <span>Senza utenza: indice {decimal(parcel.indice_distretto, 4)} dal distretto</span>
+      : <span className="text-amber-700">Senza utenza: distretto da indicare</span>;
+  }
   const { sup_irrigabile_mq: surface, ind_spese_fisse: index, esente_0648: exempt } = parcel.utenza;
   return <span>Sup. irrigabile {decimal(surface)} mq · indice {decimal(index, 4)}{exempt ? " · esente 0648" : ""}</span>;
 }
@@ -88,7 +94,7 @@ function ParcelRow({ parcel, added, onAdd }: { parcel: ParcelOption; added: bool
     <td>{parcel.particella}</td>
     <td>{parcel.subalterno ?? "—"}</td>
     <td>{decimal(parcel.superficie_mq)}</td>
-    <td>{parcel.num_distretto ?? "—"}</td>
+    <td>{parcel.distretto ?? parcel.num_distretto ?? "—"}</td>
     <td><UtenzaCell parcel={parcel} /></td>
     <td><Availability parcel={parcel} /></td>
     <td><button type="button" className="btn-secondary" disabled={!parcel.available || added} onClick={() => onAdd(parcel)}>

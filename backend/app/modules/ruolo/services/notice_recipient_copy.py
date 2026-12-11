@@ -19,7 +19,10 @@ from app.modules.ruolo.models import (
 from app.modules.ruolo.notice_qualification import recipient_qualification
 from app.modules.ruolo.notice_register_models import NoticeDocument
 from app.modules.ruolo.services import poste_dispatch_recipient as postal
-from app.modules.ruolo.services.notice_generation import register_batch_item
+from app.modules.ruolo.services.notice_cumulative_recipients import (
+    register_recipient_copy,
+    source_reference,
+)
 from app.modules.ruolo.services.notice_recipient_retirement import retire_originals
 from app.modules.ruolo.services.payer_assignments import PAYER_KEY, load_payer
 from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict, DispatchNotFound
@@ -66,8 +69,7 @@ def load_source(db, item_id, *, lock=False):
     item = db.scalar(query.with_for_update() if lock else query)
     if item is None:
         raise DispatchNotFound("Avviso non trovato")
-    payload = item.payload_json or {}
-    origin = payload.get(COPY_KEY, payload.get("heir_delivery", {})).get("source_item_id")
+    origin = source_reference(db, item.payload_json or {})
     return _load_original(db, UUID(origin), lock=lock) if origin else _validate_original(db, item)
 
 
@@ -234,7 +236,7 @@ def _publish(db, copy, path, digest, actor_id):
     )
     db.add(item)
     db.flush()
-    register_batch_item(db, item, preview_only=False)
+    register_recipient_copy(db, item, copy)
     return item
 
 

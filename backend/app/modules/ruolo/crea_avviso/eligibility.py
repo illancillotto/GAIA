@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.catasto_phase1 import CatParticella, CatUtenzaIrrigua
 from app.modules.catasto.services.dashboard_queries import active_capacitas_batch_id
+from app.modules.ruolo.crea_avviso import districts
 from app.modules.ruolo.crea_avviso import eligibility_conflicts as rule2
 from app.modules.ruolo.crea_avviso.errors import NotFound
 from app.modules.ruolo.crea_avviso.models import ACTIVE_STATUSES, RuoloCreatedNotice
@@ -184,7 +185,9 @@ def _with_conflicts(
     db: Session, anno: int, parcels: list[CatParticella], exclude_draft_id: UUID | None = None
 ) -> list[ParcelOption]:
     utenze = _utenze(db, anno, [parcel.id for parcel in parcels])
-    options = [_option(parcel, utenze.get(parcel.id)) for parcel in parcels]
+    options = districts.with_districts(
+        db, anno, [_option(parcel, utenze.get(parcel.id)) for parcel in parcels]
+    )
     holders = rule2.ruolo_holders(db, anno, options) + rule2.draft_holders(
         db, anno, exclude_draft_id
     )
