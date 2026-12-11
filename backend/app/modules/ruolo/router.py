@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.modules.ruolo.routes.campaign_2021_routes import router as campaign_2021_router
 from app.modules.ruolo.routes.crea_avviso_routes import router as crea_avviso_router
 from app.modules.ruolo.routes.import_routes import router as import_router
+from app.modules.ruolo.routes.morosi_routes import router as morosi_router
 from app.modules.ruolo.routes.notice_confirmation_routes import router as notice_confirmation_router
 from app.modules.ruolo.routes.notice_cumulative_routes import router as notice_cumulative_router
 from app.modules.ruolo.routes.notice_document_routes import router as notice_document_router
@@ -54,6 +55,7 @@ router.include_router(poste_dispatch_router)
 router.include_router(notice_import_router)
 router.include_router(notice_files_router)
 router.include_router(notice_register_router)
+router.include_router(morosi_router)
 router.include_router(registered_mail_router)
 router.include_router(registered_mail_document_router)
 router.include_router(solleciti_workspace_router)

@@ -1,5 +1,12 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Avvisi morosi — 11 dicembre 2026
+
+- Nuova pagina `/ruolo/morosi`: contribuenti con avvisi ordinari scaduti e non pagati,
+  residuo aggiornato da inCASS, atti già inviati, notifica, STEP, decesso e aventi causa.
+- Filtri per anno, situazione dell'atto e importo; dalla scheda si apre l'atto del
+  registro. Sola lettura, nessuna tabella nuova. Regole in `AVVISI_MOROSI.md`.
+
 ## Import degli Atti 2023 nel Registro avvisi — 11 dicembre 2026
 
 - In **Notifiche e recupero (STEP) → Importazioni** si carica il CSV degli avvisi morosi
@@ -10,7 +17,6 @@
 - Dopo gli atti si caricano le distinte di spedizione e poi si cercano PDF e cartoline
   sul NAS: abbinamento automatico solo con numero e nominativo uguali, gli altri casi
   in una coda **Da abbinare**. I PDF si aprono da GAIA e restano sul NAS.
-- Ancora da fare: vista «Avvisi morosi».
   Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
 
 ## Crea avviso: completamento dell'anagrafica — 11 dicembre 2026
