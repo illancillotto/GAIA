@@ -35,8 +35,10 @@ Decisione del 10/12/2026: la pratica sceglie il metodo con `metodo_interessi`.
 Maggiorazione, acconto e rateizzazione sono identici nei due metodi. La
 rateizzazione usa sempre Euribor 3M + 2,5% (Delibera CdA 131/2023).
 
-Ancora da collegare: la lettura di `tasso_regole_gaia` dalle `RuoloTributiCalculationPolicy`
-avverrà con i parametri versionati (fase successiva).
+`tasso_regole_gaia` si legge dalle `RuoloTributiCalculationPolicy` attive per
+l'anno del ruolo (vedi «Parametri versionati ed Euribor 3M»); i ruoli senza anno
+(AdE-R, bollettini) o senza regola non hanno tasso e il metodo `regole_gaia` lo
+segnala con un avviso sulla riga.
 
 ## Differenza voluta rispetto all'app
 
@@ -69,3 +71,44 @@ sono cambiati parametri o serie Euribor dopo il salvataggio.
 Conseguenza per l'import (decisione 3): le pratiche esistenti si importano con i
 totali e il bollettino salvati, congelati; il ricalcolo con i parametri correnti
 resta un confronto separato e non sovrascrive l'originale.
+
+## Parametri versionati ed Euribor 3M
+
+Seconda fase della tappa 1. Tabelle (migrazione `20261211_1000`):
+
+- `ruolo_pratiche_parametri`: una riga per versione, valida da `valido_dal` fino
+  alla successiva. Il contenuto (`config`) è quello di `ParametriConfig` in
+  `pratiche/schemas.py`: spread, base, spese e spread delle rate, tolleranza
+  Euribor, fasce e, per ruolo, scadenza, Euribor salvato, maggiorazione e
+  interessi. Le versioni non si modificano: una correzione è una nuova versione,
+  così ogni pratica si potrà ricalcolare con i parametri con cui è nata.
+- `ruolo_pratiche_euribor_3m`: un valore per data (frazione, 6 decimali) con la
+  fonte. Si inserisce o corregge a mano, come nell'app.
+
+Servizi: `parametri_store.py` (versioni, versione in vigore a una data, tassi
+«regole GAIA» per ruolo, conversione per il motore con `parametri_motore`) ed
+`euribor_store.py` (serie, valore a mano, import).
+
+API sotto `/ruolo/pratiche`, permessi esistenti del Ruolo:
+
+| Metodo e percorso | Permesso |
+|---|---|
+| `GET /parametri`, `GET /parametri/vigenti?data=` | `ruolo.tributi.view` |
+| `POST /parametri`, `POST /parametri/import-legacy` | `ruolo.tributi.admin` |
+| `GET /euribor-3m` | `ruolo.tributi.view` |
+| `PUT /euribor-3m/{data}` | `ruolo.tributi.manage_status` |
+| `DELETE /euribor-3m/{data}`, `POST /euribor-3m/import-legacy` | `ruolo.tributi.admin` |
+
+`/parametri/vigenti` restituisce anche il tasso «regole GAIA» di ogni ruolo
+(Euribor 6M + delibera della regola attiva per quell'anno, in frazione).
+
+Avvio: si importano una volta `parametri.json` del registro dell'app
+(`config`, con la data da cui vale) e il contenuto di `euribor_3m.js` (lista
+`serie`). L'import Euribor scarta i punti senza data o valore numerico o fuori
+intervallo, a parità di data tiene l'ultimo e lascia invariati i valori già
+uguali, fonte compresa. Il test `test_parametri_api.py` verifica che parametri e
+serie letti dal DB diano al motore gli stessi totali dell'oracolo.
+
+Aperto: l'aggiornamento automatico della serie. La BCE pubblica per l'Euribor 3M
+solo la media mensile; i valori giornalieri dell'app vengono da euribor-rates.eu
+e si aggiornano a mano. Da chiarire con il collega come li aggiorna oggi (punto A3).

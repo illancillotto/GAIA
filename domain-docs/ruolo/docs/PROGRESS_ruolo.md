@@ -1,5 +1,14 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Pratiche tributi: parametri versionati ed Euribor 3M — 11 dicembre 2026
+
+- Nuove tabelle `ruolo_pratiche_parametri` (versioni con data di validità, non
+  modificabili) e `ruolo_pratiche_euribor_3m` (serie con fonte), migrazione
+  `20261211_1000`.
+- API `/ruolo/pratiche/parametri` e `/ruolo/pratiche/euribor-3m`, con import di
+  `parametri.json` ed `euribor_3m.js` dell'app; il tasso «regole GAIA» di ogni
+  ruolo si legge dalle regole ruolo attive. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
 ## Pratiche tributi: motore di calcolo — 10 dicembre 2026
 
 - Nuovo pacchetto `backend/app/modules/ruolo/pratiche/`: calcolo del dovuto per
