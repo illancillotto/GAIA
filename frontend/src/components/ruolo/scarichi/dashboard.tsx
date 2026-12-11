@@ -42,7 +42,7 @@ type Status = { label: string; tone: keyof typeof TONES; tip: string };
 
 export function yearStatus(row: ScarichiYear): Status {
   const approved = row.runs.find((run) => run.id === row.approved_run_id);
-  if (row.areas === 0) return { label: "Dati mancanti", tone: "idle", tip: "Nessuna superficie: carica l'Excel dalla scheda Annualità." };
+  if (row.areas === 0) return { label: "Dati mancanti", tone: "idle", tip: "Nessuna superficie: carica l'Excel da Gestione dati, Annualità." };
   if (row.unverified > 0) return { label: `${row.unverified} da verificare`, tone: "warn", tip: "Superfici o indici copiati o modificati: vanno segnati come verificati prima dell'approvazione." };
   if (row.scope === "private" && row.unclassified > 0) return { label: `${row.unclassified} da classificare`, tone: "warn", tip: "Indica nel dettaglio chi è Comune, altro ente o privato." };
   if (approved) return { label: `Approvato v${approved.version}`, tone: "done", tip: "Il riparto approvato è la base degli avvisi." };

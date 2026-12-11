@@ -37,7 +37,7 @@ export function useYearStatus(token: string, state: WizardState, ratesRevision: 
     rate,
     ratesLoaded: rates.data !== null,
     ratesError: rates.error,
-    ready: yearOk && rate !== null,
+    ready: yearOk && rate !== null && rate.aliquota_0985 !== null,
   };
 }
 

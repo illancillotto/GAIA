@@ -153,7 +153,7 @@ describe("layout navigation helpers", () => {
     expect(canAccessOperatorDashboard(viewer)).toBe(true);
     expect(getAdminNavigationItems(admin).map((item) => item.label)).toEqual([
       "Utenti GAIA",
-      "Cruscotto operatori",
+      "Cruscotto operatori (Dati WhiteCompany)",
     ]);
     expect(getAdminNavigationItems(buildUser()).length).toBe(0);
     expect(canAccessOperatorDashboard(buildUser())).toBe(false);
@@ -167,6 +167,13 @@ describe("layout navigation helpers", () => {
     expect(sidebarState.currentModuleLabel).toBe("Utenti GAIA");
     expect(sidebarState.canManageGaiaUsers).toBe(true);
     expect(sidebarState.canAccessOperatorDashboard).toBe(true);
+  });
+
+  test("marks only one administration entry as current", () => {
+    const [users, operators] = getModuleSections({ currentModuleKey: "gaia" })[0].items;
+    expect(users).toMatchObject({ href: "/gaia/users", aliases: ["/gaia/users/attivita"] });
+    expect(users.match).not.toBe("prefix");
+    expect(operators.href).toBe("/gaia/users/operatori-cruscotto");
   });
 
   test("keeps the administrative Presenze export link in the module sidebar", () => {
