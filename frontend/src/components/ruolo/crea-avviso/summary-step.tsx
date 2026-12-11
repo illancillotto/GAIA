@@ -72,7 +72,7 @@ function SummaryHeader({ draft }: { draft: DraftOut }) {
   return <dl className="grid gap-2 text-sm md:grid-cols-3">
     <div><dt className="text-slate-500">Contribuente</dt><dd>{draft.subject.display_name} ({subjectCode(draft.subject)})</dd></div>
     <div><dt className="text-slate-500">Anno tributario</dt><dd>{draft.anno_tributario}</dd></div>
-    <div><dt className="text-slate-500">Aliquote 0648 / 0985</dt><dd>{decimal(draft.aliquota_0648, 6)} / {decimal(draft.aliquota_0985, 6)}</dd></div>
+    <div><dt className="text-slate-500">Aliquote 0648 / 0985</dt><dd>{decimal(draft.aliquota_0648, 8)} / {decimal(draft.aliquota_0985, 8)}</dd></div>
   </dl>;
 }
 

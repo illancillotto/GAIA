@@ -72,6 +72,13 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const sent = (method: string, path: string, body?: unknown) => waitFor(() => expect(api.sendScarichi).toHaveBeenCalledWith("token", method, path, body ?? expect.anything()));
 
+/** The page opens on «Prepara gli avvisi»: these tests start from the Riparto tab. */
+function showRiparto() {
+  render(<ScarichiPage />);
+  const tab = screen.queryByRole("tab", { name: "Riparto" });
+  if (tab) fireEvent.click(tab);
+}
+
 function tile(year: number) {
   return within(screen.getByRole("article", { name: `Annualità ${year}` }));
 }
@@ -105,7 +112,7 @@ describe("helpers", () => {
 
 describe("dashboard", () => {
   it("prepares the missing years with one click", async () => {
-    render(<ScarichiPage />);
+    showRiparto();
     expect(await screen.findAllByText("Annualità non predisposta", { exact: false })).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Predisponi 2022, 2023" }));
     await sent("POST", "/years", { year: 2022 });
@@ -113,7 +120,7 @@ describe("dashboard", () => {
   });
 
   it("previews while typing, saves, calculates and approves", async () => {
-    render(<ScarichiPage />);
+    showRiparto();
     const year = await screen.findByLabelText("Cifra da ripartire 2024");
     expect(year).toHaveValue("2.000,00");
     expect(await tile(2024).findByText("3 su 3")).toBeInTheDocument();
@@ -143,7 +150,7 @@ describe("dashboard", () => {
   });
 
   it("verifies data, switches to private payers and calculates without changes", async () => {
-    render(<ScarichiPage />);
+    showRiparto();
     await screen.findByRole("article", { name: "Annualità 2021" });
     expect(tile(2021).getByLabelText("Cifra da ripartire 2021")).toHaveValue("");
     fireEvent.click(tile(2021).getByRole("button", { name: "Segna verificati" }));
@@ -160,7 +167,7 @@ describe("dashboard", () => {
   });
 
   it("classifies Comuni, other public bodies and private payers from the detail", async () => {
-    render(<ScarichiPage />);
+    showRiparto();
     fireEvent.change(await screen.findByLabelText("Cifra da ripartire 2021"), { target: { value: "2000" } });
     expect(await tile(2021).findByText("Quota pubblici")).toBeInTheDocument();
     fireEvent.click(tile(2021).getByRole("button", { name: "2021" }));
@@ -181,7 +188,7 @@ describe("dashboard", () => {
 
   it("shows the approved run or a hint when nothing is previewed", async () => {
     grant("view");
-    render(<ScarichiPage />);
+    showRiparto();
     fireEvent.click(await screen.findByRole("button", { name: "2025" }));
     const detail = within(await screen.findByRole("region", { name: "Dettaglio 2025" }));
     expect(await detail.findByText("Ente Strade")).toBeInTheDocument();
@@ -197,7 +204,7 @@ describe("dashboard", () => {
       throw new Error("riparto illeggibile");
     });
     cleanup();
-    render(<ScarichiPage />);
+    showRiparto();
     fireEvent.click(await screen.findByRole("button", { name: "2025" }));
     expect(await screen.findByText("riparto illeggibile")).toBeInTheDocument();
   });
@@ -205,7 +212,7 @@ describe("dashboard", () => {
   it("lets an editor calculate the saved amount and see proposals without saving them", async () => {
     grant("view", "manage");
     years = [PRIVATE, { ...BASE, closed: true }];
-    render(<ScarichiPage />);
+    showRiparto();
     await screen.findByRole("article", { name: "Annualità 2024" });
     expect(screen.queryByLabelText("Fonte 2024")).toBeNull();
     fireEvent.click(await tile(2024).findByRole("button", { name: "Calcola" }));
@@ -226,7 +233,7 @@ describe("dashboard", () => {
       return {};
     });
     years = [BASE];
-    render(<ScarichiPage />);
+    showRiparto();
     const input = await screen.findByLabelText("Cifra da ripartire 2024");
     await waitFor(() => expect(api.sendScarichi).toHaveBeenCalledTimes(1));
     fireEvent.change(input, { target: { value: "3000" } });

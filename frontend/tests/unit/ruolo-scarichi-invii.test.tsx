@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ScarichiPage from "@/app/ruolo/scarichi/page";
 import { ApiError } from "@/lib/api/core";
 import { availability, UNAVAILABLE } from "@/components/ruolo/scarichi/notice-dispatch";
+import { YearDetail } from "@/components/ruolo/scarichi/year-detail";
 
 const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), uploadScarichiForm: vi.fn(), downloadScarichi: vi.fn(), previewScarichi: vi.fn() }));
 const session = vi.hoisted(() => vi.fn());
@@ -86,7 +87,7 @@ beforeEach(() => {
 
 function showYears() {
   render(<ScarichiPage />);
-  fireEvent.click(screen.getByRole("tab", { name: "Annualità" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Gestione dati" }));
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -99,7 +100,7 @@ async function openInvii() {
 }
 
 async function openNotices() {
-  showYears();
+  render(<ScarichiPage />);
   fireEvent.click(await screen.findByRole("tab", { name: "Avvisi" }));
   await screen.findByText("220262400001");
 }
@@ -179,15 +180,18 @@ describe("attachments", () => {
   });
 
   it("keeps a read-only user to the list and the preview", async () => {
-    grant("view");
+    const open = async () => {
+      render(<YearDetail access={{ token: "token", canManage: false, canApprove: false }} year={2024} revision={0} onChange={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("tab", { name: "Invii" }));
+      return { files: await screen.findByRole("region", { name: "Allegati 2024" }), recipients: await screen.findByRole("region", { name: "Destinatari 2024" }) };
+    };
     responses["/years/2024/attachments"] = { items: [] };
-    const { files } = await openInvii();
+    const { files } = await open();
     expect(await within(files).findByText("Nessun allegato.")).toBeInTheDocument();
     expect(files.querySelector("input[type=file]")).toBeNull();
     cleanup();
-    grant("view");
     responses["/years/2024/attachments"] = FILES;
-    const view = await openInvii();
+    const view = await open();
     await within(view.files).findByText("orfana.pdf");
     expect(within(view.files).queryByRole("button", { name: /Assegna|Ritira/ })).toBeNull();
     expect(within(view.recipients).queryByRole("button", { name: /Crea|Usa PEC|Usa provincia/ })).toBeNull();

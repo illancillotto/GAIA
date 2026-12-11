@@ -114,31 +114,27 @@ describe("Sidebar mobile drawer", () => {
     render(<Sidebar currentUser={admin} onLogout={vi.fn()} />);
 
     expect(screen.getByRole("link", { name: "Utenti GAIA" })).toHaveAttribute("href", "/gaia/users");
-    expect(screen.getByRole("link", { name: "Cruscotto operatori" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Cruscotto operatori (Dati WhiteCompany)" })).toHaveAttribute(
       "href",
       "/gaia/users/operatori-cruscotto",
     );
   });
 
-  test("marks the active admin quick link based on the current route", () => {
+  test("does not repeat the admin quick links inside user management", () => {
     const admin = buildUser({ role: "admin", enabled_modules: ["accessi"] });
 
-    mocks.pathname = "/gaia/users";
-    const { rerender } = render(<Sidebar currentUser={admin} onLogout={vi.fn()} />);
-
-    expect(screen.getByRole("link", { name: "Utenti GAIA" })).toHaveClass("bg-[#EAF3E8]");
-
     mocks.pathname = "/gaia/users/operatori-cruscotto";
-    rerender(<Sidebar currentUser={admin} onLogout={vi.fn()} />);
+    render(<Sidebar currentUser={admin} onLogout={vi.fn()} />);
 
-    expect(screen.getByRole("link", { name: "Cruscotto operatori" })).toHaveClass("bg-[#EAF3E8]");
+    expect(screen.queryByRole("link", { name: "Utenti GAIA" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Cruscotto operatori (Dati WhiteCompany)" })).not.toBeInTheDocument();
   });
 
   test("hides admin quick links for non-admin users", () => {
     render(<Sidebar currentUser={buildUser()} onLogout={vi.fn()} />);
 
     expect(screen.queryByRole("link", { name: "Utenti GAIA" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Cruscotto operatori" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Cruscotto operatori (Dati WhiteCompany)" })).not.toBeInTheDocument();
     const workspaceLink = screen.getByText("Apri La mia attività").closest("a");
     expect(workspaceLink).toHaveAttribute("href", "/me");
     expect(workspaceLink).not.toHaveAttribute("aria-label");

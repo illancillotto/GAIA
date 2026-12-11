@@ -46,15 +46,16 @@ def pg_engine():
     engine = create_engine(url, connect_args={"options": f"-csearch_path={schema},public"})
     try:
         Base.metadata.create_all(engine, tables=_dependencies(), checkfirst=False)
-        migration = load_python_file(
-            str(Path(__file__).parents[3] / "alembic" / "versions"),
-            "20261210_1800_ruolo_crea_avviso.py",
-        )
+        versions = str(Path(__file__).parents[3] / "alembic" / "versions")
         with (
             engine.begin() as connection,
             Operations.context(MigrationContext.configure(connection)),
         ):
-            migration.upgrade()
+            for name in (
+                "20261210_1800_ruolo_crea_avviso.py",
+                "20261211_1700_ruolo_crea_avviso_tariffe.py",
+            ):
+                load_python_file(versions, name).upgrade()
         yield engine
     finally:
         engine.dispose()
@@ -96,4 +97,5 @@ def test_the_year_lock_runs_on_postgresql(pg_engine):
             text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted")
         ).scalar_one()
         assert held >= 1
-        assert db.execute(text("SELECT aliquota_0648 FROM ruolo_crea_avviso_rates")).scalar_one()
+        count = db.execute(text("SELECT count(*) FROM ruolo_crea_avviso_rates")).scalar_one()
+        assert count == 15

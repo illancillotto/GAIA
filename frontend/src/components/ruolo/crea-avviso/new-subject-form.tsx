@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 
 import { readCreaAvviso, sendCreaAvviso } from "@/lib/ruolo-crea-avviso-api";
-import type { SubjectCreate, SubjectOption, SubjectType } from "@/types/ruolo-crea-avviso";
+import type { SubjectCreate, SubjectDetail, SubjectOption, SubjectType } from "@/types/ruolo-crea-avviso";
 
 import { conflictSubjectId, ErrorNote, errorMessage } from "./shared";
 
@@ -34,12 +34,19 @@ export function subjectPayload(type: SubjectType, data: FormData): SubjectCreate
   return payload;
 }
 
+function saveSubject(token: string, payload: SubjectCreate, detail?: SubjectDetail): Promise<SubjectOption> {
+  return detail
+    ? sendCreaAvviso(token, "PUT", `/soggetti/${detail.subject_id}`, payload)
+    : sendCreaAvviso(token, "POST", "/soggetti", payload);
+}
+
 type Existing = { id: string; code: string };
 
 type Props = { token: string; onCreated: (subject: SubjectOption) => void; onClose: () => void };
 
-export function NewSubjectForm({ token, onCreated, onClose }: Props) {
-  const [type, setType] = useState<SubjectType>("person");
+/** Creates a subject, or completes the one in `detail` starting from its current values. */
+export function NewSubjectForm({ token, detail, onCreated, onClose }: Props & { detail?: SubjectDetail }) {
+  const [type, setType] = useState<SubjectType>(detail?.subject_type ?? "person");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<Existing | null>(null);
@@ -51,7 +58,7 @@ export function NewSubjectForm({ token, onCreated, onClose }: Props) {
     setError(null);
     setExisting(null);
     try {
-      onCreated(await sendCreaAvviso<SubjectOption>(token, "POST", "/soggetti", payload));
+      onCreated(await saveSubject(token, payload, detail));
     } catch (failure) {
       setError(errorMessage(failure));
       const id = conflictSubjectId(failure);
@@ -72,8 +79,8 @@ export function NewSubjectForm({ token, onCreated, onClose }: Props) {
     }
   }
 
-  return <form aria-label="Nuova anagrafica" onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 p-4">
-    <fieldset className="flex gap-4 text-sm">
+  return <form aria-label={detail ? "Completa anagrafica" : "Nuova anagrafica"} onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 p-4">
+    <fieldset className="flex gap-4 text-sm" disabled={detail?.type_locked}>
       <legend className="sr-only">Tipo di soggetto</legend>
       <label><input type="radio" name="subject_type" checked={type === "person"} onChange={() => setType("person")} /> Persona fisica</label>
       <label><input type="radio" name="subject_type" checked={type === "company"} onChange={() => setType("company")} /> Società o ente</label>
@@ -81,13 +88,13 @@ export function NewSubjectForm({ token, onCreated, onClose }: Props) {
     <div className="grid gap-3 md:grid-cols-2">
       {SUBJECT_FIELDS[type].map((field) => <label key={`${type}-${field.name}`} className="text-sm text-slate-700">
         {field.label}
-        <input name={field.name} required={field.required} className="form-control" />
+        <input name={field.name} required={field.required} defaultValue={String(detail?.[field.name] ?? "")} className="form-control" />
       </label>)}
     </div>
     <ErrorNote error={error} />
     {existing && <button type="button" className="btn-secondary" onClick={() => pickExisting(existing)}>Usa l&apos;anagrafica esistente</button>}
     <div className="flex gap-2">
-      <button type="submit" className="btn-primary" disabled={busy}>Crea anagrafica</button>
+      <button type="submit" className="btn-primary" disabled={busy}>{detail ? "Salva e continua" : "Crea anagrafica"}</button>
       <button type="button" className="btn-secondary" onClick={onClose}>Annulla</button>
     </div>
   </form>;

@@ -26,6 +26,8 @@ def upsert_rate(db: Session, anno: int, data: RateIn, *, actor_id: int) -> Ruolo
         db.add(rate)
     rate.aliquota_0648 = data.aliquota_0648
     rate.aliquota_0985 = data.aliquota_0985
+    if data.costo_0668 is not None:
+        rate.costo_0668 = data.costo_0668
     rate.notes = data.notes
     rate.updated_by = actor_id
     db.flush()

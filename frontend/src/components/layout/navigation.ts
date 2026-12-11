@@ -238,7 +238,7 @@ export function getAdminNavigationItems(currentUser: CurrentUser): NavigationIte
 
   return [
     item("/gaia/users", UserIcon, "Utenti GAIA", { match: "prefix" }),
-    item("/gaia/users/operatori-cruscotto", UserIcon, "Cruscotto operatori", { match: "prefix", disabled: currentUser.role === "ced" }),
+    item("/gaia/users/operatori-cruscotto", UserIcon, "Cruscotto operatori (Dati WhiteCompany)", { match: "prefix", disabled: currentUser.role === "ced" }),
   ];
 }
 
@@ -382,8 +382,8 @@ export function getModuleSections({
         {
           label: "Amministrazione",
           items: [
-            item("/gaia/users", UserIcon, "Utenti GAIA", { match: "prefix" }),
-            item("/gaia/users/operatori-cruscotto", AlertTriangleIcon, "Cruscotto operatori", { match: "prefix" }),
+            item("/gaia/users", UserIcon, "Utenti GAIA", { aliases: ["/gaia/users/attivita"] }),
+            item("/gaia/users/operatori-cruscotto", AlertTriangleIcon, "Cruscotto operatori (Dati WhiteCompany)", { match: "prefix" }),
           ],
         },
       ];
