@@ -2,25 +2,12 @@
 
 from __future__ import annotations
 
-import json
-from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.orm import Session
 
-from app.core.database import get_db
-from app.core.security import create_access_token
-from app.db.base import Base
-from app.models.application_user import ApplicationUser
-from app.models.section_permission import Section
 from app.modules.ruolo.models import RuoloTributiCalculationPolicy
 from app.modules.ruolo.pratiche import euribor_store, parametri_store
 from app.modules.ruolo.pratiche.engine import calcola_pratica
@@ -29,70 +16,8 @@ from app.modules.ruolo.pratiche.registro_legacy import (
     LISTE_BOLLETTINI_DEFAULT,
     pratica_da_legacy,
 )
-from app.modules.ruolo.router import router as ruolo_router
 
-URL = "/ruolo/pratiche"
-ADMIN, VIEWER = 1, 2
-ORACOLO = json.loads(
-    (Path(__file__).parent / "fixtures" / "oracolo_calcolo_tributi.json").read_text("utf-8")
-)
-SECTIONS = {
-    "ruolo.tributi.view": "viewer",
-    "ruolo.tributi.manage_status": "admin",
-    "ruolo.tributi.admin": "admin",
-}
-
-
-@pytest.fixture
-def engine():
-    engine = create_engine(
-        "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
-    )
-    Base.metadata.create_all(engine)
-    with Session(engine) as db:
-        for user_id, role in ((ADMIN, "admin"), (VIEWER, "viewer")):
-            db.add(
-                ApplicationUser(
-                    id=user_id,
-                    username=f"pratiche-{user_id}",
-                    email=f"pratiche-{user_id}@example.test",
-                    password_hash="not-used-with-token-auth",
-                    role=role,
-                    module_ruolo=True,
-                    is_active=True,
-                )
-            )
-        db.add_all(
-            Section(key=key, label=key, module="ruolo", min_role=role)
-            for key, role in SECTIONS.items()
-        )
-        db.commit()
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture
-def api(engine) -> Iterator[SimpleNamespace]:
-    app = FastAPI()
-    app.include_router(ruolo_router, prefix="/ruolo")
-    factory = sessionmaker(bind=engine, autoflush=False)
-
-    def database():
-        db = factory()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = database
-    with TestClient(app) as client:
-        client.headers.update(_headers(ADMIN))
-        yield SimpleNamespace(client=client, factory=factory)
-
-
-def _headers(user_id: int) -> dict[str, str]:
-    token = create_access_token(str(user_id), "admin", ["ruolo"])
-    return {"Authorization": f"Bearer {token}"}
+from .conftest import ADMIN, ORACOLO, URL, VIEWER, headers
 
 
 def _legacy(valido_dal: str = "2026-01-01", **config) -> dict:
@@ -202,7 +127,7 @@ def test_import_legacy_rejects_malformed_config(api) -> None:
 
 
 def test_viewer_reads_but_cannot_write(api) -> None:
-    viewer = _headers(VIEWER)
+    viewer = headers(VIEWER)
     assert api.client.get(f"{URL}/parametri", headers=viewer).status_code == 200
     assert api.client.get(f"{URL}/euribor-3m", headers=viewer).status_code == 200
     writes = [

@@ -1,5 +1,14 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Pratiche tributi: pratiche salvate con stati e storico — 11 dicembre 2026
+
+- Nuove tabelle `ruolo_pratiche` e `ruolo_pratiche_eventi` (migrazione
+  `20261211_1400`): bozza, conferma e annullamento motivato, con controllo delle
+  modifiche concorrenti e storico per utente.
+- API `/ruolo/pratiche` per anteprima del calcolo, elenco, dettaglio, modifica,
+  conferma, annullamento ed eventi; la conferma è rifiutata se parametri o Euribor
+  cambiati darebbero un totale diverso. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
 ## Pratiche tributi: parametri versionati ed Euribor 3M — 11 dicembre 2026
 
 - Nuove tabelle `ruolo_pratiche_parametri` (versioni con data di validità, non

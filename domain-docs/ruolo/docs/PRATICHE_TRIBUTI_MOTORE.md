@@ -112,3 +112,41 @@ serie letti dal DB diano al motore gli stessi totali dell'oracolo.
 Aperto: l'aggiornamento automatico della serie. La BCE pubblica per l'Euribor 3M
 solo la media mensile; i valori giornalieri dell'app vengono da euribor-rates.eu
 e si aggiornano a mano. Da chiarire con il collega come li aggiorna oggi (punto A3).
+
+## Pratiche salvate
+
+Terza fase della tappa 1. Tabelle (migrazione `20261211_1400`):
+
+- `ruolo_pratiche`: contribuente (codice fiscale, intestatario, collegamento
+  facoltativo all'anagrafica), input completo del calcolo e dati dell'istanza
+  (`input_json`), risultato del motore così come mostrato (`risultato_json`),
+  totale, rate e totale rateizzato, versione dei parametri usata, stato e
+  `versione` per le modifiche concorrenti. `origine` distingue le pratiche nate in
+  GAIA da quelle importate dal registro dell'app (`legacy_id`, fase di import).
+- `ruolo_pratiche_eventi`: storico (creata, modificata, confermata, annullata) con
+  utente, versione della pratica prodotta e dettaglio (totale prima e dopo,
+  motivo dell'annullamento). L'ordine è dato dalla versione.
+
+Stati: `bozza` → `confermata` → `annullata`; una bozza si può anche annullare
+direttamente. Regole (`pratiche_store.py`):
+
+- ogni scrittura porta la `versione` letta dal client; se un altro utente ha
+  salvato nel frattempo la richiesta è rifiutata (409) invece di sovrascrivere;
+- si modifica e si conferma solo una bozza; modificarla ricalcola con i parametri
+  in vigore alla data di calcolo e la serie Euribor attuale;
+- la conferma ricalcola: se il totale non coincide più con quello salvato
+  (parametri o Euribor cambiati) è rifiutata e chiede di ricalcolare la pratica,
+  così non si conferma mai un importo diverso da quello visto;
+- annullare una pratica confermata richiede `ruolo.tributi.admin`; è sempre
+  obbligatorio il motivo.
+
+API sotto `/ruolo/pratiche`:
+
+| Metodo e percorso | Permesso |
+|---|---|
+| `POST /calcolo` (anteprima, non salva) | `ruolo.tributi.view` |
+| `GET ""?codice_fiscale=&stato=`, `GET /{id}`, `GET /{id}/eventi` | `ruolo.tributi.view` |
+| `POST ""`, `PUT /{id}`, `POST /{id}/conferma`, `POST /{id}/annulla` | `ruolo.tributi.manage_status` (annullare una confermata: anche `ruolo.tributi.admin`) |
+
+Il test `test_pratiche_api.py` passa tutti i 43 casi dell'oracolo da
+`POST /calcolo` con parametri e serie caricati dal DB e ritrova i totali dell'app.

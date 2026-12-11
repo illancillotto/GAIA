@@ -1,9 +1,10 @@
-"""HTTP delle pratiche tributi: versioni dei parametri e serie Euribor 3M."""
+"""HTTP delle pratiche tributi: parametri, serie Euribor 3M, calcolo e pratiche."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
@@ -11,8 +12,20 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_module, require_section
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
-from app.modules.ruolo.pratiche import euribor_store, parametri_store
+from app.modules.ruolo.pratiche import euribor_store, parametri_store, pratiche_store
 from app.modules.ruolo.pratiche.errors import PraticheError
+from app.modules.ruolo.pratiche.pratica_schemas import (
+    AnnullaIn,
+    CalcoloIn,
+    CalcoloOut,
+    EventoOut,
+    PraticaIn,
+    PraticaOut,
+    PraticaSintesi,
+    PraticaUpdate,
+    Stato,
+    VersioneIn,
+)
 from app.modules.ruolo.pratiche.schemas import (
     EuriborImportOut,
     EuriborIn,
@@ -24,6 +37,7 @@ from app.modules.ruolo.pratiche.schemas import (
     ParametriOut,
     ParametriVigentiOut,
 )
+from app.services.permission_resolver import can_access_section
 
 router = APIRouter(
     prefix="/pratiche",
@@ -110,3 +124,71 @@ def importa_euribor(payload: EuriborLegacyIn, db: Database, user: Admin):
     esito = euribor_store.importa_legacy(db, payload.serie, actor_id=user.id)
     db.commit()
     return esito
+
+
+# --- Pratiche ----------------------------------------------------------------------------------
+
+
+@router.post("/calcolo", response_model=CalcoloOut)
+def calcolo(payload: CalcoloIn, db: Database):
+    """Anteprima del calcolo, senza salvare."""
+    with _dominio(db):
+        versione, risultato = pratiche_store.calcola(db, payload)
+    return CalcoloOut(parametri_id=versione.id, valido_dal=versione.valido_dal, risultato=risultato)
+
+
+@router.get("", response_model=list[PraticaSintesi])
+def lista_pratiche(
+    db: Database,
+    codice_fiscale: Annotated[str | None, Query(max_length=16)] = None,
+    stato: Stato | None = None,
+):
+    return pratiche_store.lista(db, codice_fiscale=codice_fiscale, stato=stato)
+
+
+@router.post("", response_model=PraticaOut, status_code=status.HTTP_201_CREATED)
+def crea_pratica(payload: PraticaIn, db: Database, user: Editor):
+    with _dominio(db):
+        pratica = pratiche_store.crea(db, payload, actor_id=user.id)
+        db.commit()
+    return pratica
+
+
+@router.get("/{pratica_id}", response_model=PraticaOut)
+def dettaglio_pratica(pratica_id: UUID, db: Database):
+    with _dominio(db):
+        return pratiche_store.dettaglio(db, pratica_id)
+
+
+@router.put("/{pratica_id}", response_model=PraticaOut)
+def aggiorna_pratica(pratica_id: UUID, payload: PraticaUpdate, db: Database, user: Editor):
+    dati = PraticaIn.model_validate(payload.model_dump(exclude={"versione"}))
+    with _dominio(db):
+        pratica = pratiche_store.aggiorna(db, pratica_id, dati, payload.versione, actor_id=user.id)
+        db.commit()
+    return pratica
+
+
+@router.post("/{pratica_id}/conferma", response_model=PraticaOut)
+def conferma_pratica(pratica_id: UUID, payload: VersioneIn, db: Database, user: Editor):
+    with _dominio(db):
+        pratica = pratiche_store.conferma(db, pratica_id, payload.versione, actor_id=user.id)
+        db.commit()
+    return pratica
+
+
+@router.post("/{pratica_id}/annulla", response_model=PraticaOut)
+def annulla_pratica(pratica_id: UUID, payload: AnnullaIn, db: Database, user: Editor):
+    amministratore = can_access_section(db, user, "ruolo.tributi.admin")
+    with _dominio(db):
+        pratica = pratiche_store.annulla(
+            db, pratica_id, payload, actor_id=user.id, puo_annullare_confermate=amministratore
+        )
+        db.commit()
+    return pratica
+
+
+@router.get("/{pratica_id}/eventi", response_model=list[EventoOut])
+def eventi_pratica(pratica_id: UUID, db: Database):
+    with _dominio(db):
+        return pratiche_store.eventi(db, pratica_id)

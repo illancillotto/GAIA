@@ -19,3 +19,7 @@ class Conflitto(PraticheError):
 
 class NonValido(PraticheError):
     status = 422
+
+
+class Vietato(PraticheError):
+    status = 403
