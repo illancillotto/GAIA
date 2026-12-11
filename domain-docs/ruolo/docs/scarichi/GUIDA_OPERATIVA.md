@@ -112,8 +112,9 @@ avanti solo quando il passaggio è completo e si può sempre tornare indietro.
    testo ancora da salvare; **Salva il testo** lo registra su tutti gli anni scelti
    (con il motivo «procedura guidata» nel registro) e ridisegna subito le bozze.
    Serve il permesso di approvazione.
-3. **Bozze**: GAIA mostra quali avvisi creare; **Conferma: crea N bozze** le prepara.
-   Ogni bozza si apre con **Apri**. Se il testo non va si torna al passaggio 2.
+3. **Bozze**: se ne manca qualcuna GAIA mostra quali creare; **Conferma: crea N bozze**
+   le prepara. Sotto c'è un solo elenco, in ordine alfabetico, con la colonna **Da
+   controllare**: ogni bozza si apre con **Anteprima**. Se il testo non va si torna al passaggio 2.
 4. **Conferma**: se un anno non è ancora autorizzato all'emissione, si spunta
    l'autorizzazione dell'ufficio; **Conferma N avvisi** rende definitive le bozze
    e assegna il numero. Un avviso confermato si corregge con **Annulla e rifai la
@@ -176,7 +177,7 @@ graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 Le bozze si creano solo da **Prepara gli avvisi**, sempre come avviso cumulativo. Al
 passaggio **Bozze** l'anteprima mostra un avviso per contribuente con i soli anni che
 deve (negli anni a soli privati Comuni ed enti non compaiono), classe, totale e stato.
-«Bozza già pronta» non si ricrea; «Avviso diverso già attivo» va annullato prima; gli
+Le bozze già pronte non compaiono nell'anteprima e non si ricreano; «Avviso diverso già attivo» va annullato prima; gli
 anni sospesi o già richiesti sono elencati a parte. Se un avviso dà errore gli altri
 vengono creati lo stesso: ripetendo il comando si riprende da dove manca.
 
