@@ -58,6 +58,8 @@ describe("usePopupTitolare", () => {
     expect(renderHook(() => usePopupTitolare("token", null)).result.current).toEqual({ particella: null, status: "idle" });
     const anonymous = parcel("p2");
     expect(renderHook(() => usePopupTitolare(null, anonymous)).result.current.status).toBe("idle");
+    const preview = { ...parcel("p3"), is_preview: true };
+    expect(renderHook(() => usePopupTitolare("token", preview)).result.current).toEqual({ particella: preview, status: "idle" });
     expect(api.getTitolare).not.toHaveBeenCalled();
   });
 });

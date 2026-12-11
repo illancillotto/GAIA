@@ -5,6 +5,14 @@
 
 ## Stato generale
 
+### 12 dicembre 2026 · Mappa più reattiva al clic e al ritorno sulla scheda
+
+- **Scheda immediata.** Al clic su una particella la scheda si apre subito con i dati già presenti nel tile (codice, foglio, particella, distretto, superficie, stato ruolo) e la scritta "Caricamento della scheda...". I dati completi la sostituiscono appena arrivano. Lo gestisce `use-parcel-click-preview.ts`, che sceglie l'elemento cliccato con gli stessi layer, lo stesso ordine e la stessa tolleranza di `MapContainer`.
+- **Clic ravvicinati.** Una risposta arrivata in ritardo per una particella cliccata prima viene scartata e non sostituisce la scheda aperta.
+- **Avvio.** I layer GAIA si aggiungono all'evento `style.load` e non aspettano più i tile dello sfondo OpenStreetMap.
+- **Ritorno sulla scheda.** Le particelle si ricaricano solo se l'ultimo caricamento ha più di 5 minuti, una volta sola anche se arrivano insieme `focus` e `visibilitychange`. Le modifiche fatte da questo browser continuano ad aggiornare subito i tile tramite la revisione locale.
+- **Zoom.** Particelle, punti di consegna, canali e DUI 2026 chiedono tile fino allo zoom 16: oltre, MapLibre ingrandisce quelli già scaricati.
+
 ### 11 dicembre 2026 · Caricamento più veloce di confini, popup e pagina
 
 - **Confini distretto.** La vista `cat_distretti_boundaries` ricalcolava tutti i confini a ogni tile. La migration `20261212_0900` li salva in `cat_distretti_boundary_lines` (una riga per distretto) e in `cat_distretti_boundary_parts` (tratti di al massimo 256 vertici, con indice spaziale). Un trigger su `cat_distretti` li aggiorna quando cambia la geometria. Martin legge `cat_distretti_boundary_tiles`; URL e nome del layer non cambiano. In locale un tile a zoom 14 passa da circa 12,5 s a 6 ms.

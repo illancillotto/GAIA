@@ -10,11 +10,13 @@ import {
   getParcelPopupRecordState,
   getParcelPopupTitle,
   hasIncompleteParcelKey,
+  isParcelPreview,
   selectParcelRoleBadge,
 } from "./parcel-popup-presentation";
 import ParcelOwnerFallback from "./ParcelOwnerFallback";
 import { useAdeReport } from "./use-ade-report";
 import { usePopupTitolare } from "./use-popup-titolare";
+import { useParcelClickPreview } from "./use-parcel-click-preview";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -631,6 +633,7 @@ export default function CatastoGisPage() {
       setPopupDetailOpen(false);
     }
   }, []);
+  const parcelClicks = useParcelClickPreview(token, handlePopupParticella, visibleOverlayLayers);
 
   const handleOverlayFeatureClick = useCallback(async (feature: GisOverlayFeatureClick | null) => {
     if (isWhiteCompanyReportOverlayFeature(feature)) {
@@ -1124,7 +1127,7 @@ export default function CatastoGisPage() {
                   token={token}
                   onGeometryDrawn={handleGeometryDrawn}
                   onSelectionCleared={handleClearSelection}
-                  onParticellaClick={handlePopupParticella}
+                  onParticellaClick={parcelClicks.onParticellaClick} onMapReady={parcelClicks.onMapReady}
                   onDeliveryPointClick={handleDeliveryPointClick}
                   onOverlayFeatureClick={handleOverlayFeatureClick}
                   selectedIds={result?.particelle.map((particella) => particella.id) ?? []}
@@ -1375,7 +1378,7 @@ export default function CatastoGisPage() {
                 {popupParticella ? (
                   <ParcelPopupPanel key={popupParticella.id} title={popupTitle} location={popupLocationLine}
                     badgeClass={popupRuoloBadgeClass} badgeLabel={popupRuoloBadgeLabel} anomalies={popupParticella.n_anomalie_aperte}
-                    onClose={() => setPopupParticella(null)}>
+                    loading={isParcelPreview(popupParticella)} onClose={() => setPopupParticella(null)}>
                       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                         <div className="rounded-xl bg-white/75 px-3 py-2 shadow-sm ring-1 ring-slate-200/60">
                           <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">

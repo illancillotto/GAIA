@@ -1,3 +1,4 @@
+import type { ParcelTilePreview } from "@/components/catasto/gis/map-interaction";
 import type { ParticellaPopupData } from "@/types/gis";
 
 interface ParcelRoleBadge {
@@ -21,6 +22,10 @@ const OUTSIDE_ROLE_BADGE: ParcelRoleBadge = {
 export function selectParcelRoleBadge(hasExactRole: boolean | undefined, hasFallbackRole: boolean): ParcelRoleBadge {
   if (hasExactRole) return EXACT_ROLE_BADGE;
   return hasFallbackRole ? INFERRED_ROLE_BADGE : OUTSIDE_ROLE_BADGE;
+}
+
+export function isParcelPreview(parcel: ParticellaPopupData): parcel is ParcelTilePreview {
+  return "is_preview" in parcel && parcel.is_preview === true;
 }
 
 export function hasIncompleteParcelKey(parcel: ParticellaPopupData | null): boolean {

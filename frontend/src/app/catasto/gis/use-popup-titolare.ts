@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { catastoGisGetPopupTitolare } from "@/lib/api/catasto-gis-popup";
+import { isParcelPreview } from "./parcel-popup-presentation";
 import type { ParticellaPopupData, ParticellaPopupTitolare } from "@/types/gis";
 
 export type PopupTitolareStatus = "idle" | "loading" | "failed";
@@ -14,7 +15,7 @@ type TitolareLookup = {
 /** Completa il popup con il titolare, che può arrivare da Capacitas dopo gli altri dati. */
 export function usePopupTitolare(token: string | null, particella: ParticellaPopupData | null) {
   const [lookup, setLookup] = useState<TitolareLookup | null>(null);
-  const needsLookup = Boolean(token && particella && !particella.titolare);
+  const needsLookup = Boolean(token && particella && !particella.titolare && !isParcelPreview(particella));
 
   useEffect(() => {
     if (!needsLookup) return;
