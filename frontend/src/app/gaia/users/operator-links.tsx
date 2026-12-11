@@ -54,12 +54,12 @@ export function GaiaUserIdentityCell({ user }: { user: ApplicationUser }) {
       <Avatar label={user.username} />
       <div className="min-w-0">
         <p className="truncate text-sm font-medium text-[#1D4E35]">
-          {user.username}
+          <button type="button" className="hover:underline" aria-label={`Apri la scheda di ${user.username}`}>{user.full_name || user.username}</button>
           {user.gate_mobile_console ? (
-            <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">Operatore</span>
+            <span title="Collegato a un operatore WhiteCompany" className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">WhiteCompany</span>
           ) : null}
         </p>
-        <p className="truncate text-xs text-gray-400">{user.email}</p>
+        <p className="truncate text-xs text-gray-400">{user.full_name ? `${user.username} · ` : ""}{user.email}</p>
       </div>
     </div>
   );
@@ -72,12 +72,12 @@ export function GateMobileCard({ user, currentUser }: { user: ApplicationUser; c
         <div>
           <p className="text-sm font-medium text-gray-800">GaTe Mobile</p>
           <p className="mt-1 text-xs leading-5 text-gray-500">
-            Stato readonly ereditato dall&apos;operatore collegato in Operazioni. La modifica resta nel dominio Operazioni.
+            Accesso all&apos;app degli operatori. Si modifica in Operazioni.
           </p>
         </div>
         {user.gate_mobile_console ? (
           <Badge variant={user.gate_mobile_console.enabled ? "success" : "neutral"}>
-            {user.gate_mobile_console.enabled ? "Enabled" : "Disabled"}
+            {user.gate_mobile_console.enabled ? "Attivo" : "Non attivo"}
           </Badge>
         ) : (
           <Badge variant="neutral">Non collegato</Badge>
@@ -90,10 +90,6 @@ export function GateMobileCard({ user, currentUser }: { user: ApplicationUser; c
             <p>
               <span className="font-medium text-gray-900">Ruolo console:</span>{" "}
               {formatGateMobileConsoleRoleLabel(user.gate_mobile_console.role)}
-            </p>
-            <p className="mt-1">
-              <span className="font-medium text-gray-900">Operatore linked:</span>{" "}
-              {user.gate_mobile_console.operator_id}
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -108,7 +104,7 @@ export function GateMobileCard({ user, currentUser }: { user: ApplicationUser; c
         </div>
       ) : (
         <p className="mt-4 text-sm text-gray-500">
-          Nessun operatore Operazioni collegato a questo utente GAIA.
+          Nessun operatore collegato a questo utente.
         </p>
       )}
     </div>

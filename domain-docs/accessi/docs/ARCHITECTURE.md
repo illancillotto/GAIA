@@ -121,3 +121,24 @@ WhiteCompany)") consulta gli operatori WhiteCompany.
 - Il link verso il cruscotto e visibile solo ad `admin` e `super_admin`.
 
 I componenti condivisi sono in `frontend/src/app/gaia/users/operator-links.tsx`.
+
+### Pagina Utenti GAIA (2026-12-11)
+
+`/gaia/users` e un elenco a tutta larghezza con ricerca, filtri per ruolo e
+modulo e viste rapide con conteggio (tutti, attivi, inattivi, online ora, attivi
+mai entrati). Creazione e modifica si aprono in un pannello laterale.
+
+- **Nuovo utente**: si sceglie tra email di attivazione e password impostata
+  dall'amministratore. Non si puo creare un account senza nessuna delle due:
+  il backend lo lascerebbe inattivo e senza credenziali note. Se l'email non
+  parte, l'utente resta creato e la scheda si apre per reinviarla.
+- **Scheda utente**: Profilo, Moduli e permessi, Attivita, Collegamenti. Un solo
+  pulsante salva profilo, moduli e permessi di sezione: prima gli override
+  (`/admin/users/{id}/permissions`), poi l'utente. Le due chiamate non sono
+  atomiche: se la seconda fallisce, i permessi sono gia salvati.
+- La chiusura con modifiche in sospeso chiede conferma.
+- Le schede restano montate: la password QGIS e mostrata una sola volta e non
+  deve andare persa cambiando scheda.
+
+Stato e caricamento sono in `use-users-directory.ts` e `use-user-editor.ts`;
+modello, filtri e payload in `user-model.ts`. API e autorizzazioni invariate.
