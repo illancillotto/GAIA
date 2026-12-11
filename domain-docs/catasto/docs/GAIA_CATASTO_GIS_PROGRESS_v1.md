@@ -5,6 +5,13 @@
 
 ## Stato generale
 
+### 12 dicembre 2026 · Tile più leggeri e cache di Martin più grande
+
+- **Cache.** `cache_size_mb` di Martin passa da 32 a 512 MB. Un tile delle particelle a zoom 13 pesa quasi 2 MB (circa 900 KB compresso) e la cache precedente ne teneva una ventina. Sul CED un tile a zoom 13 richiede circa 0,3-0,5 s alla prima richiesta e pochi millisecondi dalla cache.
+- **Zoom massimo.** Particelle, punti di consegna, canali e DUI 2026 si fermano allo zoom 16 anche in Martin, come nella mappa: oltre, MapLibre ingrandisce i tile già scaricati. Una pagina aperta prima del rilascio del 12 dicembre che chiede tile oltre lo zoom 16 riceve 404 finché non viene ricaricata. Il catalogo GIS legge lo zoom massimo dal TileJSON di Martin e si adegua da solo.
+- **Superfici fuori dai tile.** `superficie_mq` e `superficie_grafica_mq` non sono più nei tile delle particelle: servono solo alla scheda completa, che le legge dall'API. Il tile a zoom 13 scende di circa il 10%. Il resto del peso è soprattutto identificativo e codice della particella, che servono al clic e all'intestazione della scheda provvisoria.
+- **HTTP/2.** La terminazione HTTPS di `gaia.lan` è nell'nginx dell'host CED (`/etc/nginx/conf.d/gaia-lan-https.conf`), fuori dal repository: con HTTP/2 i tile arrivano in parallelo su una sola connessione invece che sei alla volta. La modifica richiede i permessi di amministratore sull'host.
+
 ### 12 dicembre 2026 · Mappa più reattiva al clic e al ritorno sulla scheda
 
 - **Scheda immediata.** Al clic su una particella la scheda si apre subito con i dati già presenti nel tile (codice, foglio, particella, distretto, superficie, stato ruolo) e la scritta "Caricamento della scheda...". I dati completi la sostituiscono appena arrivano. Lo gestisce `use-parcel-click-preview.ts`, che sceglie l'elemento cliccato con gli stessi layer, lo stesso ordine e la stessa tolleranza di `MapContainer`.

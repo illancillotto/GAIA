@@ -1,7 +1,8 @@
 # Martin tile server configuration.
 # Martin v1.7 reads YAML config even if the mounted filename has .toml.
 
-cache_size_mb: 32
+# Un tile delle particelle a zoom 13 pesa quasi 2 MB: con 32 MB la cache ne teneva una ventina.
+cache_size_mb: 512
 
 postgres:
   connection_string: "${DATABASE_URL}"
@@ -56,7 +57,8 @@ postgres:
       geometry_column: geometry
       id_column: ~
       minzoom: 13
-      maxzoom: 20
+      # Oltre lo zoom 16 la mappa ingrandisce i tile già scaricati.
+      maxzoom: 16
       extent: 4096
       buffer: 64
       clip_geom: true
@@ -71,8 +73,8 @@ postgres:
         cod_comune_istat: int4
         codice_catastale: text
         num_distretto: text
-        superficie_mq: numeric
-        superficie_grafica_mq: numeric
+        # Le superfici servono solo alla scheda completa, che le legge dall'API:
+        # nei tile pesavano circa un sesto del totale.
         ha_anomalie: bool
         ha_ruolo: bool
         ha_ruolo_inferito: bool
@@ -85,7 +87,7 @@ postgres:
       geometry_column: geometry
       id_column: ~
       minzoom: 11
-      maxzoom: 20
+      maxzoom: 16
       extent: 4096
       buffer: 64
       clip_geom: true
@@ -107,7 +109,7 @@ postgres:
       geometry_column: geometry
       id_column: ~
       minzoom: 10
-      maxzoom: 20
+      maxzoom: 16
       extent: 4096
       buffer: 64
       clip_geom: true
@@ -127,7 +129,7 @@ postgres:
       geometry_column: geometry
       id_column: ~
       minzoom: 10
-      maxzoom: 20
+      maxzoom: 16
       extent: 4096
       buffer: 64
       clip_geom: true
