@@ -24,12 +24,16 @@ test("operator dashboard displays custody by canonical GAIA ID without inferring
     await route.fulfill({ json });
   });
   await page.goto("/gaia/users/operatori-cruscotto");
+  await page.getByRole("button", { name: "Apri la scheda di Mario Rossi" }).click();
+  await page.getByRole("tab", { name: "Dotazioni" }).click();
   await expect(page.getByRole("heading", { name: "Dotazioni in custodia" })).toBeVisible();
   await expect(page.getByRole("link", { name: "RAD-01 · Radio sintetica" })).toHaveAttribute("href", "/dotazioni/assets/asset-1");
   expect(custodyRequests.length).toBeGreaterThan(0);
   expect(new Set(custodyRequests)).toEqual(new Set(["/api/dotazioni/operators/7/assets"]));
   const requestsBeforeUnlinkedSelection = custodyRequests.length;
-  await page.getByRole("button", { name: /Antonio Piras/ }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Apri la scheda di Antonio Piras" }).click();
+  await page.getByRole("tab", { name: "Dotazioni" }).click();
   await expect(page.getByText("Identità GAIA non collegata: custodie non consultabili.")).toBeVisible();
   await expect(page.getByRole("link", { name: "RAD-01 · Radio sintetica" })).toHaveCount(0);
   expect(custodyRequests).toHaveLength(requestsBeforeUnlinkedSelection);

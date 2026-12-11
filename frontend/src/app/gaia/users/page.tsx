@@ -2,7 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 
-import { useRequestedUser } from "./operator-links";
+import { useRequestedItem } from "./directory-ui";
 import { useUsersDirectory, type Notice, type Notify } from "./use-users-directory";
 import { UserCreateDrawer } from "./user-create-drawer";
 import { UserEditDrawer, type EditTab } from "./user-edit-drawer";
@@ -72,7 +72,7 @@ export default function GaiaUsersPage() {
   const { panel, selected, openUser, openModules, openCreate, close } = useOpenPanel(rows);
   const modules = delegableModules(moduleOptions, currentUser);
   const shared = { currentUser, modules, reload, notify, onClose: close };
-  useRequestedUser(users, openUser);
+  useRequestedItem("userId", users, openUser);
 
   return (
     <ProtectedPage

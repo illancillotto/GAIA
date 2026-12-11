@@ -169,6 +169,13 @@ describe("layout navigation helpers", () => {
     expect(sidebarState.canAccessOperatorDashboard).toBe(true);
   });
 
+  test("marks only one administration entry as current", () => {
+    const [users, operators] = getModuleSections({ currentModuleKey: "gaia" })[0].items;
+    expect(users).toMatchObject({ href: "/gaia/users", aliases: ["/gaia/users/attivita"] });
+    expect(users.match).not.toBe("prefix");
+    expect(operators.href).toBe("/gaia/users/operatori-cruscotto");
+  });
+
   test("keeps the administrative Presenze export link in the module sidebar", () => {
     const items = getModuleSections({ currentModuleKey: "presenze" }).flatMap((section) => section.items);
 

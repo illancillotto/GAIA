@@ -1,16 +1,6 @@
-import type { ReactNode } from "react";
-
+import { Fact } from "./directory-ui";
 import { formatDateTime, formatRecency, moduleLabel, type UserPresence } from "./user-model";
 import type { ApplicationUser } from "@/types/api";
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs text-gray-500">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm font-medium text-gray-900">{children}</dd>
-    </div>
-  );
-}
 
 function RecentRoutes({ routes }: { routes: UserPresence["recent_routes"] }) {
   if (routes.length === 0) return null;
