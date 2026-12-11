@@ -117,10 +117,19 @@ export type NoticePlan = {
 };
 export type NoticeLayout = "separate" | "cumulative" | "attachments";
 
+/** One point an operator should look at before confirming or sending the notice. */
+export type NoticeCheck = { code: string; level: "high" | "medium" | "info"; label: string; message: string };
+export type NoticeReview = {
+  category: PayerCategory | null; subject_id: string | null; pec: string | null; utenze_pec: string | null; utenze_email: string | null;
+  address: string | null; checks: NoticeCheck[];
+};
+
 export type ScarichiNotice = {
   id: string; notice_number: string | null; register_document_id: string | null; tax_code: string; name: string; total: string; status: string;
   sha256: string; protocol_reference: string | null; cancel_reason: string | null; positions: { year: number; amount: string }[];
   attachments?: ScarichiAttachment[];
+  /** Only in the list of the notices. */
+  review?: NoticeReview;
 };
 
 export type AuditRow = { id: number; action: string; entity: string; before: unknown; after: unknown; reason: string | null; actor_id: number; created_at: string };

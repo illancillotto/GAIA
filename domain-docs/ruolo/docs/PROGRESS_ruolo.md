@@ -10,6 +10,12 @@
 - Ancora da fare: PDF degli atti, raccomandate e cartoline; vista «Avvisi morosi».
   Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
 
+## Crea avviso: completamento dell'anagrafica — 11 dicembre 2026
+
+- La ricerca segnala i contribuenti «Da completare» e apre un passaggio per inserire
+  codice fiscale o partita IVA e indirizzo, con i dati noti già proposti. Caso reale:
+  «MURA LUIGI», importato da Excel con codice fiscale «M».
+
 ## Crea avviso: superficie inserita dall'operatore — 10 dicembre 2026
 
 - Le particelle senza superficie irrigabile né catastale non bloccano più il calcolo:
