@@ -25,8 +25,8 @@ function ImportHistory({ token, onSelect }: { token: string; onSelect: (id: stri
 export function ImportWorkspace({ token, canEdit, onSelect }: { token: string; canEdit: boolean; onSelect: (id: string) => void }) {
   const [selected, setSelected] = useState<string | null>(null);
   return <div className="space-y-5"><section className={panelClass}>
-    <h2 className="mb-3 text-xl font-semibold">Importazioni Excel e Poste</h2>
-    <p className="mb-5 text-sm">Originali conservati, anteprima e conferma separata. Excel e Poste non vengono uniti automaticamente. I conflitti restano da verificare, senza aggiornare documenti gia valutati.</p>
+    <h2 className="mb-3 text-xl font-semibold">Importazioni Excel, Atti 2023 e Poste</h2>
+    <p className="mb-5 text-sm">Originali conservati, anteprima e conferma separata. Le diverse origini non vengono unite automaticamente. I conflitti restano da verificare, senza aggiornare documenti gia valutati.</p>
     {canEdit && <ImportSources token={token} onSaved={(batch) => setSelected(batch.id)} />}
   </section>
     {selected ? <><button className="btn-secondary" onClick={() => setSelected(null)}>Torna allo storico importazioni</button>
