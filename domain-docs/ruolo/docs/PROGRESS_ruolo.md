@@ -1,5 +1,11 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Crea avviso: completamento dell'anagrafica — 11 dicembre 2026
+
+- La ricerca segnala i contribuenti «Da completare» e apre un passaggio per inserire
+  codice fiscale o partita IVA e indirizzo, con i dati noti già proposti. Caso reale:
+  «MURA LUIGI», importato da Excel con codice fiscale «M».
+
 ## Crea avviso: superficie inserita dall'operatore — 10 dicembre 2026
 
 - Le particelle senza superficie irrigabile né catastale non bloccano più il calcolo:
