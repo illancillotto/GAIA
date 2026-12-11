@@ -4,36 +4,54 @@ Ogni modifica richiede la `versione` letta dal client: se nel frattempo un altro
 utente ha salvato, l'operazione è rifiutata invece di sovrascrivere.
 """
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeVar
 from uuid import UUID
 
 from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.ruolo.pratiche import euribor_store, parametri_store
+from app.modules.ruolo.pratiche import euribor_store, parametri_store, soggetti
 from app.modules.ruolo.pratiche.engine import calcola_pratica
 from app.modules.ruolo.pratiche.engine_types import RisultatoPratica
-from app.modules.ruolo.pratiche.errors import Conflitto, NonTrovato, NonValido, Vietato
+from app.modules.ruolo.pratiche.errors import Conflitto, NonTrovato, Vietato
 from app.modules.ruolo.pratiche.euribor_series import round2
 from app.modules.ruolo.pratiche.models import (
     RuoloPratica,
     RuoloPraticaEvento,
     RuoloPraticheParametri,
 )
-from app.modules.ruolo.pratiche.pratica_schemas import AnnullaIn, CalcoloIn, PraticaIn
-from app.modules.utenze.models import AnagraficaSubject
+from app.modules.ruolo.pratiche.pratica_schemas import (
+    AnnullaIn,
+    CalcoloIn,
+    PraticaIn,
+    PraticaOut,
+    PraticaSintesi,
+)
+from app.modules.ruolo.pratiche.righe_pratica import RigaRisolta, richiesta_salvata, risolvi
 
 RISULTATO = TypeAdapter(RisultatoPratica)
 LIMITE_LISTA = 200
+Vista = TypeVar("Vista", bound=PraticaSintesi)
 
 
-def calcola(db: Session, calcolo: CalcoloIn) -> tuple[RuoloPraticheParametri, RisultatoPratica]:
-    """Calcolo con i parametri in vigore alla data di calcolo e la serie Euribor attuale."""
+@dataclass(frozen=True)
+class Calcolo:
+    parametri: RuoloPraticheParametri
+    righe: list[RigaRisolta]
+    risultato: RisultatoPratica
+
+
+def calcola(db: Session, calcolo: CalcoloIn, *, subject_id: UUID | None = None) -> Calcolo:
+    """Importi letti da GAIA, parametri in vigore alla data di calcolo, Euribor attuale."""
     versione, parametri = parametri_store.parametri_motore(db, calcolo.data_calcolo)
+    righe = risolvi(db, calcolo.righe, subject_id=subject_id)
     serie = euribor_store.serie_motore(db)
-    return versione, calcola_pratica(calcolo.motore(), parametri, serie)
+    risultato = calcola_pratica(calcolo.motore(r.motore() for r in righe), parametri, serie)
+    return Calcolo(versione, righe, risultato)
 
 
 def crea(db: Session, payload: PraticaIn, *, actor_id: int) -> RuoloPratica:
@@ -60,14 +78,23 @@ def aggiorna(
 
 
 def conferma(db: Session, pratica_id: UUID, versione: int, *, actor_id: int) -> RuoloPratica:
-    """Blocca la bozza. Se oggi il calcolo darebbe un altro totale, chiede di ricalcolare."""
+    """Blocca la bozza e fotografa l'atto, se il calcolo di oggi è ancora quello salvato."""
     pratica = _bozza(db, pratica_id, versione)
-    _, risultato = calcola(db, CalcoloIn.model_validate(pratica.input_json["calcolo"]))
-    if risultato.totale != pratica.totale:
+    attuale = calcola(db, calcolo_salvato(pratica), subject_id=pratica.subject_id)
+    if attuale.risultato.totale != pratica.totale:
         raise Conflitto(
-            f"Con i parametri e l'Euribor attuali il totale è {risultato.totale} € anziché "
-            f"{pratica.totale} €: ricalcola la pratica prima di confermarla"
+            f"Con gli avvisi, i parametri e l'Euribor attuali il totale è "
+            f"{attuale.risultato.totale} € anziché {pratica.totale} €: "
+            "ricalcola la pratica prima di confermarla"
         )
+    if [r.importi.model_dump(mode="json") for r in attuale.righe] != [
+        r.importi for r in pratica.righe
+    ]:
+        raise Conflitto(
+            "Gli importi degli avvisi in GAIA sono cambiati: "
+            "ricalcola la pratica prima di confermarla"
+        )
+    pratica.atto_json = soggetti.fotografia(db, pratica.subject_id, pratica.istanza_json)
     pratica.stato = "confermata"
     pratica.confermata_by = actor_id
     pratica.confermata_at = datetime.now(UTC)
@@ -108,7 +135,8 @@ def lista(
     """Le pratiche più recenti, filtrate per codice fiscale e stato."""
     query = select(RuoloPratica).order_by(RuoloPratica.updated_at.desc()).limit(LIMITE_LISTA)
     if codice_fiscale:
-        query = query.where(RuoloPratica.codice_fiscale == codice_fiscale.strip().upper())
+        ids = soggetti.per_codice_fiscale(db, codice_fiscale)
+        query = query.where(RuoloPratica.subject_id.in_(ids))
     if stato:
         query = query.where(RuoloPratica.stato == stato)
     return list(db.scalars(query))
@@ -121,6 +149,28 @@ def dettaglio(db: Session, pratica_id: UUID, *, blocca: bool = False) -> RuoloPr
     return pratica
 
 
+def sintesi(db: Session, pratiche: Sequence[RuoloPratica]) -> list[PraticaSintesi]:
+    """Le pratiche con nome e codice fiscale letti dall'anagrafica."""
+    return _con_identita(db, pratiche, PraticaSintesi)
+
+
+def completa(db: Session, pratica: RuoloPratica) -> PraticaOut:
+    return _con_identita(db, [pratica], PraticaOut)[0]
+
+
+def _con_identita(
+    db: Session, pratiche: Sequence[RuoloPratica], schema: type[Vista]
+) -> list[Vista]:
+    chi = soggetti.identita(db, {p.subject_id for p in pratiche})
+    viste = []
+    for pratica in pratiche:
+        vista = schema.model_validate(pratica)
+        vista.intestatario = chi[pratica.subject_id].nome
+        vista.codice_fiscale = chi[pratica.subject_id].codice_fiscale
+        viste.append(vista)
+    return viste
+
+
 def eventi(db: Session, pratica_id: UUID) -> list[RuoloPraticaEvento]:
     dettaglio(db, pratica_id)
     query = (
@@ -131,22 +181,29 @@ def eventi(db: Session, pratica_id: UUID) -> list[RuoloPraticaEvento]:
     return list(db.scalars(query))
 
 
+def calcolo_salvato(pratica: RuoloPratica) -> CalcoloIn:
+    righe = [richiesta_salvata(riga) for riga in pratica.righe]
+    return CalcoloIn.model_validate(pratica.input_json | {"righe": righe})
+
+
 def _applica(db: Session, pratica: RuoloPratica, payload: PraticaIn, actor_id: int) -> None:
-    if payload.subject_id is not None and db.get(AnagraficaSubject, payload.subject_id) is None:
-        raise NonValido("Soggetto anagrafico non trovato")
-    versione, risultato = calcola(db, payload.calcolo)
-    rate = risultato.rateizzazione
-    pratica.codice_fiscale = payload.codice_fiscale
-    pratica.intestatario = payload.intestatario
+    soggetti.verifica(db, payload.subject_id)
+    calcolo = calcola(db, payload.calcolo, subject_id=payload.subject_id)
+    risultato, rate = calcolo.risultato, calcolo.risultato.rateizzazione
+    if pratica.righe:
+        pratica.righe.clear()
+        db.flush()
+    pratica.righe = [riga.record(posizione) for posizione, riga in enumerate(calcolo.righe)]
     pratica.subject_id = payload.subject_id
     pratica.data_calcolo = payload.calcolo.data_calcolo
     pratica.metodo_interessi = payload.calcolo.metodo_interessi.value
-    pratica.input_json = payload.model_dump(mode="json")
+    pratica.input_json = payload.calcolo.model_dump(mode="json", exclude={"righe"})
+    pratica.istanza_json = payload.istanza and payload.istanza.model_dump(mode="json")
     pratica.risultato_json = RISULTATO.dump_python(risultato, mode="json")
     pratica.totale = risultato.totale
     pratica.n_rate = rate.n_rate
     pratica.totale_rateizzato = round2(rate.totale) if rate.n_rate else None
-    pratica.parametri_id = versione.id
+    pratica.parametri_id = calcolo.parametri.id
     pratica.note = payload.note
     pratica.updated_by = actor_id
 

@@ -1,4 +1,4 @@
-"""Pratiche tributi: pratiche salvate e loro storico."""
+"""Pratiche tributi: pratiche salvate, righe collegate agli avvisi e storico."""
 
 import sqlalchemy as sa
 
@@ -29,13 +29,11 @@ def upgrade():
     op.create_table(
         "ruolo_pratiche",
         sa.Column("id", sa.Uuid(), primary_key=True),
-        sa.Column("codice_fiscale", sa.String(16), nullable=False),
-        sa.Column("intestatario", sa.String(200), nullable=False),
         sa.Column(
             "subject_id",
             sa.Uuid(),
-            sa.ForeignKey("ana_subjects.id", ondelete="SET NULL"),
-            nullable=True,
+            sa.ForeignKey("ana_subjects.id", ondelete="RESTRICT"),
+            nullable=False,
         ),
         sa.Column("stato", sa.String(16), nullable=False),
         sa.Column("origine", sa.String(16), nullable=False),
@@ -43,6 +41,8 @@ def upgrade():
         sa.Column("data_calcolo", sa.Date(), nullable=False),
         sa.Column("metodo_interessi", sa.String(24), nullable=False),
         sa.Column("input_json", sa.JSON(), nullable=False),
+        sa.Column("istanza_json", sa.JSON(), nullable=True),
+        sa.Column("atto_json", sa.JSON(), nullable=True),
         sa.Column("risultato_json", sa.JSON(), nullable=False),
         sa.Column("totale", sa.Numeric(12, 2), nullable=False),
         sa.Column("n_rate", sa.Integer(), nullable=False),
@@ -69,9 +69,36 @@ def upgrade():
         ),
         sa.CheckConstraint("origine IN ('gaia', 'registro_app')", name="ck_pratiche_origine"),
     )
-    op.create_index("ix_ruolo_pratiche_codice_fiscale", "ruolo_pratiche", ["codice_fiscale"])
     op.create_index("ix_ruolo_pratiche_subject_id", "ruolo_pratiche", ["subject_id"])
     op.create_index("ix_ruolo_pratiche_stato", "ruolo_pratiche", ["stato"])
+    op.create_table(
+        "ruolo_pratiche_righe",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "pratica_id",
+            sa.Uuid(),
+            sa.ForeignKey("ruolo_pratiche.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("posizione", sa.Integer(), nullable=False),
+        sa.Column(
+            "avviso_id",
+            sa.Uuid(),
+            sa.ForeignKey("ana_payment_notices.id", ondelete="RESTRICT"),
+            nullable=True,
+        ),
+        sa.Column("riferimento", sa.String(80), nullable=True),
+        sa.Column("ruolo", sa.String(10), nullable=False),
+        sa.Column("tipo", sa.String(12), nullable=False),
+        sa.Column("opzioni", sa.JSON(), nullable=False),
+        sa.Column("importi", sa.JSON(), nullable=False),
+        sa.Column("importi_manuali", sa.Boolean(), nullable=False),
+        sa.Column("importi_gaia", sa.JSON(), nullable=True),
+        sa.Column("motivo", sa.Text(), nullable=True),
+        sa.UniqueConstraint("pratica_id", "posizione", name="uq_pratiche_righe_posizione"),
+    )
+    op.create_index("ix_ruolo_pratiche_righe_pratica_id", "ruolo_pratiche_righe", ["pratica_id"])
+    op.create_index("ix_ruolo_pratiche_righe_avviso_id", "ruolo_pratiche_righe", ["avviso_id"])
     op.create_table(
         "ruolo_pratiche_eventi",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -92,4 +119,5 @@ def upgrade():
 
 def downgrade():
     op.drop_table("ruolo_pratiche_eventi")
+    op.drop_table("ruolo_pratiche_righe")
     op.drop_table("ruolo_pratiche")

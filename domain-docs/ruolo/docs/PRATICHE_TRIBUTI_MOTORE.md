@@ -61,92 +61,70 @@ I risultati attesi sono in `fixtures/oracolo_calcolo_tributi.json`, calcolati da
 motore JS con `parametri.json` del registro e la serie `euribor_3m.js` del
 29/10/2026.
 
-## Pratiche salvate e ricalcolo
-
-Ricalcolando oggi le 29 pratiche del registro con i parametri e l'Euribor attuali,
-13 danno il totale salvato e 16 no: differenze da 1 centesimo a circa 8 €, una di
-3,46 € su circa 106 €. Il motore JS dà gli stessi valori del motore GAIA, quindi
-sono cambiati parametri o serie Euribor dopo il salvataggio.
-
-Conseguenza per l'import (decisione 3): le pratiche esistenti si importano con i
-totali e il bollettino salvati, congelati; il ricalcolo con i parametri correnti
-resta un confronto separato e non sovrascrive l'originale.
-
-## Parametri versionati ed Euribor 3M
-
-Seconda fase della tappa 1. Tabelle (migrazione `20261211_1000`):
-
-- `ruolo_pratiche_parametri`: una riga per versione, valida da `valido_dal` fino
-  alla successiva. Il contenuto (`config`) è quello di `ParametriConfig` in
-  `pratiche/schemas.py`: spread, base, spese e spread delle rate, tolleranza
-  Euribor, fasce e, per ruolo, scadenza, Euribor salvato, maggiorazione e
-  interessi. Le versioni non si modificano: una correzione è una nuova versione,
-  così ogni pratica si potrà ricalcolare con i parametri con cui è nata.
-- `ruolo_pratiche_euribor_3m`: un valore per data (frazione, 6 decimali) con la
-  fonte. Si inserisce o corregge a mano, come nell'app.
-
-Servizi: `parametri_store.py` (versioni, versione in vigore a una data, tassi
-«regole GAIA» per ruolo, conversione per il motore con `parametri_motore`) ed
-`euribor_store.py` (serie, valore a mano, import).
-
-API sotto `/ruolo/pratiche`, permessi esistenti del Ruolo:
-
-| Metodo e percorso | Permesso |
-|---|---|
-| `GET /parametri`, `GET /parametri/vigenti?data=` | `ruolo.tributi.view` |
-| `POST /parametri`, `POST /parametri/import-legacy` | `ruolo.tributi.admin` |
-| `GET /euribor-3m` | `ruolo.tributi.view` |
-| `PUT /euribor-3m/{data}` | `ruolo.tributi.manage_status` |
-| `DELETE /euribor-3m/{data}`, `POST /euribor-3m/import-legacy` | `ruolo.tributi.admin` |
-
-`/parametri/vigenti` restituisce anche il tasso «regole GAIA» di ogni ruolo
-(Euribor 6M + delibera della regola attiva per quell'anno, in frazione).
-
-Avvio: si importano una volta `parametri.json` del registro dell'app
-(`config`, con la data da cui vale) e il contenuto di `euribor_3m.js` (lista
-`serie`). L'import Euribor scarta i punti senza data o valore numerico o fuori
-intervallo, a parità di data tiene l'ultimo e lascia invariati i valori già
-uguali, fonte compresa. Il test `test_parametri_api.py` verifica che parametri e
-serie letti dal DB diano al motore gli stessi totali dell'oracolo.
-
-Aperto: l'aggiornamento automatico della serie. La BCE pubblica per l'Euribor 3M
-solo la media mensile; i valori giornalieri dell'app vengono da euribor-rates.eu
-e si aggiornano a mano. Da chiarire con il collega come li aggiorna oggi (punto A3).
-
 ## Pratiche salvate
 
-Terza fase della tappa 1. Tabelle (migrazione `20261211_1400`):
+Terza fase della tappa 1. GAIA e l'app prendono gli stessi dati da Capacitas,
+quindi la pratica non li copia: si collega al contribuente dell'anagrafica e agli
+avvisi inCASS. Tabelle (migrazione `20261211_1400`):
 
-- `ruolo_pratiche`: contribuente (codice fiscale, intestatario, collegamento
-  facoltativo all'anagrafica), input completo del calcolo e dati dell'istanza
-  (`input_json`), risultato del motore così come mostrato (`risultato_json`),
-  totale, rate e totale rateizzato, versione dei parametri usata, stato e
-  `versione` per le modifiche concorrenti. `origine` distingue le pratiche nate in
-  GAIA da quelle importate dal registro dell'app (`legacy_id`, fase di import).
-- `ruolo_pratiche_eventi`: storico (creata, modificata, confermata, annullata) con
-  utente, versione della pratica prodotta e dettaglio (totale prima e dopo,
-  motivo dell'annullamento). L'ordine è dato dalla versione.
+- `ruolo_pratiche`: contribuente (`subject_id`, obbligatorio), opzioni del calcolo
+  (`input_json`: acconto, spese, rate, metodo), dichiarazioni del richiedente
+  (`istanza_json`), risultato del motore così come mostrato (`risultato_json`),
+  totali, versione dei parametri usata, stato e `versione` per le modifiche
+  concorrenti. Nome e codice fiscale si leggono dall'anagrafica.
+- `ruolo_pratiche_righe`: una riga per avviso (`avviso_id` verso
+  `ana_payment_notices`) con le opzioni della riga e la fotografia degli importi
+  usati. Senza avviso resta solo la riga AdE-R, che GAIA non ha.
+- `ruolo_pratiche_eventi`: storico (creata, modificata, confermata, annullata,
+  importata) con utente, versione prodotta e dettaglio. L'ordine è dato dalla versione.
 
-Stati: `bozza` → `confermata` → `annullata`; una bozza si può anche annullare
+### Da dove vengono gli importi
+
+`righe_gaia.py` è l'unica lettura degli avvisi per le pratiche, da riusare anche
+altrove. Restituisce gli avvisi ordinari e gli accorpati 2525/2626 del contribuente:
+
+- carico, sgravio, riscosso, rateizzato, annullato e residuo dall'avviso inCASS,
+  in valore assoluto (inCASS scrive sgravi e riscossioni con il segno meno);
+- ripartizione fra 648, 668 e 985 da `ruolo_avvisi`, trovato con il codice CNC
+  (numero inCASS senza la cifra di controllo). Per il ruolo 2021 il carico inCASS è
+  spesso più basso del ruolo: il calcolo usa il ruolo, come l'app;
+- lo sgravio, che inCASS dà solo come totale, si assegna a un tributo quando la
+  scelta è una sola; altrimenti lo ripartisce l'operatore;
+- del rimborso inCASS segnala solo la presenza, non l'importo: lo scrive l'operatore.
+  Gli accorpati non hanno la ripartizione per tributo e vanno ripartiti a mano.
+
+Ripartire un totale senza cambiarlo non richiede altro. Importi diversi da GAIA
+richiedono un motivo, e la riga conserva i valori letti (`importi_gaia`).
+
+### Stati
+
+`bozza` → `confermata` → `annullata`; una bozza si può anche annullare
 direttamente. Regole (`pratiche_store.py`):
 
 - ogni scrittura porta la `versione` letta dal client; se un altro utente ha
   salvato nel frattempo la richiesta è rifiutata (409) invece di sovrascrivere;
-- si modifica e si conferma solo una bozza; modificarla ricalcola con i parametri
-  in vigore alla data di calcolo e la serie Euribor attuale;
-- la conferma ricalcola: se il totale non coincide più con quello salvato
-  (parametri o Euribor cambiati) è rifiutata e chiede di ricalcolare la pratica,
-  così non si conferma mai un importo diverso da quello visto;
+- si modifica e si conferma solo una bozza; modificarla rilegge gli avvisi e
+  ricalcola con i parametri in vigore alla data di calcolo e l'Euribor attuale;
+- la conferma ricalcola: se il totale o gli importi degli avvisi non coincidono più
+  con quelli salvati è rifiutata e chiede di ricalcolare la pratica;
+- alla conferma `atto_json` fotografa intestatario e richiedente: dati
+  dell'anagrafica completati con quelli dichiarati. Telefono, email e residenza
+  dichiarati restano solo lì, l'anagrafica non cambia. Se il richiedente è un'altra
+  persona (erede, legale) valgono solo i dati dichiarati;
 - annullare una pratica confermata richiede `ruolo.tributi.admin`; è sempre
   obbligatorio il motivo.
+
+Per ora tutti gli avvisi di una pratica sono dello stesso contribuente; la pratica
+unica per più contribuenti è una fase successiva.
 
 API sotto `/ruolo/pratiche`:
 
 | Metodo e percorso | Permesso |
 |---|---|
+| `GET /avvisi?subject_id=` (avvisi da cui compilare le righe) | `ruolo.tributi.view` |
 | `POST /calcolo` (anteprima, non salva) | `ruolo.tributi.view` |
 | `GET ""?codice_fiscale=&stato=`, `GET /{id}`, `GET /{id}/eventi` | `ruolo.tributi.view` |
 | `POST ""`, `PUT /{id}`, `POST /{id}/conferma`, `POST /{id}/annulla` | `ruolo.tributi.manage_status` (annullare una confermata: anche `ruolo.tributi.admin`) |
 
-Il test `test_pratiche_api.py` passa tutti i 43 casi dell'oracolo da
-`POST /calcolo` con parametri e serie caricati dal DB e ritrova i totali dell'app.
+Il test `test_pratiche_api.py` verifica che parametri e serie letti dal DB diano i
+totali dell'app su tutti i 43 casi dell'oracolo.

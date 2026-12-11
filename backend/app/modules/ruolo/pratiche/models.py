@@ -1,4 +1,4 @@
-"""Pratiche tributi: parametri versionati, serie Euribor 3M, pratiche e loro storico."""
+"""Pratiche tributi: parametri versionati, serie Euribor, pratiche, righe e storico."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -14,12 +15,14 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.modules.utenze.models import AnagraficaPaymentNotice
 
 
 def _utente():
@@ -45,13 +48,21 @@ class RuoloPraticheParametri(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class RuoloPraticheEuribor3m(Base):
-    """Un valore dell'Euribor 3 mesi (frazione: 0.02618 = 2,618%)."""
+class RuoloEuribor(Base):
+    """Un valore dell'Euribor (frazione: 0.02618 = 2,618%) per durata e giorno.
 
-    __tablename__ = "ruolo_pratiche_euribor_3m"
+    Una sola tabella per tutte le durate: oggi le pratiche salvano la serie 3M.
+    """
+
+    __tablename__ = "ruolo_euribor"
+    __table_args__ = (
+        UniqueConstraint("durata", "data", name="uq_ruolo_euribor_durata_data"),
+        CheckConstraint("durata IN ('3M', '6M')", name="ck_ruolo_euribor_durata"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
-    data: Mapped[date] = mapped_column(Date, unique=True)
+    durata: Mapped[str] = mapped_column(String(2))
+    data: Mapped[date] = mapped_column(Date)
     valore: Mapped[Decimal] = mapped_column(Numeric(9, 6))
     fonte: Mapped[str | None] = mapped_column(String(160), nullable=True)
     updated_by: Mapped[int | None] = mapped_column(
@@ -64,9 +75,12 @@ class RuoloPraticheEuribor3m(Base):
 
 
 class RuoloPratica(Base):
-    """Una pratica di calcolo del dovuto: input, risultato congelato e stato.
+    """Una pratica di calcolo del dovuto: opzioni, risultato congelato e stato.
 
-    Il risultato salvato è quello mostrato all'operatore; la conferma lo blocca.
+    Contribuente e avvisi non si copiano: si collegano ad anagrafica e inCASS.
+    `input_json` contiene solo le opzioni del calcolo, `istanza_json` ciò che il
+    richiedente ha dichiarato. `atto_json` è la fotografia presa alla conferma
+    (intestatario e richiedente come nell'atto firmato) e non segue l'anagrafica.
     Le pratiche importate dall'app conservano i totali salvati là (`origine`).
     """
 
@@ -77,10 +91,8 @@ class RuoloPratica(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
-    codice_fiscale: Mapped[str] = mapped_column(String(16), index=True)
-    intestatario: Mapped[str] = mapped_column(String(200))
-    subject_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("ana_subjects.id", ondelete="SET NULL"), nullable=True, index=True
+    subject_id: Mapped[UUID] = mapped_column(
+        ForeignKey("ana_subjects.id", ondelete="RESTRICT"), index=True
     )
     stato: Mapped[str] = mapped_column(String(16), index=True)
     origine: Mapped[str] = mapped_column(String(16))
@@ -88,6 +100,8 @@ class RuoloPratica(Base):
     data_calcolo: Mapped[date] = mapped_column(Date)
     metodo_interessi: Mapped[str] = mapped_column(String(24))
     input_json: Mapped[dict] = mapped_column(JSON)
+    istanza_json: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    atto_json: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     risultato_json: Mapped[dict] = mapped_column(JSON)
     totale: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     n_rate: Mapped[int] = mapped_column(Integer)
@@ -108,6 +122,46 @@ class RuoloPratica(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    righe: Mapped[list["RuoloPraticaRiga"]] = relationship(
+        order_by="RuoloPraticaRiga.posizione", cascade="all, delete-orphan"
+    )
+
+
+class RuoloPraticaRiga(Base):
+    """Una riga della pratica: l'avviso inCASS a cui si riferisce e come si calcola.
+
+    `importi` è la fotografia di quanto usato nel calcolo. Se l'operatore li ha
+    indicati a mano, `importi_gaia` conserva i valori letti da GAIA e `motivo`
+    spiega la differenza. Senza avviso restano le righe AdE-R e, solo per le
+    pratiche importate, gli avvisi che GAIA non ha: `riferimento` ne tiene il numero.
+    """
+
+    __tablename__ = "ruolo_pratiche_righe"
+    __table_args__ = (
+        UniqueConstraint("pratica_id", "posizione", name="uq_pratiche_righe_posizione"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    pratica_id: Mapped[UUID] = mapped_column(
+        ForeignKey("ruolo_pratiche.id", ondelete="CASCADE"), index=True
+    )
+    posizione: Mapped[int] = mapped_column(Integer)
+    avviso_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("ana_payment_notices.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    riferimento: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    ruolo: Mapped[str] = mapped_column(String(10))
+    tipo: Mapped[str] = mapped_column(String(12))
+    opzioni: Mapped[dict] = mapped_column(JSON)
+    importi: Mapped[dict] = mapped_column(JSON)
+    importi_manuali: Mapped[bool] = mapped_column(Boolean)
+    importi_gaia: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    motivo: Mapped[str | None] = mapped_column(Text, nullable=True)
+    avviso: Mapped[AnagraficaPaymentNotice | None] = relationship()
+
+    @property
+    def numero_avviso(self) -> str | None:
+        return self.avviso.source_notice_id if self.avviso else self.riferimento
 
 
 class RuoloPraticaEvento(Base):

@@ -1,4 +1,4 @@
-"""Pratiche tributi: versioni dei parametri di calcolo e serie Euribor 3M."""
+"""Pratiche tributi: versioni dei parametri di calcolo e serie Euribor."""
 
 import sqlalchemy as sa
 
@@ -36,17 +36,20 @@ def upgrade():
         _timestamp("created_at"),
     )
     op.create_table(
-        "ruolo_pratiche_euribor_3m",
+        "ruolo_euribor",
         sa.Column("id", sa.Uuid(), primary_key=True),
-        sa.Column("data", sa.Date(), nullable=False, unique=True),
+        sa.Column("durata", sa.String(2), nullable=False),
+        sa.Column("data", sa.Date(), nullable=False),
         sa.Column("valore", sa.Numeric(9, 6), nullable=False),
         sa.Column("fonte", sa.String(160), nullable=True),
         _utente("updated_by"),
         _timestamp("created_at"),
         _timestamp("updated_at"),
+        sa.UniqueConstraint("durata", "data", name="uq_ruolo_euribor_durata_data"),
+        sa.CheckConstraint("durata IN ('3M', '6M')", name="ck_ruolo_euribor_durata"),
     )
 
 
 def downgrade():
-    op.drop_table("ruolo_pratiche_euribor_3m")
+    op.drop_table("ruolo_euribor")
     op.drop_table("ruolo_pratiche_parametri")

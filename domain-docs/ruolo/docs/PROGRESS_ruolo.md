@@ -2,17 +2,20 @@
 
 ## Pratiche tributi: pratiche salvate con stati e storico — 11 dicembre 2026
 
-- Nuove tabelle `ruolo_pratiche` e `ruolo_pratiche_eventi` (migrazione
-  `20261211_1400`): bozza, conferma e annullamento motivato, con controllo delle
-  modifiche concorrenti e storico per utente.
+- Nuove tabelle `ruolo_pratiche`, `ruolo_pratiche_righe` e `ruolo_pratiche_eventi`
+  (migrazione `20261211_1400`): bozza, conferma e annullamento motivato, con
+  controllo delle modifiche concorrenti e storico per utente.
+- Nessuna copia dei dati Capacitas: la pratica si collega al soggetto
+  dell'anagrafica e ogni riga al suo avviso inCASS; gli importi si leggono da GAIA
+  con `pratiche/righe_gaia.py` e le correzioni a mano richiedono un motivo.
 - API `/ruolo/pratiche` per anteprima del calcolo, elenco, dettaglio, modifica,
-  conferma, annullamento ed eventi; la conferma è rifiutata se parametri o Euribor
-  cambiati darebbero un totale diverso. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+  conferma, annullamento ed eventi; la conferma è rifiutata se avvisi,
+  parametri o Euribor cambiati darebbero importi diversi. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
 
 ## Pratiche tributi: parametri versionati ed Euribor 3M — 11 dicembre 2026
 
 - Nuove tabelle `ruolo_pratiche_parametri` (versioni con data di validità, non
-  modificabili) e `ruolo_pratiche_euribor_3m` (serie con fonte), migrazione
+  modificabili) e `ruolo_euribor` (serie con durata e fonte), migrazione
   `20261211_1000`.
 - API `/ruolo/pratiche/parametri` e `/ruolo/pratiche/euribor-3m`, con import di
   `parametri.json` ed `euribor_3m.js` dell'app; il tasso «regole GAIA» di ogni

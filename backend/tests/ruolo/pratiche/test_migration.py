@@ -10,13 +10,20 @@ from sqlalchemy.pool import StaticPool
 import app.db.base  # noqa: F401 - registra i modelli referenziati dalle foreign key
 from app.core.database import Base
 from app.modules.ruolo.pratiche.models import (
+    RuoloEuribor,
     RuoloPratica,
     RuoloPraticaEvento,
-    RuoloPraticheEuribor3m,
+    RuoloPraticaRiga,
     RuoloPraticheParametri,
 )
 
-MODELLI = (RuoloPraticaEvento, RuoloPratica, RuoloPraticheEuribor3m, RuoloPraticheParametri)
+MODELLI = (
+    RuoloPraticaEvento,
+    RuoloPraticaRiga,
+    RuoloPratica,
+    RuoloEuribor,
+    RuoloPraticheParametri,
+)
 TABLES = {m.__tablename__ for m in MODELLI}
 
 

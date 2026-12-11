@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.modules.ruolo.models import RuoloTributiCalculationPolicy
 from app.modules.ruolo.pratiche import euribor_store, parametri_store
 from app.modules.ruolo.pratiche.engine import calcola_pratica
-from app.modules.ruolo.pratiche.models import RuoloPraticheEuribor3m, RuoloPraticheParametri
+from app.modules.ruolo.pratiche.models import RuoloEuribor, RuoloPraticheParametri
 from app.modules.ruolo.pratiche.registro_legacy import (
     LISTE_BOLLETTINI_DEFAULT,
     pratica_da_legacy,
@@ -166,7 +166,7 @@ def test_euribor_import_counts_and_keeps_unchanged_points(api) -> None:
     assert first.json() == {"inseriti": len(serie), "aggiornati": 0, "invariati": 0, "scartati": 0}
 
     with api.factory() as db:
-        db.get(RuoloPraticheEuribor3m, _id(db, date(2020, 1, 2))).fonte = "fonte originale"
+        db.get(RuoloEuribor, _id(db, date(2020, 1, 2))).fonte = "fonte originale"
         db.commit()
     changed = [
         {"date": "2020-01-02", "value": -0.00393, "fonte": "altra fonte"},
@@ -212,3 +212,18 @@ def test_db_parameters_and_series_reproduce_the_oracle(api) -> None:
 
 def _id(db: Session, giorno: date):
     return next(p.id for p in euribor_store.lista(db) if p.data == giorno)
+
+
+def test_euribor_durations_share_the_table_without_mixing(api) -> None:
+    giorno = date(2026, 10, 28)
+    with api.factory() as db:
+        db.add(RuoloEuribor(durata="6M", data=giorno, valore=Decimal("0.03")))
+        db.commit()
+    assert api.client.get(f"{URL}/euribor-3m").json() == []
+    assert api.client.delete(f"{URL}/euribor-3m/{giorno}").status_code == 404
+    api.client.put(f"{URL}/euribor-3m/{giorno}", json={"valore": "0.02618"})
+    with api.factory() as db:
+        assert {p.durata: p.valore for p in db.query(RuoloEuribor)} == {
+            "3M": Decimal("0.026180"),
+            "6M": Decimal("0.030000"),
+        }

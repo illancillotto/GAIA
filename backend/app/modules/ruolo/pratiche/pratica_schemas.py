@@ -1,11 +1,12 @@
 """Contratto API delle pratiche tributi: input del calcolo, pratica salvata, storico."""
 
+from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.modules.ruolo.pratiche.engine_types import (
     TRIBUTI,
@@ -15,10 +16,9 @@ from app.modules.ruolo.pratiche.engine_types import (
     RisultatoPratica,
     TipoRiga,
 )
+from app.modules.ruolo.pratiche.righe_gaia import ImportiRiga, Importo, Tributo
 from app.modules.ruolo.pratiche.schemas import ValoreEuribor
 
-Tributo = Literal["648", "668", "985"]
-Importo = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 Testo = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Nota = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Motivo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
@@ -32,12 +32,15 @@ Stato = Literal["bozza", "confermata", "annullata"]
 
 
 class RigaIn(BaseModel):
-    ruolo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10)]
-    tipo: TipoRiga = TipoRiga.RUOLO
-    carichi: dict[Tributo, Importo] = Field(default_factory=dict)
-    sgravi: dict[Tributo, Importo] = Field(default_factory=dict)
-    rimborso: Importo = Decimal(0)
-    oneri: Importo = Decimal(0)
+    """Una riga: l'avviso inCASS da calcolare oppure, senza avviso, la riga AdE-R.
+
+    Gli importi si leggono da GAIA. `importi` serve per la riga AdE-R, per ripartire
+    fra i tributi ciò che GAIA ha solo come totale, e per correggere (con `motivo`).
+    """
+
+    avviso_id: UUID | None = None
+    importi: ImportiRiga | None = None
+    motivo: Motivo | None = None
     applica_maggiorazione: bool = True
     interessi: bool = True
     acconto_su: list[Tributo] = Field(default_factory=lambda: list(TRIBUTI))
@@ -45,25 +48,19 @@ class RigaIn(BaseModel):
     data_inizio: date | None = None
     data_fine: date | None = None
 
-    def motore(self) -> RigaInput:
-        return RigaInput(
-            ruolo=self.ruolo,
-            tipo=self.tipo,
-            carichi=dict(self.carichi),
-            sgravi=dict(self.sgravi),
-            rimborso=self.rimborso,
-            oneri=self.oneri,
-            applica_maggiorazione=self.applica_maggiorazione,
-            interessi=self.interessi,
-            acconto_su=frozenset(self.acconto_su),
-            selezionata=self.selezionata,
-            data_inizio=self.data_inizio,
-            data_fine=self.data_fine,
-        )
+    @model_validator(mode="after")
+    def _ader_con_importi(self) -> "RigaIn":
+        if self.avviso_id is None and self.importi is None:
+            raise ValueError("Indica l'avviso oppure, per la riga AdE-R, gli importi")
+        return self
+
+    def opzioni(self) -> dict[str, Any]:
+        """Le scelte sul calcolo, senza avviso né importi."""
+        return self.model_dump(mode="json", exclude={"avviso_id", "importi", "motivo"})
 
 
 class CalcoloIn(BaseModel):
-    """Gli importi e le opzioni del calcolo, senza dati del contribuente."""
+    """Gli avvisi da calcolare e le opzioni, senza dati del contribuente."""
 
     data_calcolo: date
     righe: Annotated[list[RigaIn], Field(max_length=60)]
@@ -78,10 +75,10 @@ class CalcoloIn(BaseModel):
     spese_rata: Importo | None = None
     escludi_interessi_rate: bool = False
 
-    def motore(self) -> PraticaInput:
+    def motore(self, righe: Iterable[RigaInput]) -> PraticaInput:
         return PraticaInput(
             data_calcolo=self.data_calcolo,
-            righe=tuple(r.motore() for r in self.righe),
+            righe=tuple(righe),
             metodo_interessi=self.metodo_interessi,
             euribor_manuale=self.euribor_manuale,
             acconto_importo=self.acconto_importo,
@@ -96,7 +93,7 @@ class CalcoloIn(BaseModel):
 
 
 class Istanza(BaseModel):
-    """Dati del richiedente per l'istanza di rateizzazione (stampa)."""
+    """Ciò che il richiedente dichiara nell'istanza; non aggiorna l'anagrafica."""
 
     nome: Testo | None = None
     luogo_nascita: Testo | None = None
@@ -110,11 +107,7 @@ class Istanza(BaseModel):
 
 
 class PraticaIn(BaseModel):
-    codice_fiscale: CodiceFiscale
-    intestatario: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
-    ]
-    subject_id: UUID | None = None
+    subject_id: UUID
     calcolo: CalcoloIn
     istanza: Istanza | None = None
     note: Nota | None = None
@@ -132,12 +125,29 @@ class AnnullaIn(VersioneIn):
     motivo: Motivo
 
 
+class RigaOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    avviso_id: UUID | None
+    numero_avviso: str | None
+    ruolo: str
+    tipo: TipoRiga
+    opzioni: dict[str, Any]
+    importi: dict[str, Any]
+    importi_manuali: bool
+    importi_gaia: dict[str, Any] | None
+    motivo: str | None
+
+
 class PraticaSintesi(BaseModel):
+    """`codice_fiscale` e `intestatario` si leggono dall'anagrafica."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    codice_fiscale: str
-    intestatario: str
+    subject_id: UUID
+    codice_fiscale: str | None = None
+    intestatario: str | None = None
     stato: Stato
     origine: Literal["gaia", "registro_app"]
     data_calcolo: date
@@ -150,8 +160,10 @@ class PraticaSintesi(BaseModel):
 
 
 class PraticaOut(PraticaSintesi):
-    subject_id: UUID | None
+    righe: list[RigaOut]
     input_json: dict[str, Any]
+    istanza_json: dict[str, Any] | None
+    atto_json: dict[str, Any] | None
     risultato_json: dict[str, Any]
     parametri_id: UUID | None
     note: str | None

@@ -147,7 +147,7 @@ from app.modules.ruolo.notice_import_models import NoticeImportBatch, NoticeImpo
 from app.modules.ruolo.notice_draft_models import NoticeDraft
 from app.modules.ruolo.crea_avviso.models import RuoloCreatedNotice, RuoloNoticeRate
 from app.modules.ruolo.pratiche.models import (
-    RuoloPratica, RuoloPraticaEvento, RuoloPraticheEuribor3m, RuoloPraticheParametri,
+    RuoloEuribor, RuoloPratica, RuoloPraticaEvento, RuoloPraticaRiga, RuoloPraticheParametri,
 )
 from app.modules.ruolo.notice_confirmation_models import NoticeGenerationConfirmation
 from app.modules.ruolo.notice_revision_models import NoticeGenerationRevision
