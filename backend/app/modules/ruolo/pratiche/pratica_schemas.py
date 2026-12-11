@@ -16,6 +16,7 @@ from app.modules.ruolo.pratiche.engine_types import (
     RisultatoPratica,
     TipoRiga,
 )
+from app.modules.ruolo.pratiche.import_schemas import PraticaLegacy
 from app.modules.ruolo.pratiche.righe_gaia import ImportiRiga, Importo, Tributo
 from app.modules.ruolo.pratiche.schemas import ValoreEuribor
 
@@ -174,6 +175,13 @@ class PraticaOut(PraticaSintesi):
     annullata_by: int | None
     annullata_at: datetime | None
     created_at: datetime
+
+
+class RegistroLegacyIn(BaseModel):
+    """Le `pratica_*.json` del registro dell'app; con `prova` non si salva nulla."""
+
+    pratiche: Annotated[list[PraticaLegacy], Field(min_length=1, max_length=500)]
+    prova: bool = True
 
 
 class EventoOut(BaseModel):
