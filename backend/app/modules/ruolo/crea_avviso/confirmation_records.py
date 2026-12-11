@@ -16,7 +16,9 @@ from app.modules.ruolo.models import RuoloAvviso, RuoloImportJob, RuoloParticell
 
 SOURCE = "crea_avviso"
 _SQUARE_METRES_PER_HECTARE = Decimal("10000")
-_HECTARES = Decimal("0.0001")
+_SQUARE_METRES_PER_ARE = Decimal("100")
+_CROP_WIDTH = 8
+_FOUR_DECIMALS = Decimal("0.0001")
 
 
 def codice_cnc(row: RuoloCreatedNotice) -> str:
@@ -88,6 +90,10 @@ def _write_partita(db: Session, avviso: RuoloAvviso, partita: PartitaOut) -> Non
 
 
 def _particella(anno: int, partita: RuoloPartita, line: DraftLineOut) -> RuoloParticella:
+    """Same units and crop names as the imported rows, which statistics and partitario read.
+
+    There ``sup_catastale_are`` holds square metres and ``sup_catastale_ha`` holds ares.
+    """
     reason = "Inserita con «Crea avviso»"
     return RuoloParticella(
         partita_id=partita.id,
@@ -96,8 +102,10 @@ def _particella(anno: int, partita: RuoloPartita, line: DraftLineOut) -> RuoloPa
         foglio=line.foglio,
         particella=line.particella,
         subalterno=line.subalterno,
-        sup_catastale_ha=_hectares(line.superficie_mq),
-        sup_irrigata_ha=_hectares(line.sup_irrigabile_mq),
+        sup_catastale_are=_cadastral_surface(line),
+        sup_catastale_ha=_scaled(_cadastral_surface(line), _SQUARE_METRES_PER_ARE),
+        sup_irrigata_ha=_scaled(line.sup_irrigata_mq, _SQUARE_METRES_PER_HECTARE),
+        coltura=line.coltura and line.coltura[:_CROP_WIDTH],
         importo_manut=line.importo_0648,
         importo_ist=line.importo_0985,
         importo_irrig=line.importo_0668,
@@ -108,7 +116,11 @@ def _particella(anno: int, partita: RuoloPartita, line: DraftLineOut) -> RuoloPa
     )
 
 
-def _hectares(square_metres: Decimal | None) -> Decimal | None:
+def _cadastral_surface(line: DraftLineOut) -> Decimal:
+    return line.sup_irrigabile_mq if line.superficie_mq is None else line.superficie_mq
+
+
+def _scaled(square_metres: Decimal | None, unit: Decimal) -> Decimal | None:
     if square_metres is None:
         return None
-    return (square_metres / _SQUARE_METRES_PER_HECTARE).quantize(_HECTARES, ROUND_HALF_UP)
+    return (square_metres / unit).quantize(_FOUR_DECIMALS, ROUND_HALF_UP)

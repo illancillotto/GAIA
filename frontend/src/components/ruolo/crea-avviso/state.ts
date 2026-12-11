@@ -1,6 +1,6 @@
-import type { DraftIn, DraftLineOut, DraftOut, ParcelOption, SubjectOption } from "@/types/ruolo-crea-avviso";
+import type { Decimal, DistrictSource, DraftIn, DraftLineOut, DraftOut, ParcelOption, SubjectOption } from "@/types/ruolo-crea-avviso";
 
-import { toDecimalInput } from "./shared";
+import { decimal, toDecimalInput } from "./shared";
 
 export type Step = "contribuente" | "anno" | "particelle" | "riepilogo";
 
@@ -14,19 +14,25 @@ export const STEPS: { key: Step; label: string }[] = [
 export type LineState = {
   id: string;
   label: string;
-  /** Without utenza the operator gives the indice spese fisse. */
-  needsIndex: boolean;
-  indice: string;
+  /** District and index as found by GAIA; the operator names the district when nobody knows it. */
+  districtNote: string;
+  needsDistrict: boolean;
+  distretto: string;
   /** Without irrigable or cadastral surface the operator gives the square metres. */
   needsSurface: boolean;
   superficie: string;
+  /** Crop watered on the parcel: without it 0668 is not due. */
+  coltura: string;
+  secondaColtura: boolean;
+  /** Empty when the whole surface is irrigated. */
+  supIrrigata: string;
   override0648: string;
   override0985: string;
   importo0668: string;
   motivazione: string;
 };
 
-export type LinePatch = Partial<Pick<LineState, "indice" | "superficie" | "override0648" | "override0985" | "importo0668" | "motivazione">>;
+export type LinePatch = Partial<Pick<LineState, "distretto" | "superficie" | "coltura" | "secondaColtura" | "supIrrigata" | "override0648" | "override0985" | "importo0668" | "motivazione">>;
 
 export type WizardState = {
   step: Step;
@@ -59,12 +65,40 @@ export function parcelLabel(parcel: { comune_nome: string | null; foglio: string
   return `${parcel.comune_nome ?? "Comune n.d."} — fg. ${parcel.foglio} part. ${parcel.particella}${sub}`;
 }
 
+const DISTRICT_ORIGIN: Record<DistrictSource, string> = {
+  utenza: "dall'utenza irrigua dell'anno",
+  catasto: "dal catasto",
+  ruolo: "dall'ultimo ruolo della particella",
+  operatore: "indicato dall'operatore",
+};
+
+export function districtNote(code: string | null, source: DistrictSource | null, index: Decimal | null): string {
+  const origin = source ? ` ${DISTRICT_ORIGIN[source]}` : "";
+  return code ? `Distretto ${code}${origin}, indice ${decimal(index, 4)}.` : "";
+}
+
 const EMPTY_AMOUNTS = { override0648: "", override0985: "", importo0668: "", motivazione: "" };
+const NO_CROP = { coltura: "", secondaColtura: false, supIrrigata: "" };
 
 export function lineFromParcel(parcel: ParcelOption): LineState {
-  const needsIndex = parcel.utenza?.ind_spese_fisse == null;
   const needsSurface = parcel.utenza?.sup_irrigabile_mq == null && parcel.superficie_mq == null;
-  return { id: parcel.cat_particella_id, label: parcelLabel(parcel), needsIndex, indice: "", needsSurface, superficie: "", ...EMPTY_AMOUNTS };
+  return {
+    id: parcel.cat_particella_id,
+    label: parcelLabel(parcel),
+    districtNote: districtNote(parcel.distretto, parcel.distretto_source, parcel.utenza?.ind_spese_fisse ?? parcel.indice_distretto),
+    needsDistrict: parcel.distretto === null,
+    distretto: "",
+    needsSurface,
+    superficie: "",
+    ...NO_CROP,
+    ...EMPTY_AMOUNTS,
+  };
+}
+
+function cropFromDraft(line: DraftLineOut): Pick<LineState, "coltura" | "secondaColtura" | "supIrrigata"> {
+  if (line.coltura === null) return NO_CROP;
+  const whole = Number(line.sup_irrigata_mq) === Number(line.sup_irrigabile_mq);
+  return { coltura: line.coltura, secondaColtura: line.seconda_coltura, supIrrigata: whole ? "" : String(line.sup_irrigata_mq) };
 }
 
 function changed(final: DraftLineOut["importo_0648"], calc: DraftLineOut["calc_0648"]): string {
@@ -72,18 +106,20 @@ function changed(final: DraftLineOut["importo_0648"], calc: DraftLineOut["calc_0
 }
 
 export function lineFromDraft(line: DraftLineOut): LineState {
-  const needsIndex = line.indice_source === "operatore";
+  const needsDistrict = line.distretto_source === "operatore";
   const needsSurface = line.superficie_source === "operatore";
   return {
     id: line.cat_particella_id,
     label: parcelLabel(line),
-    needsIndex,
-    indice: needsIndex ? String(line.indice_spese_fisse) : "",
+    districtNote: districtNote(line.num_distretto, line.distretto_source, line.indice_spese_fisse),
+    needsDistrict,
+    distretto: needsDistrict ? String(line.num_distretto) : "",
     needsSurface,
     superficie: needsSurface ? String(line.sup_irrigabile_mq) : "",
+    ...cropFromDraft(line),
     override0648: changed(line.importo_0648, line.calc_0648),
     override0985: changed(line.importo_0985, line.calc_0985),
-    importo0668: Number(line.importo_0668) > 0 ? String(line.importo_0668) : "",
+    importo0668: changed(line.importo_0668, line.calc_0668),
     motivazione: line.motivazione ?? "",
   };
 }
@@ -103,16 +139,22 @@ function hasManualAmount(line: LineState): boolean {
 /** The reason why a line cannot be calculated yet, or null when it is complete. */
 export function lineIssue(line: LineState): string | null {
   if (line.needsSurface && !line.superficie.trim()) return "Indicare la superficie irrigabile in mq: la particella non ha superficie.";
-  if (line.needsIndex && !line.indice.trim()) return "Indicare l'indice spese fisse: la particella non ha utenza irrigua.";
+  if (line.needsDistrict && !line.distretto) return "Indicare il distretto irriguo: la particella non ne ha uno registrato.";
   if (hasManualAmount(line) && line.motivazione.trim().length < 3) return "Gli importi manuali richiedono una motivazione (almeno 3 caratteri).";
   return null;
+}
+
+function cropIn(line: LineState): Partial<DraftIn["lines"][number]> {
+  if (!line.coltura) return { coltura: null, seconda_coltura: false, sup_irrigata_mq: null };
+  return { coltura: line.coltura, seconda_coltura: line.secondaColtura, sup_irrigata_mq: toSurfaceInput(line.supIrrigata) };
 }
 
 function lineIn(line: LineState): DraftIn["lines"][number] {
   return {
     cat_particella_id: line.id,
-    indice_spese_fisse: line.needsIndex ? toDecimalInput(line.indice) : null,
+    distretto: line.needsDistrict ? line.distretto : null,
     sup_irrigabile_mq: line.needsSurface ? toSurfaceInput(line.superficie) : null,
+    ...cropIn(line),
     override_0648: toDecimalInput(line.override0648),
     override_0985: toDecimalInput(line.override0985),
     importo_0668: toDecimalInput(line.importo0668),

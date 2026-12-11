@@ -161,6 +161,7 @@ def _rate() -> SimpleNamespace:
         anno_tributario=2025,
         aliquota_0648=Decimal("0.003042"),
         aliquota_0985=Decimal("0.002172"),
+        costo_0668=Decimal("40.743"),
         notes=None,
         updated_at=datetime(2026, 12, 10, tzinfo=UTC),
     )
@@ -170,7 +171,7 @@ def _draft_payload() -> dict:
     return {
         "anno_tributario": 2025,
         "subject_id": str(SUBJECT_ID),
-        "lines": [{"cat_particella_id": str(PARCEL_ID), "indice_spese_fisse": "1.0"}],
+        "lines": [{"cat_particella_id": str(PARCEL_ID), "distretto": "8"}],
     }
 
 
@@ -265,6 +266,14 @@ def test_put_rate_rejects_year_out_of_bounds(api, monkeypatch):
     body = {"aliquota_0648": "0.003042", "aliquota_0985": "0.002172"}
     assert api.client.put(f"{URL}/aliquote/1800", json=body).status_code == 422
     upsert.assert_not_called()
+
+
+def test_tariff_options_are_readable(api):
+    response = api.client.get(f"{URL}/tariffe", headers=_headers(VIEWER))
+    assert response.status_code == 200
+    body = response.json()
+    assert {"codice": "08", "nome": None, "gruppo": "Canaletta"} in body["distretti"]
+    assert {"nome": "MAIS", "indice": "1.6"} in body["colture"]
 
 
 # --- Contribuente ------------------------------------------------------------------------------
