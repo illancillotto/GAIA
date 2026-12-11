@@ -10,7 +10,7 @@ Aggiornato al 2026-12-10. Branch `feat/scarichi-invii` (riparto in produzione da
 | 3 Motore | Completata | 2024 riconciliato, 58 contribuenti su 58 |
 | 4 Multiannualità | Completata | Copia, calcolo multiplo, posizioni |
 | 5 Frontend | Completata | `/ruolo/scarichi`; dashboard del riparto 2021-2026 con annualità a soli privati (branch `feat/scarichi-dashboard-riparto`) |
-| 6 Avvisi | Completata come software | Testi distinti per Comuni, altri enti e privati (branch `feat/scarichi-testi-per-categoria`); bozze di più anni con anteprima dalla tabella Annualità (branch `feat/scarichi-bozze-e-secondo-indirizzo`); testi e autorizzazioni a carico degli uffici |
+| 6 Avvisi | Completata come software | Testi distinti per Comuni, altri enti e privati (branch `feat/scarichi-testi-per-categoria`); bozze di più anni con anteprima dalla procedura guidata «Prepara gli avvisi»; testi e autorizzazioni a carico degli uffici |
 | 7 GIS, MCP, integrazioni | Parziale | MCP in lettura; GIS assente per mancanza di geometrie |
 | 9 Invii | Completata come software | Allegati, anagrafica, Registro avvisi, PEC/email, raccomandate anche al secondo indirizzo del contribuente: vedi [INVII.md](INVII.md). Nessun invio reale eseguito |
 | 8 Validazione | Parziale | Test automatici e prova locale; manca la validazione degli uffici |
