@@ -29,7 +29,9 @@ postgres:
 
     cat_distretti_boundaries:
       schema: public
-      table: cat_distretti_boundaries
+      # Confini precalcolati e divisi in tratti: la vista cat_distretti_boundaries resta
+      # per catalogo e QGIS, con una riga per distretto.
+      table: cat_distretti_boundary_tiles
       layer_id: cat_distretti_boundaries
       srid: 4326
       geometry_column: geometry

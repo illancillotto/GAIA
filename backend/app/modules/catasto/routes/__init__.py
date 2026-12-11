@@ -8,6 +8,7 @@ from app.modules.catasto.routes.delivery_points_admin import router as delivery_
 from app.modules.catasto.routes.distretti import router as distretti_router
 from app.modules.catasto.routes.domande_irrigue import router as domande_irrigue_router
 from app.modules.catasto.routes.gis import router as gis_router
+from app.modules.catasto.routes.gis_popup import router as gis_popup_router
 from app.modules.catasto.routes.import_routes import router as import_router
 from app.modules.catasto.routes.indici import router as indici_router
 from app.modules.catasto.routes.legacy import router as legacy_router
@@ -32,5 +33,6 @@ router.include_router(anomalie_router)
 router.include_router(anagrafica_router)
 router.include_router(schemi_router)
 router.include_router(gis_router)
+router.include_router(gis_popup_router)
 
 __all__ = ["router"]

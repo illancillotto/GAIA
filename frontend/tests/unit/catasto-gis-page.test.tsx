@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   capacitasGetRptCertificatoLink: vi.fn(),
   catastoGetDistrettoGeojson: vi.fn(),
   catastoGisGetAdeAlignmentReport: vi.fn(),
+  catastoGisGetPopupTitolare: vi.fn(),
   catastoGisGetDui2026DomandaDetail: vi.fn(),
   catastoGisGetDui2026LatestLayer: vi.fn(),
   catastoGisGetWhiteCompanyReportLayer: vi.fn(),
@@ -197,6 +198,7 @@ vi.mock("@/lib/auth", () => ({ getStoredAccessToken: mocks.getStoredAccessToken 
 vi.mock("@/lib/api", () => ({ searchAnagraficaSubjects: mocks.searchAnagraficaSubjects }));
 vi.mock("@/lib/catasto-anomalie", () => ({ describeCatastoAnomalia: () => "Descrizione anomalia" }));
 vi.mock("@/lib/catasto-gis-cache", () => ({ storeGisTileRevision: mocks.storeGisTileRevision }));
+vi.mock("@/lib/api/catasto-gis-popup", () => ({ catastoGisGetPopupTitolare: mocks.catastoGisGetPopupTitolare }));
 vi.mock("@/lib/api/catasto", () => ({
   capacitasGetRptCertificatoLink: mocks.capacitasGetRptCertificatoLink,
   catastoGetDistrettoGeojson: mocks.catastoGetDistrettoGeojson,
@@ -237,6 +239,7 @@ describe("CatastoGisPage", () => {
     mocks.catastoListDistretti.mockResolvedValue([{ id: "d2", num_distretto: "2", nome_distretto: "Sud" }, { id: "d1", num_distretto: "1", nome_distretto: "Nord" }]);
     mocks.catastoGisGetLatestAdeWfsRunStatus.mockResolvedValue(adeRun);
     mocks.catastoGisGetAdeAlignmentReport.mockResolvedValue(adeReport);
+    mocks.catastoGisGetPopupTitolare.mockResolvedValue(null);
     mocks.catastoGisGetDui2026LatestLayer.mockResolvedValue({ geojson: featureCollection, stats: {} });
     mocks.catastoGisGetWhiteCompanyReportLayer.mockResolvedValue(whiteLayer);
     mocks.catastoGisGetDui2026DomandaDetail.mockResolvedValue({ domanda_irrigua: "DUI-1", intestatario: "Azienda", coltura: "Mais", sup_grafica_mq_totale: 1000, contatore: "Si", telerilev: "No", codice_fiscale: "CF", tipo_domanda: "A", data_domanda: "2026-01-01", telefono: "123", n_poligoni: 1, in_ruolo_2025: true, ruolo_summary: { n_righe: 1, n_subalterni: 1, source_note: "Nota", sup_irrigata_ha_totale: 1, importo_totale_euro: 20, importo_manut_euro_totale: 5, importo_irrig_euro_totale: 10, importo_ist_euro_totale: 5, items: [{ anno_tributario: 2025, foglio: "1", particella: "10", subalterno: "2", sup_irrigata_ha: 1, importo_totale_euro: 20 }] } });
@@ -866,6 +869,29 @@ describe("CatastoGisPage", () => {
     expect(mocks.searchAnagraficaSubjects).not.toHaveBeenCalled();
   });
 
+  test("loads the AdE report only when the operator asks for it", async () => {
+    render(<CatastoGisPage />);
+    const [button] = await screen.findAllByRole("button", { name: "Mostra report differenze" });
+    expect(mocks.catastoGisGetAdeAlignmentReport).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect((await screen.findAllByText("allineate")).length).toBeGreaterThan(0);
+    expect(mocks.catastoGisGetAdeAlignmentReport).toHaveBeenCalledExactlyOnceWith("token", adeRun.run_id, { geometryThresholdM: 1 });
+  });
+
+  test("opens the parcel popup before the owner arrives from Capacitas", async () => {
+    let resolveOwner: (value: unknown) => void = () => undefined;
+    mocks.catastoGisGetPopupTitolare.mockReturnValue(new Promise((resolve) => { resolveOwner = resolve; }));
+    render(<CatastoGisPage />);
+    await act(async () => {
+      (mocks.mapProps.onParticellaClick as (value: unknown) => void)({ ...richParticella, titolare: null });
+    });
+    expect(screen.getByText("A001-1-10")).toBeInTheDocument();
+    expect(screen.getByText(/Titolare in caricamento/)).toBeInTheDocument();
+    await act(async () => resolveOwner({ denominazione: "Verdi Anna", source: "capacitas" }));
+    expect(screen.getByText("Verdi Anna")).toBeInTheDocument();
+    expect(screen.queryByText(/Titolare in caricamento/)).not.toBeInTheDocument();
+  });
+
   test("renders missing role identifiers, campaign anomalies and unreconciled owners", async () => {
     render(<CatastoGisPage />);
     await act(async () => {
@@ -876,7 +902,7 @@ describe("CatastoGisPage", () => {
       });
     });
     expect(screen.getByText("Anno ruolo 2025")).toBeInTheDocument();
-    expect(screen.getByText("Particella a ruolo, ma titolare non ancora riconciliato nel GIS.")).toBeInTheDocument();
+    expect(await screen.findByText("Particella a ruolo, ma titolare non ancora riconciliato nel GIS.")).toBeInTheDocument();
     expect(screen.getByText("Domanda D-12")).toBeInTheDocument();
     expect(screen.getByText("Sub ND")).toBeInTheDocument();
     expect(screen.getByText("chiave")).toBeInTheDocument();

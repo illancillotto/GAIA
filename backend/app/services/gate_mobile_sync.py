@@ -58,6 +58,7 @@ from app.modules.presenze.schemas import (
     GatePresenzeDailyRecordValidateRequest,
     GatePresenzeResolveAnomalyRequest,
 )
+from app.modules.presenze.services.anomaly_reread import with_anomaly_reread
 from app.modules.presenze.services.gate_daily_record_patch import apply_gate_daily_record_patch
 from app.modules.presenze.services.gate_mobile_payloads import (
     build_presenze_mobile_record_payload as build_presenze_mobile_record_payload,
@@ -80,7 +81,6 @@ from app.modules.presenze.services.operai_rules import (
 )
 from app.schemas.users import normalize_email
 from app.services.gate_mobile_action_receipt import apply_once
-from app.modules.presenze.services.anomaly_reread import with_anomaly_reread
 from app.services.gate_mobile_run_lease import outbound_lease
 from app.services.gate_mobile_snapshot_push import push_monthly_snapshots
 from app.services.gate_mobile_snapshot_push import task_months as _task_months
@@ -344,10 +344,10 @@ def _presenze_mobile_record_items_for_month(
     *,
     month: str,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    from app.modules.presenze.services.gate_mobile_record_items import build_presenze_record_items
+    from app.modules.presenze.services.gate_employment_records import build_employment_record_items
 
     period_start, period_end = _month_period(month)
-    return build_presenze_record_items(db, month=month, records=_presenze_records_for_period(db, period_start=period_start, period_end=period_end))
+    return build_employment_record_items(db, month=month, records=_presenze_records_for_period(db, period_start=period_start, period_end=period_end))
 
 
 def _presenze_punches_by_record_id(

@@ -102,3 +102,12 @@ tabelle dell'acquisizione, la policy deve includere `pr_orari`,
 L'output a terminale riporta solo conteggi; gli eventi sono indicati per
 codice, mai per descrizione. Procedura, regole di confronto e criteri di
 lettura: [INAZ_RICONCILIAZIONE_OTTOBRE_2026.md](INAZ_RICONCILIAZIONE_OTTOBRE_2026.md).
+
+## Matricole nuove e rapporti precedenti
+
+Con `--recent`, dopo la pubblicazione, gli operai con giornate nel mese corrente e
+matricola sconosciuta sono aggiunti ai collaboratori senza utente GAIA; i due
+nominativi di prova di INAZ (9999 e 101010) sono esclusi. Ogni persona con un
+rapporto precedente collegato riporta `precedente` (azienda e matricola): GATE
+deve essere aggiornato prima, perche il suo schema rifiuta i campi sconosciuti.
+Vedi `INAZ_GAIA_IDENTITY_MAPPING_RUNBOOK.md`, "Rapporti cessati e ripresi".

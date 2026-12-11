@@ -1,4 +1,3 @@
-import asyncio
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock
 
@@ -16,7 +15,10 @@ from app.models.catasto_phase1 import (
     CatUtenzaIrrigua,
 )
 from app.modules.catasto.routes import anagrafica
-from app.modules.catasto.services.gis_popup_owner import load_popup_titolare
+from app.modules.catasto.services.gis_popup_owner import (
+    load_live_titolare,
+    load_local_titolare,
+)
 from app.modules.elaborazioni.capacitas.models import CapacitasTerrenoCertificato
 
 COLLECTED_AT = datetime(2026, 9, 19, tzinfo=UTC)
@@ -126,7 +128,7 @@ def test_popup_displays_only_owners_with_a_matching_certificate(
     utenza = add_utenza(db, parcel)
     link_owner(db, utenza, payload, titles=titles, name=name)
 
-    result = asyncio.run(load_popup_titolare(db, parcel))
+    result = load_local_titolare(db, parcel)
 
     assert result.source == expected_source
     if expected_source == "intestatario":
@@ -148,7 +150,7 @@ def test_popup_skips_a_foreign_certificate_before_using_a_valid_annual_owner(par
             collected_at=datetime(2024, 12, 31, tzinfo=UTC),
         )
     )
-    owner = asyncio.run(load_popup_titolare(db, parcel))
+    owner = load_local_titolare(db, parcel)
     assert (owner.denominazione, owner.source) == ("Annualità precedente", "intestatario")
 
 
@@ -193,7 +195,8 @@ def test_live_popup_requires_the_certificate_to_cover_the_parcel(parcel_db, monk
     monkeypatch.setattr(anagrafica, "_CapacitasLiveResolver", Mock(return_value=resolver))
     monkeypatch.setattr(anagrafica, "_build_match", Mock())
 
-    result = asyncio.run(load_popup_titolare(db, parcel))
+    assert load_local_titolare(db, parcel) is None
+    result = load_live_titolare(db, parcel)
 
     if mode in {"matching", "company"}:
         assert result.partita_iva == ("01234567890" if mode == "company" else None)
