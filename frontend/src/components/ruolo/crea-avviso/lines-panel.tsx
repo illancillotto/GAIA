@@ -39,8 +39,13 @@ function TextField({ label, line, value, onChange }: { label: string; line: stri
   </label>;
 }
 
+function SurfaceField({ line, onUpdate }: { line: LineState; onUpdate: (id: string, patch: LinePatch) => void }) {
+  if (!line.needsSurface) return null;
+  return <TextField label="Superficie irrigabile mq" line={line.label} value={line.superficie} onChange={(superficie) => onUpdate(line.id, { superficie })} />;
+}
+
 function IndexField({ line, onUpdate }: { line: LineState; onUpdate: (id: string, patch: LinePatch) => void }) {
-  if (!line.needsIndex) return <p className="text-sm text-slate-600">Indice e superficie dall&apos;utenza irrigua dell&apos;anno.</p>;
+  if (!line.needsIndex) return <p className="text-sm text-slate-600">{line.needsSurface ? "Indice" : "Indice e superficie"} dall&apos;utenza irrigua dell&apos;anno.</p>;
   return <div className="flex flex-wrap items-end gap-2">
     <TextField label="Indice spese fisse" line={line.label} value={line.indice} onChange={(indice) => onUpdate(line.id, { indice })} />
     {INDEX_CHOICES.map((choice) => <button key={choice} type="button" className="btn-secondary" aria-pressed={line.indice === choice} onClick={() => onUpdate(line.id, { indice: choice })}>{choice}</button>)}
@@ -55,6 +60,7 @@ function LineEditor({ line, onRemove, onUpdate }: { line: LineState; onRemove: (
       <h3 className="font-semibold text-slate-900">{line.label}</h3>
       <button type="button" className="btn-secondary" onClick={() => onRemove(line.id)}>Rimuovi {line.label}</button>
     </div>
+    <SurfaceField line={line} onUpdate={onUpdate} />
     <IndexField line={line} onUpdate={onUpdate} />
     <div className="grid gap-3 md:grid-cols-4">
       <TextField label="Correzione 0648" line={line.label} value={line.override0648} onChange={(override0648) => set({ override0648 })} />

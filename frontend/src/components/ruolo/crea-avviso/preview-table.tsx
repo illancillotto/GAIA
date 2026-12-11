@@ -13,7 +13,7 @@ function Amount({ final, calc }: { final: DraftLineOut["importo_0648"]; calc: Dr
 function LineRow({ line }: { line: DraftLineOut }) {
   return <tr>
     <td>{parcelLabel(line)}{line.motivazione ? <div className="text-xs text-slate-500">{line.motivazione}</div> : null}</td>
-    <td>{decimal(line.sup_irrigabile_mq)}</td>
+    <td>{decimal(line.sup_irrigabile_mq)}{line.superficie_source === "operatore" ? " (operatore)" : ""}</td>
     <td>{decimal(line.indice_spese_fisse, 4)}{line.indice_source === "operatore" ? " (operatore)" : ""}</td>
     <td>{decimal(line.imponibile)}</td>
     <td><Amount final={line.importo_0648} calc={line.calc_0648} />{line.esente_0648 ? " esente" : ""}</td>

@@ -54,7 +54,10 @@ l'ufficio il 10 dicembre 2026.
 Imponibile = superficie irrigabile × indice spese fisse. Superficie e indice
 vengono dall'utenza irrigua Capacitas dell'anno (batch attivo). Se la particella
 non ha utenza, si usa la superficie catastale e l'operatore sceglie l'indice
-(0,6 / 1,0 / 1,2). Gli importi 0648 e 0985 si possono correggere riga per riga
+(0,6 / 1,0 / 1,2). Se mancano sia la superficie irrigabile dell'utenza sia quella
+catastale, l'operatore inserisce la superficie irrigabile in mq: il campo compare
+solo in quel caso, accetta il punto delle migliaia («1.250» = 1250 mq) e nel
+calcolo la superficie è marcata «(operatore)». Gli importi 0648 e 0985 si possono correggere riga per riga
 con una motivazione obbligatoria. Arrotondamento al centesimo, metà per eccesso,
 per riga.
 

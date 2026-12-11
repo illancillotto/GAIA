@@ -1,5 +1,12 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Crea avviso: superficie inserita dall'operatore — 10 dicembre 2026
+
+- Le particelle senza superficie irrigabile né catastale non bloccano più il calcolo:
+  l'operatore inserisce i mq (campo `sup_irrigabile_mq` della riga, origine
+  `superficie_source = operatore`). Primo caso emerso nel test in produzione
+  (Marrubiu fg. 17 part. 12).
+
 ## Crea avviso — 10 dicembre 2026
 
 - Nuova pagina `/ruolo/crea-avviso`: avviso nuovo per un contribuente esistente o

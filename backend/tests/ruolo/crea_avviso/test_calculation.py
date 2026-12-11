@@ -86,7 +86,7 @@ def test_line_uses_utenza_surface_and_index() -> None:
     assert draft.subject == SUBJECT
     assert (draft.aliquota_0648, draft.aliquota_0985) == (Decimal("0.003042"), Decimal("0.002172"))
     line = draft.partite[0].lines[0]
-    assert line.sup_irrigabile_mq == Decimal("10000")
+    assert (line.sup_irrigabile_mq, line.superficie_source) == (Decimal("10000"), "utenza")
     assert line.superficie_mq == Decimal("12000")
     assert (line.indice_spese_fisse, line.indice_source) == (Decimal("1.2"), "utenza")
     assert line.imponibile == Decimal("12000.00")
@@ -100,7 +100,7 @@ def test_line_uses_utenza_surface_and_index() -> None:
 def test_operator_index_and_cadastral_surface_without_utenza() -> None:
     draft = _run([(_parcel(superficie="5000"), {"indice_spese_fisse": Decimal("0.6")})])
     line = draft.partite[0].lines[0]
-    assert line.sup_irrigabile_mq == Decimal("5000")
+    assert (line.sup_irrigabile_mq, line.superficie_source) == (Decimal("5000"), "catasto")
     assert line.indice_source == "operatore"
     assert line.imponibile == Decimal("3000.00")
     assert line.importo_0648 == Decimal("9.13")  # 9.126 rounded half-up
@@ -178,12 +178,32 @@ def test_partite_grouped_by_comune_and_lines_sorted_naturally() -> None:
 
 
 def test_missing_surface_is_invalid() -> None:
+    parcel = _parcel("3", "7", "1", superficie=None)
     with pytest.raises(errors.Invalid) as exc:
-        _run([(_parcel("3", "7", "1", superficie=None), {"indice_spese_fisse": Decimal("1")})])
+        _run([(parcel, {"indice_spese_fisse": Decimal("1")})])
     assert (
         exc.value.message
-        == "Superficie mancante per la particella ARBOREA foglio 3 particella 7 sub 1"
+        == "Indicare la superficie irrigabile per la particella ARBOREA foglio 3 particella 7 sub 1"
     )
+    assert exc.value.detail == {"cat_particella_id": str(parcel.cat_particella_id)}
+
+
+def test_operator_surface_fills_a_parcel_without_surface() -> None:
+    parcel = _parcel(superficie=None)
+    line = (
+        _run([(parcel, {"indice_spese_fisse": Decimal("1"), "sup_irrigabile_mq": Decimal("2500")})])
+        .partite[0]
+        .lines[0]
+    )
+    assert (line.sup_irrigabile_mq, line.superficie_source) == (Decimal("2500"), "operatore")
+    assert line.superficie_mq is None
+    assert line.imponibile == Decimal("2500.00")
+
+
+def test_operator_surface_wins_over_utenza() -> None:
+    parcel = _parcel(utenza=_utenza())
+    line = _run([(parcel, {"sup_irrigabile_mq": Decimal("100")})]).partite[0].lines[0]
+    assert (line.sup_irrigabile_mq, line.superficie_source) == (Decimal("100"), "operatore")
 
 
 def test_missing_index_is_invalid() -> None:

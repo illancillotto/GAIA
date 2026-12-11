@@ -6,7 +6,7 @@ import { subjectCode } from "@/components/ruolo/crea-avviso/subject-step";
 import { documentName } from "@/components/ruolo/crea-avviso/summary-step";
 import { conflictSubjectId, decimal, errorMessage, euro, toDecimalInput } from "@/components/ruolo/crea-avviso/shared";
 import {
-  initialState, lineFromDraft, lineFromParcel, lineIssue, parcelLabel, toDraftIn, wizardReducer, type WizardState,
+  initialState, lineFromDraft, lineFromParcel, lineIssue, parcelLabel, toDraftIn, toSurfaceInput, wizardReducer, type WizardState,
 } from "@/components/ruolo/crea-avviso/state";
 import { blockingIssues } from "@/components/ruolo/crea-avviso/use-wizard-data";
 import { visibleStep } from "@/components/ruolo/crea-avviso/workspace";
@@ -21,7 +21,7 @@ const PARCEL: ParcelOption = {
 };
 const LINE_OUT: DraftLineOut = {
   cat_particella_id: "p2", comune_nome: "Arborea", codice_catastale: null, sezione_catastale: null, foglio: "5", particella: "11", subalterno: "2", num_distretto: null,
-  superficie_mq: 500, sup_irrigabile_mq: 500, indice_spese_fisse: 1.2, indice_source: "operatore", imponibile: 600, esente_0648: false,
+  superficie_mq: 500, sup_irrigabile_mq: 500, superficie_source: "operatore", indice_spese_fisse: 1.2, indice_source: "operatore", imponibile: 600, esente_0648: false,
   calc_0648: "1.83", calc_0985: "1.30", importo_0648: "2.00", importo_0985: "1.30", importo_0668: "5", motivazione: "accordo",
 };
 const DRAFT: DraftOut = {
@@ -92,13 +92,30 @@ describe("formatting helpers", () => {
 describe("wizard state", () => {
   it("builds lines from parcels and drafts", () => {
     expect(parcelLabel({ comune_nome: null, foglio: "1", particella: "2", subalterno: "3" })).toBe("Comune n.d. — fg. 1 part. 2 sub 3");
-    expect(lineFromParcel(PARCEL)).toMatchObject({ id: "p1", needsIndex: false, indice: "" });
+    expect(lineFromParcel(PARCEL)).toMatchObject({ id: "p1", needsIndex: false, indice: "", needsSurface: false, superficie: "" });
     expect(lineFromParcel({ ...PARCEL, utenza: null }).needsIndex).toBe(true);
-    expect(lineFromDraft(LINE_OUT)).toMatchObject({ needsIndex: true, indice: "1.2", override0648: "2.00", override0985: "", importo0668: "5", motivazione: "accordo" });
+    expect(lineFromParcel({ ...PARCEL, utenza: null }).needsSurface).toBe(false);
+    expect(lineFromParcel({ ...PARCEL, superficie_mq: null, utenza: null }).needsSurface).toBe(true);
+    expect(lineFromParcel({ ...PARCEL, superficie_mq: null }).needsSurface).toBe(false);
+    expect(lineFromDraft({ ...LINE_OUT, superficie_source: "catasto" })).toMatchObject({ needsSurface: false, superficie: "" });
+    expect(lineFromDraft(LINE_OUT)).toMatchObject({ needsIndex: true, indice: "1.2", needsSurface: true, superficie: "500", override0648: "2.00", override0985: "", importo0668: "5", motivazione: "accordo" });
     expect(lineFromDraft({ ...LINE_OUT, indice_source: "utenza", importo_0668: "0", motivazione: null })).toMatchObject({ needsIndex: false, indice: "", importo0668: "", motivazione: "" });
   });
 
+  it("reads square metres with Italian thousands", () => {
+    expect(toSurfaceInput("1.250")).toBe("1250");
+    expect(toSurfaceInput(" 1.250,5 ")).toBe("1250.5");
+    expect(toSurfaceInput("12.345.678")).toBe("12345678");
+    expect(toSurfaceInput("2500")).toBe("2500");
+    expect(toSurfaceInput("1250,5")).toBe("1250.5");
+    expect(toSurfaceInput("12.5")).toBe("12.5");
+    expect(toSurfaceInput("")).toBeNull();
+  });
+
   it("validates lines and builds the request", () => {
+    const bare = lineFromParcel({ ...PARCEL, superficie_mq: null, utenza: null });
+    expect(lineIssue(bare)).toContain("superficie");
+    expect(lineIssue({ ...bare, superficie: "100" })).toContain("indice");
     const line = lineFromParcel({ ...PARCEL, utenza: null });
     expect(lineIssue(line)).toContain("indice");
     expect(lineIssue({ ...line, indice: "1", importo0668: "3", motivazione: "no" })).toContain("motivazione");
@@ -107,10 +124,11 @@ describe("wizard state", () => {
     expect(toDraftIn(empty)).toBeNull();
     expect(toDraftIn({ ...empty, subject: SUBJECT })).toBeNull();
     expect(toDraftIn({ ...empty, subject: SUBJECT, lines: [line] })).toBeNull();
-    const ready: WizardState = { ...empty, subject: SUBJECT, lines: [{ ...line, indice: "1,2", importo0668: "3", motivazione: " ok ok " }, lineFromParcel({ ...PARCEL, cat_particella_id: "p3" })] };
+    const ready: WizardState = { ...empty, subject: SUBJECT, lines: [{ ...line, indice: "1,2", importo0668: "3", motivazione: " ok ok " }, lineFromParcel({ ...PARCEL, cat_particella_id: "p3" }), { ...bare, id: "p4", superficie: "1.250,5", indice: "1" }] };
     expect(toDraftIn(ready)).toEqual({ anno_tributario: 2024, subject_id: "s1", lines: [
-      { cat_particella_id: "p1", indice_spese_fisse: "1.2", override_0648: null, override_0985: null, importo_0668: "3", motivazione: "ok ok" },
-      { cat_particella_id: "p3", indice_spese_fisse: null, override_0648: null, override_0985: null, importo_0668: null, motivazione: null },
+      { cat_particella_id: "p1", indice_spese_fisse: "1.2", sup_irrigabile_mq: null, override_0648: null, override_0985: null, importo_0668: "3", motivazione: "ok ok" },
+      { cat_particella_id: "p3", indice_spese_fisse: null, sup_irrigabile_mq: null, override_0648: null, override_0985: null, importo_0668: null, motivazione: null },
+      { cat_particella_id: "p4", indice_spese_fisse: "1", sup_irrigabile_mq: "1250.5", override_0648: null, override_0985: null, importo_0668: null, motivazione: null },
     ] });
   });
 

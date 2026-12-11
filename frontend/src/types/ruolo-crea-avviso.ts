@@ -4,6 +4,7 @@ export type Decimal = string | number;
 export type DraftStatus = "preview" | "draft" | "confirmed" | "discarded";
 export type ConflictReason = "same" | "whole_blocks_sub" | "sub_blocks_whole";
 export type IndexSource = "utenza" | "operatore";
+export type SurfaceSource = "utenza" | "catasto" | "operatore";
 
 export type RateIn = { aliquota_0648: string; aliquota_0985: string; notes?: string | null };
 
@@ -94,6 +95,7 @@ export type ParcelOption = {
 export type DraftLineIn = {
   cat_particella_id: string;
   indice_spese_fisse?: string | null;
+  sup_irrigabile_mq?: string | null;
   override_0648?: string | null;
   override_0985?: string | null;
   importo_0668?: string | null;
@@ -113,6 +115,7 @@ export type DraftLineOut = {
   num_distretto: string | null;
   superficie_mq: Decimal | null;
   sup_irrigabile_mq: Decimal;
+  superficie_source: SurfaceSource;
   indice_spese_fisse: Decimal;
   indice_source: IndexSource;
   imponibile: Decimal;
