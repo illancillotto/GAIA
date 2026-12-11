@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { DrawerTabs } from "./directory-ui";
 import { GateMobileCard } from "./operator-links";
 import { useUserEditor, type UserEditor } from "./use-user-editor";
 import type { Notify } from "./use-users-directory";
@@ -12,7 +13,6 @@ import { GaiaRoleField } from "@/components/accessi/gaia-role-field";
 import { UserQgisDesktopAccessPanel } from "@/components/app/user-qgis-desktop-access-panel";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/cn";
 import { assignableRoles, canEditUserSectionPermissions, userManagementAccess } from "@/lib/user-management-policy";
 import type { ApplicationUser, CurrentUser, SectionResponse } from "@/types/api";
 
@@ -37,30 +37,6 @@ function UserHeading({ user }: { user: ApplicationUser }) {
         <Badge variant={roleTone(user.role)}>{roleLabel(user.role)}</Badge>
         <Badge variant={user.is_active ? "success" : "neutral"}>{user.is_active ? "Attivo" : "Inattivo"}</Badge>
       </div>
-    </div>
-  );
-}
-
-function TabList({ active, onSelect }: { active: EditTab; onSelect: (tab: EditTab) => void }) {
-  return (
-    <div className="-mx-5 -mt-5 mb-5 flex gap-1 overflow-x-auto border-b border-gray-100 px-5" role="tablist" aria-label="Sezioni della scheda">
-      {tabs.map(({ value, label }) => (
-        <button
-          key={value}
-          id={`user-tab-${value}`}
-          type="button"
-          role="tab"
-          aria-selected={active === value}
-          aria-controls={`user-panel-${value}`}
-          className={cn(
-            "whitespace-nowrap border-b-2 px-3 py-3 text-sm transition",
-            active === value ? "border-[#1D4E35] font-medium text-[#1D4E35]" : "border-transparent text-gray-500 hover:text-gray-800",
-          )}
-          onClick={() => onSelect(value)}
-        >
-          {label}
-        </button>
-      ))}
     </div>
   );
 }
@@ -130,11 +106,7 @@ export function UserEditDrawer({ row: { user, presence }, initialTab, currentUse
   };
   return (
     <UserDrawer label={`Scheda di ${user.username}`} heading={<UserHeading user={user} />} dirty={editor.dirty} onClose={onClose} footer={<EditFooter editor={editor} />}>
-      <TabList active={tab} onSelect={setTab} />
-      {tabs.map(({ value }) => (
-        // Le schede restano montate: la password QGIS si vede una sola volta e non va persa cambiando scheda.
-        <div key={value} id={`user-panel-${value}`} role="tabpanel" aria-labelledby={`user-tab-${value}`} hidden={tab !== value}>{panels[value]}</div>
-      ))}
+      <DrawerTabs tabs={tabs} active={tab} panels={panels} onSelect={setTab} />
     </UserDrawer>
   );
 }

@@ -1,32 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import Link from "next/link";
 
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import type { ApplicationUser, CurrentUser } from "@/types/api";
-
-function queryParam(name: string): string | null {
-  return new URLSearchParams(window.location.search).get(name);
-}
-
-export function initialOperatorId(operators: { id: string }[]): string | null {
-  const requested = queryParam("operatorId");
-  const match = operators.find((operator) => operator.id === requested) ?? operators[0];
-  return match?.id ?? null;
-}
-
-/** Apre una sola volta l'utente indicato da `?userId=`, se presente fra quelli gestibili. */
-export function useRequestedUser(users: ApplicationUser[], select: (userId: number) => void): void {
-  const handled = useRef(false);
-  useEffect(() => {
-    if (handled.current || users.length === 0) return;
-    handled.current = true;
-    const requested = Number(queryParam("userId"));
-    if (users.some((user) => user.id === requested)) select(requested);
-  }, [users, select]);
-}
 
 function formatGateMobileConsoleRoleLabel(role: string | null | undefined): string {
   if (role === "console_admin") return "Console admin";
@@ -107,29 +85,6 @@ export function GateMobileCard({ user, currentUser }: { user: ApplicationUser; c
           Nessun operatore collegato a questo utente.
         </p>
       )}
-    </div>
-  );
-}
-
-type OperatorStatusBadgesProps = {
-  operator: { enabled: boolean; gaia_user_id: number | null };
-  gaiaUser: ApplicationUser | null | undefined;
-  missingPresenze: boolean;
-  blockedEvents: number;
-};
-
-export function OperatorStatusBadges({ operator, gaiaUser, missingPresenze, blockedEvents }: OperatorStatusBadgesProps) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {operator.enabled ? <Badge variant="success">Operatore attivo</Badge> : <Badge variant="danger">Operatore disabilitato</Badge>}
-      {gaiaUser && !gaiaUser.is_active ? <Badge variant="danger">Account GAIA inattivo</Badge> : null}
-      {missingPresenze ? <Badge variant="warning">Senza mapping giornaliere</Badge> : null}
-      {blockedEvents > 0 ? <Badge variant="warning">{blockedEvents} blocchi rete</Badge> : null}
-      {operator.gaia_user_id != null ? (
-        <Link className="btn-secondary" href={`/gaia/users?userId=${operator.gaia_user_id}`}>
-          Gestisci utente GAIA
-        </Link>
-      ) : null}
     </div>
   );
 }

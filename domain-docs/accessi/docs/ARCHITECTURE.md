@@ -115,12 +115,13 @@ Le due pagine restano separate: `/gaia/users` gestisce gli account applicativi,
 WhiteCompany)") consulta gli operatori WhiteCompany.
 
 - `/gaia/users?userId=<id>` apre la scheda dell'utente, se gestibile da chi naviga.
-- `/gaia/users/operatori-cruscotto?operatorId=<uuid>` seleziona l'operatore.
+- `/gaia/users/operatori-cruscotto?operatorId=<uuid>` apre la scheda dell'operatore.
 - Il legame usa solo `wc_operator.gaia_user_id`, gia esposto come
   `gate_mobile_console.operator_id`; parametri sconosciuti sono ignorati.
 - Il link verso il cruscotto e visibile solo ad `admin` e `super_admin`.
 
-I componenti condivisi sono in `frontend/src/app/gaia/users/operator-links.tsx`.
+I link sono in `operator-links.tsx` e nella scheda operatore; gli elementi comuni
+(ricerca, viste rapide, schede, apertura da URL) in `directory-ui.tsx`.
 
 ### Pagina Utenti GAIA (2026-12-11)
 
@@ -142,3 +143,20 @@ mai entrati). Creazione e modifica si aprono in un pannello laterale.
 
 Stato e caricamento sono in `use-users-directory.ts` e `use-user-editor.ts`;
 modello, filtri e payload in `user-model.ts`. API e autorizzazioni invariate.
+
+### Pagina Cruscotto operatori (2026-12-11)
+
+Stessa struttura di Utenti GAIA: elenco con ricerca, filtri per ruolo e
+collegamento, viste rapide con conteggio (tutti, attivi, disabilitati, da
+verificare) e scheda laterale in sola lettura con Riepilogo, Giornaliere, Mezzi,
+Dotazioni e Rete. Senza `operatorId` nell'URL non si apre nessuna scheda e non
+si carica alcun dettaglio.
+
+"Da verificare" riguarda solo operatori attivi ed elenca: utente GAIA mancante o
+inattivo, giornaliere non collegate, navigazione bloccata. L'assenza di
+dispositivi di rete o di carta carburante non e un'anomalia: si legge nella
+colonna Collegamenti. Un operatore disabilitato si riconosce dallo stato.
+
+I collegamenti usano solo l'identita canonica GAIA. Modello e filtri in
+`operatori-cruscotto/operator-model.ts`, caricamento in `use-operators.ts`.
+API e autorizzazioni invariate.

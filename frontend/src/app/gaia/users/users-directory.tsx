@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 
+import { ResetFiltersButton, SearchField, StatusDot, ViewFilters } from "./directory-ui";
 import { GaiaUserIdentityCell } from "./operator-links";
 import {
   directoryViews, emptyFilters, enabledModuleLabels, formatDateTime, formatRecency, hasModule, moduleLabel, roleLabel, roleTone, rowsInView,
@@ -7,7 +8,6 @@ import {
 } from "./user-model";
 import { DataTable } from "@/components/table/data-table";
 import { Badge } from "@/components/ui/badge";
-import { SearchIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 
 const VISIBLE_MODULES = 3;
@@ -21,10 +21,6 @@ function ModulesCell({ labels }: { labels: string[] }) {
       {hidden.length > 0 ? <Badge className="bg-[#EAF3E8] text-[#1D4E35]">+{hidden.length}</Badge> : null}
     </div>
   );
-}
-
-function StatusDot({ className }: { className: string }) {
-  return <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", className)} />;
 }
 
 function OnlineStatus({ presence }: { presence: UserPresence }) {
@@ -86,45 +82,12 @@ type ToolbarProps = {
   onChange: (filters: DirectoryFilters) => void;
 };
 
-function ViewFilters({ matches, filters, onChange }: Pick<ToolbarProps, "matches" | "filters" | "onChange">) {
-  return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Filtri rapidi">
-      {directoryViews.map(({ value, label }) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={filters.view === value}
-          className={cn(
-            "rounded-full border px-3 py-1.5 text-sm transition",
-            filters.view === value
-              ? "border-[#1D4E35] bg-[#1D4E35] font-medium text-white"
-              : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50",
-          )}
-          onClick={() => onChange({ ...filters, view: value })}
-        >
-          {label} <span className={filters.view === value ? "text-white/75" : "text-gray-400"}>{rowsInView(matches, value).length}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function DirectoryToolbar({ rows, matches, modules, roles, filters, onChange }: ToolbarProps) {
   const isFiltered = JSON.stringify(filters) !== JSON.stringify(emptyFilters);
   return (
     <div className="mb-4 space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="relative min-w-60 flex-1">
-          <span className="sr-only">Cerca utenti</span>
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <input
-            className="form-control pl-9"
-            type="search"
-            value={filters.search}
-            onChange={(event) => onChange({ ...filters, search: event.target.value })}
-            placeholder="Cerca per nome, email o modulo"
-          />
-        </label>
+        <SearchField label="Cerca utenti" placeholder="Cerca per nome, email o modulo" value={filters.search} onChange={(search) => onChange({ ...filters, search })} />
         <select aria-label="Filtra per ruolo" className="form-control w-auto" value={filters.role} onChange={(event) => onChange({ ...filters, role: event.target.value })}>
           <option value="all">Tutti i ruoli</option>
           {roles.map((role) => <option key={role.value} value={role.value}>{roleLabel(role.value)}</option>)}
@@ -135,13 +98,14 @@ function DirectoryToolbar({ rows, matches, modules, roles, filters, onChange }: 
             <option key={moduleKey} value={moduleKey}>{label} ({rows.filter(({ user }) => hasModule(user, moduleKey)).length})</option>
           ))}
         </select>
-        {isFiltered ? (
-          <button type="button" className="text-sm font-medium text-[#1D4E35] hover:underline" onClick={() => onChange(emptyFilters)}>
-            Azzera filtri
-          </button>
-        ) : null}
+        {isFiltered ? <ResetFiltersButton onClick={() => onChange(emptyFilters)} /> : null}
       </div>
-      <ViewFilters matches={matches} filters={filters} onChange={onChange} />
+      <ViewFilters
+        views={directoryViews}
+        active={filters.view}
+        count={(view) => rowsInView(matches, view).length}
+        onSelect={(view) => onChange({ ...filters, view })}
+      />
     </div>
   );
 }

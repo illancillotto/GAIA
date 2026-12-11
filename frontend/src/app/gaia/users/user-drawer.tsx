@@ -29,13 +29,13 @@ type DrawerProps = {
   label: string;
   heading: ReactNode;
   children: ReactNode;
-  footer: ReactNode;
-  dirty: boolean;
+  footer?: ReactNode;
+  dirty?: boolean;
   onClose: () => void;
 };
 
 /** Pannello laterale che chiede conferma prima di scartare modifiche non salvate. */
-export function UserDrawer({ label, heading, children, footer, dirty, onClose }: DrawerProps) {
+export function UserDrawer({ label, heading, children, footer, dirty = false, onClose }: DrawerProps) {
   const [confirming, setConfirming] = useState(false);
   const panelRef = useDrawerFocus();
 
@@ -70,17 +70,19 @@ export function UserDrawer({ label, heading, children, footer, dirty, onClose }:
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
-        <div className="border-t border-gray-100 bg-white px-5 py-4">
-          {confirming && dirty ? (
-            <div className="flex flex-wrap items-center justify-between gap-3" role="alert">
-              <p className="text-sm font-medium text-amber-700">Hai modifiche non salvate.</p>
-              <div className="flex gap-2">
-                <button className="btn-secondary" type="button" onClick={onClose}>Esci senza salvare</button>
-                <button className="btn-primary" type="button" onClick={() => setConfirming(false)}>Continua a modificare</button>
+        {footer ? (
+          <div className="border-t border-gray-100 bg-white px-5 py-4">
+            {confirming && dirty ? (
+              <div className="flex flex-wrap items-center justify-between gap-3" role="alert">
+                <p className="text-sm font-medium text-amber-700">Hai modifiche non salvate.</p>
+                <div className="flex gap-2">
+                  <button className="btn-secondary" type="button" onClick={onClose}>Esci senza salvare</button>
+                  <button className="btn-primary" type="button" onClick={() => setConfirming(false)}>Continua a modificare</button>
+                </div>
               </div>
-            </div>
-          ) : footer}
-        </div>
+            ) : footer}
+          </div>
+        ) : null}
       </div>
     </div>,
     document.body,

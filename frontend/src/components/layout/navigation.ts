@@ -382,7 +382,7 @@ export function getModuleSections({
         {
           label: "Amministrazione",
           items: [
-            item("/gaia/users", UserIcon, "Utenti GAIA", { match: "prefix" }),
+            item("/gaia/users", UserIcon, "Utenti GAIA", { aliases: ["/gaia/users/attivita"] }),
             item("/gaia/users/operatori-cruscotto", AlertTriangleIcon, "Cruscotto operatori (Dati WhiteCompany)", { match: "prefix" }),
           ],
         },
