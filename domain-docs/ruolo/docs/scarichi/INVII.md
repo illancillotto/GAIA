@@ -73,6 +73,9 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `POST /years/{year}/recipients/{tax_code}/pec` | approve | Decide la PEC da usare quando Excel e Utenze differiscono |
 | `GET /notices/{id}/delivery` | view | Stato per canale di un avviso |
 | `POST /notices/{id}/pec` | approve | Crea la bozza PEC o email nel modulo `communications` |
+| `GET /pec/message` | view | Messaggio PEC comune (`subject`, `body`, `saved`); `saved: false` è il testo solo proposto |
+| `PUT /pec/message` | approve | Salva il messaggio: nuova versione approvata del modello `scarichi_avviso_pec`, la precedente è ritirata; le bozze già scritte non cambiano |
+| `GET /dispatch` | view | Per ogni avviso definitivo: ultima PEC non annullata, ultima raccomandata, motivo che blocca la PEC |
 | `GET /pec/options` | approve | Account e modelli approvati utilizzabili per PEC ed email scarichi |
 | `POST /poste/lots` | approve | Crea un lotto Posta Online da avvisi protocollati (vedi [Raccomandate](#raccomandate)) |
 
@@ -99,6 +102,11 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
     prima l'anteprima delle azioni e crea solo dopo *Conferma*, per i soli codici
     in anteprima e non manuali. Per `pec_status = different`, con `approve`:
     *Usa PEC Excel* / *Usa PEC Utenze* con motivazione obbligatoria.
+- **Prepara gli avvisi → Invio** (`wizard-send.tsx`, `pec-dialog.tsx`, `use-pec-draft.ts`):
+  finestra «Scrivi PEC» sui comandi esistenti di `/communications` (stessa attestazione di
+  lettura dei PDF, stessa approvazione). La bozza nasce da un clic, mai dall'apertura di una
+  pagina, e un messaggio si mostra solo sotto il proprio avviso. Senza testo nella richiesta
+  `POST /notices/{id}/pec` usa il messaggio comune; per l'email di cortesia non ne esiste uno.
 - **Avvisi** (`notices-panel.tsx`, `notice-dispatch.tsx`): numero avviso, allegati
   congelati con anteprima e stato di consegna su richiesta (*Consegna*). Con
   `approve`, solo per avvisi definitivi con protocollo: *Prepara PEC* (canale PEC

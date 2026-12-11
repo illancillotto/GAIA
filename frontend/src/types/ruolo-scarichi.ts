@@ -107,6 +107,12 @@ export type NoticeDelivery = {
   };
 };
 
+/** The common PEC text, with placeholders; `saved` is false while it is only proposed. */
+export type PecMessage = { subject: string; body: string; saved: boolean };
+/** Where the sending of one final notice stands. */
+export type DispatchRow = { notice_id: string; message: { id: string; state: string } | null; poste: string | null; blocker: string | null };
+export type DispatchOverview = { message_saved: boolean; items: DispatchRow[] };
+
 /** One draft proposed for the selected years: only the years the payer owes. */
 export type NoticePlanItem = {
   tax_code: string; name: string; category: PayerCategory | null; years: number[]; total: string;

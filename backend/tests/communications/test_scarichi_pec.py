@@ -680,3 +680,54 @@ def test_ruolo_source_contract_is_unchanged():
     assert sources.get("ruolo") is sources.RuoloSource
     assert sources.RuoloSource.attachments(None, None) == []
     assert outbox.sources is sources
+
+
+MESSAGE = "/ruolo/scarichi/pec/message"
+
+
+def test_common_message_is_saved_once_and_fills_every_pec(api):
+    proposed = api.call("GET", MESSAGE, user=2)
+    assert proposed["saved"] is False and "{protocollo}" in proposed["body"]
+    refused = api.call("POST", f"{api.notice_path}/pec", 409, json={})
+    assert "Manca il messaggio PEC" in refused["detail"]
+    texts = {"subject": proposed["subject"], "body": proposed["body"]}
+    api.call("PUT", MESSAGE, 403, user=2, json=texts)
+    for wrong in ({"subject": "Avviso {nme}"}, {"body": "{{nome}}"}, {"subject": "a\nb"}):
+        api.call("PUT", MESSAGE, 422, json=texts | wrong)
+    assert api.call("PUT", MESSAGE, json=texts) == texts | {"saved": True}
+    value = api.call("POST", f"{api.notice_path}/pec", 201, json={})
+    assert value["subject"].startswith(f"Avviso di pagamento n. {value['notice_number']} ")
+    for text in ("Spett.le Ente Finto,", "(prot. PROT-2026-1)", "per 2024,", "euro 1.234,50."):
+        assert text in value["body"]
+    assert "{" not in value["subject"] + value["body"]
+    assert api.call("PUT", MESSAGE, json=texts | {"body": "Nuovo {nome}"})["body"] == "Nuovo {nome}"
+    message = api.call("GET", f"/communications/messages/{value['id']}")
+    assert message["body"] == value["body"]
+    with api.session() as db:
+        rows = db.scalars(
+            select(models.CommunicationTemplate).order_by(models.CommunicationTemplate.version)
+        )
+        assert [(row.version, row.status) for row in rows] == [(1, "deleted"), (2, "approved")]
+
+
+def test_courtesy_email_has_no_common_message(api):
+    body = {"channel": "email", "recipient": "x@example.org"}
+    refused = api.call("POST", f"{api.notice_path}/pec", 409, json=body)
+    assert "indicare oggetto e testo" in refused["detail"]
+
+
+def test_overview_tells_where_every_final_notice_stands(api):
+    path = "/ruolo/scarichi/dispatch"
+    empty = {"notice_id": str(api.notice_id), "message": None, "poste": None, "blocker": None}
+    assert api.call("GET", path, user=2) == {"message_saved": False, "items": [empty]}
+    value = draft(api)
+    [row] = api.call("GET", path)["items"]
+    assert row["message"] == {"id": value["id"], "state": "draft"}
+    cancel = f"/communications/messages/{value['id']}/cancel"
+    api.call("POST", cancel, json={"expected_version": value["version"]})
+    with api.session() as db:
+        db.get(ScarichiPayer, (2024, TAX_CODE)).pec = None
+        seed_notice(db, status="draft", protocol=None)
+        db.commit()
+    [row] = api.call("GET", path)["items"]
+    assert row["message"] is None and "senza PEC" in row["blocker"]
