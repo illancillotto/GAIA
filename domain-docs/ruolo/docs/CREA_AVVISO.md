@@ -56,26 +56,78 @@ l'ufficio il 10 dicembre 2026.
 
 ## Calcolo
 
+L'operatore non digita aliquote né indici: GAIA li ricava da anno, distretto e
+coltura (decisione dell'11 dicembre 2026: valgono gli indici applicati dal ruolo
+di **quell'anno**). Le formule sono quelle della sezione Tariffe dell'app
+DUI/Tributi/AdER.
+
 | Tributo | Formula |
 | --- | --- |
-| 0648 manutenzione | imponibile × aliquota 0648 (0 se l'utenza è esente) |
-| 0985 istituzionale | imponibile × aliquota 0985 |
-| 0668 irrigazione | solo importo manuale (consumo d'acqua), con motivazione |
+| 0648 manutenzione | imponibile × aliquota 0648 dell'anno |
+| 0985 istituzionale | imponibile × aliquota 0985 dell'anno |
+| 0668 irrigazione | ettari irrigati × costo base dell'anno × indice distretto × indice coltura (× 1,1 se seconda coltura); zero senza coltura |
 
-Imponibile = superficie irrigabile × indice spese fisse. Superficie e indice
-vengono dall'utenza irrigua Capacitas dell'anno (batch attivo). Se la particella
-non ha utenza, si usa la superficie catastale e l'operatore sceglie l'indice
-(0,6 / 1,0 / 1,2). Se mancano sia la superficie irrigabile dell'utenza sia quella
-catastale, l'operatore inserisce la superficie irrigabile in mq: il campo compare
-solo in quel caso, accetta il punto delle migliaia («1.250» = 1250 mq) e nel
-calcolo la superficie è marcata «(operatore)». Gli importi 0648 e 0985 si possono correggere riga per riga
-con una motivazione obbligatoria. Arrotondamento al centesimo, metà per eccesso,
-per riga.
+Imponibile = superficie irrigabile × indice del distretto. Arrotondamento al
+centesimo, metà per eccesso, sull'imponibile e su ogni importo di riga. I tre
+importi si possono correggere riga per riga con motivazione obbligatoria.
 
-Le aliquote sono nella tabella **Aliquote per anno**, modificabile da chi ha il
-permesso `ruolo.tributi.admin`. Il 2025 è precompilato con i valori del ruolo
-Capacitas: 0648 = 0,003042 e 0985 = 0,002172 €/m². Senza aliquote per l'anno
-il calcolo si ferma.
+**Superficie**: utenza irrigua dell'anno, poi catasto. Se mancano entrambe la
+inserisce l'operatore; il campo accetta il punto delle migliaia («1.250» = 1250 mq).
+
+**Distretto** della particella: utenza irrigua dell'anno, poi catasto, poi
+l'ultima riga di ruolo della particella. Solo se nessuno lo riporta (o è FD)
+l'operatore lo sceglie dall'elenco. La pagina mostra la provenienza. L'indice
+scritto nell'utenza dell'anno prevale su quello della tabella.
+
+| Gruppo | Distretti | 0648 e 0985 | 0668 |
+| --- | --- | --- | --- |
+| Canaletta | 8, 11, 18 | 0,6 | 0,44 |
+| Bassa pressione | 9, 10, 12, 14, 19, 20, 21, 32 | 1,0 | 0,72 (9 e 12: 0,44) |
+| Alta pressione | gli altri | 1,2 | 1,00 |
+| Arborea | 24, 25 | 1,2 | 1,24 |
+| Canali adduttori | 50 | non dovuti | 0,44 |
+
+**Coltura**: la sceglie l'operatore. La superficie irrigata coincide con quella
+della riga, se non ne indica un'altra. Gli indici sono in `tariffs.CROPS`. Quattro
+colture seguono i ruoli e non l'app: mirto e officinali 1,0 (app 0,7), asparago 0,7
+(app 1,0), panico 1,6 (assente dall'app).
+
+### Eccezioni applicate dai ruoli
+
+- **Distretto 7**: canaletta fino al 2015, alta pressione dal 2016.
+- **0985, distretto 25**: tariffa a parte nel 2013 (0,00710832 €/mq) e nel 2014
+  (0,00710187 €/mq), senza indice.
+- **0648, alcuni fogli di Cabras (23, 25, 28) e Nurachi (4, 9-17)** nei distretti
+  8 e 11, solo particelle **non irrigate**: nel 2015-2017 pagano lo 0648 con
+  l'aliquota 0985; dal 2022 non lo pagano. Per il 2025 decide l'esenzione
+  registrata nell'utenza.
+- **0668**: tariffe per ettaro diverse dalla formula nel 2011, 2012 e 2015 per le
+  colture con indice da 1,3 in su, e per il riso dei distretti 13 e 15 fino al 2017;
+  canaletta 0,53178 nel 2015. Valori in `tariffs._YEAR_TARIFFS` e
+  `_RICE_TARIFFS`.
+
+### Aliquote per anno
+
+Tabella `ruolo_crea_avviso_rates`, precompilata dal 2011 al 2025 con i valori
+ricavati dalle righe dei ruoli importati. Nel 2011 e 2012 il ruolo non riporta lo
+0985 per particella: lo inserisce una volta chi ha `ruolo.tributi.admin`, prima
+del calcolo. Per gli anni non presenti (dal 2026) lo stesso permesso inserisce
+0648 e 0985 e, facoltativo, il costo 0668; senza quest'ultimo lo 0668 di una riga
+irrigata si scrive a mano. Un'aliquota da 0,01 €/mq in su è rifiutata: i ruoli non
+hanno mai superato 0,0061.
+
+### Verifica sui ruoli
+
+Formule ed eccezioni sono state ricalcolate su tutte le righe dei ruoli
+2011-2025 (1,19 milioni). Righe identiche al centesimo, per anno:
+
+- 0648: dal 97,1% al 99,5%;
+- 0985: dal 97,2% al 99,5%;
+- 0668: dal 90,3% al 98,3%.
+
+Gli scarti restanti sono soprattutto righe con importo ridotto nel ruolo (quote,
+conguagli, superfici parziali), che nessuna regola per distretto spiega: si
+correggono a mano con motivazione.
 
 ## Conferma ed emissione
 
@@ -84,7 +136,10 @@ Alla conferma GAIA:
 1. ricontrolla le regole e ricalcola gli importi;
 2. scrive un import job `crea-avviso`, l'avviso (codice CNC `GAIA.{anno}.{id}`),
    le partite (codice `G{anno}-{n}`, una per comune) e le particelle collegate
-   alla particella catastale;
+   alla particella catastale. Le superfici seguono le unità delle righe importate:
+   `sup_catastale_are` in mq, `sup_catastale_ha` in are, `sup_irrigata_ha` in
+   ettari. Coltura (nome in 8 caratteri, come
+   nei ruoli) e superficie irrigata sono scritte solo per le righe irrigate;
 3. assegna il numero avviso GAIA, mai il numero inCASS;
 4. genera il PDF definitivo con partitario e bollettino. Maggiorazioni e
    interessi seguono la regola di calcolo dell'anno, come per gli altri avvisi
@@ -103,6 +158,7 @@ Prefisso `/ruolo/crea-avviso`. Lettura con `ruolo.tributi.view`, scrittura con
 | Metodo | Percorso | Uso |
 | --- | --- | --- |
 | GET, PUT | `/aliquote`, `/aliquote/{anno}` | aliquote per anno |
+| GET | `/tariffe` | distretti e colture selezionabili |
 | GET, POST | `/soggetti?q=`, `/soggetti` | ricerca e creazione contribuente |
 | GET | `/soggetti/{id}/anagrafica` | dati attuali o proposti per il completamento |
 | PUT | `/soggetti/{id}` | completamento dell'anagrafica |
@@ -116,11 +172,13 @@ Prefisso `/ruolo/crea-avviso`. Lettura con `ruolo.tributi.view`, scrittura con
 
 ## Dati
 
-- `ruolo_crea_avviso_rates`: aliquote per anno.
+- `ruolo_crea_avviso_rates`: aliquote 0648 e 0985 (€/mq) e costo base 0668 (€/ha)
+  per anno.
 - `ruolo_crea_avviso_notices`: bozze e avvisi creati, con input, calcolo,
   operatore, avviso e documento collegati. Un indice unico parziale impedisce due
   bozze o avvisi attivi per lo stesso codice fiscale e anno.
-- Migration `20261210_1800_ruolo_crea_avviso`.
+- Migration `20261210_1800_ruolo_crea_avviso` e `20261211_1700_ruolo_crea_avviso_tariffe`
+  (la seconda sostituisce anche le aliquote 2017 e 2025 già presenti).
 
 ## Verifica (10 dicembre 2026)
 

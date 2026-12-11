@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.ruolo.crea_avviso import (
     confirmation,
+    districts,
     drafts,
     eligibility,
     rates,
@@ -34,6 +35,7 @@ from app.modules.ruolo.crea_avviso.schemas import (
     SubjectOption,
     SubjectUpdate,
     SubjectYearCheck,
+    TariffOptions,
 )
 
 router = APIRouter(
@@ -78,6 +80,12 @@ def put_rate(
         row = rates.upsert_rate(db, anno, payload, actor_id=user.id)
         db.commit()
     return row
+
+
+@router.get("/tariffe", response_model=TariffOptions)
+def list_tariff_options(db: Database):
+    """Districts and crops the operator can choose for a parcel."""
+    return TariffOptions(distretti=districts.list_districts(db), colture=districts.list_crops())
 
 
 # --- Contribuente ------------------------------------------------------------------------------
