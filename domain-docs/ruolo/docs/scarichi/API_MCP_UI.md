@@ -30,6 +30,8 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `POST /requested/confirm` | Stesso file più `sha256` dell'anteprima; registra tutto o niente |
 | `GET, POST /notices`, `POST /notices/archive`, `GET …/{id}/pdf` | Avvisi e ZIP |
 | `POST /notices/refresh-drafts` | Ridisegna tutte le bozze con grafica e testi attuali; risponde `refreshed`. I definitivi non cambiano |
+| `POST /wizard/texts` | Procedura guidata: salva i tre testi dell'avviso e il testo del pagamento su tutti gli anni `years` (motivo fisso nel registro) e ridisegna le bozze; risponde `years` e `refreshed`. Permesso di approvazione |
+| `POST /wizard/preview` | PDF di un contribuente reale della classe `category` con il testo non ancora salvato (`notice_text`, `payment_text`); non salva nulla |
 | `POST /notices/plan` | Anteprima delle bozze per gli anni scelti (`years`, `layout`): per contribuente i soli anni dovuti, stato `new`/`existing`/`conflict` e anni esclusi; non crea nulla |
 | `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
 | Allegati, destinatari, PEC, Poste | Vedi [INVII.md](INVII.md#api) |

@@ -145,6 +145,23 @@ class NoticePlanInput(Body):
     layout: Literal["separate", "cumulative", "attachments"]
 
 
+class WizardTexts(Body):
+    """The texts of the Comunicazioni page, the same for every year of the campaign."""
+
+    years: set[Year] = Field(min_length=1, max_length=20)
+    notice_text: NoticeText
+    notice_text_ente: NoticeText
+    notice_text_privato: NoticeText
+    payment_text: NoticeText
+
+
+class WizardPreview(Body):
+    years: set[Year] = Field(min_length=1, max_length=20)
+    category: Literal["comune", "ente", "privato"]
+    notice_text: NoticeText
+    payment_text: NoticeText
+
+
 class ProtocolInput(Body):
     reference: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)

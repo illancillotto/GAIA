@@ -89,6 +89,30 @@ Anni e contribuenti devono già esistere. Una riga viene scartata anche se
 l'annualità è chiusa o se GAIA ha un avviso attivo, bozze comprese. Il CSV usa il
 punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaquattro.
 
+## Prepara gli avvisi (procedura guidata)
+
+È la prima scheda della pagina Scarichi, pensata per chi non conosce GAIA. Parte dai
+riparti già approvati e porta alla conferma degli avvisi in quattro passaggi; si va
+avanti solo quando il passaggio è completo e si può sempre tornare indietro.
+
+1. **Anni**: si scelgono le annualità con riparto approvato (le altre non sono
+   selezionabili). Ogni contribuente riceve un solo avviso con tutti gli anni che
+   deve; gli importi vengono dal riparto e qui non si cambiano.
+2. **Testo**: si scrive solo la pagina «Comunicazioni per il Contribuente», in quattro
+   schede (Comuni, Altri enti, Privati, Pagamento per tutti). Prima pagina, tabelle e
+   firma non cambiano. **Vedi l'anteprima** apre il PDF di un contribuente reale con il
+   testo ancora da salvare; **Salva il testo** lo registra su tutti gli anni scelti
+   (con il motivo «procedura guidata» nel registro) e ridisegna subito le bozze.
+   Serve il permesso di approvazione.
+3. **Bozze**: GAIA mostra quali avvisi creare; **Conferma: crea N bozze** le prepara.
+   Ogni bozza si apre con **Apri**. Se il testo non va si torna al passaggio 2.
+4. **Conferma**: se un anno non è ancora autorizzato all'emissione, si spunta
+   l'autorizzazione dell'ufficio; **Conferma N avvisi** rende definitive le bozze
+   e assegna il numero. Un avviso confermato si corregge con **Annulla e rifai la
+   bozza**, scrivendo il motivo: resta traccia dell'annullamento.
+
+L'invio (PEC e raccomandate) e il protocollo restano nella scheda **Avvisi**.
+
 ## Avvisi
 
 | Formato | Risultato |

@@ -168,6 +168,12 @@ describe("years", () => {
     expect(await screen.findByRole("button", { name: "Conferma: crea 0 bozze" })).toBeDisabled();
   });
 
+  it("opens on the guided preparation of the notices", async () => {
+    render(<ScarichiPage />);
+    expect(screen.getByRole("tab", { name: "Prepara gli avvisi" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("region", { name: "Prepara gli avvisi" })).toBeInTheDocument();
+  });
+
   it("handles an empty archive and loading errors", async () => {
     responses["/years"] = { items: [] };
     showYears();

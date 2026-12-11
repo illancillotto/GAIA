@@ -19,6 +19,7 @@ from app.modules.ruolo.scarichi import (
     requested,
     runs,
     schemas,
+    wizard,
     years,
 )
 
@@ -257,6 +258,19 @@ def plan_notices(body: schemas.NoticePlanInput, db: Database, user: Editor):
 @router.post("/notices/refresh-drafts")
 def refresh_notice_drafts(db: Database, user: Editor):
     return _command(db, lambda: notices.refresh_drafts(db, user.id))
+
+
+@router.post("/wizard/texts")
+def save_wizard_texts(body: schemas.WizardTexts, db: Database, user: Approver):
+    """The texts of the Comunicazioni page on every chosen year; the drafts are redrawn."""
+    return _command(db, lambda: wizard.save_texts(db, body, user.id))
+
+
+@router.post("/wizard/preview")
+def preview_wizard_texts(body: schemas.WizardPreview, db: Database, user: Editor):
+    """The notice of a real payer drawn with texts not yet saved; nothing is stored."""
+    content = _command(db, lambda: wizard.preview(db, body))
+    return _download(content, "application/pdf", "anteprima_avviso_scarichi.pdf")
 
 
 @router.post("/notices/archive")
