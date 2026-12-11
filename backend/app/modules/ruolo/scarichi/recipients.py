@@ -74,7 +74,7 @@ def _row(db: Session, payer: ScarichiPayer) -> dict:
     contacts = (
         contact_values(db, payer.subject_id) if payer.subject_id else {"pec": None, "email": None}
     )
-    files = active_for(db, [payer.year], payer.tax_code)
+    files = active_for(db, payer.tax_code)
     postal = all((payer.address, payer.city, payer.cap, payer.province))
     return {
         "tax_code": payer.tax_code,

@@ -195,8 +195,9 @@ Registro avvisi.
 
 Prima di tutto, in **Gestione dati → Annualità**, nell'anno, scheda **Invii**:
 
-1. **Allegati**: carica i PDF delle mappe e dei dettagli aree, anche dentro ZIP,
-   un file alla volta fino a 120 MB. Il dettaglio si abbina dal codice fiscale
+1. **Allegati**: carica i PDF delle planimetrie e dei dettagli aree, anche dentro
+   ZIP, fino a 120 MB per file. Si fa una volta sola, da un anno qualsiasi: valgono
+   per tutti gli anni. Un file nuovo con lo stesso nome sostituisce il precedente. Il dettaglio si abbina dal codice fiscale
    stampato; la mappa dal nome uguale a quello del dettaglio. Quelli rimasti
    «Non abbinati» si assegnano a mano. Un file già congelato in un avviso
    definitivo non si modifica più. Se gli allegati di un contribuente superano 70 MB,
