@@ -38,9 +38,10 @@ def upload_attachments(
     return _command(db, lambda: attachments.upload(db, year, contents, user.id))
 
 
+# The files are the same for every year: `year` is only the page that asks.
 @router.get("/years/{year}/attachments")
 def list_attachments(year: int, db: Database, include_superseded: bool = False):
-    return attachments.listing(db, year, active_only=not include_superseded)
+    return attachments.listing(db, active_only=not include_superseded)
 
 
 @router.get("/attachments/{attachment_id}/pdf")
