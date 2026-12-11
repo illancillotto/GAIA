@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { downloadScarichi, previewScarichi, previewScarichiBody, readScarichi, sendScarichi, uploadScarichi, uploadScarichiForm } from "@/lib/ruolo-scarichi-api";
+import { downloadScarichi, previewScarichi, previewScarichiBody, readScarichi, readScarichiPdf, sendScarichi, uploadScarichi, uploadScarichiForm } from "@/lib/ruolo-scarichi-api";
 
 const core = vi.hoisted(() => ({ request: vi.fn(), requestBlob: vi.fn() }));
 vi.mock("@/lib/api", () => core);
@@ -56,4 +56,11 @@ it("opens a PDF preview in a new tab and releases it later", async () => {
   vi.advanceTimersByTime(60_000);
   expect(open).toHaveBeenCalledTimes(2);
   vi.useRealTimers();
+});
+
+it("reads a PDF to show inside the page", async () => {
+  const blob = new Blob();
+  core.requestBlob.mockResolvedValue(blob);
+  expect(await readScarichiPdf("t", "/notices/1/pdf")).toBe(blob);
+  expect(core.requestBlob).toHaveBeenCalledWith("/ruolo/scarichi/notices/1/pdf", { headers });
 });

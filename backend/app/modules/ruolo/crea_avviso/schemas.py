@@ -99,6 +99,28 @@ _REQUIRED_BY_TYPE = {
 }
 
 
+class SubjectUpdate(SubjectCreate):
+    """Full set of the form fields: an empty one keeps the value already in anagrafica."""
+
+
+class SubjectDetail(_Out):
+    """Current values of the completion form; an unknown subject gets them from its import row."""
+
+    subject_id: UUID
+    subject_type: SubjectType
+    type_locked: bool
+    codice_fiscale: str | None = None
+    partita_iva: str | None = None
+    cognome: str | None = None
+    nome: str | None = None
+    ragione_sociale: str | None = None
+    indirizzo: str | None = None
+    comune: str | None = None
+    cap: str | None = None
+    email: str | None = None
+    pec: str | None = None
+
+
 class SubjectYearIssue(_Out):
     code: Literal["avviso_esistente", "bozza_esistente", "avviso_incass_esistente"]
     message: str
