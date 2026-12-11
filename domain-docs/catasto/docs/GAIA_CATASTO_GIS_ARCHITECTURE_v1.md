@@ -448,7 +448,7 @@ map.addSource('particelle', {
   type: 'vector',
   tiles: [`${window.location.origin}/tiles/cat_particelle_current/{z}/{x}/{y}`],
   minzoom: 13,  // particelle visibili solo da zoom 13 in su
-  maxzoom: 20
+  maxzoom: 16   // oltre, MapLibre ingrandisce i tile già scaricati (Martin si ferma a 16)
 });
 
 // Layer particelle
