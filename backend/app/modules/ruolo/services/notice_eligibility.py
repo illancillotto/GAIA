@@ -17,6 +17,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticePosition,
     NoticeRecovery,
 )
+from app.modules.ruolo.services.notice_import_atti import ATTI_SOURCE
 from app.modules.ruolo.services.payer_assignments import payer_tax_code
 
 GAIA_SOURCES = ("gaia_reminder", "gaia_batch_item")
@@ -143,17 +144,23 @@ class NoticeEligibility:
         return evidence.attempt_id in self.allowed_attempts
 
 
-def _ambiguous_history(db, avviso) -> bool:
-    linked = (
-        select(NoticePosition.id).where(NoticePosition.document_id == NoticeDocument.id).exists()
-    )
-    unlinked = (
+def _unlinked_position(tax_year: int):
+    return (
         select(NoticePosition.id)
         .where(
             NoticePosition.document_id == NoticeDocument.id,
             NoticePosition.avviso_id.is_(None),
+            # The 2023 acts list one reference per year (2018-2020): they cannot
+            # hide the history of a notice of another year.
+            or_(NoticeDocument.source_system != ATTI_SOURCE, NoticePosition.tax_year == tax_year),
         )
         .exists()
+    )
+
+
+def _ambiguous_history(db, avviso) -> bool:
+    linked = (
+        select(NoticePosition.id).where(NoticePosition.document_id == NoticeDocument.id).exists()
     )
     # A shared tax code can veto an unsafe decision, never establish a link.
     return (
@@ -163,7 +170,7 @@ def _ambiguous_history(db, avviso) -> bool:
                 NoticeDocument.reconciled_into_id.is_(None),
                 func.upper(func.trim(NoticeDocument.tax_code))
                 == (avviso.codice_fiscale_raw or "").strip().upper(),
-                (~linked | unlinked),
+                (~linked | _unlinked_position(avviso.anno_tributario)),
             )
             .limit(1)
         )
