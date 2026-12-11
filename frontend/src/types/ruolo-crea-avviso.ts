@@ -3,18 +3,25 @@ export type Decimal = string | number;
 
 export type DraftStatus = "preview" | "draft" | "confirmed" | "discarded";
 export type ConflictReason = "same" | "whole_blocks_sub" | "sub_blocks_whole";
-export type IndexSource = "utenza" | "operatore";
+export type IndexSource = "utenza" | "distretto";
+export type DistrictSource = "utenza" | "catasto" | "ruolo" | "operatore";
 export type SurfaceSource = "utenza" | "catasto" | "operatore";
 
-export type RateIn = { aliquota_0648: string; aliquota_0985: string; notes?: string | null };
+export type RateIn = { aliquota_0648: string; aliquota_0985: string; costo_0668?: string | null; notes?: string | null };
 
 export type RateOut = {
   anno_tributario: number;
   aliquota_0648: Decimal;
-  aliquota_0985: Decimal;
+  /** Null for the years whose ruolo does not tell it: an administrator enters it. */
+  aliquota_0985: Decimal | null;
+  costo_0668: Decimal | null;
   notes: string | null;
   updated_at: string | null;
 };
+
+export type DistrictOption = { codice: string; nome: string | null; gruppo: string };
+export type CropOption = { nome: string; indice: Decimal };
+export type TariffOptions = { distretti: DistrictOption[]; colture: CropOption[] };
 
 export type SubjectOption = {
   subject_id: string;
@@ -91,14 +98,21 @@ export type ParcelOption = {
   superficie_mq: Decimal | null;
   num_distretto: string | null;
   utenza: UtenzaValues | null;
+  distretto: string | null;
+  distretto_source: DistrictSource | null;
+  /** Index of 0648 and 0985 for the district in the chosen year. */
+  indice_distretto: Decimal | null;
   available: boolean;
   conflicts: ParcelConflict[];
 };
 
 export type DraftLineIn = {
   cat_particella_id: string;
-  indice_spese_fisse?: string | null;
+  distretto?: string | null;
   sup_irrigabile_mq?: string | null;
+  coltura?: string | null;
+  seconda_coltura?: boolean;
+  sup_irrigata_mq?: string | null;
   override_0648?: string | null;
   override_0985?: string | null;
   importo_0668?: string | null;
@@ -116,6 +130,7 @@ export type DraftLineOut = {
   particella: string;
   subalterno: string | null;
   num_distretto: string | null;
+  distretto_source: DistrictSource | null;
   superficie_mq: Decimal | null;
   sup_irrigabile_mq: Decimal;
   superficie_source: SurfaceSource;
@@ -125,6 +140,11 @@ export type DraftLineOut = {
   esente_0648: boolean;
   calc_0648: Decimal;
   calc_0985: Decimal;
+  coltura: string | null;
+  seconda_coltura: boolean;
+  sup_irrigata_mq: Decimal | null;
+  tariffa_0668_ha: Decimal | null;
+  calc_0668: Decimal;
   importo_0648: Decimal;
   importo_0985: Decimal;
   importo_0668: Decimal;
