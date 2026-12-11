@@ -756,7 +756,7 @@ def test_evidence_and_audit_pagination_does_not_mutate_state(api):
 def test_openapi_contains_only_new_register_paths_and_explicit_contracts(api):
     schema = api.app.openapi()
     paths = {path for path in schema["paths"] if path.startswith(URL)}
-    assert len(paths) == 22
+    assert len(paths) == 29
     assert f"{URL}/{{document_id}}/riconciliazione" in paths
     assert f"{URL}/{{document_id}}/riconciliazione/annulla" in paths
     assert {
@@ -764,6 +764,7 @@ def test_openapi_contains_only_new_register_paths_and_explicit_contracts(api):
         for suffix in (
             "",
             "/excel",
+            "/atti-2023",
             "/poste",
             "/{batch_id}",
             "/{batch_id}/righe",

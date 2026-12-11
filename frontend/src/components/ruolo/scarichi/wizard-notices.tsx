@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-import { previewScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
+import { sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { NoticePlan, ScarichiNotice, ScarichiYear } from "@/types/ruolo-scarichi";
+import { CheckBadges } from "./notice-checks";
 import { PlanPreview } from "./plan-preview";
-import { ErrorNote, euro, message, ReasonButton, Table, useCommand, type Access } from "./shared";
+import { ReviewedList } from "./reviewed-list";
+import { ErrorNote, euro, message, ReasonButton, useCommand, type Access } from "./shared";
 import type { Nav } from "./wizard-texts";
 
 const WHY = "Procedura guidata «Prepara gli avvisi»";
@@ -30,18 +32,17 @@ function ProgressNote({ progress }: { progress: Progress | null }) {
 }
 
 function NoticeRows({ access, notices, action }: { access: Access; notices: ScarichiNotice[]; action?: (notice: ScarichiNotice) => React.ReactNode }) {
-  return <Table head={["Contribuente", "Anni", "Totale", "Numero", ""]}>
-    {notices.map((notice) => <tr key={notice.id}>
-      <td>{notice.name}<small className="block">{notice.tax_code}</small></td>
-      <td>{notice.positions.map((row) => row.year).join(", ")}</td>
-      <td>{euro(notice.total)}</td>
-      <td>{notice.notice_number ?? "—"}</td>
-      <td className="space-x-2 whitespace-nowrap">
-        <button type="button" className="btn-secondary" onClick={() => void previewScarichi(access.token, `/notices/${notice.id}/pdf`)}>Apri</button>
-        {action?.(notice)}
-      </td>
-    </tr>)}
-  </Table>;
+  const sorted = [...notices].sort((a, b) => a.name.localeCompare(b.name, "it"));
+  return <ReviewedList token={access.token} items={sorted} head={["Contribuente", "Da controllare", "Anni", "Totale", ""]} row={(notice, shared, onPreview) => <tr key={notice.id}>
+    <td>{notice.name}<small className="block">{notice.tax_code}{notice.notice_number && ` · avviso n. ${notice.notice_number}`}</small></td>
+    <td><CheckBadges notice={notice} shared={shared} /></td>
+    <td>{notice.positions.map((row) => row.year).join(", ")}</td>
+    <td>{euro(notice.total)}</td>
+    <td className="space-x-2 whitespace-nowrap">
+      <button type="button" className="btn-secondary" onClick={onPreview}>Anteprima</button>
+      {action?.(notice)}
+    </td>
+  </tr>} />;
 }
 
 /** The drafts for the chosen years: GAIA proposes them, the office creates and checks them. */
@@ -67,9 +68,9 @@ export function DraftsStep({ access, years, notices, revision, onChange, nav }: 
 
   return <div className="space-y-4">
     <h2 className="text-lg font-semibold">Le bozze degli avvisi</h2>
-    <p className="text-sm text-slate-600">Apri qualche bozza e controllala. Se il testo non va, torna indietro: quando lo salvi le bozze si aggiornano da sole.</p>
+    <p className="text-sm text-slate-600">Controlla le bozze con «Anteprima». Se il testo non va, torna indietro: quando lo salvi le bozze si aggiornano da sole.</p>
     <ErrorNote error={error} />
-    {plan && <PlanPreview plan={plan} todo={todo.length} busy={busy || !access.canManage} onConfirm={() => void create()} />}
+    {plan && <PlanPreview plan={plan} ready={drafts.length} busy={busy || !access.canManage} onConfirm={() => void create()} />}
     <ProgressNote progress={progress} />
     {drafts.length > 0 && <NoticeRows access={access} notices={drafts} />}
     <div className="flex flex-wrap gap-2">

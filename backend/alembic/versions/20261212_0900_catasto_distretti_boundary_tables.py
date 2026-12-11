@@ -9,7 +9,7 @@ quando cambia la geometria del distretto:
   pubblicato da Martin tramite ``cat_distretti_boundary_tiles``.
 
 Revision ID: 20261212_0900
-Revises: 20261211_1700
+Revises: 20261211_1400
 Create Date: 2026-12-11
 """
 
@@ -18,7 +18,7 @@ from __future__ import annotations
 from alembic import op
 
 revision = "20261212_0900"
-down_revision = "20261211_1700"
+down_revision = "20261211_1400"
 branch_labels = None
 depends_on = None
 

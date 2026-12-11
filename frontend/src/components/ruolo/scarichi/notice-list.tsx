@@ -1,31 +1,20 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
 import { downloadScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { ScarichiNotice } from "@/types/ruolo-scarichi";
-import { CheckBadges, CheckFilter, checksOf, sharedCodes } from "./notice-checks";
+import { CheckBadges } from "./notice-checks";
 import { DeliveryDetails, FrozenAttachments, sendable, type Dispatch } from "./notice-dispatch";
-import { NoticePreview } from "./notice-preview";
-import { euro, ReasonButton, statusLabel, Table, type Access, type Command } from "./shared";
+import { ReviewedList } from "./reviewed-list";
+import { euro, ReasonButton, statusLabel, type Access, type Command } from "./shared";
 
 type RowProps = { notice: ScarichiNotice; access: Access; revision: number; command: Command; dispatch: Dispatch | null; onPreview: () => void; shared: Set<string> };
 
 export function NoticeList({ items, ...row }: { items: ScarichiNotice[] } & Omit<RowProps, "notice" | "onPreview" | "shared">) {
-  const [filter, setFilter] = useState<string | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
-  const close = useCallback(() => setOpened(null), []);
-  const kept = items.filter((notice) => checksOf(notice).some((check) => check.code === filter));
-  // A refresh may solve the last case of a filter: the whole list comes back.
-  const shown = kept.length > 0 ? kept : items;
-  const shared = sharedCodes(items);
-  return <>
-    <CheckFilter notices={items} value={kept.length > 0 ? filter : null} onChange={setFilter} />
-    <Table head={[row.access.canApprove ? "Sel." : "", "Avviso", "Contribuente", "Da controllare", "Anni", "Totale", "Stato", "Allegati", "Azioni"]}>
-      {shown.map((notice) => <NoticeRow key={notice.id} notice={notice} shared={shared} onPreview={() => setOpened(notice.id)} {...row} />)}
-    </Table>
-    {opened && shown.some((notice) => notice.id === opened) && <NoticePreview token={row.access.token} notices={shown} id={opened} onSelect={setOpened} onClose={close} />}
-  </>;
+  return <ReviewedList token={row.access.token} items={items}
+    head={[row.access.canApprove ? "Sel." : "", "Avviso", "Contribuente", "Da controllare", "Anni", "Totale", "Stato", "Allegati", "Azioni"]}
+    row={(notice, shared, onPreview) => <NoticeRow key={notice.id} notice={notice} shared={shared} onPreview={onPreview} {...row} />} />;
 }
 
 function NoticeRow({ notice, access, revision, command, dispatch, onPreview, shared }: RowProps) {

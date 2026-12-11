@@ -7,7 +7,7 @@ import type { AttachmentKind, ScarichiAttachment, ScarichiPayer, UploadOutcome }
 import { Card, ErrorNote, message, Table, useCommand, useResource, type Command } from "./shared";
 import type { DetailProps } from "./year-detail";
 
-export const KINDS: Record<AttachmentKind, string> = { detail: "Dettaglio aree", map: "Mappa", other: "Altro" };
+export const KINDS: Record<AttachmentKind, string> = { detail: "Dettaglio aree", map: "Planimetria", other: "Altro" };
 const METHODS: Record<string, string> = { tax_code: "CF/P.IVA nel testo", filename: "Nome file", manual: "Manuale" };
 
 type Progress = { done: number; total: number; current: string; outcomes: UploadOutcome[] };
@@ -39,9 +39,9 @@ export function AttachmentsPanel({ access, detail, revision, onChange }: DetailP
   const { data, error } = useResource<{ items: ScarichiAttachment[] }>(access.token, `/years/${detail.year}/attachments`, revision);
   const rows = (data?.items ?? []).filter((row) => !unmatched || row.tax_code === null);
   const uploading = progress !== null && progress.done < progress.total;
-  return <Card title={`Allegati ${detail.year}`}>
+  return <Card title="Allegati">
     <ErrorNote error={command.error ?? error} />
-    <p className="text-sm text-slate-600">Mappe e dettagli aree in PDF o ZIP. GAIA abbina il dettaglio leggendo il CF/P.IVA e la mappa dal nome del file; i casi incerti restano da assegnare.</p>
+    <p className="text-sm text-slate-600">Planimetrie e dettagli aree in PDF o ZIP. Si caricano una volta sola e valgono per gli avvisi di tutti gli anni. Un file nuovo con lo stesso nome sostituisce il precedente. GAIA abbina il dettaglio leggendo il CF/P.IVA e la mappa dal nome del file; i casi incerti restano da assegnare.</p>
     {access.canManage && <UploadBox disabled={uploading} onFiles={upload} />}
     {progress && <UploadProgress progress={progress} />}
     <label className="text-sm"><input type="checkbox" checked={unmatched} onChange={() => setUnmatched(!unmatched)} /> Solo non abbinati</label>

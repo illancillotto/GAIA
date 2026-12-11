@@ -34,7 +34,7 @@ posizione irrigua inCASS.
 | `ruolo_scarichi_areas` | Superfici con provenienza, riga di origine e verifica |
 | `ruolo_scarichi_runs`, `_run_payers` | Riparto e dettaglio copiati per valore |
 | `ruolo_scarichi_notices`, `_notice_positions` | PDF, hash, stato e annualità incluse |
-| `ruolo_scarichi_attachments`, `_notice_attachments` | Mappe e dettagli aree per anno, congelati negli avvisi definitivi |
+| `ruolo_scarichi_attachments`, `_notice_attachments` | Planimetrie e dettagli aree, comuni a tutti gli anni, congelati negli avvisi definitivi |
 | `ruolo_scarichi_audit` | Chi, cosa, valori prima e dopo, motivo |
 
 `lineage_id` identifica la stessa superficie negli anni copiati. Le copie nascono
