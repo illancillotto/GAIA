@@ -27,7 +27,7 @@
 - **Rileggi i ruoli** aggiunge i cambi nuovi senza toccare quelli decisi; va lanciato dopo
   l'import di un nuovo ruolo. Il registro non cambia gli importi.
 - La riga di Crea avviso mostra l'ultimo cambio della particella e il suo stato.
-- Tabella `ruolo_distretto_eccezioni`, migration `20261212_0900`. Prova sui dati di
+- Tabella `ruolo_distretto_eccezioni`, migration `20261212_1000` (sopra la `20261212_0900` dei confini GIS). Prova sui dati di
   produzione: 5.099 cambi su 4.907 particelle, 296 blocchi.
 
 ## Crea avviso: distretto dell'anno di riferimento — 11 dicembre 2026

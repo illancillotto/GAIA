@@ -235,7 +235,7 @@ Prefisso `/ruolo/crea-avviso`. Lettura con `ruolo.tributi.view`, scrittura con
   unico su particella, distretti e origine.
 - Migration `20261210_1800_ruolo_crea_avviso`, `20261211_1700_ruolo_crea_avviso_tariffe`
   (la seconda sostituisce anche le aliquote 2017 e 2025 già presenti) e
-  `20261212_0900_ruolo_distretto_eccezioni` (solo la tabella nuova, vuota).
+  `20261212_1000_ruolo_distretto_eccezioni` (solo la tabella nuova, vuota).
 
 ## Verifica (10 dicembre 2026)
 

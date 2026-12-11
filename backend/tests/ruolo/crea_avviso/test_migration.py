@@ -33,7 +33,7 @@ def _migration(name):
 def test_migrations_match_models_seed_the_ruoli_rates_and_roundtrip():
     migration = _migration("20261210_1800_ruolo_crea_avviso.py")
     tariffs = _migration("20261211_1700_ruolo_crea_avviso_tariffe.py")
-    changes = _migration("20261212_0900_ruolo_distretto_eccezioni.py")
+    changes = _migration("20261212_1000_ruolo_distretto_eccezioni.py")
     engine = create_engine("sqlite://", poolclass=StaticPool)
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
