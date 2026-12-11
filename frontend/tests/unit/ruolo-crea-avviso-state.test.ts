@@ -6,7 +6,7 @@ import { subjectCode } from "@/components/ruolo/crea-avviso/subject-step";
 import { documentName } from "@/components/ruolo/crea-avviso/summary-step";
 import { conflictSubjectId, decimal, errorMessage, euro, toDecimalInput } from "@/components/ruolo/crea-avviso/shared";
 import {
-  districtNote, initialState, lineFromDraft, lineFromParcel, lineIssue, parcelLabel, toDraftIn, toSurfaceInput, wizardReducer, type WizardState,
+  changeNote, districtNote, initialState, lineFromDraft, lineFromParcel, lineIssue, parcelLabel, toDraftIn, toSurfaceInput, wizardReducer, type WizardState,
 } from "@/components/ruolo/crea-avviso/state";
 import { blockingIssues } from "@/components/ruolo/crea-avviso/use-wizard-data";
 import { visibleStep } from "@/components/ruolo/crea-avviso/workspace";
@@ -96,6 +96,12 @@ describe("wizard state", () => {
     expect(lineFromParcel({ ...PARCEL, utenza: null, distretto_source: "ruolo" }).districtNote).toBe("Distretto 8 dall'ultimo ruolo della particella, indice 0,6.");
     expect(lineFromParcel({ ...PARCEL, utenza: null, distretto_source: "ruolo", distretto_anno: 2018, distretto_attuale: "35" }).districtNote).toBe("Distretto 8 dal ruolo 2018, indice 0,6. Oggi in GAIA è il 35.");
     expect(districtNote("8", { distretto_source: null, distretto_anno: null, distretto_attuale: null }, null)).toBe("Distretto 8, indice —.");
+    const moved = { distretto_da: "08", distretto_a: "35", anno_da: 2018, anno_a: 2019, origine: "ruolo" as const, stato: "confermata" as const };
+    expect(lineFromParcel({ ...PARCEL, utenza: null, distretto_source: "ruolo", distretto_anno: 2018, cambio_distretto: moved }).districtNote)
+      .toBe("Distretto 8 dal ruolo 2018, indice 0,6. Cambio di distretto: 08 fino al 2018, 35 dal 2019 (confermato dall'ufficio).");
+    expect(changeNote({ ...moved, anno_a: null, origine: "catasto", stato: "da_confermare" })).toBe("Cambio di distretto: 08 fino al 2018, 35 in GAIA oggi (da confermare).");
+    expect(changeNote({ ...moved, stato: "scartata" })).toContain("(scartato dall'ufficio)");
+    expect(changeNote(undefined)).toBe("");
     expect(lineFromParcel({ ...PARCEL, utenza: null, distretto: null, distretto_source: null, indice_distretto: null })).toMatchObject({ needsDistrict: true, districtNote: "" });
     expect(lineFromParcel({ ...PARCEL, utenza: null }).needsSurface).toBe(false);
     expect(lineFromParcel({ ...PARCEL, superficie_mq: null, utenza: null }).needsSurface).toBe(true);

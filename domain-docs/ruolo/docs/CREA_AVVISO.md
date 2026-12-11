@@ -96,6 +96,34 @@ foglio 7 particella 955 è nel distretto 8 fino al 2018 e nel 35 dal 2019. Non v
 confusi con i numeri di particella ripetuti, frequenti a Oristano: lì lo stesso ruolo
 riporta due distretti con superfici diverse.
 
+**Registro dei cambi di distretto** (pagina `/ruolo/crea-avviso/distretti`, 12 dicembre
+2026): elenca i cambi trovati nei ruoli perché l'ufficio li confermi o li scarti, con un
+motivo obbligatorio; restano registrati operatore e data. Il registro non cambia il
+calcolo: ogni anno usa comunque il distretto del suo ruolo.
+
+- **Cambio tra ruoli** (`ruolo`): tra due anni consecutivi in cui il ruolo riporta un
+  solo distretto per la particella, il distretto cambia (Baratili 7/955: 8 fino al 2018,
+  35 dal 2019).
+- **Cambio verso GAIA** (`catasto`): l'ultimo ruolo con un solo distretto ne riporta uno
+  diverso da quello attuale del catasto GAIA.
+- Gli anni con più distretti per la stessa particella non entrano nel registro: sono
+  numeri di particella ripetuti, che l'operatore risolve nell'avviso.
+- Una particella che torna avanti e indietro tra gli stessi distretti è registrata una
+  volta, al primo spostamento.
+- **Rileggi i ruoli** aggiunge i cambi nuovi come «da confermare», aggiorna gli anni di
+  quelli ancora da confermare ed elimina quelli che i ruoli non mostrano più. I cambi
+  già decisi non vengono toccati. Va lanciato dopo l'import di un nuovo ruolo.
+- L'ufficio decide un intero blocco (comune e coppia di distretti, solo i cambi ancora da
+  confermare) oppure le singole particelle, e può rivedere una decisione.
+- La riga dell'avviso mostra l'ultimo cambio della particella e il suo stato, ad esempio
+  «Cambio di distretto: 08 fino al 2018, 35 dal 2019 (confermato dall'ufficio)». Un cambio
+  che i ruoli mostrano ma il registro non ha ancora letto compare come «da confermare».
+
+Prova sui dati di produzione del 12 dicembre 2026 (sola lettura): 5.099 cambi su 4.907
+particelle, 4.311 tra ruoli e 788 verso GAIA, in 296 blocchi. I più grandi: Marrubiu e
+Uras da 31 a 34, Mogoro da 29a a 29b o 29c, Baratili da 8 a 35. La lettura richiede
+pochi secondi (857.000 combinazioni particella, anno e distretto).
+
 Prova sui ruoli 2011-2025 (857.000 combinazioni particella, anno e distretto), senza
 usare il ruolo dell'anno stesso e senza il limite dei 2 anni: indice sbagliato in circa 1.500 casi
 (10.900 con il solo catasto); in 24.000 casi sceglie l'operatore.
@@ -190,6 +218,10 @@ Prefisso `/ruolo/crea-avviso`. Lettura con `ruolo.tributi.view`, scrittura con
 | GET, PUT, DELETE | `/bozze/{id}` | lettura, modifica, scarto |
 | POST | `/bozze/{id}/conferma` | conferma ed emissione |
 | GET | `/bozze/{id}/documento` | PDF emesso |
+| GET | `/eccezioni-distretto?stato=&comune=&da=&a=&limit=&offset=` | cambi di distretto |
+| GET | `/eccezioni-distretto/gruppi?stato=` | cambi per comune e coppia di distretti |
+| POST | `/eccezioni-distretto/aggiorna` | rilettura dei ruoli (scrittura) |
+| POST | `/eccezioni-distretto/decisioni` | conferma o scarto, per id o per blocco (scrittura) |
 
 ## Dati
 
@@ -198,8 +230,12 @@ Prefisso `/ruolo/crea-avviso`. Lettura con `ruolo.tributi.view`, scrittura con
 - `ruolo_crea_avviso_notices`: bozze e avvisi creati, con input, calcolo,
   operatore, avviso e documento collegati. Un indice unico parziale impedisce due
   bozze o avvisi attivi per lo stesso codice fiscale e anno.
-- Migration `20261210_1800_ruolo_crea_avviso` e `20261211_1700_ruolo_crea_avviso_tariffe`
-  (la seconda sostituisce anche le aliquote 2017 e 2025 già presenti).
+- `ruolo_distretto_eccezioni`: cambi di distretto per particella, con distretti, anni,
+  origine (`ruolo` o `catasto`), stato, motivo, operatore e data della decisione. Indice
+  unico su particella, distretti e origine.
+- Migration `20261210_1800_ruolo_crea_avviso`, `20261211_1700_ruolo_crea_avviso_tariffe`
+  (la seconda sostituisce anche le aliquote 2017 e 2025 già presenti) e
+  `20261212_1000_ruolo_distretto_eccezioni` (solo la tabella nuova, vuota).
 
 ## Verifica (10 dicembre 2026)
 

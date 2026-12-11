@@ -163,6 +163,7 @@ def _line(
         distretto_anno=parcel.distretto_anno,
         distretto_attuale=parcel.distretto_attuale,
         distretti_ruolo=parcel.distretti_ruolo,
+        cambio_distretto=parcel.cambio_distretto,
         superficie_mq=parcel.superficie_mq,
         sup_irrigabile_mq=surface,
         superficie_source=surface_source,

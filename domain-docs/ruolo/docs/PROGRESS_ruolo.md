@@ -19,13 +19,24 @@
   in una coda **Da abbinare**. I PDF si aprono da GAIA e restano sul NAS.
   Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
 
+## Crea avviso: registro dei cambi di distretto — 12 dicembre 2026
+
+- Nuova pagina `/ruolo/crea-avviso/distretti` (**Cambi di distretto**): i cambi trovati nei
+  ruoli, per comune e coppia di distretti, che l'ufficio conferma o scarta con un motivo,
+  per blocco o per particella. Restano registrati operatore e data.
+- **Rileggi i ruoli** aggiunge i cambi nuovi senza toccare quelli decisi; va lanciato dopo
+  l'import di un nuovo ruolo. Il registro non cambia gli importi.
+- La riga di Crea avviso mostra l'ultimo cambio della particella e il suo stato.
+- Tabella `ruolo_distretto_eccezioni`, migration `20261212_1000` (sopra la `20261212_0900` dei confini GIS). Prova sui dati di
+  produzione: 5.099 cambi su 4.907 particelle, 296 blocchi.
+
 ## Crea avviso: distretto dell'anno di riferimento — 11 dicembre 2026
 
 - Il distretto viene dal ruolo dell'anno, o dal più vicino, e non più da quello attuale
   del catasto: una linea d'acqua spostata non cambia gli importi degli anni precedenti.
 - La riga mostra l'anno del ruolo e il distretto attuale quando è diverso. Se il ruolo
   riporta più distretti per la particella, sceglie l'operatore.
-- Da decidere: registro delle eccezioni di distretto con conferma dell'ufficio.
+- Il registro delle eccezioni di distretto è descritto nella sezione successiva.
 
 ## Crea avviso: tariffe per distretto e coltura — 11 dicembre 2026
 

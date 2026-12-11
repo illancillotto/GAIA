@@ -6,6 +6,18 @@ export type ConflictReason = "same" | "whole_blocks_sub" | "sub_blocks_whole";
 export type IndexSource = "utenza" | "distretto";
 export type DistrictSource = "utenza" | "catasto" | "ruolo" | "operatore";
 export type SurfaceSource = "utenza" | "catasto" | "operatore";
+export type ChangeStatus = "da_confermare" | "confermata" | "scartata";
+export type ChangeOrigin = "ruolo" | "catasto";
+
+/** The parcel's latest district change: between two ruoli, or from the last ruolo to GAIA (anno_a null). */
+export type DistrictChangeRef = {
+  distretto_da: string;
+  distretto_a: string;
+  anno_da: number;
+  anno_a: number | null;
+  origine: ChangeOrigin;
+  stato: ChangeStatus;
+};
 
 export type RateIn = { aliquota_0648: string; aliquota_0985: string; costo_0668?: string | null; notes?: string | null };
 
@@ -104,6 +116,7 @@ export type ParcelOption = {
   distretto_anno: number | null;
   distretto_attuale: string | null;
   distretti_ruolo: string[];
+  cambio_distretto?: DistrictChangeRef | null;
   /** Index of 0648 and 0985 for the district in the chosen year. */
   indice_distretto: Decimal | null;
   available: boolean;
@@ -139,6 +152,8 @@ export type DraftLineOut = {
   distretto_anno: number | null;
   distretto_attuale: string | null;
   distretti_ruolo: string[];
+  /** Absent in the drafts saved before the register of district changes. */
+  cambio_distretto?: DistrictChangeRef | null;
   superficie_mq: Decimal | null;
   sup_irrigabile_mq: Decimal;
   superficie_source: SurfaceSource;
@@ -202,4 +217,43 @@ export type DraftSummary = {
   avviso_id: string | null;
   created_at: string;
   confirmed_at: string | null;
+};
+
+export type DistrictChange = {
+  id: string;
+  cat_particella_id: string;
+  comune: string | null;
+  foglio: string;
+  particella: string;
+  subalterno: string | null;
+  distretto_gaia: string | null;
+  distretto_da: string;
+  distretto_a: string;
+  anno_da: number;
+  anno_a: number | null;
+  origine: ChangeOrigin;
+  stato: ChangeStatus;
+  motivo: string | null;
+  deciso_da: number | null;
+  deciso_il: string | null;
+};
+
+export type DistrictChangePage = { total: number; items: DistrictChange[] };
+
+export type DistrictChangeGroup = {
+  comune: string | null;
+  distretto_da: string;
+  distretto_a: string;
+  stato: ChangeStatus;
+  particelle: number;
+  dal_anno: number | null;
+};
+
+export type DistrictChangeRefresh = { nuove: number; aggiornate: number; rimosse: number; da_confermare: number };
+
+export type DistrictChangeDecision = {
+  stato: "confermata" | "scartata";
+  motivo: string;
+  ids?: string[];
+  gruppo?: { comune: string; distretto_da: string; distretto_a: string };
 };

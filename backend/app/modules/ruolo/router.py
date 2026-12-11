@@ -3,6 +3,9 @@
 from fastapi import APIRouter
 
 from app.modules.ruolo.routes.campaign_2021_routes import router as campaign_2021_router
+from app.modules.ruolo.routes.crea_avviso_district_routes import (
+    router as crea_avviso_district_router,
+)
 from app.modules.ruolo.routes.crea_avviso_routes import router as crea_avviso_router
 from app.modules.ruolo.routes.import_routes import router as import_router
 from app.modules.ruolo.routes.morosi_routes import router as morosi_router
@@ -64,4 +67,5 @@ router.include_router(scarichi_router)
 router.include_router(scarichi_invii_router)
 router.include_router(scarichi_poste_router)
 router.include_router(crea_avviso_router)
+router.include_router(crea_avviso_district_router)
 router.include_router(pratiche_router)

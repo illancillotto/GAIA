@@ -1,4 +1,14 @@
-import type { Decimal, DistrictSource, DraftIn, DraftLineOut, DraftOut, ParcelOption, SubjectOption } from "@/types/ruolo-crea-avviso";
+import type {
+  ChangeStatus,
+  Decimal,
+  DistrictChangeRef,
+  DistrictSource,
+  DraftIn,
+  DraftLineOut,
+  DraftOut,
+  ParcelOption,
+  SubjectOption,
+} from "@/types/ruolo-crea-avviso";
 
 import { decimal, toDecimalInput } from "./shared";
 
@@ -75,17 +85,31 @@ const DISTRICT_ORIGIN: Record<DistrictSource, string> = {
   operatore: "indicato dall'operatore",
 };
 
-type DistrictTrace = Pick<ParcelOption, "distretto_source" | "distretto_anno" | "distretto_attuale">;
+type DistrictTrace = Pick<ParcelOption, "distretto_source" | "distretto_anno" | "distretto_attuale" | "cambio_distretto">;
 
 function districtOrigin({ distretto_source: source, distretto_anno: year }: DistrictTrace): string {
   if (source === null) return "";
   return source === "ruolo" && year !== null ? ` dal ruolo ${year}` : ` ${DISTRICT_ORIGIN[source]}`;
 }
 
+const CHANGE_STATUS: Record<ChangeStatus, string> = {
+  da_confermare: "da confermare",
+  confermata: "confermato dall'ufficio",
+  scartata: "scartato dall'ufficio",
+};
+
+/** "Cambio di distretto: 8 fino al 2018, 35 dal 2019 (da confermare)." */
+export function changeNote(change: DistrictChangeRef | null | undefined): string {
+  if (!change) return "";
+  const after = change.anno_a === null ? "in GAIA oggi" : `dal ${change.anno_a}`;
+  return `Cambio di distretto: ${change.distretto_da} fino al ${change.anno_da}, ${change.distretto_a} ${after} (${CHANGE_STATUS[change.stato]}).`;
+}
+
 export function districtNote(code: string | null, trace: DistrictTrace, index: Decimal | null): string {
   if (!code) return "";
   const current = trace.distretto_attuale ? ` Oggi in GAIA è il ${trace.distretto_attuale}.` : "";
-  return `Distretto ${code}${districtOrigin(trace)}, indice ${decimal(index, 4)}.${current}`;
+  const change = changeNote(trace.cambio_distretto);
+  return `Distretto ${code}${districtOrigin(trace)}, indice ${decimal(index, 4)}.${current}${change ? ` ${change}` : ""}`;
 }
 
 const EMPTY_AMOUNTS = { override0648: "", override0985: "", importo0668: "", motivazione: "" };

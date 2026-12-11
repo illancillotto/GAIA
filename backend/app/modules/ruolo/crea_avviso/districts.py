@@ -7,8 +7,13 @@ from sqlalchemy.orm import Session
 
 from app.models.catasto_phase1 import CatDistretto
 from app.modules.catasto.services.indici import DISTRETTO_INDEX_CATALOG
-from app.modules.ruolo.crea_avviso import tariffs
-from app.modules.ruolo.crea_avviso.schemas import CropOption, DistrictOption, ParcelOption
+from app.modules.ruolo.crea_avviso import district_changes, tariffs
+from app.modules.ruolo.crea_avviso.schemas import (
+    CropOption,
+    DistrictChangeRef,
+    DistrictOption,
+    ParcelOption,
+)
 from app.modules.ruolo.models import RuoloParticella
 
 # Past this many years after its last ruolo a parcel follows its current district.
@@ -20,11 +25,24 @@ RuoloYears = dict[int, dict[str, str]]
 
 def with_districts(db: Session, anno: int, options: list[ParcelOption]) -> list[ParcelOption]:
     """The options with the district of the year, its origin and index; unknown ones stay empty."""
-    years = _ruolo_years(db, [option.cat_particella_id for option in options])
+    ids = [option.cat_particella_id for option in options]
+    years = _ruolo_years(db, ids)
+    decided = district_changes.decisions(db, ids)
     return [
-        option.model_copy(update=_district(anno, option, years.get(option.cat_particella_id, {})))
+        option.model_copy(
+            update={
+                **_district(anno, option, years.get(option.cat_particella_id, {})),
+                "cambio_distretto": _change(option, years.get(option.cat_particella_id, {}), decided),
+            }
+        )
         for option in options
     ]
+
+
+def _change(option: ParcelOption, years: RuoloYears, decided: dict) -> DistrictChangeRef | None:
+    codes = {year: set(found) for year, found in years.items()}
+    current = tariffs.known_district(option.num_distretto) or ""
+    return district_changes.latest(option.cat_particella_id, codes, current, decided)
 
 
 def _district(anno: int, option: ParcelOption, years: RuoloYears) -> dict:
