@@ -5,6 +5,14 @@
 
 ## Stato generale
 
+### 11 dicembre 2026 · Caricamento più veloce di confini, popup e pagina
+
+- **Confini distretto.** La vista `cat_distretti_boundaries` ricalcolava tutti i confini a ogni tile. La migration `20261212_0900` li salva in `cat_distretti_boundary_lines` (una riga per distretto) e in `cat_distretti_boundary_parts` (tratti di al massimo 256 vertici, con indice spaziale). Un trigger su `cat_distretti` li aggiorna quando cambia la geometria. Martin legge `cat_distretti_boundary_tiles`; URL e nome del layer non cambiano. In locale un tile a zoom 14 passa da circa 12,5 s a 6 ms.
+- **Ruolo e anomalie nel popup.** Le righe ruolo si cercano con due query separate (collegamento diretto e chiave catastale) al posto di un `OR` fra tabelle. `cat_utenze_irrigue.particella_id` ha ora l'indice già previsto dal modello.
+- **Titolare.** L'endpoint del popup restituisce solo i dati presenti in GAIA, quindi la scheda appare subito. Se il titolare manca in GAIA, `GET /catasto/gis/particella/{id}/titolare` lo cerca in Capacitas e la scheda mostra "Titolare in caricamento da Capacitas...". Le route del popup sono sincrone, quindi una ricerca lenta in Capacitas non ferma le altre richieste.
+- **Report AdE.** Non parte più all'apertura della pagina: si carica con `Mostra report differenze` nel pannello AdE, oppure al termine di un run seguito dalla pagina.
+- **Rilascio.** Prima la migration (circa 16 s in locale), poi `config/martin.toml` con riavvio di Martin. Con la configurazione precedente Martin continua a funzionare sulla vista, con tile più lenti. Backend e frontend vanno rilasciati insieme: una pagina già aperta, finché non viene ricaricata, non mostra i titolari presenti solo in Capacitas.
+
 ### 27 novembre 2026 · Consultazione della particella da telefono
 
 Su schermi compatti, la navigazione e i sei comandi GIS condividono una barra di 52 px. Il tocco su una particella apre una scheda riducibile. La suite touch verifica ricerca, intestazione, accesso al dettaglio e rotazione in quattro viewport. Il backend controlla il terreno prima di usare il certificato Capacitas. La regola per le utenze e i certificati è descritta nella [sezione MapContainer dell’architettura GIS](GAIA_CATASTO_GIS_ARCHITECTURE_v1.md#72-mapcontainertsx).

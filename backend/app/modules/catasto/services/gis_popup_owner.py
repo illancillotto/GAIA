@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 
@@ -112,7 +113,7 @@ def _snapshot_covers_parcel(particella: CatParticella, payload: object) -> bool:
     )
 
 
-def _load_local_titolare(db: Session, particella: CatParticella) -> ParticellaPopupTitolare | None:
+def load_local_titolare(db: Session, particella: CatParticella) -> ParticellaPopupTitolare | None:
     utenze = list(
         db.scalars(
             select(CatUtenzaIrrigua)
@@ -161,7 +162,7 @@ def _titolare_from_live_certificate(
     return None
 
 
-async def _load_live_titolare(
+async def _fetch_live_titolare(
     db: Session, particella: CatParticella
 ) -> ParticellaPopupTitolare | None:
     from app.modules.catasto.routes.anagrafica import _build_match, _CapacitasLiveResolver
@@ -191,7 +192,6 @@ async def _load_live_titolare(
     return None
 
 
-async def load_popup_titolare(
-    db: Session, particella: CatParticella
-) -> ParticellaPopupTitolare | None:
-    return _load_local_titolare(db, particella) or await _load_live_titolare(db, particella)
+def load_live_titolare(db: Session, particella: CatParticella) -> ParticellaPopupTitolare | None:
+    """Cerca il titolare in Capacitas. Va chiamata fuori dall'event loop."""
+    return asyncio.run(_fetch_live_titolare(db, particella))

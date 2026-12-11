@@ -53,8 +53,9 @@ from app.modules.catasto.schemas.gis_schemas import (
     GisSavedSelectionUpdate,
     GisSearchMode,
     GisSearchRequest,
+    ParticellaPopupTitolare,
 )
-from app.modules.catasto.services import gis_service
+from app.modules.catasto.services import gis_popup, gis_service
 from app.modules.operazioni.models.reports import (
     FieldReport,
     FieldReportCategory,
@@ -1117,7 +1118,7 @@ def test_get_popup_data_rejects_invalid_or_non_operational_particelle(
     db.commit()
     target = particella_id or str(particella.id)
 
-    error = _http_error(lambda: asyncio.run(gis_service.get_popup_data(db, target)))
+    error = _http_error(lambda: gis_service.get_popup_data(db, target))
 
     assert (error.status_code, error.detail) == (status_code, detail)
 
@@ -1175,7 +1176,7 @@ def test_get_popup_data_composes_exact_ruolo_anomalie_and_swapped(db: Session) -
     db.commit()
     session = PgRecordingSession(db)
 
-    popup = asyncio.run(gis_service.get_popup_data(session, str(particella.id)))  # type: ignore[arg-type]
+    popup = gis_service.get_popup_data(session, str(particella.id))  # type: ignore[arg-type]
 
     assert (popup.id, popup.cfm, popup.cod_comune_capacitas, popup.cod_comune_istat) == (
         str(particella.id),
@@ -1224,10 +1225,42 @@ def test_operational_parcel_without_owner_or_optional_labels_keeps_its_cadastral
 ) -> None:
     parcel = _particella(db, nome_comune=None, num_distretto=" ")
     db.commit()
-    popup = asyncio.run(gis_service.get_popup_data(db, str(parcel.id)))
+    popup = gis_service.get_popup_data(db, str(parcel.id))
     assert popup.titolare is None
     assert popup.missing_fields == ["comune", "distretto", "titolare"]
     assert (popup.codice_catastale, popup.foglio, popup.particella) == ("A357", "5", "50")
+
+
+def test_popup_leaves_the_capacitas_lookup_to_the_owner_endpoint(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parcel = _particella(db)
+    db.commit()
+    owner = ParticellaPopupTitolare(denominazione="Rossi Mario", source="capacitas")
+    calls: list[uuid.UUID] = []
+
+    def fake_live(_db: Session, particella: CatParticella) -> ParticellaPopupTitolare:
+        calls.append(particella.id)
+        return owner
+
+    monkeypatch.setattr(gis_popup, "load_live_titolare", fake_live)
+
+    fast = gis_service.get_popup_data(db, str(parcel.id))
+    assert (fast.titolare, fast.missing_fields, calls) == (None, ["titolare"], [])
+
+    assert gis_popup.get_popup_titolare(db, str(parcel.id)) == owner
+    assert calls == [parcel.id]
+
+    _utenza(db, parcel.id, denominazione="Verdi Anna", codice_fiscale=TAX_CODE)
+    db.commit()
+    local = gis_popup.get_popup_titolare(db, str(parcel.id))
+    assert local is not None and local.source == "utenza"
+    assert len(calls) == 1
+
+
+def test_popup_owner_rejects_a_missing_parcel(db: Session) -> None:
+    error = _http_error(lambda: gis_popup.get_popup_titolare(db, str(uuid.uuid4())))
+    assert error.status_code == 404
 
 
 def test_get_popup_data_marks_inferred_ruolo_and_missing_distretto(db: Session) -> None:
@@ -1236,7 +1269,7 @@ def test_get_popup_data_marks_inferred_ruolo_and_missing_distretto(db: Session) 
     _avviso_partita(db, codice_partita="000000001/00000", importo_0648=Decimal("4"))
     db.commit()
 
-    popup = asyncio.run(gis_service.get_popup_data(db, str(particella.id)))
+    popup = gis_service.get_popup_data(db, str(particella.id))
 
     assert (popup.superficie_mq, popup.superficie_grafica_mq) == (None, None)
     assert popup.missing_fields == ["distretto"]

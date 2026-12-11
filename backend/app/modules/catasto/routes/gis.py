@@ -10,55 +10,52 @@ from app.api.deps import require_active_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.catasto.schemas.gis_schemas import (
-    DeliveryPointPopupData,
-    AdeAlignmentApplyRequest,
-    AdeAlignmentApplyResponse,
     AdeAlignmentApplyPreviewRequest,
     AdeAlignmentApplyPreviewResponse,
-    AdeAlignmentReportResponse,
+    AdeAlignmentApplyRequest,
+    AdeAlignmentApplyResponse,
     AdeAlignmentHistoryRunDetail,
     AdeAlignmentHistoryRunSummary,
+    AdeAlignmentReportResponse,
     AdeWfsRunStatusResponse,
     AdeWfsSyncBboxAsyncRequest,
     AdeWfsSyncBboxRequest,
     AdeWfsSyncBboxResponse,
+    DeliveryPointPopupData,
     DuiDomandaDetailResponse,
     DuiLayerResponse,
     GisExportFormat,
     GisResolveRefsRequest,
     GisResolveRefsResponse,
-    GisSearchRequest,
-    GisSearchResponse,
     GisSavedSelectionCreate,
     GisSavedSelectionDetail,
     GisSavedSelectionSummary,
     GisSavedSelectionUpdate,
+    GisSearchRequest,
+    GisSearchResponse,
     GisSelectRequest,
     GisSelectResult,
-    ParticellaPopupData,
     WhiteCompanyReportLayerResponse,
 )
+from app.modules.catasto.services import gis_export_service, gis_service
 from app.modules.catasto.services.ade_wfs import (
     AdeWfsBbox,
     apply_ade_alignment,
     create_ade_sync_run,
     get_ade_alignment_audit_run_detail,
-    list_ade_alignment_audit_runs,
+    get_ade_alignment_report,
     get_ade_sync_run_status,
     get_latest_ade_sync_run_status,
-    get_ade_alignment_report,
+    list_ade_alignment_audit_runs,
     mark_ade_sync_run_failed,
     preview_ade_alignment_apply,
     sync_ade_parcels_bbox,
 )
-from app.modules.catasto.services import gis_export_service
-from app.modules.catasto.services import gis_service
 from app.modules.catasto.services.dui_overlay import (
     DuiDependencyUnavailableError,
     get_dui_domanda_detail,
     get_dui_latest_layer,
 )
-
 
 router = APIRouter(prefix="/catasto/gis", tags=["catasto-gis"])
 
@@ -473,20 +470,6 @@ def export_selection(
 ):
     id_list = [item.strip() for item in ids.split(",") if item.strip()]
     return gis_export_service.export_particelle(db, id_list, format)
-
-
-@router.get(
-    "/particella/{particella_id}/popup",
-    response_model=ParticellaPopupData,
-    summary="Dati popup particella",
-    description="Dati essenziali per il popup mappa, senza geometria.",
-)
-async def get_particella_popup(
-    particella_id: str,
-    db: Session = Depends(get_db),
-    _: ApplicationUser = Depends(require_active_user),
-) -> ParticellaPopupData:
-    return await gis_service.get_popup_data(db, particella_id)
 
 
 @router.post(

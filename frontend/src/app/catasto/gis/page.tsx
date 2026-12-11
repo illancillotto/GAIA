@@ -12,6 +12,9 @@ import {
   hasIncompleteParcelKey,
   selectParcelRoleBadge,
 } from "./parcel-popup-presentation";
+import ParcelOwnerFallback from "./ParcelOwnerFallback";
+import { useAdeReport } from "./use-ade-report";
+import { usePopupTitolare } from "./use-popup-titolare";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -36,7 +39,6 @@ import { CatastoPage } from "@/components/catasto/catasto-page";
 import {
   capacitasGetRptCertificatoLink,
   catastoGetDistrettoGeojson,
-  catastoGisGetAdeAlignmentReport,
   catastoGisGetDui2026DomandaDetail,
   catastoGisGetDui2026LatestLayer,
   catastoGisGetWhiteCompanyReportLayer,
@@ -341,7 +343,8 @@ export default function CatastoGisPage() {
   const [focusGeojson, setFocusGeojson] = useState<GeoJSON.FeatureCollection | null>(null);
   const [focusOptions, setFocusOptions] = useState<{ maxZoom?: number; padding?: number; duration?: number } | null>(null);
   const [focusSignal, setFocusSignal] = useState(0);
-  const [popupParticella, setPopupParticella] = useState<ParticellaPopupData | null>(null);
+  const [popupBaseParticella, setPopupParticella] = useState<ParticellaPopupData | null>(null);
+  const { particella: popupParticella, status: popupTitolareStatus } = usePopupTitolare(token, popupBaseParticella);
   const [popupDeliveryPoint, setPopupDeliveryPoint] = useState<DeliveryPointPopupData | null>(null);
   const [popupDuiFeature, setPopupDuiFeature] = useState<GisOverlayFeatureClick | null>(null);
   const [popupDuiDetail, setPopupDuiDetail] = useState<Dui2026DomandaDetailResponse | null>(null);
@@ -355,7 +358,8 @@ export default function CatastoGisPage() {
   const [popupSubjectLookupError, setPopupSubjectLookupError] = useState<string | null>(null);
   const [popupDetailOpen, setPopupDetailOpen] = useState(false);
   const [adeRunStatus, setAdeRunStatus] = useState<AdeWfsRunStatusResponse | null>(null);
-  const [adeReport, setAdeReport] = useState<AdeAlignmentReportResponse | null>(null);
+  const adeReport = useAdeReport(token);
+  const { fetchReport: fetchAdeReport } = adeReport;
   const layerCounterRef = useRef(0);
   const whiteCompanyInitialLoadRef = useRef(false);
   const activeFilters = useMemo<GisFilters>(() => ({}), []);
@@ -505,15 +509,9 @@ export default function CatastoGisPage() {
       catastoListDistretti(token),
       catastoGisGetLatestAdeWfsRunStatus(token).catch(() => null),
     ])
-      .then(async ([items, latestRun]) => {
+      .then(([items, latestRun]) => {
         setDistretti([...items].sort(compareDistrettoNumber));
         setAdeRunStatus(latestRun);
-        if (latestRun?.status === "completed") {
-          const report = await catastoGisGetAdeAlignmentReport(token, latestRun.run_id, { geometryThresholdM: 1 });
-          setAdeReport(report);
-        } else {
-          setAdeReport(null);
-        }
       })
       .catch((e) => {
         setGisError(e instanceof Error ? e.message : "Caricamento distretti fallito");
@@ -714,8 +712,7 @@ export default function CatastoGisPage() {
           setAdeRunStatus(status);
 
           if (status.status === "completed") {
-            const report = await catastoGisGetAdeAlignmentReport(token, status.run_id, { geometryThresholdM: 1 });
-            setAdeReport(report);
+            const report = await fetchAdeReport(token, status.run_id);
             const previewLayer = buildAdePreviewLayer(report);
             if (previewLayer) {
               setOverlayLayers((layers) => [
@@ -735,7 +732,7 @@ export default function CatastoGisPage() {
     }, 2500);
 
     return () => window.clearTimeout(timeout);
-  }, [adeRunStatus, focusLayerGeojson, token]);
+  }, [adeRunStatus, fetchAdeReport, focusLayerGeojson, token]);
 
   const updateOverlayLayer = useCallback((layerKey: string, updater: (layer: OverlayLayerState) => OverlayLayerState) => {
     setOverlayLayers((layers) => layers.map((layer) => (layer.layer_key === layerKey ? updater(layer) : layer)));
@@ -1577,19 +1574,8 @@ export default function CatastoGisPage() {
                                   </button>
                                 ) : null}
                               </>
-                            ) : popupParticella.ha_ruolo || popupHasFallbackRuolo ? (
-                              <div className="mt-1 space-y-1">
-                                <div className="text-xs font-medium text-slate-600">
-                                  Particella a ruolo, ma titolare non ancora riconciliato nel GIS.
-                                </div>
-                                <div className="text-[11px] text-slate-500">
-                                  Il ruolo esiste, ma manca ancora il collegamento a utenza/intestatario per questa particella.
-                                </div>
-                              </div>
                             ) : (
-                              <div className="mt-1 text-xs font-medium text-slate-500">
-                                Nessun titolare collegato alla particella.
-                              </div>
+                              <ParcelOwnerFallback status={popupTitolareStatus} hasRole={popupParticella.ha_ruolo || popupHasFallbackRuolo} />
                             )}
                           </div>
                           {popupParticella.titolare ? (
