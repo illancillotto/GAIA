@@ -23,6 +23,7 @@ import {
 import { getStoredAccessToken } from "@/lib/auth";
 import type { ApplicationUser, CurrentUser, PresenzeCollaborator, PresenzeDailyRecord } from "@/types/api";
 import { CollaboratorMappingPanel } from "./mapping-panel";
+import { PreviousEmploymentsPanel } from "./previous-employments-panel";
 
 export type CollaboratorRow = {
   id: string;
@@ -269,10 +270,6 @@ export default function PresenzeCollaboratoriPage() {
 
   function handleMappingChange(rowId: string, value: string) {
     setSelectedMappings((current) => ({ ...current, [rowId]: value }));
-  }
-
-  function handleShowMoreMappingRows() {
-    setVisibleMappingRowsCount((current) => current + MAPPING_ROWS_INCREMENT);
   }
 
   const collaboratorMap = useMemo(() => new Map(collaborators.map((item) => [item.id, item])), [collaborators]);
@@ -575,7 +572,8 @@ export default function PresenzeCollaboratoriPage() {
           />
         </article>
 
-        {canEditMapping ? (
+        {canEditMapping ? (<>
+          <PreviousEmploymentsPanel onLinked={reloadCollaboratorsPageData} />
           <CollaboratorMappingPanel
             rows={mappingRows}
             totalRows={filteredRows.length}
@@ -586,9 +584,9 @@ export default function PresenzeCollaboratoriPage() {
             onApplySuggestedMappings={handleApplySuggestedMappings}
             onMappingChange={handleMappingChange}
             onSaveMapping={handleMap}
-            onShowMore={handleShowMoreMappingRows}
+            onShowMore={() => setVisibleMappingRowsCount((current) => current + MAPPING_ROWS_INCREMENT)}
           />
-        ) : null}
+        </>) : null}
 
         {contractWizardOpen ? (
           <div

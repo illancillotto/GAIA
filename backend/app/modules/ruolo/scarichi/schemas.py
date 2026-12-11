@@ -26,20 +26,29 @@ NOTICE_PLACEHOLDERS = (
 )  # fmt: skip
 
 
-def _known_placeholders(text: str) -> str:
+MESSAGE_PLACEHOLDERS = (
+    "{nome}", "{codice_fiscale}", "{anni}", "{totale}", "{numero_avviso}", "{protocollo}",
+)  # fmt: skip
+
+
+def _only(names: tuple[str, ...]):
     """A typo must fail on save, not reach a recipient."""
-    rest = text
-    for name in NOTICE_PLACEHOLDERS:
-        rest = rest.replace(name, "")
-    if re.search(r"[{}]", rest):
-        raise ValueError("Segnaposto ammessi: " + ", ".join(NOTICE_PLACEHOLDERS))
-    return text
+
+    def check(text: str) -> str:
+        rest = text
+        for name in names:
+            rest = rest.replace(name, "")
+        if re.search(r"[{}]", rest):
+            raise ValueError("Segnaposto ammessi: " + ", ".join(names))
+        return text
+
+    return check
 
 
 NoticeText = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=20000),
-    AfterValidator(_known_placeholders),
+    AfterValidator(_only(NOTICE_PLACEHOLDERS)),
 ]
 
 
@@ -192,6 +201,23 @@ class PecDecisionInput(Body):
 class AttachmentInput(Body):
     tax_code: Annotated[str, StringConstraints(min_length=11, max_length=16)] | None = None
     kind: Literal["detail", "map", "other"]
+
+
+class PecMessage(Body):
+    """The common PEC message, with the placeholders filled in for every notice."""
+
+    subject: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\r\n]+$"
+        ),
+        AfterValidator(_only(MESSAGE_PLACEHOLDERS)),
+    ]
+    body: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=10000),
+        AfterValidator(_only(MESSAGE_PLACEHOLDERS)),
+    ]
 
 
 class PecInput(Body):

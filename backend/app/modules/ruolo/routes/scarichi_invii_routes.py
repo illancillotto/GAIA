@@ -9,7 +9,7 @@ from app.api.deps import require_module, require_section
 from app.modules.communications.policy import Missing
 from app.modules.ruolo.routes.poste_dispatch_routes import _command
 from app.modules.ruolo.routes.scarichi_routes import PRIVATE, Approver, Database, Editor
-from app.modules.ruolo.scarichi import attachments, delivery, recipients, schemas
+from app.modules.ruolo.scarichi import attachments, delivery, pec_message, recipients, schemas
 
 router = APIRouter(
     prefix="/scarichi",
@@ -113,6 +113,21 @@ def notice_delivery(notice_id: UUID, db: Database):
 @router.post("/notices/{notice_id}/pec", status_code=201)
 def notice_pec(notice_id: UUID, body: schemas.PecInput, db: Database, user: Approver):
     return _delivery(db, lambda: delivery.create_draft(db, notice_id, body, user.id))
+
+
+@router.get("/dispatch")
+def dispatch_overview(db: Database):
+    return delivery.overview(db)
+
+
+@router.get("/pec/message")
+def read_pec_message(db: Database):
+    return pec_message.describe(db)
+
+
+@router.put("/pec/message")
+def save_pec_message(body: schemas.PecMessage, db: Database, user: Approver):
+    return _command(db, lambda: pec_message.save(db, body, user.id))
 
 
 @router.get("/pec/options")

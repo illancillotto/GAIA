@@ -61,7 +61,8 @@ type FieldProps = { line: LineState; options: TariffOptions; set: (patch: LinePa
 
 function DistrictField({ line, options, set }: FieldProps) {
   if (!line.needsDistrict) return <p className="text-sm text-slate-600">{line.districtNote}</p>;
-  const choices = options.distretti.map((item) => ({ value: item.codice, label: `${item.codice}${item.nome ? ` ${item.nome}` : ""} (${item.gruppo})` }));
+  const listed = line.distrettiRuolo.length === 0 ? options.distretti : options.distretti.filter((item) => line.distrettiRuolo.includes(item.codice));
+  const choices = listed.map((item) => ({ value: item.codice, label: `${item.codice}${item.nome ? ` ${item.nome}` : ""} (${item.gruppo})` }));
   return <SelectField label="Distretto irriguo" line={line.label} value={line.distretto} empty="Scegli il distretto" choices={choices} onChange={(distretto) => set({ distretto })} />;
 }
 

@@ -17,11 +17,16 @@ function CropNote({ line }: { line: DraftLineOut }) {
   </div>;
 }
 
+function DistrictTrace({ line }: { line: DraftLineOut }) {
+  if (!line.distretto_attuale) return null;
+  return <div className="text-xs text-slate-500">oggi {line.distretto_attuale}</div>;
+}
+
 function LineRow({ line }: { line: DraftLineOut }) {
   return <tr>
     <td>{parcelLabel(line)}{line.motivazione ? <div className="text-xs text-slate-500">{line.motivazione}</div> : null}<CropNote line={line} /></td>
     <td>{decimal(line.sup_irrigabile_mq)}{line.superficie_source === "operatore" ? " (operatore)" : ""}</td>
-    <td>{line.num_distretto ?? "—"}{line.distretto_source === "operatore" ? " (operatore)" : ""}</td>
+    <td>{line.num_distretto ?? "—"}{line.distretto_source === "operatore" ? " (operatore)" : ""}<DistrictTrace line={line} /></td>
     <td>{decimal(line.indice_spese_fisse, 4)}</td>
     <td>{decimal(line.imponibile)}</td>
     <td><Amount final={line.importo_0648} calc={line.calc_0648} />{line.esente_0648 ? " esente" : ""}</td>

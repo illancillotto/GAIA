@@ -15,7 +15,7 @@ const SUBJECT = { subject_id: "s1", subject_type: "person", codice_fiscale: "RSS
 const COMPANY = { ...SUBJECT, subject_id: "s2", subject_type: "company", codice_fiscale: null, partita_iva: "01234567890", display_name: "Acme Srl", indirizzo: null, comune: null, cap: null };
 const RATE = { anno_tributario: YEAR, aliquota_0648: "0.003042", aliquota_0985: "0.002172", costo_0668: "40.743", notes: "delibera", updated_at: null };
 const UTENZA = { sup_irrigabile_mq: "900", ind_spese_fisse: "1", esente_0648: true, num_distretto: 8 };
-const PARCEL = { cat_particella_id: "p1", comune_nome: "Arborea", codice_catastale: "A357", cod_comune_capacitas: 1, sezione_catastale: null, foglio: "5", particella: "10", subalterno: null, superficie_mq: "1000", num_distretto: "8", distretto: "8", distretto_source: "utenza", indice_distretto: "0.6", utenza: UTENZA, available: true, conflicts: [] };
+const PARCEL = { cat_particella_id: "p1", comune_nome: "Arborea", codice_catastale: "A357", cod_comune_capacitas: 1, sezione_catastale: null, foglio: "5", particella: "10", subalterno: null, superficie_mq: "1000", num_distretto: "8", distretto: "8", distretto_source: "utenza", distretto_anno: null, distretto_attuale: null, distretti_ruolo: [], indice_distretto: "0.6", utenza: UTENZA, available: true, conflicts: [] };
 const CONFLICT = { avviso_id: "a9", codice_cnc: "CNC9", nominativo: "Bianchi", codice_fiscale: "BNCLGU", foglio: "5", particella: "12", subalterno: null, reason: "whole_blocks_sub" };
 const PARCELS = [
   PARCEL,
@@ -26,12 +26,12 @@ const PARCELS = [
 ];
 const OPTIONS = { distretti: [{ codice: "08", nome: "Zinnigas", gruppo: "Canaletta" }, { codice: "09", nome: null, gruppo: "Bassa pressione" }], colture: [{ nome: "MAIS", indice: "1.6" }] };
 const LINE = {
-  cat_particella_id: "p1", comune_nome: "Arborea", codice_catastale: "A357", sezione_catastale: null, foglio: "5", particella: "10", subalterno: null, num_distretto: "8", distretto_source: "utenza", superficie_mq: "1000",
+  cat_particella_id: "p1", comune_nome: "Arborea", codice_catastale: "A357", sezione_catastale: null, foglio: "5", particella: "10", subalterno: null, num_distretto: "8", distretto_source: "utenza", distretto_anno: null, distretto_attuale: "35", distretti_ruolo: [], superficie_mq: "1000",
   sup_irrigabile_mq: "900", superficie_source: "utenza", indice_spese_fisse: "1", indice_source: "utenza", imponibile: "900", esente_0648: false, calc_0648: "2.74", calc_0985: "1.95", coltura: "MAIS", seconda_coltura: true, sup_irrigata_mq: "900", tariffa_0668_ha: "46.08", calc_0668: "4.15", importo_0648: "3.00", importo_0985: "1.95", importo_0668: "0", motivazione: "rettifica",
 };
 const PREVIEW = {
   id: null, status: "preview", anno_tributario: YEAR, subject: SUBJECT, aliquota_0648: "0.003042", aliquota_0985: "0.002172",
-  partite: [{ codice_partita: "P001", comune_nome: "Arborea", comune_codice: "A357", importo_0648: "3.00", importo_0985: "1.95", importo_0668: "0", lines: [LINE, { ...LINE, cat_particella_id: "p2", particella: "11", superficie_source: "operatore", distretto_source: "operatore", indice_source: "distretto", coltura: "MAIS", seconda_coltura: false, tariffa_0668_ha: null, calc_0668: "0", esente_0648: true, importo_0648: "0", calc_0648: "0", motivazione: null }, { ...LINE, cat_particella_id: "p6", particella: "15", num_distretto: null, coltura: null }] }],
+  partite: [{ codice_partita: "P001", comune_nome: "Arborea", comune_codice: "A357", importo_0648: "3.00", importo_0985: "1.95", importo_0668: "0", lines: [LINE, { ...LINE, cat_particella_id: "p2", particella: "11", superficie_source: "operatore", distretto_source: "operatore", indice_source: "distretto", coltura: "MAIS", seconda_coltura: false, tariffa_0668_ha: null, calc_0668: "0", esente_0648: true, importo_0648: "0", calc_0648: "0", motivazione: null }, { ...LINE, cat_particella_id: "p6", particella: "15", num_distretto: null, distretto_attuale: null, coltura: null }] }],
   totale_0648: "3.00", totale_0985: "3.90", totale_0668: "0", totale: "6.90",
 };
 const SAVED = { ...PREVIEW, id: "d1", status: "draft" };
@@ -343,6 +343,7 @@ describe("particelle", () => {
     fireEvent.change(screen.getByLabelText(`Motivazione ${line}`), { target: { value: "rettifica" } });
     expect(await screen.findByText("Calcolo in corso...")).toBeInTheDocument();
     const result = await screen.findByRole("table", { name: "Calcolo importi" });
+    expect(within(result).getAllByText("oggi 35").length).toBeGreaterThan(0);
     expect(within(result).getByText("Partita P001 — Arborea")).toBeInTheDocument();
     expect(within(result).getAllByText("(operatore)", { exact: false })).toHaveLength(2);
     expect(within(result).getAllByText(/calc\. 2,74/)).toHaveLength(2);
@@ -469,11 +470,18 @@ describe("bozze", () => {
 describe("righe senza superficie", () => {
   it("asks only the surface when the district is known", async () => {
     const { LinesPanel, NO_OPTIONS } = await import("@/components/ruolo/crea-avviso/lines-panel");
-    const line = { id: "p9", label: "Riga p9", districtNote: "Distretto 8.", needsDistrict: false, distretto: "", needsSurface: true, superficie: "", coltura: "", secondaColtura: false, supIrrigata: "", override0648: "", override0985: "", importo0668: "", motivazione: "" };
+    const line = { id: "p9", label: "Riga p9", districtNote: "Distretto 8.", needsDistrict: false, distrettiRuolo: [], annoRuolo: null, distretto: "", needsSurface: true, superficie: "", coltura: "", secondaColtura: false, supIrrigata: "", override0648: "", override0985: "", importo0668: "", motivazione: "" };
     const onUpdate = vi.fn();
     render(<LinesPanel lines={[line]} options={NO_OPTIONS} preview={{ preview: null, error: null, pending: false }} onRemove={vi.fn()} onUpdate={onUpdate} />);
     expect(screen.getByText("Distretto 8.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Superficie irrigabile mq Riga p9"), { target: { value: "300" } });
     expect(onUpdate).toHaveBeenCalledWith("p9", { superficie: "300" });
+  });
+
+  it("offers only the districts of that ruolo when they are several", async () => {
+    const { LinesPanel } = await import("@/components/ruolo/crea-avviso/lines-panel");
+    const line = { id: "p9", label: "Riga p9", districtNote: "", needsDistrict: true, distrettiRuolo: ["09"], annoRuolo: 2022, distretto: "", needsSurface: false, superficie: "", coltura: "", secondaColtura: false, supIrrigata: "", override0648: "", override0985: "", importo0668: "", motivazione: "" };
+    render(<LinesPanel lines={[line]} options={OPTIONS} preview={{ preview: null, error: null, pending: false }} onRemove={vi.fn()} onUpdate={vi.fn()} />);
+    expect(within(screen.getByLabelText("Distretto irriguo Riga p9")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Scegli il distretto", "09 (Bassa pressione)"]);
   });
 });

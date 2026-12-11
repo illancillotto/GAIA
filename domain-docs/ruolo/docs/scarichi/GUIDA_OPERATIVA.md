@@ -100,7 +100,7 @@ punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaqua
 ## Prepara gli avvisi (procedura guidata)
 
 È la prima scheda della pagina Scarichi, pensata per chi non conosce GAIA. Parte dai
-riparti già approvati e porta alla conferma degli avvisi in quattro passaggi; si va
+riparti già approvati e porta all'invio degli avvisi in cinque passaggi; si va
 avanti solo quando il passaggio è completo e si può sempre tornare indietro.
 
 1. **Anni**: si scelgono le annualità con riparto approvato (le altre non sono
@@ -111,7 +111,9 @@ avanti solo quando il passaggio è completo e si può sempre tornare indietro.
    firma non cambiano. **Vedi l'anteprima** apre il PDF di un contribuente reale con il
    testo ancora da salvare; **Salva il testo** lo registra su tutti gli anni scelti
    (con il motivo «procedura guidata» nel registro) e ridisegna subito le bozze.
-   Serve il permesso di approvazione.
+   Serve il permesso di approvazione. La scheda **Messaggio PEC** contiene oggetto e
+   testo della PEC, uguali per tutti: GAIA propone un testo, che va letto e salvato
+   (**Salva il messaggio PEC**) prima di poter scrivere le PEC.
 3. **Bozze**: se ne manca qualcuna GAIA mostra quali creare; **Conferma: crea N bozze**
    le prepara. Sotto c'è un solo elenco, in ordine alfabetico, con la colonna **Da
    controllare**: ogni bozza si apre con **Anteprima**. Se il testo non va si torna al passaggio 2.
@@ -120,7 +122,22 @@ avanti solo quando il passaggio è completo e si può sempre tornare indietro.
    e assegna il numero. Un avviso confermato si corregge con **Annulla e rifai la
    bozza**, scrivendo il motivo: resta traccia dell'annullamento.
 
-L'invio (PEC e raccomandate) e il protocollo restano nella scheda **Avvisi**.
+5. **Invio**: l'elenco degli avvisi confermati con lo stato di ciascuno (manca il
+   protocollo, pronto, scritta, in coda, consegnata, da raccomandata). **Scrivi PEC**
+   apre una finestra con l'avviso e gli allegati a sinistra e il messaggio già
+   compilato a destra.
+   - Se manca il protocollo, la finestra lo chiede per primo.
+   - Oggetto e testo si possono cambiare per quel solo contribuente, poi **Salva le
+     modifiche**. **Riparti dal messaggio comune** annulla la bozza e la riscrive: serve
+     anche quando sono cambiati la PEC, il protocollo o il messaggio comune.
+   - **Invia PEC** si attiva quando tutti i documenti sono stati mostrati e chiede una
+     conferma con il destinatario. Dopo la conferma la PEC parte e non si può fermare.
+   - **Avviso successivo** passa al prossimo avviso da inviare.
+
+   Si invia un avviso alla volta: non esiste un invio di massa. Quando ci sono avvisi
+   confermati si può tornare direttamente a questo passaggio, anche nei giorni dopo.
+
+Le raccomandate si preparano dalla scheda **Avvisi**.
 
 ## Avvisi
 

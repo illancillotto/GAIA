@@ -41,6 +41,7 @@ from app.modules.presenze.models import (
     PresenzeSyncJob,
 )
 from app.modules.presenze.personnel_profile_models import PresenzePersonnelProfile
+from app.modules.presenze.previous_employment_models import PresenzePreviousEmployment
 from app.modules.presenze.services import gate_mobile_payloads, gate_mobile_team_actions
 from app.modules.presenze.shift_worker_models import PresenzeShiftAssignment
 from app.modules.presenze.team_organization_models import PresenzeTeamOrganization
@@ -2807,6 +2808,7 @@ def _build_session() -> Session:
             PresenzeShiftAssignment.__table__,
             PresenzePersonnelProfile.__table__,
             PresenzeEmploymentPeriod.__table__,
+            PresenzePreviousEmployment.__table__,
             OrgUnit.__table__,
             OrgAssignment.__table__,
             OrganizationTeam.__table__,

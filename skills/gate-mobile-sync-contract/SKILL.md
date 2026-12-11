@@ -103,3 +103,12 @@ GaTe Mobile.
 Non ammorbidire il fail-hard di `required_personnel_area`. Non stringere un
 enum verso GATE senza coordinare il rilascio del connector. Non dedurre
 `personnel_area` da nome/squadra: serve l'attestazione canonica.
+
+## Persone con un rapporto precedente
+
+Chi cessa e riprende ha due matricole. Le giornate della matricola cessata
+portano `employment_ended_on` e lo stesso `gaia_user_id` di quella attuale; le
+giornate dopo la fine non sono inviate. Nell'organico HR il campo facoltativo
+`precedente` (azienda, matricola) sta sulla matricola attuale. Lo schema GATE
+dell'organico rifiuta i campi sconosciuti: rilasciare prima GATE, poi GAIA.
+Ore, giorni e buoni restano separati per matricola.

@@ -63,7 +63,7 @@ dell'utente. Nessuno strumento scrive, approva o genera avvisi.
 
 ## Interfaccia
 
-- **Prepara gli avvisi** (scheda iniziale): anni, testo, bozze e conferma in quattro
+- **Prepara gli avvisi** (scheda iniziale): anni, testo, bozze, conferma e invio in cinque
   passaggi. È l'unico punto dell'interfaccia che modifica i testi e crea le bozze.
 - **Riparto**: un riquadro per anno dal 2021 al 2026 con cifra,
   anteprima immediata, calcolo e approvazione; dettaglio dei soggetti e classificazione

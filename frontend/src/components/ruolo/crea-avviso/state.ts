@@ -17,6 +17,9 @@ export type LineState = {
   /** District and index as found by GAIA; the operator names the district when nobody knows it. */
   districtNote: string;
   needsDistrict: boolean;
+  /** Districts of that ruolo when they are several: the operator picks among them. */
+  distrettiRuolo: string[];
+  annoRuolo: number | null;
   distretto: string;
   /** Without irrigable or cadastral surface the operator gives the square metres. */
   needsSurface: boolean;
@@ -72,9 +75,17 @@ const DISTRICT_ORIGIN: Record<DistrictSource, string> = {
   operatore: "indicato dall'operatore",
 };
 
-export function districtNote(code: string | null, source: DistrictSource | null, index: Decimal | null): string {
-  const origin = source ? ` ${DISTRICT_ORIGIN[source]}` : "";
-  return code ? `Distretto ${code}${origin}, indice ${decimal(index, 4)}.` : "";
+type DistrictTrace = Pick<ParcelOption, "distretto_source" | "distretto_anno" | "distretto_attuale">;
+
+function districtOrigin({ distretto_source: source, distretto_anno: year }: DistrictTrace): string {
+  if (source === null) return "";
+  return source === "ruolo" && year !== null ? ` dal ruolo ${year}` : ` ${DISTRICT_ORIGIN[source]}`;
+}
+
+export function districtNote(code: string | null, trace: DistrictTrace, index: Decimal | null): string {
+  if (!code) return "";
+  const current = trace.distretto_attuale ? ` Oggi in GAIA è il ${trace.distretto_attuale}.` : "";
+  return `Distretto ${code}${districtOrigin(trace)}, indice ${decimal(index, 4)}.${current}`;
 }
 
 const EMPTY_AMOUNTS = { override0648: "", override0985: "", importo0668: "", motivazione: "" };
@@ -85,8 +96,10 @@ export function lineFromParcel(parcel: ParcelOption): LineState {
   return {
     id: parcel.cat_particella_id,
     label: parcelLabel(parcel),
-    districtNote: districtNote(parcel.distretto, parcel.distretto_source, parcel.utenza?.ind_spese_fisse ?? parcel.indice_distretto),
+    districtNote: districtNote(parcel.distretto, parcel, parcel.utenza?.ind_spese_fisse ?? parcel.indice_distretto),
     needsDistrict: parcel.distretto === null,
+    distrettiRuolo: parcel.distretti_ruolo,
+    annoRuolo: parcel.distretto_anno,
     distretto: "",
     needsSurface,
     superficie: "",
@@ -111,8 +124,10 @@ export function lineFromDraft(line: DraftLineOut): LineState {
   return {
     id: line.cat_particella_id,
     label: parcelLabel(line),
-    districtNote: districtNote(line.num_distretto, line.distretto_source, line.indice_spese_fisse),
+    districtNote: districtNote(line.num_distretto, line, line.indice_spese_fisse),
     needsDistrict,
+    distrettiRuolo: line.distretti_ruolo,
+    annoRuolo: line.distretto_anno,
     distretto: needsDistrict ? String(line.num_distretto) : "",
     needsSurface,
     superficie: needsSurface ? String(line.sup_irrigabile_mq) : "",
@@ -136,10 +151,15 @@ function hasManualAmount(line: LineState): boolean {
   return [line.override0648, line.override0985, line.importo0668].some((value) => value.trim() !== "");
 }
 
+function districtIssue(line: LineState): string {
+  if (line.distrettiRuolo.length === 0) return "Indicare il distretto irriguo: la particella non ne ha uno registrato.";
+  return `Scegliere il distretto irriguo: nel ruolo ${line.annoRuolo} la particella ne ha più di uno (${line.distrettiRuolo.join(", ")}).`;
+}
+
 /** The reason why a line cannot be calculated yet, or null when it is complete. */
 export function lineIssue(line: LineState): string | null {
   if (line.needsSurface && !line.superficie.trim()) return "Indicare la superficie irrigabile in mq: la particella non ha superficie.";
-  if (line.needsDistrict && !line.distretto) return "Indicare il distretto irriguo: la particella non ne ha uno registrato.";
+  if (line.needsDistrict && !line.distretto) return districtIssue(line);
   if (hasManualAmount(line) && line.motivazione.trim().length < 3) return "Gli importi manuali richiedono una motivazione (almeno 3 caratteri).";
   return null;
 }

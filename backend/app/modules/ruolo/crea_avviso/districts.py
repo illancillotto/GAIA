@@ -1,4 +1,4 @@
-"""Which irrigation district bills a parcel: utenza, then cadastre, then its latest ruolo row."""
+"""Which district bills a parcel in a year: utenza, then the nearest ruolo, then the cadastre."""
 
 from uuid import UUID
 
@@ -11,57 +11,77 @@ from app.modules.ruolo.crea_avviso import tariffs
 from app.modules.ruolo.crea_avviso.schemas import CropOption, DistrictOption, ParcelOption
 from app.modules.ruolo.models import RuoloParticella
 
+# Past this many years after its last ruolo a parcel follows its current district.
+_RUOLO_VALID_YEARS = 2
+
+# {year: {canonical code: code as written in that ruolo}}
+RuoloYears = dict[int, dict[str, str]]
+
 
 def with_districts(db: Session, anno: int, options: list[ParcelOption]) -> list[ParcelOption]:
-    """The options with district, its origin and the year's index; unknown ones stay empty."""
-    found = {option.cat_particella_id: _own_district(option) for option in options}
-    missing = [parcel_id for parcel_id, value in found.items() if value is None]
-    found |= _ruolo_districts(db, missing)
-    return [_with_district(anno, option, found[option.cat_particella_id]) for option in options]
+    """The options with the district of the year, its origin and index; unknown ones stay empty."""
+    years = _ruolo_years(db, [option.cat_particella_id for option in options])
+    return [
+        option.model_copy(update=_district(anno, option, years.get(option.cat_particella_id, {})))
+        for option in options
+    ]
 
 
-def _with_district(anno: int, option: ParcelOption, found: tuple[str, str] | None) -> ParcelOption:
-    if found is None:
-        return option
-    code, source = found
-    update = {
+def _district(anno: int, option: ParcelOption, years: RuoloYears) -> dict:
+    """A moved water line changes the district: each year keeps the one its ruolo was billed on."""
+    utenza = _text(option.utenza.num_distretto) if option.utenza else ""
+    if tariffs.known_district(utenza):
+        return _found(anno, option, utenza, "utenza")
+    nearest = min(years, key=lambda year: (abs(year - anno), -year), default=None)
+    if tariffs.known_district(option.num_distretto) and _outdated(anno, nearest):
+        return _found(anno, option, option.num_distretto, "catasto")
+    if nearest is None:
+        return {}
+    codes = years[nearest]
+    if len(codes) > 1:
+        return {"distretti_ruolo": sorted(codes), "distretto_anno": nearest}
+    (code,) = codes.values()
+    return {**_found(anno, option, code, "ruolo"), "distretto_anno": nearest}
+
+
+def _outdated(anno: int, nearest: int | None) -> bool:
+    return nearest is None or anno - nearest > _RUOLO_VALID_YEARS
+
+
+def _found(anno: int, option: ParcelOption, code: str, source: str) -> dict:
+    current = tariffs.known_district(option.num_distretto)
+    return {
         "distretto": code,
         "distretto_source": source,
         "indice_distretto": tariffs.fixed_index(anno, code),
+        "distretto_attuale": None if current == tariffs.known_district(code) else current,
     }
-    return option.model_copy(update=update)
-
-
-def _own_district(option: ParcelOption) -> tuple[str, str] | None:
-    utenza = option.utenza
-    if utenza is not None and tariffs.known_district(_text(utenza.num_distretto)):
-        return _text(utenza.num_distretto), "utenza"
-    if tariffs.known_district(option.num_distretto):
-        return option.num_distretto, "catasto"
-    return None
 
 
 def _text(value: int | None) -> str:
     return "" if value is None else str(value)
 
 
-def _ruolo_districts(db: Session, ids: list[UUID]) -> dict[UUID, tuple[str, str] | None]:
-    found: dict[UUID, tuple[str, str] | None] = dict.fromkeys(ids)
-    if not ids:
-        return found
+def _ruolo_years(db: Session, ids: list[UUID]) -> dict[UUID, RuoloYears]:
     rows = db.execute(
-        select(RuoloParticella.cat_particella_id, RuoloParticella.distretto)
+        select(
+            RuoloParticella.cat_particella_id,
+            RuoloParticella.anno_tributario,
+            RuoloParticella.distretto,
+        )
         .where(RuoloParticella.cat_particella_id.in_(ids))
-        .order_by(RuoloParticella.anno_tributario.desc(), RuoloParticella.id)
+        .distinct()
     )
-    for parcel_id, code in rows:
-        if found[parcel_id] is None and tariffs.known_district(code):
-            found[parcel_id] = (code, "ruolo")
+    found: dict[UUID, RuoloYears] = {}
+    for parcel_id, year, code in rows:
+        canonical = tariffs.known_district(code)
+        if canonical:
+            found.setdefault(parcel_id, {}).setdefault(year, {})[canonical] = code
     return found
 
 
 def list_districts(db: Session) -> list[DistrictOption]:
-    """Every district with an index, for the parcels whose district nobody knows."""
+    """Every district with an index, for the parcels whose district is unknown or ambiguous."""
     rows = db.execute(select(CatDistretto.num_distretto, CatDistretto.nome_distretto))
     names = {tariffs.known_district(code): name for code, name in rows if name}
     options = [

@@ -12,6 +12,8 @@ import httpx
 
 from app.core.config import settings
 
+from .inaz_roster_registration import register_new_workers, with_previous_codes
+
 SQL = Path(__file__).with_name("inaz_hr_sql")
 COLUMNS = {
     "rapporti": "rapporto azienda matricola nome cognome periodi_qualifica qualifiche_risolte qualifica_min qualifica_max",
@@ -144,25 +146,30 @@ async def publish_summary(summary):
         response.raise_for_status()
 
 
+def print_counts(summary):
+    print(
+        summary["month"],
+        "rapporti",
+        summary["rapporti"],
+        "giornate",
+        summary["giornate"],
+        "movimenti",
+        summary["movimenti"],
+    )
+
+
 def collector(month, publish):
     bounds = month_bounds(month)
 
     async def collect(service):
         started = datetime.now(UTC).isoformat(timespec="milliseconds")
         datasets = {name: await read_dataset(service, name, bounds) for name in COLUMNS}
-        summary = summarize(month, started, datasets)
+        summary = with_previous_codes(summarize(month, started, datasets))
         save_snapshot(service.private, month, {"summary": summary, "datasets": datasets})
         if publish:
             await publish_summary(summary)
-        print(
-            month,
-            "rapporti",
-            summary["rapporti"],
-            "giornate",
-            summary["giornate"],
-            "movimenti",
-            summary["movimenti"],
-        )
+        print_counts(summary)
+        return summary
 
     return collect
 
@@ -173,7 +180,7 @@ def recent_collector(publish):
     jobs = [collector(day.strftime("%Y-%m"), publish) for day in (previous, today)]
 
     async def collect(service):
-        for job in jobs:
-            await job(service)
+        summaries = [await job(service) for job in jobs]
+        register_new_workers(summaries[-1])
 
     return collect
