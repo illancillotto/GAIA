@@ -99,3 +99,4 @@ tsconfig.tsbuildinfo
 graphify-out/
 output/
 outputs/
+.codex/config.toml
