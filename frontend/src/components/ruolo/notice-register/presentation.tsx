@@ -21,6 +21,11 @@ const ANOMALIES: Record<string, string> = {
   contribuente_non_trovato: "Contribuente non trovato in GAIA", contribuente_non_univoco: "Più contribuenti con lo stesso codice fiscale",
   codice_fiscale_assente_o_non_valido: "Codice fiscale assente o non valido", riferimento_annuale_in_piu_documenti: "Avviso presente in più documenti",
   riferimenti_discordanti_fra_righe: "Avvisi diversi fra le righe dell'atto", totale_non_coerente: "Totale non coerente", totale_assente: "Totale assente",
+  atto_non_trovato: "Atto non trovato nel registro", destinatario_diverso_dall_atto: "Destinatario diverso dall'atto",
+  raccomandata_gia_registrata: "Raccomandata già registrata", raccomandata_non_trovata: "Raccomandata non trovata nelle distinte",
+  destinatario_diverso_dalla_raccomandata: "Nominativo diverso dalla raccomandata", raccomandata_senza_numero: "Raccomandata senza numero",
+  numero_atto_normalizzato: "Numero di atto completato con lo zero", piu_pdf_per_atto: "Più PDF per lo stesso atto",
+  piu_cartoline_per_raccomandata: "Più cartoline per la stessa raccomandata", cartolina_di_altri_invii: "Cartoline di altri invii",
   numero_segnaposto: "Numero segnaposto", numero_non_standard: "Numero non standard", senza_numero: "Senza numero",
 };
 const YEAR_ANOMALIES: [RegExp, string][] = [

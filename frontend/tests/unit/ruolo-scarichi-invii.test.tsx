@@ -96,7 +96,7 @@ async function openInvii() {
   showYears();
   fireEvent.click(await screen.findByRole("button", { name: "2024" }));
   fireEvent.click(await screen.findByRole("tab", { name: "Invii" }));
-  return { files: await screen.findByRole("region", { name: "Allegati 2024" }), recipients: await screen.findByRole("region", { name: "Destinatari 2024" }) };
+  return { files: await screen.findByRole("region", { name: "Allegati" }), recipients: await screen.findByRole("region", { name: "Destinatari 2024" }) };
 }
 
 async function openNotices() {
@@ -183,7 +183,7 @@ describe("attachments", () => {
     const open = async () => {
       render(<YearDetail access={{ token: "token", canManage: false, canApprove: false }} year={2024} revision={0} onChange={vi.fn()} />);
       fireEvent.click(await screen.findByRole("tab", { name: "Invii" }));
-      return { files: await screen.findByRole("region", { name: "Allegati 2024" }), recipients: await screen.findByRole("region", { name: "Destinatari 2024" }) };
+      return { files: await screen.findByRole("region", { name: "Allegati" }), recipients: await screen.findByRole("region", { name: "Destinatari 2024" }) };
     };
     responses["/years/2024/attachments"] = { items: [] };
     const { files } = await open();
@@ -254,7 +254,7 @@ describe("notice dispatch", () => {
     await openNotices();
     const rows = screen.getAllByRole("row");
     expect(within(rows[1]).getByText("—", { selector: "td" })).toBeInTheDocument();
-    fireEvent.click(within(rows[2]).getByRole("button", { name: "Mappa" }));
+    fireEvent.click(within(rows[2]).getByRole("button", { name: "Planimetria" }));
     await waitFor(() => expect(api.previewScarichi).toHaveBeenCalledWith("token", "/attachments/f4/pdf"));
     expect(within(rows[2]).getByText("Dettaglio aree")).toBeInTheDocument();
 
