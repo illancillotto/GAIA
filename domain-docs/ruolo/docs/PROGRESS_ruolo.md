@@ -43,6 +43,13 @@
   `superficie_source = operatore`). Primo caso emerso nel test in produzione
   (Marrubiu fg. 17 part. 12).
 
+## Pratiche tributi: pagina «Pratiche e rateizzazioni» — 11 dicembre 2026
+
+- Nuova pagina `/ruolo/pratiche`: elenco e dettaglio delle pratiche, nuova pratica
+  con calcolo in tempo reale sugli avvisi GAIA, conferma, annullamento, storico e PDF.
+- Scheda per parametri, Euribor e import dei file dell'app, con prova obbligatoria
+  prima di importare le pratiche. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
 ## Pratiche tributi: istanza, ricevuta e riepilogo in PDF — 11 dicembre 2026
 
 - `GET /ruolo/pratiche/{id}/documenti/{istanza|ricevuta|riepilogo}`: i tre documenti

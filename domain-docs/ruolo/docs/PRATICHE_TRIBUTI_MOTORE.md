@@ -176,3 +176,27 @@ dell'app dell'ufficio.
 
 Codice: `documenti_dati.py` (dati), `documenti_modelli.py` (testi),
 `documenti_layout.py` (impaginazione), `documenti_pdf.py` (stampa).
+
+## Pagina «Pratiche e rateizzazioni»
+
+Sesta fase della tappa 1: `/ruolo/pratiche`, visibile con `ruolo.tributi.view`.
+
+- **Pratiche**: elenco con filtro per codice fiscale o partita IVA (completi) e
+  stato. Il dettaglio mostra calcolo, avvisi e storico, scarica i tre PDF e, secondo
+  i permessi, modifica, conferma (in due passaggi) e annulla con motivo.
+- **Nuova pratica**: si sceglie il contribuente e gli avvisi arrivano da GAIA, già
+  selezionati quelli con un residuo. Il calcolo lo fa sempre il backend, a ogni
+  modifica. Una bozza che contiene avvisi non più attribuiti al contribuente lo
+  segnala prima del salvataggio.
+- **Parametri e import**: parametri in vigore ed Euribor; inserimento di un valore
+  Euribor (`manage_status`); import di `parametri.json`, `euribor_3m.js` e delle
+  `pratica_*.json` (`admin`). I file si leggono nel browser. L'import delle pratiche
+  è proposto solo dopo una prova sugli stessi file.
+
+**Pagamenti già riscossi**: il calcolo parte dall'intero carico. La pagina segnala il
+riscosso di inCASS ma non lo sottrae. L'acconto è uno solo, con una data, e copre
+prima il ruolo più vecchio: per attribuirlo a un altro avviso si toglie «Acconto su»
+dagli altri. Bollettini 2525/2626 e AdE-R non ricevono acconto, come nell'app.
+
+Codice: `frontend/src/components/ruolo/pratiche/` (`form.ts` converte fra ciò che
+scrive l'operatore e l'API), `frontend/src/lib/ruolo-pratiche-api.ts`.
