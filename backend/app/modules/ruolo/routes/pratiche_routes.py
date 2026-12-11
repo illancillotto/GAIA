@@ -13,12 +13,14 @@ from app.api.deps import require_module, require_section
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.ruolo.pratiche import (
+    documenti_pdf,
     euribor_store,
     import_registro,
     parametri_store,
     pratiche_store,
     righe_gaia,
 )
+from app.modules.ruolo.pratiche.documenti_pdf import TipoDocumento
 from app.modules.ruolo.pratiche.errors import PraticheError
 from app.modules.ruolo.pratiche.import_schemas import ImportRegistroOut, PraticaImportata
 from app.modules.ruolo.pratiche.pratica_schemas import (
@@ -230,3 +232,15 @@ def annulla_pratica(pratica_id: UUID, payload: AnnullaIn, db: Database, user: Ed
 def eventi_pratica(pratica_id: UUID, db: Database):
     with _dominio(db):
         return pratiche_store.eventi(db, pratica_id)
+
+
+@router.get("/{pratica_id}/documenti/{tipo}", response_class=Response)
+def documento_pratica(pratica_id: UUID, tipo: TipoDocumento, db: Database):
+    """Il PDF da stampare; bozze e pratiche annullate portano la filigrana."""
+    with _dominio(db):
+        nome, contenuto = documenti_pdf.genera(db, pratica_id, tipo)
+    headers = {
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": f'attachment; filename="{nome}"',
+    }
+    return Response(contenuto, media_type="application/pdf", headers=headers)

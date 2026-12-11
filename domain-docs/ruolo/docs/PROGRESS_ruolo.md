@@ -1,5 +1,12 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Pratiche tributi: istanza, ricevuta e riepilogo in PDF — 11 dicembre 2026
+
+- `GET /ruolo/pratiche/{id}/documenti/{istanza|ricevuta|riepilogo}`: i tre documenti
+  dell'app stampati da GAIA sui dati salvati, con filigrana per bozze e annullate.
+- Nuovi campi per numero del bollettino e notifica dell'avviso, senza migration. Le
+  pratiche importate non si ristampano. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
 ## Pratiche tributi: import del registro dell'app — 11 dicembre 2026
 
 - `POST /ruolo/pratiche/import-registro`: importa le pratiche dell'app con totali

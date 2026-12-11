@@ -21,5 +21,9 @@ class NonValido(PraticheError):
     status = 422
 
 
+class NonDisponibile(PraticheError):
+    status = 503
+
+
 class Vietato(PraticheError):
     status = 403

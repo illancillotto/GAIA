@@ -37,6 +37,7 @@ class RigaIn(BaseModel):
 
     Gli importi si leggono da GAIA. `importi` serve per la riga AdE-R, per ripartire
     fra i tributi ciò che GAIA ha solo come totale, e per correggere (con `motivo`).
+    `notifica` è la data e modalità di notifica stampata sulla ricevuta.
     """
 
     avviso_id: UUID | None = None
@@ -48,6 +49,7 @@ class RigaIn(BaseModel):
     selezionata: bool = True
     data_inizio: date | None = None
     data_fine: date | None = None
+    notifica: Testo | None = None
 
     @model_validator(mode="after")
     def _ader_con_importi(self) -> "RigaIn":
@@ -94,7 +96,10 @@ class CalcoloIn(BaseModel):
 
 
 class Istanza(BaseModel):
-    """Ciò che il richiedente dichiara nell'istanza; non aggiorna l'anagrafica."""
+    """Ciò che il richiedente dichiara nell'istanza; non aggiorna l'anagrafica.
+
+    `bollettino` è il numero del bollettino consegnato, scritto dall'ufficio.
+    """
 
     nome: Testo | None = None
     luogo_nascita: Testo | None = None
@@ -105,6 +110,7 @@ class Istanza(BaseModel):
     telefono: Testo | None = None
     email: Testo | None = None
     qualita: Testo | None = None
+    bollettino: Testo | None = None
 
 
 class PraticaIn(BaseModel):
