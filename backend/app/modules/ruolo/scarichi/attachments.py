@@ -4,6 +4,9 @@ Uploaded documents are untrusted data: GAIA only reads tax codes from their text
 and never follows anything written in them. A detail is matched by the tax code
 it prints; a map by the file name it shares with a detail. Anything else waits
 for a manual assignment.
+
+Maps and details are the same every year: a file is uploaded once and goes with
+the notices of every year. `year` only records where it was uploaded from.
 """
 
 import io
@@ -25,7 +28,8 @@ from app.modules.ruolo.scarichi.models import (
     ScarichiPayer,
 )
 
-KINDS = ("detail", "map", "other")
+# The notice calls the map "Allegato 1" and the detail "Allegato 2".
+KINDS = ("map", "detail", "other")
 MAX_FILE_BYTES = 100 * 1024 * 1024
 MAX_PAGES = 200
 _DETAIL = re.compile(r"[_\s-]*dettaglio[_\s-]*aree.*$", re.IGNORECASE)
@@ -121,8 +125,15 @@ def _payers(db: Session, year: int) -> dict[str, ScarichiPayer]:
     return {row.tax_code.upper(): row for row in rows}
 
 
+def _codes(text: str, payers: dict) -> set[str]:
+    """Payers named in the text, also when a narrow cell breaks a personal code on two lines."""
+    joined = "".join(text.split())
+    broken = {code for code in payers if len(code) == 16 and code in joined}
+    return broken | {code for code in _TAX_CODE.findall(text) if code in payers}
+
+
 def _detail_match(text: str, payers: dict) -> tuple[str | None, str | None]:
-    found = {code for code in _TAX_CODE.findall(text.upper()) if code in payers}
+    found = _codes(text.upper(), payers)
     if len(found) == 1:
         return found.pop(), None
     if found:
@@ -130,16 +141,20 @@ def _detail_match(text: str, payers: dict) -> tuple[str | None, str | None]:
     return None, "Nessun codice fiscale riconosciuto nel testo"
 
 
+def _reused(row: ScarichiAttachment) -> ScarichiAttachment:
+    """A withdrawn or replaced file uploaded again is back in use, to be matched anew."""
+    if row.superseded_by is not None:
+        row.superseded_by = row.tax_code = None
+        row.match_method = row.match_note = None
+    return row
+
+
 def _store(db, year, member, pages, kind, actor_id) -> ScarichiAttachment:
     name, content, archive = member
     digest = sha256(content).hexdigest()
-    existing = db.scalar(
-        select(ScarichiAttachment).where(
-            ScarichiAttachment.year == year, ScarichiAttachment.sha256 == digest
-        )
-    )
+    existing = db.scalar(select(ScarichiAttachment).where(ScarichiAttachment.sha256 == digest))
     if existing is not None:
-        return existing
+        return _reused(existing)
     row = ScarichiAttachment(
         year=year,
         kind=kind,
@@ -158,19 +173,19 @@ def _store(db, year, member, pages, kind, actor_id) -> ScarichiAttachment:
 
 def _assign(db, row, tax_code, method, note):
     """Attach to a payer, superseding the previous active file of the same kind and name."""
+    # A final notice keeps the files frozen with it, superseded or not.
     row.tax_code, row.match_method, row.match_note = tax_code, method, note
     if tax_code is None:
         return
     for old in db.scalars(
         select(ScarichiAttachment).where(
-            ScarichiAttachment.year == row.year,
             ScarichiAttachment.tax_code == tax_code,
             ScarichiAttachment.kind == row.kind,
             ScarichiAttachment.superseded_by.is_(None),
             ScarichiAttachment.id != row.id,
         )
     ):
-        if _key(old.filename) == _key(row.filename) and not _frozen(db, old.id):
+        if _key(old.filename) == _key(row.filename):
             old.superseded_by = row.id
 
 
@@ -216,19 +231,18 @@ def upload(db: Session, year: int, files: list[tuple[str, bytes]], actor_id: int
             tax_code, note = _detail_match(text, payers)
             _assign(db, row, tax_code, "tax_code" if tax_code else None, note)
     db.flush()
-    _pair_maps(db, year, _waiting(db, year))
+    _pair_maps(db, _waiting(db))
     for row, _text in stored:
         results.append({**describe(row), "error": None})
     audit(db, actor_id, "attachments", f"year:{year}", year=year, after={"files": len(stored)})
     return {"items": results}
 
 
-def _waiting(db: Session, year: int) -> list[ScarichiAttachment]:
+def _waiting(db: Session) -> list[ScarichiAttachment]:
     """Active files without a payer: a detail uploaded later can still adopt them."""
     return list(
         db.scalars(
             select(ScarichiAttachment).where(
-                ScarichiAttachment.year == year,
                 ScarichiAttachment.tax_code.is_(None),
                 ScarichiAttachment.superseded_by.is_(None),
                 ScarichiAttachment.kind != "detail",
@@ -237,9 +251,9 @@ def _waiting(db: Session, year: int) -> list[ScarichiAttachment]:
     )
 
 
-def _pair_maps(db: Session, year: int, rows: list[ScarichiAttachment]) -> None:
+def _pair_maps(db: Session, rows: list[ScarichiAttachment]) -> None:
     """Maps and ZIP contents follow the detail with the same name."""
-    groups = _known_groups(db, year)
+    groups = _known_groups(db)
     for row in rows:
         archive = row.source_archive and _key(row.source_archive)
         tax_code = _group_for(_key(row.filename), groups) or (
@@ -254,10 +268,9 @@ def _pair_maps(db: Session, year: int, rows: list[ScarichiAttachment]) -> None:
     db.flush()
 
 
-def _known_groups(db: Session, year: int) -> dict[str, str]:
+def _known_groups(db: Session) -> dict[str, str]:
     rows = db.scalars(
         select(ScarichiAttachment).where(
-            ScarichiAttachment.year == year,
             ScarichiAttachment.kind == "detail",
             ScarichiAttachment.tax_code.is_not(None),
             ScarichiAttachment.superseded_by.is_(None),
@@ -279,8 +292,8 @@ def describe(row: ScarichiAttachment) -> dict:
     return fields(row, *LISTED)
 
 
-def listing(db: Session, year: int, *, active_only: bool = True) -> dict:
-    query = select(ScarichiAttachment).where(ScarichiAttachment.year == year)
+def listing(db: Session, *, active_only: bool = True) -> dict:
+    query = select(ScarichiAttachment)
     if active_only:
         query = query.where(ScarichiAttachment.superseded_by.is_(None))
     query = query.order_by(
@@ -289,22 +302,29 @@ def listing(db: Session, year: int, *, active_only: bool = True) -> dict:
     return {"items": [describe(row) for row in db.scalars(query)]}
 
 
+def _editable(db: Session, attachment_id: UUID) -> ScarichiAttachment:
+    """The file belongs to every year: the closure of the one it came from does not matter."""
+    row = require(db, ScarichiAttachment, attachment_id, "Allegato")
+    lock_year(db, row.year, editable=False)
+    if _frozen(db, row.id):
+        raise Conflict("Allegato già congelato in un avviso definitivo")
+    return row
+
+
 def assign(
     db: Session, attachment_id: UUID, tax_code: str | None, kind: str, actor_id: int
 ) -> dict:
-    row = require(db, ScarichiAttachment, attachment_id, "Allegato")
-    lock_year(db, row.year)
-    if _frozen(db, row.id):
-        raise Conflict("Allegato già congelato in un avviso definitivo")
+    row = _editable(db, attachment_id)
     code = tax_code.strip().upper() if tax_code else None
-    if code and db.get(ScarichiPayer, (row.year, code)) is None:
-        raise Conflict(f"{code}: contribuente non presente nell'annualità {row.year}")
+    payer = select(ScarichiPayer.tax_code).where(ScarichiPayer.tax_code == code).limit(1)
+    if code and db.scalar(payer) is None:
+        raise Conflict(f"{code}: contribuente non presente in nessuna annualità")
     before = describe(row)
     row.kind = kind
     _assign(db, row, code, "manual" if code else None, None)
     db.flush()
     if kind == "detail" and code:
-        _pair_maps(db, row.year, _waiting(db, row.year))
+        _pair_maps(db, _waiting(db))
     audit(
         db,
         actor_id,
@@ -320,10 +340,7 @@ def assign(
 
 def withdraw(db: Session, attachment_id: UUID, actor_id: int) -> dict:
     """Leaves the row (and its hash) in place but out of every future notice."""
-    row = require(db, ScarichiAttachment, attachment_id, "Allegato")
-    lock_year(db, row.year)
-    if _frozen(db, row.id):
-        raise Conflict("Allegato già congelato in un avviso definitivo")
+    row = _editable(db, attachment_id)
     row.superseded_by = row.id
     audit(db, actor_id, "attachment_withdrawn", f"attachment:{row.id}", year=row.year)
     db.flush()
@@ -334,17 +351,16 @@ def content(db: Session, attachment_id: UUID) -> ScarichiAttachment:
     return require(db, ScarichiAttachment, attachment_id, "Allegato")
 
 
-def active_for(db: Session, years: list[int], tax_code: str) -> list[ScarichiAttachment]:
-    """Detail first, then maps, then other files: the order of the PEC attachments."""
+def active_for(db: Session, tax_code: str) -> list[ScarichiAttachment]:
+    """Maps first, then the detail, then other files: the order of the PEC attachments."""
     order = {kind: index for index, kind in enumerate(KINDS)}
     rows = db.scalars(
         select(ScarichiAttachment).where(
-            ScarichiAttachment.year.in_(years),
             ScarichiAttachment.tax_code == tax_code,
             ScarichiAttachment.superseded_by.is_(None),
         )
     ).all()
-    return sorted(rows, key=lambda row: (row.year, order[row.kind], row.filename))
+    return sorted(rows, key=lambda row: (order[row.kind], row.filename))
 
 
 def _reduced(db: Session, row: ScarichiAttachment, actor_id: int) -> ScarichiAttachment:
@@ -382,10 +398,8 @@ def _fit_pec(db: Session, rows: list[ScarichiAttachment], actor_id: int) -> list
     return reduced
 
 
-def freeze(
-    db: Session, notice_id: UUID, years: list[int], tax_code: str, actor_id: int
-) -> list[dict]:
-    rows = _fit_pec(db, active_for(db, years, tax_code), actor_id)
+def freeze(db: Session, notice_id: UUID, tax_code: str, actor_id: int) -> list[dict]:
+    rows = _fit_pec(db, active_for(db, tax_code), actor_id)
     for position, row in enumerate(rows, start=1):
         db.add(
             ScarichiNoticeAttachment(notice_id=notice_id, attachment_id=row.id, position=position)
