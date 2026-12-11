@@ -37,9 +37,14 @@ export async function downloadScarichi(token: string, path: string, filename: st
   URL.revokeObjectURL(url);
 }
 
+/** The bytes of a PDF to show inside the page; the caller owns the object URL. */
+export function readScarichiPdf(token: string, path: string): Promise<Blob> {
+  return requestBlob(`${BASE}${path}`, { headers: auth(token) });
+}
+
 /** Opens a PDF in a new tab: the token stays in the request, never in the address. */
 export async function previewScarichi(token: string, path: string): Promise<void> {
-  const url = URL.createObjectURL(await requestBlob(`${BASE}${path}`, { headers: auth(token) }));
+  const url = URL.createObjectURL(await readScarichiPdf(token, path));
   window.open(url, "_blank", "noopener");
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
