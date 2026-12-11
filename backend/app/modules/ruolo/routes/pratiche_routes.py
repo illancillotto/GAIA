@@ -14,11 +14,13 @@ from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.ruolo.pratiche import (
     euribor_store,
+    import_registro,
     parametri_store,
     pratiche_store,
     righe_gaia,
 )
 from app.modules.ruolo.pratiche.errors import PraticheError
+from app.modules.ruolo.pratiche.import_schemas import ImportRegistroOut, PraticaImportata
 from app.modules.ruolo.pratiche.pratica_schemas import (
     AnnullaIn,
     CalcoloIn,
@@ -28,6 +30,7 @@ from app.modules.ruolo.pratiche.pratica_schemas import (
     PraticaOut,
     PraticaSintesi,
     PraticaUpdate,
+    RegistroLegacyIn,
     Stato,
     VersioneIn,
 )
@@ -151,6 +154,24 @@ def calcolo(payload: CalcoloIn, db: Database):
 def avvisi_contribuente(subject_id: UUID, db: Database):
     """Gli avvisi GAIA del contribuente, per precompilare le righe della pratica."""
     return righe_gaia.avvisi_contribuente(db, subject_id)
+
+
+@router.post("/import-registro", response_model=ImportRegistroOut)
+def importa_registro(payload: RegistroLegacyIn, db: Database, user: Admin):
+    """Importa le pratiche dell'app. La prova esegue tutto e poi scarta ogni modifica."""
+    esiti = import_registro.importa(db, payload.pratiche, actor_id=user.id)
+    if payload.prova:
+        db.rollback()
+        esiti = [_senza_id_di_prova(e) for e in esiti]
+    else:
+        db.commit()
+    return ImportRegistroOut(prova=payload.prova, pratiche=esiti)
+
+
+def _senza_id_di_prova(esito: PraticaImportata) -> PraticaImportata:
+    if esito.esito == "importata":
+        esito.pratica_id = None
+    return esito
 
 
 @router.get("", response_model=list[PraticaSintesi])

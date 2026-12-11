@@ -1,5 +1,12 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Pratiche tributi: import del registro dell'app — 11 dicembre 2026
+
+- `POST /ruolo/pratiche/import-registro`: importa le pratiche dell'app con totali
+  congelati, collegandole a soggetti e avvisi GAIA; prova senza salvare, nessun
+  doppione se ripetuto, elenco delle differenze da rivedere.
+- Da eseguire in produzione dopo il rilascio. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
 ## Pratiche tributi: pratiche salvate con stati e storico — 11 dicembre 2026
 
 - Nuove tabelle `ruolo_pratiche`, `ruolo_pratiche_righe` e `ruolo_pratiche_eventi`

@@ -128,3 +128,29 @@ API sotto `/ruolo/pratiche`:
 
 Il test `test_pratiche_api.py` verifica che parametri e serie letti dal DB diano i
 totali dell'app su tutti i 43 casi dell'oracolo.
+
+## Import del registro dell'app
+
+Quarta fase della tappa 1: `POST /ruolo/pratiche/import-registro`
+(`ruolo.tributi.admin`, servizio `import_registro.py`) riceve i contenuti delle
+`pratica_*.json`. Con `prova: true`, il valore predefinito, esegue tutto e poi
+scarta ogni modifica: serve a leggere l'esito prima dell'import vero.
+
+- Le pratiche entrano come `confermata` con `origine = registro_app`. Totale, rate,
+  bollettino e importi delle righe restano quelli salvati nell'app, cioè quelli
+  consegnati al contribuente; `parametri_id` resta vuoto. Il contenuto originale è
+  in `atto_json`.
+- Contribuente e avvisi si collegano a GAIA per codice fiscale e numero inCASS. Se
+  più soggetti hanno lo stesso codice fiscale decide l'intestatario degli avvisi.
+- Esiti: `importata`, `gia_presente` (stesso `legacy_id`), `doppione` (stesso
+  contenuto di un'altra pratica importata, salvata due volte nell'app),
+  `soggetto_mancante` e `soggetto_ambiguo` (non importate).
+- `differenze` elenca le righe senza numero di avviso, con un avviso che GAIA non ha
+  o di un altro soggetto, o con importi diversi: si importano lo stesso e la riga
+  conserva i valori di entrambi. `totale_ricalcolato` è solo un confronto.
+
+Prova dell'11/12/2026 sulle 29 pratiche reali, in un DB temporaneo con soggetti e
+avvisi della copia locale (inCASS al 20/09/2026): 28 importate e 1 doppione; 88
+righe su 104 collegate al loro avviso (5 sono AdE-R). Righe da rivedere: 10 con importi diversi (8
+per un centesimo di arrotondamento, 2 per uno sgravio), 9 avvisi 2018-2022 assenti
+dalla copia locale, 2 righe 2025 senza numero.

@@ -103,6 +103,13 @@ def avvisi_per_id(db: Session, ids: Iterable[UUID]) -> dict[UUID, AvvisoGaia]:
     return {a.avviso_id: a for a in _leggi(db, db.scalars(query))}
 
 
+def avvisi_per_numero(db: Session, numeri: Iterable[str]) -> dict[str, AvvisoGaia]:
+    query = select(AnagraficaPaymentNotice).where(
+        AnagraficaPaymentNotice.source_notice_id.in_(list(numeri))
+    )
+    return {a.numero: a for a in _leggi(db, db.scalars(query))}
+
+
 def _leggi(db: Session, avvisi: Iterable[AnagraficaPaymentNotice]) -> list[AvvisoGaia]:
     per_tipo = [(a, _tipo(a)) for a in avvisi if a.source_system == "incass"]
     calcolabili = [(a, tipo) for a, tipo in per_tipo if tipo is not None]
