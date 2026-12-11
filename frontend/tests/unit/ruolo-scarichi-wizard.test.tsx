@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NoticeWizard } from "@/components/ruolo/scarichi/wizard";
 
-const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), previewScarichi: vi.fn(), previewScarichiBody: vi.fn() }));
+const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), readScarichiPdf: vi.fn(), previewScarichiBody: vi.fn() }));
 vi.mock("@/lib/ruolo-scarichi-api", () => api);
 
 const RUN = { id: "r1", version: 2, status: "approved", amount: "100", allocated: "100" };
@@ -29,7 +29,9 @@ beforeEach(() => {
   plan = { years: [2023, 2024], layout: "cumulative", items: [{ ...PLAN_ITEM, state: "existing" }], skipped: [] };
   api.readScarichi.mockImplementation(async () => ({ items: notices }));
   api.sendScarichi.mockImplementation(async (_token: string, _method: string, path: string) => (path === "/notices/plan" ? plan : {}));
-  api.previewScarichi.mockResolvedValue(undefined);
+  api.readScarichiPdf.mockResolvedValue(new Blob(["%PDF"]));
+  URL.createObjectURL = vi.fn(() => "blob:avviso");
+  URL.revokeObjectURL = vi.fn();
   api.previewScarichiBody.mockResolvedValue(undefined);
 });
 
@@ -47,7 +49,7 @@ const step = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name
 async function toConfirm() {
   step(/Avanti: il testo/);
   step(/Avanti: le bozze/);
-  await screen.findAllByRole("button", { name: "Apri" });
+  await screen.findAllByRole("button", { name: "Anteprima" });
   step(/Avanti: la conferma/);
 }
 
@@ -114,19 +116,48 @@ describe("Prepara gli avvisi", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(screen.getByRole("status")).toHaveTextContent("Bozze create 2 di 2");
     expect(screen.getByText("Comune (prova): Avviso già attivo")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Apri" })[0]);
-    expect(api.previewScarichi).toHaveBeenCalledWith("t", "/notices/n1/pdf");
+    fireEvent.click(screen.getByRole("button", { name: "Anteprima" }));
+    expect(await screen.findByTitle("Avviso Rossi (prova)")).toBeInTheDocument();
+    expect(api.readScarichiPdf).toHaveBeenCalledWith("t", "/notices/n1/pdf");
   });
 
-  it("explains the state of every notice in the plan", async () => {
+  it("shows one alphabetical list when every draft is ready", async () => {
+    const check = { code: "attachments", level: "medium", label: "Allegati mancanti", message: "Manca la planimetria" };
+    const review = { category: "privato", subject_id: null, pec: null, utenze_pec: null, utenze_email: null, address: null, checks: [check] };
+    notices = [NOTICE, { ...NOTICE, id: "n5", tax_code: "5", name: "Bianchi (prova)", review }];
+    show();
+    step(/Avanti: il testo/);
+    step(/Avanti: le bozze/);
+    expect(await screen.findByText("Bozze pronte: 2. Non ne manca nessuna.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Conferma: crea/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("Bianchi (prova)");
+    expect(rows[0]).toHaveTextContent("Allegati mancanti");
+    expect(rows[1]).toHaveTextContent("Rossi (prova)");
+    fireEvent.click(screen.getByRole("button", { name: "Allegati mancanti (1)" }));
+    expect(screen.queryByText("Rossi (prova)")).not.toBeInTheDocument();
+  });
+
+  it("says when there is nothing to prepare", async () => {
+    notices = [];
+    show();
+    step(/Avanti: il testo/);
+    step(/Avanti: le bozze/);
+    expect(await screen.findByText("Non ci sono bozze da creare.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Avanti: la conferma" })).toBeDisabled();
+  });
+
+  it("lists only what is still to create or blocked", async () => {
     plan = { years: [2023, 2024], layout: "cumulative", skipped: [{ tax_code: "9", name: "Sospeso (prova)", reason: "2024: posizione sospesa" }], items: [
       { ...PLAN_ITEM, state: "existing" }, { ...PLAN_ITEM, tax_code: "3", category: null, state: "conflict", reason: "Esiste già un avviso attivo" }, { ...PLAN_ITEM, tax_code: "4", state: "new" },
     ] };
     show();
     step(/Avanti: il testo/);
     step(/Avanti: le bozze/);
-    const preview = await screen.findByRole("region", { name: "Anteprima degli avvisi" });
-    for (const text of ["3 avvisi per le annualità 2023, 2024: 1 da creare", "Bozza già pronta", "Avviso diverso già attivo", "Esiste già un avviso attivo", "Da classificare", "Sospeso (prova): 2024: posizione sospesa"]) expect(preview).toHaveTextContent(text);
+    const preview = await screen.findByRole("region", { name: "Bozze da creare" });
+    for (const text of ["Per le annualità 2023, 2024 le bozze da creare sono 1", "Avviso diverso già attivo", "Esiste già un avviso attivo", "Da classificare", "Sospeso (prova): 2024: posizione sospesa"]) expect(preview).toHaveTextContent(text);
+    expect(preview).not.toHaveTextContent("00000000011");
   });
 
   it("reports a plan that cannot be prepared", async () => {
