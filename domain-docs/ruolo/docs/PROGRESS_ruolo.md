@@ -7,7 +7,10 @@
   filtrabili, conferma separata. Un documento per atto, con gli aventi causa.
 - Contribuente e avvisi GAIA sono proposti nell'anteprima, mai collegati da soli.
 - Gli atti importati non bloccano i solleciti di annualità diverse dalle proprie.
-- Ancora da fare: PDF degli atti, raccomandate e cartoline; vista «Avvisi morosi».
+- Dopo gli atti si caricano le distinte di spedizione e poi si cercano PDF e cartoline
+  sul NAS: abbinamento automatico solo con numero e nominativo uguali, gli altri casi
+  in una coda **Da abbinare**. I PDF si aprono da GAIA e restano sul NAS.
+- Ancora da fare: vista «Avvisi morosi».
   Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
 
 ## Crea avviso: tariffe per distretto e coltura — 11 dicembre 2026

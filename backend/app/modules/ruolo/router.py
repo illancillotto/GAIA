@@ -8,6 +8,7 @@ from app.modules.ruolo.routes.import_routes import router as import_router
 from app.modules.ruolo.routes.notice_confirmation_routes import router as notice_confirmation_router
 from app.modules.ruolo.routes.notice_cumulative_routes import router as notice_cumulative_router
 from app.modules.ruolo.routes.notice_document_routes import router as notice_document_router
+from app.modules.ruolo.routes.notice_import_routes import files_router as notice_files_router
 from app.modules.ruolo.routes.notice_import_routes import router as notice_import_router
 from app.modules.ruolo.routes.notice_recipient_copy_routes import (
     router as notice_recipient_copy_router,
@@ -51,6 +52,7 @@ router.include_router(notice_recipient_copy_router)
 router.include_router(notice_cumulative_router)
 router.include_router(poste_dispatch_router)
 router.include_router(notice_import_router)
+router.include_router(notice_files_router)
 router.include_router(notice_register_router)
 router.include_router(registered_mail_router)
 router.include_router(registered_mail_document_router)

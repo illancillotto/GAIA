@@ -5,11 +5,10 @@ import type { RegisterPage } from "@/types/notice-register";
 import { registerError } from "./client";
 import { downloadImport, type ImportBatch, type ImportRow } from "./import-client";
 import { ConfirmImport } from "./import-forms";
-import { AnomalyLabels, anomalyLabel, Field, inputClass, JsonDetails, Pagination, ReadState, panelClass } from "./presentation";
+import { anomalyLabel, Field, inputClass, Pagination, ReadState, panelClass } from "./presentation";
 import { useRegisterResource } from "./use-register-resource";
-import { ImportConflict } from "./import-conflict";
-
-export const OUTCOMES: Record<string, string> = { new: "Nuovo", duplicate: "Duplicato", conflict: "Conflitto da verificare", imported: "Importato" };
+import { RetryMatches } from "./import-review";
+import { ImportRowCard, OUTCOMES } from "./import-row";
 
 function RowFilters({ anomalies, onPage, onChange }: { anomalies?: Record<string, number>; onPage: (page: number) => void; onChange: (query: string) => void }) {
   const [review, setReview] = useState("all");
@@ -19,28 +18,22 @@ function RowFilters({ anomalies, onPage, onChange }: { anomalies?: Record<string
     onChange(`review=${nextReview}${nextAnomaly && `&anomaly=${nextAnomaly}`}`);
   }
   return <>
-    <Field label="Stato conflitti"><select className={inputClass} value={review} onChange={(event) => change(event.target.value, anomaly)}><option value="all">Tutte le righe</option><option value="open">Conflitti aperti</option><option value="resolved">Conflitti risolti</option></select></Field>
+    <Field label="Conflitti e abbinamenti"><select className={inputClass} value={review} onChange={(event) => change(event.target.value, anomaly)}><option value="all">Tutte le righe</option><option value="open">Da decidere</option><option value="resolved">Decise</option></select></Field>
     {anomalies && <Field label="Anomalia"><select className={inputClass} value={anomaly} onChange={(event) => change(review, event.target.value)}><option value="">Tutte</option>{Object.entries(anomalies).map(([key, count]) => <option key={key} value={key}>{anomalyLabel(key)} ({count})</option>)}</select></Field>}
   </>;
 }
 
-function ImportRows({ token, batch, canEdit, onSelect }: { token: string; batch: ImportBatch; canEdit: boolean; onSelect: (id: string) => void }) {
+function ImportRows({ token, batch, canEdit, onSelect, onRefresh }: { token: string; batch: ImportBatch; canEdit: boolean; onSelect: (id: string) => void; onRefresh: () => void }) {
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState("review=all");
   const [revision, setRevision] = useState(0);
   const result = useRegisterResource<RegisterPage<ImportRow>>(token, `/importazioni/${batch.id}/righe?page=${page}&page_size=10&${filters}`, revision);
   return <section className="space-y-3"><h3 className="text-lg font-semibold">Righe e anomalie</h3>
+    {canEdit && <RetryMatches token={token} batch={batch} onSaved={onRefresh} />}
     <RowFilters anomalies={batch.summary.anomalies} onPage={setPage} onChange={setFilters} />
     <ReadState {...result} />{result.data && <>
       {result.data.items.length === 0 && <p>Nessuna riga per questo filtro.</p>}
-      {result.data.items.map((row) => <article key={row.id} className={panelClass}>
-        <h4 className="break-all font-semibold">Riga {row.row_number} | {row.payload.document_number}</h4>
-        <p className="my-2 text-sm">{row.resolution ? "Conflitto risolto" : OUTCOMES[row.outcome]} | CF: {row.payload.tax_code ?? "Assente"}</p>
-        <AnomalyLabels values={row.anomalies} />
-        <JsonDetails title="Dati originali e normalizzati" value={row.payload} />
-        {row.document_id && <button className="btn-secondary mt-3" onClick={() => onSelect(row.document_id!)}>{row.outcome === "conflict" ? "Apri documento esistente da confrontare" : "Apri documento nel registro"}</button>}
-        {row.outcome === "conflict" && batch.status === "confirmed" && row.document_id && <ImportConflict token={token} batchId={batch.id} row={row} canEdit={canEdit} onSaved={() => setRevision(revision + 1)} />}
-      </article>)}
+      {result.data.items.map((row) => <ImportRowCard key={row.id} token={token} batch={batch} row={row} canEdit={canEdit} onSelect={onSelect} onSaved={() => setRevision(revision + 1)} />)}
       <Pagination page={page} total={result.data.total} pageSize={10} onPage={setPage} />
     </>}
   </section>;
@@ -70,8 +63,8 @@ function BatchContent({ token, batch, canEdit, onRefresh, onSelect }: { token: s
     <button className="btn-secondary" onClick={download}>Scarica originale conservato</button>
     {error && <p role="alert" className="text-rose-800">{error}</p>}
     {canEdit && batch.status === "preview" && <ConfirmImport token={token} batch={batch} onSaved={onRefresh} />}
-    <p className="text-xs text-gray-600">I conteggi descrivono l&apos;esito originale dell&apos;importazione. Usa il filtro per distinguere i conflitti aperti dai risolti.</p>
-    <ImportRows key={`${batch.id}:${batch.status}`} token={token} batch={batch} canEdit={canEdit} onSelect={onSelect} />
+    <p className="text-xs text-gray-600">I conteggi descrivono l&apos;esito originale dell&apos;importazione. Usa il filtro per vedere solo le righe ancora da decidere.</p>
+    <ImportRows key={`${batch.id}:${batch.status}`} token={token} batch={batch} canEdit={canEdit} onSelect={onSelect} onRefresh={onRefresh} />
   </div>;
 }
 

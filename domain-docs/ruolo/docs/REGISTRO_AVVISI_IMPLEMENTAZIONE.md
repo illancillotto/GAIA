@@ -394,7 +394,50 @@ fermato circa 3500 avvisi 2022/2023 per riferimenti 2018-2020.
 Prova del 2026-12-11 sul CSV reale con il database locale, in transazione annullata:
 2896 documenti, 5269 riferimenti annuali, 165 righe escluse; contribuente unico
 per 2879 atti; 1929 riferimenti senza avviso in GAIA. Anteprima 3 s, conferma 9 s.
-PDF degli atti, raccomandate e cartoline non fanno parte di questo import.
+
+#### Raccomandate, PDF E Cartoline Degli Atti 2023
+
+Due importazioni successive, con anteprima e conferma come le altre. Aggiungono
+eventi agli atti gia nel registro e non creano documenti ne modificano la notifica.
+
+1. `POST /importazioni/atti-2023/invii` (origine `atti_2023_invii`): Excel delle
+   distinte analitiche, un foglio `ggmmaaaa` per spedizione. Ogni riga diventa un
+   tentativo `raccomandata` con la data della distinta e un'evidenza
+   `spedizione_da_distinta`. Le spedizioni senza numero restano registrate.
+2. `POST /importazioni/atti-2023/file` (origine `atti_2023_file`): elenco dei PDF
+   letto dal NAS, evidenze `atto_pdf` e `cartolina_ar`. Richiede le distinte.
+
+Abbinamento automatico, solo con entrambe le condizioni:
+
+- distinta: stesso numero di atto e nominativo di uno dei destinatari;
+- cartolina: stesse 12 cifre di raccomandata e nominativo della distinta;
+- PDF dell'atto: il nome del file e il numero (`0001.pdf`, anche `_AD`, `A`, `D`).
+
+Gli altri casi hanno esito `review` ("Da abbinare"). L'operatore apre il PDF, vede
+gli atti suggeriti (prime 11 cifre uguali o stesso nominativo) e abbina o scarta
+con un motivo: `POST /importazioni/{id}/righe/{riga}/abbinamento`. Dopo altri
+import, `POST /importazioni/{id}/abbinamenti` riprova solo le righe aperte. Una
+raccomandata gia registrata non viene mai spostata. Le cartoline di altre campagne
+sono escluse e contate: si considerano solo quelle con le stesse prime quattro
+cifre delle raccomandate importate.
+
+I PDF restano sul NAS. GAIA conserva nome, dimensione e data, e li legge solo dalle
+cartelle configurate: `GET /{documento}/evidenze/{evidenza}/file` e
+`GET /importazioni/{id}/righe/{riga}/file`. Se la dimensione e cambiata, o il file
+non e un PDF, risponde 409; NAS non raggiungibile 502. Spostare, rinominare o
+cancellare i file sul NAS interrompe l'apertura. Cartelle predefinite accanto
+all'archivio utenti (`UTENZE_NAS_ARCHIVE_ROOT`), modificabili con
+`RUOLO_ATTI_2023_NAS_PATH` e `RUOLO_CARTOLINE_NAS_PATH`.
+
+Queste cartoline sono evidenze dell'atto, distinte da quelle delle raccomandate
+Posta Online in `CARTOLINE_RACCOMANDATE.md`: non vengono copiate fra i documenti
+del contribuente in Utenze. La notifica si valuta a mano, scegliendo la cartolina
+come evidenza.
+
+Prova del 2026-12-11 sui file reali, database locale, transazione annullata, con
+gli atti importati in due tempi: 2675 spedizioni, 2661 registrate e 14 da
+abbinare; 4807 file, 4725 abbinati (2957 PDF di atti e 1768 cartoline) e 82 da
+abbinare; 3079 cartoline di altri invii escluse. 252 spedizioni senza numero.
 
 ### Poste E Riconciliazione
 
