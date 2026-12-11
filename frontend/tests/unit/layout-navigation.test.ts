@@ -153,7 +153,7 @@ describe("layout navigation helpers", () => {
     expect(canAccessOperatorDashboard(viewer)).toBe(true);
     expect(getAdminNavigationItems(admin).map((item) => item.label)).toEqual([
       "Utenti GAIA",
-      "Cruscotto operatori",
+      "Cruscotto operatori (Dati WhiteCompany)",
     ]);
     expect(getAdminNavigationItems(buildUser()).length).toBe(0);
     expect(canAccessOperatorDashboard(buildUser())).toBe(false);

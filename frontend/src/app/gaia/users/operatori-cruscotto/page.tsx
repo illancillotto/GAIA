@@ -18,6 +18,7 @@ import {
   listPresenzeDailyRecords,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { initialOperatorId, OperatorStatusBadges } from "../operator-links";
 import { OperatorAssets } from "@/features/dotazioni/OperatorAssets";
 import type {
   ApplicationUser,
@@ -325,7 +326,7 @@ function OperatorCruscottoContent() {
         setUsers(canAccessModule(sessionUser, "accessi") ? (results[index++] as ApplicationUser[]) : []);
         setCollaborators(canAccessModule(sessionUser, "presenze") ? (results[index++] as PresenzeCollaborator[]) : []);
         setDevices(canAccessModule(sessionUser, "rete") ? (results[index++] as NetworkDevice[]) : []);
-        setSelectedOperatorId((current) => current ?? nextOperators[0]?.id ?? null);
+        setSelectedOperatorId((current) => current ?? initialOperatorId(nextOperators));
         setLoadError(null);
       } catch (error) {
         if (!cancelled) {
@@ -568,7 +569,7 @@ function OperatorCruscottoContent() {
       <article className="panel-card border-[#d9e5dc] bg-[radial-gradient(circle_at_top_left,_rgba(140,179,157,0.16),_transparent_38%),linear-gradient(180deg,#ffffff_0%,#f8fbf8_100%)]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="section-title">Cruscotto operatori</p>
+            <p className="section-title">Cruscotto operatori (Dati WhiteCompany)</p>
             <p className="section-copy">
               Vista unica per operatore con segnali GAIA, giornaliere, rete e utilizzo mezzi nello stesso contesto operativo.
             </p>
@@ -701,12 +702,8 @@ function OperatorCruscottoContent() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {!selectedRow.operator.enabled ? <Badge variant="danger">Operatore disabilitato</Badge> : <Badge variant="success">Operatore attivo</Badge>}
-                    {selectedBundle?.gaiaUser && !selectedBundle.gaiaUser.is_active ? <Badge variant="danger">Account GAIA inattivo</Badge> : null}
-                    {!selectedRow.collaborator && presenzeAccessEnabled ? <Badge variant="warning">Senza mapping giornaliere</Badge> : null}
-                    {selectedBlockedEvents > 0 ? <Badge variant="warning">{selectedBlockedEvents} blocchi rete</Badge> : null}
-                  </div>
+                  <OperatorStatusBadges operator={selectedRow.operator} gaiaUser={selectedBundle?.gaiaUser}
+                    missingPresenze={!selectedRow.collaborator && presenzeAccessEnabled} blockedEvents={selectedBlockedEvents} />
                 </div>
 
                 <div className="surface-grid mt-6">
@@ -1004,7 +1001,7 @@ function OperatorCruscottoContent() {
 export default function OperatoriCruscottoPage() {
   return (
     <ProtectedPage
-      title="Cruscotto operatori"
+      title="Cruscotto operatori (Dati WhiteCompany)"
       description="Vista aggregata per operatore con dati da GAIA, giornaliere, rete e utilizzo mezzi."
       breadcrumb="Amministrazione"
       requiredModule="accessi"

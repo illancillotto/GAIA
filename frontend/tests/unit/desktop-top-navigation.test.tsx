@@ -77,7 +77,7 @@ describe("DesktopTopNavigation", () => {
     expect(screen.getByRole("link", { name: "Wiki" })).not.toHaveAttribute("aria-current");
     expect(screen.queryByText("Admin")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Utenti GAIA" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Cruscotto operatori" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Cruscotto operatori (Dati WhiteCompany)" })).not.toBeInTheDocument();
     expect(screen.queryByText("Panoramica")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Dashboard" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sincronizzazione" })).not.toBeInTheDocument();

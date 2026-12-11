@@ -78,6 +78,38 @@ describe("operator dashboard characterization", () => {
     await ready();
   });
 
+  test("opens the operator requested by URL and links to its GAIA user", async () => {
+    const another = operator({ id: "wc-2", wc_id: 200, gaia_user_id: 8, first_name: "Antonio", last_name: "Piras" });
+    mocks.current.mockResolvedValue({ role: "admin", enabled_modules: ["accessi"] });
+    mocks.operators.mockResolvedValue({ items: [operator(), another], total: 2 });
+    mocks.detail.mockImplementation(async (id: string) => detail(id === "wc-2" ? another : operator()));
+    window.history.replaceState(null, "", "/gaia/users/operatori-cruscotto?operatorId=wc-2");
+    try {
+      render(<Page />);
+      await ready();
+      expect(mocks.detail).toHaveBeenCalledWith("wc-2");
+      expect(screen.getByRole("heading", { name: "Antonio Piras" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Gestisci utente GAIA" })).toHaveAttribute("href", "/gaia/users?userId=8");
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  test("ignores unknown requested operators and hides the GAIA link without a canonical user", async () => {
+    mocks.current.mockResolvedValue({ role: "admin", enabled_modules: ["accessi"] });
+    mocks.operators.mockResolvedValue({ items: [operator({ gaia_user_id: null })], total: 1 });
+    mocks.detail.mockImplementation(async () => detail(operator({ gaia_user_id: null })));
+    window.history.replaceState(null, "", "/gaia/users/operatori-cruscotto?operatorId=missing");
+    try {
+      render(<Page />);
+      await ready();
+      expect(mocks.detail).toHaveBeenCalledWith("wc-1");
+      expect(screen.queryByRole("link", { name: "Gestisci utente GAIA" })).not.toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   test("uses only canonical GAIA identity and isolates Dotazioni permission failures", async () => {
     mocks.assets.mockRejectedValue(new Error("Permesso Dotazioni insufficiente"));
     render(<Page />);

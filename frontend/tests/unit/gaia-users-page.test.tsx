@@ -1216,6 +1216,47 @@ describe("Gaia users page", () => {
     );
   });
 
+  test("opens the user requested by URL and links admins to the operator dashboard", async () => {
+    mocks.listAllApplicationUsers.mockResolvedValue([
+      buildUser(),
+      buildUser({
+        id: 9,
+        username: "operatore-mobile",
+        gate_mobile_console: { operator_id: "wc-op-9", enabled: false, role: null },
+      }),
+    ]);
+    window.history.replaceState(null, "", "/gaia/users?userId=9");
+    try {
+      render(<GaiaUsersPage />);
+      expect(await screen.findByRole("link", { name: "Apri nel cruscotto operatori" })).toHaveAttribute(
+        "href",
+        "/gaia/users/operatori-cruscotto?operatorId=wc-op-9",
+      );
+      const badges = screen.getAllByText("Operatore", { selector: "span.ml-2" });
+      expect(badges).toHaveLength(1);
+      expect(badges[0].parentElement).toHaveTextContent("operatore-mobile");
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  test("ignores unknown requested users and hides the operator dashboard link for CED", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "ced", enabled_modules: [] });
+    mocks.listAllApplicationUsers.mockResolvedValue([
+      buildUser({ gate_mobile_console: { operator_id: "wc-op-1", enabled: true, role: null } }),
+    ]);
+    window.history.replaceState(null, "", "/gaia/users?userId=404");
+    try {
+      render(<GaiaUsersPage />);
+      fireEvent.click(await screen.findByRole("button", { name: /mrossi/ }));
+      await screen.findByText("GaTe Mobile");
+      expect(screen.getByRole("link", { name: "Gestisci in Operazioni" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Apri nel cruscotto operatori" })).not.toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   test("formats all GaTe Mobile console role variants", async () => {
     mocks.listAllApplicationUsers.mockResolvedValue([
       buildUser({

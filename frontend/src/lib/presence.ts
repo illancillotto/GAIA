@@ -4,7 +4,7 @@ export type PresenceRouteMeta = {
 };
 
 const ROUTE_RULES: Array<{ prefix: string; moduleKey: string; routeLabel: string }> = [
-  { prefix: "/gaia/users/operatori-cruscotto", moduleKey: "gaia", routeLabel: "Utenti GAIA / Cruscotto operatori" },
+  { prefix: "/gaia/users/operatori-cruscotto", moduleKey: "gaia", routeLabel: "Utenti GAIA / Cruscotto operatori (Dati WhiteCompany)" },
   { prefix: "/gaia/users/attivita", moduleKey: "gaia", routeLabel: "Utenti GAIA / Attivita utenti" },
   { prefix: "/gaia/users", moduleKey: "gaia", routeLabel: "Utenti GAIA" },
   { prefix: "/nas-control/sync", moduleKey: "accessi", routeLabel: "NAS Control / Sincronizzazione" },
