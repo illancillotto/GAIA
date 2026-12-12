@@ -19,7 +19,7 @@ from app.modules.catasto.verifiche.schemas import (
     ANNO_CORRENTE,
     ElencoFiltri,
     LayerFiltri,
-    Operatrice,
+    Operatore,
     VerificaDettaglio,
     VerificaElenco,
     VerificaFiltri,
@@ -78,7 +78,7 @@ def map_layer(db: Database, response: Response, filtri: Annotated[LayerFiltri, Q
     return perimetro.layer(db, filtri, _bbox(filtri.bbox), filtri.limit)
 
 
-@router.get("/operatrici", response_model=list[Operatrice])
+@router.get("/operatori", response_model=list[Operatore])
 def assignable_users(db: Database, response: Response):
     _no_store(response)
     users = db.scalars(
@@ -89,7 +89,7 @@ def assignable_users(db: Database, response: Response):
         )
         .order_by(ApplicationUser.full_name, ApplicationUser.username)
     )
-    return [Operatrice(id=user.id, nome=user.full_name or user.username) for user in users]
+    return [Operatore(id=user.id, nome=user.full_name or user.username) for user in users]
 
 
 @router.get("/particelle/{particella_id}", response_model=VerificaDettaglio)
@@ -129,7 +129,7 @@ def save(particella_id: UUID, payload: VerificaSalvataggio, db: Database, user: 
     except (StaleDataError, IntegrityError) as exc:
         db.rollback()
         raise HTTPException(
-            409, {"message": "Verifica modificata da un'altra operatrice", "verifica": None}
+            409, {"message": "Verifica modificata da un altro operatore", "verifica": None}
         ) from exc
     except ValueError as exc:
         db.rollback()

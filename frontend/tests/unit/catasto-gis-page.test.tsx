@@ -8,7 +8,7 @@ const verifiche = vi.hoisted(() => ({
   getVerificheRiepilogo: vi.fn(),
   getVerificheElenco: vi.fn(),
   getVerificheLayer: vi.fn(),
-  getVerificheOperatrici: vi.fn(),
+  getVerificheOperatori: vi.fn(),
   getVerificaDettaglio: vi.fn(),
 }));
 
@@ -928,7 +928,7 @@ describe("CatastoGisPage", () => {
   test("la verifica territoriale aggiunge i suoi colori alla mappa e apre la scheda dal clic", async () => {
     verifiche.getVerificheRiepilogo.mockResolvedValue({ totale: 0, da_verificare: 0, in_lavorazione: 0, verificata: 0, attesa_documenti: 0, non_verificabile: 0, pratiche_in_attesa: 0, avanzamento_pct: 0, perimetro_richiesto: false });
     verifiche.getVerificheElenco.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25, perimetro_richiesto: false });
-    verifiche.getVerificheOperatrici.mockResolvedValue([]);
+    verifiche.getVerificheOperatori.mockResolvedValue([]);
     verifiche.getVerificaDettaglio.mockReturnValue(new Promise(() => undefined));
     verifiche.getVerificheLayer.mockResolvedValue({
       type: "FeatureCollection",

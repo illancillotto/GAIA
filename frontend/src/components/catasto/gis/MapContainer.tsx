@@ -1184,10 +1184,11 @@ export default function MapContainer({
     }
 
     if (map.getLayer("particelle-fill")) {
-      const particelleFilter = buildParticelleFilter(distretto, particelleQuickFilter);
-      map.setFilter("particelle-fill", particelleFilter);
-      map.setFilter("particelle-outline", particelleFilter);
-      map.setFilter("particelle-hitbox", particelleFilter);
+      // Il filtro rapido evidenzia (bordo, opacità) ma non esclude: ogni particella resta cliccabile.
+      const distrettoFilter = buildParticelleFilter(distretto, "all");
+      map.setFilter("particelle-fill", distrettoFilter);
+      map.setFilter("particelle-outline", buildParticelleFilter(distretto, particelleQuickFilter));
+      map.setFilter("particelle-hitbox", distrettoFilter);
     }
     const deliveryPointFilter = buildDeliveryPointFilter(distretto);
     if (map.getLayer("delivery-points-with-meter")) {

@@ -38,8 +38,8 @@ Usare questo indice per capire rapidamente quali file sono:
 - `VERIFICA_TERRITORIALE.md`
   Verifica territoriale delle particelle nella pagina GIS: tabelle, API, permessi,
   regole del salvataggio, storico del ruolo, layer di avanzamento, test e decisioni aperte.
-- `GUIDA_OPERATRICI_VERIFICA_TERRITORIALE.md`
-  Guida rapida per le operatrici: filtri, colori, scheda in 4 passi, conflitti e permessi.
+- `GUIDA_OPERATORI_VERIFICA_TERRITORIALE.md`
+  Guida rapida per gli operatori: filtri, colori, scheda in 4 passi, conflitti e permessi.
 - `PUNTI_CONSEGNA_GIS_GATE_2026.md`
   Runbook operativo per import NAS degli shapefile punti di consegna 2026, visualizzazione GIS,
   dettaglio punto di attacco e preparazione dei dati per GATE mobile.

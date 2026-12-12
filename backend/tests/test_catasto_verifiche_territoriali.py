@@ -341,9 +341,10 @@ def test_perimeter_needs_district_and_never_lists_parcels_present_in_the_year(en
 def test_saved_verification_persists_and_is_versioned(env):
     db, client, data = env
     target = data["target"]
+    # L'operatore è sempre l'utente collegato: un valore inviato dal client viene ignorato.
     created = _save(client, target.id, note="Primo controllo", assegnataria_id=OTHER_WRITER)
     assert created.status_code == 200, created.text
-    assert created.json()["version"] == 1 and created.json()["assegnataria"] == "Bruna Operatrice"
+    assert created.json()["version"] == 1 and created.json()["assegnataria"] == "Anna Operatrice"
 
     updated = _save(
         client,
@@ -351,7 +352,7 @@ def test_saved_verification_persists_and_is_versioned(env):
         version=1,
         azione="completa",
         note="Concluso",
-        assegnataria_id=OTHER_WRITER,
+        user=OTHER_WRITER,
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["stato"] == "verificata" and updated.json()["version"] == 2
@@ -359,7 +360,9 @@ def test_saved_verification_persists_and_is_versioned(env):
     detail = client.get(f"{URL}/particelle/{target.id}", headers=_headers(READER)).json()
     assert (
         detail["verifica"]["note"] == "Concluso"
-        and detail["verifica"]["aggiornata_da"] == "Anna Operatrice"
+        and detail["verifica"]["aggiornata_da"] == "Bruna Operatrice"
+        and detail["verifica"]["assegnataria"] == "Bruna Operatrice"
+        and detail["verifica"]["aperta_da"] == "Anna Operatrice"
     )
     assert [event["azione"] for event in detail["eventi"]] == ["completa", "apertura"]
     assert detail["eventi"][0]["modifiche"]["stato"] == ["in_lavorazione", "verificata"]
@@ -371,6 +374,8 @@ def test_saved_verification_persists_and_is_versioned(env):
         URL, headers=_headers(READER), params={"assegnataria_id": OTHER_WRITER}
     ).json()
     assert by_user["total"] == 1
+    first_user = client.get(URL, headers=_headers(READER), params={"assegnataria_id": WRITER})
+    assert first_user.json()["total"] == 0
 
 
 def test_concurrent_save_is_rejected_with_the_current_state(env):
@@ -445,7 +450,6 @@ def test_validation_messages_for_incomplete_actions(env):
     target = data["target"]
     assert _save(client, target.id, azione="approfondimento").status_code == 422
     assert _save(client, target.id, azione="completa", motivazione=None).status_code == 422
-    assert _save(client, target.id, assegnataria_id=NO_CATASTO).status_code == 422
     assert _save(client, target.id, documento_ids=[str(uuid4())]).status_code == 422
     assert _save(client, uuid4()).status_code == 404
     request = _save(
@@ -508,7 +512,7 @@ def test_permissions_separate_reading_from_writing(env):
     assert _save(client, target.id, user=READER).status_code == 403
     assert client.get(URL, headers=_headers(NO_CATASTO)).status_code == 403
     assert client.get(URL).status_code == 401
-    names = client.get(f"{URL}/operatrici", headers=_headers(READER)).json()
+    names = client.get(f"{URL}/operatori", headers=_headers(READER)).json()
     assert {item["nome"] for item in names} == {"Lettrice", "Anna Operatrice", "Bruna Operatrice"}
 
 
@@ -593,12 +597,11 @@ def test_rejected_saves_leave_no_trace(env):
     rifiutati = [
         _save(client, target.id, user=READER),
         _save(client, target.id, azione="completa", motivazione=None),
-        _save(client, target.id, assegnataria_id=NO_CATASTO),
         _save(client, target.id, documento_ids=[str(uuid4())]),
         _save(client, target.id, pratica_id=str(data["stranger_case"].id)),
         _save(client, target.id, version=3),
     ]
-    assert [r.status_code for r in rifiutati] == [403, 422, 422, 422, 422, 409]
+    assert [r.status_code for r in rifiutati] == [403, 422, 422, 422, 409]
     assert _tracce(db) == (0, 0, [])
 
     assert _save(client, target.id).status_code == 200

@@ -17,6 +17,13 @@ type SidebarProps = {
   onFocus: (geojson: GeoJSON.FeatureCollection) => void;
 };
 
+/** Nome dell'utente collegato, preso dall'elenco operatori del Catasto quando c'è. */
+export function useOperatoreCollegato(operatori: Array<{ id: number; nome: string }>): string {
+  const { currentUser } = useAppShellContext();
+  if (!currentUser) return "";
+  return operatori.find((item) => item.id === currentUser.id)?.nome ?? currentUser.username;
+}
+
 export function usePermessiVerifica() {
   const { currentUser, grantedSectionKeys } = useAppShellContext();
   const all = currentUser?.role === "super_admin";
@@ -34,6 +41,7 @@ export function VerificaSidebar({ token, verifica, selectedId, onFocus }: Sideba
   const [activeId, setActiveId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const coda = useVerificaCoda(token, verifica.open, verifica.filtri, page, verifica.revision);
+  const operatore = useOperatoreCollegato(coda.operatori);
 
   useEffect(() => {
     if (selectedId && verifica.open) setActiveId(selectedId);
@@ -70,7 +78,7 @@ export function VerificaSidebar({ token, verifica, selectedId, onFocus }: Sideba
           token={token}
           particellaId={activeId}
           anno={verifica.filtri.anno}
-          operatrici={coda.operatrici}
+          operatore={operatore}
           permessi={permessi}
           onClose={() => setActiveId(null)}
           onSaved={verifica.refresh}
@@ -79,7 +87,7 @@ export function VerificaSidebar({ token, verifica, selectedId, onFocus }: Sideba
         />
       ) : (
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
-          <VerificaFiltriForm filtri={verifica.filtri} operatrici={coda.operatrici} onApply={(filtri) => { setPage(1); verifica.setFiltri({ ...filtri }); }} />
+          <VerificaFiltriForm filtri={verifica.filtri} operatori={coda.operatori} onApply={(filtri) => { setPage(1); verifica.setFiltri({ ...filtri }); }} />
           <VerificaContatori riepilogo={coda.riepilogo} />
           <StatoMappa verifica={verifica} />
           <VerificaLegenda colors={verifica.colors} onColor={verifica.setColor} visible={verifica.layerVisible} onVisible={verifica.setLayerVisible} />

@@ -26,7 +26,6 @@ export function bozzaDa(verifica: VerificaStato | null): VerificaBozza {
   return {
     motivazione: verifica?.motivazione ?? "",
     note: verifica?.note ?? "",
-    assegnataria_id: verifica?.assegnataria_id == null ? "" : String(verifica.assegnataria_id),
     data_verifica: verifica?.data_verifica ?? "",
     prossima_attivita: verifica?.prossima_attivita ?? "",
     prossima_attivita_entro: verifica?.prossima_attivita_entro ?? "",
@@ -68,7 +67,6 @@ export function buildSalvataggio(
     motivazione: bozza.motivazione || null,
     note: blank(bozza.note),
     anno_riferimento: anno,
-    assegnataria_id: bozza.assegnataria_id ? Number(bozza.assegnataria_id) : null,
     data_verifica: blank(bozza.data_verifica),
     prossima_attivita: blank(bozza.prossima_attivita),
     prossima_attivita_entro: blank(bozza.prossima_attivita_entro),

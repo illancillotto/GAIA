@@ -2,16 +2,16 @@
 
 import { useState, type FormEvent } from "react";
 
-import type { VerificaElenco, VerificaFiltri, VerificaOperatrice, VerificaRiepilogo, VerificaStatoKey } from "@/types/verifiche";
+import type { VerificaElenco, VerificaFiltri, VerificaOperatore, VerificaRiepilogo, VerificaStatoKey } from "@/types/verifiche";
 
 import { STATI, STATO_STYLES, formatRiferimento, type StatoColors } from "./verifica-config";
 
 const ANNI = Array.from({ length: 15 }, (_, index) => 2025 - index);
 const fieldClass = "mt-0.5 w-full rounded-md border border-slate-300 px-2 py-1 text-sm";
 
-type FiltriProps = { filtri: VerificaFiltri; operatrici: VerificaOperatrice[]; onApply: (filtri: VerificaFiltri) => void };
+type FiltriProps = { filtri: VerificaFiltri; operatori: VerificaOperatore[]; onApply: (filtri: VerificaFiltri) => void };
 
-export function VerificaFiltriForm({ filtri, operatrici, onApply }: FiltriProps) {
+export function VerificaFiltriForm({ filtri, operatori, onApply }: FiltriProps) {
   const [bozza, setBozza] = useState(filtri);
   const set = (patch: Partial<VerificaFiltri>) => setBozza((current) => ({ ...current, ...patch }));
   const submit = (event: FormEvent) => {
@@ -38,10 +38,10 @@ export function VerificaFiltriForm({ filtri, operatrici, onApply }: FiltriProps)
         </select>
       </label>
       <label className="col-span-2">
-        Operatrice
+        Operatore
         <select className={fieldClass} value={bozza.assegnataria_id} onChange={(event) => set({ assegnataria_id: event.target.value })}>
-          <option value="">Tutte</option>
-          {operatrici.map((item) => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}
+          <option value="">Tutti</option>
+          {operatori.map((item) => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}
         </select>
       </label>
       <button type="submit" className="btn-primary col-span-2 mt-1 text-sm">Cerca</button>

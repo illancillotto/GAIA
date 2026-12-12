@@ -81,7 +81,7 @@ export interface VerificaLayerData {
   limit: number;
 }
 
-export interface VerificaOperatrice {
+export interface VerificaOperatore {
   id: number;
   nome: string;
 }
@@ -165,7 +165,6 @@ export interface VerificaDettaglio {
 export interface VerificaBozza {
   motivazione: VerificaMotivazione | "";
   note: string;
-  assegnataria_id: string;
   data_verifica: string;
   prossima_attivita: string;
   prossima_attivita_entro: string;
@@ -180,7 +179,6 @@ export interface VerificaSalvataggio {
   motivazione: VerificaMotivazione | null;
   note: string | null;
   anno_riferimento: number;
-  assegnataria_id: number | null;
   data_verifica: string | null;
   prossima_attivita: string | null;
   prossima_attivita_entro: string | null;
