@@ -20,7 +20,10 @@ from app.main import app
 from app.models.application_user import ApplicationUser
 from app.models.catasto import CatastoBatch, CatastoDocument, CatastoVisuraRequest
 from app.models.catasto_phase1 import CatAnomalia, CatImportBatch, CatParticella, CatUtenzaIrrigua
-from app.modules.catasto.verifiche.models import CatVerificaTerritorialeEvento
+from app.modules.catasto.verifiche.models import (
+    CatVerificaTerritoriale,
+    CatVerificaTerritorialeEvento,
+)
 from app.modules.ruolo.models import (
     RuoloAvviso,
     RuoloImportJob,
@@ -571,3 +574,84 @@ def test_database_race_on_save_becomes_a_conflict(env, monkeypatch):
     monkeypatch.setattr(routes, "salva", race)
     response = _save(client, data["target"].id)
     assert response.status_code == 409 and response.json()["detail"]["verifica"] is None
+
+
+def _tracce(db: Session) -> tuple[int, int, list]:
+    db.expire_all()
+    eventi = db.scalars(select(CatVerificaTerritorialeEvento.version)).all()
+    return (
+        db.scalar(select(func.count()).select_from(CatVerificaTerritoriale)),
+        len(eventi),
+        sorted(eventi),
+    )
+
+
+def test_rejected_saves_leave_no_trace(env):
+    """Controprova: nessun salvataggio respinto scrive verifiche o eventi."""
+    db, client, data = env
+    target = data["target"]
+    rifiutati = [
+        _save(client, target.id, user=READER),
+        _save(client, target.id, azione="completa", motivazione=None),
+        _save(client, target.id, assegnataria_id=NO_CATASTO),
+        _save(client, target.id, documento_ids=[str(uuid4())]),
+        _save(client, target.id, pratica_id=str(data["stranger_case"].id)),
+        _save(client, target.id, version=3),
+    ]
+    assert [r.status_code for r in rifiutati] == [403, 422, 422, 422, 422, 409]
+    assert _tracce(db) == (0, 0, [])
+
+    assert _save(client, target.id).status_code == 200
+    assert _tracce(db) == (1, 1, [1])
+    assert (
+        _save(client, target.id, version=1, azione="completa", motivazione=None).status_code == 422
+    )
+    assert _save(client, target.id, version=0).status_code == 409
+    assert _tracce(db) == (1, 1, [1])
+    assert (
+        client.get(f"{URL}/particelle/{target.id}", headers=_headers(READER)).json()["verifica"][
+            "version"
+        ]
+        == 1
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "params"),
+    [
+        ("", {"anno": 1999}),
+        ("", {"page_size": 101}),
+        ("", {"page": 0}),
+        ("", {"stato": "chiusa"}),
+        ("/layer", {"limit": 8001}),
+        ("/riepilogo", {"anno": 2101}),
+    ],
+)
+def test_out_of_range_filters_are_refused(env, path, params):
+    _, client, _ = env
+    assert client.get(f"{URL}{path}", params=params, headers=_headers(READER)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"stato": "chiusa"},
+        {"azione": "elimina"},
+        {"motivazione": "inventata"},
+        {"expected_version": -1},
+        {"particella_id": "non-un-uuid"},
+    ],
+)
+def test_out_of_range_payloads_are_refused(env, overrides):
+    db, client, data = env
+    if "particella_id" in overrides:
+        response = client.put(
+            f"{URL}/particelle/{overrides['particella_id']}",
+            json={"expected_version": 0, "stato": "in_lavorazione"},
+            headers=_headers(WRITER),
+        )
+    else:
+        version = overrides.pop("expected_version", 0)
+        response = _save(client, data["target"].id, version=version, **overrides)
+    assert response.status_code == 422
+    assert _tracce(db) == (0, 0, [])

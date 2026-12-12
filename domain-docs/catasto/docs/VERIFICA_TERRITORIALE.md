@@ -1,6 +1,6 @@
 # Verifica territoriale delle particelle
 
-Stato: implementata sul branch `feat/catasto-verifica-territoriale` (2026-12-12), non rilasciata.
+Stato: in main dal 2026-12-12. Il rilascio sul CED è descritto nel README del pacchetto `verifica-territoriale-*` in `/mnt/gaia-archive/gaia`.
 
 ## Scopo
 
@@ -128,6 +128,9 @@ riepilogo 0,03 s, elenco 0,04 s, layer del riquadro 0,06 s, layer al limite 0,08
 - `backend/tests/test_catasto_verifiche_territoriali.py` (SQLite): perimetro,
   persistenza e versioni, conflitti, storico, pratiche, validazioni, layer,
   permessi, ruolo invariato, ricerca senza zeri iniziali, casi limite.
+  Controprove: ogni salvataggio respinto (403, 409, 422) non scrive né verifiche né
+  eventi e non cambia la versione; filtri e payload fuori dominio (anno, pagina,
+  stato, azione, motivazione, versione negativa, identificativo non valido) danno 422.
 - `backend/tests/test_catasto_verifiche_postgis.py`: gli stessi scenari su PostGIS più
   riquadro mappa e carico. Richiede `VERIFICHE_TEST_POSTGRES_URL` verso un database
   sintetico chiamato `verifiche_territoriali_test`.
