@@ -6,7 +6,7 @@ import {
   getVerificaDettaglio,
   getVerificheElenco,
   getVerificheLayer,
-  getVerificheOperatrici,
+  getVerificheOperatori,
   getVerificheRiepilogo,
   saveVerifica,
   verificaQuery,
@@ -57,14 +57,14 @@ describe("client della verifica territoriale", () => {
     await getVerificheRiepilogo("tok", FILTRI);
     await getVerificheElenco("tok", FILTRI, 2);
     await getVerificheLayer("tok", FILTRI, null);
-    await getVerificheOperatrici("tok");
+    await getVerificheOperatori("tok");
     await getVerificaDettaglio("tok", "p1", 2024);
     await saveVerifica("tok", "p1", { expected_version: 0 } as VerificaSalvataggio);
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
     expect(urls[0]).toContain("/catasto/verifiche/riepilogo?distretto=8");
     expect(urls[1]).toContain("page=2&page_size=25");
     expect(urls[2]).not.toContain("bbox");
-    expect(urls[3]).toContain("/catasto/verifiche/operatrici");
+    expect(urls[3]).toContain("/catasto/verifiche/operatori");
     expect(urls[4]).toContain("/catasto/verifiche/particelle/p1?anno=2024");
     expect(fetchMock.mock.calls[5][1]).toMatchObject({ method: "PUT" });
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer tok");

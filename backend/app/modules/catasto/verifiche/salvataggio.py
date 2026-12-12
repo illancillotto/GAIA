@@ -42,17 +42,11 @@ CAMPI = (
 
 
 class VerificaConflitto(Exception):
-    """Un'altra operatrice ha salvato dopo la lettura: la verifica attuale va riletta."""
+    """Un altro operatore ha salvato dopo la lettura: la verifica attuale va riletta."""
 
     def __init__(self, verifica: CatVerificaTerritoriale | None):
-        super().__init__("Verifica modificata da un'altra operatrice")
+        super().__init__("Verifica modificata da un altro operatore")
         self.verifica = verifica
-
-
-def can_be_assigned(user: ApplicationUser | None) -> bool:
-    return bool(
-        user and user.is_active and (user.is_super_admin or "catasto" in user.enabled_modules)
-    )
 
 
 def fotografia(verifica: CatVerificaTerritoriale) -> dict[str, Any]:
@@ -75,10 +69,6 @@ def _stato_error(payload: VerificaSalvataggio, stato: str) -> str | None:
 def _validate(
     db: Session, payload: VerificaSalvataggio, stato: str, user: ApplicationUser, pratiche_ok: set
 ) -> None:
-    if payload.assegnataria_id is not None and not can_be_assigned(
-        db.get(ApplicationUser, payload.assegnataria_id)
-    ):
-        raise ValueError("Operatrice non abilitata al Catasto")
     error = _stato_error(payload, stato)
     if error:
         raise ValueError(error)
@@ -125,7 +115,11 @@ def salva(
     stato = STATO_DA_AZIONE.get(payload.azione, payload.stato)
     _validate(db, payload, stato, user, pratiche_ok)
     values = payload.model_dump(include=set(CAMPI))
-    values.update(stato=stato, documento_ids=[str(value) for value in payload.documento_ids])
+    values.update(
+        stato=stato,
+        assegnataria_id=user.id,
+        documento_ids=[str(value) for value in payload.documento_ids],
+    )
     for campo, valore in values.items():
         setattr(verifica, campo, valore)
     verifica.aggiornata_da = user.id

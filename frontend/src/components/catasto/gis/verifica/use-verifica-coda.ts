@@ -2,18 +2,18 @@
 
 import { useEffect, useState } from "react";
 
-import { getVerificheElenco, getVerificheOperatrici, getVerificheRiepilogo } from "@/lib/api/catasto-verifiche";
-import type { VerificaElenco, VerificaFiltri, VerificaOperatrice, VerificaRiepilogo } from "@/types/verifiche";
+import { getVerificheElenco, getVerificheOperatori, getVerificheRiepilogo } from "@/lib/api/catasto-verifiche";
+import type { VerificaElenco, VerificaFiltri, VerificaOperatore, VerificaRiepilogo } from "@/types/verifiche";
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : "Dati non disponibili";
 }
 
-/** Coda condivisa: contatori, pagina dell'elenco e operatrici assegnabili. */
+/** Coda condivisa: contatori, pagina dell'elenco e operatori del Catasto. */
 export function useVerificaCoda(token: string | null, open: boolean, filtri: VerificaFiltri, page: number, revision: number) {
   const [riepilogo, setRiepilogo] = useState<VerificaRiepilogo | null>(null);
   const [elenco, setElenco] = useState<VerificaElenco | null>(null);
-  const [operatrici, setOperatrici] = useState<VerificaOperatrice[]>([]);
+  const [operatori, setOperatori] = useState<VerificaOperatore[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,17 +42,17 @@ export function useVerificaCoda(token: string | null, open: boolean, filtri: Ver
   useEffect(() => {
     if (!token || !open) return;
     let active = true;
-    getVerificheOperatrici(token)
+    getVerificheOperatori(token)
       .then((items) => {
-        if (active) setOperatrici(items);
+        if (active) setOperatori(items);
       })
       .catch(() => {
-        // Elenco facoltativo: senza operatrici la verifica resta registrabile senza assegnazione.
+        // Elenco facoltativo: serve al filtro e al nome dell'operatore collegato.
       });
     return () => {
       active = false;
     };
   }, [open, token]);
 
-  return { riepilogo, elenco, operatrici, loading, error };
+  return { riepilogo, elenco, operatori, loading, error };
 }

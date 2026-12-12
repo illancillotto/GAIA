@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type { VerificaAzione, VerificaDettaglio, VerificaOperatrice } from "@/types/verifiche";
+import type { VerificaAzione, VerificaDettaglio } from "@/types/verifiche";
 
 import { STATO_STYLES, formatRiferimento } from "./verifica-config";
 import { StepIdentificazione, StepRegistrazione, StepStorico } from "./VerificaWizardSteps";
@@ -16,7 +16,7 @@ type WizardProps = {
   token: string;
   particellaId: string;
   anno: number;
-  operatrici: VerificaOperatrice[];
+  operatore: string;
   permessi: Permessi;
   onClose: () => void;
   onSaved: () => void;
@@ -24,7 +24,7 @@ type WizardProps = {
   onGeometry: (geometry: GeoJSON.Geometry) => void;
 };
 
-export function VerificaWizard({ token, particellaId, anno, operatrici, permessi, onClose, onSaved, onNext, onGeometry }: WizardProps) {
+export function VerificaWizard({ token, particellaId, anno, operatore, permessi, onClose, onSaved, onNext, onGeometry }: WizardProps) {
   const wizard = useVerificaWizard(token, particellaId, anno, onSaved);
   const [passo, setPasso] = useState(0);
   const geometry = wizard.dettaglio?.geometria ?? null;
@@ -49,7 +49,7 @@ export function VerificaWizard({ token, particellaId, anno, operatrici, permessi
         {passo === 0 ? <StepIdentificazione dettaglio={dettaglio} /> : null}
         {passo === 1 ? <StepStorico dettaglio={dettaglio} /> : null}
         {passo === 2 ? (
-          <StepRegistrazione dettaglio={dettaglio} bozza={wizard.bozza} setBozza={wizard.setBozza} operatrici={operatrici} disabled={!permessi.scrittura || wizard.busy} />
+          <StepRegistrazione token={token} dettaglio={dettaglio} bozza={wizard.bozza} setBozza={wizard.setBozza} operatore={operatore} disabled={!permessi.scrittura || wizard.busy} />
         ) : null}
         {passo === 3 ? <StepEsito wizard={wizard} dettaglio={dettaglio} permessi={permessi} onNext={onNext} /> : null}
       </div>
@@ -152,7 +152,7 @@ function Avvisi({ wizard }: { wizard: VerificaWizardState }) {
     <>
       {wizard.conflict ? (
         <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          {`Un'altra operatrice (${wizard.conflict.aggiornata_da ?? "sconosciuta"}) ha aggiornato questa verifica. Le tue note sono conservate: controlla e salva di nuovo per confermarle.`}
+          {`Un altro operatore (${wizard.conflict.aggiornata_da ?? "sconosciuto"}) ha aggiornato questa verifica. Le tue note sono conservate: controlla e salva di nuovo per confermarle.`}
         </p>
       ) : null}
       {wizard.error ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{wizard.error}</p> : null}

@@ -109,7 +109,7 @@ class VerificaLayer(BaseModel):
     limit: int
 
 
-class Operatrice(BaseModel):
+class Operatore(BaseModel):
     id: int
     nome: str
 
@@ -123,7 +123,7 @@ class VerificaSalvataggio(BaseModel):
     motivazione: Motivazione | None = None
     note: str | None = Field(default=None, max_length=5000)
     anno_riferimento: int = Field(default=ANNO_CORRENTE, ge=2000, le=2100)
-    assegnataria_id: int | None = None
+    # L'operatore non si sceglie: è sempre l'utente collegato che salva.
     data_verifica: date | None = None
     prossima_attivita: str | None = Field(default=None, max_length=300)
     prossima_attivita_entro: date | None = None

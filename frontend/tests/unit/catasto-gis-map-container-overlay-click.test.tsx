@@ -61,7 +61,7 @@ const mocks = vi.hoisted(() => {
     setLayoutProperty() {}
     setPaintProperty() {}
     setLayerZoomRange = vi.fn();
-    setFilter() {}
+    setFilter = vi.fn();
     getCanvas() {
       return this.canvas;
     }
@@ -305,6 +305,29 @@ describe("MapContainer overlay marker click", () => {
     );
 
     expect(map.triggerRepaint).toHaveBeenCalled();
+  });
+
+  test("with the 'A ruolo' quick filter every parcel of the district stays clickable", async () => {
+    render(
+      <MapContainer
+        token="token"
+        onGeometryDrawn={vi.fn()}
+        onSelectionCleared={vi.fn()}
+        selectedIds={[]}
+        filters={{}}
+        mapLayers={{ distretto: "8", particelleQuickFilter: "ruolo" }}
+        drawSignal={0}
+        clearSignal={0}
+      />,
+    );
+    const map = mocks.lastMap!;
+    await act(async () => { await map.emit("style.load"); });
+    const last = (id: string) => map.setFilter.mock.calls.filter(([layer]) => layer === id).at(-1)?.[1];
+    const district = ["==", ["get", "num_distretto"], "8"];
+    expect(last("particelle-hitbox")).toEqual(district);
+    expect(last("particelle-fill")).toEqual(district);
+    expect(JSON.stringify(last("particelle-outline"))).toContain("ha_ruolo");
+    expect(last("particelle-outline")).not.toEqual(district);
   });
 
   test("renders WebGL2, constructor and restored GPU failures", async () => {

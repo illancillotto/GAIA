@@ -4,7 +4,7 @@ import type {
   VerificaElenco,
   VerificaFiltri,
   VerificaLayerData,
-  VerificaOperatrice,
+  VerificaOperatore,
   VerificaRiepilogo,
   VerificaSalvataggio,
   VerificaStato,
@@ -51,8 +51,8 @@ export function getVerificheLayer(
   });
 }
 
-export function getVerificheOperatrici(token: string): Promise<VerificaOperatrice[]> {
-  return request<VerificaOperatrice[]>(`${BASE}/operatrici`, { headers: auth(token) });
+export function getVerificheOperatori(token: string): Promise<VerificaOperatore[]> {
+  return request<VerificaOperatore[]>(`${BASE}/operatori`, { headers: auth(token) });
 }
 
 export function getVerificaDettaglio(token: string, particellaId: string, anno: number): Promise<VerificaDettaglio> {
@@ -69,7 +69,7 @@ export function saveVerifica(token: string, particellaId: string, body: Verifica
   });
 }
 
-/** La verifica salvata da un'altra operatrice, quando il salvataggio è stato respinto per conflitto. */
+/** La verifica salvata da un altro operatore, quando il salvataggio è stato respinto per conflitto. */
 export function conflictingVerifica(error: unknown): VerificaStato | null | undefined {
   if (!(error instanceof ApiError) || error.status !== 409) return undefined;
   return (error.detailData as { verifica?: VerificaStato | null } | undefined)?.verifica ?? null;

@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import type { ReactNode } from "react";
 
-import type { VerificaBozza, VerificaDettaglio, VerificaOperatrice } from "@/types/verifiche";
+import type { VerificaBozza, VerificaDettaglio } from "@/types/verifiche";
+
+import { type DocumentoDaVedere, VerificaDocumentoModal } from "./VerificaDocumentoModal";
 
 import { ESITO_ANNO, MOTIVAZIONI, formatEuro } from "./verifica-config";
 
@@ -113,17 +116,20 @@ function RigheRuolo({ dettaglio }: { dettaglio: VerificaDettaglio }) {
 }
 
 type RegistrazioneProps = {
+  token: string;
   dettaglio: VerificaDettaglio;
   bozza: VerificaBozza;
   setBozza: (patch: Partial<VerificaBozza>) => void;
-  operatrici: VerificaOperatrice[];
+  /** Nome dell'utente collegato: chi salva diventa l'operatore della verifica. */
+  operatore: string;
   disabled: boolean;
 };
 
 const inputClass = "mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm disabled:bg-slate-100";
 
-export function StepRegistrazione({ dettaglio, bozza, setBozza, operatrici, disabled }: RegistrazioneProps) {
+export function StepRegistrazione({ token, dettaglio, bozza, setBozza, operatore, disabled }: RegistrazioneProps) {
   return (
+    <div className="space-y-3">
     <fieldset className="space-y-3" disabled={disabled}>
       <label className="block text-xs font-semibold text-slate-700">
         Motivo della verifica
@@ -138,18 +144,19 @@ export function StepRegistrazione({ dettaglio, bozza, setBozza, operatrici, disa
         Note
         <textarea className={inputClass} rows={4} maxLength={5000} value={bozza.note} onChange={(event) => setBozza({ note: event.target.value })} />
       </label>
-      <label className="block text-xs font-semibold text-slate-700">
-        Operatrice responsabile
-        <select className={inputClass} value={bozza.assegnataria_id} onChange={(event) => setBozza({ assegnataria_id: event.target.value })}>
-          <option value="">Nessuna</option>
-          {operatrici.map((item) => (
-            <option key={item.id} value={String(item.id)}>{item.nome}</option>
-          ))}
-        </select>
-      </label>
+      <div>
+        <label className="block text-xs font-semibold text-slate-700">
+          Operatore
+          <input className={inputClass} value={operatore} readOnly disabled aria-describedby="verifica-operatore-aiuto" />
+        </label>
+        <p id="verifica-operatore-aiuto" className="mt-0.5 text-[11px] text-slate-500">
+          Preso dal tuo accesso: chi salva risulta operatore della verifica.
+        </p>
+      </div>
       <DateEAttivita bozza={bozza} setBozza={setBozza} />
-      <Documenti dettaglio={dettaglio} bozza={bozza} setBozza={setBozza} />
     </fieldset>
+    <Documenti token={token} dettaglio={dettaglio} bozza={bozza} setBozza={setBozza} disabled={disabled} />
+    </div>
   );
 }
 
@@ -172,7 +179,8 @@ function DateEAttivita({ bozza, setBozza }: Pick<RegistrazioneProps, "bozza" | "
   );
 }
 
-function Documenti({ dettaglio, bozza, setBozza }: Pick<RegistrazioneProps, "dettaglio" | "bozza" | "setBozza">) {
+function Documenti({ token, dettaglio, bozza, setBozza, disabled }: Omit<RegistrazioneProps, "operatore">) {
+  const [aperto, setAperto] = useState<DocumentoDaVedere | null>(null);
   const toggle = (id: string) =>
     setBozza({ documento_ids: bozza.documento_ids.includes(id) ? bozza.documento_ids.filter((item) => item !== id) : [...bozza.documento_ids, id] });
   return (
@@ -181,17 +189,26 @@ function Documenti({ dettaglio, bozza, setBozza }: Pick<RegistrazioneProps, "det
       {dettaglio.documenti.length ? (
         <ul className="mt-1 space-y-1">
           {dettaglio.documenti.map((doc) => (
-            <li key={doc.id}>
-              <label className="flex items-center gap-2 text-sm text-slate-800">
-                <input type="checkbox" checked={bozza.documento_ids.includes(doc.id)} onChange={() => toggle(doc.id)} />
-                {doc.descrizione}
+            <li key={doc.id} className="flex items-center justify-between gap-2">
+              <label className="flex min-w-0 items-center gap-2 text-sm text-slate-800">
+                <input type="checkbox" disabled={disabled} checked={bozza.documento_ids.includes(doc.id)} onChange={() => toggle(doc.id)} />
+                <span className="truncate">{doc.descrizione}</span>
               </label>
+              <button
+                type="button"
+                className="shrink-0 text-xs font-semibold text-emerald-800 underline"
+                aria-label={`Visualizza ${doc.descrizione}`}
+                onClick={() => setAperto(doc)}
+              >
+                Visualizza
+              </button>
             </li>
           ))}
         </ul>
       ) : (
         <p className="mt-1 text-sm text-slate-500">Nessuna visura per questa particella.</p>
       )}
+      {aperto ? <VerificaDocumentoModal token={token} documento={aperto} onClose={() => setAperto(null)} /> : null}
     </section>
   );
 }

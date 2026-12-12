@@ -18,10 +18,16 @@ const api = vi.hoisted(() => ({
   getVerificheRiepilogo: vi.fn(),
   getVerificheElenco: vi.fn(),
   getVerificheLayer: vi.fn(),
-  getVerificheOperatrici: vi.fn(),
+  getVerificheOperatori: vi.fn(),
   getVerificaDettaglio: vi.fn(),
   saveVerifica: vi.fn(),
   parcelControlRequest: vi.fn(),
+  downloadCatastoDocumentBlob: vi.fn(),
+}));
+
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  downloadCatastoDocumentBlob: api.downloadCatastoDocumentBlob,
 }));
 
 vi.mock("@/lib/api/catasto-verifiche", async (importOriginal) => ({
@@ -29,7 +35,7 @@ vi.mock("@/lib/api/catasto-verifiche", async (importOriginal) => ({
   getVerificheRiepilogo: api.getVerificheRiepilogo,
   getVerificheElenco: api.getVerificheElenco,
   getVerificheLayer: api.getVerificheLayer,
-  getVerificheOperatrici: api.getVerificheOperatrici,
+  getVerificheOperatori: api.getVerificheOperatori,
   getVerificaDettaglio: api.getVerificaDettaglio,
   saveVerifica: api.saveVerifica,
 }));
@@ -171,8 +177,9 @@ function dettaglio(extra: Partial<VerificaDettaglio> = {}): VerificaDettaglio {
   };
 }
 
-const ADMIN = { id: 9, role: "super_admin" } as unknown as CurrentUser;
-const READER = { id: 1, role: "viewer" } as unknown as CurrentUser;
+const ADMIN = { id: 9, username: "admin", role: "super_admin" } as unknown as CurrentUser;
+const READER = { id: 1, username: "lettore", role: "viewer" } as unknown as CurrentUser;
+const ANNA = { id: 2, username: "anna.r", role: "reviewer" } as unknown as CurrentUser;
 
 function Harness({ user, keys, selectedId = null, onFocus = vi.fn() }: { user: CurrentUser; keys: string[]; selectedId?: string | null; onFocus?: (g: GeoJSON.FeatureCollection) => void }) {
   const verifica = useVerificaTerritoriale("tok");
@@ -202,7 +209,7 @@ beforeEach(() => {
   api.getVerificheRiepilogo.mockResolvedValue(RIEPILOGO);
   api.getVerificheElenco.mockResolvedValue(ELENCO);
   api.getVerificheLayer.mockResolvedValue({ type: "FeatureCollection", features: [], truncated: false, limit: 4000 });
-  api.getVerificheOperatrici.mockResolvedValue([{ id: 2, nome: "Anna" }, { id: 3, nome: "Bruna" }]);
+  api.getVerificheOperatori.mockResolvedValue([{ id: 2, nome: "Anna" }, { id: 3, nome: "Bruna" }]);
   api.getVerificaDettaglio.mockResolvedValue(dettaglio());
   api.saveVerifica.mockResolvedValue(stato({ stato: "verificata", version: 1 }));
   api.parcelControlRequest.mockResolvedValue({ id: "c2" });
@@ -236,7 +243,7 @@ describe("pannello della verifica territoriale", () => {
     fireEvent.change(within(filtri).getByLabelText("Particella"), { target: { value: "100" } });
     fireEvent.change(within(filtri).getByLabelText("Annualità"), { target: { value: "2024" } });
     fireEvent.change(within(filtri).getByLabelText("Stato"), { target: { value: "verificata" } });
-    fireEvent.change(within(filtri).getByLabelText("Operatrice"), { target: { value: "3" } });
+    fireEvent.change(within(filtri).getByLabelText("Operatore"), { target: { value: "3" } });
     fireEvent.click(within(filtri).getByRole("button", { name: "Cerca" }));
     await waitFor(() =>
       expect(api.getVerificheElenco).toHaveBeenLastCalledWith(
@@ -321,7 +328,8 @@ describe("pannello della verifica territoriale", () => {
     goTo("3\\. Registrazione");
     fireEvent.change(screen.getByLabelText("Motivo della verifica"), { target: { value: "verifica_avviso" } });
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Controllato l'avviso" } });
-    fireEvent.change(screen.getByLabelText("Operatrice responsabile"), { target: { value: "3" } });
+    expect(screen.getByLabelText("Operatore")).toHaveValue("admin");
+    expect(screen.getByLabelText("Operatore")).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Data del controllo"), { target: { value: "2026-12-12" } });
     fireEvent.change(screen.getByLabelText("Entro il"), { target: { value: "2026-12-20" } });
     fireEvent.change(screen.getByLabelText("Prossima attività"), { target: { value: "Chiedere visura" } });
@@ -339,7 +347,6 @@ describe("pannello della verifica territoriale", () => {
       motivazione: "verifica_avviso",
       note: "Controllato l'avviso",
       anno_riferimento: 2025,
-      assegnataria_id: 3,
       data_verifica: "2026-12-12",
       prossima_attivita: "Chiedere visura",
       prossima_attivita_entro: "2026-12-20",
@@ -371,7 +378,7 @@ describe("pannello della verifica territoriale", () => {
       new ApiError("Verifica modificata", { message: "m", verifica: stato({ version: 4, aggiornata_da: "Bruna" }) }, 409),
     );
     fireEvent.click(screen.getByRole("button", { name: /Metti in lavorazione/ }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Un'altra operatrice (Bruna)");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Un altro operatore (Bruna)");
     goTo("3\\. Registrazione");
     expect(screen.getByLabelText("Note")).toHaveValue("La mia nota");
     goTo("4\\. Esito");
@@ -392,7 +399,7 @@ describe("pannello della verifica territoriale", () => {
 
     api.saveVerifica.mockRejectedValueOnce(new ApiError("Verifica modificata", { message: "m", verifica: stato({ version: 2, aggiornata_da: null }) }, 409));
     fireEvent.click(screen.getByRole("button", { name: /Metti in lavorazione/ }));
-    expect(await screen.findByText(/Un'altra operatrice \(sconosciuta\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Un altro operatore \(sconosciuto\)/)).toBeInTheDocument();
 
     api.saveVerifica.mockRejectedValueOnce("errore");
     fireEvent.click(screen.getByRole("button", { name: /Non verificabile/ }));
@@ -485,21 +492,21 @@ describe("risposte arrivate dopo la chiusura", () => {
 
   test("le risposte tardive non aggiornano un pannello chiuso", async () => {
     const coda = deferred<VerificaRiepilogo>();
-    const operatrici = deferred<never>();
+    const operatori = deferred<never>();
     api.getVerificheRiepilogo.mockReturnValueOnce(coda.promise);
-    api.getVerificheOperatrici.mockReturnValueOnce(operatrici.promise);
+    api.getVerificheOperatori.mockReturnValueOnce(operatori.promise);
     render(<Harness user={ADMIN} keys={[]} />);
     fireEvent.click(screen.getByRole("button", { name: /Verifica territoriale/ }));
     fireEvent.click(screen.getByRole("button", { name: "Chiudi la verifica territoriale" }));
     await act(async () => {
       coda.resolve(RIEPILOGO);
-      operatrici.reject(new Error("tardi"));
+      operatori.reject(new Error("tardi"));
     });
 
     const errore = deferred<VerificaRiepilogo>();
     const lista = deferred<never>();
     api.getVerificheRiepilogo.mockReturnValueOnce(errore.promise);
-    api.getVerificheOperatrici.mockReturnValueOnce(lista.promise);
+    api.getVerificheOperatori.mockReturnValueOnce(lista.promise);
     fireEvent.click(screen.getByRole("button", { name: /Verifica territoriale/ }));
     fireEvent.click(screen.getByRole("button", { name: "Chiudi la verifica territoriale" }));
     await act(async () => {
@@ -529,10 +536,10 @@ describe("risposte arrivate dopo la chiusura", () => {
 
 describe("funzioni della scheda", () => {
   test("bozza iniziale e corpo del salvataggio", () => {
-    expect(bozzaDa(null)).toMatchObject({ motivazione: "", assegnataria_id: "", documento_ids: [] });
-    expect(bozzaDa(stato({ assegnataria_id: null })).assegnataria_id).toBe("");
+    expect(bozzaDa(null)).toMatchObject({ motivazione: "", documento_ids: [] });
+    expect(bozzaDa(stato())).not.toHaveProperty("assegnataria_id");
     const body = buildSalvataggio(bozzaDa(null), "salva", 2024, null);
-    expect(body).toMatchObject({ expected_version: 0, stato: "in_lavorazione", note: null, assegnataria_id: null, pratica_id: null });
+    expect(body).toMatchObject({ expected_version: 0, stato: "in_lavorazione", note: null, pratica_id: null });
     expect(buildSalvataggio(bozzaDa(null), "approfondimento", 2024, stato()).stato).toBe("attesa_documenti");
   });
 
@@ -640,4 +647,78 @@ describe("layer di avanzamento sulla mappa", () => {
     expect(screen.getByText(/troppe particelle/)).toBeInTheDocument();
     await screen.findByLabelText("Particelle da verificare");
   });
+
+  test("l'operatore è l'utente collegato, con il nome dell'elenco quando c'è", async () => {
+    render(<Harness user={ANNA} keys={["catasto.verifiche", "catasto.verifiche.manage"]} />);
+    await openWizard();
+    goTo("3\\. Registrazione");
+    await waitFor(() => expect(screen.getByLabelText("Operatore")).toHaveValue("Anna"));
+    expect(screen.getByText(/chi salva risulta operatore/)).toBeInTheDocument();
+  });
+
+  test("senza utente collegato il campo operatore resta vuoto", async () => {
+    render(<Harness user={null as unknown as CurrentUser} keys={["catasto.verifiche"]} />);
+    await openWizard();
+    goTo("3\\. Registrazione");
+    expect(screen.getByLabelText("Operatore")).toHaveValue("");
+  });
+
+  test("i documenti si aprono in un modale anche in sola lettura", async () => {
+    const blob = new Blob(["%PDF"], { type: "application/pdf" });
+    api.downloadCatastoDocumentBlob.mockResolvedValue(blob);
+    const create = vi.fn(() => "blob:visura");
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    render(<Harness user={READER} keys={["catasto.verifiche"]} />);
+    await openWizard();
+    goTo("3\\. Registrazione");
+    expect(screen.getByLabelText("Visura del 2026")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Visualizza Visura del 2026" }));
+    const dialog = await screen.findByRole("dialog", { name: "Visura del 2026" });
+    expect(await within(dialog).findByTitle("Visura del 2026")).toHaveAttribute("src", "blob:visura");
+    expect(within(dialog).getByRole("link", { name: "Scarica" })).toHaveAttribute("download", "Visura del 2026.pdf");
+    expect(api.downloadCatastoDocumentBlob).toHaveBeenCalledWith("tok", "d1");
+    fireEvent.click(dialog);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(revoke).toHaveBeenCalledWith("blob:visura");
+
+    fireEvent.click(screen.getByRole("button", { name: "Visualizza Visura del 2026" }));
+    await screen.findByTitle("Visura del 2026");
+    fireEvent.click(screen.getByRole("dialog").parentElement as HTMLElement);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    api.downloadCatastoDocumentBlob.mockRejectedValueOnce(new Error("404"));
+    fireEvent.click(screen.getByRole("button", { name: "Visualizza Visura del 2026" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Documento non disponibile");
+    expect(screen.queryByRole("link", { name: "Scarica" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi il documento" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test("una risposta arrivata dopo la chiusura del modale viene ignorata", async () => {
+    let resolve: (blob: Blob) => void = () => undefined;
+    let reject: (error: Error) => void = () => undefined;
+    api.downloadCatastoDocumentBlob
+      .mockReturnValueOnce(new Promise<Blob>((ok) => { resolve = ok; }))
+      .mockReturnValueOnce(new Promise<Blob>((_, ko) => { reject = ko; }));
+    const create = vi.fn(() => "blob:tardi");
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    render(<Harness user={ADMIN} keys={[]} />);
+    await openWizard();
+    goTo("3\\. Registrazione");
+    fireEvent.click(screen.getByRole("button", { name: "Visualizza Visura del 2026" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Caricamento del documento…");
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi il documento" }));
+    await act(async () => resolve(new Blob(["x"])));
+    fireEvent.click(screen.getByRole("button", { name: "Visualizza Visura del 2026" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi il documento" }));
+    await act(async () => reject(new Error("tardi")));
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
+

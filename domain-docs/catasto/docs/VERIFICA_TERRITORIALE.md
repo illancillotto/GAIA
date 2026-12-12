@@ -26,7 +26,7 @@ Due tabelle nuove (migration `20261212_1300_catasto_verifiche_territoriali`, pad
 | `stato` | `da_verificare`, `in_lavorazione`, `attesa_documenti`, `verificata`, `non_verificabile` (vincolo `CHECK`) |
 | `motivazione` | una delle 8 motivazioni (vincolo `CHECK`) |
 | `note`, `anno_riferimento`, `data_verifica` | testo libero, annualità di riferimento, data del controllo |
-| `assegnataria_id` | operatrice responsabile, FK `application_users` (`SET NULL`) |
+| `assegnataria_id` | operatore: l'utente collegato che ha salvato per ultimo, FK `application_users` (`SET NULL`) |
 | `prossima_attivita`, `prossima_attivita_entro` | attività successiva e scadenza |
 | `documento_ids` | documenti GAIA già esistenti collegati (solo visure leggibili dall'utente) |
 | `pratica_id` | pratica istruttoria esistente, FK `ruolo_parcel_control_cases` (`SET NULL`) |
@@ -51,7 +51,7 @@ Prefisso `/catasto/verifiche`, modulo `catasto`.
 | GET | `` | `catasto.verifiche` | coda paginata (25 righe) con filtri |
 | GET | `/riepilogo` | `catasto.verifiche` | contatori, pratiche in attesa, percentuale completata |
 | GET | `/layer?bbox=` | `catasto.verifiche` | GeoJSON del riquadro visibile, al massimo 4000 particelle (`truncated`) |
-| GET | `/operatrici` | `catasto.verifiche` | utenti attivi del modulo Catasto |
+| GET | `/operatori` | `catasto.verifiche` | utenti attivi del modulo Catasto (filtro e nome dell'operatore collegato) |
 | GET | `/particelle/{id}?anno=` | `catasto.verifiche` | scheda completa della particella |
 | PUT | `/particelle/{id}` | `catasto.verifiche.manage` | salvataggio con `expected_version` |
 
@@ -63,7 +63,7 @@ Sezioni (create da `bootstrap_sections`):
 
 - `catasto.verifiche` — consultazione, `min_role` viewer;
 - `catasto.verifiche.manage` — registrazione, `min_role` reviewer. Un amministratore
-  può concederla alle singole operatrici dalla gestione permessi.
+  può concederla ai singoli operatori dalla gestione permessi.
 
 Aprire una pratica nuova usa l'endpoint esistente
 `POST /ruolo/particelle/controllo/{indice_id}/pratica`, con il suo permesso
@@ -73,10 +73,11 @@ Aprire una pratica nuova usa l'endpoint esistente
 
 - Il salvataggio confronta `expected_version` con la versione corrente sotto
   `SELECT ... FOR UPDATE`. Se diverse risponde `409` con la verifica aggiornata: il
-  pannello conserva le note dell'operatrice e chiede di confermare di nuovo.
+  pannello conserva le note dell'operatore e chiede di confermare di nuovo.
 - `attesa_documenti` richiede la prossima attività; `verificata` e
   `non_verificabile` richiedono la motivazione.
-- L'operatrice assegnata deve essere attiva e abilitata al Catasto.
+- L'operatore è sempre l'utente collegato che salva (`assegnataria_id = user.id`):
+  il payload non lo contiene e un eventuale valore inviato dal client viene ignorato.
 - I documenti devono essere visure della stessa particella leggibili dall'utente
   (stessa regola di `/catasto/particelle/{id}/visura`).
 - La pratica collegabile deve riguardare righe del ruolo della stessa particella.
@@ -123,6 +124,17 @@ Misura su PostgreSQL/PostGIS con 20.000 particelle sintetiche in un distretto:
 riepilogo 0,03 s, elenco 0,04 s, layer del riquadro 0,06 s, layer al limite 0,08 s
 (`tests/test_catasto_verifiche_postgis.py`).
 
+
+I documenti già presenti si aprono con **Visualizza** in un modale sopra la mappa: il PDF
+arriva da `GET /catasto/documents/{id}/download` (stesso filtro di lettura dell'elenco),
+viene mostrato da un URL `blob:` rilasciato alla chiusura e resta consultabile anche in
+sola lettura (il pulsante sta fuori dal `fieldset` disabilitato).
+
+Filtro rapido "A ruolo" / "Ruolo inferito" della console GIS: evidenzia senza escludere.
+`particelle-fill` e `particelle-hitbox` filtrano solo per distretto, quindi ogni
+particella resta cliccabile; le particelle fuori filtro restano attenuate (opacità 0,05)
+e il bordo `particelle-outline` resta solo su quelle del filtro.
+
 ## Test
 
 - `backend/tests/test_catasto_verifiche_territoriali.py` (SQLite): perimetro,
@@ -148,7 +160,7 @@ Queste scelte non sono state prese dal codice e restano all'ufficio:
   (senza attestazione l'assenza resta "non verificabile");
 - quando una "possibile particella non iscritta a ruolo" diventa un recupero: la
   decisione e i calcoli restano nella pratica istruttoria;
-- a quali operatrici concedere `catasto.verifiche.manage` e
+- a quali operatori concedere `catasto.verifiche.manage` e
   `ruolo.tributi.manage_status`.
 
 Limiti noti: il riempimento a tratteggio non è disponibile senza modificare
