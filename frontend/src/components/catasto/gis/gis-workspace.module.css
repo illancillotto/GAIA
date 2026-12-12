@@ -100,6 +100,24 @@
     display: none;
   }
 
+  /* Sul telefono lo sfondo diventa un solo pulsante: mostra lo sfondo a cui passare. */
+  .workspace :is([data-gis-toolbar], [data-expanded-toolbar]) [data-gis-basemap] {
+    height: auto;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .workspace :is([data-gis-toolbar], [data-expanded-toolbar]) [data-gis-basemap] button:is([aria-pressed="true"], [data-basemap="google_satellite"]) {
+    display: none;
+  }
+
+  .workspace :is([data-gis-toolbar], [data-expanded-toolbar]) [data-gis-basemap] button {
+    border-radius: 8px;
+    background: none;
+    color: rgb(51 65 85);
+  }
+
   .workspace [data-expanded-toolbar] {
     position: absolute;
     z-index: 20;

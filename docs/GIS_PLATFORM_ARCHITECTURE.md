@@ -666,9 +666,10 @@ Runtime cartografico frontend:
   sono raccolti in una sezione espandibile dello stesso dettaglio particella,
   senza un secondo comando flottante. Su desktop la scheda e ancorata subito
   sotto la toolbar e lascia libera la colonna destra dei controlli MapLibre;
-- la toolbar espone anche il selettore dello sfondo tra vista classica e
-  satellitare; Google Earth compare solo quando e configurata la relativa API
-  key;
+- la toolbar espone lo sfondo con due pulsanti sempre visibili, `Mappa` e
+  `Satellite`; Google Earth compare come terzo pulsante con sola icona solo
+  quando e configurata la relativa API key. Sul telefono resta un solo
+  pulsante, quello dello sfondo a cui passare, per non sforare la toolbar;
 - la stampa apre prima la finestra sincrona, azzera poi `window.opener` e infine
   acquisisce il canvas: passare `noopener` direttamente a `window.open` puo
   restituire un riferimento nullo e impedire la scrittura del layout;

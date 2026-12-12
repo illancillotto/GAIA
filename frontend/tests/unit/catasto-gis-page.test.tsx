@@ -456,8 +456,7 @@ describe("CatastoGisPage", () => {
     fireEvent.change(screen.getByRole("slider", { name: "Opacità aree distretto" }), { target: { value: "0.2" } });
     fireEvent.change(screen.getByRole("slider", { name: "Opacità particelle" }), { target: { value: "0.8" } });
     expect(mocks.mapProps.mapLayers).toMatchObject({ showDistretti: false, showDistrettiFill: true, showParticelleFill: true, showDeliveryPoints: false, highlightSelected: false, distrettiOpacity: 0.2, particelleOpacity: 0.8 });
-    fireEvent.click(screen.getByRole("button", { name: "Sfondo mappa" }));
-    fireEvent.click(screen.getByRole("button", { name: "Vista satellitare", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Satellite", exact: true }));
     expect(mocks.mapProps.basemap).toBe("satellite");
     for (const name of ["A ruolo", "Ruolo inferito", "Tutte"]) fireEvent.click(screen.getByRole("button", { name, exact: true }));
     expect(mocks.mapProps.mapLayers).toMatchObject({ particelleQuickFilter: "all" });
