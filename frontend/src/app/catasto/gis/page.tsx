@@ -17,6 +17,8 @@ import ParcelOwnerFallback from "./ParcelOwnerFallback";
 import { useAdeReport } from "./use-ade-report";
 import { usePopupTitolare } from "./use-popup-titolare";
 import { useParcelClickPreview } from "./use-parcel-click-preview";
+import { useVerificaTerritoriale } from "@/components/catasto/gis/verifica/use-verifica-territoriale";
+import { VerificaSidebar } from "@/components/catasto/gis/verifica/VerificaSidebar";
 
 import { UtenzeSubjectQuickViewDialog } from "@/components/utenze/utenze-subject-quick-view-dialog";
 import AdeAlignmentPanel from "@/components/catasto/gis/AdeAlignmentPanel";
@@ -401,15 +403,17 @@ export default function CatastoGisPage() {
       isPersisted: false,
     };
   }, [whiteCompanyLayer, whiteCompanyVisible]);
+  const verifica = useVerificaTerritoriale(token);
   const visibleOverlayLayers = useMemo(
     () => {
       const visibleBaseLayers = overlayLayers.filter((layer) => layer.visible);
       const searchLayers = [whiteCompanyOverlayLayer].filter(
         (layer): layer is OverlayLayerState => layer != null && layer.visible,
       );
-      return searchLayers.length > 0 ? [...searchLayers, ...visibleBaseLayers] : visibleBaseLayers;
+      // Il layer della verifica territoriale resta sopra gli altri: il clic apre la sua scheda.
+      return [...searchLayers, ...visibleBaseLayers, ...verifica.layers];
     },
-    [overlayLayers, whiteCompanyOverlayLayer],
+    [overlayLayers, verifica.layers, whiteCompanyOverlayLayer],
   );
   const distrettoColorMap = useMemo(
     () =>
@@ -1127,7 +1131,7 @@ export default function CatastoGisPage() {
                   token={token}
                   onGeometryDrawn={handleGeometryDrawn}
                   onSelectionCleared={handleClearSelection}
-                  onParticellaClick={parcelClicks.onParticellaClick} onMapReady={parcelClicks.onMapReady}
+                  onParticellaClick={parcelClicks.onParticellaClick} onMapReady={(map) => { parcelClicks.onMapReady(map); verifica.onMapReady(map); }}
                   onDeliveryPointClick={handleDeliveryPointClick}
                   onOverlayFeatureClick={handleOverlayFeatureClick}
                   selectedIds={result?.particelle.map((particella) => particella.id) ?? []}
@@ -1156,6 +1160,7 @@ export default function CatastoGisPage() {
                   basemap={basemap}
                   className={isExpanded ? "min-h-0 h-full rounded-2xl" : "min-h-0 rounded-none"}
                 />
+                <VerificaSidebar token={token} verifica={verifica} selectedId={popupParticella?.id ?? null} onFocus={focusLayerGeojson} />
                 {popupDuiFeature ? (
                   <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-24 sm:w-[390px]">
                     <div
