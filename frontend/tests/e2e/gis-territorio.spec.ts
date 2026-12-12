@@ -413,7 +413,7 @@ test("GIS console and toolbar tools fit desktop and mobile viewports", async ({ 
     await expect(page.getByRole("button", { name: "Ricerca nel comprensorio" })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("button", { name: "Misure sul terreno" })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("button", { name: "Stampa mappa territoriale" })).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole("button", { name: "Sfondo mappa" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("group", { name: "Sfondo mappa" })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("button", { name: "Interroga punto" })).toHaveCount(0);
     await page.getByRole("button", { name: "Stampa mappa territoriale" }).click({ trial: true });
     await page.getByRole("button", { name: "Apri Console GIS" }).click();
@@ -424,9 +424,8 @@ test("GIS console and toolbar tools fit desktop and mobile viewports", async ({ 
     await page.getByRole("button", { name: "Chiudi strumenti GIS" }).click();
     await expect(consolePanel).toBeHidden();
   }
-  await page.getByRole("button", { name: "Sfondo mappa" }).click();
-  await expect(page.getByRole("button", { name: "Vista classica" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Vista satellitare" }).click();
+  await expect(page.locator('[data-gis-toolbar] [data-basemap="osm"]')).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Satellite", exact: true }).click();
   await page.getByRole("button", { name: "Misure sul terreno" }).click();
   await page.getByRole("button", { name: "Distanza", exact: true }).click();
   await clickMapCanvas(canvas, 0.4, 0.4);
@@ -513,9 +512,11 @@ for (const viewport of [
       const expanded = (await canvas.boundingBox())!;
       expect(expanded.width).toBe(viewport.width);
       const expandedTools = page.locator("[data-expanded-toolbar]");
-      await expandedTools.getByRole("button", { name: "Sfondo mappa" }).tap();
-      await expect(expandedTools.getByRole("button", { name: "Vista satellitare" })).toBeInViewport({ ratio: 1 });
-      await expandedTools.getByRole("button", { name: "Vista classica" }).tap();
+      await expect(expandedTools.getByRole("button", { name: "Mappa", exact: true })).toBeHidden();
+      await expandedTools.getByRole("button", { name: "Satellite", exact: true }).tap();
+      await expect(expandedTools.getByRole("button", { name: "Satellite", exact: true })).toBeHidden();
+      await expect(expandedTools.getByRole("button", { name: "Mappa", exact: true })).toBeInViewport({ ratio: 1 });
+      await expandedTools.getByRole("button", { name: "Mappa", exact: true }).tap();
       await expandedTools.getByRole("button", { name: "Misure sul terreno" }).tap();
       await expect(expandedTools.getByRole("region", { name: "Misure geodetiche" })).toBeInViewport({ ratio: 1 });
       await expandedTools.getByRole("button", { name: "Misure sul terreno" }).tap();
