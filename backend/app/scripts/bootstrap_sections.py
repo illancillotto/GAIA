@@ -31,6 +31,8 @@ DEFAULT_SECTIONS = [
     ("catasto.batch", "Batch Catasto", "catasto", "viewer"),
     ("catasto.documents", "Archivio documenti Catasto", "catasto", "viewer"),
     ("catasto.credentials", "Credenziali SISTER", "catasto", "admin"),
+    ("catasto.verifiche", "Verifica territoriale — Consultazione", "catasto", "viewer"),
+    ("catasto.verifiche.manage", "Verifica territoriale — Registrazione verifiche", "catasto", "reviewer"),
     ("utenze.dashboard", "Dashboard Utenze", "utenze", "viewer"),
     ("utenze.subjects", "Soggetti Utenze", "utenze", "viewer"),
     ("utenze.import", "Import archivio Utenze", "utenze", "admin"),

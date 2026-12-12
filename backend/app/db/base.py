@@ -8,6 +8,10 @@ from app.modules.ruolo.parcel_control_models import (
     ParcelControlState,
 )
 from app.modules.ruolo.registered_mail_document_models import RegisteredMailDocument
+from app.modules.catasto.verifiche.models import (
+    CatVerificaTerritoriale,
+    CatVerificaTerritorialeEvento,
+)
 from app.models.application_user import ApplicationUser
 from app.models.application_user_password_reset import ApplicationUserPasswordResetToken
 from app.models.user_presence import UserPresence
@@ -253,6 +257,8 @@ from app.modules.gis.models import (
 )
 
 __all__ = [
+    "CatVerificaTerritoriale",
+    "CatVerificaTerritorialeEvento",
     "CommunicationAccount",
     "CommunicationAttachment",
     "CommunicationAttempt",

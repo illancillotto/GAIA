@@ -4,6 +4,19 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 
+const verifiche = vi.hoisted(() => ({
+  getVerificheRiepilogo: vi.fn(),
+  getVerificheElenco: vi.fn(),
+  getVerificheLayer: vi.fn(),
+  getVerificheOperatrici: vi.fn(),
+  getVerificaDettaglio: vi.fn(),
+}));
+
+vi.mock("@/lib/api/catasto-verifiche", () => verifiche);
+vi.mock("@/components/layout/app-shell-context", () => ({
+  useAppShellContext: () => ({ currentUser: { role: "super_admin" }, grantedSectionKeys: [] }),
+}));
+
 const mocks = vi.hoisted(() => ({
   whiteProps: {} as ComponentProps<typeof import("@/components/catasto/gis/WhiteCompanyReportsPanel").default>,
   districtProps: {} as ComponentProps<typeof import("@/components/catasto/gis/DistrettiPanel").default>,
@@ -910,5 +923,34 @@ describe("CatastoGisPage", () => {
     mocks.catastoGisGetDui2026DomandaDetail.mockResolvedValueOnce({ ...detail, ruolo_summary: { ...detail.ruolo_summary, items: [{ ...detail.ruolo_summary.items[0], coltura: "Riso" }] } });
     fireEvent.click(screen.getByText("Map dui"));
     expect(await screen.findByText(/Riso/)).toBeInTheDocument();
+  });
+
+  test("la verifica territoriale aggiunge i suoi colori alla mappa e apre la scheda dal clic", async () => {
+    verifiche.getVerificheRiepilogo.mockResolvedValue({ totale: 0, da_verificare: 0, in_lavorazione: 0, verificata: 0, attesa_documenti: 0, non_verificabile: 0, pratiche_in_attesa: 0, avanzamento_pct: 0, perimetro_richiesto: false });
+    verifiche.getVerificheElenco.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25, perimetro_richiesto: false });
+    verifiche.getVerificheOperatrici.mockResolvedValue([]);
+    verifiche.getVerificaDettaglio.mockReturnValue(new Promise(() => undefined));
+    verifiche.getVerificheLayer.mockResolvedValue({
+      type: "FeatureCollection",
+      truncated: false,
+      limit: 4000,
+      features: [{ type: "Feature", geometry: featureCollection.features[0].geometry, properties: { id: "parcel-1", stato: "da_verificare", registrata: false } }],
+    });
+    render(<CatastoGisPage />);
+    const on = vi.fn();
+    const map = { on, getZoom: () => 15, getBounds: () => ({ getWest: () => 8.5, getSouth: () => 39.7, getEast: () => 8.6, getNorth: () => 39.8 }) };
+    act(() => (mocks.mapProps.onMapReady as (value: unknown) => void)(map));
+    expect(on).toHaveBeenCalledWith("click", expect.any(Function));
+    expect(on).toHaveBeenCalledWith("moveend", expect.any(Function));
+
+    fireEvent.click(screen.getByRole("button", { name: /Verifica territoriale/ }));
+    await waitFor(() =>
+      expect((mocks.mapProps.overlayLayers as Array<{ layer_key: string }>).map((layer) => layer.layer_key)).toContain("verifica-territoriale-da_verificare"),
+    );
+    await act(async () => {
+      (mocks.mapProps.onParticellaClick as (value: unknown) => void)(richParticella);
+    });
+    expect(verifiche.getVerificaDettaglio).toHaveBeenCalledWith("token", "parcel-1", 2025);
+    expect(screen.getByText("Caricamento della particella…")).toBeInTheDocument();
   });
 });

@@ -16,6 +16,7 @@ from app.modules.catasto.routes.meter_readings import router as meter_readings_r
 from app.modules.catasto.routes.particella_visura import router as particella_visura_router
 from app.modules.catasto.routes.particelle import router as particelle_router
 from app.modules.catasto.routes.schemi import router as schemi_router
+from app.modules.catasto.verifiche.routes import router as verifiche_router
 
 router = APIRouter()
 router.include_router(legacy_router)
@@ -34,5 +35,6 @@ router.include_router(anagrafica_router)
 router.include_router(schemi_router)
 router.include_router(gis_router)
 router.include_router(gis_popup_router)
+router.include_router(verifiche_router)
 
 __all__ = ["router"]

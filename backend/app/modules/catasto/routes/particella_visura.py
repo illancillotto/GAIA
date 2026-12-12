@@ -56,6 +56,10 @@ def _matching_documents(
     )
 
 
+# Usata anche dalla verifica territoriale: stessa regola di abbinamento esatto e di lettura.
+matching_documents = _matching_documents
+
+
 @router.get("/{particella_id}/visura-sister")
 def get_particella_visura(
     particella_id: UUID,
