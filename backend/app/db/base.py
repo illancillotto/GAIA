@@ -151,6 +151,7 @@ from app.modules.ruolo.crea_avviso.models import (
     RuoloDistrictChange,
     RuoloNoticeRate,
 )
+from app.modules.ruolo.ader.models import RuoloAderArticolo, RuoloAderCartella, RuoloAderImport
 from app.modules.ruolo.pratiche.models import (
     RuoloEuribor, RuoloPratica, RuoloPraticaEvento, RuoloPraticaRiga, RuoloPraticheParametri,
 )

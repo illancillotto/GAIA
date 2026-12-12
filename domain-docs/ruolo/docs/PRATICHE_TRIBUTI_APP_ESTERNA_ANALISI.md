@@ -147,8 +147,9 @@ Tutto nella sezione **Ruolo**, in una nuova area "Pratiche e rateizzazioni".
 ### Tappa 3 — Cartelle AdER e DUI × morosità
 
 - Import periodico dei tracciati AdER sul modello di STEP: cartelle e articoli,
-  poi pagamenti e procedure esecutive, che l'app oggi non usa. Da verificare il
-  collegamento `ID. PARTITA ENTE` → avviso consortile.
+  poi pagamenti e procedure esecutive, che l'app oggi non usa. Il collegamento
+  `ID. PARTITA ENTE` → avviso consortile è verificato: vedi `CARTELLE_ADER.md`.
+  Articoli e cartelle si importano dal 12/12/2026.
 - Riga AdE-R della pratica compilata dalle cartelle selezionate.
 - Vista superfici DUI × morosità come statistica, partendo da `catasto/indici`.
 
@@ -157,8 +158,8 @@ Tutto nella sezione **Ruolo**, in una nuova area "Pratiche e rateizzazioni".
 | # | Punto | Chi | Stato |
 |---|---|---|---|
 | A1 | Scadenze ruoli 2020, 2022, 2023 ed Euribor alla scadenza 2018-2020 | Ufficio tributi | Aperto |
-| A2 | Chi scarica i tracciati AdER, da quale portale, con che frequenza | Ufficio tributi | Aperto |
+| A2 | Chi scarica i tracciati AdER, da quale portale, con che frequenza | Ufficio tributi | Aperto: ci sono estrazioni del 29/10 e del 5/12/2026 |
 | A3 | Excel R16 ufficiale, script della dashboard DUI e delle rateizzazioni | Collega autore dell'app | Da richiedere |
 | A4 | Fonte inCASS delle rate in essere (export o sync) | Sviluppo | Da verificare |
-| A5 | Significato degli stati AdER (A/D) e dei codici di agevolazione | Documentazione AdER | Da confermare |
+| A5 | Significato degli stati AdER (A/D) e dei codici di agevolazione | Documentazione AdER | Interpretazione in `CARTELLE_ADER.md`, da confermare |
 | A6 | Testo della ricevuta "notifica a mani proprie": validità e responsabile | Ufficio tributi | Aperto |

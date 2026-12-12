@@ -1,5 +1,15 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Cartelle AdER: import di articoli e cartelle — 12 dicembre 2026
+
+- Import delle estrazioni AdER della consultazione ruoli (articoli e cartelle) con
+  `python -m app.modules.ruolo.ader.cli`: upsert per chiave naturale, righe sparite
+  contate, solo il codice fiscale del contribuente.
+- Gli articoli si agganciano all'avviso GAIA con le ultime 14 cifre dell'ID partita ente
+  (CNC) e l'anno tributo: 95% delle partite 2011-2017 sul DB di produzione.
+- Tabelle `ruolo_ader_import`, `ruolo_ader_articoli`, `ruolo_ader_cartelle`, migration
+  `20261212_1100` (sopra la `20261212_1000`). Dettagli in `CARTELLE_ADER.md`.
+
 ## Avvisi morosi — 11 dicembre 2026
 
 - Nuova pagina `/ruolo/morosi`: contribuenti con avvisi ordinari scaduti e non pagati,
