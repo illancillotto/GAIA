@@ -58,7 +58,7 @@ const mocks = vi.hoisted(() => {
     getLayer(id: string) {
       return this.layers.has(id) ? { id } : null;
     }
-    setLayoutProperty() {}
+    setLayoutProperty = vi.fn();
     setPaintProperty() {}
     setLayerZoomRange = vi.fn();
     setFilter = vi.fn();
@@ -241,6 +241,9 @@ describe("MapContainer overlay marker click", () => {
     await waitFor(() => expect(particelleSource.setTiles).toHaveBeenCalledWith([
       expect.stringContaining("/tiles/cat_particelle_current/{z}/{x}/{y}?v=next"),
     ]));
+    expect((map.getSource("ruolo-overview-source") as { setTiles: ReturnType<typeof vi.fn> }).setTiles).toHaveBeenCalledWith([
+      expect.stringContaining("/tiles/cat_particelle_ruolo_overview/{z}/{x}/{y}?v=next"),
+    ]);
 
     act(() => {
       window.dispatchEvent(new CustomEvent(GIS_TILE_REVISION_UPDATED_EVENT));
@@ -328,6 +331,48 @@ describe("MapContainer overlay marker click", () => {
     expect(last("particelle-fill")).toEqual(district);
     expect(JSON.stringify(last("particelle-outline"))).toContain("ha_ruolo");
     expect(last("particelle-outline")).not.toEqual(district);
+  });
+
+  test("da lontano mostra le aree a ruolo fuse, filtrate come le particelle", async () => {
+    const props = {
+      token: "token",
+      onGeometryDrawn: vi.fn(),
+      onSelectionCleared: vi.fn(),
+      selectedIds: [],
+      filters: {},
+      drawSignal: 0,
+      clearSignal: 0,
+    };
+    const view = render(
+      <MapContainer {...props} mapLayers={{ distretto: "8", particelleQuickFilter: "ruolo", showParticelleFill: true }} />,
+    );
+    const map = mocks.lastMap!;
+    await act(async () => { await map.emit("style.load"); });
+
+    expect(map.getSource("ruolo-overview-source")).toMatchObject({
+      minzoom: 8,
+      maxzoom: 12,
+      tiles: [expect.stringContaining("/tiles/cat_particelle_ruolo_overview/{z}/{x}/{y}")],
+    });
+    expect(map.layerDefinitions.get("ruolo-overview-fill")).toMatchObject({
+      "source-layer": "cat_particelle_ruolo_overview",
+      minzoom: 8,
+      maxzoom: 13,
+    });
+    const layerIds = [...map.layers];
+    expect(layerIds.indexOf("ruolo-overview-fill")).toBeLessThan(layerIds.indexOf("particelle-fill"));
+    const lastFilter = () => map.setFilter.mock.calls.filter(([layer]) => layer === "ruolo-overview-fill").at(-1)?.[1];
+    const lastVisibility = () =>
+      map.setLayoutProperty.mock.calls.filter(([layer]) => layer === "ruolo-overview-fill").at(-1)?.[2];
+    expect(lastFilter()).toEqual(["all", ["==", ["get", "num_distretto"], "8"], ["==", ["get", "tipo"], "ruolo"]]);
+    expect(lastVisibility()).toBe("visible");
+    expect(map.easeTo).not.toHaveBeenCalled();
+
+    view.rerender(
+      <MapContainer {...props} mapLayers={{ particelleQuickFilter: "all", showParticelleFill: true, particelleColorMode: "district_preview" }} />,
+    );
+    await waitFor(() => expect(lastVisibility()).toBe("none"));
+    expect(lastFilter()).toBeNull();
   });
 
   test("renders WebGL2, constructor and restored GPU failures", async () => {

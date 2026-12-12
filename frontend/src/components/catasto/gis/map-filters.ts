@@ -49,6 +49,24 @@ export function buildParticelleFilter(
   return ["all", ...clauses] as FilterSpecification;
 }
 
+// Aree a ruolo fuse (vista da lontano): "tipo" vale "ruolo" o "inferito".
+export function buildRuoloOverviewFilter(
+  distretto: string | null,
+  quickFilter: ParticelleQuickFilter,
+): FilterSpecification | null {
+  const clauses: ExpressionSpecification[] = [];
+  if (distretto) {
+    clauses.push(["==", ["get", "num_distretto"], distretto]);
+  }
+  if (quickFilter !== "all") {
+    clauses.push(["==", ["get", "tipo"], quickFilter === "ruolo" ? "ruolo" : "inferito"]);
+  }
+
+  if (clauses.length === 0) return null;
+  if (clauses.length === 1) return clauses[0] as FilterSpecification;
+  return ["all", ...clauses] as FilterSpecification;
+}
+
 export function buildDeliveryPointFilter(
   distretto: string | null,
 ): FilterSpecification | null {

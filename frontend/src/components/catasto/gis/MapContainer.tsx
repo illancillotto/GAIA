@@ -20,6 +20,7 @@ import {
   buildOverlayFillOpacity,
   buildParticelleFillOpacity,
   buildParticelleFilter,
+  buildRuoloOverviewFilter,
   buildParticelleOutlineColor,
   shouldShowDeliveryPointLayer,
 } from "@/components/catasto/gis/map-filters";
@@ -34,6 +35,13 @@ import {
 } from "@/components/catasto/gis/territorio-map-lifecycle";
 import { catastoGisGetDeliveryPointPopup, catastoGisGetPopup } from "@/lib/api/catasto";
 import { createStaleTileRefresher } from "@/components/catasto/gis/map-interaction";
+import {
+  addGaiaVectorSources,
+  addRuoloOverviewLayer,
+  buildGaiaTilesUrl,
+  setGaiaVectorTiles,
+  updateRuoloOverviewLayer,
+} from "@/components/catasto/gis/gaia-vector-sources";
 import {
   GIS_TILE_REVISION_STORAGE_KEY,
   GIS_TILE_REVISION_UPDATED_EVENT,
@@ -97,7 +105,6 @@ const CONSORZIO_MAX_BOUNDS: [[number, number], [number, number]] = [
   [8.2, 39.45],
   [9.1, 40.25],
 ];
-const PARTICELLE_MIN_ZOOM = 13;
 const PARTICELLE_INITIAL_ZOOM = 14;
 const GOOGLE_MAP_TILES_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? "";
 
@@ -259,10 +266,6 @@ function buildDistrettoColorExpression(colors: Record<string, string> | undefine
   return expression as ExpressionSpecification;
 }
 
-function buildParticelleTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_particelle_current/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
-}
-
 function buildParticelleFillColorExpression(
   mode: "default" | "district_preview" | undefined,
 ): ExpressionSpecification {
@@ -344,26 +347,6 @@ function buildParticelleOutlineColorExpression(
     ] as ExpressionSpecification;
   }
   return buildParticelleOutlineColor(basemap);
-}
-
-function buildDistrettiTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_distretti/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
-}
-
-function buildDistrettiBoundariesTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_distretti_boundaries/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
-}
-
-function buildDeliveryPointsTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_delivery_points_current/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
-}
-
-function buildIrrigationCanalsTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_irrigation_canals_current/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
-}
-
-function buildDui2026TilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_dui_2026_current/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
 }
 
 function fitCollectionBounds(
@@ -490,7 +473,6 @@ export default function MapContainer({
   const [mapReadyVersion, setMapReadyVersion] = useState(0);
   const resizeRafRef = useRef<number | null>(null);
   const overlayMapKeysRef = useRef<Set<string>>(new Set());
-  const lastParticelleQuickFilterRef = useRef<ParticelleQuickFilter>("all");
   const gisTilesRevisionRef = useRef<string>(getStoredGisTileRevision());
   const appliedTilesRevisionRef = useRef(gisTilesRevisionRef.current);
   const [gisTilesRevision, setGisTilesRevision] = useState(gisTilesRevisionRef.current);
@@ -539,17 +521,7 @@ export default function MapContainer({
     if (!map || mapReadyVersion === 0) return;
     if (appliedTilesRevisionRef.current === gisTilesRevision) return;
 
-    const setVectorTiles = (sourceId: string, tilesUrl: string) => {
-      const source = map.getSource(sourceId) as VectorTileSource | undefined;
-      source?.setTiles([tilesUrl]);
-    };
-
-    setVectorTiles("distretti-source", buildDistrettiTilesUrl(gisTilesRevision));
-    setVectorTiles("distretti-boundaries-source", buildDistrettiBoundariesTilesUrl(gisTilesRevision));
-    setVectorTiles("particelle-source", buildParticelleTilesUrl(gisTilesRevision));
-    setVectorTiles("delivery-points-source", buildDeliveryPointsTilesUrl(gisTilesRevision));
-    setVectorTiles("irrigation-canals-source", buildIrrigationCanalsTilesUrl(gisTilesRevision));
-    setVectorTiles("dui-2026-source", buildDui2026TilesUrl(gisTilesRevision));
+    setGaiaVectorTiles(map, gisTilesRevision);
     appliedTilesRevisionRef.current = gisTilesRevision;
     map.triggerRepaint();
   }, [gisTilesRevision, mapReadyVersion]);
@@ -620,26 +592,13 @@ export default function MapContainer({
       const source = map.getSource("particelle-source") as
         | VectorTileSource
         | undefined;
-      source?.setTiles([buildParticelleTilesUrl(gisTilesRevisionRef.current)]);
+      source?.setTiles([buildGaiaTilesUrl("cat_particelle_current", gisTilesRevisionRef.current)]);
       map.triggerRepaint();
     };
 
     // I layer GAIA partono appena lo stile è pronto: "load" aspetterebbe anche i tile dello sfondo.
-    // Oltre lo zoom 16 MapLibre ingrandisce i tile già scaricati invece di chiederne di nuovi.
     map.on("style.load", () => {
-      map.addSource("distretti-source", {
-        type: "vector",
-        tiles: [buildDistrettiTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 7,
-        maxzoom: 16,
-      });
-
-      map.addSource("distretti-boundaries-source", {
-        type: "vector",
-        tiles: [buildDistrettiBoundariesTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 7,
-        maxzoom: 16,
-      });
+      addGaiaVectorSources(map, gisTilesRevisionRef.current);
 
       map.addLayer({
         id: "distretti-fill",
@@ -677,33 +636,7 @@ export default function MapContainer({
         },
       });
 
-      map.addSource("particelle-source", {
-        type: "vector",
-        tiles: [buildParticelleTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 10,
-        maxzoom: 16,
-      });
-
-      map.addSource("delivery-points-source", {
-        type: "vector",
-        tiles: [buildDeliveryPointsTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 11,
-        maxzoom: 16,
-      });
-
-      map.addSource("irrigation-canals-source", {
-        type: "vector",
-        tiles: [buildIrrigationCanalsTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 10,
-        maxzoom: 16,
-      });
-
-      map.addSource("dui-2026-source", {
-        type: "vector",
-        tiles: [buildDui2026TilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 10,
-        maxzoom: 16,
-      });
+      addRuoloOverviewLayer(map);
 
       map.addLayer({
         id: "particelle-fill",
@@ -1190,6 +1123,11 @@ export default function MapContainer({
       map.setFilter("particelle-outline", buildParticelleFilter(distretto, particelleQuickFilter));
       map.setFilter("particelle-hitbox", distrettoFilter);
     }
+    updateRuoloOverviewLayer(map, {
+      visible: showParticelleTiles && showParticelleFill && particelleColorMode !== "district_preview",
+      opacity: particelleOpacity,
+      filter: buildRuoloOverviewFilter(distretto, particelleQuickFilter),
+    });
     const deliveryPointFilter = buildDeliveryPointFilter(distretto);
     if (map.getLayer("delivery-points-with-meter")) {
       map.setFilter("delivery-points-with-meter", buildMeterVisibilityFilter(distretto, true));
@@ -1200,15 +1138,6 @@ export default function MapContainer({
     if (map.getLayer("irrigation-canals-line")) {
       map.setFilter("irrigation-canals-line", deliveryPointFilter);
     }
-
-    if (
-      particelleQuickFilter !== "all" &&
-      lastParticelleQuickFilterRef.current !== particelleQuickFilter &&
-      map.getZoom() < PARTICELLE_MIN_ZOOM
-    ) {
-      map.easeTo({ zoom: PARTICELLE_MIN_ZOOM, duration: 650 });
-    }
-    lastParticelleQuickFilterRef.current = particelleQuickFilter;
 
     const highlight = mapLayers?.highlightSelected ?? true;
     if (map.getLayer("particelle-selected-outline")) {

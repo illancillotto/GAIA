@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal, engine
 from app.core.logging import configure_logging
 from app.models.section_permission import Section
+from app.modules.catasto.services.ruolo_overview import ruolo_overview_refresher
 from app.modules.gis.bootstrap import ensure_gis_platform_catalog
 from app.modules.gis.territorio_bootstrap import ensure_territorio_gis_catalog
 from app.scripts.bootstrap_sections import ensure_default_sections
@@ -97,12 +98,20 @@ async def lifespan(_: FastAPI):
     _ensure_gis_catalog_on_startup()
     yield
 
+
+@asynccontextmanager
+async def lifespan_with_jobs(fastapi_app: FastAPI):
+    # Avvio applicativo e lavori periodici del backend restano separati.
+    async with lifespan(fastapi_app), ruolo_overview_refresher(SessionLocal, enabled=settings.app_env != "test"):
+        yield
+
+
 app = FastAPI(
     title=settings.project_name,
     version=settings.app_version,
     docs_url="/docs",
     redoc_url="/redoc",
-    lifespan=lifespan,
+    lifespan=lifespan_with_jobs,
 )
 
 allowed_origins = [

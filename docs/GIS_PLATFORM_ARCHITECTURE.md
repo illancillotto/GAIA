@@ -311,9 +311,10 @@ con form JSON per gli editor, diff payload leggibile e azioni approvative.
 
 All'avvio backend `ensure_catasto_gis_catalog` registra in modo idempotente i
 layer Catasto gia pubblicati da PostGIS/Martin nel catalogo centrale:
-`cat_particelle_current`, `cat_distretti`, `cat_distretti_boundaries`,
-`cat_delivery_points_current`, `cat_irrigation_canals_current` e
-`cat_dui_2026_current`.
+`cat_particelle_current`, `cat_particelle_ruolo_overview` (aree a ruolo per gli
+zoom 8-12, ricalcolate dal backend quando cambiano i dati del ruolo), `cat_distretti`,
+`cat_distretti_boundaries`, `cat_delivery_points_current`,
+`cat_irrigation_canals_current` e `cat_dui_2026_current`.
 
 Il seed usa `workspace=catasto`, `domain_module=catasto`, `source_type=postgis`,
 `official_source=postgis` e `martin_layer_id` uguale al `layer_id` in

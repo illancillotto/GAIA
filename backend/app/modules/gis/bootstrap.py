@@ -11,7 +11,6 @@ from app.modules.gis.models import GisLayer, GisLayerPermission
 from app.modules.gis.schemas import GisAccessLevel
 from app.modules.gis.services import ACCESS_LEVEL_FLAGS
 
-
 CATASTO_WORKSPACE = "catasto"
 CATASTO_DOMAIN_MODULE = "catasto"
 RIORDINO_WORKSPACE = "riordino"
@@ -30,6 +29,16 @@ CATASTO_GIS_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "minzoom": 13,
         "maxzoom": 20,
         "primary_use": "parcel_lookup",
+    },
+    {
+        "name": "cat_particelle_ruolo_overview",
+        "title": "Aree a ruolo (vista da lontano)",
+        "description": "Particelle a ruolo fuse per distretto, pubblicate da Martin per gli zoom 8-12.",
+        "postgis_table": "cat_particelle_ruolo_overview",
+        "geometry_type": "POLYGON",
+        "minzoom": 8,
+        "maxzoom": 12,
+        "primary_use": "ruolo_overview",
     },
     {
         "name": "cat_distretti",
