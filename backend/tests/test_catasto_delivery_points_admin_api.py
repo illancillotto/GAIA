@@ -35,12 +35,12 @@ from app.modules.catasto.routes import delivery_points_admin as delivery_points_
 from app.modules.catasto.services import delivery_points_config as delivery_points_config_service
 from app.modules.catasto.services import gis_tile_cache as gis_tile_cache_service
 
-
 SQLALCHEMY_DATABASE_URL = "sqlite://"
 GIS_TILE_LAYERS = [
     "cat_distretti",
     "cat_distretti_boundaries",
     "cat_particelle_current",
+    "cat_particelle_ruolo_overview",
     "cat_delivery_points_current",
     "cat_irrigation_canals_current",
     "cat_dui_2026_current",

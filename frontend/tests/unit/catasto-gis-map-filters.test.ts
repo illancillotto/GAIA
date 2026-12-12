@@ -9,10 +9,22 @@ import {
   buildParticelleFillOpacity,
   buildParticelleFilter,
   buildParticelleOutlineColor,
+  buildRuoloOverviewFilter,
   shouldShowDeliveryPointLayer,
 } from "@/components/catasto/gis/map-filters";
 
 describe("catasto GIS particelle quick filters", () => {
+  test("le aree a ruolo da lontano seguono distretto e filtro rapido", () => {
+    expect(buildRuoloOverviewFilter(null, "all")).toBeNull();
+    expect(buildRuoloOverviewFilter("8", "all")).toEqual(["==", ["get", "num_distretto"], "8"]);
+    expect(buildRuoloOverviewFilter(null, "ruolo")).toEqual(["==", ["get", "tipo"], "ruolo"]);
+    expect(buildRuoloOverviewFilter("8", "ruolo_inferito")).toEqual([
+      "all",
+      ["==", ["get", "num_distretto"], "8"],
+      ["==", ["get", "tipo"], "inferito"],
+    ]);
+  });
+
   test("Tutte does not add ruolo filters", () => {
     expect(buildParticelleFilter(null, "all")).toBeNull();
     expect(buildParticelleFilter("12", "all")).toEqual(["==", ["get", "num_distretto"], "12"]);

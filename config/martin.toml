@@ -79,6 +79,25 @@ postgres:
         ha_ruolo: bool
         ha_ruolo_inferito: bool
 
+    cat_particelle_ruolo_overview:
+      schema: public
+      # Particelle a ruolo fuse per distretto: la mappa le disegna da lontano (zoom 8-12),
+      # dove i tile delle particelle singole sarebbero troppo pesanti.
+      table: cat_particelle_ruolo_overview
+      layer_id: cat_particelle_ruolo_overview
+      srid: 4326
+      geometry_column: geometry
+      id_column: ~
+      minzoom: 8
+      maxzoom: 12
+      extent: 4096
+      buffer: 64
+      clip_geom: true
+      geometry_type: POLYGON
+      properties:
+        num_distretto: text
+        tipo: text
+
     cat_delivery_points_current:
       schema: public
       table: cat_delivery_points_current
