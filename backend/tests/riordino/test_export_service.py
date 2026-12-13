@@ -206,3 +206,29 @@ def test_export_missing_practice_is_404(monkeypatch: pytest.MonkeyPatch, exporte
         exporter(Mock(), PRACTICE_ID)
     assert error.value.status_code == 404
     assert error.value.detail == "Practice not found"
+
+
+def test_summary_rows_follow_phase_then_step_order_and_skip_empty_phases(
+    practice: SimpleNamespace,
+) -> None:
+    first = practice.phases[0].steps[0]
+    second = SimpleNamespace(
+        **{**vars(first), "code": "STEP-2", "branch": "", "outcome_code": "", "skip_reason": ""}
+    )
+    third = SimpleNamespace(**{**vars(first), "code": "STEP-3"})
+    practice.phases[0].steps.append(second)
+    practice.phases.append(SimpleNamespace(phase_code="EMPTY", status="open", steps=[]))
+    practice.phases.append(SimpleNamespace(phase_code="LAST", status="closed", steps=[third]))
+    rows = export_service.build_practice_summary_rows(practice)
+    assert [(row["phase_code"], row["phase_status"], row["step_code"]) for row in rows] == [
+        ("PHASE", "open", "STEP"),
+        ("PHASE", "open", "STEP-2"),
+        ("LAST", "closed", "STEP-3"),
+    ]
+    assert [(row["branch"], row["outcome_code"], row["skip_reason"]) for row in rows] == [
+        ("", "", "")
+    ] * 3
+    assert all(
+        row["documents_count"] == row["checklist_total"] == row["checklist_checked"] == 0
+        for row in rows
+    )

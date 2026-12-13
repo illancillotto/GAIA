@@ -24,35 +24,33 @@ def _get_practice(db: Session, practice_id: UUID) -> RiordinoPractice:
 
 
 def build_practice_summary_rows(practice: RiordinoPractice) -> list[dict[str, object]]:
-    rows: list[dict[str, object]] = []
-    for phase in practice.phases:
-        for step in phase.steps:
-            rows.append(
-                {
-                    "practice_code": practice.code,
-                    "practice_title": practice.title,
-                    "municipality": practice.municipality,
-                    "grid_code": practice.grid_code,
-                    "lot_code": practice.lot_code,
-                    "practice_status": practice.status,
-                    "phase_code": phase.phase_code,
-                    "phase_status": phase.status,
-                    "step_code": step.code,
-                    "step_title": step.title,
-                    "step_status": step.status,
-                    "is_required": step.is_required,
-                    "branch": step.branch or "",
-                    "is_decision": step.is_decision,
-                    "outcome_code": step.outcome_code or "",
-                    "skip_reason": step.skip_reason or "",
-                    "documents_count": len([document for document in step.documents if document.deleted_at is None]),
-                    "checklist_total": len(step.checklist_items),
-                    "checklist_checked": len([item for item in step.checklist_items if item.is_checked]),
-                    "started_at": step.started_at.isoformat() if step.started_at else "",
-                    "completed_at": step.completed_at.isoformat() if step.completed_at else "",
-                }
-            )
-    return rows
+    return [
+        {
+            "practice_code": practice.code,
+            "practice_title": practice.title,
+            "municipality": practice.municipality,
+            "grid_code": practice.grid_code,
+            "lot_code": practice.lot_code,
+            "practice_status": practice.status,
+            "phase_code": phase.phase_code,
+            "phase_status": phase.status,
+            "step_code": step.code,
+            "step_title": step.title,
+            "step_status": step.status,
+            "is_required": step.is_required,
+            "branch": step.branch or "",
+            "is_decision": step.is_decision,
+            "outcome_code": step.outcome_code or "",
+            "skip_reason": step.skip_reason or "",
+            "documents_count": len([document for document in step.documents if document.deleted_at is None]),
+            "checklist_total": len(step.checklist_items),
+            "checklist_checked": len([item for item in step.checklist_items if item.is_checked]),
+            "started_at": step.started_at.isoformat() if step.started_at else "",
+            "completed_at": step.completed_at.isoformat() if step.completed_at else "",
+        }
+        for phase in practice.phases
+        for step in phase.steps
+    ]
 
 
 def export_practice_summary_csv(db: Session, practice_id: UUID) -> tuple[bytes, str]:
