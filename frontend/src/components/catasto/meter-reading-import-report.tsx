@@ -1,31 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import type { CatMeterReadingImportPreview } from "@/types/catasto";
+
+import { MeterReadingImportIssueRow } from "./meter-reading-import-issue-row";
+import { useMeterReadingImportIssueFilters } from "./use-meter-reading-import-issue-filters";
 
 export type MeterReadingImportReportItem = {
   filename: string;
   preview: CatMeterReadingImportPreview;
 };
-
-function readStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
-}
-
-function ValidationStatusBadge({ status }: { status: string }) {
-  const tone =
-    status === "error"
-      ? "bg-rose-100 text-rose-800"
-      : status === "warning"
-        ? "bg-amber-100 text-amber-800"
-        : "bg-emerald-100 text-emerald-800";
-  const label = status === "error" ? "Errore" : status === "warning" ? "Warning" : "Valida";
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${tone}`}>{label}</span>;
-}
 
 function MeterReadingImportIssuesModal({
   item,
@@ -34,26 +19,7 @@ function MeterReadingImportIssuesModal({
   item: MeterReadingImportReportItem;
   onClose: () => void;
 }) {
-  const [statusFilter, setStatusFilter] = useState<"all" | "valid" | "warning" | "error">("all");
-  const issueRows = useMemo(
-    () => item.preview.items.filter((row) => row.validation_status !== "valid" || row.validation_messages.length > 0),
-    [item],
-  );
-  const filteredRows = useMemo(() => {
-    if (statusFilter === "all") {
-      return issueRows;
-    }
-    return item.preview.items.filter((row) => row.validation_status === statusFilter);
-  }, [item.preview.items, issueRows, statusFilter]);
-  const filterCounts = useMemo(
-    () => ({
-      all: issueRows.length,
-      valid: item.preview.items.filter((row) => row.validation_status === "valid").length,
-      warning: item.preview.items.filter((row) => row.validation_status === "warning").length,
-      error: item.preview.items.filter((row) => row.validation_status === "error").length,
-    }),
-    [item.preview.items, issueRows],
-  );
+  const filters = useMeterReadingImportIssueFilters(item);
   const filterOptions: Array<{ value: "all" | "valid" | "warning" | "error"; label: string }> = [
     { value: "all", label: "Tutti i problemi" },
     { value: "valid", label: "Valide" },
@@ -82,7 +48,7 @@ function MeterReadingImportIssuesModal({
         <div className="overflow-y-auto px-6 py-5">
           <div className="mb-4 flex flex-wrap gap-2">
             {filterOptions.map((option) => {
-              const active = statusFilter === option.value;
+              const active = filters.statusFilter === option.value;
               return (
                 <button
                   key={option.value}
@@ -92,9 +58,9 @@ function MeterReadingImportIssuesModal({
                       : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
                   }`}
                   type="button"
-                  onClick={() => setStatusFilter(option.value)}
+                  onClick={() => filters.setStatusFilter(option.value)}
                 >
-                  {option.label} ({filterCounts[option.value]})
+                  {option.label} ({filters.filterCounts[option.value]})
                 </button>
               );
             })}
@@ -106,61 +72,14 @@ function MeterReadingImportIssuesModal({
             </div>
           ) : null}
 
-          {filteredRows.length === 0 ? (
+          {filters.filteredRows.length === 0 ? (
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-800">
-              {statusFilter === "all" ? "Nessun warning o errore su questo file." : "Nessuna riga trovata per il filtro selezionato."}
+              {filters.statusFilter === "all" ? "Nessun warning o errore su questo file." : "Nessuna riga trovata per il filtro selezionato."}
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredRows.map((row) => (
-                <div key={`${item.filename}-${row.row_number}`} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
-                  {(() => {
-                    const sharedSubjects = readStringArray(row.data?.shared_meter_subject_labels);
-                    const taxCodes = readStringArray(row.data?.tax_code_candidates);
-
-                    return (
-                      <>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        Riga {row.row_number}
-                        {row.punto_consegna ? ` · ${row.punto_consegna}` : ""}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {row.subject_display_name ?? row.codice_fiscale_normalizzato ?? row.codice_fiscale ?? "Soggetto non risolto"}
-                      </p>
-                    </div>
-                    <ValidationStatusBadge status={row.validation_status} />
-                  </div>
-                  {sharedSubjects.length > 0 ? (
-                    <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-900">
-                      <p className="font-semibold">Soggetti candidati</p>
-                      <p className="mt-1">{sharedSubjects.join(", ")}</p>
-                      {taxCodes.length > 0 ? <p className="mt-1 text-xs text-emerald-800">CF/P.IVA rilevati: {taxCodes.join(" · ")}</p> : null}
-                    </div>
-                  ) : null}
-                  <div className="mt-3 space-y-2">
-                    {row.validation_messages.map((message, index) => (
-                      <div
-                        key={`${row.row_number}-${message.code}-${index}`}
-                        className={`rounded-xl px-3 py-2 text-sm ${
-                          message.level === "error"
-                            ? "bg-rose-100 text-rose-900"
-                            : message.level === "warning"
-                              ? "bg-amber-100 text-amber-900"
-                              : "bg-slate-100 text-slate-800"
-                        }`}
-                      >
-                        <span className="font-semibold">{message.code}</span>
-                        {message.field ? ` · ${message.field}` : ""}
-                        {`: ${message.message}`}
-                      </div>
-                    ))}
-                  </div>
-                      </>
-                    );
-                  })()}
-                </div>
+              {filters.filteredRows.map((row) => (
+                <MeterReadingImportIssueRow key={`${item.filename}-${row.row_number}`} row={row} />
               ))}
             </div>
           )}

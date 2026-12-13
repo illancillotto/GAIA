@@ -367,6 +367,153 @@ describe("DistrettiIndiciTable model", () => {
   });
 });
 
+function makeDistretto(num: string, overrides: Partial<CatIndiceGroupSummary["distretti"][number]> = {}) {
+  return {
+    distretto_id: `d-${num}`,
+    num_distretto: num,
+    nome_distretto: `Distretto ${num}`,
+    indice_key: "canaletta",
+    indice_label: "Canaletta",
+    hectares_reference: "10.5",
+    ...overrides,
+  };
+}
+
+function makeAnalytics(key: string, seed: number): CatIndiceGroupSummary["distretti_analytics"][number] {
+  return {
+    key,
+    label: `${key} label`,
+    particelle_count: seed,
+    ruolo_particelle_count: seed + 1,
+    particelle_con_anagrafica_count: seed + 2,
+    superficie_irrigata_ha: `${seed}.25`,
+    importo_stimato: "999",
+    importo_ruolo: `${seed}0.5`,
+    importo_ruolo_manutenzione: `${seed}1`,
+    importo_ruolo_irrigazione: `${seed}2`,
+    importo_ruolo_istituzionale: `${seed}3`,
+  };
+}
+
+function expectedRow(indiceKey: string, indiceLabel: string, num: string, seed: number | null, nome = `Distretto ${num}`) {
+  return {
+    indiceKey,
+    indiceLabel,
+    num,
+    nome,
+    haRiferimento: 10.5,
+    particelle: seed ?? 0,
+    aRuolo: seed == null ? 0 : seed + 1,
+    conAnagrafica: seed == null ? 0 : seed + 2,
+    supIrrigata: seed == null ? 0 : Number(`${seed}.25`),
+    importoRuolo: seed == null ? 0 : Number(`${seed}0.5`),
+    importoRuoloManutenzione: seed == null ? 0 : Number(`${seed}1`),
+    importoRuoloIrrigazione: seed == null ? 0 : Number(`${seed}2`),
+    importoRuoloIstituzionale: seed == null ? 0 : Number(`${seed}3`),
+  };
+}
+
+const ROW_KEYS = [
+  "indiceKey",
+  "indiceLabel",
+  "num",
+  "nome",
+  "haRiferimento",
+  "particelle",
+  "aRuolo",
+  "conAnagrafica",
+  "supIrrigata",
+  "importoRuolo",
+  "importoRuoloManutenzione",
+  "importoRuoloIrrigazione",
+  "importoRuoloIstituzionale",
+];
+
+describe("buildDistrettoTableRows characterization", () => {
+  test("keeps num_distretto shape and matches analytics for every district code variant", () => {
+    const canaletta = makeGroup({
+      indice_key: "canaletta",
+      indice_label: "Canaletta",
+      distretti: ["8", "11", "18", "293", ""].map((num) => makeDistretto(num)),
+      distretti_analytics: [makeAnalytics("08", 1), makeAnalytics("11", 2), makeAnalytics("18", 3), makeAnalytics("29c", 4), makeAnalytics("", 5)],
+    });
+    const alta = makeGroup({
+      indice_key: "alta_pressione",
+      indice_label: "Alta pressione",
+      distretti: ["08", "291", "292", " 8 ", "FD2"].map((num) => makeDistretto(num, { indice_key: "alta_pressione" })),
+      distretti_analytics: [makeAnalytics("08", 6), makeAnalytics("29a", 7), makeAnalytics("292", 8), makeAnalytics("fd2", 9)],
+    });
+
+    const rows = buildDistrettoTableRows([canaletta, alta]);
+
+    expect(rows).toEqual([
+      expectedRow("canaletta", "Canaletta", "8", 1),
+      expectedRow("alta_pressione", "Alta pressione", "08", 6),
+      expectedRow("alta_pressione", "Alta pressione", " 8 ", 6),
+      expectedRow("canaletta", "Canaletta", "11", 2),
+      expectedRow("canaletta", "Canaletta", "18", 3),
+      expectedRow("alta_pressione", "Alta pressione", "291", 7),
+      expectedRow("alta_pressione", "Alta pressione", "292", null),
+      expectedRow("canaletta", "Canaletta", "293", 4),
+      expectedRow("alta_pressione", "Alta pressione", "FD2", 9),
+      expectedRow("canaletta", "Canaletta", "", 5),
+    ]);
+    for (const row of rows) {
+      expect(Object.keys(row)).toEqual(ROW_KEYS);
+    }
+  });
+
+  test("defaults missing analytics, null names, null hectares and null analytics fields", () => {
+    const nullAnalytics = {
+      ...makeAnalytics("18", 1),
+      particelle_count: null,
+      ruolo_particelle_count: null,
+      particelle_con_anagrafica_count: null,
+      superficie_irrigata_ha: null,
+      importo_ruolo: null,
+      importo_ruolo_manutenzione: null,
+      importo_ruolo_irrigazione: null,
+      importo_ruolo_istituzionale: null,
+    } as unknown as CatIndiceGroupSummary["distretti_analytics"][number];
+    const rows = buildDistrettoTableRows([
+      makeGroup({
+        distretti: [
+          makeDistretto("18", { nome_distretto: null, hectares_reference: null }),
+          makeDistretto("fd7", { hectares_reference: "0" }),
+        ],
+        distretti_analytics: [nullAnalytics, makeAnalytics("8", 3)],
+      }),
+      makeGroup({ distretti: [makeDistretto("8")], distretti_analytics: [] }),
+    ]);
+
+    expect(rows).toEqual([
+      expectedRow("alta_pressione", "Alta pressione", "8", null),
+      { ...expectedRow("alta_pressione", "Alta pressione", "18", null, "—"), haRiferimento: null },
+      { ...expectedRow("alta_pressione", "Alta pressione", "FD7", null, "Distretto fd7"), haRiferimento: 0 },
+    ]);
+    expect(buildDistrettoTableRows([])).toEqual([]);
+  });
+
+  test("throws on a null num_distretto and summarizes no rows to ordered zero totals", () => {
+    const broken = makeGroup({ distretti: [makeDistretto("8", { num_distretto: null as unknown as string })] });
+
+    expect(() => buildDistrettoTableRows([broken])).toThrow(TypeError);
+    const totals = summarizeDistrettoRows([]);
+    expect(totals).toEqual({
+      haRiferimento: 0,
+      particelle: 0,
+      aRuolo: 0,
+      conAnagrafica: 0,
+      supIrrigata: 0,
+      importoRuolo: 0,
+      importoRuoloManutenzione: 0,
+      importoRuoloIrrigazione: 0,
+      importoRuoloIstituzionale: 0,
+    });
+    expect(Object.keys(totals)).toEqual(ROW_KEYS.slice(4));
+  });
+});
+
 describe("DistrettiIndiciTable UI", () => {
   let createObjectUrl: ReturnType<typeof vi.fn>;
   let revokeObjectUrl: ReturnType<typeof vi.fn>;

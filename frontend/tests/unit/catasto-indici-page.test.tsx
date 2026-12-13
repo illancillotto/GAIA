@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import CatastoIndiciPage from "@/components/catasto/statistiche/indici-view";
@@ -38,6 +38,77 @@ vi.mock("recharts", () => {
     Cell: () => <div />,
   };
 });
+
+function breakdown(key: string, label: string, ruoloParticelle: number, superficieHa: string, importoRuolo: string) {
+  return {
+    key,
+    label,
+    particelle_count: ruoloParticelle,
+    ruolo_particelle_count: ruoloParticelle,
+    particelle_con_anagrafica_count: 0,
+    superficie_irrigata_ha: superficieHa,
+    importo_stimato: "0",
+    importo_ruolo: importoRuolo,
+    importo_ruolo_manutenzione: "0",
+    importo_ruolo_irrigazione: "0",
+    importo_ruolo_istituzionale: "0",
+  };
+}
+
+function rankingOverview(reliable: boolean) {
+  return {
+    anno_riferimento: 2025,
+    total_distretti: 4,
+    total_particelle: 9,
+    available_colture: [],
+    items: [
+      {
+        indice_key: "canaletta",
+        indice_label: "Canaletta",
+        sort_order: 30,
+        distretti_count: 4,
+        particelle_count: 9,
+        ruolo_particelle_count: 9,
+        particelle_con_anagrafica_count: 0,
+        particelle_senza_ruolo_count: 0,
+        particelle_senza_anagrafica_count: 9,
+        superficie_catastale_mq: "0",
+        superficie_irrigata_ha: "3",
+        importo_stimato: "0",
+        importo_ruolo: "1000",
+        importo_ruolo_manutenzione: "0",
+        importo_ruolo_irrigazione: "0",
+        importo_ruolo_istituzionale: "0",
+        ruolo_metrics_reliable: reliable,
+        ruolo_metrics_valid_count: 9,
+        ruolo_metrics_invalid_count: 0,
+        ruolo_metrics_warning: null,
+        hectares_reference_total: null,
+        distretti: [],
+        comuni: [breakdown("095038", "Terralba", 12345, "12.34", "250"), breakdown("095012", "Oristano", 2, "0.5", "900")],
+        distretti_analytics: [
+          breakdown("8", "8 · Pauli Bingias", 3, "1.25", "100"),
+          breakdown("291", "291 · Terralba Sud", 1, "0.75", "700"),
+          breakdown("08", "08 · Pauli Bingias", 2, "2", "50"),
+          breakdown("292", "292 · Terralba Nord", 4, "1", "20"),
+          breakdown("293", "293 · Terralba Est", 5, "1", "10"),
+          breakdown("18", "18 · Escluso dal top", 6, "1", "5"),
+        ],
+        colture: [],
+      },
+    ],
+  };
+}
+
+function rankingRows(title: string) {
+  const card = screen.getByText(title).closest("div.rounded-3xl") as HTMLElement;
+  return within(card)
+    .queryAllByText(/^\d+\. /)
+    .map((labelNode) => {
+      const row = labelNode.closest("div.rounded-2xl") as HTMLElement;
+      return Array.from(row.querySelectorAll("p")).map((node) => node.textContent?.replace(/\s+/g, " "));
+    });
+}
 
 describe("Catasto indici page", () => {
   beforeEach(() => {
@@ -479,5 +550,120 @@ describe("Catasto indici page", () => {
     expect(screen.getByRole("heading", { name: "Non classificato" })).toBeInTheDocument();
     expect(screen.getByText(/raggruppamenti fuori quadro/)).toBeInTheDocument();
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+  });
+
+  test("keeps comuni and distretti rankings in API order with reliable ruolo metrics", async () => {
+    mocks.catastoGetIndiciOverview.mockResolvedValue(rankingOverview(true));
+
+    render(<CatastoIndiciPage />);
+
+    expect(await screen.findByRole("heading", { name: "Canaletta" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Caricamento quadro distretti...")).not.toBeInTheDocument());
+
+    expect(rankingRows("Top comuni")).toEqual([
+      ["1. Terralba", "12.345 a ruolo · 12,3 ha", "250 €"],
+      ["2. Oristano", "2 a ruolo · 0,5 ha", "900 €"],
+    ]);
+    expect(rankingRows("Top distretti")).toEqual([
+      ["1. 8 · Pauli Bingias", "3 a ruolo · 1,3 ha", "100 €"],
+      ["2. 291 · Terralba Sud", "1 a ruolo · 0,8 ha", "700 €"],
+      ["3. 08 · Pauli Bingias", "2 a ruolo · 2,0 ha", "50 €"],
+      ["4. 292 · Terralba Nord", "4 a ruolo · 1,0 ha", "20 €"],
+      ["5. 293 · Terralba Est", "5 a ruolo · 1,0 ha", "10 €"],
+    ]);
+    const distrettiCard = screen.getByText("Top distretti").closest("div.rounded-3xl") as HTMLElement;
+    expect(within(distrettiCard).getByText("Top 5")).toBeInTheDocument();
+    expect(within(distrettiCard).queryByText(/Escluso dal top/)).not.toBeInTheDocument();
+  });
+
+  test("marks comuni and distretti rankings as unreliable when ruolo metrics are suspended", async () => {
+    mocks.catastoGetIndiciOverview.mockResolvedValue(rankingOverview(false));
+
+    render(<CatastoIndiciPage />);
+
+    expect(await screen.findByText("Dati ruolo non affidabili")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Caricamento quadro distretti...")).not.toBeInTheDocument());
+
+    expect(rankingRows("Top comuni")).toEqual([
+      ["1. Terralba", "12.345 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["2. Oristano", "2 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+    ]);
+    expect(rankingRows("Top distretti")).toEqual([
+      ["1. 8 · Pauli Bingias", "3 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["2. 291 · Terralba Sud", "1 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["3. 08 · Pauli Bingias", "2 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["4. 292 · Terralba Nord", "4 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+      ["5. 293 · Terralba Est", "5 a ruolo · superficie ruolo non affidabile", "Dato non affidabile"],
+    ]);
+  });
+
+  test.each([
+    {
+      name: "reliable ruolo metrics with reference hectares",
+      overview: { ...rankingOverview(true), items: [{ ...rankingOverview(true).items[0], hectares_reference_total: "6", particelle_con_anagrafica_count: 3 }] },
+      cards: [
+        ["Particelle", "9", "Particelle correnti nell'indice"],
+        ["Sup. irrigata", "3,0 ha", "Somma dalle righe ruolo collegate"],
+        ["Importo ruolo", "1000 €", "Manut. 0 € · Irrig. 0 € · Ist. 0 €"],
+        ["Ha riferimento", "6,0 ha", "Valore dal quadro distretti fornito"],
+        ["EUR / ha medio", "333 €", "Importo ruolo medio per ettaro irrigato"],
+        ["Ha / particella", "0,3 ha", "Media sulle 9 particelle con ruolo"],
+        ["Copertura anagrafica", "33,3%", "3 particelle con anagrafica collegata"],
+        ["Ha ruolo / riferimento", "50,0%", "Rapporto tra ettari irrigati e quadro di riferimento distretti"],
+      ],
+    },
+    {
+      name: "reliable ruolo metrics without importo, ruolo particelle or reference",
+      overview: { ...rankingOverview(true), items: [{ ...rankingOverview(true).items[0], importo_ruolo: "0", ruolo_particelle_count: 0 }] },
+      cards: [
+        ["Particelle", "9", "Particelle correnti nell'indice"],
+        ["Sup. irrigata", "3,0 ha", "Somma dalle righe ruolo collegate"],
+        ["Importo ruolo", "0 €", "Manut. 0 € · Irrig. 0 € · Ist. 0 €"],
+        ["Ha riferimento", "—", "Valore dal quadro distretti fornito"],
+        ["EUR / ha medio", "—", "Importo ruolo medio per ettaro irrigato"],
+        ["Ha / particella", "—", "Media sulle 0 particelle con ruolo"],
+        ["Copertura anagrafica", "0,0%", "0 particelle con anagrafica collegata"],
+        ["Ha ruolo / riferimento", "—", "Rapporto tra ettari irrigati e quadro di riferimento distretti"],
+      ],
+    },
+    {
+      name: "unreliable ruolo metrics",
+      overview: { ...rankingOverview(false), items: [{ ...rankingOverview(false).items[0], hectares_reference_total: "6", ruolo_metrics_invalid_count: 4 }] },
+      cards: [
+        ["Particelle", "9", "Particelle correnti nell'indice"],
+        ["Sup. irrigata", "Dato non affidabile", "Valore sospeso: dataset ruolo 2025 incoerente"],
+        ["Importo ruolo", "Dato non affidabile", "Dipende dalle righe ruolo non affidabili"],
+        ["Ha riferimento", "6,0 ha", "Valore dal quadro distretti fornito"],
+        ["EUR / ha medio", "—", "Non calcolabile su dataset ruolo non affidabile"],
+        ["Ha / particella", "—", "Dato sospeso su 4 righe incoerenti"],
+        ["Copertura anagrafica", "—", "0 particelle con anagrafica collegata"],
+        ["Ha ruolo / riferimento", "—", "Non calcolabile su dataset ruolo non affidabile"],
+      ],
+    },
+    {
+      name: "no selected indice",
+      overview: { ...rankingOverview(true), items: [] },
+      cards: [
+        ["Particelle", "0", "Particelle correnti nell'indice"],
+        ["Sup. irrigata", "Dato non affidabile", "Valore sospeso: dataset ruolo 2025 incoerente"],
+        ["Importo ruolo", "Dato non affidabile", "Dipende dalle righe ruolo non affidabili"],
+        ["Ha riferimento", "—", "Valore dal quadro distretti fornito"],
+        ["EUR / ha medio", "—", "Non calcolabile su dataset ruolo non affidabile"],
+        ["Ha / particella", "—", "Dato sospeso su 0 righe incoerenti"],
+        ["Copertura anagrafica", "—", "0 particelle con anagrafica collegata"],
+        ["Ha ruolo / riferimento", "—", "Non calcolabile su dataset ruolo non affidabile"],
+      ],
+    },
+  ])("renders the selection detail cards for $name", async ({ overview, cards }) => {
+    mocks.catastoGetIndiciOverview.mockResolvedValue(overview);
+
+    render(<CatastoIndiciPage />);
+
+    await waitFor(() => expect(screen.queryByText("Caricamento quadro distretti...")).not.toBeInTheDocument());
+    const detail = screen.getByText("Dettaglio selezione").closest("article") as HTMLElement;
+    const rendered = Array.from(detail.querySelectorAll(".metric-card")).map((card) =>
+      Array.from(card.querySelectorAll("p")).map((node) => node.textContent?.replace(/\s+/g, " ")),
+    );
+    expect(rendered).toEqual(cards);
   });
 });

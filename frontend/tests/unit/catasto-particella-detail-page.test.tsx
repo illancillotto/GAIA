@@ -309,6 +309,25 @@ describe("CatastoParticellaDetailPage", () => {
     expect(mocks.catastoGetParticellaUtenze).toHaveBeenCalledWith("token", "parcel-1");
   });
 
+  test("keeps the current year when the fallback year is the current year", async () => {
+    mocks.catastoGetParticellaUtenze.mockImplementation((_token, _id, params) => Promise.resolve(params ? [] : [{ ...linkedUtenza, anno_campagna: currentYear }]));
+    mocks.catastoGetParticellaAnomalie.mockImplementation((_token, _id, params) => Promise.resolve(params ? [] : [{ ...openAnomalia, anno_campagna: 2023 }]));
+
+    render(<CatastoParticellaDetailPage />);
+
+    expect(await screen.findByRole("heading", { name: "Fg.14 Part.82 Sub.3" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toHaveValue(String(currentYear));
+    expect(mocks.catastoGetParticella).toHaveBeenCalledOnce();
+    expect(mocks.catastoGetParticellaUtenze.mock.calls).toEqual([
+      ["token", "parcel-1", { anno: currentYear }],
+      ["token", "parcel-1"],
+    ]);
+    expect(mocks.catastoGetParticellaAnomalie.mock.calls).toEqual([
+      ["token", "parcel-1", { anno: currentYear }],
+      ["token", "parcel-1"],
+    ]);
+  });
+
   test("keeps the current year when no fallback data exists", async () => {
     mocks.catastoGetParticellaUtenze.mockResolvedValue([]);
     mocks.catastoGetParticellaAnomalie.mockResolvedValue([]);

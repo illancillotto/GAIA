@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { describeCatastoAnomalia, explainCatastoAnomalia } from "@/lib/catasto-anomalie";
+import { type CatastoAnomaliaExplanation, describeCatastoAnomalia, explainCatastoAnomalia } from "@/lib/catasto-anomalie";
 
 type AnomaliaLike = {
   tipo: string;
@@ -87,59 +87,62 @@ export function CatastoAnomaliaExplainer({
               </div>
             </div>
 
-            <div className="space-y-5 overflow-y-auto bg-[#f6f8f6] px-6 py-6">
-              <section className="rounded-2xl border border-[#d9dfd6] bg-white p-5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Spiegazione semplice</p>
-                <p className="mt-2 text-base font-semibold text-slate-950">{explanation.summary}</p>
-                <p className="mt-3 text-sm leading-6 text-slate-600">{explanation.whyItHappened}</p>
-              </section>
-
-              <section className="rounded-2xl border border-[#d9dfd6] bg-white p-5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Dettaglio rilevato</p>
-                <p className="mt-2 text-sm leading-6 text-slate-700">{describeCatastoAnomalia(anomalia)}</p>
-              </section>
-
-              {explanation.calculations.length > 0 ? (
-                <section className="rounded-2xl border border-[#d9dfd6] bg-white p-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Numeri del controllo</p>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    {explanation.calculations.map((item) => (
-                      <div key={item.label} className="rounded-2xl bg-slate-50 p-4">
-                        <p className="text-xs uppercase tracking-[0.16em] text-slate-400">{item.label}</p>
-                        <p className="mt-2 text-xl font-semibold text-slate-600">{item.value}</p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-
-              <section className="rounded-2xl border border-[#d9dfd6] bg-white p-5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Cosa verificare</p>
-                <div className="mt-4 space-y-3">
-                  {explanation.checks.map((check) => (
-                    <div key={check} className="rounded-2xl bg-emerald-50/70 px-4 py-3 text-sm text-slate-700">
-                      {check}
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              {explanation.resolutionTips.length > 0 ? (
-                <section className="rounded-2xl border border-[#d9dfd6] bg-white p-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Come si risolve di solito</p>
-                  <div className="mt-4 space-y-3">
-                    {explanation.resolutionTips.map((tip) => (
-                      <div key={tip} className="rounded-2xl bg-amber-50/70 px-4 py-3 text-sm text-slate-700">
-                        {tip}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-            </div>
+            <CatastoAnomaliaExplanationBody anomalia={anomalia} explanation={explanation} />
           </div>
         </div>
       ) : null}
     </>
+  );
+}
+
+function CatastoAnomaliaExplanationBody({ anomalia, explanation }: { anomalia: AnomaliaLike; explanation: CatastoAnomaliaExplanation }) {
+  return (
+    <div className="space-y-5 overflow-y-auto bg-[#f6f8f6] px-6 py-6">
+      <section className="rounded-2xl border border-[#d9dfd6] bg-white p-5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Spiegazione semplice</p>
+        <p className="mt-2 text-base font-semibold text-slate-950">{explanation.summary}</p>
+        <p className="mt-3 text-sm leading-6 text-slate-600">{explanation.whyItHappened}</p>
+      </section>
+
+      <section className="rounded-2xl border border-[#d9dfd6] bg-white p-5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Dettaglio rilevato</p>
+        <p className="mt-2 text-sm leading-6 text-slate-700">{describeCatastoAnomalia(anomalia)}</p>
+      </section>
+
+      {explanation.calculations.length > 0 ? (
+        <section className="rounded-2xl border border-[#d9dfd6] bg-white p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">Numeri del controllo</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {explanation.calculations.map((item) => (
+              <div key={item.label} className="rounded-2xl bg-slate-50 p-4">
+                <p className="text-xs uppercase tracking-[0.16em] text-slate-400">{item.label}</p>
+                <p className="mt-2 text-xl font-semibold text-slate-600">{item.value}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <ExplainerNoteSection title="Cosa verificare" items={explanation.checks} tone="bg-emerald-50/70" />
+
+      {explanation.resolutionTips.length > 0 ? (
+        <ExplainerNoteSection title="Come si risolve di solito" items={explanation.resolutionTips} tone="bg-amber-50/70" />
+      ) : null}
+    </div>
+  );
+}
+
+function ExplainerNoteSection({ title, items, tone }: { title: string; items: string[]; tone: string }) {
+  return (
+    <section className="rounded-2xl border border-[#d9dfd6] bg-white p-5">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7d68]">{title}</p>
+      <div className="mt-4 space-y-3">
+        {items.map((item) => (
+          <div key={item} className={`rounded-2xl ${tone} px-4 py-3 text-sm text-slate-700`}>
+            {item}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

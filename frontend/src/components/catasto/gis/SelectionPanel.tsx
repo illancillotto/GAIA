@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { ParticellaDetailDialog } from "@/components/catasto/anagrafica/ParticellaDetailDialog";
+import { optionalNumberText, surfaceMqText } from "@/lib/presentation";
 import type { CatAnagraficaMatch } from "@/types/catasto";
 import type { ParticellaGisSummary } from "@/types/gis";
 
@@ -12,38 +13,39 @@ interface SelectionPanelProps {
   nTotale: number;
 }
 
+function toAnagraficaMatch(selected: ParticellaGisSummary): CatAnagraficaMatch {
+  return {
+    particella_id: selected.id,
+    unit_id: null,
+    comune_id: null,
+    comune: selected.nome_comune ?? null,
+    cod_comune_capacitas: selected.cod_comune_capacitas ?? null,
+    codice_catastale: selected.codice_catastale ?? null,
+    foglio: selected.foglio ?? "",
+    particella: selected.particella ?? "",
+    subalterno: selected.subalterno ?? null,
+    num_distretto: selected.num_distretto ?? null,
+    nome_distretto: selected.nome_distretto ?? null,
+    superficie_mq: optionalNumberText(selected.superficie_mq),
+    superficie_grafica_mq: optionalNumberText(selected.superficie_grafica_mq),
+    presente_in_catasto_consorzio: false,
+    utenza_latest: null,
+    cert_com: null,
+    cert_pvc: null,
+    cert_fra: null,
+    cert_ccs: null,
+    stato_ruolo: null,
+    stato_cnc: null,
+    intestatari: [],
+    anomalie_count: 0,
+    anomalie_top: [],
+    note: null,
+  };
+}
+
 export default function SelectionPanel({ particelle, truncated, nTotale }: SelectionPanelProps) {
   const [selected, setSelected] = useState<ParticellaGisSummary | null>(null);
-  const match = useMemo<CatAnagraficaMatch | null>(() => {
-    if (!selected) return null;
-    return {
-      particella_id: selected.id,
-      unit_id: null,
-      comune_id: null,
-      comune: selected.nome_comune ?? null,
-      cod_comune_capacitas: selected.cod_comune_capacitas ?? null,
-      codice_catastale: selected.codice_catastale ?? null,
-      foglio: selected.foglio ?? "",
-      particella: selected.particella ?? "",
-      subalterno: selected.subalterno ?? null,
-      num_distretto: selected.num_distretto ?? null,
-      nome_distretto: selected.nome_distretto ?? null,
-      superficie_mq: selected.superficie_mq != null ? String(selected.superficie_mq) : null,
-      superficie_grafica_mq: selected.superficie_grafica_mq != null ? String(selected.superficie_grafica_mq) : null,
-      presente_in_catasto_consorzio: false,
-      utenza_latest: null,
-      cert_com: null,
-      cert_pvc: null,
-      cert_fra: null,
-      cert_ccs: null,
-      stato_ruolo: null,
-      stato_cnc: null,
-      intestatari: [],
-      anomalie_count: 0,
-      anomalie_top: [],
-      note: null,
-    };
-  }, [selected]);
+  const match = useMemo<CatAnagraficaMatch | null>(() => (selected ? toAnagraficaMatch(selected) : null), [selected]);
 
   if (particelle.length === 0) return null;
 
@@ -64,7 +66,7 @@ export default function SelectionPanel({ particelle, truncated, nTotale }: Selec
                   {particella.cfm || `${particella.codice_catastale ?? ""}-${particella.foglio}/${particella.particella}`}
                 </div>
                 <div className="truncate text-gray-400">
-                  {(particella.superficie_mq ?? particella.superficie_grafica_mq)?.toLocaleString("it-IT") ?? "-"} mq -{" "}
+                  {surfaceMqText(particella)} mq -{" "}
                   {particella.num_distretto || "-"}
                 </div>
               {particella.utenza_cf || particella.utenza_denominazione ? (

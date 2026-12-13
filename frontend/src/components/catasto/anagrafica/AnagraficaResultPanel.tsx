@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { FolderIcon, SearchIcon } from "@/components/ui/icons";
-import type { CatAnagraficaMatch } from "@/types/catasto";
+import type { CatAnagraficaMatch, CatAnagraficaUtenzaSummary } from "@/types/catasto";
 import { ParticellaDetailDialog } from "@/components/catasto/anagrafica/ParticellaDetailDialog";
 
 function formatHaFromMq(value: string | number | null | undefined): string {
@@ -13,6 +13,48 @@ function formatHaFromMq(value: string | number | null | undefined): string {
   const mq = typeof value === "number" ? value : Number(value);
   const ha = (Number.isFinite(mq) ? mq : 0) / 10_000;
   return `${new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(ha)} ha`;
+}
+
+function CardSection({ title, spacing, children }: { title: string; spacing: string; children: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-gray-100 bg-white p-3">
+      <p className="text-[10px] font-medium uppercase tracking-widest text-gray-400">{title}</p>
+      <div className={`mt-2 ${spacing} text-sm text-gray-700`}>{children}</div>
+    </div>
+  );
+}
+
+function LabeledValue({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <p>
+      <span className="text-gray-500">{label}</span> {children}
+    </p>
+  );
+}
+
+function UtenzaSection({ utenza }: { utenza: CatAnagraficaUtenzaSummary | null }) {
+  return (
+    <CardSection title="Utenza" spacing="space-y-1">
+      {!utenza ? (
+        <p className="text-gray-500">Nessuna utenza collegata trovata per la particella.</p>
+      ) : (
+        <>
+          <LabeledValue label="ID utenza:">{utenza.id}</LabeledValue>
+          <LabeledValue label="CCO:">{utenza.cco ?? "—"}</LabeledValue>
+          <LabeledValue label="Denominazione:">{utenza.denominazione ?? "—"}</LabeledValue>
+          <LabeledValue label="Anno:">{utenza.anno_campagna ?? "—"}</LabeledValue>
+          <LabeledValue label="Distretto:">
+            {utenza.num_distretto ?? "—"} {utenza.nome_distretto ? `(${utenza.nome_distretto})` : ""}
+          </LabeledValue>
+          <LabeledValue label="Sup. irrigabile:">{formatHaFromMq(utenza.sup_irrigabile_mq)}</LabeledValue>
+          <LabeledValue label="CF:">{utenza.codice_fiscale ?? "—"}</LabeledValue>
+          <LabeledValue label="Anomalie:">
+            {utenza.ha_anomalie ? <span className="font-medium text-amber-700">Sì</span> : <span className="text-gray-700">No</span>}
+          </LabeledValue>
+        </>
+      )}
+    </CardSection>
+  );
 }
 
 export function AnagraficaResultPanel({
@@ -67,7 +109,6 @@ export function AnagraficaResultPanel({
       {matches.map((m) => {
         const ref = `Fg.${m.foglio} Part.${m.particella}${m.subalterno ? ` Sub.${m.subalterno}` : ""}`;
         const intestatari = m.intestatari ?? [];
-        const utenza = m.utenza_latest;
         return (
           <article key={m.particella_id} className="panel-card">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -98,79 +139,30 @@ export function AnagraficaResultPanel({
             </div>
 
             <div className="mt-4 grid gap-3 md:grid-cols-3">
-              <div className="rounded-xl border border-gray-100 bg-white p-3">
-                <p className="text-[10px] font-medium uppercase tracking-widest text-gray-400">Catasto</p>
-                <div className="mt-2 space-y-1 text-sm text-gray-700">
-                  <p>
-                    <span className="text-gray-500">Sup. catastale:</span> {formatHaFromMq(m.superficie_mq)}
-                  </p>
-                  <p>
-                    <span className="text-gray-500">Sup. grafica:</span> {formatHaFromMq(m.superficie_grafica_mq)}
-                  </p>
-                  <p>
-                    <span className="text-gray-500">Nome distretto:</span> {m.nome_distretto ?? "—"}
-                  </p>
-                </div>
-              </div>
+              <CardSection title="Catasto" spacing="space-y-1">
+                <LabeledValue label="Sup. catastale:">{formatHaFromMq(m.superficie_mq)}</LabeledValue>
+                <LabeledValue label="Sup. grafica:">{formatHaFromMq(m.superficie_grafica_mq)}</LabeledValue>
+                <LabeledValue label="Nome distretto:">{m.nome_distretto ?? "—"}</LabeledValue>
+              </CardSection>
 
-              <div className="rounded-xl border border-gray-100 bg-white p-3">
-                <p className="text-[10px] font-medium uppercase tracking-widest text-gray-400">Anagrafica</p>
-                <div className="mt-2 space-y-2 text-sm text-gray-700">
-                  {intestatari.length === 0 ? (
-                    <p className="text-gray-500">Nessun intestatario disponibile nel dataset proprietari oggi collegato.</p>
-                  ) : (
-                    <ul className="list-disc pl-5">
-                      {intestatari.slice(0, 8).map((i) => (
-                        <li key={i.id}>
-                          <span className="font-medium">
-                            {(i.denominazione ?? i.ragione_sociale ?? [i.cognome, i.nome].filter(Boolean).join(" ")) || "—"}
-                          </span>{" "}
-                          <span className="text-gray-500">({i.codice_fiscale})</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
+              <CardSection title="Anagrafica" spacing="space-y-2">
+                {intestatari.length === 0 ? (
+                  <p className="text-gray-500">Nessun intestatario disponibile nel dataset proprietari oggi collegato.</p>
+                ) : (
+                  <ul className="list-disc pl-5">
+                    {intestatari.slice(0, 8).map((i) => (
+                      <li key={i.id}>
+                        <span className="font-medium">
+                          {(i.denominazione ?? i.ragione_sociale ?? [i.cognome, i.nome].filter(Boolean).join(" ")) || "—"}
+                        </span>{" "}
+                        <span className="text-gray-500">({i.codice_fiscale})</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardSection>
 
-              <div className="rounded-xl border border-gray-100 bg-white p-3">
-                <p className="text-[10px] font-medium uppercase tracking-widest text-gray-400">Utenza</p>
-                <div className="mt-2 space-y-1 text-sm text-gray-700">
-                  {!utenza ? (
-                    <p className="text-gray-500">Nessuna utenza collegata trovata per la particella.</p>
-                  ) : (
-                    <>
-                      <p>
-                        <span className="text-gray-500">ID utenza:</span> {utenza.id}
-                      </p>
-                      <p>
-                        <span className="text-gray-500">CCO:</span> {utenza.cco ?? "—"}
-                      </p>
-                      <p>
-                        <span className="text-gray-500">Denominazione:</span> {utenza.denominazione ?? "—"}
-                      </p>
-                      <p>
-                        <span className="text-gray-500">Anno:</span> {utenza.anno_campagna ?? "—"}
-                      </p>
-                      <p>
-                        <span className="text-gray-500">Distretto:</span> {utenza.num_distretto ?? "—"} {utenza.nome_distretto ? `(${utenza.nome_distretto})` : ""}
-                      </p>
-                      <p>
-                        <span className="text-gray-500">Sup. irrigabile:</span> {formatHaFromMq(utenza.sup_irrigabile_mq)}
-                      </p>
-                      <p>
-                        <span className="text-gray-500">CF:</span> {utenza.codice_fiscale ?? "—"}
-                      </p>
-                      <p>
-                        <span className="text-gray-500">Anomalie:</span>{" "}
-                        <span className={utenza.ha_anomalie ? "font-medium text-amber-700" : "text-gray-700"}>
-                          {utenza.ha_anomalie ? "Sì" : "No"}
-                        </span>
-                      </p>
-                    </>
-                  )}
-                </div>
-              </div>
+              <UtenzaSection utenza={m.utenza_latest} />
             </div>
 
             <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm text-gray-700">

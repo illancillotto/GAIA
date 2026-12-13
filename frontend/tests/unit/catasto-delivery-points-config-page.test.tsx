@@ -402,6 +402,61 @@ describe("Catasto delivery points config page", () => {
     });
   }, 10000);
 
+  test("shows the polled failure detail, stops polling and re-enables the import", async () => {
+    mocks.getConfig.mockResolvedValue({
+      root_path: "/mnt/nas/current",
+      expected_with_meter_dir: "with-meter",
+      expected_without_meter_dir: "without-meter",
+      updated_by: "admin",
+      updated_at: "2026-07-06T10:00:00Z",
+    });
+    mocks.runImport.mockResolvedValue({
+      job_id: "00000000-0000-0000-0000-000000000008",
+      status: "pending",
+      root_path: "/mnt/nas/current",
+      requested_by: "admin",
+      error_message: null,
+      points_processed: null,
+      canals_processed: null,
+      meter_readings_linked: null,
+      meter_readings_unlinked: null,
+      started_at: null,
+      completed_at: null,
+      created_at: "2026-07-06T10:00:00Z",
+      updated_at: "2026-07-06T10:00:00Z",
+    });
+    mocks.getImportJob.mockResolvedValue({
+      job_id: "00000000-0000-0000-0000-000000000008",
+      status: "failed",
+      root_path: "/mnt/nas/current",
+      requested_by: "admin",
+      error_message: "Shapefile distretto 08 non leggibile.",
+      points_processed: null,
+      canals_processed: null,
+      meter_readings_linked: null,
+      meter_readings_unlinked: null,
+      started_at: "2026-07-06T10:00:00Z",
+      completed_at: "2026-07-06T10:01:00Z",
+      created_at: "2026-07-06T10:00:00Z",
+      updated_at: "2026-07-06T10:01:00Z",
+    });
+
+    render(<CatastoDeliveryPointsConfigPage />);
+
+    await screen.findByDisplayValue("/mnt/nas/current");
+    fireEvent.click(screen.getByRole("button", { name: "Importa dal NAS" }));
+
+    await screen.findByRole("button", { name: "Import in corso..." });
+    await waitFor(() => expect(screen.getByText("Shapefile distretto 08 non leggibile.")).toBeInTheDocument(), {
+      timeout: 4500,
+    });
+    expect(screen.getByRole("button", { name: "Importa dal NAS" })).toBeEnabled();
+    expect(screen.queryByText(/Import punti di consegna in corso/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Punti processati")).not.toBeInTheDocument();
+    expect(mocks.getImportJob).toHaveBeenCalledTimes(1);
+    expect(mocks.getImportJob).toHaveBeenCalledWith("token-123", "00000000-0000-0000-0000-000000000008");
+  }, 10000);
+
   test("shows generic polling error for non-error failures", async () => {
     mocks.getConfig.mockResolvedValue({
       root_path: "/mnt/nas/current",
@@ -729,5 +784,44 @@ describe("Catasto delivery points config page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Importa dal NAS" }));
 
     await screen.findByText("Errore import punti di consegna.");
+  });
+
+  test("renders completed import counters in order with their labels and it-IT formatting", async () => {
+    mocks.getConfig.mockResolvedValue({
+      root_path: "/mnt/nas/current",
+      expected_with_meter_dir: "with-meter",
+      expected_without_meter_dir: "without-meter",
+      updated_by: "admin",
+      updated_at: "2026-07-06T10:00:00Z",
+    });
+    mocks.runImport.mockResolvedValue({
+      job_id: "00000000-0000-0000-0000-000000000007",
+      status: "completed",
+      root_path: "/mnt/nas/current",
+      requested_by: "admin",
+      error_message: null,
+      points_processed: 12345,
+      canals_processed: null,
+      meter_readings_linked: 7,
+      meter_readings_unlinked: 10010,
+      started_at: "2026-07-06T10:00:00Z",
+      completed_at: "2026-07-06T10:01:00Z",
+      created_at: "2026-07-06T10:00:00Z",
+      updated_at: "2026-07-06T10:01:00Z",
+    });
+
+    render(<CatastoDeliveryPointsConfigPage />);
+
+    await screen.findByDisplayValue("/mnt/nas/current");
+    fireEvent.click(screen.getByRole("button", { name: "Importa dal NAS" }));
+
+    await screen.findByText("Punti processati");
+    const cards = screen.getAllByRole("article").map((card) => Array.from(card.children).map((node) => node.textContent));
+    expect(cards).toEqual([
+      ["Punti processati", "12.345"],
+      ["Canali processati", "0"],
+      ["Letture collegate", "7"],
+      ["Letture non collegate", "10.010"],
+    ]);
   });
 });

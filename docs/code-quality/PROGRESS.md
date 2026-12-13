@@ -12982,3 +12982,35 @@ Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a q
 - **Test e lint:** vitest completo verde, `tsc` ed ESLint puliti.
 - **Testi:** i testi visibili sono solo spostati.
 - **Test instabile:** `operazioni-mezzi-page-r862` è fallito una volta sotto l'instrumentazione della copertura e poi è passato in tre esecuzioni ripetute.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Catasto frontend
+
+È la quinta tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `07c8dc07` | tranche |
+| --- | --- | --- |
+| Errori nel frontend Catasto | 142 | 77 |
+| Avvisi nel frontend Catasto | 163 | 206 |
+| Errori nella sezione Utenze «Domande irrigue» | 5 | 0 |
+| Errori totali di progetto | 1.687 | 1.617 |
+
+**Entrano**
+- Il refactoring dei file sotto `app/catasto` e `components/catasto`.
+- `components/utenze/utenze-domanda-irrigua-card.tsx` e la sezione Utenze che lo usa: la card è condivisa con `domande-irrigue-parts`.
+- `optionalNumberText` e `surfaceMqText` in `lib/presentation.ts`.
+
+**Restano a main**
+- GIS Catasto, statistiche e indici, già tenuti a main nell'integrazione, sono rimasti invariati. I file che la campagna ne aveva estratto non entrano: sono 26 file orfani, compreso un ciclo di due file nei Distretti che si importavano solo a vicenda.
+- `meter-readings-table.tsx`, per un'identità ambigua di `Program<anonymous>`, e `anomalie/page.tsx`, per una regressione LOC di `Program<anonymous>`. Restano a main con i loro file estratti.
+
+**Test**
+- Restano fuori `catasto-drilldown-kpi-selectors`, che legge lo spec e2e nella versione della campagna, e i due test dei moduli GIS orfani.
+- `presentation.test.ts` prende i casi della campagna, tranne `optionalNumber`, che non entra.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sugli 82 file runtime modificati.
+- **Test e typecheck:** vitest completo verde con 9.204 test, `tsc` pulito.
+- **ESLint:** nessun errore, avvisi identici a main.
+- **Testi:** i testi visibili sono solo spostati.
+- **Test instabile:** `operazioni-mezzi-page-r862` fallisce saltuariamente sotto l'instrumentazione della copertura e passa nella suite normale.

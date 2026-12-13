@@ -17,6 +17,10 @@ export type SchedaTerritorialeState = {
   generate: () => void;
 };
 
+function rejectionMessage(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
 export function useSchedaTerritoriale(
   token: string | null,
   parcelId: string | null,
@@ -36,7 +40,7 @@ export function useSchedaTerritoriale(
     const timer = window.setTimeout(() => {
       void getGisSchedaTerritoriale(token, sheet.id)
         .then(setSheet)
-        .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+        .catch((reason: unknown) => setError(rejectionMessage(reason)));
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [sheet, token]);
@@ -45,7 +49,7 @@ export function useSchedaTerritoriale(
     if (!token || sheet?.status !== "completed") return;
     void downloadGisSchedaTerritoriale(token, sheet.id)
       .then((blob) => setDownloadUrl(URL.createObjectURL(blob)))
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+      .catch((reason: unknown) => setError(rejectionMessage(reason)));
   }, [sheet, token]);
 
   useEffect(() => () => { if (downloadUrl) URL.revokeObjectURL(downloadUrl); }, [downloadUrl]);
@@ -61,7 +65,7 @@ export function useSchedaTerritoriale(
       setDownloadUrl(null);
       void createGisSchedaTerritoriale(token, parcelId)
         .then(setSheet)
-        .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+        .catch((reason: unknown) => setError(rejectionMessage(reason)));
     },
   };
 }
