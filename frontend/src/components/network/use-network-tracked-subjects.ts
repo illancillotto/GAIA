@@ -2,17 +2,21 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { useAppShellContext } from "@/components/layout/app-shell-context";
 import { createNetworkTrackedSubject, listNetworkTrackedSubjects } from "@/lib/api";
+import { canAccessNetworkTracking } from "@/lib/network-tracking-access";
 import type { NetworkTrackedSubject, NetworkTrackedSubjectCreateInput } from "@/types/api";
 
 export function useNetworkTrackedSubjects(token: string, windowHours: number, active = true) {
+  const { currentUser } = useAppShellContext();
+  const canTrack = canAccessNetworkTracking(currentUser);
   const [trackedSubjects, setTrackedSubjects] = useState<NetworkTrackedSubject[]>([]);
   const [trackingError, setTrackingError] = useState<string | null>(null);
   const [trackingBusyKey, setTrackingBusyKey] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadTrackedSubjects() {
-      if (!active) {
+      if (!active || !canTrack) {
         setTrackedSubjects([]);
         setTrackingError(null);
         return;
@@ -27,7 +31,7 @@ export function useNetworkTrackedSubjects(token: string, windowHours: number, ac
     }
 
     void loadTrackedSubjects();
-  }, [active, token, windowHours]);
+  }, [active, canTrack, token, windowHours]);
 
   const trackedSubjectMap = useMemo(
     () =>

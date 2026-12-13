@@ -8,6 +8,10 @@ from app.api.deps import require_active_user, require_role
 from app.core.database import get_db
 from app.core.datetime_compat import UTC
 from app.models.application_user import ApplicationUser
+from app.modules.network.alert_visibility import (
+    ensure_alert_update_allowed,
+    visible_alerts_for_user,
+)
 from app.modules.network.models import (
     NetworkFirewall,
 )
@@ -19,6 +23,7 @@ from app.modules.network.router.helpers.firewalls import (
     _serialize_firewall_event,
     _serialize_firewall_metric,
 )
+from app.modules.network.router.helpers.tracking_visibility import _hide_tracking_ids_for_non_admin
 from app.modules.network.schemas import (
     NetworkAlertResponse,
     NetworkAlertUpdateRequest,
@@ -61,7 +66,7 @@ def get_alerts(
     severity: str | None = Query(default=None),
 ) -> list[NetworkAlertResponse]:
     _require_network_module(current_user)
-    return [_serialize_alert(item) for item in list_network_alerts(db, status_filter, severity)]
+    return [_serialize_alert(item) for item in visible_alerts_for_user(list_network_alerts(db, status_filter, severity), current_user)]
 
 
 @router.get("/firewalls", response_model=list[NetworkFirewallResponse])
@@ -112,7 +117,7 @@ def get_firewall_events(
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[NetworkFirewallEventResponse]:
     _require_network_module(current_user)
-    return [_serialize_firewall_event(item, db) for item in list_network_firewall_events(db, firewall_id=firewall_id, severity=severity, limit=limit)]
+    return _hide_tracking_ids_for_non_admin([_serialize_firewall_event(item, db) for item in list_network_firewall_events(db, firewall_id=firewall_id, severity=severity, limit=limit)], current_user)
 
 
 @router.get("/firewalls/{firewall_id}/metrics", response_model=list[NetworkFirewallMetricResponse])
@@ -168,7 +173,7 @@ def post_sophos_syslog(
         management_ip=payload.management_ip,
         observed_at=payload.observed_at,
     )
-    return _serialize_firewall_event(event, db)
+    return _hide_tracking_ids_for_non_admin(_serialize_firewall_event(event, db), current_user)
 
 
 @router.patch("/alerts/{alert_id}", response_model=NetworkAlertResponse)
@@ -179,16 +184,12 @@ def patch_alert(
     db: Annotated[Session, Depends(get_db)],
 ) -> NetworkAlertResponse:
     _require_network_module(current_user)
-    assigned_to_user_id = payload.assigned_to_user_id
-    if assigned_to_user_id is not None:
-        assigned_user = db.get(ApplicationUser, assigned_to_user_id)
-        if assigned_user is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assigned user not found")
+    ensure_alert_update_allowed(db, alert_id, payload.assigned_to_user_id, current_user)
     alert = update_network_alert(
         db,
         alert_id,
         status=payload.status,
-        assigned_to_user_id=assigned_to_user_id,
+        assigned_to_user_id=payload.assigned_to_user_id,
         verification_status=payload.verification_status,
         verification_notes=payload.verification_notes,
     )
