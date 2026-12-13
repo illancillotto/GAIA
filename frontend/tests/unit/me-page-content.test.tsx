@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import MePageContent from "@/app/me/me-page-content";
@@ -253,5 +253,109 @@ describe("MePageContent", () => {
 
     await waitFor(() => expect(mocks.getMePresenzeDailyRecord).toHaveBeenCalledWith("token", "compiled"));
     expect(await screen.findByRole("heading", { name: "mer 05/08/2026" })).toBeInTheDocument();
+  });
+  test("shows the error of the current period load", async () => {
+    mocks.isAuthError.mockReturnValue(false);
+    mocks.getMeSummary.mockRejectedValue(new Error("servizio non raggiungibile"));
+
+    render(<MePageContent />);
+
+    expect(await screen.findByText("servizio non raggiungibile")).toBeInTheDocument();
+    expect(screen.queryByText("Caricamento")).not.toBeInTheDocument();
+  });
+
+  describe("superseded period loads", () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      let reject!: (reason: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    function meStatus(username: string) {
+      return { module: "me", enabled: true, username, capabilities: { presenze: true, operazioni: false, network: false }, message: "" };
+    }
+
+    test("drops a stale status response before loading its sections", async () => {
+      const statuses: Array<ReturnType<typeof deferred<ReturnType<typeof meStatus>>>> = [];
+      mocks.getMeStatus.mockImplementation(() => {
+        const entry = deferred<ReturnType<typeof meStatus>>();
+        statuses.push(entry);
+        return entry.promise;
+      });
+
+      render(<MePageContent />);
+      await waitFor(() => expect(statuses).toHaveLength(1));
+      fireEvent.click(screen.getByRole("button", { name: "Mese precedente" }));
+      await waitFor(() => expect(statuses).toHaveLength(2));
+
+      await act(async () => {
+        statuses[1].resolve(meStatus("utente.luglio"));
+      });
+      await waitFor(() => expect(screen.queryByText("Caricamento")).not.toBeInTheDocument());
+      await act(async () => {
+        statuses[0].resolve(meStatus("utente.agosto"));
+      });
+
+      expect(screen.getByText("utente.luglio")).toBeInTheDocument();
+      expect(screen.queryByText("utente.agosto")).not.toBeInTheDocument();
+      expect(mocks.getMeSummary).toHaveBeenCalledTimes(1);
+      expect(mocks.getMeSummary).toHaveBeenCalledWith("token", { periodStart: "2026-07-01", periodEnd: "2026-07-31" });
+    });
+
+    test("ignores stale section data and keeps loading until the current period completes", async () => {
+      const current = await mocks.getMeSummary();
+      const summaries = new Map<string, ReturnType<typeof deferred<typeof current>>>();
+      mocks.getMeSummary.mockImplementation((_token: string, { periodStart }: { periodStart: string }) => {
+        const entry = deferred<typeof current>();
+        summaries.set(periodStart, entry);
+        return entry.promise;
+      });
+
+      render(<MePageContent />);
+      await waitFor(() => expect(summaries.has("2026-08-01")).toBe(true));
+      fireEvent.click(screen.getByRole("button", { name: "Mese precedente" }));
+      await waitFor(() => expect(summaries.has("2026-07-01")).toBe(true));
+
+      await act(async () => {
+        summaries.get("2026-08-01")?.resolve(current);
+      });
+      expect(screen.getByText("Caricamento")).toBeInTheDocument();
+
+      await act(async () => {
+        summaries.get("2026-07-01")?.resolve(current);
+      });
+      expect(screen.queryByText("Caricamento")).not.toBeInTheDocument();
+    });
+
+    test("hides a stale failure and keeps loading until the current period completes", async () => {
+      const current = await mocks.getMeSummary();
+      const summaries = new Map<string, ReturnType<typeof deferred<typeof current>>>();
+      mocks.getMeSummary.mockImplementation((_token: string, { periodStart }: { periodStart: string }) => {
+        const entry = deferred<typeof current>();
+        summaries.set(periodStart, entry);
+        return entry.promise;
+      });
+
+      render(<MePageContent />);
+      await waitFor(() => expect(summaries.has("2026-08-01")).toBe(true));
+      fireEvent.click(screen.getByRole("button", { name: "Mese precedente" }));
+      await waitFor(() => expect(summaries.has("2026-07-01")).toBe(true));
+
+      await act(async () => {
+        summaries.get("2026-08-01")?.reject(new Error("agosto offline"));
+      });
+      expect(screen.queryByText("agosto offline")).not.toBeInTheDocument();
+      expect(screen.getByText("Caricamento")).toBeInTheDocument();
+
+      await act(async () => {
+        summaries.get("2026-07-01")?.resolve(current);
+      });
+      expect(screen.queryByText("agosto offline")).not.toBeInTheDocument();
+      expect(screen.queryByText("Caricamento")).not.toBeInTheDocument();
+    });
   });
 });
