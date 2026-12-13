@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.api.deps import require_active_user
+from app.api.deps import require_admin_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.network.models import (
@@ -49,7 +49,7 @@ router = APIRouter()
 
 @router.get("/tracking", response_model=list[NetworkTrackedSubjectResponse])
 def get_tracked_subjects(
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
     db: Annotated[Session, Depends(get_db)],
     include_inactive: bool = Query(default=False),
     include_inferred: bool = Query(default=False),
@@ -108,7 +108,7 @@ def get_tracked_subjects(
 @router.post("/tracking", response_model=NetworkTrackedSubjectResponse, status_code=status.HTTP_201_CREATED)
 def create_tracked_subject(
     payload: NetworkTrackedSubjectCreateRequest,
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> NetworkTrackedSubjectResponse:
     _require_network_module(current_user)
@@ -197,7 +197,7 @@ def _reactivate_tracked_subject(
 def patch_tracked_subject(
     subject_id: int,
     payload: NetworkTrackedSubjectUpdateRequest,
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> NetworkTrackedSubjectResponse:
     _require_network_module(current_user)
@@ -216,7 +216,7 @@ def patch_tracked_subject(
 @router.get("/tracking/{subject_id}/activities", response_model=NetworkTrackedSubjectActivitySummary)
 def get_tracked_subject_activities(
     subject_id: int,
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
     db: Annotated[Session, Depends(get_db)],
     window_hours: int = Query(default=168, ge=1, le=24 * 30),
     limit: int = Query(default=25, ge=1, le=200),
@@ -230,7 +230,7 @@ def get_tracked_subject_activities(
 
 @router.get("/detection-watchlist", response_model=list[NetworkDetectionWatchlistRuleRead])
 def get_detection_watchlist(
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> list[NetworkDetectionWatchlistRuleRead]:
     _require_network_module(current_user)
@@ -248,7 +248,7 @@ def get_detection_watchlist(
 @router.post("/detection-watchlist", response_model=NetworkDetectionWatchlistRuleRead, status_code=status.HTTP_201_CREATED)
 def create_detection_watchlist_rule(
     payload: NetworkDetectionWatchlistRuleCreateRequest,
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> NetworkDetectionWatchlistRuleRead:
     _require_network_module(current_user)
@@ -290,7 +290,7 @@ def create_detection_watchlist_rule(
 def patch_detection_watchlist_rule(
     rule_id: int,
     payload: NetworkDetectionWatchlistRuleUpdateRequest,
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> NetworkDetectionWatchlistRuleRead:
     _require_network_module(current_user)
@@ -308,7 +308,7 @@ def patch_detection_watchlist_rule(
 
 @router.get("/vpn-bypass/summary", response_model=NetworkVpnBypassSummary)
 def get_vpn_bypass_summary(
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
     db: Annotated[Session, Depends(get_db)],
     window_hours: int = Query(default=168, ge=1, le=24 * 30),
 ) -> NetworkVpnBypassSummary:
@@ -412,7 +412,7 @@ def _count_open_bypass_alerts(db: Session, alert_filter: ColumnElement[bool]) ->
 
 @router.get("/vpn-bypass/arp-timeline", response_model=list[NetworkArpTimelineItem])
 def get_vpn_bypass_arp_timeline(
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    current_user: Annotated[ApplicationUser, Depends(require_admin_user)],
     db: Annotated[Session, Depends(get_db)],
     window_hours: int = Query(default=168, ge=1, le=24 * 30),
     limit: int = Query(default=12, ge=1, le=50),

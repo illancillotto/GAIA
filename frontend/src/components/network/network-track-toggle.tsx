@@ -1,6 +1,8 @@
 "use client";
 
+import { useAppShellContext } from "@/components/layout/app-shell-context";
 import { BellIcon } from "@/components/ui/icons";
+import { canAccessNetworkTracking } from "@/lib/network-tracking-access";
 
 type NetworkTrackToggleProps = {
   tracked: boolean;
@@ -11,7 +13,7 @@ type NetworkTrackToggleProps = {
   onClick: () => void;
 };
 
-export function NetworkTrackToggle({
+function NetworkTrackToggleButton({
   tracked,
   label,
   compact = false,
@@ -35,4 +37,10 @@ export function NetworkTrackToggle({
       <span>{busy ? "..." : label || (tracked ? "Tracciato" : "Traccia")}</span>
     </button>
   );
+}
+
+// L'attivazione del tracking e riservata ad admin e super_admin: per gli altri ruoli il toggle non viene reso.
+export function NetworkTrackToggle(props: NetworkTrackToggleProps) {
+  const { currentUser } = useAppShellContext();
+  return canAccessNetworkTracking(currentUser) ? <NetworkTrackToggleButton {...props} /> : null;
 }

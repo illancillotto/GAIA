@@ -280,6 +280,21 @@ describe("NetworkStatisticsPage — admin", () => {
   });
 });
 
+describe("NetworkStatisticsPage — non admin", () => {
+  test.each(["viewer", "hr_manager"])("%s gets statistics without tracking calls or toggles", async (role) => {
+    mocks.role = role;
+    render(<NetworkStatisticsPage />);
+
+    await screen.findByText("Stato rete e anagrafica dispositivi");
+    expect(screen.getByText("Top domini navigati")).toBeInTheDocument();
+    expect(screen.getByText("example.com")).toBeInTheDocument();
+    expect(screen.getByText("pc-01")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Traccia/ })).not.toBeInTheDocument();
+    expect(mocks.listSubjects).not.toHaveBeenCalled();
+    expect(mocks.createSubject).not.toHaveBeenCalled();
+  });
+});
+
 describe("NetworkStatisticsPage — statistics rendering", () => {
   test("renders KPIs, formatted bytes, count lists, timeline and overview notice", async () => {
     render(<NetworkStatisticsPage />);

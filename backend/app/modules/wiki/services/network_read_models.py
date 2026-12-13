@@ -1,15 +1,16 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 import ipaddress
 import re
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.datetime_compat import UTC
 from app.models.application_user import ApplicationUser
-from app.modules.network.models import NetworkDevice, NetworkFirewall, NetworkFirewallEvent
+from app.modules.network.alert_visibility import dashboard_summary_for_user
+from app.modules.network.models import NetworkDevice, NetworkFirewallEvent
 from app.modules.network.services import get_network_dashboard_summary
 from app.modules.network.sophos import list_network_firewalls
 
@@ -42,7 +43,7 @@ def _extract_identifier(question: str) -> str | None:
 
 
 def get_network_dashboard_summary_read_model(db: Session, current_user: ApplicationUser) -> dict[str, object]:
-    return get_network_dashboard_summary(db)
+    return dashboard_summary_for_user(get_network_dashboard_summary(db), db, current_user)
 
 
 def get_network_firewall_summary_read_model(db: Session, current_user: ApplicationUser) -> dict[str, object]:

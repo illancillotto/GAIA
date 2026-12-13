@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_active_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
+from app.modules.network.alert_visibility import alerts_created_visible_to_user
 from app.modules.network.models import (
     NetworkScan,
 )
@@ -108,7 +109,7 @@ def create_scan(
     )
     return NetworkScanTriggerResponse(
         scan=NetworkScanResponse(**scan_payload),
-        devices_upserted=result.devices_upserted, alerts_created=result.alerts_created,
+        devices_upserted=result.devices_upserted, alerts_created=alerts_created_visible_to_user(db, result.scan.id, result.alerts_created, current_user),
     )
 
 

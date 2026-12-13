@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+import { useAppShellContext } from "@/components/layout/app-shell-context";
 import { NetworkModulePage } from "@/components/network/network-module-page";
 import { NetworkStatusBadge } from "@/components/network/network-status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon } from "@/components/ui/icons";
 import { getNetworkAlerts, listNetworkDeviceAssignees, updateNetworkAlert } from "@/lib/api";
+import { canAccessNetworkTracking } from "@/lib/network-tracking-access";
 import type { NetworkAlert, NetworkAssignedUserSummary } from "@/types/api";
 
 type AlertVerificationStatus =
@@ -168,6 +170,71 @@ function AlertCardList({
   );
 }
 
+type KpiTarget = "unassigned" | "investigating" | "confirmed" | "false_positive";
+
+// Gli alert VPN / proxy bypass e ARP sono riservati ad admin e super_admin (decisione B2):
+// per gli altri ruoli il backend non li restituisce e i KPI dedicati non vengono resi.
+function VpnBypassCaseKpis({ alerts, onSelect }: { alerts: NetworkAlert[]; onSelect: (target: KpiTarget) => void }) {
+  const { currentUser } = useAppShellContext();
+  if (!canAccessNetworkTracking(currentUser)) {
+    return null;
+  }
+
+  const vpnBypassAlerts = alerts.filter(
+    (alert) =>
+      alert.alert_type === "VPN_BYPASS_SUSPECTED"
+      || alert.alert_type === "VPN_BYPASS_TRANSIENT_DEVICE"
+      || alert.alert_type === "ARP_EPHEMERAL_DEVICE"
+      || alert.alert_type === "ARP_MAC_CHANGE_SUSPECTED"
+      || alert.alert_type === "ARP_IP_ROTATION_SUSPECTED",
+  );
+  const unassignedVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.assigned_to_user_id === null);
+  const investigatingVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.verification_status === "investigating");
+  const confirmedVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.verification_status === "confirmed");
+  const falsePositiveVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.verification_status === "false_positive");
+
+  return (
+    <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <button
+        type="button"
+        className="panel-card text-left transition hover:-translate-y-0.5 hover:shadow-md bg-[linear-gradient(135deg,#FFF8E6_0%,#FFFFFF_100%)]"
+        onClick={() => onSelect("unassigned")}
+      >
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">Da assegnare</p>
+        <p className="mt-3 text-3xl font-semibold text-gray-900">{unassignedVpnBypassAlerts.length}</p>
+        <p className="mt-2 text-sm text-gray-600">Casi bypass ancora senza owner operativo.</p>
+      </button>
+      <button
+        type="button"
+        className="panel-card text-left transition hover:-translate-y-0.5 hover:shadow-md bg-[linear-gradient(135deg,#EEF7F1_0%,#FFFFFF_100%)]"
+        onClick={() => onSelect("investigating")}
+      >
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">In Investigating</p>
+        <p className="mt-3 text-3xl font-semibold text-gray-900">{investigatingVpnBypassAlerts.length}</p>
+        <p className="mt-2 text-sm text-gray-600">Verifiche aperte su possibili tentativi di bypass.</p>
+      </button>
+      <button
+        type="button"
+        className="panel-card text-left transition hover:-translate-y-0.5 hover:shadow-md bg-[linear-gradient(135deg,#FDECEC_0%,#FFFFFF_100%)]"
+        onClick={() => onSelect("confirmed")}
+      >
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-rose-700">Confirmed</p>
+        <p className="mt-3 text-3xl font-semibold text-gray-900">{confirmedVpnBypassAlerts.length}</p>
+        <p className="mt-2 text-sm text-gray-600">Casi confermati come uso sospetto o bypass reale.</p>
+      </button>
+      <button
+        type="button"
+        className="panel-card text-left transition hover:-translate-y-0.5 hover:shadow-md bg-[linear-gradient(135deg,#F3F4F6_0%,#FFFFFF_100%)]"
+        onClick={() => onSelect("false_positive")}
+      >
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-700">False Positive</p>
+        <p className="mt-3 text-3xl font-semibold text-gray-900">{falsePositiveVpnBypassAlerts.length}</p>
+        <p className="mt-2 text-sm text-gray-600">Segnalazioni archiviate come rumore o traffico atteso.</p>
+      </button>
+    </section>
+  );
+}
+
 function AlertsContent({ token }: { token: string }) {
   const [alerts, setAlerts] = useState<NetworkAlert[]>([]);
   const [assignees, setAssignees] = useState<NetworkAssignedUserSummary[]>([]);
@@ -225,7 +292,7 @@ function AlertsContent({ token }: { token: string }) {
     setDraftNotes((current) => ({ ...current, [alertId]: value }));
   }
 
-  function applyKpiFilter(target: "unassigned" | "investigating" | "confirmed" | "false_positive") {
+  function applyKpiFilter(target: KpiTarget) {
     setTypeFilter("VPN_BYPASS_SUSPECTED");
     if (target === "unassigned") {
       setAssigneeFilter("unassigned");
@@ -269,18 +336,6 @@ function AlertsContent({ token }: { token: string }) {
 
   const activeAlerts = filteredAlerts.filter((alert) => alert.status === "open");
   const archivedAlerts = filteredAlerts.filter((alert) => alert.status === "resolved");
-  const vpnBypassAlerts = filteredAlerts.filter(
-    (alert) =>
-      alert.alert_type === "VPN_BYPASS_SUSPECTED"
-      || alert.alert_type === "VPN_BYPASS_TRANSIENT_DEVICE"
-      || alert.alert_type === "ARP_EPHEMERAL_DEVICE"
-      || alert.alert_type === "ARP_MAC_CHANGE_SUSPECTED"
-      || alert.alert_type === "ARP_IP_ROTATION_SUSPECTED",
-  );
-  const unassignedVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.assigned_to_user_id === null);
-  const investigatingVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.verification_status === "investigating");
-  const confirmedVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.verification_status === "confirmed");
-  const falsePositiveVpnBypassAlerts = vpnBypassAlerts.filter((alert) => alert.verification_status === "false_positive");
 
   return (
     <div className="page-stack">
@@ -291,44 +346,7 @@ function AlertsContent({ token }: { token: string }) {
         </article>
       ) : null}
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <button
-          type="button"
-          className="panel-card text-left transition hover:-translate-y-0.5 hover:shadow-md bg-[linear-gradient(135deg,#FFF8E6_0%,#FFFFFF_100%)]"
-          onClick={() => applyKpiFilter("unassigned")}
-        >
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">Da assegnare</p>
-          <p className="mt-3 text-3xl font-semibold text-gray-900">{unassignedVpnBypassAlerts.length}</p>
-          <p className="mt-2 text-sm text-gray-600">Casi bypass ancora senza owner operativo.</p>
-        </button>
-        <button
-          type="button"
-          className="panel-card text-left transition hover:-translate-y-0.5 hover:shadow-md bg-[linear-gradient(135deg,#EEF7F1_0%,#FFFFFF_100%)]"
-          onClick={() => applyKpiFilter("investigating")}
-        >
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">In Investigating</p>
-          <p className="mt-3 text-3xl font-semibold text-gray-900">{investigatingVpnBypassAlerts.length}</p>
-          <p className="mt-2 text-sm text-gray-600">Verifiche aperte su possibili tentativi di bypass.</p>
-        </button>
-        <button
-          type="button"
-          className="panel-card text-left transition hover:-translate-y-0.5 hover:shadow-md bg-[linear-gradient(135deg,#FDECEC_0%,#FFFFFF_100%)]"
-          onClick={() => applyKpiFilter("confirmed")}
-        >
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-rose-700">Confirmed</p>
-          <p className="mt-3 text-3xl font-semibold text-gray-900">{confirmedVpnBypassAlerts.length}</p>
-          <p className="mt-2 text-sm text-gray-600">Casi confermati come uso sospetto o bypass reale.</p>
-        </button>
-        <button
-          type="button"
-          className="panel-card text-left transition hover:-translate-y-0.5 hover:shadow-md bg-[linear-gradient(135deg,#F3F4F6_0%,#FFFFFF_100%)]"
-          onClick={() => applyKpiFilter("false_positive")}
-        >
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-700">False Positive</p>
-          <p className="mt-3 text-3xl font-semibold text-gray-900">{falsePositiveVpnBypassAlerts.length}</p>
-          <p className="mt-2 text-sm text-gray-600">Segnalazioni archiviate come rumore o traffico atteso.</p>
-        </button>
-      </section>
+      <VpnBypassCaseKpis alerts={filteredAlerts} onSelect={applyKpiFilter} />
 
       <article className="panel-card">
         <div className="mb-4">
