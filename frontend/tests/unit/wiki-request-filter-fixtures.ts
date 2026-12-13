@@ -1,0 +1,176 @@
+import type { WikiRequest } from "@/types/api";
+
+export function makeWikiRequest(overrides: Partial<WikiRequest> & Pick<WikiRequest, "id">): WikiRequest {
+  return {
+    user_question: `Domanda ${overrides.id}`,
+    agent_response: null,
+    category: "support_request",
+    request_type: "help_request",
+    status: "new",
+    priority: "medium",
+    severity: "medium",
+    created_by: null,
+    assigned_to: null,
+    assigned_to_name: null,
+    module_key: null,
+    page_path: null,
+    source_channel: "widget",
+    impact_scope: null,
+    conversation_id: null,
+    context_article: null,
+    context_entity_key: null,
+    dedupe_key: null,
+    canonical_request_id: null,
+    canonical_request_question: null,
+    canonical_request_status: null,
+    desired_outcome: null,
+    observed_behavior: null,
+    expected_behavior: null,
+    resolution_message: null,
+    external_ticket_key: null,
+    external_ticket_url: null,
+    delivery_status: null,
+    delivery_notes: null,
+    last_admin_update_at: null,
+    user_last_viewed_at: null,
+    has_unread_update: false,
+    user_feedback_rating: null,
+    user_feedback_notes: null,
+    user_feedback_submitted_at: null,
+    admin_notes: null,
+    created_at: "2026-06-10T10:00:00Z",
+    updated_at: "2026-06-10T10:00:00Z",
+    ...overrides,
+  };
+}
+
+// Fixed corpus used by both the page-level characterization (original component)
+// and the unit tests of the extracted predicate. Order matters: filtering must be stable.
+export const filterCorpus: WikiRequest[] = [
+  makeWikiRequest({
+    id: "r1",
+    user_question: "Non trovo la funzione Export",
+    agent_response: "Risposta agente",
+    request_type: "help_request",
+    category: "support_request",
+    status: "new",
+    created_by: "Utente.Uno",
+  }),
+  makeWikiRequest({
+    id: "r2",
+    request_type: "feature_request",
+    category: "feature_request",
+    status: "planned",
+    priority: "high",
+    severity: "low",
+    delivery_status: "planned",
+    external_ticket_key: "GAIA-1",
+    module_key: "catasto",
+  }),
+  makeWikiRequest({
+    id: "r3",
+    request_type: "bug_report",
+    category: "bug_report",
+    status: "resolved",
+    priority: "urgent",
+    severity: "critical",
+    delivery_status: "released",
+    external_ticket_url: "https://tracker.example.test/browse/T-2",
+    delivery_notes: "Rilascio Ottobre",
+  }),
+  makeWikiRequest({
+    id: "r4",
+    request_type: "access_issue",
+    category: "question",
+    status: "triaged",
+    priority: "low",
+    severity: "high",
+    delivery_status: "",
+    external_ticket_key: "",
+    external_ticket_url: "",
+    admin_notes: "Nota Interna",
+    assigned_to: "user-7",
+  }),
+  makeWikiRequest({
+    id: "r5",
+    request_type: "data_issue",
+    status: "waiting_user",
+    delivery_status: "in_progress",
+    assigned_to_name: "Mario Rossi",
+    source_channel: "support_page",
+  }),
+  makeWikiRequest({
+    id: "r6",
+    request_type: "other_request",
+    status: "rejected",
+    delivery_status: "wont_do",
+    page_path: "/catasto/particelle",
+  }),
+  makeWikiRequest({
+    id: "r7",
+    request_type: "custom_type",
+    category: "custom_category",
+    status: "investigating",
+    priority: "custom_priority",
+    severity: "custom_severity",
+    delivery_status: "discovery",
+  }),
+];
+
+export type FilterKey = "status" | "category" | "requestType" | "priority" | "severity" | "delivery" | "ticket";
+
+export type FilterCase = {
+  name: string;
+  supportOnly?: boolean;
+  filters?: Partial<Record<FilterKey, string>>;
+  query?: string;
+  expected: string[];
+};
+
+const ALL = ["r1", "r2", "r3", "r4", "r5", "r6", "r7"];
+const SUPPORT = ["r1", "r3", "r4", "r5", "r6"];
+
+export const filterCases: FilterCase[] = [
+  { name: "no filters keeps every item in order", expected: ALL },
+  { name: "status equality", filters: { status: "planned" }, expected: ["r2"] },
+  { name: "category equality", filters: { category: "question" }, expected: ["r4"] },
+  { name: "request type equality", filters: { requestType: "bug_report" }, expected: ["r3"] },
+  { name: "priority equality", filters: { priority: "urgent" }, expected: ["r3"] },
+  { name: "severity equality", filters: { severity: "high" }, expected: ["r4"] },
+  { name: "status without matches", filters: { status: "duplicate" }, expected: [] },
+  { name: "delivery missing keeps null and empty string", filters: { delivery: "missing" }, expected: ["r1", "r4"] },
+  { name: "delivery value equality", filters: { delivery: "planned" }, expected: ["r2"] },
+  { name: "delivery discovery is not missing", filters: { delivery: "discovery" }, expected: ["r7"] },
+  { name: "ticket linked by key or url", filters: { ticket: "linked" }, expected: ["r2", "r3"] },
+  { name: "ticket unlinked treats empty strings as missing", filters: { ticket: "unlinked" }, expected: ["r1", "r4", "r5", "r6", "r7"] },
+  { name: "combined status and ticket", filters: { status: "resolved", ticket: "linked" }, expected: ["r3"] },
+  { name: "combined filters without intersection", filters: { status: "planned", ticket: "unlinked" }, expected: [] },
+  { name: "combined delivery missing and category", filters: { delivery: "missing", category: "support_request" }, expected: ["r1"] },
+  { name: "support scope keeps only support request types", supportOnly: true, expected: SUPPORT },
+  { name: "support scope with feature type yields nothing", supportOnly: true, filters: { requestType: "feature_request" }, expected: [] },
+  { name: "support scope with linked ticket", supportOnly: true, filters: { ticket: "linked" }, expected: ["r3"] },
+  { name: "query is trimmed and case-insensitive", query: "  EXPORT  ", expected: ["r1"] },
+  { name: "whitespace-only query keeps everything", query: "   ", expected: ALL },
+  { name: "query on agent response", query: "risposta agente", expected: ["r1"] },
+  { name: "query spans fields joined by a space", query: "export risposta", expected: ["r1"] },
+  { name: "query on created_by", query: "utente.uno", expected: ["r1"] },
+  { name: "query on admin notes", query: "nota interna", expected: ["r4"] },
+  { name: "query on assigned_to", query: "user-7", expected: ["r4"] },
+  { name: "query on assigned_to_name", query: "mario rossi", expected: ["r5"] },
+  { name: "query on external ticket key", query: "gaia-1", expected: ["r2"] },
+  { name: "query on external ticket url", query: "browse/t-2", expected: ["r3"] },
+  { name: "query on delivery status", query: "wont_do", expected: ["r6"] },
+  { name: "query on delivery notes", query: "rilascio ottobre", expected: ["r3"] },
+  { name: "query on module key", query: "catasto", expected: ["r2", "r6"] },
+  { name: "query on page path", query: "/catasto/particelle", expected: ["r6"] },
+  { name: "query on request type", query: "access_issue", expected: ["r4"] },
+  { name: "query on severity", query: "custom_severity", expected: ["r7"] },
+  { name: "query on source channel", query: "support_page", expected: ["r5"] },
+  { name: "query on category", query: "custom_category", expected: ["r7"] },
+  { name: "query on status", query: "waiting_user", expected: ["r5"] },
+  { name: "query on priority", query: "custom_priority", expected: ["r7"] },
+  { name: "nullable fields never match their null placeholder", query: "null", expected: [] },
+  { name: "query without matches", query: "nessuna corrispondenza", expected: [] },
+  { name: "query combined with filter", query: "catasto", filters: { ticket: "linked" }, expected: ["r2"] },
+  { name: "query combined with support scope", supportOnly: true, query: "catasto", expected: ["r6"] },
+];
