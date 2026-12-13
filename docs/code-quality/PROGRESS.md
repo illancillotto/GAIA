@@ -12953,3 +12953,32 @@ Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a q
 - **Test:** la suite vitest completa è verde e il `tsc` è pulito.
 - **ESLint:** nessun errore. Gli avvisi sono gli stessi di main, anzi meno.
 - **Testi:** i testi visibili sono invariati, solo spostati.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Operazioni frontend
+
+È la quarta tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `15d779f7` | tranche |
+| --- | --- | --- |
+| Errori nel frontend Operazioni | 115 | 50 |
+| Avvisi nel frontend Operazioni | 70 | 110 |
+| Errori totali di progetto | 1.752 | 1.687 |
+
+**Entrano**
+- Il refactoring dei file sotto `app/operazioni`, `components/operazioni` e `features/operazioni`.
+- Tre moduli di supporto in `lib`:
+  - `file-input`;
+  - `operazioni-dashboard-list-items`;
+  - `use-module-session`, il cui bootstrap di sessione è identico a quello di `OperazioniModulePage` in main.
+
+**Restano a main**
+- `analisi/page.tsx`, `carte-carburante/page.tsx`, `segnalazioni/cruscotto/page.tsx` e `import-fleet-transactions-modal.tsx`, insieme ai file estratti che servivano solo a loro.
+- Il motivo: il ratchet di main dà `ambiguous_identity` sulle callback anonime e regressioni `params` su `Program<anonymous>`. Il tool si ferma alla prima ambiguità, quindi le ambiguità sono state enumerate escludendo un file alla volta.
+- Recuperare questi file richiede la correzione del matching anonimo presente nel tool della campagna.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sugli 85 file runtime modificati.
+- **Test e lint:** vitest completo verde, `tsc` ed ESLint puliti.
+- **Testi:** i testi visibili sono solo spostati.
+- **Test instabile:** `operazioni-mezzi-page-r862` è fallito una volta sotto l'instrumentazione della copertura e poi è passato in tre esecuzioni ripetute.

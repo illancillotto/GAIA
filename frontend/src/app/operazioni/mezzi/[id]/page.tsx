@@ -9,41 +9,16 @@ import {
   OperazioniCollectionPanel,
   OperazioniDetailHero,
   OperazioniHeroNotice,
-  OperazioniInfoGrid,
 } from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { getVehicle, getVehicleFuelLogs, queueSingleVehicleAutodocSync, updateVehicle, type VehicleFuelLogItem } from "@/features/operazioni/api/client";
 import { cn } from "@/lib/cn";
+import { errorMessageOr } from "@/lib/presentation";
 
-interface VehicleDetail {
-  id: string;
-  code: string;
-  name: string;
-  vehicle_type: string;
-  plate_number: string | null;
-  asset_tag: string | null;
-  brand: string | null;
-  model: string | null;
-  fuel_type: string | null;
-  current_status: string;
-  has_gps_device: boolean;
-  gps_provider_code: string | null;
-  autodoc_url: string | null;
-  autodoc_title: string | null;
-  autodoc_data: Record<string, string> | null;
-  autodoc_synced_at: string | null;
-  autodoc_sync_error: string | null;
-  is_active: boolean;
-  current_assignment: {
-    assignment_target_type?: string | null;
-    operator_user_id?: number | null;
-    team_id?: string | null;
-    start_at?: string | null;
-  } | null;
-  last_odometer_km: number | null;
-  created_at: string;
-  updated_at: string;
-}
+import { AutodocLinkControls, AutodocSavedData, AutodocSyncNote } from "./autodoc-panel-sections";
+import { FuelLogsTable, isStorno } from "./fuel-logs-table";
+import { fmtNum } from "./vehicle-format";
+import { type VehicleDetail, VehicleInfoPanel } from "./vehicle-info-panel";
 
 const statusLabels: Record<string, string> = {
   available: "Disponibile",
@@ -61,24 +36,6 @@ const statusTone: Record<string, string> = {
   out_of_service: "bg-gray-100 text-gray-600",
 };
 
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
-function fmtNum(val: string | null, decimals = 2) {
-  if (val === null || val === undefined) return "—";
-  return Number(val).toLocaleString("it-IT", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-}
-
-function fmtNullable(value: string | null | undefined) {
-  if (!value || !String(value).trim()) return "—";
-  return value;
-}
-
-function normalizeAutodocUrl(value: string) {
-  return value.trim();
-}
-
 function isAutodocUrl(value: string) {
   try {
     const url = new URL(value);
@@ -88,8 +45,14 @@ function isAutodocUrl(value: string) {
   }
 }
 
-function isStorno(log: VehicleFuelLogItem) {
-  return Number(log.liters) < 0;
+function autodocUrlValidationError(value: string): string | null {
+  if (!value) {
+    return "Inserisci un link AUTODOC valido.";
+  }
+  if (!isAutodocUrl(value)) {
+    return "Il link deve puntare a auto-doc.it.";
+  }
+  return null;
 }
 
 // ─── Fuel log panel ────────────────────────────────────────────────────────
@@ -121,7 +84,8 @@ function FuelLogsPanel({ vehicleId }: { vehicleId: string }) {
   const storni = items.filter(isStorno);
   const rifornimenti = items.filter((l) => !isStorno(l));
   const totLiters = items.reduce((s, l) => s + Number(l.liters), 0);
-  const totCost = items.reduce((s, l) => s + Number(l.total_cost ?? 0), 0);
+  // total_cost is `string | null` and always serialized by the API: Number(null) === 0.
+  const totCost = items.reduce((s, l) => s + Number(l.total_cost), 0);
 
   return (
     <OperazioniCollectionPanel
@@ -140,55 +104,20 @@ function FuelLogsPanel({ vehicleId }: { vehicleId: string }) {
           {/* summary strip */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              { label: "Litri netti", value: `${fmtNum(String(totLiters))} L` },
-              { label: "Costo netto", value: `€ ${fmtNum(String(totCost))}` },
-              { label: "Rifornimenti", value: String(rifornimenti.length) },
+              { label: "Litri netti", value: `${fmtNum(String(totLiters))} L`, tone: "text-gray-900" },
+              { label: "Costo netto", value: `€ ${fmtNum(String(totCost))}`, tone: "text-gray-900" },
+              { label: "Rifornimenti", value: String(rifornimenti.length), tone: "text-gray-900" },
               { label: "Storni", value: String(storni.length), tone: storni.length > 0 ? "text-amber-700" : "text-gray-900" },
             ].map(({ label, value, tone }) => (
               <div key={label} className="rounded-[16px] border border-[#e4e8e2] bg-white px-3 py-2.5">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500">{label}</p>
-                <p className={cn("mt-1.5 text-lg font-semibold", tone ?? "text-gray-900")}>{value}</p>
+                <p className={cn("mt-1.5 text-lg font-semibold", tone)}>{value}</p>
               </div>
             ))}
           </div>
 
           {/* log table */}
-          <div className="overflow-x-auto rounded-[16px] border border-[#e6ebe5]">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-[#e6ebe5] bg-[#f9faf8]">
-                  {["Data", "Litri", "Costo", "Km", "Stazione", ""].map((h) => (
-                    <th key={h} className="px-3 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f0f3ef]">
-                {items.map((log) => {
-                  const storno = isStorno(log);
-                  return (
-                    <tr key={log.id} className={cn("bg-white hover:bg-[#f9faf8]", storno && "bg-amber-50 hover:bg-amber-50")}>
-                      <td className="px-3 py-2.5 text-gray-700 whitespace-nowrap">{fmtDate(log.fueled_at)}</td>
-                      <td className={cn("px-3 py-2.5 font-mono font-semibold", storno ? "text-amber-700" : "text-gray-900")}>
-                        {fmtNum(log.liters)} L
-                      </td>
-                      <td className={cn("px-3 py-2.5 font-mono", storno ? "text-amber-700" : "text-gray-700")}>
-                        {log.total_cost ? `€ ${fmtNum(log.total_cost)}` : "—"}
-                      </td>
-                      <td className="px-3 py-2.5 text-gray-500">{log.odometer_km ? `${fmtNum(log.odometer_km, 0)} km` : "—"}</td>
-                      <td className="px-3 py-2.5 text-gray-500 max-w-[140px] truncate">{log.station_name ?? "—"}</td>
-                      <td className="px-3 py-2.5">
-                        {storno && (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
-                            Storno
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <FuelLogsTable items={items} />
 
           {/* pagination */}
           {totalPages > 1 && (
@@ -232,14 +161,10 @@ function AutodocPanel({
   }, [vehicle.autodoc_url]);
 
   async function handleSave(): Promise<void> {
-    const normalized = normalizeAutodocUrl(url);
-    if (!normalized) {
-      setError("Inserisci un link AUTODOC valido.");
-      setMessage(null);
-      return;
-    }
-    if (!isAutodocUrl(normalized)) {
-      setError("Il link deve puntare a auto-doc.it.");
+    const normalized = url.trim();
+    const validationError = autodocUrlValidationError(normalized);
+    if (validationError) {
+      setError(validationError);
       setMessage(null);
       return;
     }
@@ -252,18 +177,13 @@ function AutodocPanel({
       onSaved(updated as VehicleDetail);
       setMessage("Link AUTODOC salvato.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore salvataggio link AUTODOC");
+      setError(errorMessageOr(e, "Errore salvataggio link AUTODOC"));
     } finally {
       setSaving(false);
     }
   }
 
   async function handleSync(): Promise<void> {
-    if (!vehicle.autodoc_url) {
-      setError("Salva prima il link AUTODOC del mezzo.");
-      setMessage(null);
-      return;
-    }
     setSyncing(true);
     setError(null);
     setMessage(null);
@@ -271,75 +191,35 @@ function AutodocPanel({
       const response = await queueSingleVehicleAutodocSync(vehicle.id);
       setMessage(`Sync AUTODOC accodata. Job ${response.job.job_id.slice(0, 8)} in stato ${response.job.status}.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore accodamento sync AUTODOC");
+      setError(errorMessageOr(e, "Errore accodamento sync AUTODOC"));
     } finally {
       setSyncing(false);
     }
   }
 
+  const autodocEntries = Object.entries(vehicle.autodoc_data ?? {});
+
   return (
     <OperazioniCollectionPanel
       title="AUTODOC"
       description="Collegamento rapido alla scheda tecnica del mezzo su AUTODOC e sync asincrona tramite worker browser dedicato."
-      count={vehicle.autodoc_data ? Object.keys(vehicle.autodoc_data).length : 0}
+      count={autodocEntries.length}
     >
       <div className="space-y-4">
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto_auto]">
-          <input
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            placeholder="https://www.auto-doc.it/ricambi-auto/..."
-            className="min-w-0 rounded-2xl border border-[#d8dfd8] bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-[#1D4E35]"
-          />
-          <button type="button" className="btn-primary" disabled={saving} onClick={() => void handleSave()}>
-            {saving ? "Salvataggio..." : "Salva link"}
-          </button>
-          {vehicle.autodoc_url ? (
-            <a href={vehicle.autodoc_url} target="_blank" rel="noreferrer" className="btn-secondary text-center">
-              Apri AUTODOC
-            </a>
-          ) : (
-            <button type="button" className="btn-secondary" disabled>
-              Apri AUTODOC
-            </button>
-          )}
-        </div>
+        <AutodocLinkControls
+          url={url}
+          autodocUrl={vehicle.autodoc_url}
+          saving={saving}
+          syncing={syncing}
+          onUrlChange={setUrl}
+          onSave={handleSave}
+          onSync={handleSync}
+        />
 
-        <div className="flex flex-wrap gap-3">
-          <button type="button" className="btn-primary" disabled={syncing || !vehicle.autodoc_url} onClick={() => void handleSync()}>
-            {syncing ? "Accodamento..." : "Sincronizza dettagli automezzo"}
-          </button>
-        </div>
-
-        <div className="rounded-2xl border border-[#e6ebe5] bg-[#f8faf8] p-4 text-sm text-gray-600">
-          <p className="font-medium text-gray-900">Nota tecnica</p>
-          <p className="mt-1">
-            La sincronizzazione passa da un worker browser Playwright dedicato, perché le richieste server-to-server dirette verso AUTODOC vengono bloccate da Cloudflare con pagina
-            {" "}
-            <span className="font-medium">Just a moment…</span>.
-            In questa prima versione il worker sincronizza i mezzi che hanno gia un link AUTODOC salvato.
-          </p>
-          {vehicle.autodoc_synced_at ? (
-            <p className="mt-2 text-xs text-gray-500">Ultimo tentativo sync: {fmtDate(vehicle.autodoc_synced_at)}</p>
-          ) : null}
-          {vehicle.autodoc_sync_error ? <p className="mt-2 text-xs text-amber-700">{vehicle.autodoc_sync_error}</p> : null}
-        </div>
+        <AutodocSyncNote syncedAt={vehicle.autodoc_synced_at} syncError={vehicle.autodoc_sync_error} />
 
         {vehicle.autodoc_title || vehicle.autodoc_data ? (
-          <div className="rounded-2xl border border-[#e6ebe5] bg-white p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-500">Dati AUTODOC salvati</p>
-            {vehicle.autodoc_title ? <p className="mt-2 text-sm font-semibold text-gray-900">{vehicle.autodoc_title}</p> : null}
-            {vehicle.autodoc_data && Object.keys(vehicle.autodoc_data).length > 0 ? (
-              <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-                {Object.entries(vehicle.autodoc_data).map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-[#edf1ec] bg-[#fbfcfa] px-3 py-2">
-                    <dt className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500">{label}</dt>
-                    <dd className="mt-1 text-sm text-gray-900">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-          </div>
+          <AutodocSavedData title={vehicle.autodoc_title} entries={autodocEntries} />
         ) : null}
 
         {message ? <p className="text-sm text-[#1D4E35]">{message}</p> : null}
@@ -362,7 +242,7 @@ function MezzoDetailContent({ vehicleId }: { vehicleId: string }) {
       setVehicle(data);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Errore caricamento mezzo");
+      setError(errorMessageOr(e, "Errore caricamento mezzo"));
     } finally {
       setLoading(false);
     }
@@ -379,6 +259,8 @@ function MezzoDetailContent({ vehicleId }: { vehicleId: string }) {
       </article>
     );
   }
+
+  const statusLabel = statusLabels[vehicle.current_status] || vehicle.current_status;
 
   return (
     <div className="page-stack">
@@ -401,7 +283,7 @@ function MezzoDetailContent({ vehicleId }: { vehicleId: string }) {
         eyebrow="Fleet detail"
         title={vehicle.name}
         description={`${vehicle.code}${vehicle.plate_number ? ` · ${vehicle.plate_number}` : ""}${vehicle.gps_provider_code ? ` · GPS ${vehicle.gps_provider_code}` : ""}`}
-        status={statusLabels[vehicle.current_status] || vehicle.current_status}
+        status={statusLabel}
         statusTone={statusTone[vehicle.current_status] || "bg-gray-100 text-gray-600"}
       >
         <OperazioniHeroNotice
@@ -410,38 +292,7 @@ function MezzoDetailContent({ vehicleId }: { vehicleId: string }) {
         />
       </OperazioniDetailHero>
 
-      <OperazioniCollectionPanel
-        title="Scheda mezzo"
-        description="Dati anagrafici e operativi del veicolo recuperati dal catalogo mezzi."
-        count={11}
-      >
-        <OperazioniInfoGrid
-          items={[
-            { label: "Codice", value: vehicle.code },
-            { label: "Targa", value: fmtNullable(vehicle.plate_number) },
-            { label: "Asset tag", value: fmtNullable(vehicle.asset_tag) },
-            { label: "Tipo", value: vehicle.vehicle_type },
-            { label: "Marca / Modello", value: [vehicle.brand, vehicle.model].filter(Boolean).join(" ") || "—" },
-            { label: "Carburante", value: fmtNullable(vehicle.fuel_type) },
-            { label: "Stato", value: statusLabels[vehicle.current_status] || vehicle.current_status },
-            { label: "Attivo", value: vehicle.is_active ? "Si" : "No" },
-            { label: "GPS", value: vehicle.has_gps_device ? "Si" : "No" },
-            { label: "Codice GPS", value: fmtNullable(vehicle.gps_provider_code) },
-            {
-              label: "Ultimo contachilometri",
-              value: vehicle.last_odometer_km != null ? `${fmtNum(String(vehicle.last_odometer_km), 0)} km` : "—",
-            },
-            {
-              label: "Assegnazione corrente",
-              value: vehicle.current_assignment
-                ? `${vehicle.current_assignment.assignment_target_type === "team" ? "Team" : "Operatore"} · dal ${vehicle.current_assignment.start_at ? fmtDate(vehicle.current_assignment.start_at) : "—"}`
-                : "Nessuna",
-            },
-            { label: "Creato il", value: fmtDate(vehicle.created_at) },
-            { label: "Ultimo aggiornamento", value: fmtDate(vehicle.updated_at) },
-          ]}
-        />
-      </OperazioniCollectionPanel>
+      <VehicleInfoPanel vehicle={vehicle} statusLabel={statusLabel} />
 
       <AutodocPanel vehicle={vehicle} onSaved={setVehicle} />
 

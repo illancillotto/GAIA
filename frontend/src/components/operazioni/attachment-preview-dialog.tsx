@@ -2,6 +2,20 @@
 
 import Image from "next/image";
 
+const INLINE_TEXT_MIME_TYPES = new Set<string | null>(["application/json", "application/ld+json", "application/xml"]);
+
+type PreviewKind = "pdf" | "image" | "audio" | "video" | "text" | "unsupported";
+
+// The mime families are mutually exclusive, so at most one preview kind applies.
+function resolvePreviewKind(mimeType: string | null, hasTextContent: boolean): PreviewKind {
+  if (mimeType === "application/pdf") return "pdf";
+  if (mimeType?.startsWith("image/")) return "image";
+  if (mimeType?.startsWith("audio/")) return "audio";
+  if (mimeType?.startsWith("video/")) return "video";
+  if (hasTextContent && (mimeType?.startsWith("text/") || INLINE_TEXT_MIME_TYPES.has(mimeType))) return "text";
+  return "unsupported";
+}
+
 type OperazioniAttachmentPreviewDialogProps = {
   open: boolean;
   title: string;
@@ -23,17 +37,7 @@ export function OperazioniAttachmentPreviewDialog({
     return null;
   }
 
-  const isImage = Boolean(mimeType?.startsWith("image/"));
-  const isPdf = mimeType === "application/pdf";
-  const isAudio = Boolean(mimeType?.startsWith("audio/"));
-  const isVideo = Boolean(mimeType?.startsWith("video/"));
-  const isText =
-    textContent != null &&
-    (Boolean(mimeType?.startsWith("text/")) ||
-      mimeType === "application/json" ||
-      mimeType === "application/ld+json" ||
-      mimeType === "application/xml");
-  const mediaUrl = url ?? undefined;
+  const kind = resolvePreviewKind(mimeType, textContent != null);
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true">
@@ -48,36 +52,40 @@ export function OperazioniAttachmentPreviewDialog({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto bg-[#f6f8f5] p-4">
-          {isPdf && mediaUrl ? <iframe className="h-full min-h-[70vh] w-full rounded-2xl border border-[#d9dfd6] bg-white" src={mediaUrl} title={title} /> : null}
-          {isImage && mediaUrl ? (
-            <div className="flex h-full min-h-[70vh] items-center justify-center rounded-2xl border border-[#d9dfd6] bg-white p-4">
-              <div className="relative h-full min-h-[60vh] w-full">
-                <Image src={mediaUrl} alt={title} fill unoptimized className="object-contain" sizes="100vw" />
-              </div>
-            </div>
+          {url ? (
+            <>
+              {kind === "pdf" ? <iframe className="h-full min-h-[70vh] w-full rounded-2xl border border-[#d9dfd6] bg-white" src={url} title={title} /> : null}
+              {kind === "image" ? (
+                <div className="flex h-full min-h-[70vh] items-center justify-center rounded-2xl border border-[#d9dfd6] bg-white p-4">
+                  <div className="relative h-full min-h-[60vh] w-full">
+                    <Image src={url} alt={title} fill unoptimized className="object-contain" sizes="100vw" />
+                  </div>
+                </div>
+              ) : null}
+              {kind === "audio" ? (
+                <div className="flex h-full min-h-[24rem] items-center justify-center rounded-2xl border border-[#d9dfd6] bg-white p-6">
+                  <audio controls className="w-full max-w-2xl" src={url}>
+                    Il browser non supporta la riproduzione audio.
+                  </audio>
+                </div>
+              ) : null}
+              {kind === "video" ? (
+                <div className="flex h-full min-h-[24rem] items-center justify-center rounded-2xl border border-[#d9dfd6] bg-white p-4">
+                  <video controls className="max-h-full max-w-full rounded-xl" src={url}>
+                    Il browser non supporta la riproduzione video.
+                  </video>
+                </div>
+              ) : null}
+            </>
           ) : null}
-          {isAudio && mediaUrl ? (
-            <div className="flex h-full min-h-[24rem] items-center justify-center rounded-2xl border border-[#d9dfd6] bg-white p-6">
-              <audio controls className="w-full max-w-2xl" src={mediaUrl}>
-                Il browser non supporta la riproduzione audio.
-              </audio>
-            </div>
-          ) : null}
-          {isVideo && mediaUrl ? (
-            <div className="flex h-full min-h-[24rem] items-center justify-center rounded-2xl border border-[#d9dfd6] bg-white p-4">
-              <video controls className="max-h-full max-w-full rounded-xl" src={mediaUrl}>
-                Il browser non supporta la riproduzione video.
-              </video>
-            </div>
-          ) : null}
-          {isText ? (
+          {kind === "text" ? (
             <div className="rounded-2xl border border-[#d9dfd6] bg-[#fcfdfb] p-4">
               <pre className="overflow-auto whitespace-pre-wrap break-words rounded-xl bg-white p-4 font-mono text-[13px] leading-6 text-[#243127]">
                 {textContent}
               </pre>
             </div>
           ) : null}
-          {!isPdf && !isImage && !isAudio && !isVideo && !isText ? (
+          {kind === "unsupported" ? (
             <div className="flex h-full min-h-[24rem] items-center justify-center rounded-2xl border border-dashed border-[#d9dfd6] bg-white p-6 text-center">
               <div>
                 <p className="text-sm font-semibold text-gray-900">Anteprima non disponibile</p>

@@ -13,169 +13,78 @@ import {
 } from "@/components/operazioni/collection-layout";
 import { OperazioniModulePage } from "@/components/operazioni/operazioni-module-page";
 import { MetricCard } from "@/components/ui/metric-card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { ChevronRightIcon, TruckIcon } from "@/components/ui/icons";
-import { cn } from "@/lib/cn";
+import { TruckIcon } from "@/components/ui/icons";
 import { getVehicles } from "@/features/operazioni/api/client";
 
-interface VehicleItem {
-  id: string;
-  code: string;
-  name: string;
-  vehicle_type: string;
-  plate_number: string | null;
-  current_status: string;
-  has_gps_device: boolean;
-  is_active: boolean;
-  notes?: string | null;
-  brand?: string | null;
-  model?: string | null;
+import { statusLabels, titleCaseStatus, VehicleCollection, type VehicleItem } from "./vehicle-collection";
+
+interface FleetMetrics {
+  available: number;
+  inUse: number;
+  maintenance: number;
+  assigned: number;
 }
 
-const statusLabels: Record<string, string> = {
-  available: "Disponibile",
-  assigned: "Assegnato",
-  in_use: "In uso",
-  maintenance: "In manutenzione",
-  out_of_service: "Fuori servizio",
-};
-
-const statusTone: Record<string, string> = {
-  available: "bg-emerald-50 text-emerald-700",
-  assigned: "bg-sky-50 text-sky-700",
-  in_use: "bg-amber-50 text-amber-700",
-  maintenance: "bg-rose-50 text-rose-700",
-  out_of_service: "bg-gray-100 text-gray-600",
-};
-
-const vehicleTypeLabels: Record<string, string> = {
-  auto: "Automezzo",
-  truck: "Autocarro",
-  van: "Furgone",
-  equipment: "Attrezzatura",
-};
+const statusFilterOptions = [
+  { value: "", label: "Tutti gli stati" },
+  ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
+];
 
 function normalizeSearch(value: string): string {
   return value.trim();
 }
 
-function titleCaseStatus(value: string): string {
-  return statusLabels[value] ?? value.replaceAll("_", " ");
+function countVehiclesWithStatus(vehicles: VehicleItem[], status: string): number {
+  return vehicles.filter((vehicle) => vehicle.current_status === status).length;
 }
 
-function vehicleTypeLabel(value: string): string {
-  return vehicleTypeLabels[value] ?? value.replaceAll("_", " ");
-}
-
-function initialsForVehicle(vehicle: VehicleItem): string {
-  const source = vehicle.name.trim() || vehicle.code.trim() || "M";
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
-}
-
-function compactLabel(vehicle: VehicleItem): string {
-  const parts = [vehicle.code, vehicle.plate_number].filter(Boolean);
-  return parts.join(" · ");
-}
-
-const vehicleTypeImage: Record<string, string> = {
-  auto: "/vehicles/auto.jpg",
-  truck: "/vehicles/truck.jpg",
-  van: "/vehicles/van.jpg",
-  equipment: "/vehicles/equipment.jpg",
-};
-
-function vehicleVisualTone(vehicle: VehicleItem): string {
-  if (vehicle.current_status === "maintenance") return "from-rose-50 via-white to-white";
-  if (vehicle.current_status === "in_use") return "from-amber-50 via-white to-white";
-  if (vehicle.current_status === "assigned") return "from-sky-50 via-white to-white";
-  if (vehicle.current_status === "out_of_service") return "from-gray-50 via-white to-white";
-  return "from-emerald-50 via-white to-white";
-}
-
-function DesktopVehicleCard({ vehicle }: { vehicle: VehicleItem }) {
+function MezziHero({
+  loadError,
+  metrics,
+  statusFilter,
+  search,
+  onImportClick,
+}: {
+  loadError: string | null;
+  metrics: FleetMetrics;
+  statusFilter: string;
+  search: string;
+  onImportClick: () => void;
+}) {
   return (
-    <Link
-      href={`/operazioni/mezzi/${vehicle.id}`}
-      className="group overflow-hidden rounded-[28px] border border-[#e6ebe5] bg-white shadow-panel transition hover:-translate-y-1 hover:border-[#c9d6cd] hover:shadow-lg"
+    <OperazioniCollectionHero
+      eyebrow="Fleet registry"
+      icon={<TruckIcon className="h-3.5 w-3.5" />}
+      title="Mezzi operativi con stato di disponibilità, assegnazione e manutenzione sempre in evidenza."
+      description="Vista allineata al workspace Operazioni: filtri rapidi e lista leggibile per codice/targa, tipologia e stato corrente."
     >
-      <div className="relative h-28 overflow-hidden bg-gray-200">
-        {vehicleTypeImage[vehicle.vehicle_type] && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={vehicleTypeImage[vehicle.vehicle_type]}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        )}
-        <div className="absolute inset-0 bg-black/30" />
-        <div className="absolute inset-x-0 top-0 flex items-center justify-between p-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/30 bg-black/30 text-sm font-semibold text-white shadow-sm backdrop-blur-sm">
-            {initialsForVehicle(vehicle)}
-          </div>
-          <span className={cn("rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em]", statusTone[vehicle.current_status] ?? "bg-gray-100 text-gray-600")}>
-            {titleCaseStatus(vehicle.current_status)}
-          </span>
-        </div>
+      {loadError ? (
+        <OperazioniHeroNotice title="Caricamento non riuscito" description={loadError} tone="danger" />
+      ) : (
+        <OperazioniHeroNotice
+          title="Sintesi flotta"
+          description={`${metrics.available} disponibili, ${metrics.assigned} assegnati, ${metrics.inUse} in uso, ${metrics.maintenance} in manutenzione.`}
+        />
+      )}
+      <div className="rounded-2xl border border-white/80 bg-white/75 px-4 py-3">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500">Filtro attivo</p>
+        <p className="mt-2 text-sm font-medium text-gray-900">{statusFilter ? titleCaseStatus(statusFilter) : "Tutti gli stati"}</p>
+        <p className="mt-1 text-sm text-gray-600">
+          {normalizeSearch(search) ? `Ricerca: ${normalizeSearch(search)}` : "Nessuna ricerca testuale applicata."}
+        </p>
       </div>
-      <div className="px-4 pb-4 pt-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold uppercase tracking-tight text-gray-900">{vehicle.name}</p>
-            <p className="mt-0.5 truncate text-xs text-gray-500">
-              {[vehicle.brand, vehicle.model, vehicleTypeLabel(vehicle.vehicle_type)].filter(Boolean).join(" · ") || vehicleTypeLabel(vehicle.vehicle_type)}
-            </p>
-          </div>
-          <ChevronRightIcon className="mt-0.5 h-4 w-4 shrink-0 text-gray-300 transition group-hover:text-[#1D4E35]" />
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex rounded-full border border-[#e2e6e1] bg-[#f6f7f4] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-[#5d695f]">
-            {compactLabel(vehicle) || "Senza riferimenti"}
-          </span>
-          <span className="inline-flex rounded-full border border-[#e2e6e1] bg-white px-2.5 py-0.5 text-[10px] font-semibold text-gray-600">
-            {vehicle.has_gps_device ? "GPS" : "No GPS"}
-          </span>
-        </div>
+      <div className="flex flex-wrap gap-3">
+        <Link href="/operazioni/mezzi/rifornimenti-white" className="btn-secondary">
+          Eventi White rifornimenti
+        </Link>
+        <Link href="/operazioni/mezzi/transazioni-non-risolte" className="btn-secondary">
+          Transazioni non risolte
+        </Link>
+        <button className="btn-primary" type="button" onClick={onImportClick}>
+          Importa transazioni flotte
+        </button>
       </div>
-    </Link>
-  );
-}
-
-function MobileVehicleCard({ vehicle }: { vehicle: VehicleItem }) {
-  return (
-    <Link
-      href={`/operazioni/mezzi/${vehicle.id}`}
-      className="flex items-center gap-3 rounded-[22px] border border-[#e6ebe5] bg-[linear-gradient(180deg,_#ffffff,_#fbfcfa)] px-3 py-3 shadow-panel transition active:scale-[0.995]"
-    >
-      <div className={cn("relative flex h-[60px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br text-sm font-semibold text-[#1D4E35]", vehicleVisualTone(vehicle))}>
-        <span className="absolute inset-0 bg-white/25" />
-        <span className="relative">{initialsForVehicle(vehicle)}</span>
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667267]">{vehicleTypeLabel(vehicle.vehicle_type)}</p>
-            <p className="truncate text-[1rem] font-semibold leading-tight text-gray-900">{vehicle.name}</p>
-          </div>
-          <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold", statusTone[vehicle.current_status] ?? "bg-gray-100 text-gray-600")}>
-            {titleCaseStatus(vehicle.current_status)}
-          </span>
-        </div>
-        <p className="mt-1 text-xs text-gray-600">{compactLabel(vehicle) || vehicleTypeLabel(vehicle.vehicle_type)}</p>
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <p className="truncate text-xs text-gray-500">
-            {vehicle.has_gps_device ? "GPS attivo" : "Senza GPS"}
-            {vehicle.notes ? ` · ${vehicle.notes}` : ""}
-          </p>
-          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f6f7f4] text-gray-500">
-            <ChevronRightIcon className="h-3.5 w-3.5" />
-          </div>
-        </div>
-      </div>
-    </Link>
+    </OperazioniCollectionHero>
   );
 }
 
@@ -208,54 +117,25 @@ function MezziContent() {
     void loadData();
   }, [loadData]);
 
-  const metrics = useMemo(() => {
-    const available = vehicles.filter((vehicle) => vehicle.current_status === "available").length;
-    const inUse = vehicles.filter((vehicle) => vehicle.current_status === "in_use").length;
-    const maintenance = vehicles.filter((vehicle) => vehicle.current_status === "maintenance").length;
-    const assigned = vehicles.filter((vehicle) => vehicle.current_status === "assigned").length;
-    return {
-      available,
-      inUse,
-      maintenance,
-      assigned,
-    };
-  }, [vehicles]);
+  const metrics = useMemo(
+    () => ({
+      available: countVehiclesWithStatus(vehicles, "available"),
+      inUse: countVehiclesWithStatus(vehicles, "in_use"),
+      maintenance: countVehiclesWithStatus(vehicles, "maintenance"),
+      assigned: countVehiclesWithStatus(vehicles, "assigned"),
+    }),
+    [vehicles],
+  );
 
   return (
     <div className="page-stack">
-      <OperazioniCollectionHero
-        eyebrow="Fleet registry"
-        icon={<TruckIcon className="h-3.5 w-3.5" />}
-        title="Mezzi operativi con stato di disponibilità, assegnazione e manutenzione sempre in evidenza."
-        description="Vista allineata al workspace Operazioni: filtri rapidi e lista leggibile per codice/targa, tipologia e stato corrente."
-      >
-        {loadError ? (
-          <OperazioniHeroNotice title="Caricamento non riuscito" description={loadError} tone="danger" />
-        ) : (
-          <OperazioniHeroNotice
-            title="Sintesi flotta"
-            description={`${metrics.available} disponibili, ${metrics.assigned} assegnati, ${metrics.inUse} in uso, ${metrics.maintenance} in manutenzione.`}
-          />
-        )}
-        <div className="rounded-2xl border border-white/80 bg-white/75 px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500">Filtro attivo</p>
-          <p className="mt-2 text-sm font-medium text-gray-900">{statusFilter ? titleCaseStatus(statusFilter) : "Tutti gli stati"}</p>
-          <p className="mt-1 text-sm text-gray-600">
-            {normalizeSearch(search) ? `Ricerca: ${normalizeSearch(search)}` : "Nessuna ricerca testuale applicata."}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Link href="/operazioni/mezzi/rifornimenti-white" className="btn-secondary">
-            Eventi White rifornimenti
-          </Link>
-          <Link href="/operazioni/mezzi/transazioni-non-risolte" className="btn-secondary">
-            Transazioni non risolte
-          </Link>
-          <button className="btn-primary" type="button" onClick={() => setIsImportModalOpen(true)}>
-            Importa transazioni flotte
-          </button>
-        </div>
-      </OperazioniCollectionHero>
+      <MezziHero
+        loadError={loadError}
+        metrics={metrics}
+        statusFilter={statusFilter}
+        search={search}
+        onImportClick={() => setIsImportModalOpen(true)}
+      />
 
       <OperazioniMetricStrip>
         <MetricCard label="Mezzi totali" value={total} sub="Veicoli registrati" />
@@ -275,36 +155,10 @@ function MezziContent() {
           searchPlaceholder="Cerca per nome, codice o targa"
           filterValue={statusFilter}
           onFilterChange={setStatusFilter}
-          filterOptions={[
-            { value: "", label: "Tutti gli stati" },
-            { value: "available", label: "Disponibile" },
-            { value: "assigned", label: "Assegnato" },
-            { value: "in_use", label: "In uso" },
-            { value: "maintenance", label: "In manutenzione" },
-            { value: "out_of_service", label: "Fuori servizio" },
-          ]}
+          filterOptions={statusFilterOptions}
         />
 
-        <div className="mt-4">
-          {isLoading ? (
-            <p className="text-sm text-gray-500">Caricamento mezzi in corso.</p>
-          ) : vehicles.length === 0 ? (
-            <EmptyState icon={TruckIcon} title="Nessun mezzo trovato" description="Non risultano veicoli con i filtri correnti." />
-          ) : (
-            <>
-              <div className="hidden gap-4 lg:grid lg:grid-cols-3 xl:grid-cols-4">
-                {vehicles.map((vehicle) => (
-                  <DesktopVehicleCard key={vehicle.id} vehicle={vehicle} />
-                ))}
-              </div>
-              <div className="space-y-3 lg:hidden">
-                {vehicles.map((vehicle) => (
-                  <MobileVehicleCard key={vehicle.id} vehicle={vehicle} />
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+        <VehicleCollection isLoading={isLoading} vehicles={vehicles} />
       </OperazioniCollectionPanel>
 
       <ImportFleetTransactionsModal
