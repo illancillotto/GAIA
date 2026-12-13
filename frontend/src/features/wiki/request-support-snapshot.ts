@@ -43,6 +43,9 @@ function isSensitiveLabelValue(value: string | null | undefined): boolean {
   return SENSITIVE_LABEL_TOKENS.some((token) => normalized.includes(normalizeLabel(token)));
 }
 
+// A present string always sanitizes to a string: only null/undefined input yields null.
+function sanitizeTextValue(value: string, options?: { forceRedact?: boolean }): string;
+function sanitizeTextValue(value: string | null | undefined, options?: { forceRedact?: boolean }): string | null;
 function sanitizeTextValue(value: string | null | undefined, options?: { forceRedact?: boolean }): string | null {
   if (value == null) {
     return null;
@@ -92,7 +95,7 @@ function pickQueryParams(params: URLSearchParams, keys?: string[]): Record<strin
     return true;
   });
   return Object.fromEntries(
-    entries.slice(0, 12).map(([key, value]) => [key, sanitizeTextValue(value, { forceRedact: isSensitiveLabelValue(key) }) ?? ""]),
+    entries.slice(0, 12).map(([key, value]) => [key, sanitizeTextValue(value, { forceRedact: isSensitiveLabelValue(key) })]),
   );
 }
 
@@ -179,7 +182,7 @@ function collectVisibleBadges(): string[] {
     .filter(isVisibleElement)
     .map((item) => item.textContent?.trim() ?? "")
     .filter(Boolean)
-    .map((item) => sanitizeTextValue(item) ?? "")
+    .map((item) => sanitizeTextValue(item))
     .filter(Boolean)
     .slice(0, 8);
 }
@@ -296,7 +299,7 @@ function collectUiSnapshot(): Record<string, unknown> {
     captured_at: new Date().toISOString(),
     page_title: sanitizeTextValue(document.title),
     heading: sanitizeTextValue(heading),
-    breadcrumb: breadcrumb.map((item) => sanitizeTextValue(item) ?? "").filter(Boolean),
+    breadcrumb: breadcrumb.map((item) => sanitizeTextValue(item)).filter(Boolean),
     location: {
       href: `${window.location.origin}${pathname}${sanitizedSearch}${window.location.hash}`,
       pathname,
@@ -313,7 +316,7 @@ function collectUiSnapshot(): Record<string, unknown> {
       y: window.scrollY,
     },
     selected_text: selectedText ? sanitizeTextValue(selectedText) : null,
-    active_tabs: collectActiveTabs().map((item) => sanitizeTextValue(item) ?? "").filter(Boolean),
+    active_tabs: collectActiveTabs().map((item) => sanitizeTextValue(item)).filter(Boolean),
     query_params: pickQueryParams(query),
     form_state: collectFormSnapshot(),
     module_snapshot: sanitizeUnknownValue(extractModuleSnapshot(pathname, query)),
@@ -374,27 +377,22 @@ function collectCssText(): string {
 function sanitizeClonedScreenshot(root: HTMLElement): void {
   const textNodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const pendingTextNodes: Text[] = [];
+  // SHOW_TEXT accepts only Text nodes, so every node the walker yields is a Text.
   while (textNodes.nextNode()) {
-    if (textNodes.currentNode instanceof Text) {
-      pendingTextNodes.push(textNodes.currentNode);
-    }
+    pendingTextNodes.push(textNodes.currentNode as Text);
   }
   for (const node of pendingTextNodes) {
-    const original = node.textContent ?? "";
-    const sanitized = sanitizeTextValue(original);
-    if (sanitized !== original) {
-      node.textContent = sanitized ?? "";
-    }
+    node.data = sanitizeTextValue(node.data);
   }
 
   for (const field of Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"))) {
     const fieldLabel = `${field.name} ${field.id} ${field.getAttribute("aria-label") ?? ""}`;
     const sanitized = sanitizeTextValue(field.value, { forceRedact: isSensitiveLabelValue(fieldLabel) });
-    field.value = sanitized ?? "";
+    field.value = sanitized;
     if (field instanceof HTMLInputElement) {
-      field.setAttribute("value", sanitized ?? "");
+      field.setAttribute("value", sanitized);
     } else {
-      field.textContent = sanitized ?? "";
+      field.textContent = sanitized;
     }
   }
 }

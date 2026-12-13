@@ -85,3 +85,29 @@ test("missing session and failures hide stale results and private details", asyn
   expect(screen.queryByText("private-provider-key")).toBeNull();
   expect(screen.getByRole("button", { name: "Carica dati e richieste" })).not.toBeDisabled();
 });
+
+test("each action requests its own resource in order and reload clears stale panels", async () => {
+  render(<MCPConsolePage />);
+  fireEvent.click(screen.getByRole("button", { name: "Carica dati e richieste" }));
+  await screen.findByText(/Le tue chiamate/);
+  fireEvent.click(screen.getByRole("button", { name: "subjects (300)" }));
+  expect(screen.queryByRole("region", { name: "Dati sintetici" })).toBeNull();
+  expect(screen.getByRole("button", { name: "subjects (300)" })).toBeDisabled();
+  await screen.findByRole("heading", { name: "subjects · 300 record" });
+  let releaseCatalog: (value: typeof catalog) => void = () => undefined;
+  mocks.request.mockImplementationOnce(() => new Promise((resolve) => { releaseCatalog = resolve; }));
+  fireEvent.click(screen.getByRole("button", { name: "Carica dati e richieste" }));
+  expect(screen.queryByRole("region", { name: "Dati sintetici" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Storico chiamate" })).toBeNull();
+  expect(screen.getByText("Dataset: synthetic-v1")).toBeInTheDocument();
+  releaseCatalog(catalog);
+  await screen.findByRole("region", { name: "Storico chiamate" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Carica dati e richieste" })).not.toBeDisabled());
+  expect(mocks.request.mock.calls.map(([path]) => path)).toEqual([
+    "/wiki/mcp/console/catalog",
+    "/wiki/mcp/console/calls",
+    "/wiki/mcp/console/subjects?offset=0",
+    "/wiki/mcp/console/catalog",
+    "/wiki/mcp/console/calls",
+  ]);
+});

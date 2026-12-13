@@ -12930,3 +12930,26 @@ ratchet, le soglie e le eccezioni sono quelle già verificate.
 - **Ratchet:** con `--base-ref origin/main` non dà nessun finding.
 - **Copertura:** 100% di statement e branch sui 31 file runtime modificati. Le righe scoperte erano già presenti in main: per chiuderle è stato aggiunto `test_wiki_services_branch_coverage.py`.
 - **Suite backend:** completa e verde, tranne `test_unnotified_policy_migration` e `test_hr_login_uses_only_saved_credential`, che falliscono anche su main.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Wiki frontend
+
+È la terza tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `00f09a0b` | tranche |
+| --- | --- | --- |
+| Errori nel frontend Wiki | 68 | 26 |
+| Avvisi nel frontend Wiki | 65 | 98 |
+| Errori totali di progetto | 1.794 | 1.752 |
+
+Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a quella di avviso. Il debito non viene trasferito: il ratchet non segnala regressioni.
+
+**Esclusioni rispetto alla campagna**
+- **Restano a main** `WikiConversationsPage`, `WikiRequestDetailPanel`, `WikiRequestsPage`, `WikiTelemetryPage` e `mcp-console`, insieme ai 10 file estratti che servivano solo a loro e a `wiki-request-filters.test.ts`. Il tool di main attribuiva le callback inline di questi file a `Program<anonymous>`, con 21 finding di matching ambiguo, più una regressione LOC in `MCPConsole`. La correzione del matching anonimo è una modifica del tool della campagna, da portare con una decisione separata.
+- **Da `lib/presentation.ts`** entra solo `errorMessageOr`, l'unica funzione usata dalla Wiki.
+
+**Verifiche**
+- **Ratchet:** con `--base-ref origin/main` non dà nessun finding.
+- **Copertura:** 100% di linee, branch, funzioni e statement sui 41 file runtime modificati.
+- **Test:** la suite vitest completa è verde e il `tsc` è pulito.
+- **ESLint:** nessun errore. Gli avvisi sono gli stessi di main, anzi meno.
+- **Testi:** i testi visibili sono invariati, solo spostati.

@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { cn } from "@/lib/cn";
 import type { WikiChatMessage, WikiEvidence, WikiToolCallSummary } from "./types";
 
@@ -17,6 +19,18 @@ function asRecordArray(value: unknown): Array<Record<string, unknown>> {
   return value.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null);
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+function asNumber(value: unknown): number | null {
+  return typeof value === "number" ? value : null;
+}
+
+function formatNumberOrNull(value: unknown): string | null {
+  return typeof value === "number" ? formatValue(value) : null;
+}
+
 function renderPill(label: string, value: unknown, suffix = "") {
   if (value === null || value === undefined || value === "") {
     return null;
@@ -29,6 +43,12 @@ function renderPill(label: string, value: unknown, suffix = "") {
   );
 }
 
+const ANALYTICS_LISTS = [
+  { source: "top_vehicles", keyPrefix: "vehicle", labelField: "label", fallback: "Mezzo", valueField: "total_liters", suffix: " L" },
+  { source: "top_operators", keyPrefix: "operator", labelField: "label", fallback: "Operatore", valueField: "total_km", suffix: " km" },
+  { source: "by_team", keyPrefix: "team", labelField: "team_name", fallback: "Team", valueField: "total_hours", suffix: " h" },
+] as const;
+
 function renderAnalyticsPreview(payload: Record<string, unknown>) {
   const metricEntries = [
     ["Km", payload.total_km],
@@ -38,11 +58,9 @@ function renderAnalyticsPreview(payload: Record<string, unknown>) {
     ["Anomalie", payload.anomaly_count],
   ].filter((entry): entry is [string, number] => typeof entry[1] === "number");
 
-  const topVehicles = asRecordArray(payload.top_vehicles).slice(0, 3);
-  const topOperators = asRecordArray(payload.top_operators).slice(0, 3);
-  const byTeam = asRecordArray(payload.by_team).slice(0, 3);
+  const lists = ANALYTICS_LISTS.map((spec) => ({ spec, items: asRecordArray(payload[spec.source]).slice(0, 3) }));
 
-  if (metricEntries.length === 0 && topVehicles.length === 0 && topOperators.length === 0 && byTeam.length === 0) {
+  if (metricEntries.length === 0 && lists.every(({ items }) => items.length === 0)) {
     return null;
   }
 
@@ -57,148 +75,150 @@ function renderAnalyticsPreview(payload: Record<string, unknown>) {
           ))}
         </div>
       ) : null}
-      {topVehicles.length > 0 ? (
-        <div className="space-y-1">
-          {topVehicles.map((item, index) => (
-            <p key={`vehicle-${index}`} className="truncate">
-              {(item.label as string) ?? "Mezzo"}: {formatValue((item.total_liters as number) ?? 0)} L
-            </p>
-          ))}
-        </div>
-      ) : null}
-      {topOperators.length > 0 ? (
-        <div className="space-y-1">
-          {topOperators.map((item, index) => (
-            <p key={`operator-${index}`} className="truncate">
-              {(item.label as string) ?? "Operatore"}: {formatValue((item.total_km as number) ?? 0)} km
-            </p>
-          ))}
-        </div>
-      ) : null}
-      {byTeam.length > 0 ? (
-        <div className="space-y-1">
-          {byTeam.map((item, index) => (
-            <p key={`team-${index}`} className="truncate">
-              {(item.team_name as string) ?? "Team"}: {formatValue((item.total_hours as number) ?? 0)} h
-            </p>
-          ))}
-        </div>
-      ) : null}
+      {lists.map(({ spec, items }) =>
+        items.length > 0 ? (
+          <div key={spec.keyPrefix} className="space-y-1">
+            {items.map((item, index) => (
+              <p key={`${spec.keyPrefix}-${index}`} className="truncate">
+                {(item[spec.labelField] as string) ?? spec.fallback}: {formatValue((item[spec.valueField] as number) ?? 0)}
+                {spec.suffix}
+              </p>
+            ))}
+          </div>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+function renderTruncatedLines(lines: Array<[key: string, content: ReactNode]>) {
+  if (lines.length === 0) {
+    return null;
+  }
+  return (
+    <div className="space-y-1">
+      {lines.map(([key, content]) => (
+        <p key={key} className="truncate">
+          {content}
+        </p>
+      ))}
     </div>
   );
 }
 
 function renderOperationalPreview(payload: Record<string, unknown>) {
   const alerts = asRecordArray(payload.alerts).slice(0, 3);
-  const activeAlertCount = typeof payload.active_alert_count === "number" ? payload.active_alert_count : null;
+  const activeAlertCount = asNumber(payload.active_alert_count);
   const highestLevel = typeof payload.highest_level === "string" ? payload.highest_level : null;
-  const percentageUsed =
-    payload.metric && typeof payload.metric === "object" && payload.metric !== null
-      ? (payload.metric as Record<string, unknown>).percentage_used
-      : payload.percentage_used;
-  const operatorsCount = typeof payload.operators_count === "number" ? payload.operators_count : null;
-  const catalogsCount = typeof payload.catalogs_count === "number" ? payload.catalogs_count : null;
-  const worksetsCount = typeof payload.worksets_count === "number" ? payload.worksets_count : null;
-  const recordsSynced = typeof payload.records_synced === "number" ? payload.records_synced : null;
-  const recordsErrors = typeof payload.records_errors === "number" ? payload.records_errors : null;
+  const metric = asRecord(payload.metric);
+  const percentageUsed = metric ? metric.percentage_used : payload.percentage_used;
+  const operatorsCount = asNumber(payload.operators_count);
+  const catalogsCount = asNumber(payload.catalogs_count);
+  const worksetsCount = asNumber(payload.worksets_count);
+  const recordsSynced = asNumber(payload.records_synced);
+  const recordsErrors = asNumber(payload.records_errors);
   const jobStatus = typeof payload.status === "string" ? payload.status : null;
-  const vehicles =
-    payload.vehicles && typeof payload.vehicles === "object" && payload.vehicles !== null
-      ? (payload.vehicles as Record<string, unknown>)
-      : null;
-  const activities =
-    payload.activities && typeof payload.activities === "object" && payload.activities !== null
-      ? (payload.activities as Record<string, unknown>)
-      : null;
-  const cases =
-    payload.cases && typeof payload.cases === "object" && payload.cases !== null
-      ? (payload.cases as Record<string, unknown>)
-      : null;
-  const pendingCount = typeof payload.count === "number" ? payload.count : null;
-  const worksetTypeCounts =
-    payload.workset_type_counts && typeof payload.workset_type_counts === "object" && payload.workset_type_counts !== null
-      ? Object.entries(payload.workset_type_counts as Record<string, unknown>).slice(0, 3)
-      : [];
+  const vehicles = asRecord(payload.vehicles);
+  const activities = asRecord(payload.activities);
+  const cases = asRecord(payload.cases);
+  const pendingCount = asNumber(payload.count);
+  const worksetTypeRecord = asRecord(payload.workset_type_counts);
+  const worksetTypeCounts = worksetTypeRecord ? Object.entries(worksetTypeRecord).slice(0, 3) : [];
+  const quota = asNumber(percentageUsed);
 
-  if (
-    activeAlertCount === null &&
-    highestLevel === null &&
-    typeof percentageUsed !== "number" &&
-    operatorsCount === null &&
-    catalogsCount === null &&
-    worksetsCount === null &&
-    recordsSynced === null &&
-    recordsErrors === null &&
-    jobStatus === null &&
-    vehicles === null &&
-    activities === null &&
-    cases === null &&
-    pendingCount === null
-  ) {
+  const summaryValues = [
+    activeAlertCount,
+    highestLevel,
+    quota,
+    operatorsCount,
+    catalogsCount,
+    worksetsCount,
+    recordsSynced,
+    recordsErrors,
+    jobStatus,
+    vehicles,
+    activities,
+    cases,
+    pendingCount,
+  ];
+  if (summaryValues.every((value) => value === null)) {
+    return null;
+  }
+
+  const pills: Array<[string, ReactNode]> = [
+    ["Quota", quota === null ? null : <>{formatValue(quota)}%</>],
+    ["Alert", activeAlertCount],
+    ["Livello", highestLevel],
+    ["Operatori", operatorsCount],
+    ["Cataloghi", catalogsCount],
+    ["Workset", worksetsCount],
+    ["Job", jobStatus],
+    ["Synced", recordsSynced],
+    ["Errori", recordsErrors],
+    ["Pending", pendingCount],
+    ["Mezzi", formatNumberOrNull(vehicles?.total)],
+    ["Attività in corso", formatNumberOrNull(activities?.in_progress)],
+    ["Case aperti", formatNumberOrNull(cases?.open)],
+  ];
+
+  return (
+    <div className="mt-2 space-y-2 rounded-lg bg-white/60 p-2 text-[11px]">
+      <div className="flex flex-wrap gap-1">
+        {pills
+          .filter(([, value]) => value !== null && value !== "")
+          .map(([label, value]) => (
+            <span key={label} className="rounded-full border border-black/10 px-2 py-0.5 font-medium">
+              {`${label}: `}
+              {value}
+            </span>
+          ))}
+      </div>
+      {renderTruncatedLines(
+        alerts.map((alert, index) => [
+          `alert-${index}`,
+          <>{String(alert.level ?? "alert")}: soglia {formatValue((alert.threshold as number) ?? 0)}%</>,
+        ]),
+      )}
+      {renderTruncatedLines(
+        worksetTypeCounts.map(([key, value]) => [key, <>{key}: {formatValue(typeof value === "number" ? value : String(value))}</>]),
+      )}
+    </div>
+  );
+}
+
+const WORKFLOW_LINE_FIELDS = [
+  ["vehicle_name", "Mezzo"],
+  ["team_name", "Team"],
+  ["station_name", "Stazione"],
+  ["card_code", "Carta"],
+  ["start_at", "Inizio"],
+  ["end_at", "Fine"],
+  ["started_at", "Avvio"],
+  ["ended_at", "Chiusura"],
+  ["note", "Nota"],
+  ["reason_detail", "Dettaglio"],
+] as const;
+
+const BUSINESS_LINE_FIELDS = [
+  ["display_name", "Nome"],
+  ["full_name", "Nome completo"],
+  ["path", "Path"],
+  ["email_domain", "Dominio email"],
+] as const;
+
+function presentFieldLines(payload: Record<string, unknown>, fields: ReadonlyArray<readonly [string, string]>) {
+  return fields.map(([field, label]) => (payload[field] ? `${label}: ${String(payload[field])}` : null));
+}
+
+function renderPillsAndLines(pills: ReactNode[], lines: string[]) {
+  if (pills.length === 0 && lines.length === 0) {
     return null;
   }
 
   return (
     <div className="mt-2 space-y-2 rounded-lg bg-white/60 p-2 text-[11px]">
-      <div className="flex flex-wrap gap-1">
-        {typeof percentageUsed === "number" ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Quota: {formatValue(percentageUsed)}%</span>
-        ) : null}
-        {activeAlertCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Alert: {activeAlertCount}</span>
-        ) : null}
-        {highestLevel ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Livello: {highestLevel}</span>
-        ) : null}
-        {operatorsCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Operatori: {operatorsCount}</span>
-        ) : null}
-        {catalogsCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Cataloghi: {catalogsCount}</span>
-        ) : null}
-        {worksetsCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Workset: {worksetsCount}</span>
-        ) : null}
-        {jobStatus ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Job: {jobStatus}</span>
-        ) : null}
-        {recordsSynced !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Synced: {recordsSynced}</span>
-        ) : null}
-        {recordsErrors !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Errori: {recordsErrors}</span>
-        ) : null}
-        {pendingCount !== null ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Pending: {pendingCount}</span>
-        ) : null}
-        {vehicles && typeof vehicles.total === "number" ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Mezzi: {formatValue(vehicles.total)}</span>
-        ) : null}
-        {activities && typeof activities.in_progress === "number" ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Attività in corso: {formatValue(activities.in_progress)}</span>
-        ) : null}
-        {cases && typeof cases.open === "number" ? (
-          <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium">Case aperti: {formatValue(cases.open)}</span>
-        ) : null}
-      </div>
-      {alerts.length > 0 ? (
-        <div className="space-y-1">
-          {alerts.map((alert, index) => (
-            <p key={`alert-${index}`} className="truncate">
-              {String(alert.level ?? "alert")}: soglia {formatValue((alert.threshold as number) ?? 0)}%
-            </p>
-          ))}
-        </div>
-      ) : null}
-      {worksetTypeCounts.length > 0 ? (
-        <div className="space-y-1">
-          {worksetTypeCounts.map(([key, value]) => (
-            <p key={key} className="truncate">
-              {key}: {formatValue(typeof value === "number" ? value : String(value))}
-            </p>
-          ))}
-        </div>
-      ) : null}
+      {pills.length > 0 ? <div className="flex flex-wrap gap-1">{pills}</div> : null}
+      {renderTruncatedLines(lines.map((line) => [line, line]))}
     </div>
   );
 }
@@ -215,37 +235,11 @@ function renderWorkflowPreview(payload: Record<string, unknown>) {
     renderPill("Reviewer", payload.reviewer_username),
   ].filter(Boolean);
 
-  const lines = [
-    payload.vehicle_name ? `Mezzo: ${String(payload.vehicle_name)}` : null,
-    payload.team_name ? `Team: ${String(payload.team_name)}` : null,
-    payload.station_name ? `Stazione: ${String(payload.station_name)}` : null,
-    payload.card_code ? `Carta: ${String(payload.card_code)}` : null,
-    payload.start_at ? `Inizio: ${String(payload.start_at)}` : null,
-    payload.end_at ? `Fine: ${String(payload.end_at)}` : null,
-    payload.started_at ? `Avvio: ${String(payload.started_at)}` : null,
-    payload.ended_at ? `Chiusura: ${String(payload.ended_at)}` : null,
-    payload.note ? `Nota: ${String(payload.note)}` : null,
-    payload.reason_detail ? `Dettaglio: ${String(payload.reason_detail)}` : null,
-  ].filter((value): value is string => Boolean(value)).slice(0, 3);
+  const lines = presentFieldLines(payload, WORKFLOW_LINE_FIELDS)
+    .filter((value): value is string => Boolean(value))
+    .slice(0, 3);
 
-  if (pills.length === 0 && lines.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="mt-2 space-y-2 rounded-lg bg-white/60 p-2 text-[11px]">
-      {pills.length > 0 ? <div className="flex flex-wrap gap-1">{pills}</div> : null}
-      {lines.length > 0 ? (
-        <div className="space-y-1">
-          {lines.map((line) => (
-            <p key={line} className="truncate">
-              {line}
-            </p>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
+  return renderPillsAndLines(pills, lines);
 }
 
 function renderBusinessPreview(payload: Record<string, unknown>) {
@@ -266,86 +260,59 @@ function renderBusinessPreview(payload: Record<string, unknown>) {
   ].filter(Boolean);
 
   const lines = [
-    payload.display_name ? `Nome: ${String(payload.display_name)}` : null,
-    payload.full_name ? `Nome completo: ${String(payload.full_name)}` : null,
-    payload.path ? `Path: ${String(payload.path)}` : null,
-    payload.email_domain ? `Dominio email: ${String(payload.email_domain)}` : null,
+    ...presentFieldLines(payload, BUSINESS_LINE_FIELDS),
     typeof payload.total_importo === "number" ? `Totale: ${formatValue(payload.total_importo)} euro` : null,
     typeof payload.total_subjects === "number" ? `Soggetti: ${formatValue(payload.total_subjects)}` : null,
   ].filter((value): value is string => Boolean(value)).slice(0, 3);
 
-  if (pills.length === 0 && lines.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="mt-2 space-y-2 rounded-lg bg-white/60 p-2 text-[11px]">
-      {pills.length > 0 ? <div className="flex flex-wrap gap-1">{pills}</div> : null}
-      {lines.length > 0 ? (
-        <div className="space-y-1">
-          {lines.map((line) => (
-            <p key={line} className="truncate">
-              {line}
-            </p>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
+  return renderPillsAndLines(pills, lines);
 }
+
+type PayloadPreviewRenderer = (payload: Record<string, unknown>) => ReactNode;
+
+const PAYLOAD_PREVIEW_RENDERERS = new Map<string | null | undefined, PayloadPreviewRenderer>([
+  ["operazioni_analytics_summary", renderAnalyticsPreview],
+  ["operazioni_analytics_top_fuel_vehicles", renderAnalyticsPreview],
+  ["operazioni_analytics_top_km_operators", renderAnalyticsPreview],
+  ["operazioni_analytics_work_hours_by_team", renderAnalyticsPreview],
+  ["operazioni_storage_status", renderOperationalPreview],
+  ["operazioni_mobile_sync_status", renderOperationalPreview],
+  ["operazioni_autodoc_sync_status", renderOperationalPreview],
+  ["operazioni_dashboard_summary", renderOperationalPreview],
+  ["operazioni_pending_approvals", renderOperationalPreview],
+  ["accessi_dashboard_summary", renderBusinessPreview],
+  ["accessi_nas_user_detail", renderBusinessPreview],
+  ["accessi_share_detail", renderBusinessPreview],
+  ["catasto_dashboard_summary", renderBusinessPreview],
+  ["catasto_particella_detail", renderBusinessPreview],
+  ["ruolo_dashboard_summary", renderBusinessPreview],
+  ["ruolo_subject_detail", renderBusinessPreview],
+  ["utenze_stats", renderBusinessPreview],
+  ["utenze_subject_detail", renderBusinessPreview],
+  ["riordino_practice_detail", renderBusinessPreview],
+  ["operazioni_case_detail", renderWorkflowPreview],
+  ["operazioni_assignment_detail", renderWorkflowPreview],
+  ["operazioni_maintenance_detail", renderWorkflowPreview],
+  ["operazioni_usage_session_detail", renderWorkflowPreview],
+  ["operazioni_activity_detail", renderWorkflowPreview],
+  ["operazioni_activity_approval_detail", renderWorkflowPreview],
+  ["operazioni_fuel_log_detail", renderWorkflowPreview],
+  ["operazioni_unresolved_transaction_detail", renderWorkflowPreview],
+]);
 
 export function EvidencePayloadPreview({ evidence }: { evidence: WikiEvidence }) {
   if (!evidence.payload) {
     return null;
   }
   const payload = evidence.payload;
-  if (typeof payload !== "object" || payload === null) {
+  if (typeof payload !== "object") {
     return null;
   }
-  if (
-    evidence.payload_kind === "operazioni_analytics_summary" ||
-    evidence.payload_kind === "operazioni_analytics_top_fuel_vehicles" ||
-    evidence.payload_kind === "operazioni_analytics_top_km_operators" ||
-    evidence.payload_kind === "operazioni_analytics_work_hours_by_team"
-  ) {
-    return renderAnalyticsPreview(payload);
+  const renderPayloadPreview = PAYLOAD_PREVIEW_RENDERERS.get(evidence.payload_kind);
+  if (!renderPayloadPreview) {
+    return null;
   }
-  if (
-    evidence.payload_kind === "operazioni_storage_status" ||
-    evidence.payload_kind === "operazioni_mobile_sync_status" ||
-    evidence.payload_kind === "operazioni_autodoc_sync_status" ||
-    evidence.payload_kind === "operazioni_dashboard_summary" ||
-    evidence.payload_kind === "operazioni_pending_approvals"
-  ) {
-    return renderOperationalPreview(payload);
-  }
-  if (
-    evidence.payload_kind === "accessi_dashboard_summary" ||
-    evidence.payload_kind === "accessi_nas_user_detail" ||
-    evidence.payload_kind === "accessi_share_detail" ||
-    evidence.payload_kind === "catasto_dashboard_summary" ||
-    evidence.payload_kind === "catasto_particella_detail" ||
-    evidence.payload_kind === "ruolo_dashboard_summary" ||
-    evidence.payload_kind === "ruolo_subject_detail" ||
-    evidence.payload_kind === "utenze_stats" ||
-    evidence.payload_kind === "utenze_subject_detail" ||
-    evidence.payload_kind === "riordino_practice_detail"
-  ) {
-    return renderBusinessPreview(payload);
-  }
-  if (
-    evidence.payload_kind === "operazioni_case_detail" ||
-    evidence.payload_kind === "operazioni_assignment_detail" ||
-    evidence.payload_kind === "operazioni_maintenance_detail" ||
-    evidence.payload_kind === "operazioni_usage_session_detail" ||
-    evidence.payload_kind === "operazioni_activity_detail" ||
-    evidence.payload_kind === "operazioni_activity_approval_detail" ||
-    evidence.payload_kind === "operazioni_fuel_log_detail" ||
-    evidence.payload_kind === "operazioni_unresolved_transaction_detail"
-  ) {
-    return renderWorkflowPreview(payload);
-  }
-  return null;
+  return renderPayloadPreview(payload);
 }
 
 export function ModeBadge({ mode }: { mode: WikiChatMessage["mode"] }) {
