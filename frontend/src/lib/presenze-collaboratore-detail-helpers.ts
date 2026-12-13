@@ -125,6 +125,19 @@ export function isAssignableGaiaTemplate(
   );
 }
 
+export function findTemplateByCode<T extends { code: string }>(
+  templates: readonly T[],
+  code: string | null | undefined,
+): T | null {
+  const normalizedCode = code?.trim().toUpperCase() ?? "";
+  if (!normalizedCode) return null;
+  return (
+    templates.find(
+      (template) => template.code.trim().toUpperCase() === normalizedCode,
+    ) ?? null
+  );
+}
+
 export function inferGaiaProfileCode(
   collaborator: PresenzeCollaborator | null | undefined,
 ): GaiaProfileCode {

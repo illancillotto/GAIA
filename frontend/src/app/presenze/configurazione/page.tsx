@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ProtectedPage } from "@/components/app/protected-page";
+import { CollaboratorTemplateSummary } from "@/components/presenze/collaborator-template-summary";
 import { Badge } from "@/components/ui/badge";
 import {
   applyPresenzeScheduleBootstrap,
@@ -20,6 +21,7 @@ import {
   updatePresenzeBankHoursGuidanceConfig,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
+import { errorMessageOr, optionalNumber } from "@/lib/presentation";
 import type {
   PresenzeScheduleBootstrapCollaboratorSuggestion,
   PresenzeScheduleBootstrapApplyResponse,
@@ -32,6 +34,8 @@ import type {
   PresenzeScheduleRule,
   PresenzeScheduleTemplate,
 } from "@/types/api";
+
+import { BankHoursGuidanceHistory } from "./bank-hours-guidance-history";
 
 type ScheduleDisplayRule = Pick<
   PresenzeScheduleRule | PresenzeScheduleBootstrapRulePreview,
@@ -90,12 +94,6 @@ function weekdayLabel(value: number | null): string {
 }
 
 function recurrenceLabel(rule: PresenzeScheduleBootstrapRulePreview): string {
-  if (rule.recurrence_kind === "first_weekday_of_month") {
-    return `1° ${weekdayLabel(rule.weekday)}`;
-  }
-  if (rule.recurrence_kind === "nth_weekday_of_month") {
-    return `${rule.week_of_month ?? "N°"} ${weekdayLabel(rule.weekday)}`;
-  }
   if (rule.recurrence_kind === "alternating_weeks") {
     return `${weekdayLabel(rule.weekday)} alternato`;
   }
@@ -104,7 +102,6 @@ function recurrenceLabel(rule: PresenzeScheduleBootstrapRulePreview): string {
 
 function compactRuleRecurrenceLabel(rules: ScheduleDisplayRule[]): string {
   const firstRule = rules[0];
-  if (!firstRule) return "";
   if (rules.every((rule) => rule.recurrence_kind === "weekly" && rule.weekday != null)) {
     const weekdays = rules.map((rule) => rule.weekday as number).sort((a, b) => a - b);
     const firstWeekday = weekdays[0];
@@ -169,13 +166,11 @@ function compactRuleGroups(rules: ScheduleDisplayRule[]): ScheduleDisplayRule[][
 
 function compactRuleLabel(rules: ScheduleDisplayRule[]): string {
   const firstRule = rules[0];
-  if (!firstRule) return "";
   return `${compactRuleRecurrenceLabel(rules)} ${formatClock(firstRule.start_time)}-${formatClock(firstRule.end_time)}`;
 }
 
 function compactRuleDetail(rules: ScheduleDisplayRule[]): string {
   const firstRule = rules[0];
-  if (!firstRule) return "";
   return [
     compactRuleRecurrenceLabel(rules),
     `${formatClock(firstRule.start_time)} - ${formatClock(firstRule.end_time)}`,
@@ -246,11 +241,10 @@ function collaboratorProfileLabel(profile: CollaboratorProfileFilter): string {
 }
 
 function collaboratorSurnameSortKey(name: string): string {
-  return name.trim().split(/\s+/)[0]?.toLocaleLowerCase("it-IT") ?? "";
+  return name.trim().split(/\s+/)[0].toLocaleLowerCase("it-IT");
 }
 
 function confidenceLabel(confidence: PresenzeScheduleBootstrapCollaboratorSuggestion["suggestion_confidence"]): string {
-  if (confidence === "high") return "Alta";
   if (confidence === "medium") return "Media";
   if (confidence === "low") return "Bassa";
   return "Assente";
@@ -328,7 +322,7 @@ export default function PresenzeConfigurazionePage() {
 
   useEffect(() => {
     void refresh().catch((loadError) => {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento configurazione giornaliere");
+      setError(errorMessageOr(loadError, "Errore caricamento configurazione giornaliere"));
       setIsLoading(false);
     });
   }, [refresh]);
@@ -425,6 +419,10 @@ export default function PresenzeConfigurazionePage() {
     [collaboratorSuggestions, collaboratorsById, normalizedSearchTerm, profileFilter],
   );
 
+  function updateBankHoursGuidanceConfig(patch: Partial<PresenzeBankHoursGuidanceConfig>) {
+    setBankHoursGuidanceConfig((current) => current && { ...current, ...patch });
+  }
+
   async function handleBootstrapApply() {
     const token = getStoredAccessToken();
     if (!token) return;
@@ -443,7 +441,7 @@ export default function PresenzeConfigurazionePage() {
       );
       await refresh();
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Errore durante il bootstrap della configurazione");
+      setError(errorMessageOr(currentError, "Errore durante il bootstrap della configurazione"));
     } finally {
       setIsApplyingBootstrap(false);
     }
@@ -468,7 +466,7 @@ export default function PresenzeConfigurazionePage() {
       setSuccess(`Template ${template.code} assegnato a ${suggestion.collaborator_name}.`);
       await refresh();
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Errore assegnazione template");
+      setError(errorMessageOr(currentError, "Errore assegnazione template"));
     } finally {
       setAssigningCollaboratorId(null);
     }
@@ -493,7 +491,7 @@ export default function PresenzeConfigurazionePage() {
       setBankHoursGuidanceHistory(await listPresenzeBankHoursGuidanceConfigHistory(token));
       setSuccess("Policy banca ore aggiornata.");
     } catch (currentError) {
-      setError(currentError instanceof Error ? currentError.message : "Errore salvataggio policy banca ore");
+      setError(errorMessageOr(currentError, "Errore salvataggio policy banca ore"));
     } finally {
       setIsSavingGuidanceConfig(false);
     }
@@ -531,9 +529,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.allow_derived_profile}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, allow_derived_profile: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ allow_derived_profile: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -545,9 +541,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.include_overtime_day}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, include_overtime_day: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ include_overtime_day: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -559,9 +553,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.include_overtime_night}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, include_overtime_night: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ include_overtime_night: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -573,9 +565,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.include_overtime_festive}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, include_overtime_festive: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ include_overtime_festive: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -587,9 +577,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     checked={bankHoursGuidanceConfig.include_overtime_festive_night}
                     className="mt-1"
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) => (current ? { ...current, include_overtime_festive_night: event.target.checked } : current))
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ include_overtime_festive_night: event.target.checked })}
                     type="checkbox"
                   />
                   <span>
@@ -602,11 +590,7 @@ export default function PresenzeConfigurazionePage() {
                   <input
                     className="form-control mt-2"
                     min={0}
-                    onChange={(event) =>
-                      setBankHoursGuidanceConfig((current) =>
-                        current ? { ...current, min_suggested_minutes: Number(event.target.value || 0) } : current,
-                      )
-                    }
+                    onChange={(event) => updateBankHoursGuidanceConfig({ min_suggested_minutes: Number(event.target.value || 0) })}
                     type="number"
                     value={bankHoursGuidanceConfig.min_suggested_minutes}
                   />
@@ -617,48 +601,7 @@ export default function PresenzeConfigurazionePage() {
                 La policy viene applicata al dettaglio `/presenze/banca-ore` e al pulsante `Proponi liquidazione`. Le modifiche non alterano i dati storici
                 gia salvati, ma solo le proposte future.
               </div>
-              <div className="rounded-2xl border border-gray-100 bg-white px-4 py-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">Storico modifiche</p>
-                    <p className="mt-1 text-xs text-gray-500">Audit minimale della policy usata dalla liquidazione guidata.</p>
-                  </div>
-                  <div className="text-right text-xs text-gray-500">
-                    <p>Ultimo aggiornamento</p>
-                    <p className="mt-1 font-medium text-gray-700">
-                      {bankHoursGuidanceConfig.updated_at
-                        ? `${new Date(bankHoursGuidanceConfig.updated_at).toLocaleString("it-IT")} · ${bankHoursGuidanceConfig.updated_by_label ?? "Utente sconosciuto"}`
-                        : "Nessuna modifica registrata"}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-4 space-y-3">
-                  {bankHoursGuidanceHistory.length ? (
-                    bankHoursGuidanceHistory.map((revision) => (
-                      <article key={revision.id} className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-medium text-gray-900">
-                              {revision.changed_by_label ?? "Utente sconosciuto"} · {new Date(revision.changed_at).toLocaleString("it-IT")}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500">
-                              Profilo derivato {revision.allow_derived_profile ? "abilitato" : "disabilitato"} · soglia {revision.min_suggested_minutes} min
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap gap-2 text-xs text-gray-600">
-                            <span className={revision.include_overtime_day ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : "rounded-full bg-gray-200 px-2 py-1"}>Diurno</span>
-                            <span className={revision.include_overtime_night ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : "rounded-full bg-gray-200 px-2 py-1"}>Notturno</span>
-                            <span className={revision.include_overtime_festive ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : "rounded-full bg-gray-200 px-2 py-1"}>Festivo</span>
-                            <span className={revision.include_overtime_festive_night ? "rounded-full bg-emerald-100 px-2 py-1 text-emerald-800" : "rounded-full bg-gray-200 px-2 py-1"}>Festivo notturno</span>
-                          </div>
-                        </div>
-                      </article>
-                    ))
-                  ) : (
-                    <p className="text-sm text-gray-500">Nessuna revisione storica disponibile.</p>
-                  )}
-                </div>
-              </div>
+              <BankHoursGuidanceHistory bankHoursGuidanceConfig={bankHoursGuidanceConfig} bankHoursGuidanceHistory={bankHoursGuidanceHistory} />
               <div className="flex flex-wrap gap-3">
                 <button className="btn-primary" disabled={isSavingGuidanceConfig} onClick={() => void handleSaveBankHoursGuidanceConfig()} type="button">
                   {isSavingGuidanceConfig ? "Salvataggio..." : "Salva policy banca ore"}
@@ -1027,23 +970,7 @@ export default function PresenzeConfigurazionePage() {
                         </span>
                       ) : null}
                     </div>
-                    <div className="rounded-2xl border border-gray-100 bg-gray-50 px-3 py-3 text-sm text-gray-700">
-                      {suggestion.already_assigned ? (
-                        <>
-                          Template assegnato: <span className="font-medium">{assignedTemplateCode ?? "n/d"}</span>
-                          {suggestion.assigned_template_code == null && assignedTemplateCode ? " · risolto da proposta corrente" : ""}
-                          {suggestion.suggested_template_code && suggestion.assigned_template_code && suggestion.assigned_template_code !== suggestion.suggested_template_code
-                            ? ` · suggerito ora: ${suggestion.suggested_template_code}`
-                            : ""}
-                        </>
-                      ) : suggestion.suggested_template_code ? (
-                        <>
-                          Proposta: <span className="font-medium">{suggestion.suggested_template_label}</span> ({suggestion.suggested_template_code})
-                        </>
-                      ) : (
-                        "Nessun template suggerito dai codici osservati."
-                      )}
-                    </div>
+                    <CollaboratorTemplateSummary assignedTemplateCode={assignedTemplateCode} suggestion={suggestion} />
                     <p className="text-xs text-gray-500">
                       Codici osservati: {suggestion.schedule_codes.join(", ") || "nessuno"} · dominante: {suggestion.dominant_schedule_code ?? "n/d"}
                     </p>
@@ -1242,17 +1169,17 @@ export default function PresenzeConfigurazionePage() {
                     try {
                       await createPresenzeScheduleRule(token, Number(ruleTemplateId), {
                         label: ruleLabel || null,
-                        weekday: ruleWeekday ? Number(ruleWeekday) : null,
+                        weekday: optionalNumber(ruleWeekday),
                         recurrence_kind: ruleRecurrence,
-                        week_of_month: ruleWeekOfMonth ? Number(ruleWeekOfMonth) : null,
-                        interval_weeks: ruleIntervalWeeks ? Number(ruleIntervalWeeks) : null,
+                        week_of_month: optionalNumber(ruleWeekOfMonth),
+                        interval_weeks: optionalNumber(ruleIntervalWeeks),
                         anchor_date: ruleAnchorDate || null,
                         start_time: ruleStartTime,
                         end_time: ruleEndTime,
-                        season_start_month: ruleSeasonStartMonth ? Number(ruleSeasonStartMonth) : null,
-                        season_start_day: ruleSeasonStartDay ? Number(ruleSeasonStartDay) : null,
-                        season_end_month: ruleSeasonEndMonth ? Number(ruleSeasonEndMonth) : null,
-                        season_end_day: ruleSeasonEndDay ? Number(ruleSeasonEndDay) : null,
+                        season_start_month: optionalNumber(ruleSeasonStartMonth),
+                        season_start_day: optionalNumber(ruleSeasonStartDay),
+                        season_end_month: optionalNumber(ruleSeasonEndMonth),
+                        season_end_day: optionalNumber(ruleSeasonEndDay),
                         applies_on_holiday: ruleHoliday,
                         ordinary_label: ruleOrdinaryLabel || null,
                       });

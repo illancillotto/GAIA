@@ -13014,3 +13014,39 @@ Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a q
 - **ESLint:** nessun errore, avvisi identici a main.
 - **Testi:** i testi visibili sono solo spostati.
 - **Test instabile:** `operazioni-mezzi-page-r862` fallisce saltuariamente sotto l'instrumentazione della copertura e passa nella suite normale.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Presenze frontend
+
+È la sesta tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `62051877` | tranche |
+| --- | --- | --- |
+| Errori nel frontend Presenze | 79 | 43 |
+| Avvisi nel frontend Presenze | 121 | 169 |
+| Errori totali di progetto | 1.617 | 1.581 |
+
+**Entrano**
+- Il refactoring dei file sotto `app/presenze` e `components/presenze`.
+- `lib/presenze-extra-minutes`.
+- `findTemplateByCode` in `lib/presenze-collaboratore-detail-helpers`.
+- `optionalNumber` in `lib/presentation`.
+
+**Restano a main**
+- `giornaliere/page.tsx`, per regressioni su `classifyCell`, `statusCellPrimaryLabel` e `days.map`.
+- `export/page.tsx`, per un'identità ambigua di `useEffect[0]<callback>`.
+- `anomalie/page.tsx`, per una regressione `params` di `Program<anonymous>`.
+- `whatsapp-reminder-alert.tsx`: il refactoring era equivalente, ma con i test di main perdeva un ramo di copertura.
+- I file estratti che servivano solo a loro non entrano, e nemmeno i relativi test della campagna.
+
+**GaTe**
+- La pagina delle squadre GaTe (`presenze/squadre`) è stata divisa in hook, azioni e sezioni.
+- Le sette chiamate verso le API delle squadre GaTe hanno payload identici a main: `personnel_area`, `role: "member"`, `permission_scope: "validate"`.
+- Sono identici anche i controlli che decidono se una chiamata parte: nome obbligatorio e responsabile collegato a un utente GAIA/GATE.
+- Backend, sync GaTe Mobile, `types/api` e `lib/api` non sono toccati.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 48 file runtime modificati.
+- **Test e typecheck:** vitest completo verde con 9.420 test, `tsc` pulito.
+- **ESLint:** gli stessi 6 avvisi di main, due spostati di file.
+- **Testi:** i testi visibili sono solo spostati.

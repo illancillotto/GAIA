@@ -37,3 +37,7 @@ export function optionalNumberText(value: number | null | undefined): string | n
 export function surfaceMqText(parcel: { superficie_mq?: number | null; superficie_grafica_mq?: number | null }): string {
   return (parcel.superficie_mq ?? parcel.superficie_grafica_mq)?.toLocaleString("it-IT") ?? "-";
 }
+
+export function optionalNumber(value: string): number | null {
+  return value ? Number(value) : null;
+}

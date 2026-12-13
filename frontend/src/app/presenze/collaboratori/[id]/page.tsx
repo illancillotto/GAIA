@@ -29,21 +29,16 @@ import { getStoredAccessToken } from "@/lib/auth";
 import { getPresenzeCompanyLabel } from "@/lib/presenze-display";
 import {
   currentMonthBounds,
+  findTemplateByCode,
   firstDetailPreview,
-  formatAbsenceCause,
   formatContractKind,
-  formatDetailEntries,
   formatHours,
   formatMonthRangeLabel,
   formatOperaiGroup,
-  formatRequestDescription,
   formatStandardDailyMinutes,
   inferGaiaProfileCode,
   isAssignableGaiaTemplate,
   operaiGroupBadgeVariant,
-  recoveryBadgeLabel,
-  requestBadgeLabel,
-  sectionSummaryLabel,
   shiftMonthBounds,
   templateDisplayTitle,
   uniqueTemplateInazCodes,
@@ -59,6 +54,19 @@ import type {
   PresenzeScheduleProfilePreview,
   PresenzeScheduleTemplate,
 } from "@/types/api";
+
+import {
+  DailyOverrideEditor,
+  type DailyOverrideForm,
+} from "./daily-override-editor";
+import {
+  DailyRecordHeading,
+  DailyRecordPunches,
+  DailyRecordRequestDetails,
+  DailyRecordScheduleDetails,
+} from "./daily-record-overview";
+import { DailyRecordDayDetails } from "./day-detail-entries-disclosure";
+import { DetailItemsDisclosure } from "./detail-items-disclosure";
 
 type TabKey = "calendar" | "summary";
 const DEFAULT_GAIA_PROFILES: PresenzeScheduleProfilePreview[] = [
@@ -97,6 +105,10 @@ const DEFAULT_GAIA_PROFILES: PresenzeScheduleProfilePreview[] = [
   },
 ];
 
+function optionalNumberInputText(value: number | null): string {
+  return value != null ? String(value) : "";
+}
+
 export default function PresenzeCollaboratoreDetailPage() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -131,18 +143,7 @@ export default function PresenzeCollaboratoreDetailPage() {
   const [assignmentValidTo, setAssignmentValidTo] = useState("");
   const [assignmentNotes, setAssignmentNotes] = useState("");
   const [dailyOverrides, setDailyOverrides] = useState<
-    Record<
-      string,
-      {
-        km_value: string;
-        trasferta_minutes: string;
-        trasferta_montano: boolean;
-        reperibilita_giornaliera: boolean;
-        override_straordinario_minutes: string;
-        override_mpe_minutes: string;
-        manual_note: string;
-      }
-    >
+    Record<string, DailyOverrideForm>
   >({});
   const [error, setError] = useState<string | null>(null);
   const [mappingNotice, setMappingNotice] = useState<{
@@ -178,16 +179,11 @@ export default function PresenzeCollaboratoreDetailPage() {
       ) ?? null,
     [effectiveGaiaProfiles, gaiaProfileCode],
   );
-  const selectedProfileDefaultTemplate = useMemo(() => {
-    const normalizedDefaultCode =
-      selectedGaiaProfile?.default_template_code?.trim().toUpperCase() ?? "";
-    if (!normalizedDefaultCode) return null;
-    return (
-      templates.find(
-        (template) => template.code.trim().toUpperCase() === normalizedDefaultCode,
-      ) ?? null
-    );
-  }, [selectedGaiaProfile, templates]);
+  const selectedProfileDefaultTemplate = useMemo(
+    () =>
+      findTemplateByCode(templates, selectedGaiaProfile?.default_template_code),
+    [selectedGaiaProfile, templates],
+  );
   const assignableTemplatesForProfile = useMemo(() => {
     if (!selectedGaiaProfile) return assignableTemplates;
     const allowedCodes = new Set(
@@ -214,6 +210,8 @@ export default function PresenzeCollaboratoreDetailPage() {
   const loadDetailData = useCallback(
     async (token: string) => {
       const sessionUser = await getCurrentUser(token);
+      const canManage =
+        sessionUser.role === "admin" || sessionUser.role === "super_admin";
       const [
         userItems,
         collaboratorItems,
@@ -223,9 +221,7 @@ export default function PresenzeCollaboratoreDetailPage() {
         assignmentsResponse,
         bootstrapPreview,
       ] = await Promise.all([
-        sessionUser.role === "admin" || sessionUser.role === "super_admin"
-          ? listAllApplicationUsers(token)
-          : Promise.resolve([]),
+        canManage ? listAllApplicationUsers(token) : Promise.resolve([]),
         listAllPresenzeCollaborators(token),
         getPresenzeCollaboratorCalendar(
           token,
@@ -234,36 +230,31 @@ export default function PresenzeCollaboratoreDetailPage() {
           dateTo,
         ),
         getPresenzeCollaboratorSummary(token, collaboratorId, dateFrom, dateTo),
-        sessionUser.role === "admin" || sessionUser.role === "super_admin"
-          ? listPresenzeScheduleTemplates(token)
-          : Promise.resolve([]),
-        sessionUser.role === "admin" || sessionUser.role === "super_admin"
+        canManage ? listPresenzeScheduleTemplates(token) : Promise.resolve([]),
+        canManage
           ? listPresenzeCollaboratorScheduleAssignments(token, collaboratorId)
           : Promise.resolve([]),
-        sessionUser.role === "admin" || sessionUser.role === "super_admin"
+        canManage
           ? getPresenzeScheduleBootstrapPreview(token)
           : Promise.resolve(null),
       ]);
+      const resolvedCollaborator =
+        collaboratorItems.find((item) => item.id === collaboratorId) ??
+        calendarResponse.collaborator;
 
       setCurrentUser(sessionUser);
       setUsers(userItems);
       setAllCollaborators(collaboratorItems);
-      setCollaborator(
-        collaboratorItems.find((item) => item.id === collaboratorId) ??
-          calendarResponse.collaborator,
-      );
+      setCollaborator(resolvedCollaborator);
       setRecords(calendarResponse.items);
       setSummary(summaryResponse.items);
       setTemplates(templatesResponse);
       setGaiaProfiles(bootstrapPreview?.profiles ?? []);
       setAssignments(assignmentsResponse);
-      const resolvedCollaborator =
-        collaboratorItems.find((item) => item.id === collaboratorId) ??
-        calendarResponse.collaborator;
       const bootstrapSuggestion =
         bootstrapPreview?.collaborator_suggestions.find(
           (item) => item.collaborator_id === collaboratorId,
-        ) ?? null;
+        );
       setMappingValue(String(resolvedCollaborator.application_user_id ?? ""));
       setGaiaProfileCode(inferGaiaProfileCode(resolvedCollaborator));
       setSuggestedTemplateCode(
@@ -271,32 +262,27 @@ export default function PresenzeCollaboratoreDetailPage() {
       );
       setOperaiGroupValue(resolvedCollaborator.operai_group ?? "");
       setStandardDailyMinutesValue(
-        resolvedCollaborator.standard_daily_minutes != null
-          ? String(resolvedCollaborator.standard_daily_minutes)
-          : "",
+        optionalNumberInputText(resolvedCollaborator.standard_daily_minutes),
       );
       setDailyOverrides(
         Object.fromEntries(
           calendarResponse.items.map((record) => [
             record.id,
             {
-              km_value: record.km_value != null ? String(record.km_value) : "",
-              trasferta_minutes:
-                record.trasferta_minutes != null
-                  ? String(record.trasferta_minutes)
-                  : "",
+              km_value: optionalNumberInputText(record.km_value),
+              trasferta_minutes: optionalNumberInputText(
+                record.trasferta_minutes,
+              ),
               trasferta_montano: record.trasferta_montano,
               reperibilita_giornaliera:
                 record.reperibilita_unit !== "none" &&
                 (record.reperibilita_quantity ?? 0) > 0,
-              override_straordinario_minutes:
-                record.override_straordinario_minutes != null
-                  ? String(record.override_straordinario_minutes)
-                  : "",
-              override_mpe_minutes:
-                record.override_mpe_minutes != null
-                  ? String(record.override_mpe_minutes)
-                  : "",
+              override_straordinario_minutes: optionalNumberInputText(
+                record.override_straordinario_minutes,
+              ),
+              override_mpe_minutes: optionalNumberInputText(
+                record.override_mpe_minutes,
+              ),
               manual_note: record.manual_note ?? "",
             },
           ]),
@@ -427,21 +413,14 @@ export default function PresenzeCollaboratoreDetailPage() {
       return;
     }
 
-    const normalizedSuggestedCode = suggestedTemplateCode?.trim().toUpperCase() ?? "";
-    const suggestedTemplate = normalizedSuggestedCode
-      ? assignableTemplatesForProfile.find(
-          (template) =>
-            template.code.trim().toUpperCase() === normalizedSuggestedCode,
-        )
-      : null;
-    const normalizedDefaultCode =
-      selectedGaiaProfile?.default_template_code?.trim().toUpperCase() ?? "";
-    const defaultTemplate = normalizedDefaultCode
-      ? assignableTemplatesForProfile.find(
-          (template) =>
-            template.code.trim().toUpperCase() === normalizedDefaultCode,
-        )
-      : null;
+    const suggestedTemplate = findTemplateByCode(
+      assignableTemplatesForProfile,
+      suggestedTemplateCode,
+    );
+    const defaultTemplate = findTemplateByCode(
+      assignableTemplatesForProfile,
+      selectedGaiaProfile?.default_template_code,
+    );
     setAssignmentTemplateId(
       String(
         (suggestedTemplate ?? defaultTemplate ?? assignableTemplatesForProfile[0]).id,
@@ -520,6 +499,20 @@ export default function PresenzeCollaboratoreDetailPage() {
     }
   }
 
+  function handleDailyOverrideChange<K extends keyof DailyOverrideForm>(
+    recordId: string,
+    field: K,
+    value: DailyOverrideForm[K],
+  ) {
+    setDailyOverrides((current) => ({
+      ...current,
+      [recordId]: {
+        ...current[recordId],
+        [field]: value,
+      },
+    }));
+  }
+
   async function handleSaveDailyOverride(recordId: string) {
     const token = getStoredAccessToken();
     if (!token) return;
@@ -565,14 +558,14 @@ export default function PresenzeCollaboratoreDetailPage() {
       let contractKind: PresenzeCollaborator["contract_kind"] = null;
       let operaiGroup: PresenzeCollaborator["operai_group"] = null;
       if (gaiaProfileCode === "GAIA_OPERAI") {
-        contractKind = "operaio";
-        operaiGroup = operaiGroupValue || null;
-        if (!operaiGroup) {
+        if (!operaiGroupValue) {
           setError(
             "Per il profilo GAIA_OPERAI devi indicare il gruppo operaio.",
           );
           return;
         }
+        contractKind = "operaio";
+        operaiGroup = operaiGroupValue;
       } else if (gaiaProfileCode === "GAIA_IMPIEGATI") {
         contractKind = "impiegato";
       }
@@ -587,17 +580,16 @@ export default function PresenzeCollaboratoreDetailPage() {
         gaiaProfileCode && assignmentTemplateId
           ? Number(assignmentTemplateId)
           : null;
-      const hasEquivalentAssignment =
-        selectedTemplateId != null &&
-        assignments.some(
-          (assignment) =>
-            assignment.template_id === selectedTemplateId &&
-            (assignment.valid_from ?? "") === (assignmentValidFrom || "") &&
-            (assignment.valid_to ?? "") === (assignmentValidTo || "") &&
-            (assignment.notes ?? "") ===
-              (assignmentNotes.trim() ||
-                `Auto-caricato dal profilo ${gaiaProfileCode}`),
-        );
+      const profileAssignmentNotes =
+        assignmentNotes.trim() ||
+        `Auto-caricato dal profilo ${gaiaProfileCode}`;
+      const hasEquivalentAssignment = assignments.some(
+        (assignment) =>
+          assignment.template_id === selectedTemplateId &&
+          (assignment.valid_from ?? "") === assignmentValidFrom &&
+          (assignment.valid_to ?? "") === assignmentValidTo &&
+          (assignment.notes ?? "") === profileAssignmentNotes,
+      );
       if (selectedTemplateId != null && !hasEquivalentAssignment) {
         await createPresenzeCollaboratorScheduleAssignment(
           token,
@@ -606,9 +598,7 @@ export default function PresenzeCollaboratoreDetailPage() {
             template_id: selectedTemplateId,
             valid_from: assignmentValidFrom || null,
             valid_to: assignmentValidTo || null,
-            notes:
-              assignmentNotes.trim() ||
-              `Auto-caricato dal profilo ${gaiaProfileCode}`,
+            notes: profileAssignmentNotes,
           },
         );
       }
@@ -1171,12 +1161,6 @@ export default function PresenzeCollaboratoreDetailPage() {
               {tab === "calendar" ? (
                 <div className="space-y-3">
                   {records.map((record) => {
-                    const daySummaryEntries = formatDetailEntries(
-                      record.detail_day_summary,
-                    );
-                    const dayTotalEntries = formatDetailEntries(
-                      record.detail_day_totals,
-                    );
                     const requestPreview = firstDetailPreview(
                       record.detail_requests,
                     );
@@ -1189,257 +1173,35 @@ export default function PresenzeCollaboratoreDetailPage() {
                         key={record.id}
                         className="rounded-2xl border border-gray-100 bg-gray-50 px-4 py-3"
                       >
-                        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-                          <div>
-                            <p className="font-medium text-gray-900">
-                              {record.work_date}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              Orario{" "}
-                              {record.detail_programmed_schedule ??
-                                record.schedule_code ??
-                                "—"}{" "}
-                              · Stato{" "}
-                              {record.detail_status ?? record.stato ?? "—"}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap gap-2 text-xs">
-                            <span className="rounded-full bg-white px-2.5 py-1 text-gray-700">
-                              Ord. {formatHours(record.ordinary_minutes)}
-                            </span>
-                            <span className="rounded-full bg-white px-2.5 py-1 text-gray-700">
-                              Ass. {formatHours(record.absence_minutes)}
-                            </span>
-                            <span className="rounded-full bg-white px-2.5 py-1 text-gray-700">
-                              Straord.{" "}
-                              {formatHours(record.straordinario_minutes)}
-                            </span>
-                            <span className="rounded-full bg-white px-2.5 py-1 text-gray-700">
-                              MPE {formatHours(record.mpe_minutes)}
-                            </span>
-                            {requestBadgeLabel(record) ? (
-                              <span className="rounded-full bg-sky-100 px-2.5 py-1 text-sky-800">
-                                {requestBadgeLabel(record)}
-                              </span>
-                            ) : null}
-                            {record.special_day ? (
-                              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-800">
-                                Giorno speciale
-                              </span>
-                            ) : null}
-                            {recoveryBadgeLabel(record) ? (
-                              <span className="rounded-full bg-violet-100 px-2.5 py-1 text-violet-800">
-                                {recoveryBadgeLabel(record)}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                        <div className="mt-3 grid gap-3 md:grid-cols-4">
-                          <div className="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">
-                            <span className="font-medium text-gray-900">
-                              Fasce:
-                            </span>{" "}
-                            {record.detail_time_slots ?? "—"}
-                          </div>
-                          <div className="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">
-                            <span className="font-medium text-gray-900">
-                              Tipo:
-                            </span>{" "}
-                            {record.detail_schedule_type ?? "—"}
-                          </div>
-                          <div className="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">
-                            <span className="font-medium text-gray-900">
-                              Ore teoriche:
-                            </span>{" "}
-                            {record.detail_theoretical_hours ??
-                              formatHours(record.teo_minutes)}
-                          </div>
-                          <div className="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">
-                            <span className="font-medium text-gray-900">
-                              Ore assenza:
-                            </span>{" "}
-                            {record.detail_absence_hours ??
-                              formatHours(record.absence_minutes)}
-                          </div>
-                        </div>
-                        {record.request_description ||
-                        record.resolved_absence_cause ||
-                        record.request_status ? (
-                          <div className="mt-3 grid gap-3 md:grid-cols-4">
-                            <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900">
-                              <span className="font-medium text-sky-950">
-                                Causale:
-                              </span>{" "}
-                              {formatAbsenceCause(
-                                record.resolved_absence_cause,
-                              )}
-                            </div>
-                            <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900 md:col-span-2">
-                              <span className="font-medium text-sky-950">
-                                Richiesta:
-                              </span>{" "}
-                              {formatRequestDescription(
-                                record.request_description,
-                              )}
-                            </div>
-                            <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900">
-                              <span className="font-medium text-sky-950">
-                                Stato:
-                              </span>{" "}
-                              {record.request_status ?? "—"}
-                            </div>
-                          </div>
-                        ) : null}
-                        <div className="mt-3 grid gap-2 md:grid-cols-3">
-                          {record.punches.map((punch) => (
-                            <div
-                              key={punch.id}
-                              className="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"
-                            >
-                              Timbratura {punch.sequence}:{" "}
-                              {punch.entry_time ?? "—"} /{" "}
-                              {punch.exit_time ?? "—"}
-                            </div>
-                          ))}
-                        </div>
-                        {record.evidenze ? (
-                          <p className="mt-3 text-sm text-gray-600">
-                            Evidenze: {record.evidenze}
-                          </p>
-                        ) : null}
-                        {daySummaryEntries.length > 0 ||
-                        dayTotalEntries.length > 0 ? (
-                          <div className="mt-3 grid gap-3 xl:grid-cols-2">
-                            <details className="rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700">
-                              <summary className="cursor-pointer font-medium text-gray-900">
-                                {sectionSummaryLabel("Riepilogo giornata", {
-                                  count: daySummaryEntries.length,
-                                })}
-                              </summary>
-                              <div className="mt-2 space-y-1">
-                                {daySummaryEntries.length > 0 ? (
-                                  daySummaryEntries.map(([label, value]) => (
-                                    <div
-                                      key={label}
-                                      className="flex items-center justify-between gap-3"
-                                    >
-                                      <span>{label}</span>
-                                      <span className="font-medium text-gray-900">
-                                        {value}
-                                      </span>
-                                    </div>
-                                  ))
-                                ) : (
-                                  <p className="text-gray-500">
-                                    Nessun riepilogo disponibile.
-                                  </p>
-                                )}
-                              </div>
-                            </details>
-                            <details className="rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700">
-                              <summary className="cursor-pointer font-medium text-gray-900">
-                                {sectionSummaryLabel("Totali giornata", {
-                                  count: dayTotalEntries.length,
-                                })}
-                              </summary>
-                              <div className="mt-2 space-y-1">
-                                {dayTotalEntries.length > 0 ? (
-                                  dayTotalEntries.map(([label, value]) => (
-                                    <div
-                                      key={label}
-                                      className="flex items-center justify-between gap-3"
-                                    >
-                                      <span>{label}</span>
-                                      <span className="font-medium text-gray-900">
-                                        {value}
-                                      </span>
-                                    </div>
-                                  ))
-                                ) : (
-                                  <p className="text-gray-500">
-                                    Nessun totale disponibile.
-                                  </p>
-                                )}
-                              </div>
-                            </details>
-                          </div>
-                        ) : null}
+                        <DailyRecordHeading record={record} />
+                        <DailyRecordScheduleDetails record={record} />
+                        <DailyRecordRequestDetails record={record} />
+                        <DailyRecordPunches record={record} />
+                        <DailyRecordDayDetails record={record} />
                         {record.detail_requests.length > 0 ||
                         record.detail_anomalies.length > 0 ||
                         record.detail_error ? (
                           <div className="mt-3 grid gap-3 xl:grid-cols-2">
-                            <details className="rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700">
-                              <summary className="cursor-pointer font-medium text-gray-900">
-                                {sectionSummaryLabel("Richieste", {
-                                  count: record.detail_requests.length,
-                                  preview:
-                                    record.detail_requests.length === 1
-                                      ? requestPreview
-                                      : null,
-                                })}
-                              </summary>
-                              <div className="mt-2 space-y-2">
-                                {record.detail_requests.length > 0 ? (
-                                  record.detail_requests.map(
-                                    (request, index) => (
-                                      <div
-                                        key={`${record.id}-request-${index}`}
-                                      >
-                                        {Object.entries(request).map(
-                                          ([label, value]) => (
-                                            <p key={label}>
-                                              <span className="font-medium text-gray-900">
-                                                {label}:
-                                              </span>{" "}
-                                              {value}
-                                            </p>
-                                          ),
-                                        )}
-                                      </div>
-                                    ),
-                                  )
-                                ) : (
-                                  <p className="text-gray-500">
-                                    Nessuna richiesta.
-                                  </p>
-                                )}
-                              </div>
-                            </details>
-                            <details
-                              className="rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700"
+                            <DetailItemsDisclosure
+                              title="Richieste"
+                              items={record.detail_requests}
+                              preview={requestPreview}
+                              itemKeyPrefix={`${record.id}-request`}
+                              emptyContent={
+                                <p className="text-gray-500">
+                                  Nessuna richiesta.
+                                </p>
+                              }
+                            />
+                            <DetailItemsDisclosure
+                              title="Anomalie"
+                              items={record.detail_anomalies}
+                              preview={anomalyPreview}
+                              status={record.detail_error ? "errore" : null}
                               open={Boolean(record.detail_error)}
-                            >
-                              <summary className="cursor-pointer font-medium text-gray-900">
-                                {sectionSummaryLabel("Anomalie", {
-                                  count: record.detail_anomalies.length,
-                                  preview:
-                                    record.detail_anomalies.length === 1
-                                      ? anomalyPreview
-                                      : null,
-                                  status: record.detail_error ? "errore" : null,
-                                })}
-                              </summary>
-                              <div className="mt-2 space-y-2">
-                                {record.detail_anomalies.length > 0 ? (
-                                  record.detail_anomalies.map(
-                                    (anomaly, index) => (
-                                      <div
-                                        key={`${record.id}-anomaly-${index}`}
-                                      >
-                                        {Object.entries(anomaly).map(
-                                          ([label, value]) => (
-                                            <p key={label}>
-                                              <span className="font-medium text-gray-900">
-                                                {label}:
-                                              </span>{" "}
-                                              {value}
-                                            </p>
-                                          ),
-                                        )}
-                                      </div>
-                                    ),
-                                  )
-                                ) : record.detail_error ? (
+                              itemKeyPrefix={`${record.id}-anomaly`}
+                              emptyContent={
+                                record.detail_error ? (
                                   <p className="text-red-600">
                                     {record.detail_error}
                                   </p>
@@ -1447,169 +1209,18 @@ export default function PresenzeCollaboratoreDetailPage() {
                                   <p className="text-gray-500">
                                     Nessuna anomalia.
                                   </p>
-                                )}
-                              </div>
-                            </details>
+                                )
+                              }
+                            />
                           </div>
                         ) : null}
                         {canEdit ? (
-                          <div className="mt-3 rounded-xl border border-gray-100 bg-white px-3 py-3">
-                            <p className="mb-3 font-medium text-gray-900">
-                              Rettifiche operative
-                            </p>
-                            <div className="grid gap-3 lg:grid-cols-5">
-                              <label className="block text-sm font-medium text-gray-700">
-                                KM
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].km_value}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        km_value: event.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </label>
-                              <div className="block text-sm font-medium text-gray-700">
-                                Trasferta
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].trasferta_minutes}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        trasferta_minutes: event.target.value,
-                                      },
-                                    }))
-                                  }
-                                  placeholder="Minuti"
-                                />
-                                <label className="mt-2 flex items-center gap-2 text-sm font-medium text-gray-700">
-                                  <input
-                                    type="checkbox"
-                                    checked={dailyOverrides[record.id].trasferta_montano}
-                                    onChange={(event) =>
-                                      setDailyOverrides((current) => ({
-                                        ...current,
-                                        [record.id]: {
-                                          ...current[record.id],
-                                          trasferta_montano:
-                                            event.target.checked,
-                                        },
-                                      }))
-                                    }
-                                  />
-                                  <span>Comune montano</span>
-                                </label>
-                              </div>
-                              <label className="block text-sm font-medium text-gray-700">
-                                Reperibilita giornaliera
-                                <label className="mt-2 flex items-center gap-2 text-sm font-medium text-gray-700">
-                                  <input
-                                    type="checkbox"
-                                    checked={dailyOverrides[record.id].reperibilita_giornaliera}
-                                    onChange={(event) =>
-                                      setDailyOverrides((current) => ({
-                                        ...current,
-                                        [record.id]: {
-                                          ...current[record.id],
-                                          reperibilita_giornaliera:
-                                            event.target.checked,
-                                        },
-                                      }))
-                                    }
-                                  />
-                                  <span>
-                                    Segna reperibilita per l&apos;intera
-                                    giornata
-                                  </span>
-                                </label>
-                              </label>
-                              <label className="block text-sm font-medium text-gray-700">
-                                Straordinario override
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].override_straordinario_minutes}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        override_straordinario_minutes:
-                                          event.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </label>
-                              <label className="block text-sm font-medium text-gray-700">
-                                MPE override
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].override_mpe_minutes}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        override_mpe_minutes:
-                                          event.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </label>
-                              <label className="block text-sm font-medium text-gray-700">
-                                Note
-                                <input
-                                  className="form-control mt-1"
-                                  value={dailyOverrides[record.id].manual_note}
-                                  onChange={(event) =>
-                                    setDailyOverrides((current) => ({
-                                      ...current,
-                                      [record.id]: {
-                                        ...current[record.id],
-                                        manual_note: event.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </label>
-                            </div>
-                            <div className="mt-3 flex flex-wrap items-center gap-3">
-                              <span className="text-xs text-gray-500">
-                                Effettivo extra:{" "}
-                                {formatHours(record.effective_extra_minutes)}
-                              </span>
-                              {record.grants_recovery_day ? (
-                                <span className="text-xs font-medium text-violet-700">
-                                  Recupero maturato:{" "}
-                                  {record.recovery_day_credit} giorno
-                                </span>
-                              ) : null}
-                              {record.uses_recovery_day ? (
-                                <span className="text-xs font-medium text-fuchsia-700">
-                                  Recupero fruito: {record.recovery_day_debit}{" "}
-                                  giorno
-                                </span>
-                              ) : null}
-                              <button
-                                className="btn-primary"
-                                type="button"
-                                onClick={() =>
-                                  void handleSaveDailyOverride(record.id)
-                                }
-                              >
-                                Salva rettifiche
-                              </button>
-                            </div>
-                          </div>
+                          <DailyOverrideEditor
+                            record={record}
+                            form={dailyOverrides[record.id]}
+                            onFieldChange={handleDailyOverrideChange}
+                            onSave={handleSaveDailyOverride}
+                          />
                         ) : null}
                       </div>
                     );

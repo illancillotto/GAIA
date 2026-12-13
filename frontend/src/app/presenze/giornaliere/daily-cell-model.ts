@@ -23,3 +23,7 @@ export function kmInputPresentation(value: number | null, draft: string | undefi
     disabled: !canEdit || saving,
   };
 }
+
+export function dayCellClassName(isWeekend: boolean): string {
+  return `border-b border-slate-100 px-1.5 py-2 ${isWeekend ? "bg-slate-100/50" : ""}`;
+}
