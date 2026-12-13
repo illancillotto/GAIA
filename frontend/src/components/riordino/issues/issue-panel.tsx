@@ -213,7 +213,7 @@ export function RiordinoIssuePanel({ token, practiceId, phases, issues, onUpdate
         confirmLabel="Chiudi issue"
         busy={busy}
         onCancel={() => setConfirmCloseIssue(null)}
-        onConfirm={() => confirmCloseIssue ? handleClose(confirmCloseIssue.id) : undefined}
+        onConfirm={() => handleClose(confirmCloseIssue!.id)} // Dialog renders only while confirmCloseIssue is set.
       />
     </div>
   );

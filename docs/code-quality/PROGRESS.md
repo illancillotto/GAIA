@@ -13137,3 +13137,29 @@ Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a q
 - **Test e typecheck:** vitest completo verde con 9.527 test, `tsc` pulito.
 - **ESLint:** avvisi identici a main.
 - **Testi:** i testi visibili sono solo spostati.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Riordino frontend
+
+È la decima tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `5aa04bbc` | tranche |
+| --- | --- | --- |
+| Errori nel frontend Riordino | 26 | 9 |
+| Avvisi nel frontend Riordino | 13 | 23 |
+| Errori totali di progetto | 1.495 | 1.478 |
+
+**Entra**
+- Il refactoring dei file sotto `components/riordino`.
+
+**Restano a main**
+- `blocks/block-detail-view.tsx`, per un'identità ambigua di `Program<anonymous>`.
+- `gis/gis-panel.tsx`, per una regressione `params` di `Program<anonymous>`.
+- I file estratti solo per loro non entrano.
+- `riordino-api-client.test.ts` resta nella versione di main: quello della campagna presuppone una modifica al client API che non fa parte della tranche.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 24 file runtime modificati.
+- **Test e lint:** vitest completo verde con 9.527 test, `tsc` ed ESLint puliti.
+- **Testi:** nessun testo visibile nuovo.
+- **Test instabili:** sotto l'instrumentazione della copertura `riordino-issue-panel-r434` e `catasto-indici-anomalie-ruolo-page` falliscono a volte anche su main. La misura è stata ripetuta con `--retry=2`.
