@@ -5,6 +5,7 @@ import {
   buildWikiRequestPayload,
   buildWikiSupportHref,
   inferModuleKeyFromPath,
+  trimmedOrNull,
 } from "@/features/wiki/request-support-payload";
 import type { WikiChatMessage, WikiRequestCreate } from "@/features/wiki/types";
 
@@ -167,5 +168,14 @@ describe("wiki request payload contract", () => {
     const params = { intent: "help_request", pathname: "/wiki", messages, assistantAnswer: "Risposta", draftId: "draft-1" } as const;
     const payload = buildWikiRequestPayload({ ...params, sourceChannel: "support_page" });
     expect(buildWikiSupportHref(params)).toBe(buildSupportHrefFromPayload(params, payload));
+  });
+
+  test.each([
+    ["", null],
+    ["   ", null],
+    [" testo ", "testo"],
+    ["0", "0"],
+  ] as const)("trimmedOrNull(%j) -> %j", (input, expected) => {
+    expect(trimmedOrNull(input)).toBe(expected);
   });
 });

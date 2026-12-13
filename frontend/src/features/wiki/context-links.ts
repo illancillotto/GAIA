@@ -1,62 +1,44 @@
+type ContextRuleMode = "path" | "query" | "lookup" | "fixed";
+type ContextRule = readonly [prefix: string, base: string, mode: ContextRuleMode];
+
+const CONTEXT_RULES: readonly ContextRule[] = [
+  ["catasto.particelle.", "/catasto/particelle", "path"],
+  ["accessi.shares.", "/nas-control/shares", "lookup"],
+  ["accessi.share.", "/nas-control/shares", "query"],
+  ["accessi.nas-users.", "/nas-control/users", "lookup"],
+  ["accessi.permissions.", "/gaia/users", "fixed"],
+  ["utenze.subjects.", "/utenze", "path"],
+  ["ruolo.subjects.", "/ruolo/avvisi", "lookup"],
+  ["riordino.practices.", "/riordino/pratiche", "path"],
+  ["operazioni.cases.", "/operazioni/pratiche", "path"],
+  ["operazioni.activities.", "/operazioni/attivita", "path"],
+];
+
+const MODULE_HREFS = new Map<string, string>([
+  ["accessi", "/nas-control"],
+  ["catasto", "/catasto"],
+  ["operazioni", "/operazioni"],
+  ["riordino", "/riordino"],
+  ["ruolo", "/ruolo"],
+  ["utenze", "/utenze"],
+]);
+
+function buildContextRuleHref([prefix, base, mode]: ContextRule, contextKey: string): string {
+  const suffix = contextKey.slice(prefix.length);
+  if (mode === "path") {
+    return `${base}/${suffix}`;
+  }
+  if (mode === "fixed" || (mode === "lookup" && suffix === "lookup")) {
+    return base;
+  }
+  return `${base}?q=${encodeURIComponent(suffix)}`;
+}
+
 export function buildWikiContextHref(entityKey?: string | null, moduleKey?: string | null): string | null {
   const contextKey = entityKey ?? "";
-  if (contextKey.startsWith("catasto.particelle.")) {
-    const id = contextKey.replace("catasto.particelle.", "");
-    return `/catasto/particelle/${id}`;
+  const rule = CONTEXT_RULES.find(([prefix]) => contextKey.startsWith(prefix));
+  if (rule) {
+    return buildContextRuleHref(rule, contextKey);
   }
-  if (contextKey.startsWith("accessi.shares.")) {
-    const shareName = contextKey.replace("accessi.shares.", "");
-    return shareName === "lookup" ? "/nas-control/shares" : `/nas-control/shares?q=${encodeURIComponent(shareName)}`;
-  }
-  if (contextKey.startsWith("accessi.share.")) {
-    const shareName = contextKey.replace("accessi.share.", "");
-    return `/nas-control/shares?q=${encodeURIComponent(shareName)}`;
-  }
-  if (contextKey.startsWith("accessi.nas-users.")) {
-    const username = contextKey.replace("accessi.nas-users.", "");
-    return username === "lookup" ? "/nas-control/users" : `/nas-control/users?q=${encodeURIComponent(username)}`;
-  }
-  if (contextKey.startsWith("accessi.permissions.")) {
-    return "/gaia/users";
-  }
-  if (contextKey.startsWith("utenze.subjects.")) {
-    const id = contextKey.replace("utenze.subjects.", "");
-    return `/utenze/${id}`;
-  }
-  if (contextKey.startsWith("ruolo.subjects.")) {
-    const query = contextKey.replace("ruolo.subjects.", "");
-    return query === "lookup" ? "/ruolo/avvisi" : `/ruolo/avvisi?q=${encodeURIComponent(query)}`;
-  }
-  if (contextKey.startsWith("riordino.practices.")) {
-    const id = contextKey.replace("riordino.practices.", "");
-    return `/riordino/pratiche/${id}`;
-  }
-  if (contextKey.startsWith("operazioni.cases.")) {
-    const id = contextKey.replace("operazioni.cases.", "");
-    return `/operazioni/pratiche/${id}`;
-  }
-  if (contextKey.startsWith("operazioni.activities.")) {
-    const id = contextKey.replace("operazioni.activities.", "");
-    return `/operazioni/attivita/${id}`;
-  }
-
-  if (moduleKey === "accessi") {
-    return "/nas-control";
-  }
-  if (moduleKey === "catasto") {
-    return "/catasto";
-  }
-  if (moduleKey === "operazioni") {
-    return "/operazioni";
-  }
-  if (moduleKey === "riordino") {
-    return "/riordino";
-  }
-  if (moduleKey === "ruolo") {
-    return "/ruolo";
-  }
-  if (moduleKey === "utenze") {
-    return "/utenze";
-  }
-  return null;
+  return MODULE_HREFS.get(moduleKey ?? "") ?? null;
 }
