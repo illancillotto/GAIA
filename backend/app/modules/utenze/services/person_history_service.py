@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.utenze.models import AnagraficaPerson, AnagraficaPersonSnapshot
-
-UTC = timezone.utc
 
 
 def person_to_snapshot_payload(person: AnagraficaPerson) -> dict[str, object | None]:
@@ -66,6 +64,10 @@ def snapshot_person_if_changed(
     return True
 
 
+def _required_text(snapshot_data: dict[str, object | None], key: str) -> str:
+    return str(snapshot_data.get(key) or "")
+
+
 def persist_person_source_snapshot(
     db: Session,
     person: AnagraficaPerson | None,
@@ -99,9 +101,9 @@ def persist_person_source_snapshot(
             is_capacitas_history=is_capacitas_history,
             source_system=source_system,
             source_ref=source_ref,
-            cognome=str(snapshot_data.get("cognome") or ""),
-            nome=str(snapshot_data.get("nome") or ""),
-            codice_fiscale=str(snapshot_data.get("codice_fiscale") or ""),
+            cognome=_required_text(snapshot_data, "cognome"),
+            nome=_required_text(snapshot_data, "nome"),
+            codice_fiscale=_required_text(snapshot_data, "codice_fiscale"),
             data_nascita=snapshot_data.get("data_nascita"),
             comune_nascita=snapshot_data.get("comune_nascita"),
             indirizzo=snapshot_data.get("indirizzo"),

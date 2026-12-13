@@ -1,4 +1,5 @@
 import uuid
+from typing import TypeVar
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,11 +19,45 @@ from app.modules.utenze.routes.support import (
 )
 from app.modules.utenze.schemas import (
     AnagraficaAuditLogResponse,
+    AnagraficaCompanyPayload,
     AnagraficaCompanyResponse,
+    AnagraficaPersonPayload,
     AnagraficaPersonResponse,
     AnagraficaPersonSnapshotResponse,
     AnagraficaSubjectDetailResponse,
 )
+
+_DetailResponseT = TypeVar("_DetailResponseT", AnagraficaPersonResponse, AnagraficaCompanyResponse)
+
+
+def _build_audit_log_response(item: AnagraficaAuditLog) -> AnagraficaAuditLogResponse:
+    return AnagraficaAuditLogResponse.model_validate(
+        {
+            "id": str(item.id),
+            "subject_id": str(item.subject_id),
+            "changed_by_user_id": item.changed_by_user_id,
+            "action": item.action,
+            "diff_json": item.diff_json,
+            "changed_at": item.changed_at,
+        }
+    )
+
+
+def _build_detail_response(
+    row: AnagraficaPerson | AnagraficaCompany | None,
+    payload_model: type[AnagraficaPersonPayload] | type[AnagraficaCompanyPayload],
+    response_model: type[_DetailResponseT],
+) -> _DetailResponseT | None:
+    if row is None:
+        return None
+    return response_model.model_validate(
+        {
+            "subject_id": str(row.subject_id),
+            **payload_model.model_validate(row, from_attributes=True).model_dump(),
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+        }
+    )
 
 
 # Preserve reviewed legacy callable layout for the merge-base LOC ratchet.
@@ -47,49 +82,12 @@ def _build_subject_detail(db: Session, subject_id: uuid.UUID) -> AnagraficaSubje
         .where(AnagraficaPersonSnapshot.subject_id == subject_id)
         .order_by(AnagraficaPersonSnapshot.collected_at.desc())
     ).all()
-    person_response = None
-    company_response = None
-    if person is not None:
-        person_response = AnagraficaPersonResponse.model_validate(
-                {
-                    "subject_id": str(person.subject_id),
-                    "cognome": person.cognome,
-                    "nome": person.nome,
-                    "codice_fiscale": person.codice_fiscale,
-                    "data_nascita": person.data_nascita,
-                    "comune_nascita": person.comune_nascita,
-                    "indirizzo": person.indirizzo,
-                    "comune_residenza": person.comune_residenza,
-                    "cap": person.cap,
-                    "email": person.email,
-                    "telefono": person.telefono,
-                    "note": person.note,
-                    "anpr_id": person.anpr_id,
-                    "stato_anpr": person.stato_anpr,
-                    "data_decesso": person.data_decesso,
-                    "luogo_decesso_comune": person.luogo_decesso_comune,
-                    "created_at": person.created_at,
-                    "updated_at": person.updated_at,
-                }
-            )
-    if company is not None:
-        company_response = AnagraficaCompanyResponse.model_validate(
-            {
-                "subject_id": str(company.subject_id),
-                "ragione_sociale": company.ragione_sociale,
-                "partita_iva": company.partita_iva,
-                "codice_fiscale": company.codice_fiscale,
-                "forma_giuridica": company.forma_giuridica,
-                "sede_legale": company.sede_legale,
-                "comune_sede": company.comune_sede,
-                "cap": company.cap,
-                "email_pec": company.email_pec,
-                "telefono": company.telefono,
-                "note": company.note,
-                "created_at": company.created_at,
-                "updated_at": company.updated_at,
-            }
-        )
+    person_response = _build_detail_response(
+        person, AnagraficaPersonPayload, AnagraficaPersonResponse
+    )
+    company_response = _build_detail_response(
+        company, AnagraficaCompanyPayload, AnagraficaCompanyResponse
+    )
     catasto_documents = _build_catasto_correlations(db, person)
     return AnagraficaSubjectDetailResponse(
         id=str(subject.id),
@@ -132,19 +130,7 @@ def _build_subject_detail(db: Session, subject_id: uuid.UUID) -> AnagraficaSubje
         ],
         company=company_response,
         documents=[_build_document_response(item) for item in documents],
-        audit_log=[
-            AnagraficaAuditLogResponse.model_validate(
-                {
-                    "id": str(item.id),
-                    "subject_id": str(item.subject_id),
-                    "changed_by_user_id": item.changed_by_user_id,
-                    "action": item.action,
-                    "diff_json": item.diff_json,
-                    "changed_at": item.changed_at,
-                }
-            )
-            for item in audit_entries
-        ],
+        audit_log=[_build_audit_log_response(item) for item in audit_entries],
         catasto_documents=catasto_documents,
     )
 # fmt: on

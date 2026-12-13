@@ -7,9 +7,8 @@ import logging
 import ssl
 import time
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
-from uuid import uuid4
 
 import certifi
 import httpx
@@ -19,9 +18,10 @@ from app.modules.utenze.anpr.auth import PdndAuthManager
 
 logger = logging.getLogger(__name__)
 
-UTC = timezone.utc
 ANPR_TIMEOUT_SECONDS = 30.0
 _RESPONSE_MAP_VALIDATED = False
+_INFO_TEXT_KEYS = ("chiave", "valoreTesto", "dettaglio")
+_DEATH_NEEDLES = ["decesso", "deced", "morto", "morte"]
 
 
 @dataclass(slots=True)
@@ -44,6 +44,14 @@ class C004Result:
     id_operazione_client: str
     raw_response: dict | None
     calls_used: int = 1
+
+
+@dataclass(slots=True)
+class _CallFailure:
+    esito: str
+    id_operazione_anpr: str | None
+    error_detail: str
+    raw_response: dict | None
 
 
 class AnprClient:
@@ -78,54 +86,32 @@ class AnprClient:
         reference_date: date | None = None,
     ) -> C030Result:
         id_operazione_client = self._build_operation_id()
-        purpose_id = (settings.purpose_id_c030 or "").strip() or None
+        purpose_id = self._configured_purpose_id(settings.purpose_id_c030)
         effective_reference_date = reference_date or date.today()
         request_payload = {
             "idOperazioneClient": id_operazione_client,
             "criteriRicerca": {
                 "codiceFiscale": codice_fiscale,
             },
-            "datiRichiesta": {
-                "dataRiferimentoRichiesta": effective_reference_date.isoformat(),
-                "motivoRichiesta": f"GAIA-CHECK-{subject_id_short}",
-                "casoUso": "C030",
-            },
+            "datiRichiesta": self._dati_richiesta(
+                effective_reference_date, subject_id_short, "C030"
+            ),
         }
 
-        try:
-            response = await self._post_json(
-                "/C030-servizioAccertamentoIdUnicoNazionale/v1/anpr-service-e002",
-                request_payload,
-                motivo_richiesta=f"GAIA-CHECK-{subject_id_short}",
-                purpose_id=purpose_id,
-            )
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 404:
-                return C030Result(
-                    success=False,
-                    anpr_id=None,
-                    id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
-                    esito="not_found",
-                    error_detail=self._extract_problem_detail(exc.response),
-                    id_operazione_client=id_operazione_client,
-                )
-            logger.exception("ANPR C030 HTTP error for subject=%s", subject_id_short)
+        response = await self._post_case(
+            "C030",
+            "/C030-servizioAccertamentoIdUnicoNazionale/v1/anpr-service-e002",
+            request_payload,
+            subject_id_short=subject_id_short,
+            purpose_id=purpose_id,
+        )
+        if isinstance(response, _CallFailure):
             return C030Result(
                 success=False,
                 anpr_id=None,
-                id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
-                esito="error",
-                error_detail=self._extract_problem_detail(exc.response),
-                id_operazione_client=id_operazione_client,
-            )
-        except httpx.RequestError as exc:
-            logger.exception("ANPR C030 request error for subject=%s", subject_id_short)
-            return C030Result(
-                success=False,
-                anpr_id=None,
-                id_operazione_anpr=None,
-                esito="error",
-                error_detail=str(exc),
+                id_operazione_anpr=response.id_operazione_anpr,
+                esito=response.esito,
+                error_detail=response.error_detail,
                 id_operazione_client=id_operazione_client,
             )
 
@@ -184,7 +170,7 @@ class AnprClient:
         death_event_date: date | None = None,
     ) -> C004Result:
         id_operazione_client = self._build_operation_id()
-        purpose_id = (settings.purpose_id_c004 or "").strip() or None
+        purpose_id = self._configured_purpose_id(settings.purpose_id_c004)
         effective_reference_date = reference_date or date.today()
         effective_death_event_date = death_event_date or effective_reference_date
         request_payload = {
@@ -197,51 +183,27 @@ class AnprClient:
                     "dataEvento": effective_death_event_date.isoformat(),
                 }
             },
-            "datiRichiesta": {
-                "dataRiferimentoRichiesta": effective_reference_date.isoformat(),
-                "motivoRichiesta": f"GAIA-CHECK-{subject_id_short}",
-                "casoUso": "C004",
-            },
+            "datiRichiesta": self._dati_richiesta(
+                effective_reference_date, subject_id_short, "C004"
+            ),
         }
 
-        try:
-            response = await self._post_json(
-                "/C004-servizioVerificaDichDecesso/v1/anpr-service-e002",
-                request_payload,
-                motivo_richiesta=f"GAIA-CHECK-{subject_id_short}",
-                purpose_id=purpose_id,
-            )
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 404:
-                return C004Result(
-                    success=False,
-                    esito="not_found",
-                    data_decesso=None,
-                    id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
-                    error_detail=self._extract_problem_detail(exc.response),
-                    id_operazione_client=id_operazione_client,
-                    raw_response=self._safe_json(exc.response),
-                )
-            logger.exception("ANPR C004 HTTP error for subject=%s", subject_id_short)
+        response = await self._post_case(
+            "C004",
+            "/C004-servizioVerificaDichDecesso/v1/anpr-service-e002",
+            request_payload,
+            subject_id_short=subject_id_short,
+            purpose_id=purpose_id,
+        )
+        if isinstance(response, _CallFailure):
             return C004Result(
                 success=False,
-                esito="error",
+                esito=response.esito,
                 data_decesso=None,
-                id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
-                error_detail=self._extract_problem_detail(exc.response),
+                id_operazione_anpr=response.id_operazione_anpr,
+                error_detail=response.error_detail,
                 id_operazione_client=id_operazione_client,
-                raw_response=self._safe_json(exc.response),
-            )
-        except httpx.RequestError as exc:
-            logger.exception("ANPR C004 request error for subject=%s", subject_id_short)
-            return C004Result(
-                success=False,
-                esito="error",
-                data_decesso=None,
-                id_operazione_anpr=None,
-                error_detail=str(exc),
-                id_operazione_client=id_operazione_client,
-                raw_response=None,
+                raw_response=response.raw_response,
             )
 
         payload = self._safe_json(response)
@@ -258,31 +220,71 @@ class AnprClient:
                 esito="cancelled",
                 data_decesso=None,
                 id_operazione_anpr=payload.get("idOperazioneANPR"),
-                error_detail=self._anomalies_to_text(anomalies) or None,
+                error_detail=self._anomalies_to_text(anomalies),
                 id_operazione_client=id_operazione_client,
                 raw_response=payload,
             )
 
-        if self._has_deceased_anomaly(anomalies) or self._has_deceased_info(info_items):
-            return C004Result(
-                success=True,
-                esito="deceased",
-                data_decesso=data_decesso,
-                id_operazione_anpr=payload.get("idOperazioneANPR"),
-                error_detail=None,
-                id_operazione_client=id_operazione_client,
-                raw_response=payload,
-            )
-
+        deceased = self._has_deceased_anomaly(anomalies) or self._has_deceased_info(info_items)
         return C004Result(
             success=True,
-            esito="alive",
+            esito="deceased" if deceased else "alive",
             data_decesso=data_decesso,
             id_operazione_anpr=payload.get("idOperazioneANPR"),
             error_detail=None,
             id_operazione_client=id_operazione_client,
             raw_response=payload,
         )
+
+    @staticmethod
+    def _configured_purpose_id(value: str | None) -> str | None:
+        return (value or "").strip() or None
+
+    @staticmethod
+    def _dati_richiesta(
+        reference_date: date, subject_id_short: str, caso_uso: str
+    ) -> dict[str, str]:
+        return {
+            "dataRiferimentoRichiesta": reference_date.isoformat(),
+            "motivoRichiesta": f"GAIA-CHECK-{subject_id_short}",
+            "casoUso": caso_uso,
+        }
+
+    async def _post_case(
+        self,
+        caso_uso: str,
+        path: str,
+        payload: dict,
+        *,
+        subject_id_short: str,
+        purpose_id: str | None,
+    ) -> httpx.Response | _CallFailure:
+        try:
+            return await self._post_json(
+                path,
+                payload,
+                motivo_richiesta=f"GAIA-CHECK-{subject_id_short}",
+                purpose_id=purpose_id,
+            )
+        except httpx.HTTPStatusError as exc:
+            esito = "not_found"
+            if exc.response.status_code != 404:
+                # Concatenation keeps the per-case literal log template (record.msg) unchanged.
+                logger.exception(
+                    "ANPR " + caso_uso + " HTTP error for subject=%s", subject_id_short
+                )
+                esito = "error"
+            return _CallFailure(
+                esito=esito,
+                id_operazione_anpr=self._extract_id_operazione_anpr(exc.response),
+                error_detail=self._extract_problem_detail(exc.response),
+                raw_response=self._safe_json(exc.response),
+            )
+        except httpx.RequestError as exc:
+            logger.exception("ANPR " + caso_uso + " request error for subject=%s", subject_id_short)
+            return _CallFailure(
+                esito="error", id_operazione_anpr=None, error_detail=str(exc), raw_response=None
+            )
 
     async def _post_json(self, path: str, payload: dict, *, motivo_richiesta: str, purpose_id: str | None) -> httpx.Response:
         endpoint_url = f"{self.base_url}{path}"
@@ -405,16 +407,17 @@ class AnprClient:
     @classmethod
     def _has_deceased_info(cls, info_items: list[dict]) -> bool:
         for item in info_items:
-            chiave = str(item.get("chiave") or "").strip().lower()
+            # Edge whitespace cannot affect the substring checks: no needle starts or ends with it.
+            chiave, valore_testo, dettaglio = (str(item.get(k) or "").lower() for k in _INFO_TEXT_KEYS)
             valore = str(item.get("valore") or "").strip().upper()
-            valore_testo = str(item.get("valoreTesto") or "").strip().lower()
-            dettaglio = str(item.get("dettaglio") or "").strip().lower()
-            if cls._is_death_related_text(chiave):
-                if valore in {"A", "S"} or "si" in valore_testo or cls._contains_text(dettaglio, ["deced", "dato corrispondente"]):
-                    return True
-                if cls._contains_text(chiave, ["verifica"]) and cls._contains_text(dettaglio, ["dato non corrispondente"]):
-                    return True
-            if valore in {"A", "S"} and cls._is_death_related_text(" ".join(str(value) for value in item.values() if value is not None)):
+            # valore A/S with a death-related chiave is covered by the check over all values below.
+            if cls._is_death_related_text(chiave) and (
+                "si" in valore_testo
+                or cls._contains_text(dettaglio, ["deced", "dato corrispondente"])
+                or ("verifica" in chiave and "dato non corrispondente" in dettaglio)
+            ):
+                return True
+            if valore in {"A", "S"} and cls._contains_any(item, _DEATH_NEEDLES):
                 return True
         return False
 
@@ -430,7 +433,7 @@ class AnprClient:
     @classmethod
     def _is_death_related_text(cls, value: str) -> bool:
         normalized = value.strip().lower()
-        return cls._contains_text(normalized, ["decesso", "deced", "morto", "morte"])
+        return cls._contains_text(normalized, _DEATH_NEEDLES)
 
     @staticmethod
     def _extract_death_date(anomalies: list[dict], info_items: list[dict]) -> date | None:

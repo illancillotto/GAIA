@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.elaborazioni.bonifica_oristanese.apps.users.client import BonificaUserRow
@@ -131,7 +131,7 @@ def _apply_wc_fields(staging: BonificaUserStaging, row: BonificaUserRow) -> None
     staging.mobile = row.contact_mobile
     staging.role = row.role
     staging.enabled = row.enabled
-    staging.wc_synced_at = datetime.now(timezone.utc)
+    staging.wc_synced_at = datetime.now(UTC)
 
 
 def sync_white_consorziati(*, db: Session, rows: list[BonificaUserRow]) -> WhiteConsorziatiSyncResult:
@@ -144,25 +144,24 @@ def sync_white_consorziati(*, db: Session, rows: list[BonificaUserRow]) -> White
             staging = db.scalar(select(BonificaUserStaging).where(BonificaUserStaging.wc_id == row.wc_id))
             subject, person, company = _match_subject(db, row)
 
-            if staging is None:
+            created = staging is None
+            if created:
                 staging = BonificaUserStaging(wc_id=row.wc_id)
                 db.add(staging)
-                created = True
-            else:
-                created = False
 
             _apply_wc_fields(staging, row)
 
-            if not created and staging.review_status == "rejected":
+            if staging.review_status == "rejected":
                 db.flush()
                 skipped += 1
                 continue
 
-            staging.matched_subject_id = subject.id if subject is not None else None
             if subject is None:
+                staging.matched_subject_id = None
                 staging.review_status = "new"
                 staging.mismatch_fields = None
             else:
+                staging.matched_subject_id = subject.id
                 mismatch_fields = _build_mismatch_fields(row, subject, person, company)
                 staging.review_status = "mismatch" if mismatch_fields else "matched"
                 staging.mismatch_fields = mismatch_fields or None
@@ -170,8 +169,8 @@ def sync_white_consorziati(*, db: Session, rows: list[BonificaUserRow]) -> White
             staging.reviewed_by = None
             staging.reviewed_at = None
             db.flush()
-            synced += 1 if created else 0
-            skipped += 0 if created else 1
+            synced += int(created)
+            skipped += int(not created)
         except Exception as exc:  # pragma: no cover
             errors.append(f"consorziato:{row.wc_id}: {exc}")
 
