@@ -2,6 +2,8 @@
 
 import { type ReactNode } from "react";
 
+import type { AnagraficaSubjectDetail } from "@/types/api";
+
 import { createAnprPreviewAction, createSubmitActions } from "./utenze-create-subject-actions";
 import {
   UtenzeCreateSubjectAnprSection,
@@ -14,7 +16,7 @@ import { useUtenzeCreateSubjectState } from "./use-utenze-create-subject-state";
 
 type UtenzeCreateSubjectTriggerProps = {
   token: string;
-  onCreated?: () => void | Promise<void>;
+  onCreated?: (subject: AnagraficaSubjectDetail) => void | Promise<void>;
   variant?: "primary" | "secondary";
   buttonClassName?: string;
   buttonContent?: ReactNode;

@@ -1,5 +1,14 @@
 # Test Coverage 100% Plan
 
+## Accesso ai PDF Communications · dicembre 2026
+
+La CI backend installa il pacchetto Linux `acl` ed esegue il test `tests/communications/test_worker_pdf_identity.py` con i privilegi del backend per poter avviare le letture con UID/GID 10001 e gruppi supplementari vuoti. La prova usa un PDF sintetico in una directory temporanea, verifica il diniego iniziale, la sola lettura dopo l’applicazione delle ACL e il diniego dopo la revoca. La suite ordinaria copre anche il rifiuto dell’accodamento e la rilevazione di un PDF divenuto inaccessibile dopo l’approvazione. [Procedura operativa](communications/OPERATIONS.md).
+
+## Facsimili Communications · novembre 2026
+
+Il controllo mirato `npm --prefix frontend run test:trial` misura righe, statement, funzioni e branch per ciascuno dei quattro file UI del collaudo che vivono fuori da `frontend/src`. Usa il foglio stile effettivo della build GAIA. Le pagine ordinarie restano nella suite frontend. La suite Python dedicata ai facsimili viene esercitata con entrambe le configurazioni di canale. [Comandi dal checkout](../deploy/communications/trial/README.md).
+
+
 ## Toolchain frontend riproducibile — 2026-10-19
 
 `vitest` e `@vitest/coverage-v8` sono fissati entrambi a `4.1.6`, compatibile
@@ -1231,3 +1240,19 @@ test saltato. Le dipendenze `pymupdf`/`zxing-cpp` sono fissate in
 `scripts/ruolo/requirements-verify-td896.txt`; il job `backend.yml` le
 installa ed esegue il target, e scatta anche su `scripts/ruolo/**` e
 `tests/ruolo/**`. Il gate copre solo lo script, non il renderer PDF.
+
+## Suite Ruolo e tipi spaziali
+
+Il job backend usa PostgreSQL 16 con PostGIS 3.4, come il servizio di progetto.
+Per riprodurre la suite impostare `GAIA_TEST_POSTGRES_URL` su un database di
+test dedicato con l’estensione PostGIS installata nello schema `public`. La
+fixture degli avvisi crea tutte le tabelle in uno schema univoco per test e
+consulta anche `public` per i tipi e le funzioni PostGIS. Il test delle
+geometrie verifica i tre sottotipi e il loro SRID sul database, oltre alla
+rappresentazione testuale su SQLite.
+
+La CI crea nel servizio effimero i database `communications_test` e
+`parcel_history_test`, richiesti dalle rispettive fixture. Il job passa i
+relativi URL alla suite backend e usa `gaia_test` per gli schemi isolati
+WhatsApp, Poste e SISTER. Le prove di outbox e coda esercitano i lock e
+la concorrenza reali prima del gate di copertura per file.

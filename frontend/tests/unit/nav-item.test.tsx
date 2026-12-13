@@ -3,6 +3,7 @@ import type { ComponentProps, SVGProps } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { NavItem } from "@/components/layout/nav-item";
+import { ModuleSidebar } from "@/components/layout/module-sidebar";
 
 const state = vi.hoisted(() => ({ pathname: "/target" }));
 
@@ -34,6 +35,22 @@ afterEach(() => {
 });
 
 describe("navigation path and hash matching", () => {
+  test.each([
+    ["/ruolo/tributi", "Tributi"],
+    ["/ruolo/tributi/123", "Tributi"],
+    ["/ruolo/tributi/solleciti", "Invio solleciti"],
+    ["/ruolo/tributi/solleciti/pec", "Invio solleciti"],
+    ["/ruolo/tributi/registro-avvisi", "Notifiche e recupero (STEP)"],
+    ["/ruolo/calcolo-gaia", "Calcolo e scostamenti"],
+    ["/ruolo/controlli-capacitas", "Calcolo e scostamenti"],
+  ])("highlights only the relevant Ruolo item on %s", (pathname, activeLabel) => {
+    state.pathname = pathname;
+    render(<ModuleSidebar currentModuleKey="ruolo" />);
+
+    const activeLinks = screen.getAllByRole("link").filter((link) => link.classList.contains("bg-[#EAF3E8]"));
+    expect(activeLinks).toEqual([screen.getByRole("link", { name: activeLabel })]);
+  });
+
   test.each([
     ["/target", "/target", [], "exact", true],
     ["/target/detail", "/target", [], "exact", false],

@@ -2,6 +2,7 @@ import ipaddress
 import json
 import urllib.error
 import urllib.request
+from collections.abc import Iterable
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -36,21 +37,6 @@ def _resolve_device_label(device: NetworkDevice) -> tuple[str, str]:
     if device.hostname:
         return device.hostname, "hostname"
     return device.ip_address, "ip_address"
-
-
-def _serialize_scan_history(items: list[NetworkScanDevice]) -> list[dict[str, Any]]:
-    return [
-        {
-            "scan_id": item.scan_id,
-            "observed_at": item.observed_at,
-            "status": item.status,
-            "hostname": item.hostname,
-            "ip_address": item.ip_address,
-            "mac_address": item.mac_address,
-            "open_ports": item.open_ports,
-        }
-        for item in items
-    ]
 
 
 def _serialize_device(
@@ -99,6 +85,21 @@ def _serialize_device(
     return NetworkDeviceResponse.model_validate(payload)
 
 
+def _serialize_scan_history(items: Iterable[NetworkScanDevice]) -> list[dict[str, Any]]:
+    return [
+        {
+            "scan_id": item.scan_id,
+            "observed_at": item.observed_at,
+            "status": item.status,
+            "hostname": item.hostname,
+            "ip_address": item.ip_address,
+            "mac_address": item.mac_address,
+            "open_ports": item.open_ports,
+        }
+        for item in items
+    ]
+
+
 def _extract_rdap_entity_names(payload: dict[str, Any]) -> list[str]:
     names: list[str] = []
     entities = payload.get("entities")
@@ -106,36 +107,30 @@ def _extract_rdap_entity_names(payload: dict[str, Any]) -> list[str]:
         return names
 
     for entity in entities:
-        if not isinstance(entity, dict):
-            continue
-        vcard = entity.get("vcardArray")
-        if not (isinstance(vcard, list) and len(vcard) == 2 and isinstance(vcard[1], list)):
-            continue
-        for item in vcard[1]:
-            if (
-                isinstance(item, list)
-                and len(item) >= 4
-                and item[0] in {"fn", "org"}
-                and isinstance(item[3], str)
-                and item[3].strip()
-            ):
-                names.append(item[3].strip())
-                break
+        names.extend(_rdap_entity_names(entity))
     return list(dict.fromkeys(names))
 
 
-_NON_PUBLIC_IP_SCOPES = (
-    ("is_private", "IP privato", "Rete interna GAIA/LAN privata"),
-    ("is_loopback", "Loopback locale", "Indirizzo locale della macchina stessa"),
-    ("is_link_local", "Link-local", "Indirizzo autoconfigurato non instradato su Internet"),
-)
-_RDAP_TEXT_FIELDS = (
-    ("network_name", "name"),
-    ("handle", "handle"),
-    ("country", "country"),
-    ("start_address", "startAddress"),
-    ("end_address", "endAddress"),
-)
+def _rdap_entity_names(entity: Any) -> list[str]:
+    if not isinstance(entity, dict):
+        return []
+    vcard = entity.get("vcardArray")
+    if not (isinstance(vcard, list) and len(vcard) == 2 and isinstance(vcard[1], list)):
+        return []
+    for item in vcard[1]:
+        if _is_rdap_name_item(item):
+            return [item[3].strip()]
+    return []
+
+
+def _is_rdap_name_item(item: Any) -> bool:
+    return bool(
+        isinstance(item, list)
+        and len(item) >= 4
+        and item[0] in {"fn", "org"}
+        and isinstance(item[3], str)
+        and item[3].strip()
+    )
 
 
 def _summarize_ip_whois(ip_address: str) -> NetworkIpWhoisResponse:
@@ -144,15 +139,30 @@ def _summarize_ip_whois(ip_address: str) -> NetworkIpWhoisResponse:
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Invalid IP address: {ip_address}") from exc
 
-    for flag, scope, label in _NON_PUBLIC_IP_SCOPES:
-        if getattr(parsed_ip, flag):
-            return NetworkIpWhoisResponse(
-                ip_address=str(parsed_ip),
-                scope=scope,
-                rdap_status="not_applicable",
-                label=label,
-                **{flag: True},
-            )
+    if parsed_ip.is_private:
+        return NetworkIpWhoisResponse(
+            ip_address=str(parsed_ip),
+            scope="IP privato",
+            is_private=True,
+            rdap_status="not_applicable",
+            label="Rete interna GAIA/LAN privata",
+        )
+    if parsed_ip.is_loopback:
+        return NetworkIpWhoisResponse(
+            ip_address=str(parsed_ip),
+            scope="Loopback locale",
+            is_loopback=True,
+            rdap_status="not_applicable",
+            label="Indirizzo locale della macchina stessa",
+        )
+    if parsed_ip.is_link_local:
+        return NetworkIpWhoisResponse(
+            ip_address=str(parsed_ip),
+            scope="Link-local",
+            is_link_local=True,
+            rdap_status="not_applicable",
+            label="Indirizzo autoconfigurato non instradato su Internet",
+        )
 
     external_url = f"https://rdap.org/ip/{parsed_ip}"
     try:
@@ -166,24 +176,49 @@ def _summarize_ip_whois(ip_address: str) -> NetworkIpWhoisResponse:
             external_url=external_url,
         )
 
-    rdap_text = {field: payload.get(key) if isinstance(payload.get(key), str) else None for field, key in _RDAP_TEXT_FIELDS}
-    start_address, end_address = rdap_text["start_address"], rdap_text["end_address"]
+    return _rdap_response(parsed_ip, payload, external_url)
+
+
+def _rdap_address_range(start_address: Any, end_address: Any) -> list[str]:
     cidr: list[str] = []
-    if None not in (start_address, end_address):
+    if isinstance(start_address, str) and isinstance(end_address, str):
         try:
             cidr = [str(item) for item in ipaddress.summarize_address_range(ipaddress.ip_address(start_address), ipaddress.ip_address(end_address))]
         except ValueError:
             cidr = []
 
+    return cidr
+
+
+def _rdap_text(payload: dict[str, Any], field: str) -> str | None:
+    return payload.get(field) if isinstance(payload.get(field), str) else None
+
+
+def _rdap_response(
+    parsed_ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    payload: dict[str, Any],
+    external_url: str,
+) -> NetworkIpWhoisResponse:
+    start_address = payload.get("startAddress")
+    end_address = payload.get("endAddress")
+    cidr = _rdap_address_range(start_address, end_address)
+
     entity_names = _extract_rdap_entity_names(payload)
     label = entity_names[0] if entity_names else None
+    network_name = _rdap_text(payload, "name")
+    handle = _rdap_text(payload, "handle")
+    country = _rdap_text(payload, "country")
 
     return NetworkIpWhoisResponse(
         ip_address=str(parsed_ip),
         scope="IP pubblico",
         rdap_status="ok",
         label=label,
-        **rdap_text,
+        network_name=network_name,
+        handle=handle,
+        country=country,
+        start_address=start_address if isinstance(start_address, str) else None,
+        end_address=end_address if isinstance(end_address, str) else None,
         cidr=cidr,
         entities=entity_names,
         external_url=external_url,

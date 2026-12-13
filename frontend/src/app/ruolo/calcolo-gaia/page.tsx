@@ -13,6 +13,12 @@ import {
   getRuoloCapacitasDiagnosisBadgeClassName,
 } from "@/components/ruolo/capacitas-check-details";
 import { RuoloCapacitasCalculationModal } from "@/components/ruolo/capacitas-calculation-modal";
+import {
+  CAPACITAS_COMPARISON_TITLE,
+  resolveCapacitasAnno,
+  RuoloCapacitasGuide,
+  RuoloCapacitasTabs,
+} from "@/components/ruolo/capacitas-comparison";
 import { RuoloModulePage } from "@/components/ruolo/module-page";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CalendarIcon, LockIcon, SearchIcon } from "@/components/ui/icons";
@@ -36,8 +42,7 @@ function formatEuro(value: number | null): string {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(value);
 }
 
-function formatInteger(value: number | null | undefined): string {
-  if (value == null) return "—";
+function formatInteger(value: number): string {
   return new Intl.NumberFormat("it-IT").format(value);
 }
 
@@ -95,7 +100,7 @@ export default function RuoloGaiaCalculationPage() {
       .then((response) => {
         const items = [...response.items].sort((left, right) => right.anno_tributario - left.anno_tributario);
         setStats(items);
-        setSelectedAnno(items[0]?.anno_tributario ?? null);
+        setSelectedAnno(resolveCapacitasAnno(items));
       })
       .catch((loadError: unknown) => setError(loadError instanceof Error ? loadError.message : "Errore caricamento annualita"))
       .finally(() => setLoading(false));
@@ -150,9 +155,9 @@ export default function RuoloGaiaCalculationPage() {
 
   return (
     <RuoloModulePage
-      title="Calcolo ruolo GAIA"
+      title={CAPACITAS_COMPARISON_TITLE}
       description="Confronto tra ruolo inCASS, Excel Capacitas e calcolo GAIA sul batch Capacitas attivo."
-      breadcrumb="Calcolo ruolo GAIA"
+      breadcrumb={CAPACITAS_COMPARISON_TITLE}
       requiredSection="ruolo.stats"
       topbarActions={
         exportUrl ? (
@@ -167,6 +172,7 @@ export default function RuoloGaiaCalculationPage() {
       }
     >
       <div className="space-y-8">
+        <RuoloCapacitasTabs active="calcolo" anno={selectedAnno} />
         {loading ? (
           <p className="text-sm text-gray-400">Caricamento...</p>
         ) : (
@@ -205,20 +211,7 @@ export default function RuoloGaiaCalculationPage() {
               </ModuleWorkspaceKpiRow>
             </ModuleWorkspaceHero>
 
-            <section className="grid gap-3 md:grid-cols-3">
-              <article className="rounded-[22px] border border-[#d8dfd3] bg-white p-4 shadow-sm">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1D4E35]">Ruolo inCASS</p>
-                <p className="mt-2 text-sm text-gray-600">Valori letti dal partitario del ruolo pubblicato: sono la sorgente ufficiale importata da inCASS, non il file Excel Capacitas.</p>
-              </article>
-              <article className="rounded-[22px] border border-sky-200 bg-sky-50 p-4 shadow-sm">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-800">Calcolo GAIA</p>
-                <p className="mt-2 text-sm text-gray-600">Valori ricalcolati da GAIA sulle righe Capacitas attive usando imponibile, aliquota 0648 e aliquota 0985.</p>
-              </article>
-              <article className="rounded-[22px] border border-fuchsia-200 bg-fuchsia-50 p-4 shadow-sm">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-fuchsia-800">Excel Capacitas</p>
-                <p className="mt-2 text-sm text-gray-600">Importi 0648 e 0985 presenti nel file Excel Capacitas importato nel batch attivo.</p>
-              </article>
-            </section>
+            <RuoloCapacitasGuide />
 
             <section className="rounded-[28px] border border-[#d8dfd3] bg-white p-6 shadow-panel">
               <div className="grid gap-4 lg:grid-cols-[220px,1fr,auto]">

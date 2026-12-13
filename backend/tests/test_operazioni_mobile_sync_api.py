@@ -149,16 +149,22 @@ def _seed_mobile_operator(db: Session) -> tuple[WCOperator, ApplicationUser]:
     return operator, gaia_user
 
 
-def test_gate_mobile_operator_push_payload_includes_console_permissions() -> None:
+@pytest.mark.parametrize(("area", "role"), [("AGRARIO", "console_admin"), ("AMMINISTRATIVA", "hr_manager")])
+def test_gate_mobile_operator_push_payload_includes_console_permissions(area: str, role: str) -> None:
     db = TestingSessionLocal()
-    _seed_mobile_operator(db)
+    operator, _ = _seed_mobile_operator(db)
+    operator.personnel_area = area
+    operator.gate_mobile_console_role = role
     db.commit()
 
     payload = gate_mobile_sync_service.build_mobile_operator_push_payload(db)
 
     assert payload["operators"][0]["gate_mobile_console_enabled"] is True
-    assert payload["operators"][0]["gate_mobile_console_role"] == "console_admin"
-    assert payload["operators"][0]["personnel_area"] == "AGRARIO"
+    assert payload["operators"][0]["gate_mobile_console_role"] == role
+    assert payload["operators"][0]["personnel_area"] == area
+    response = client.get("/api/mobile-sync/mobile-operators", headers=_connector_headers())
+    assert response.status_code == 200
+    assert response.json()["operators"] == payload["operators"]
     db.close()
 
 
@@ -540,6 +546,7 @@ def test_mobile_sync_exports_presenze_snapshots_for_lan_connector(monkeypatch) -
             "records": [
                 {
                     "record_id": "rec-1",
+                    "inaz_company_code": "53",
                     "detail_punch_rows": [{"entry_time": "08:05", "exit_time": "12:00"}],
                 }
             ],
@@ -576,6 +583,7 @@ def test_mobile_sync_exports_presenze_snapshots_for_lan_connector(monkeypatch) -
     assert giornaliere.json()["records"] == [
         {
             "record_id": "rec-1",
+            "inaz_company_code": "53",
             "detail_punch_rows": [{"entry_time": "08:05", "exit_time": "12:00"}],
         }
     ]
@@ -589,6 +597,7 @@ def test_mobile_sync_exports_presenze_snapshots_for_lan_connector(monkeypatch) -
     assert canonical_months.json()["months"] == [{"month": "2026-07"}]
     assert canonical_giornaliere.status_code == 200
     assert canonical_giornaliere.json()["month"] == "2026-07"
+    assert canonical_giornaliere.json()["records"][0]["inaz_company_code"] == "53"
     assert canonical_giornaliere.json()["records"][0]["detail_punch_rows"] == [{"entry_time": "08:05", "exit_time": "12:00"}]
     assert canonical_anomalie.status_code == 200
     assert canonical_anomalie.json()["anomalies"] == [{"record_id": "rec-1"}]
@@ -2237,3 +2246,13 @@ def test_mobile_sync_teti_fault_work_request_returns_retryable_on_temporary_erro
     assert response.status_code == 500
     assert response.json()["error_code"] == "GAIA_RETRYABLE_ERROR"
     assert response.json()["retryable"] is True
+
+
+def test_manual_run_returns_error_when_specific_audit_row_is_missing(monkeypatch):
+    async def unavailable(*_args, **_kwargs):
+        return GateMobileSyncExecutionResult("succeeded", uuid4(), None)
+
+    monkeypatch.setattr(mobile_gateway_sync_routes, "execute_gate_mobile_sync", unavailable)
+    response = client.post("/operazioni/mobile-gateway-sync/run", headers=_seed_admin())
+    assert response.status_code == 500
+    assert "non trovato" in response.json()["detail"]

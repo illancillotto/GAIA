@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import socket
+from datetime import UTC, datetime
 from urllib.parse import quote
-
 
 DISTRETTI_TILE_LAYER = "cat_distretti"
 DISTRETTI_BOUNDARIES_TILE_LAYER = "cat_distretti_boundaries"
 PARTICELLE_TILE_LAYER = "cat_particelle_current"
+RUOLO_OVERVIEW_TILE_LAYER = "cat_particelle_ruolo_overview"
 DELIVERY_POINTS_TILE_LAYER = "cat_delivery_points_current"
 IRRIGATION_CANALS_TILE_LAYER = "cat_irrigation_canals_current"
 DUI_TILE_LAYER = "cat_dui_2026_current"
@@ -16,6 +16,7 @@ GIS_TILE_LAYERS = [
     DISTRETTI_TILE_LAYER,
     DISTRETTI_BOUNDARIES_TILE_LAYER,
     PARTICELLE_TILE_LAYER,
+    RUOLO_OVERVIEW_TILE_LAYER,
     DELIVERY_POINTS_TILE_LAYER,
     IRRIGATION_CANALS_TILE_LAYER,
     DUI_TILE_LAYER,
@@ -58,7 +59,7 @@ def restart_martin_container(
 
 
 def generate_gis_tile_cache_revision(*, restart_martin: bool = True) -> dict[str, object]:
-    refreshed_at = datetime.now(timezone.utc)
+    refreshed_at = datetime.now(UTC)
     revision = refreshed_at.strftime("%Y%m%d%H%M%S%f")
     martin_restarted = False
     restart_error = None

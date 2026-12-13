@@ -54,6 +54,8 @@ describe("layout navigation helpers", () => {
   test("maps every supported route to the expected current module key", () => {
     const cases = [
       ["/gaia/users", "gaia"],
+      ["/gaia/communications", "ruolo"],
+      ["/gaia/communications/", "ruolo"],
       ["/me", "me"],
       ["/nas-control", "nas_control"],
       ["/elaborazioni", "elaborazioni"],
@@ -127,6 +129,20 @@ describe("layout navigation helpers", () => {
     expect(getActivePlatformModule("/unknown", gisUser)).toBeUndefined();
   });
 
+  test("keeps communications administration in Ruolo without granting module access", () => {
+    const admin = buildUser({ role: "admin", enabled_modules: ["accessi", "ruolo"] });
+    for (const pathname of ["/gaia/communications", "/gaia/communications/"]) {
+      const state = getSidebarState(admin, pathname);
+      expect(state.currentModuleKey).toBe("ruolo");
+      expect(state.currentModuleLabel).toBe("Ruolo");
+      expect(getActivePlatformModule(pathname, admin)?.href).toBe("/ruolo");
+      expect(getModuleSections(state).flatMap((section) => section.items)).toContainEqual(
+        expect.objectContaining({ href: "/ruolo/tributi/solleciti", label: "Invio solleciti" }),
+      );
+      expect(getActivePlatformModule(pathname, buildUser({ enabled_modules: ["accessi"] }))).toBeUndefined();
+    }
+  });
+
   test("derives admin quick links and admin capability flags", () => {
     const admin = buildUser({ role: "admin", enabled_modules: ["accessi"] });
     const viewer = buildUser({ enabled_modules: ["operazioni"] });
@@ -137,7 +153,7 @@ describe("layout navigation helpers", () => {
     expect(canAccessOperatorDashboard(viewer)).toBe(true);
     expect(getAdminNavigationItems(admin).map((item) => item.label)).toEqual([
       "Utenti GAIA",
-      "Cruscotto operatori",
+      "Cruscotto operatori (Dati WhiteCompany)",
     ]);
     expect(getAdminNavigationItems(buildUser()).length).toBe(0);
     expect(canAccessOperatorDashboard(buildUser())).toBe(false);
@@ -151,6 +167,13 @@ describe("layout navigation helpers", () => {
     expect(sidebarState.currentModuleLabel).toBe("Utenti GAIA");
     expect(sidebarState.canManageGaiaUsers).toBe(true);
     expect(sidebarState.canAccessOperatorDashboard).toBe(true);
+  });
+
+  test("marks only one administration entry as current", () => {
+    const [users, operators] = getModuleSections({ currentModuleKey: "gaia" })[0].items;
+    expect(users).toMatchObject({ href: "/gaia/users", aliases: ["/gaia/users/attivita"] });
+    expect(users.match).not.toBe("prefix");
+    expect(operators.href).toBe("/gaia/users/operatori-cruscotto");
   });
 
   test("keeps the administrative Presenze export link in the module sidebar", () => {
@@ -273,6 +296,13 @@ describe("layout navigation helpers", () => {
       .toBe(false);
     expect(utenzeViewer.flatMap((section) => section.items).some((entry) => entry.href.includes("anomalies")))
       .toBe(false);
+
+    for (const role of ["viewer", "super_admin"]) {
+      const hrefs = (currentModuleKey: "catasto" | "utenze") =>
+        getModuleSections({ currentModuleKey, currentUserRole: role }).flatMap((section) => section.items.map((entry) => entry.href));
+      expect(hrefs("catasto").filter((href) => href.startsWith("/utenze"))).toEqual([]);
+      expect(hrefs("utenze").filter((href) => href.startsWith("/catasto"))).toEqual([]);
+    }
 
     const restrictedOrganigramma = getModuleSections({ currentModuleKey: "organigramma" });
     expect(restrictedOrganigramma).toHaveLength(1);

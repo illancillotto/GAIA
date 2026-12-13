@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import HomePage from "@/app/page";
@@ -868,7 +868,7 @@ describe("HomePage presence widget", () => {
 
     expect(screen.getByText("Ricerca operativa in corso…")).toBeInTheDocument();
     await waitFor(() => {
-      expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", { limit: 8 });
+      expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", expect.objectContaining({ limit: 8, suggestions: true }));
     });
     const result = await screen.findByRole("button", { name: /Rossi Mario/i });
     expect(screen.getByRole("button", { name: /Vedi tutti i risultati/i })).toBeInTheDocument();
@@ -904,7 +904,7 @@ describe("HomePage presence widget", () => {
     fireEvent.change(screen.getByPlaceholderText("Cerca utenza, ruolo, catasto o coordinate…"), { target: { value: "catasto" } });
 
     expect(await screen.findByText("Backend ricerca non disponibile")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Catasto · Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Catasto · Statistiche" })).toBeInTheDocument();
   });
 
   test("normalizes non-error operational search failures", async () => {
@@ -965,7 +965,7 @@ describe("HomePage presence widget", () => {
     const input = screen.getByPlaceholderText("Cerca utenza, ruolo, catasto o coordinate…");
 
     fireEvent.change(input, { target: { value: "dashboard" } });
-    expect(screen.getByRole("button", { name: "Catasto · Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Catasto · Statistiche" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ruolo · Dashboard" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Vedi tutti i risultati/i }));
     expect(screen.getByRole("dialog", { name: /Risultati per “dashboard”/i })).toBeInTheDocument();
@@ -989,7 +989,7 @@ describe("HomePage presence widget", () => {
     expect(mocks.push).toHaveBeenCalledWith("/search?q=dashboard");
 
     fireEvent.change(input, { target: { value: "catasto" } });
-    expect(screen.getByRole("button", { name: "Catasto · Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Catasto · Statistiche" })).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "gis platform · catalogo gis catalogo layer postgis martin" } });
     expect(screen.getByRole("button", { name: "GIS Platform · Catalogo" })).toBeInTheDocument();
@@ -1061,11 +1061,11 @@ describe("HomePage presence widget", () => {
     const input = screen.getByPlaceholderText("Cerca utenza, ruolo, catasto o coordinate…");
     fireEvent.change(input, { target: { value: "rossi" } });
 
-    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", { limit: 8 }));
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", expect.objectContaining({ limit: 8, suggestions: true })));
     fireEvent.click(screen.getByRole("button", { name: /Vedi tutti i risultati/i }));
 
     expect(screen.getByRole("dialog", { name: /Risultati per “rossi”/i })).toBeInTheDocument();
-    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", { limit: 30 }));
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "rossi", expect.objectContaining({ limit: 30, suggestions: false })));
     expect(screen.getAllByText("Utenze").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Catasto").length).toBeGreaterThan(0);
     expect(screen.getByText("legacy")).toBeInTheDocument();
@@ -1099,11 +1099,11 @@ describe("HomePage presence widget", () => {
     await screen.findByText("Hub operativo GAIA");
     const input = screen.getByPlaceholderText("Cerca utenza, ruolo, catasto o coordinate…");
     fireEvent.change(input, { target: { value: "qq" } });
-    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "qq", { limit: 8 }));
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "qq", expect.objectContaining({ limit: 8, suggestions: true })));
 
     fireEvent.click(screen.getByRole("button", { name: /Vedi tutti i risultati/i }));
     expect(screen.getByRole("dialog", { name: /Risultati per “qq”/i })).toBeInTheDocument();
-    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "qq", { limit: 30 }));
+    await waitFor(() => expect(mocks.searchOperational).toHaveBeenCalledWith("token", "qq", expect.objectContaining({ limit: 30, suggestions: false })));
     await waitFor(() => {
       expect(screen.getAllByText("Nessun risultato disponibile per i permessi correnti.").length).toBeGreaterThan(0);
     });
@@ -1181,6 +1181,9 @@ describe("HomePage presence widget", () => {
     render(<HomePage />);
 
     await screen.findByText("Seleziona il dominio operativo");
+    const menu = screen.getByRole("navigation", { name: "Moduli GAIA" });
+    expect(within(menu).getByRole("link", { name: "Inventario" })).toHaveAttribute("href", "/inventory");
+    expect(menu.querySelector("[aria-current]")).toBeNull();
     const moduleCards = screen.getAllByTestId("home-module-card-shell");
     expect(moduleCards).toHaveLength(14);
     expect(moduleCards[6]).toHaveClass("hidden");

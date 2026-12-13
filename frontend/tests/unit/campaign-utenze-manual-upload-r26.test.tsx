@@ -213,12 +213,49 @@ describe("R26 public manual-upload access and modal", () => {
       : /il soggetto non ha ancora una cartella NAS collegata/)).toBeInTheDocument();
   });
   test("existing associated documents remain distinct from new selection", async () => {
-    await ready(subjectFixture({ documents: [documentFixture()] })); openManual();
+    await ready(subjectFixture({ documents: [documentFixture({ id: null })] })); openManual();
     expect(within(panel()).getByText("existing.pdf")).toBeInTheDocument();
     expect(within(panel()).getByText("/archive/existing.pdf")).toBeInTheDocument();
     expect(rows()).toHaveLength(0);
     expect(within(panel()).getByText(emptyList)).toBeInTheDocument();
   });
+  test("rechecks the identifier if the subject changes while confirming a recent visura", async () => {
+    const recent = {
+      id: "recent", filename: "visura.pdf", request_id: null, comune: "Roma", foglio: "1",
+      particella: "2", subalterno: null, catasto: "Terreni", tipo_visura: "Sintetica",
+      codice_fiscale: null, created_at: new Date().toISOString(),
+    };
+    const view = await ready(subjectFixture({ catasto_documents: [recent] }));
+    fireEvent.click(screen.getByRole("button", { name: "Richiedi visura" }));
+    expect(screen.getByRole("dialog", { name: "Conferma nuova visura" })).toBeVisible();
+    api.subjectId = "unknown-next";
+    api.getUtenzeSubject.mockResolvedValueOnce(subjectFixture({
+      id: api.subjectId, subject_type: "unknown", company: null, catasto_documents: [recent],
+    }));
+    view.rerender(<UtenzeSubjectDetailPage />);
+    await screen.findByText("Codice fiscale o partita IVA mancanti");
+    fireEvent.click(screen.getByRole("button", { name: "Conferma richiesta" }));
+    expect(screen.getByText(/Identificativo soggetto assente:/)).toBeVisible();
+    expect(api.router.push).not.toHaveBeenCalled();
+  });
+
+  test("a late ANPR result does not replace the company loaded after the person", async () => {
+    const pending = deferred<AnprSubjectStatus>();
+    api.getUtenzeAnprStatus.mockReturnValueOnce(pending.promise);
+    const view = await ready(personFixture());
+    api.subjectId = "company-next";
+    const next = subjectFixture({ id: api.subjectId });
+    api.getUtenzeSubject.mockResolvedValueOnce(next);
+    view.rerender(<UtenzeSubjectDetailPage />);
+    expect(await screen.findByText(next.company!.ragione_sociale)).toBeVisible();
+    await resolveRequest(pending, {
+      subject_id: "subject-1", anpr_id: null, stato_anpr: "alive",
+      data_decesso: null, luogo_decesso_comune: null, last_anpr_check_at: null, last_c030_check_at: null,
+    });
+    expect(screen.getByLabelText("Partita IVA")).toHaveValue(next.company!.partita_iva);
+    expect(screen.queryByLabelText("Soggetto deceduto")).not.toBeInTheDocument();
+  });
+
   test("real person/ANPR child does not replace public manual file behavior", async () => {
     await ready(personFixture());
     await waitFor(() => expect(api.getUtenzeAnprStatus).toHaveBeenCalledWith(token, "subject-1"));

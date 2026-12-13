@@ -6,20 +6,22 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from app.modules.ruolo.tributi_policy_schemas import (
-    RuoloTributiCalculationPolicyListResponse,
-    RuoloTributiCalculationPolicyResponse,
-    RuoloTributiCalculationPolicyUpsertRequest,
-    RuoloTributiEuriborRateResponse,
+from app.modules.ruolo.registered_mail_schemas import (  # noqa: F401 - re-exported
+    RuoloTributiRegisteredMailListResponse,
+    RuoloTributiRegisteredMailResponse,
 )
-
 from app.modules.ruolo.services.capacitas_role_codes import (
     CAPACITAS_ROLE_ACCOUNTING_SCOPE_OUT_OF_ORDINARY,
     CAPACITAS_ROLE_OPERATIONAL_POLICY_AUDIT_ONLY,
     CAPACITAS_SPECIAL_NOTICE_POLICY_NOTE,
     CAPACITAS_SPECIAL_NOTICE_STATUS_TO_REVIEW,
 )
-
+from app.modules.ruolo.tributi_policy_schemas import (  # noqa: F401 - re-exported for tributi_routes
+    RuoloTributiCalculationPolicyListResponse,
+    RuoloTributiCalculationPolicyResponse,
+    RuoloTributiCalculationPolicyUpsertRequest,
+    RuoloTributiEuriborRateResponse,
+)
 
 # ---------------------------------------------------------------------------
 # Import Job schemas
@@ -577,47 +579,6 @@ class RuoloTributiMailingDeliveryResponse(BaseModel):
     accepted_at: str | None = None
     receipt_groups: list[str] = Field(default_factory=list)
     receipt_documents_count: int = 0
-
-
-class RuoloTributiRegisteredMailResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: uuid.UUID
-    import_job_id: uuid.UUID | None = None
-    avviso_id: uuid.UUID | None = None
-    avviso_ids: list[uuid.UUID] = Field(default_factory=list)
-    subject_id: uuid.UUID | None = None
-    source_system: str
-    source_shipment_id: str
-    recipient_index: int
-    shipment_name: str | None = None
-    service: str | None = None
-    status_label: str | None = None
-    sent_at: datetime | None = None
-    recipient_name: str | None = None
-    recipient_address: str | None = None
-    recipient_city: str | None = None
-    recipient_province: str | None = None
-    recipient_zipcode: str | None = None
-    tracking_number: str | None = None
-    price_amount: float | None = None
-    annualita_json: list[int] | None = None
-    match_status: str
-    match_score: int | None = None
-    match_reason: str | None = None
-    anomaly_key: str | None = None
-    recovery_status: str
-    recovered_payment_id: uuid.UUID | None = None
-    raw_payload_json: dict | None = None
-    created_at: datetime
-    updated_at: datetime
-
-
-class RuoloTributiRegisteredMailListResponse(BaseModel):
-    items: list[RuoloTributiRegisteredMailResponse]
-    total: int
-    page: int
-    page_size: int
 
 
 class RuoloTributiPostaOnlineImportJobResponse(BaseModel):

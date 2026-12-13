@@ -304,9 +304,9 @@ describe("Riordino API client", () => {
       { response: jsonResponse({ detail: 0 }, 400), message: "0", detailData: 0, status: 400 },
       { response: jsonResponse({ detail: false }, 400), message: "false", detailData: false, status: 400 },
       { response: jsonResponse({ detail: null }, 400), message: "Request failed", detailData: null, status: 400 },
-      { response: jsonResponse(null, 502), message: "Request failed", detailData: undefined, status: 502 },
+      { response: jsonResponse(null, 502), message: "Il server GAIA non risponde in questo momento. Riprova tra qualche minuto; se il problema persiste avvisa il CED. (HTTP 502)", detailData: undefined, status: 502 },
       { response: jsonResponse("plain", 503), message: "Request failed", detailData: undefined, status: 503 },
-      { response: new Response("<html>", { status: 504, statusText: "Gateway Timeout" }), message: "Gateway Timeout", detailData: undefined, status: 504 },
+      { response: new Response("<html>", { status: 504, statusText: "Gateway Timeout" }), message: "Il server GAIA non risponde in questo momento. Riprova tra qualche minuto; se il problema persiste avvisa il CED. (HTTP 504)", detailData: undefined, status: 504 },
     ];
     const fetchMock = vi.fn();
     cases.forEach(({ response }) => fetchMock.mockResolvedValueOnce(response));

@@ -90,7 +90,7 @@ export type GatePresenzeTeam = {
   id: string;
   name: string;
   code: string | null;
-  personnel_area: "AGRARIO" | "IMPIANTI" | "CATASTO";
+  personnel_area: "AGRARIO" | "IMPIANTI" | "CATASTO" | "AMMINISTRATIVA";
   active: boolean;
   created_from_channel: "gaia_web" | "gate_mobile";
   created_by_user_id: number | null;
@@ -103,7 +103,7 @@ export type GatePresenzeTeam = {
 export type GatePresenzeTeamCreateInput = {
   name: string;
   code?: string | null;
-  personnel_area: "AGRARIO" | "IMPIANTI" | "CATASTO";
+  personnel_area: "AGRARIO" | "IMPIANTI" | "CATASTO" | "AMMINISTRATIVA";
   active?: boolean;
 };
 
@@ -167,7 +167,15 @@ export type PresenzeDetailPunchRow = {
 };
 
 export type PresenzeDailyRecord = {
-  shift_worker_type?: "none" | "acquaiolo" | "telecontrollo" | "tecnico_turnista";
+  employment_relationship?: string | null;
+  employment_valid_from?: string | null;
+  employment_valid_to?: string | null;
+  avventizio_no_punches?: boolean;
+  avventizio_hours_label?: string | null;
+  avventizio_inaz_anomaly?: boolean;
+  attendance_note?: string | null;
+  export_absence_code?: string | null;
+  shift_worker_type?: "none" | "acquaiolo" | "adduttore" | "telecontrollo" | "tecnico_turnista";
   shift_worker_source?: "gate" | "gaia" | null;
   shift_rules_version?: string;
   meal_voucher_shift?: boolean;

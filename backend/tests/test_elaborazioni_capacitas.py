@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Generator
-from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
-from pathlib import Path
 import asyncio
 import sys
 import types
 import uuid
+from collections.abc import Generator
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
 
-from cryptography.fernet import Fernet
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -42,9 +42,9 @@ from app.core.security import hash_password
 from app.db.base import Base
 from app.main import app
 from app.models.application_user import ApplicationUser, ApplicationUserRole
-from app.models.capacitas import CapacitasCredential
 from app.models.capacitas import (
     CapacitasAnagraficaHistoryImportJob,
+    CapacitasCredential,
     CapacitasDomandeIrrigueSyncJob,
     CapacitasInCassSyncJob,
     CapacitasParticelleSyncJob,
@@ -56,25 +56,19 @@ from app.models.catasto_phase1 import (
     CatCapacitasTerrenoDetail,
     CatCapacitasTerrenoRow,
     CatComune,
-    CatUtenzaIntestatario,
     CatConsorzioOccupancy,
     CatConsorzioUnit,
     CatImportBatch,
     CatParticella,
     CatSchemaContributo,
+    CatUtenzaIntestatario,
     CatUtenzaIrrigua,
-)
-from app.modules.utenze.models import (
-    AnagraficaCompany,
-    AnagraficaDocument,
-    AnagraficaPaymentNotice,
-    AnagraficaPerson,
-    AnagraficaPersonSnapshot,
-    AnagraficaSubject,
 )
 from app.modules.elaborazioni.capacitas.models import (
     CapacitasAnagrafica,
     CapacitasAnagraficaDetail,
+    CapacitasCredentialCreate,
+    CapacitasCredentialUpdate,
     CapacitasInCassMailingContactRow,
     CapacitasInCassMailingData,
     CapacitasInCassMailingReceiptParent,
@@ -87,27 +81,35 @@ from app.modules.elaborazioni.capacitas.models import (
     CapacitasInCassRuoloHarvestRequest,
     CapacitasInCassSearchResult,
     CapacitasInCassSyncJobCreateRequest,
-    CapacitasCredentialCreate,
-    CapacitasCredentialUpdate,
     CapacitasLookupOption,
     CapacitasObjManDocument,
-    CapacitasStoricoAnagraficaRow,
     CapacitasSearchResult,
+    CapacitasStoricoAnagraficaRow,
+    CapacitasTerreniSearchResult,
     CapacitasTerrenoCertificato,
     CapacitasTerrenoDetail,
-    CapacitasTerreniSearchResult,
     _parse_aspnet_datetime,
 )
-from app.services.catasto_credentials import get_credential_fernet
+from app.modules.utenze.models import (
+    AnagraficaCompany,
+    AnagraficaDocument,
+    AnagraficaPaymentNotice,
+    AnagraficaPerson,
+    AnagraficaPersonSnapshot,
+    AnagraficaSubject,
+)
 from app.services import elaborazioni_capacitas as capacitas_credentials_service
+from app.services.catasto_credentials import get_credential_fernet
 from app.services.elaborazioni_capacitas import has_available_credential
-from app.services.elaborazioni_capacitas_anagrafica_history import prepare_anagrafica_history_jobs_for_recovery
+from app.services.elaborazioni_capacitas_anagrafica_history import (
+    prepare_anagrafica_history_jobs_for_recovery,
+)
 from app.services.elaborazioni_capacitas_incass import (
     _apply_mailing_contact_to_subject,
-    _is_retryable_incass_exception,
-    _is_paid_like_status,
     _ensure_notice_pdf_document_on_nas,
     _find_pending_payment_notice,
+    _is_paid_like_status,
+    _is_retryable_incass_exception,
     _join_address,
     _load_active_incass_subject_ids,
     _load_existing_item_results,
@@ -118,8 +120,8 @@ from app.services.elaborazioni_capacitas_incass import (
     _resolve_subjects,
     _run_incass_retryable,
     _safe_filename,
-    _store_notice_pdf_document,
     _store_mailing_receipt_document,
+    _store_notice_pdf_document,
     _sync_incass_mailing_data,
     _upload_notice_pdf_to_nas,
     _upload_receipt_to_nas,
@@ -131,15 +133,16 @@ from app.services.elaborazioni_capacitas_incass import (
     expire_stale_incass_sync_jobs,
     get_incass_sync_job,
     is_incass_autosync_within_operation_window,
-    load_incass_ruolo_subject_ids,
     list_incass_sync_jobs,
+    load_incass_ruolo_subject_ids,
     prepare_incass_sync_jobs_for_recovery,
     run_incass_sync_job,
     serialize_incass_sync_job,
 )
-from app.services.elaborazioni_capacitas_particelle_sync import prepare_particelle_sync_jobs_for_recovery
+from app.services.elaborazioni_capacitas_particelle_sync import (
+    prepare_particelle_sync_jobs_for_recovery,
+)
 from app.services.elaborazioni_capacitas_terreni import prepare_terreni_sync_jobs_for_recovery
-
 
 SQLALCHEMY_DATABASE_URL = "sqlite://"
 engine = create_engine(
@@ -151,7 +154,7 @@ TestingSessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=Fals
 
 
 def test_parse_aspnet_datetime_normalizes_epoch_and_negative_values() -> None:
-    assert _parse_aspnet_datetime("/Date(0+0200)/") == datetime.fromtimestamp(0, tz=timezone.utc)
+    assert _parse_aspnet_datetime("/Date(0+0200)/") == datetime.fromtimestamp(0, tz=UTC)
     assert _parse_aspnet_datetime("/Date(-1)/") is None
 
 
@@ -161,26 +164,26 @@ def test_incass_autosync_operation_window_uses_evening_to_morning_interval(monke
     monkeypatch.setattr("app.core.config.settings.capacitas_incass_autosync_end_hour", 6)
     monkeypatch.setattr("app.core.config.settings.capacitas_incass_autosync_timezone", "Europe/Rome")
 
-    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 18, 59, tzinfo=timezone.utc)) is False
-    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 19, 0, tzinfo=timezone.utc)) is True
-    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 2, 4, 59, tzinfo=timezone.utc)) is True
-    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 2, 5, 0, tzinfo=timezone.utc)) is False
+    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 18, 59, tzinfo=UTC)) is False
+    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 19, 0, tzinfo=UTC)) is True
+    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 2, 4, 59, tzinfo=UTC)) is True
+    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 2, 5, 0, tzinfo=UTC)) is False
 
     monkeypatch.setattr("app.core.config.settings.capacitas_incass_autosync_timezone", "Invalid/Timezone")
-    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 19, 0, tzinfo=timezone.utc)) is True
+    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 19, 0, tzinfo=UTC)) is True
 
     monkeypatch.setattr("app.core.config.settings.capacitas_incass_autosync_window_enabled", False)
-    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)) is True
+    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 12, 0, tzinfo=UTC)) is True
 
     monkeypatch.setattr("app.core.config.settings.capacitas_incass_autosync_window_enabled", True)
     monkeypatch.setattr("app.core.config.settings.capacitas_incass_autosync_timezone", "UTC")
     monkeypatch.setattr("app.core.config.settings.capacitas_incass_autosync_start_hour", 8)
     monkeypatch.setattr("app.core.config.settings.capacitas_incass_autosync_end_hour", 18)
     assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 12, 0)) is True
-    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc)) is False
+    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 20, 0, tzinfo=UTC)) is False
 
     monkeypatch.setattr("app.core.config.settings.capacitas_incass_autosync_end_hour", 8)
-    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc)) is True
+    assert is_incass_autosync_within_operation_window(datetime(2026, 1, 1, 20, 0, tzinfo=UTC)) is True
 
 
 def override_get_db() -> Generator[Session, None, None]:
@@ -333,7 +336,9 @@ def auth_headers() -> dict[str, str]:
 
 def test_capacitas_intestatario_with_11_digit_identifier_creates_company_subject() -> None:
     from app.modules.elaborazioni.capacitas.models import CapacitasIntestatario
-    from app.services.elaborazioni_capacitas_terreni import _match_or_create_subject_from_intestatario
+    from app.services.elaborazioni_capacitas_terreni import (
+        _match_or_create_subject_from_intestatario,
+    )
 
     db = TestingSessionLocal()
 
@@ -347,7 +352,7 @@ def test_capacitas_intestatario_with_11_digit_identifier_creates_company_subject
             cap="44121",
             residenza="Via Test 1",
         ),
-        datetime.now(timezone.utc),
+        datetime.now(UTC),
     )
     db.flush()
 
@@ -364,7 +369,9 @@ def test_capacitas_intestatario_with_11_digit_identifier_creates_company_subject
 
 def test_capacitas_intestatario_11_digit_prefers_existing_company_over_person() -> None:
     from app.modules.elaborazioni.capacitas.models import CapacitasIntestatario
-    from app.services.elaborazioni_capacitas_terreni import _match_or_create_subject_from_intestatario
+    from app.services.elaborazioni_capacitas_terreni import (
+        _match_or_create_subject_from_intestatario,
+    )
 
     db = TestingSessionLocal()
 
@@ -408,7 +415,7 @@ def test_capacitas_intestatario_11_digit_prefers_existing_company_over_person() 
             codice_fiscale="00052090958",
             denominazione="COMUNE DI ORISTANO",
         ),
-        datetime.now(timezone.utc),
+        datetime.now(UTC),
     )
 
     assert subject is not None
@@ -420,7 +427,7 @@ def test_capacitas_intestatario_11_digit_prefers_existing_company_over_person() 
 def test_particelle_sync_policy_uses_900ms_daytime_default() -> None:
     from app.services.elaborazioni_capacitas_particelle_sync import compute_sync_policy
 
-    policy = compute_sync_policy(datetime(2026, 4, 27, 10, 0, tzinfo=timezone.utc))
+    policy = compute_sync_policy(datetime(2026, 4, 27, 10, 0, tzinfo=UTC))
 
     assert policy.aggressive_window is False
     assert policy.throttle_ms == 900
@@ -431,8 +438,8 @@ def test_particelle_sync_policy_uses_900ms_daytime_default() -> None:
 def test_particelle_sync_policy_double_speed_halves_throttle() -> None:
     from app.services.elaborazioni_capacitas_particelle_sync import compute_sync_policy
 
-    daytime_policy = compute_sync_policy(datetime(2026, 4, 27, 10, 0, tzinfo=timezone.utc), double_speed=True)
-    evening_policy = compute_sync_policy(datetime(2026, 4, 27, 18, 0, tzinfo=timezone.utc), double_speed=True)
+    daytime_policy = compute_sync_policy(datetime(2026, 4, 27, 10, 0, tzinfo=UTC), double_speed=True)
+    evening_policy = compute_sync_policy(datetime(2026, 4, 27, 18, 0, tzinfo=UTC), double_speed=True)
 
     assert daytime_policy.throttle_ms == 450
     assert daytime_policy.speed_multiplier == 2
@@ -443,7 +450,7 @@ def test_particelle_sync_policy_double_speed_halves_throttle() -> None:
 def test_particelle_sync_policy_caps_parallel_workers() -> None:
     from app.services.elaborazioni_capacitas_particelle_sync import compute_sync_policy
 
-    policy = compute_sync_policy(datetime(2026, 4, 27, 10, 0, tzinfo=timezone.utc), parallel_workers=5)
+    policy = compute_sync_policy(datetime(2026, 4, 27, 10, 0, tzinfo=UTC), parallel_workers=5)
 
     assert policy.parallel_workers == 2
 
@@ -524,8 +531,12 @@ async def test_capacitas_activate_app_uses_sso_tile_launch_and_handles_duplicate
 
     async def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        if request.url.path == "/pages/ajax/ajaxTiles.aspx":
-            return httpx.Response(200, text="ignored")
+        if request.url.path == "/pages/v3/ajax/xhrSSOPublic.ashx":
+            assert request.content == b"op=get-tiles"
+            return httpx.Response(
+                200,
+                json={"results": [{"strID": "tile-other", "strApp": "incass"}, {"strID": "tile-1", "strApp": "involture "}]},
+            )
         return httpx.Response(
             200,
             headers=[
@@ -540,30 +551,15 @@ async def test_capacitas_activate_app_uses_sso_tile_launch_and_handles_duplicate
     manager = CapacitasSessionManager("PORCUAL", "secret")
     manager._http = httpx.AsyncClient(transport=transport)
     manager._session = CapacitasSession(token="123e4567-e89b-12d3-a456-426614174000")
-    monkeypatch.setattr(
-        "app.modules.elaborazioni.capacitas.session.decode_response",
-        lambda payload: [
-            {
-                "tile": (
-                    "%3cspan+class%3d%27tile%27+data-idrun%3d%27run-123%27+data-codcons%3d%27090%27+"
-                    "data-url%3d%27https%253a%252f%252finvolture1.servizicapacitas.com%252fpages%252flogin.aspx%27+"
-                    "data-descriz%3d%27inVOLTURE%27+data-app%3d%27involture%27%3e%3c%2fspan%3e"
-                )
-            }
-        ],
-    )
-
     await manager.activate_app("involture")
 
     cookies = manager._session.app_cookies["involture"]
     assert len(cookies) >= 1
     assert any(cookie["name"] == "ASP.NET_SessionId" for cookie in cookies)
     assert len(requests) == 2
-    assert requests[0].url.path == "/pages/ajax/ajaxTiles.aspx"
-    assert requests[1].url.path == "/pages/login.aspx"
-    assert requests[1].url.params["codConsApp"] == "090"
-    assert requests[1].url.params["idRun"] == "run-123"
-    assert requests[1].url.params["token"] == "123e4567-e89b-12d3-a456-426614174000"
+    assert requests[0].url.path == "/pages/v3/ajax/xhrSSOPublic.ashx"
+    assert requests[1].url.path == "/pages/v3/avviaTile.aspx"
+    assert requests[1].url.params["id"] == "tile-1"
 
     await manager.close()
 
@@ -1038,7 +1034,9 @@ def test_capacitas_credentials_crud_encrypts_password() -> None:
 
 
 def test_parse_terreni_search_result_accepts_decoded_list_and_empty_list() -> None:
-    from app.modules.elaborazioni.capacitas.apps.involture.parsers import parse_terreni_search_result
+    from app.modules.elaborazioni.capacitas.apps.involture.parsers import (
+        parse_terreni_search_result,
+    )
 
     # SZ-decoded empty list (e.g. SZe797f7RCLAA= → [])
     result_empty = parse_terreni_search_result([])
@@ -1386,7 +1384,7 @@ def test_capacitas_rpt_certificato_link_returns_browser_session_url(
                 pvc="097",
                 fra="38",
                 ccs="00000",
-                collected_at=datetime.now(timezone.utc),
+                collected_at=datetime.now(UTC),
             )
         )
         db.commit()
@@ -1427,7 +1425,7 @@ def test_capacitas_rpt_certificato_link_prefers_certificato_snapshot() -> None:
                 pvc="123",
                 fra="55",
                 ccs="00009",
-                collected_at=datetime.now(timezone.utc),
+                collected_at=datetime.now(UTC),
             )
         )
         db.add(
@@ -1437,7 +1435,7 @@ def test_capacitas_rpt_certificato_link_prefers_certificato_snapshot() -> None:
                 pvc="123",
                 fra="55",
                 ccs="00009",
-                collected_at=datetime.now(timezone.utc) - timedelta(days=1),
+                collected_at=datetime.now(UTC) - timedelta(days=1),
             )
         )
         db.commit()
@@ -1511,7 +1509,7 @@ def test_capacitas_rpt_certificato_link_uses_explicit_context_params() -> None:
                 pvc="097",
                 fra="31",
                 ccs="00000",
-                collected_at=datetime.now(timezone.utc),
+                collected_at=datetime.now(UTC),
             )
         )
         db.add(
@@ -1521,7 +1519,7 @@ def test_capacitas_rpt_certificato_link_uses_explicit_context_params() -> None:
                 pvc="097",
                 fra="38",
                 ccs="00000",
-                collected_at=datetime.now(timezone.utc) - timedelta(days=1),
+                collected_at=datetime.now(UTC) - timedelta(days=1),
             )
         )
         db.commit()
@@ -1564,7 +1562,7 @@ def test_capacitas_rpt_certificato_link_requires_context_even_with_unique_local_
                 pvc="097",
                 fra="38",
                 ccs="00000",
-                collected_at=datetime.now(timezone.utc),
+                collected_at=datetime.now(UTC),
             )
         )
         db.commit()
@@ -1592,7 +1590,7 @@ def test_capacitas_rpt_certificato_link_reports_incomplete_source_details() -> N
                 pvc=None,
                 fra=None,
                 ccs="00000",
-                collected_at=datetime.now(timezone.utc),
+                collected_at=datetime.now(UTC),
             )
         )
         db.commit()
@@ -1918,7 +1916,7 @@ async def test_sync_certificato_snapshot_reuses_latest_identical_snapshot() -> N
             pvc="097",
             fra="38",
             ccs="00000",
-            collected_at=datetime(2026, 5, 11, 8, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 11, 8, 0, tzinfo=UTC),
         )
         db.flush()
 
@@ -1930,7 +1928,7 @@ async def test_sync_certificato_snapshot_reuses_latest_identical_snapshot() -> N
             pvc="097",
             fra="38",
             ccs="00000",
-            collected_at=datetime(2026, 5, 11, 9, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 11, 9, 0, tzinfo=UTC),
         )
         db.flush()
 
@@ -1938,7 +1936,7 @@ async def test_sync_certificato_snapshot_reuses_latest_identical_snapshot() -> N
         assert db.query(CatCapacitasCertificato).count() == 1
         assert db.query(CatCapacitasIntestatario).count() == 1
         snapshot = db.query(CatCapacitasCertificato).one()
-        assert snapshot.collected_at == datetime(2026, 5, 11, 9, 0, tzinfo=timezone.utc)
+        assert snapshot.collected_at == datetime(2026, 5, 11, 9, 0, tzinfo=UTC)
     finally:
         db.close()
 
@@ -1994,7 +1992,7 @@ async def test_sync_certificato_snapshot_replaces_annual_links_for_same_utenza_y
                 anno_riferimento=2026,
                 denominazione="Residuo Storico",
                 titoli="Proprieta` 1/1",
-                collected_at=datetime(2026, 5, 1, 8, 0, tzinfo=timezone.utc),
+                collected_at=datetime(2026, 5, 1, 8, 0, tzinfo=UTC),
             )
         )
         db.flush()
@@ -2008,7 +2006,7 @@ async def test_sync_certificato_snapshot_replaces_annual_links_for_same_utenza_y
             fra="38",
             ccs="00000",
             target_utenze=[utenza],
-            collected_at=datetime(2026, 5, 11, 10, 0, tzinfo=timezone.utc),
+            collected_at=datetime(2026, 5, 11, 10, 0, tzinfo=UTC),
         )
         db.flush()
 
@@ -3390,7 +3388,7 @@ def test_capacitas_particelle_jobs_list_expires_stale_processing_job() -> None:
         db.add(job)
         db.commit()
         db.refresh(job)
-        stale_at = datetime.now(timezone.utc) - timedelta(minutes=45)
+        stale_at = datetime.now(UTC) - timedelta(minutes=45)
         job.started_at = stale_at
         job.updated_at = stale_at
         db.commit()
@@ -3533,7 +3531,7 @@ def test_prepare_incass_sync_jobs_for_recovery_requeues_failed_credential_jobs()
             payload_json={"subject_ids": [str(uuid.uuid4())]},
             result_json={"processed_subjects": 2},
             error_detail="Nessuna credenziale Capacitas disponibile: nessuna credenziale attiva",
-            completed_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(UTC),
         )
         terminal = CapacitasInCassSyncJob(
             requested_by_user_id=1,
@@ -3543,7 +3541,7 @@ def test_prepare_incass_sync_jobs_for_recovery_requeues_failed_credential_jobs()
             payload_json={"subject_ids": [str(uuid.uuid4())]},
             result_json={"processed_subjects": 0},
             error_detail="Nessun soggetto con codice fiscale o partita IVA disponibile",
-            completed_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(UTC),
         )
         inactive_credential = CapacitasInCassSyncJob(
             requested_by_user_id=1,
@@ -3553,7 +3551,7 @@ def test_prepare_incass_sync_jobs_for_recovery_requeues_failed_credential_jobs()
             payload_json={"subject_ids": [str(uuid.uuid4())]},
             result_json={"processed_subjects": 1},
             error_detail="Credenziale 7 non attiva",
-            completed_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(UTC),
         )
         no_error_detail = CapacitasInCassSyncJob(
             requested_by_user_id=1,
@@ -3563,7 +3561,7 @@ def test_prepare_incass_sync_jobs_for_recovery_requeues_failed_credential_jobs()
             payload_json={"subject_ids": [str(uuid.uuid4())]},
             result_json={"processed_subjects": 0},
             error_detail=None,
-            completed_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(UTC),
         )
         db.add_all([recoverable, terminal, inactive_credential, no_error_detail])
         db.commit()
@@ -3866,13 +3864,13 @@ def test_load_incass_ruolo_subject_ids_filters_recently_synced_subjects() -> Non
                     subject_id=stale_subject.id,
                     source_system="incass",
                     source_notice_id="OLD",
-                    synced_at=datetime.now(timezone.utc) - timedelta(days=2),
+                    synced_at=datetime.now(UTC) - timedelta(days=2),
                 ),
                 AnagraficaPaymentNotice(
                     subject_id=fresh_subject.id,
                     source_system="incass",
                     source_notice_id="FRESH",
-                    synced_at=datetime.now(timezone.utc),
+                    synced_at=datetime.now(UTC),
                 ),
             ]
         )
@@ -3883,7 +3881,7 @@ def test_load_incass_ruolo_subject_ids_filters_recently_synced_subjects() -> Non
             anno=2025,
             limit_subjects=None,
             exclude_synced_subjects=False,
-            stale_synced_before=datetime.now(timezone.utc) - timedelta(hours=12),
+            stale_synced_before=datetime.now(UTC) - timedelta(hours=12),
         )
 
         assert stale_subject.id in subject_ids
@@ -4114,13 +4112,13 @@ def test_create_incass_ruolo_harvest_jobs_uses_stale_filter() -> None:
                     subject_id=fresh_subject.id,
                     source_system="incass",
                     source_notice_id="FRESH-HARVEST",
-                    synced_at=datetime.now(timezone.utc),
+                    synced_at=datetime.now(UTC),
                 ),
             ]
         )
         db.commit()
 
-        stale_before = datetime.now(timezone.utc) - timedelta(hours=12)
+        stale_before = datetime.now(UTC) - timedelta(hours=12)
         response = create_incass_ruolo_harvest_jobs(
             db,
             requested_by_user_id=None,
@@ -4268,7 +4266,7 @@ def test_incass_sync_job_crud_and_stale_expiry() -> None:
         assert serialized.payload_json["include_mailing_list"] is True
 
         job.status = "processing"
-        job.completed_at = datetime.now(timezone.utc)
+        job.completed_at = datetime.now(UTC)
         db.commit()
         expire_stale_incass_sync_jobs(db)
         db.refresh(job)
@@ -4471,7 +4469,9 @@ def test_incass_notice_pdf_storage_to_nas(monkeypatch: pytest.MonkeyPatch, tmp_p
 def test_incass_small_helpers_and_retryable_exceptions(monkeypatch: pytest.MonkeyPatch) -> None:
     import httpx
 
-    from app.modules.elaborazioni.capacitas.apps.incass.client import CapacitasInCassSessionExpiredError
+    from app.modules.elaborazioni.capacitas.apps.incass.client import (
+        CapacitasInCassSessionExpiredError,
+    )
 
     class FakeConnector:
         def __init__(self) -> None:
@@ -5423,7 +5423,7 @@ def test_capacitas_terreni_jobs_list_expires_stale_processing_job() -> None:
         db.add(job)
         db.commit()
         db.refresh(job)
-        stale_at = datetime.now(timezone.utc) - timedelta(minutes=45)
+        stale_at = datetime.now(UTC) - timedelta(minutes=45)
         job.started_at = stale_at
         job.updated_at = stale_at
         db.commit()
@@ -5490,7 +5490,9 @@ def test_capacitas_credential_test_returns_diagnostic_detail_on_login_failure(
 
 
 def test_parse_domande_irrigue_html_extracts_grid_rows_and_context() -> None:
-    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import parse_domande_irrigue_html
+    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import (
+        parse_domande_irrigue_html,
+    )
 
     html = """
     <html><script>
@@ -5526,7 +5528,9 @@ def test_parse_domande_irrigue_html_extracts_grid_rows_and_context() -> None:
 
 
 def test_parse_domande_irrigue_detail_rows_accepts_jqgrid_payload() -> None:
-    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import parse_domanda_irrigua_detail_rows
+    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import (
+        parse_domanda_irrigua_detail_rows,
+    )
 
     rows = parse_domanda_irrigua_detail_rows(
         {
@@ -5627,7 +5631,9 @@ def test_domande_irrigue_parser_handles_empty_grid_and_payload_variants() -> Non
 async def test_involture_fetch_domande_irrigue_opens_cert_context_and_loads_details() -> None:
     import httpx
 
-    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import DomandeIrrigueScraper
+    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import (
+        DomandeIrrigueScraper,
+    )
     from app.modules.elaborazioni.capacitas.session import CapacitasSession, CapacitasSessionManager
 
     requests: list[tuple[str, str, dict[str, str]]] = []
@@ -5724,7 +5730,9 @@ async def test_fetch_domande_irrigue_for_anagrafica_rows_checks_all_records_even
 
 @pytest.mark.anyio
 async def test_fetch_domande_irrigue_for_anagrafica_rows_reports_incomplete_context() -> None:
-    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import DomandeIrrigueScraper
+    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import (
+        DomandeIrrigueScraper,
+    )
 
     scraper = DomandeIrrigueScraper.__new__(DomandeIrrigueScraper)
     rows = [
@@ -5743,7 +5751,9 @@ async def test_fetch_domande_irrigue_for_anagrafica_rows_reports_incomplete_cont
 
 @pytest.mark.anyio
 async def test_fetch_domande_irrigue_for_anagrafica_rows_records_remote_errors() -> None:
-    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import DomandeIrrigueScraper
+    from app.modules.elaborazioni.capacitas.apps.involture.domande_irrigue import (
+        DomandeIrrigueScraper,
+    )
 
     scraper = DomandeIrrigueScraper.__new__(DomandeIrrigueScraper)
     rows = [
@@ -5875,20 +5885,19 @@ async def test_involture_client_relogin_calls_login_then_activate_involture() ->
 
 @pytest.mark.anyio
 async def test_sync_particella_item_retries_once_after_session_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
-    from uuid import uuid4
 
     from app.modules.elaborazioni.capacitas.apps.involture.client import (
         CapacitasSessionExpiredError,
         InVoltureClient,
     )
-    from app.modules.elaborazioni.capacitas.models import CapacitasParticelleSyncJobCreateRequest
+    from app.modules.elaborazioni.capacitas.models import (
+        CapacitasParticelleSyncJobCreateRequest,
+        CapacitasTerreniBatchItemResult,
+        CapacitasTerreniBatchResponse,
+    )
     from app.services.elaborazioni_capacitas_particelle_sync import (
         ParticellaSyncItem,
         _sync_particella_item,
-    )
-    from app.modules.elaborazioni.capacitas.models import (
-        CapacitasTerreniBatchItemResult,
-        CapacitasTerreniBatchResponse,
     )
 
     call_count = 0
@@ -5987,7 +5996,10 @@ async def test_sync_particella_item_marks_invalid_cadastral_data_failed_without_
     from sqlalchemy import select as sa_select
 
     from app.modules.elaborazioni.capacitas.models import CapacitasParticelleSyncJobCreateRequest
-    from app.services.elaborazioni_capacitas_particelle_sync import ParticellaSyncItem, _sync_particella_item
+    from app.services.elaborazioni_capacitas_particelle_sync import (
+        ParticellaSyncItem,
+        _sync_particella_item,
+    )
 
     async def unexpected_sync(*_args, **_kwargs):
         raise AssertionError("Capacitas non deve essere chiamato per dati locali non validi")
@@ -6096,12 +6108,11 @@ async def test_sync_particella_item_marks_failed_if_retry_also_raises(monkeypatc
 
 @pytest.mark.anyio
 async def test_run_particelle_sync_job_sequential_relogins_and_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.models.capacitas import CapacitasParticelleSyncJob
     from app.modules.elaborazioni.capacitas.apps.involture.client import (
         CapacitasSessionExpiredError,
         InVoltureClient,
     )
-    from app.models.capacitas import CapacitasParticelleSyncJob
-    from app.modules.elaborazioni.capacitas.models import CapacitasParticelleSyncJobCreateRequest
     from app.modules.elaborazioni.capacitas.models import (
         CapacitasTerreniBatchItemResult,
         CapacitasTerreniBatchResponse,
@@ -6179,11 +6190,11 @@ async def test_run_particelle_sync_job_sequential_relogins_and_retries(monkeypat
 
 @pytest.mark.anyio
 async def test_run_particelle_sync_job_sequential_marks_failed_after_double_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.models.capacitas import CapacitasParticelleSyncJob
     from app.modules.elaborazioni.capacitas.apps.involture.client import (
         CapacitasSessionExpiredError,
         InVoltureClient,
     )
-    from app.models.capacitas import CapacitasParticelleSyncJob
     from app.services.elaborazioni_capacitas_particelle_sync import run_particelle_sync_job
 
     relogin_calls: list[int] = []
@@ -6239,7 +6250,10 @@ async def test_run_particelle_sync_job_sequential_marks_failed_after_double_expi
 
 
 def test_patch_particelle_job_speed_updates_throttle_to_double() -> None:
-    from app.services.elaborazioni_capacitas_particelle_sync import DAY_THROTTLE_MS, DOUBLE_SPEED_MULTIPLIER
+    from app.services.elaborazioni_capacitas_particelle_sync import (
+        DAY_THROTTLE_MS,
+        DOUBLE_SPEED_MULTIPLIER,
+    )
 
     db = TestingSessionLocal()
     try:
@@ -6359,8 +6373,8 @@ def test_patch_particelle_job_speed_returns_404_for_missing_job() -> None:
 @pytest.mark.anyio
 async def test_run_particelle_sync_job_picks_up_live_throttle_override(monkeypatch: pytest.MonkeyPatch) -> None:
     """Worker uses throttle_ms from result_json, so a live PATCH is picked up at next step."""
-    from app.modules.elaborazioni.capacitas.apps.involture.client import InVoltureClient
     from app.models.capacitas import CapacitasParticelleSyncJob
+    from app.modules.elaborazioni.capacitas.apps.involture.client import InVoltureClient
     from app.modules.elaborazioni.capacitas.models import (
         CapacitasTerreniBatchItemResult,
         CapacitasTerreniBatchResponse,
@@ -6586,7 +6600,7 @@ def _make_cert_for_refetch(
         ccs="03",
         pvc="001",
         com="95",
-        collected_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        collected_at=datetime(2024, 1, 1, tzinfo=UTC),
     )
     db.add(cert)
     db.flush()
@@ -6594,7 +6608,7 @@ def _make_cert_for_refetch(
         db.add(CatCapacitasIntestatario(
             certificato_id=cert.id,
             denominazione="Mario Rossi",
-            collected_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            collected_at=datetime(2024, 1, 1, tzinfo=UTC),
         ))
         db.flush()
     return cert
@@ -6602,8 +6616,8 @@ def _make_cert_for_refetch(
 
 @pytest.mark.anyio
 async def test_refetch_certificati_richiama_sync_per_cert_senza_intestatari(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.services.elaborazioni_capacitas_terreni import refetch_certificati_senza_intestatari
     from app.modules.elaborazioni.capacitas.models import CapacitasTerrenoCertificato
+    from app.services.elaborazioni_capacitas_terreni import refetch_certificati_senza_intestatari
 
     db = TestingSessionLocal()
     called_ccos: list[str] = []
@@ -6612,7 +6626,7 @@ async def test_refetch_certificati_richiama_sync_per_cert_senza_intestatari(monk
         called_ccos.append(cco)
         snap = CatCapacitasCertificato(
             cco=cco, fra=fra, ccs=ccs, pvc=pvc, com=com,
-            collected_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+            collected_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         db.add(snap)
         db.flush()
@@ -6639,8 +6653,8 @@ async def test_refetch_certificati_richiama_sync_per_cert_senza_intestatari(monk
 
 @pytest.mark.anyio
 async def test_refetch_certificati_filters_target_utenza_by_comune_and_frazione(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.services.elaborazioni_capacitas_terreni import refetch_certificati_senza_intestatari
     from app.modules.elaborazioni.capacitas.models import CapacitasTerrenoCertificato
+    from app.services.elaborazioni_capacitas_terreni import refetch_certificati_senza_intestatari
 
     db = TestingSessionLocal()
     captured_target_utenze_ids: list[uuid.UUID] = []
@@ -6654,7 +6668,7 @@ async def test_refetch_certificati_filters_target_utenza_by_comune_and_frazione(
             ccs=ccs,
             pvc=pvc,
             com=com,
-            collected_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+            collected_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         db.add(snap)
         db.flush()
@@ -7031,7 +7045,6 @@ async def test_sync_particella_item_marks_anomalia_on_frazione_ambigua(
 
 def test_list_particelle_anomalie_returns_only_anomalous(monkeypatch: pytest.MonkeyPatch) -> None:
     """GET /involture/particelle/anomalie restituisce solo le particelle con anomalia."""
-    import json
     from sqlalchemy import select as sa_select
 
     db = TestingSessionLocal()

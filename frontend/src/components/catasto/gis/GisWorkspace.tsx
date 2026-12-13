@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { GisBasemap } from "@/types/gis";
 import styles from "./gis-workspace.module.css";
 
-const BASEMAP_OPTIONS: Array<{ id: GisBasemap; label: string; icon: string; requiresGoogleKey?: boolean }> = [
-  { id: "osm", label: "Vista classica", icon: "map" },
-  { id: "satellite", label: "Vista satellitare", icon: "satellite_alt" },
-  { id: "google_satellite", label: "Google Earth", icon: "public", requiresGoogleKey: true },
+// Mappa e Satellite hanno icona ed etichetta; Google Earth, se configurato, solo icona.
+const LABELLED = { shape: "px-2.5 sm:px-3", text: "hidden sm:inline" };
+const ICON_ONLY = { shape: "w-8 justify-center", text: "hidden" };
+const BASEMAP_OPTIONS: Array<{ id: GisBasemap; label: string; title: string; icon: string; look: typeof LABELLED; requiresGoogleKey?: boolean }> = [
+  { id: "osm", label: "Mappa", title: "Sfondo mappa stradale", icon: "map", look: LABELLED },
+  { id: "satellite", label: "Satellite", title: "Sfondo satellitare", icon: "satellite_alt", look: LABELLED },
+  { id: "google_satellite", label: "Google Earth", title: "Sfondo satellitare Google Earth", icon: "public", look: ICON_ONLY, requiresGoogleKey: true },
 ];
 
 export function GisBasemapControl({ basemap, onBasemapChange, googleTilesConfigured }: {
@@ -15,23 +18,14 @@ export function GisBasemapControl({ basemap, onBasemapChange, googleTilesConfigu
   onBasemapChange: (basemap: GisBasemap) => void;
   googleTilesConfigured: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div className="relative flex items-center">
-      <button type="button" aria-label="Sfondo mappa" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${open ? "border-emerald-300 bg-emerald-100 text-emerald-950" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`} title="Sfondo mappa">
-        <span aria-hidden="true" className="material-symbols-outlined text-[18px]">layers</span>
-        <span className="hidden 2xl:inline">Sfondo</span>
-      </button>
-      {open ? (
-        <div className="fixed left-3 right-3 top-[calc(var(--gis-top,52px)+4.5rem)] z-50 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-2xl backdrop-blur sm:absolute sm:left-auto sm:right-0 sm:top-11 sm:w-52 sm:grid-cols-1">
-          {BASEMAP_OPTIONS.filter((option) => !option.requiresGoogleKey || googleTilesConfigured).map((option) => (
-            <button key={option.id} type="button" aria-pressed={basemap === option.id} onClick={() => { onBasemapChange(option.id); setOpen(false); }} className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${basemap === option.id ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
-              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{option.icon}</span>
-              {option.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
+    <div data-gis-basemap role="group" aria-label="Sfondo mappa" className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full bg-slate-100 p-0.5 ring-1 ring-slate-200">
+      {BASEMAP_OPTIONS.filter((option) => !option.requiresGoogleKey || googleTilesConfigured).map((option) => (
+        <button key={option.id} data-basemap={option.id} type="button" aria-pressed={basemap === option.id} aria-label={option.label} title={option.title} onClick={() => onBasemapChange(option.id)} className={`inline-flex h-8 items-center gap-1.5 rounded-full text-xs font-semibold transition ${option.look.shape} ${basemap === option.id ? "bg-emerald-600 text-white shadow-sm" : "text-slate-600 hover:bg-white hover:text-slate-900"}`}>
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{option.icon}</span>
+          <span className={option.look.text}>{option.label}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -63,7 +57,7 @@ export default function GisWorkspace({ children, consoleOpen, onConsoleChange, o
 
   return (
     <div ref={ref} className={`${styles.workspace} relative -mx-4 -mb-4 -mt-4 flex min-h-0 flex-col overflow-hidden bg-[#101b17] md:-mx-7 md:-mb-6 md:-mt-6`} data-console-open={consoleOpen}>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-y border-slate-200 bg-white px-3 py-2">
+      <div data-gis-toolbar className="flex shrink-0 items-center justify-between gap-2 border-y border-slate-200 bg-white px-3 py-2">
         <h2 className="text-xs font-bold tracking-widest text-emerald-900">GAIA GIS</h2>
         <div className="flex min-w-0 items-center gap-2">
           <div id="gis-toolbar-tools" className="flex shrink-0 items-center gap-1" />

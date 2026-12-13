@@ -7,8 +7,8 @@
       "category": "prd",
       "status": "current",
       "included": true,
-      "sha256": "4b0ae6065c4bcbaa1a7ac2e80f6a630048c20437f76e38560edbd67184ea7f1d",
-      "reason": "Freeze operativo 2026-09-30: fonte funzionale Catasto aggiornata, nessun identificativo personale o credenziale; alcune superfici tecniche legacy sono annotate nell'audit."
+      "sha256": "5a0efe303c86b4b0e7029bb2dea7251824cd28d92fdc058f72f60a56d6c1a959",
+      "reason": "Freeze operativo 2026-09-30, aggiornato il 2026-12-07 per il popup GIS mobile, la scheda particella e la lettura condivisa delle visure Sister. Le nuove sezioni descrivono interfaccia, API e regole di accesso senza dati personali o credenziali."
     },
     {
       "path": "domain-docs/utenze/docs/PRD_anagrafica.md",

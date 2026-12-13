@@ -29,12 +29,12 @@ def _publish(db, source: str, record, avviso_ids: list[UUID], actor_id: int):
         return existing
     avvisi = list(
         db.scalars(
-            select(RuoloAvviso).where(RuoloAvviso.id.in_(avviso_ids)).order_by(RuoloAvviso.id)
+            select(RuoloAvviso).where(RuoloAvviso.id.in_(avviso_ids)).order_by(RuoloAvviso.id).with_for_update()
         ).all()
     )
     if not avvisi or len(avvisi) != len(set(avviso_ids)):
         raise ValueError("Posizioni GAIA incomplete: documento non registrabile")
-    payload = record.payload_json or {}
+    payload = _check_cumulative_scope(db, avviso_ids, record.payload_json or {})
     document = NoticeDocument(
         id=uuid4(),
         source_system=source,
@@ -89,6 +89,17 @@ def _publish(db, source: str, record, avviso_ids: list[UUID], actor_id: int):
     )
     db.flush()
     return document
+
+
+def _check_cumulative_scope(db, avviso_ids, payload):
+    owner = NoticeDocument.original_json["payload"]["cumulative_id"].as_string()
+    conflicts = select(NoticePosition.id).join(NoticeDocument).where(
+        NoticePosition.avviso_id.in_(avviso_ids), owner.is_not(None),
+        owner.is_distinct_from(payload.get("cumulative_id")),
+    )
+    if db.scalar(conflicts.limit(1)) is not None:
+        raise ValueError("La posizione è già inclusa in un avviso cumulativo")
+    return payload
 
 
 def register_reminder(db, reminder):

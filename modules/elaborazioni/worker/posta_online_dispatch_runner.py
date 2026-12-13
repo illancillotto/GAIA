@@ -16,6 +16,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models.posta_online import PostaOnlineRegisteredMailSyncJob
 from app.modules.ruolo.services import poste_dispatch_work as work
+from app.modules.ruolo.services.poste_dispatch_accounts import job_account
 from app.modules.ruolo.services.poste_dispatch_address import (
     match_address,
     normalize_suggestions,
@@ -30,6 +31,7 @@ from app.services.elaborazioni_posta_online import (
 )
 from posta_online_client import PostaOnlineBrowserClient, PostaOnlineScrapeConfig
 from posta_online_dispatch import DraftNotSubmitted, DraftSubmitUncertain, PostaOnlineDispatchPortal
+from posta_online_final_check import run_final_check
 
 logger = logging.getLogger(__name__)
 
@@ -210,6 +212,7 @@ async def run_delete(run: DispatchRun) -> None:
 
 
 HANDLERS = {
+    "poste_dispatch_final_check": run_final_check,
     "poste_dispatch_addresses": run_addresses,
     "poste_dispatch_drafts": run_drafts,
     "poste_dispatch_reconcile": run_reconcile,
@@ -218,23 +221,24 @@ HANDLERS = {
 
 
 def _finish(session_factory: sessionmaker, job_id: int, status: str, result: dict) -> None:
+    from app.modules.ruolo.services.poste_preparation import finish_job
+
     with session_factory() as db:
-        job = db.get(PostaOnlineRegisteredMailSyncJob, job_id)
-        job.status = status
-        job.error_detail = result.get("error")
-        job.completed_at = datetime.now(UTC)
-        job.result_json = result
+        finish_job(db, job_id, status, result)
         db.commit()
 
 
 def _job_context(session_factory: sessionmaker, job_id: int):
     with session_factory() as db:
         job = db.get(PostaOnlineRegisteredMailSyncJob, job_id)
-        credential, password = pick_credential(db, job.credential_id)
+        lot = job_account(db, job)
+        credential, password = pick_credential(db, lot.credential_id)
         config = PostaOnlineScrapeConfig(
             min_delay_ms=credential.min_delay_ms,
             max_delay_ms=credential.max_delay_ms,
             include_contacts=False,
+            storage_state_path=None,
+            cdp_url=None,
         )
         return (
             job.mode,

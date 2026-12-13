@@ -267,6 +267,12 @@ def _first_request_row(daily_row: dict[str, Any]) -> dict[str, str] | None:
     return None
 
 
+def _absence_request_row(daily_row: dict[str, Any]) -> dict[str, str] | None:
+    from app.modules.presenze.services.union_requests import absence_request_row
+
+    return absence_request_row(extract_detail_payload(daily_row)["requests"])
+
+
 def _request_value(request: dict[str, str] | None, *aliases: str) -> str | None:
     if not request:
         return None
@@ -305,14 +311,27 @@ def resolve_request_authorized_by(daily_row: dict[str, Any]) -> str | None:
 def resolve_request_code(daily_row: dict[str, Any]) -> str | None:
     from app.modules.presenze.services.inaz_absences import inaz_event_code
 
-    request = _first_request_row(daily_row)
+    request = _absence_request_row(daily_row)
     return inaz_event_code(_request_value(request, "KEvento", "event_code", "codicecausale", "Codice", "col_3"))
 
 
 def resolve_absence_cause(daily_row: dict[str, Any]) -> str | None:
     from app.modules.presenze.services.inaz_absences import normalized_absence_cause
 
-    return normalized_absence_cause(resolve_request_code(daily_row), resolve_request_description(daily_row), resolve_evidenze(daily_row))
+    return normalized_absence_cause(resolve_request_code(daily_row), _absence_description(daily_row), resolve_evidenze(daily_row))
+
+
+def _absence_description(daily_row: dict[str, Any]) -> str | None:
+    """The absence found after other requests names the cause, not the first request."""
+    absence = _request_value(_absence_request_row(daily_row), "KEvento", "Descrizione", "Description", "col_3")
+    return absence or resolve_request_description(daily_row)
+
+
+def effective_cause(record: Any) -> str | None:
+    """Stored cause, unless the payload proves a union leave not yet re-imported."""
+    raw = getattr(record, "raw_payload_json", None)
+    imported = resolve_absence_cause(raw) if isinstance(raw, dict) else None
+    return imported if imported == "permesso_sindacale" else record.resolved_absence_cause
 
 
 def detail_indicates_special_day(daily_row: dict[str, Any]) -> bool:

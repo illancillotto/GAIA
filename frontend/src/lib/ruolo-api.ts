@@ -289,21 +289,19 @@ export type ListTributiRegisteredMailsParams = {
   recovery_status?: string;
   q?: string;
   anomalies_only?: boolean;
+  category?: "tributi" | "riordino_fondiario";
   page?: number;
   page_size?: number;
 };
+
+const REGISTERED_MAIL_FILTER_KEYS = ["avviso_id", "import_job_id", "match_status", "recovery_status", "q", "anomalies_only", "category"] as const;
 
 export async function listTributiRegisteredMails(
   token: string,
   params: ListTributiRegisteredMailsParams = {},
 ): Promise<RuoloTributiRegisteredMailListResponse> {
   const qs = new URLSearchParams();
-  if (params.avviso_id) qs.set("avviso_id", params.avviso_id);
-  if (params.import_job_id) qs.set("import_job_id", params.import_job_id);
-  if (params.match_status) qs.set("match_status", params.match_status);
-  if (params.recovery_status) qs.set("recovery_status", params.recovery_status);
-  if (params.q) qs.set("q", params.q);
-  if (params.anomalies_only) qs.set("anomalies_only", "true");
+  for (const key of REGISTERED_MAIL_FILTER_KEYS.filter((name) => params[name])) qs.set(key, String(params[key]));
   qs.set("page", String(params.page ?? 1));
   qs.set("page_size", String(params.page_size ?? 50));
   return ruoloRequest<RuoloTributiRegisteredMailListResponse>(`/ruolo/tributi/raccomandate?${qs}`, token);

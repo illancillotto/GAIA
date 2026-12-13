@@ -72,7 +72,16 @@ READ/DELIVERED non vengono retrocesse da callback tardive FAILED.
   e orario diverso da SAB/DOM/RIPTURN. Ritardi, uscite anticipate, permessi e ore mancanti non
   generano messaggi.
 - **Esclusi**: giornate validate; assenze giustificate (`resolve_export_absence_code`, oppure
-  `absence_minutes >= teo_minutes`).
+  `absence_minutes >= teo_minutes` se il riepilogo INAZ non lo smentisce). Dal 2026-12-10
+  (`services/absence_coverage.py`) non e giustificata una giornata il cui riepilogo
+  (`detail_day_summary`) riporta "Assenza da Giustificare" maggiore di zero o "Giorno
+  Lavorato": `absence_minutes` conta anche le ore mancanti di una giornata senza timbrature e,
+  quando INAZ indica zero ore di assenza, l'import lo valorizza da un altro campo. Prima della
+  correzione queste giornate venivano scartate in silenzio, compreso l'avviso chiesto da GATE
+  (es. 02/11/2026, rifiuto "Giornata non chiusa, validata o assenza gia giustificata"). Su
+  1/11-9/12 la correzione rende segnalabili 573 giornate: 529 senza timbrature (inviate solo
+  su richiesta manuale, il job automatico ha `include_missing_punches=false`) e 44 con
+  timbrature incomplete. Festivita godute e permessi restano esclusi.
 - **Identità fail closed**: solo `presenze_collaborators.application_user_id`, con la stessa
   coerenza record/collaboratore del payload GATE (`canonical_record_gaia_user_id`). Nessun
   matching per nome, matricola o telefono.
@@ -82,6 +91,12 @@ READ/DELIVERED non vengono retrocesse da callback tardive FAILED.
 
 Motivi di scarto: `operator_not_linked`, `operator_profile_missing`, `operator_disabled`,
 `opted_out`, `phone_missing`, `phone_invalid` (restituiti nel report del job e nel log).
+
+`operator_disabled` dipende solo da `operator_profile.is_active`. Fino al 2026-12-10 serviva
+anche l'utente GAIA attivo (`application_users.is_active`): 94 dei 183 collaboratori attivi
+con giornaliere da novembre hanno l'utente disattivato perché non entrano in GAIA, e nessun
+promemoria o avviso li raggiungeva. L'utente resta disattivato e non può accedere; chi ha
+lasciato il CBO è escluso dal collaboratore non attivo in INAZ.
 
 ## Ritmo di invio (`services/punch_reminder_dispatch.py`)
 
@@ -219,6 +234,74 @@ provider: se la console indica modalita di prova, anche il manuale rimane una
 simulazione. Per invii reali serve la scelta esplicita **Invio attivo** nella
 configurazione super_admin, con sessione WAHA collegata.
 
+### Invio richiesto dalla console GATE (dal 2026-12-10)
+
+Dal dettaglio anomalia o giornaliera della console GATE, HR, capi operai e
+responsabili possono chiedere l'invio dello stesso avviso manuale. GATE accoda
+la pending action `send_whatsapp_anomaly` (payload `record_id`, `reason`,
+`gaia_user_id` dell'autore); il poller degli avvisi di GAIA
+(`app/scripts/gate_notice_polling.py`, ogni 30 secondi, thread separato da
+quello dei refresh collaboratore che resta a 3 secondi) la legge con
+`?action_type=send_whatsapp_anomaly` e `?action_type=send_email_anomaly`
+(`services/gate_notice_commands.py`) ed esegue
+`services/gate_whatsapp_command.py` o `services/gate_email_command.py`.
+
+- L'autore deve vedere la giornata in GAIA come per le altre pending action
+  GATE: ruoli con visibilita completa, oppure capo squadra della squadra del
+  collaboratore in quella data. Il resto dei controlli e quello dell'invio
+  manuale (mapping, numero, STOP, giornata chiusa non validata, gia notificata).
+- Invio gia in corso, pausa tra messaggi e fascia oraria non fanno fallire il
+  comando: resta in coda e parte al primo controllo utile. Non esiste la
+  casella "fuori fascia" per gli invii da GATE.
+- Ogni altro rifiuto completa il comando come fallito, con il motivo leggibile
+  mostrato in GATE.
+- La ricevuta `gate_mobile_action_receipt` viene salvata prima dell'invio. Se
+  il poller si ferma durante un invio, il comando viene chiuso con
+  `GAIA_WHATSAPP_OUTCOME_UNCERTAIN` e non viene ripetuto: verificare lo storico.
+- L'esito (`SENT`, `DRY_RUN`, `FAILED`, `UNKNOWN`) torna a GATE
+  nell'acknowledgement (`details.status`); lo storico GAIA registra
+  `requested_by_user_id` dell'autore GATE.
+
+Con il provider in `dry_run` anche gli invii da GATE restano simulazioni.
+Una simulazione non segna la giornata come avvisata: l'invio reale resta possibile.
+
+**Numero mancante.** Se GAIA non ha il numero, il comando fallisce con
+`GAIA_CONTACT_PHONE_MISSING`. Chi vede la giornata in GATE (HR o capo
+squadra) puo reinviare con `payload.phone`: GAIA lo normalizza (prefisso
+internazionale) e lo salva su `operator_profile.phone` prima dell'anteprima.
+
+**Mail (`send_email_anomaly`).** Stesso payload e stessa verifica dell'autore.
+GAIA invia con l'SMTP notifiche (`app/services/email.py`) e registra ogni
+invio in `presenze_anomaly_emails`. Regole:
+- una sola mail `SENT` o `UNKNOWN` per collaboratore e giornata, `FAILED` no;
+- destinatario: `presenze_notice_contacts.email` se presente, altrimenti
+  l'email dell'account. L'email inserita da GATE (`payload.email`) va solo in
+  `presenze_notice_contacts`: l'email dell'account, usata per inviti e
+  accesso, non viene mai modificata da GATE;
+- email mancante o non valida: `GAIA_CONTACT_EMAIL_MISSING`;
+- SMTP disattivato o rifiuto del server: `GAIA_EMAIL_FAILED`, la mail si puo
+  richiedere di nuovo;
+- connessione caduta durante l'invio: riga `UNKNOWN` e comando chiuso con
+  `GAIA_EMAIL_OUTCOME_UNCERTAIN`, mai ripetuto in automatico.
+
+### Prova avvisi dalla console GATE (dal 2026-12-10)
+
+HR e super admin GATE hanno il pulsante "Prova avvisi" nella barra delle
+Giornaliere. Scrivono un numero o una mail e GATE accoda `send_notice_test`
+(`payload.channel` = `whatsapp` o `email`, con `phone` o `email`). Il poller
+degli avvisi lo esegue in `gate_notice_test_command.py`:
+
+- WhatsApp parte sempre via WAHA, anche con il provider in `dry_run`: serve a
+  provare il canale prima di accenderlo per i collaboratori. Gli avvisi veri
+  restano simulati finche il provider e `dry_run`;
+- numero e mail non vengono salvati su nessun collaboratore e la prova non
+  entra nello storico WhatsApp;
+- con un invio di promemoria in corso la prova resta in coda;
+- numero senza WhatsApp, WAHA non configurato o rifiuto: `GAIA_WHATSAPP_REFUSED`;
+  SMTP disattivato: `GAIA_EMAIL_FAILED`; dati non validi: `GAIA_TEST_INVALID`;
+- invio interrotto: `GAIA_WHATSAPP_OUTCOME_UNCERTAIN` o
+  `GAIA_EMAIL_OUTCOME_UNCERTAIN`, mai ripetuto.
+
 ### Console WhatsApp
 
 #### Modificare la fascia oraria
@@ -329,6 +412,24 @@ Gli errori del gateway vengono restituiti senza cicli automatici di riavvio.
 
 Verifica in produzione: `FAILED -> STARTING -> SCAN_QR_CODE`, PNG disponibile,
 backend healthy e provider ancora `dry_run`, senza invii reali.
+
+### Avviso al CED se la sessione si scollega (dal 2026-12-10)
+
+Lo scheduler di piattaforma controlla la sessione ogni 5 minuti
+(`presenze_whatsapp_session_watch`, `services/whatsapp_session_alert.py`). Se il
+provider e `waha` e la sessione non e `WORKING` da almeno 10 minuti, invia una sola
+mail con lo stato, l'ora del guasto e i passi per ricollegare il telefono; quando la
+sessione torna `WORKING` invia una seconda mail. Riavvii brevi di WAHA non generano
+mail; con provider vuoto o `dry_run` non viene inviato nulla. Destinatario:
+`PRESENZE_WHATSAPP_ALERT_EMAIL`, altrimenti `SMTP_FROM_EMAIL` (casella del CED). Lo
+stato vive nel processo dello scheduler: dopo un suo riavvio un guasto ancora aperto
+viene segnalato di nuovo. Se l'invio della mail fallisce, si riprova al controllo
+successivo.
+
+Caso reale: la sessione e rimasta scollegata dal 2026-10-15 al 2026-12-10 senza che
+nessuno se ne accorgesse. WhatsApp rifiutava la versione della vecchia immagine WAHA
+(`Connection Failure` al login, anche dopo il logout): il QR e ricomparso solo dopo
+`docker compose pull waha && docker compose up -d waha` in `/opt/gaia`.
 
 ## Copertura anagrafica (verifica 2026-09-15)
 

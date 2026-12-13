@@ -217,6 +217,7 @@ describe("Ruolo API client", () => {
       recovery_status: "pending",
       q: "Rossi",
       anomalies_only: true,
+      category: "riordino_fondiario",
       page: 4,
       page_size: 25,
     });
@@ -305,7 +306,7 @@ describe("Ruolo API client", () => {
     expect(fetchMock).toHaveBeenNthCalledWith(5, "/api/ruolo/tributi/summary?", expect.any(Object));
     expect(fetchMock).toHaveBeenNthCalledWith(
       6,
-      "/api/ruolo/tributi/raccomandate?avviso_id=avviso-1&import_job_id=import-1&match_status=unmatched&recovery_status=pending&q=Rossi&anomalies_only=true&page=4&page_size=25",
+      "/api/ruolo/tributi/raccomandate?avviso_id=avviso-1&import_job_id=import-1&match_status=unmatched&recovery_status=pending&q=Rossi&anomalies_only=true&category=riordino_fondiario&page=4&page_size=25",
       expect.any(Object),
     );
     expect(fetchMock).toHaveBeenNthCalledWith(7, "/api/ruolo/tributi/raccomandate?page=1&page_size=50", expect.any(Object));

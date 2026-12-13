@@ -1,6 +1,6 @@
 import { createUtenzeSubject, previewLookupUtenzeAnprByCf } from "@/lib/api";
 import { errorMessageOr } from "@/lib/presentation";
-import type { UtenzeSubjectCreateInput } from "@/types/api";
+import type { AnagraficaSubjectDetail, UtenzeSubjectCreateInput } from "@/types/api";
 
 import { normalizeCfForAnpr } from "./utenze-create-subject-sections";
 import type { CreateSubjectAnprState, CreateSubjectPersonState } from "./use-utenze-create-subject-person-state";
@@ -109,7 +109,7 @@ export function createAnprPreviewAction(state: CreateSubjectState, token: string
 export function createSubmitActions(
   state: CreateSubjectState,
   token: string,
-  onCreated?: () => void | Promise<void>,
+  onCreated?: (subject: AnagraficaSubjectDetail) => void | Promise<void>,
 ) {
   function openModal() {
     state.save.setSaveError(null);
@@ -143,10 +143,10 @@ export function createSubmitActions(
     }
 
     try {
-      await createUtenzeSubject(token, payload);
+      const subject = await createUtenzeSubject(token, payload);
       state.meta.setModalOpen(false);
       resetFormFields(state);
-      await onCreated?.();
+      await onCreated?.(subject);
     } catch (error) {
       const message = errorMessageOr(error, "Errore creazione utente");
       if (message.toLowerCase().includes("codice fiscale")) {

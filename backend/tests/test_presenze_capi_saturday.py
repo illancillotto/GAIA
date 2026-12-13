@@ -327,7 +327,11 @@ def test_off_turn_recognition_deduplicates_complete_punches():
     assert result.extra_minutes == 420
     punches[1].exit_time = None
     result = classify_daily_record(collaborator, record, punches, context)
-    assert result.recognized_minutes is None
+    # The open entry is rebuilt in time order (punch_time_order.py): 07:00-12:00, 11:00 left out.
+    clean = classify_daily_record(
+        collaborator, record, [PresenzeDailyPunch(entry_time=time(7), exit_time=time(12))], context
+    )
+    assert (result.recognized_minutes, result.extra_minutes) == (clean.recognized_minutes, clean.extra_minutes)
 
 
 @pytest.mark.parametrize("day,expected", [(date(2026, 9, 5), 390), (date(2026, 9, 12), 0)])

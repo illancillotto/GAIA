@@ -33,6 +33,7 @@ from app.modules.wiki.mcps.connector_config import (
     DATA_PATH,
     OAUTH_PATH,
     ConnectorConfig,
+    ConnectorSource,
     configuration,
 )
 from app.modules.wiki.mcps.data.database import dataset_manifest, seed_database
@@ -276,6 +277,11 @@ async def delegate(http, config, session, client_id="synthetic-approved"):
         OAUTH_PATH + "/consent", params={"request_id": request_id}, headers=headers
     )
     assert details.json()["redirect_uri"] == CALLBACK
+    if config.source == ConnectorSource.PRODUCTION_SUMMARIES:
+        assert (
+            details.json()["client_name"]
+            == "Synthetic connector · riepiloghi aggregati di produzione"
+        )
     decision = await http.post(
         OAUTH_PATH + "/consent", json={"request_id": request_id, "allowed": True}, headers=headers
     )
@@ -392,6 +398,79 @@ def test_real_gaia_login_oauth_data_tools_audit_permissions_and_revocation(runti
         assert app.router.routes == []
         with pytest.raises(LookupError):
             REQUEST_CONTEXT.get()
+
+    asyncio.run(exercise())
+
+
+def test_production_connector_isolates_grants_and_enforces_current_scope(runtime, monkeypatch):
+    from app.modules.wiki.mcps import production
+
+    config, sessions, _ = runtime
+    session = gaia_login(sessions)
+    synthetic = create_connector_app(config, sessions)
+    production_config = replace(config, source=ConnectorSource.PRODUCTION_SUMMARIES)
+    app = create_connector_app(production_config, sessions)
+    monkeypatch.setattr(production, "read_summary", lambda *_: {"soggetti_totali": 10})
+
+    async def exercise():
+        async with (
+            synthetic.router.lifespan_context(synthetic),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=synthetic), base_url=ORIGIN
+            ) as http,
+        ):
+            previous = await delegate(http, config, session)
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as http,
+        ):
+            assert (await rpc(http, previous["access_token"])).status_code == 401
+            tokens = await delegate(http, production_config, session)
+            access = tokens["access_token"]
+            tools = (await rpc(http, access)).json()["result"]["tools"]
+            assert [tool["name"] for tool in tools] == ["get_utenze_summary"]
+            assert tools[0]["annotations"]["readOnlyHint"] is True
+
+            async def tool_result(name, args=None):
+                reply = await rpc(
+                    http, access, "tools/call", {"name": name, "arguments": args or {}}
+                )
+                return reply.json()["result"]["structuredContent"]
+
+            result = await tool_result("get_utenze_summary")
+            assert result["data"] == {"soggetti_totali": 10}
+            assert result["source"] == production.SOURCE
+            for name, args, code in [
+                ("get_utenze_summary", {"subject_id": "private"}, "INVALID_ARGUMENT"),
+                ("get_ruolo_summary", {"tax_year": 2021}, "PERMISSION_DENIED"),
+                ("search_subjects", {}, "UNKNOWN_TOOL"),
+            ]:
+                assert (await tool_result(name, args))["error"]["code"] == code
+
+            def failing_query(*_):
+                raise production.SQLAlchemyError("private source details")
+
+            monkeypatch.setattr(production, "read_summary", failing_query)
+            assert (await tool_result("get_utenze_summary"))["error"][
+                "code"
+            ] == "SOURCE_UNAVAILABLE"
+            with sqlite3.connect(production_config.store_path(config.audit_database)) as audit:
+                rows = audit.execute("SELECT payload FROM calls").fetchall()
+            assert json.loads(rows[0][0])["response"] == {"status": "ok"}
+            assert all("private" not in row[0] and "soggetti_totali" not in row[0] for row in rows)
+
+            def failing_audit(*_):
+                raise sqlite3.OperationalError("audit offline")
+
+            monkeypatch.setattr(AuditStore, "record", failing_audit)
+            monkeypatch.setattr(production, "read_summary", lambda *_: {"soggetti_totali": 10})
+            assert (await tool_result("get_utenze_summary"))["error"]["code"] == "AUDIT_UNAVAILABLE"
+            with sessions() as db:
+                db.query(ApplicationUser).filter_by(
+                    username="synthetic-one"
+                ).one().module_utenze = False
+                db.commit()
+            assert (await rpc(http, access)).status_code == 401
 
     asyncio.run(exercise())
 
@@ -615,6 +694,11 @@ def test_configuration_fail_closed_and_preapproved_clients(runtime, monkeypatch)
         "GAIA_MCP_CONNECTOR_AUDIT_DATABASE": str(config.audit_database),
     }
     assert configuration(environment) == config
+    assert configuration(
+        {**environment, "GAIA_MCP_CONNECTOR_SOURCE": "production-summaries"}
+    ) == replace(config, source=ConnectorSource.PRODUCTION_SUMMARIES)
+    with pytest.raises(ValueError):
+        configuration({**environment, "GAIA_MCP_CONNECTOR_SOURCE": "unknown"})
     monkeypatch.setattr(connector.os, "environ", {})
     assert connector.create_configured_app().router.routes == []
     monkeypatch.setattr(connector.os, "environ", environment)

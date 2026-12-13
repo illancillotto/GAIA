@@ -114,7 +114,7 @@ def _build_inferred_tracked_subjects(
                 "id": _synthetic_subject_id(candidate_type, normalized_value),
                 "entity_type": candidate_type,
                 "normalized_value": normalized_value,
-                "value": candidate_value,
+                "value": device.ip_address if candidate_type == "device" and device is not None else candidate_value,
                 "label": None,
                 "resolved_label": resolved_label,
                 "notes": "Soggetto inferred da eventi firewall sospetti",
@@ -132,6 +132,10 @@ def _build_inferred_tracked_subjects(
                 "allowed_events": 0,
                 "blocked_events": 0,
                 "suspicious_events": 0,
+                "vpn_suspected_events": 0,
+                "proxy_suspected_events": 0,
+                "tor_suspected_events": 0,
+                "encrypted_dns_events": 0,
                 "bytes_in": 0,
                 "bytes_out": 0,
                 "last_observed_at": event.observed_at,
@@ -146,9 +150,17 @@ def _build_inferred_tracked_subjects(
             bucket["allowed_events"] += 1
         if "deny" in lowered_type or "denied" in lowered_type or "block" in lowered_type or "drop" in lowered_type:
             bucket["blocked_events"] += 1
-        bucket["suspicious_events"] += 1
-        # event_detection_tags never repeats a tag within one event, so each count equals the events carrying it.
-        bucket["detection_counter"].update(detection_tags)
+        if detection_tags:
+            bucket["suspicious_events"] += 1
+            bucket["detection_counter"].update(detection_tags)
+            if "vpn_suspected" in detection_tags:
+                bucket["vpn_suspected_events"] += 1
+            if "proxy_suspected" in detection_tags:
+                bucket["proxy_suspected_events"] += 1
+            if "tor_suspected" in detection_tags:
+                bucket["tor_suspected_events"] += 1
+            if "encrypted_dns" in detection_tags:
+                bucket["encrypted_dns_events"] += 1
         if len(bucket["events"]) < 10:
             src_label, dst_label = _resolve_firewall_event_endpoint_labels(
                 db,
@@ -162,6 +174,7 @@ def _build_inferred_tracked_subjects(
                 bytes_in, bytes_out, _ = _extract_event_traffic(event, device_ip=device.ip_address)
             bucket["bytes_in"] += bytes_in
             bucket["bytes_out"] += bytes_out
+            matched_on = "device" if candidate_type == "device" else candidate_type
             bucket["events"].append(
                 NetworkTrackedSubjectActivityEvent(
                     id=event.id,
@@ -178,7 +191,7 @@ def _build_inferred_tracked_subjects(
                     url=parsed.get("url") if isinstance(parsed.get("url"), str) else None,
                     bytes_in=bytes_in,
                     bytes_out=bytes_out,
-                    matched_on=candidate_type,
+                    matched_on=matched_on,
                     matched_value=candidate_value,
                     detection_tags=detection_tags,
                     observed_at=event.observed_at,
@@ -293,10 +306,10 @@ def _build_inferred_tracked_subjects(
                     allowed_events=item["allowed_events"],
                     blocked_events=item["blocked_events"],
                     suspicious_events=item["suspicious_events"],
-                    vpn_suspected_events=item["detection_counter"]["vpn_suspected"],
-                    proxy_suspected_events=item["detection_counter"]["proxy_suspected"],
-                    tor_suspected_events=item["detection_counter"]["tor_suspected"],
-                    encrypted_dns_events=item["detection_counter"]["encrypted_dns"],
+                    vpn_suspected_events=item["vpn_suspected_events"],
+                    proxy_suspected_events=item["proxy_suspected_events"],
+                    tor_suspected_events=item["tor_suspected_events"],
+                    encrypted_dns_events=item["encrypted_dns_events"],
                     bytes_in=item["bytes_in"],
                     bytes_out=item["bytes_out"],
                     last_observed_at=item["last_observed_at"],
@@ -346,11 +359,13 @@ def _build_inferred_assigned_arp_subjects(
         if key in active_subjects:
             continue
         resolved_label = _resolve_device_label(device)[0]
-        notes = f"Device rilevato via ARP e associato a {resolved_label}"
+        notes = (
+            f"Device rilevato via ARP e associato a {resolved_label}"
+            if device.assigned_user_id is not None
+            else "Device rilevato via ARP"
+        )
         if search:
             needle = search.strip().lower()
-            assigned_user = device.assigned_user
-            user_names = (assigned_user.full_name, assigned_user.username) if assigned_user else ()
             haystack = " ".join(
                 filter(
                     None,
@@ -359,36 +374,45 @@ def _build_inferred_assigned_arp_subjects(
                         device.hostname,
                         device.display_name,
                         resolved_label,
-                        *user_names,
+                        device.assigned_user.full_name if device.assigned_user else None,
+                        device.assigned_user.username if device.assigned_user else None,
                         notes,
                     ],
                 )
             ).lower()
             if needle not in haystack:
                 continue
-        # Fields shared verbatim by the response and the transient subject fed to the activity summary.
-        subject_fields: dict[str, Any] = {
-            "entity_type": "device",
-            "normalized_value": str(device.id),
-            "value": device.ip_address,
-            "label": None,
-            "notes": notes,
-            "is_active": True,
-            "device_id": device.id,
-            "created_by_user_id": None,
-            "created_at": device.first_seen_at,
-            "updated_at": device.last_seen_at,
-        }
         items.append(
             NetworkTrackedSubjectResponse(
                 id=_synthetic_subject_id("device", str(device.id)),
-                **subject_fields,
+                entity_type="device",
+                normalized_value=str(device.id),
+                value=device.ip_address,
+                label=None,
                 resolved_label=resolved_label,
+                notes=notes,
+                is_active=True,
+                device_id=device.id,
                 device_label=resolved_label,
+                created_by_user_id=None,
                 created_by_username=None,
+                created_at=device.first_seen_at,
+                updated_at=device.last_seen_at,
                 activity_summary=_build_tracked_subject_activity_summary(
                     db,
-                    NetworkTrackedSubject(id=0, **subject_fields),
+                    NetworkTrackedSubject(
+                        id=0,
+                        entity_type="device",
+                        normalized_value=str(device.id),
+                        value=device.ip_address,
+                        label=None,
+                        notes=notes,
+                        is_active=True,
+                        device_id=device.id,
+                        created_by_user_id=None,
+                        created_at=device.first_seen_at,
+                        updated_at=device.last_seen_at,
+                    ),
                     window_hours=window_hours,
                 ),
                 scan_history=_serialize_scan_history(get_device_scan_history(db, device.id, limit=8)),

@@ -8,6 +8,10 @@ from app.modules.ruolo.parcel_control_models import (
     ParcelControlState,
 )
 from app.modules.ruolo.registered_mail_document_models import RegisteredMailDocument
+from app.modules.catasto.verifiche.models import (
+    CatVerificaTerritoriale,
+    CatVerificaTerritorialeEvento,
+)
 from app.models.application_user import ApplicationUser
 from app.models.application_user_password_reset import ApplicationUserPasswordResetToken
 from app.models.user_presence import UserPresence
@@ -63,6 +67,9 @@ from app.modules.organigramma.models import (
 from app.modules.inventory.models import WarehouseRequest
 from app.modules.dotazioni.models import DotazioneAsset, DotazioneCustody, DotazioneEvent
 from app.modules.elaborazioni.telemetry_models import SisterPortalEvent
+from app.modules.presenze.inaz_hr_models import InazHrCredential
+from app.modules.presenze.previous_employment_models import PresenzePreviousEmployment
+from app.modules.presenze.team_organization_models import PresenzeTeamOrganization
 from app.modules.presenze.mapping_audit import PresenzeCollaboratorMappingAudit
 from app.modules.presenze.dashboard_models import PresenzeDashboardSnapshot
 from app.modules.presenze.shift_worker_models import PresenzeShiftAssignment
@@ -83,6 +90,8 @@ from app.modules.presenze.models import (
     PresenzeSyncJob,
 )
 from app.modules.presenze.whatsapp_models import (
+    PresenzeAnomalyEmail,
+    PresenzeNoticeContact,
     PresenzeWhatsAppConfig,
     PresenzeWhatsAppMessage,
     PresenzeWhatsAppNotifiedDay,
@@ -108,6 +117,7 @@ from app.modules.riordino.models import (
     RiordinoPartyLink,
     RiordinoPhase,
     RiordinoPractice,
+    RiordinoRegisteredMailLink,
     RiordinoStep,
     RiordinoStepTemplate,
     RiordinoTask,
@@ -135,13 +145,28 @@ from app.modules.elaborazioni.step.models import (
     StepSyncJob,
     StepTributo,
 )
+from app.modules.ruolo.notice_cumulative_models import (
+    CumulativeNotice, CumulativePosition, CumulativeQualification, CumulativeRecipient,
+)
 from app.modules.ruolo.notice_import_models import NoticeImportBatch, NoticeImportRow
 from app.modules.ruolo.notice_draft_models import NoticeDraft
+from app.modules.ruolo.crea_avviso.models import (
+    RuoloCreatedNotice,
+    RuoloDistrictChange,
+    RuoloNoticeRate,
+)
+from app.modules.ruolo.pratiche.models import (
+    RuoloEuribor, RuoloPratica, RuoloPraticaEvento, RuoloPraticaRiga, RuoloPraticheParametri,
+)
 from app.modules.ruolo.notice_confirmation_models import NoticeGenerationConfirmation
 from app.modules.ruolo.notice_revision_models import NoticeGenerationRevision
 from app.modules.ruolo.payer_assignment_models import RuoloTributiPayerAssignment
 from app.modules.ruolo.poste_dispatch_models import (
     PosteDispatchEvent, PosteDispatchItem, PosteDispatchLot,
+)
+from app.modules.ruolo.scarichi.models import (
+    ScarichiArea, ScarichiAudit, ScarichiImport, ScarichiIndex, ScarichiNotice,
+    ScarichiNoticePosition, ScarichiPayer, ScarichiRun, ScarichiRunPayer, ScarichiYear,
 )
 from app.modules.ruolo.notice_register_models import (
     NoticeDocument, NoticePosition, NoticeAttempt, NoticeEvidence,
@@ -232,6 +257,20 @@ from app.modules.gis.models import (
 )
 
 __all__ = [
+    "CatVerificaTerritoriale",
+    "CatVerificaTerritorialeEvento",
+    "CommunicationAccount",
+    "CommunicationAttachment",
+    "CommunicationAttempt",
+    "CommunicationAuthorization",
+    "CommunicationControl",
+    "CommunicationEvent",
+    "CommunicationJob",
+    "CommunicationMessage",
+    "CommunicationReceipt",
+    "CommunicationReview",
+    "CommunicationTemplate",
+
     "SisterPortalEvent",
     "ApplicationUser",
     "OrgStructureAssignment",
@@ -408,3 +447,24 @@ __all__ = [
     "SyncRun",
     "SyncJob",
 ]
+from app.modules.communications.models import (
+    CommunicationAccount,
+    CommunicationAttachment,
+    CommunicationAttempt,
+    CommunicationAuthorization,
+    CommunicationControl,
+    CommunicationEvent,
+    CommunicationJob,
+    CommunicationMessage,
+    CommunicationReceipt,
+    CommunicationReview,
+    CommunicationTemplate,
+)
+
+from app.modules.utenze.contact_models import AnagraficaElectronicContact
+
+from app.modules.elaborazioni.capacitas.incremental.models import (
+    IncrementalChange,
+    IncrementalCycle,
+    IncrementalHead,
+)

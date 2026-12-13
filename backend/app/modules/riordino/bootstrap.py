@@ -2,17 +2,18 @@
 
 from fastapi import APIRouter
 
-from app.modules.riordino.routes.blocks import router as blocks_router
-from app.modules.riordino.routes.practices import router as practices_router
-from app.modules.riordino.routes.workflow import router as workflow_router
 from app.modules.riordino.routes.appeals import router as appeals_router
-from app.modules.riordino.routes.issues import router as issues_router
+from app.modules.riordino.routes.blocks import router as blocks_router
+from app.modules.riordino.routes.config import router as config_router
+from app.modules.riordino.routes.dashboard import router as dashboard_router
 from app.modules.riordino.routes.documents import router as documents_router
 from app.modules.riordino.routes.gis import router as gis_router
+from app.modules.riordino.routes.issues import router as issues_router
 from app.modules.riordino.routes.links import router as links_router
-from app.modules.riordino.routes.dashboard import router as dashboard_router
 from app.modules.riordino.routes.notifications import router as notifications_router
-from app.modules.riordino.routes.config import router as config_router
+from app.modules.riordino.routes.practices import router as practices_router
+from app.modules.riordino.routes.registered_mails import router as registered_mails_router
+from app.modules.riordino.routes.workflow import router as workflow_router
 
 router = APIRouter()
 
@@ -27,3 +28,4 @@ router.include_router(links_router, prefix="/practices", tags=["Collegamenti"])
 router.include_router(dashboard_router, tags=["Dashboard"])
 router.include_router(notifications_router, prefix="/notifications", tags=["Notifiche"])
 router.include_router(config_router, prefix="/config", tags=["Configurazione"])
+router.include_router(registered_mails_router, prefix="/registered-mails", tags=["Raccomandate"])

@@ -5,6 +5,33 @@
 
 ## Stato generale
 
+### 12 dicembre 2026 · Tile più leggeri e cache di Martin più grande
+
+- **Cache.** `cache_size_mb` di Martin passa da 32 a 512 MB. Un tile delle particelle a zoom 13 pesa quasi 2 MB (circa 900 KB compresso) e la cache precedente ne teneva una ventina. Sul CED un tile a zoom 13 richiede circa 0,3-0,5 s alla prima richiesta e pochi millisecondi dalla cache.
+- **Zoom massimo.** Particelle, punti di consegna, canali e DUI 2026 si fermano allo zoom 16 anche in Martin, come nella mappa: oltre, MapLibre ingrandisce i tile già scaricati. Una pagina aperta prima del rilascio del 12 dicembre che chiede tile oltre lo zoom 16 riceve 404 finché non viene ricaricata. Il catalogo GIS legge lo zoom massimo dal TileJSON di Martin e si adegua da solo.
+- **Superfici fuori dai tile.** `superficie_mq` e `superficie_grafica_mq` non sono più nei tile delle particelle: servono solo alla scheda completa, che le legge dall'API. Il tile a zoom 13 scende di circa il 10%. Il resto del peso è soprattutto identificativo e codice della particella, che servono al clic e all'intestazione della scheda provvisoria.
+- **HTTP/2.** La terminazione HTTPS di `gaia.lan` è nell'nginx dell'host CED (`/etc/nginx/conf.d/gaia-lan-https.conf`), fuori dal repository: con HTTP/2 i tile arrivano in parallelo su una sola connessione invece che sei alla volta. La modifica richiede i permessi di amministratore sull'host.
+
+### 12 dicembre 2026 · Mappa più reattiva al clic e al ritorno sulla scheda
+
+- **Scheda immediata.** Al clic su una particella la scheda si apre subito con i dati già presenti nel tile (codice, foglio, particella, distretto, superficie, stato ruolo) e la scritta "Caricamento della scheda...". I dati completi la sostituiscono appena arrivano. Lo gestisce `use-parcel-click-preview.ts`, che sceglie l'elemento cliccato con gli stessi layer, lo stesso ordine e la stessa tolleranza di `MapContainer`.
+- **Clic ravvicinati.** Una risposta arrivata in ritardo per una particella cliccata prima viene scartata e non sostituisce la scheda aperta.
+- **Avvio.** I layer GAIA si aggiungono all'evento `style.load` e non aspettano più i tile dello sfondo OpenStreetMap.
+- **Ritorno sulla scheda.** Le particelle si ricaricano solo se l'ultimo caricamento ha più di 5 minuti, una volta sola anche se arrivano insieme `focus` e `visibilitychange`. Le modifiche fatte da questo browser continuano ad aggiornare subito i tile tramite la revisione locale.
+- **Zoom.** Particelle, punti di consegna, canali e DUI 2026 chiedono tile fino allo zoom 16: oltre, MapLibre ingrandisce quelli già scaricati.
+
+### 11 dicembre 2026 · Caricamento più veloce di confini, popup e pagina
+
+- **Confini distretto.** La vista `cat_distretti_boundaries` ricalcolava tutti i confini a ogni tile. La migration `20261212_0900` li salva in `cat_distretti_boundary_lines` (una riga per distretto) e in `cat_distretti_boundary_parts` (tratti di al massimo 256 vertici, con indice spaziale). Un trigger su `cat_distretti` li aggiorna quando cambia la geometria. Martin legge `cat_distretti_boundary_tiles`; URL e nome del layer non cambiano. In locale un tile a zoom 14 passa da circa 12,5 s a 6 ms.
+- **Ruolo e anomalie nel popup.** Le righe ruolo si cercano con due query separate (collegamento diretto e chiave catastale) al posto di un `OR` fra tabelle. `cat_utenze_irrigue.particella_id` ha ora l'indice già previsto dal modello.
+- **Titolare.** L'endpoint del popup restituisce solo i dati presenti in GAIA, quindi la scheda appare subito. Se il titolare manca in GAIA, `GET /catasto/gis/particella/{id}/titolare` lo cerca in Capacitas e la scheda mostra "Titolare in caricamento da Capacitas...". Le route del popup sono sincrone, quindi una ricerca lenta in Capacitas non ferma le altre richieste.
+- **Report AdE.** Non parte più all'apertura della pagina: si carica con `Mostra report differenze` nel pannello AdE, oppure al termine di un run seguito dalla pagina.
+- **Rilascio.** Prima la migration (circa 16 s in locale), poi `config/martin.toml` con riavvio di Martin. Con la configurazione precedente Martin continua a funzionare sulla vista, con tile più lenti. Backend e frontend vanno rilasciati insieme: una pagina già aperta, finché non viene ricaricata, non mostra i titolari presenti solo in Capacitas.
+
+### 27 novembre 2026 · Consultazione della particella da telefono
+
+Su schermi compatti, la navigazione e i sei comandi GIS condividono una barra di 52 px. Il tocco su una particella apre una scheda riducibile. La suite touch verifica ricerca, intestazione, accesso al dettaglio e rotazione in quattro viewport. Il backend controlla il terreno prima di usare il certificato Capacitas. La regola per le utenze e i certificati è descritta nella [sezione MapContainer dell’architettura GIS](GAIA_CATASTO_GIS_ARCHITECTURE_v1.md#72-mapcontainertsx).
+
 ### Aggiornamento 2026-10-07 - Scroll console GIS e regressione browser
 
 - Correzione circoscritta al CSS del workspace: i blocchi diretti della console

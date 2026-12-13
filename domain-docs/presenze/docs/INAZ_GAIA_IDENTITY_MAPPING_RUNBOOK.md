@@ -13,6 +13,10 @@ resta utilizzabile come identita senza acquisire login. Un collaboratore non
 mappato non deve ottenere visibilita per fallback: resta escluso dagli snapshot
 autorizzati finche il mapping non viene attestato e applicato.
 
+Unica eccezione: la matricola di un **rapporto precedente** (vedi sotto) ha
+`application_user_id` nullo, perche l'utente segue il rapporto in corso. La
+persona resta identificata da `presenze_previous_employments.application_user_id`.
+
 ## Contratto identita
 
 ```text
@@ -51,6 +55,41 @@ ed essere conservata insieme al motivo dell'intervento. Se la fonte non espone
 entrambi gli ID, non esiste un mapping automatico conforme: si puo produrre una
 lista di candidati, ma una decisione umana esplicita deve precedere il manifest.
 
+## Rapporti cessati e ripresi
+
+Una persona che cessa e riprende riceve da INAZ una matricola nuova, anche con
+un'altra azienda (es. `999`, agenzia interinale). Le due matricole restano
+entrambe, con giornate, ore e buoni separati:
+
+1. la lettura mensile HR (`inaz_hr_query_worker --recent`, ogni mattina) aggiunge
+   a `presenze_collaborators` gli operai con giornate nel mese che GAIA non
+   conosce, senza utente GAIA. Dal giro successivo la sync ne legge le giornate;
+2. la pagina Presenze > Collaboratori propone quelli con lo stesso nome di una
+   persona gia identificata, escludendo date di nascita diverse. E solo una
+   proposta: possono essere omonimi;
+3. un amministratore conferma la coppia indicando fine del precedente e inizio
+   del nuovo. In un'unica transazione l'utente GAIA passa alla nuova matricola,
+   la precedente diventa inattiva e collegata, i campi anagrafici mancanti sono
+   copiati e le squadre ancora aperte proseguono dalla data di inizio.
+
+Verso GATE le giornate della matricola precedente mantengono `gaia_user_id` e
+portano `employment_ended_on`. Quelle successive alla fine non sono inviate, ma
+restano in GAIA: la conferma ne riporta il numero in `giornate_dopo_la_fine`.
+
+Per piu coppie attestate insieme, dopo il backup, usare lo script (simulazione
+senza `--apply`) con un file `[{"precedente": "53/1", "nuova": "999/2",
+"fine": "AAAA-MM-GG", "inizio": "AAAA-MM-GG"}]`:
+
+```bash
+docker compose exec -T backend \
+  python scripts/link_presenze_previous_employments.py /tmp/coppie.json \
+  --changed-by-gaia-user-id 1 --reason "Attestazione HR AAAA-MM-GG"
+```
+
+Dopo l'applicazione aggiornare il registro locale canonico con le nuove coppie.
+Un collegamento errato non si annulla dalla pagina: pianificare un ripristino
+dedicato come indicato in Recovery.
+
 ## Bootstrap una tantum da nome e cognome
 
 Quando il backlog manuale e elevato, e ammessa un'analisi read-only per ridurre
@@ -70,7 +109,7 @@ Ordine dei criteri:
 
 Un candidato e revisionabile soltanto se il `gaia_user_id` non e gia associato
 ad altro collaboratore, esiste un solo `WCOperator` canonico e
-`personnel_area` vale `AGRARIO`, `IMPIANTI` o `CATASTO`. Il file di lavoro deve contenere
+`personnel_area` vale `AGRARIO`, `IMPIANTI`, `CATASTO` o `AMMINISTRATIVA`. Il file di lavoro deve contenere
 almeno:
 
 - `presenze_collaborator_id` e `candidate_gaia_user_id`;
@@ -101,7 +140,8 @@ SELECT
   count(*) FILTER (
     WHERE is_active AND application_user_id IS NULL
   ) AS active_unmapped
-FROM presenze_collaborators;
+FROM presenze_collaborators
+WHERE id NOT IN (SELECT collaborator_id FROM presenze_previous_employments);
 
 SELECT
   id AS presenze_collaborator_id,
@@ -111,6 +151,7 @@ SELECT
   last_seen_at
 FROM presenze_collaborators
 WHERE application_user_id IS NULL
+  AND id NOT IN (SELECT collaborator_id FROM presenze_previous_employments)
 ORDER BY is_active DESC, company_code NULLS FIRST, employee_code, id;
 
 SELECT application_user_id, count(*) AS mappings
@@ -148,6 +189,7 @@ SELECT (
   NOT EXISTS (
     SELECT 1 FROM presenze_collaborators
     WHERE application_user_id IS NULL
+      AND id NOT IN (SELECT collaborator_id FROM presenze_previous_employments)
   )
   AND NOT EXISTS (
     SELECT 1
@@ -214,7 +256,7 @@ deve provenire dall'attestazione esplicita e contiene soltanto i campi ammessi:
 }
 ```
 
-`personnel_area` ammette solo `AGRARIO`, `IMPIANTI` o `CATASTO`. Non aggiungere nome,
+`personnel_area` ammette solo `AGRARIO`, `IMPIANTI`, `CATASTO` o `AMMINISTRATIVA`. Non aggiungere nome,
 username, email, matricola o altri campi: il parser li rifiuta. Un manifest non
 deve contenere duplicati di `gaia_user_id` o `presenze_collaborator_id`.
 

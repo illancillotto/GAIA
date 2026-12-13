@@ -6,9 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_active_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
-from app.modules.network.alert_visibility import dashboard_summary_for_user
 from app.modules.network.router.common import _require_network_module
-from app.modules.network.router.helpers.tracking_visibility import _statistics_for_user
 from app.modules.network.router.helpers.traffic import _build_network_statistics_summary
 from app.modules.network.schemas import (
     NetworkDashboardSummary,
@@ -33,7 +31,7 @@ def get_dashboard(
     db: Annotated[Session, Depends(get_db)],
 ) -> NetworkDashboardSummary:
     _require_network_module(current_user)
-    return NetworkDashboardSummary(**dashboard_summary_for_user(get_network_dashboard_summary(db), db, current_user))
+    return NetworkDashboardSummary(**get_network_dashboard_summary(db))
 
 
 @router.get("/statistics", response_model=NetworkStatisticsSummary)
@@ -45,8 +43,8 @@ def get_statistics(
     _require_network_module(current_user)
     rollup_summary = build_network_statistics_summary_from_rollups(db, window_hours=window_hours)
     if rollup_summary is not None:
-        return _statistics_for_user(rollup_summary, db, current_user)
-    return _statistics_for_user(_build_network_statistics_summary(db, window_hours=window_hours), db, current_user)
+        return rollup_summary
+    return _build_network_statistics_summary(db, window_hours=window_hours)
 
 
 # fmt: on

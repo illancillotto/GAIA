@@ -27,6 +27,19 @@ def https_url(value):
     return value
 
 
+def validate_client_redirect(value):
+    parsed = urlsplit(value)
+    if (
+        parsed.scheme == "http"
+        and parsed.hostname == "127.0.0.1"
+        and parsed.port
+        and parsed.netloc == f"127.0.0.1:{parsed.port}"
+        and not any((parsed.query, parsed.fragment))
+    ):
+        return
+    https_url(value)
+
+
 class GAIAOAuthProvider:
     def __init__(self, store, clients, user_scopes, *, resource, consent_url):
         self.store = store
@@ -40,7 +53,7 @@ class GAIAOAuthProvider:
             if client.token_endpoint_auth_method != "none" or not client.redirect_uris:
                 raise ValueError("Preapproved public PKCE clients required")
             for redirect in client.redirect_uris:
-                https_url(str(redirect))
+                validate_client_redirect(str(redirect))
 
     async def get_client(self, client_id):
         return self.clients.get(client_id)

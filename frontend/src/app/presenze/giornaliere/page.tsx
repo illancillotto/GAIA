@@ -45,6 +45,7 @@ import { detailAnomalyAttributes, detailAnomalyTitle, hasDetectedCause, hasInazT
 import { createEditorRecordMutations, createInlineRecordMutations, createRefreshFromInazHandler, createSaveContractProfileHandler } from "./daily-record-actions";
 import type { DailyEditForm } from "./daily-record-actions";
 import { FilterChipGroup } from "./filter-chip-group";
+import { GaiaStatusBadges, dayCellTone, dayCellTooltip } from "./gaia-day-status";
 import { useDragScroll } from "./use-drag-scroll";
 import { INITIAL_VISIBLE_ROWS, useProgressiveRowExpansion } from "./use-progressive-row-expansion";
 
@@ -373,7 +374,7 @@ function classifyCell(record: PresenzeDailyRecord): CellKind {
   if (record.resolved_absence_cause === "permesso") return "permesso";
   if (record.resolved_absence_cause === "malattia") return "malattia";
   if ((record.ordinary_minutes ?? 0) > 0) return "worked";
-  if ((record.absence_minutes ?? 0) > 0) return "absence";
+  if ((record.absence_minutes ?? 0) > 0 || record.avventizio_no_punches) return "absence";
   return "rest";
 }
 
@@ -430,7 +431,7 @@ function analysisCellPrimaryLabel(record: PresenzeDailyRecord): string {
 }
 
 function statusCellPrimaryLabel(record: PresenzeDailyRecord, kind: CellKind): string {
-  const status = (record.detail_status ?? record.stato ?? "").trim().toLowerCase();
+  const status = record.avventizio_no_punches ? "AG" : (record.detail_status ?? record.stato ?? "").trim().toLowerCase();
   const label = STATUS_PRIMARY_LABELS.find(([fragment]) => status.includes(fragment))?.[1];
   if (label) return label;
   if (status && !status.includes("gior") && !status.includes("regol")) return status.slice(0, 4);
@@ -1736,8 +1737,8 @@ export default function PresenzeGiornalierePage() {
                                 setReturnToCollaboratorModalId("");
                                 setSelectedRecordId(record.id);
                               }}
-                              title={record.work_date + " · " + cellTooltipLabel(record)}
-                              className={`relative mx-auto flex h-[66px] w-[68px] flex-col items-center justify-center rounded-xl px-1 text-[13px] font-semibold shadow-sm transition ${CELL_TONE[kind]} ${isSelected ? "outline outline-2 outline-slate-950" : ""}`}
+                              title={record.work_date + " · " + dayCellTooltip(record, cellTooltipLabel(record))}
+                              className={`relative mx-auto flex h-[66px] w-[68px] flex-col items-center justify-center rounded-xl px-1 text-[13px] font-semibold shadow-sm transition ${dayCellTone(record, CELL_TONE[kind])} ${isSelected ? "outline outline-2 outline-slate-950" : ""}`}
                             >
                               <span>{cellPrimaryLabel(record, kind)}<ShiftWorkerBadge record={record} /></span>
                               <span className="mt-0.5 min-h-[12px] text-[9px] font-medium leading-none opacity-80">
@@ -1819,8 +1820,7 @@ export default function PresenzeGiornalierePage() {
                 <Badge variant={detailBadgeVariant(selectedRecord)}>
                   {recordStatusLabel(selectedRecord, "n/d")}
                 </Badge>
-                {selectedRecord.operational_status === "in_analysis" ? <Badge variant="warning">GAIA in analisi</Badge> : null}
-                {selectedRecord.operational_status === "blocking" ? <Badge variant="danger">GAIA bloccante</Badge> : null}
+                <GaiaStatusBadges record={selectedRecord} />
                 <Badge variant={validationBadgeVariant(selectedRecord)}>{validationLabel(selectedRecord)}</Badge>
                 {requestBadgeLabel(selectedRecord) ? <Badge variant="warning">{requestBadgeLabel(selectedRecord)}</Badge> : null}
                 {selectedRecord.effective_extra_minutes ? <Badge variant="success">extra {formatHours(selectedRecord.effective_extra_minutes)}</Badge> : null}

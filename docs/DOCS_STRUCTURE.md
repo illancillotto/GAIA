@@ -75,6 +75,8 @@ In root e presente anche `AGENTS.md` per le regole operative repository-level us
 - `backend/app/modules/dotazioni/`: beni operativi, custodie e audit; frontend in `frontend/src/app/dotazioni/` e documentazione in `domain-docs/dotazioni/docs/`.
 - `backend/app/modules/utenze/router/` e `backend/app/modules/utenze/routes/`: facade FastAPI compatibile e route Utenze separate per responsabilita.
 - `backend/app/modules/network/router/`: facade FastAPI Network, route HTTP e helper di correlazione/serializzazione separati per responsabilita.
+- `backend/app/modules/network/router/helpers/arp_timeline.py`: proiezione dei gruppi di osservazioni ARP e analisi temporale; `tracking.py` conserva query, raggruppamento e ranking della timeline.
+- `backend/app/modules/network/router/helpers/activity_stats.py`: statistiche per singolo riepilogo attivita, contatori indipendenti e composizione della risposta; `tracking.py` conserva matching, dettagli e selezione SQL.
 - `backend/app/modules/operazioni/routes/_driver_mismatch.py`: query, selezione temporale e mapping delle anomalie guidatore; `analytics.py` conserva gli input ORM fino alla risposta per preservare il lifetime originale.
 - `backend/app/modules/presenze/router/`: facade FastAPI Presenze, route di dominio e helper per scheduling, giornaliere, recovery, banca ore, sync ed export.
 - `backend/app/modules/me/router/`: facade FastAPI self-service, helper comuni e route separate per stato/Presenze, riepilogo, Operazioni e asset.
@@ -130,6 +132,12 @@ In root e presente anche `AGENTS.md` per le regole operative repository-level us
 - `domain-docs/elaborazioni/README.md`
 - `domain-docs/elaborazioni/docs/ELABORAZIONI_REFACTOR_PLAN.md`
 - `domain-docs/elaborazioni/docs/RUOLO_VISURE_AUTOSYNC_PLAN.md`
+- `domain-docs/elaborazioni/docs/INCASS_INCREMENTAL_AUDIT_2026-11-09.md`: audit della pipeline giornaliera inCASS.
+- `domain-docs/elaborazioni/docs/INCASS_INCREMENTAL_RUNBOOK.md`: configurazione, shadow/active, recovery e rollback.
+- `domain-docs/elaborazioni/docs/INCASS_INCREMENTAL_CHANGELOG_2026-11-09.md`: perimetro, test e limiti live.
+- `backend/app/modules/elaborazioni/capacitas/incremental/`: pipeline autonoma, avviabile come modulo Python `incremental.runner`.
+- `backend/tests/incass_incremental/`: fixture sintetiche e integrazioni locali della pipeline.
+- `compose.incass-incremental.yml`: servizio opzionale con profilo separato, modalità predefinita off.
 - `domain-docs/elaborazioni/docs/SISTER_debug_runbook.md`
 - `domain-docs/elaborazioni/capacitas/docs/CAPACITAS_integration.md`
 - `domain-docs/elaborazioni/capacitas/docs/CAPACITAS_DATA_RECOVERY.md`
@@ -168,7 +176,7 @@ In root e presente anche `AGENTS.md` per le regole operative repository-level us
 
 ### Utenze
 
-- `domain-docs/utenze/docs/PRD_anagrafica.md`
+- `domain-docs/utenze/docs/PRD_anagrafica.md` — la sezione 6 descrive modifica anagrafica, visura e anteprima documenti della scheda soggetto.
 - `domain-docs/utenze/docs/PRD_PDND_ANPR_DECESSI.md`
 - `domain-docs/utenze/docs/ARCH_PDND_ANPR_DECESSI.md`
 - `domain-docs/utenze/docs/CURSOR_PROMPT_PDND_ANPR.md`
@@ -211,6 +219,9 @@ compatibilita; il backend canonico e `backend/app/modules/utenze/`.
 
 ### Ruolo
 
+- `domain-docs/ruolo/docs/scarichi/README.md`: contributi di scarico, riparti multiannuali, avvisi e questioni aperte per gli uffici.
+- `domain-docs/ruolo/docs/STORIA_PARTICELLE.md`: consultazione storica, tributi, proprieta documentata, API e limiti dell'archivio.
+- `domain-docs/ruolo/docs/CONTROLLO_PARTICELLE.md`: istruttoria e recupero posizioni, accessibili dalla vista esplicita di controllo.
 - `domain-docs/ruolo/docs/PRD_ruolo.md`
 - `domain-docs/ruolo/docs/EXECUTION_PLAN_ruolo.md`
 - `domain-docs/ruolo/docs/PROGRESS_ruolo.md`
@@ -250,12 +261,20 @@ Rilascio mirato CED, backup e rollback di grafica, scadenze, portale e pagatore:
 Invio solleciti con Posta Online (bozze preparate da GAIA, INVIA manuale
 dell'operatore): modelli `poste_dispatch_models.py`, schemi
 `poste_dispatch_schemas.py`, route `routes/poste_dispatch_routes.py`, servizi
-`services/poste_dispatch*.py`, migration `20261028_1500`; worker
-`posta_online_dispatch{,_portal,_runner}.py`; frontend
+`services/poste_dispatch*.py`, migration `20261028_1500` e `20261103_0900`
+(account del lotto e audit operatore); worker
+`posta_online_dispatch{,_portal,_runner}.py`, pool `posta_online_pool.py`,
+coda `posta_online_queue.py` e lock PostgreSQL `posta_online_leases.py`; frontend
 `components/ruolo/poste-dispatch/`, `components/ruolo/solleciti/`,
 `lib/ruolo-poste-dispatch-api.ts` e pagina «Invio solleciti»
 `/ruolo/tributi/solleciti` (`/poste` apre la scheda Posta Online). Procedura e stati:
 `domain-docs/ruolo/docs/POSTE_INVIO_SOLLECITI_2026-10-28.md`.
+
+Campagna «Avvisi e solleciti 2021»: pagina `/ruolo/tributi/2021`, componenti
+`components/ruolo/campaign-2021/`, API `routes/campaign_2021_routes.py` e servizi
+`services/campaign_2021*.py`. Parser dedicato, confronto in sola lettura,
+snapshot approvati e anteprime nel renderer esistente; nessun invio automatico.
+Contratti, audit e rollback: `domain-docs/ruolo/docs/AVVISI_SOLLECITI_2021.md`.
 
 Grafica della prima pagina: `backend/app/modules/ruolo/services/notice_branding.py`,
 loghi CBO/ANBI e QR WhatsApp/Irrighiamo Insieme in `assets/notice-*.png`,
@@ -344,6 +363,7 @@ GAIA/
 │   │   ├── db/
 │   │   ├── jobs/
 │   │   ├── models/
+│   │   │   └── spatial_types.py  # Tipi geometrici Catasto per PostgreSQL/PostGIS e SQLite
 │   │   ├── modules/
 │   │   │   ├── accessi/
 │   │   │   ├── catasto/
@@ -485,3 +505,27 @@ GAIA/
 - Nel runtime possono coesistere superfici `anagrafica` e `utenze` per compatibilita applicativa.
 - La directory `progress/` contiene file di avanzamento tecnico puntuali per tranche di lavoro e non sostituisce PRD, README o documentazione di dominio.
 - La directory `secrets/pdnd/` e destinata solo a chiavi locali non versionate usate dal backend in sviluppo, ad esempio `private_key.pem`.
+
+## Communications
+
+docs/communications raccoglie CODE_AUDIT, PRD, ARCHITECTURE, IMPLEMENTATION_PLAN,
+DATA_MODEL, API_CONTRACT, SECURITY, OPERATIONS, TEST_REPORT, DEPLOYMENT_PLAN,
+ROLLBACK_PLAN, OPEN_DECISIONS e CHANGELOG. Runtime:
+backend/app/modules/communications; frontend/src/components/communications;
+overlay/esempi: deploy/communications. La sottodirectory `deploy/communications/trial/` ospita le API dei facsimili, il worker email, le entry point delle due UI e i test del collaudo. Integrazione dominio descritta in
+domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md.
+
+Il registro degli invii e la preparazione del reinvio si aprono dalle pagine in
+`frontend/src/app/ruolo/tributi/solleciti/registro/`. I relativi endpoint
+sono descritti nel [contratto API Communications](communications/API_CONTRACT.md).
+
+La chiusura di sviluppo Communications aggiunge FINAL_REVIEW.md (matrice/gate),
+PROGRESS.md (avanzamento/residui) e BASELINE_REPAIR.md (riproducibilità qualità)
+nella medesima directory docs/communications, senza nuovi moduli runtime.
+
+Il builder dei template è descritto in
+`docs/communications/RICH_TEMPLATES_2026-11-12.md`: editor e anteprima in
+`frontend/src/components/communications`, logo pubblico in
+`frontend/public/communications/official-logo.png` e rendering MIME in
+`backend/app/modules/communications/rich_template.py`. Le evidenze di rilascio
+senza segreti sono raccolte in `docs/communications/evidence/`.

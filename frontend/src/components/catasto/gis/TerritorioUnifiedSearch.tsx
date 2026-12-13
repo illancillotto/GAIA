@@ -10,6 +10,17 @@ import type { TerritorioSearchResult } from "./territorio-unified-search";
 type SearchMap = Pick<MapLibreMap, "fitBounds" | "flyTo" | "querySourceFeatures">;
 type SearchController = ReturnType<typeof useTerritorioUnifiedSearch>;
 
+function handleResultFocus(
+  notify: ((result: TerritorioSearchResult) => void) | undefined,
+  setOpen: (open: boolean) => void,
+  result: TerritorioSearchResult,
+) {
+  notify?.(result);
+  if (result.kind === "particella" && window.matchMedia("(max-width: 639px), (orientation: landscape) and (max-height: 500px) and (max-width: 1023px)").matches) {
+    setOpen(false);
+  }
+}
+
 function UnifiedSearchPanel({ search, municipalEnabled, embedded }: {
   search: SearchController;
   municipalEnabled: boolean;
@@ -76,7 +87,7 @@ export default function TerritorioUnifiedSearch({
     map,
     municipalityLayer: municipal,
     onSearchResults,
-    onResultFocus,
+    onResultFocus: handleResultFocus.bind(null, onResultFocus, setOpen),
   });
 
   const panel = <UnifiedSearchPanel search={search} municipalEnabled={municipal !== null} embedded={compact} />;
@@ -96,7 +107,7 @@ export default function TerritorioUnifiedSearch({
         <span className="hidden xl:inline">Cerca</span>
       </button>
       {open ? (
-        <div className="fixed left-3 right-3 top-[calc(var(--gis-top,52px)+4.5rem)] z-50 sm:left-[calc(var(--gis-left,0px)+0.75rem)] sm:right-auto sm:top-[calc(var(--gis-top,52px)+3.75rem)] sm:w-[390px]">
+        <div data-gis-search-panel className="fixed left-3 right-3 top-[calc(var(--gis-top,52px)+4.5rem)] z-50 sm:left-[calc(var(--gis-left,0px)+0.75rem)] sm:right-auto sm:top-[calc(var(--gis-top,52px)+3.75rem)] sm:w-[390px]">
           {panel}
         </div>
       ) : null}

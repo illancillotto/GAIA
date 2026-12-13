@@ -1,13 +1,19 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { type FormEvent, useState } from "react";
 
-import { ElaborazionePanelHeader } from "@/components/elaborazioni/module-chrome";
+import { InazCredentialPanel } from "@/components/presenze/inaz-credential-panel";
+import styles from "@/components/presenze/inaz-credentials.module.css";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LockIcon } from "@/components/ui/icons";
 import { createStepCredential, deleteStepCredential, testStepCredential, updateStepCredential } from "@/lib/api";
 import { formatDateTime } from "@/lib/presentation";
 import type { StepCredential } from "@/types/step";
+
+type CredentialActions = {
+  edit: (credential: StepCredential) => void;
+  run: (action: "test" | "toggle" | "delete", credential: StepCredential) => void;
+};
 
 type StepCredentialsPanelProps = {
   token: string;
@@ -16,57 +22,75 @@ type StepCredentialsPanelProps = {
   onError: (message: string) => void;
 };
 
-type CredentialForm = { label: string; username: string; password: string };
+type CredentialForm = { id: number | null; label: string; username: string; password: string };
 
-const EMPTY_FORM: CredentialForm = { label: "STEP", username: "", password: "" };
+const EMPTY_FORM: CredentialForm = { id: null, label: "STEP", username: "", password: "" };
+const FORM_FIELDS = [
+  { field: "label", label: "Etichetta", type: "text", autoComplete: "off" },
+  { field: "username", label: "Utente STEP", type: "text", autoComplete: "off" },
+  { field: "password", label: "Password STEP", type: "password", autoComplete: "new-password" },
+] as const;
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-function CredentialCard({
-  credential,
-  busy,
-  onAction,
-}: {
+function CredentialCard({ credential, busy, actions }: {
   credential: StepCredential;
   busy: string | null;
-  onAction: (action: "test" | "toggle" | "delete", credential: StepCredential) => void;
+  actions: CredentialActions;
 }) {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-[#fbfcfb] p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <li className={styles.record}>
+      <div className={styles.account}>
         <div>
-          <p className="font-semibold text-gray-900">{credential.label}</p>
-          <p className="text-sm text-gray-600">{credential.username}</p>
-          <p className="mt-1 text-xs text-gray-500">
-            Ultimo uso {credential.last_used_at ? formatDateTime(credential.last_used_at) : "mai"} · errori consecutivi{" "}
-            {credential.consecutive_failures}
-          </p>
-          {credential.last_error ? <p className="mt-2 text-sm text-red-600">{credential.last_error}</p> : null}
+          <h4 className={styles.identity}>{credential.label}</h4>
+          <p className={styles.detail}>{credential.username}</p>
         </div>
-        <span
-          className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${credential.active ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-gray-200 bg-gray-100 text-gray-600"}`}
-        >
+        <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${credential.active ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-gray-200 bg-gray-100 text-gray-600"}`}>
           {credential.active ? "Attiva" : "Disattiva"}
         </span>
       </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button className="btn-secondary" disabled={busy !== null} onClick={() => onAction("test", credential)} type="button">
+      {credential.last_error ? <p className="mt-2 text-sm text-red-700">{credential.last_error}</p> : null}
+      <dl className={styles.meta}>
+        <div><dt className={styles.caption}>Ultimo utilizzo</dt><dd>{formatDateTime(credential.last_used_at)}</dd></div>
+        <div><dt className={styles.caption}>Errori consecutivi</dt><dd>{credential.consecutive_failures}</dd></div>
+      </dl>
+      <div className={styles.actions}>
+        <button className="btn-secondary" disabled={busy !== null} onClick={function edit() { actions.edit(credential); }} type="button">Modifica</button>
+        <button className="btn-secondary" disabled={busy !== null} onClick={() => actions.run("test", credential)} type="button">
           Test login
         </button>
-        <button className="btn-secondary" disabled={busy !== null} onClick={() => onAction("toggle", credential)} type="button">
+        <button className="btn-secondary" disabled={busy !== null} onClick={() => actions.run("toggle", credential)} type="button">
           {credential.active ? "Disattiva" : "Attiva"}
         </button>
-        <button
-          className="rounded-2xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50"
-          disabled={busy !== null}
-          onClick={() => onAction("delete", credential)}
-          type="button"
-        >
+        <button className={styles.danger} disabled={busy !== null} onClick={() => actions.run("delete", credential)} type="button">
           Elimina
         </button>
       </div>
+    </li>
+  );
+}
+
+function StepCredentialFields({ form, onChange }: { form: CredentialForm; onChange: (form: CredentialForm) => void }) {
+  return (
+    <div className={styles.fields}>
+      {FORM_FIELDS.map(({ field, label, type, autoComplete }) => (
+        <label key={field} className="block text-sm font-medium text-gray-700">
+          {label}
+          <input
+            autoComplete={autoComplete}
+            className="form-control mt-1"
+            name={field}
+            onChange={function updateField(event) {
+              onChange({ ...form, [field]: event.target.value });
+            }}
+            required={field !== "password"}
+            type={type}
+            value={form[field]}
+          />
+        </label>
+      ))}
     </div>
   );
 }
@@ -77,10 +101,58 @@ const ACTION_NOTICES = {
   delete: null,
 } as const;
 
-export function StepCredentialsPanel({ token, credentials, onChanged, onError }: StepCredentialsPanelProps) {
+function saveCredential(token: string, form: CredentialForm): Promise<StepCredential> {
+  const { id, password } = form;
+  const fields = { label: form.label.trim(), username: form.username.trim() };
+  if (id === null) return createStepCredential(token, { ...fields, password });
+  return updateStepCredential(token, id, { ...fields, password: password || undefined });
+}
+
+function useStepCredentialEditor() {
   const [form, setForm] = useState<CredentialForm>(EMPTY_FORM);
+  const [open, setOpen] = useState(false);
+
+  function reset() {
+    setForm(EMPTY_FORM);
+    setOpen(false);
+  }
+
+  function edit({ id, label, username }: StepCredential) {
+    setForm({ id, label, username, password: "" });
+    setOpen(true);
+  }
+
+  const canSave = Boolean(form.label.trim() && form.username.trim() && (form.id !== null || form.password));
+  return { form, setForm, open, setOpen, reset, edit, canSave };
+}
+
+function StepCredentialEditor({ editor, busy, onSubmit }: {
+  editor: ReturnType<typeof useStepCredentialEditor>;
+  busy: string | null;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+}) {
+  const { form, setForm, open, setOpen, reset, canSave } = editor;
+  const editing = form.id !== null;
+  return (
+    <details className={styles.editor} open={open} onToggle={function syncDisclosure(event) { setOpen(event.currentTarget.open); }}>
+      <summary>{editing ? `Modifica credenziale #${form.id}` : "Nuova credenziale STEP"}</summary>
+      <form onSubmit={function submit(event) { void onSubmit(event); }}>
+        <StepCredentialFields form={form} onChange={setForm} />
+        {editing && <p className={styles.detail}>Lascia vuota la password per mantenere quella salvata.</p>}
+        <div className="flex flex-wrap gap-3">
+          <button className="btn-primary" disabled={!canSave || busy !== null} type="submit">
+            {busy === "save" ? "Salvataggio..." : editing ? "Aggiorna credenziale" : "Salva credenziale"}
+          </button>
+          {editing && <button className="btn-secondary" disabled={busy !== null} onClick={reset} type="button">Annulla modifica</button>}
+        </div>
+      </form>
+    </details>
+  );
+}
+
+export function StepCredentialsPanel({ token, credentials, onChanged, onError }: StepCredentialsPanelProps) {
+  const editor = useStepCredentialEditor();
   const [busy, setBusy] = useState<string | null>(null);
-  const canSave = Boolean(form.label.trim() && form.username.trim() && form.password);
 
   async function run(key: string, operation: () => Promise<unknown>, notice: string | null): Promise<void> {
     setBusy(key);
@@ -96,52 +168,44 @@ export function StepCredentialsPanel({ token, credentials, onChanged, onError }:
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!canSave) return;
+    if (!editor.canSave) return;
     await run(
-      "create",
+      "save",
       async () => {
-        await createStepCredential(token, { label: form.label.trim(), username: form.username.trim(), password: form.password });
-        setForm(EMPTY_FORM);
+        await saveCredential(token, editor.form);
+        editor.reset();
       },
       "Credenziale STEP salvata.",
     );
+  }
+
+  async function removeCredential(id: number) {
+    await deleteStepCredential(token, id);
+    if (editor.form.id === id) editor.reset();
   }
 
   function handleAction(action: "test" | "toggle" | "delete", credential: StepCredential): void {
     const operations = {
       test: () => testStepCredential(token, credential.id),
       toggle: () => updateStepCredential(token, credential.id, { active: !credential.active }),
-      delete: () => deleteStepCredential(token, credential.id),
+      delete: () => removeCredential(credential.id),
     };
     void run(`${action}-${credential.id}`, operations[action], ACTION_NOTICES[action]);
   }
 
   return (
-    <section className="overflow-hidden rounded-[24px] border border-[#d9dfd6] bg-white shadow-sm">
-      <ElaborazionePanelHeader
-        badge="Credenziali"
-        title="Accesso portale STEP"
-        description="Password cifrata in GAIA e mai mostrata. Dopo 3 login rifiutati la credenziale viene disattivata per evitare il blocco dell'account."
-      />
-      <div className="space-y-5 p-6">
-        <form className="grid gap-3" onSubmit={(event) => void handleSubmit(event)}>
-          <input aria-label="Etichetta" className="input" onChange={(event) => setForm({ ...form, label: event.target.value })} placeholder="Etichetta" value={form.label} />
-          <input aria-label="Utente STEP" className="input" onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="Utente STEP" value={form.username} />
-          <input aria-label="Password STEP" className="input" onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder="Password" type="password" value={form.password} />
-          <button className="btn-primary" disabled={!canSave || busy !== null} type="submit">
-            {busy === "create" ? "Salvataggio..." : "Salva credenziale"}
-          </button>
-        </form>
-        {credentials.length === 0 ? (
-          <EmptyState icon={LockIcon} title="Nessuna credenziale STEP" description="Aggiungi utente e password del portale per abilitare la sincronizzazione dal worker." />
-        ) : (
-          <div className="space-y-3">
-            {credentials.map((credential) => (
-              <CredentialCard key={credential.id} busy={busy} credential={credential} onAction={handleAction} />
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
+    <InazCredentialPanel titleId="step-credentials-title" title="Accesso portale STEP" icon={LockIcon}
+      description="Il worker STEP usa questi account per le sincronizzazioni. GAIA cifra le password e disattiva la credenziale dopo 3 accessi rifiutati.">
+      {credentials.length === 0 ? (
+        <EmptyState icon={LockIcon} title="Nessuna credenziale STEP" description="Aggiungi il primo account da usare nelle sincronizzazioni." />
+      ) : (
+        <ul className="grid gap-3" aria-label="Credenziali STEP salvate">
+          {credentials.map((credential) => (
+            <CredentialCard key={credential.id} busy={busy} credential={credential} actions={{ edit: editor.edit, run: handleAction }} />
+          ))}
+        </ul>
+      )}
+      <StepCredentialEditor editor={editor} busy={busy} onSubmit={handleSubmit} />
+    </InazCredentialPanel>
   );
 }

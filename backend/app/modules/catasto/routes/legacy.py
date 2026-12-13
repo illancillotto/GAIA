@@ -141,7 +141,7 @@ def get_document(
     db: Annotated[Session, Depends(get_db)],
 ) -> CatastoDocumentResponse:
     try:
-        document = get_document_for_user(db, current_user.id, document_id)
+        document = get_document_for_user(db, current_user, document_id)
     except CatastoDocumentNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return build_document_response(db, document)
@@ -154,7 +154,7 @@ def download_document(
     db: Annotated[Session, Depends(get_db)],
 ) -> FileResponse:
     try:
-        document = get_document_for_user(db, current_user.id, document_id)
+        document = get_document_for_user(db, current_user, document_id)
     except CatastoDocumentNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 

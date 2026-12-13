@@ -1,3 +1,4 @@
+import { getTeamOrganizationDirectory } from "@/lib/api/presenze-team-organization";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -52,6 +53,11 @@ const mocks = vi.hoisted(() => ({
   testPresenzeCredential: vi.fn(),
   updatePresenzeSupervisorAssignment: vi.fn(),
   push: vi.fn(),
+}));
+
+vi.mock("@/lib/api/presenze-team-organization", () => ({
+  getTeamOrganizationDirectory: vi.fn().mockResolvedValue({ teams: [], units: [] }),
+  saveTeamOrganization: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -113,6 +119,7 @@ vi.mock("next/navigation", () => ({
 describe("Presenze pages", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(getTeamOrganizationDirectory).mockResolvedValue({ teams: [], units: [] });
     mocks.getStoredAccessToken.mockReturnValue("token");
     mocks.getPresenzeDashboardWorkspace.mockImplementation(async (...args: unknown[]) => {
       const [summary, syncJobs, matrix, collaborators] = await Promise.all([
@@ -3765,8 +3772,9 @@ describe("Presenze pages", () => {
   test("creates a presenze credential from settings", async () => {
     render(<PresenzeCredentialVault />);
 
-    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Admin Presenze" } });
-    fireEvent.change(screen.getByLabelText("Username portale"), { target: { value: "admin.inaz" } });
+    fireEvent.click(screen.getByText("Nuova credenziale portale"));
+    fireEvent.change(screen.getByLabelText("Nome credenziale"), { target: { value: "Admin Presenze" } });
+    fireEvent.change(screen.getByLabelText("Utente portale"), { target: { value: "admin.inaz" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret123" } });
     fireEvent.click(screen.getByText("Crea credenziale"));
 
@@ -3800,7 +3808,7 @@ describe("Presenze pages", () => {
     render(<PresenzeCredentialVault />);
 
     expect(await screen.findByText("Disattiva")).toBeInTheDocument();
-    expect(screen.getByText(/Non verra usata dalle sync/i)).toBeInTheDocument();
+    expect(screen.getByText(/Per usare questo account/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Test e riattiva" })).toBeInTheDocument();
   });
 });

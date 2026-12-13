@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
 import ipaddress
 import logging
-from collections import Counter, defaultdict
-from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
@@ -11,25 +11,15 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.datetime_compat import UTC
-from app.modules.network.firewall_rollup_entries import (
-    RollupContribution,
-    RollupKey,
-    upsert_rollup_entry,
-)
-from app.modules.network.models import (
-    NetworkDevice,
-    NetworkFirewallEvent,
-    NetworkFirewallHourlyRollup,
-    NetworkTrackedSubject,
-)
+from app.modules.network.models import NetworkDevice, NetworkFirewallEvent, NetworkFirewallHourlyRollup, NetworkTrackedSubject
 from app.modules.network.schemas import (
     NetworkStatisticsCountItem,
     NetworkStatisticsSummary,
     NetworkStatisticsTimelinePoint,
     NetworkStatisticsTrafficItem,
 )
-from app.modules.network.services import list_network_alerts, metadata_sources_to_dict
 from app.modules.network.sophos import list_network_firewalls
+from app.modules.network.services import list_network_alerts, metadata_sources_to_dict
 
 logger = logging.getLogger(__name__)
 
@@ -79,20 +69,19 @@ def _get_active_tracked_subject_map(db: Session) -> dict[tuple[str, str], Networ
     return {_tracked_subject_key(item.entity_type, item.normalized_value): item for item in subjects}
 
 
-def _find_tracked_subject_id(
+def _find_tracked_subject(
     tracked_subjects: dict[tuple[str, str], NetworkTrackedSubject],
     *,
     entity_type: str,
     value: str | None,
-) -> int | None:
+) -> NetworkTrackedSubject | None:
     if not value:
         return None
     try:
         normalized_value = _normalize_tracked_value(entity_type, value)
     except ValueError:
         return None
-    subject = tracked_subjects.get(_tracked_subject_key(entity_type, normalized_value))
-    return subject.id if subject else None
+    return tracked_subjects.get(_tracked_subject_key(entity_type, normalized_value))
 
 
 def _counter_to_items(counter: Counter[str], *, labels: dict[str, str] | None = None, limit: int = 6) -> list[NetworkStatisticsCountItem]:
@@ -127,17 +116,8 @@ def _traffic_map_to_items(values: dict[str, dict[str, Any]], *, limit: int = 8) 
     return items
 
 
-def _build_rollup_entry_map() -> dict[RollupKey, dict[str, Any]]:
+def _build_rollup_entry_map() -> dict[tuple[datetime, str, str], dict[str, Any]]:
     return {}
-
-
-def _accumulate_rollup_traffic_entry(entry: dict[str, Any], row: NetworkFirewallHourlyRollup) -> None:
-    entry["label"] = row.label or row.dimension_key
-    entry["events_count"] += row.events_count
-    entry["bytes_in"] += row.bytes_in
-    entry["bytes_out"] += row.bytes_out
-    entry["bytes_total"] += row.bytes_in + row.bytes_out
-    entry["tracked_subject_id"] = entry["tracked_subject_id"] or row.tracked_subject_id
 
 
 def refresh_network_firewall_hourly_rollups_for_range(
@@ -155,7 +135,54 @@ def refresh_network_firewall_hourly_rollups_for_range(
     devices = db.scalars(select(NetworkDevice)).all()
     device_by_ip = {device.ip_address: device for device in devices}
 
-    rows: dict[RollupKey, dict[str, Any]] = _build_rollup_entry_map()
+    rows: dict[tuple[datetime, str, str], dict[str, Any]] = _build_rollup_entry_map()
+
+    def upsert_row(
+        *,
+        bucket_start: datetime,
+        category: str,
+        dimension_key: str,
+        label: str | None = None,
+        ip_address: str | None = None,
+        device_id: int | None = None,
+        tracked_subject_id: int | None = None,
+        events_count: int = 0,
+        allowed_events: int = 0,
+        blocked_events: int = 0,
+        bytes_in: int = 0,
+        bytes_out: int = 0,
+    ) -> None:
+        key = (bucket_start, category, dimension_key)
+        entry = rows.setdefault(
+            key,
+            {
+                "bucket_start": bucket_start,
+                "category": category,
+                "dimension_key": dimension_key,
+                "label": label,
+                "ip_address": ip_address,
+                "device_id": device_id,
+                "tracked_subject_id": tracked_subject_id,
+                "events_count": 0,
+                "allowed_events": 0,
+                "blocked_events": 0,
+                "bytes_in": 0,
+                "bytes_out": 0,
+            },
+        )
+        if label and not entry["label"]:
+            entry["label"] = label
+        if ip_address and not entry["ip_address"]:
+            entry["ip_address"] = ip_address
+        if device_id and not entry["device_id"]:
+            entry["device_id"] = device_id
+        if tracked_subject_id and not entry["tracked_subject_id"]:
+            entry["tracked_subject_id"] = tracked_subject_id
+        entry["events_count"] += events_count
+        entry["allowed_events"] += allowed_events
+        entry["blocked_events"] += blocked_events
+        entry["bytes_in"] += bytes_in
+        entry["bytes_out"] += bytes_out
 
     event_rows = db.execute(
         select(
@@ -210,85 +237,84 @@ def refresh_network_firewall_hourly_rollups_for_range(
         allowed_count = 1 if "allow" in lowered_type else 0
         blocked_count = 1 if ("deny" in lowered_type or "denied" in lowered_type or "block" in lowered_type or "drop" in lowered_type) else 0
 
-        upsert_rollup_entry(
-            rows,
-            (bucket_start, "summary", "all"),
-            RollupContribution(
-                events_count=1,
-                allowed_events=allowed_count,
-                blocked_events=blocked_count,
-                bytes_in=bytes_in,
-                bytes_out=bytes_out,
-            ),
+        upsert_row(
+            bucket_start=bucket_start,
+            category="summary",
+            dimension_key="all",
+            events_count=1,
+            allowed_events=allowed_count,
+            blocked_events=blocked_count,
+            bytes_in=bytes_in,
+            bytes_out=bytes_out,
         )
-        upsert_rollup_entry(rows, (bucket_start, "severity", severity), RollupContribution(label=severity, events_count=1))
-        upsert_rollup_entry(rows, (bucket_start, "protocol", protocol), RollupContribution(label=protocol, events_count=1))
-        upsert_rollup_entry(rows, (bucket_start, "event_type", event_type), RollupContribution(label=event_type, events_count=1))
+        upsert_row(bucket_start=bucket_start, category="severity", dimension_key=severity, label=severity, events_count=1)
+        upsert_row(bucket_start=bucket_start, category="protocol", dimension_key=protocol, label=protocol, events_count=1)
+        upsert_row(bucket_start=bucket_start, category="event_type", dimension_key=event_type, label=event_type, events_count=1)
 
         firewall_rule_name = parsed.get("fw_rule_name")
         if isinstance(firewall_rule_name, str) and firewall_rule_name.strip():
             normalized_rule = firewall_rule_name.strip()
-            upsert_rollup_entry(rows, (bucket_start, "firewall_rule", normalized_rule), RollupContribution(label=normalized_rule, events_count=1))
+            upsert_row(bucket_start=bucket_start, category="firewall_rule", dimension_key=normalized_rule, label=normalized_rule, events_count=1)
 
         domain_value = parsed.get("domain")
-        peer_label = None
         if not isinstance(domain_value, str) or not domain_value.strip():
             raw_url = parsed.get("url")
             if isinstance(raw_url, str) and raw_url.strip():
                 domain_value = urlparse(raw_url.strip()).hostname
-                # A url hostname labels the peer even when it is blank after stripping.
-                peer_label = domain_value
         if isinstance(domain_value, str) and domain_value.strip():
             normalized_domain = domain_value.strip().lower()
-            peer_label = normalized_domain
-            tracked_domain_subject_id = _find_tracked_subject_id(tracked_subjects, entity_type="domain", value=normalized_domain)
-            upsert_rollup_entry(
-                rows,
-                (bucket_start, "domain", normalized_domain),
-                RollupContribution(
-                    label=normalized_domain,
-                    tracked_subject_id=tracked_domain_subject_id,
-                    events_count=1,
-                    bytes_in=bytes_in,
-                    bytes_out=bytes_out,
-                ),
+            tracked_domain_subject = _find_tracked_subject(tracked_subjects, entity_type="domain", value=normalized_domain)
+            upsert_row(
+                bucket_start=bucket_start,
+                category="domain",
+                dimension_key=normalized_domain,
+                label=normalized_domain,
+                tracked_subject_id=tracked_domain_subject.id if tracked_domain_subject else None,
+                events_count=1,
+                bytes_in=bytes_in,
+                bytes_out=bytes_out,
             )
 
         peer_ip = dst_ip or src_ip
         if peer_ip:
-            tracked_destination_subject_id = _find_tracked_subject_id(tracked_subjects, entity_type="ip", value=peer_ip)
-            upsert_rollup_entry(
-                rows,
-                (bucket_start, "destination", peer_ip),
-                RollupContribution(
-                    label=peer_label or peer_ip,
-                    ip_address=peer_ip,
-                    tracked_subject_id=tracked_destination_subject_id,
-                    events_count=1,
-                    bytes_in=bytes_in,
-                    bytes_out=bytes_out,
-                ),
+            peer_label = None
+            if isinstance(domain_value, str) and domain_value.strip():
+                peer_label = domain_value.strip().lower()
+            else:
+                parsed_url = parsed.get("url")
+                if isinstance(parsed_url, str) and parsed_url.strip():
+                    peer_label = urlparse(parsed_url.strip()).hostname or peer_ip
+            tracked_destination_subject = _find_tracked_subject(tracked_subjects, entity_type="ip", value=peer_ip)
+            upsert_row(
+                bucket_start=bucket_start,
+                category="destination",
+                dimension_key=peer_ip,
+                label=peer_label or peer_ip,
+                ip_address=peer_ip,
+                tracked_subject_id=tracked_destination_subject.id if tracked_destination_subject else None,
+                events_count=1,
+                bytes_in=bytes_in,
+                bytes_out=bytes_out,
             )
 
         if source_device and source_device.lifecycle_state == "active":
-            tracked_device_subject_id = _find_tracked_subject_id(tracked_subjects, entity_type="device", value=str(source_device.id))
-            upsert_rollup_entry(
-                rows,
-                (bucket_start, "source_device", str(source_device.id)),
-                RollupContribution(
-                    label=_resolve_device_label(source_device),
-                    ip_address=source_device.ip_address,
-                    device_id=source_device.id,
-                    tracked_subject_id=tracked_device_subject_id,
-                    events_count=1,
-                    bytes_in=bytes_in,
-                    bytes_out=bytes_out,
-                ),
+            tracked_device_subject = _find_tracked_subject(tracked_subjects, entity_type="device", value=str(source_device.id))
+            upsert_row(
+                bucket_start=bucket_start,
+                category="source_device",
+                dimension_key=str(source_device.id),
+                label=_resolve_device_label(source_device),
+                ip_address=source_device.ip_address,
+                device_id=source_device.id,
+                tracked_subject_id=tracked_device_subject.id if tracked_device_subject else None,
+                events_count=1,
+                bytes_in=bytes_in,
+                bytes_out=bytes_out,
             )
 
     bucket_cursor = start
     while bucket_cursor <= end:
-        upsert_rollup_entry(rows, (bucket_cursor, "summary", "all"), RollupContribution())
+        upsert_row(bucket_start=bucket_cursor, category="summary", dimension_key="all")
         bucket_cursor += timedelta(hours=1)
 
     db.execute(
@@ -298,25 +324,26 @@ def refresh_network_firewall_hourly_rollups_for_range(
     )
     # Flush deletions before re-inserting the same unique keys in the refreshed window.
     db.flush()
-    db.add_all(
-        [
-            NetworkFirewallHourlyRollup(
-                bucket_start=entry["bucket_start"],
-                category=entry["category"],
-                dimension_key=entry["dimension_key"],
-                label=entry["label"],
-                ip_address=entry["ip_address"],
-                device_id=entry["device_id"],
-                tracked_subject_id=entry["tracked_subject_id"],
-                events_count=entry["events_count"],
-                allowed_events=entry["allowed_events"],
-                blocked_events=entry["blocked_events"],
-                bytes_in=entry["bytes_in"],
-                bytes_out=entry["bytes_out"],
-            )
-            for entry in rows.values()
-        ]
-    )
+    if rows:
+        db.add_all(
+            [
+                NetworkFirewallHourlyRollup(
+                    bucket_start=entry["bucket_start"],
+                    category=entry["category"],
+                    dimension_key=entry["dimension_key"],
+                    label=entry["label"],
+                    ip_address=entry["ip_address"],
+                    device_id=entry["device_id"],
+                    tracked_subject_id=entry["tracked_subject_id"],
+                    events_count=entry["events_count"],
+                    allowed_events=entry["allowed_events"],
+                    blocked_events=entry["blocked_events"],
+                    bytes_in=entry["bytes_in"],
+                    bytes_out=entry["bytes_out"],
+                )
+                for entry in rows.values()
+            ]
+        )
     db.commit()
     logger.info(
         "Network firewall hourly rollups refreshed; start=%s end=%s processed_events=%s rows=%s",
@@ -424,7 +451,7 @@ def build_network_statistics_summary_from_rollups(db: Session, *, window_hours: 
             blocked_events += row.blocked_events
             total_bytes_in += row.bytes_in
             total_bytes_out += row.bytes_out
-            bucket = _ensure_utc(row.bucket_start).astimezone(UTC).strftime("%d/%m %H:00")
+            bucket = _ensure_utc(row.bucket_start).astimezone(timezone.utc).strftime("%d/%m %H:00")
             timeline_map[bucket]["events_count"] += row.events_count
             timeline_map[bucket]["bytes_in"] += row.bytes_in
             timeline_map[bucket]["bytes_out"] += row.bytes_out
@@ -443,7 +470,13 @@ def build_network_statistics_summary_from_rollups(db: Session, *, window_hours: 
             continue
         if row.category == "domain":
             seen_domains.add(row.dimension_key)
-            _accumulate_rollup_traffic_entry(domains_map[row.dimension_key], row)
+            entry = domains_map[row.dimension_key]
+            entry["label"] = row.label or row.dimension_key
+            entry["events_count"] += row.events_count
+            entry["bytes_in"] += row.bytes_in
+            entry["bytes_out"] += row.bytes_out
+            entry["bytes_total"] += row.bytes_in + row.bytes_out
+            entry["tracked_subject_id"] = entry["tracked_subject_id"] or row.tracked_subject_id
             continue
         if row.category == "destination":
             if row.ip_address:
@@ -454,16 +487,26 @@ def build_network_statistics_summary_from_rollups(db: Session, *, window_hours: 
                 if peer_parsed and not (peer_parsed.is_private or peer_parsed.is_loopback or peer_parsed.is_link_local or peer_parsed.is_multicast):
                     external_peers.add(row.ip_address)
             entry = destinations_map[row.dimension_key]
-            _accumulate_rollup_traffic_entry(entry, row)
+            entry["label"] = row.label or row.dimension_key
             entry["ip_address"] = row.ip_address
+            entry["events_count"] += row.events_count
+            entry["bytes_in"] += row.bytes_in
+            entry["bytes_out"] += row.bytes_out
+            entry["bytes_total"] += row.bytes_in + row.bytes_out
+            entry["tracked_subject_id"] = entry["tracked_subject_id"] or row.tracked_subject_id
             continue
         if row.category == "source_device":
             if row.device_id:
                 source_devices_with_traffic.add(row.device_id)
             entry = sources_map[row.dimension_key]
-            _accumulate_rollup_traffic_entry(entry, row)
+            entry["label"] = row.label or row.dimension_key
             entry["ip_address"] = row.ip_address
             entry["device_id"] = row.device_id
+            entry["events_count"] += row.events_count
+            entry["bytes_in"] += row.bytes_in
+            entry["bytes_out"] += row.bytes_out
+            entry["bytes_total"] += row.bytes_in + row.bytes_out
+            entry["tracked_subject_id"] = entry["tracked_subject_id"] or row.tracked_subject_id
 
     return NetworkStatisticsSummary(
         window_hours=window_hours,

@@ -8,8 +8,13 @@ import { usePosteSelection } from "@/components/ruolo/solleciti/poste-selection"
 import { useBatchOverview } from "@/components/ruolo/solleciti/batch-overview";
 import { useSolleciti } from "@/components/ruolo/solleciti/workspace";
 
+// This suite characterizes the retained batch-history workflow; the default
+// year/account workspace has its own integration and browser tests.
+vi.mock("@/components/ruolo/solleciti/poste-workspace", () => ({ PosteWorkspace: ({ legacy }: { legacy: React.ReactNode }) => legacy }));
+
 const mocks = vi.hoisted(() => ({ session: vi.fn(), token: vi.fn(), list: vi.fn(), get: vi.fn(), confirm: vi.fn(), blob: vi.fn() }));
 const poste = vi.hoisted(() => ({
+  listPosteAccounts: vi.fn(), bindPosteAccount: vi.fn(),
   listPosteLots: vi.fn(), getPosteLot: vi.fn(), createPosteLot: vi.fn(), listPosteCandidates: vi.fn(), requestPosteJob: vi.fn(),
   updatePosteRecipient: vi.fn(), acceptPosteManualAddress: vi.fn(), cancelPosteItem: vi.fn(), getPosteItemDocument: vi.fn(),
 }));
@@ -53,6 +58,7 @@ beforeEach(() => {
   overview.getBatchOverview.mockResolvedValue([]);
   yearNotices.getYearStatus.mockReturnValue(new Promise(() => undefined));
   mocks.blob.mockReturnValue(new Promise(() => undefined));
+  poste.listPosteAccounts.mockResolvedValue([{ id: 1, label: "Account 1", username: "account-1", active: true }]);
   poste.listPosteLots.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 50 });
   poste.listPosteCandidates.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 50 });
   mocks.confirm.mockResolvedValue({ id: "confirmation-1", generation_id: "batch-1", generation_kind: "batch", review_digest: "b".repeat(64), input_basis: {}, identity_keys: ["a".repeat(64)], notice_numbers: [], confirmed_by: 1, confirmed_at: "2026-09-21T10:01:00Z" });
@@ -269,9 +275,11 @@ it("collects reminders from several batches and loads them on Poste", async () =
   expect(bar).toHaveTextContent("Anna Bianchi, Luca Verdi");
   expect(screen.getByRole("button", { name: "Carica su Poste (2)" })).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox", { name: "Titolo lotto Poste" }), { target: { value: "Solleciti 2021" } });
+  await waitFor(() => expect(within(screen.getByLabelText("Account Poste per la selezione")).getByRole("option", { name: /account-1/ })).toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText("Account Poste per la selezione"), { target: { value: "1" } });
   fireEvent.click(screen.getByRole("button", { name: "Carica su Poste (2)" }));
   expect(await screen.findByRole("region", { name: "Dettaglio lotto Poste" })).toBeVisible();
-  expect(poste.createPosteLot).toHaveBeenCalledWith("token", "Solleciti 2021", ["item-2", "item-3"]);
+  expect(poste.createPosteLot).toHaveBeenCalledWith("token", "Solleciti 2021", ["item-2", "item-3"], 1);
   expect(poste.getPosteLot).toHaveBeenCalledWith("token", "lot-1");
   expect(screen.getByRole("tab", { name: "Posta Online" })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("tab", { name: "Solleciti generati" }));
@@ -284,6 +292,8 @@ it.each([[new Error("Sollecito già in un lotto Poste attivo"), "già in un lott
   await openGenerated();
   fireEvent.click(screen.getByRole("checkbox", { name: "Seleziona per Posta Online" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Titolo lotto Poste" }), { target: { value: "Prova" } });
+  await waitFor(() => expect(within(screen.getByLabelText("Account Poste per la selezione")).getByRole("option", { name: /account-1/ })).toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText("Account Poste per la selezione"), { target: { value: "1" } });
   fireEvent.click(screen.getByRole("button", { name: "Carica su Poste (1)" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   expect(screen.getByRole("tab", { name: "Solleciti generati" })).toHaveAttribute("aria-selected", "true");
@@ -479,6 +489,26 @@ it("lists the first notices of a large batch and keeps its counters", async () =
   expect(within(screen.getByRole("button", { name: /Generati batch-2/ })).queryByText("2021")).toBeNull();
 });
 
+it("shows the saved Poste shipment on the generated notice card for a read-only operator", async () => {
+  const generated = generatedBatch();
+  mocks.session.mockReturnValue({ status: "ready", token: "token", currentUser: { role: "admin", enabled_modules: ["ruolo"] }, grantedSectionKeys: ["ruolo.tributi.view"] });
+  mocks.list.mockResolvedValue({ items: [generated], total: 1 });
+  mocks.get.mockResolvedValue(generated);
+  overview.getBatchOverview.mockResolvedValue([{ batch_id: "batch-2", items: [{
+    ...overviewRow("batch-2", "item-2").items[0],
+    poste_dispatches: [{ id: "shipment-1", notice_number: "02021000002", status: "sent", poste_draft_id: "POSTE-123", poste_status: "Accettato", draft_created_at: null, sent_at: "2026-11-03T10:00:00Z", tracking_number: "TRACK-123", poste_username: "synthetic-account", upload_requested_by_username: "synthetic-operator", updated_at: "2026-11-05T10:00:00Z" }],
+  }] }]);
+  render(<SollecitiPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /Generati batch-2/ }));
+  const history = await screen.findByRole("region", { name: "Storico Posta Online" });
+  expect(within(history).getByText("POSTE-123")).toBeVisible();
+  expect(within(history).getByText("TRACK-123")).toBeVisible();
+  expect(within(history).getByText("Spedito")).toBeVisible();
+  expect(screen.queryByRole("checkbox", { name: "Seleziona per Posta Online", exact: true })).toBeNull();
+  expect(poste.createPosteLot).not.toHaveBeenCalled();
+  expect(poste.requestPosteJob).not.toHaveBeenCalled();
+});
+
 it("refreshes the batch list and its summary after making the missing PDFs of a year", async () => {
   yearNotices.getYearStatus.mockResolvedValue({ year: 2021, total: 1, ready: 0, failed: [], missing: [{ label: "Anna Bianchi", avviso_ids: ["a1"] }] });
   yearNotices.generateYearNotices.mockResolvedValue({ batch_id: "batch-9", generated: 1, problems: [] });
@@ -553,7 +583,12 @@ it("opens only the first previews of a large batch", async () => {
   expect(screen.getAllByRole("button", { name: "Chiudi anteprima" })).toHaveLength(5);
   fireEvent.click(screen.getByRole("button", { name: "Anteprima avviso" }));
   expect(screen.getAllByRole("button", { name: "Chiudi anteprima" })).toHaveLength(6);
-  expect(mocks.blob).toHaveBeenLastCalledWith("/ruolo/tributi/solleciti/items/item-5/download", expect.objectContaining({ method: "GET" }));
+  await waitFor(() => {
+    expect(mocks.blob).toHaveBeenLastCalledWith(
+      "/ruolo/tributi/solleciti/items/item-5/download",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
 });
 
 it("selects and unselects a whole batch within the Poste cap", () => {

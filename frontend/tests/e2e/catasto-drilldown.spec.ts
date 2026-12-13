@@ -50,9 +50,9 @@ test("admin navigates catasto distretti -> distretto detail -> particella detail
 
   await workspace.waitForURL("**/catasto/particelle/**");
 
-  await expect(workspace.getByText("Utilizzatore / pagatore annualità")).toBeVisible();
-  await expect(workspace.getByText("Anomalie", { exact: true })).toBeVisible();
-  await expect(workspace.getByText("Storico", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Utenze irrigue" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Anomalie" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Storico catastale" })).toBeVisible();
 });
 
 test("admin navigates catasto distretti -> anomalie tab -> anomaly workspace", async ({ page }) => {

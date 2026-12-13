@@ -9,13 +9,16 @@ const mocks = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
 }));
 vi.mock("@/components/catasto/gis/use-territorio-unified-search", () => ({
-  useTerritorioUnifiedSearch: () => ({
+  useTerritorioUnifiedSearch: ({ onResultFocus }: { onResultFocus: (result: unknown) => void }) => ({
     query: "Arborea",
     results: [],
     busy: false,
     message: null,
     runSearch: mocks.runSearch,
-    selectResult: mocks.selectResult,
+    selectResult: (result: unknown) => {
+      mocks.selectResult(result);
+      onResultFocus(result);
+    },
     clear: mocks.clear,
     setQuery: mocks.setQuery,
     ...mocks.state,
@@ -74,5 +77,26 @@ describe("TerritorioUnifiedSearch", () => {
     expect(input.closest("div.fixed")).toHaveClass("sm:left-[calc(var(--gis-left,0px)+0.75rem)]", "sm:right-auto");
     fireEvent.click(toggle);
     expect(screen.queryByLabelText("Cerca nel GIS")).not.toBeInTheDocument();
+  });
+
+  test.each([
+    { kind: "particella", narrow: true, expanded: false },
+    { kind: "particella", narrow: false, expanded: true },
+    { kind: "comune", narrow: true, expanded: true },
+  ])("after focusing a $kind on a narrow=$narrow screen the search is expanded=$expanded", ({ kind, narrow, expanded }) => {
+    const result = { id: "result:1", kind, label: "Risultato", source: "GAIA" };
+    const onResultFocus = vi.fn();
+    mocks.state = { results: [result] };
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: narrow })));
+    try {
+      render(<TerritorioUnifiedSearch compact token="token" map={null} groups={[]} enabled={{}} onResultFocus={onResultFocus} />);
+      const toggle = screen.getByRole("button", { name: "Ricerca nel comprensorio" });
+      fireEvent.click(toggle);
+      fireEvent.click(screen.getByRole("button", { name: /Risultato/ }));
+      expect(onResultFocus).toHaveBeenCalledWith(result);
+      expect(toggle).toHaveAttribute("aria-expanded", String(expanded));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

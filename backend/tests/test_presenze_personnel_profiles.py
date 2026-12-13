@@ -14,6 +14,7 @@ from test_presenze_meal_vouchers import _record
 from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecord
 from app.modules.presenze.personnel_profile_models import PresenzePersonnelProfile
 from app.modules.presenze.services.gate_mobile_payloads import _gate_record_feature_values
+from app.modules.presenze.services.operai_daily_policy import AssignedDaySchedule
 from app.modules.presenze.services.operai_rules import resolve_operai_rule
 from app.modules.presenze.services.operai_schedule_policy import build_operai_day_policy
 from app.modules.presenze.services.personnel_profiles import (
@@ -79,7 +80,7 @@ def test_only_first_and_third_saturday_for_technicians(work_date, expected, sche
     assert rule.rule.operai_group == "tecnico_turnista"
     # A stale individual alternating-week template cannot turn 2/4/5 into workdays.
     assert individual_saturday_eligible(record, SimpleNamespace(is_active=True)) is False
-    policy = build_operai_day_policy(rule, record, [], [SimpleNamespace(start_time=None)], False)
+    policy = build_operai_day_policy(rule, record, [], AssignedDaySchedule(None, [SimpleNamespace(start_time=None)]), False)
     assert policy.rule.expected_minutes == expected
     assert policy.individual_saturday is False
 
@@ -249,6 +250,7 @@ def test_technician_shift_uses_inaz_theory_and_daily_export(code, minutes, worke
     )
 
     record = technician_day(code, minutes)
+    record.raw_payload_json["detail_time_slots"] = f"06:00 - {6 + minutes // 60:02}:00"
     punches = [SimpleNamespace(entry_time=time(6), exit_time=time(6 + worked // 60))]
     record.shift_punches = punches
     assert shift_worker_type(record) == "tecnico_turnista"
@@ -283,6 +285,8 @@ def test_ope_rest_revocation_missing_theory_and_short_shift():
     record.shift_worker_type = "telecontrollo"
     record.shift_worker_source = "gate"
     assert shift_worker_type(record) is None
+    record.shift_worker_type = "adduttore"
+    assert shift_worker_type(record) == "adduttore"
     record.schedule_code = "TELEC_1"
     record.shift_worker_type = "none"
     assert shift_worker_type(record) is None
@@ -300,7 +304,7 @@ def test_ope_rest_revocation_missing_theory_and_short_shift():
     quality = shift_quality(record, record.shift_punches)
     assert quality.status == "blocking" and quality.expected_minutes is None
     assert "Teorico INAZ mancante" in " ".join(quality.notes)
-    assert shift_meal_voucher(record) is False
+    assert shift_meal_voucher(record) is True  # effective attendance is independent of theory
     result = shift_classification(
         record,
         record.shift_punches,
@@ -314,7 +318,7 @@ def test_ope_rest_revocation_missing_theory_and_short_shift():
         and result.shift_ccnl is None
     )
     record.teo_minutes = 360
-    assert shift_meal_voucher(record) is False
+    assert shift_meal_voucher(record) is True
     record.personnel_profile = None
     record.shift_worker_type = "tecnico_turnista"
     assert shift_worker_type(record) is None

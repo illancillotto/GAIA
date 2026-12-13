@@ -278,3 +278,14 @@ def test_endpoint_requires_authentication():
     app.include_router(module_router)
     with TestClient(app) as client:
         assert client.get("/elaborazioni/sync-alerts").status_code == 401
+
+
+def test_hr_password_alert_does_not_expose_credential(db):
+    from app.modules.presenze.inaz_hr_models import InazHrCredential, mark_password_change
+
+    db.add(InazHrCredential(id=1, username="synthetic", password_encrypted="synthetic-secret"))
+    db.commit()
+    mark_password_change(db, "synthetic-secret")
+    (alert,) = collect_sync_alerts(db)
+    assert alert.service == "INAZ HR" and "cambio password" in alert.message
+    assert "synthetic" not in str(alert)

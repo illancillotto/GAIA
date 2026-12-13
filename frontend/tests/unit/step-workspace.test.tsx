@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ElaborazioniStepPage from "@/app/elaborazioni/step/page";
 import { StepContribuenteDetailPanel } from "@/components/elaborazioni/step/step-contribuente-detail";
 import { StepContribuentiPanel } from "@/components/elaborazioni/step/step-contribuenti-panel";
+import { StepCredentialSettings } from "@/components/elaborazioni/step/step-credential-settings";
 import { StepCredentialsPanel } from "@/components/elaborazioni/step/step-credentials-panel";
 import { StepJobsPanel } from "@/components/elaborazioni/step/step-jobs-panel";
 import { StepLinkAnomaliesPanel } from "@/components/elaborazioni/step/step-link-anomalies-panel";
@@ -180,9 +181,11 @@ beforeEach(() => {
 });
 
 describe("StepWorkspace", () => {
-  it("mostra overview, credenziali e job al super admin", async () => {
+  it("mostra overview, collegamento alle credenziali e job al super admin", async () => {
     render(<ElaborazioniStepPage />);
-    expect(await screen.findByText("STEP Consorzio")).toBeInTheDocument();
+    expect(await screen.findByText("#5 · Import archivio")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Credenziali STEP" })).toHaveAttribute("href", "/elaborazioni/settings#credenziali-step");
+    expect(apiMocks.listStepCredentials).not.toHaveBeenCalled();
     expect(screen.getByText("3354")).toBeInTheDocument();
     expect(screen.getByText("Worker pronto")).toBeInTheDocument();
     expect(polling.calls.at(-1)?.enabled).toBe(false);
@@ -193,19 +196,19 @@ describe("StepWorkspace", () => {
     apiMocks.getStepOverview.mockResolvedValue({ ...overview, ultimo_aggiornamento: null });
     render(<StepWorkspaceContent />);
     await waitFor(() => expect(apiMocks.getStepOverview).toHaveBeenCalled());
-    expect(screen.queryByText("Accesso portale STEP")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Credenziali STEP" })).not.toBeInTheDocument();
     expect(screen.getByText("Mai")).toBeInTheDocument();
     expect(apiMocks.listStepJobs).not.toHaveBeenCalled();
   });
 
   it("aggiorna in automatico con job attivi e registra le notifiche", async () => {
     apiMocks.listStepJobs.mockResolvedValue([job({ status: "processing" })]);
-    apiMocks.testStepCredential.mockResolvedValue({});
+    apiMocks.createStepJob.mockResolvedValue({});
     render(<StepWorkspaceContent />);
     expect(await screen.findByText("Worker in attività")).toBeInTheDocument();
     expect(polling.calls.at(-1)?.enabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Test login" }));
-    expect(await screen.findByText("Test login STEP accodato sul worker.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Avvia" }));
+    expect(await screen.findByText("Job STEP accodato sul worker.")).toBeInTheDocument();
   });
 
   it("mostra gli errori di caricamento e non renderizza senza token", async () => {
@@ -235,6 +238,47 @@ describe("StepWorkspace", () => {
   });
 });
 
+describe("StepCredentialSettings", () => {
+  it("accoda il test login e aggiorna l'esito nel tab Credenziali", async () => {
+    apiMocks.testStepCredential.mockResolvedValue(job({ id: 6, mode: "credential_test", status: "pending" }));
+    render(<StepCredentialSettings />);
+    expect(await screen.findByText("STEP Consorzio")).toBeInTheDocument();
+    expect(polling.calls.at(-1)?.enabled).toBe(false);
+
+    apiMocks.listStepJobs.mockResolvedValue([job({ id: 6, mode: "credential_test", status: "pending" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Test login" }));
+    expect(await screen.findByText("Test login STEP #6 · In coda")).toBeInTheDocument();
+    expect(apiMocks.testStepCredential).toHaveBeenCalledWith("token", 1);
+    expect(screen.getByText("Test login STEP accodato sul worker.")).toBeInTheDocument();
+    expect(polling.calls.at(-1)?.enabled).toBe(true);
+
+    apiMocks.listStepJobs.mockResolvedValue([job({ id: 6, mode: "credential_test", result_json: { ok: true } })]);
+    await act(async () => polling.calls.at(-1)?.callback());
+    expect(screen.getByText("Login verificato")).toBeInTheDocument();
+    expect(polling.calls.at(-1)?.enabled).toBe(false);
+
+    apiMocks.listStepJobs.mockResolvedValue([job({ id: 7, mode: "credential_test", status: "failed", error_detail: "Accesso rifiutato" })]);
+    await act(async () => polling.calls.at(-1)?.callback());
+    expect(screen.getByRole("alert")).toHaveTextContent("Accesso rifiutato");
+  });
+
+  it("mostra gli errori di caricamento delle credenziali", async () => {
+    apiMocks.listStepCredentials.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce("x");
+    const first = render(<StepCredentialSettings />);
+    expect(await screen.findByText("offline")).toBeInTheDocument();
+    first.unmount();
+    render(<StepCredentialSettings />);
+    expect(await screen.findByText("Errore caricamento credenziali STEP")).toBeInTheDocument();
+  });
+
+  it("non carica credenziali senza token", () => {
+    auth.token = null;
+    const { container } = render(<StepCredentialSettings />);
+    expect(container).toBeEmptyDOMElement();
+    expect(apiMocks.listStepCredentials).not.toHaveBeenCalled();
+  });
+});
+
 describe("StepCredentialsPanel", () => {
   it("salva, testa, attiva e cancella le credenziali", async () => {
     const onChanged = vi.fn().mockResolvedValue(undefined);
@@ -251,6 +295,7 @@ describe("StepCredentialsPanel", () => {
       />,
     );
     expect(screen.getByText("rifiutata")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Nuova credenziale STEP"));
     fireEvent.submit(screen.getByRole("button", { name: "Salva credenziale" }).closest("form")!);
     expect(apiMocks.createStepCredential).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Etichetta"), { target: { value: " STEP 2 " } });
@@ -282,6 +327,51 @@ describe("StepCredentialsPanel", () => {
     await waitFor(() => expect(onError).toHaveBeenCalledWith("Operazione credenziale STEP non riuscita"));
     rerender(<StepCredentialsPanel credentials={[]} onChanged={vi.fn()} onError={onError} token="token" />);
     expect(screen.getByText("Nessuna credenziale STEP")).toBeInTheDocument();
+  });
+
+  it("modifica i dati della stessa credenziale senza mostrare la password salvata", async () => {
+    const onChanged = vi.fn().mockResolvedValue(undefined);
+    apiMocks.updateStepCredential.mockResolvedValue(credential());
+    render(<StepCredentialsPanel credentials={[credential()]} onChanged={onChanged} onError={vi.fn()} token="token" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Modifica" }));
+    expect(screen.getByText("Modifica credenziale #1").closest("details")).toHaveAttribute("open");
+    expect(screen.getByLabelText("Etichetta")).toHaveValue("STEP Consorzio");
+    expect(screen.getByLabelText("Utente STEP")).toHaveValue("utente");
+    expect(screen.getByLabelText("Password STEP")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Utente STEP"), { target: { value: "  accesso  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Aggiorna credenziale" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith("Credenziale STEP salvata."));
+    expect(apiMocks.updateStepCredential).toHaveBeenLastCalledWith("token", 1, {
+      label: "STEP Consorzio", username: "accesso", password: undefined,
+    });
+    expect(screen.getByText("Nuova credenziale STEP").closest("details")).not.toHaveAttribute("open");
+    expect(apiMocks.createStepCredential).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Modifica" }));
+    fireEvent.change(screen.getByLabelText("Password STEP"), { target: { value: "nuova-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aggiorna credenziale" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
+    expect(apiMocks.updateStepCredential).toHaveBeenLastCalledWith("token", 1, {
+      label: "STEP Consorzio", username: "utente", password: "nuova-password",
+    });
+  });
+
+  it("scarta le modifiche quando si annulla o si elimina la credenziale in modifica", async () => {
+    const onChanged = vi.fn().mockResolvedValue(undefined);
+    apiMocks.deleteStepCredential.mockResolvedValue(undefined);
+    render(<StepCredentialsPanel credentials={[credential()]} onChanged={onChanged} onError={vi.fn()} token="token" />);
+    fireEvent.click(screen.getByRole("button", { name: "Modifica" }));
+    fireEvent.change(screen.getByLabelText("Password STEP"), { target: { value: "da-scartare" } });
+    fireEvent.click(screen.getByRole("button", { name: "Annulla modifica" }));
+    expect(screen.getByLabelText("Password STEP")).toHaveValue("");
+    expect(apiMocks.updateStepCredential).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Modifica" }));
+    fireEvent.click(screen.getByRole("button", { name: "Elimina" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(null));
+    expect(apiMocks.deleteStepCredential).toHaveBeenCalledWith("token", 1);
+    expect(screen.getByText("Nuova credenziale STEP").closest("details")).not.toHaveAttribute("open");
   });
 });
 

@@ -160,3 +160,18 @@ it("reports read failures and can reload the batch", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Ricarica importazione" }));
   await screen.findByText("Riga 3 | CUM");
 });
+
+it("prepares the 2023 acts and filters their rows by anomaly", async () => {
+  batch = { ...batch, source: "atti_2023", summary: { ...batch.summary, ignored_reasons: { senza_numero: 11 },
+    anomalies: { avviso_2018_non_presente: 2, contribuente_non_trovato: 1, codice_nuovo: 1 } } };
+  render(<ImportWorkspace token="token" canEdit onSelect={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("CSV Atti 2023 (ruoli 2018-2020)"), { target: { files: [new File(["x"], "atti.csv")] } });
+  fireEvent.submit(screen.getByRole("form", { name: "Prepara anteprima Atti 2023" }));
+  expect(await screen.findByText("Escluse, senza numero: 11")).toBeVisible();
+  expect(writes[0].path).toMatch(/\/atti-2023$/);
+  const filter = screen.getByLabelText("Anomalia");
+  expect(within(filter).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Tutte", "Avviso 2018 non presente in GAIA (2)", "Contribuente non trovato in GAIA (1)", "codice_nuovo (1)"]);
+  fireEvent.change(filter, { target: { value: "avviso_2018_non_presente" } });
+  await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("page=1&page_size=10&review=all&anomaly=avviso_2018_non_presente"))).toBe(true));
+});

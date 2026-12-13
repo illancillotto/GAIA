@@ -171,34 +171,24 @@ function SidebarContent({
       </div>
 
       <div className="border-t border-gray-100 px-4 py-3">
-        {canManageGaiaUsers ? (
+        {canManageGaiaUsers && currentModuleKey !== "gaia" ? (
           <div className="mb-3 border-b border-gray-100 pb-3">
             <p className="pb-1 text-[10px] font-medium uppercase tracking-widest text-gray-600">
               Amministrazione
             </p>
             <Link
               href="/gaia/users"
-              className={cn(
-                "flex items-center gap-2 rounded-lg px-2 py-2 text-sm transition-colors",
-                pathname === "/gaia/users" || pathname.startsWith("/gaia/users/")
-                  ? "bg-[#EAF3E8] font-medium text-[#1D4E35]"
-                  : "text-gray-500 hover:bg-gray-50 hover:text-gray-800",
-              )}
+              className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-800"
             >
               <UserIcon className="h-4 w-4 shrink-0" />
               <span className="flex-1">Utenti GAIA</span>
             </Link>
             <Link
               href="/gaia/users/operatori-cruscotto"
-              className={cn(
-                "mt-1 flex items-center gap-2 rounded-lg px-2 py-2 text-sm transition-colors",
-                pathname === "/gaia/users/operatori-cruscotto" || pathname.startsWith("/gaia/users/operatori-cruscotto/")
-                  ? "bg-[#EAF3E8] font-medium text-[#1D4E35]"
-                  : "text-gray-500 hover:bg-gray-50 hover:text-gray-800",
-              )}
+              className="mt-1 flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-800"
             >
               <UserIcon className="h-4 w-4 shrink-0" />
-              <span className="flex-1">Cruscotto operatori</span>
+              <span className="flex-1">Cruscotto operatori (Dati WhiteCompany)</span>
             </Link>
           </div>
         ) : null}

@@ -17,6 +17,7 @@ from app.modules.presenze.models import (
     PresenzeDailyPunch,
     PresenzeDailyRecord,
 )
+from app.modules.presenze.services.impiegati_pending_overtime import effective_inaz_mpe_minutes
 
 MONTHS_IT = [
     "Gennaio",
@@ -256,7 +257,7 @@ def effective_extra_minutes(record: PresenzeDailyRecord) -> int:
         if record.override_straordinario_minutes is not None
         else record.straordinario_minutes or 0
     )
-    effective_mpe = record.override_mpe_minutes if record.override_mpe_minutes is not None else record.mpe_minutes or 0
+    effective_mpe = record.override_mpe_minutes if record.override_mpe_minutes is not None else effective_inaz_mpe_minutes(record) or 0
     return effective_straordinario + effective_mpe
 
 

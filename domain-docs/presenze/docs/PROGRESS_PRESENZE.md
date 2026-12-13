@@ -1,5 +1,10 @@
 ## Stato corrente dopo le slice turnisti — 2026-10-05
 
+## Pilota query HR · dicembre 2026
+
+Il worker Presenze può acquisire i rapporti in forza e un campione di cartellini con le SELECT ComSql del progetto INAZ. Il vault GAIA gestisce una credenziale HR dedicata accessibile al super amministratore. Il pilota si avvia manualmente, salva ottobre e novembre separatamente e non pubblica dati su GATE. [Runbook](INAZ_HR_QUERY_WORKER.md).
+
+
 Ciclo turnisti: ratchet0finding;1097backend,3829frontend e3Chromium PASS;
 coverage100% sui runtime modificati. Gate globale ancoraFAIL per8finding Wiki
 unrelated; nessun commit/deploy. [Report slice](TURNISTI_COMPLEXITY_SLICES_2026-10-05.md).
@@ -1039,3 +1044,14 @@ Dettagli, backup, override operativo e matrice test: `GATE_MEAL_VOUCHER_ENTRY.md
 Il 2026-10-05 sono state rimosse le19regressioni del ciclo, senza cambiare
 baseline/soglie. Risultati e stato corrente: [report slice](TURNISTI_COMPLEXITY_SLICES_2026-10-05.md).
 Gli esiti precedenti restano storici; il gate globale include lavoro Wiki unrelated.
+
+
+## Riconciliazione query INAZ ↔ scraper — 2026-12-09
+
+- [x] Cataloghi `orari.sql` e `causali.sql`; comando `inaz_hr_reconciliation --month`.
+- [x] Report privato: identità, giornate, stato, orario, causale → campo minuti.
+- [x] Test SQLite e servizio ComSql simulato; coverage statement/branch 100% sui moduli toccati.
+- [x] Policy con `pr_orari`, overlay `gaia-ricon-presenze-worker:d23ef506`, ottobre riconciliato il 2026-12-09.
+- [ ] Verifica sul cartellino e tabella causale → campo approvata.
+
+Dettagli: [INAZ_RICONCILIAZIONE_OTTOBRE_2026.md](INAZ_RICONCILIAZIONE_OTTOBRE_2026.md).

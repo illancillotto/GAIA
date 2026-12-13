@@ -1,0 +1,201 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { pecStatus } from "@/components/ruolo/scarichi/pec-status";
+import { SendStep } from "@/components/ruolo/scarichi/wizard-send";
+import type { DispatchRow, ScarichiNotice } from "@/types/ruolo-scarichi";
+
+const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), readScarichiPdf: vi.fn(), previewScarichi: vi.fn() }));
+const comm = vi.hoisted(() => ({ communications: vi.fn(), uploadAttachment: vi.fn() }));
+vi.mock("@/lib/ruolo-scarichi-api", () => api);
+vi.mock("@/lib/communications-api", () => comm);
+vi.mock("@/components/communications/pdf-viewer", () => ({
+  CommunicationPdfViewer: ({ part, onRendered }: { part: { filename: string }; onRendered: (ok: boolean) => void }) => {
+    useEffect(() => onRendered(true), [onRendered]);
+    return <p>{part.filename}</p>;
+  },
+}));
+
+const REVIEW = { category: "privato" as const, subject_id: null, pec: "a@pec.example.org", utenze_pec: null, utenze_email: null, address: null, checks: [] };
+const notice = (id: string, name: string, extra: Partial<ScarichiNotice> = {}): ScarichiNotice => ({
+  id, name, notice_number: `2024-${id}`, register_document_id: null, tax_code: `CF-${id}`, total: "10", status: "final", sha256: "x",
+  protocol_reference: "P1", cancel_reason: null, positions: [{ year: 2024, amount: "10" }], review: REVIEW, ...extra,
+});
+const dispatch = (id: string, extra: Partial<DispatchRow> = {}): DispatchRow => ({ notice_id: id, message: null, poste: null, blocker: null, ...extra });
+const message = (id: string, extra = {}) => ({
+  id: `m-${id}`, source_entity_id: id, channel: "pec", account_id: "a", sender: "tributi@pec.example.org", recipient: `${id}@pec.example.org`, subject: "Avviso", body: "Spett.le",
+  state: "draft", version: 1, notice_number: `2024-${id}`, attachments: [{ id: `p-${id}`, filename: "avviso.pdf" }, { id: `q-${id}`, filename: "planimetria.pdf" }], ...extra,
+});
+const ACCESS = { token: "t", canManage: true, canApprove: true };
+
+let overview: { message_saved: boolean; items: DispatchRow[] };
+let items: ScarichiNotice[];
+
+beforeEach(() => {
+  items = [notice("b", "Bianchi"), notice("a", "Abate"), notice("d", "Bozza", { status: "draft" })];
+  overview = { message_saved: true, items: [dispatch("a"), dispatch("b")] };
+  api.readScarichi.mockImplementation(async () => overview);
+  api.sendScarichi.mockImplementation(async (_token: string, method: string, path: string) => (method === "POST" ? message(path.split("/")[2]) : {}));
+  comm.communications.mockImplementation(async (_token: string, path: string) => {
+    const id = path.split("/")[2].replace("m-", "");
+    return path.endsWith("/approve") ? message(id, { state: "approved" }) : message(id);
+  });
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+function show(access = ACCESS) {
+  const onChange = vi.fn();
+  const back = vi.fn();
+  const view = render(<SendStep access={access} notices={items} revision={0} onChange={onChange} back={back} />);
+  const refresh = () => view.rerender(<SendStep access={access} notices={items} revision={1} onChange={onChange} back={back} />);
+  return { onChange, back, refresh };
+}
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const openFirst = async () => fireEvent.click((await screen.findAllByRole("button", { name: "Scrivi PEC" }))[0]);
+const dialog = (name: string) => screen.findByRole("dialog", { name: `Scrivi PEC ${name}` });
+
+describe("stato dell'invio", () => {
+  it.each([
+    [undefined, {}, "Stato non disponibile", false],
+    [dispatch("a"), {}, "Pronto", true],
+    [dispatch("a"), { protocol_reference: null }, "Manca il protocollo", true],
+    [dispatch("a", { message: { id: "m", state: "ready" } }), {}, "PEC scritta, da inviare", true],
+    [dispatch("a", { message: { id: "m", state: "failed" } }), {}, "Invio non riuscito", true],
+    [dispatch("a", { message: { id: "m", state: "delivered" } }), {}, "PEC consegnata", false],
+    [dispatch("a", { message: { id: "m", state: "altro" } }), {}, "altro", false],
+    [dispatch("a", { poste: "sent" }), {}, "Raccomandata inviata", false],
+    [dispatch("a", { poste: "draft_created" }), {}, "Raccomandata in preparazione", false],
+    [dispatch("a", { blocker: "diverse" }), {}, "PEC da decidere", false],
+    [dispatch("a", { blocker: "manca" }), { review: { ...REVIEW, pec: null } }, "Da raccomandata", false],
+  ])("%#: riconosce il caso", (row, extra, label, writable) => {
+    expect(pecStatus(notice("a", "Abate", extra), row as DispatchRow | undefined)).toMatchObject({ label, writable });
+  });
+});
+
+describe("Invio", () => {
+  it("lists the final notices and sends one PEC after a confirmation", async () => {
+    const { onChange } = show();
+    expect(await screen.findByText("Avvisi inviati: 0 di 2")).toBeInTheDocument();
+    expect(screen.getAllByRole("row")[1]).toHaveTextContent("Abate");
+    expect(api.sendScarichi).not.toHaveBeenCalled();
+    await openFirst();
+    const box = await dialog("Abate");
+    expect(await within(box).findByText("a@pec.example.org")).toBeInTheDocument();
+    expect(within(box).getByText("planimetria.pdf")).toBeInTheDocument();
+    expect(api.sendScarichi).toHaveBeenCalledWith("t", "POST", "/notices/a/pec", { channel: "pec" });
+    click("Invia PEC");
+    expect(screen.getByRole("group", { name: "Conferma invio" })).toHaveTextContent("1 allegati");
+    click("No, torna al testo");
+    click("Invia PEC");
+    expect(comm.communications).not.toHaveBeenCalled();
+    onChange.mockClear();
+    click("Sì, invia la PEC");
+    expect(await within(box).findByText(/Puoi passare all'avviso successivo/)).toBeInTheDocument();
+    expect(comm.communications.mock.calls.map((call) => call[1])).toEqual(["/messages/m-a/approve", "/messages/m-a/dispatch"]);
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    click("Avviso successivo");
+    expect(await dialog("Bianchi")).toBeInTheDocument();
+    expect(await screen.findByText("b@pec.example.org")).toBeInTheDocument();
+    click("Chiudi");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does not approve twice when only the dispatch failed", async () => {
+    show();
+    await openFirst();
+    await screen.findByText("a@pec.example.org");
+    comm.communications.mockResolvedValueOnce(message("a", { state: "approved" })).mockRejectedValueOnce(new Error("Coda ferma"));
+    click("Invia PEC");
+    click("Sì, invia la PEC");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Coda ferma");
+    click("Sì, invia la PEC");
+    await screen.findByText(/Puoi passare/);
+    expect(comm.communications.mock.calls.map((call) => call[1].split("/")[3])).toEqual(["approve", "dispatch", "dispatch"]);
+  });
+
+  it("changes the text for one payer only and never loses it by mistake", async () => {
+    show();
+    await openFirst();
+    const box = await dialog("Abate");
+    fireEvent.change(await within(box).findByLabelText("Oggetto"), { target: { value: "Oggetto nuovo" } });
+    fireEvent.change(within(box).getByLabelText("Testo"), { target: { value: "Testo nuovo" } });
+    expect(within(box).getByRole("button", { name: "Invia PEC" })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Testo non salvato");
+    comm.communications.mockResolvedValueOnce(message("a", { version: 2, subject: "Oggetto nuovo", body: "Testo nuovo" }));
+    click("Salva le modifiche");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Invia PEC" })).toBeEnabled());
+    expect(comm.communications).toHaveBeenCalledWith("t", "/messages/m-a", expect.objectContaining({ subject: "Oggetto nuovo", expected_version: 1 }), "PATCH");
+    fireEvent.change(within(box).getByLabelText("Oggetto"), { target: { value: "Altro" } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("asks for the protocol first", async () => {
+    items = [notice("a", "Abate", { protocol_reference: null })];
+    const { onChange, refresh } = show();
+    await openFirst();
+    const box = await dialog("Abate");
+    expect(box).toHaveTextContent("senza protocollo");
+    expect(within(box).getByRole("button", { name: "Avviso successivo" })).toBeDisabled();
+    expect(api.sendScarichi).not.toHaveBeenCalled();
+    fireEvent.change(within(box).getByLabelText("Protocollo (numero e data)"), { target: { value: " 123 del 2026 " } });
+    api.sendScarichi.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("Manca il messaggio PEC"));
+    fireEvent.submit(within(box).getByRole("form", { name: "Protocollo" }));
+    expect(await within(box).findByRole("alert")).toHaveTextContent("Manca il messaggio PEC");
+    expect(api.sendScarichi).toHaveBeenCalledWith("t", "PUT", "/notices/a/protocol", { reference: "123 del 2026" });
+    expect(onChange).toHaveBeenCalled();
+    items = [notice("a", "Abate", { protocol_reference: "123 del 2026" })];
+    refresh();
+    click("Scrivi la PEC");
+    expect(await within(box).findByText("a@pec.example.org")).toBeInTheDocument();
+  });
+
+  it("reopens a written PEC and can start again from the common message", async () => {
+    overview.items = [dispatch("a", { message: { id: "m-a", state: "draft" } }), dispatch("b", { message: { id: "m-b", state: "failed" } })];
+    show();
+    await openFirst();
+    await screen.findByText("a@pec.example.org");
+    expect(comm.communications).toHaveBeenCalledWith("t", "/messages/m-a");
+    expect(api.sendScarichi).not.toHaveBeenCalled();
+    click("Riparti dal messaggio comune");
+    await waitFor(() => expect(api.sendScarichi).toHaveBeenCalledWith("t", "POST", "/notices/a/pec", { channel: "pec" }));
+    expect(comm.communications).toHaveBeenCalledWith("t", "/messages/m-a/cancel", { expected_version: 1 }, "POST");
+    await screen.findByText("a@pec.example.org");
+    click("Avviso successivo");
+    await waitFor(() => expect(api.sendScarichi).toHaveBeenCalledWith("t", "POST", "/notices/b/pec", { channel: "pec" }));
+  });
+
+  it("never shows under a notice the message of another one", async () => {
+    api.sendScarichi.mockResolvedValue(message("b"));
+    show();
+    await openFirst();
+    const box = await dialog("Abate");
+    await waitFor(() => expect(within(box).getByRole("button", { name: "Scrivi la PEC" })).toBeInTheDocument());
+    expect(screen.queryByText("b@pec.example.org")).not.toBeInTheDocument();
+  });
+
+  it("only reads without the approval permission, the common message or the state", async () => {
+    overview = { message_saved: false, items: [dispatch("a", { message: { id: "m-a", state: "delivered" } }), dispatch("b", { blocker: "PEC da decidere" })] };
+    const { back, onChange } = show();
+    expect(await screen.findByText(/Manca il messaggio PEC/)).toBeInTheDocument();
+    expect(screen.getByText("Avvisi inviati: 1 di 2")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ricevute" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m-a");
+    expect(screen.queryByRole("button", { name: "Scrivi PEC" })).not.toBeInTheDocument();
+    click("Indietro"); click("Aggiorna lo stato");
+    expect(back).toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalled();
+    cleanup();
+    overview = { message_saved: true, items: [dispatch("a")] };
+    show({ ...ACCESS, canApprove: false });
+    expect(await screen.findByText(/serve il permesso di approvazione/)).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Scrivi PEC" })).not.toBeInTheDocument();
+    cleanup();
+    api.readScarichi.mockRejectedValue(new Error("Servizio fermo"));
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Servizio fermo");
+  });
+});

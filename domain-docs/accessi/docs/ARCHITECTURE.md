@@ -107,3 +107,56 @@ nel modulo canonico. Contratto e verifiche in
 - export strutturati
 - osservabilita applicativa e metriche
 - scheduling e retry della live sync via SSH
+
+## Collegamenti fra Utenti GAIA e Cruscotto operatori — 2026-12-11
+
+Le due pagine restano separate: `/gaia/users` gestisce gli account applicativi,
+`/gaia/users/operatori-cruscotto` (etichetta "Cruscotto operatori (Dati
+WhiteCompany)") consulta gli operatori WhiteCompany.
+
+- `/gaia/users?userId=<id>` apre la scheda dell'utente, se gestibile da chi naviga.
+- `/gaia/users/operatori-cruscotto?operatorId=<uuid>` apre la scheda dell'operatore.
+- Il legame usa solo `wc_operator.gaia_user_id`, gia esposto come
+  `gate_mobile_console.operator_id`; parametri sconosciuti sono ignorati.
+- Il link verso il cruscotto e visibile solo ad `admin` e `super_admin`.
+
+I link sono in `operator-links.tsx` e nella scheda operatore; gli elementi comuni
+(ricerca, viste rapide, schede, apertura da URL) in `directory-ui.tsx`.
+
+### Pagina Utenti GAIA (2026-12-11)
+
+`/gaia/users` e un elenco a tutta larghezza con ricerca, filtri per ruolo e
+modulo e viste rapide con conteggio (tutti, attivi, inattivi, online ora, attivi
+mai entrati). Creazione e modifica si aprono in un pannello laterale.
+
+- **Nuovo utente**: si sceglie tra email di attivazione e password impostata
+  dall'amministratore. Non si puo creare un account senza nessuna delle due:
+  il backend lo lascerebbe inattivo e senza credenziali note. Se l'email non
+  parte, l'utente resta creato e la scheda si apre per reinviarla.
+- **Scheda utente**: Profilo, Moduli e permessi, Attivita, Collegamenti. Un solo
+  pulsante salva profilo, moduli e permessi di sezione: prima gli override
+  (`/admin/users/{id}/permissions`), poi l'utente. Le due chiamate non sono
+  atomiche: se la seconda fallisce, i permessi sono gia salvati.
+- La chiusura con modifiche in sospeso chiede conferma.
+- Le schede restano montate: la password QGIS e mostrata una sola volta e non
+  deve andare persa cambiando scheda.
+
+Stato e caricamento sono in `use-users-directory.ts` e `use-user-editor.ts`;
+modello, filtri e payload in `user-model.ts`. API e autorizzazioni invariate.
+
+### Pagina Cruscotto operatori (2026-12-11)
+
+Stessa struttura di Utenti GAIA: elenco con ricerca, filtri per ruolo e
+collegamento, viste rapide con conteggio (tutti, attivi, disabilitati, da
+verificare) e scheda laterale in sola lettura con Riepilogo, Giornaliere, Mezzi,
+Dotazioni e Rete. Senza `operatorId` nell'URL non si apre nessuna scheda e non
+si carica alcun dettaglio.
+
+"Da verificare" riguarda solo operatori attivi ed elenca: utente GAIA mancante o
+inattivo, giornaliere non collegate, navigazione bloccata. L'assenza di
+dispositivi di rete o di carta carburante non e un'anomalia: si legge nella
+colonna Collegamenti. Un operatore disabilitato si riconosce dallo stato.
+
+I collegamenti usano solo l'identita canonica GAIA. Modello e filtri in
+`operatori-cruscotto/operator-model.ts`, caricamento in `use-operators.ts`.
+API e autorizzazioni invariate.

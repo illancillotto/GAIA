@@ -8,17 +8,20 @@ from sqlalchemy.orm import object_session
 from app.modules.presenze.models import PresenzeDailyPunch, PresenzeDailyRecord
 from app.modules.presenze.services.inaz_absences import covered_inaz_absence_minutes
 from app.modules.presenze.services.personnel_profiles import technician_shift_type
+from app.modules.presenze.services.punch_time_order import time_ordered_punches
 from app.modules.presenze.services.shift_assignments import shift_assignment_values
-from app.modules.presenze.services.shift_ccnl import shift_ccnl_assessment, shift_ccnl_breakdown
+from app.modules.presenze.services.shift_ccnl import shift_ccnl_assessment
 from app.modules.presenze.services.shift_daily_policy import (
+    shift_accounted_classification,
     shift_countable_limit,
     shift_ordinary_limit,
     shift_quality_values,
     shift_voucher_worked_minutes,
-    shift_work_totals,
 )
+from app.modules.presenze.services.shift_repeated_punches import without_repeated_punches
+from app.modules.presenze.services.shift_voucher_policy import shift_voucher_profile
 
-SHIFT_WORKER_TYPES = {"acquaiolo", "telecontrollo", "tecnico_turnista"}
+SHIFT_WORKER_TYPES = {"acquaiolo", "adduttore", "telecontrollo", "tecnico_turnista"}
 SHIFT_EXPECTED_MINUTES = 420
 REST_CODES = {"SAB", "DOM", "RIPTURN", "SMONTO"}
 
@@ -32,7 +35,7 @@ def shift_punch_intervals(punches):
     if not punches:
         return None
     intervals = []
-    for punch in punches:
+    for punch in time_ordered_punches(without_repeated_punches(punches)):
         interval = _shift_punch_interval(punch, intervals)
         if interval is None:
             return None
@@ -75,7 +78,7 @@ def record_shift_punches(record):
 
 def shift_meal_voucher(record):
     return (
-        shift_worker_type(record) is not None
+        shift_voucher_profile(record)
         and record.work_date >= date(2026, 8, 26)
         and shift_voucher_worked_minutes(record) >= SHIFT_EXPECTED_MINUTES
         and not shift_voucher_travel_review(record)
@@ -89,9 +92,9 @@ def shift_voucher_travel_review(record):
 
 
 def shift_quality(record, punches):
-    from app.modules.presenze.services.operational_quality import OperaiOperationalQuality
+    from app.modules.presenze.services.adduttore_shift import adduttore_shift_quality
 
-    return OperaiOperationalQuality(**shift_quality_values(record, punches))
+    return adduttore_shift_quality(shift_quality_values(record, punches), record, punches)
 
 
 def shift_classification(
@@ -99,10 +102,8 @@ def shift_classification(
 ):
     from app.modules.presenze.services.day_classification import DayClassification
 
-    worked, ordinary, extra, limit = shift_work_totals(record, punches)
-    intervals = (shift_punch_intervals(punches) or []) if worked is not None else []
     days = calendar if calendar is not None else [special_day, special_day]
-    counts = shift_ccnl_breakdown(intervals, days, limit)
+    counts, ordinary, extra, attested = shift_accounted_classification(record, punches, days)
     (
         _day,
         festive,
@@ -119,7 +120,7 @@ def shift_classification(
         extra_minutes=extra,
         holiday_kind=holiday_kind,
         grants_recovery_day=grants_recovery_day,
-        source="shift-ccnl-v2",
+        source=_shift_classification_source(attested),
         night_minutes=night + festive_night + extra_night + extra_festive_night,
         festive_minutes=festive + extra_festive,
         festive_night_minutes=festive_night + extra_festive_night,
@@ -132,10 +133,13 @@ def shift_classification(
         shift_festive_day_minutes=festive,
         shift_festive_night_minutes=festive_night,
         shift_calendar=days if calendar is not None else None,
-        shift_ccnl=shift_ccnl_assessment(counts, calendar is not None)
-        if worked is not None
-        else None,
+        shift_overtime_attested=attested,
+        shift_ccnl=shift_ccnl_assessment(counts, calendar is not None) if ordinary is not None else None,
     )
+
+
+def _shift_classification_source(attested):
+    return "shift-ccnl-v4" if attested else "shift-ccnl-v2"
 
 
 def shift_covered_absence_minutes(record):

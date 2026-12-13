@@ -17,10 +17,17 @@ const ADE_RUN_PHASE_LABELS: Record<string, string> = {
   failed: "Fallito",
 };
 
+type AdeReportState = {
+  report: AdeAlignmentReportResponse | null;
+  loading: boolean;
+  error: string | null;
+  loadReport: (runId: string) => void;
+};
+
 type AdeAlignmentPanelProps = {
   isDark: boolean;
   adeRunStatus: AdeWfsRunStatusResponse | null;
-  adeReport: AdeAlignmentReportResponse | null;
+  adeReport: AdeReportState;
 };
 
 type AdeThemeProps = {
@@ -144,9 +151,7 @@ function AdeReportSamples({ report }: { report: AdeAlignmentReportResponse }) {
   );
 }
 
-function AdeReportSummary({ report }: { report: AdeAlignmentReportResponse | null }) {
-  if (!report) return null;
-
+function AdeReportSummary({ report }: { report: AdeAlignmentReportResponse }) {
   return (
     <div className="mt-3 space-y-3">
       <AdeReportCounters report={report} />
@@ -163,12 +168,31 @@ function AdeReportSummary({ report }: { report: AdeAlignmentReportResponse | nul
   );
 }
 
+function AdeReportSection({ adeRunStatus, adeReport }: Omit<AdeAlignmentPanelProps, "isDark">) {
+  if (adeReport.report) return <AdeReportSummary report={adeReport.report} />;
+  if (adeRunStatus?.status !== "completed") return null;
+
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        onClick={() => adeReport.loadReport(adeRunStatus.run_id)}
+        disabled={adeReport.loading}
+        className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-50 disabled:cursor-wait disabled:opacity-70"
+      >
+        {adeReport.loading ? "Calcolo differenze in corso..." : "Mostra report differenze"}
+      </button>
+      {adeReport.error ? <div role="alert" className="mt-2 text-[11px] text-rose-700">{adeReport.error}</div> : null}
+    </div>
+  );
+}
+
 export default function AdeAlignmentPanel({ isDark, adeRunStatus, adeReport }: AdeAlignmentPanelProps) {
   return (
     <div className={`rounded-2xl border p-3 ${isDark ? "border-white/15 bg-white/10" : "border-amber-100 bg-amber-50/40"}`}>
       <AdeAlignmentHeader isDark={isDark} />
       <AdeRunStatusCard isDark={isDark} adeRunStatus={adeRunStatus} />
-      <AdeReportSummary report={adeReport} />
+      <AdeReportSection adeRunStatus={adeRunStatus} adeReport={adeReport} />
     </div>
   );
 }

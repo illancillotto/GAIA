@@ -27,6 +27,7 @@ from app.modules.presenze.models import (
     PresenzeDailyPunch,
     PresenzeDailyRecord,
 )
+from app.modules.presenze.services.absence_coverage import full_justified_absence
 from app.modules.presenze.services.gate_mobile_payloads import canonical_record_gaia_user_id
 from app.modules.presenze.services.punch_reminder_dispatch import (
     OUTCOME_FAILED,
@@ -234,8 +235,7 @@ def _is_validated(record: PresenzeDailyRecord) -> bool:
 def _is_justified_absence(record: PresenzeDailyRecord) -> bool:
     if resolve_export_absence_code(record) is not None:
         return True
-    teo_minutes = record.teo_minutes or 0
-    return teo_minutes > 0 and (record.absence_minutes or 0) >= teo_minutes
+    return full_justified_absence(record)
 
 
 def _is_expected_work_day(record: PresenzeDailyRecord) -> bool:
@@ -254,11 +254,11 @@ def load_reminder_contacts(
         .join(ApplicationUser, ApplicationUser.id == OperatorProfile.user_id)
         .where(OperatorProfile.user_id.in_(ids))
     ).all()
+    # Conta il profilo operatore, non l'accesso a GAIA: molti operai hanno l'utente
+    # disattivato perché non entrano in GAIA, ma restano collaboratori attivi in INAZ.
     return {
-        profile.user_id: ReminderContact(
-            profile.user_id, profile.phone, profile.is_active and user.is_active
-        )
-        for profile, user in rows
+        profile.user_id: ReminderContact(profile.user_id, profile.phone, profile.is_active)
+        for profile, _user in rows
     }
 
 

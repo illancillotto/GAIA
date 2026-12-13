@@ -23,6 +23,12 @@ import {
   RuoloCapacitasDetailList,
 } from "@/components/ruolo/capacitas-check-details";
 import { RuoloCapacitasCalculationModal } from "@/components/ruolo/capacitas-calculation-modal";
+import {
+  CAPACITAS_COMPARISON_TITLE,
+  resolveCapacitasAnno,
+  RuoloCapacitasGuide,
+  RuoloCapacitasTabs,
+} from "@/components/ruolo/capacitas-comparison";
 import { RuoloModulePage } from "@/components/ruolo/module-page";
 import { RuoloWorkspaceModal } from "@/components/ruolo/workspace-modal";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -88,7 +94,7 @@ export default function RuoloCapacitasChecksPage() {
     getRuoloStats(token)
       .then((statsData) => {
         setStats(statsData.items);
-        setSelectedAnno((current) => current ?? statsData.items[0]?.anno_tributario ?? null);
+        setSelectedAnno(resolveCapacitasAnno(statsData.items));
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Errore caricamento annualita"))
       .finally(() => setLoading(false));
@@ -130,6 +136,7 @@ export default function RuoloCapacitasChecksPage() {
   }
 
   async function openCalculationModal(item: RuoloCapacitasCheckItemResponse): Promise<void> {
+    /* v8 ignore next -- type guard: the buttons exist only with a session and a year */
     if (!token || selectedAnno == null) return;
     setCalculationItem(item);
     setCalculationDetail(null);
@@ -145,17 +152,16 @@ export default function RuoloCapacitasChecksPage() {
     }
   }
 
-  function openCapacitasStoricoModal(taxCode?: string | null, displayName?: string | null): void {
+  function openCapacitasStoricoModal(taxCode: string, displayName?: string | null): void {
     openWorkspaceModal(
       "/elaborazioni/capacitas?section=storico",
       "Anagrafica Capacitas",
-      taxCode
-        ? `Apri il workspace Capacitas Storico anagrafico per verificare ${displayName || taxCode}.`
-        : "Apri il workspace Capacitas Storico anagrafico.",
+      `Apri il workspace Capacitas Storico anagrafico per verificare ${displayName || taxCode}.`,
     );
   }
 
   async function openCapacitasRoleLink(taxCode: string, displayName?: string | null): Promise<void> {
+    /* v8 ignore next -- type guard: the buttons exist only with a session and a year */
     if (!token) return;
     setError(null);
     try {
@@ -173,7 +179,7 @@ export default function RuoloCapacitasChecksPage() {
       }
 
       const notices = await getUtenzeSubjectPaymentNotices(token, exactMatches[0].id);
-      const year = selectedAnno != null ? String(selectedAnno) : null;
+      const year = String(selectedAnno);
       const yearNotice = notices.find((notice) => notice.anno === year && notice.detail_url);
       const fallbackNotice = notices.find((notice) => notice.detail_url);
       const detailUrl = yearNotice?.detail_url ?? fallbackNotice?.detail_url ?? null;
@@ -193,6 +199,7 @@ export default function RuoloCapacitasChecksPage() {
     taxCode: string,
     options?: { ruoloMissing?: boolean; displayName?: string | null },
   ): Promise<void> {
+    /* v8 ignore next -- type guard: the buttons exist only with a session and a year */
     if (!token || selectedAnno == null) return;
     if (options?.ruoloMissing) {
       setMissingRuoloModal({ taxCode, displayName: options.displayName });
@@ -236,6 +243,7 @@ export default function RuoloCapacitasChecksPage() {
   }
 
   async function openSubjectDetailModal(taxCode: string, displayName?: string | null): Promise<void> {
+    /* v8 ignore next -- type guard: the buttons exist only with a session and a year */
     if (!token) return;
     setSubjectLookupBusyTaxCode(taxCode);
     setError(null);
@@ -273,9 +281,9 @@ export default function RuoloCapacitasChecksPage() {
 
   return (
     <RuoloModulePage
-      title="Audit Capacitas"
-      description="Vista tecnica di audit tra ruolo importato, ricalcolo GAIA e snapshot Capacitas."
-      breadcrumb="Audit Capacitas"
+      title={CAPACITAS_COMPARISON_TITLE}
+      description="Posizioni e comuni in cui ruolo inCASS e calcolo GAIA non coincidono, con accesso ad avvisi e soggetti."
+      breadcrumb={CAPACITAS_COMPARISON_TITLE}
       requiredSection="ruolo.dashboard"
       topbarActions={
         token && exportUrl ? (
@@ -290,6 +298,7 @@ export default function RuoloCapacitasChecksPage() {
       }
     >
       <div className="space-y-8">
+        <RuoloCapacitasTabs active="scostamenti" anno={selectedAnno} />
         {missingRuoloModal ? (
           <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 px-4 py-6 backdrop-blur-sm">
             <div className="w-full max-w-2xl rounded-[28px] border border-gray-200 bg-white shadow-[0_30px_90px_rgba(15,23,42,0.24)]">
@@ -466,35 +475,7 @@ export default function RuoloCapacitasChecksPage() {
               </article>
             </section>
 
-            <section className="grid gap-4 xl:grid-cols-3">
-              <article className="rounded-[28px] border border-[#d8dfd3] bg-white p-6 shadow-panel">
-                <p className="section-title">Che cosa confrontiamo</p>
-                <p className="section-copy">Il controllo usa solo `0648` e `0985`. Il `0668` resta visibile a cruscotto ma non entra nel match economico con Capacitas.</p>
-              </article>
-              <article className="rounded-[28px] border border-[#d8dfd3] bg-white p-6 shadow-panel">
-                <p className="section-title">Chiave del match</p>
-                <p className="section-copy">Ogni riga e aggregata per `codice fiscale / partita IVA` normalizzati. Le posizioni senza identificativo fiscale utile non possono essere confrontate automaticamente.</p>
-              </article>
-              <article className="rounded-[28px] border border-[#d8dfd3] bg-white p-6 shadow-panel">
-                <p className="section-title">Azioni disponibili</p>
-                <p className="section-copy">`Apri avviso` prova ad aprire direttamente il dettaglio del ruolo per il soggetto e l&apos;anno selezionati. Se nello stesso anno esistono piu avvisi, apre la lista filtrata. `Apri soggetto` mostra direttamente la scheda GAIA quando il CF/P.IVA trova un match univoco.</p>
-              </article>
-            </section>
-
-            <section className="grid gap-4 xl:grid-cols-3">
-              <article className="rounded-[28px] border border-amber-200 bg-[#fffaf4] p-6 shadow-panel">
-                <p className="section-title">Come valutare Priorita ruolo</p>
-                <p className="section-copy">Se GAIA ed Excel sono coerenti, il caso va letto prima sul ruolo: avviso, partitario, pubblicazione o raccolta InCass.</p>
-              </article>
-              <article className="rounded-[28px] border border-sky-200 bg-[#f7fbff] p-6 shadow-panel">
-                <p className="section-title">Come valutare Priorita GAIA</p>
-                <p className="section-copy">Se il ruolo e piu vicino all&apos;Excel che al ricalcolo, il caso merita controllo su imponibile, ettari, coltura, aliquote e anomalie di riga.</p>
-              </article>
-              <article className="rounded-[28px] border border-fuchsia-200 bg-[#fff7fc] p-6 shadow-panel">
-                <p className="section-title">Come valutare Priorita Excel</p>
-                <p className="section-copy">Se ruolo e GAIA convergono ma lo snapshot no, conviene rivalutare import Excel, batch attivo e storico acquisito.</p>
-              </article>
-            </section>
+            <RuoloCapacitasGuide />
 
             <section className="rounded-[28px] border border-[#d8dfd3] bg-white shadow-panel">
               <div className="border-b border-[#edf1eb] bg-[linear-gradient(135deg,_rgba(29,78,53,0.06),_rgba(255,255,255,0.92))] px-6 py-5">
@@ -728,11 +709,11 @@ export default function RuoloCapacitasChecksPage() {
                             <p className="font-medium text-gray-900">{item.comune_nome}</p>
                             <RuoloCapacitasDetailList>
                               <p>Aggregato territoriale su tutte le posizioni del comune per l&apos;anno selezionato.</p>
-                              {(item.source_comuni_ruolo ?? []).length > 0 ? (
-                                <p>Ruolo: {(item.source_comuni_ruolo ?? []).join(", ")}</p>
+                              {item.source_comuni_ruolo?.length ? (
+                                <p>Ruolo: {item.source_comuni_ruolo.join(", ")}</p>
                               ) : null}
-                              {(item.source_comuni_capacitas ?? []).length > 0 ? (
-                                <p>Capacitas: {(item.source_comuni_capacitas ?? []).join(", ")}</p>
+                              {item.source_comuni_capacitas?.length ? (
+                                <p>Capacitas: {item.source_comuni_capacitas.join(", ")}</p>
                               ) : null}
                             </RuoloCapacitasDetailList>
                           </td>

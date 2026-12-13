@@ -26,6 +26,19 @@ oltre 05:30 ed entro 06:00, ultima uscita fra 13:00 e 22:00 incluse. Il caso
 minuti anticipati. Le coppie incomplete/notturne non vengono trasformate in
 turni diurni; impiegati e codici sconosciuti mantengono il percorso esistente.
 
+
+## Compensazione dell’uscita anticipata
+
+Dal 7 settembre 2026, per gli operai diurni con flessibilità attestata, GAIA
+riconosce i minuti lavorati nei cinque minuti prima dell’ingresso fino a
+compensare l’uscita anticipata e i minuti ordinari mancanti. Il dettaglio INAZ
+deve indicare una fascia flessibile coerente con il turno. Se mancano sia il
+tipo sia la fascia, vale la descrizione effettiva FLEX con codice e inizio
+corrispondenti. L’anticipo eccedente resta escluso e non genera straordinario.
+Per OPE0714, la coppia 06:46–13:55 copre 420 minuti ordinari, di cui cinque
+riconosciuti nella finestra 06:55–07:00. Il controllo GATE per IMP1 considera
+invece dieci minuti prima dell’ingresso previsto alle 07:30.
+
 ## Estensione del 16 settembre: sabati dei capi operai
 
 La [rotazione individuale ogni 14 giorni](CAPI_OPERAI_SABATI_ALTERNATI.md)
@@ -36,6 +49,35 @@ L'estensione, attivata inizialmente con l'overlay `capi-20260916`, viene ora
 inclusa nel rilascio standard versionato; non fa parte del rilascio dell'11
 settembre riportato sotto. Le quattro assegnazioni decorrono dal 12 settembre,
 con primi sabati 12 e 19 settembre per i due gruppi.
+
+## Verso sbagliato corretto subito (9 dicembre 2026)
+
+Un operaio che timbra nel verso sbagliato e si corregge nello stesso minuto lascia
+una coppia di durata quasi nulla accanto a una mezza riga. Prima la giornata
+risultava bloccante con 0 ore. Esempi di novembre:
+
+- 06:44 E, 13:58 E, 13:58 U: l'entrata delle 13:58 era un'uscita;
+- 06:45 E, 06:45 U, 12:30 U: l'uscita delle 06:45 ripeteva l'entrata;
+- 06:44 E, 14:01 E, 14:01 U, 14:02 U: errore corretto e poi uscita ripetuta.
+
+Regola (`operai_corrected_direction.py`):
+
+- una coppia completa lunga al massimo 2 minuti, subito dopo un'entrata senza
+  uscita o subito prima di un'uscita senza entrata, si fonde con quella mezza
+  riga: vale la timbratura corretta (06:44–13:58, 06:45–12:30, 06:44–14:01);
+- solo quando avviene questa fusione, le timbrature ripetute nello stesso verso
+  entro 10 minuti vengono scartate come per i turnisti;
+- le ore si calcolano come per la giornata pulita equivalente, ma lo stato resta
+  `in_analysis` (warning «da verificare» su GATE) con la nota «Timbratura con
+  verso sbagliato corretta subito». Se mancano comunque minuti resta bloccante;
+- le timbrature originali e la diagnostica INAZ restano visibili e invariate;
+- vale solo per il calcolo operai. Impiegati e turnisti non cambiano. GATE non
+  ricalcola gli operai: riceve stato e minuti da GAIA.
+
+Prova in sola lettura su novembre 2026 (5.490 giornate) contro l'immagine in
+produzione `5a8fa7e3`: cambiano solo le cinque giornate con questo errore
+(matricole 135 il 6/11, 1239 il 7/11, 1314 il 10/11, 1724 il 25/11, 189 il
+26/11), da bloccanti a 0 ore a `in_analysis` con l'ordinario della formula.
 
 ## Verifiche del rilascio dell'11 settembre
 

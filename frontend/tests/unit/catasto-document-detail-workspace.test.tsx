@@ -278,6 +278,8 @@ describe("CatastoDocumentDetailWorkspace", () => {
     const { rerender } = render(<CatastoDocumentDetailWorkspace documentId="doc-1" embedded />);
 
     expect(await screen.findByText("Documento non disponibile")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Caricamento metadati documento in corso.")).not.toBeVisible();
 
     mocks.getCatastoDocument.mockResolvedValue(documentItem);
     rerender(<CatastoDocumentDetailWorkspace documentId="doc-2" embedded />);

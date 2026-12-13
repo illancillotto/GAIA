@@ -17,6 +17,9 @@ class StorageSettings(BaseSettings):
         default=None,
         alias="UTENZE_NAS_ARCHIVE_ROOT",
     )
+    # Empty: folders next to the subjects archive, on the same NAS share.
+    ruolo_atti_2023_nas_path: str | None = Field(default=None, alias="RUOLO_ATTI_2023_NAS_PATH")
+    ruolo_cartoline_nas_path: str | None = Field(default=None, alias="RUOLO_CARTOLINE_NAS_PATH")
     anagrafica_document_storage_path: str = Field(
         default="/data/anagrafica/documents",
         alias="ANAGRAFICA_DOCUMENT_STORAGE_PATH",

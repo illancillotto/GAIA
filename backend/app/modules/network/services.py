@@ -238,10 +238,8 @@ def _guess_operating_system(open_ports: Iterable[int]) -> str | None:
     port_set = set(open_ports)
     if 3389 in port_set:
         return "Windows"
-    if 445 in port_set and 22 in port_set:
-        return "Linux/Unix server"
     if 445 in port_set:
-        return "Windows or SMB appliance"
+        return "Linux/Unix server" if 22 in port_set else "Windows or SMB appliance"
     if 22 in port_set:
         return "Linux/Unix"
     if 80 in port_set or 443 in port_set:
@@ -605,14 +603,25 @@ def _classify_http_identity(title: str | None, server: str | None, device_name: 
     return vendor, model_name, operating_system
 
 
+def _follow_http_meta_refresh(client: Any, response: Any, body: str, follow_url: str) -> tuple[Any, str]:
+    try:
+        refresh_response = client.get(follow_url, headers={"User-Agent": "GAIA-Network-Monitor/1.0"})
+        if refresh_response.status_code < 500:
+            response = refresh_response
+            body = refresh_response.text
+    except Exception:
+        pass
+    return response, body
+
+
 def _resolve_http_metadata(ip_address: str, open_ports: Iterable[int]) -> EnrichmentMetadata:
     if httpx is None:
         return EnrichmentMetadata()
 
     ports = set(open_ports)
-    for scheme, port in (("http", 80), ("https", 443)):
-        if port not in ports:
-            continue
+    candidates = [(scheme, port) for scheme, port in (("http", 80), ("https", 443)) if port in ports]
+
+    for scheme, port in candidates:
         base_url = f"{scheme}://{ip_address}:{port}/"
         try:
             with httpx.Client(
@@ -626,13 +635,7 @@ def _resolve_http_metadata(ip_address: str, open_ports: Iterable[int]) -> Enrich
                 refresh_target = _extract_meta_refresh_target(body)
                 if refresh_target:
                     follow_url = refresh_target if refresh_target.startswith("http") else f"{scheme}://{ip_address}:{port}{refresh_target}"
-                    try:
-                        refresh_response = client.get(follow_url, headers={"User-Agent": "GAIA-Network-Monitor/1.0"})
-                        if refresh_response.status_code < 500:
-                            response = refresh_response
-                            body = refresh_response.text
-                    except Exception:
-                        pass
+                    response, body = _follow_http_meta_refresh(client, response, body, follow_url)
         except Exception:
             continue
 
@@ -641,25 +644,23 @@ def _resolve_http_metadata(ip_address: str, open_ports: Iterable[int]) -> Enrich
         server = _safe_text(response.headers.get("server"))
         vendor, model_name, operating_system = _classify_http_identity(title, server, device_name)
 
-        found_sources: dict[str, str] = {}
-        for source_key, source_value in (
-            ("http_title", title),
-            ("http_device_name", device_name),
-            ("http_server", server),
-            ("http_refresh_target", refresh_target),
-        ):
-            if source_value:
-                found_sources[source_key] = source_value
-        metadata_sources: dict[str, str] | None = None
-        if found_sources:
-            found_sources["http"] = f"{scheme}:{port}"
-            metadata_sources = found_sources
+        metadata_sources: dict[str, str] = {}
+        if title:
+            metadata_sources["http_title"] = title
+        if device_name:
+            metadata_sources["http_device_name"] = device_name
+        if server:
+            metadata_sources["http_server"] = server
+        if refresh_target:
+            metadata_sources["http_refresh_target"] = refresh_target
+        if metadata_sources:
+            metadata_sources["http"] = f"{scheme}:{port}"
 
         return EnrichmentMetadata(
             vendor=vendor,
             model_name=model_name,
             operating_system=operating_system,
-            metadata_sources=metadata_sources,
+            metadata_sources=metadata_sources or None,
             http_title=title,
             http_server=server,
         )
@@ -672,8 +673,10 @@ async def _resolve_snmp_metadata_async(ip_address: str) -> EnrichmentMetadata:
     if get_cmd is None or UdpTransportTarget is None or not communities:
         return EnrichmentMetadata()
 
-    sys_name_oid = "1.3.6.1.2.1.1.5.0"
-    sys_descr_oid = "1.3.6.1.2.1.1.1.0"
+    oid_map = {
+        "1.3.6.1.2.1.1.5.0": "snmp_name",
+        "1.3.6.1.2.1.1.1.0": "sys_descr",
+    }
 
     for community in communities:
         try:
@@ -687,7 +690,7 @@ async def _resolve_snmp_metadata_async(ip_address: str) -> EnrichmentMetadata:
                 CommunityData(community, mpModel=1),
                 transport,
                 ContextData(),
-                *[ObjectType(ObjectIdentity(oid)) for oid in (sys_name_oid, sys_descr_oid)],
+                *[ObjectType(ObjectIdentity(oid)) for oid in oid_map],
             )
         except Exception:
             continue
@@ -695,13 +698,15 @@ async def _resolve_snmp_metadata_async(ip_address: str) -> EnrichmentMetadata:
         if error_indication or error_status:
             continue
 
-        values: dict[str, str | None] = {}
+        values: dict[str, str] = {}
         for name, value in var_binds:
-            values[str(name)] = _safe_text(str(value))
+            key = oid_map.get(str(name))
+            if key:
+                values[key] = _safe_text(str(value)) or ""
 
-        vendor, model_name, operating_system = _classify_snmp_descr(values.get(sys_descr_oid))
+        vendor, model_name, operating_system = _classify_snmp_descr(values.get("sys_descr"))
         return EnrichmentMetadata(
-            snmp_name=_safe_text(values.get(sys_name_oid)),
+            snmp_name=_safe_text(values.get("snmp_name")),
             vendor=vendor,
             model_name=model_name,
             operating_system=operating_system,
@@ -730,20 +735,6 @@ def _resolve_snmp_metadata(ip_address: str) -> EnrichmentMetadata:
         return EnrichmentMetadata()
 
 
-def _overwrite_with_truthy_values(metadata: EnrichmentMetadata, **values: str | None) -> None:
-    # Same as `field = value or field`: empty or missing values never clear what is already set.
-    for field, value in values.items():
-        if value:
-            setattr(metadata, field, value)
-
-
-def _fill_missing_values(metadata: EnrichmentMetadata, **values: str | None) -> None:
-    # Same as `field = field or value`: a lower-priority source only fills fields still empty.
-    for field, value in values.items():
-        if not getattr(metadata, field):
-            setattr(metadata, field, value)
-
-
 def _collect_enrichment(ip_address: str, open_ports: Iterable[int]) -> EnrichmentMetadata:
     metadata = EnrichmentMetadata(
         dns_name=_resolve_dns_name(ip_address),
@@ -751,39 +742,43 @@ def _collect_enrichment(ip_address: str, open_ports: Iterable[int]) -> Enrichmen
         netbios_name=_resolve_netbios_name(ip_address),
         metadata_sources={},
     )
-    for source_key, source_name in (("dns", metadata.dns_name), ("mdns", metadata.mdns_name), ("netbios", metadata.netbios_name)):
-        if source_name:
-            metadata.metadata_sources[source_key] = source_name
+    if metadata.dns_name:
+        metadata.metadata_sources["dns"] = metadata.dns_name
+    if metadata.mdns_name:
+        metadata.metadata_sources["mdns"] = metadata.mdns_name
+    if metadata.netbios_name:
+        metadata.metadata_sources["netbios"] = metadata.netbios_name
 
     if 161 in set(open_ports):
         snmp_data = _resolve_snmp_metadata(ip_address)
-        _overwrite_with_truthy_values(
-            metadata,
-            snmp_name=snmp_data.snmp_name,
-            vendor=snmp_data.vendor,
-            model_name=snmp_data.model_name,
-            operating_system=snmp_data.operating_system,
-        )
+        metadata.snmp_name = snmp_data.snmp_name or metadata.snmp_name
+        metadata.vendor = snmp_data.vendor or metadata.vendor
+        metadata.model_name = snmp_data.model_name or metadata.model_name
+        metadata.operating_system = snmp_data.operating_system or metadata.operating_system
         if snmp_data.metadata_sources:
             metadata.metadata_sources.update(snmp_data.metadata_sources)
 
     if 80 in set(open_ports) or 443 in set(open_ports):
         http_data = _resolve_http_metadata(ip_address, open_ports)
-        _overwrite_with_truthy_values(metadata, http_title=http_data.http_title, http_server=http_data.http_server)
-        _fill_missing_values(
-            metadata,
-            vendor=http_data.vendor,
-            model_name=http_data.model_name,
-            operating_system=http_data.operating_system,
-        )
+        metadata.http_title = http_data.http_title or metadata.http_title
+        metadata.http_server = http_data.http_server or metadata.http_server
+        metadata.vendor = metadata.vendor or http_data.vendor
+        metadata.model_name = metadata.model_name or http_data.model_name
+        metadata.operating_system = metadata.operating_system or http_data.operating_system
         if http_data.metadata_sources:
             metadata.metadata_sources.update(http_data.metadata_sources)
 
-    # Highest priority first; hostname_source is still None here.
-    for hostname_source, hostname in (("snmp", metadata.snmp_name), ("netbios", metadata.netbios_name), ("mdns", metadata.mdns_name), ("dns", metadata.dns_name)):
-        if hostname:
-            metadata.hostname_source = hostname_source
-            break
+    metadata.hostname_source = (
+        "snmp"
+        if metadata.snmp_name
+        else "netbios"
+        if metadata.netbios_name
+        else "mdns"
+        if metadata.mdns_name
+        else "dns"
+        if metadata.dns_name
+        else None
+    )
 
     return metadata
 
@@ -822,15 +817,6 @@ def _fallback_hosts() -> list[DiscoveredHost]:
     return hosts
 
 
-def _scanned_vendor_or_enriched(vendor_map: object, enrichment: EnrichmentMetadata) -> str | None:
-    scanned_vendor = next(iter(vendor_map.values()), None) if isinstance(vendor_map, dict) else None
-    return scanned_vendor or enrichment.vendor
-
-
-def _port_or_ping_value(port: dict[str, Any], ping: dict[str, Any], key: str, default: Any) -> Any:
-    return port.get(key) or ping.get(key, default)
-
-
 def _run_nmap_arp_scan(network_range: str) -> list[DiscoveredHost]:
     if nmap is None or shutil.which("nmap") is None:
         return []
@@ -845,7 +831,7 @@ def _run_nmap_arp_scan(network_range: str) -> list[DiscoveredHost]:
             continue
 
         addresses = scanner._scan_result.get("scan", {}).get(host, {}).get("addresses") or {}
-        vendor_map = scanner._scan_result.get("scan", {}).get(host, {}).get("vendor", {})
+        vendor_map = scanner._scan_result.get("scan", {}).get(host, {}).get("vendor", {}) or {}
         hostname_entries = scanner._scan_result.get("scan", {}).get(host, {}).get("hostnames") or []
         enrichment = _collect_enrichment(host, [])
 
@@ -854,7 +840,7 @@ def _run_nmap_arp_scan(network_range: str) -> list[DiscoveredHost]:
                 ip_address=host,
                 mac_address=_normalize_mac(addresses.get("mac")),
                 hostname=_preferred_hostname(next(iter(hostname_entries), {}).get("name"), enrichment),
-                vendor=_scanned_vendor_or_enriched(vendor_map, enrichment),
+                vendor=(next(iter(vendor_map.values()), None) if isinstance(vendor_map, dict) else None) or enrichment.vendor,
                 device_type="unknown-host",
                 operating_system=enrichment.operating_system,
                 open_ports=[],
@@ -882,9 +868,9 @@ def _run_nmap_scan(network_range: str, ports: str) -> list[DiscoveredHost]:
         ping_state = ping_scanner[host]
         port_state = port_scanner._scan_result.get("scan", {}).get(host, {})
 
-        addresses = _port_or_ping_value(port_state, ping_state, "addresses", {})
-        vendor_map = _port_or_ping_value(port_state, ping_state, "vendor", {})
-        hostname_entries = _port_or_ping_value(port_state, ping_state, "hostnames", []) or []
+        addresses = port_state.get("addresses") or ping_state.get("addresses", {})
+        vendor_map = port_state.get("vendor") or ping_state.get("vendor", {})
+        hostname_entries = port_state.get("hostnames") or ping_state.get("hostnames", []) or []
         tcp_ports = sorted((port_state.get("tcp") or {}).keys())
         enrichment = _collect_enrichment(host, tcp_ports)
 
@@ -893,7 +879,7 @@ def _run_nmap_scan(network_range: str, ports: str) -> list[DiscoveredHost]:
                 ip_address=host,
                 mac_address=_normalize_mac(addresses.get("mac")),
                 hostname=_preferred_hostname(next(iter(hostname_entries), {}).get("name"), enrichment),
-                vendor=_scanned_vendor_or_enriched(vendor_map, enrichment),
+                vendor=(next(iter(vendor_map.values()), None) if isinstance(vendor_map, dict) else None) or enrichment.vendor,
                 device_type=_guess_device_type(tcp_ports),
                 operating_system=enrichment.operating_system or _guess_operating_system(tcp_ports),
                 open_ports=tcp_ports,
@@ -1158,125 +1144,6 @@ def sync_network_device_alert_state(db: Session, device: NetworkDevice) -> None:
     )
 
 
-_SUSPICIOUS_BYPASS_TAGS = frozenset(
-    {"vpn_suspected", "proxy_suspected", "tor_suspected", "encrypted_dns", "vpn_port", "wireguard_port"}
-)
-
-
-def _suspicious_bypass_tags(db: Session, *, device_id: int, now: datetime) -> list[str]:
-    bypass_tags = _recent_bypass_signal_tags_for_device(
-        db,
-        device_id=device_id,
-        observed_since=now - timedelta(hours=_TRANSIENT_BYPASS_LOOKBACK_HOURS),
-    )
-    return [tag for tag in bypass_tags if tag in _SUSPICIOUS_BYPASS_TAGS]
-
-
-def _alert_arp_ephemeral_presence(db: Session, device: NetworkDevice, *, scan_id: int, now: datetime) -> int:
-    if not (
-        _is_arp_discovered_device(device)
-        and now - _coerce_utc(device.first_seen_at) <= timedelta(hours=_ARP_EPHEMERAL_WINDOW_HOURS)
-    ):
-        _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_ARP_EPHEMERAL_ALERT_TYPE])
-        return 0
-    suspicious_bypass_tags = _suspicious_bypass_tags(db, device_id=device.id, now=now)
-    arp_message = (
-        f"Device scoperto via ARP e sparito rapidamente | "
-        f"Primo seen: {device.first_seen_at.isoformat()} | Ultimo seen: {device.last_seen_at.isoformat()}"
-    )
-    if suspicious_bypass_tags:
-        arp_message = f"{arp_message} | Correlazione bypass: {', '.join(suspicious_bypass_tags)}"
-    created = _create_alert(
-        db,
-        device_id=device.id,
-        scan_id=scan_id,
-        alert_type=_ARP_EPHEMERAL_ALERT_TYPE,
-        severity="danger" if suspicious_bypass_tags else "warning",
-        title=f"Presenza ARP effimera: {device.ip_address}",
-        message=arp_message,
-    )
-    return 1 if created else 0
-
-
-def _reconcile_missing_monitored_device(db: Session, device: NetworkDevice, *, scan_id: int, now: datetime) -> int:
-    if device.status != "offline":
-        device.status = "offline"
-    device.last_scan_id = scan_id
-    alerts_created = _alert_arp_ephemeral_presence(db, device, scan_id=scan_id, now=now)
-    if not device.is_known_device:
-        _resolve_alerts_for_device(
-            db,
-            device_id=device.id,
-            alert_types=[
-                "MISSING_DEVICE",
-                "device_offline",
-                _TRANSIENT_BYPASS_ALERT_TYPE,
-                _ARP_EPHEMERAL_ALERT_TYPE,
-                _ARP_MAC_CHANGE_ALERT_TYPE,
-                _ARP_IP_ROTATION_ALERT_TYPE,
-            ],
-        )
-        return alerts_created
-    alert_threshold = timedelta(days=max(settings.network_missing_device_alert_days, 1))
-    if now - _coerce_utc(device.last_seen_at) < alert_threshold:
-        _resolve_alerts_for_device(db, device_id=device.id, alert_types=["MISSING_DEVICE", "device_offline"])
-    elif _create_alert(
-        db,
-        device_id=device.id,
-        scan_id=scan_id,
-        alert_type="MISSING_DEVICE",
-        severity="danger",
-        title=f"Dispositivo conosciuto assente dalla rete: {device.ip_address}",
-        message=f"Ultimo avvistamento: {device.last_seen_at.isoformat()}",
-    ):
-        alerts_created += 1
-    if now - _coerce_utc(device.last_seen_at) > timedelta(hours=_TRANSIENT_BYPASS_OFFLINE_WINDOW_HOURS):
-        _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_TRANSIENT_BYPASS_ALERT_TYPE])
-        return alerts_created
-    suspicious_bypass_tags = _suspicious_bypass_tags(db, device_id=device.id, now=now)
-    if not suspicious_bypass_tags:
-        _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_TRANSIENT_BYPASS_ALERT_TYPE])
-    elif _create_alert(
-        db,
-        device_id=device.id,
-        scan_id=scan_id,
-        alert_type=_TRANSIENT_BYPASS_ALERT_TYPE,
-        severity="danger",
-        title=f"Device sparito dopo segnali bypass: {device.ip_address}",
-        message=f"Ultimo avvistamento: {device.last_seen_at.isoformat()} | Segnali recenti: {', '.join(suspicious_bypass_tags)}",
-    ):
-        alerts_created += 1
-    return alerts_created
-
-
-def _refresh_seen_device_alerts(db: Session, device: NetworkDevice, *, scan_id: int) -> int:
-    _resolve_alerts_for_device(
-        db,
-        device_id=device.id,
-        alert_types=[
-            "MISSING_DEVICE",
-            "device_offline",
-            _TRANSIENT_BYPASS_ALERT_TYPE,
-            _ARP_EPHEMERAL_ALERT_TYPE,
-            _ARP_MAC_CHANGE_ALERT_TYPE,
-            _ARP_IP_ROTATION_ALERT_TYPE,
-        ],
-    )
-    if not device.is_known_device:
-        _resolve_alerts_for_device(db, device_id=device.id, alert_types=["NEW_DEVICE", "new_device"])
-        return int(_create_alert(
-            db,
-            device_id=device.id,
-            scan_id=scan_id,
-            alert_type="UNKNOWN_DEVICE",
-            severity="warning",
-            title=f"Dispositivo non registrato: {device.ip_address}",
-            message=f"Hostname: {device.hostname or 'n/d'} | MAC: {device.mac_address or 'n/d'}",
-        ))
-    _resolve_alerts_for_device(db, device_id=device.id, alert_types=["UNKNOWN_DEVICE", "NEW_DEVICE", "new_device"])
-    return 0
-
-
 def run_network_scan(
     db: Session,
     initiated_by: str | None = None,
@@ -1315,12 +1182,11 @@ def run_network_scan(
     for host in discovered:
         device = devices_by_ip.get(host.ip_address)
         now = datetime.now(UTC)
-        open_ports = host.open_ports or []
-        enrichment = _collect_enrichment(host.ip_address, open_ports)
-        metadata_sources = dict(enrichment.metadata_sources or {})
-        metadata_sources["discovery"] = resolved_scan_type
+        enrichment = _collect_enrichment(host.ip_address, host.open_ports or [])
 
         if device is None:
+            metadata_sources = dict(enrichment.metadata_sources or {})
+            metadata_sources["discovery"] = resolved_scan_type
             device = NetworkDevice(
                 ip_address=host.ip_address,
                 mac_address=_resolve_mac_address(host.ip_address, host.mac_address),
@@ -1330,14 +1196,14 @@ def run_network_scan(
                 vendor=host.vendor or enrichment.vendor,
                 model_name=enrichment.model_name,
                 metadata_sources=_json_dumps(metadata_sources),
-                device_type=host.device_type or _guess_device_type(open_ports),
+                device_type=host.device_type or _guess_device_type(host.open_ports or []),
                 operating_system=host.operating_system
                 or enrichment.operating_system
-                or _guess_operating_system(open_ports),
+                or _guess_operating_system(host.open_ports or []),
                 status="online",
                 is_known_device=False,
                 is_monitored=True,
-                open_ports=",".join(str(port) for port in open_ports) or None,
+                open_ports=",".join(str(port) for port in (host.open_ports or [])) or None,
                 first_seen_at=now,
                 last_seen_at=now,
                 last_scan_id=scan.id,
@@ -1352,27 +1218,142 @@ def run_network_scan(
             device.dns_name = enrichment.dns_name or enrichment.mdns_name or device.dns_name
             device.vendor = host.vendor or enrichment.vendor or device.vendor
             device.model_name = enrichment.model_name or device.model_name
+            metadata_sources = dict(enrichment.metadata_sources or {})
+            metadata_sources["discovery"] = resolved_scan_type
             device.metadata_sources = _merge_metadata_sources(device.metadata_sources, metadata_sources) or device.metadata_sources
-            device.device_type = host.device_type or device.device_type or _guess_device_type(open_ports)
+            device.device_type = host.device_type or device.device_type or _guess_device_type(host.open_ports or [])
             device.operating_system = (
                 host.operating_system
                 or enrichment.operating_system
                 or device.operating_system
-                or _guess_operating_system(open_ports)
+                or _guess_operating_system(host.open_ports or [])
             )
             device.status = "online"
-            device.open_ports = ",".join(str(port) for port in open_ports) or device.open_ports
+            device.open_ports = ",".join(str(port) for port in (host.open_ports or [])) or device.open_ports
             device.last_seen_at = now
             device.last_scan_id = scan.id
 
-        alerts_created += _refresh_seen_device_alerts(db, device, scan_id=scan.id)
+        _resolve_alerts_for_device(
+            db,
+            device_id=device.id,
+            alert_types=[
+                "MISSING_DEVICE",
+                "device_offline",
+                _TRANSIENT_BYPASS_ALERT_TYPE,
+                _ARP_EPHEMERAL_ALERT_TYPE,
+                _ARP_MAC_CHANGE_ALERT_TYPE,
+                _ARP_IP_ROTATION_ALERT_TYPE,
+            ],
+        )
+        if not device.is_known_device:
+            _resolve_alerts_for_device(db, device_id=device.id, alert_types=["NEW_DEVICE", "new_device"])
+            created_unknown_alert = _create_alert(
+                db,
+                device_id=device.id,
+                scan_id=scan.id,
+                alert_type="UNKNOWN_DEVICE",
+                severity="warning",
+                title=f"Dispositivo non registrato: {device.ip_address}",
+                message=f"Hostname: {device.hostname or 'n/d'} | MAC: {device.mac_address or 'n/d'}",
+            )
+            if created_unknown_alert:
+                alerts_created += 1
+        else:
+            _resolve_alerts_for_device(db, device_id=device.id, alert_types=["UNKNOWN_DEVICE", "NEW_DEVICE", "new_device"])
 
     now = datetime.now(UTC)
+    alert_threshold = timedelta(days=max(settings.network_missing_device_alert_days, 1))
     monitored_devices = db.scalars(select(NetworkDevice).where(NetworkDevice.is_monitored.is_(True))).all()
     for device in monitored_devices:
         if device.ip_address in seen_ips:
             continue
-        alerts_created += _reconcile_missing_monitored_device(db, device, scan_id=scan.id, now=now)
+        if device.status != "offline":
+            device.status = "offline"
+        device.last_scan_id = scan.id
+        if _is_arp_discovered_device(device) and now - _coerce_utc(device.first_seen_at) <= timedelta(hours=_ARP_EPHEMERAL_WINDOW_HOURS):
+            bypass_tags = _recent_bypass_signal_tags_for_device(
+                db,
+                device_id=device.id,
+                observed_since=now - timedelta(hours=_TRANSIENT_BYPASS_LOOKBACK_HOURS),
+            )
+            suspicious_bypass_tags = [
+                tag
+                for tag in bypass_tags
+                if tag in {"vpn_suspected", "proxy_suspected", "tor_suspected", "encrypted_dns", "vpn_port", "wireguard_port"}
+            ]
+            arp_message = (
+                f"Device scoperto via ARP e sparito rapidamente | "
+                f"Primo seen: {device.first_seen_at.isoformat()} | Ultimo seen: {device.last_seen_at.isoformat()}"
+            )
+            if suspicious_bypass_tags:
+                arp_message = f"{arp_message} | Correlazione bypass: {', '.join(suspicious_bypass_tags)}"
+            if _create_alert(
+                db,
+                device_id=device.id,
+                scan_id=scan.id,
+                alert_type=_ARP_EPHEMERAL_ALERT_TYPE,
+                severity="danger" if suspicious_bypass_tags else "warning",
+                title=f"Presenza ARP effimera: {device.ip_address}",
+                message=arp_message,
+            ):
+                alerts_created += 1
+        else:
+            _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_ARP_EPHEMERAL_ALERT_TYPE])
+        if not device.is_known_device:
+            _resolve_alerts_for_device(
+                db,
+                device_id=device.id,
+                alert_types=[
+                    "MISSING_DEVICE",
+                    "device_offline",
+                    _TRANSIENT_BYPASS_ALERT_TYPE,
+                    _ARP_EPHEMERAL_ALERT_TYPE,
+                    _ARP_MAC_CHANGE_ALERT_TYPE,
+                    _ARP_IP_ROTATION_ALERT_TYPE,
+                ],
+            )
+            continue
+        if now - _coerce_utc(device.last_seen_at) < alert_threshold:
+            _resolve_alerts_for_device(db, device_id=device.id, alert_types=["MISSING_DEVICE", "device_offline"])
+        else:
+            if _create_alert(
+                db,
+                device_id=device.id,
+                scan_id=scan.id,
+                alert_type="MISSING_DEVICE",
+                severity="danger",
+                title=f"Dispositivo conosciuto assente dalla rete: {device.ip_address}",
+                message=f"Ultimo avvistamento: {device.last_seen_at.isoformat()}",
+            ):
+                alerts_created += 1
+
+        last_seen_at = _coerce_utc(device.last_seen_at)
+        if now - last_seen_at > timedelta(hours=_TRANSIENT_BYPASS_OFFLINE_WINDOW_HOURS):
+            _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_TRANSIENT_BYPASS_ALERT_TYPE])
+            continue
+        bypass_tags = _recent_bypass_signal_tags_for_device(
+            db,
+            device_id=device.id,
+            observed_since=now - timedelta(hours=_TRANSIENT_BYPASS_LOOKBACK_HOURS),
+        )
+        suspicious_bypass_tags = [
+            tag
+            for tag in bypass_tags
+            if tag in {"vpn_suspected", "proxy_suspected", "tor_suspected", "encrypted_dns", "vpn_port", "wireguard_port"}
+        ]
+        if not suspicious_bypass_tags:
+            _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_TRANSIENT_BYPASS_ALERT_TYPE])
+        else:
+            if _create_alert(
+                db,
+                device_id=device.id,
+                scan_id=scan.id,
+                alert_type=_TRANSIENT_BYPASS_ALERT_TYPE,
+                severity="danger",
+                title=f"Device sparito dopo segnali bypass: {device.ip_address}",
+                message=f"Ultimo avvistamento: {device.last_seen_at.isoformat()} | Segnali recenti: {', '.join(suspicious_bypass_tags)}",
+            ):
+                alerts_created += 1
 
 
     db.flush()
@@ -1397,7 +1378,7 @@ def run_network_scan(
             _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_ARP_MAC_CHANGE_ALERT_TYPE])
         else:
             online_appearances = sum(1 for item in recent_identity_rows if item.status == "online")
-            alerts_created += int(_create_alert(
+            if _create_alert(
                 db,
                 device_id=device.id,
                 scan_id=scan.id,
@@ -1408,7 +1389,8 @@ def run_network_scan(
                     f"IP osservato con MAC multipli nelle ultime {_ARP_IDENTITY_WINDOW_HOURS}h | "
                     f"MAC: {', '.join(distinct_macs)} | rilevazioni online: {online_appearances}"
                 ),
-            ))
+            ):
+                alerts_created += 1
         if not snapshot.mac_address:
             _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_ARP_IP_ROTATION_ALERT_TYPE])
             continue
@@ -1417,7 +1399,7 @@ def run_network_scan(
         if len(distinct_ips) <= 1:
             _resolve_alerts_for_device(db, device_id=device.id, alert_types=[_ARP_IP_ROTATION_ALERT_TYPE])
             continue
-        alerts_created += int(_create_alert(
+        if _create_alert(
             db,
             device_id=device.id,
             scan_id=scan.id,
@@ -1428,7 +1410,8 @@ def run_network_scan(
                 f"Possibile spoofing o masquerading ARP nelle ultime {_ARP_IDENTITY_WINDOW_HOURS}h | "
                 f"MAC {snapshot.mac_address} visto su IP: {', '.join(distinct_ips)}"
             ),
-        ))
+        ):
+            alerts_created += 1
     db.commit()
     db.refresh(scan)
     delta = get_scan_delta(db, scan.id) if previous_scan_id else {
@@ -1538,15 +1521,16 @@ def get_network_dashboard_summary(db: Session) -> dict[str, object]:
     active_device_predicate = NetworkDevice.lifecycle_state != "retired"
 
     return {
-        "total_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate)),
-        "online_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate, NetworkDevice.status == "online")),
-        "offline_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate, NetworkDevice.status == "offline")),
-        "open_alerts": db.scalar(select(func.count(NetworkAlert.id)).where(NetworkAlert.status == "open")),
-        "firewalls_online": db.scalar(select(func.count(NetworkFirewall.id)).where(NetworkFirewall.status == "online")),
+        "total_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate)) or 0,
+        "online_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate, NetworkDevice.status == "online")) or 0,
+        "offline_devices": db.scalar(select(func.count(NetworkDevice.id)).where(active_device_predicate, NetworkDevice.status == "offline")) or 0,
+        "open_alerts": db.scalar(select(func.count(NetworkAlert.id)).where(NetworkAlert.status == "open")) or 0,
+        "firewalls_online": db.scalar(select(func.count(NetworkFirewall.id)).where(NetworkFirewall.status == "online")) or 0,
         "scans_last_24h": db.scalar(
             select(func.count(NetworkScan.id)).where(NetworkScan.started_at >= now - timedelta(hours=24))
-        ),
-        "floor_plans": db.scalar(select(func.count(FloorPlan.id))),
+        )
+        or 0,
+        "floor_plans": db.scalar(select(func.count(FloorPlan.id))) or 0,
         "latest_scan_at": latest_scan_at,
     }
 

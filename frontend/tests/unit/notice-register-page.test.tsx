@@ -10,6 +10,8 @@ import type { RegisterDetail } from "@/types/notice-register";
 import { candidateFixture, evidenceFixture, jsonResponse, noticeFixture, positionFixture } from "./notice-register-fixtures";
 
 const auth = vi.hoisted(() => ({ useSession: vi.fn() }));
+const route = vi.hoisted(() => ({ params: new URLSearchParams() }));
+vi.mock("next/navigation", async (original) => ({ ...await original<typeof import("next/navigation")>(), useSearchParams: () => route.params }));
 vi.mock("@/lib/use-session-bootstrap", () => ({ useSessionBootstrap: auth.useSession }));
 vi.mock("@/components/ruolo/module-page", () => ({ RuoloModulePage: ({ children, requiredSection }: { children: ReactNode; requiredSection: string }) => <main data-section={requiredSection}>{children}</main> }));
 
@@ -82,6 +84,19 @@ async function save(form: HTMLElement) {
 }
 
 describe("registro avvisi workspace", () => {
+  it("limits the register to the documents linked to the requested notice", async () => {
+    route.params = new URLSearchParams("avviso=avviso-1");
+    try {
+      render(<NoticeRegisterPage />);
+      await screen.findByRole("button", { name: "Apri CUM-2022-2023" });
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("avviso_id=avviso-1"))).toBe(true);
+      expect(screen.getByRole("link", { name: "Torna all'avviso" })).toHaveAttribute("href", "/ruolo/avvisi/avviso-1");
+      expect(screen.getByRole("link", { name: "Mostra tutti i documenti" })).toHaveAttribute("href", "/ruolo/tributi/registro-avvisi");
+      fireEvent.click(screen.getByRole("button", { name: "Importazioni" }));
+      expect(screen.queryByRole("link", { name: "Torna all'avviso" })).toBeNull();
+    } finally { route.params = new URLSearchParams(); }
+  });
+
   it("exposes navigation and read-only views without import/send controls", async () => {
     auth.useSession.mockReturnValue(session({ grantedSectionKeys: ["ruolo.tributi.view"] }));
     render(<NoticeRegisterPage />);
@@ -89,13 +104,13 @@ describe("registro avvisi workspace", () => {
     expect(await screen.findByText("Accesso in sola lettura.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Registra avviso storico" })).toBeNull();
     const sections = getModuleSections({ currentModuleKey: "ruolo" }).flatMap((s) => s.items);
-    expect(sections).toContainEqual(expect.objectContaining({ href: "/ruolo/tributi/registro-avvisi", label: "Registro avvisi" }));
+    expect(sections).toContainEqual(expect.objectContaining({ href: "/ruolo/tributi/registro-avvisi", label: "Notifiche e recupero (STEP)" }));
     fireEvent.click(screen.getByRole("button", { name: "Anomalie" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("view=anomalie"), expect.anything()));
     fireEvent.click(screen.getByRole("button", { name: "Affidamenti" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("view=affidamenti"), expect.anything()));
     fireEvent.click(screen.getByRole("button", { name: "Importazioni" }));
-    expect(screen.getByRole("heading", { name: "Importazioni Excel e Poste" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Importazioni Excel, Atti 2023 e Poste" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Prepara anteprima Excel" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Tutti gli avvisi" }));
     fireEvent.click(await screen.findByRole("button", { name: "Apri CUM-2022-2023" }));
@@ -129,6 +144,15 @@ describe("registro avvisi workspace", () => {
     expect(await screen.findByRole("button", { name: "Apri CUM-2022-2023" })).toBeVisible();
   });
 
+  it("shows the holder name, or says when it is missing", async () => {
+    const { unmount } = render(<NoticeRegisterPage />);
+    expect(await screen.findByText("ROSSI MARIO")).toBeVisible();
+    unmount();
+    document = noticeFixture({ display_name: null });
+    render(<NoticeRegisterPage />);
+    expect(await screen.findByText("Nominativo non disponibile")).toBeVisible();
+  });
+
   it("applies all filters, resets page and supports refresh", async () => {
     total = 21;
     render(<NoticeRegisterPage />);
@@ -138,7 +162,7 @@ describe("registro avvisi workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Precedente" }));
     await screen.findByRole("button", { name: "Apri CUM-2022-2023" });
     const form = screen.getByRole("form", { name: "Filtri registro" });
-    input(form, "Numero, CF, riferimento o tracking", "  RIF%_  "); input(form, "Annualita", "2022");
+    input(form, "Cerca avviso o intestatario", "  RIF%_  "); input(form, "Annualita", "2022");
     input(form, "Notifica", "perfezionata"); input(form, "STEP", "affidato");
     fireEvent.submit(form);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("q=RIF%25_&tax_year=2022&notification_state=perfezionata&recovery_state=affidato"), expect.anything()));
@@ -329,4 +353,15 @@ describe("posizioni e timeline", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ricarica eventi" }));
     await screen.findByText("Verifica archivio");
   });
+});
+
+it.each([true, false])("limits recipient changes of a GAIA document to editable sessions (%s)", async (editable) => {
+  auth.useSession.mockReturnValue(session({
+    grantedSectionKeys: editable ? ["ruolo.tributi.view", "ruolo.tributi.manage_status"] : ["ruolo.tributi.view"],
+  }));
+  document = noticeFixture({ source_system: "gaia_batch_item", source_key: "gaia-item" });
+  await openDocument();
+  const link = screen.queryByRole("link", { name: "Modifica avviso" });
+  if (editable) expect(link).toHaveAttribute("href", "/ruolo/tributi/solleciti/modifica/gaia-item");
+  else expect(link).toBeNull();
 });

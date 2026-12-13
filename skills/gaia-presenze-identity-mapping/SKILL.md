@@ -39,6 +39,8 @@ Usa questa skill per audit, incidenti e riconciliazioni che coinvolgono
 - Ogni collaboratore INAZ, attivo o storico, deve avere `application_user_id`;
   i conteggi totale e attivo degli unmapped sono gate e devono terminare a
   zero. Un account GAIA inattivo resta un'identita valida senza acquisire login.
+  Fanno eccezione le matricole in `presenze_previous_employments` (rapporti
+  cessati e ripresi): l'utente segue il rapporto in corso, si veda il runbook.
 
 ## Workflow
 

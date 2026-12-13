@@ -66,7 +66,7 @@ def _assert_existing_identity(
         raise ValueError("Il riferimento inCASS confligge con l'avviso Ruolo esistente")
 
 
-def _notice_amount(value: str | None) -> Decimal | None:
+def notice_amount(value: str | None) -> Decimal | None:
     raw = (value or "").strip()
     if "," in raw:
         raw = raw.replace(".", "").replace(",", ".")
@@ -121,7 +121,7 @@ def _header_values(
         "domicilio_raw": address,
         "residenza_raw": address,
         "codice_utenza": (notice.source_internal_id or "")[:30] or None,
-        "importo_totale_euro": _notice_amount(notice.importo_carico),
+        "importo_totale_euro": notice_amount(notice.importo_carico),
     }
 
 

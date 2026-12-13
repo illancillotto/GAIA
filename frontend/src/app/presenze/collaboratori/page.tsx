@@ -23,6 +23,7 @@ import {
   usePresenzeCollaboratoriState,
 } from "@/components/presenze/collaboratori/use-presenze-collaboratori";
 import { CollaboratorMappingPanel } from "./mapping-panel";
+import { PreviousEmploymentsPanel } from "./previous-employments-panel";
 
 export type { CollaboratorRow } from "@/components/presenze/collaboratori/collaboratori-format";
 
@@ -50,7 +51,8 @@ export default function PresenzeCollaboratoriPage() {
 
         <CollaboratorsListSection {...s} {...filtered} {...view} {...detailActions} columns={columns} />
 
-        {canEditMapping ? (
+        {canEditMapping ? (<>
+          <PreviousEmploymentsPanel onLinked={load.reloadCollaboratorsPageData} />
           <CollaboratorMappingPanel
             rows={filtered.mappingRows}
             totalRows={filtered.filteredRows.length}
@@ -63,7 +65,7 @@ export default function PresenzeCollaboratoriPage() {
             onSaveMapping={mappingActions.handleMap}
             onShowMore={mappingActions.handleShowMoreMappingRows}
           />
-        ) : null}
+        </>) : null}
 
         {s.contractWizardOpen ? <ContractWizardModal {...s} {...view} {...wizardActions} /> : null}
 

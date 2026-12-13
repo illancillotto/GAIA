@@ -29,12 +29,12 @@ export function UtenzePanel({ anno, capacitasLinkError, columns, isLoading, subj
 }) {
   const currentYear = new Date().getFullYear();
   return (
-    <article className="panel-card">
+    <article id="utenze" className="panel-card scroll-mt-20" tabIndex={-1} aria-labelledby="utenze-title">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="text-sm font-medium text-gray-900">Utilizzatore / pagatore annualità</p><p className="mt-1 text-sm text-gray-500">Righe `cat_utenze_irrigue` per anno campagna: soggetto operativo che usa l’acqua o paga il ruolo.</p></div>
+        <div><h2 id="utenze-title" className="text-lg font-semibold text-gray-900">Utenze irrigue</h2><p className="mt-1 text-sm text-gray-600">Utilizzatori e pagatori per anno di campagna.</p></div>
         <div>
-          <p className="text-sm text-gray-500">Anno campagna</p>
-          <select className="form-control mt-1 w-[160px]" value={String(anno)} onChange={(event) => onAnnoChange(Number(event.target.value))}>
+          <label htmlFor="utenze-anno" className="block text-sm text-gray-600">Anno campagna</label>
+          <select id="utenze-anno" className="form-control mt-1 w-[160px]" value={String(anno)} onChange={(event) => onAnnoChange(Number(event.target.value))}>
             {[currentYear + 1, currentYear, currentYear - 1, currentYear - 2].map((year) => <option key={year} value={String(year)}>{year}</option>)}
           </select>
         </div>
@@ -51,7 +51,7 @@ function AnomalieExplanation({ anomalie }: { anomalie: CatAnomalia[] }) {
   return (
     <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><p className="text-sm font-semibold text-rose-950">Perche questa particella ha anomalie ruolo</p><p className="mt-1 text-sm text-rose-800">Le anomalie derivano dalle righe ruolo/utenze collegate a questa particella nell&apos;anno selezionato.</p></div>
+        <div><p className="text-sm font-semibold text-rose-950">Anomalie da verificare</p><p className="mt-1 text-sm text-rose-800">Segnalazioni del ruolo e delle utenze nell&apos;anno selezionato.</p></div>
         <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-rose-700">{anomalie.length} aperte</span>
       </div>
       <div className="mt-3 grid gap-2 md:grid-cols-2">
@@ -75,8 +75,8 @@ export function AnomaliePanel({ anomalie, columns, isLoading }: {
 }) {
   const aperte = anomalie.filter(isOpenAnomalia);
   return (
-    <article className="panel-card">
-      <div className="flex items-start justify-between gap-4"><div><p className="text-sm font-medium text-gray-900">Anomalie</p><p className="mt-1 text-sm text-gray-500">Anomalie collegate alle utenze della particella (per anno).</p></div><p className="text-sm text-gray-500">{isLoading ? "Caricamento…" : `${anomalie.length} righe`}</p></div>
+    <article id="anomalie" className="panel-card scroll-mt-20" tabIndex={-1} aria-labelledby="anomalie-title">
+      <div className="flex items-baseline justify-between gap-4"><h2 id="anomalie-title" className="text-lg font-semibold text-gray-900">Anomalie</h2><p className="text-sm text-gray-600">{isLoading ? "Caricamento…" : `${anomalie.length} righe`}</p></div>
       <AnomalieExplanation anomalie={aperte} />
       <div className="mt-4"><DataTable data={anomalie} columns={columns} initialPageSize={8} emptyTitle={isLoading ? "Caricamento…" : "Nessuna anomalia"} /></div>
     </article>
@@ -89,9 +89,9 @@ export function HistoryPanel({ columns, history, isLoading }: {
   isLoading: boolean;
 }) {
   return (
-    <article className="panel-card">
-      <div className="flex items-start justify-between gap-4"><div><p className="text-sm font-medium text-gray-900">Storico</p><p className="mt-1 text-sm text-gray-500">Versioni precedenti della particella (SCD Type 2).</p></div><p className="text-sm text-gray-500">{isLoading ? "Caricamento…" : `${history.length} righe`}</p></div>
-      <div className="mt-4"><DataTable data={history} columns={columns} initialPageSize={10} /></div>
+    <article id="storico" className="panel-card scroll-mt-20" tabIndex={-1} aria-labelledby="storico-title">
+      <div className="flex items-baseline justify-between gap-4"><h2 id="storico-title" className="text-lg font-semibold text-gray-900">Storico catastale</h2><p className="text-sm text-gray-600">{isLoading ? "Caricamento…" : `${history.length} versioni`}</p></div>
+      <div className="mt-4"><DataTable data={history} columns={columns} initialPageSize={10} emptyTitle="Nessuna versione precedente" /></div>
     </article>
   );
 }

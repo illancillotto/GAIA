@@ -17,6 +17,7 @@ from app.modules.presenze.models import (
     PresenzeCollaborator,
     PresenzeDailyRecord,
 )
+from app.modules.presenze.services.avventizio_absence import avventizio_absence_values
 from app.modules.presenze.services.daily_details import classification_breakdown_values
 from app.modules.presenze.services.gate_inaz_details import gate_inaz_detail_values
 from app.modules.presenze.services.meal_vouchers import meal_voucher_values
@@ -270,12 +271,19 @@ def build_presenze_mobile_record_payload(
         "missing_minutes": serialized.operational_missing_minutes,
         "absence_cause": serialized.resolved_absence_cause,
         **_record_request_values(serialized),
+        **_record_validation_values(record),
+        **_gate_record_feature_values(record),
+        **_canonical_export_values(record, classification),
+        **avventizio_absence_values(record, classification),
+    }
+
+
+def _record_validation_values(record: PresenzeDailyRecord) -> dict[str, Any]:
+    return {
         "validated_at": json_datetime(record.validated_at)
         if record.validated_at is not None
         else None,
         "validated_by_user_id": record.validated_by_user_id,
-        **_gate_record_feature_values(record),
-        **_canonical_export_values(record, classification),
     }
 
 
@@ -318,19 +326,18 @@ def canonical_record_gaia_user_id(
 def _record_collaborator_values(
     record: PresenzeDailyRecord, collaborator: PresenzeCollaborator | None
 ) -> dict[str, Any]:
+    optional_fields = ("tax_code", "contract_kind", "operai_group", "standard_daily_minutes")
     return {
         "gaia_user_id": canonical_record_gaia_user_id(record, collaborator),
         "collaborator_name": collaborator.name if collaborator else str(record.collaborator_id),
         "employee_code": collaborator.employee_code if collaborator else "",
-        "tax_code": collaborator.tax_code if collaborator else None,
-        "contract_kind": collaborator.contract_kind if collaborator else None,
-        "operai_group": collaborator.operai_group if collaborator else None,
-        "standard_daily_minutes": collaborator.standard_daily_minutes if collaborator else None,
+        "inaz_company_code": getattr(collaborator, "company_code", None),
+        **{field: getattr(collaborator, field, None) for field in optional_fields},
     }
 
 
 def required_personnel_area(value: Any, *, entity: str) -> str:
-    if value not in {"AGRARIO", "IMPIANTI", "CATASTO"}:
+    if value not in {"AGRARIO", "IMPIANTI", "CATASTO", "AMMINISTRATIVA"}:
         raise ValueError(f"personnel_area mancante o non valida per {entity}")
     return str(value)
 
@@ -374,7 +381,7 @@ def _canonical_export_values(record: PresenzeDailyRecord, export: Any) -> dict[s
         "export_special_day": export.special_day,
         "export_ordinary_minutes": export.ordinary_minutes,
         "export_extra_minutes": export.extra_minutes,
-        **meal_voucher_values(record, export.extra_minutes),
+        **meal_voucher_values(record, export),
         **classification_breakdown_values(export, "export_"),
     }
 

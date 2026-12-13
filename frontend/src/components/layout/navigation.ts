@@ -7,7 +7,6 @@ import {
   CalendarIcon,
   CheckIcon,
   DocumentIcon,
-  EyeIcon,
   FolderIcon,
   GridIcon,
   LockIcon,
@@ -25,6 +24,7 @@ import type { CurrentUser } from "@/types/api";
 
 import { elaborazioniNavigationSections } from "./elaborazioni-navigation";
 import { presenzeNavigationSections } from "./presenze-navigation";
+import { riordinoNavigationSections } from "./riordino-navigation";
 import { ruoloNavigationSections } from "./ruolo-navigation";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
@@ -57,6 +57,7 @@ export type NavigationItem = {
   match?: "exact" | "prefix";
   disabled?: boolean;
   inactiveWhenHash?: string;
+  inactivePathPrefixes?: string[];
 };
 
 export type NavigationSection = {
@@ -164,6 +165,7 @@ const platformModules: PlatformModule[] = [
   },
   {
     href: "/ruolo",
+    aliases: ["/gaia/communications"],
     label: "Ruolo",
     icon: CalendarIcon,
     isVisible: (currentUser) => hasUserModuleAccess(currentUser, "ruolo"),
@@ -192,7 +194,7 @@ function isAdministrativeRole(role: string | undefined): boolean {
 
 export function getCurrentModuleKey(pathname: string): CurrentModuleKey {
   const routes: [string, CurrentModuleKey][] = [
-    ["/gaia/users", "gaia"], ["/me", "me"], ["/nas-control", "nas_control"],
+    ["/gaia/users", "gaia"], ["/gaia/communications", "ruolo"], ["/me", "me"], ["/nas-control", "nas_control"],
     ["/elaborazioni", "elaborazioni"], ["/gis", "gis"], ["/catasto", "catasto"],
     ["/utenze", "utenze"], ["/anagrafica", "utenze"], ["/network", "network"],
     ["/inventory", "inventory"], ["/dotazioni", "dotazioni"], ["/operazioni", "operazioni"],
@@ -236,7 +238,7 @@ export function getAdminNavigationItems(currentUser: CurrentUser): NavigationIte
 
   return [
     item("/gaia/users", UserIcon, "Utenti GAIA", { match: "prefix" }),
-    item("/gaia/users/operatori-cruscotto", UserIcon, "Cruscotto operatori", { match: "prefix", disabled: currentUser.role === "ced" }),
+    item("/gaia/users/operatori-cruscotto", UserIcon, "Cruscotto operatori (Dati WhiteCompany)", { match: "prefix", disabled: currentUser.role === "ced" }),
   ];
 }
 
@@ -317,15 +319,11 @@ export function getModuleSections({
       return [
         {
           label: "Panoramica",
-          items: [item("/catasto", GridIcon, "Dashboard")],
+          items: [item("/catasto/gis", GridIcon, "GIS", { match: "prefix" }), item("/catasto/statistiche", BookOpenIcon, "Statistiche", { match: "prefix" })],
         },
         {
           label: "Catasto operativo",
           items: [
-            item("/catasto/gis", GridIcon, "GIS", { match: "prefix" }),
-            item("/catasto/distretti", SearchIcon, "Distretti", { match: "prefix" }),
-            item("/catasto/indici", BookOpenIcon, "Indici", { match: "prefix" }),
-            item("/catasto/colture", EyeIcon, "Colture", { match: "prefix" }),
             item("/catasto/particelle", FolderIcon, "Particelle", { match: "prefix" }),
             item("/catasto/domande-irrigue", DocumentIcon, "Domande irrigue", { match: "prefix" }),
             item("/catasto/letture-contatori", DocumentIcon, "Contatori irrigui", { match: "prefix" }),
@@ -335,7 +333,6 @@ export function getModuleSections({
             ...(canManageCatastoAdmin
               ? [item("/catasto/punti-consegna-configurazione", LockIcon, "Config. punti consegna", { match: "prefix" })]
               : []),
-            item("/utenze", UserIcon, "Utenze", { match: "prefix" }),
           ],
         },
         {
@@ -385,8 +382,8 @@ export function getModuleSections({
         {
           label: "Amministrazione",
           items: [
-            item("/gaia/users", UserIcon, "Utenti GAIA", { match: "prefix" }),
-            item("/gaia/users/operatori-cruscotto", AlertTriangleIcon, "Cruscotto operatori", { match: "prefix" }),
+            item("/gaia/users", UserIcon, "Utenti GAIA", { aliases: ["/gaia/users/attivita"] }),
+            item("/gaia/users/operatori-cruscotto", AlertTriangleIcon, "Cruscotto operatori (Dati WhiteCompany)", { match: "prefix" }),
           ],
         },
       ];
@@ -431,19 +428,7 @@ export function getModuleSections({
         },
       ];
     case "riordino":
-      return [
-        {
-          label: "Panoramica",
-          items: [
-            item("/riordino", GridIcon, "Dashboard"),
-            item("/riordino/pratiche", FolderIcon, "Pratiche", { match: "prefix" }),
-          ],
-        },
-        {
-          label: "Gestione",
-          items: [item("/riordino/configurazione", LockIcon, "Configurazione", { match: "prefix" })],
-        },
-      ];
+      return riordinoNavigationSections;
     case "ruolo":
       return ruoloNavigationSections;
     case "presenze":

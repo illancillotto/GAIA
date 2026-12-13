@@ -40,8 +40,6 @@ from app.modules.presenze.gate_router import (
 from app.modules.presenze.models import (
     PRESENZE_CONTRACT_KIND_IMPIEGATO,
     PRESENZE_CONTRACT_KIND_OPERAIO,
-    OrganizationTeam,
-    OrganizationTeamSupervisorAssignment,
     PresenzeCollaborator,
     PresenzeDailyPunch,
     PresenzeDailyRecord,
@@ -60,31 +58,36 @@ from app.modules.presenze.schemas import (
     GatePresenzeDailyRecordValidateRequest,
     GatePresenzeResolveAnomalyRequest,
 )
+from app.modules.presenze.services.anomaly_reread import with_anomaly_reread
 from app.modules.presenze.services.gate_daily_record_patch import apply_gate_daily_record_patch
 from app.modules.presenze.services.gate_mobile_payloads import (
-    build_presenze_memberships_by_team,
-    build_presenze_supervisors_by_team,
-    build_presenze_team_payload,
-    json_datetime,
-    required_personnel_area,
+    build_presenze_mobile_record_payload as build_presenze_mobile_record_payload,
 )
 from app.modules.presenze.services.gate_mobile_payloads import (
-    build_presenze_mobile_record_payload as build_presenze_mobile_record_payload,
+    json_datetime,
+    required_personnel_area,
 )
 from app.modules.presenze.services.gate_mobile_team_actions import (
     TEAM_ACTION_OPERATIONS,
     apply_presenze_team_proposal,
     pending_action_gaia_user_id,
 )
+from app.modules.presenze.services.gate_mobile_team_snapshot import (
+    build_presenze_teams_push_payload,
+)
 from app.modules.presenze.services.inaz_sync_status import build_presenze_snapshot_metadata
 from app.modules.presenze.services.operai_rules import (
     load_operai_rule_configs as load_operai_rule_configs,
 )
 from app.schemas.users import normalize_email
+from app.services.gate_mobile_action_receipt import apply_once
+from app.services.gate_mobile_run_lease import outbound_lease
+from app.services.gate_mobile_snapshot_push import push_monthly_snapshots
+from app.services.gate_mobile_snapshot_push import task_months as _task_months
 
 OPERATOR_UPDATE_ACTION_TYPE = "propose_operator_update"
 OPERATOR_UPDATE_OPERATIONS = {"create_operator", "update_operator", "update_operator_domains"}
-GATE_MOBILE_CONSOLE_ROLES = {"console_admin", "device_manager", "team_manager", "viewer"}
+GATE_MOBILE_CONSOLE_ROLES = {"console_admin", "device_manager", "team_manager", "viewer", "hr_manager"}
 OPERATOR_ACTIVE_STATUSES, OPERATOR_DISABLED_STATUSES = {"ACTIVE"}, {"DISABLED", "INACTIVE"}
 
 
@@ -288,32 +291,6 @@ def build_mobile_workset_push_payloads(db: Session) -> list[dict[str, Any]]:
     ]
 
 
-def build_presenze_teams_push_payload(db: Session, *, now: datetime | None = None) -> dict[str, Any]:
-    teams = db.scalars(select(OrganizationTeam).order_by(OrganizationTeam.name.asc())).all()
-    memberships_by_team = build_presenze_memberships_by_team(db)
-    supervisors = db.execute(
-        select(OrganizationTeamSupervisorAssignment, ApplicationUser)
-        .join(ApplicationUser, ApplicationUser.id == OrganizationTeamSupervisorAssignment.application_user_id)
-        .order_by(OrganizationTeamSupervisorAssignment.team_id.asc(), ApplicationUser.username.asc())
-    ).all()
-
-    supervisors_by_team = build_presenze_supervisors_by_team(db, supervisors)
-
-    return {
-        "schema_version": 1,
-        "source": "gaia",
-        "rules_version": RULES_VERSION,
-        "synced_from_gaia_at": (now or datetime.now(UTC)).isoformat().replace("+00:00", "Z"),
-        "teams": [
-            build_presenze_team_payload(
-                team,
-                memberships_by_team.get(str(team.id), []),
-                supervisors_by_team.get(str(team.id), []),
-            )
-            for team in teams
-        ],
-    }
-
 def build_presenze_rules_push_payload(*, now: datetime | None = None) -> dict[str, Any]:
     synced_at = now or datetime.now(UTC)
     rules = _build_rules_response()
@@ -367,10 +344,10 @@ def _presenze_mobile_record_items_for_month(
     *,
     month: str,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    from app.modules.presenze.services.gate_mobile_record_items import build_presenze_record_items
+    from app.modules.presenze.services.gate_employment_records import build_employment_record_items
 
     period_start, period_end = _month_period(month)
-    return build_presenze_record_items(db, month=month, records=_presenze_records_for_period(db, period_start=period_start, period_end=period_end))
+    return build_employment_record_items(db, month=month, records=_presenze_records_for_period(db, period_start=period_start, period_end=period_end))
 
 
 def _presenze_punches_by_record_id(
@@ -490,29 +467,12 @@ async def run_gate_mobile_sync_once(
             push_response.raise_for_status()
             presenze_months_pushed = 1
 
-        presenze_giornaliere_pushed = 0
-        for task in [item for item in tasks if item.get("type") == "presenze_giornaliere"]:
-            for month in _task_months(task):
-                payload = build_presenze_giornaliere_push_payload(db, month=month)
-                push_response = await client.post(
-                    "/api/mobile/connector/presenze/giornaliere/snapshot",
-                    json=payload,
-                    headers=headers,
-                )
-                push_response.raise_for_status()
-                presenze_giornaliere_pushed += int(push_response.json().get("records", {}).get("count", len(payload["records"])))
-
-        presenze_anomalie_pushed = 0
-        for task in [item for item in tasks if item.get("type") == "presenze_anomalie"]:
-            for month in _task_months(task):
-                payload = build_presenze_anomalie_push_payload(db, month=month)
-                push_response = await client.post(
-                    "/api/mobile/connector/presenze/anomalie/snapshot",
-                    json=payload,
-                    headers=headers,
-                )
-                push_response.raise_for_status()
-                presenze_anomalie_pushed += int(push_response.json().get("anomalies", {}).get("count", len(payload["anomalies"])))
+        presenze_giornaliere_pushed = await push_monthly_snapshots(
+            db, client, headers, tasks, ("giornaliere", "records"), build_presenze_giornaliere_push_payload
+        )
+        presenze_anomalie_pushed = await push_monthly_snapshots(
+            db, client, headers, tasks, ("anomalie", "anomalies"), build_presenze_anomalie_push_payload
+        )
 
         pending_actions_acknowledged = 0
         pending_actions_failed = 0
@@ -547,9 +507,21 @@ async def execute_gate_mobile_sync(
     trigger_source: str = "manual_cli",
     raise_on_error: bool = True,
 ) -> GateMobileSyncExecutionResult:
+    with outbound_lease(db) as owner:
+        return await _execute_owned_sync(
+            db, app_settings=app_settings, client=client, trigger_source=trigger_source,
+            raise_on_error=raise_on_error, owner=owner,
+        )
+
+
+async def _execute_owned_sync(
+    db: Session, *, app_settings: Settings, client: httpx.AsyncClient | None,
+    trigger_source: str, raise_on_error: bool, owner: int | None,
+) -> GateMobileSyncExecutionResult:
     started_at = datetime.now(UTC)
     run = GateMobileSyncRun(
         trigger_source=trigger_source,
+        lease_backend_pid=owner,
         status="running",
         requested_tasks_count=0,
         operators_pushed=0,
@@ -666,6 +638,10 @@ def get_running_gate_mobile_sync_run(db: Session) -> GateMobileSyncRun | None:
     ).first()
 
 
+def get_gate_mobile_sync_run(db: Session, run_id: UUID) -> dict[str, Any] | None:
+    return _serialize_run(db.get(GateMobileSyncRun, run_id))
+
+
 async def process_presenze_pending_actions(db: Session, *, client: httpx.AsyncClient, headers: dict[str, str]) -> dict[str, int]:
     response = await client.get("/api/mobile/connector/presenze/pending-actions", headers=headers)
     response.raise_for_status()
@@ -674,9 +650,9 @@ async def process_presenze_pending_actions(db: Session, *, client: httpx.AsyncCl
     acknowledged = 0
     failed = 0
     for action in [item for item in actions if isinstance(item, dict)]:
-        action_id = _pending_action_id(action)
+        action_id = _queued_action_id(action)
         try:
-            result = _apply_presenze_pending_action(db, action)
+            result = apply_once(db, action, action_id, _pending_action_payload(action), with_anomaly_reread(_apply_presenze_pending_action))
         except PendingActionApplyError as exc:
             db.rollback()
             await _fail_pending_action(client, headers=headers, action_id=action_id, message=str(exc), retryable=exc.retryable)
@@ -1054,11 +1030,16 @@ async def _fail_pending_action(
     response.raise_for_status()
 
 
+def _queued_action_id(action: dict[str, Any]) -> str:
+    for field in ("id", "pending_action_id", "cloud_event_id", "client_request_id"):
+        if action.get(field):
+            return str(action[field])
+    raise ValueError("Identificatore stabile mancante nella pending action")
+
+
 def _pending_action_id(action: dict[str, Any]) -> str:
     value = action.get("id") or action.get("pending_action_id") or action.get("cloud_event_id") or action.get("client_request_id")
-    if value is None:
-        return str(uuid.uuid4())
-    return str(value)
+    return str(uuid.uuid4()) if value is None else str(value)
 
 
 def _pending_action_user(db: Session, payload: dict[str, Any]) -> ApplicationUser:
@@ -1104,19 +1085,6 @@ def _ack_payload(entity_type: str, entity_id: Any, *, action_id: str) -> dict[st
             "applied_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         },
     }
-
-
-def _task_months(task: dict[str, Any]) -> list[str]:
-    if isinstance(task.get("months"), list) and task["months"]:
-        return [str(month) for month in task["months"]]
-    if task.get("month"):
-        return [str(task["month"])]
-    today = date.today()
-    current = today.strftime("%Y-%m")
-    previous_year = today.year if today.month > 1 else today.year - 1
-    previous_month = today.month - 1 if today.month > 1 else 12
-    previous = f"{previous_year:04d}-{previous_month:02d}"
-    return [current, previous]
 
 
 async def _fetch_sync_plan_tasks(client: httpx.AsyncClient, *, headers: dict[str, str]) -> list[dict[str, Any]]:

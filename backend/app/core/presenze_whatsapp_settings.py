@@ -58,3 +58,7 @@ class PresenzeWhatsAppSettings(CapacitasAutoSyncSettings):
         default=19,
         alias="PRESENZE_WHATSAPP_SEND_END_HOUR",
     )
+    presenze_whatsapp_alert_email: str = Field(
+        default="",
+        alias="PRESENZE_WHATSAPP_ALERT_EMAIL",
+    )

@@ -21,12 +21,17 @@ from app.modules.wiki.mcps.data.server import create_server
 from app.modules.wiki.mcps.data.service import DataService
 from app.modules.wiki.mcps.oauth_http import create_oauth_app
 from app.modules.wiki.mcps.oauth_policy import OAuthPolicy
-from app.modules.wiki.mcps.oauth_provider import GAIAOAuthProvider, https_url
+from app.modules.wiki.mcps.oauth_provider import (
+    GAIAOAuthProvider,
+    https_url,
+    validate_client_redirect,
+)
 from app.modules.wiki.mcps.oauth_store import GrantCapacityError, OAuthStore, token_hash
 
 RESOURCE = "https://synthetic.example/mcp"
 ISSUER = "https://synthetic.example/oauth"
 REDIRECT = "https://client.example/callback"
+DESKTOP_REDIRECT = "http://127.0.0.1:18771/callback/example"
 VERIFIER = "synthetic-verifier-" + "x" * 48
 CHALLENGE = (
     base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
@@ -236,6 +241,46 @@ def test_configuration_requires_preapproved_public_clients(foundation):
     assert asyncio.run(provider.get_client("unknown")) is None
     with pytest.raises(NotImplementedError):
         asyncio.run(provider.register_client(client()))
+
+
+@pytest.mark.parametrize(
+    "redirect",
+    [
+        "http://localhost:18771/callback/example",
+        "http://127.0.0.1/callback/example",
+        "http://127.0.0.1:0/callback/example",
+        "http://127.0.0.1:65536/callback/example",
+        "http://user@127.0.0.1:18771/callback/example",
+        DESKTOP_REDIRECT + "?query=value",
+        DESKTOP_REDIRECT + "#fragment",
+    ],
+)
+def test_desktop_callback_rejects_noncanonical_redirects(redirect):
+    with pytest.raises(ValueError):
+        validate_client_redirect(redirect)
+
+
+def test_desktop_callback_requires_exact_preregistration(foundation):
+    store, _, _, _ = foundation
+    desktop = client(redirect_uris=[DESKTOP_REDIRECT])
+    provider = GAIAOAuthProvider(
+        store,
+        {desktop.client_id: desktop},
+        lambda _: {"utenze.read"},
+        resource=RESOURCE,
+        consent_url=RESOURCE,
+    )
+
+    async def exercise():
+        code = await issue_code(provider, desktop, redirect_uri=DESKTOP_REDIRECT)
+        grant = await provider.load_authorization_code(desktop, code)
+        assert str(grant.redirect_uri) == DESKTOP_REDIRECT
+        for redirect in (DESKTOP_REDIRECT.replace("18771", "18772"), DESKTOP_REDIRECT + "/other"):
+            with pytest.raises(AuthorizeError) as caught:
+                await provider.authorize(desktop, params(redirect_uri=redirect))
+            assert caught.value.error == "invalid_request"
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.parametrize(

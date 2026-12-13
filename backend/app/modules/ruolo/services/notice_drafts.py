@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import inspect, select
 
 from app.modules.ruolo.models import RuoloAvviso, RuoloTributiReminder
+from app.modules.ruolo.notice_cumulative_models import CumulativeNotice, CumulativeRecipient
 from app.modules.ruolo.notice_draft_models import NoticeDraft
 from app.modules.ruolo.services.incass_notice_numbering import notice_reservation
 from app.modules.ruolo.services.notice_draft_inputs import basis_for
@@ -99,15 +100,18 @@ def retain_draft_number(db, item) -> None:
 
 
 def publishable(record) -> bool:
-    """A final GAIA document with a recorded path, outside the 2022/2023 draft protocol."""
+    """A final document, including cumulative copies explicitly approved in GAIA."""
+    return (
+        bool(record.generated_document_path)
+        and getattr(record, "status", None) != "draft"
+        and (_published_cumulative_copy(record) or not _private_year(record))
+    )
+
+
+def _private_year(record) -> bool:
     payload = getattr(record, "payload_json", None) or {}
     years = getattr(record, "years_json", None) or [payload.get("anno_tributario")]
-    return not (
-        requires_draft(years)
-        or _protected_linked_year(record)
-        or getattr(record, "status", None) == "draft"
-        or not record.generated_document_path
-    )
+    return requires_draft(years) or _protected_linked_year(record)
 
 
 def published_document_path(record) -> Path | None:
@@ -117,6 +121,23 @@ def published_document_path(record) -> Path | None:
     if path.is_file() or str(path).startswith("/volume1/"):
         return path
     return None
+
+
+def _published_cumulative_copy(record) -> bool:
+    payload = getattr(record, "payload_json", None) or {}
+    if not payload.get("cumulative_id"):
+        return False
+    state = inspect(record, raiseerr=False)
+    if state is None or state.session is None:
+        return False
+    return state.session.scalar(
+        select(CumulativeRecipient.item_id)
+        .join(CumulativeNotice, CumulativeNotice.id == CumulativeRecipient.notice_id)
+        .where(
+            CumulativeRecipient.item_id == record.id,
+            CumulativeNotice.status.in_(("generated", "paid")),
+        )
+    ) is not None
 
 
 def _protected_linked_year(record) -> bool:

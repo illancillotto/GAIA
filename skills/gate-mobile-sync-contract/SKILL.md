@@ -44,11 +44,19 @@ che 500-a.
 
 Header connector: `X-GAIA-Connector-Token`.
 
+Il builder condiviso delle giornaliere pubblica `inaz_company_code` dal
+collaboratore Presenze, insieme a `employee_code`. La pagina **Personale** su
+GaTe usa la coppia azienda e matricola per collegare le giornaliere al
+rapporto dell'organico INAZ del mese. Il codice azienda può essere nullo.
+GaTe lascia i totali indisponibili per gli abbinamenti assenti o ambigui.
+I mesi già sincronizzati prima dell'aggiunta del campo richiedono un
+aggiornamento delle giornaliere per mostrare il riepilogo individuale.
+
 ## Trappola `mobile-operators` (fail-hard voluto)
 
 `build_mobile_operator_push_payload` -> per ogni `WCOperator` con email chiama
 `required_personnel_area(operator.personnel_area, ...)` che alza `ValueError`
-se il valore non e in `{AGRARIO, IMPIANTI, CATASTO}` (quindi anche `NULL`). E un
+se il valore non e in `{AGRARIO, IMPIANTI, CATASTO, AMMINISTRATIVA}` (quindi anche `NULL`). E un
 **500 non gestito** sull'endpoint.
 
 - `wc_operator.personnel_area` e nullable (migration `20260902_1100`) e si
@@ -103,3 +111,12 @@ GaTe Mobile.
 Non ammorbidire il fail-hard di `required_personnel_area`. Non stringere un
 enum verso GATE senza coordinare il rilascio del connector. Non dedurre
 `personnel_area` da nome/squadra: serve l'attestazione canonica.
+
+## Persone con un rapporto precedente
+
+Chi cessa e riprende ha due matricole. Le giornate della matricola cessata
+portano `employment_ended_on` e lo stesso `gaia_user_id` di quella attuale; le
+giornate dopo la fine non sono inviate. Nell'organico HR il campo facoltativo
+`precedente` (azienda, matricola) sta sulla matricola attuale. Lo schema GATE
+dell'organico rifiuta i campi sconosciuti: rilasciare prima GATE, poi GAIA.
+Ore, giorni e buoni restano separati per matricola.

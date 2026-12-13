@@ -12,7 +12,7 @@ import {
 } from "@/components/layout/module-workspace-hero";
 import { AvvisoImportiCard, formatEuro } from "@/components/ruolo/avviso-importi-card";
 import { RuoloModulePage } from "@/components/ruolo/module-page";
-import { StepAvvisoCard } from "@/components/ruolo/step-avviso-card";
+import { AvvisoRecoverySection } from "@/components/ruolo/avviso-recovery-section";
 import { RuoloCoIntestatari } from "@/components/ruolo/co-intestatari";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DocumentIcon, FolderIcon, LockIcon } from "@/components/ui/icons";
@@ -328,7 +328,7 @@ export default function AvvisoDetailPage() {
           <AvvisoImportiCard avviso={avviso} />
         </section>
 
-        <StepAvvisoCard token={token} avvisoId={avviso.id} />
+        <AvvisoRecoverySection token={token} avvisoId={avviso.id} embedded={isEmbedded} />
 
         <section className="rounded-[28px] border border-[#d8dfd3] bg-white shadow-panel">
           <div className="border-b border-[#edf1eb] bg-[linear-gradient(135deg,_rgba(29,78,53,0.06),_rgba(255,255,255,0.92))] px-6 py-5">

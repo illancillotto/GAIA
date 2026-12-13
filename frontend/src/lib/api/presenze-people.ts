@@ -1,4 +1,5 @@
 import type { ApplicationUser, PresenzeCredential, PresenzeCredentialCreateInput, PresenzeCredentialTestResult, PresenzeCredentialUpdateInput, PresenzeSupervisorAssignment, PresenzeSyncJob, PresenzeAccessContext, PresenzeAnomalyListResponse, PresenzeAnomalyMonthSummaryResponse, PresenzeCollaborator, PresenzeCollaboratorContractProfileUpdateInput, PresenzeCollaboratorCalendarResponse, PresenzeCollaboratorListResponse, PresenzeCollaboratorSummaryResponse, PresenzeDailyRecord, PresenzeDailyRecordListResponse } from "@/types/api";
+import { withAvventizioHours, withAvventizioHoursList } from "@/lib/presenze-avventizio-hours";
 import { ApiError, getApiBaseUrl, request } from "./core";
 
 const PRESENZE_API_BASE = "/presenze";
@@ -252,11 +253,11 @@ export async function listPresenzeDailyRecords(
     query.set("page_size", String(params.pageSize));
   }
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return request<PresenzeDailyRecordListResponse>(`${PRESENZE_API_BASE}/giornaliere${suffix}`, {
+  return withAvventizioHoursList(await request<PresenzeDailyRecordListResponse>(`${PRESENZE_API_BASE}/giornaliere${suffix}`, {
     headers: {
       Authorization: `Bearer ${token}`,
     },
-  });
+  }));
 }
 
 export async function listPresenzeAnomalyRecords(
@@ -374,19 +375,19 @@ export async function listPresenzeDailyMatrixRecords(
     query.set("page_size", String(params.pageSize));
   }
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return request<PresenzeDailyRecordListResponse>(`${PRESENZE_API_BASE}/giornaliere/matrix${suffix}`, {
+  return withAvventizioHoursList(await request<PresenzeDailyRecordListResponse>(`${PRESENZE_API_BASE}/giornaliere/matrix${suffix}`, {
     headers: {
       Authorization: `Bearer ${token}`,
     },
-  });
+  }));
 }
 
 export async function getPresenzeDailyRecord(token: string, recordId: string): Promise<PresenzeDailyRecord> {
-  return request<PresenzeDailyRecord>(`${PRESENZE_API_BASE}/giornaliere/${recordId}`, {
+  return withAvventizioHours(await request<PresenzeDailyRecord>(`${PRESENZE_API_BASE}/giornaliere/${recordId}`, {
     headers: {
       Authorization: `Bearer ${token}`,
     },
-  });
+  }));
 }
 
 export async function refreshPresenzeDailyRecordFromInaz(token: string, recordId: string): Promise<PresenzeSyncJob> {

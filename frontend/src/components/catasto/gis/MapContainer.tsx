@@ -20,16 +20,11 @@ import {
   buildOverlayFillOpacity,
   buildParticelleFillOpacity,
   buildParticelleFilter,
+  buildRuoloOverviewFilter,
   buildParticelleOutlineColor,
+  shouldShowDeliveryPointLayer,
 } from "@/components/catasto/gis/map-filters";
 import type { ParticelleQuickFilter } from "@/components/catasto/gis/map-filters";
-import {
-  layerVisibility,
-  resolveDistrettiLayerStyle,
-  resolveParticelleLayerStyle,
-  resolvePointLayersVisibility,
-  type GisMapLayerSettings,
-} from "@/components/catasto/gis/map-layer-style";
 import {
   initializeTerritorioDraw,
   type TerritorioDrawController,
@@ -39,12 +34,20 @@ import {
   registerTerritorioPointerCursors,
 } from "@/components/catasto/gis/territorio-map-lifecycle";
 import { catastoGisGetDeliveryPointPopup, catastoGisGetPopup } from "@/lib/api/catasto";
+import { createStaleTileRefresher } from "@/components/catasto/gis/map-interaction";
+import {
+  addGaiaVectorSources,
+  addRuoloOverviewLayer,
+  buildGaiaTilesUrl,
+  setGaiaVectorTiles,
+  updateRuoloOverviewLayer,
+} from "@/components/catasto/gis/gaia-vector-sources";
 import {
   GIS_TILE_REVISION_STORAGE_KEY,
   GIS_TILE_REVISION_UPDATED_EVENT,
   getStoredGisTileRevision,
 } from "@/lib/catasto-gis-cache";
-import type { DeliveryPointPopupData, GisBasemap, GisFilters, GisMapOverlayLayer, GisOverlayFeatureClick, ParticellaPopupData, ParticellaPopupSwappedCapacitas } from "@/types/gis";
+import type { DeliveryPointPopupData, GisBasemap, GisFilters, GisMapOverlayLayer, GisOverlayFeatureClick, ParticellaPopupData } from "@/types/gis";
 import {
   canCreateWebGL2Context,
   isGPUInitializationError,
@@ -60,7 +63,22 @@ interface MapContainerProps {
   onOverlayFeatureClick?: (overlay: GisOverlayFeatureClick | null) => void;
   selectedIds: string[];
   filters: GisFilters;
-  mapLayers?: GisMapLayerSettings;
+  mapLayers?: {
+    showDistretti: boolean;
+    showDistrettiFill?: boolean;
+    showParticelleFill?: boolean;
+    distrettiOpacity?: number;
+    particelleOpacity?: number;
+    distretto?: string | null;
+    highlightSelected?: boolean;
+    distrettoColors?: Record<string, string>;
+    particelleQuickFilter?: "all" | "ruolo" | "ruolo_inferito";
+    particelleColorMode?: "default" | "district_preview";
+    showParticelleTiles?: boolean;
+    showDeliveryPoints?: boolean;
+    deliveryPointsQuickFilter?: "all" | "with_meter" | "without_meter";
+    showDui2026?: boolean;
+  };
   overlayLayers?: GisMapOverlayLayer[];
   focusGeojson?: GeoJSON.FeatureCollection | null;
   focusSignal?: number;
@@ -87,7 +105,6 @@ const CONSORZIO_MAX_BOUNDS: [[number, number], [number, number]] = [
   [8.2, 39.45],
   [9.1, 40.25],
 ];
-const PARTICELLE_MIN_ZOOM = 13;
 const PARTICELLE_INITIAL_ZOOM = 14;
 const GOOGLE_MAP_TILES_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? "";
 
@@ -198,20 +215,17 @@ function buildLayerCentroidGeojson(layer: GisMapOverlayLayer): GeoJSON.FeatureCo
   return buildCentroidFeatureCollection(buildLayerGeojson(layer));
 }
 
-type OverlayClickFeature = { properties?: Record<string, unknown> | null; geometry?: GeoJSON.Geometry | null };
-
-function overlayFeatureClick(feature: OverlayClickFeature, layerKey: string, layerName: string | null): GisOverlayFeatureClick {
-  return { layer_key: layerKey, layer_name: layerName, properties: { ...feature.properties }, geometry: feature.geometry ?? null };
-}
-
-function namedOverlayFeatureClick(feature: OverlayClickFeature, layerKey: unknown): GisOverlayFeatureClick {
-  return overlayFeatureClick(feature, String(layerKey), typeof feature.properties?.__overlayName === "string" ? feature.properties.__overlayName : null);
-}
-
-export function buildOverlayFeatureClickPayload(feature: OverlayClickFeature): GisOverlayFeatureClick | null {
+export function buildOverlayFeatureClickPayload(
+  feature: { properties?: Record<string, unknown> | null; geometry?: GeoJSON.Geometry | null },
+): GisOverlayFeatureClick | null {
   const layerKey = feature.properties?.__overlayLayerKey;
   if (layerKey == null || String(layerKey).trim().length === 0) return null;
-  return namedOverlayFeatureClick(feature, layerKey);
+  return {
+    layer_key: String(layerKey),
+    layer_name: typeof feature.properties?.__overlayName === "string" ? feature.properties.__overlayName : null,
+    properties: { ...feature.properties },
+    geometry: feature.geometry ?? null,
+  };
 }
 
 const OVERLAY_LAYER_PREFIX = "overlay-";
@@ -250,10 +264,6 @@ function buildDistrettoColorExpression(colors: Record<string, string> | undefine
   }
   expression.push("#1D4E35");
   return expression as ExpressionSpecification;
-}
-
-function buildParticelleTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_particelle_current/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
 }
 
 function buildParticelleFillColorExpression(
@@ -337,26 +347,6 @@ function buildParticelleOutlineColorExpression(
     ] as ExpressionSpecification;
   }
   return buildParticelleOutlineColor(basemap);
-}
-
-function buildDistrettiTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_distretti/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
-}
-
-function buildDistrettiBoundariesTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_distretti_boundaries/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
-}
-
-function buildDeliveryPointsTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_delivery_points_current/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
-}
-
-function buildIrrigationCanalsTilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_irrigation_canals_current/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
-}
-
-function buildDui2026TilesUrl(revision: string): string {
-  return `${window.location.origin}/tiles/cat_dui_2026_current/{z}/{x}/{y}?v=${encodeURIComponent(revision)}`;
 }
 
 function fitCollectionBounds(
@@ -483,7 +473,6 @@ export default function MapContainer({
   const [mapReadyVersion, setMapReadyVersion] = useState(0);
   const resizeRafRef = useRef<number | null>(null);
   const overlayMapKeysRef = useRef<Set<string>>(new Set());
-  const lastParticelleQuickFilterRef = useRef<ParticelleQuickFilter>("all");
   const gisTilesRevisionRef = useRef<string>(getStoredGisTileRevision());
   const appliedTilesRevisionRef = useRef(gisTilesRevisionRef.current);
   const [gisTilesRevision, setGisTilesRevision] = useState(gisTilesRevisionRef.current);
@@ -532,17 +521,7 @@ export default function MapContainer({
     if (!map || mapReadyVersion === 0) return;
     if (appliedTilesRevisionRef.current === gisTilesRevision) return;
 
-    const setVectorTiles = (sourceId: string, tilesUrl: string) => {
-      const source = map.getSource(sourceId) as VectorTileSource | undefined;
-      source?.setTiles([tilesUrl]);
-    };
-
-    setVectorTiles("distretti-source", buildDistrettiTilesUrl(gisTilesRevision));
-    setVectorTiles("distretti-boundaries-source", buildDistrettiBoundariesTilesUrl(gisTilesRevision));
-    setVectorTiles("particelle-source", buildParticelleTilesUrl(gisTilesRevision));
-    setVectorTiles("delivery-points-source", buildDeliveryPointsTilesUrl(gisTilesRevision));
-    setVectorTiles("irrigation-canals-source", buildIrrigationCanalsTilesUrl(gisTilesRevision));
-    setVectorTiles("dui-2026-source", buildDui2026TilesUrl(gisTilesRevision));
+    setGaiaVectorTiles(map, gisTilesRevision);
     appliedTilesRevisionRef.current = gisTilesRevision;
     map.triggerRepaint();
   }, [gisTilesRevision, mapReadyVersion]);
@@ -613,24 +592,13 @@ export default function MapContainer({
       const source = map.getSource("particelle-source") as
         | VectorTileSource
         | undefined;
-      source?.setTiles([buildParticelleTilesUrl(gisTilesRevisionRef.current)]);
+      source?.setTiles([buildGaiaTilesUrl("cat_particelle_current", gisTilesRevisionRef.current)]);
       map.triggerRepaint();
     };
 
-    map.on("load", () => {
-      map.addSource("distretti-source", {
-        type: "vector",
-        tiles: [buildDistrettiTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 7,
-        maxzoom: 16,
-      });
-
-      map.addSource("distretti-boundaries-source", {
-        type: "vector",
-        tiles: [buildDistrettiBoundariesTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 7,
-        maxzoom: 16,
-      });
+    // I layer GAIA partono appena lo stile è pronto: "load" aspetterebbe anche i tile dello sfondo.
+    map.on("style.load", () => {
+      addGaiaVectorSources(map, gisTilesRevisionRef.current);
 
       map.addLayer({
         id: "distretti-fill",
@@ -668,33 +636,7 @@ export default function MapContainer({
         },
       });
 
-      map.addSource("particelle-source", {
-        type: "vector",
-        tiles: [buildParticelleTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 10,
-        maxzoom: 20,
-      });
-
-      map.addSource("delivery-points-source", {
-        type: "vector",
-        tiles: [buildDeliveryPointsTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 11,
-        maxzoom: 20,
-      });
-
-      map.addSource("irrigation-canals-source", {
-        type: "vector",
-        tiles: [buildIrrigationCanalsTilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 10,
-        maxzoom: 20,
-      });
-
-      map.addSource("dui-2026-source", {
-        type: "vector",
-        tiles: [buildDui2026TilesUrl(gisTilesRevisionRef.current)],
-        minzoom: 10,
-        maxzoom: 20,
-      });
+      addRuoloOverviewLayer(map);
 
       map.addLayer({
         id: "particelle-fill",
@@ -885,7 +827,7 @@ export default function MapContainer({
           overlayMapKeysRef.current,
           (layerId) => map.getLayer(layerId) != null,
         );
-        /* c8 ignore stop */
+        /* c8 ignore end */
         const clickPadding = 6;
         const features = map.queryRenderedFeatures(
           [
@@ -903,19 +845,28 @@ export default function MapContainer({
         if (!id) {
           handlersRef.current.onParticellaClick?.(null);
           if (clickableFeature?.properties?.__overlayLayerKey) {
-            handlersRef.current.onOverlayFeatureClick?.(namedOverlayFeatureClick(clickableFeature, clickableFeature.properties.__overlayLayerKey));
+            handlersRef.current.onOverlayFeatureClick?.({
+              layer_key: String(clickableFeature.properties.__overlayLayerKey),
+              layer_name: typeof clickableFeature.properties.__overlayName === "string" ? clickableFeature.properties.__overlayName : null,
+              properties: { ...(clickableFeature.properties ?? {}) } as Record<string, unknown>,
+              geometry: (clickableFeature.geometry as GeoJSON.Geometry | undefined) ?? null,
+            });
             return;
           }
           handlersRef.current.onOverlayFeatureClick?.(null);
           handlersRef.current.onDeliveryPointClick?.(null);
           return;
         }
-        const layerId = clickableFeature?.layer?.id;
-        if (layerId === "dui-2026-fill") {
+        const layerId = clickableFeature?.layer?.id ?? null;
+        if (layerId === "dui-2026-fill" && clickableFeature) {
           handlersRef.current.onParticellaClick?.(null);
           handlersRef.current.onDeliveryPointClick?.(null);
-          // Non-null: a truthy `id` is read from `clickableFeature`, so the feature exists past the `!id` return.
-          handlersRef.current.onOverlayFeatureClick?.(overlayFeatureClick(clickableFeature!, "dui-2026-live", "DUI 2026"));
+          handlersRef.current.onOverlayFeatureClick?.({
+            layer_key: "dui-2026-live",
+            layer_name: "DUI 2026",
+            properties: { ...(clickableFeature.properties ?? {}) } as Record<string, unknown>,
+            geometry: (clickableFeature.geometry as GeoJSON.Geometry | undefined) ?? null,
+          });
           return;
         }
         if (clickableFeature?.properties?.__overlayFeatureClickMode === "overlay") {
@@ -924,9 +875,9 @@ export default function MapContainer({
           handlersRef.current.onDeliveryPointClick?.(null);
           handlersRef.current.onOverlayFeatureClick?.(buildOverlayFeatureClickPayload({
             properties: clickableFeature.properties as Record<string, unknown>,
-            geometry: clickableFeature.geometry as GeoJSON.Geometry | undefined,
+            geometry: (clickableFeature.geometry as GeoJSON.Geometry | undefined) ?? null,
           }));
-          /* c8 ignore stop */
+          /* c8 ignore end */
           return;
         }
         const isDeliveryPointLayer = layerId === "delivery-points-with-meter" || layerId === "delivery-points-without-meter";
@@ -972,12 +923,11 @@ export default function MapContainer({
       setMapReadyVersion((value) => value + 1);
     });
 
-    const handleWindowFocus = () => {
-      refreshParticelleTiles();
-    };
+    // Tornando sulla scheda le particelle si ricaricano solo se sono vecchie: focus e visibilitychange arrivano insieme.
+    const handleWindowFocus = createStaleTileRefresher(refreshParticelleTiles);
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        refreshParticelleTiles();
+        handleWindowFocus();
       }
     };
     window.addEventListener("focus", handleWindowFocus);
@@ -989,7 +939,7 @@ export default function MapContainer({
     return () => {
       window.removeEventListener("focus", handleWindowFocus);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      /* c8 ignore else -- irraggiungibile: con la mappa creata l'effetto resize ha sempre richiesto un frame. */ if (resizeRafRef.current != null) {
+      if (resizeRafRef.current != null) {
         window.cancelAnimationFrame(resizeRafRef.current);
         resizeRafRef.current = null;
       }
@@ -1001,7 +951,7 @@ export default function MapContainer({
   }, []);
 
   useEffect(() => {
-    /* c8 ignore if -- irraggiungibile: deps [] e il div con ref e sempre montato al primo commit. */ if (!mapContainerRef.current) return;
+    if (!mapContainerRef.current) return;
     const map = mapRef.current;
     if (!map) return;
 
@@ -1019,7 +969,7 @@ export default function MapContainer({
     observer.observe(container);
     return () => {
       observer.disconnect();
-      /* c8 ignore if -- difensivo: il cleanup dell'effetto mappa (precedente) azzera sempre resizeRafRef. */ if (resizeRafRef.current != null) {
+      if (resizeRafRef.current != null) {
         window.cancelAnimationFrame(resizeRafRef.current);
         resizeRafRef.current = null;
       }
@@ -1049,13 +999,13 @@ export default function MapContainer({
     const selectedBasemap = basemap ?? "osm";
     const applyVisibility = (activeBasemap: GisBasemap) => {
       if (map.getLayer("osm-tiles")) {
-        map.setLayoutProperty("osm-tiles", "visibility", layerVisibility(activeBasemap === "osm"));
+        map.setLayoutProperty("osm-tiles", "visibility", activeBasemap === "osm" ? "visible" : "none");
       }
       if (map.getLayer("satellite-tiles")) {
-        map.setLayoutProperty("satellite-tiles", "visibility", layerVisibility(activeBasemap === "satellite"));
+        map.setLayoutProperty("satellite-tiles", "visibility", activeBasemap === "satellite" ? "visible" : "none");
       }
       if (map.getLayer("google-satellite-tiles")) {
-        map.setLayoutProperty("google-satellite-tiles", "visibility", layerVisibility(activeBasemap === "google_satellite"));
+        map.setLayoutProperty("google-satellite-tiles", "visibility", activeBasemap === "google_satellite" ? "visible" : "none");
       }
     };
 
@@ -1082,77 +1032,102 @@ export default function MapContainer({
     const map = mapRef.current;
     if (!map || mapReadyVersion === 0) return;
 
-    const distrettiStyle = resolveDistrettiLayerStyle(mapLayers);
-    const particelleStyle = resolveParticelleLayerStyle(mapLayers);
-    const pointLayersVisibility = resolvePointLayersVisibility(mapLayers);
+    const showDistretti = mapLayers?.showDistretti ?? true;
+    const showDistrettiFill = mapLayers?.showDistrettiFill ?? false;
+    const showParticelleTiles = mapLayers?.showParticelleTiles ?? true;
+    const showParticelleFill = mapLayers?.showParticelleFill ?? false;
+    const showDeliveryPoints = mapLayers?.showDeliveryPoints ?? true;
+    const showDui2026 = mapLayers?.showDui2026 ?? false;
+    const deliveryPointsQuickFilter = mapLayers?.deliveryPointsQuickFilter ?? "all";
+    const distrettiOpacity = mapLayers?.distrettiOpacity ?? 0.3;
+    const particelleOpacity = mapLayers?.particelleOpacity ?? 0.5;
     const distrettoColor = buildDistrettoColorExpression(mapLayers?.distrettoColors);
-    const particelleQuickFilter = particelleStyle.quickFilter;
-    const particelleColorMode = particelleStyle.colorMode;
+    const particelleQuickFilter = mapLayers?.particelleQuickFilter ?? "all";
+    const particelleColorMode = mapLayers?.particelleColorMode ?? "default";
+    const particelleMinZoom = particelleColorMode === "district_preview" ? 10 : 13;
+    const particelleOutlineMinZoom = particelleColorMode === "district_preview" ? 10 : 14;
 
     if (map.getLayer("distretti-fill")) {
-      map.setLayoutProperty("distretti-fill", "visibility", distrettiStyle.fillVisibility);
+      map.setLayoutProperty("distretti-fill", "visibility", showDistretti && showDistrettiFill ? "visible" : "none");
       map.setPaintProperty("distretti-fill", "fill-color", distrettoColor);
-      map.setPaintProperty("distretti-fill", "fill-opacity", distrettiStyle.fillOpacity);
+      map.setPaintProperty("distretti-fill", "fill-opacity", distrettiOpacity);
     }
     if (map.getLayer("distretti-outline")) {
-      map.setLayoutProperty("distretti-outline", "visibility", distrettiStyle.outlineVisibility);
+      map.setLayoutProperty("distretti-outline", "visibility", showDistretti && !showDistrettiFill ? "visible" : "none");
       map.setPaintProperty("distretti-outline", "line-color", "#64748B");
-      map.setPaintProperty("distretti-outline", "line-opacity", distrettiStyle.outlineOpacity);
+      map.setPaintProperty("distretti-outline", "line-opacity", Math.min(0.32, distrettiOpacity * 0.55 + 0.08));
     }
     if (map.getLayer("particelle-fill")) {
-      map.setLayerZoomRange("particelle-fill", particelleStyle.minZoom, 24);
-      map.setLayoutProperty("particelle-fill", "visibility", particelleStyle.fillVisibility);
+      map.setLayerZoomRange("particelle-fill", particelleMinZoom, 24);
+      map.setLayoutProperty("particelle-fill", "visibility", showParticelleTiles && showParticelleFill ? "visible" : "none");
       map.setPaintProperty("particelle-fill", "fill-color", buildParticelleFillColorExpression(particelleColorMode));
       map.setPaintProperty(
         "particelle-fill",
         "fill-opacity",
-        buildParticelleFillOpacityExpression(particelleStyle.opacity, particelleQuickFilter, particelleColorMode),
+        buildParticelleFillOpacityExpression(particelleOpacity, particelleQuickFilter, particelleColorMode),
       );
     }
     if (map.getLayer("particelle-outline")) {
-      map.setLayerZoomRange("particelle-outline", particelleStyle.outlineMinZoom, 24);
-      map.setLayoutProperty("particelle-outline", "visibility", particelleStyle.tilesVisibility);
+      map.setLayerZoomRange("particelle-outline", particelleOutlineMinZoom, 24);
+      map.setLayoutProperty("particelle-outline", "visibility", showParticelleTiles ? "visible" : "none");
       map.setPaintProperty(
         "particelle-outline",
         "line-color",
         buildParticelleOutlineColorExpression(basemap, particelleColorMode),
       );
-      map.setPaintProperty("particelle-outline", "line-opacity", particelleStyle.outlineOpacity);
+      map.setPaintProperty(
+        "particelle-outline",
+        "line-opacity",
+        particelleColorMode === "district_preview" ? 0.92 : Math.min(0.65, particelleOpacity * 0.7 + 0.08),
+      );
     }
     if (map.getLayer("particelle-hitbox")) {
-      map.setLayerZoomRange("particelle-hitbox", particelleStyle.minZoom, 24);
+      map.setLayerZoomRange("particelle-hitbox", particelleMinZoom, 24);
       // Keep the transparent hitbox queryable even when the visual parcel layer is disabled.
-      map.setLayoutProperty("particelle-hitbox", "visibility", particelleStyle.tilesVisibility);
+      map.setLayoutProperty("particelle-hitbox", "visibility", showParticelleTiles ? "visible" : "none");
     }
     if (map.getLayer("irrigation-canals-line")) {
       map.setLayoutProperty("irrigation-canals-line", "visibility", "visible");
     }
     if (map.getLayer("dui-2026-fill")) {
-      map.setLayoutProperty("dui-2026-fill", "visibility", pointLayersVisibility.dui2026);
+      map.setLayoutProperty("dui-2026-fill", "visibility", showDui2026 ? "visible" : "none");
     }
     if (map.getLayer("dui-2026-outline")) {
-      map.setLayoutProperty("dui-2026-outline", "visibility", pointLayersVisibility.dui2026);
+      map.setLayoutProperty("dui-2026-outline", "visibility", showDui2026 ? "visible" : "none");
     }
     if (map.getLayer("delivery-points-with-meter")) {
-      map.setLayoutProperty("delivery-points-with-meter", "visibility", pointLayersVisibility.deliveryPointsWithMeter);
+      map.setLayoutProperty(
+        "delivery-points-with-meter",
+        "visibility",
+        showDeliveryPoints && shouldShowDeliveryPointLayer(deliveryPointsQuickFilter, true) ? "visible" : "none",
+      );
     }
     if (map.getLayer("delivery-points-without-meter")) {
-      map.setLayoutProperty("delivery-points-without-meter", "visibility", pointLayersVisibility.deliveryPointsWithoutMeter);
+      map.setLayoutProperty(
+        "delivery-points-without-meter",
+        "visibility",
+        showDeliveryPoints && shouldShowDeliveryPointLayer(deliveryPointsQuickFilter, false) ? "visible" : "none",
+      );
     }
 
-    const distretto = (mapLayers?.distretto ?? filters.num_distretto) || null;
+    const distretto = (mapLayers?.distretto ?? filters.num_distretto ?? null) || null;
     if (map.getLayer("distretti-fill")) {
-      const distrettoFilter: ExpressionSpecification | null = distretto ? ["==", ["get", "num_distretto"], distretto] : null;
-      map.setFilter("distretti-fill", distrettoFilter);
-      map.setFilter("distretti-outline", distrettoFilter);
+      map.setFilter("distretti-fill", distretto ? ["==", ["get", "num_distretto"], distretto] : null);
+      map.setFilter("distretti-outline", distretto ? ["==", ["get", "num_distretto"], distretto] : null);
     }
 
     if (map.getLayer("particelle-fill")) {
-      const particelleFilter = buildParticelleFilter(distretto, particelleQuickFilter);
-      map.setFilter("particelle-fill", particelleFilter);
-      map.setFilter("particelle-outline", particelleFilter);
-      map.setFilter("particelle-hitbox", particelleFilter);
+      // Il filtro rapido evidenzia (bordo, opacità) ma non esclude: ogni particella resta cliccabile.
+      const distrettoFilter = buildParticelleFilter(distretto, "all");
+      map.setFilter("particelle-fill", distrettoFilter);
+      map.setFilter("particelle-outline", buildParticelleFilter(distretto, particelleQuickFilter));
+      map.setFilter("particelle-hitbox", distrettoFilter);
     }
+    updateRuoloOverviewLayer(map, {
+      visible: showParticelleTiles && showParticelleFill && particelleColorMode !== "district_preview",
+      opacity: particelleOpacity,
+      filter: buildRuoloOverviewFilter(distretto, particelleQuickFilter),
+    });
     const deliveryPointFilter = buildDeliveryPointFilter(distretto);
     if (map.getLayer("delivery-points-with-meter")) {
       map.setFilter("delivery-points-with-meter", buildMeterVisibilityFilter(distretto, true));
@@ -1164,19 +1139,13 @@ export default function MapContainer({
       map.setFilter("irrigation-canals-line", deliveryPointFilter);
     }
 
-    if (
-      particelleQuickFilter !== "all" &&
-      lastParticelleQuickFilterRef.current !== particelleQuickFilter &&
-      map.getZoom() < PARTICELLE_MIN_ZOOM
-    ) {
-      map.easeTo({ zoom: PARTICELLE_MIN_ZOOM, duration: 650 });
-    }
-    lastParticelleQuickFilterRef.current = particelleQuickFilter;
-
     const highlight = mapLayers?.highlightSelected ?? true;
     if (map.getLayer("particelle-selected-outline")) {
-      map.setLayoutProperty("particelle-selected-outline", "visibility", layerVisibility(highlight));
-      map.setFilter("particelle-selected-outline", ["in", ["get", "id"], ["literal", selectedIds]]);
+      map.setLayoutProperty("particelle-selected-outline", "visibility", highlight ? "visible" : "none");
+      map.setFilter(
+        "particelle-selected-outline",
+        selectedIds.length > 0 ? ["in", ["get", "id"], ["literal", selectedIds]] : ["in", ["get", "id"], ["literal", []]],
+      );
     }
   }, [basemap, filters.num_distretto, mapLayers, mapReadyVersion, selectedIds]);
 
@@ -1336,7 +1305,7 @@ export default function MapContainer({
         map.on("mouseleave", ids.centroidId, () => {
           map.getCanvas().style.cursor = "";
         });
-        /* c8 ignore stop */
+        /* c8 ignore end */
       } else {
         map.setPaintProperty(ids.centroidId, "circle-color", ["coalesce", ["get", "__overlayColor"], color]);
         map.setPaintProperty(ids.centroidId, "circle-opacity", circleOpacityExpr);
@@ -1345,9 +1314,9 @@ export default function MapContainer({
 
       overlayMapKeysRef.current.add(layer.layer_key);
 
-      map.setLayoutProperty(ids.fillId, "visibility", layerVisibility(isVisible && showFill));
-      map.setLayoutProperty(ids.outlineId, "visibility", layerVisibility(isVisible));
-      map.setLayoutProperty(ids.centroidId, "visibility", layerVisibility(isVisible && showCentroids));
+      map.setLayoutProperty(ids.fillId, "visibility", isVisible && showFill ? "visible" : "none");
+      map.setLayoutProperty(ids.outlineId, "visibility", isVisible ? "visible" : "none");
+      map.setLayoutProperty(ids.centroidId, "visibility", isVisible && showCentroids ? "visible" : "none");
     }
   }, [overlayLayers, mapReadyVersion]);
 
@@ -1385,7 +1354,7 @@ export default function MapContainer({
     let frameId = 0;
     const tick = () => {
       const now = Date.now();
-      const activeLayers = pulsingLayers.filter(/* c8 ignore next -- irraggiungibile `?? 0`: pulseUntil nullo e gia escluso dal filtro sopra (Date.now() >= 0). */ (layer) => (layer.pulseUntil ?? 0) > now);
+      const activeLayers = pulsingLayers.filter((layer) => (layer.pulseUntil ?? 0) > now);
       if (activeLayers.length === 0) {
         for (const layer of pulsingLayers) resetLayerStyle(layer);
         return;
@@ -1463,13 +1432,27 @@ function buildPopupHtml(data: ParticellaPopupData): string {
     data.n_anomalie_aperte > 0
       ? `<span style="color:#DC2626;font-weight:600">${data.n_anomalie_aperte} anomalie aperte</span>`
       : `<span style="color:#059669;font-weight:600">Nessuna anomalia aperta</span>`;
-  const comune = escapeHtml(data.nome_comune || data.codice_catastale || "-");
-  const swappedHtml = data.swapped_capacitas ? buildSwappedCapacitasHtml(data.swapped_capacitas, comune) : "";
+  const swapped = data.swapped_capacitas;
+  const swappedHtml = swapped
+    ? `
+      <div style="margin-top:8px;border:1px solid #FDBA74;background:#FFF7ED;border-radius:10px;padding:8px;color:#9A3412">
+        <div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase">Comune Capacitas diverso</div>
+        <div style="margin-top:3px">
+          In GAIA: <strong>${escapeHtml(data.nome_comune || data.codice_catastale || "-")}</strong> ·
+          Capacitas/Ruolo: <strong>${escapeHtml(swapped.source_comune_nome || swapped.source_codice_catastale || "-")}</strong>
+        </div>
+        <div style="font-size:12px">
+          Rif. sorgente ${escapeHtml(swapped.source_foglio || "-")}/${escapeHtml(swapped.source_particella || "-")}${swapped.source_subalterno ? `/${escapeHtml(swapped.source_subalterno)}` : ""}
+          ${swapped.anno_tributario_latest ? ` · anno ${escapeHtml(String(swapped.anno_tributario_latest))}` : ""}
+        </div>
+      </div>
+    `
+    : "";
 
   return `
     <div style="font-family:system-ui,sans-serif;font-size:13px;line-height:1.5;color:#111827">
       <div style="font-weight:700;margin-bottom:4px">${escapeHtml(data.cfm || "Particella")}</div>
-      <div>Comune: ${comune}</div>
+      <div>Comune: ${escapeHtml(data.nome_comune || data.codice_catastale || "-")}</div>
       <div>Foglio: ${escapeHtml(data.foglio || "-")} - Part.: ${escapeHtml(data.particella || "-")}${data.subalterno ? ` - Sub: ${escapeHtml(data.subalterno)}` : ""}</div>
       <div>Superficie: ${escapeHtml(superficieText)}</div>
       <div>Distretto: ${escapeHtml(data.num_distretto || "-")}${data.nome_distretto ? ` (${escapeHtml(data.nome_distretto)})` : ""}</div>
@@ -1482,22 +1465,6 @@ function buildPopupHtml(data: ParticellaPopupData): string {
       </div>
     </div>
   `;
-}
-
-function buildSwappedCapacitasHtml(swapped: ParticellaPopupSwappedCapacitas, comune: string): string {
-  return `
-      <div style="margin-top:8px;border:1px solid #FDBA74;background:#FFF7ED;border-radius:10px;padding:8px;color:#9A3412">
-        <div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase">Comune Capacitas diverso</div>
-        <div style="margin-top:3px">
-          In GAIA: <strong>${comune}</strong> ·
-          Capacitas/Ruolo: <strong>${escapeHtml(swapped.source_comune_nome || swapped.source_codice_catastale || "-")}</strong>
-        </div>
-        <div style="font-size:12px">
-          Rif. sorgente ${escapeHtml(swapped.source_foglio || "-")}/${escapeHtml(swapped.source_particella || "-")}${swapped.source_subalterno ? `/${escapeHtml(swapped.source_subalterno)}` : ""}
-          ${swapped.anno_tributario_latest ? ` · anno ${escapeHtml(String(swapped.anno_tributario_latest))}` : ""}
-        </div>
-      </div>
-    `;
 }
 
 function escapeHtml(value: string): string {

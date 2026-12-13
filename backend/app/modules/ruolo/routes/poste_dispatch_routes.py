@@ -9,6 +9,8 @@ from app.api.deps import require_module, require_section
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.ruolo.poste_dispatch_schemas import (
+    PosteDispatchAccountChoice,
+    PosteDispatchAccountOut,
     PosteDispatchCandidate,
     PosteDispatchCandidateList,
     PosteDispatchItemOut,
@@ -20,7 +22,11 @@ from app.modules.ruolo.poste_dispatch_schemas import (
     PosteDispatchRecipientUpdate,
 )
 from app.modules.ruolo.services import poste_dispatch as service
+from app.modules.ruolo.services import poste_dispatch_accounts as accounts
+from app.modules.ruolo.services import poste_dispatch_final_check as final_check
 from app.modules.ruolo.services import poste_dispatch_views as views
+from app.modules.ruolo.services.poste_dispatch_duplicates import duplicate_report
+from app.modules.ruolo.services.poste_dispatch_final_report import check_report
 from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict, DispatchNotFound
 
 MANAGE = "ruolo.tributi.manage_status"
@@ -65,8 +71,8 @@ def list_candidates(
 
 
 @router.get("/lots", response_model=PosteDispatchLotList)
-def list_lots(page: int = 1, page_size: int = 20, db: Session = Depends(get_db)):
-    items, total = views.list_lots(db, page=page, page_size=page_size)
+def list_lots(page: int = 1, page_size: int = 20, credential_id: int | None = None, db: Session = Depends(get_db)):
+    items, total = views.list_lots(db, page=page, page_size=page_size, credential_id=credential_id)
     return PosteDispatchLotList(items=items, total=total, page=page, page_size=page_size)
 
 
@@ -79,9 +85,47 @@ def create_lot(
     lot = _command(
         db,
         lambda: service.create_lot(
-            db, title=payload.title, batch_item_ids=payload.batch_item_ids, actor_id=current_user.id
+            db, title=payload.title, batch_item_ids=payload.batch_item_ids,
+            credential_id=payload.credential_id, actor_id=current_user.id
         ),
     )
+    return views.lot_detail(db, lot.id)
+
+
+@router.post("/final-checks")
+def start_final_check(
+    db: Session = Depends(get_db),
+    current_user: ApplicationUser = Depends(require_section(MANAGE)),
+):
+    check = _command(db, lambda: final_check.start_check(db, actor_id=current_user.id))
+    return check_report(db, check.id)
+
+
+@router.get("/final-checks/{check_id}")
+def get_final_check(check_id: UUID, db: Session = Depends(get_db)):
+    return _command(db, lambda: check_report(db, check_id))
+
+
+@router.get("/duplicates")
+def get_duplicates(db: Session = Depends(get_db)):
+    return duplicate_report(db)
+
+
+@router.get("/accounts", response_model=list[PosteDispatchAccountOut])
+def list_accounts(db: Session = Depends(get_db)):
+    return accounts.list_accounts(db)
+
+
+@router.put("/lots/{lot_id}/account", response_model=PosteDispatchLotDetail)
+def bind_account(
+    lot_id: UUID,
+    payload: PosteDispatchAccountChoice,
+    db: Session = Depends(get_db),
+    current_user: ApplicationUser = Depends(require_section(MANAGE)),
+):
+    lot = _command(db, lambda: service.bind_account(
+        db, lot_id, payload.credential_id, actor_id=current_user.id
+    ))
     return views.lot_detail(db, lot.id)
 
 

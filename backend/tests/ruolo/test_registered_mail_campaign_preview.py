@@ -260,7 +260,7 @@ def test_registered_mail_summary_counts_all_rows_and_requires_view_access(api_fi
         mail(session, avviso_id=notice.id, match_status="matched", anomaly_key="review_required")
         session.commit()
 
-    assert api_fixture.client.get(url).json() == {"total": 4, "associated": 1, "anomalies": 3}
+    assert api_fixture.client.get(url).json() == {"total": 4, "associated": 1, "anomalies": 3, "riordino": 0}
     assert api_fixture.client.get(url, headers=_headers(2)).status_code == 200
     assert api_fixture.client.get(url, headers=_headers(3)).status_code == 403
     assert api_fixture.client.get(url, headers=_headers(4)).status_code == 401

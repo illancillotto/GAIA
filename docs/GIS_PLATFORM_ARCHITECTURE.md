@@ -311,9 +311,10 @@ con form JSON per gli editor, diff payload leggibile e azioni approvative.
 
 All'avvio backend `ensure_catasto_gis_catalog` registra in modo idempotente i
 layer Catasto gia pubblicati da PostGIS/Martin nel catalogo centrale:
-`cat_particelle_current`, `cat_distretti`, `cat_distretti_boundaries`,
-`cat_delivery_points_current`, `cat_irrigation_canals_current` e
-`cat_dui_2026_current`.
+`cat_particelle_current`, `cat_particelle_ruolo_overview` (aree a ruolo per gli
+zoom 8-12, ricalcolate dal backend quando cambiano i dati del ruolo), `cat_distretti`,
+`cat_distretti_boundaries`, `cat_delivery_points_current`,
+`cat_irrigation_canals_current` e `cat_dui_2026_current`.
 
 Il seed usa `workspace=catasto`, `domain_module=catasto`, `source_type=postgis`,
 `official_source=postgis` e `martin_layer_id` uguale al `layer_id` in
@@ -665,9 +666,10 @@ Runtime cartografico frontend:
   sono raccolti in una sezione espandibile dello stesso dettaglio particella,
   senza un secondo comando flottante. Su desktop la scheda e ancorata subito
   sotto la toolbar e lascia libera la colonna destra dei controlli MapLibre;
-- la toolbar espone anche il selettore dello sfondo tra vista classica e
-  satellitare; Google Earth compare solo quando e configurata la relativa API
-  key;
+- la toolbar espone lo sfondo con due pulsanti sempre visibili, `Mappa` e
+  `Satellite`; Google Earth compare come terzo pulsante con sola icona solo
+  quando e configurata la relativa API key. Sul telefono resta un solo
+  pulsante, quello dello sfondo a cui passare, per non sforare la toolbar;
 - la stampa apre prima la finestra sincrona, azzera poi `window.opener` e infine
   acquisisce il canvas: passare `noopener` direttamente a `window.open` puo
   restituire un riferimento nullo e impedire la scrittura del layout;

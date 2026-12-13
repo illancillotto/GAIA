@@ -1,11 +1,11 @@
 import ipaddress
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.datetime_compat import UTC
@@ -19,24 +19,31 @@ from app.modules.network.models import (
     NetworkScanDevice,
     NetworkTrackedSubject,
 )
+from app.modules.network.router.helpers.activity_stats import TrackedActivityStats
+from app.modules.network.router.helpers.arp_timeline import (
+    _arp_rapid_reappearances as _arp_rapid_reappearances,
+)
+from app.modules.network.router.helpers.arp_timeline import (
+    _arp_suspicious_reasons as _arp_suspicious_reasons,
+)
+from app.modules.network.router.helpers.arp_timeline import (
+    _build_arp_timeline_item,
+)
 from app.modules.network.router.helpers.devices import (
     _resolve_device_label,
     _serialize_scan_history,
 )
 from app.modules.network.router.helpers.endpoints import (
     _extract_event_traffic,
-    _parsed_peer_hostname,
     _resolve_firewall_event_endpoint_labels,
 )
 from app.modules.network.schemas import (
     NetworkArpTimelineItem,
-    NetworkArpTimelineObservation,
     NetworkTrackedSubjectActivityEvent,
     NetworkTrackedSubjectActivitySummary,
     NetworkTrackedSubjectResponse,
 )
 from app.modules.network.services import (
-    _coerce_utc,
     get_device_scan_history,
     metadata_sources_to_dict,
 )
@@ -69,69 +76,14 @@ def _build_arp_timeline(
             select(NetworkDevice).where(NetworkDevice.id.in_({row.device_id for row in rows if row.device_id is not None}))
         ).all()
     }
-    grouped: dict[tuple[str, str], list[NetworkScanDevice]] = defaultdict(list)
+    grouped: dict[str, list[NetworkScanDevice]] = defaultdict(list)
     for row in rows:
-        scope = ("device", f"device:{row.device_id}") if row.device_id is not None else ("ip", f"ip:{row.ip_address}")
-        grouped[scope].append(row)
+        scope_key = f"device:{row.device_id}" if row.device_id is not None else f"ip:{row.ip_address}"
+        grouped[scope_key].append(row)
 
     timeline: list[NetworkArpTimelineItem] = []
-    for (scope_type, scope_key), items in grouped.items():
-        items_desc = sorted(items, key=lambda item: (item.observed_at, item.id), reverse=True)
-        items_asc = list(reversed(items_desc))
-        ip_counts = Counter(item.ip_address for item in items_desc if item.ip_address)
-        mac_counts = Counter(item.mac_address for item in items_desc if item.mac_address)
-        rapid_reappearances = 0
-        online_appearances = 0
-        previous_online_at: datetime | None = None
-        for item in items_asc:
-            observed_at = _coerce_utc(item.observed_at)
-            if item.status == "online":
-                online_appearances += 1
-                if previous_online_at and observed_at - previous_online_at <= timedelta(hours=2):
-                    rapid_reappearances += 1
-                previous_online_at = observed_at
-        suspicious_reasons: list[str] = []
-        if len(mac_counts) > 1:
-            suspicious_reasons.append("same_ip_multiple_macs")
-        if len(ip_counts) > 1 and items_desc[0].mac_address:
-            suspicious_reasons.append("same_mac_multiple_ips")
-        if rapid_reappearances > 1:
-            suspicious_reasons.append("rapid_reappearances")
-
-        device = devices_by_id.get(items_desc[0].device_id)
-        resolved_label = _resolve_device_label(device)[0] if device is not None else items_desc[0].display_name or items_desc[0].hostname or items_desc[0].ip_address
-        timeline.append(
-            NetworkArpTimelineItem(
-                scope_key=scope_key,
-                scope_type=scope_type,
-                device_id=items_desc[0].device_id,
-                resolved_label=resolved_label,
-                primary_ip_address=ip_counts.most_common(1)[0][0] if ip_counts else None,
-                primary_mac_address=mac_counts.most_common(1)[0][0] if mac_counts else None,
-                first_observed_at=items_asc[0].observed_at,
-                last_observed_at=items_desc[0].observed_at,
-                observations_count=len(items_desc),
-                online_appearances=online_appearances,
-                offline_appearances=len(items_desc) - online_appearances,
-                distinct_ip_addresses=list(ip_counts),
-                distinct_mac_addresses=list(mac_counts),
-                rapid_reappearances=rapid_reappearances,
-                suspicious_reasons=suspicious_reasons,
-                observations=[
-                    NetworkArpTimelineObservation(
-                        observed_at=item.observed_at,
-                        scan_id=item.scan_id,
-                        device_id=item.device_id,
-                        ip_address=item.ip_address,
-                        mac_address=item.mac_address,
-                        status=item.status,
-                        resolved_label=resolved_label,
-                        hostname=item.hostname,
-                    )
-                    for item in items_desc[:6]
-                ],
-            )
-        )
+    for scope_key, items in grouped.items():
+        timeline.append(_build_arp_timeline_item(scope_key, items, devices_by_id, _resolve_device_label))
 
     timeline.sort(
         key=lambda item: (
@@ -160,16 +112,20 @@ def _normalize_tracked_value(entity_type: str, value: str) -> str:
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Invalid IP address: {value}") from exc
     if entity_type == "domain":
-        parsed_hostname = urlparse(normalized).hostname if "://" in normalized else normalized
-        hostname = (parsed_hostname or normalized).strip().rstrip(".").lower()
-        if not hostname:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid domain value")
-        return hostname
+        return _normalize_tracked_domain(normalized)
     if entity_type == "url":
         if not normalized:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid URL value")
         return normalized
     return normalized
+
+
+def _normalize_tracked_domain(normalized: str) -> str:
+    parsed_hostname = urlparse(normalized).hostname if "://" in normalized else normalized
+    hostname = (parsed_hostname or normalized).strip().rstrip(".").lower()
+    if not hostname:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid domain value")
+    return hostname
 
 
 def _find_matching_device_for_legacy_ip_subject(db: Session, subject: NetworkTrackedSubject) -> NetworkDevice | None:
@@ -197,11 +153,7 @@ def _reconcile_legacy_ip_tracked_subject(db: Session, subject: NetworkTrackedSub
         )
     )
     if canonical is not None:
-        if not canonical.label and subject.label:
-            canonical.label = subject.label
-        if not canonical.notes and subject.notes:
-            canonical.notes = subject.notes
-        canonical.is_active = canonical.is_active or subject.is_active
+        _merge_legacy_tracked_subject_metadata(canonical, subject)
         canonical.device_id = device.id
         canonical.value = device.ip_address
         db.add(canonical)
@@ -214,6 +166,16 @@ def _reconcile_legacy_ip_tracked_subject(db: Session, subject: NetworkTrackedSub
     subject.value = device.ip_address
     db.add(subject)
     return subject, True
+
+
+def _merge_legacy_tracked_subject_metadata(
+    canonical: NetworkTrackedSubject, subject: NetworkTrackedSubject,
+) -> None:
+    if not canonical.label and subject.label:
+        canonical.label = subject.label
+    if not canonical.notes and subject.notes:
+        canonical.notes = subject.notes
+    canonical.is_active = canonical.is_active or subject.is_active
 
 
 def _reconcile_legacy_ip_tracked_subjects(db: Session) -> None:
@@ -269,26 +231,6 @@ def _find_tracked_subject(
     return tracked_subjects.get(_tracked_subject_key(entity_type, normalized_value))
 
 
-def _tracked_subject_id(subject: NetworkTrackedSubject | None) -> int | None:
-    return subject.id if subject else None
-
-
-def _event_endpoint_match(event: NetworkFirewallEvent, ip_value: str) -> tuple[str, str] | None:
-    if event.src_ip == ip_value:
-        return "src_ip", ip_value
-    if event.dst_ip == ip_value:
-        return "dst_ip", ip_value
-    return None
-
-
-def _event_touches_tracked_device(subject: NetworkTrackedSubject, event: NetworkFirewallEvent) -> bool:
-    if not subject.device_id:
-        return False
-    if event.device_id == subject.device_id:
-        return True
-    return _event_endpoint_match(event, subject.value) is not None
-
-
 def _match_tracked_subject_against_event(
     subject: NetworkTrackedSubject,
     event: NetworkFirewallEvent,
@@ -296,20 +238,53 @@ def _match_tracked_subject_against_event(
     parsed: dict[str, Any],
 ) -> tuple[str, str] | None:
     if subject.entity_type == "device":
-        if _event_touches_tracked_device(subject, event):
-            return "device", subject.value
-        return None
+        return _match_tracked_device_event(subject, event)
     if subject.entity_type == "ip":
-        return _event_endpoint_match(event, subject.normalized_value)
+        return _match_tracked_ip_event(subject, event)
     if subject.entity_type == "domain":
-        hostname = _parsed_peer_hostname(parsed)
-        if hostname and hostname.lower() == subject.normalized_value:
-            return "domain", hostname.lower()
+        candidate = _tracked_event_domain(parsed)
+        if candidate and candidate == subject.normalized_value:
+            return "domain", candidate
         return None
     if subject.entity_type == "url":
-        raw_url = parsed.get("url")
-        if isinstance(raw_url, str) and raw_url.strip() == subject.normalized_value:
-            return "url", raw_url.strip()
+        return _match_tracked_url_event(subject, parsed)
+    return None
+
+
+def _match_tracked_device_event(
+    subject: NetworkTrackedSubject, event: NetworkFirewallEvent,
+) -> tuple[str, str] | None:
+    if subject.device_id and (event.device_id == subject.device_id or event.src_ip == subject.value or event.dst_ip == subject.value):
+        return "device", subject.value
+    return None
+
+
+def _match_tracked_ip_event(
+    subject: NetworkTrackedSubject, event: NetworkFirewallEvent,
+) -> tuple[str, str] | None:
+    if event.src_ip == subject.normalized_value:
+        return "src_ip", subject.normalized_value
+    if event.dst_ip == subject.normalized_value:
+        return "dst_ip", subject.normalized_value
+    return None
+
+
+def _match_tracked_url_event(
+    subject: NetworkTrackedSubject, parsed: dict[str, Any],
+) -> tuple[str, str] | None:
+    raw_url = parsed.get("url")
+    if isinstance(raw_url, str) and raw_url.strip() == subject.normalized_value:
+        return "url", raw_url.strip()
+    return None
+
+
+def _tracked_event_domain(parsed: dict[str, Any]) -> str | None:
+    domain = parsed.get("domain")
+    if isinstance(domain, str) and domain.strip():
+        return domain.strip().lower()
+    raw_url = parsed.get("url")
+    if isinstance(raw_url, str) and raw_url.strip():
+        return (urlparse(raw_url.strip()).hostname or "").lower()
     return None
 
 
@@ -348,13 +323,6 @@ def _active_detection_watchlist_entries(db: Session) -> list[tuple[str, str, str
     return [(item.category, item.rule_mode, item.match_type, item.pattern) for item in items]
 
 
-def _parse_event_byte_count(parsed: dict[str, Any], field: str) -> int:
-    try:
-        return max(int(str(parsed.get(field, 0)).strip()), 0)
-    except (TypeError, ValueError):
-        return 0
-
-
 def _build_tracked_subject_activity_summary(
     db: Session,
     subject: NetworkTrackedSubject,
@@ -363,36 +331,12 @@ def _build_tracked_subject_activity_summary(
     limit: int = 25,
 ) -> NetworkTrackedSubjectActivitySummary:
     window_start = datetime.now(timezone.utc) - timedelta(hours=window_hours)  # noqa: UP017 - preserve legacy AST
-    event_query = select(NetworkFirewallEvent).where(NetworkFirewallEvent.observed_at >= window_start)
-    if subject.entity_type == "device" and subject.device_id and subject.value:
-        event_query = event_query.where(
-            or_(
-                NetworkFirewallEvent.device_id == subject.device_id,
-                NetworkFirewallEvent.src_ip == subject.value,
-                NetworkFirewallEvent.dst_ip == subject.value,
-            )
-        )
-    elif subject.entity_type == "ip":
-        event_query = event_query.where(
-            or_(
-                NetworkFirewallEvent.src_ip == subject.normalized_value,
-                NetworkFirewallEvent.dst_ip == subject.normalized_value,
-            )
-        )
-    elif subject.entity_type in {"domain", "url"}:
-        event_query = event_query.where(NetworkFirewallEvent.raw_payload.ilike(f"%{subject.normalized_value}%"))
+    event_query = _tracked_activity_event_query(subject, window_start)
 
     events = db.scalars(event_query.order_by(NetworkFirewallEvent.observed_at.desc())).all()
 
     matched_events: list[NetworkTrackedSubjectActivityEvent] = []
-    total_events = 0
-    allowed_events = 0
-    blocked_events = 0
-    suspicious_events = 0
-    total_bytes_in = 0
-    total_bytes_out = 0
-    last_observed_at: datetime | None = None
-    detection_counter: Counter[str] = Counter()
+    stats = TrackedActivityStats()
     watchlist_entries = _active_detection_watchlist_entries(db)
 
     for event in events:
@@ -407,30 +351,13 @@ def _build_tracked_subject_activity_summary(
             parsed,
             watchlist_entries=watchlist_entries,
         )
-        total_events += 1
+        stats.total_events += 1
         matched_on, matched_value = match
-        bytes_in = 0
-        bytes_out = 0
-        if subject.entity_type == "device" and subject.value:
-            bytes_in, bytes_out, _ = _extract_event_traffic(event, device_ip=subject.value)
-        else:
-            bytes_out = _parse_event_byte_count(parsed, "bytes_sent")
-            bytes_in = _parse_event_byte_count(parsed, "bytes_received")
+        bytes_in, bytes_out = _tracked_activity_traffic(subject, event, parsed)
 
-        total_bytes_in += bytes_in
-        total_bytes_out += bytes_out
-        if last_observed_at is None:
-            last_observed_at = event.observed_at
-
-        lowered_type = event.event_type.lower()
-        if "allow" in lowered_type:
-            allowed_events += 1
-        if "deny" in lowered_type or "denied" in lowered_type or "block" in lowered_type or "drop" in lowered_type:
-            blocked_events += 1
-        if detection_tags:
-            suspicious_events += 1
-            # event_detection_tags never repeats a tag within one event, so each count equals the events carrying it.
-            detection_counter.update(detection_tags)
+        stats.record_traffic(event, bytes_in, bytes_out)
+        stats.record_event_type(event.event_type)
+        stats.record_detection_tags(detection_tags)
 
         if len(matched_events) < limit:
             src_label, dst_label = _resolve_firewall_event_endpoint_labels(
@@ -462,22 +389,52 @@ def _build_tracked_subject_activity_summary(
                 )
             )
 
-    return NetworkTrackedSubjectActivitySummary(
-        window_hours=window_hours,
-        total_events=total_events,
-        allowed_events=allowed_events,
-        blocked_events=blocked_events,
-        suspicious_events=suspicious_events,
-        vpn_suspected_events=detection_counter["vpn_suspected"],
-        proxy_suspected_events=detection_counter["proxy_suspected"],
-        tor_suspected_events=detection_counter["tor_suspected"],
-        encrypted_dns_events=detection_counter["encrypted_dns"],
-        bytes_in=total_bytes_in,
-        bytes_out=total_bytes_out,
-        last_observed_at=last_observed_at,
-        top_detection_tags=[tag for tag, _ in detection_counter.most_common(4)],
-        recent_events=matched_events,
-    )
+    return stats.build_summary(window_hours, matched_events)
+
+
+def _tracked_activity_event_query(
+    subject: NetworkTrackedSubject, window_start: datetime,
+) -> Select[tuple[NetworkFirewallEvent]]:
+    event_query = select(NetworkFirewallEvent).where(NetworkFirewallEvent.observed_at >= window_start)
+    if subject.entity_type == "device" and subject.device_id and subject.value:
+        event_query = event_query.where(
+            or_(
+                NetworkFirewallEvent.device_id == subject.device_id,
+                NetworkFirewallEvent.src_ip == subject.value,
+                NetworkFirewallEvent.dst_ip == subject.value,
+            )
+        )
+    elif subject.entity_type == "ip":
+        event_query = event_query.where(
+            or_(
+                NetworkFirewallEvent.src_ip == subject.normalized_value,
+                NetworkFirewallEvent.dst_ip == subject.normalized_value,
+            )
+        )
+    elif subject.entity_type in {"domain", "url"}:
+        event_query = event_query.where(NetworkFirewallEvent.raw_payload.ilike(f"%{subject.normalized_value}%"))
+
+    return event_query
+
+
+def _tracked_activity_traffic(
+    subject: NetworkTrackedSubject, event: NetworkFirewallEvent, parsed: dict[str, Any],
+) -> tuple[int, int]:
+    bytes_in = 0
+    bytes_out = 0
+    if subject.entity_type == "device" and subject.value:
+        bytes_in, bytes_out, _ = _extract_event_traffic(event, device_ip=subject.value)
+    else:
+        try:
+            bytes_out = max(int(str(parsed.get("bytes_sent", 0)).strip()), 0)
+        except (TypeError, ValueError):
+            bytes_out = 0
+        try:
+            bytes_in = max(int(str(parsed.get("bytes_received", 0)).strip()), 0)
+        except (TypeError, ValueError):
+            bytes_in = 0
+
+    return bytes_in, bytes_out
 
 
 def _serialize_tracked_subject(

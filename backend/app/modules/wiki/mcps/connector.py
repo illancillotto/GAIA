@@ -18,7 +18,7 @@ from starlette.routing import Mount, Route
 from .audit import AuditStore
 from .auth import SCOPES
 from .connector_budget import PrincipalBudget
-from .connector_config import configuration
+from .connector_config import ConnectorSource, configuration
 from .context import CallContext
 from .data.database import dataset_manifest
 from .data.generator import generate_dataset
@@ -136,7 +136,7 @@ def connector_routes(config, provider, authenticate, manager, budget):
         AnyHttpUrl(config.resource),
         [AnyHttpUrl(config.issuer)],
         scopes_supported=sorted(SCOPES),
-        resource_name="GAIA Synthetic Data MCP",
+        resource_name=config.source.resource_name,
     )
     routes.extend(
         [
@@ -156,7 +156,7 @@ def connector_routes(config, provider, authenticate, manager, budget):
     return routes
 
 
-def connector_manager(config, service):
+def connector_manager(config, server):
     origins = {
         config.resource.removesuffix(urlsplit(config.resource).path),
         config.consent_url.removesuffix("/mcp/consent"),
@@ -167,12 +167,25 @@ def connector_manager(config, service):
         allowed_origins=sorted(origins),
     )
     return StreamableHTTPSessionManager(
-        create_server(service, REQUEST_CONTEXT.get),
+        server,
         json_response=True,
         stateless=True,
         max_request_body_size=MAX_BODY,
         security_settings=security,
     )
+
+
+def configured_server(config, stack, session_factory, audit):
+    if config.source == ConnectorSource.PRODUCTION_SUMMARIES:
+        from .production import create_production_server
+
+        return create_production_server(session_factory, audit, REQUEST_CONTEXT.get)
+    service = DataService(config.data_database, audit=audit)
+    stack.callback(service.close)
+    seed = service.manifest["seed"]
+    if service.manifest != dataset_manifest(seed, generate_dataset(seed)):
+        raise ValueError("Connector requires an unmodified generated synthetic dataset")
+    return create_server(service, REQUEST_CONTEXT.get)
 
 
 def create_connector_app(config, session_factory):
@@ -183,17 +196,11 @@ def create_connector_app(config, session_factory):
     @asynccontextmanager
     async def lifespan(_app):
         async with AsyncExitStack() as stack:
-            store = OAuthStore(config.oauth_database, policy=config.oauth_policy)
+            store = OAuthStore(config.store_path(config.oauth_database), policy=config.oauth_policy)
             stack.callback(store.close)
-            audit = AuditStore(config.audit_database)
+            audit = AuditStore(config.store_path(config.audit_database))
             stack.callback(audit.close)
-            service = DataService(config.data_database, audit=audit)
-            stack.callback(service.close)
-            expected = dataset_manifest(
-                service.manifest["seed"], generate_dataset(service.manifest["seed"])
-            )
-            if service.manifest != expected:
-                raise ValueError("Connector requires an unmodified generated synthetic dataset")
+            server = configured_server(config, stack, session_factory, audit)
             user_scopes, authenticate = gaia_oauth_callbacks(session_factory)
             provider = GAIAOAuthProvider(
                 store,
@@ -202,7 +209,7 @@ def create_connector_app(config, session_factory):
                 resource=config.resource,
                 consent_url=config.consent_url,
             )
-            manager = connector_manager(config, service)
+            manager = connector_manager(config, server)
             budget = PrincipalBudget(store, config.requests_per_minute, config.tools_per_minute)
             await stack.enter_async_context(maintenance(store, budget))
             application.router.routes = connector_routes(

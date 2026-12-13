@@ -42,7 +42,9 @@ Per ogni sviluppo sotto il perimetro runtime:
 5. applicare al massimo una semplificazione locale collegata alla feature;
 6. verificare test, coverage, typecheck/lint e ratchet;
 7. sincronizzare la baseline solo dopo il confronto con quella del merge-base;
-8. aggiornare Graphify quando struttura o relazioni del modulo cambiano.
+8. aggiornare Graphify quando struttura o relazioni del modulo cambiano;
+9. committare e pubblicare la consegna verificata secondo la sezione
+   **Chiusura dello sviluppo** di `AGENTS.md`.
 
 Una feature conforme puo terminare con debito invariato. Non deve essere
 forzata a ridurre un hotspot non correlato.

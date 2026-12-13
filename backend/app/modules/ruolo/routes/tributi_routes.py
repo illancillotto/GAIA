@@ -808,7 +808,7 @@ def list_registered_mails(
     match_status: str | None = None,
     recovery_status: str | None = None,
     q: str | None = Query(default=None, min_length=1),
-    anomalies_only: bool = False,
+    scope: repo.registered_mail_category.RegisteredMailScope = Depends(),
     page: int = 1,
     page_size: int = 50,
     db: Session = Depends(get_db),
@@ -820,7 +820,7 @@ def list_registered_mails(
         match_status=match_status,
         recovery_status=recovery_status,
         q=q,
-        anomalies_only=anomalies_only,
+        scope=scope,
         page=page,
         page_size=page_size,
     )

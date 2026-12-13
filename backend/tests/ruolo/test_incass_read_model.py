@@ -245,7 +245,7 @@ def test_existing_unlinked_header_is_not_reassigned(db: Session) -> None:
     ],
 )
 def test_source_amount_is_not_invented(value: str | None, expected: Decimal | None) -> None:
-    assert incass_read_model._notice_amount(value) == expected
+    assert incass_read_model.notice_amount(value) == expected
 
 
 def test_import_job_and_header_conflicts_are_safe(db: Session, monkeypatch) -> None:

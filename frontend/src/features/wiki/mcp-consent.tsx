@@ -9,9 +9,9 @@ import { clearStoredAccessToken, getClientDeviceLabel, getStoredAccessToken, get
 import { decideMCPConsent, loadMCPConsent, returnToMCPClient, type MCPConsentDetails } from "./mcp-consent-api";
 
 const SCOPE_LABELS: Record<string, string> = {
-  "utenze.read": "Utenze: lettura dei soggetti sintetici",
-  "catasto.read": "Catasto: lettura dei dati sintetici",
-  "ruolo.read": "Ruolo: lettura degli avvisi sintetici",
+  "utenze.read": "Utenze: consultazione",
+  "catasto.read": "Catasto: consultazione",
+  "ruolo.read": "Ruolo: consultazione",
 };
 
 export function useMCPConsent(requestId: string, active: boolean) {
@@ -91,7 +91,7 @@ function ConsentFlow({ requestId }: { requestId: string }) {
     <main className="mx-auto max-w-xl space-y-5 p-8">
       <h1 className="text-2xl font-semibold">Autorizza il connettore MCP</h1>
       <p>Usa il tuo account GAIA. Username e password restano su GAIA: non vengono inviati al connettore o al modello.</p>
-      <p className="rounded border p-3">Solo dati sintetici, in sola lettura. Documenti reali, Docs e log di audit non sono accessibili al connettore.</p>
+      <p className="rounded border p-3">Accesso in sola lettura. Prima di autorizzare, verifica quali dati potranno essere elaborati dal servizio del tuo modello.</p>
       {consent.error && <p role="alert">{consent.error}</p>}
       {consent.busy && <p role="status">Operazione in corso…</p>}
       {!consent.token && <form method="post" onSubmit={consent.signIn} className="space-y-3">

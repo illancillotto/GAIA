@@ -18,6 +18,7 @@ type NavItemProps = {
   disabled?: boolean;
   /** Se presente, questo link non risulta attivo quando l'hash è uguale (pathname deve già coincidere). */
   inactiveWhenHash?: string;
+  inactivePathPrefixes?: string[];
 };
 
 function splitNavigationHref(href: string): { base: string; hash: string | null } {
@@ -34,6 +35,17 @@ function matchesNavigationPath(
   match: NavItemProps["match"],
 ): boolean {
   return targets.some((target) => pathname === target || (match === "prefix" && pathname.startsWith(`${target}/`)));
+}
+
+function isNavigationPathActive(
+  pathname: string,
+  baseHref: string,
+  aliases: string[],
+  { match, inactivePathPrefixes }: { match: NavItemProps["match"]; inactivePathPrefixes: string[] },
+): boolean {
+  const aliasBases = aliases.map((alias) => splitNavigationHref(alias).base);
+  return matchesNavigationPath(pathname, [baseHref, ...aliasBases], match)
+    && !matchesNavigationPath(pathname, inactivePathPrefixes, "prefix");
 }
 
 function isPlainNavigationClick(event: MouseEvent<HTMLAnchorElement>): boolean {
@@ -117,6 +129,7 @@ export function NavItem({
   match = "exact",
   disabled = false,
   inactiveWhenHash,
+  inactivePathPrefixes = [],
 }: NavItemProps) {
   const pathname = usePathname();
   const [locHash, setLocHash] = useState("");
@@ -133,8 +146,7 @@ export function NavItem({
   }, []);
 
   const { base: baseHref, hash: requiredHash } = splitNavigationHref(href);
-  const aliasBases = aliases.map((alias) => splitNavigationHref(alias).base);
-  const pathMatches = matchesNavigationPath(pathname, [baseHref, ...aliasBases], match);
+  const pathMatches = isNavigationPathActive(pathname, baseHref, aliases, { match, inactivePathPrefixes });
 
   const hashMatches = requiredHash ? locHash === requiredHash : !inactiveWhenHash || locHash !== inactiveWhenHash;
   const isActive = pathMatches && hashMatches;

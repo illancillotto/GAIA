@@ -1,0 +1,32 @@
+import type { DispatchRow, ScarichiNotice } from "@/types/ruolo-scarichi";
+
+/** What the operator reads about the sending of one final notice, and whether the PEC can be written now. */
+export type PecStatus = { label: string; tone: string; detail?: string; writable: boolean; sent: boolean };
+
+const OPEN = new Set(["draft", "ready", "approved"]);
+const SENT: Record<string, [string, string]> = {
+  queued: ["PEC in coda", "bg-sky-100 text-sky-900"], sending: ["PEC in invio", "bg-sky-100 text-sky-900"],
+  submitted: ["PEC inviata, in attesa di ricevute", "bg-emerald-100 text-emerald-900"], accepted: ["PEC accettata dal gestore", "bg-emerald-100 text-emerald-900"],
+  delivered: ["PEC consegnata", "bg-emerald-100 text-emerald-900"], not_delivered: ["PEC non consegnata", "bg-rose-100 text-rose-800"],
+  uncertain: ["Esito da verificare", "bg-amber-100 text-amber-900"],
+};
+const AMBER = "bg-amber-100 text-amber-900";
+
+const todo = (label: string, tone: string, detail?: string): PecStatus => ({ label, tone, detail, writable: true, sent: false });
+const stopped = (label: string, detail?: string): PecStatus => ({ label, tone: AMBER, detail, writable: false, sent: false });
+
+function messageStatus(state: string): PecStatus {
+  const [label, tone] = SENT[state] ?? [state, AMBER];
+  return { label, tone, writable: false, sent: true };
+}
+
+export function pecStatus(notice: ScarichiNotice, row: DispatchRow | undefined): PecStatus {
+  if (!row) return stopped("Stato non disponibile");
+  if (row.message && !OPEN.has(row.message.state) && row.message.state !== "failed") return messageStatus(row.message.state);
+  if (row.poste) return { ...stopped(row.poste === "sent" ? "Raccomandata inviata" : "Raccomandata in preparazione"), sent: row.poste === "sent" };
+  if (row.blocker) return stopped(notice.review?.pec ? "PEC da decidere" : "Da raccomandata", row.blocker);
+  if (row.message?.state === "failed") return todo("Invio non riuscito", "bg-rose-100 text-rose-800", "La PEC va riscritta e inviata di nuovo.");
+  if (row.message) return todo("PEC scritta, da inviare", "bg-sky-100 text-sky-900");
+  if (!notice.protocol_reference) return todo("Manca il protocollo", AMBER);
+  return todo("Pronto", "bg-slate-100 text-slate-700");
+}

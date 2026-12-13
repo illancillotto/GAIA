@@ -7,7 +7,7 @@ import type { RegisterView } from "@/types/notice-register";
 import { DocumentDetail } from "./document-detail";
 import { RecordForm } from "./mutation-form";
 import { panelClass } from "./presentation";
-import { RegisterList } from "./register-list";
+import { ScopedRegisterList } from "./scoped-register-list";
 import { ImportWorkspace } from "./import-workspace";
 
 const VIEWS = { tutti: "Tutti gli avvisi", anomalie: "Anomalie", affidamenti: "Affidamenti", riconciliati: "Riconciliati", importazioni: "Importazioni" };
@@ -37,7 +37,7 @@ function RegisterWorkspace({ token, canEdit }: { token: string; canEdit: boolean
 
 function RegisterViewContent({ view, token, canEdit, onSelect }: { view: keyof typeof VIEWS; token: string; canEdit: boolean; onSelect: (id: string) => void }) {
   if (view === "importazioni") return <ImportWorkspace token={token} canEdit={canEdit} onSelect={onSelect} />;
-  return <RegisterList key={view} token={token} view={view} onSelect={onSelect} />;
+  return <ScopedRegisterList key={view} token={token} view={view} onSelect={onSelect} />;
 }
 
 export function NoticeRegisterWorkspace() {

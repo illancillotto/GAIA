@@ -4,6 +4,7 @@ Each command runs in the caller's transaction. Portal work is queued as a
 Posta Online job, so only the Poste worker ever opens the portal.
 """
 
+import hashlib
 from collections.abc import Callable
 from typing import Any
 from uuid import UUID
@@ -12,12 +13,15 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.application_user import ApplicationUser
 from app.models.posta_online import PostaOnlineRegisteredMailSyncJob
 from app.modules.ruolo import tributi_repositories as repo
 from app.modules.ruolo.models import RuoloTributiReminderBatch, RuoloTributiReminderBatchItem
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
 from app.modules.ruolo.services import notice_pdf_regeneration as regeneration
+from app.modules.ruolo.services import poste_dispatch_accounts as accounts
 from app.modules.ruolo.services import poste_dispatch_recipient as recipients
+from app.modules.ruolo.services.notice_recipient_pending import source_poste_pending
 from app.modules.ruolo.services.poste_dispatch_state import (
     DispatchConflict,
     DispatchNotFound,
@@ -33,6 +37,7 @@ from app.services.elaborazioni_posta_online import ACTIVE_JOB_STATUSES
 MAX_LOT_ITEMS = 50
 MAX_ARTIFACT_BYTES = 7 * 1024 * 1024
 JOB_MODES = {
+    "final_check": "poste_dispatch_final_check",
     "addresses": "poste_dispatch_addresses",
     "drafts": "poste_dispatch_drafts",
     "reconcile": "poste_dispatch_reconcile",
@@ -58,15 +63,23 @@ DocumentReader = Callable[[RuoloTributiReminderBatchItem], bytes]
 
 
 def read_batch_document(db: Session, item: RuoloTributiReminderBatchItem, actor_id: int) -> bytes:
+    path = _shipment_document_path(db, item, actor_id)
+    if repo.is_remote_reminder_document_path(path):
+        return repo.read_remote_reminder_document(path)
+    return path.read_bytes()
+
+
+def _shipment_document_path(db, item, actor_id):
+    payload = item.payload_json or {}
+    if payload.get("recipient_copy") and source_poste_pending(db, payload):
+        raise DispatchConflict("Attendi la rimozione della bozza originale su Poste")
     try:
         path = regeneration.ensure_batch_item_document(db, item, actor_id=actor_id)
     except regeneration.RegenerationFailed as exc:
         raise DispatchConflict(f"PDF del sollecito non ricostruibile: {exc}") from exc
     if path is None or path.suffix.lower() != ".pdf":
         raise DispatchConflict("Sollecito senza PDF definitivo: non spedibile da GAIA")
-    if repo.is_remote_reminder_document_path(path):
-        return repo.read_remote_reminder_document(path)
-    return path.read_bytes()
+    return path
 
 
 def _candidate_query():
@@ -110,10 +123,15 @@ def _new_item(lot: PosteDispatchLot, item: RuoloTributiReminderBatchItem, read: 
     if item.status != "generated":
         raise DispatchConflict(f"Sollecito {item.id} non generato in via definitiva")
     notice_number = str((item.payload_json or {}).get("notice_number") or "").strip()
-    name = recipients.shipment_name(notice_number)
     recipient = recipients.recipient_from_payload(item.payload_json or {})
+    name = recipients.shipment_name(notice_number, recipient)
     artifact = read(item)
-    if not artifact.startswith(b"%PDF") or len(artifact) > MAX_ARTIFACT_BYTES:
+    digest = hashlib.sha256(artifact).hexdigest()
+    if (
+        not artifact.startswith(b"%PDF")
+        or len(artifact) > MAX_ARTIFACT_BYTES
+        or digest != recipient.get("heir_pdf_sha256", digest)
+    ):
         raise DispatchConflict(
             f"Avviso {notice_number}: PDF non valido o oltre 7 MB (limite Poste)"
         )
@@ -131,41 +149,48 @@ def _new_item(lot: PosteDispatchLot, item: RuoloTributiReminderBatchItem, read: 
     return dispatch
 
 
-def create_lot(
-    db: Session,
-    *,
-    title: str,
-    batch_item_ids: list[UUID],
-    actor_id: int,
-    read: DocumentReader | None = None,
+def open_lot(
+    db: Session, *, title: str, credential_id: int, actor_id: int, options: dict | None = None
 ) -> PosteDispatchLot:
-    if not 1 <= len(set(batch_item_ids)) == len(batch_item_ids) <= MAX_LOT_ITEMS:
-        raise DispatchConflict(f"Un lotto contiene da 1 a {MAX_LOT_ITEMS} solleciti distinti")
-    items = list(
-        db.scalars(
-            select(RuoloTributiReminderBatchItem).where(
-                RuoloTributiReminderBatchItem.id.in_(batch_item_ids)
-            )
-        )
-    )
-    if len(items) != len(batch_item_ids):
-        raise DispatchNotFound("Uno o più solleciti non esistono")
+    """An empty lot bound to its Poste account; the caller adds the items with fill_lot."""
     lot = PosteDispatchLot(
-        title=title.strip(), status="open", postal_options=dict(POSTAL_OPTIONS), created_by=actor_id
+        title=title.strip(),
+        status="open",
+        postal_options={**POSTAL_OPTIONS, **(options or {})},
+        created_by=actor_id,
+        created_by_username=db.scalar(
+            select(ApplicationUser.username).where(ApplicationUser.id == actor_id)
+        ),
     )
+    accounts.assign_account(lot, accounts.selected_account(db, credential_id))
     db.add(lot)
     db.flush()
+    return lot
+
+
+def fill_lot(
+    db: Session,
+    lot: PosteDispatchLot,
+    build: Callable[[], list[PosteDispatchItem]],
+    *,
+    actor_id: int,
+    conflict: str,
+    manual: bool = False,
+) -> PosteDispatchLot:
+    """Reserve the items, send incomplete recipients to review and queue the address check.
+
+    ``manual`` requires CAP and province already at creation, as a manual address does.
+    """
     try:
         with db.begin_nested():
-            reader = read or (lambda item: read_batch_document(db, item, actor_id))
-            dispatches = [_new_item(lot, item, reader) for item in items]
+            dispatches = build()
             db.add_all(dispatches)
             db.flush()
     except IntegrityError as exc:
-        raise DispatchConflict("Un sollecito è già in un altro lotto Poste attivo") from exc
+        raise DispatchConflict(conflict) from exc
     record_event(db, lot, None, "lot_created", actor_id=actor_id, detail={"items": len(dispatches)})
     for dispatch in dispatches:
-        problems = recipients.recipient_problems(dispatch.recipient)
+        problems = recipients.recipient_problems(dispatch.recipient, manual=manual)
         if problems:
             transition(
                 db,
@@ -181,6 +206,37 @@ def create_lot(
             }
     enqueue_job(db, lot, "addresses", actor_id=actor_id, required=False)
     return lot
+
+
+def create_lot(
+    db: Session,
+    *,
+    title: str,
+    batch_item_ids: list[UUID],
+    credential_id: int,
+    actor_id: int,
+    read: DocumentReader | None = None,
+) -> PosteDispatchLot:
+    if not 1 <= len(set(batch_item_ids)) == len(batch_item_ids) <= MAX_LOT_ITEMS:
+        raise DispatchConflict(f"Un lotto contiene da 1 a {MAX_LOT_ITEMS} solleciti distinti")
+    items = list(
+        db.scalars(
+            select(RuoloTributiReminderBatchItem).where(
+                RuoloTributiReminderBatchItem.id.in_(batch_item_ids)
+            ).order_by(RuoloTributiReminderBatchItem.id).with_for_update()
+        )
+    )
+    if len(items) != len(batch_item_ids):
+        raise DispatchNotFound("Uno o più solleciti non esistono")
+    lot = open_lot(db, title=title, credential_id=credential_id, actor_id=actor_id)
+    reader = read or (lambda item: read_batch_document(db, item, actor_id))
+    return fill_lot(
+        db,
+        lot,
+        lambda: [_new_item(lot, item, reader) for item in items],
+        actor_id=actor_id,
+        conflict="Un sollecito è già in un altro lotto Poste attivo",
+    )
 
 
 def active_job(db: Session, lot_id: UUID) -> PostaOnlineRegisteredMailSyncJob | None:
@@ -212,10 +268,11 @@ def enqueue_job(
             return None
         raise DispatchConflict("Nessun avviso del lotto è pronto per questa operazione")
     job = PostaOnlineRegisteredMailSyncJob(
+        credential_id=accounts.lot_account(db, lot).id,
         requested_by_user_id=actor_id,
         status="pending",
         mode=JOB_MODES[kind],
-        payload_json={"lot_id": str(lot.id)},
+        payload_json={"lot_id": str(lot.id), "poste_username": lot.poste_username},
     )
     db.add(job)
     db.flush()
@@ -229,6 +286,16 @@ def request_job(db: Session, lot_id: UUID, kind: str, *, actor_id: int):
     return enqueue_job(db, get_lot(db, lot_id, lock=True), kind, actor_id=actor_id)
 
 
+def bind_account(db: Session, lot_id: UUID, credential_id: int, *, actor_id: int):
+    lot = get_lot(db, lot_id, lock=True)
+    if active_job(db, lot_id) is not None:
+        raise DispatchConflict("Attendere la conclusione dell'operazione Poste in corso")
+    accounts.assign_account(lot, accounts.selected_account(db, credential_id))
+    record_event(db, lot, None, "account_bound", actor_id=actor_id,
+                 detail={"credential_id": lot.credential_id, "poste_username": lot.poste_username})
+    return lot
+
+
 def update_recipient(
     db: Session, lot_id: UUID, item_id: UUID, fields: dict[str, Any], *, actor_id: int
 ):
@@ -237,8 +304,11 @@ def update_recipient(
         raise DispatchConflict(
             "Destinatario modificabile solo prima della bozza Poste: eliminare prima la bozza"
         )
+    if item.recipient.get("heir_reference"):
+        raise DispatchConflict("Copia erede approvata: aggiornare prima il PDF e il destinatario")
     recipient = recipients.normalize_recipient(fields)
-    problems = recipients.recipient_problems(recipient)
+    # Scarichi notices carry no payload for the directory to complete: CAP and province first.
+    problems = recipients.recipient_problems(recipient, manual=item.scarichi_notice_id is not None)
     if problems:
         raise DispatchConflict("; ".join(problems))
     before = dict(item.recipient)

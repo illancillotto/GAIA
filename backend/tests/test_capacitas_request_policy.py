@@ -78,7 +78,15 @@ def test_source_failure_keeps_empty_results_valid(status, payload, failed):
 
 
 @pytest.mark.parametrize(
-    "path", ["login.aspx", "main.aspx", "ajaxTiles.aspx", "handlerKeepSessionAlive.ashx"]
+    "path",
+    [
+        "login.aspx",
+        "main.aspx",
+        "ajaxTiles.aspx",
+        "xhrSSOPublic.ashx",
+        "avviaTile.aspx",
+        "handlerKeepSessionAlive.ashx",
+    ],
 )
 def test_session_maintenance_does_not_reset_failure_streak(path):
     request = httpx.Request("GET", "https://involture.example/pages/" + path)

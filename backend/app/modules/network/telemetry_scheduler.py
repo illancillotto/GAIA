@@ -28,17 +28,6 @@ async def _consume_db_factory(get_db: Callable[[], Any]) -> tuple[Any, Generator
     return resource, None
 
 
-def _execute_lock_statement(
-    lock_connection: Any, statement: str, *, read: Callable[[Any], Any] = lambda cursor: None
-) -> Any:
-    cursor = lock_connection.cursor()
-    try:
-        cursor.execute(statement, (NETWORK_TELEMETRY_ROLLUP_LOCK_KEY,))
-        return read(cursor)
-    finally:
-        cursor.close()
-
-
 async def _run_job_wrapper(get_db: Callable[[], Any]) -> None:
     db, generator = await _consume_db_factory(get_db)
     lock_connection = None
@@ -46,11 +35,7 @@ async def _run_job_wrapper(get_db: Callable[[], Any]) -> None:
         lock_acquired = True
         if engine.dialect.name == "postgresql":
             lock_connection = engine.raw_connection()
-            lock_acquired = _execute_lock_statement(
-                lock_connection,
-                "SELECT pg_try_advisory_lock(%s)",
-                read=lambda cursor: bool(cursor.fetchone()[0]),
-            )
+            lock_acquired = _try_acquire_telemetry_lock(lock_connection)
         if not lock_acquired:
             logger.info("Network telemetry rollup job skipped because another worker already holds the execution lock")
             return
@@ -70,13 +55,30 @@ async def _run_job_wrapper(get_db: Callable[[], Any]) -> None:
             if inspect.isawaitable(result):
                 await result
         if lock_connection is not None:
-            with suppress(Exception):
-                _execute_lock_statement(lock_connection, "SELECT pg_advisory_unlock(%s)")
-            with suppress(Exception):
-                lock_connection.close()
+            _release_telemetry_lock(lock_connection)
         if generator is not None:
             with suppress(StopIteration):
                 next(generator)
+
+
+def _try_acquire_telemetry_lock(lock_connection: Any) -> bool:
+    cursor = lock_connection.cursor()
+    try:
+        cursor.execute("SELECT pg_try_advisory_lock(%s)", (NETWORK_TELEMETRY_ROLLUP_LOCK_KEY,))
+        return bool(cursor.fetchone()[0])
+    finally:
+        cursor.close()
+
+
+def _release_telemetry_lock(lock_connection: Any) -> None:
+    with suppress(Exception):
+        cursor = lock_connection.cursor()
+        try:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", (NETWORK_TELEMETRY_ROLLUP_LOCK_KEY,))
+        finally:
+            cursor.close()
+    with suppress(Exception):
+        lock_connection.close()
 
 
 async def register_network_telemetry_scheduler(scheduler: AsyncIOScheduler, get_db: Callable[[], Any]) -> None:

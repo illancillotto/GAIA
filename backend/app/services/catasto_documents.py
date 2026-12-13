@@ -3,9 +3,10 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, or_, select, true
 from sqlalchemy.orm import Session
 
+from app.models.application_user import ApplicationUser
 from app.models.catasto import CatastoDocument, CatastoVisuraRequest
 
 
@@ -80,11 +81,17 @@ def list_documents_by_ids_for_user(db: Session, user_id: int, document_ids: list
     return list(db.scalars(statement).all())
 
 
-def get_document_for_user(db: Session, user_id: int, document_id: UUID) -> CatastoDocument:
+def document_read_filter(user: ApplicationUser) -> ColumnElement[bool]:
+    if {"catasto", "ruolo"}.intersection(user.enabled_modules):
+        return true()
+    return CatastoDocument.user_id == user.id
+
+
+def get_document_for_user(db: Session, user: ApplicationUser, document_id: UUID) -> CatastoDocument:
     document = db.scalar(
         select(CatastoDocument).where(
             CatastoDocument.id == document_id,
-            CatastoDocument.user_id == user_id,
+            document_read_filter(user),
         ),
     )
     if document is None:

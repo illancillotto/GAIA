@@ -16,6 +16,7 @@ from test_presenze_api import (  # noqa: F401 - shared isolated API database fix
 )
 from test_presenze_meal_vouchers import _record
 
+from app.core.config import settings
 from app.core.datetime_compat import UTC
 from app.modules.presenze.models import PresenzeDailyPunch, PresenzeDailyRecord
 from app.modules.presenze.services.meal_vouchers import meal_voucher_values
@@ -64,6 +65,37 @@ def simple(kind="acquaiolo", punches=None, **extra):
         resolved_absence_cause="permesso",
         **extra,
     )
+
+
+@pytest.mark.parametrize("theory,ordinary,extra", [(390, 390, 30), (450, 420, 0), (None, None, None)])
+def test_adduttore_daily_inaz_theory(theory, ordinary, extra):
+    punches = [punch("06:00", "13:00")]
+    record = simple("adduttore", punches, teo_minutes=theory)
+    record.raw_payload_json = {"detail_time_slots": "06:00 - 12:30"}
+    quality = shift_quality(record, punches)
+    assert quality.formula_code == "TURNISTA_INAZ"
+    assert quality.expected_minutes == theory
+    expected_note = (
+        "Teorico INAZ mancante: calcolo turno da verificare"
+        if theory is None
+        else f"Turnista adduttore: teorico INAZ {theory} minuti"
+    )
+    assert quality.notes[0] == expected_note
+    assert quality.status == ("ok" if theory == 390 else "blocking")
+    result = shift_classification(record, punches, special_day=False, holiday_kind=None, grants_recovery_day=False)
+    assert (result.ordinary_minutes, result.extra_minutes) == (ordinary, extra)
+    assert shift_meal_voucher(record)
+
+
+def test_shift_voucher_keeps_punched_span_after_october():
+    """Utente 10/12/2026: shifted INAZ bands must not cost the voucher after 31/10."""
+    serra = simple("adduttore", [punch("07:44", "14:45")], teo_minutes=420)
+    serra.work_date, serra.schedule_code = date(2026, 11, 6), "ADD_8"
+    serra.raw_payload_json = {"detail_time_slots": "10:30 - 17:30"}
+    assert shift_quality(serra, serra.shift_punches).missing_minutes == 0  # 10/12/2026: counted from the first entry
+    assert shift_meal_voucher(serra)
+    serra.shift_punches = [punch("07:44", "14:43")]
+    assert not shift_meal_voucher(serra)
 
 
 @pytest.mark.parametrize("kind", ["acquaiolo", "telecontrollo"])
@@ -126,7 +158,9 @@ def test_short_extra_rest_and_partial_absence():
     assert shift_quality(record, rows).missing_minutes == 60
     assert not shift_meal_voucher(record)
     record.justified_minutes = 60
+    record.request_status = "ACC"
     assert shift_quality(record, rows).missing_minutes == 0
+    record.raw_payload_json = {"detail_time_slots": "21:00 - 04:00"}
     c = shift_classification(
         record,
         [punch("21:00", "05:00")],
@@ -179,8 +213,41 @@ def test_assignment_validation(data):
         )
 
 
+def test_attested_shift_snapshot_does_not_restore_imported_overtime(monkeypatch):
+    actor = _create_user("shift-snapshot")
+    rid, _ = _record(actor.id, extra=12)
+    headers = {"Authorization": "Bearer " + _login(actor.username)}
+    assigned = client.post(
+        f"/presenze/giornaliere/{rid}/turnista",
+        headers=headers,
+        json={"shift_worker_type": "acquaiolo", "date_from": "2026-10-01", "date_to": "2026-10-31"},
+    )
+    assert assigned.status_code == 200
+    with TestingSessionLocal() as db:
+        record = db.get(PresenzeDailyRecord, rid)
+        record.raw_payload_json = {"detail_time_slots": "07:00 - 14:00", "mpe": "00:12"}
+        record.mpe_minutes = 12
+        db.add(PresenzeDailyPunch(daily_record_id=rid, sequence=1, entry_time=time(6, 48), exit_time=time(14)))
+        db.commit()
+        outbound = build_presenze_giornaliere_push_payload(db, month="2026-10")
+    connector_token = "synthetic-shift-snapshot-token"
+    monkeypatch.setattr(settings, "mobile_connector_token", connector_token)
+    lan = client.get(
+        "/api/mobile-sync/presenze/giornaliere?month=2026-10",
+        headers={settings.mobile_connector_header_name: connector_token},
+    )
+    assert lan.status_code == 200
+    for records in [outbound["giornaliere"], lan.json()["records"]]:
+        day = next(row for row in records if row["record_id"] == str(rid))
+        assert day["detail_time_slots"] == "07:00 - 14:00"
+        assert day["shift_rules_version"] == "shift-ccnl-v4"
+        assert day["export_ordinary_minutes"] == 420
+        assert day["extra_minutes"] == day["export_extra_minutes"] == day["operational_mpe_minutes"] == 0
+
+
 @pytest.mark.parametrize("transport", ["lan", "outbound"])
-def test_gate_dated_assignment_persists_and_overrides_gaia(transport):
+@pytest.mark.parametrize("kind,theory", [("telecontrollo", 420), ("adduttore", 390)])
+def test_gate_dated_assignment_persists_and_overrides_gaia(transport, kind, theory):
     actor = _create_user("shift-" + transport)
     rid, cid = _record(actor.id)
     headers = {"Authorization": "Bearer " + _login(actor.username)}
@@ -190,7 +257,7 @@ def test_gate_dated_assignment_persists_and_overrides_gaia(transport):
     assert response.json()["shift_worker_source"] == "gaia"
     gate = {
         **request,
-        "shift_worker_type": "telecontrollo",
+        "shift_worker_type": kind,
         "gate_shift_requested_at": "2026-10-02T12:00:00Z",
         "gate_shift_command_id": str(uuid.uuid4()),
     }
@@ -219,6 +286,7 @@ def test_gate_dated_assignment_persists_and_overrides_gaia(transport):
     with TestingSessionLocal() as db:
         assert len(db.scalars(select(PresenzeShiftAssignment)).all()) == 2
         record = db.get(PresenzeDailyRecord, rid)
+        record.teo_minutes = theory
         db.add(
             PresenzeDailyPunch(
                 daily_record_id=rid, sequence=1, entry_time=time(14), exit_time=time(21)
@@ -234,12 +302,12 @@ def test_gate_dated_assignment_persists_and_overrides_gaia(transport):
         )
         db.add(future)
         db.flush()
-        assert shift_assignment_values(future)["shift_worker_type"] == "telecontrollo"
+        assert shift_assignment_values(future)["shift_worker_type"] == kind
         payload = build_presenze_giornaliere_push_payload(db, month="2026-10")
         day = next(r for r in payload["giornaliere"] if r["record_id"] == str(rid))
-        assert day["shift_worker_type"] == "telecontrollo"
+        assert day["shift_worker_type"] == kind
         assert day["meal_voucher_count"] == 1
-        assert day["export_ordinary_minutes"] == 420
+        assert day["export_ordinary_minutes"] == theory
         stamp = datetime(2026, 10, 2, 12, tzinfo=UTC)
         removal = ShiftWorkerAssignmentRequest(
             shift_worker_type="none", date_from=future.work_date, date_to=future.work_date
@@ -253,7 +321,7 @@ def test_gate_dated_assignment_persists_and_overrides_gaia(transport):
             ),
         )
         assert shift_assignment_values(future)["shift_worker_type"] == "none"
-        assert shift_assignment_values(record)["shift_worker_type"] == "telecontrollo"
+        assert shift_assignment_values(record)["shift_worker_type"] == kind
         with pytest.raises(ShiftAssignmentConflict):
             record_shift_assignment(
                 db,

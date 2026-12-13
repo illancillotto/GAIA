@@ -4,7 +4,7 @@ export type PresenceRouteMeta = {
 };
 
 const ROUTE_RULES: Array<{ prefix: string; moduleKey: string; routeLabel: string }> = [
-  { prefix: "/gaia/users/operatori-cruscotto", moduleKey: "gaia", routeLabel: "Utenti GAIA / Cruscotto operatori" },
+  { prefix: "/gaia/users/operatori-cruscotto", moduleKey: "gaia", routeLabel: "Utenti GAIA / Cruscotto operatori (Dati WhiteCompany)" },
   { prefix: "/gaia/users/attivita", moduleKey: "gaia", routeLabel: "Utenti GAIA / Attivita utenti" },
   { prefix: "/gaia/users", moduleKey: "gaia", routeLabel: "Utenti GAIA" },
   { prefix: "/nas-control/sync", moduleKey: "accessi", routeLabel: "NAS Control / Sincronizzazione" },
@@ -31,6 +31,7 @@ const ROUTE_RULES: Array<{ prefix: string; moduleKey: string; routeLabel: string
   { prefix: "/gis/catalogo", moduleKey: "gis", routeLabel: "GIS Platform / Catalogo" },
   { prefix: "/gis", moduleKey: "gis", routeLabel: "GIS Platform" },
   { prefix: "/catasto/gis", moduleKey: "catasto", routeLabel: "Catasto / GIS" },
+  { prefix: "/catasto/statistiche", moduleKey: "catasto", routeLabel: "Catasto / Statistiche" },
   { prefix: "/catasto/distretti", moduleKey: "catasto", routeLabel: "Catasto / Distretti" },
   { prefix: "/catasto/particelle", moduleKey: "catasto", routeLabel: "Catasto / Particelle" },
   { prefix: "/catasto/letture-contatori", moduleKey: "catasto", routeLabel: "Catasto / Contatori irrigui" },
@@ -59,11 +60,15 @@ const ROUTE_RULES: Array<{ prefix: string; moduleKey: string; routeLabel: string
   { prefix: "/riordino", moduleKey: "riordino", routeLabel: "Riordino" },
 { prefix: "/ruolo/avvisi/", moduleKey: "ruolo", routeLabel: "Ruolo / Dettaglio avviso" },
 { prefix: "/ruolo/avvisi", moduleKey: "ruolo", routeLabel: "Ruolo / Avvisi" },
+{ prefix: "/ruolo/crea-avviso", moduleKey: "ruolo", routeLabel: "Ruolo / Crea avviso" },
+{ prefix: "/ruolo/pratiche", moduleKey: "ruolo", routeLabel: "Ruolo / Pratiche e rateizzazioni" },
+{ prefix: "/ruolo/morosi", moduleKey: "ruolo", routeLabel: "Ruolo / Avvisi morosi" },
 { prefix: "/ruolo/raccomandate", moduleKey: "ruolo", routeLabel: "Ruolo / Raccomandate" },
 { prefix: "/ruolo/particelle", moduleKey: "ruolo", routeLabel: "Ruolo / Particelle" },
   { prefix: "/ruolo/stats", moduleKey: "ruolo", routeLabel: "Ruolo / Statistiche" },
   { prefix: "/ruolo/import", moduleKey: "ruolo", routeLabel: "Ruolo / Storico workflow" },
-  { prefix: "/ruolo/calcolo-gaia", moduleKey: "ruolo", routeLabel: "Ruolo / Calcolo GAIA" },
+  { prefix: "/ruolo/calcolo-gaia", moduleKey: "ruolo", routeLabel: "Ruolo / Calcolo e scostamenti" },
+  { prefix: "/ruolo/controlli-capacitas", moduleKey: "ruolo", routeLabel: "Ruolo / Calcolo e scostamenti" },
   { prefix: "/ruolo", moduleKey: "ruolo", routeLabel: "Ruolo" },
   { prefix: "/presenze/collaboratori", moduleKey: "presenze", routeLabel: "Giornaliere / Collaboratori" },
   { prefix: "/presenze/giornaliere", moduleKey: "presenze", routeLabel: "Giornaliere / Giornaliere" },

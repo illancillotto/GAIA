@@ -76,10 +76,20 @@ _EXISTING_INSTALLMENT_PLAN_HTML = (
 class RoleYearResolutions:
     year: int
     emission: str
-    emission_albo_date: str
+    emission_albo_date: str | None
     approval: str
-    approval_albo_date: str
+    approval_albo_date: str | None
     notes: tuple[str, ...] = ()
+
+    @property
+    def publication_details(self) -> str:
+        """Albo publication and approval wording; empty for single-resolution years."""
+        if self.emission_albo_date is None:
+            return ""
+        return (
+            f", pubblicata all'albo in data {self.emission_albo_date} e approvata con Delibera "
+            f"CdA n. {self.approval} pubblicata all{APOS}albo in data {self.approval_albo_date}"
+        )
 
 
 REFUND_2017_NOTE = (
@@ -88,7 +98,23 @@ REFUND_2017_NOTE = (
 )
 
 # Sources: template DOCX (2023) and the notices actually issued for 2021, 2022, 2024, 2025.
+# 2019 and 2020: a single CdA resolution per year, communicated by the Ruolo office without
+# albo publication dates; it is printed both as emission and as approval reference.
 ROLE_YEAR_RESOLUTIONS: dict[int, RoleYearResolutions] = {
+    2019: RoleYearResolutions(
+        year=2019,
+        emission="61/2020",
+        emission_albo_date=None,
+        approval="61/2020",
+        approval_albo_date=None,
+    ),
+    2020: RoleYearResolutions(
+        year=2020,
+        emission="88/2021",
+        emission_albo_date=None,
+        approval="88/2021",
+        approval_albo_date=None,
+    ),
     2021: RoleYearResolutions(
         year=2021,
         emission="89/2022",
@@ -208,10 +234,7 @@ def _tribute_info_blocks(resolutions: list[RoleYearResolutions]) -> list[dict[st
 
 def _resolution_clause(item: RoleYearResolutions, *, first: bool) -> str:
     board = "Consiglio di Amministrazione (di seguito CdA)" if first else "CdA"
-    return (
-        f"con delibera {board} n. {item.emission}, pubblicata all'albo in data {item.emission_albo_date} "
-        f"e approvata con Delibera CdA n. {item.approval} pubblicata all{APOS}albo in data {item.approval_albo_date}"
-    )
+    return f"con delibera {board} n. {item.emission}{item.publication_details}"
 
 
 def _join_human(values: Any) -> str:

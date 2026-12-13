@@ -73,7 +73,7 @@ export function formatAbsenceCause(cause: string | null | undefined): string {
     riposo: "Riposo",
     festivita: "Festivita",
     banca_ore: "Banca ore",
-    assenza_da_giustificare: "Assenza da giustificare",
+    assenza_da_giustificare: "Assenza da giustificare", assenza_giustificata: "Assenza di timbrature (Avventizio)",
   };
   return labels[cause] ?? cause.replaceAll("_", " ");
 }

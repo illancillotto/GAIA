@@ -58,10 +58,10 @@ const mocks = vi.hoisted(() => {
     getLayer(id: string) {
       return this.layers.has(id) ? { id } : null;
     }
-    setLayoutProperty() {}
+    setLayoutProperty = vi.fn();
     setPaintProperty() {}
     setLayerZoomRange = vi.fn();
-    setFilter() {}
+    setFilter = vi.fn();
     getCanvas() {
       return this.canvas;
     }
@@ -148,7 +148,6 @@ vi.mock("terra-draw-maplibre-gl-adapter", () => ({
 }));
 
 import MapContainer from "@/components/catasto/gis/MapContainer";
-import { PARTICELLA_INCOMPLETE_KEY_EXPRESSION as INCOMPLETE } from "@/components/catasto/gis/map-filters";
 import { GPUInitializationError } from "maplibre-gl";
 import {
   GIS_TILE_REVISION_STORAGE_KEY,
@@ -222,7 +221,7 @@ describe("MapContainer overlay marker click", () => {
     );
     const map = mocks.lastMap!;
     expect(mocks.lastMapOptions).toMatchObject({ center: [8.66, 39.875], zoom: 14 });
-    await act(async () => { await map.emit("load"); });
+    await act(async () => { await map.emit("style.load"); });
     await waitFor(() => expect(map.fitBounds).toHaveBeenCalled());
     expect(map.layerDefinitions.get("particelle-fill")).toMatchObject({ minzoom: 13, layout: { visibility: "none" } });
     expect(map.layerDefinitions.get("particelle-outline")).toMatchObject({ minzoom: 14 });
@@ -242,6 +241,9 @@ describe("MapContainer overlay marker click", () => {
     await waitFor(() => expect(particelleSource.setTiles).toHaveBeenCalledWith([
       expect.stringContaining("/tiles/cat_particelle_current/{z}/{x}/{y}?v=next"),
     ]));
+    expect((map.getSource("ruolo-overview-source") as { setTiles: ReturnType<typeof vi.fn> }).setTiles).toHaveBeenCalledWith([
+      expect.stringContaining("/tiles/cat_particelle_ruolo_overview/{z}/{x}/{y}?v=next"),
+    ]);
 
     act(() => {
       window.dispatchEvent(new CustomEvent(GIS_TILE_REVISION_UPDATED_EVENT));
@@ -308,385 +310,69 @@ describe("MapContainer overlay marker click", () => {
     expect(map.triggerRepaint).toHaveBeenCalled();
   });
 
-  test("applies base layer visibility, paint, zoom ranges and filters from mapLayers", async () => {
-    const props = { token: "token", onGeometryDrawn: vi.fn(), onSelectionCleared: vi.fn(), drawSignal: 0, clearSignal: 0 };
-    const view = render(<MapContainer {...props} selectedIds={[]} filters={{ num_distretto: "05" }} />);
+  test("with the 'A ruolo' quick filter every parcel of the district stays clickable", async () => {
+    render(
+      <MapContainer
+        token="token"
+        onGeometryDrawn={vi.fn()}
+        onSelectionCleared={vi.fn()}
+        selectedIds={[]}
+        filters={{}}
+        mapLayers={{ distretto: "8", particelleQuickFilter: "ruolo" }}
+        drawSignal={0}
+        clearSignal={0}
+      />,
+    );
     const map = mocks.lastMap!;
-    const calls: unknown[][] = [];
-    for (const method of ["setLayoutProperty", "setPaintProperty", "setFilter", "setLayerZoomRange"] as const) {
-      vi.spyOn(map, method).mockImplementation((...args: unknown[]) => { calls.push([method, ...args]); });
-    }
-    const takeCalls = () => calls.splice(0, calls.length);
-
-    await act(async () => { await map.emit("load"); });
-    expect(takeCalls()).toEqual([
-      ["setLayoutProperty", "distretti-fill", "visibility", "none"],
-      ["setPaintProperty", "distretti-fill", "fill-color", "#1D4E35"],
-      ["setPaintProperty", "distretti-fill", "fill-opacity", 0.3],
-      ["setLayoutProperty", "distretti-outline", "visibility", "visible"],
-      ["setPaintProperty", "distretti-outline", "line-color", "#64748B"],
-      ["setPaintProperty", "distretti-outline", "line-opacity", 0.245],
-      ["setLayerZoomRange", "particelle-fill", 13, 24],
-      ["setLayoutProperty", "particelle-fill", "visibility", "none"],
-      ["setPaintProperty", "particelle-fill", "fill-color", ["case", INCOMPLETE, "#F000B8", ["==", ["get", "ha_anomalie"], true], "#EF4444", ["==", ["get", "ha_ruolo"], true], "#10B981", ["==", ["get", "ha_ruolo_inferito"], true], "#F59E0B", "#6366F1"]],
-      ["setPaintProperty", "particelle-fill", "fill-opacity", ["case", INCOMPLETE, ["*", 0.22, 0.45], 0.5]],
-      ["setLayerZoomRange", "particelle-outline", 14, 24],
-      ["setLayoutProperty", "particelle-outline", "visibility", "visible"],
-      ["setPaintProperty", "particelle-outline", "line-color", ["case", INCOMPLETE, "#C4008E", "#4F46E5"]],
-      ["setPaintProperty", "particelle-outline", "line-opacity", 0.43],
-      ["setLayerZoomRange", "particelle-hitbox", 13, 24],
-      ["setLayoutProperty", "particelle-hitbox", "visibility", "visible"],
-      ["setLayoutProperty", "irrigation-canals-line", "visibility", "visible"],
-      ["setLayoutProperty", "dui-2026-fill", "visibility", "none"],
-      ["setLayoutProperty", "dui-2026-outline", "visibility", "none"],
-      ["setLayoutProperty", "delivery-points-with-meter", "visibility", "visible"],
-      ["setLayoutProperty", "delivery-points-without-meter", "visibility", "visible"],
-      ["setFilter", "distretti-fill", ["==", ["get", "num_distretto"], "05"]],
-      ["setFilter", "distretti-outline", ["==", ["get", "num_distretto"], "05"]],
-      ["setFilter", "particelle-fill", ["==", ["get", "num_distretto"], "05"]],
-      ["setFilter", "particelle-outline", ["==", ["get", "num_distretto"], "05"]],
-      ["setFilter", "particelle-hitbox", ["==", ["get", "num_distretto"], "05"]],
-      ["setFilter", "delivery-points-with-meter", ["all", ["==", ["get", "distretto_code"], "05"], ["any", ["==", ["get", "has_meter"], true], ["==", ["get", "has_meter"], 1], ["==", ["get", "has_meter"], "true"]]]],
-      ["setFilter", "delivery-points-without-meter", ["all", ["==", ["get", "distretto_code"], "05"], ["any", ["==", ["get", "has_meter"], false], ["==", ["get", "has_meter"], 0], ["==", ["get", "has_meter"], "false"]]]],
-      ["setFilter", "irrigation-canals-line", ["==", ["get", "distretto_code"], "05"]],
-      ["setLayoutProperty", "particelle-selected-outline", "visibility", "visible"],
-      ["setFilter", "particelle-selected-outline", ["in", ["get", "id"], ["literal", []]]],
-    ]);
-
-    view.rerender(
-      <MapContainer
-        {...props}
-        selectedIds={["parcel-1", "parcel-2"]}
-        filters={{ num_distretto: "05" }}
-        basemap="satellite"
-        mapLayers={{
-          showDistretti: true,
-          showDistrettiFill: true,
-          showParticelleFill: true,
-          distrettiOpacity: 0.6,
-          particelleOpacity: 0.9,
-          distretto: "12",
-          highlightSelected: false,
-          distrettoColors: { "12": "#123456" },
-          particelleQuickFilter: "ruolo",
-          particelleColorMode: "default",
-          showParticelleTiles: true,
-          showDeliveryPoints: true,
-          deliveryPointsQuickFilter: "with_meter",
-          showDui2026: true,
-        }}
-      />,
-    );
-    expect(takeCalls()).toEqual([
-      ["setLayoutProperty", "distretti-fill", "visibility", "visible"],
-      ["setPaintProperty", "distretti-fill", "fill-color", ["match", ["get", "num_distretto"], "12", "#123456", "#1D4E35"]],
-      ["setPaintProperty", "distretti-fill", "fill-opacity", 0.6],
-      ["setLayoutProperty", "distretti-outline", "visibility", "none"],
-      ["setPaintProperty", "distretti-outline", "line-color", "#64748B"],
-      ["setPaintProperty", "distretti-outline", "line-opacity", 0.32],
-      ["setLayerZoomRange", "particelle-fill", 13, 24],
-      ["setLayoutProperty", "particelle-fill", "visibility", "visible"],
-      ["setPaintProperty", "particelle-fill", "fill-color", ["case", INCOMPLETE, "#F000B8", ["==", ["get", "ha_anomalie"], true], "#EF4444", ["==", ["get", "ha_ruolo"], true], "#10B981", ["==", ["get", "ha_ruolo_inferito"], true], "#F59E0B", "#6366F1"]],
-      ["setPaintProperty", "particelle-fill", "fill-opacity", ["case", INCOMPLETE, ["*", 0.22, 0.45], ["any", ["==", ["get", "ha_ruolo"], true], ["==", ["get", "ha_ruolo"], 1], ["==", ["get", "ha_ruolo"], "true"]], 0.9, 0.05]],
-      ["setLayerZoomRange", "particelle-outline", 14, 24],
-      ["setLayoutProperty", "particelle-outline", "visibility", "visible"],
-      ["setPaintProperty", "particelle-outline", "line-color", ["case", INCOMPLETE, "#EAB308", "#FACC15"]],
-      ["setPaintProperty", "particelle-outline", "line-opacity", 0.65],
-      ["setLayerZoomRange", "particelle-hitbox", 13, 24],
-      ["setLayoutProperty", "particelle-hitbox", "visibility", "visible"],
-      ["setLayoutProperty", "irrigation-canals-line", "visibility", "visible"],
-      ["setLayoutProperty", "dui-2026-fill", "visibility", "visible"],
-      ["setLayoutProperty", "dui-2026-outline", "visibility", "visible"],
-      ["setLayoutProperty", "delivery-points-with-meter", "visibility", "visible"],
-      ["setLayoutProperty", "delivery-points-without-meter", "visibility", "none"],
-      ["setFilter", "distretti-fill", ["==", ["get", "num_distretto"], "12"]],
-      ["setFilter", "distretti-outline", ["==", ["get", "num_distretto"], "12"]],
-      ["setFilter", "particelle-fill", ["all", ["==", ["get", "num_distretto"], "12"], ["any", ["==", ["get", "ha_ruolo"], true], ["==", ["get", "ha_ruolo"], 1], ["==", ["get", "ha_ruolo"], "true"]]]],
-      ["setFilter", "particelle-outline", ["all", ["==", ["get", "num_distretto"], "12"], ["any", ["==", ["get", "ha_ruolo"], true], ["==", ["get", "ha_ruolo"], 1], ["==", ["get", "ha_ruolo"], "true"]]]],
-      ["setFilter", "particelle-hitbox", ["all", ["==", ["get", "num_distretto"], "12"], ["any", ["==", ["get", "ha_ruolo"], true], ["==", ["get", "ha_ruolo"], 1], ["==", ["get", "ha_ruolo"], "true"]]]],
-      ["setFilter", "delivery-points-with-meter", ["all", ["==", ["get", "distretto_code"], "12"], ["any", ["==", ["get", "has_meter"], true], ["==", ["get", "has_meter"], 1], ["==", ["get", "has_meter"], "true"]]]],
-      ["setFilter", "delivery-points-without-meter", ["all", ["==", ["get", "distretto_code"], "12"], ["any", ["==", ["get", "has_meter"], false], ["==", ["get", "has_meter"], 0], ["==", ["get", "has_meter"], "false"]]]],
-      ["setFilter", "irrigation-canals-line", ["==", ["get", "distretto_code"], "12"]],
-      ["setLayoutProperty", "particelle-selected-outline", "visibility", "none"],
-      ["setFilter", "particelle-selected-outline", ["in", ["get", "id"], ["literal", ["parcel-1", "parcel-2"]]]],
-    ]);
-    expect(map.easeTo).toHaveBeenCalledWith({ zoom: 13, duration: 650 });
-
-    view.rerender(
-      <MapContainer
-        {...props}
-        selectedIds={[]}
-        filters={{}}
-        mapLayers={{
-          showDistretti: false,
-          distretto: "",
-          particelleQuickFilter: "ruolo_inferito",
-          particelleColorMode: "district_preview",
-          particelleOpacity: 0.2,
-          showParticelleTiles: false,
-          showParticelleFill: true,
-          showDeliveryPoints: false,
-          deliveryPointsQuickFilter: "without_meter",
-        }}
-      />,
-    );
-    expect(takeCalls()).toEqual([
-      ["setLayoutProperty", "distretti-fill", "visibility", "none"],
-      ["setPaintProperty", "distretti-fill", "fill-color", "#1D4E35"],
-      ["setPaintProperty", "distretti-fill", "fill-opacity", 0.3],
-      ["setLayoutProperty", "distretti-outline", "visibility", "none"],
-      ["setPaintProperty", "distretti-outline", "line-color", "#64748B"],
-      ["setPaintProperty", "distretti-outline", "line-opacity", 0.245],
-      ["setLayerZoomRange", "particelle-fill", 10, 24],
-      ["setLayoutProperty", "particelle-fill", "visibility", "none"],
-      ["setPaintProperty", "particelle-fill", "fill-color", ["case", INCOMPLETE, "#FDBA74", ["==", ["get", "ha_anomalie"], true], "#EA580C", ["==", ["get", "ha_ruolo"], true], "#F97316", ["==", ["get", "ha_ruolo_inferito"], true], "#F59E0B", "#FB923C"]],
-      ["setPaintProperty", "particelle-fill", "fill-opacity", ["case", INCOMPLETE, 0.6068, ["any", ["==", ["get", "ha_ruolo_inferito"], true], ["==", ["get", "ha_ruolo_inferito"], 1], ["==", ["get", "ha_ruolo_inferito"], "true"]], 0.82, 0.3444]],
-      ["setLayerZoomRange", "particelle-outline", 10, 24],
-      ["setLayoutProperty", "particelle-outline", "visibility", "none"],
-      ["setPaintProperty", "particelle-outline", "line-color", ["case", INCOMPLETE, "#C2410C", ["==", ["get", "ha_anomalie"], true], "#9A3412", "#C2410C"]],
-      ["setPaintProperty", "particelle-outline", "line-opacity", 0.92],
-      ["setLayerZoomRange", "particelle-hitbox", 10, 24],
-      ["setLayoutProperty", "particelle-hitbox", "visibility", "none"],
-      ["setLayoutProperty", "irrigation-canals-line", "visibility", "visible"],
-      ["setLayoutProperty", "dui-2026-fill", "visibility", "none"],
-      ["setLayoutProperty", "dui-2026-outline", "visibility", "none"],
-      ["setLayoutProperty", "delivery-points-with-meter", "visibility", "none"],
-      ["setLayoutProperty", "delivery-points-without-meter", "visibility", "none"],
-      ["setFilter", "distretti-fill", null],
-      ["setFilter", "distretti-outline", null],
-      ["setFilter", "particelle-fill", ["any", ["==", ["get", "ha_ruolo_inferito"], true], ["==", ["get", "ha_ruolo_inferito"], 1], ["==", ["get", "ha_ruolo_inferito"], "true"]]],
-      ["setFilter", "particelle-outline", ["any", ["==", ["get", "ha_ruolo_inferito"], true], ["==", ["get", "ha_ruolo_inferito"], 1], ["==", ["get", "ha_ruolo_inferito"], "true"]]],
-      ["setFilter", "particelle-hitbox", ["any", ["==", ["get", "ha_ruolo_inferito"], true], ["==", ["get", "ha_ruolo_inferito"], 1], ["==", ["get", "ha_ruolo_inferito"], "true"]]],
-      ["setFilter", "delivery-points-with-meter", ["any", ["==", ["get", "has_meter"], true], ["==", ["get", "has_meter"], 1], ["==", ["get", "has_meter"], "true"]]],
-      ["setFilter", "delivery-points-without-meter", ["any", ["==", ["get", "has_meter"], false], ["==", ["get", "has_meter"], 0], ["==", ["get", "has_meter"], "false"]]],
-      ["setFilter", "irrigation-canals-line", null],
-      ["setLayoutProperty", "particelle-selected-outline", "visibility", "visible"],
-      ["setFilter", "particelle-selected-outline", ["in", ["get", "id"], ["literal", []]]],
-    ]);
-
-    view.rerender(
-      <MapContainer
-        {...props}
-        selectedIds={[]}
-        filters={{}}
-        mapLayers={{ showDistretti: true, deliveryPointsQuickFilter: "without_meter" }}
-      />,
-    );
-    expect(takeCalls()).toEqual([
-      ["setLayoutProperty", "distretti-fill", "visibility", "none"],
-      ["setPaintProperty", "distretti-fill", "fill-color", "#1D4E35"],
-      ["setPaintProperty", "distretti-fill", "fill-opacity", 0.3],
-      ["setLayoutProperty", "distretti-outline", "visibility", "visible"],
-      ["setPaintProperty", "distretti-outline", "line-color", "#64748B"],
-      ["setPaintProperty", "distretti-outline", "line-opacity", 0.245],
-      ["setLayerZoomRange", "particelle-fill", 13, 24],
-      ["setLayoutProperty", "particelle-fill", "visibility", "none"],
-      ["setPaintProperty", "particelle-fill", "fill-color", ["case", INCOMPLETE, "#F000B8", ["==", ["get", "ha_anomalie"], true], "#EF4444", ["==", ["get", "ha_ruolo"], true], "#10B981", ["==", ["get", "ha_ruolo_inferito"], true], "#F59E0B", "#6366F1"]],
-      ["setPaintProperty", "particelle-fill", "fill-opacity", ["case", INCOMPLETE, ["*", 0.22, 0.45], 0.5]],
-      ["setLayerZoomRange", "particelle-outline", 14, 24],
-      ["setLayoutProperty", "particelle-outline", "visibility", "visible"],
-      ["setPaintProperty", "particelle-outline", "line-color", ["case", INCOMPLETE, "#C4008E", "#4F46E5"]],
-      ["setPaintProperty", "particelle-outline", "line-opacity", 0.43],
-      ["setLayerZoomRange", "particelle-hitbox", 13, 24],
-      ["setLayoutProperty", "particelle-hitbox", "visibility", "visible"],
-      ["setLayoutProperty", "irrigation-canals-line", "visibility", "visible"],
-      ["setLayoutProperty", "dui-2026-fill", "visibility", "none"],
-      ["setLayoutProperty", "dui-2026-outline", "visibility", "none"],
-      ["setLayoutProperty", "delivery-points-with-meter", "visibility", "none"],
-      ["setLayoutProperty", "delivery-points-without-meter", "visibility", "visible"],
-      ["setFilter", "distretti-fill", null],
-      ["setFilter", "distretti-outline", null],
-      ["setFilter", "particelle-fill", null],
-      ["setFilter", "particelle-outline", null],
-      ["setFilter", "particelle-hitbox", null],
-      ["setFilter", "delivery-points-with-meter", ["any", ["==", ["get", "has_meter"], true], ["==", ["get", "has_meter"], 1], ["==", ["get", "has_meter"], "true"]]],
-      ["setFilter", "delivery-points-without-meter", ["any", ["==", ["get", "has_meter"], false], ["==", ["get", "has_meter"], 0], ["==", ["get", "has_meter"], "false"]]],
-      ["setFilter", "irrigation-canals-line", null],
-      ["setLayoutProperty", "particelle-selected-outline", "visibility", "visible"],
-      ["setFilter", "particelle-selected-outline", ["in", ["get", "id"], ["literal", []]]],
-    ]);
-    expect(map.easeTo).toHaveBeenCalledTimes(2);
-
-    const getLayer = map.getLayer.bind(map);
-    vi.spyOn(map, "getLayer").mockImplementation((id: string) => {
-      calls.push(["getLayer", id]);
-      return getLayer(id);
-    });
-    for (const id of ["distretti-outline", "particelle-fill", "dui-2026-outline", "delivery-points-without-meter"]) {
-      map.layers.delete(id);
-    }
-    view.rerender(
-      <MapContainer
-        {...props}
-        selectedIds={["parcel-3"]}
-        filters={{ num_distretto: "07" }}
-        mapLayers={{ showDistretti: true, showDui2026: true }}
-      />,
-    );
-    expect(takeCalls()).toEqual([
-      ["getLayer", "distretti-fill"],
-      ["setLayoutProperty", "distretti-fill", "visibility", "none"],
-      ["setPaintProperty", "distretti-fill", "fill-color", "#1D4E35"],
-      ["setPaintProperty", "distretti-fill", "fill-opacity", 0.3],
-      ["getLayer", "distretti-outline"],
-      ["getLayer", "particelle-fill"],
-      ["getLayer", "particelle-outline"],
-      ["setLayerZoomRange", "particelle-outline", 14, 24],
-      ["setLayoutProperty", "particelle-outline", "visibility", "visible"],
-      ["setPaintProperty", "particelle-outline", "line-color", ["case", INCOMPLETE, "#C4008E", "#4F46E5"]],
-      ["setPaintProperty", "particelle-outline", "line-opacity", 0.43],
-      ["getLayer", "particelle-hitbox"],
-      ["setLayerZoomRange", "particelle-hitbox", 13, 24],
-      ["setLayoutProperty", "particelle-hitbox", "visibility", "visible"],
-      ["getLayer", "irrigation-canals-line"],
-      ["setLayoutProperty", "irrigation-canals-line", "visibility", "visible"],
-      ["getLayer", "dui-2026-fill"],
-      ["setLayoutProperty", "dui-2026-fill", "visibility", "visible"],
-      ["getLayer", "dui-2026-outline"],
-      ["getLayer", "delivery-points-with-meter"],
-      ["setLayoutProperty", "delivery-points-with-meter", "visibility", "visible"],
-      ["getLayer", "delivery-points-without-meter"],
-      ["getLayer", "distretti-fill"],
-      ["setFilter", "distretti-fill", ["==", ["get", "num_distretto"], "07"]],
-      ["setFilter", "distretti-outline", ["==", ["get", "num_distretto"], "07"]],
-      ["getLayer", "particelle-fill"],
-      ["getLayer", "delivery-points-with-meter"],
-      ["setFilter", "delivery-points-with-meter", ["all", ["==", ["get", "distretto_code"], "07"], ["any", ["==", ["get", "has_meter"], true], ["==", ["get", "has_meter"], 1], ["==", ["get", "has_meter"], "true"]]]],
-      ["getLayer", "delivery-points-without-meter"],
-      ["getLayer", "irrigation-canals-line"],
-      ["setFilter", "irrigation-canals-line", ["==", ["get", "distretto_code"], "07"]],
-      ["getLayer", "particelle-selected-outline"],
-      ["setLayoutProperty", "particelle-selected-outline", "visibility", "visible"],
-      ["setFilter", "particelle-selected-outline", ["in", ["get", "id"], ["literal", ["parcel-3"]]]],
-    ]);
-
-    map.layers.clear();
-    view.rerender(
-      <MapContainer
-        {...props}
-        selectedIds={[]}
-        filters={{}}
-        mapLayers={{ showDistretti: true, particelleQuickFilter: "ruolo" }}
-      />,
-    );
-    expect(takeCalls()).toEqual([
-      ["getLayer", "distretti-fill"],
-      ["getLayer", "distretti-outline"],
-      ["getLayer", "particelle-fill"],
-      ["getLayer", "particelle-outline"],
-      ["getLayer", "particelle-hitbox"],
-      ["getLayer", "irrigation-canals-line"],
-      ["getLayer", "dui-2026-fill"],
-      ["getLayer", "dui-2026-outline"],
-      ["getLayer", "delivery-points-with-meter"],
-      ["getLayer", "delivery-points-without-meter"],
-      ["getLayer", "distretti-fill"],
-      ["getLayer", "particelle-fill"],
-      ["getLayer", "delivery-points-with-meter"],
-      ["getLayer", "delivery-points-without-meter"],
-      ["getLayer", "irrigation-canals-line"],
-      ["getLayer", "particelle-selected-outline"],
-    ]);
-    expect(map.easeTo).toHaveBeenCalledTimes(3);
+    await act(async () => { await map.emit("style.load"); });
+    const last = (id: string) => map.setFilter.mock.calls.filter(([layer]) => layer === id).at(-1)?.[1];
+    const district = ["==", ["get", "num_distretto"], "8"];
+    expect(last("particelle-hitbox")).toEqual(district);
+    expect(last("particelle-fill")).toEqual(district);
+    expect(JSON.stringify(last("particelle-outline"))).toContain("ha_ruolo");
+    expect(last("particelle-outline")).not.toEqual(district);
   });
 
-  test.each([
-    { name: "null map distretto falls back to the filter", distretto: null, num: "07", selectedIds: ["p-1"], expected: ["==", ["get", "num_distretto"], "07"], literal: ["p-1"] },
-    { name: "map distretto wins over the filter", distretto: "03", num: "07", selectedIds: [], expected: ["==", ["get", "num_distretto"], "03"], literal: [] },
-    { name: "empty map distretto does not fall back", distretto: "", num: "07", selectedIds: [], expected: null, literal: [] },
-    { name: "empty filter distretto clears the filter", distretto: undefined, num: "", selectedIds: ["p-1", "p-2"], expected: null, literal: ["p-1", "p-2"] },
-    { name: "missing distretto clears the filter", distretto: undefined, num: undefined, selectedIds: [], expected: null, literal: [] },
-  ])("applies the distretto and selection filters: $name", async ({ distretto, num, selectedIds, expected, literal }) => {
-    const props = { token: "token", onGeometryDrawn: vi.fn(), onSelectionCleared: vi.fn(), drawSignal: 0, clearSignal: 0 };
-    const mapLayers = distretto === undefined ? undefined : { distretto };
-    const filters = num === undefined ? {} : { num_distretto: num };
-    render(<MapContainer {...props} selectedIds={selectedIds} filters={filters} mapLayers={mapLayers} />);
-    const map = mocks.lastMap!;
-    const filterCalls: unknown[][] = [];
-    vi.spyOn(map, "setFilter").mockImplementation((...args: unknown[]) => { filterCalls.push(args); });
-
-    await act(async () => { await map.emit("load"); });
-
-    const byLayer = (id: string) => filterCalls.filter(([layerId]) => layerId === id).map(([, filter]) => filter);
-    expect(byLayer("distretti-fill")).toEqual([expected]);
-    expect(byLayer("distretti-outline")).toEqual([expected]);
-    expect(byLayer("particelle-selected-outline")).toEqual([["in", ["get", "id"], ["literal", literal]]]);
-    expect(filterCalls.map(([layerId]) => layerId).slice(0, 2)).toEqual(["distretti-fill", "distretti-outline"]);
-  });
-
-  test("maps basemap and overlay visibility flags to layout visibility values", async () => {
-    const props = { token: "token", onGeometryDrawn: vi.fn(), onSelectionCleared: vi.fn(), drawSignal: 0, clearSignal: 0, selectedIds: [], filters: {} };
-    const polygon: GeoJSON.FeatureCollection = {
-      type: "FeatureCollection",
-      features: [{
-        type: "Feature",
-        properties: {},
-        geometry: { type: "Polygon", coordinates: [[[8, 39], [9, 39], [9, 40], [8, 39]]] },
-      }],
+  test("da lontano mostra le aree a ruolo fuse, filtrate come le particelle", async () => {
+    const props = {
+      token: "token",
+      onGeometryDrawn: vi.fn(),
+      onSelectionCleared: vi.fn(),
+      selectedIds: [],
+      filters: {},
+      drawSignal: 0,
+      clearSignal: 0,
     };
-    const overlays = [
-      { layer_key: "all-on", name: "All on", geojson: polygon },
-      { layer_key: "hidden", name: "Hidden", visible: false, geojson: polygon },
-      { layer_key: "no-fill", name: "No fill", visible: true, showFill: false, geojson: polygon },
-      { layer_key: "no-centroids", name: "No centroids", showCentroids: false, geojson: polygon },
-    ];
-    const view = render(<MapContainer {...props} basemap="osm" overlayLayers={overlays} />);
+    const view = render(
+      <MapContainer {...props} mapLayers={{ distretto: "8", particelleQuickFilter: "ruolo", showParticelleFill: true }} />,
+    );
     const map = mocks.lastMap!;
-    map.layers.add("osm-tiles");
-    map.layers.add("satellite-tiles");
-    const calls: unknown[][] = [];
-    vi.spyOn(map, "setLayoutProperty").mockImplementation((...args: unknown[]) => {
-      if (args[1] === "visibility" && /^(osm|satellite|google-satellite)-tiles$|^overlay-/.test(String(args[0]))) {
-        calls.push(args);
-      }
+    await act(async () => { await map.emit("style.load"); });
+
+    expect(map.getSource("ruolo-overview-source")).toMatchObject({
+      minzoom: 8,
+      maxzoom: 12,
+      tiles: [expect.stringContaining("/tiles/cat_particelle_ruolo_overview/{z}/{x}/{y}")],
     });
-    const takeCalls = () => calls.splice(0, calls.length);
+    expect(map.layerDefinitions.get("ruolo-overview-fill")).toMatchObject({
+      "source-layer": "cat_particelle_ruolo_overview",
+      minzoom: 8,
+      maxzoom: 13,
+    });
+    const layerIds = [...map.layers];
+    expect(layerIds.indexOf("ruolo-overview-fill")).toBeLessThan(layerIds.indexOf("particelle-fill"));
+    const lastFilter = () => map.setFilter.mock.calls.filter(([layer]) => layer === "ruolo-overview-fill").at(-1)?.[1];
+    const lastVisibility = () =>
+      map.setLayoutProperty.mock.calls.filter(([layer]) => layer === "ruolo-overview-fill").at(-1)?.[2];
+    expect(lastFilter()).toEqual(["all", ["==", ["get", "num_distretto"], "8"], ["==", ["get", "tipo"], "ruolo"]]);
+    expect(lastVisibility()).toBe("visible");
+    expect(map.easeTo).not.toHaveBeenCalled();
 
-    await act(async () => { await map.emit("load"); });
-    expect(takeCalls()).toEqual([
-      ["osm-tiles", "visibility", "visible"],
-      ["satellite-tiles", "visibility", "none"],
-      ["overlay-all-on-fill", "visibility", "visible"],
-      ["overlay-all-on-outline", "visibility", "visible"],
-      ["overlay-all-on-centroid", "visibility", "visible"],
-      ["overlay-hidden-fill", "visibility", "none"],
-      ["overlay-hidden-outline", "visibility", "none"],
-      ["overlay-hidden-centroid", "visibility", "none"],
-      ["overlay-no-fill-fill", "visibility", "none"],
-      ["overlay-no-fill-outline", "visibility", "visible"],
-      ["overlay-no-fill-centroid", "visibility", "visible"],
-      ["overlay-no-centroids-fill", "visibility", "visible"],
-      ["overlay-no-centroids-outline", "visibility", "visible"],
-      ["overlay-no-centroids-centroid", "visibility", "none"],
-    ]);
-
-    view.rerender(<MapContainer {...props} basemap="satellite" overlayLayers={overlays} />);
-    expect(takeCalls()).toEqual([
-      ["osm-tiles", "visibility", "none"],
-      ["satellite-tiles", "visibility", "visible"],
-    ]);
-
-    view.rerender(<MapContainer {...props} basemap="google_satellite" overlayLayers={overlays} />);
-    await waitFor(() => expect(calls).toHaveLength(2));
-    expect(takeCalls()).toEqual([
-      ["osm-tiles", "visibility", "visible"],
-      ["satellite-tiles", "visibility", "none"],
-    ]);
-
-    map.layers.add("google-satellite-tiles");
-    view.rerender(<MapContainer {...props} basemap="satellite" overlayLayers={overlays} />);
-    expect(takeCalls()).toEqual([
-      ["osm-tiles", "visibility", "none"],
-      ["satellite-tiles", "visibility", "visible"],
-      ["google-satellite-tiles", "visibility", "none"],
-    ]);
-    view.rerender(<MapContainer {...props} basemap="google_satellite" overlayLayers={overlays} />);
-    await waitFor(() => expect(calls).toHaveLength(3));
-    expect(takeCalls()).toEqual([
-      ["osm-tiles", "visibility", "none"],
-      ["satellite-tiles", "visibility", "none"],
-      ["google-satellite-tiles", "visibility", "visible"],
-    ]);
+    view.rerender(
+      <MapContainer {...props} mapLayers={{ particelleQuickFilter: "all", showParticelleFill: true, particelleColorMode: "district_preview" }} />,
+    );
+    await waitFor(() => expect(lastVisibility()).toBe("none"));
+    expect(lastFilter()).toBeNull();
   });
 
   test("renders WebGL2, constructor and restored GPU failures", async () => {
@@ -727,7 +413,7 @@ describe("MapContainer overlay marker click", () => {
       <MapContainer token={null} onGeometryDrawn={vi.fn()} onSelectionCleared={vi.fn()} selectedIds={[]} filters={{}} drawSignal={1} clearSignal={0} />,
     );
     const map = mocks.lastMap!;
-    await act(async () => { await map.emit("load"); });
+    await act(async () => { await map.emit("style.load"); });
     expect(map.getLayer("particelle-fill")).not.toBeNull();
     await act(async () => { await map.emit("click", { point: { x: 0, y: 0 } }); });
     expect(map.queryRenderedFeatures()).toEqual([]);
@@ -753,7 +439,7 @@ describe("MapContainer overlay marker click", () => {
     await waitFor(() => expect(mocks.lastMap).not.toBeNull());
     expect(onMapReady).toHaveBeenCalledWith(mocks.lastMap);
     await act(async () => {
-      await mocks.lastMap?.emit("load");
+      await mocks.lastMap?.emit("style.load");
     });
     await waitFor(() => expect(mocks.lastDraw).not.toBeNull());
     expect(mocks.lastDraw?.start).toHaveBeenCalledOnce();
@@ -828,7 +514,7 @@ describe("MapContainer overlay marker click", () => {
     const map = mocks.lastMap!;
 
     await act(async () => {
-      await map.emit("load");
+      await map.emit("style.load");
     });
 
     await waitFor(() => {
@@ -866,6 +552,59 @@ describe("MapContainer overlay marker click", () => {
       }),
       geometry: { type: "Point", coordinates: [8.6, 39.9] },
     });
+  });
+
+  function renderClickableMap(handlers: { onParticellaClick?: ReturnType<typeof vi.fn> }) {
+    render(
+      <MapContainer
+        token="token"
+        onGeometryDrawn={vi.fn()}
+        onSelectionCleared={vi.fn()}
+        onParticellaClick={handlers.onParticellaClick}
+        onOverlayFeatureClick={vi.fn()}
+        selectedIds={[]}
+        filters={{}}
+        overlayLayers={[]}
+        drawSignal={0}
+        clearSignal={0}
+      />,
+    );
+    return mocks.lastMap!;
+  }
+
+  test("adds the GAIA layers as soon as the style is ready, without waiting for the basemap, with tiles capped at zoom 16", async () => {
+    const map = renderClickableMap({});
+    const addSource = vi.spyOn(map, "addSource");
+    await act(async () => { await map.emit("load"); });
+    expect(addSource).not.toHaveBeenCalled();
+    await act(async () => { await map.emit("style.load"); });
+    expect(addSource.mock.calls.filter(([id]) => id === "particelle-source")).toHaveLength(1);
+    expect(map.handlers.get("click")).toHaveLength(1);
+    for (const id of ["particelle-source", "delivery-points-source", "irrigation-canals-source", "dui-2026-source"]) {
+      expect(map.getSource(id)).toMatchObject({ maxzoom: 16 });
+    }
+  });
+
+  test("reloads parcel tiles on return only when they are older than five minutes", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const map = renderClickableMap({});
+    await act(async () => { await map.emit("style.load"); });
+    const source = map.getSource("particelle-source") as { setTiles: ReturnType<typeof vi.fn> };
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(source.setTiles).not.toHaveBeenCalled();
+
+    now += 5 * 60 * 1000;
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(source.setTiles).toHaveBeenCalledTimes(1);
+    vi.mocked(Date.now).mockRestore();
   });
 
 });

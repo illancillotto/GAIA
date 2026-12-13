@@ -7,12 +7,14 @@ import subprocess
 import tempfile
 import zipfile
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DataError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -87,13 +89,10 @@ def load_zip_to_staging(
 
         shp_filename = os.path.basename(shp_path)
 
-        utf8_failed = False
         try:
             with pyshp.Reader(shp_path, encoding="utf-8") as sf:
                 total = len(sf)
         except Exception:
-            utf8_failed = True
-        if utf8_failed:
             with pyshp.Reader(shp_path, encoding="latin-1") as sf:
                 total = len(sf)
         if progress_callback:
@@ -162,10 +161,8 @@ def _escape_sql_string(value: str) -> str:
 
 def _apply_best_effort_local_settings(db: Session, statements: list[str]) -> None:
     for statement in statements:
-        try:
+        with suppress(DataError, ProgrammingError), db.connection().begin_nested():
             db.execute(text(statement))
-        except Exception:
-            db.rollback()
 
 
 _SCD2_HISTORY_SQL_SUFFIX = """

@@ -80,7 +80,8 @@ Se il Checkpoint 1 e approvato, tratta un solo hotspot:
   metrica obiettivo o trasferisce violation.
 - Non confrontare una change soltanto con la baseline modificata nella stessa
   change: il ratchet autorevole usa la baseline del merge-base.
-- Non creare commit, push, PR o merge senza richiesta esplicita.
+- Applicare la sezione **Chiusura dello sviluppo** di `AGENTS.md` per commit,
+  push e autorizzazioni.
 - Non dichiarare passata una verifica non eseguita.
 
 ## Stop condition

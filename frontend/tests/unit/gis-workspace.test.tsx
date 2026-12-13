@@ -26,10 +26,11 @@ test("fits below navigation, updates on resize and exposes the console toggle", 
   expect(toggle).toHaveAttribute("aria-controls", "gis-console");
   fireEvent.click(toggle);
   expect(change).toHaveBeenLastCalledWith(true);
-  fireEvent.click(screen.getByRole("button", { name: "Sfondo mappa" }));
-  expect(screen.getByRole("button", { name: "Vista classica" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("group", { name: "Sfondo mappa" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Mappa" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Satellite" })).toHaveAttribute("aria-pressed", "false");
   expect(screen.queryByRole("button", { name: "Google Earth" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Vista satellitare" }));
+  fireEvent.click(screen.getByRole("button", { name: "Satellite" }));
   expect(basemapChange).toHaveBeenCalledWith("satellite");
   view.rerender(<GisWorkspace consoleOpen onConsoleChange={change} onExpand={expand} basemap="satellite" onBasemapChange={basemapChange} googleTilesConfigured={false}><aside id="gis-console">Layers</aside></GisWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Nascondi Console GIS" }));
@@ -51,8 +52,8 @@ test("fits below navigation, updates on resize and exposes the console toggle", 
 test("offers Google Earth only when map tiles are configured", () => {
   const change = vi.fn();
   render(<GisBasemapControl basemap="google_satellite" onBasemapChange={change} googleTilesConfigured />);
-  fireEvent.click(screen.getByRole("button", { name: "Sfondo mappa" }));
   expect(screen.getByRole("button", { name: "Google Earth" })).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(screen.getByRole("button", { name: "Vista classica" }));
+  expect(screen.getByRole("button", { name: "Google Earth" })).toHaveAttribute("title", "Sfondo satellitare Google Earth");
+  fireEvent.click(screen.getByRole("button", { name: "Mappa" }));
   expect(change).toHaveBeenCalledWith("osm");
 });

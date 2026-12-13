@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   getVisiblePlatformModules,
   type NavigationItem,
 } from "@/components/layout/navigation";
+import type { CurrentUser } from "@/types/api";
 import { useAppShellContext } from "@/components/layout/app-shell-context";
-import { cn } from "@/lib/cn";
 
 type DesktopNavigationLinkProps = {
   item: NavigationItem;
@@ -51,15 +51,12 @@ function DesktopNavigationLink({
 }: DesktopNavigationLinkProps) {
   const isActive = isNavigationItemActive(item, pathname, locHash);
   const Icon = item.icon;
-  const className = cn(
-    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-    isActive
-      ? "border-[#8CB39D] bg-[#EAF3E8] text-[#1D4E35]"
-      : "border-gray-200 bg-white/80 text-gray-600 hover:border-gray-300 hover:bg-white hover:text-gray-900",
-  );
-
   return (
-    <Link href={item.href} className={className}>
+    <Link
+      href={item.href}
+      aria-current={isActive ? "location" : undefined}
+      className="inline-flex min-h-11 shrink-0 items-center md:min-h-0 gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:border-gray-300 hover:text-gray-900 aria-[current=location]:border-[#8CB39D] aria-[current=location]:bg-[#EAF3E8] aria-[current=location]:text-[#1D4E35]"
+    >
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span className="whitespace-nowrap">{item.label}</span>
     </Link>
@@ -67,9 +64,9 @@ function DesktopNavigationLink({
 }
 
 export function DesktopTopNavigation() {
+  const { currentUser } = useAppShellContext();
   const pathname = usePathname();
   const [locHash, setLocHash] = useState("");
-  const { currentUser } = useAppShellContext();
 
   useEffect(() => {
     const sync = () => setLocHash(window.location.hash);
@@ -82,31 +79,41 @@ export function DesktopTopNavigation() {
     };
   }, []);
 
-  const platformModules = useMemo(
-    () => (currentUser ? getVisiblePlatformModules(currentUser) : []),
-    [currentUser],
-  );
+  return currentUser ? (
+    <PlatformModuleNavigation currentUser={currentUser} pathname={pathname} locHash={locHash} />
+  ) : null;
+}
 
-  if (!currentUser) {
-    return null;
-  }
+export function PlatformModuleNavigation({ currentUser, pathname, locHash = "" }: {
+  currentUser: CurrentUser;
+  pathname: string;
+  locHash?: string;
+}) {
+  const platformModules = getVisiblePlatformModules(currentUser);
+  const menuRef = useRef<HTMLElement>(null);
+
+  useEffect(function centerActiveModule() {
+    const menu = menuRef.current!;
+    const active = menu.querySelector<HTMLElement>('[aria-current="location"]');
+    if (active) {
+      menu.scrollLeft = active.offsetLeft - (menu.clientWidth - active.offsetWidth) / 2;
+    }
+  }, [currentUser, pathname, locHash]);
 
   return (
-    <div className="hidden border-b border-gray-100 bg-[linear-gradient(180deg,#fdfefc_0%,#f7faf7_100%)] md:block">
-      <div className="flex flex-col gap-3 px-7 py-3">
-        <div className="overflow-x-auto pb-1">
-          <div className="flex min-w-max items-center gap-2">
-            {platformModules.map(({ href, label, icon, aliases }) => (
-              <DesktopNavigationLink
-                key={href}
-                item={{ href, label, icon, aliases, match: "prefix" }}
-                pathname={pathname}
-                locHash={locHash}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
+    <nav
+      aria-label="Moduli GAIA"
+      ref={menuRef}
+      className="relative flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain bg-white px-4 py-1 md:px-7 md:py-2"
+    >
+      {platformModules.map(({ href, label, icon, aliases }) => (
+        <DesktopNavigationLink
+          key={href}
+          item={{ href, label, icon, aliases, match: "prefix" }}
+          pathname={pathname}
+          locHash={locHash}
+        />
+      ))}
+    </nav>
   );
 }

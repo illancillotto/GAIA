@@ -231,4 +231,15 @@ async def test_register_presenze_scheduler_adds_sync_and_reminder_jobs(
     assert {job.id for job in scheduler.get_jobs()} == {
         "presenze_auto_sync",
         "presenze_whatsapp_punch_reminders",
+        "presenze_whatsapp_session_watch",
     }
+
+
+def test_session_watch_wrapper_runs_the_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.presenze import scheduler as presenze_scheduler
+
+    seen: list[object] = []
+    monkeypatch.setattr(presenze_scheduler, "check_whatsapp_session", seen.append)
+    db = object()
+    presenze_scheduler._run_session_watch_wrapper(lambda: db)
+    assert seen == [db]

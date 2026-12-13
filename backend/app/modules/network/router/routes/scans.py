@@ -1,5 +1,4 @@
-from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -7,13 +6,11 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_active_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
-from app.modules.network.alert_visibility import alerts_created_visible_to_user
 from app.modules.network.models import (
     NetworkScan,
 )
 from app.modules.network.router.common import _require_network_module
 from app.modules.network.router.helpers.scans import _serialize_scan, _serialize_scan_device
-from app.modules.network.scan_lock import NetworkScanAlreadyRunningError, run_exclusive_network_scan
 from app.modules.network.schemas import (
     NetworkScanDetailResponse,
     NetworkScanDiffEntry,
@@ -29,16 +26,6 @@ from app.modules.network.services import (
 )
 
 router = APIRouter()
-
-
-def _run_scan_or_conflict(scan: Callable[..., Any], db: Session, **kwargs: Any) -> Any:
-    """Manual trigger semantics: answer 409 when another network scan is running."""
-    try:
-        return run_exclusive_network_scan(scan, db, **kwargs)
-    except NetworkScanAlreadyRunningError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Network scan already running"
-        ) from exc
 
 
 # Keep extracted callable formatting stable for complexity-baseline matching.
@@ -98,7 +85,7 @@ def get_scan_diff_endpoint(
     )
 
 
-@router.post("/scans", response_model=NetworkScanTriggerResponse, status_code=status.HTTP_201_CREATED, responses={status.HTTP_409_CONFLICT: {"description": "Network scan already running"}})
+@router.post("/scans", response_model=NetworkScanTriggerResponse, status_code=status.HTTP_201_CREATED)
 def create_scan(
     current_user: Annotated[ApplicationUser, Depends(require_active_user)],
     db: Annotated[Session, Depends(get_db)],
@@ -107,8 +94,8 @@ def create_scan(
     import app.modules.network.router as network_router
     _require_network_module(current_user)
     request_payload = payload or NetworkScanTriggerRequest()
-    result = _run_scan_or_conflict(
-        network_router.run_network_scan, db,
+    result = network_router.run_network_scan(
+        db,
         initiated_by=current_user.username,
         network_range=request_payload.network_range,
         scan_type=request_payload.scan_type,
@@ -121,7 +108,7 @@ def create_scan(
     )
     return NetworkScanTriggerResponse(
         scan=NetworkScanResponse(**scan_payload),
-        devices_upserted=result.devices_upserted, alerts_created=alerts_created_visible_to_user(db, result.scan.id, result.alerts_created, current_user),
+        devices_upserted=result.devices_upserted, alerts_created=result.alerts_created,
     )
 
 

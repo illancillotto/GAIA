@@ -1,4 +1,5 @@
 from collections import Counter
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -16,7 +17,6 @@ from app.modules.network.router.helpers.tracking import (
     _extract_firewall_event_parsed,
     _find_tracked_subject,
     _get_active_tracked_subject_map,
-    _tracked_subject_id,
 )
 from app.modules.network.schemas import (
     NetworkAlertResponse,
@@ -43,16 +43,15 @@ _EXPECTED_SOPHOS_LOG_FAMILIES: list[tuple[str, str]] = [
 ]
 
 
-# Ordered (family, event_type prefixes, (field, token) substring checks): the first family
-# whose prefix or substring check matches wins, so the order of the rules is significant.
-_SOPHOS_LOG_FAMILY_RULES: tuple[tuple[str, tuple[str, ...], tuple[tuple[str, str], ...]], ...] = (
-    ("firewall", ("firewall.",), (("log_type", "firewall"),)),
-    ("vpn", (), (("event_type", "vpn"), ("log_type", "vpn"), ("log_component", "vpn"))),
-    ("ips", (), (("event_type", "ips"), ("log_type", "intrusion"), ("log_type", "ips"), ("log_component", "ips"))),
-    ("authentication", (), (("event_type", "auth"), ("log_type", "authentication"), ("log_component", "authentication"))),
+# Rules retain family priority and ordered event/log-type/component searches.
+_SOPHOS_LOG_FAMILY_RULES = (
+    ("firewall", "firewall.", (("log_type", "firewall"),)),
+    ("vpn", None, (("event_type", "vpn"), ("log_type", "vpn"), ("log_component", "vpn"))),
+    ("ips", None, (("event_type", "ips"), ("log_type", "intrusion"), ("log_type", "ips"), ("log_component", "ips"))),
+    ("authentication", None, (("event_type", "auth"), ("log_type", "authentication"), ("log_component", "authentication"))),
     ("system", ("system_health.", "event.gui."), (("log_type", "system"), ("log_component", "system"))),
-    ("content_filtering", ("content_filtering.",), ()),
-    ("anti-virus", (), (("event_type", "anti-virus"),)),
+    ("content_filtering", "content_filtering.", ()),
+    ("anti-virus", "anti-virus.", (("event_type", "anti-virus"),)),
 )
 
 
@@ -133,10 +132,10 @@ def _serialize_firewall_event(event: object, db: Session) -> NetworkFirewallEven
         "protocol": event.protocol,
         "raw_payload": metadata_sources_to_dict(event.raw_payload),
         "observed_at": event.observed_at,
-        "tracked_src_ip_subject_id": _tracked_subject_id(tracked_src),
-        "tracked_dst_ip_subject_id": _tracked_subject_id(tracked_dst),
-        "tracked_domain_subject_id": _tracked_subject_id(tracked_domain),
-        "tracked_url_subject_id": _tracked_subject_id(tracked_url),
+        "tracked_src_ip_subject_id": tracked_src.id if tracked_src else None,
+        "tracked_dst_ip_subject_id": tracked_dst.id if tracked_dst else None,
+        "tracked_domain_subject_id": tracked_domain.id if tracked_domain else None,
+        "tracked_url_subject_id": tracked_url.id if tracked_url else None,
     }
     return NetworkFirewallEventResponse.model_validate(payload)
 
@@ -165,26 +164,26 @@ def _classify_sophos_log_family_from_values(*, event_type: str, parsed: dict[str
     parsed = parsed if isinstance(parsed, dict) else {}
     log_type = str(parsed.get("log_type") or "").strip().lower()
     log_component = str(parsed.get("log_component") or "").strip().lower()
-    return _classify_normalized_sophos_log_family(event_type.lower(), log_type, log_component)
+    event_type = event_type.lower()
+
+    return _sophos_family_from_normalized_values(event_type, log_type, log_component)
 
 
-def _classify_normalized_sophos_log_family(event_type: str, log_type: str, log_component: str) -> str:
-    fields = {"event_type": event_type, "log_type": log_type, "log_component": log_component}
-    for family, prefixes, substring_checks in _SOPHOS_LOG_FAMILY_RULES:
-        if event_type.startswith(prefixes):
+def _sophos_family_from_normalized_values(event_type: str, log_type: str, log_component: str) -> str:
+    values = {"event_type": event_type, "log_type": log_type, "log_component": log_component}
+    for family, prefix, terms in _SOPHOS_LOG_FAMILY_RULES:
+        if prefix is not None and event_type.startswith(prefix):
             return family
-        for field, token in substring_checks:
-            if token in fields[field]:
-                return family
+        if _sophos_log_terms_match(values, terms):
+            return family
     return event_type.split(".", 1)[0] if "." in event_type else event_type or "other"
 
 
-def _empty_log_family_bucket() -> dict[str, Any]:
-    return {
-        "count": 0,
-        "last_observed_at": None,
-        "examples": [],
-    }
+def _sophos_log_terms_match(values: Mapping[str, str], terms: tuple[tuple[str, str], ...]) -> bool:
+    for field, term in terms:
+        if term in values[field]:
+            return True
+    return False
 
 
 def _build_firewall_log_coverage_summary(
@@ -208,35 +207,80 @@ def _build_firewall_log_coverage_summary(
         .execution_options(stream_results=True, yield_per=1000)
     )
 
+    grouped, event_type_counts, total_events = _aggregate_firewall_log_rows(event_rows.mappings())
+    expected_families, additional_families = _firewall_log_family_statuses(grouped)
+    return NetworkFirewallLogCoverageSummary(
+        firewall_id=firewall.id,
+        window_hours=window_hours,
+        generated_at=datetime.now(UTC),
+        total_events=total_events,
+        expected_families=expected_families,
+        additional_families=additional_families,
+        missing_expected_families=[item.family_key for item in expected_families if item.status == "missing"],
+        top_event_types=[
+            NetworkStatisticsCountItem(key=event_type, label=event_type, count=count)
+            for event_type, count in event_type_counts.most_common(6)
+        ],
+    )
+
+
+def _aggregate_firewall_log_rows(
+    rows: Iterable[Mapping[str, Any]],
+) -> tuple[dict[str, dict[str, Any]], Counter[str], int]:
     grouped: dict[str, dict[str, Any]] = {}
     event_type_counts: Counter[str] = Counter()
-    for row in event_rows.mappings():
+    total_events = 0
+    for row in rows:
         event_type = row["event_type"]
         observed_at = row["last_observed_at"]
-        events_count = int(row["events_count"])
+        events_count = int(row["events_count"] or 0)
         family = _classify_sophos_log_family_from_values(event_type=event_type, parsed=None)
-        bucket = grouped.setdefault(family, _empty_log_family_bucket())
-        event_type_counts[event_type] += events_count
-        bucket["count"] += events_count
-        if bucket["last_observed_at"] is None or observed_at > bucket["last_observed_at"]:
-            bucket["last_observed_at"] = observed_at
-        if len(bucket["examples"]) < 3:
-            bucket["examples"].append(event_type)
-
-    expected_families: list[NetworkFirewallLogFamilyStatus] = []
-    for family_key, label in _EXPECTED_SOPHOS_LOG_FAMILIES:
-        bucket = grouped.pop(family_key, _empty_log_family_bucket())
-        expected_families.append(
-            NetworkFirewallLogFamilyStatus(
-                family_key=family_key,
-                label=label,
-                expected=True,
-                observed_count=int(bucket["count"]),
-                last_observed_at=bucket["last_observed_at"],
-                status="ok" if bucket["count"] > 0 else "missing",
-                examples=list(bucket["examples"]),
-            )
+        bucket = grouped.setdefault(
+            family,
+            {
+                "count": 0,
+                "last_observed_at": None,
+                "examples": [],
+                "example_seen": set(),
+            },
         )
+        total_events += events_count
+        event_type_counts[event_type] += events_count
+        _accumulate_firewall_log_family(bucket, event_type, events_count, observed_at)
+
+    return grouped, event_type_counts, total_events
+
+
+def _accumulate_firewall_log_family(
+    bucket: dict[str, Any],
+    event_type: str,
+    events_count: int,
+    observed_at: datetime,
+) -> None:
+    bucket["count"] += events_count
+    if bucket["last_observed_at"] is None or observed_at > bucket["last_observed_at"]:
+        bucket["last_observed_at"] = observed_at
+    if event_type not in bucket["example_seen"] and len(bucket["examples"]) < 3:
+        bucket["examples"].append(event_type)
+        bucket["example_seen"].add(event_type)
+
+
+def _firewall_log_family_statuses(
+    grouped: dict[str, dict[str, Any]],
+) -> tuple[list[NetworkFirewallLogFamilyStatus], list[NetworkFirewallLogFamilyStatus]]:
+    expected_keys = {family_key for family_key, _ in _EXPECTED_SOPHOS_LOG_FAMILIES}
+    expected_families = [
+        NetworkFirewallLogFamilyStatus(
+            family_key=family_key,
+            label=label,
+            expected=True,
+            observed_count=int(grouped.get(family_key, {}).get("count", 0)),
+            last_observed_at=grouped.get(family_key, {}).get("last_observed_at"),
+            status="ok" if grouped.get(family_key, {}).get("count", 0) > 0 else "missing",
+            examples=list(grouped.get(family_key, {}).get("examples", [])),
+        )
+        for family_key, label in _EXPECTED_SOPHOS_LOG_FAMILIES
+    ]
     additional_families = [
         NetworkFirewallLogFamilyStatus(
             family_key=family_key,
@@ -248,20 +292,9 @@ def _build_firewall_log_coverage_summary(
             examples=list(data["examples"]),
         )
         for family_key, data in sorted(grouped.items(), key=lambda item: item[1]["count"], reverse=True)
+        if family_key not in expected_keys
     ]
-    return NetworkFirewallLogCoverageSummary(
-        firewall_id=firewall.id,
-        window_hours=window_hours,
-        generated_at=datetime.now(UTC),
-        total_events=sum(event_type_counts.values()),
-        expected_families=expected_families,
-        additional_families=additional_families,
-        missing_expected_families=[item.family_key for item in expected_families if item.status == "missing"],
-        top_event_types=[
-            NetworkStatisticsCountItem(key=event_type, label=event_type, count=count)
-            for event_type, count in event_type_counts.most_common(6)
-        ],
-    )
+    return expected_families, additional_families
 
 
 # fmt: on

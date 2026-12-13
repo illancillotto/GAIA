@@ -1,19 +1,16 @@
 "use client";
 
+import Image from "next/image";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { AnprStatusCard } from "@/components/anagrafica/AnprStatusCard";
 import { UtenzeMeterReadingsSection } from "@/components/utenze/utenze-meter-readings-section";
 import { UtenzeDomandeIrrigueSection } from "@/components/utenze/utenze-domande-irrigue-section";
 import { UtenzePaymentNoticesSection } from "@/components/utenze/utenze-payment-notices-section";
-import { UtenzeSubjectVisuraCard } from "@/components/utenze/utenze-subject-visura-card";
+import { UtenzeSubjectVisuraCard, type SubjectVisuraRequestInfo } from "@/components/utenze/utenze-subject-visura-card";
 import { UtenzeTerreniColtureSection } from "@/components/utenze/utenze-terreni-colture-section";
 import { UtenzeModulePage } from "@/components/utenze/utenze-module-page";
-import { useOverlayCloseButtonRef } from "@/components/utenze/use-overlay-close-button-ref";
-import { UtenzeDocumentPreviewBody, type SpreadsheetPreviewSheet } from "@/components/utenze/utenze-document-preview-body";
-import { DocumentClassificationBadges, DocumentContentNotes, DocumentFileSummary } from "@/components/utenze/utenze-document-row-parts";
-import { DocumentRowActions } from "@/components/utenze/utenze-document-row-actions";
 import {
   createElaborazioneRichiesta,
   classifyUtenzeDocumentContent,
@@ -29,16 +26,12 @@ import {
   updateUtenzeSubject,
   uploadUtenzeSubjectDocument,
 } from "@/lib/api";
-import { errorMessageOr, formatDateTime } from "@/lib/presentation";
+import { formatDateTime } from "@/lib/presentation";
 import { cn } from "@/lib/cn";
-import { buildPaymentNoticeSummary, type PaymentNoticeStatus } from "@/lib/utenze-payment-notices-summary";
-import { buildSubjectDocumentListView, SUBJECT_DOCUMENTS_COLLAPSED_LIMIT } from "@/lib/utenze-subject-documents";
+import { buildPaymentNoticeSummary } from "@/lib/utenze-payment-notices-summary";
 import {
-  buildCompanyUpdatePayload,
-  buildPersonUpdatePayload,
-  getCompanyFormDetails,
-  getPersonFormDetails,
-} from "@/lib/utenze-subject-form";
+  getDocumentSmartCategory, getDocumentSmartLabel, getDocumentSmartPriority,
+} from "@/lib/utenze-document-classification";
 import { generateUuid } from "@/lib/uuid";
 import { getDocumentPreviewKind, getExtensionFromFilename, isPdfFilename, type DocumentPreviewKind } from "@/lib/document-preview";
 import type {
@@ -54,6 +47,13 @@ import type {
   ElaborazioneBatchDetail,
 } from "@/types/api";
 
+import { DocumentRow, DocumentTypeOptions } from "./document-row";
+
+type SpreadsheetPreviewSheet = {
+  name: string;
+  rows: string[][];
+};
+
 function isMergedSubject(sourceNameRaw: string | null | undefined): boolean {
   return typeof sourceNameRaw === "string" && sourceNameRaw.includes("[MERGED->");
 }
@@ -67,49 +67,37 @@ type ManualUploadItem = {
 
 type SubjectDetailTab = "scheda" | "payment_notices" | "meter_readings" | "land_crops" | "irrigation_applications";
 
-const SUBJECT_DETAIL_TABS: { value: SubjectDetailTab; label: string }[] = [
-  { value: "scheda", label: "Scheda soggetto" },
-  { value: "meter_readings", label: "Letture contatori" },
-  { value: "payment_notices", label: "Avvisi di pagamento" },
-  { value: "land_crops", label: "Terreni e colture" },
-  { value: "irrigation_applications", label: "Domande irrigue" },
-];
-
-type SubjectVisuraRequestState = {
-  identifier: string;
-  identifierLabel: string;
-  intestazione: string;
-  subjectKind: "PF" | "PNF";
-} | null;
-
 type SubjectHeaderIdentity = {
   label: string;
   value: string;
 } | null;
 
-const DOCUMENT_TYPE_OPTIONS = [
-  { value: "ingiunzione", label: "Ingiunzione" },
-  { value: "notifica", label: "Notifica" },
-  { value: "estratto_debito", label: "Estratto debito" },
-  { value: "pratica_interna", label: "Pratica interna" },
-  { value: "visura", label: "Visura" },
-  { value: "corrispondenza", label: "Corrispondenza" },
-  { value: "contratto", label: "Contratto" },
-  { value: "altro", label: "Altro" },
-] as const;
+const SUBJECT_DOCUMENTS_COLLAPSED_LIMIT = 5;
 
-const SUBJECT_IDENTITY_FIELD_LABELS = {
-  person: { displayOne: "Cognome / ragione sociale", displayTwo: "Nome", identifier: "Codice fiscale" },
-  company: { displayOne: "Ragione sociale", displayTwo: "Forma giuridica", identifier: "Partita IVA" },
-} as const;
+type DocumentSmartGroup = {
+  category: string;
+  label: string;
+  priority: number;
+  items: AnagraficaDocument[];
+};
 
-function activateOnEnterOrSpace(activate: () => void) {
-  return function handleActivationKey(event: ReactKeyboardEvent<HTMLElement>) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      activate();
+function groupDocumentsForReading(documents: AnagraficaDocument[]): DocumentSmartGroup[] {
+  const groups = new Map<string, DocumentSmartGroup>();
+  for (const document of documents) {
+    const category = getDocumentSmartCategory(document);
+    const existing = groups.get(category);
+    if (existing) {
+      existing.items.push(document);
+      continue;
     }
-  };
+    groups.set(category, {
+      category,
+      label: getDocumentSmartLabel(document),
+      priority: getDocumentSmartPriority(document),
+      items: [document],
+    });
+  }
+  return Array.from(groups.values()).sort((left, right) => right.priority - left.priority || left.label.localeCompare(right.label));
 }
 
 function documentGroupClassName(priority: number): string {
@@ -119,12 +107,6 @@ function documentGroupClassName(priority: number): string {
   if (priority >= 40) return "border-slate-200 bg-slate-50 text-slate-700";
   return "border-gray-200 bg-gray-50 text-gray-600";
 }
-
-const PAYMENT_SUMMARY_CARD_CLASS_NAMES: Record<PaymentNoticeStatus, string> = {
-  paid: "border-emerald-100 bg-emerald-50",
-  partial: "border-amber-100 bg-amber-50",
-  unpaid: "border-rose-100 bg-rose-50",
-};
 
 function formatEuro(value: number): string {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(value);
@@ -147,6 +129,23 @@ function getSubjectHeaderIdentity(subject: AnagraficaSubjectDetail | null): Subj
   }
 
   return null;
+}
+
+const personTextFields = [
+  "data_nascita", "comune_nascita", "indirizzo", "comune_residenza", "cap", "email", "telefono", "note",
+] as const;
+const deathTextFields = ["data_decesso", "luogo_decesso_comune"] as const;
+const personFormTextFields = [...personTextFields, ...deathTextFields] as const;
+const companyTextFields = [
+  "codice_fiscale", "sede_legale", "comune_sede", "cap", "email_pec", "telefono", "note",
+] as const;
+
+function pickTextFields<Key extends string, Empty extends "" | null>(
+  keys: readonly Key[],
+  values: Partial<Record<Key, string | null>>,
+  empty: Empty,
+): Record<Key, string | Empty> {
+  return Object.fromEntries(keys.map((key) => [key, values[key] || empty])) as Record<Key, string | Empty>;
 }
 
 function DetailContent({
@@ -187,7 +186,6 @@ function DetailContent({
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [spreadsheetPreview, setSpreadsheetPreview] = useState<SpreadsheetPreviewSheet[]>([]);
   const [textPreview, setTextPreview] = useState<string | null>(null);
-  const previewCloseButtonRef = useOverlayCloseButtonRef();
   const [isAuditLogExpanded, setIsAuditLogExpanded] = useState(false);
   const [isMetadataExpanded, setIsMetadataExpanded] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -215,28 +213,11 @@ function DetailContent({
   const [displayOne, setDisplayOne] = useState("");
   const [displayTwo, setDisplayTwo] = useState("");
   const [identifier, setIdentifier] = useState("");
-  const [personDetails, setPersonDetails] = useState({
-    data_nascita: "",
-    comune_nascita: "",
-    indirizzo: "",
-    comune_residenza: "",
-    cap: "",
-    email: "",
-    telefono: "",
-    note: "",
+  const [personDetails, setPersonDetails] = useState(() => ({
+    ...pickTextFields(personFormTextFields, {}, ""),
     stato_anpr: "" as "" | "deceased",
-    data_decesso: "",
-    luogo_decesso_comune: "",
-  });
-  const [companyDetails, setCompanyDetails] = useState({
-    codice_fiscale: "",
-    sede_legale: "",
-    comune_sede: "",
-    cap: "",
-    email_pec: "",
-    telefono: "",
-    note: "",
-  });
+  }));
+  const [companyDetails, setCompanyDetails] = useState(() => pickTextFields(companyTextFields, {}, ""));
   const deferredDocumentSearch = useDeferredValue(documentSearch);
   const showAnprCard = subject?.person != null && subject?.company == null && !isMergedSubject(subject?.source_name_raw);
   const paymentNoticeSummary = buildPaymentNoticeSummary(paymentNotices);
@@ -248,7 +229,7 @@ function DetailContent({
         setSubject(response);
         setLoadError(null);
       } catch (error) {
-        setLoadError(errorMessageOr(error, "Errore caricamento dettaglio soggetto"));
+        setLoadError(error instanceof Error ? error.message : "Errore caricamento dettaglio soggetto");
       }
     }
 
@@ -271,12 +252,15 @@ function DetailContent({
       setDisplayOne(subject.person.cognome);
       setDisplayTwo(subject.person.nome);
       setIdentifier(subject.person.codice_fiscale);
-      setPersonDetails(getPersonFormDetails(subject.person));
+      setPersonDetails({
+        ...pickTextFields(personFormTextFields, subject.person, ""),
+        stato_anpr: subject.person.stato_anpr === "deceased" ? "deceased" : "",
+      });
     } else if (subject.company) {
       setDisplayOne(subject.company.ragione_sociale);
       setDisplayTwo(subject.company.forma_giuridica || "");
       setIdentifier(subject.company.partita_iva);
-      setCompanyDetails(getCompanyFormDetails(subject.company));
+      setCompanyDetails(pickTextFields(companyTextFields, subject.company, ""));
     }
   }, [subject]);
 
@@ -341,43 +325,8 @@ function DetailContent({
     });
   }, []);
 
-  function getSubjectVisuraRequestState(): SubjectVisuraRequestState {
-    const currentSubject = subject!;
-    if (currentSubject.person) {
-      const identifierValue = currentSubject.person.codice_fiscale.trim().toUpperCase();
-      if (!identifierValue) {
-        return null;
-      }
-
-      return {
-        identifier: identifierValue,
-        identifierLabel: "Codice fiscale",
-        intestazione: `${currentSubject.person.cognome} ${currentSubject.person.nome}`.trim() || currentSubject.source_name_raw,
-        subjectKind: "PF",
-      };
-    }
-
-    if (currentSubject.company) {
-      const partitaIva = currentSubject.company.partita_iva.trim().toUpperCase();
-      const codiceFiscale = currentSubject.company.codice_fiscale?.trim().toUpperCase() ?? "";
-      const identifierValue = partitaIva || codiceFiscale;
-      if (!identifierValue) {
-        return null;
-      }
-
-      return {
-        identifier: identifierValue,
-        identifierLabel: partitaIva ? "Partita IVA" : "Codice fiscale",
-        intestazione: currentSubject.company.ragione_sociale?.trim() || currentSubject.source_name_raw,
-        subjectKind: "PNF",
-      };
-    }
-
-    return null;
-  }
-
   async function handleRequestSubjectVisura() {
-    const requestState = getSubjectVisuraRequestState();
+    const requestState = subjectVisuraRequestState;
     if (!requestState) {
       setSubjectVisuraError("Identificativo soggetto assente: serve un codice fiscale o una partita IVA per inviare la visura.");
       setSubjectVisuraResult(null);
@@ -403,7 +352,7 @@ function DetailContent({
         router.push(`/elaborazioni/batches/${batch.id}`);
       }
     } catch (error) {
-      setSubjectVisuraError(errorMessageOr(error, "Errore avvio visura per soggetto"));
+      setSubjectVisuraError(error instanceof Error ? error.message : "Errore avvio visura per soggetto");
     } finally {
       setIsRequestingSubjectVisura(false);
     }
@@ -422,39 +371,18 @@ function DetailContent({
         matched_folder_name: null,
         total_files_in_nas: 0,
         pending_files_in_nas: 0,
-        message: errorMessageOr(error, "Verifica NAS non disponibile"),
+        message: error instanceof Error ? error.message : "Verifica NAS non disponibile",
       });
     } finally {
       setIsLoadingNasStatus(false);
     }
   }, [token, subjectId]);
 
-  async function handleSave() {
-    setIsSaving(true);
+  function requestDocumentRemoval(document: AnagraficaDocument) {
     setSaveError(null);
     setSaveMessage(null);
-
-    const payload: AnagraficaSubjectUpdateInput = {
-      source_name_raw: sourceNameRaw,
-      requires_review: requiresReview,
-      status: status as "active" | "inactive" | "duplicate",
-    };
-
-    if (subject!.person) {
-      payload.person = buildPersonUpdatePayload(displayOne, displayTwo, identifier, personDetails);
-    } else if (subject!.company) {
-      payload.company = buildCompanyUpdatePayload(displayOne, displayTwo, identifier, companyDetails);
-    }
-
-    try {
-      const response = await updateUtenzeSubject(token, subjectId, payload);
-      setSubject(response);
-      setSaveMessage("Scheda soggetto aggiornata.");
-    } catch (error) {
-      setSaveError(errorMessageOr(error, "Errore salvataggio soggetto"));
-    } finally {
-      setIsSaving(false);
-    }
+    setDeleteDocumentTarget(document);
+    setDeletePassword("");
   }
 
   async function handleDocumentTypeChange(documentId: string, docType: string) {
@@ -462,7 +390,7 @@ function DetailContent({
       await updateUtenzeDocument(token, documentId, { doc_type: docType });
       await reloadSubject();
     } catch (error) {
-      setSaveError(errorMessageOr(error, "Errore aggiornamento documento"));
+      setSaveError(error instanceof Error ? error.message : "Errore aggiornamento documento");
     }
   }
 
@@ -475,7 +403,7 @@ function DetailContent({
       await reloadSubject();
       setSaveMessage("Classificazione contenutistica documento aggiornata.");
     } catch (error) {
-      setSaveError(errorMessageOr(error, "Errore classificazione contenuto documento"));
+      setSaveError(error instanceof Error ? error.message : "Errore classificazione contenuto documento");
     } finally {
       setClassifyingContentDocumentId(null);
     }
@@ -494,7 +422,7 @@ function DetailContent({
         `Import NAS completato da ${result.matched_folder_name}: ${result.created_documents} documenti creati, ${result.updated_documents} aggiornati.`,
       );
     } catch (error) {
-      setSaveError(errorMessageOr(error, "Errore import documenti da NAS"));
+      setSaveError(error instanceof Error ? error.message : "Errore import documenti da NAS");
     } finally {
       setIsImportingFromNas(false);
     }
@@ -510,7 +438,7 @@ function DetailContent({
         setSelectedNasPath(response[0].nas_folder_path);
       }
     } catch (error) {
-      setSaveError(errorMessageOr(error, "Errore caricamento cartelle NAS candidate"));
+      setSaveError(error instanceof Error ? error.message : "Errore caricamento cartelle NAS candidate");
     } finally {
       setIsLoadingNasCandidates(false);
     }
@@ -536,7 +464,7 @@ function DetailContent({
       await loadNasImportStatus();
       setSaveMessage("Percorso NAS salvato sulla scheda soggetto.");
     } catch (error) {
-      setSaveError(errorMessageOr(error, "Errore salvataggio percorso NAS"));
+      setSaveError(error instanceof Error ? error.message : "Errore salvataggio percorso NAS");
     } finally {
       setIsSavingNasPath(false);
     }
@@ -565,33 +493,9 @@ function DetailContent({
           : `${manualUploadItems.length} documenti caricati manualmente e associati al soggetto.`,
       );
     } catch (error) {
-      setSaveError(errorMessageOr(error, "Errore caricamento manuale documento"));
+      setSaveError(error instanceof Error ? error.message : "Errore caricamento manuale documento");
     } finally {
       setIsUploadingManualDocument(false);
-    }
-  }
-
-  async function handleDeleteDocument() {
-    const password = deletePassword.trim();
-    if (!password) {
-      setSaveError("Inserisci la password per cancellare il documento.");
-      return;
-    }
-
-    setIsDeletingDocument(true);
-    setSaveError(null);
-    setSaveMessage(null);
-    try {
-      await deleteUtenzeDocument(token, deleteDocumentTarget!.id as string, password);
-      await reloadSubject();
-      await loadNasImportStatus();
-      setDeleteDocumentTarget(null);
-      setDeletePassword("");
-      setSaveMessage("Documento eliminato.");
-    } catch (error) {
-      setSaveError(errorMessageOr(error, "Errore eliminazione documento"));
-    } finally {
-      setIsDeletingDocument(false);
     }
   }
 
@@ -608,12 +512,6 @@ function DetailContent({
     }));
 
     setManualUploadItems((current) => [...current, ...newItems]);
-  }
-
-  function handleManualDragActivity(event: React.DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    event.stopPropagation();
-    setIsManualDropActive(event.type !== "dragleave");
   }
 
   function handleManualDrop(event: React.DragEvent<HTMLDivElement>) {
@@ -633,14 +531,14 @@ function DetailContent({
     setManualUploadItems((current) => current.filter((item) => item.id !== itemId));
   }
 
-  const closePreviewModal = useCallback(() => {
+  const resetPreview = useCallback((nextDocument: Pick<AnagraficaDocument, "filename"> | null) => {
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
     }
     setPreviewUrl(null);
-    setPreviewDocument(null);
+    setPreviewDocument(nextDocument);
     setPreviewError(null);
-    setIsLoadingPreview(false);
+    setIsLoadingPreview(nextDocument !== null);
     setPreviewKind("download");
     setPreviewHtml(null);
     setSpreadsheetPreview([]);
@@ -648,29 +546,17 @@ function DetailContent({
   }, [previewUrl]);
 
   async function openPreviewFromBlob(
-    document: { filename: string; extension?: string | null; is_pdf: boolean },
+    document: Pick<AnagraficaDocument, "filename" | "extension" | "is_pdf">,
     blobPromise: Promise<Blob>,
   ) {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-
-    setPreviewDocument({ filename: document.filename });
-    setPreviewUrl(null);
-    setPreviewError(null);
-    setIsLoadingPreview(true);
-    setPreviewKind("download");
-    setPreviewHtml(null);
-    setSpreadsheetPreview([]);
-    setTextPreview(null);
+    resetPreview({ filename: document.filename });
 
     try {
       const blob = await blobPromise;
       const objectUrl = URL.createObjectURL(blob);
-      const extension = (document.extension ?? getExtensionFromFilename(document.filename))?.toLowerCase() ?? null;
       const nextPreviewKind = getDocumentPreviewKind({
         filename: document.filename,
-        extension,
+        extension: document.extension,
         isPdf: document.is_pdf,
       });
       setPreviewUrl(objectUrl);
@@ -708,7 +594,7 @@ function DetailContent({
 
       setPreviewKind(nextPreviewKind);
     } catch (error) {
-      setPreviewError(errorMessageOr(error, "Errore caricamento anteprima documento"));
+      setPreviewError(error instanceof Error ? error.message : "Errore caricamento anteprima documento");
     } finally {
       setIsLoadingPreview(false);
     }
@@ -759,7 +645,7 @@ function DetailContent({
       }
 
       if (previewDocument) {
-        closePreviewModal();
+        resetPreview(null);
         return;
       }
 
@@ -768,7 +654,7 @@ function DetailContent({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [closePreviewModal, isManualUploadModalOpen, previewDocument]);
+  }, [resetPreview, isManualUploadModalOpen, previewDocument]);
 
   if (loadError) {
     return (
@@ -783,6 +669,56 @@ function DetailContent({
     return <article className="panel-card text-sm text-gray-500">Caricamento scheda soggetto.</article>;
   }
 
+  const isDeceased = personDetails.stato_anpr === "deceased";
+  const canEditDeathDetails = isEditMode && isDeceased;
+
+  function handleDeceasedChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const changes: Partial<typeof personDetails> = event.target.checked
+      ? { stato_anpr: "deceased" }
+      : { stato_anpr: "", ...pickTextFields(deathTextFields, {}, "") };
+    setPersonDetails((current) => ({ ...current, ...changes }));
+  }
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    setSaveError(null);
+    setSaveMessage(null);
+
+    const payload: AnagraficaSubjectUpdateInput = {
+      source_name_raw: sourceNameRaw,
+      requires_review: requiresReview,
+      status: status as "active" | "inactive" | "duplicate",
+    };
+
+    if (subject.person) {
+      payload.person = {
+        cognome: displayOne,
+        nome: displayTwo,
+        codice_fiscale: identifier,
+        ...pickTextFields(personTextFields, personDetails, null),
+        stato_anpr: personDetails.stato_anpr || null,
+        ...pickTextFields(deathTextFields, isDeceased ? personDetails : {}, null),
+      };
+    } else if (subject.company) {
+      payload.company = {
+        ragione_sociale: displayOne,
+        forma_giuridica: displayTwo || null,
+        partita_iva: identifier,
+        ...pickTextFields(companyTextFields, companyDetails, null),
+      };
+    }
+
+    try {
+      const response = await updateUtenzeSubject(token, subjectId, payload);
+      setSubject(response);
+      setSaveMessage("Scheda soggetto aggiornata.");
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Errore salvataggio soggetto");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const initialAnprStatus: AnprSubjectStatus | undefined = subject.person
     ? {
         subject_id: subject.id,
@@ -795,9 +731,91 @@ function DetailContent({
       }
     : undefined;
 
+  let deleteDocumentDialog = null;
+  const documentIdToDelete = deleteDocumentTarget?.id;
+  if (documentIdToDelete) {
+    const handleDeleteDocument = async () => {
+      const password = deletePassword.trim();
+      if (!password) {
+        setSaveError("Inserisci la password per cancellare il documento.");
+        return;
+      }
+
+      setIsDeletingDocument(true);
+      setSaveError(null);
+      setSaveMessage(null);
+      try {
+        await deleteUtenzeDocument(token, documentIdToDelete, password);
+        await reloadSubject();
+        await loadNasImportStatus();
+        setDeleteDocumentTarget(null);
+        setDeletePassword("");
+        setSaveMessage("Documento eliminato.");
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "Errore eliminazione documento");
+      } finally {
+        setIsDeletingDocument(false);
+      }
+    };
+
+    deleteDocumentDialog = (
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 px-4 py-6">
+        <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+          <div>
+            <p className="section-title">Cancellazione documento</p>
+            <p className="section-copy mt-2">
+              Stai per eliminare <span className="font-medium text-gray-900">{deleteDocumentTarget.filename}</span>. Inserisci la password per continuare.
+            </p>
+          </div>
+          <div className="mt-5 space-y-4">
+            <label className="block text-sm font-medium text-gray-700">
+              Password
+              <input
+                className="form-control mt-1"
+                type="password"
+                value={deletePassword}
+                onChange={(event) => setDeletePassword(event.target.value)}
+                disabled={isDeletingDocument}
+                autoFocus
+              />
+            </label>
+          </div>
+          <div className="mt-6 flex justify-end gap-3">
+            <button
+              className="btn-secondary"
+              type="button"
+              onClick={() => {
+                setDeleteDocumentTarget(null);
+                setDeletePassword("");
+              }}
+              disabled={isDeletingDocument}
+            >
+              Annulla
+            </button>
+            <button className="btn-primary" type="button" onClick={handleDeleteDocument} disabled={isDeletingDocument}>
+              {isDeletingDocument ? "Eliminazione..." : "Elimina"}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const readOnlyControlClassName = !isEditMode ? "bg-gray-50 text-gray-500" : "";
-  const isNasImportBusy = isImportingFromNas || isLoadingNasStatus;
-  const areDeathFieldsDisabled = !isEditMode || personDetails.stato_anpr !== "deceased";
+  const getSubjectVisuraRequestState = (): (SubjectVisuraRequestInfo & { intestazione: string }) | null => {
+    const { person, company, source_name_raw } = subject;
+    const partitaIva = person ? undefined : company?.partita_iva?.trim();
+    const identifier = partitaIva || (person ?? company)?.codice_fiscale?.trim();
+    if (!identifier) return null;
+
+    const name = person ? `${person.cognome} ${person.nome}` : company?.ragione_sociale;
+    return {
+      subjectKind: person ? "PF" : "PNF",
+      identifier: identifier.toUpperCase(),
+      identifierLabel: partitaIva ? "Partita IVA" : "Codice fiscale",
+      intestazione: name?.trim() || source_name_raw,
+    };
+  };
   const subjectVisuraRequestState = getSubjectVisuraRequestState();
   const latestCatastoVisura = subject.catasto_documents.reduce<AnagraficaCatastoDocument | null>((latest, item) => {
     if (!latest) {
@@ -809,17 +827,47 @@ function DetailContent({
     nasImportStatus?.can_import_from_nas &&
     (nasImportStatus.pending_files_in_nas ?? 0) > 0,
   );
-  const {
-    textFilteredDocuments,
-    documentCategoryOptions,
-    filteredDocuments,
-    hasActiveDocumentSearch,
-    hiddenDocumentsCount,
-    shouldCollapseDocuments,
-    documentGroups,
-  } = buildSubjectDocumentListView(subject.documents, deferredDocumentSearch, documentCategoryFilter, isDocumentsExpanded);
+  const normalizedDocumentSearch = deferredDocumentSearch.trim().toLowerCase();
+  const textFilteredDocuments = subject.documents.filter((document) => {
+    if (!normalizedDocumentSearch) {
+      return true;
+    }
+    const searchableFields = [
+      document.filename,
+      document.nas_path,
+      document.doc_type,
+      document.classification_source,
+      document.smart_category,
+      document.smart_category_label,
+      document.smart_reason,
+      document.content_category,
+      document.content_category_label,
+      document.content_reason,
+      document.content_excerpt,
+      document.content_classification_source,
+    ];
+    return searchableFields.some((field) => (field ?? "").toLowerCase().includes(normalizedDocumentSearch));
+  });
+  const documentCategoryOptions = groupDocumentsForReading(textFilteredDocuments);
+  const filteredDocuments =
+    documentCategoryFilter === "all"
+      ? textFilteredDocuments
+      : textFilteredDocuments.filter((document) => getDocumentSmartCategory(document) === documentCategoryFilter);
+  const sortedDocuments = [...filteredDocuments].sort((left, right) => {
+    const priorityDelta = getDocumentSmartPriority(right) - getDocumentSmartPriority(left);
+    if (priorityDelta !== 0) return priorityDelta;
+    return left.filename.localeCompare(right.filename);
+  });
+  const hasActiveDocumentSearch = normalizedDocumentSearch.length > 0 || documentCategoryFilter !== "all";
+  const hiddenDocumentsCount = Math.max(sortedDocuments.length - SUBJECT_DOCUMENTS_COLLAPSED_LIMIT, 0);
+  const shouldCollapseDocuments = !hasActiveDocumentSearch && sortedDocuments.length > SUBJECT_DOCUMENTS_COLLAPSED_LIMIT;
+  const visibleDocuments =
+    shouldCollapseDocuments && !isDocumentsExpanded
+      ? sortedDocuments.slice(0, SUBJECT_DOCUMENTS_COLLAPSED_LIMIT)
+      : sortedDocuments;
+  const documentGroups = groupDocumentsForReading(visibleDocuments);
   const subjectHeaderIdentity = getSubjectHeaderIdentity(subject);
-  const identityFieldLabels = SUBJECT_IDENTITY_FIELD_LABELS[subject.person ? "person" : "company"];
+  const visiblePreviewKind = isLoadingPreview || previewError ? null : previewKind;
 
   return (
     <div className="page-stack">
@@ -874,8 +922,13 @@ function DetailContent({
               Modifica
             </button>
           )}
-          {(isEditMode && nasImportStatus?.can_import_from_nas) || canQuickImportFromNas ? (
-            <button className="btn-primary" type="button" onClick={() => void handleImportFromNas()} disabled={isNasImportBusy}>
+          {isEditMode && nasImportStatus?.can_import_from_nas ? (
+            <button className="btn-primary" type="button" onClick={() => void handleImportFromNas()} disabled={isImportingFromNas || isLoadingNasStatus}>
+              {isImportingFromNas ? "Aggiornamento..." : "Aggiorna documenti"}
+            </button>
+          ) : null}
+          {!isEditMode && canQuickImportFromNas ? (
+            <button className="btn-primary" type="button" onClick={() => void handleImportFromNas()} disabled={isImportingFromNas || isLoadingNasStatus}>
               {isImportingFromNas ? "Aggiornamento..." : "Aggiorna documenti"}
             </button>
           ) : null}
@@ -893,20 +946,61 @@ function DetailContent({
       </div>
 
       <div className="flex flex-wrap gap-2 rounded-2xl border border-[#d9e8df] bg-white p-2 shadow-sm">
-        {SUBJECT_DETAIL_TABS.map((tab) => (
-          <button
-            className={
-              activeTab === tab.value
-                ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
-                : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
-            }
-            key={tab.value}
-            type="button"
-            onClick={() => setActiveTab(tab.value)}
-          >
-            {tab.label}
-          </button>
-        ))}
+        <button
+          className={
+            activeTab === "scheda"
+              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
+              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
+          }
+          type="button"
+          onClick={() => setActiveTab("scheda")}
+        >
+          Scheda soggetto
+        </button>
+        <button
+          className={
+            activeTab === "meter_readings"
+              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
+              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
+          }
+          type="button"
+          onClick={() => setActiveTab("meter_readings")}
+        >
+          Letture contatori
+        </button>
+        <button
+          className={
+            activeTab === "payment_notices"
+              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
+              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
+          }
+          type="button"
+          onClick={() => setActiveTab("payment_notices")}
+        >
+          Avvisi di pagamento
+        </button>
+        <button
+          className={
+            activeTab === "land_crops"
+              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
+              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
+          }
+          type="button"
+          onClick={() => setActiveTab("land_crops")}
+        >
+          Terreni e colture
+        </button>
+        <button
+          className={
+            activeTab === "irrigation_applications"
+              ? "rounded-xl bg-[#1D4E35] px-4 py-2 text-sm font-semibold text-white"
+              : "rounded-xl px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
+          }
+          type="button"
+          onClick={() => setActiveTab("irrigation_applications")}
+        >
+          Domande irrigue
+        </button>
       </div>
 
       {activeTab === "scheda" && nasImportStatus ? (
@@ -921,7 +1015,7 @@ function DetailContent({
                 <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700">{nasImportStatus.matched_folder_name}</span>
               ) : null}
               {canQuickImportFromNas ? (
-                <button className="btn-primary !px-3 !py-2 text-xs" type="button" onClick={() => void handleImportFromNas()} disabled={isNasImportBusy}>
+                <button className="btn-primary !px-3 !py-2 text-xs" type="button" onClick={() => void handleImportFromNas()} disabled={isImportingFromNas || isLoadingNasStatus}>
                   {isImportingFromNas ? "Aggiornamento..." : `Aggiorna documenti (${nasImportStatus.pending_files_in_nas})`}
                 </button>
               ) : null}
@@ -940,7 +1034,14 @@ function DetailContent({
               <p className="text-xs uppercase tracking-widest text-gray-400">Percorso rilevato</p>
               <p className="mt-2 break-all text-sm text-gray-900">{nasImportStatus.matched_folder_path || "Non disponibile"}</p>
             </div>
-            <div className={cn("rounded-xl border p-4", PAYMENT_SUMMARY_CARD_CLASS_NAMES[paymentNoticeSummary.status])}>
+            <div className={cn(
+              "rounded-xl border p-4",
+              paymentNoticeSummary.status === "paid"
+                ? "border-emerald-100 bg-emerald-50"
+                : paymentNoticeSummary.status === "partial"
+                  ? "border-amber-100 bg-amber-50"
+                  : "border-rose-100 bg-rose-50",
+            )}>
               <p className="text-xs uppercase tracking-widest text-gray-500">Stato pagamenti</p>
               <p className="mt-2 text-lg font-semibold text-gray-900">{paymentNoticeSummary.label}</p>
               <p className="mt-1 text-xs text-gray-600">
@@ -995,10 +1096,27 @@ function DetailContent({
                     role="button"
                     tabIndex={0}
                     onClick={() => manualFileInputRef.current?.click()}
-                    onKeyDown={activateOnEnterOrSpace(() => manualFileInputRef.current?.click())}
-                    onDragEnter={handleManualDragActivity}
-                    onDragOver={handleManualDragActivity}
-                    onDragLeave={handleManualDragActivity}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        manualFileInputRef.current?.click();
+                      }
+                    }}
+                    onDragEnter={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setIsManualDropActive(true);
+                    }}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setIsManualDropActive(true);
+                    }}
+                    onDragLeave={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setIsManualDropActive(false);
+                    }}
                     onDrop={handleManualDrop}
                     aria-label="Trascina qui i file o clicca per selezionarli"
                   >
@@ -1053,11 +1171,7 @@ function DetailContent({
                               onChange={(event) => handleManualItemChange(item.id, { docType: event.target.value })}
                               disabled={isUploadingManualDocument}
                             >
-                              {DOCUMENT_TYPE_OPTIONS.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
+                              <DocumentTypeOptions />
                             </select>
                           </label>
                             <label className="block text-sm font-medium text-gray-700">
@@ -1097,54 +1211,14 @@ function DetailContent({
         </div>
       ) : null}
 
-      {deleteDocumentTarget ? (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 px-4 py-6">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-            <div>
-              <p className="section-title">Cancellazione documento</p>
-              <p className="section-copy mt-2">
-                Stai per eliminare <span className="font-medium text-gray-900">{deleteDocumentTarget.filename}</span>. Inserisci la password per continuare.
-              </p>
-            </div>
-            <div className="mt-5 space-y-4">
-              <label className="block text-sm font-medium text-gray-700">
-                Password
-                <input
-                  className="form-control mt-1"
-                  type="password"
-                  value={deletePassword}
-                  onChange={(event) => setDeletePassword(event.target.value)}
-                  disabled={isDeletingDocument}
-                  autoFocus
-                />
-              </label>
-            </div>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                className="btn-secondary"
-                type="button"
-                onClick={() => {
-                  setDeleteDocumentTarget(null);
-                  setDeletePassword("");
-                }}
-                disabled={isDeletingDocument}
-              >
-                Annulla
-              </button>
-              <button className="btn-primary" type="button" onClick={() => void handleDeleteDocument()} disabled={isDeletingDocument}>
-                {isDeletingDocument ? "Eliminazione..." : "Elimina"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {deleteDocumentDialog}
 
       {previewDocument ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6">
-          <div aria-labelledby="utenze-detail-document-preview-title" aria-modal="true" className="flex h-full max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl" role="dialog">
+          <div className="flex h-full max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-6 py-4">
               <div className="min-w-0">
-                <p className="section-title" id="utenze-detail-document-preview-title">Anteprima documento</p>
+                <p className="section-title">Anteprima documento</p>
                 <p className="mt-1 truncate text-sm text-gray-500">{previewDocument.filename}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -1153,21 +1227,89 @@ function DetailContent({
                     Scarica
                   </a>
                 ) : null}
-                <button className="btn-secondary" ref={previewCloseButtonRef} type="button" onClick={closePreviewModal}>
+                <button className="btn-secondary" type="button" onClick={() => resetPreview(null)}>
                   Chiudi
                 </button>
               </div>
             </div>
-            <UtenzeDocumentPreviewBody
-              error={previewError}
-              filename={previewDocument.filename}
-              html={previewHtml}
-              isLoading={isLoadingPreview}
-              kind={previewKind}
-              sheets={spreadsheetPreview}
-              text={textPreview}
-              url={previewUrl}
-            />
+            <div className="flex-1 overflow-hidden px-6 py-4">
+              {isLoadingPreview ? <p className="text-sm text-gray-500">Caricamento anteprima...</p> : null}
+              {previewError ? <p className="text-sm text-red-600">{previewError}</p> : null}
+              {previewUrl && visiblePreviewKind === "pdf" ? (
+                <iframe className="h-full min-h-[70vh] w-full rounded-xl border border-gray-200" src={previewUrl} title={previewDocument.filename} />
+              ) : null}
+              {previewUrl && visiblePreviewKind === "image" ? (
+                <div className="flex h-full min-h-[70vh] items-center justify-center overflow-auto rounded-xl border border-gray-200 bg-gray-50 p-4">
+                  <Image
+                    src={previewUrl}
+                    alt={previewDocument.filename}
+                    width={1600}
+                    height={1200}
+                    unoptimized
+                    className="max-h-full max-w-full rounded-lg object-contain"
+                  />
+                </div>
+              ) : null}
+              {visiblePreviewKind === "docx" ? (
+                <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-6">
+                  {previewHtml ? (
+                    <div
+                      className="prose prose-sm max-w-none text-gray-700"
+                      dangerouslySetInnerHTML={{ __html: previewHtml }}
+                    />
+                  ) : (
+                    <p className="text-sm text-gray-500">Nessun contenuto leggibile disponibile per questo file DOCX.</p>
+                  )}
+                </div>
+              ) : null}
+              {visiblePreviewKind === "spreadsheet" ? (
+                <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-4">
+                  <div className="space-y-6">
+                    {spreadsheetPreview.length > 0 ? spreadsheetPreview.map((sheet) => (
+                      <section key={sheet.name}>
+                        <p className="mb-3 text-sm font-medium text-gray-900">{sheet.name}</p>
+                        {sheet.rows.length > 0 ? (
+                          <div className="overflow-x-auto rounded-lg border border-gray-100">
+                            <table className="min-w-full divide-y divide-gray-200 text-sm">
+                              <tbody className="divide-y divide-gray-100 bg-white">
+                                {sheet.rows.map((row, rowIndex) => (
+                                  <tr key={`${sheet.name}-${rowIndex}`}>
+                                    {row.map((cell, cellIndex) => (
+                                      <td key={`${sheet.name}-${rowIndex}-${cellIndex}`} className="px-3 py-2 align-top text-gray-700">
+                                        {cell || "—"}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <p className="text-sm text-gray-500">Foglio senza celle valorizzate.</p>
+                        )}
+                      </section>
+                    )) : (
+                      <p className="text-sm text-gray-500">Nessun dato tabellare leggibile disponibile per questo file.</p>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+              {visiblePreviewKind === "text" ? (
+                <div className="h-full min-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white p-6">
+                  <pre className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700">{textPreview || "File di testo vuoto."}</pre>
+                </div>
+              ) : null}
+              {previewUrl && visiblePreviewKind === "download" ? (
+                <div className="flex h-full min-h-[70vh] items-center justify-center rounded-xl border border-dashed border-gray-200 bg-gray-50 p-6 text-center">
+                  <div>
+                    <p className="text-sm font-medium text-gray-900">Anteprima inline non disponibile per questo formato.</p>
+                    <a className="btn-primary mt-4 inline-flex" href={previewUrl} download={previewDocument.filename}>
+                      Scarica documento
+                    </a>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
       ) : null}
@@ -1200,15 +1342,15 @@ function DetailContent({
               <input className={cn("form-control mt-1", readOnlyControlClassName)} value={sourceNameRaw} onChange={(event) => setSourceNameRaw(event.target.value)} readOnly={!isEditMode} />
             </label>
             <label className="block text-sm font-medium text-gray-700">
-              {identityFieldLabels.displayOne}
+              {subject.person ? "Cognome / ragione sociale" : "Ragione sociale"}
               <input className={cn("form-control mt-1", readOnlyControlClassName)} value={displayOne} onChange={(event) => setDisplayOne(event.target.value)} readOnly={!isEditMode} />
             </label>
             <label className="block text-sm font-medium text-gray-700">
-              {identityFieldLabels.displayTwo}
+              {subject.person ? "Nome" : "Forma giuridica"}
               <input className={cn("form-control mt-1", readOnlyControlClassName)} value={displayTwo} onChange={(event) => setDisplayTwo(event.target.value)} readOnly={!isEditMode} />
             </label>
             <label className="block text-sm font-medium text-gray-700 xl:col-span-2">
-              {identityFieldLabels.identifier}
+              {subject.person ? "Codice fiscale" : "Partita IVA"}
               <input className={cn("form-control mt-1", readOnlyControlClassName)} value={identifier} onChange={(event) => setIdentifier(event.target.value)} readOnly={!isEditMode} />
             </label>
             <label className="block text-sm font-medium text-gray-700">
@@ -1301,15 +1443,8 @@ function DetailContent({
                     </div>
                     <label className="flex items-center gap-3 text-sm font-medium text-gray-700">
                       <input
-                        checked={personDetails.stato_anpr === "deceased"}
-                        onChange={(event) =>
-                          setPersonDetails((current) => ({
-                            ...current,
-                            ...(event.target.checked
-                              ? { stato_anpr: "deceased" as const }
-                              : { stato_anpr: "" as const, data_decesso: "", luogo_decesso_comune: "" }),
-                          }))
-                        }
+                        checked={isDeceased}
+                        onChange={handleDeceasedChange}
                         type="checkbox"
                         disabled={!isEditMode}
                       />
@@ -1325,7 +1460,7 @@ function DetailContent({
                         value={personDetails.data_decesso}
                         onChange={(event) => setPersonDetails((current) => ({ ...current, data_decesso: event.target.value }))}
                         readOnly={!isEditMode}
-                        disabled={areDeathFieldsDisabled}
+                        disabled={!canEditDeathDetails}
                       />
                     </label>
                     <label className="block text-sm font-medium text-gray-700">
@@ -1337,7 +1472,7 @@ function DetailContent({
                           setPersonDetails((current) => ({ ...current, luogo_decesso_comune: event.target.value }))
                         }
                         readOnly={!isEditMode}
-                        disabled={areDeathFieldsDisabled}
+                        disabled={!canEditDeathDetails}
                       />
                     </label>
                   </div>
@@ -1345,7 +1480,7 @@ function DetailContent({
                 <label className="block text-sm font-medium text-gray-700 md:col-span-2 xl:col-span-4">
                   Note
                   <textarea
-                    className={cn("form-textarea mt-1 min-h-16", readOnlyControlClassName)}
+                    className={cn("form-textarea mt-1 min-h-16", !isEditMode ? "bg-gray-50 text-gray-500" : "")}
                     value={personDetails.note}
                     onChange={(event) => setPersonDetails((current) => ({ ...current, note: event.target.value }))}
                     readOnly={!isEditMode}
@@ -1414,7 +1549,7 @@ function DetailContent({
                 <label className="block text-sm font-medium text-gray-700 md:col-span-2 xl:col-span-4">
                   Note
                   <textarea
-                    className={cn("form-textarea mt-1 min-h-16", readOnlyControlClassName)}
+                    className={cn("form-textarea mt-1 min-h-16", !isEditMode ? "bg-gray-50 text-gray-500" : "")}
                     value={companyDetails.note}
                     onChange={(event) => setCompanyDetails((current) => ({ ...current, note: event.target.value }))}
                     readOnly={!isEditMode}
@@ -1511,7 +1646,8 @@ function DetailContent({
                       "shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold transition",
                       documentCategoryFilter === group.category
                         ? "border-[#1D4E35] bg-[#1D4E35] text-white shadow-sm"
-                        : ["bg-white hover:border-[#1D4E35]/40", documentGroupClassName(group.priority)],
+                        : "bg-white hover:border-[#1D4E35]/40",
+                      documentCategoryFilter === group.category ? "" : documentGroupClassName(group.priority),
                     )}
                     onClick={() => {
                       setDocumentCategoryFilter(group.category);
@@ -1536,50 +1672,16 @@ function DetailContent({
                 </div>
                 <div className="divide-y divide-gray-100">
                   {group.items.map((document) => (
-                    <div
+                    <DocumentRow
                       key={document.id || document.nas_path}
-                      className="cursor-pointer px-4 py-3 transition hover:bg-gray-50"
-                      onClick={() => void handlePreviewDocument(document)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={activateOnEnterOrSpace(() => void handlePreviewDocument(document))}
-                    >
-                      <div className="grid gap-3 md:grid-cols-[1.25fr_0.7fr_0.85fr_auto] md:items-center">
-                        <DocumentFileSummary document={document} />
-                        <select
-                          className={cn("form-control", readOnlyControlClassName)}
-                          value={document.doc_type}
-                          onClick={(event) => event.stopPropagation()}
-                          onChange={(event) => {
-                            if (document.id) {
-                              void handleDocumentTypeChange(document.id, event.target.value);
-                            }
-                          }}
-                          disabled={!isEditMode}
-                        >
-                          {DOCUMENT_TYPE_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                        <DocumentClassificationBadges document={document} />
-                        <DocumentRowActions
-                          document={document}
-                          isEditMode={isEditMode}
-                          classifyingContentDocumentId={classifyingContentDocumentId}
-                          onClassifyContent={(documentId) => void handleDocumentContentClassification(documentId)}
-                          onPreview={() => void handlePreviewDocument(document)}
-                          onRemove={() => {
-                            setSaveError(null);
-                            setSaveMessage(null);
-                            setDeleteDocumentTarget(document);
-                            setDeletePassword("");
-                          }}
-                        />
-                      </div>
-                      <DocumentContentNotes document={document} />
-                    </div>
+                      document={document}
+                      isEditMode={isEditMode}
+                      isClassifying={classifyingContentDocumentId === document.id}
+                      onPreview={handlePreviewDocument}
+                      onTypeChange={handleDocumentTypeChange}
+                      onClassify={handleDocumentContentClassification}
+                      onRemove={requestDocumentRemoval}
+                    />
                   ))}
                 </div>
               </section>
@@ -1620,7 +1722,12 @@ function DetailContent({
                 onClick={() => void handlePreviewCatastoDocument(item)}
                 role="button"
                 tabIndex={0}
-                onKeyDown={activateOnEnterOrSpace(() => void handlePreviewCatastoDocument(item))}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    void handlePreviewCatastoDocument(item);
+                  }
+                }}
               >
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-medium text-gray-900">{item.filename}</p>

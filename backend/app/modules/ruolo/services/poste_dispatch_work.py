@@ -13,10 +13,14 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.application_user import ApplicationUser
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
+from app.modules.ruolo.services.poste_dispatch_accounts import checked_job
 from app.modules.ruolo.services.poste_dispatch_address import suggestion_label
+from app.modules.ruolo.services.poste_dispatch_duplicates import allow_upload
 from app.modules.ruolo.services.poste_dispatch_state import (
     DRAFT_STATUSES,
+    DispatchConflict,
     get_lot,
     record_event,
     release,
@@ -42,7 +46,8 @@ class WorkItem:
 class DraftRow:
     """One row of the Poste "Verifica e invia" table."""
 
-    draft_id: str
+    # Poste lists newly uploaded documents before assigning their numeric id.
+    draft_id: str | None
     name: str
     status: str
     price: Decimal | None
@@ -118,9 +123,15 @@ def mark_draft_creating(db: Session, item_id: UUID, *, job_id: int) -> bool:
     item = _item(db, item_id)
     if item.status not in DRAFT_READY_STATUSES:
         return False
-    item.error_detail = None
-    transition(db, item, "draft_creating", "draft_submitting", job_id=job_id)
-    return True
+    job = checked_job(db, item.lot_id, job_id)
+    if job.mode != "poste_dispatch_drafts":
+        raise DispatchConflict("Job di caricamento non coerente con l'account dell'avviso")
+    username = db.scalar(
+        select(ApplicationUser.username).where(ApplicationUser.id == job.requested_by_user_id)
+    )
+    if username is None:
+        raise DispatchConflict("Operatore GAIA del caricamento non disponibile")
+    return allow_upload(db, item, job=job, username=username)
 
 
 def _apply_row(db: Session, item: PosteDispatchItem, row: DraftRow, job_id: int) -> None:
@@ -171,11 +182,8 @@ def apply_drafts_snapshot(
     by_name: dict[str, list[DraftRow]] = {}
     for row in rows:
         by_name.setdefault(row.name, []).append(row)
-    items = db.scalars(
-        select(PosteDispatchItem).where(
-            PosteDispatchItem.lot_id == lot_id, PosteDispatchItem.status.in_(DRAFT_STATUSES)
-        )
-    ).all()
+    lot_items_query = select(PosteDispatchItem).where(PosteDispatchItem.lot_id == lot_id)
+    items = db.scalars(lot_items_query.where(PosteDispatchItem.status.in_(DRAFT_STATUSES))).all()
     missing, duplicates = [], []
     for item in items:
         matches = by_name.get(item.shipment_name, [])
@@ -188,15 +196,12 @@ def apply_drafts_snapshot(
             duplicates.append(item.shipment_name)
         else:
             missing.append(item.id)
-    gaia_names = set(
-        db.scalars(
-            select(PosteDispatchItem.shipment_name).where(PosteDispatchItem.lot_id == lot_id)
-        )
-    )
+    gaia_names = set(db.scalars(lot_items_query.with_only_columns(PosteDispatchItem.shipment_name)))
     lot.portal_snapshot = {
         "checked_at": datetime.now(UTC).isoformat(),
         "job_id": job_id,
         "drafts_total": len(rows),
+        "drafts": _foreign(rows, set()),
         "foreign_drafts": _foreign(rows, gaia_names),
         "duplicate_names": duplicates,
     }

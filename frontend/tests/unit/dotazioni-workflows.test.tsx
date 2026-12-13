@@ -107,6 +107,13 @@ describe("operator custody integration", () => {
     expect(mocks.operatorAssets).toHaveBeenCalledWith(7);
     expect(screen.getByText("1 dotazioni")).toBeInTheDocument();
   });
+  test("marks disabled assets and missing units or dates", async () => {
+    mocks.operatorAssets.mockResolvedValue({ items: [{ id: "x", asset_code: "X-1", name: "Bene", asset_type: "key", assigned_org_unit_name: null, is_active: false, effective_status: "in_use", current_custody: null }], total: 1 });
+    render(<OperatorAssets userId={7} />);
+    expect(await screen.findByText("Disattivato")).toBeInTheDocument();
+    expect(screen.getByText("Chiave")).toBeInTheDocument();
+    expect(screen.getByText("dal —")).toBeInTheDocument();
+  });
   test("reports API permission failures", async () => {
     mocks.operatorAssets.mockRejectedValue(new Error("Dotazioni negate"));
     render(<OperatorAssets userId={7} />);

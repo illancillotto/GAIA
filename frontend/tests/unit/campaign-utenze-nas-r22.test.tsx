@@ -343,6 +343,16 @@ describe("R22 mounted candidates and captured selection", () => {
     expect(api.getUtenzeSubjectNasImportStatus).toHaveBeenCalledTimes(1);
   });
 
+  test("labels NAS candidates using VAT or the missing identifier message", async () => {
+    await ready(); edit();
+    await candidates([
+      candidateFixture({ codice_fiscale: null, partita_iva: "01234567890" }),
+      candidateFixture({ folder_name: "Seconda cartella", nas_folder_path: "/second", codice_fiscale: null }),
+    ]);
+    expect(screen.getByRole("radio", { name: /Prima cartella/ })).toHaveAccessibleName(/01234567890/);
+    expect(screen.getByRole("radio", { name: /Seconda cartella/ })).toHaveAccessibleName(/identificativo non disponibile/);
+  });
+
   test("first API candidate is selected without sorting/review filtering; radio and typed selection", async () => {
     await ready(); edit();
     await candidates([
@@ -537,7 +547,7 @@ describe("R22 shared messages, cross-command and route races", () => {
   test("candidate command and empty guard preserve success; next nonempty save clears messages", async () => {
     await ready(); edit(); setPath("/initial/path"); savePath();
     await screen.findByText(pathMessage);
-    expect(await screen.findByText("Sola lettura")).toBeInTheDocument();
+    await screen.findByRole("button", { name: "Modifica" });
     edit();
     api.getUtenzeSubjectNasCandidates.mockRejectedValueOnce(new Error("Candidate failure after success"));
     search(); await screen.findByText("Candidate failure after success");
@@ -558,7 +568,7 @@ describe("R22 shared messages, cross-command and route races", () => {
   test("next import clears prior save success/error immediately", async () => {
     await ready(); edit(); setPath("/initial/path"); savePath();
     await screen.findByText(pathMessage);
-    expect(await screen.findByText("Sola lettura")).toBeInTheDocument();
+    await screen.findByRole("button", { name: "Modifica" });
     edit(); setPath(""); savePath();
     const pending = deferred<AnagraficaSubjectImportResult>();
     api.importUtenzeSubjectFromNas.mockReturnValueOnce(pending.promise);

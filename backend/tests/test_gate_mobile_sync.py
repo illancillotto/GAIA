@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, date, datetime, time
 
 import httpx
+import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -14,10 +15,16 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings
 from app.core.database import Base
 from app.models.application_user import ApplicationUser, ApplicationUserRole
-from app.modules.operazioni.models.gate_mobile_sync_run import GateMobileSyncRun
+from app.modules.operazioni.models.gate_mobile_sync_run import (
+    GateMobileActionReceipt,
+    GateMobileSyncRun,
+)
 from app.modules.operazioni.models.organizational import OperatorProfile
 from app.modules.operazioni.models.wc_operator import WCOperator
 from app.modules.operazioni.schemas.operators import GateMobileConsoleUpdateRequest
+from app.modules.organigramma.models.org_assignment import OrgAssignment
+from app.modules.organigramma.models.org_unit import OrgUnit
+from app.modules.presenze.employment_models import PresenzeEmploymentPeriod
 from app.modules.presenze.models import (
     OrganizationTeam,
     OrganizationTeamMembership,
@@ -34,8 +41,10 @@ from app.modules.presenze.models import (
     PresenzeSyncJob,
 )
 from app.modules.presenze.personnel_profile_models import PresenzePersonnelProfile
+from app.modules.presenze.previous_employment_models import PresenzePreviousEmployment
 from app.modules.presenze.services import gate_mobile_payloads, gate_mobile_team_actions
 from app.modules.presenze.shift_worker_models import PresenzeShiftAssignment
+from app.modules.presenze.team_organization_models import PresenzeTeamOrganization
 from app.services import gate_mobile_sync as gate_mobile_sync_service
 from app.services.gate_mobile_sync import (
     build_mobile_catalog_push_payloads,
@@ -447,6 +456,8 @@ def test_build_presenze_rules_months_giornaliere_and_anomalie_payloads(monkeypat
         assert months_payload["inaz_sync"]["status"] == "never"
         assert giornaliere_payload["records"][0]["record_id"] == str(daily_record_id)
         assert giornaliere_payload["records"][0]["gaia_user_id"] == "77"
+        assert giornaliere_payload["records"][0]["inaz_company_code"] == "53"
+        assert giornaliere_payload["records"][0]["employee_code"] == "P001"
         assert giornaliere_payload["records"][0]["has_complete_punches"] is True
         assert giornaliere_payload["records"][0]["detail_punch_rows"] == [
             {"entry_time": "08:00", "exit_time": "15:00"}
@@ -518,10 +529,12 @@ def test_build_presenze_rules_months_giornaliere_and_anomalie_payloads(monkeypat
         collaborator = db.get(PresenzeCollaborator, record.collaborator_id)
         assert collaborator is not None
         collaborator.application_user_id = None
+        collaborator.company_code = None
         record.application_user_id = None
         db.commit()
         missing_relation_payload = build_presenze_giornaliere_push_payload(db, month="2026-07")
         assert missing_relation_payload["records"][0]["gaia_user_id"] is None
+        assert missing_relation_payload["records"][0]["inaz_company_code"] is None
     finally:
         db.close()
 
@@ -1046,6 +1059,52 @@ def test_process_presenze_pending_actions_acks_and_fails_gateway_actions() -> No
 
         assert "/api/mobile/connector/presenze/pending-actions/pending-ok/ack" in calls
         assert db.get(PresenzeDailyRecord, daily_record_id).km_value == 12
+    finally:
+        db.close()
+
+
+def test_pending_action_replays_same_ack_after_transport_loss_without_reapplying():
+    db = _build_session()
+    try:
+        record_id = _seed_presenze_daily_record(db)
+        action = {
+            "pending_action_id": "lost-ack", "action_type": "patch_daily_record",
+            "record_id": str(record_id), "actor": {"gaia_user_id": 77}, "km_value": 12,
+        }
+        deliveries = []
+
+        def handler(request):
+            if request.method == "GET":
+                return httpx.Response(200, json=[action])
+            if request.url.path.endswith("/fail"):
+                assert not json.loads(request.content)["retryable"]
+                return httpx.Response(200)
+            deliveries.append(json.loads(request.content))
+            if len(deliveries) == 1:
+                raise httpx.ReadError("fixture response lost")
+            return httpx.Response(200)
+
+        async def deliver():
+            async with httpx.AsyncClient(base_url="http://fixture.invalid", transport=httpx.MockTransport(handler)) as client:
+                return await process_presenze_pending_actions(db, client=client, headers={})
+
+        action["payload_json"] = None
+        domain = {key: action.pop(key) for key in ("record_id", "actor", "km_value")}
+        action["payload"] = domain
+        with pytest.raises(httpx.ReadError):
+            asyncio.run(deliver())
+        action["payload_json"] = json.dumps(domain)
+        assert asyncio.run(deliver()) == {"acknowledged": 1, "failed": 0}
+        assert deliveries[0] == deliveries[1]
+        action["payload_json"] = None
+        domain["km_value"] = 19
+        assert asyncio.run(deliver()) == {"acknowledged": 0, "failed": 1}
+        del action["pending_action_id"]
+        with pytest.raises(ValueError, match="Identificatore stabile"):
+            asyncio.run(deliver())
+        record = db.get(PresenzeDailyRecord, record_id)
+        assert record.km_value == 12
+        assert len(record.raw_payload_json["_gate_audit"]) == 1
     finally:
         db.close()
 
@@ -2737,6 +2796,7 @@ def _build_session() -> Session:
         tables=[
             ApplicationUser.__table__,
             GateMobileSyncRun.__table__,
+            GateMobileActionReceipt.__table__,
             WCOperator.__table__,
             OperatorProfile.__table__,
             PresenzeCollaborator.__table__,
@@ -2751,7 +2811,12 @@ def _build_session() -> Session:
             PresenzeDailyPunch.__table__,
             PresenzeShiftAssignment.__table__,
             PresenzePersonnelProfile.__table__,
+            PresenzeEmploymentPeriod.__table__,
+            PresenzePreviousEmployment.__table__,
+            OrgUnit.__table__,
+            OrgAssignment.__table__,
             OrganizationTeam.__table__,
+            PresenzeTeamOrganization.__table__,
             OrganizationTeamMembership.__table__,
             OrganizationTeamSupervisorAssignment.__table__,
         ],

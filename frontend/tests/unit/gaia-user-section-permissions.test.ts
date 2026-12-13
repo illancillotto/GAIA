@@ -114,5 +114,7 @@ describe("gaia user section permissions helpers", () => {
         overrides: [override(1, true), override(4, false)],
       }),
     ).toBe(false);
+
+    expect(hasUnsavedSectionDraftChanges({ sectionIds: [1], draft: {}, overrides: [override(1, true)] })).toBe(true);
   });
 });

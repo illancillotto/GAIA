@@ -4,8 +4,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-
 SearchModule = Literal["utenze", "ruolo", "catasto"]
+
+
+class OperationalSearchQuery(BaseModel):
+    q: str = Field(min_length=2, max_length=120)
+    limit: int = Field(default=12, ge=1, le=30)
+    suggestions: bool = False
 
 
 class OperationalSearchResult(BaseModel):

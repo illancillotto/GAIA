@@ -485,3 +485,27 @@ il comando mensile è nella console GATE.
 
 Specifica: `domain-docs/presenze/docs/TURNISTI_GAIA_GATE.md`.
 Verifiche, matrice test e residui: `domain-docs/presenze/docs/TURNISTI_COORDINATED_VERIFICATION_2026-10-05.md`.
+
+## GAIA Communications — 2026-11-03
+
+Aggiornamento del 30 novembre 2026 completato sul CED. L’elenco ordinario filtra le posizioni STEP, le copie digitali dopo raccomandata hanno approvazioni distinte per canale e i due ambienti di prova permettono spedizioni esplicite di facsimili. [Stato del modulo](communications/PROGRESS.md).
+
+Implementazione outbox, snapshot, workflow individuale, adapter SMTP/IMAP,
+ricevute PEC/DSN, UI e worker. Stato e prove nel
+[piano dedicato](communications/IMPLEMENTATION_PLAN.md) e nel
+[report di collaudo](communications/TEST_REPORT.md). Il rilascio rimane opt-in:
+migrazione, segreti e collaudo caselle/CED richiedono autorizzazione.
+
+Chiusura Communications: [verifica finale e matrice test](communications/FINAL_REVIEW.md)
+e [avanzamento](communications/PROGRESS.md). Nessuna nuova feature o modifica
+architetturale durante la chiusura; rilascio non eseguito.
+
+Il rilascio mirato CED del 4 novembre è completato su autorizzazione esplicita:
+restore completo, migrazione, ruolo ristretto e backend/frontend/worker healthy.
+PEC/email pubblicati con trasporti disabilitati; caselle e collaudo reale residui.
+Prove realmente concluse e attività residue nel
+[report operativo](communications/DEPLOYMENT_REPORT_2026-11-04.md).
+
+## Accessi ICATASTO nel messaggio — 17 novembre 2026
+
+Implementazione rilasciata sul CED il 17 novembre: resolver Ruolo condiviso fra anteprima e bozza email/PEC; precedenza snapshot PDF, recupero da archivio univoco per CF valido solo se manca. Provenienza visibile, PDF/payload invariati, corpo persistito nella bozza senza aggiornamenti automatici successivi. [Contratto, matrice test e limiti dei gate](communications/ARCHIVE_PORTAL_ACCESS_2026-11-17.md). Deploy mirato completato; nessun invio reale.

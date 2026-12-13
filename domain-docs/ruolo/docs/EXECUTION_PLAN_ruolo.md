@@ -1,5 +1,39 @@
 # GAIA Ruolo — Execution Plan v1.0
 
+## Visibilità stati Poste — 6 novembre
+
+- [x] Audit API/database in sola lettura e spiegazione delle prime pagine Da preparare.
+- [x] Contatori di stato globali, badge e ID/date in elenco, senza modificare stati persistiti.
+- [x] Test pertinenti e coverage 100% dei due runtime; lint, typecheck e ratchet PASS.
+- [x] Rilascio frontend mirato alle 13:27 CET; dieci E2E candidata PASS, HTTP/probe autenticato PASS. Verifica browser pubblicata nel report.
+
+## Revisione UX successiva al rilascio — pubblicata il 6 novembre
+
+- [x] Analisi del percorso operatore e dei punti di confusione.
+- [x] Disabilitazione del pulsante PDF e rimozione dei campi CF/anno duplicati.
+- [x] Schermata elenco/PDF con filtri secondari, preparazione contestuale e storico tecnico negli strumenti avanzati.
+- [x] Refresh senza smontare il PDF e azzeramento del contesto al cambio sessione.
+- [x] Coverage runtime 100%, 86 test pertinenti, 18 smoke, sei E2E desktop/mobile, lint/typecheck e clean build isolata.
+- [x] Aggiornamento grafo frontend; gate globale documentato FAIL per finding Presenze estranei.
+- [x] Apertura righe PEC/email con clic/Invio/Spazio, senza Componi; 143 test e coverage 100% sui sei runtime.
+- [x] Rilascio frontend autorizzato alle 12:48 CET, distinto dalla prima release del mattino; controlli HTTP, probe autenticato e dieci E2E live sintetici PASS.
+
+Scopo e proposta nel [report](SOLLECITI_WORKSPACE_2026-11-06.md).
+
+## Area operativa avvisi — 2026-11-06
+
+- [x] Recupero/generazione da CF/P.IVA esatto con regole Tributi esistenti.
+- [x] Vista canonica anno/account, filtri, stati, PDF e storico Poste.
+- [x] Preparazione persistente indirizzi → bozze, conservando INVIA manuale.
+- [x] Aggiornamento stati per lotto/account con job di sola riconciliazione.
+- [x] Permessi, conflitti, errori, concorrenza PostgreSQL e coverage 100%.
+- [x] Conclusione regressioni browser (6 PASS) e documentazione di evidenza finale.
+- [x] Rilascio coordinato backend/frontend/worker autorizzato e completato il 6 novembre alle 10:13 CET.
+- [x] Backup con ripristino isolato, controlli live di sola lettura e sei E2E sulla release pubblicata.
+- [x] Configurazioni preservate, canary rimosso; nessuna migrazione o chiamata ai provider nei test.
+
+Contratto e limiti nel [report dedicato](SOLLECITI_WORKSPACE_2026-11-06.md).
+
 ## Consolidamento avvisi 2021 — 2026-10-21
 
 Questa sezione aggiorna il ciclo corrente; il piano storico segue sotto.

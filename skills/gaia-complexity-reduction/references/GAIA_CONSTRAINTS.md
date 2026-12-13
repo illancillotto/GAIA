@@ -33,7 +33,8 @@ Verificare sempre le versioni e i percorsi nel checkout corrente.
 ## Git
 
 - Preservare modifiche non correlate.
-- Nessun commit, push, merge o branch protection senza richiesta.
+- Completare commit e push secondo la sezione **Chiusura dello sviluppo**
+  di `AGENTS.md`.
 - Baseline e report sono parte del diff e devono essere revisionabili.
 - Il confronto autorevole usa la baseline versionata al merge-base; quella
   modificata nella change serve solo a rappresentare lo stato finale verificato.

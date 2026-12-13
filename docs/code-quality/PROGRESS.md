@@ -1787,6 +1787,1892 @@
 - Durable evidence `/media/cbo/ARCHIVIO_SSD/.codex-gaia-campaign-resume-20261012`:
   audit argv/log/exit/JSON/Markdown, original governance freeze and census.
   `MULTI_AGENT_OWNERSHIP_RESUME_R64_2026-10-12.md` defines scope/stop condition.
+## 2026-11-23 — Chiusura del ciclo sul Dettaglio Utenze
+
+- Le sei riduzioni portano `DetailContent` da 391/304 a 255/223 di
+  cognitiva/ciclomatica e da 1908 a 1693 righe effettive. Sommando pagina,
+  riga documento e classificazione, la cognitiva passa da 729 a 456 e la
+  ciclomatica da 723 a 578. Le segnalazioni passano da 16 errori e 6 warning
+  a 6 errori e zero warning. Restano sopra soglia cognitiva, ciclomatica e
+  lunghezza di `DetailContent`, oltre alla lunghezza del file e al numero di
+  `useState` e `useEffect` nella pagina.
+- Le 16 suite Utenze eseguono 357 test con copertura completa di ciascun file
+  runtime. I contatori V8 sono riportati come elementi coperti sul totale.
+
+| File | Istruzioni | Rami | Funzioni | Righe |
+| --- | ---: | ---: | ---: | ---: |
+| `app/utenze/[id]/page.tsx` | 530/530 | 441/441 | 169/169 | 489/489 |
+| `app/utenze/[id]/document-row.tsx` | 29/29 | 26/26 | 16/16 | 26/26 |
+| `lib/utenze-document-classification.ts` | 13/13 | 20/20 | 5/5 | 11/11 |
+
+I test attraversano la pagina per verificare form e payload API, filtri,
+visura e interazioni tra comandi documento e anteprima. La suite della
+classificazione controlla categorie, priorità e soglie di confidenza.
+Le richieste concorrenti dell’anteprima mantengono il comportamento
+precedente, documentato nel registro del dominio Utenze.
+
+La suite unitaria frontend completa supera 5780 test in 371 file. Passano
+anche i 18 smoke test, i 270 test del tooling di qualità, il typecheck
+dell’app e delle suite Utenze modificate e la build Next di produzione.
+ESLint sui file del ciclo passa senza segnalazioni. Il lint globale riporta
+35 warning in altri file. Il controllo di complessità confronta la modifica
+con il merge-base `a0385f5d`; la baseline cambia solo per i tre file runtime.
+
+## 2026-11-23 — Apertura e chiusura dell’anteprima Utenze
+
+- Prima della modifica `openPreviewFromBlob` misura 9/8/59 e `DetailContent`
+  256/224/1703 (cognitiva/ciclomatica/righe effettive). La pagina somma
+  429/531. L’unico warning della pagina riguarda la lunghezza del caricamento.
+- I 58 test dell’anteprima passano sul codice iniziale. Verificano lo stato
+  del download durante la conversione e dopo gli errori, la revoca degli URL,
+  la chiusura con pulsante o Escape e l’ordine degli aggiornamenti tardivi.
+- `IMPROVED`. Apertura, sostituzione e chiusura condividono il ripristino
+  dello stato di anteprima. Il documento da mostrare determina la visibilità
+  della finestra e lo stato di caricamento. I convertitori e la gestione dei
+  risultati asincroni mantengono la sequenza precedente.
+- `openPreviewFromBlob` scende a 8/7/49 e rientra nelle soglie.
+  `DetailContent` scende a 255/223/1693. La pagina somma 427/530 e passa
+  da 1 a 0 warning. Restano 6 segnalazioni di errore sulla pagina.
+- I 357 test delle 16 suite Utenze passano nel checkout e sulla copia di
+  `origin/main@a0385f5d` con le cinque riduzioni precedenti. La copertura
+  della pagina raggiunge il 100% su 530 istruzioni, 441 rami, 169 funzioni
+  e 489 righe in entrambi i checkout. Passano anche il controllo TypeScript,
+  ESLint della pagina e i 18 smoke test.
+
+## 2026-11-23 — Identificativo per la visura nel Dettaglio Utenze
+
+- Prima dell’intervento `getSubjectVisuraRequestState` misura 14/9 e
+  `DetailContent` 262/224 di cognitiva/ciclomatica. La pagina somma 441/531.
+- La visura usa il codice fiscale della persona anche in una scheda mista.
+  Per l’azienda ha precedenza la partita IVA, seguita dal codice fiscale.
+  Conservare etichetta, normalizzazione, intestazione di ripiego e stato
+  disabilitato in assenza di identificativo valido.
+- `IMPROVED`. Dopo aver selezionato l’identificativo, la pagina costruisce
+  la richiesta in un solo punto e usa il tipo già esposto dalla scheda visura.
+  La funzione passa da 14/9 a 8/9 e da 29 a 13 righe effettive. Nel componente
+  la cognitiva passa da 262 a 256 e nell’intero file da 441 a 429. La
+  ciclomatica resta rispettivamente 224 e 531, con 168 callable, 6 errori
+  e 1 warning sulla pagina.
+- I 52 test mirati della pagina e della scheda visura passano prima della
+  modifica. Due nuovi casi verificano la diversa precedenza degli
+  identificativi aziendali tra intestazione e visura e il blocco della
+  richiesta sul soggetto misto privo di codice fiscale personale.
+- I 357 test delle 16 suite Utenze passano nel checkout e sulla copia
+  di `origin/main@a0385f5d` con le quattro riduzioni precedenti.
+  Copertura della pagina al 100% su 443 rami, 538 istruzioni, 168 funzioni
+  e 497 righe. Passano typecheck, lint dei file toccati e 18 smoke test.
+
+## 2026-11-23 — Decesso manuale nella scheda Utenze
+
+- Prima dell’intervento `handleSave` misura 19/11 e `DetailContent` 275/232
+  di cognitiva/ciclomatica. La pagina somma 469/549.
+- Il form carica data e comune di decesso anche quando la casella è
+  disattivata. Attivarla conserva entrambi i valori, disattivarla li
+  svuota. Il salvataggio invia i due valori solo nello stato deceduto
+  e rappresenta ogni campo assente con `null`.
+- `IMPROVED`. Data e comune usano la stessa lista nel caricamento, nel
+  reset e nel payload. La casella applica una sola transizione per i due
+  campi e la modalità modifica ne controlla l’abilitazione.
+- `handleSave` passa a 13/8 e rientra nelle soglie. `DetailContent` scende a
+  262/224 e la pagina a 441/531, con gli stessi 168 callable. I warning
+  della pagina scendono da 3 a 1 e gli errori restano 6.
+- I 43 test della scheda passano sul codice iniziale, inclusi i due casi
+  aggiunti per i dati parziali già presenti. Dopo la modifica passano i
+  355 test delle 16 suite Utenze sia nel checkout sia nella copia di
+  `origin/main@a0385f5d` con i tre interventi precedenti. Copertura della
+  pagina in entrambi: 443/443 rami, 544/544 statement, 168/168 funzioni,
+  504/504 righe.
+- Superati typecheck, lint dei file modificati, 18 smoke test, build Next
+  e controllo globale della complessità. Il ratchet passa in entrambi i
+  checkout rispetto al rispettivo merge-base con `origin/main`.
+  Nel report globale i warning passano da 2946 a 2944 e gli errori restano 1889.
+
+## 2026-11-23 — Riga documento nel Dettaglio Utenze
+
+- Prima della modifica il callback di `group.items.map` misura 18/18/109
+  (cognitiva/ciclomatica/LOC), `DetailContent` 292/248/1818 e la pagina
+  somma 524 di cognitiva e 607 di ciclomatica. I 91 test di anteprima e
+  mutazioni passano.
+- Perimetro: rendering della singola riga dei documenti associati. Conservare
+  la chiave ID/percorso NAS, l'ordine delle opzioni, le note opzionali,
+  l'attivazione da tastiera e il comportamento dei comandi annidati.
+  Classificazione e rimozione richiedono un ID persistito. Un documento NAS
+  senza ID resta visibile nell’elenco. Il comando Preview segnala che manca
+  l’identificativo e la selezione del tipo non produce scritture.
+- `IMPROVED`. La riga riusa le otto opzioni del caricamento manuale,
+  gestisce il clic dei pulsanti in un solo punto e mostra in ordine le
+  sole note presenti. La pagina continua a gestire le chiamate API e lo
+  stato della conferma di rimozione.
+- `DetailContent` scende a 275/232/1723 e `DocumentRow` misura 6/6/41.
+  Sommando pagina e nuovo file, la cognitiva scende da 524 a 487 e la
+  ciclomatica da 607 a 581. Gli errori passano da 10 a 6 e i warning da
+  5 a 3. Tutte le segnalazioni residue appartengono alla pagina.
+- I 353 test delle 16 suite Utenze passano sia nel checkout sia sulla
+  copia di `origin/main@a0385f5d` con le due riduzioni Utenze precedenti.
+  La pagina copre 459/459 rami e il nuovo file 26/26. Entrambi raggiungono
+  il 100% anche su istruzioni, funzioni e righe. Passano inoltre typecheck,
+  ESLint dei due file e i 18 smoke test del frontend.
+
+## 2026-11-23 — Anteprima documenti nel Dettaglio Utenze
+
+- Secondo intervento su `DetailContent`, dopo il refactoring anagrafico.
+  Prima della modifica il componente misura 304/260/1831 e
+  `openPreviewFromBlob` 11/10/73 (cognitiva/ciclomatica/LOC).
+  Il file pagina somma 538 di cognitiva e 621 di ciclomatica.
+- Perimetro: selezione e visualizzazione del formato di anteprima. Conservare
+  disponibilità del link di download durante la conversione e dopo un errore,
+  messaggi di caricamento ed errore indipendenti, sei formati, limiti sulle
+  tabelle, precedenza dei risultati asincroni, chiusura e revoca URL.
+- `IMPROVED`. Il formato rilevato viene pubblicato una sola volta, dopo
+  l'eventuale conversione di DOCX, foglio di calcolo o testo. Un unico
+  controllo di caricamento ed errore determina il formato visualizzabile.
+  Il link di download resta legato alla disponibilità dell'URL.
+- `DetailContent` scende a 292/248/1818, `openPreviewFromBlob` a 9/8/59.
+  Il file passa da 538/621 a 524/607 di cognitiva/ciclomatica, con gli stessi
+  175 callable. I warning scendono da 6 a 5 e gli errori restano 10.
+- I 58 test di anteprima passano sul codice iniziale. Dopo la modifica
+  passano i 353 test delle 16 suite Utenze. La pagina raggiunge 553/553
+  statement, 490/490 rami, 175/175 funzioni e 513/513 righe. Restano
+  coperti i casi in cui un risultato tardivo della prima richiesta arriva
+  dopo l'apertura del secondo documento.
+- Anche sulla copia di `origin/main@a0385f5d` con il primo intervento Utenze
+  applicato passano 353 test, con gli stessi contatori e build Next completata.
+  Typecheck, ESLint della pagina, 18 smoke test e ratchet globale superati.
+  Nel report complessivo restano 1893 errori e i warning passano da 2949 a
+  2948. Il componente resta sopra soglia. Un candidato per un intervento
+  successivo è il rendering delle righe documento (18 di cognitiva, 18 di
+  ciclomatica e 109 LOC).
+
+## 2026-11-23 — Dettaglio Utenze, scheda soggetto
+
+- `IMPROVED` su `743b21c1`. Per `DetailContent` cognitiva/ciclomatica/LOC
+  passano da 391/304/1908 a 304/260/1831. Il caricamento dei campi passa da
+  51/24/44 a 14/9/29, il salvataggio da 57/27/53 a 19/11/37. Sommando
+  pagina e classificazione documenti, cognitiva 729 → 549 e ciclomatica
+  723 → 637. Nel perimetro gli errori dello scanner scendono da 16 a 10
+  e i warning restano 6. La pagina è ancora sopra soglia.
+- Caricamento e salvataggio condividono l’elenco dei campi modificabili per
+  persona e azienda. I test verificano stringhe vuote, null, zeri iniziali,
+  spazi, decesso e payload dei soggetti importati senza classificazione.
+  I primi nove casi sul runtime originale portavano i rami da 480/614 a
+  518/614. La candidata anagrafica isolata aveva ancora 95 rami scoperti.
+- Sul perimetro esteso si verificano ricerca, ordinamento e filtri documenti,
+  ultima visura, richieste embedded, conferma di una visura dopo un cambio
+  soggetto, registro attività, metadati, NAS, pagamenti e risposta ANPR
+  tardiva. I valori predefiniti di categoria, priorità ed etichetta dei
+  documenti sono verificati anche in assenza dei metadati di classificazione.
+- La scheda crea i gestori solo quando esistono i dati necessari. La
+  cancellazione richiede un documento persistito e la password. L’anteprima
+  conserva il nome del file; il riconoscimento del formato usa la funzione
+  condivisa. Il gestore Escape mantiene la precedenza dell’anteprima quando
+  entrambe le modali sono aperte.
+- Vitest/V8 con le 16 suite Utenze copre l’intera pagina (564 statement,
+  505 rami, 175 funzioni, 524 righe) e il modulo classificazione (13, 20,
+  5 e 11). Soglie ed esclusioni restano quelle del repository. I test NAS
+  attendono il ritorno in sola lettura prima di riaprire la modifica,
+  riprendendo le attese già presenti su `origin/main`.
+- Passano i 353 test Utenze nel checkout e su una copia di
+  `origin/main@a0385f5d`, con gli stessi contatori V8. Verificati anche
+  i 18 smoke test, i 270 test del tooling, ESLint sui file toccati, typecheck
+  del progetto e delle suite modificate e build Next di produzione isolata.
+  Il ratchet globale contro il merge-base è passato in entrambi i checkout.
+  Il report di lavoro ora conta 1893 errori e 2949 warning su 1965 file.
+- Baseline rigenerata su `origin/main` dopo il ratchet. Le sole voci file
+  e callable cambiate sono la pagina e il nuovo modulo di classificazione.
+  Il checkout di lavoro conserva la sua baseline storica e le modifiche
+  concorrenti. Il grafo del frontend è stato aggiornato con pruning.
+## 2026-11-23 — Audit globale e filtri giorno nella matrice Presenze
+
+- Checkout `743b21c1` con le riduzioni Bonifica e Operazioni già presenti.
+  Report AST completo: 1963 file, 22641 callable, 1900 segnalazioni error e
+  2951 warning, zero errori di parsing. I primi tre callable per cognitiva
+  sono dettaglio Utenze (391), anomalie Catasto (390) e Presenze giornaliere
+  (360). I primi tre file per somma delle cognitive sono il repository Tributi
+  (1335), Presenze giornaliere (1047) e il servizio terreni Capacitas (985).
+- Gate preliminari sui tre massimi, con Vitest/V8 e le suite che montano le
+  pagine: dettaglio Utenze 83,33% statement e 78,17% rami, anomalie Catasto
+  96,74% e 89,92%, Presenze giornaliere 100% su statement, rami, funzioni e
+  righe (1039/1109/309/857 elementi). Le due soglie UI sotto il 100% sono
+  fallite sul codice iniziale. Per Tributi 210 test verdi e coverage del file
+  1822/1822 statement, 686/686 rami. Il riepilogo Tributi (54/39) resta
+  candidato per il maggior debito aggregato del repository.
+- Scelto il massimo callable fra i tre con copertura completa:
+  `PresenzeGiornalierePage` (360/316, 1945 LOC). Slice limitata ai due
+  pulsanti di filtro giornaliero: conteggi positivi, ordine anomalie/richieste,
+  testi, colori, cambio giorno/categoria, deselezione, focus DOM e segnaposto.
+- `IMPROVED`. La pagina delega a `DayFocusButtons` la visualizzazione
+  dei conteggi e il toggle del filtro. Nel callable principale cognitiva
+  360 → 347, ciclomatica 316 → 303, LOC 1945 → 1901. Sommando pagina e
+  componente, cognitiva 1047 → 1022, ciclomatica 1191 → 1168, LOC
+  2801 → 2792. Il nuovo componente è sotto tutte le soglie. Nel report
+  globale cambiano solo i due file: error 1900 → 1899, warning 2951 → 2949.
+- 503 test Presenze passati, inclusa la conservazione del nodo DOM e del
+  focus da tastiera quando scompare il pulsante adiacente. Coverage completa
+  su tutti e due i file: 1037 statement, 1087 rami, 311 funzioni, 855 righe.
+  Typecheck, 18 smoke test, 270 test del tooling e lint superati. Il lint
+  della pagina conserva tre warning già presenti prima. Build Next di
+  produzione completata su `origin/main@a0385f5d` con la slice isolata.
+- Ratchet sull'intero scope superato contro il merge-base sia nel checkout
+  storico sia su origin/main. Il confronto con soli due file aveva associato
+  per nome `isSelected` al callable del modulo Poste escluso dalla scansione.
+  Nel confronto completo entrambi i file sono presenti e i finding sono zero.
+  Grafo frontend ricostruito con pruning dei simboli rimossi.
+- Baseline rigenerata esplicitamente nella copia isolata di origin/main con
+  Python 3.11.15: cambiano le metriche di pagina e componente. La baseline
+  storica del checkout condiviso rimane intatta.
+
+### Priorità dal report globale del 2026-11-23
+
+Checkout `743b21c1`, con Bonifica e Operazioni già ridotti. Prima della
+slice Presenze, lo scanner ha misurato 1963 file e 22641 callable.
+Nel frontend i tre massimi per funzione sono `DetailContent` (391 cognitiva,
+304 ciclomatica), `CatastoAnomaliePageContent` (390/342) e
+`PresenzeGiornalierePage` (360/316). Nel backend il massimo è
+`fuel_analytics` (217/148), nel worker `run_autodoc_sync_job_by_id` (122/46).
+
+| File con maggior debito cumulato prima della slice | Somma cognitiva | Segnalazioni error |
+| --- | ---: | ---: |
+| `backend/app/modules/ruolo/tributi_repositories.py` | 1335 | 58 |
+| `frontend/src/app/presenze/giornaliere/page.tsx` | 1047 | 11 |
+| `backend/app/services/elaborazioni_capacitas_terreni.py` | 985 | 42 |
+| `frontend/src/features/organigramma/organigramma-workspace.tsx` | 831 | 32 |
+| `frontend/src/app/catasto/anomalie/page.tsx` | 794 | 11 |
+
+Per anomalie Catasto la copertura misurata nell’audit era 89,92% dei rami.
+
+## 2026-11-17 — Fallback intenti Wiki
+
+- Turno precedente `PROGRESS` per caratterizzazione e candidato autosync
+  rifiutato. Unico hotspot attuale `classify_intent` in
+  `wiki/services/intent_classifier.py`, HEAD `743b21c1`; WIP precedenti
+  verificati via hash e file target libero. Graphify Wiki sui chiamanti
+  question_router/orchestrator consultato prima della modifica.
+- `IMPROVED`: cognitive/cyclomatic/LOC `15/13/16 -> 11/10/14`, due Warning
+  diventano uno. Rimossi solo live_score>0 implicato da live_score>docs_score
+  e l'ultimo if docs_score>0 che restituisce lo stesso valore del fallback.
+- Prova: tutti i punteggi sono somme di unita, quindi interi non negativi.
+  Priorita overview/logic/live/docs, tie, bonus identificatori, ordine regex,
+  normalizzazioni e propagazione errori invariati. Nessun helper o pattern
+  cambiato, nessun aumento PRIMARY; nesting 1, parametri 1, callable 1 invariati.
+- File cognitiva `15 -> 11`, cyclomatic `13 -> 10`, decisioni `12 -> 9`,
+  LOC `130 -> 128`. Error 0 invariati, Warning `2 -> 1`; resta cyclomatic 10,
+  soglia inclusiva. Nessuna nuova violation o debito trasferito.
+- 101 test PASS prima/dopo, inclusi 23 nuovi e quattro API chat selezionate,
+  router e orchestrator. Full-file 100% statement/branch: `25/25 e 10/10 ->
+  23/23 e 8/8`, zero esclusioni/missing/partial/failure/error/skip.
+- 10.000 differenziali equivalenti per risultati, trace delle regex e
+  normalizzazioni, errori iniettati. AST prefisso, costanti/pattern/import e
+  return conservati; tre mutanti in memoria respinti: tie live 1.423 casi,
+  priorita logic rimossa 2.157, fallback live 1.897.
+- Prima verifica Ruff/lint FAIL per RUF001 gia presente nell'apostrofo
+  tipografico del pattern italiano. Aggiunta motivazione puntuale RUF001 per
+  conservare il pattern identico, nessun ignore largo o cambio regex.
+  Ruff runtime/test, format test nuovo, lint-backend finale 272 file e
+  diff-check PASS. Primo log fallito conservato, non dichiarato PASS.
+- Ratchet scoped origin/main prima/dopo PASS, merge-base `686e529e`;
+  globale exit 2 soltanto per ambiguous_identity Tributi useEffect[0]<callback>,
+  dieci candidati preesistenti. Baseline/eccezioni/matcher/report condivisi
+  intatti; nessun sync/verify baseline o PASS globale dichiarato.
+- Snapshot completo 1.963 file e 22.649 callable invariati, Error 1.888
+  invariati, Warning `2.939 -> 2.938`; zero parse/exception error e solo
+  intent_classifier.py cambia nelle metriche. Graphify Wiki AST 125/125,
+  1.051 nodi/2.447 archi; passaggio finale solo commento senza cambi topologia.
+- Evidenze `WIKI_INTENT_FALLBACK_2026-11-17.md`, artefatti
+  `/tmp/gaia-wiki-intent-refactor-20261117/`; Graphify platform docs e hash
+  finali nel checkpoint. Dalla ripresa 35 slice migliorative, -30 Error,
+  -35 Warning e -246 cognitiva aggregata tool. Singola slice conclusa.
+- Peer Communications informato della slice e dei WIP Network/Search/Wiki;
+  sta preparando audit main e deve usare checkout dedicato per preservarli.
+  Nessun cambio HEAD/branch, commit/push/merge/deploy da questo thread.
+  Prossima continuazione: riallineare ownership prima di una nuova slice;
+  programma generale ancora aperto.
+
+## 2026-11-17 — Finestre notturne autosync: NO_SAFE_CHANGE
+
+- Turno precedente `PROGRESS`. Unico hotspot `window_context` in
+  `elaborazioni/autosync_windows.py`, HEAD `743b21c1`; hash WIP precedenti
+  verificati, nessuna modifica concorrente nel file. Orientamento Graphify
+  backend sui chiamanti scheduler completato.
+- Prima e finale cognitive/cyclomatic/LOC/nesting `15/8/14/3`, un Warning
+  cognitive. Candidato con guardia anticipata sui diurni non corrispondenti:
+  `13/8/15/2`, senza helper o nuove decisioni. Ratchet scoped exit 1 per
+  `legacy_metric_regression`, LOC 14 -> 15. Candidato scartato, runtime
+  ripristinato byte per byte; nessuna compressione artificiale per aggirare il gate.
+- Invarianti: intervalli ordinati, prima corrispondenza, start incluso/end
+  escluso, start=end sempre attivo, data ciclo precedente dopo mezzanotte,
+  parsing e propagazione errori invariati. Aggiunti 28 test; suite con i test
+  esistenti: 66 PASS prima, sul candidato e dopo il ripristino. Coverage
+  full-file originale/finale 15/15 statement e 10/10 branch, 100%, nessuna
+  esclusione/missing/partial. Candidato 16/16 e 10/10, anch'esso 100%.
+- 10.032 differenziali original/candidato equivalenti; prefisso, primo match,
+  azioni notturne e return finale con AST invariato. Tre mutanti in memoria
+  respinti da 3.949/467/1.656 casi. Evidenze riferite al candidato rifiutato,
+  non a una riduzione runtime ammessa. Script riproducibile sullo snapshot congelato.
+- Finale: ratchet scoped PASS, Ruff/format nuovo test, lint-backend 270 file
+  e diff-check PASS. Graphify backend dopo ripristino: AST 1.073/1.073,
+  topologia invariata. Ratchet globale e Graphify platform docs nel checkpoint
+  finale. Baseline/eccezioni/matcher/report condivisi e altri WIP intatti.
+- Metriche globali finali invariate: 1.963 file, 22.649 callable, 1.888 Error,
+  2.939 Warning. Nessuna riduzione conteggiata: restano 34 slice migliorative,
+  -30 Error, -34 Warning e -242 cognitiva aggregata tool dalla ripresa.
+- `NO_SAFE_CHANGE` runtime e `TEST_ONLY` consegnato. Rapporto
+  `AUTOSYNC_WINDOWS_2026-11-17.md`; artefatti
+  `/tmp/gaia-autosync-windows-refactor-20261117/`. Nessun secondo hotspot,
+  commit/push/merge/deploy; programma generale ancora aperto. Prossima
+  continuazione: selezionare un hotspot diverso con ownership libera.
+
+## 2026-11-17 — Punteggio ricerca operativa
+
+- Unico hotspot `_score` in `backend/app/modules/search/service.py`, HEAD
+  `743b21c1`; ownership Search libera confermata dal peer Communications.
+- `IMPROVED`: `_score` cognitive/cyclomatic/LOC/nesting `28/12/16/5 ->
+  3/4/6/1`; `_score_value` `9/9/13/1`, nessuna violation nuova. Due Error
+  e un Warning eliminati. Separati punteggio del singolo valore e massimo,
+  senza cambiare query SQL, ordinamento, autorizzazioni o risultati API.
+- Invarianti: query.lower prima dell'iterazione, normalizzazione dei valori,
+  precedenza exact/prefix/substring/tokens, fallback 40, consumo completo
+  anche dopo score 100 e propagazione errori. `max(best, 0)` nei casi senza
+  match conserva l'intero non negativo accumulato; nessun ritorno anticipato.
+- 62 test PASS prima/dopo, di cui 55 nuovi; API esistenti invariate. Servizio
+  full-file 100% statement/branch: `104/104 e 38/38 -> 107/107 e 38/38`,
+  zero esclusioni, missing, partial, failure, error o skip.
+- 10.000 differenziali equivalenti inclusi trace normalizzazione/confronti,
+  iteratori ed errori. Tre mutanti solo in memoria respinti: exact abbassato
+  (389 divergenze), any al posto di all (1.127), ritorno anticipato (659).
+  Altre 11 funzioni, import e stato modulo con AST identico.
+- File cognitive `59 -> 43`, cyclomatic `49 -> 50`, callable `12 -> 13`:
+  decisioni aggregate `37 -> 37`. LOC `376 -> 383` include wrapping import
+  richiesto da Ruff; nessun debito trasferito. Error `4 -> 2`, Warning `1 -> 0`;
+  restano solo LOC di `_search_utenze` (101) e `_search_catasto` (168).
+- Ruff runtime/test, format nuovo test, lint-backend (269 file) e diff-check
+  PASS. Ratchet scoped origin/main prima/dopo PASS, merge-base `686e529e`.
+  Globale exit 2 soltanto per ambiguous_identity Tributi useEffect[0]<callback>,
+  dieci candidati preesistenti. Baseline/eccezioni/matcher/report condivisi
+  intatti: nessun sync baseline, baseline-verify o PASS globale dichiarato.
+- Snapshot completo 1.963 file, callable `22.648 -> 22.649`, Error
+  `1.890 -> 1.888`, Warning `2.940 -> 2.939`; zero parse/exception error.
+  Solo Search cambia nelle metriche; hash altri WIP e runtime precedenti
+  verificati invariati. Graphify backend: AST 1.073/1.073, 11.640 nodi,
+  28.908 archi; HTML omesso automaticamente per dimensione del grafo.
+- Evidenze in `SEARCH_SCORING_2026-11-17.md`, artefatti isolati in
+  `/tmp/gaia-search-score-refactor-20261117/`. Graphify platform docs e hash
+  finali registrati nel checkpoint finale. Nessun commit/push/merge/deploy.
+- Dalla ripresa 34 slice migliorative: -30 Error, -34 Warning, -242 cognitiva
+  aggregata tool. Singola slice conclusa, programma generale ancora aperto;
+  prossima azione review e selezione di un altro hotspot alla continuazione.
+
+## 2026-11-17 — Catena fallback discovery Network
+
+- Turno precedente progresso. Singolo hotspot `discover_hosts` in services.py,
+  HEAD `743b21c1`; runtime precedenti e altri WIP preservati. Graphify query
+  sui chiamanti e sulle sonde prima della modifica.
+- Prima cognitive/cyclomatic/LOC `14/12/27`, un Warning cyclomatic.
+  Candidato `10/10/22`: selezione della prima sonda ARP/ordinaria distinta,
+  tratto successivo Scapy/fallback locale condiviso. Nessun helper nuovo.
+  Il Warning resta perche la soglia inclusiva e 10: non dichiararlo eliminato.
+- Invarianti: risoluzione default e validazione prima delle sonde, ARP solo
+  per scan_type="arp", ordine chiamate, argomenti, identita dei risultati,
+  singola valutazione truthiness per risultato e propagazione errori.
+- `IMPROVED`: file cognitiva `618 -> 614`, cyclomatic `472 -> 470`,
+  decisioni `404 -> 402`, callable 68 invariati, LOC `1.446 -> 1.441`.
+  Error 17 e Warning 10 invariati; nessun trasferimento o nuova violation.
+  Riduzione di complessita e duplicazione, non di finding in questa slice.
+- Prima/dopo 1.290 test Network PASS, 42 nuovi, zero failure/error/skip.
+  Full-file services.py statement/branch 100%: prima 802/802 e 282/282,
+  dopo 796/796 e 278/278. Zero missing/partial; dieci righe legacy degli
+  import opzionali escluse restano identiche, nessuna nuova esclusione.
+- 4.000 differenziali equivalenti per identita risultato, default/validazione,
+  chiamate/argomenti, truthiness/errori/cause. Prova AST: i due suffissi
+  originali identici diventano un solo suffisso invariato; prefisso e prime
+  sonde invariati. Altre 67 funzioni/import/stato modulo con AST identico.
+- Tre mutanti in memoria respinti: selettore ARP invertito 35 failure,
+  presenza al posto truthiness 38, Scapy saltato 24; zero error/skip.
+  Ruff runtime/test, format nuovo test, lint-backend e diff-check PASS.
+- Ratchet scoped origin/main prima/dopo PASS, merge-base `686e529e`;
+  globale exit 2 solo ambiguous_identity Tributi useEffect[0]<callback>,
+  dieci candidati preesistenti. Nessun PASS globale o sync/verify baseline.
+- Report completi isolati 1.963 file, 22.648 callable, Error 1.890 e Warning
+  2.940 invariati. Solo services.py cambia, zero parse/exception error.
+  Hash altri WIP/runtime precedenti, baseline/eccezioni/matcher/report
+  condivisi verificati invariati; finale runtime identico al candidato.
+- Graphify Network Make 496 nodi/1.240 archi; platform docs e verifica chunk/
+  warning nel checkpoint finale. Rapporto `NETWORK_DISCOVERY_CHAIN_2026-11-17.md`,
+  artefatti `/tmp/gaia-network-discovery-chain-refactor-20261117/`.
+- Dalla ripresa 33 slice migliorative: -28 Error, -33 Warning e -226 cognitiva
+  aggregata tool. Singola slice conclusa, nessun commit/push/merge/deploy;
+  goal generale attivo. Prossima azione review e selezione alla continuazione.
+
+## 2026-11-17 — Classificazione OS da porte Network
+
+- Turno precedente progresso. Unica slice runtime prevista:
+  `_guess_operating_system` in services.py, HEAD `743b21c1`; altri WIP,
+  baseline e slice precedenti preservati. Graphify usato per impact analysis.
+- Prima cognitive/cyclomatic/LOC/nesting `11/10/13/1`, un Warning cyclomatic;
+  file cognitive 620, cyclomatic 474, decisioni 406, callable 68, LOC 1.448.
+  Raggruppare i due casi porta 445 sotto un solo controllo; priorita RDP,
+  combinazione SMB+SSH, SMB, SSH, HTTP/HTTPS e fallback invariati.
+- `set(open_ports)` resta prima di ogni decisione: consumo completo,
+  duplicati, iteratori ed errori di materializzazione invariati. Il set locale
+  di porte non cambia durante la classificazione; il secondo controllo 445
+  era ridondante. Nessun helper o modifica ai chiamanti.
+- `IMPROVED`: target `9/8/11/1`, nessun helper; file cognitiva `620 -> 618`,
+  ciclomatica `474 -> 472`, decisioni `406 -> 404`, callable 68 invariati,
+  LOC `1.448 -> 1.446`. Error 17 invariati, Warning `11 -> 10`; target sotto
+  tutte le soglie, nessun debito trasferito. Esplorazioni SNMP e inference
+  rimaste soltanto in /tmp, nessun loro candidato applicato al runtime.
+- 1.248 test Network PASS prima/dopo, 80 nuovi, zero failure/error/skip.
+  Tutte le 64 combinazioni delle sei porte con ordine, duplicati e varie
+  forme iterable; generatori che falliscono e materializzazione completa.
+  Full-file services.py 100% statement/branch: `804/804 e 284/284 -> 802/802
+  e 282/282`, zero missing/partial, dieci esclusioni legacy invariate.
+- 10.000 differenziali equivalenti per risultato/errori e trace iteratore;
+  AST delle altre 67 funzioni/import/stato modulo invariato. Quattro mutanti
+  in memoria respinti: precedenza RDP 16 failure, SMB+SSH invertito 19,
+  HTTPS ignorato 2, materializzazione rimossa 37; zero error/skip.
+- Ruff runtime/test, format nuovo test, lint-backend e diff-check PASS.
+  Ratchet scoped origin/main prima/dopo PASS, merge-base `686e529e`;
+  globale exit 2 solo ambiguous_identity Tributi useEffect[0]<callback>,
+  dieci candidati preesistenti. Nessun PASS globale o sync/verify baseline.
+- Report completi isolati 1.963 file e 22.648 callable invariati; Error
+  1.890 invariati, Warning `2.941 -> 2.940`. Solo services.py cambia,
+  zero parse/exception error. Altri WIP, baseline/soglie/eccezioni/matcher e
+  report condivisi preservati, hash verificati; runtime finale=candidato.
+- Graphify Network Make 496 nodi/1.240 archi; platform docs e verifica chunk/
+  warning nel checkpoint finale. Rapporto `NETWORK_OS_PORTS_2026-11-17.md`,
+  artefatti `/tmp/gaia-network-os-ports-refactor-20261117/`.
+- Dalla ripresa 32 slice migliorative: -28 Error, -33 Warning e -222 cognitiva
+  aggregata tool. Singolo hotspot concluso, nessun commit/push/merge/deploy;
+  goal generale attivo. Prossima azione review e selezione alla continuazione.
+
+## 2026-11-17 — Decodifica valori Syslog Sophos
+
+- Turno precedente progresso; nuovo singolo hotspot sul parser in sophos.py,
+  prima pulito contro HEAD `743b21c1`. Ownership Network confermata dal peer;
+  altri WIP e slice precedenti preservati. Nessun intervento Communications.
+- Prima parser cognitive/cyclomatic/LOC/nesting `14/7/11/4`, un Warning
+  nesting. File cognitiva 121, ciclomatica 100, decisioni 85, callable 15,
+  LOC 303. Estrazione della sola decodifica di un valore con guardia precoce:
+  conservare slice delle virgolette, shlex, fallback solo ValueError, errori,
+  ordine dei campi e ultimo valore per chiavi duplicate. Nessun cambio regex.
+- Prima runtime: suite Network 1.168 PASS, zero failure/error/skip;
+  22 test nuovi rieseguiti dopo aggiunta asserzione ramo Warning. Coverage
+  completa sophos.py 165/165 statement e 54/54 branch, zero esclusioni.
+  Prima misura senza nuovo test 86%; misura intermedia 99% conservata.
+- Una fixture iniziale senza log_type falliva per il comportamento previsto
+  del prefisso (primo token hostname): corretta prima del runtime. Esecuzione
+  isolata richiede registrazione modelli via Base, aggiunta al nuovo test.
+  Log tentativi conservati; nessuna failure runtime nuova non spiegata.
+- `IMPROVED`: parser `1/2/5/1`, helper `7/6/7/2` sotto soglia. Ruff I001 e
+  UP017 preesistenti richiedono import ordinati e alias datetime.UTC identico
+  timezone.utc. File cognitiva `121 -> 115`, ciclomatica `100 -> 101` per
+  callable `15 -> 16`, decisioni 85 invariate; LOC `303 -> 309` incluso
+  wrapping import. Error 5 invariati, Warning `4 -> 3`, nessun debito trasferito.
+- Dopo: 1.168 test Network PASS, zero failure/error/skip, full-file sophos.py
+  165/165 statement e 54/54 branch 100%, zero esclusioni/missing/partial.
+  10.000 messaggi differenziali equivalenti per valori, ordine ed eccezioni;
+  altre 14 funzioni AST identico, caller ricostruito col blocco originale.
+  Quattro mutanti in memoria respinti: no decode 10 failure, catch Exception
+  2, valori non quotati troncati 7, fallback rimosso 2; zero error/skip.
+- Ruff runtime/test, format test nuovo, lint-backend e diff-check PASS.
+  Ratchet scoped origin/main prima/dopo PASS, merge-base `686e529e`;
+  globale exit 2 solo ambiguous_identity Tributi useEffect[0]<callback>,
+  dieci candidati, finding preesistente. Nessun PASS globale/sync/verify baseline.
+- Report completi isolati 1.963 file, callable `22.647 -> 22.648`, Error
+  1.890 invariati, Warning `2.942 -> 2.941`. Solo sophos.py cambia, zero
+  parse/exception error. Hash WIP estranei, runtime precedenti, baseline,
+  eccezioni, matcher e report condivisi verificati invariati.
+- Graphify Network Make 496 nodi/1.240 archi; platform docs e verifica chunk/
+  warning nel checkpoint finale. Rapporto `NETWORK_SYSLOG_VALUES_2026-11-17.md`,
+  artefatti `/tmp/gaia-network-syslog-unquote-refactor-20261117/`.
+- Dalla ripresa 31 slice migliorative: -28 Error, -32 Warning e -220 cognitiva
+  aggregata tool. Nessun secondo hotspot, commit/push/merge/deploy; goal
+  generale attivo. Prossima azione review e selezione alla continuazione.
+
+## 2026-11-17 — Diff snapshot Network
+
+- Ripresa dal candidato e dalla suite gia avviata, HEAD `743b21c1`;
+  ownership limitata a `_build_diff` in services.py e al nuovo
+  `test_network_scan_diff.py`. Altri WIP, Communications e baseline preservati.
+- Prima: cognitive/cyclomatic/LOC/nesting `22/14/24/2`, due Warning.
+  File cognitiva 633, ciclomatica 481, 68 callable e LOC 1.448.
+  Suite Network prima: 1.146 PASS, zero failure/error/skip; services.py
+  full-file 804/804 statement e 284/284 branch, dieci righe legacy degli
+  import opzionali escluse come prima. Ratchet scoped origin/main PASS.
+- Slice: rimuovere tre guardie ridondanti. Le chiavi sono l'unione delle
+  mappe, i valori sono snapshot non-None; un elemento None viene rifiutato
+  da `_snapshot_key` prima del ciclo. Conservare last-write-wins, ordinamento
+  chiavi/categorie, identita oggetti, accessi, confronti ed eccezioni.
+- `IMPROVED`: target `9/7/24/2`, nessun helper o nuova callable;
+  file cognitiva `633 -> 620`, ciclomatica `481 -> 474`, decisioni
+  `413 -> 406`, callable 68 e LOC 1.448 invariati. Error 17 invariati,
+  Warning `13 -> 11`; target sotto tutte le soglie, nessun debito trasferito.
+- Dopo: 1.146 test PASS inclusi 15 nuovi, zero failure/error/skip;
+  servizi full-file 804/804 statement e 284/284 branch, 100%, esclusioni
+  legacy invariate. 4.000 confronti differenziali equivalenti per duplicati,
+  priorita MAC, identita, ordine payload/risultati, confronti ed errori.
+  AST delle altre 67 funzioni/import/stato modulo invariato.
+- Ruff runtime/test, format test nuovo, lint-backend e diff-check PASS;
+  ratchet scoped origin/main prima/dopo PASS, merge-base `686e529e`.
+  Peer Codex conferma ownership invariata e nessuna sovrapposizione Network;
+  audit storico distinto, Communications chiuso. Altri WIP preservati.
+- Graphify Network Make aggiornato, nessuna variazione topologica. Rapporto
+  `NETWORK_SCAN_DIFF_2026-11-17.md`; artefatti e verifiche globali finali in
+  `/tmp/gaia-network-scan-diff-refactor-20261117/`.
+- Report completi isolati prima/dopo: 1.963 file, 22.647 callable,
+  Error 1.890 invariati, Warning `2.944 -> 2.942`. Solo services.py cambia;
+  zero parse/exception error. Ratchet globale exit 2 per il finding Tributi
+  preesistente `useEffect[0]<callback>` ambiguous_identity, dieci candidati;
+  nessun PASS globale o sync/verify baseline. Baseline/soglie/eccezioni/
+  matcher/report condivisi intatti. Graphify docs verificato nel checkpoint.
+- Dalla ripresa 30 slice migliorative: -28 Error, -31 Warning e -214 cognitiva
+  aggregata tool. Nessun secondo hotspot, commit/push/merge/deploy; goal
+  generale attivo. Prossima azione: review della singola slice conclusa.
+
+## 2026-11-17 — Meta refresh HTTP Network
+
+- Prosecuzione dopo scan history conclusa; una sola unita su
+  `_resolve_http_metadata` di services.py, inizialmente pulito contro HEAD
+  `743b21c1`. Altri WIP, audit peer storico e report condivisi preservati.
+- Prima cognitive/cyclomatic/LOC/nesting `44/20/57/5`, tre Error e un Warning;
+  file cognitiva 644, decisioni 415, LOC 1.451 gia in debito.
+- `_follow_http_meta_refresh` conserva GET/status/text e fallback Exception;
+  selezione dichiarativa HTTP/HTTPS con identico ordine membership, eliminata
+  guardia lista vuota ridondante al return finale. Client/with/except esterni,
+  User-Agent/TLS/timeout, URL, soglia500, stato risposta/body parziale, parse
+  dopo close e prima risposta valida anche vuota invariati. Contratto del
+  Client.__exit__ installato verificato: cleanup non sopprime gli errori.
+- `IMPROVED`: wrapper `44/20/57/5→28/15/45/3`, helper `5/4/9/2` con quattro
+  parametri, sotto soglia. File cognitiva 644→633, ciclomatica 482→481,
+  callable 67→68, decisioni 415→413, LOC 1.451→1.448, densita
+  0,776017→0,769337. Error file/callable 18→17, Warning 14→13: rimossi nesting
+  Error e LOC Warning del target; restano Error cognitive/cyclomatic nel target
+  e LOC file legacy. Nessuna nuova violation o debito trasferito all'helper.
+- Intera suite Network prima/dopo 1.131 test PASS, inclusi 27 nuovi, zero
+  failure/error/skip. Runtime full-file statement/branch 100% secondo la
+  configurazione esistente: prima 807/807 e 290/290, dopo 804/804 e 284/284,
+  zero missing/partial. Dieci righe legacy degli import opzionali gia escluse
+  restano identiche; nessuna nuova esclusione/configurazione. Test esistenti intatti.
+- 4.000 differenziali equivalenti per risultato, richieste/parametri/ordine,
+  cleanup client, risposta/body parzialmente aggiornati, parse, iterazione
+  porte, Exception/BaseException. Sessantacinque altre funzioni top-level e
+  import/stato modulo invariati. Espansione helper, equivalenza dei candidati
+  letterali ordinati e guardia lista vuota ricostruiscono l'AST originale.
+- Sei mutanti in memoria respinti dai nuovi test, zero collection error/skip:
+  status500 accettato (2 failure), cancellazione soppressa (2), risposta non
+  sostituita (5), HTTPS anticipato (12), porte consumate senza httpx (1),
+  pagina vuota valida che tenta il secondo schema (1). Nessun mutante su disco.
+- Ruff runtime/test, format nuovo test, lint-backend 262 file e diff-check PASS.
+  Ratchet scoped origin/main prima/dopo PASS, merge-base `686e529e`; globale
+  exit 2 sulla stessa ambiguita Tributi useEffect[0]<callback>, dieci candidati,
+  presente prima della slice (audit peer HEAD0/WIP2). Baseline/scope/soglie/
+  eccezioni/matcher/report condivisi intatti; nessuna sync/verify o PASS globale.
+- Report completi isolati 1.963 file, callable 22.646→22.647, Error
+  1.891→1.890, Warning 2.945→2.944. Solo services.py cambia, zero parse/exception
+  error; before identico al completo finale scan history precedente.
+- Graphify Network Make aggiornato: 495 nodi/1.238 archi; platform docs e
+  verifica chunk/warning nel checkpoint finale. Rapporto
+  `NETWORK_HTTP_REFRESH_2026-11-17.md`; artefatti
+  `/tmp/gaia-network-http-refresh-refactor-20261117/`.
+- Dalla ripresa 29 slice migliorative: −28 Error, −29 Warning, −201 cognitiva
+  aggregata tool. Singolo hotspot concluso, nessun secondo hotspot, commit/
+  push/merge/deploy. Prossima azione review e nuova selezione alla continuazione;
+  goal generale attivo.
+
+## 2026-11-17 — Cronologia scansioni condivisa Network
+
+- Turno precedente progresso: job telemetry concluso, hash verificati.
+  Singola responsabilita: mapping dei sette campi scan history, quattro copie
+  identiche in helpers/devices.py, helpers/tracking.py e helpers/inference.py.
+  HEAD `743b21c1`; devices/inference prima puliti, tracking con slice precedenti
+  verificate. Ownership Network libera; altri WIP e audit peer storico preservati.
+- `_serialize_scan_history` ora condivide list comprehension e mapping ordinato.
+  Fallback `scan_history or []` soltanto nel device, assenza negli altri,
+  query e limit=8 nel punto originale, ordine iterator/getter/chiavi, riferimenti,
+  duplicati ed errori invariati. Nessuna query, cache o coercizione aggiunta.
+- `IMPROVED`: quattro comprehension fisiche diventano una; cognitiva aggregata
+  tre file 373→364, ciclomatica 290→287, callable 40→41, decisioni 250→246,
+  LOC 1.029→1.005. Il motore include ensure_candidate anche nel padre:
+  contando solo owner disgiunti, cognitiva 336→330 e decisioni 227→224.
+  Entrambe le letture migliorano, nessuna riduzione solo apparente da overlap.
+- Helper `1/2/13/0` cognitive/cyclomatic/LOC/nesting, un parametro e zero
+  violation. Device serializer `7/8/55→6/7/44`, tracked serializer
+  `7/8/39→6/7/28`; inferred ARP `27/15/98→25/14/87`. Error 9→8, Warning 5
+  invariati: rimosso LOC Warning device, cyclomatic ARP da Error a Warning;
+  nessun debito nel nuovo helper. Restano i finding legacy nell'inferenza.
+- Prima/dopo runtime: 1.104 test Network PASS, inclusi 24 nuovi, zero failure/
+  error/skip. Full-file statement/branch 100% per tutti i tre runtime: prima
+  456/456 e 182/182, dopo 459/459 e 182/182. Zero esclusioni/missing/partial;
+  nessun test esistente modificato o indebolito, nessuna nuova failure applicativa.
+- 4.000 confronti differenziali sui quattro punti d'uso equivalenti per mapping,
+  query/parametri/limit, iterazione/getter/chiavi, truthiness, errori e stato
+  parziale. Tutte le funzioni preesistenti dei tre moduli hanno AST identico
+  espandendo il mapper; stato modulo invariato, import estesi solo per il riuso.
+- Sei mutanti solo in memoria respinti dai nuovi test, zero collection error/
+  skip: campo rimosso (8 failure), righe invertite (2), ports copiati (2), ordine
+  campi alterato (12), None accettato nel mapper (1), iterabile materializzato
+  prima dei getter (16). Nessun mutante applicato al checkout.
+- Ruff runtime/test, format nuovo test, lint-backend 260 file e diff-check PASS.
+  Ratchet scoped origin/main prima/dopo PASS, merge-base `686e529e`; globale
+  exit 2 per la stessa ambiguita Tributi useEffect[0]<callback>, dieci candidati.
+  Blocco del delta Tributi preesistente alla slice, come da audit peer HEAD0/WIP2;
+  baseline/scope/soglie/eccezioni/matcher/report condivisi intatti, nessuna sync/verify.
+- Report completi isolati 1.963 file, callable 22.645→22.646, Error
+  1.892→1.891, Warning 2.945 invariati. Solo i tre helper autorizzati cambiano,
+  zero parse/exception error; before identico al completo finale telemetry.
+- Graphify Network Make aggiornato: 494 nodi/1.236 archi; platform docs e
+  verifica chunk/warning nel checkpoint finale. Rapporto
+  `NETWORK_SCAN_HISTORY_2026-11-17.md`; artefatti
+  `/tmp/gaia-network-scan-history-refactor-20261117/`.
+- Dalla ripresa 28 slice migliorative: −27 Error, −28 Warning, −190 cognitiva
+  aggregata del tool. Singola responsabilita conclusa, nessun secondo hotspot,
+  commit/push/merge/deploy. Prossima azione review e nuova selezione alla
+  continuazione; goal generale attivo.
+
+## 2026-11-17 — Lock del job telemetry Network
+
+- Turno precedente progresso verificato: slice creation conclusa. Una nuova
+  unita su `_run_job_wrapper` di telemetry_scheduler.py, runtime inizialmente
+  pulito contro HEAD `743b21c1`; altre slice e WIP concorrenti preservati.
+- Prima cognitive/cyclomatic/LOC/nesting `20/10/42/3`, due Warning; file
+  cognitiva 22, ciclomatica 14, callable 3, decisioni 11, LOC 85.
+- Acquisizione e rilascio advisory lock PostgreSQL separati in due helper.
+  Connessione salvata prima dell'acquisizione, cursor.close nei finally,
+  due suppress(Exception) indipendenti, raw_connection dopo factory/consume,
+  skip concorrente e messaggio, refresh prima di prune, close DB sync/awaitable
+  prima di unlock/close connessione/next generator invariati. Errori e
+  cancellazioni conservano ordine e precedenza anche durante il cleanup.
+- `IMPROVED`: wrapper `20/10/42/3→14/8/30/3`, acquire `1/2/7/1`, release
+  `1/2/9/1`, un parametro ciascuno. Tutti sotto soglia; file cognitiva 22→18,
+  ciclomatica 14→16 per callable 3→5, decisioni 11 invariate, LOC 85→92,
+  densita 0,423529→0,369565. Warning 2→0, Error 0 invariati; nessun debito
+  trasferito. Import Callable e multilinea sistemati per UP035/I001 riprodotti
+  sul sorgente originale; gli altri nodi modulo restano invariati.
+- 59 test PASS prima/dopo (56 nuovi, 3 runner piattaforma), zero failure/error/
+  skip. Runtime full-file statement/branch 100%: prima 58/58 e 16/16, dopo
+  62/62 e 16/16, zero esclusioni/missing/partial. Primo avvio dei nuovi test
+  con marker asyncio non supportato: usato anyio gia presente nel progetto,
+  backend asyncio, senza installazioni o modifiche ai gate. Nessuna nuova
+  failure applicativa; nessun test esistente cambiato o indebolito.
+- 4.000 confronti differenziali equivalenti per risultato/errori/precedenza,
+  SQL/parametri, ordine operazioni/cleanup e stato generator; include falsy/
+  truthy, DB sync/async/senza close e fino a tre errori contemporanei, inclusi
+  BaseException. AST wrapper identico espandendo i due helper e riportando il
+  return acquisizione all'assegnazione originale; altre due funzioni identiche.
+- Sei mutanti in memoria respinti dai nuovi test, zero error/skip: cursor
+  acquisizione non chiuso (19 failure), BaseException soppressa (3), unlock
+  prima del close DB (10), connessione non chiusa (28), job senza lock (8),
+  chiave lock errata (16). Nessun mutante applicato al checkout.
+- Ruff runtime/test, format nuovo test, lint-backend 258 file e diff-check PASS.
+  Ratchet scoped origin/main prima/dopo PASS, merge-base `686e529e`; globale
+  exit 2 per la stessa ambiguita Tributi useEffect[0]<callback>, dieci candidati,
+  preesistente alla slice (HEAD Tributi PASS, WIP exit 2 nell'audit peer). Baseline,
+  scope, soglie, eccezioni, matcher e report condivisi intatti; nessuna sync/verify.
+- Report completi isolati 1.963 file, callable 22.643→22.645, Error 1.892
+  invariati, Warning 2.947→2.945. Solo telemetry_scheduler.py cambia, zero
+  parse/exception error; before identico alla scansione completa precedente.
+- Graphify Network Make aggiornato: 493 nodi/1.232 archi; platform docs e
+  verifica chunk/warning nel checkpoint finale. Rapporto
+  `NETWORK_TELEMETRY_LOCK_2026-11-17.md`; artefatti
+  `/tmp/gaia-network-telemetry-lock-refactor-20261117/`.
+- Dalla ripresa 27 slice migliorative: −26 Error, −28 Warning, −181 cognitiva
+  aggregata. Audit peer dei 36 file resta storico e non certifica questa slice;
+  coordinamento chiuso, niente messaggi intermedi salvo conflitti Communications.
+  Nessun secondo hotspot, commit/push/merge/deploy; goal generale attivo.
+  Prossima azione review e nuova selezione con ownership libera alla continuazione.
+
+## 2026-11-17 — Creazione soggetti tracciati Network
+
+- Ripresa dopo checkpoint coordinato con Codex Communications: audit isolato
+  completo, 36 hash identici; ownership Network confermata. L'audit precedente
+  resta storico e non certifica questa slice. WIP Tributi/config/report intatti;
+  nessun commit/main o sincronizzazione baseline autorizzati.
+- Singolo hotspot `create_tracked_subject` in router/routes/tracking.py,
+  HEAD `743b21c1`. Runtime iniziale uguale al freeze congiunto; prima route
+  cognitive/cyclomatic/LOC/nesting `48/29/72/3`, due Error e un Warning;
+  file cognitiva 82, decisioni 58, Error 3/Warning 3.
+- `_resolve_tracking_target` separa validazione e risoluzione device/valore;
+  `_reactivate_tracked_subject` condivide aggiornamento dei metadati e
+  persistenza existing/legacy. Auth prima delle letture; SQL/parametri/ordine,
+  reconcile e due commit/refresh legacy, letture ORM, campi omessi/vuoti,
+  autore originale, nuovi soggetti e serializzazione senza activity invariati.
+- `IMPROVED`: route `48/29/72/3→13/13/42/2`; resolver `6/5/18/2` (2 parametri),
+  riattivazione `9/8/18/1` (4), entrambi sotto tutte le soglie. File cognitiva
+  82→62, ciclomatica 70→67, callable 12→14, decisioni 58→53, LOC 376→382,
+  densita 0,404255→0,337696. Error 3→1, Warning 3 invariati: la route perde
+  Warning LOC e conserva solo cyclomatic Warning, prima Error. Nessun helper
+  riceve debito; metrica obiettivo e aggregati scendono.
+- Prima del runtime e dopo: 120 test PASS (50 API, 18 helper, 20 VPN summary,
+  32 nuovi creation), zero failure/error/skip. Runtime full-file statement e
+  branch 100%: prima 177/177 e 52/52, dopo 175/175 e 50/50; zero esclusioni,
+  missing o branch parziali. Nessun test preesistente modificato o indebolito.
+- 4.000 confronti differenziali equivalenti per risultati, errori, SQL e
+  parametri, ordine letture/getter/scritture, commit/refresh e stato parziale.
+  Undici altri callable AST, dodici firme/decorator/return e gli altri nodi
+  top-level invariati. Include errori iniettati a ogni posizione e IP variabile.
+- Sei mutanti in memoria respinti dai nuovi test, zero collection error/skip:
+  primo commit legacy rimosso (7 failure), label vuoto ignorato (3), legacy
+  ricollegato al device dopo refresh (1), autore sovrascritto (9), activity
+  summary abilitato (9), normalizzazione saltata (7). Nessun mutante su disco.
+- Ruff runtime/test, format nuovo test, lint-backend 256 file e diff-check PASS.
+  Ratchet mirato origin/main PASS prima/dopo, merge-base `686e529e`; globale
+  exit 2 per Tributi useEffect[0]<callback>, dieci candidati. L'audit peer ha
+  provato HEAD Tributi PASS e delta WIP exit 2: blocco presente prima di questa
+  slice, non attribuito genericamente a main. Nessun PASS globale o sync/verify.
+- Report completi isolati: 1.963 file, callable 22.641→22.643, Error
+  1.894→1.892, Warning 2.947 invariati. Solo routes/tracking.py cambia;
+  zero parse/exception error. Report prima identico alla scansione completa
+  finale della slice precedente. Baseline/scope/soglie/eccezioni/matcher e
+  report condivisi preservati.
+- Graphify Network Make aggiornato: 491 nodi/1.228 archi; platform docs e
+  verifica chunk/warning nel checkpoint finale. Dettagli in
+  `NETWORK_TRACKING_CREATION_2026-11-17.md`; artefatti
+  `/tmp/gaia-network-create-tracking-refactor-20261117/`.
+- Dalla ripresa 26 slice migliorative: −26 Error, −26 Warning, −177 cognitiva
+  aggregata. Singolo hotspot concluso; nessun commit/push/merge/deploy o
+  secondo hotspot. Residui nel file: parametri e LOC lista, cyclomatic create
+  a Warning; goal generale attivo. Prossima azione review, poi nuova selezione
+  con ownership libera alla continuazione.
+
+## 2026-11-17 — Riepilogo VPN bypass Network
+
+- Turno precedente progresso verificato; prosecuzione su un solo hotspot,
+  `get_vpn_bypass_summary` in router/routes/tracking.py. HEAD iniziale
+  `743b21c1`, runtime inizialmente pulito. Prima cognitive/cyclomatic/LOC/
+  nesting `26/21/86/2`, tre Error; file cognitiva 96, decisioni 66.
+- Slice: separare accumulo dei contatori per soggetto e raccolta dei conteggi
+  alert, condividendo il SELECT/status ripetuto. Preservare auth/seed/lista
+  soggetti e opzioni, fallback activity con window, letture ripetute, conteggi
+  indipendenti per categoria, somma solo suspicious positivi, sei query
+  ordinate con gli stessi SQL/parametri e fallback scalar or 0, risposta/errori.
+- Candidato esterno route `1/2/36/1`; helper accumulo `7/8/15/1`, raccolta
+  alert `2/3/36/0`, query comune `2/3/7/0`, parametri rispettivamente 3/1/2.
+  Tutti sotto soglia; file cognitiva 96→82, decisioni 66→58, nessuna violation
+  trasferita. Una prima disposizione lasciava LOC warning nella route: il
+  confine delle sei query resta insieme nel collector, con contratto esplicito.
+- Prima del runtime: 88 test PASS (20 nuovi), full-file statement/branch 100%
+  (174/174 statement, 52/52 branch), zero esclusioni/missing/partial.
+  4.000 differenziali equivalenti per risposta, eccezioni, SQL/parametri,
+  letture/getter/bool/default e ordine auth/seed/soggetti/query/response.
+- Otto altri callable AST invariati; nove firme/return/decorator e nove
+  contratti route preservati. Loop equivalente dopo mapping dei contatori,
+  AST query identico espandendo il SELECT comune, campi risposta identici.
+  Artefatti `/tmp/gaia-network-vpn-summary-refactor-20261117/`.
+- `IMPROVED`: route `26/21/86/2 → 1/2/36/1`, zero violation nella route e
+  nei tre helper. File cognitiva 96→82, ciclomatica 75→70, callable 9→12,
+  decisioni 66→58, LOC 367→376, densita 0,465940→0,404255. Error 6→3,
+  Warning 3 invariati: tre Error eliminati senza trasferire debito.
+- 88 test PASS prima/dopo: 50 API, 18 helper, 20 nuovi casi; zero skip/failure/
+  error. Full-file statement/branch 100%, prima 174/174 statement e 52/52
+  branch, dopo 177/177 e 52/52; zero esclusioni, missing o branch parziali.
+  Nessun test esistente modificato o indebolito.
+- Sei mutanti in memoria respinti dai nuovi test, senza collection error o skip:
+  suspicious letto una sola volta (1 failure), categorie indipendenti saltate
+  (2), eventi contati al posto dei soggetti (1), alert chiusi inclusi (1), tipo
+  alert mancante (1), scalar None senza fallback a zero (1). Nessun mutante
+  applicato al checkout. Nessuna nuova failure applicativa; 98 warning JWT
+  preesistenti nella suite API.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base `686e529e`;
+  globale exit 2 per la stessa ambiguita Tributi useEffect[0]<callback>,
+  dieci candidati. Baseline/scope/soglie/eccezioni/matcher intatti;
+  nessuna sync/verify. Report condivisi preservati, report isolati completi
+  1.963 file, callable 22.638→22.641, Error 1.897→1.894, Warning 2.947
+  invariati; cambia solo routes/tracking.py, zero parse/exception error.
+- Ruff runtime/test, format nuovo test, lint-backend 255 file e diff-check
+  PASS. Graphify Network Make 489 nodi/1.223 archi; platform docs e verifica
+  chunk/warning nel checkpoint finale. Rapporto `NETWORK_VPN_SUMMARY_2026-11-17.md`.
+- Dalla ripresa 25 slice migliorative: −24 Error, −26 Warning, −157 cognitiva
+  aggregata. Hash delle altre slice/baseline/report preservati; modifiche
+  concorrenti Ruolo/frontend intatte. Nessun commit/push/merge/deploy o
+  secondo hotspot. Residui file: creazione tracking, parametri e LOC lista;
+  goal generale attivo.
+
+## 2026-11-17 — Policy ingestione listener Syslog Network
+
+- Prosecuzione ondate; turno precedente progresso di caratterizzazione
+  TEST_ONLY, nessuna riduzione contabilizzata. Singolo hotspot
+  `SophosSyslogListener.handle_message`, HEAD iniziale `8f65d353`;
+  runtime inizialmente pulito. Prima cognitive/cyclomatic/LOC/nesting
+  `16/10/22/2`, due Warning; file cognitiva 51, decisioni 36.
+- Slice: isolare policy/log skip/ingestione nel metodo `_ingest_message`;
+  handle_message conserva creazione sessione prima del try, except Exception,
+  logging errore prima del rollback e close nel finally. Preservare letture
+  self e policy, fallback IP, argomenti logger/ingest, ordine ed errori anche
+  quando logging, rollback o close falliscono. Worker, UDP e concorrenza intatti.
+- Candidato esterno handle `7/5/9/2`, helper `6/6/15/1` con quattro parametri
+  sotto soglia; cognitiva file 51→48, decisioni 36 invariate. Nessuna violation
+  trasferita. Caratterizzazione prima del runtime: 61 test PASS, full-file
+  statement/branch 100% (95/95 statement, 20/20 branch), zero esclusioni.
+- 5.000 confronti differenziali equivalenti per risultato, eccezioni incluse
+  BaseException, letture/getter/bool/logger/ingest/rollback/close e stato parziale.
+  Cinque altri metodi AST invariati; handle AST identico espandendo helper,
+  altri nodi top-level e sei firme/return preservati. Artefatti
+  `/tmp/gaia-network-syslog-policy-refactor-20261117/`.
+- `IMPROVED`: handle `16/10/22/2 → 7/5/9/2`, helper `6/6/15/1`, quattro
+  parametri sotto soglia. File cognitiva 51→48, ciclomatica 45→46,
+  callable 9→10, decisioni 36 invariate, LOC 131→133, densita
+  0,732824→0,706767. Error 0 invariati, Warning 3→1, nessuna violation trasferita.
+- 61 test PASS prima e sui byte finali: 26 servizi/script e 35 nuovi casi;
+  zero skip/failure/error. Full-file statement/branch 100%, prima 95/95
+  statement e 20/20 branch, dopo 97/97 e 20/20; nessuna esclusione/missing/
+  partial. Nessun test esistente modificato o indebolito.
+- Sei mutanti in memoria respinti dai nuovi test, senza collection error o skip:
+  policy disabilitata ignorata (16 failure), rollback rimosso (6), close rimosso
+  (22), session factory dentro il try (1), client IP preferito (3), cattura di
+  BaseException (1). Nessun mutante applicato al checkout.
+- Prima verifica lint fallita per UP035 sul preesistente import Callable da
+  typing, riprodotto anche sul runtime originale. Corretto in collections.abc
+  secondo la policy del file toccato; ripetuti test, differenziale e ratchet
+  mirato sui byte finali. Il confronto AST top-level ammette solo questo import.
+- Ruff runtime/test, format nuovo test, lint-backend 253 file e diff-check PASS.
+  Nessuna nuova failure applicativa. Report completo prima/dopo 1.963 file,
+  callable 22.637→22.638, Error 1.897 invariati, Warning 2.949→2.947;
+  variano solo le metriche di sophos_syslog_listener.py. La scansione finale
+  dopo il fix import riproduce esattamente metriche, callable e violation del
+  report completo dopo, senza riscrivere i report condivisi.
+- Ratchet mirato origin/main PASS prima/dopo e finale; merge-base `686e529e`.
+  Globale finale exit 2 per la stessa ambiguita Tributi useEffect[0]<callback>,
+  dieci candidati; Graphify docs nel checkpoint. Nessuna baseline
+  sync/verify; baseline/scope/soglie/eccezioni/matcher intatti. Dalla ripresa
+  24 slice migliorative: −21 Error, −26 Warning, −143 cognitiva aggregata.
+- Graphify Network Make 486 nodi/1.216 archi; verifica finale dopo fix import
+  senza variazioni topologiche. Rapporto `NETWORK_SYSLOG_POLICY_2026-11-17.md`.
+  Modifiche concorrenti preservate. Residuo: sei parametri costruttore listener.
+  Nessun commit/push/merge/deploy o secondo hotspot; goal generale attivo.
+- Durante la chiusura HEAD avanzato esternamente a `b83c4de1`, commit
+  Communications di un altro autore. Hash runtime/protetti invariati e
+  merge-base ricontrollato; nessun commit creato da questa slice.
+
+## 2026-11-17 — Batch registrazione metriche SNMP Network
+
+- Ripresa del goal ondate; turno precedente classificato come progresso
+  verificato. Singolo hotspot `poll_sophos_firewall_metrics`, HEAD iniziale
+  `8f65d353`, sorgenti e working tree ricontrollati. Runtime originale
+  cognitive/cyclomatic/LOC/nesting `12/11/40/2`; file cognitiva 70,
+  decisioni 53, un Error parametri e un Warning ciclomatico.
+- Candidato solo esterno: separare la registrazione del batch mantenendo
+  ordine definizioni e duplicati, membership prima dei getter, due letture
+  values[key], firewall.id per ogni record, add/flush per metrica prima di
+  last_seen/status/add firewall e unico commit, senza rollback o retry.
+- `NO_SAFE_CHANGE`: polling candidato `9/9/23/1`, helper `3/3/26/2`, ma
+  cinque parametri introducono un Warning. Il Warning ciclomatico sarebbe
+  sostituito da quello sui parametri: saldo Error/Warning zero, cognitiva 70
+  e decisioni 53 invariate, LOC 190→199. Candidato respinto senza applicarlo;
+  nessun raggruppamento artificiale dei parametri o lettura ORM anticipata.
+- Consegna solo test di caratterizzazione del batch; runtime intatto.
+  Artefatti `/tmp/gaia-network-snmp-recording-refactor-20261117/`.
+- 164 test PASS: suite servizi/API/precedenti SNMP 148 casi e 16 nuovi;
+  zero skip/failure/error. Full-file runtime statement/branch 100%, 121/121
+  statement e 44/44 branch, zero esclusioni/missing/partial. Nessun test
+  esistente modificato o indebolito.
+- Cinque mutanti solo in memoria respinti dai nuovi test, senza errori di
+  collection o skip: deduplica impropria (1 failure), ID firewall accorpato
+  (3), valore grezzo accorpato (1), commit per metrica (8), mancata
+  finalizzazione del batch senza corrispondenze (1). Il candidato respinto
+  non e stato applicato o certificato come behavior-preserving.
+- Report corrente completo identico al precedente per file/callable/violation:
+  1.963 file, 22.637 callable, 1.897 Error, 2.949 Warning. Saldo del turno
+  zero; restano 23 slice migliorative, −21 Error/−24 Warning/−140 cognitiva
+  aggregata dalla ripresa. Questa consegna TEST_ONLY non incrementa il totale.
+- Ratchet mirato origin/main PASS; globale exit 2 per la stessa ambiguita
+  Tributi useEffect[0]<callback>, 10 candidati; Graphify docs nel checkpoint
+  finale. Baseline/scope/soglie/eccezioni e report condivisi intatti;
+  nessuna sync/verify. Ruff nuovo test, format, lint-backend 251 file e
+  diff-check PASS. Nessuna nuova failure applicativa; 98 warning JWT preesistenti.
+- Graphify Network Make conferma nessuna variazione della topologia. Rapporto
+  `NETWORK_SNMP_RECORDING_2026-11-17.md`; modifiche concorrenti preservate.
+  Nessun commit/push/merge/deploy, runtime applicato o secondo hotspot.
+
+## 2026-11-17 — Validazione assegnatario patch dispositivi Network
+
+- Ripresa autorizzata; singolo hotspot `patch_device` in
+  `backend/app/modules/network/router/routes/devices.py`, HEAD iniziale
+  `8f65d353`. Prima cognitive/cyclomatic/LOC/nesting `14/11/33/2`;
+  file cognitiva 32, un Error parametri e un Warning ciclomatico.
+- Slice: separare la validazione assegnatario dall'orchestrazione della patch.
+  Preservare auth, device lookup prima del payload, exclude_unset, distinzione
+  assente/None/zero, lookup e 404 prima della logica lifecycle, letture ripetute,
+  ordine setter/sync/add/commit/refresh/serializzazione e stato parziale in errore.
+- Candidato esterno: route `8/7/30/2`, validatore `6/5/5/2`, sotto soglia;
+  cognitiva aggregata 32 e decisioni 26 invariate. Obiettivo: un Warning in meno,
+  senza rivendicare riduzione cognitiva aggregata. Lavoro concorrente preservato.
+- Prima del runtime: 118 test PASS (26 nuovi), full-file statement/branch 100%;
+  4.000 confronti differenziali equivalenti e patch AST identico dopo espansione
+  dell'helper. Artefatti `/tmp/gaia-network-device-assignee-refactor-20261117/`.
+- `IMPROVED` sulla ciclomatica obiettivo: route `14/11/33/2 → 8/7/30/2`,
+  helper `6/5/5/2`, due parametri, nessuna violation trasferita. File cognitiva
+  32 invariata, ciclomatica 34→35, callable 8→9, decisioni 26 invariate;
+  LOC 195→197, densita 0,338462→0,340102. Error 1 invariato, Warning 1→0.
+  Nessuna riduzione cognitiva o delle decisioni aggregate rivendicata.
+- 118 test PASS anche dopo: 50 API, 18 helper, 24 bulk e 26 assignee; zero
+  skip/failure/error nei due XML. Full-file statement/branch 100% prima
+  94/94 statement e 30/30 branch, dopo 96/96 e 30/30; zero esclusioni,
+  righe mancanti o branch parziali. Nessun test esistente modificato.
+- Differenziale 4.000 scenari equivalente per risposta, eccezioni, stato
+  parziale device/updates e trace ordinato query/getter/setter/clock/auth/
+  sync/add/commit/refresh/serializzazione. Sette altri callable AST invariati;
+  otto firme/return/decorator e sette contratti route preservati.
+- Cinque mutanti in memoria respinti anche per stato o risultato: zero ignorato,
+  retirement che salta la validazione, validazione dopo lifecycle, assegnatario
+  inesistente accettato e lookup su None. Nessun mutante applicato al checkout.
+- Ratchet mirato origin/main PASS prima/dopo; merge-base `686e529e`. Globale
+  exit 2 per la stessa ambiguita Tributi `useEffect[0]<callback>`, 10 candidati.
+  Baseline/soglie/scope/eccezioni/matcher preservati; nessuna sync/verify.
+- Report completi 1.963 file: callable 22.636→22.637, Error 1.897 invariati,
+  Warning 2.950→2.949; cambia solo routes/devices.py, zero parse/exception error.
+  Dalla ripresa 23 slice: −21 Error, −24 Warning, −140 cognitiva aggregata.
+- Ruff runtime/test, format nuovo test, lint-backend 250 file e diff-check PASS.
+  Nessuna nuova failure applicativa; 98 warning JWT API preesistenti.
+  Graphify Network Make 485 nodi/1.212 archi; verifica platform docs nel checkpoint.
+  Rapporto `NETWORK_DEVICE_ASSIGNEE_2026-11-17.md`. Hash delle altre slice,
+  baseline e report condivisi preservati; modifiche concorrenti intatte.
+  Resta l'Error parametri get_devices. Nessun commit/push/merge/deploy o secondo
+  hotspot; programma generale ancora aperto.
+
+## 2026-11-17 — Applicazione campi bulk dispositivi Network
+
+- Turno precedente progresso verificato; singolo hotspot bulk_update_devices
+  in router/routes/devices.py, HEAD iniziale8f65d353. Prima cognitive/cyclomatic/
+  LOC/nesting18/12/28/2; file cognitiva37, due Warning nel callable.
+- Separare solo l'applicazione campi al dispositivo. Preservare auth/query,
+  letture ripetute payload e device.notes, strip note prima del ciclo, ordine
+  setattr/sync/add/commit/refresh/serializzazione, errori e risposta. Route
+  prevista5/6/23/1, helper8/7/9/1 sotto soglia; aggregati37→32cog, decisioni26
+  invariate. Modifiche concorrenti Communications/Ruolo/frontend preservate.
+- Nuovi test prima del runtime; artefatti isolati in
+  `/tmp/gaia-network-device-bulk-refactor-20261117/`.
+- `IMPROVED`: bulk cognitive/cyclomatic/LOC/nesting18/12/28/2→5/6/23/1;
+  helper8/7/9/1 sotto soglia. File cognitiva37→32, ciclomatica33→34,
+  callable7→8, decisioni26 invariate, LOC191→195. Error1 invariato,
+  Warning3→1: due Warning eliminati senza trasferire violation.
+- 92test PASS prima/dopo:50API,18helper e24nuovi casi. Zero skip/failure/error
+  nei due XML; full-file statement/branch100% prima92/92statement e30/30branch,
+  dopo94/94 e30/30, zero esclusioni/missing/partial. Nessun test esistente toccato.
+- Differenziale8000scenari equivalente per risposta ordinata completa, stato
+  parziale dei dispositivi, SQL/errori, letture ORM/payload e trace auth/setattr/
+  sync/add/commit/refresh/serialize. Sei altri AST, sette firme/return/decorator
+  e sette contratti route invariati; body helper AST identico ai tre if originali.
+  Cinque mutanti respinti: False ignorato, location vuota ignorata, lettura
+  payload accorpata, commit per dispositivo e strip note omessa.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e; globale
+  exit2 stessa ambiguita Tributi useEffect[0]<callback>,10candidati. Baseline,
+  soglie/scope/eccezioni/matcher intatti; nessuna sync/verify dichiarata.
+- Report completi1963file, callable22635→22636, Error1897 invariati,
+  Warning2952→2950; varia solo routes/devices.py, zero parse/exception error.
+  Il file extra rispetto alla slice precedente e Communications concorrente,
+  gia presente nel report prima; non contato come modifica di questa slice.
+  Dalla ripresa ventidue slice: -21Error/-23Warning/-140cognitiva aggregata.
+- Ruff runtime/test, format nuovo test, lint-backend249file e diff-check PASS.
+  Nessuna failure applicativa nuova,98warning JWT API preesistenti. Graphify
+  Network Make484nodi/1210archi; platform docs e verifica chunk nel checkpoint.
+  Rapporto `NETWORK_DEVICE_BULK_2026-11-17.md`. Hash runtime finale, slice
+  precedenti, baseline e report condivisi preservati. Nessun commit/push/deploy
+  o secondo hotspot; residui file: parametri get_devices e ciclomatica patch.
+
+## 2026-11-17 — Decodifica risposta SNMP Network
+
+- Turno precedente progresso verificato; singolo hotspot `_snmp_get_values_async`
+  in sophos_snmp.py, HEAD iniziale8f65d353. Prima cognitive/cyclomatic/LOC/
+  nesting13/11/20/2; obiettivo Warning ciclomatico, non la LOC del summary.
+- Separare la decodifica var_binds dal trasporto. Preservare ordine await,
+  timeout/retry, short circuit errori, costruzione mappa OID dopo la risposta,
+  duplicati/ordine, key truthy, str(name) prima di str(value), errori e wrapper.
+  Candidato async9/8/14/1, helper4/4/8/2 sotto soglia; cognitiva aggregata70
+  e decisioni53 invariate. Nessuna riduzione aggregata di decisioni rivendicata.
+- Nuovi test prima del runtime; artefatti isolati in
+  `/tmp/gaia-network-snmp-response-refactor-20261117/`.
+- `IMPROVED` sulla ciclomatica obiettivo: async13/11/20/2→9/8/14/1,
+  decoder4/4/8/2 sotto soglia. File cognitiva70 invariata, ciclomatica63→64,
+  callable10→11, decisioni53 invariate, LOC188→190. Error1 invariato,
+  Warning2→1; nessuna violation trasferita o riduzione cognitiva aggregata.
+- 148test PASS prima/dopo,15casi nuovi, zero skip/failure/error nei due XML.
+  Full-file statement/branch100% prima119/119statement e44/44branch,
+  dopo121/121 e44/44; zero esclusioni, missing o branch parziali.
+- Differenziale12000scenari equivalente per valori ordinati, eccezioni,
+  costruttori, await, mutazioni OID e trace getitem/iter/str/bool. Nove altri
+  AST e dieci firme preservati; body decoder AST identico al blocco originale.
+  Cinque mutanti respinti: snapshot OID prematuro, key falsey accettata,
+  strip valore, primo duplicato prevalente, errori accettati se non entrambi.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e; globale
+  exit2 stessa ambiguita Tributi useEffect[0]<callback>,10candidati. Nessuna
+  modifica baseline/soglie/scope/eccezioni/matcher o sync/verify dichiarata.
+- Report completi1962file: callable22631→22632, Error1897 invariati,
+  Warning2953→2952; solo sophos_snmp.py varia metriche, zero parse/exception
+  error. Dalla ripresa ventuno slice: -21Error/-21Warning/-135cognitiva aggregata.
+- Ruff runtime/test, format nuovo test, lint-backend246file e diff-check PASS.
+  Nessuna nuova failure applicativa,98warning JWT API preesistenti. Graphify
+  Network Make483nodi/1208archi; platform docs e verifica chunk nel checkpoint.
+  Rapporto `NETWORK_SNMP_RESPONSE_2026-11-17.md`. Hash delle slice precedenti,
+  runtime finale, baseline e report condivisi preservati. Nessun commit/push/
+  deploy o secondo hotspot; restano parametri record metric e Warning polling.
+
+## 2026-11-17 — Statistiche riepilogo attivita Network
+
+- Obiettivo ondate attivo, turno precedente progresso verificato. HEAD ora
+  b455aad1 per commit concorrenti delle slice precedenti; nessun commit creato
+  in questa sessione. Singolo hotspot summary48/25/121/3 in tracking.py.
+- Candidato: separare selezione SQL e stato dei contatori in un accumulatore
+  di statistiche; preservare ordine query/letture, matching, detection, byte,
+  Counter, first observed, dettagli e risposta. Tutti i nuovi callable sotto
+  soglia; builder previsto11/6/61/2: tre Error diventano un Warning LOC,
+  esplicitamente dichiarato, non un azzeramento dei warning.
+- Nuovi test prima del runtime; artefatti isolati in
+  `/tmp/gaia-network-activity-stats-refactor-20261117/`.
+- `IMPROVED`: builder cognitive/cyclomatic/LOC/nesting48/25/121/3→11/6/61/2;
+  query10/7/22/3, metodi stats al massimo cognitive9/cyclomatic7, tutti sotto
+  soglia. Aggregati tracking+stats cognitiva168→159, ciclomatica137→142,
+  callable22→27, decisioni115 invariate, LOC449→481(412+69). Error3→0,
+  Warning0→1 per LOC del builder: netto-2violation, non riduzione dei warning.
+- 261test PASS prima/dopo,13nuovi casi, zero skip/failure/error nei due XML.
+  Full-file statement/branch100%: prima tracking245/96; dopo tracking221/80
+  e stats44/16. Zero esclusioni/missing/partial branch su entrambi i runtime.
+- Differenziale8000scenari equivalente per payload completo, SQL, eccezioni,
+  clock e trace ordinato subject/event/get/str/matching/detection/traffic/label.
+  Ventuno altri AST e ventidue firme preservati; query AST identico, corpi di
+  tre metodi aggregati identici dopo rinomina locali→campi e passaggio event_type.
+  Cinque mutanti respinti: allow/block esclusivi, timestamp sovrascritto,
+  tag falsey conteggiati, top3 invece di top4, guardia IDdevice rimossa.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e; globale
+  exit2 stessa ambiguita Tributi useEffect[0]<callback>,10candidati. Baseline,
+  soglie/scope/eccezioni intatti; nessuna sync/verify o modifica matcher.
+- Report completi1961→1962file, callable22626→22631, Error1900→1897,
+  Warning2952→2953. Solo i due runtime variano metriche, nessun parse/exception
+  error. Dalla ripresa venti slice: -21Error/-20Warning/-135cognitiva aggregata.
+- Ruff runtime/test, format file nuovi, lint-backend245file e diff-check PASS.
+  Nessuna failure applicativa nuova, warning JWT API preesistenti. Primo audit
+  AST richiedeva la normalizzazione aggiuntiva dell'argomento event_type:
+  corretta solo la prova, nessuna correzione runtime per renderla verde.
+- Graphify Network Make482nodi/1206archi; platform docs e verifica chunk nel
+  checkpoint finale. Rapporto `NETWORK_ACTIVITY_STATS_2026-11-17.md`.
+  Hash runtime finali, modulo ARP precedente, baseline e report condivisi
+  preservati. Nessun commit/push/deploy o secondo hotspot in questo turno.
+
+## 2026-11-17 — Contatori traffico attivita soggetti Network
+
+- Obiettivo generale attivo: proseguire le ondate di riduzione. Turno precedente
+  completato con progresso verificato; singolo hotspot sul riepilogo attivita
+  in `network/router/helpers/tracking.py`, HEAD ce9968b6. Runtime precedente
+  verificato per hash; modifiche Ruolo/Elaborazioni concorrenti preservate.
+- Prima summary cognitive/cyclomatic/LOC/nesting68/32/133/4; file cognitiva174,
+  tre Error e un Warning. Separare solo conversione dei contatori traffico.
+  Preservare percorso device, letture ripetute subject.value, ordine sent poi
+  received, str/strip/int/clamp, catch esclusivo TypeError/ValueError, query,
+  matching, detection, aggregati, limite dettagli ed errori.
+- Test prima del runtime e artefatti isolati in
+  `/tmp/gaia-network-activity-traffic-refactor-20261117/`.
+- `IMPROVED`: summary cognitive/cyclomatic/LOC/nesting68/32/133/4→48/25/121/3;
+  helper traffico14/8/17/3 sotto tutte le soglie. File cognitiva174→168,
+  ciclomatica136→137, callable21→22, decisioni115 invariate, LOC444→449.
+  Error3 invariati, Warning1→0; nessuna violation trasferita. Restano tre
+  Error nel summary, non dichiarato sotto soglia.
+- 248test PASS prima/dopo,23casi nuovi; zero skip/failure/error nei due XML.
+  Full-file statement/branch100% prima242/242 e96/96, dopo245/245 e96/96,
+  zero esclusioni/missing/partial. Nessun test esistente modificato o indebolito.
+- Differenziale8000scenari equivalente per payload completo, SQL, errori,
+  clock, trace ordinato di subject/event/get/str e chiamate detection/traffic/
+  label. Venti altri AST e ventuno firme preservati. Cinque mutanti respinti:
+  clamp omesso, str saltato, guardia device falsey rimossa, catch ampliato,
+  ordine contatori scambiato. Candidato applicato identico al freeze verificato.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e. Globale
+  conserva exit2 per l'ambiguita Tributi useEffect[0]<callback>,10candidati.
+  Baseline/soglie/scope/eccezioni immutati, nessuna sync/verify o modifica matcher.
+- Report completi1961file: callable22625→22626, Error1900 invariati,
+  Warning2953→2952; varia solo tracking.py, nessun parse/exception error.
+  Dalla ripresa diciannove slice: -18Error/-21Warning/-126cognitiva aggregata.
+- Lint-backend243file, Ruff runtime/test, format nuovo test e diff-check PASS.
+  Graphify Network Make475nodi/1194archi; platform docs e verifica chunk nel
+  checkpoint finale. Nessuna failure nuova; warning JWT API preesistenti.
+  Rapporto `NETWORK_ACTIVITY_TRAFFIC_2026-11-17.md`.
+- Hash delle slice precedenti, baseline e report condivisi preservati.
+  Nessun commit/push/deploy o secondo hotspot in questo turno; obiettivo
+  generale attivo, debito residuo del summary candidato per review successiva.
+
+## 2026-11-17 — Proiezione elementi timeline ARP Network
+
+- Turno precedente concluso con progresso verificato; singolo follow-up di
+  `_build_arp_timeline` in `network/router/helpers/tracking.py`, HEAD ce9968b6.
+  Prima cognitive/cyclomatic/LOC/nesting35/22/83/1; file498LOC, cognitiva221.
+- Isolare la proiezione del gruppo in `helpers/arp_timeline.py`, con gli helper
+  temporali gia caratterizzati. Builder conserva query/raggruppamento/ranking.
+  Label resolver passato dal builder per mantenere lookup/patchability; helper
+  conteggi valutato nella posizione originaria dei campi risposta, non prima.
+- Preservare tutte le letture ORM, ordinamenti, datetime, label, Counter,
+  query/errori/risposta; re-export dei due helper temporali dalla vecchia
+  ownership per conservare i simboli introdotti nella slice precedente.
+- Nuovi test prima del runtime; artefatti isolati in
+  `/tmp/gaia-network-arp-projection-refactor-20261117/`.
+- `IMPROVED`: builder cognitive/cyclomatic/LOC/nesting35/22/83/1→7/7/42/1;
+  proiezione8/9/46/0, label5/6/13/0 e conteggi2/3/5/0 sotto soglia.
+  Helper temporali AST identici, ricollocati e re-esportati. Aggregati dei due
+  file: cognitiva221→208, ciclomatica164→167, callable23→26, decisioni141
+  invariate, LOC498→542 (444+98). Error6→3, Warning1 invariato; nessuna
+  violation trasferita. Residuo solo riepilogo attivita68/32/133/4.
+- 225test PASS prima/dopo e sul runtime finale dopo riordino import; zero
+  skip/failure/error nei tre XML. Full-file statement/branch100%: prima
+  tracking268/108, dopo tracking242/96 e arp_timeline41/12; zero esclusioni,
+  missing o branch parziali. Otto nuovi casi, nessun test esistente modificato.
+- Differenziale6000timeline equivalente per intero payload ordinato/errori,
+  SQL/clock e trace letture ORM/label;22altri AST e23firme preservati, inclusi
+  helper ricollocati. Cinque mutanti respinti per anticipo letture presenza,
+  tie-break ID, label dettagli, fallback display_name e conteggio offline.
+- Ratchet mirato origin/main PASS prima/dopo/finale, merge-base686e529e;
+  globale exit2 stessa ambiguita Tributi useEffect[0]<callback>,10candidati.
+  Baseline/soglie/scope/eccezioni intatti, nessuna sync/verify o modifica matcher.
+- Report completi1960→1961file, callable22622→22625, Error1903→1900,
+  Warning2953 invariati; cambiano soltanto i due runtime della slice, nessun
+  parse error. Dalla ripresa diciotto slice: -18Error/-20Warning/-120cognitiva
+  aggregata; il programma non e completo e non si deduce una percentuale storica.
+- Primo lint FAIL per I001 nei re-export: corretto soltanto l'import block,
+  AST non-import invariato, poi suite/coverage/metriche/ratchet/lint finali PASS.
+  Lint-backend241file, Ruff e format dei file nuovi PASS. Warning JWT della
+  suite API dichiarati; nessuna failure applicativa. Dettagli in
+  `NETWORK_ARP_PROJECTION_2026-11-17.md`.
+- Graphify Network e platform docs aggiornati tramite Make dedicati; evidenza
+  finale nel checkpoint. Hash delle slice precedenti/baseline/report condivisi
+  preservati. Nessun commit/push/deploy o secondo hotspot in questo turno.
+
+## 2026-11-17 — Anomalie temporali timeline ARP Network
+
+- Turno precedente concluso con progresso verificato; singolo hotspot
+  `_build_arp_timeline` in `network/router/helpers/tracking.py`, HEAD ce9968b6.
+  Prima cognitive/cyclomatic/LOC/nesting63/33/96/4; file490LOC, cognitiva230.
+- Separare conteggio riapparizioni e motivi anomalia dalla costruzione item.
+  Preservare sorting timestamp/ID, UTC solo nel confronto temporale, intervallo
+  inclusivo di due ore, status online letterale, timestamp precedente solo
+  online, ordine motivi, accesso lazy MAC piu recente, query/label/count/limiti
+  e risposta. Non anticipare letture ORM o assorbire errori offline.
+- Nuovi test prima del runtime; artefatti isolati in
+  `/tmp/gaia-network-arp-timeline-refactor-20261117/`.
+- `IMPROVED`: timeline cognitive/cyclomatic/LOC/nesting63/33/96/4→35/22/83/1;
+  helper riapparizioni13/7/10/3 e motivi6/6/11/1 sotto soglia. File cognitiva
+  230→221, ciclomatica162→164, callable21→23, LOC490→498, decisioni141 invariate.
+  Error6 invariati, Warning2→1: nessuna violation trasferita. Timeline conserva
+  tre Error (cognitive35/cyclomatic22/LOC83), riepilogo attivita invariato.
+- 217test PASS prima/dopo:18helper,50API,49normalizzazione,43matching,
+  38riconciliazione e19nuovi ARP; zero skip/failure/error. Full-file statement/
+  branch100%:262/262→268/268statement,108/108branch, zero esclusioni/missing/
+  partial branch. API e tutte le precedenti slice tracking restano coperte.
+- Differenziale6000timeline equivalente per intera risposta ordinata/errori,
+  SQL/clock e trace letture osservazioni/label. Include valori vuoti, IDzero,
+  timestamp naive/aware/invalidi e failure alle operazioni. Venti altri AST
+  e ventuno firme preservati. Cinque mutanti in memoria respinti: limite due
+  ore esclusivo, status non offline come online, una sola riapparizione flaggata,
+  guardia MAC piu recente rimossa, limite sei dettagli rimosso.
+  Nessun test preesistente modificato, rimosso o indebolito.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e; globale
+  exit2 stesso finding Tributi, dieci candidati. Baseline/soglie/scope/eccezioni
+  intatti, nessuna sync/verify o modifica matcher.
+- Report completi1960file, callable22620→22622, Error1903 invariati,
+  Warning2954→2953; solo tracking.py varia metriche, nessun parse error.
+  Dalla ripresa diciassette slice: -15Error/-20Warning/-107cognitiva aggregata.
+- Ruff runtime/test, format nuovo test, lint-backend239file e diff-check PASS.
+  Graphify Network Make470nodi/1183archi; aggiornamento platform docs e verifica
+  semantica nel checkpoint. Rapporto `NETWORK_ARP_ANOMALIES_2026-11-17.md`.
+  Hash precedenti slice/baseline/report condivisi preservati; nessun commit/
+  push/deploy o secondo hotspot in questo turno. Obiettivo generale ancora attivo.
+
+## 2026-11-17 — Riferimento dispositivo scansione Network
+
+- Turno precedente concluso con progresso verificato, classificatore Sophos
+  chiuso. Singolo hotspot `_serialize_scan_device` in `network/router/helpers/scans.py`,
+  inizialmente pulito contro HEAD ce9968b6; prima cognitive/cyclomatic/LOC/
+  nesting12/12/36/1. Hash della precedente slice preservati.
+- Separare lookup del dispositivo di riferimento dal payload. Preservare
+  ID truthy (zero salta lookup ID), fallback IP solo se riferimento None e IP
+  truthy, ordine e numero letture ORM, eccezioni, query, identita riferimento,
+  label fallback, assegnazione utente e tutti i campi della risposta.
+- Nuovi test prima del runtime; artefatti isolati in
+  `/tmp/gaia-network-scan-reference-refactor-20261117/`.
+- `IMPROVED` sulla ciclomatica obiettivo: serializzatore cognitive/cyclomatic/
+  LOC/nesting12/12/36/1→7/8/32/0, helper lookup5/5/7/1 sotto soglia.
+  File cognitiva12 invariata, ciclomatica13→14, callable2→3, LOC55→58,
+  decisioni11 invariate. Error0 invariati, Warning1→0: tutti i callable
+  sotto soglia, nessuna violation trasferita o riduzione aggregata rivendicata.
+- 89test PASS prima/dopo:18helper,50API e21nuovi riferimenti scansione;
+  zero skip/failure/error. Full-file statement/branch100%:19/19→22/22statement,
+  4/4branch, zero esclusioni/missing/partial branch. Tutti i campi risposta
+  confrontati, incluso assigned_user_label e metadata_sources.
+- Differenziale16000scenari equivalente per intero payload/errori/SQL e trace
+  lookup/letture attributi/label/metadata. Include ID/IP variabili, riferimento
+  falsey ma non None, IDzero, metadati malformati ed errori alle operazioni.
+  Un altro AST e due firme preservati. Cinque mutanti in memoria respinti:
+  IDzero letto, fallback IP sostituisce ID valido, falsey trattato come assente,
+  accorpamento letture ID e accorpamento letture IP. Nessun test esistente toccato.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e; globale
+  exit2 stessa ambiguita Tributi, dieci candidati. Baseline/soglie/scope/
+  eccezioni intatti, nessuna sync/verify o modifica matcher.
+- Report completi1960file, callable22619→22620, Error1903 invariati,
+  Warning2955→2954; solo scans.py varia metriche, nessun parse error.
+  Dalla ripresa sedici slice: -15Error/-19Warning/-98cognitiva aggregata.
+- Ruff runtime/test, format nuovo test, lint-backend238file e diff-check PASS.
+  Graphify Network Make468nodi/1179archi; aggiornamento platform docs e verifica
+  semantica nel checkpoint. Rapporto `NETWORK_SCAN_REFERENCE_2026-11-17.md`.
+  Hash slice precedenti/baseline/report condivisi preservati, nessun commit/
+  push/deploy o secondo hotspot in questo turno. Obiettivo generale ancora attivo.
+
+## 2026-11-17 — Classificazione famiglie log Sophos
+
+- Turno precedente concluso con progresso verificato; singolo hotspot
+  `_classify_sophos_log_family_from_values` in `network/router/helpers/firewalls.py`,
+  HEAD ce9968b6. Preservare la precedente slice sul riepilogo log.
+- Prima cognitive/cyclomatic/LOC/nesting38/33/20/1. Regole ordinate per famiglia
+  con prefissi e termini per campo; separare normalizzazione, risoluzione
+  famiglia e ricerca ordinata dei termini. Preservare ordine get/bool/str/lower,
+  precedenza famiglie e campi, argomenti e short-circuit startswith/contains,
+  fallback split/bool, identita del fallback ed errori.
+- Nuovi test prima del runtime; artefatti isolati in
+  `/tmp/gaia-network-sophos-family-refactor-20261117/`.
+- `IMPROVED`: classificatore cognitive/cyclomatic/LOC/nesting38/33/20/1→5/6/6/0;
+  due helper famiglia normalizzata e termini12/9/8/2 e3/3/5/2 sotto soglia.
+  Tabella immutabile con sette regole e sequenza campi/termini esplicita.
+  File cognitiva64→46, ciclomatica65→50, callable10→12, LOC253→261;
+  decisioni55→38. Error2→0, Warning0 invariati: tutti i callable sotto soglia.
+- 136test PASS prima/dopo:18helper,50API,16riepilogo log e52nuovi classificazione;
+  zero skip/failure/error. Full-file statement/branch100%:86/86statement prima
+  e dopo,20/20→16/16branch, zero esclusioni/missing/partial branch.
+- Differenziale25000scenari equivalente per valore/tipo/identita del ritorno,
+  errori e trace get/bool/str/lower/startswith/contains/split. Include lower
+  personalizzato, eventi invalidi, errori alle singole operazioni e priorita
+  sovrapposte. Nove altri AST e dieci firme preesistenti preservati.
+- Cinque mutanti in memoria respinti: VPN prima Firewall, autenticazione
+  component rimossa, fallback prefisso vuoto sostituito, prefisso event.gui
+  perso, lower tolto. Nessun test preesistente modificato o indebolito.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e. Globale
+  resta ambiguo su Tributi come registrato separatamente nel checkpoint;
+  baseline/soglie/scope/eccezioni intatti, nessuna sync/verify o fix matcher.
+- Report completi1960file, callable22617→22619, Error1905→1903,
+  Warning2955 invariati; solo firewalls.py varia metriche, nessun parse error.
+  Dalla ripresa quindici slice: -15Error/-18Warning/-98cognitiva aggregata.
+- Ruff runtime/test, format nuovo test, lint-backend236file e diff-check PASS.
+  Graphify Network force-pruned con Make dopo patch idempotente:467nodi/1177archi;
+  aggiornamento platform docs e verifica semantica nel checkpoint della slice.
+  Rapporto `NETWORK_SOPHOS_FAMILIES_2026-11-17.md`. Hash endpoint precedente,
+  baseline e report condivisi preservati; nessun commit/push/deploy o secondo
+  hotspot in questo turno. Obiettivo generale ancora attivo.
+
+## 2026-11-17 — Contatori traffico evento Network
+
+- Turno precedente: progresso verificato, riconciliazione chiusa. Obiettivo
+  generale ancora attivo; singola slice `_extract_event_traffic` in
+  `network/router/helpers/endpoints.py`, HEAD ce9968b6, gia modificato da una
+  precedente slice sui nomi endpoint che resta preservata.
+- Prima cognitive/cyclomatic/LOC/nesting12/12/18/2. Separare estrazione e
+  conversione contatori dalla direzione del traffico; preservare parsing,
+  conversione via str/strip/int/max, errori catturati e propagati, ordine get
+  sent/received prima degli IP, precedenza sorgente e letture ripetute/fallback.
+- Nessuna riduzione delle decisioni aggregate o della cognitiva aggregata
+  rivendicata: obiettivo e il Warning del callable, senza trasferire violation.
+  Nuovi test prima del runtime; artefatti isolati in
+  `/tmp/gaia-network-event-traffic-refactor-20261117/`.
+- `IMPROVED` rispetto alla metrica obiettivo: estrattore cognitive/cyclomatic/
+  LOC/nesting12/12/18/2→4/5/7/1, helper contatori8/8/12/2 sotto soglia.
+  Convertitore locale AST identico, ricollocato nell'helper. File cognitiva31
+  invariata, ciclomatica31→32, callable5→6, decisioni26 invariate, LOC64→65.
+  Error0 invariati, Warning1→0: tutti i callable del file sotto soglia.
+- 145test PASS prima/dopo:18helper,50API,18nomi endpoint,16riepilogo traffico
+  dispositivo e43nuovi contatori. Full-file statement/branch100%:45/45→46/46
+  statement,16/16branch, zero esclusioni/missing/partial/skip/failure/error.
+- Differenziale18000scenari equivalente per risultati/errori e trace ordinato
+  parser/get/str/attributi evento; JSON reali e boundary patologici inclusi.
+  Quattro AST e cinque firme preesistenti preservati; tre resolver endpoint
+  invariati. Cinque mutanti in memoria respinti: byte invertiti, clamp negativo
+  rimosso, lettura IP anticipata, OverflowError catturato, get received anticipato.
+  Nessun test esistente modificato o indebolito.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e; globale
+  exit2 stesso finding Tributi con dieci candidati. Baseline/soglie/scope/
+  eccezioni intatti; nessuna sincronizzazione o baseline-verify.
+- Report completi1960file, callable22616→22617, Error1905 invariati,
+  Warning2956→2955; solo endpoints.py varia metriche, nessun parse error.
+  Dalla ripresa quattordici slice: -13Error/-18Warning/-80cognitiva aggregata.
+- Ruff e format nuovo test PASS; primo lint del test segnalava i caratteri
+  Unicode fullwidth intenzionali, conservati usando escape Unicode, senza noqa.
+  Lint-backend235file e diff-check PASS. Graphify Network force-pruned con
+  target Make dopo patch idempotente:465nodi/1173archi. Aggiornamento platform
+  docs e verifica semantica nel checkpoint della slice.
+- Rapporto `NETWORK_EVENT_TRAFFIC_2026-11-17.md`; hash tracking precedente,
+  baseline e report condivisi preservati. Nessun commit/push/deploy o secondo
+  hotspot in questo turno; obiettivo generale ancora attivo.
+
+## 2026-11-17 — Riconciliazione soggetti IP legacy Network
+
+- Obiettivo persistente: proseguire per singoli hotspot con riduzione di
+  violation e Warning. Turno precedente concluso con progresso verificato;
+  nessun blocco della slice corrente dedotto dal gate globale Tributi.
+- Singola responsabilita `_reconcile_legacy_ip_tracked_subject` in
+  `network/router/helpers/tracking.py`, HEAD ce9968b6. Hash finale matching
+  precedente verificato; prima cognitive/cyclomatic/LOC/nesting17/11/28/2.
+- Separare fusione metadati dal coordinamento query/add/delete. Preservare
+  precedenza metadati canonici, letture ripetute dei valori legacy, lazy OR
+  di is_active (anche valori non booleani), identita e ordine operazioni,
+  propagazione errori, query e assenza di commit/flush nella funzione.
+- Nuovi test prima del runtime; artefatti isolati in
+  `/tmp/gaia-network-legacy-reconciliation-refactor-20261117/`.
+- `IMPROVED`: funzione cognitive/cyclomatic/LOC/nesting17/11/28/2→2/3/24/1;
+  helper fusione metadati10/9/8/1, sotto tutte le soglie. File cognitiva235→230,
+  ciclomatica161→162, callable20→21, LOC486→490, decisioni141 invariate.
+  Error6 invariati, Warning4→2: nessuna violation trasferita.
+- 198test PASS prima/dopo:18helper,50API,49normalizzazione,43matching e38nuovi
+  riconciliazione; zero skip/failure/error. Full-file statement/branch100%:
+  260/260→262/262statement,108/108branch, zero esclusioni/missing/partial branch.
+- Differenziale12000scenari equivalente per identita/changed, eccezioni, SQL,
+  trace ordinato get/set/add/delete e stato parziale dopo errore; valori non
+  booleani, letture successive diverse e failure iniettate incluse.
+  Diciannove altri AST e venti firme preservati. Quattro mutanti in memoria
+  respinti: sovrascrittura label canonica, OR→AND, delete prima di add,
+  accorpamento letture label. Nessun test esistente modificato o indebolito.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e; globale
+  exit2 stessa ambiguita Tributi (dieci candidati). Baseline/soglie/scope/
+  eccezioni intatti, nessuna sync/verify o modifica al matcher.
+- Report completi1960file, callable22615→22616, Error1905 invariati,
+  Warning2958→2956; solo tracking.py varia metriche, nessun parse error.
+  Dalla ripresa tredici slice: -13Error, -17Warning, -80cognitiva aggregata.
+- Ruff runtime/test, format nuovo test, lint-backend234file e diff-check PASS.
+  Graphify Network Make464nodi/1170archi; aggiornamento platform docs e verifica
+  semantica nel checkpoint. Rapporto `NETWORK_LEGACY_RECONCILIATION_2026-11-17.md`.
+  Residuo tracking6Error/2Warning in timeline ARP e riepilogo attivita; nessun
+  altro hotspot in questo turno, nessun commit/push/deploy. Lavoro concorrente
+  e report condivisi preservati; obiettivo generale ancora attivo.
+
+## 2026-11-17 — Matching soggetti tracciati Network
+
+- Singolo hotspot `_match_tracked_subject_against_event` in
+  `network/router/helpers/tracking.py`, HEAD ce9968b6; hash normalizzazione
+  precedente verificati. Prima cyclomatic/cognitive/LOC/nesting27/50/33/3.
+- Slice: matching dispositivo, IP, URL e candidato dominio separati; preservare
+  ordine/numero letture entity_type/device_id/value/normalized_value e campi
+  evento, precedenza sorgente su destinazione, domain prima URL e doppie strip,
+  short-circuit e propagazione errori. Altri callable/API/DB/auth invariati.
+- Caratterizzazione prima del runtime e coverage full-file100%; artefatti
+  `/tmp/gaia-network-tracked-matching-refactor-20261117/`.
+- `IMPROVED`: dispatcher cognitive/cyclomatic/LOC/nesting50/27/33/3→10/8/18/2;
+  quattro helper per dispositivo, IP, URL e candidato dominio sotto soglia.
+  File cognitiva250→235, ciclomatica157→161, callable16→20, LOC472→486;
+  decisioni aggregate141 invariate. Error8→6, Warning4 invariati: nessun
+  trasferimento del debito. Quindici altri AST e sedici firme invariati.
+- 160test PASS prima/dopo (18helper,50API,49normalizzazione,43matching), zero
+  skip/failure/error. Full-file statement/branch100%:251/251→260/260 statement,
+  108/108branch invariati, zero esclusioni/missing/partial branch. JSON finale
+  generato alla ripresa; candidato e sorgente corrente identici byte per byte.
+- Differenziale25000scenari e dieci contratti aggiuntivi equivalenti per
+  risultati/errori/ordine letture; rieseguiti alla ripresa. Quattro mutanti in
+  memoria respinti (IDzero, precedenza destinazione, punto finale dominio,
+  seconda strip URL). Nessun test preesistente modificato o indebolito.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base686e529e; globale
+  exit2 per identica ambiguita Tributi gia registrata prima della slice
+  (useEffect[0]<callback>, dieci candidati). Baseline/soglie/scope/eccezioni
+  intatti; nessuna sincronizzazione o baseline-verify, nessun PASS globale.
+- Report completi1960file, callable22611→22615, Error1907→1905,
+  Warning2958 invariati; solo tracking.py varia metriche, nessun parse error.
+  Dalla ripresa dodici slice: -13Error, -15Warning, -75cognitiva aggregata.
+  Residuo globale1905Error/2958Warning: programma ancora aperto; nessuna
+  percentuale di completamento storico dedotta da questi conteggi.
+- Ruff runtime/test, format test nuovo, lint-backend233file e diff-check PASS.
+  Graphify Network aggiornato tramite Make:463nodi/1168archi. Aggiornamento
+  platform docs registrato nel checkpoint della slice dopo verifica semantica.
+  Rapporto `NETWORK_TRACKED_MATCHING_2026-11-17.md`. Stop dopo il singolo
+  hotspot; lavoro concorrente e report condivisi preservati, nessun commit.
+
+
+## 2026-11-17 — Normalizzazione soggetti tracciati Network
+
+- Singolo hotspot `_normalize_tracked_value` in `network/router/helpers/tracking.py`,
+  inizialmente pulito contro HEAD ce9968b6; hash slice SNMP precedente verificati.
+- `IMPROVED`: normalizzazione dominio separata dal dispatch IP/URL/altri tipi.
+  Normalizzatore cyclomatic/cognitive/LOC/nesting11/17/18/3→7/10/14/3;
+  helper5/4/6/1 sotto soglia. Quattordici altri AST e quindici firme invariati.
+- File cognitiva253→250, ciclomatica156→157, callable15→16, LOC470→472;
+  decisioni aggregate141 invariate. Error8 invariati, Warning6→4, nessun debito
+  trasferito. Residuo timeline/matching/riconciliazione/attivita invariato.
+- Invarianti: strip iniziale, URL parser solo con ://, hostname falsy usa testo
+  originale, ordine strip/rstrip/lower; HTTP422/status/detail/headers/cause IP,
+  eccezioni parser/hostname/strip invariate. API/DB/auth/transazioni immutati.
+- 117test PASS prima/dopo, zero skip/failure/error:18helper+50API+49nuovi.
+  Full-file statement/branch100%:249/249→251/251 statement,108/108branch
+  invariati, zero esclusioni/missing/partial branch.
+- Differenziale30000casi equivalente per risultati, errori/cause, HTTP e trace
+  parser/strip; quattordici prove aggiuntive prima/dopo PASS. Tre mutanti in
+  memoria respinti: lower tolto, parsing anticipato, fallback hostname tolto.
+  Runtime su disco non mutato; nessun test preesistente modificato o indebolito.
+- Ratchet mirato origin/main PASS prima/dopo contro merge-base686e529e;
+  globale exit2 per stessa ambiguita Tributi (dieci candidati). Baseline/scope/
+  soglie/eccezioni intatti; baseline sync/verify non eseguiti.
+- Report completi1960file, callable22610→22611, Error1907 invariati,
+  Warning2960→2958. Solo tracking.py varia metriche. Dalla ripresa undici
+  slice: -11Error, -15Warning, -60cognitiva aggregata.
+- Ruff runtime/test, format nuovo test, lint-backend232file e diff-check PASS.
+  Graphify Network Make459nodi/1160archi. Artefatti
+  `/tmp/gaia-network-tracked-normalization-refactor-20261117/`, rapporto
+  `NETWORK_TRACKED_NORMALIZATION_2026-11-17.md`. Lavoro concorrente e report
+  condivisi preservati, nessun commit/push/deploy o secondo hotspot.
+
+## 2026-11-17 — OID SNMP personalizzati
+
+- Singolo hotspot `_load_custom_oids` in `network/sophos_snmp.py`, inizialmente
+  pulito contro HEAD ce9968b6; hash precedente traffico verificati.
+- `IMPROVED`: loader configurazione e normalizzazione voce separati. Loader
+  cyclomatic/cognitive/LOC/nesting13/21/23/2→6/7/13/2, helper9/9/13/1 sotto
+  soglia. Otto altri callable AST identico e nove firme preservate.
+- File cognitiva75→70, ciclomatica61→63, callable9→10, LOC178→188;
+  decisioni52→53, +1 per esito opzionale esplicitato. Error1 invariato,
+  Warning4→2, nessuna violation trasferita. Residuo record_metric parametri9,
+  async SNMP e polling cyc11, tutti invariati.
+- Invarianti: JSON e forme invalide, ordine/duplicati, key/oid non vuoti,
+  due strip e get ripetute mode/unit, secondo risultato falsy, eccezioni;
+  polling/rete/DB/auth/transazioni invariati. Import riordinati, import
+  inutilizzato rimosso e UTC standard, stesso oggetto UTC verificato.
+- 133 test PASS prima/dopo, zero skip/failure/error: servizi Network, tutti50API
+  e nuove caratterizzazioni OID/SNMP. Full-file statement/branch100%, zero
+  esclusioni/missing/partial branch. Test trasporto/polling isolati, nessuna
+  rete/DB di produzione. Nessun test preesistente modificato o indebolito.
+- Differenziale20000configurazioni equivalente per output ordinato/eccezioni/
+  JSON/get/strip, input non mutati. Quattordici prove aggiuntive prima/dopo
+  equivalenti; tre mutanti in memoria respinti (deduplica key, singola strip,
+  lettura unica mode), runtime su disco intatto.
+- Ratchet mirato origin/main PASS prima/dopo contro merge-base686e529e;
+  globale exit2 identica ambiguita Tributi (dieci candidati). Baseline/scope/
+  soglie/eccezioni intatti, baseline sync/verify non eseguiti.
+- Report completi1960file, callable22609→22610, Error1907 invariati,
+  Warning2962→2960. Solo sophos_snmp.py varia metriche. Dalla ripresa dieci
+  slice: -11Error, -13Warning, -57cognitiva aggregata.
+- Ruff runtime/test, format nuovo test, lint-backend230file e diff-check PASS.
+  Graphify Network Make458nodi/1158archi. Artefatti
+  `/tmp/gaia-network-custom-oids-refactor-20261117/`, rapporto
+  `NETWORK_CUSTOM_OIDS_2026-11-17.md`. Lavoro concorrente e report condivisi
+  preservati; nessun commit/push/deploy o secondo hotspot.
+
+## 2026-11-17 — Riepilogo traffico dispositivo Network
+
+- Singolo hotspot `_build_device_traffic_summary` in `network/router/helpers/traffic.py`,
+  HEAD iniziale ce9968b6, hash precedente peer hint verificati.
+- `IMPROVED`: query, esiti, accumulo peer, dettaglio evento e ranking separati.
+  Riepilogo cyclomatic/cognitive/LOC/nesting18/32/99/3→5/6/47/2; cinque helper
+  sotto tutte le soglie, massimo4parametri. Esiti raccolti in Counter con
+  allow/block indipendenti. Undici altri AST e dodici firme/decorator invariati.
+- File cognitiva281→270, ciclomatica178→183, callable12→17, LOC462→496 sotto
+  soglia500. Decisioni aggregate166 invariate; Error6→3, Warning1 invariato,
+  nessun debito trasferito. Residuo statistiche rete3Error/1Warning invariato.
+- Invarianti: clock/map/query/all, OR device/src/dst, IP device letto due volte
+  nella query e per ogni evento; lookup e doppio get URL; conteggi sovrapposti,
+  somme, label tie, ranking stabile top5 e dettaglio lazy max8; errori preservati.
+- 170 test PASS prima/dopo, zero skip/failure/error: 154 precedenti inclusi50API
+  piu16 nuovi. Full-file statement/branch100%: statement287/287→301/301,
+  branch94/94 invariati, zero esclusioni/missing/partial branch.
+- Differenziale5000 scenari con fino a14eventi equivalente: risposte/errori,
+  SQL e parametri, clock/lookup/materializzazione, letture device/event/subject,
+  payload/hint/resolver. Quattro mutanti in memoria respinti: esiti esclusivi,
+  nove recenti, quattro peer, IP riusato. Runtime su disco non mutato dai test.
+- Ratchet mirato origin/main PASS prima/dopo contro merge-base686e529e;
+  globale exit2 per stessa ambiguita Tributi (dieci candidati). Baseline,
+  scope/soglie/eccezioni intatti; baseline sync/verify non eseguiti.
+- Report completi1960file, callable22604→22609, Error1910→1907,
+  Warning2962 invariati; unico path con metriche variate traffic.py.
+  Dalla ripresa nove slice: -11Error, -11Warning, -52cognitiva aggregata.
+- Ruff/format nuovo test PASS, lint-backend228file e diff-check PASS.
+  Graphify Network Make457nodi/1156archi. Artefatti
+  `/tmp/gaia-network-device-traffic-refactor-20261117/`, rapporto
+  `NETWORK_DEVICE_TRAFFIC_2026-11-17.md`. Modifiche concorrenti e report condivisi
+  preservati, nessun commit/push/deploy. Nessun secondo hotspot avviato.
+
+## 2026-11-17 — Suggerimento nome peer Network
+
+- Singolo hotspot `_extract_peer_hint` in `network/router/helpers/traffic.py`.
+  HEAD iniziale `ce9968b6`, hash peer resolution precedente verificati.
+- `IMPROVED`: riusato parser firewall condiviso gia importato, eliminato
+  parsing duplicato; isolato hostname URL. Peer hint cyclomatic/cognitive/LOC/
+  nesting 13/15/15/2→6/6/11/1, helper4/4/4/1 sotto tutte le soglie.
+- File cognitiva286→281, ciclomatica181→178, callable11→12, LOC462 invariate;
+  decisioni aggregate170→166, Error6 invariati, Warning3→1. Nessun debito
+  trasferito. Dieci altri callable AST identico, undici firme/decorator invariati.
+- Invarianti: dominio prima URL prima IP, letture lazy e doppia strip, ritorno
+  immediato di secondo risultato dominio falsy, errori URL/hostname propagati,
+  resolver chiamato solo con IP truthy, payload/parser una lettura/chiamata.
+- 154 test PASS prima/dopo, zero skip/failure/error: 18 helper+50 API+
+  50 peer resolution+36 nuovi hint. Full-file statement/branch100%: 287/287
+  statement e94/94 branch invariati, zero esclusioni/missing/partial branch.
+- Differenziale16000 equivalente per risultati, eccezioni, payload/parser,
+  campi/strip, URL e resolver; input non mutati. Dodici prove lazy/falsy/
+  hostname prima/dopo equivalenti. Tre mutanti in memoria respinti: dominio
+  ignorato, seconda strip URL tolta, resolver anche su IP falsy.
+- Due tentativi iniziali dei controtest falliti per harness: selezione stringa
+  non univoca, poi namespace con patch scollegate dai globals. Riparato solo
+  script temporaneo con scope hotspot e ModuleType; tentativi conservati,
+  nessun test/gate indebolito o runtime su disco mutato dai controtest.
+- Ratchet mirato origin/main PASS prima/dopo contro merge-base686e529e;
+  globale exit2 per identica ambiguita Tributi, dieci candidati. Baseline,
+  scope, soglie ed eccezioni intatti; baseline sync/verify non eseguiti.
+- Report completi1960file, callable22603→22604, Error1910 invariati,
+  Warning2964→2962. Solo traffic.py varia metriche. Cumulativo dalla ripresa:
+  otto slice, -8 Error, -11 Warning, -41 cognitiva aggregata.
+- Ruff runtime/test e format nuovo test PASS, lint-backend227file e diff-check
+  PASS. Graphify Network Make aggiornato452nodi/1143archi. Artefatti
+  `/tmp/gaia-network-peer-hint-refactor-20261117/`, rapporto
+  `NETWORK_PEER_HINT_2026-11-17.md`. Nessun commit/push/deploy o secondo hotspot;
+  lavoro concorrente e report condivisi preservati.
+
+## 2026-11-17 — Nome peer Network
+
+- Singolo hotspot `_resolve_peer_label` in `network/router/helpers/traffic.py`,
+  inizialmente pulito contro HEAD `a6421cff`; avanzamento Communications
+  estraneo preservato. Hash della slice log coverage precedente verificati.
+- `IMPROVED`: separati recupero RDAP, scelta nome payload, lettura entita e
+  predicato fn. Resolver cyclomatic/cognitive/LOC/nesting 32/56/43/4→7/9/15/2.
+  Quattro helper 8/9/11/2, 8/13/12/3, 8/9/10/2, 6/5/8/0 sotto soglia.
+- File cognitiva 297→286, ciclomatica 176→181, callable 7→11, LOC 449→462;
+  decisioni `sum(cyclomatic-1)` 169→170, crescita dichiarata: il test sulla
+  presenza del nome distingue assenza da secondo risultato strip falsy.
+  Error 8→6, Warning 4→3; nessuna violation trasferita. Sei altri callable
+  hanno AST identico, sette firme e decorator preesistenti invariati.
+- Invarianti: LRU512 e cache None/eccezioni/eviction, DNS prima del filtro IP,
+  URL/timeout/catch rete/JSON, primo fn valido (org escluso), due strip e
+  letture lazy, fallback name poi handle, propagazione errori payload.
+- 118 test PASS prima/dopo, zero skip/failure/error: 18 helper e 50 API originali
+  piu 50 nuove caratterizzazioni. Runtime full-file statement/branch100%:
+  statement 276/276→287/287, branch 92/92→94/94, zero esclusioni o missing.
+  Anche i soli 68 test preesistenti PASS e 100% sul runtime originale.
+- Differenziale 15000 casi equivalente: risultati, eccezioni, cache, trace
+  DNS/HTTP/JSON, campi/liste/strip; nessuna mutazione. Otto contratti aggiuntivi
+  lazy/falsy prima/dopo PASS. Tre mutanti in memoria respinti (org ammesso,
+  una strip, cache a due elementi); runtime su disco non alterato dai mutanti.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base `686e529e`; globale
+  exit2 per identica ambiguous_identity Tributi, dieci candidati. Baseline,
+  scope, soglie ed eccezioni intatti; baseline sync/verify non eseguiti.
+- Report completi: 1960 file, callable 22599→22603, Error 1912→1910,
+  Warning 2965→2964. Unico path con metriche variate `traffic.py`.
+  Dalla ripresa: sette slice, -8 Error, -9 Warning, -36 cognitiva aggregata.
+- Ruff runtime/test e format nuovo test PASS; lint-backend226 file e diff-check
+  PASS. Graphify Network Make aggiornato: 451 nodi, 1140 archi. Artefatti
+  `/tmp/gaia-network-peer-refactor-20261117/`; rapporto
+  `NETWORK_PEER_RESOLUTION_2026-11-17.md`. Nessun commit/push/deploy,
+  modifiche concorrenti e report condivisi preservati. Nessun secondo hotspot.
+
+## 2026-11-17 — Riepilogo copertura log firewall Network
+
+- Singolo hotspot `_build_firewall_log_coverage_summary` in
+  `network/router/helpers/firewalls.py`, inizialmente pulito contro HEAD
+  `82bda868`. Query Graphify Network eseguita prima della selezione.
+- `IMPROVED`: separati aggregazione righe, aggiornamento bucket e costruzione
+  famiglie attese/aggiuntive; riepilogo cyclomatic/cognitive/LOC/nesting
+  16/22/84/2→3/2/35/0. Tre helper 4/4/24/1, 7/8/12/1, 5/4/30/0 sotto soglia.
+- File cognitiva 68→64, ciclomatica 62→65, callable 7→10; decisioni aggregate
+  `sum(cyclomatic-1)` 55→55, LOC 235→253. Error 4→2, Warning 1→0.
+  I due Error residui appartengono al classificatore Sophos, AST invariato.
+- Invarianti verificati: query aggregata in streaming, filtro firewall/finestra,
+  due clock, conversioni e somme, timestamp massimo, tre esempi unici in ordine,
+  ordinamento stabile e top sei event type, errori e accessi riga invariati.
+  Sei altri callable con AST identico, sette firme preesistenti preservate.
+- 84 test PASS prima/dopo, zero skip/failure/error: 18 helper e 50 API originali,
+  16 nuove caratterizzazioni. Full-file statement/branch 100%: 77/77→86/86
+  statement e 20/20 branch invariati, zero esclusioni/missing/partial branch.
+  Anche i soli 68 test preesistenti PASS e 100% sul runtime originale.
+- Differenziale 12000 sequenze: 3863 risposte e 8137 eccezioni equivalenti,
+  SQL/opzioni, clock/ID, streaming e trace letture identici, input non mutati.
+  Tre mutanti in memoria respinti: limite quattro esempi, ordinamento famiglie
+  crescente, timestamp minimo. Nessun test esistente modificato o indebolito.
+- Ratchet mirato origin/main PASS prima/dopo, merge-base `686e529e`.
+  Globale exit 2 per identica ambiguita preesistente Tributi (dieci candidati).
+  Baseline/scope/soglie/eccezioni intatti, baseline-verify non eseguito.
+- Report completi: 1960 file; Error 1914→1912, Warning 2966→2965,
+  callable 22596→22599. Unico path con metriche variate `firewalls.py`.
+  Dalla ripresa: sei slice, -6 Error, -8 Warning e -25 cognitiva aggregata.
+- Ruff runtime/test, format del nuovo test, lint-backend (224 file) e
+  diff-check PASS. Graphify Network aggiornato via Make: 447 nodi/1132 archi.
+  Artefatti `/tmp/gaia-network-log-coverage-refactor-20261117/`; dettagli
+  `NETWORK_LOG_COVERAGE_2026-11-17.md`. Lavoro concorrente e report condivisi
+  preservati; nessun commit, push o deploy. Nessun secondo hotspot avviato.
+
+## 2026-11-17 — Risposta WHOIS Network
+
+- Singolo hotspot successivo della campagna autorizzata: risposta WHOIS in
+  `network/router/helpers/devices.py`, dopo la slice nomi RDAP congelata.
+  HEAD iniziale `82bda868`, hash della slice precedente verificato.
+- Prima: `_summarize_ip_whois` cyclomatic/cognitive/LOC/nesting 20/27/68/3;
+  file cognitiva 57, ciclomatica 53, sette callable, due Error e due Warning.
+- `IMPROVED`: separata la costruzione della risposta RDAP da classificazione
+  IP e recupero remoto; funzioni per intervallo CIDR e campi testuali
+  condivisi. Nessun helper sopra soglia o modifica ai nomi RDAP gia verificati.
+- Invarianti: precedenza private/loopback/link-local, URL/timeout/context
+  manager identici, stesso confine di gestione errori di rete/JSON, letture
+  dei campi nello stesso ordine e numero, normalizzazione IP e intervalli,
+  ordine CIDR e raw payload, eccezioni su JSON di forma inattesa invariate.
+- Dopo: WHOIS 8/9/41/2. Helper intervallo 7/12/8/3, testo 2/1/2/0,
+  risposta 4/3/28/0, tutti sotto soglia. File cognitiva 57→55, ciclomatica
+  53→54, callable 7→10; somma cyclomatic meno uno 46→44, LOC 192→203.
+  Error 2→0, Warning 2→1. Resta solo serializer LOC 55, invariato.
+- 141 test PASS prima/dopo, zero skip/error/failure: 105 esistenti della
+  slice precedente piu 36 caratterizzazioni WHOIS. Full-file 100%, statement
+  77/77 prima e 84/84 dopo, branch 28/28 invariati, zero esclusioni.
+  Rete sostituita nei test; suite include tutti i 50 test API Network.
+- Differenziale su 10000 combinazioni: risposte, eccezioni, chiamate
+  remote/JSON e trace letture identici; nessuna mutazione. Sei altri callable
+  hanno AST identico e tutte le sette firme preesistenti restano invariate.
+  Quattro contratti specifici prima/dopo e due mutanti (lettura testo unica
+  e ordine CIDR invertito) confermano i confini della caratterizzazione.
+- Primo run before: 140 PASS/1 FAIL per regex errata nel nuovo test del
+  messaggio TypeError IPv4/IPv6. Corretto soltanto il testo atteso da
+  `same IP version` a `same version`, poi ripetuta tutta la suite originale
+  prima della modifica runtime: 141 PASS. Tentativo iniziale preservato.
+- Ratchet del file `origin/main`, merge-base `686e529e`, PASS prima/dopo;
+  globale exit 2 per la stessa ambiguita preesistente della callback Tributi.
+  Baseline/soglie/scope/eccezioni intatti; baseline-verify non eseguito.
+- Report completi prima/dopo: 1960 file, Error 1916→1914, Warning 2967→2966;
+  unico path con metriche variate `network/router/helpers/devices.py`.
+  Nessuna certificazione del gate globale o completamento del programma.
+- Ruff runtime/test, format del nuovo test, lint-backend (222 file) e
+  diff-check PASS; Graphify Network via Make aggiornato (444 nodi/1124 archi).
+  Artefatti `/tmp/gaia-network-whois-refactor-20261117/`; dettagli in
+  `NETWORK_WHOIS_RESPONSE_2026-11-17.md`. Nessun commit, push o deploy.
+  Nessun secondo hotspot avviato in questa iterazione.
+
+## 2026-11-17 — Nomi entita RDAP Network
+
+- Una sola responsabilita del programma per ondate: estrazione dei nomi
+  RDAP in `network/router/helpers/devices.py`, pulito contro HEAD `82bda868`.
+  Query Graphify Network eseguita prima della selezione.
+- Prima: `_extract_rdap_entity_names` cyclomatic/cognitive/LOC/nesting
+  15/24/22/3. File cognitiva 65, ciclomatica 51, cinque callable,
+  tre Error e tre Warning.
+- `IMPROVED`: separati attraversamento delle entita, lettura della vCard e
+  validazione di un campo nome; tutte le unita estratte sotto soglia,
+  senza modificare la richiesta WHOIS o gli altri serializer.
+- Invarianti: solo entita dict e vCard list di due elementi con seconda
+  voce list; prima riga fn/org valida per entita, valori non vuoti dopo
+  strip, due chiamate strip sui valori accettati, ordine e deduplica finale
+  stabili, errori e short-circuit dei payload malformati preservati.
+- Dopo: estrattore 3/2/8/1; helper entita 8/9/10/2 e predicato 6/5/8/0,
+  entrambi sotto soglia. Cognitiva file 65→57, Error 3→2 e Warning 3→2.
+  Ciclomatica 51→53 per due callable aggiunti (5→7), somma cyclomatic meno
+  uno 46→46 invariata; LOC file 188→192. Nessun trasferimento di violation.
+- 105 test PASS prima/dopo, zero skip/failure: 18 helper router e 50 API
+  originali piu 37 nuove caratterizzazioni. Runtime full-file 100%, statement
+  73/73 prima e 77/77 dopo, branch 28/28 invariati, zero esclusioni.
+- Differenziale su 20000 payload deterministici: risultati ed eccezioni
+  identici, nessuna mutazione degli input. Quattro callable esterni alla
+  slice con AST invariato; dodici prove di trace e sottoclassi str prima/dopo
+  confermano letture, short-circuit e seconda strip anche con risultato falsy.
+  Due mutanti (ordinamento nomi e accettazione del solo fn) respinti.
+- Ratchet del file `origin/main`, merge-base `686e529e`, PASS prima/dopo;
+  globale exit 2 per identica ambiguita preesistente della callback Tributi.
+  Baseline, soglie, scope ed eccezioni intatti, baseline-verify non eseguito.
+- Report completo: 1960 file, 1916 Error e 2967 Warning. Varia anche lo
+  scheduler domande irrigue per lavoro concorrente (cognitiva invariata,
+  un callable e quattro LOC in piu), senza delta nei suoi finding; non
+  attribuito alla slice RDAP. Report condivisi preesistenti preservati.
+- Ruff runtime/test, format-check del nuovo test, lint-backend (221 file)
+  e diff-check PASS. Graphify Network aggiornato via Make: 441 nodi,
+  1116 archi. Artefatti `/tmp/gaia-network-rdap-refactor-20261117/`, dettagli
+  in `NETWORK_RDAP_NAMES_2026-11-17.md`. Nessun commit, push o deploy.
+- Residuo nel file: due Error in `_summarize_ip_whois` (cyc 20, cog 27)
+  e due Warning LOC (WHOIS 68, serializer 55), non modificati. Singola slice
+  chiusa; prossima iterazione da selezionare sul report aggiornato.
+
+## 2026-11-17 — Fallback nomi endpoint firewall Network
+
+- Nuova iterazione autorizzata per ondate; un solo hotspot in
+  `network/router/helpers/endpoints.py`, invariato contro HEAD `82bda868`.
+  Query Graphify Network completata prima della lettura dei chiamanti.
+- Prima: `_resolve_firewall_event_endpoint_labels` cyclomatic/cognitive/LOC
+  15/18/20, un Error e un Warning; file cognitiva 36, ciclomatica 34,
+  quattro callable, un Error e due Warning.
+- `IMPROVED`: condivisa la regola duplicata che applica il nome del
+  dispositivo collegato quando manca un nome gia risolto e l'IP coincide.
+  Nessuna modifica all'estrazione del traffico o ai chiamanti.
+- Invarianti: query IP sorgente/destinazione entrambe eseguite e in ordine;
+  lookup dispositivo evitato negli stessi casi, incluso ID zero valido;
+  nomi esistenti preservati; stringhe vuote e None distinti; letture lazy
+  di `linked_device.ip_address` con stesso numero e ordine anche su oggetti
+  ORM scaduti. Nessuna modifica di API, schema, auth o transazioni.
+- Dopo: funzione 7/8/19; helper 5/5/9 con quattro parametri, sotto soglia.
+  File cognitiva 36→31, ciclomatica 34→31, `sum(cyclomatic-1)` 30→26;
+  Error 1→0, Warning 2→1. File LOC 56→64, callable 4→5 dichiarati;
+  nessuna violation trasferita. Residuo: `_extract_event_traffic` cyc 12.
+- 36 test PASS prima/dopo (18 originali e 18 caratterizzazioni nuove).
+  Full-file 45/45 statement, branch 18/18 prima e 16/16 dopo (100%),
+  zero esclusioni. Quattro casi SQLite con vero attributo ORM scaduto
+  verificano zero/un refresh SELECT e nessuna scrittura; proxy verificano
+  letture ripetute in ordine e propagazione dell'errore sulla seconda lettura.
+- 11 test API Network firewall/tracking/traffic PASS. Differenziale su 12960
+  combinazioni: risultati, eccezioni e trace completi identici. Due mutanti
+  (sovrascrittura nome esistente e lettura IP anticipata) respinti; gli altri
+  due callable top-level hanno AST invariato, incluso il parser traffico.
+- Ratchet del file `origin/main`, merge-base `686e529e`: PASS prima/dopo.
+  Globale exit 2 con stessa ambiguita preesistente della callback Tributi;
+  baseline/soglie/scope/eccezioni intatti, nessun baseline-verify.
+- Report completo dopo: 1917 Error e 2968 Warning su 1960 file. Oltre al
+  servizio Network variano metriche del componente Communications concorrente
+  `admin-templates.tsx` (due callable in piu), senza delta nei suoi finding;
+  variazioni estranee non attribuite alla slice.
+- Ruff runtime/test, format del nuovo test, lint-backend (217 file) e
+  diff-check PASS. Due primi tentativi pytest-cov con source dotted fallivano
+  in collection SQLAlchemy (`Type object is already registered`), prima
+  della modifica runtime. `coverage run --branch` senza import anticipato
+  completa la prova prima/dopo; tentativi e log distinti preservati.
+- Graphify Network aggiornato via Make (439 nodi/1112 archi). Artefatti
+  `/tmp/gaia-network-endpoints-refactor-20261117/`; dettagli in
+  `NETWORK_ENDPOINT_LABELS_2026-11-17.md`. Nessun commit, push o deploy;
+  nessun secondo hotspot avviato. Prossima iterazione: misurare il report
+  corrente prima di selezionare una nuova responsabilita.
+
+## 2026-11-17 — Separatori WKT Catasto
+
+- Nuova iterazione dell'obiettivo autorizzato di riduzione per ondate, dopo
+  la chiusura della slice pagatori. Una sola funzione: `_split_top_level`
+  in `catasto/services/geometry_serialization.py`, inizialmente invariato
+  contro HEAD `82bda868`. Orientamento Graphify Catasto completato.
+- Prima: funzione cyclomatic/cognitive/LOC/nesting 8/17/16/4; file cognitiva
+  67, dieci callable e due Warning (cognitiva e nesting), zero Error.
+- `IMPROVED`: distinto l'aggiornamento della profondita delle parentesi
+  dal riconoscimento della virgola al livello zero. Nessun helper o modifica
+  dei parser, della serializzazione WKB o del calcolo dei centroidi.
+- Invarianti: contenuto e ordine delle parti, spazi rimossi solo ai confini,
+  parti vuote prima delle virgole e coda vuota scartata, parentesi anche
+  sbilanciate e profondita negativa; parsing WKT Polygon/MultiPolygon,
+  SRID, eccezioni e fallback invariati.
+- Dopo: funzione 8/13/16/3; cognitiva file 67→63, Warning 2→0, Error 0→0.
+  LOC file 101, dieci callable e ciclomatica aggregata 57 invariati; nessun
+  wrapper, trasferimento di debito o nuova violation.
+- 28 test PASS prima/dopo, inclusa verifica esaustiva di 19531 stringhe.
+  Runtime full-file 98/98 statement e 48/48 branch (100%) prima/dopo,
+  zero esclusioni. Due test API GeoJSON esistenti PASS insieme ai 28 test.
+- Differenziale sul sorgente originale congelato: 97656 stringhe e 360
+  chiamate ai tre adapter GeoJSON/tipo/centroide, zero differenze anche nelle
+  eccezioni. Gli altri nove callable hanno AST identico. Due mutanti in
+  memoria (virgole annidate/profondita negativa) respinti dal riferimento
+  indipendente basato sulle parentesi del prefisso.
+- Ratchet del file contro merge-base `origin/main@686e529e` PASS prima/dopo.
+  Baseline, soglie, scope ed eccezioni intatti; baseline non sincronizzata
+  nel checkout concorrente, baseline-verify non eseguito.
+- Report globale completo dopo: 1960 file, Error 1918 invariati, Warning
+  2971→2969 rispetto alla chiusura pagatori; unico path con metriche variate
+  il servizio geometrico. Ratchet globale exit 2 per la stessa identita
+  ambigua preesistente in `ruolo/tributi/page.tsx`, dieci candidati.
+  Nessuna dichiarazione di gate globale verde o campagna completata.
+- Ruff runtime/test, format-check del nuovo test e `make lint-backend`
+  PASS (215 file). Prima verifica Ruff del test segnalava lettere greche
+  ambigue RUF001: esempio Unicode sostituito con lettere accentate, senza
+  ignore. Primo script differenziale privo di PYTHONPATH non caricava i test;
+  completato con `PYTHONPATH=backend`, tentativo iniziale conservato.
+- Graphify codice Catasto eseguito: nessuna variazione topologica, coerente
+  con il singolo ramo modificato. Artefatti `/tmp/gaia-geometry-refactor-20261117/`;
+  dettagli in `GEOMETRY_SPLITTER_2026-11-17.md`. Nessun commit, push o deploy;
+  nessun ulteriore hotspot avviato in questa iterazione.
+
+## 2026-11-17 — Raggruppamento avvisi per pagatore
+
+- Ripresa autorizzata dalla slice descritta nel handoff; nessun delta runtime
+  della slice presente nel checkout iniziale `f6386073`. Una sola responsabilita
+  in `ruolo/services/payer_assignments.py`: costruzione dei gruppi per pagatore,
+  separata dall'orchestrazione sui candidati. Modifiche concorrenti preservate.
+- `IMPROVED`: cognitiva file 52→50, Warning 4→2, Error 0→0.
+  `reassign_candidates` cognitive/cyclomatic/LOC/nesting 18/11/18/3→13/9/15/2;
+  helper 3/3/9/2, sotto soglia. File LOC 195→201, callable 12→13,
+  somma cyclomatic 53→54; decisioni `sum(cyclomatic-1)` 41→41.
+  Nessuna riduzione delle decisioni rivendicata; nessuna violation trasferita.
+- Query, scritture, transazioni, API e firme pubbliche invariate. Conservati
+  ordine dei candidati e dei gruppi, duplicati, prima assegnazione del gruppo,
+  importi, oggetti originali per candidati invariati e assenza di mutazioni.
+- 12 test PASS prima/dopo, inclusi tre nuovi test con 341 sequenze esaustive.
+  Coverage full-file statement/branch 100% prima 105/36, dopo 108/36;
+  nessuna esclusione aggiunta. Differenziale su 5461 casi: zero differenze
+  di valori, identita e chiamate al caricamento assegnazioni. Due mutanti
+  in memoria (riordino gruppi/deduplica avvisi) respinti dalla caratterizzazione.
+- Ratchet mirato `origin/main`, merge-base `686e529e`: PASS prima/dopo.
+  Ratchet globale prima/dopo exit 2 con identico finding di identita ambigua di
+  `useEffect[0]<callback>` in `frontend/src/app/ruolo/tributi/page.tsx`.
+  Il servizio non ha matching ambiguo; nessuna certificazione globale.
+  Baseline, soglie, scope ed eccezioni intatti; baseline-verify non eseguito.
+- Report completi prima/dopo sullo stesso perimetro (1960 file): Error
+  1918→1918, Warning 2973→2971. Unico path con metriche variate: il servizio
+  della slice. Il perimetro include test worker; nessuna percentuale storica
+  di campagna dedotta da questo confronto.
+- Ruff runtime/test, format del nuovo test, `make lint-backend` (213 file)
+  e diff-check PASS. Graphify codice Ruolo aggiornato con Make dedicato.
+  Dettagli e comandi in `PAYER_GROUPING_2026-11-17.md`; artefatti privati
+  `/tmp/gaia-payer-refactor-20261117/`. Nessun commit, push o deploy eseguito
+  da questa sessione. Un commit Communications concorrente ha avanzato HEAD
+  ad `ac288c6b` senza modificare il servizio.
+- Residuo: due Warning in `assign` (cyclomatic 11, parametri 6). Nessun
+  secondo hotspot avviato; prossima azione proposta: risolvere separatamente
+  l'ambiguita del ratchet globale prima di certificare l'intero checkout.
+
+## 2026-11-09 — Proiezione Avventizi: riduzione verificata, due residui LOC
+
+- Richiesta esplicita: ridurre la complessità della feature sospesa senza
+  cambiare logica e aggiungere controlli. Una unità: proiezione dell'assenza AG
+  su dettaglio/matrice, export e mensile; resolver contratti e regola AG invariati.
+- `IMPROVED`: somme sul medesimo perimetro di nove file, inclusi nuovi callable,
+  ciclomatica 1941→1917, cognitiva 1860→1830, LOC callable 6063→6045 e LOC file
+  5806→5792. Serializer dettaglio 55/71→43/59, matrice 19/18→7/6, export 6/7→4/3.
+  Proiezione richiesta condivisa 5/4, sotto soglia; nessun trasferimento di
+  violation imperative, esclusione o modifica della baseline.
+- 55 casi aggiuntivi; 709 backend e 600 frontend PASS. Coverage dei sei runtime
+  backend 100% statement/branch, dei tre frontend 100% su tutte le metriche;
+  lint e typecheck PASS. Confronti differenziali: 20136 UI e 1792 richieste,
+  zero differenze. Dettagli e tentativi iniziali nel rapporto di dominio.
+- Ratchet autorevole `origin/main`: FAIL con 20 finding, 18 preesistenti e due
+  residui della feature, contro 17 iniziali. Restano solo schema risposta +7 LOC
+  e payload GaTe +1 LOC. Il ratchet resta FAIL, senza baseline o soglie modificate.
+- Dopo la comunicazione dei due residui l'utente richiede esplicitamente commit
+  e push: si procede con questa pubblicazione Git, mantenendo aperti i due rilievi
+  e senza certificare il gate. Nessuna autorizzazione a nuovi incrementi o deploy.
+- Checkout originale preservato; nessuna migrazione o deploy.
+  Evidenze `/tmp/gaia-avventizi-refactor-20261109/`;
+  rapporto `domain-docs/presenze/docs/AVVENTIZI_COMPLEXITY_2026-11-09.md`.
+
+## 2026-11-04 — Controllo duplicati Poste: riduzione della decisione di invio
+
+- Richiesta esplicita: risolvere i quattro incrementi della prima versione,
+  senza accettarli come debito. Una sola unità revisionabile: decisione di
+  caricamento e snapshot del lotto; modifiche Presenze e altri hotspot intatti.
+- `mark_draft_creating` mantiene ordine e messaggi dei controlli su stato,
+  account, modalità del job e operatore. `allow_upload` sceglie e registra
+  direttamente uno dei due esiti nella stessa transazione: avvio con audit
+  oppure sospensione durevole per duplicati. Eliminata la seconda diramazione
+  del chiamante sulla stessa decisione, senza aggiungere rami all'helper.
+- Lo snapshot riusa il predicato SQL del lotto, mantenendo distinta la selezione
+  per stato da quella dei nomi di tutti gli avvisi. Stessi lock e due query;
+  nessuna lettura degli allegati, nessuna modifica di API o schema.
+- Metriche prima→dopo (Cyc / Cog / LOC): `mark_draft_creating`
+  5 / 4 / 21 → 4 / 3 / 14; `allow_upload` 8 / 8 / 27 → 8 / 8 / 34;
+  `apply_drafts_snapshot` 5 / 7 / 40 → 5 / 7 / 33. Sul perimetro dei tre file:
+  somme 120→119, 107→106 e 427→420; nessun callable aggiunto o rinominato.
+  L'helper riceve esplicitamente il job e lo username già validati.
+- Esito `IMPROVED`: diminuisce la complessità totale della decisione, senza
+  trasferire rami, introdurre wrapper o ampliare esclusioni. I quattro
+  incrementi rispetto alla baseline precedente sono eliminati.
+- 141 test backend, inclusi tre casi concorrenti su PostgreSQL locale isolato,
+  e 74 regressioni worker PASS. Aggiunti tre casi di caratterizzazione per
+  autorizzazione prima della sospensione e distinzione appartenenza/stato.
+  Coverage dei tre runtime: 288 statement e 60 rami, tutti coperti; lint PASS.
+- Ratchet completo contro il merge-base `origin/main` PASS, zero finding.
+  Sincronizzazione ordinaria su copia privata completa della baseline PASS,
+  senza deroghe; `baseline-verify` sulla copia privata PASS (riproducibile).
+  Baseline del repository invariata per non assorbire le modifiche concorrenti.
+- Soglie, scanner e gate invariati. I warning preesistenti del perimetro restano
+  sei, senza nuove violation error-level. Produzione e caricamenti in pausa;
+  nessun commit, push o rilascio eseguito in questa unità.
+- Evidenza: `domain-docs/ruolo/docs/evidence/POSTE_DUPLICATES_2026-11-04.json`;
+  log di verifica privati in `/tmp/gaia-poste-complexity-20261104/`.
+
+## 2026-11-03 — Debito accettato per estensioni Poste e campagna 2021
+
+- Dopo la verifica finale l'utente autorizza esplicitamente: «procedi lo stesso
+  e laciamolo come debito tecnico tracciato». L'eccezione riguarda soltanto i
+  68 incrementi di metrica già comunicati, su 16 file (51 runtime, 17 test worker).
+- Record autorevole: `docs/code-quality/debt/POSTE_2026-11-03.json`, ID
+  `POSTE-20261103-COMPLEXITY`, con callable, metrica, valore precedente/finale,
+  delta, owner e revisione entro 03/12/2026 o al prossimo intervento sul callable.
+- Fotografia di confronto ricostruita sul runtime pulito di `686e529e`;
+  `baseline-verify` di tale fotografia PASS. Il ratchet contro `origin/main`
+  passa, ma non sostituisce il record del debito perché la baseline di main
+  è più vecchia. Nessuna nuova violation error-level nei file della change.
+- L'aggiornamento autorizzato della baseline richiede coincidenza esatta dei
+  finding con l'elenco accettato; nessun cambiamento a soglie, motori, scope,
+  esclusioni o logica dei gate. Non è una deroga permanente o globale.
+- Test pertinenti, coverage al 100%, lint e typecheck conservati; dettagli nel
+  runbook `domain-docs/ruolo/docs/POSTE_INVIO_SOLLECITI_2026-10-28.md`.
+- Aggiornamento autorizzato completato con confronto esatto dei 68 finding;
+  `baseline-verify` e ratchet `origin/main` PASS. Commit codice `a46337a7`
+  pushato; worker rilasciato sul CED come `poste-pool-20261103`, `healthy`,
+  alle 10:48 CET. Il record del debito resta aperto per il successivo intervento.
 
 ## 2026-10-21 — Recupero baseline sul runtime gia committato (16a0e710)
 
@@ -17951,3 +19837,30 @@ cambi di comportamento, una per hotspot.
   - Somma cognitive 70238 -> 70202.
   - Nessun callable oltre 200.
 - Obiettivo Warning <= 2068 non raggiunto.
+### 2026-11-18 — integrazione delle modifiche Presenze
+
+Il confronto con il merge-base `686e529e` rilevava 20 regressioni in nove
+file. Le quattro unità seguenti conservano i contratti di calendario, scrittura
+sotto lock, serializzazione e autorizzazione del buono manuale.
+
+| Unità | Misura prima e dopo | Verifica |
+| --- | --- | --- |
+| Calendario operai | `classify_daily_record` da 56/50 a 55/49 (cognitiva/ciclomatica). La policy del giorno passa da 6 a 5 parametri e riceve template e regole valide insieme. | 144 test mirati. Copertura statement e branch integrale su policy giornaliera, policy di calendario e motore di classificazione. |
+| Modifiche giornaliere web e GaTe | Route web da 29 a 26 LOC, patch GaTe da 14 a 10, audit del buono da 9 a 7. La verifica della timbratura avviene sulla giornata già bloccata. | 183 test, incluse concorrenza e revoca su PostgreSQL. Copertura integrale del servizio condiviso e della verifica di presenza. |
+| Contratti giornalieri | I modelli giornalieri risiedono nel modulo dedicato e restano importabili dalla facade. Il builder mobile passa da 33 a 30 LOC. | Confrontate le firme JSON Schema ordinate dei 99 modelli esposti. 205 test di serializzazione, dominio e migrazione passati. |
+| Controllo buono pasto | La cognitiva del componente passa da 23 a 7 e quella di `toggle` da 12 a 8. Rendering e scrittura usano la stessa regola di abilitazione. | Test del componente con copertura di 25 statement, 28 branch e 7 funzioni. |
+
+Il ratchet globale sulla baseline del merge-base passa prima della
+sincronizzazione. Le soglie, le eccezioni e il matcher sono quelli della
+candidata iniziale. La riorganizzazione dei modelli giornalieri è classificata
+`REORGANIZED_AND_CHARACTERIZED`.
+
+### 2026-11-18 — riproducibilità della baseline fra worktree e runner CI
+
+Il controllo ospitato del refactor ha superato ratchet e check, poi ha
+rifiutato la baseline prodotta in un’altra directory. La prova di regressione
+riproduce il problema variando `provenance.repo_root`. Il verificatore conserva
+il percorso nel report e confronta gli stessi sorgenti in checkout differenti.
+Il controtest modifica il sorgente insieme ai metadati e richiede exit 1.
+La modifica è circoscritta alla verifica di riproducibilità. Le regole del
+ratchet, le soglie e le eccezioni sono quelle già verificate.

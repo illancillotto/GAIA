@@ -12,10 +12,15 @@ from app.modules.presenze.models import (
     PresenzeDailyPunch,
     PresenzeDailyRecord,
 )
+from app.modules.presenze.services.absence_ordinary_cap import cap_ordinary_beside_absence
 from app.modules.presenze.services.daily_details import normalized_daily_detail
+from app.modules.presenze.services.operai_corrected_direction import (
+    review_corrected_direction,
+    with_corrected_direction,
+)
 from app.modules.presenze.services.operai_daily_policy import (
-    recognized_daily_minutes,
     recognized_extra_minutes,
+    recognized_record_minutes,
 )
 from app.modules.presenze.services.operai_recognized_minutes import RecognizedOperaiMinutes
 from app.modules.presenze.services.operai_rules import (
@@ -25,7 +30,10 @@ from app.modules.presenze.services.operai_rules import (
     resolve_operai_rule,
 )
 from app.modules.presenze.services.operai_schedule_policy import OperaiDayPolicy
+from app.modules.presenze.services.punch_time_order import review_time_ordered
+from app.modules.presenze.services.saturday_swap import review_saturday_swap
 from app.modules.presenze.services.shift_worker_rules import daily_quality_kind, shift_quality
+from app.modules.presenze.services.union_assembly import review_union_assembly, union_worked_minutes
 
 
 @dataclass(frozen=True)
@@ -70,7 +78,12 @@ def build_operai_operational_quality(
     )
 
 
-def evaluate_operai_operational_quality(
+def evaluate_operai_operational_quality(collaborator, record, punches, **options) -> OperaiOperationalQuality:
+    corrected = with_corrected_direction(punches)
+    return review_saturday_swap(review_time_ordered(review_corrected_direction(_evaluate_operai_quality(collaborator, record, corrected, **options), punches, corrected), corrected), options.get("day_policy"))
+
+
+def _evaluate_operai_quality(
     collaborator: PresenzeCollaborator | None,
     record: PresenzeDailyRecord,
     punches: list[PresenzeDailyPunch],
@@ -92,7 +105,7 @@ def evaluate_operai_operational_quality(
         )
 
     formula_code = resolved_rule.formula_code
-    worked_minutes = complete_punch_minutes(punches)
+    worked_minutes = union_worked_minutes(record, punches, complete_punch_minutes(punches))
     has_inaz_anomaly = _record_has_inaz_anomaly(record)
     covered_absence_minutes = covered_operai_absence_minutes(record, resolved_rule)
     expected_minutes, notes = _operai_expected_minutes(
@@ -112,7 +125,7 @@ def evaluate_operai_operational_quality(
         )
 
     worked_minutes_value = worked_minutes or 0
-    recognized_minutes = policy.recognized_minutes or recognized_daily_minutes(punches, resolved_rule)
+    recognized_minutes = cap_ordinary_beside_absence(policy.recognized_minutes or recognized_record_minutes(record, punches, resolved_rule), record, expected_minutes, covered_absence_minutes)
     worked_minutes_value, missing_minutes, mpe_minutes = _operai_accounted_totals(
         record, recognized_minutes, worked_minutes_value, expected_minutes, covered_absence_minutes,
     )
@@ -194,7 +207,7 @@ def build_daily_operational_quality(
     operai_rule_configs: Sequence[OperaiRuleConfig] | None = None,
     catasto_month_saturday_coverage_count: int | None = None,
 ) -> OperaiOperationalQuality:
-    return {
+    return review_union_assembly(record, {
         "shift": partial(shift_quality, record, punches),
         "operaio": partial(
             evaluate_operai_operational_quality,
@@ -208,7 +221,7 @@ def build_daily_operational_quality(
     }.get(daily_quality_kind(collaborator, record), partial(
         build_non_operai_operational_quality, collaborator, record, punches,
         classification=classification,
-    ))()
+    ))())
 
 
 def build_non_operai_operational_quality(

@@ -5,7 +5,7 @@ import type { RegisterEligibility } from "@/types/notice-register";
 import { panelClass, ReadState } from "./presentation";
 import { useRegisterResource } from "./use-register-resource";
 
-const REASONS: Record<string, string> = {
+export const ELIGIBILITY_REASONS: Record<string, string> = {
   posizioni_assenti: "Mancano le posizioni annuali.",
   documento_riconciliato: "Scheda riconciliata: consultare la destinazione.",
   collegamenti_mancanti: "Collegamenti agli avvisi incompleti.",
@@ -26,6 +26,7 @@ const REASONS: Record<string, string> = {
   notifica_perfezionata: "Notifica gia perfezionata.",
   notifica_invio_in_corso: "Invio in corso.",
   notifica_da_verificare: "Notifica da verificare.",
+  sollecito_non_abilitato: "Sollecito non abilitato per questa posizione.",
 };
 
 function EligibilityResult({ token, documentId, revision }: { token: string; documentId: string; revision: number }) {
@@ -35,10 +36,10 @@ function EligibilityResult({ token, documentId, revision }: { token: string; doc
     {resource.data && <>
       <p className="font-semibold">{resource.data.eligible ? "Nessun blocco rilevato nella verifica corrente." : "Sono presenti blocchi o verifiche mancanti."}</p>
       <p className="text-xs text-gray-600">Verificato: {resource.data.checked_at} | Versione documento: {resource.data.version}</p>
-      <ul className="list-disc space-y-1 pl-5">{resource.data.reasons.map((reason) => <li key={reason}>{REASONS[reason] ?? reason}</li>)}</ul>
+      <ul className="list-disc space-y-1 pl-5">{resource.data.reasons.map((reason) => <li key={reason}>{ELIGIBILITY_REASONS[reason] ?? reason}</li>)}</ul>
       {resource.data.positions.map((position) => <article key={position.position_id} className="rounded-lg border p-3">
         <p className="font-medium">Annualita {position.tax_year}: {position.eligible ? "nessun blocco rilevato" : "da verificare"}</p>
-        <ul className="list-disc pl-5">{position.reasons.map((reason) => <li key={reason}>{REASONS[reason] ?? reason}</li>)}</ul>
+        <ul className="list-disc pl-5">{position.reasons.map((reason) => <li key={reason}>{ELIGIBILITY_REASONS[reason] ?? reason}</li>)}</ul>
       </article>)}
     </>}
   </div>;

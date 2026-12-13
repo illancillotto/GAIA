@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { hasUserModuleAccess } from "@/lib/module-access";
 import { hasSectionAccess } from "@/lib/section-access";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
+import { PlatformModuleNavigation } from "@/components/layout/desktop-top-navigation";
 import { canReadHomePresenceSummary } from "@/app/home-dashboard-data";
 import { HomeHero, HomeStatusSection } from "@/app/home-page-sections";
 import { HomePresenceSection } from "@/app/home-presence-section";
@@ -339,50 +340,29 @@ function HomeModulesSection({
 }
 
 function HomeHeader({
-  sortedVisibleModules,
   currentUser,
   handleLogout,
 }: {
-  sortedVisibleModules: HomeModule[];
   currentUser: CurrentUser;
   handleLogout: () => void;
 }) {
   return (
-    <header className="bg-surface fixed top-0 w-full z-50">
-      <div className="flex justify-between items-center w-full px-8 py-3 max-w-full">
-        <div className="flex items-center gap-12">
-          <span className="font-headline text-xl font-bold italic text-primary">GAIA</span>
-          <nav className="hidden md:flex gap-8">
-            {sortedVisibleModules
-              .filter((m) => m.status !== "coming")
-              .map((mod) => (
-                <Link
-                  key={mod.id}
-                  href={mod.href}
-                  className="font-body font-medium text-outline hover:text-primary transition-colors duration-200"
-                >
-                  {mod.title.replace("GAIA ", "")}
-                </Link>
-              ))}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-4">
-          {/* User + logout */}
-          <span className="text-sm font-medium text-on-surface-variant hidden lg:block">
-            {currentUser.username}
-          </span>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="text-on-surface-variant hover:text-primary transition-colors"
-            aria-label="Logout"
-          >
-            <span className="material-symbols-outlined">logout</span>
-          </button>
-        </div>
+    <header className="fixed top-0 z-50 flex min-h-[52px] w-full flex-wrap items-center border-b border-gray-100 bg-white md:flex-nowrap md:px-7 [&>nav]:order-last [&>nav]:basis-full md:[&>nav]:order-none md:[&>nav]:basis-auto">
+      <Link href="/" aria-label="Home GAIA" className="ml-4 inline-flex min-h-11 shrink-0 items-center font-headline text-xl font-bold italic text-primary md:ml-0">GAIA</Link>
+      <PlatformModuleNavigation currentUser={currentUser} pathname="/" />
+      <div className="ml-auto flex shrink-0 items-center gap-4 px-4 md:pr-0">
+        <span className="text-sm font-medium text-on-surface-variant hidden lg:block">
+          {currentUser.username}
+        </span>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="inline-flex h-11 w-11 items-center justify-center text-on-surface-variant transition-colors hover:text-primary"
+          aria-label="Logout"
+        >
+          <span className="material-symbols-outlined">logout</span>
+        </button>
       </div>
-      <div className="bg-surface-container h-[1px] w-full" />
     </header>
   );
 }
@@ -437,13 +417,12 @@ export default function HomePage() {
     <div className="min-h-screen bg-surface text-on-surface font-body">
       {/* TopAppBar */}
       <HomeHeader
-        sortedVisibleModules={sortedVisibleModules}
         currentUser={currentUser}
         handleLogout={home.handleLogout}
       />
 
       {/* Main content */}
-      <main className="min-h-screen max-w-[90rem] mx-auto px-4 pt-20 pb-8 sm:px-6 md:px-8 md:pt-24 md:pb-12">
+      <main className="min-h-screen max-w-[90rem] mx-auto px-4 pt-28 pb-8 sm:px-6 md:px-8 md:pt-24 md:pb-12">
         {/* Hero */}
         <HomeHero
           currentUser={currentUser}

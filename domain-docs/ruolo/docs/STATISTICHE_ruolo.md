@@ -14,8 +14,9 @@ L'operatore deve poter:
 
 Frontend:
 - route: `frontend/src/app/ruolo/stats/page.tsx`
-- console principale calcolo ruolo: `frontend/src/app/ruolo/calcolo-gaia/page.tsx`
-- console tecnica audit: `frontend/src/app/ruolo/controlli-capacitas/page.tsx`
+- sezione unica **Calcolo e scostamenti**, schede e guida comuni: `frontend/src/components/ruolo/capacitas-comparison.tsx`
+- scheda Calcolo per soggetto: `frontend/src/app/ruolo/calcolo-gaia/page.tsx`
+- scheda Scostamenti da verificare: `frontend/src/app/ruolo/controlli-capacitas/page.tsx`
 - lista avvisi con drilldown coerente su `anno` e `comune`: `frontend/src/app/ruolo/avvisi/page.tsx`
 - lista particelle con filtri operativi anche su `match_status` e `match_reason`: `frontend/src/app/ruolo/particelle/page.tsx`
 
@@ -30,9 +31,9 @@ Backend:
 - `GET /ruolo/stats/capacitas-check/comuni?anno=YYYY`
 - `GET /ruolo/stats/capacitas-check/export?anno=YYYY`
 
-## Console `Calcolo ruolo`
+## Scheda `Calcolo per soggetto`
 
-La console `Calcolo ruolo` e la vista operativa principale per capire se il ruolo pubblicato e coerente con tre sorgenti distinte:
+La scheda `Calcolo per soggetto` e la vista operativa principale per capire se il ruolo pubblicato e coerente con tre sorgenti distinte:
 
 - `Ruolo inCASS`: importi letti dal partitario del ruolo pubblicato salvato in `ana_payment_notices.raw_detail_json`
 - `Excel Capacitas`: importi `0648` e `0985` presenti nel file Excel importato nel batch Capacitas attivo
@@ -53,9 +54,9 @@ Regole:
 - `0668` resta visibile in summary ma non entra nel delta verso Excel Capacitas/GAIA
 - `anomalous_only=true` filtra solo i casi davvero guidati da anomalie, non tutte le posizioni con una riga anomala
 
-## Console `Audit Capacitas`
+## Scheda `Scostamenti da verificare`
 
-La console audit conserva lo scopo di trasformare il confronto `ruolo vs Capacitas` in una vista tecnica di lavoro, non solo in un widget di dashboard.
+La scheda, gia `Audit Capacitas`, conserva lo scopo di trasformare il confronto `ruolo vs Capacitas` in una vista tecnica di lavoro, non solo in un widget di dashboard.
 
 Espone:
 - KPI su delta totale, delta `0648`, delta `0985`, `0668` informativo

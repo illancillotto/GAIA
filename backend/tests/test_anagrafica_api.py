@@ -414,6 +414,12 @@ def test_subjects_crud_search_and_stats() -> None:
     assert deactivate_response.status_code == 200
     assert deactivate_response.json()["status"] == "inactive"
 
+    by_code = client.get("/utenze/subjects?search=Rssmra80a01h501z", headers=headers)
+    assert by_code.status_code == 200
+    assert [(row["id"], row["status"]) for row in by_code.json()["items"]] == [
+        (subject_id, "inactive")
+    ]
+
     token_search_response = client.get("/utenze/search?q=rossi RSSMRA80A01H501Z", headers=headers)
     assert token_search_response.status_code == 200
     assert token_search_response.json()["total"] >= 1

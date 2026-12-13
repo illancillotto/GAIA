@@ -1,5 +1,321 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Avvisi morosi — 11 dicembre 2026
+
+- Nuova pagina `/ruolo/morosi`: contribuenti con avvisi ordinari scaduti e non pagati,
+  residuo aggiornato da inCASS, atti già inviati, notifica, STEP, decesso e aventi causa.
+- Filtri per anno, situazione dell'atto e importo; dalla scheda si apre l'atto del
+  registro. Sola lettura, nessuna tabella nuova. Regole in `AVVISI_MOROSI.md`.
+
+## Import degli Atti 2023 nel Registro avvisi — 11 dicembre 2026
+
+- In **Notifiche e recupero (STEP) → Importazioni** si carica il CSV degli avvisi morosi
+  del Consorzio (atti 2023 per i ruoli 2018-2020): anteprima, anomalie contate e
+  filtrabili, conferma separata. Un documento per atto, con gli aventi causa.
+- Contribuente e avvisi GAIA sono proposti nell'anteprima, mai collegati da soli.
+- Gli atti importati non bloccano i solleciti di annualità diverse dalle proprie.
+- Dopo gli atti si caricano le distinte di spedizione e poi si cercano PDF e cartoline
+  sul NAS: abbinamento automatico solo con numero e nominativo uguali, gli altri casi
+  in una coda **Da abbinare**. I PDF si aprono da GAIA e restano sul NAS.
+  Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
+
+## Crea avviso: registro dei cambi di distretto — 12 dicembre 2026
+
+- Nuova pagina `/ruolo/crea-avviso/distretti` (**Cambi di distretto**): i cambi trovati nei
+  ruoli, per comune e coppia di distretti, che l'ufficio conferma o scarta con un motivo,
+  per blocco o per particella. Restano registrati operatore e data.
+- **Rileggi i ruoli** aggiunge i cambi nuovi senza toccare quelli decisi; va lanciato dopo
+  l'import di un nuovo ruolo. Il registro non cambia gli importi.
+- La riga di Crea avviso mostra l'ultimo cambio della particella e il suo stato.
+- Tabella `ruolo_distretto_eccezioni`, migration `20261212_1000` (sopra la `20261212_0900` dei confini GIS). Prova sui dati di
+  produzione: 5.099 cambi su 4.907 particelle, 296 blocchi.
+
+## Crea avviso: distretto dell'anno di riferimento — 11 dicembre 2026
+
+- Il distretto viene dal ruolo dell'anno, o dal più vicino, e non più da quello attuale
+  del catasto: una linea d'acqua spostata non cambia gli importi degli anni precedenti.
+- La riga mostra l'anno del ruolo e il distretto attuale quando è diverso. Se il ruolo
+  riporta più distretti per la particella, sceglie l'operatore.
+- Il registro delle eccezioni di distretto è descritto nella sezione successiva.
+
+## Crea avviso: tariffe per distretto e coltura — 11 dicembre 2026
+
+- L'operatore non inserisce più aliquote e indici: GAIA li ricava da anno e distretto
+  della particella. Aliquote 2011-2025 precompilate dai ruoli (0985 del 2011 e 2012 da
+  inserire una volta).
+- Lo 0668 è calcolato da coltura e superficie irrigata, correggibile con motivazione.
+- Regole ed eccezioni verificate su tutte le righe dei ruoli 2011-2025. Dettagli in
+  `CREA_AVVISO.md`.
+- Corretto: le particelle confermate scrivono la superficie nelle unità delle righe
+  importate, quindi il partitario stampa i mq e non le are.
+
+## Crea avviso: completamento dell'anagrafica — 11 dicembre 2026
+
+- La ricerca segnala i contribuenti «Da completare» e apre un passaggio per inserire
+  codice fiscale o partita IVA e indirizzo, con i dati noti già proposti. Caso reale:
+  «MURA LUIGI», importato da Excel con codice fiscale «M».
+
+## Crea avviso: superficie inserita dall'operatore — 10 dicembre 2026
+
+- Le particelle senza superficie irrigabile né catastale non bloccano più il calcolo:
+  l'operatore inserisce i mq (campo `sup_irrigabile_mq` della riga, origine
+  `superficie_source = operatore`). Primo caso emerso nel test in produzione
+  (Marrubiu fg. 17 part. 12).
+
+## Pratiche tributi: pagina «Pratiche e rateizzazioni» — 11 dicembre 2026
+
+- Nuova pagina `/ruolo/pratiche`: elenco e dettaglio delle pratiche, nuova pratica
+  con calcolo in tempo reale sugli avvisi GAIA, conferma, annullamento, storico e PDF.
+- Scheda per parametri, Euribor e import dei file dell'app, con prova obbligatoria
+  prima di importare le pratiche. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: istanza, ricevuta e riepilogo in PDF — 11 dicembre 2026
+
+- `GET /ruolo/pratiche/{id}/documenti/{istanza|ricevuta|riepilogo}`: i tre documenti
+  dell'app stampati da GAIA sui dati salvati, con filigrana per bozze e annullate.
+- Nuovi campi per numero del bollettino e notifica dell'avviso, senza migration. Le
+  pratiche importate non si ristampano. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: import del registro dell'app — 11 dicembre 2026
+
+- `POST /ruolo/pratiche/import-registro`: importa le pratiche dell'app con totali
+  congelati, collegandole a soggetti e avvisi GAIA; prova senza salvare, nessun
+  doppione se ripetuto, elenco delle differenze da rivedere.
+- Da eseguire in produzione dopo il rilascio. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: pratiche salvate con stati e storico — 11 dicembre 2026
+
+- Nuove tabelle `ruolo_pratiche`, `ruolo_pratiche_righe` e `ruolo_pratiche_eventi`
+  (migrazione `20261211_1400`): bozza, conferma e annullamento motivato, con
+  controllo delle modifiche concorrenti e storico per utente.
+- Nessuna copia dei dati Capacitas: la pratica si collega al soggetto
+  dell'anagrafica e ogni riga al suo avviso inCASS; gli importi si leggono da GAIA
+  con `pratiche/righe_gaia.py` e le correzioni a mano richiedono un motivo.
+- API `/ruolo/pratiche` per anteprima del calcolo, elenco, dettaglio, modifica,
+  conferma, annullamento ed eventi; la conferma è rifiutata se avvisi,
+  parametri o Euribor cambiati darebbero importi diversi. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: parametri versionati ed Euribor 3M — 11 dicembre 2026
+
+- Nuove tabelle `ruolo_pratiche_parametri` (versioni con data di validità, non
+  modificabili) e `ruolo_euribor` (serie con durata e fonte), migrazione
+  `20261211_1000`.
+- API `/ruolo/pratiche/parametri` e `/ruolo/pratiche/euribor-3m`, con import di
+  `parametri.json` ed `euribor_3m.js` dell'app; il tasso «regole GAIA» di ogni
+  ruolo si legge dalle regole ruolo attive. Dettagli in `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: motore di calcolo — 10 dicembre 2026
+
+- Nuovo pacchetto `backend/app/modules/ruolo/pratiche/`: calcolo del dovuto per
+  pratica (netti, maggiorazione, interessi, acconto, bollettino per centri di costo,
+  piano rate) con i due metodi degli interessi, `ufficio_tributi` e `regole_gaia`.
+- Verificato contro il motore JS dell'app su 43 casi (29 pratiche reali anonime e
+  14 varianti): stessi importi al centesimo e stessi avvisi.
+- 16 pratiche su 29 del registro, ricalcolate oggi, non danno più il totale
+  salvato: all'import si congelano i totali originali. Dettagli in
+  `PRATICHE_TRIBUTI_MOTORE.md`.
+
+## Pratiche tributi: analisi dell'app esterna — 10 dicembre 2026
+
+- Analizzata l'app HTML dell'ufficio tributi (Calcolo Tributi, Dashboard DUI,
+  Cartelle AdER, Rateizzazioni in essere) per portarla in GAIA.
+- Decisioni: entrambe le formule degli interessi, a scelta dell'utente; import
+  delle pratiche esistenti; prima calcolatore e rateizzazioni, poi DUI e AdER.
+- Aperti: scadenze dei ruoli 2020, 2022 e 2023, acquisizione dei file AdER,
+  materiali del collega. Dettagli in `PRATICHE_TRIBUTI_APP_ESTERNA_ANALISI.md`.
+
+## Crea avviso — 10 dicembre 2026
+
+- Nuova pagina `/ruolo/crea-avviso`: avviso nuovo per un contribuente esistente o
+  creato al momento, con partite e particelle, calcolo 0648/0985 da aliquote per anno
+  e indice spese fisse, correzioni motivate, 0668 manuale, bozza e conferma.
+- Regole: un solo avviso per codice fiscale e anno, anche contro avvisi importati,
+  bozze attive e avvisi inCASS; particelle non a ruolo di altri nell'anno, con la
+  regola dei subalterni (intera blocca i sub, un sub blocca l'intera).
+- La conferma scrive avviso, partite e particelle, assegna il numero GAIA, genera PDF
+  e bollettino definitivi per qualsiasi anno (anche STEP e AdE) e registra il
+  documento nel Registro avvisi. Dettagli in `CREA_AVVISO.md`.
+
+## Doppioni mai spediti nel cumulativo — 9 dicembre 2026
+
+- Caso reale: un avviso 2021 era stato generato due volte (un lotto di prova di cinque
+  avvisi del 30/10, mai spedito, e un lotto Excel del 03/11), quindi il cumulativo
+  veniva bloccato con «Una posizione compare anche in un altro avviso GAIA ancora
+  attivo». Lo stesso lotto di prova duplica tutti i suoi cinque avvisi.
+- Da Modifica avviso, il riquadro **Avvisi doppi** elenca gli avvisi sovrapposti
+  (`GET /ruolo/tributi/solleciti/cumulativi/avvisi/{id}/doppioni`) e permette di annullare
+  quelli mai spediti (`POST .../doppioni/{doppione}/annulla`, motivo obbligatorio).
+- Il doppione diventa `archived` con `duplicate_cancelled` nel payload; il documento
+  del Registro è riconciliato nell'avviso tenuto con audit `cancel_unsent_duplicate`
+  su entrambi. Blocchi: posizioni non coperte, pratica Poste non annullata,
+  messaggio PEC/email non annullato, tentativi, prove diverse da `documento_generato`,
+  notifica diversa da `nessuna_evidenza`.
+
+## Dashboard e navigazione — 7 dicembre 2026
+
+- `/ruolo` mostra solo un riepilogo degli scostamenti Capacitas, con link agli
+  scostamenti dello stesso anno. Tabelle, filtri, export e confronto per comune restano in
+  `/ruolo/controlli-capacitas`, che li offriva gia.
+- Voci di menu rinominate, URL invariati: Registro avvisi diventa **Notifiche e
+  recupero (STEP)**, Particelle diventa **Storico e recupero particelle**.
+- Dal dettaglio avviso si aprono i documenti del registro collegati all'avviso.
+- Calcolo ruolo e Audit Capacitas sono ora una sola voce di menu, **Calcolo e
+  scostamenti**, con due schede: Calcolo per soggetto (`/ruolo/calcolo-gaia`) e
+  Scostamenti da verificare (`/ruolo/controlli-capacitas`). URL, permessi, API ed
+  export invariati; l'anno passa da una scheda all'altra con `?anno=`. I riquadri
+  esplicativi delle due pagine sono riuniti in "Come leggere il confronto".
+
+## Filtro anno Tributi — 12 novembre, candidata locale bloccata
+
+Anno indipendente dai gestori; vuoto include tutte le annualita e tipologie.
+Rimossi pulsanti periodo e scorciatoie GAIA; etichette delle regole e dei singoli
+avvisi preservate. I link `manager_key` legacy non limitano lista, KPI o wizard.
+Aggiornati PRD, milestone e test dei flussi realmente introdotti.
+
+Verifiche isolate: 5.711 unit in 367 file, 18 smoke e 6 E2E desktop/mobile PASS;
+build (196 route), typecheck e lint senza errori. Coverage 100% dei due runtime
+secondo le esclusioni legacy invariate: statement 646/646, branch 626/626,
+funzioni 204/204, righe 586/586. Nessuna regressione funzionale osservata.
+
+La complessita diminuisce, ma il ratchet contro `main` resta bloccato su
+`ambiguous_identity` della callback autoapplicazione filtri. Il replay prima
+della modifica passa; nessun aggiornamento baseline o aggiramento del gate.
+**Nessun commit/deploy**, subordinati dal richiedente a tutti i controlli verdi.
+Dettagli, limiti coverage, diagnosi e comandi nel
+[rapporto filtri](TRIBUTI_FILTERS_VALIDATION_2026-10-19.md#verifica-finale-candidata--12-novembre-2026).
+
+## Modelli Communications e audit PIN — 7 novembre, locale
+
+Il dominio espone i dati del singolo avviso tramite
+`services/notice_communication_fields.py`, riusando totale, termine e accessi
+del renderer PDF. Catalogo PEC/email modificabile con salvataggio bozza e
+approvazione distinti; nessuna nuova formula o rigenerazione automatica.
+Verifiche: 268 backend inclusi accessi portale/PostgreSQL, 67 unit frontend,
+otto E2E sintetici PASS; runtime del ciclo 100% statement/branch.
+Su richiesta dell'utente, audit sola lettura concluso sui 1.195 file PDF (1.009
+numeri avviso): 138 con PIN coincidenti con GAIA/snapshot, zero discordanti;
+1.057 senza PIN nel testo. Restano da decidere i 726 casi con utenza univoca
+in archivio ma assente dal PDF; nessuna rigenerazione automatica dello storico.
+Nessun nuovo rilascio, invio o modifica tributaria. Fonti, matrice e stato:
+[report Communications](../../../docs/communications/OFFICE_TEMPLATES_2026-11-07.md).
+
+## Visibilità stati Poste — 6 novembre
+
+Audit readonly: 436 spediti, 467 caricati, 68 da preparare, 49 da verificare,
+2 in lavorazione sui 1.022 avvisi 2021. Le prime pagine apparivano tutte da
+preparare per l’ordinamento degli account. Introdotti contatori globali
+filtrabili, badge distinti e ID/data nella riga; nessun dato modificato.
+21 test pertinenti/coverage 100%, 89 regressioni e 18 smoke PASS;
+lint/typecheck/ratchet scope PASS. Frontend pubblicato alle 13:27 CET con
+configurazione e altri 52 container preservati. Dieci E2E candidata, dieci sulla release pubblicata e
+probe storico autenticato PASS; collaudo finale nel [report](SOLLECITI_WORKSPACE_2026-11-06.md).
+
+## Revisione UX dopo il rilascio — pubblicata, 2026-11-06
+
+Su conferma esplicita realizzata la schermata semplificata: anno e ricerca
+unica, elenco/PDF subito sotto, filtri aggiuntivi richiudibili, barra di
+preparazione solo con selezioni. Il pulsante PDF è disabilitato; la preparazione
+resta nella vista avvisi e il refresh non smonta il PDF. Dati Poste nel dettaglio
+e storico tecnico negli strumenti avanzati. Contratti, permessi e dati invariati.
+Il [report](SOLLECITI_WORKSPACE_2026-11-06.md) distingue la release pubblicata da
+questa revisione, poi pubblicata su autorizzazione alle 12:48 CET. Solo
+frontend, configurazione conservata e 52 altri container preservati; nessuna
+migrazione, modifica tributaria, invio reale o commit. Inclusa apertura righe
+PEC/email con clic o Invio/Spazio senza pulsante Componi: 143 test PASS,
+coverage 100% statement/branch sui sei runtime; dieci E2E canary e dieci
+sulla release pubblicata PASS, tutti con API simulate.
+Controlli live HTTP e storico autenticato in sola lettura PASS. Le verifiche
+seguenti descrivono la fase locale precedente all’estensione sulle righe.
+86 test PASS e coverage 100% statement/branch sui cinque runtime; 18 smoke,
+typecheck, lint e clean build isolata PASS; sei E2E desktop/mobile PASS,
+incluso rendering PDF e controllo della sovrapposizione ricerca/pulsante.
+Ratchet contestuale scope PASS, globale FAIL per 17
+finding Presenze estranei; baseline invariata. Rimosso il componente gruppi,
+mantenuti gli stati in un modulo dedicato. Analisi e documentazione riallineate
+al codice; verifica browser/build e aggiornamento Graphify riportati nel report.
+
+## Area operativa avvisi per anno/account — 2026-11-06
+
+Implementata la generazione/recupero da CF/P.IVA esatto, lista canonica per
+numero avviso e gruppi anno/account con PDF, storico Poste e conflitti.
+La preparazione concatena job indirizzi → bozze in transazione; la verifica
+finale e INVIA restano manuali. Aggiornamento dal portale per lotto/account
+tramite worker, senza nuovi caricamenti. Storico lotti mantenuto.
+Backend, frontend e worker restano nel monolite e nell'infrastruttura esistente;
+nessuna migrazione o dipendenza. Verifiche finali e limiti nel
+[report dedicato](SOLLECITI_WORKSPACE_2026-11-06.md). Rilasciata sul CED il
+6 novembre alle 10:13 CET dopo autorizzazione esplicita. Nessun invio reale nei test.
+Gate locale concluso: backend 248 PASS, worker 23 PASS, frontend 5.512 PASS,
+6 E2E PASS, build/typecheck/lint/ratchet PASS e 100% statement/branch sui
+12 runtime interessati. Graphify codice e documentazione aggiornati.
+Sulle immagini CED: 16 backend e 23 worker PASS, coverage statement/branch 100%,
+sei E2E sul canary e sei sulla release pubblicata PASS. Backup delle tabelle
+coinvolte ripristinato su clone isolato. Primo tentativo annullato dal probe per
+un confronto testuale delle date UTC; diagnosi su 33 righe conferma valori
+identici, probe corretto e seconda attivazione completata. Tre servizi healthy,
+50 container estranei preservati, nessuna migrazione; PEC/email ancora in pausa.
+Il worker include due moduli già presenti nel backend live per completare la
+chiusura degli import, senza rigenerare PDF durante la continuazione.
+Nessun commit o push; working tree concorrente preservato.
+
+## Pool caricamenti Poste per account — 2026-11-03
+
+- Rilasciato sul CED alle 10:48 CET come `poste-pool-20261103`: fino a tre account distinti in
+  parallelo, limite configurabile `POSTA_ONLINE_MAX_CONCURRENT_ACCOUNTS`.
+  Lock PostgreSQL per username anche fra processi; stesso account in coda,
+  sincronizzazioni e test credenziali legacy con accesso esclusivo al portale.
+- Errori isolati, stop con attesa dei job attivi e recovery soltanto dopo
+  rilascio del lock. Audit multiaccount e INVIA manuale conservati.
+- Revisione finale: 90 test worker PASS, inclusi sei su PostgreSQL 16 isolato;
+  coverage righe/branch 100% sui sei runtime pool/dispatch. Altri 61 test worker,
+  105 frontend e 270 tooling PASS; coverage 100% anche sui 21 runtime backend/script.
+  Test di rigenerazione PDF aggiornato alla credenziale obbligatoria, 17/17 PASS.
+- Worker Poste aggiornato e `healthy`, import e sorgenti verificati; incluso il
+  watchdog già versionato richiesto dal runner (20 test, coverage 100%). Gli
+  altri container, backend/frontend e dati dei lotti sono invariati. Tre
+  credenziali attive, limite `3`, zero job in corso. Nessun caricamento reale.
+- L'utente ha autorizzato commit/push/deploy lasciando i 68 incrementi di
+  complessità su 16 file come debito tecnico `POSTE-20261103-COMPLEXITY`.
+  Tutti i confronti sono conservati in `docs/code-quality/debt/POSTE_2026-11-03.json`;
+  revisione entro 03/12/2026 o alla prossima modifica dei callable. Nessuna
+  modifica a soglie, esclusioni o gate: l'eccezione riguarda solo questo elenco.
+  Evidenze e matrice comportamenti/test nel runbook `POSTE_INVIO_SOLLECITI_2026-10-28.md`.
+- Commit codice `a46337a7`, push nel branch `feature/avvisi-solleciti-2021`.
+  Baseline aggiornata con corrispondenza esatta dei 68 finding autorizzati,
+  `baseline-verify` e ratchet `origin/main` PASS. Ricevuta pubblica del deploy
+  `evidence/POSTE_POOL_2026-11-03.json`; backup e rollback nella directory
+  `/opt/gaia/releases/poste-pool-20261103/` sul CED.
+
+## Poste multiaccount e audit caricamenti — 2026-11-03
+
+- Rilasciato sul CED alle 09:49 CET: `poste-accounts-20261103`, backend,
+  frontend e worker Poste, database a `20261103_0900`. Nuova scelta obbligatoria
+  dell'account per lotto, filtro per account, attribuzione del caricamento
+  all'operatore GAIA richiedente con username e job conservati negli eventi.
+- Verifiche produzione: tre servizi sani, sette percorsi HTTP a 200, API
+  anonime a 401 e autenticate a 200, filtro account e campi audit presenti;
+  hash dei dati originali invariati (1 lotto, 5 avvisi, 39 eventi). Nessun
+  caricamento o invio reale avviato dal rilascio. È configurata una sola
+  credenziale attiva; il lotto storico richiede l'associazione esplicita nella UI.
+- Migrazione provata con upgrade/downgrade su copie PostgreSQL isolate,
+  comprese le tabelle di riferimento. La prima prova di downgrade è stata
+  interrotta per lock sui riferimenti pubblici e la sua connessione terminata;
+  il test isolato finale passa senza modifiche alle tabelle pubbliche.
+- Pacchetto worker corretto prima della chiusura: il backend condiviso risiede
+  in `/app/backend/app/`, non `/app/app/`. Import dell'immagine corretto e
+  avvio del worker verificati. Il ripristino iniziale ha anche evidenziato che
+  il backend precedente non riconosceva la nuova revisione Alembic: è stata
+  preparata un'immagine di ripristino con la sola revisione aggiunta, senza
+  retrocedere lo schema o perdere audit. Il nuovo rilascio è quello attivo.
+- Ambiente, mount, limiti, sorgenti estranei e container degli altri servizi
+  conservati. Backup schema e tabelle Poste, manifest e ripristino:
+  `/opt/gaia/releases/poste-accounts-20261103/rollback.sh`.
+- Verifiche locali: 75 test backend, 21 worker e 89 frontend; coverage 100%
+  sui runtime della feature, lint/typecheck e ratchet contro `main` superati.
+  La sincronizzazione della baseline locale resta rifiutata come documentato
+  nel runbook; nessun bypass, commit o push eseguito.
+- Dettagli: [POSTE_INVIO_SOLLECITI_2026-10-28.md](POSTE_INVIO_SOLLECITI_2026-10-28.md).
+
 ## Rigenerazione dei PDF dei solleciti — 2026-10-29
 
 - **2026-10-30, Avvisi da sollecitare per anno.** Riquadro guidato in Invio
@@ -664,6 +980,22 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
   template (2023) e dagli avvisi emessi 2021, 2022, 2024, 2025. Per 2021 e 2022
   si stampa anche la nota sul rimborso tributi 2017 (CdA 42/2020), una sola
   volta anche negli avvisi pluriennali.
+- 2026-12-10: ripartizione per tributo (0648/0668/0985) recuperata in produzione
+  per 21.958 avvisi creati da inCASS con il solo totale: righe del partitario
+  inCASS che tornano al centesimo col totale (scarti fino a 5 centesimi sul
+  tributo maggiore). Elenco e regola in `ruolo_avvisi_ripartizione_backup_20261210`.
+  Restano senza ripartizione gli avvisi con partitario vuoto (serie 780/709/701)
+  o con righe che non tornano col totale imposta. Quando un avviso cumulativo
+  riprende una posizione da un documento gia generato, la ripartizione mancante
+  nella copia salvata viene presa dal Registro (`missing_breakdown`); una
+  ripartizione gia stampata non viene mai sostituita.
+- 2026-12-10: aggiunti 2019 (CdA 61/2020) e 2020 (CdA 88/2021), comunicati
+  dall'ufficio Ruolo come delibera unica per anno, senza date di pubblicazione
+  all'albo. Per questi anni il paragrafo stampa solo "con delibera CdA n. ..."
+  e la stessa delibera vale come riferimento di emissione e di approvazione
+  quando l'anno e il piu recente dell'avviso. Nessuna nota rimborso 2017 sugli
+  avvisi solo 2019/2020 finche non viene confermata. Sblocca i cumulativi che
+  includono annualita 2019-2020 (prima: "Delibere ruolo non configurate").
 - Impaginazione: corpo del testo legale 7.75pt (prima 8.75pt), spazio fra
   paragrafi .8mm (prima .08mm). Uno script
   eseguito da Chromium prima del print-to-pdf sceglie l'interlinea massima
@@ -1437,3 +1769,12 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
 - Il breakdown per comune di `capacitas-check/comuni` normalizza frazioni e alias territoriali prima del confronto (`FRAZIONE*COMUNE -> COMUNE`, `SILI -> ORISTANO`, `SAN NICOLO D'ARCIDANO -> SAN NICOLO ARCIDANO`) ed espone le denominazioni sorgenti aggregate.
 - Aggiunta l'anteprima delle righe Excel Capacitas nel drilldown `Apri calcolo`, con importi originali, campi sorgente e segnali di anomalia.
 - Verifiche eseguite: `backend/tests/ruolo/test_api.py`, `frontend/tests/unit/ruolo-pages.test.tsx`, lint frontend mirato e controllo coverage puntuale sulle linee runtime modificate.
+
+### 2026-12-07
+- Aggiunta la pagina `/ruolo/scarichi` con annualità, importazione Excel, riparti versionati, posizioni pluriennali e bozze di avviso. Documentazione in `scarichi/README.md`.
+
+### 2026-12-09
+- Aggiunta la categoria `riordino_fondiario` per le raccomandate Poste Online che non sono solleciti tributari: le classificate escono dalle anomalie, non sono rivalutate alle reimportazioni e non si possono associare ad avvisi. Azioni e filtro per categoria in `/ruolo/raccomandate`. Documentazione in `../../riordino/docs/RACCOMANDATE_RIORDINO_2026-12-09.md`.
+
+### 2026-12-10
+- La revisione dei PDF (ripartizione tributi, credenziali) è bloccata solo dalla raccomandata dello stesso documento, cioè lo stesso sollecito GAIA o lo stesso numero di avviso. Prima bastava che una delle annualità fosse stata raccomandata con un altro avviso, e un cumulativo non ancora spedito non si poteva correggere.

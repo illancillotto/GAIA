@@ -1,4 +1,7 @@
 # GAIA
+
+Il pilota HR acquisisce tramite query INAZ i rapporti e due cartellini campione per ottobre e novembre 2026. La credenziale dedicata si gestisce in **Elaborazioni → Impostazioni → Presenze INAZ**. Il comando gira su richiesta nel worker Presenze. [Configurazione e verifica](domain-docs/presenze/docs/INAZ_HR_QUERY_WORKER.md).
+
 ## Gestione Apparati Informativi e Accessi
 ### Piattaforma IT governance — Consorzio di Bonifica dell'Oristanese
 
@@ -553,6 +556,11 @@ Archiviazione e retention CED:
 - `./scripts/archive-gaia-artifacts.sh --apply` conserva localmente il dump DB completo piu recente (dimensione minima predefinita `1 GiB`) e gli ultimi tre artefatti release per famiglia; dump parziali, metadati ausiliari e artefatti release legacy vengono sempre archiviati. Ogni sorgente viene rimossa solo dopo copia e verifica SHA-256;
 - il log `logs/gate-mobile-sync-cron.log` viene ruotato coordinandosi con il lock del cron, archiviato con checksum e compresso sull'HDD; il cron puo continuare a scrivere sul nuovo file senza mantenere aperto quello storico;
 - eseguire prima del deploy e almeno una volta al giorno tramite scheduler operativo del server, dopo aver verificato che `/mnt/gaia-archive` sia montato.
+- `./scripts/backup-gaia-db-to-hdd.sh` crea ogni notte il dump sul disco di backup. `./scripts/move-gaia-backups-to-nas.sh` gestisce la retention: ultimo dump su `/mnt/gaia-archive/gaia/latest-db`, ultimi 14 sul disco di backup, copia giornaliera in `Settore Catasto/CED - SIT/GAIA/daily-db` con gli ultimi 14 e poi uno a settimana fino a 30 giorni. Senza `--apply` mostra il piano; un dump lascia il disco di backup solo dopo aver riletto la copia dal NAS e confrontato lo SHA-256, e nulla viene eliminato se l'ultimo backup e vecchio;
+- `--storico FILE` sposta un singolo dump pre-rilascio in `CED - SIT/GAIA/storici`, dove non c'e retention;
+- sul CED il backup parte alle 00:30; il trasferimento sul NAS gira tra le 19:00 e le 22:00, quando il NAS e acceso, e viene interrotto alle 22:00 se non ha finito; il controllo email parte alle 22:15;
+- `./scripts/check-gaia-backups.sh` controlla ogni sera eta dell'ultimo backup, copie su NAS e SSD e spazio dei dischi. Scrive ad `ALERT_EMAIL` tramite il servizio email di `gaia-backend` se c'e un problema e, come conferma, ogni lunedi;
+- lo script usa `smbclient` con `~/.config/gaia-backup/nas-smb.credentials` (permessi `600`) e termina con errore se l'ultimo backup ha piu di 36 ore. I dump contengono dati personali: la cartella NAS deve essere accessibile solo agli amministratori GAIA.
 
 Modello operativo:
 
@@ -865,6 +873,9 @@ regole ([rigenerazione PDF](domain-docs/ruolo/docs/RUOLO_RIGENERAZIONE_PDF_2026-
 sullo stradario Poste, crea le bozze e registra le raccomandate trovate in
 archivio. INVIA lo preme sempre l'operatore su Poste; GAIA non lo chiama mai.
 Procedura e limiti: [invio solleciti Poste](domain-docs/ruolo/docs/POSTE_INVIO_SOLLECITI_2026-10-28.md).
+Dal 6 novembre è disponibile in produzione la [vista anno/account e generazione da CF/P.IVA](domain-docs/ruolo/docs/SOLLECITI_WORKSPACE_2026-11-06.md)
+prepara indirizzi e bozze con job persistenti e mantiene lo storico dei lotti.
+Rilascio coordinato verificato; la spedizione finale resta manuale sul portale Poste.
 
 Il renderer locale degli avvisi usa la palette blu `#2b5793`, con gradiente e
 fondi azzurri coordinati. Anteprima 2021 dimostrativa:
@@ -1133,3 +1144,42 @@ conserva i comandi nel registro esistente e li invia mediante LAN/outbound.
 Regole, API e priorità in `domain-docs/presenze/docs/TURNISTI_GAIA_GATE.md`;
 matrice test e residui in `domain-docs/presenze/docs/TURNISTI_COORDINATED_VERIFICATION_2026-10-05.md`.
 Nessun deploy eseguito.
+
+## GAIA Communications
+
+In **Servizio e code**, gli amministratori possono aprire **Anteprima coda** per vedere le spedizioni e le operazioni di servizio in attesa. [Guida operativa](docs/communications/OPERATIONS.md).
+
+Dal 30 novembre 2026 gli elenchi PEC/email degli avvisi 2021 escludono STEP all’apertura. L’ufficio può consultare le posizioni STEP, approvare copie digitali di avvisi già raccomandati e inviare facsimili dalle pagine di prova dedicate. [Guida operativa Ruolo](domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).
+
+Integrazione rilasciata sul CED il 17 novembre: accessi ICATASTO dall’archivio univoco per il solo corpo email/PEC quando manca lo snapshot PDF; documento invariato e corpo salvato nella bozza. [Contratto, verifiche e limiti](docs/communications/ARCHIVE_PORTAL_ACCESS_2026-11-17.md). Backend, frontend e worker aggiornati; trasporti ancora disabilitati.
+
+Modelli ufficio PEC/email pubblicati il 9 novembre: catalogo modificabile, campi specifici
+del sollecito e verifiche PIN/PDF, senza abilitazione degli invii reali.
+[Verifiche e stato del rilascio](docs/communications/OFFICE_TEMPLATES_RELEASE_2026-11-09.md).
+
+Piattaforma PEC/email con revisione individuale e worker separato; primo ambito
+Ruolo/Tributi, solleciti definitivi2021. [Audit e indice](docs/communications/CODE_AUDIT.md),
+[architettura](docs/communications/ARCHITECTURE.md),
+[collaudo e limiti](docs/communications/TEST_REPORT.md),
+[operazioni](docs/communications/OPERATIONS.md). Overlay opt-in in
+deploy/communications: trasporto disabilitato, nessuna migrazione o spedizione
+automatica. Rilascio e caselle reali richiedono autorizzazione specifica.
+
+Verifica finale Communications: [matrice comportamenti/test e gate](docs/communications/FINAL_REVIEW.md),
+[avanzamento e residui](docs/communications/PROGRESS.md),
+[baseline riproducibile](docs/communications/BASELINE_REPAIR.md).
+Nessun deployment eseguito durante la verifica.
+
+Dal 4 novembre le pagine Invio PEC, Invio Email e amministrazione Communications
+sono pubblicate sul CED, con worker dedicato e trasporti ancora disabilitati.
+Configurazione delle caselle e collaudo reale restano necessari.
+Stato nel [report operativo](docs/communications/DEPLOYMENT_REPORT_2026-11-04.md).
+
+La sidebar PEC/email è pubblicata sul CED: elenco a sinistra e composizione
+a destra, campi sopra il PDF, con disposizione verticale su mobile.
+Quality gate specifico risolto senza deroghe; trasporti ancora disabilitati.
+[Verifiche e rilascio frontend](docs/communications/SIDEBAR_RELEASE_2026-11-04.md).
+
+Anteprima immediata solleciti PEC/email: [verifica e rilascio del 4 novembre 2026](docs/communications/SOURCE_PREVIEW_2026-11-04.md).
+
+Stato Communications del 5 novembre: [registro recapiti pubblicato e verificato](docs/communications/CONTACT_RELEASE_2026-11-05.md), trasporti ancora disabilitati.

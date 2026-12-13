@@ -5,8 +5,11 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
+from pydantic import Field, model_validator
+
 from app.modules.ruolo.notice_register_api_schemas import OrmView, Pagination
 from app.modules.ruolo.notice_register_schemas import NonBlank, RegisterCommand
+from app.modules.ruolo.services.notice_import_excel import PARSER_VERSION
 
 
 @dataclass
@@ -16,6 +19,7 @@ class ImportSnapshot:
     content: bytes
     rows: list[dict]
     summary: dict
+    parser_version: str = PARSER_VERSION
 
 
 class ImportConfirmation(RegisterCommand):
@@ -26,6 +30,7 @@ class ImportConfirmation(RegisterCommand):
 
 class ImportRowFilters(Pagination):
     review: Literal["all", "open", "resolved"] = "all"
+    anomaly: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_:]{1,80}$")
 
 
 class ConflictDecision(RegisterCommand):
@@ -33,6 +38,25 @@ class ConflictDecision(RegisterCommand):
     document_id: UUID
     fingerprint: NonBlank
     confirmed: Literal[True]
+
+
+class ReviewDecision(RegisterCommand):
+    decision: Literal["associate", "discard"]
+    act_number: str | None = Field(default=None, pattern=r"^2023_\d{4}$")
+    fingerprint: NonBlank
+    reason: NonBlank
+    confirmed: Literal[True]
+
+    @model_validator(mode="after")
+    def act_required(self) -> "ReviewDecision":
+        if self.decision == "associate" and self.act_number is None:
+            raise ValueError("Numero di atto obbligatorio per abbinare")
+        return self
+
+
+class RematchInput(RegisterCommand):
+    confirmed: Literal[True]
+    reason: NonBlank
 
 
 class ImportBatchView(OrmView):

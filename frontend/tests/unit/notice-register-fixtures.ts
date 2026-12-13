@@ -2,7 +2,7 @@ import type { RegisterDetail, RegisterPosition } from "@/types/notice-register";
 
 export function noticeFixture(overrides: Partial<RegisterDetail> = {}): RegisterDetail {
   return {
-    id: "doc-1", document_number: "CUM-2022-2023", tax_code: "TESTCF",
+    id: "doc-1", document_number: "CUM-2022-2023", display_name: "ROSSI MARIO", tax_code: "TESTCF",
     source_system: "manual", source_key: "source-1", issued_on: "2024-06-01",
     created_at: "2026-09-17T10:00:00Z", version: 1, notification_state: "da_verificare",
     reconciled_into_id: null,

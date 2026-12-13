@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   getRegisteredMailCampaignPreview: vi.fn(),
   checkRegisteredMailReferences: vi.fn(),
   updateTributiRegisteredMailAssociation: vi.fn(),
+  updateRegisteredMailCategory: vi.fn(),
   useSessionBootstrap: vi.fn(),
 }));
 
@@ -30,6 +31,7 @@ vi.mock("@/lib/registered-mail-api", () => ({
   getRegisteredMailCampaignPreview: mocks.getRegisteredMailCampaignPreview,
   checkRegisteredMailReferences: mocks.checkRegisteredMailReferences,
   updateTributiRegisteredMailAssociation: mocks.updateTributiRegisteredMailAssociation,
+  updateRegisteredMailCategory: mocks.updateRegisteredMailCategory,
 }));
 
 vi.mock("@/lib/use-session-bootstrap", () => ({
@@ -488,5 +490,44 @@ describe("RegisteredMailsConsole", () => {
     rerender(<RegisteredMailsAccess />);
     await flushDebounce();
     expect(await screen.findByText("Nessuna raccomandata trovata")).toBeInTheDocument();
+  });
+
+  test("classifies Riordino mails, filters by category and shows the Riordino total", async () => {
+    mocks.getTributiRegisteredMailSummary.mockResolvedValue({ total: 10, associated: 4, anomalies: 3, riordino: 3 });
+    mocks.updateRegisteredMailCategory.mockReset().mockResolvedValue({ updated: 1, category: "riordino_fondiario" });
+    mocks.listTributiRegisteredMails.mockResolvedValue({
+      items: [
+        registeredMail({ id: "mail-r", avviso_id: null, match_status: "unmatched", category: "riordino_fondiario" }),
+        registeredMail({ id: "mail-t", avviso_id: null, match_status: "unmatched", source_shipment_id: "SHP-T" }),
+      ],
+      total: 2,
+      page: 1,
+      page_size: 25,
+    });
+
+    render(<RegisteredMailsConsole canEdit token="token" />);
+    await flushDebounce();
+    await screen.findByText("Riordino fondiario", { selector: "span" });
+    expect(screen.getByText("Riordino fondiario", { selector: "p" }).nextElementSibling).toHaveTextContent("3");
+    expect(screen.getAllByRole("button", { name: "Associa manualmente" })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Segna come Riordino" }));
+    await waitFor(() =>
+      expect(mocks.updateRegisteredMailCategory).toHaveBeenCalledWith("token", {
+        mail_ids: ["mail-t"],
+        category: "riordino_fondiario",
+        reason: "Raccomandata del Riordino fondiario",
+      }),
+    );
+    await waitFor(() => expect(mocks.listTributiRegisteredMails.mock.calls.length).toBeGreaterThan(1));
+
+    fireEvent.change(screen.getByLabelText("Categoria"), { target: { value: "riordino_fondiario" } });
+    await flushDebounce();
+    await waitFor(() =>
+      expect(mocks.listTributiRegisteredMails).toHaveBeenLastCalledWith(
+        "token",
+        expect.objectContaining({ category: "riordino_fondiario" }),
+      ),
+    );
   });
 });

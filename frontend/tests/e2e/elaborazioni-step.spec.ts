@@ -106,11 +106,39 @@ for (const width of [1440, 390]) {
 
     await page.goto("/elaborazioni/step");
     await expect(page.getByText("Riscossione coattiva STEP: archivio e collegamento al ruolo.")).toBeVisible();
-    await expect(page.getByText("STEP Consorzio")).toBeVisible();
+    const credentialsLink = page.getByRole("link", { name: "Credenziali STEP" });
+    await expect(credentialsLink).toHaveAttribute("href", "/elaborazioni/settings#credenziali-step");
     if (width === 1440) {
       await expect(page.getByRole("link", { name: "STEP riscossione" })).toBeVisible();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await credentialsLink.click();
+    await expect(page.getByRole("button", { name: "STEP", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("STEP Consorzio")).toBeVisible();
+    const stepPanel = page.getByRole("region", { name: "Accesso portale STEP" });
+    const panelClasses = await stepPanel.getAttribute("class");
+    await page.getByRole("button", { name: "Presenze INAZ" }).click();
+    await expect(page.getByRole("region", { name: "Vault personale" })).toHaveAttribute("class", panelClasses!);
+    await page.getByRole("button", { name: "STEP", exact: true }).click();
+    await stepPanel.getByText("Nuova credenziale STEP").click();
+    await expect(stepPanel.getByLabel("Utente STEP")).toBeVisible();
+    await expect(stepPanel.getByLabel("Password STEP")).toHaveAttribute("type", "password");
+    await stepPanel.getByRole("button", { name: "Modifica" }).click();
+    await expect(stepPanel.getByLabel("Utente STEP")).toHaveValue("utente");
+    await expect(stepPanel.getByLabel("Password STEP")).toHaveValue("");
+    await expect(stepPanel.getByRole("button", { name: "Aggiorna credenziale" })).toBeEnabled();
+    await stepPanel.getByRole("button", { name: "Annulla modifica" }).click();
+    await expect(stepPanel.getByLabel("Utente STEP")).toBeHidden();
+    await stepPanel.getByRole("button", { name: "Modifica" }).click();
+    await stepPanel.getByLabel("Utente STEP").fill("utente-corretto");
+    const saved = page.waitForRequest((request) =>
+      request.method() === "PATCH" && new URL(request.url()).pathname.endsWith("/elaborazioni/step/credentials/1"));
+    await stepPanel.getByRole("button", { name: "Aggiorna credenziale" }).click();
+    expect((await saved).postDataJSON()).toEqual({ label: "STEP Consorzio", username: "utente-corretto" });
+    await expect(page.getByText("Credenziale STEP salvata.")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.goBack();
 
     await page.getByRole("button", { name: "ROSSI MARIO" }).click();
     const avvisoLink = page.getByRole("link", { name: "Avviso 020190006018040 (2019)" });

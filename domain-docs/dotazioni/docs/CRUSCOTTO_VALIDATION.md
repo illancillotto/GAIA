@@ -4,6 +4,13 @@ Aggiornamento 2026-10-03: gate della change isolata **PASS**, incluso il
 cruscotto full-file al 100%; vedi `GATE_CLOSURE_2026-10-03.md`. Il testo sotto
 conserva la cronologia delle prove, non certifica i lavori concorrenti.
 
+Aggiornamento 2026-12-11: il cruscotto e stato ridisegnato (elenco e scheda
+laterale). Il pannello e nella scheda "Dotazioni" e mostra un elenco compatto
+senza la colonna Custode, che ripeteva l'operatore aperto. Restano invariati
+identita canonica, errori locali e scarto delle risposte tardive, coperti dai
+test con lo stesso nome. La matrice sotto descrive i test del 2026-10-02: gli
+altri sono stati riscritti nello stesso file.
+
 ## Scope e comportamento
 
 Il pannello `OperatorAssets` consuma le API Dotazioni nella scheda

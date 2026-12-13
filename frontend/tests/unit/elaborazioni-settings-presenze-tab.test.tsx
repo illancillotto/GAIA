@@ -1,18 +1,32 @@
 import { createElement, useEffect } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   ElaborazioniCredentialTabs,
   selectCredentialTab,
   useElaborazioniCredentialTab,
+  useOpenSection,
   type ElaborazioniCredentialTab,
 } from "@/components/elaborazioni/elaborazioni-credential-tabs";
 
 const redirect = vi.hoisted(() => vi.fn());
+const shell = vi.hoisted(() => ({ role: "admin" }));
+
+vi.mock("@/components/layout/app-shell-context", () => ({
+  useAppShellContext: () => ({ currentUser: { role: shell.role } }),
+}));
+
+vi.mock("@/components/elaborazioni/step/step-credential-settings", () => ({
+  StepCredentialSettings: () => createElement("div", null, "Accesso portale STEP"),
+}));
 
 vi.mock("next/navigation", () => ({
   redirect,
+}));
+
+vi.mock("@/components/presenze/inaz-hr-credential", () => ({
+  InazHrCredential: () => createElement("div", null, "Query HR"),
 }));
 
 vi.mock("@/components/presenze/presenze-credential-vault", () => ({
@@ -40,12 +54,12 @@ describe("Presenze INAZ credential tab", () => {
   test("shows the INAZ vault from the same tab strip as the other providers", () => {
     render(<TabHarness />);
 
-    expect(screen.getByRole("button", { name: "SISTER" })).toHaveClass("bg-[#1D4E35]");
+    expect(screen.getByRole("button", { name: "SISTER" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText("Vault INAZ")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Presenze INAZ" }));
 
-    expect(screen.getByRole("button", { name: "Presenze INAZ" })).toHaveClass("bg-[#1D4E35]");
+    expect(screen.getByRole("button", { name: "Presenze INAZ" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Vault INAZ")).toBeInTheDocument();
     expect(window.location.hash).toBe("#credenziali-inaz");
 
@@ -90,4 +104,33 @@ describe("Presenze INAZ credential tab", () => {
 
     expect(redirect).toHaveBeenCalledWith("/elaborazioni/settings#credenziali-inaz");
   });
+});
+
+test("opens and closes credential sections", () => {
+  const { result } = renderHook(() => useOpenSection());
+  expect(result.current[0]).toBe(true);
+  act(() => result.current[1]());
+  expect(result.current[0]).toBe(false);
+});
+
+test("opens STEP in the central settings from a bookmark and from the tab", async () => {
+  shell.role = "super_admin";
+  window.history.replaceState(null, "", "/elaborazioni/settings#credenziali-step");
+  render(<TabHarness />);
+
+  expect(await screen.findByText("Accesso portale STEP")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "STEP" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "SISTER" }));
+  expect(screen.queryByText("Accesso portale STEP")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "STEP" }));
+  expect(screen.getByText("Accesso portale STEP")).toBeInTheDocument();
+  expect(window.location.hash).toBe("#credenziali-step");
+});
+
+test("hides STEP from roles without credential access even with a direct link", () => {
+  shell.role = "admin";
+  window.history.replaceState(null, "", "/elaborazioni/settings#credenziali-step");
+  render(<TabHarness />);
+  expect(screen.queryByRole("button", { name: "STEP" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Accesso portale STEP")).not.toBeInTheDocument();
 });

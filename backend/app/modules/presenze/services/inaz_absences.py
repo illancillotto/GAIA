@@ -25,6 +25,12 @@ def union_leave_code(record: PresenzeDailyRecord) -> str | None:
     return structured or inaz_event_code(record.request_description)
 
 
+def _union_leave_status(record: PresenzeDailyRecord) -> str:
+    from app.modules.presenze.services.union_requests import union_request_status
+
+    return union_request_status(record)
+
+
 def union_leave_minutes(record: PresenzeDailyRecord) -> int | None:
     """None means another cause; zero means union leave not justified/approved.
 
@@ -33,7 +39,7 @@ def union_leave_minutes(record: PresenzeDailyRecord) -> int | None:
     """
     if union_leave_code(record) not in UNION_LEAVE_CODES:
         return None
-    if (record.request_status or "").strip().upper() not in VALID_LEAVE_STATUSES:
+    if _union_leave_status(record) not in VALID_LEAVE_STATUSES:
         return 0
     return max(0, record.justified_minutes or 0)
 
@@ -78,10 +84,15 @@ def normalized_absence_cause(
 def covered_inaz_absence_minutes(
     record: PresenzeDailyRecord, allowed_causes: tuple[str, ...], expected_minutes: int
 ) -> int:
+    from app.modules.presenze.services.ordinary_permits import ordinary_permit_minutes
+
     union_minutes = union_leave_minutes(record)
     if union_minutes is not None:
         return min(union_minutes, expected_minutes)
-    return allowed_cause_absence_minutes(record, allowed_causes)
+    normalized = str(record.resolved_absence_cause).strip().lower()
+    if normalized not in allowed_causes:
+        return 0
+    return min(expected_minutes, ordinary_permit_minutes(record)) if normalized == "permesso" else max(record.absence_minutes or 0, record.justified_minutes or 0)
 
 
 def allowed_cause_absence_minutes(

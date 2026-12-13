@@ -261,7 +261,8 @@ blocco non costituisce un registro gia utilizzabile dall'operatore.
 
 ## Terzo Blocco: Pagina Operatore
 
-La navigazione Ruolo include **Registro avvisi**. Le sezioni dichiarative Ruolo
+La navigazione Ruolo include la pagina come **Notifiche e recupero (STEP)**
+(fino al 7 dicembre 2026 **Registro avvisi**; URL invariato). Le sezioni dichiarative Ruolo
 sono isolate in `frontend/src/components/layout/ruolo-navigation.ts`, come gia
 avviene per Presenze; i collegamenti precedenti e i controlli di accesso restano
 invariati. I componenti della pagina vivono in
@@ -270,6 +271,9 @@ invariati. I componenti della pagina vivono in
 - Elenco paginato con viste Tutti, Anomalie e Affidamenti, ricerca e filtri per
   annualita, notifica e STEP. Importazioni ora offre i flussi del quarto blocco;
   nessuna autorizzazione implicita a inviare.
+- `?avviso=<uuid>` limita l'elenco ai documenti con una posizione collegata a
+  quell'avviso (filtro API `avviso_id`). Il dettaglio avviso apre questa vista
+  solo con il permesso `ruolo.tributi.view`.
 - Inserimento avviso storico, revisione metadati e posizioni, consultazione
   dell'originale non modificabile. Motivo e versione accompagnano le scritture.
 - Ricerca candidati della stessa annualita, confronto dei riferimenti,
@@ -352,6 +356,88 @@ in directory pubbliche. La crescita dello storage va monitorata dopo il rilascio
 - Nessun filtro per pagato/non pagato, SI/da inviare o motivazione. Ogni nuovo
   documento entra con notifica e STEP da verificare. Le evidenze importate non
   vengono scelte automaticamente per una valutazione dell'operatore.
+
+### Atti 2023 (Ruoli 2018-2020, Prima Di GAIA)
+
+Origine `atti_2023`, parser `atti-2023-v1` in `services/notice_import_atti.py`.
+Il file e il CSV "avvisi morosi" del Consorzio: 55 colonne con intestazioni
+verificate, UTF-8 oppure latin-1, date di notifica mese/giorno/anno. Limiti di
+12 MiB e 10000 righe come per l'Excel.
+
+- Un documento per numero `2023_NNNN`. La riga D (debitore) fornisce CF e
+  posizioni; le righe A (aventi causa) restano in `payload.recipients` con
+  spedizione, esito, motivazione e note. Senza un debitore unico il CF resta
+  vuoto, salvo il caso di una sola riga A.
+- Righe senza numero, con numero non standard o segnaposto `2023_9999` escluse e
+  contate per motivo in `summary.ignored_reasons`; l'originale resta completo.
+- Riferimenti Avv18/19/20 nel namespace `incass`; importi per anno, spese e
+  totale in `payload.amounts`. Giacenza, irreperibilita, date e note producono
+  solo anomalie: notifica e STEP restano da verificare.
+- `services/notice_import_atti_match.py` confronta in sola lettura con GAIA:
+  contribuente per codice fiscale esatto e avviso per CNC (prime 14 cifre del
+  riferimento inCASS) e annualita. Il risultato e in `payload.proposed_links`,
+  valido alla data dell'anteprima, e nelle anomalie `contribuente_*` e
+  `avviso_AAAA_*`. Non collega posizioni. La scheda importata e trovata per nome
+  e codice fiscale con le regole gia in uso nel registro.
+- Il fingerprint copre le righe originali dell'atto, non la loro posizione ne il
+  confronto con GAIA. Si puo quindi importare prima un CSV ridotto e poi quello
+  completo: gli atti gia importati risultano duplicati.
+- `summary.anomalies` conta le anomalie e `GET /righe?anomaly=<codice>` filtra le
+  righe, anche dalla pagina Importazioni.
+
+Regola `storici_da_collegare`: un documento con posizioni non collegate blocca i
+solleciti dello stesso codice fiscale. Per la sola origine `atti_2023` il blocco
+vale se la posizione non collegata e della stessa annualita dell'avviso; un atto
+senza posizioni continua a bloccare. Senza questa distinzione l'import avrebbe
+fermato circa 3500 avvisi 2022/2023 per riferimenti 2018-2020.
+
+Prova del 2026-12-11 sul CSV reale con il database locale, in transazione annullata:
+2896 documenti, 5269 riferimenti annuali, 165 righe escluse; contribuente unico
+per 2879 atti; 1929 riferimenti senza avviso in GAIA. Anteprima 3 s, conferma 9 s.
+
+#### Raccomandate, PDF E Cartoline Degli Atti 2023
+
+Due importazioni successive, con anteprima e conferma come le altre. Aggiungono
+eventi agli atti gia nel registro e non creano documenti ne modificano la notifica.
+
+1. `POST /importazioni/atti-2023/invii` (origine `atti_2023_invii`): Excel delle
+   distinte analitiche, un foglio `ggmmaaaa` per spedizione. Ogni riga diventa un
+   tentativo `raccomandata` con la data della distinta e un'evidenza
+   `spedizione_da_distinta`. Le spedizioni senza numero restano registrate.
+2. `POST /importazioni/atti-2023/file` (origine `atti_2023_file`): elenco dei PDF
+   letto dal NAS, evidenze `atto_pdf` e `cartolina_ar`. Richiede le distinte.
+
+Abbinamento automatico, solo con entrambe le condizioni:
+
+- distinta: stesso numero di atto e nominativo di uno dei destinatari;
+- cartolina: stesse 12 cifre di raccomandata e nominativo della distinta;
+- PDF dell'atto: il nome del file e il numero (`0001.pdf`, anche `_AD`, `A`, `D`).
+
+Gli altri casi hanno esito `review` ("Da abbinare"). L'operatore apre il PDF, vede
+gli atti suggeriti (prime 11 cifre uguali o stesso nominativo) e abbina o scarta
+con un motivo: `POST /importazioni/{id}/righe/{riga}/abbinamento`. Dopo altri
+import, `POST /importazioni/{id}/abbinamenti` riprova solo le righe aperte. Una
+raccomandata gia registrata non viene mai spostata. Le cartoline di altre campagne
+sono escluse e contate: si considerano solo quelle con le stesse prime quattro
+cifre delle raccomandate importate.
+
+I PDF restano sul NAS. GAIA conserva nome, dimensione e data, e li legge solo dalle
+cartelle configurate: `GET /{documento}/evidenze/{evidenza}/file` e
+`GET /importazioni/{id}/righe/{riga}/file`. Se la dimensione e cambiata, o il file
+non e un PDF, risponde 409; NAS non raggiungibile 502. Spostare, rinominare o
+cancellare i file sul NAS interrompe l'apertura. Cartelle predefinite accanto
+all'archivio utenti (`UTENZE_NAS_ARCHIVE_ROOT`), modificabili con
+`RUOLO_ATTI_2023_NAS_PATH` e `RUOLO_CARTOLINE_NAS_PATH`.
+
+Queste cartoline sono evidenze dell'atto, distinte da quelle delle raccomandate
+Posta Online in `CARTOLINE_RACCOMANDATE.md`: non vengono copiate fra i documenti
+del contribuente in Utenze. La notifica si valuta a mano, scegliendo la cartolina
+come evidenza.
+
+Prova del 2026-12-11 sui file reali, database locale, transazione annullata, con
+gli atti importati in due tempi: 2675 spedizioni, 2661 registrate e 14 da
+abbinare; 4807 file, 4725 abbinati (2957 PDF di atti e 1768 cartoline) e 82 da
+abbinare; 3079 cartoline di altri invii escluse. 252 spedizioni senza numero.
 
 ### Poste E Riconciliazione
 
@@ -523,9 +609,10 @@ route dinamica `/{document_id}`. Tutti gli endpoint sono protetti.
 | --- | --- | --- |
 | GET | radice | Storico batch paginato |
 | POST | `/excel` | Upload multipart `file`, staging e anteprima |
+| POST | `/atti-2023` | Upload multipart `file` CSV, staging e anteprima |
 | POST | `/poste` | Snapshot DB Poste, staging e anteprima |
 | GET | `/{batch_id}` | Stato e conteggi batch |
-| GET | `/{batch_id}/righe` | Righe, originali, anomalie ed esiti paginati |
+| GET | `/{batch_id}/righe` | Righe, originali, anomalie ed esiti paginati; filtri `review` e `anomaly` |
 | GET | `/{batch_id}/originale` | Download autenticato originale, no-store |
 | POST | `/{batch_id}/conferma` | `confirmed: true`, `digest`, `reason` obbligatori |
 | POST | `/{batch_id}/righe/{row_id}/risoluzione` | Decisione motivata e versionata sul conflitto |
@@ -703,7 +790,18 @@ revisioni; i comandi di valutazione restano comunque decisioni esplicite.
 
 Lista: `view=tutti|anomalie|affidamenti`, `q`, `tax_year`,
 `notification_state`, `recovery_state`, `page`, `page_size` (massimo 100).
-`q` cerca numero documento, CF, riferimento annuale e tracking. I caratteri
+`q` cerca numero documento, CF, riferimento annuale e tracking. Dal 7 dicembre
+2026 cerca anche l'intestatario: nominativo, CF, codice CNC e codice utenza
+dell'avviso collegato; cognome, nome, ragione sociale, CF e partita IVA
+dell'anagrafica Utenze; destinatario della raccomandata. Le parole possono
+essere in qualsiasi ordine, ma devono stare tutte nello stesso record. I
+documenti senza posizioni collegate si trovano per nome tramite il loro CF o
+P.IVA. Una corrispondenza non crea collegamenti e la ricerca della
+riconciliazione Poste (`reconciliation_candidates`) resta sui soli riferimenti
+del documento. Codice in `notice_register_search.py`. Ogni documento espone
+`display_name`, solo informativo: intestatario dell'avviso collegato, altrimenti
+nominativo Utenze o Ruolo con lo stesso CF/P.IVA, altrimenti destinatario della
+raccomandata (`notice_register_names.py`). I caratteri
 SQL LIKE sono trattati letteralmente. Annualita e filtro STEP devono riguardare
 la **stessa posizione**, non due posizioni diverse del medesimo cumulativo.
 

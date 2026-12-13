@@ -1,5 +1,36 @@
 # GAIA Ruolo — Product Requirements Document v1.0
 
+### Stati Poste visibili nella lista — 6 novembre
+
+Contatori globali filtrabili per stato sopra l’elenco, badge distinti e
+ID/data registrati accanto agli avvisi caricati o spediti. Si riusa lo stato
+persistito: nessuna marcatura automatica o nuova spedizione. Dettagli e audit
+nel [report](SOLLECITI_WORKSPACE_2026-11-06.md).
+
+### Revisione UX Solleciti — pubblicata il 6 novembre alle 12:48 CET
+
+Implementata la schermata semplificata richiesta: anno e ricerca unica,
+elenco/PDF immediati, stato/account sotto Altri filtri e barra di preparazione
+solo con selezioni. Pulsante PDF disabilitato; nessun cambio automatico di
+scheda dopo la preparazione. Il refresh mantiene aperto il PDF. Storico lotti
+negli strumenti avanzati, senza cambiare API o persistenza. Analisi, limiti e
+verifiche nel [report](SOLLECITI_WORKSPACE_2026-11-06.md). Inclusa anche l’apertura
+del compositore PEC/email con clic sulla riga o Invio/Spazio, senza pulsante
+Componi; permessi e checklist invariati. Rilascio solo frontend autorizzato,
+senza abilitare trasporti o cambiare backend/worker. La sezione sotto descrive
+la prima release del mattino.
+
+### Area operativa avvisi e Posta Online — 2026-11-06
+
+In produzione dal 6 novembre è disponibile la generazione/recupero per CF/P.IVA esatto e anno,
+con vista canonica degli avvisi raggruppata prima per anno poi per account
+Poste. La preparazione accoda verifica indirizzi e bozze senza dipendere dal
+browser; l'operatore conserva controllo finale e invio manuale su Poste.
+Riconciliazione per singolo lotto o account, conflitti visibili e storico lotti
+preservato. Nessun nuovo schema o canale di invio. Stato, API, matrice test e
+limiti in [SOLLECITI_WORKSPACE_2026-11-06.md](SOLLECITI_WORKSPACE_2026-11-06.md).
+Rilasciato sul CED il 6 novembre alle 10:13 CET, con controlli autenticati di sola lettura e sei scenari browser finali superati.
+
 ### Recupero avvisi 2021 e gestori sovrapposti — 2026-10-21
 
 I gestori annualita possono avere range attivi sovrapposti, mantenendo STEP
@@ -249,17 +280,18 @@ provenienza e recupero dello storico sono descritti in
 > per le righe della pagina richiesta, riducendo il rischio di `Gateway Time-out` sul
 > perimetro `Consorzio/GAIA` con vista `Solo scoperti`.
 >
-> Aggiornamento 2026-10-19: `Elenco tributi` raggruppa i tre periodi dei gestori,
-> il campo `Anno tributario` e `Solo non pagati (anche parziali)`. Il filtro saldo
-> e attivo per default e riusa `open_only`: include residui positivi e posizioni
-> da verificare, esclude saldati ed eccedenze. Attivarlo azzera lo stato pagamento
-> puntuale per includere anche i parziali. L'anno vuoto comprende tutto il periodo;
-> cambiando gestore l'anno viene svuotato. Lista e KPI ricevono gli stessi filtri,
-> persistiti nell'URL, con ritorno alla prima pagina a ogni cambio filtro.
-> Selezionando Consorzio/GAIA compaiono anche i pulsanti 2022, 2023, 2024,
-> 2025 e `Tutti gli anni`, sincronizzati con il campo anno senza cambiare il
-> filtro saldo. Sono scorciatoie esplicite, non l'elenco degli anni disponibili:
-> il campo manuale resta utilizzabile anche per altri anni.
+> Aggiornamento locale 2026-11-12: `Elenco tributi` usa `Anno tributario`
+> come filtro principale. Quattro cifre selezionano un anno; vuoto include tutti
+> gli anni e le tipologie. Rimossi pulsanti gestore e scorciatoie GAIA; le regole
+> restano configurabili e la tipologia di ogni avviso resta un'etichetta dati,
+> anche quando piu tipologie coesistono nel 2021. I link legacy `manager_key`
+> non restringono lista, KPI o wizard. Anno, ricerca e stati restano nell'URL;
+> un cambio filtro torna alla pagina 1. `open_only` e attivo per default,
+> include parziali e saldi da verificare ed esclude saldati/eccedenze. Attivarlo
+> rimuove gli stati incompatibili, preservando `unpaid` e `partial` espliciti.
+> Il wizard usa i propri anni selezionati senza filtro gestore nascosto.
+> Stato delle verifiche e del rilascio in
+> [TRIBUTI_FILTERS_VALIDATION_2026-10-19.md](TRIBUTI_FILTERS_VALIDATION_2026-10-19.md).
 >
 > Aggiornamento 2026-08-05: le `Regole ruolo` multi-annualita vengono salvate come policy
 > annuali separate per permettere date diverse per scadenza bonaria e fallback interessi.

@@ -415,6 +415,7 @@ limiti sono descritti in `domain-docs/elaborazioni/docs/SYNC_DASHBOARD.md`.
 La home usa un layout search-first, simile a una schermata di ricerca centrale: logo GAIA, barra dominante e chip dei domini operativi. La ricerca è limitata ai domini locali `utenze`, `ruolo` e `catasto`.
 
 - Il frontend interroga `GET /api/search?q=...&limit=...` e mostra prima risultati di dominio, poi scorciatoie di navigazione; il backend mantiene anche l'alias interno `GET /search` per compatibilita con i test e i client diretti.
+- La casella della home invia `suggestions=true`: gli avvisi entrano nei suggerimenti solo se la query contiene almeno sei cifre consecutive; un codice avviso esatto restituisce direttamente gli avvisi corrispondenti. Topbar, modale estesa e SERP cercano sempre in tutte le fonti. Una nuova digitazione annulla la richiesta precedente.
 - Il backend usa il modulo trasversale `backend/app/modules/search/`, applica i moduli abilitati dell'utente e interroga solo dati locali gia persistiti.
 - I risultati sono normalizzati con `module`, `type`, `title`, `subtitle`, `description`, `href`, `score` e `metadata`, cosi la home puo aprire direttamente schede soggetto, avvisi Ruolo, particelle e documenti Catasto.
 - Il frontend raggruppa i risultati nell'ordine operativo `Utenze`, `Ruolo`, `Catasto`: una ricerca per nome, cognome, codice fiscale o partita IVA mostra quindi prima l'utenza collegata e solo dopo avvisi di pagamento e risultati catastali. Il ranking interno di ciascun gruppo resta quello restituito dall'API, che antepone i soggetti anagrafici (`subject_person`, `subject_company`) agli altri match dello stesso modulo.
@@ -888,3 +889,32 @@ Le assegnazioni sono registrate dalla registry canonica `app.db.base`.
 permessi distinti e callback di aggiornamento record/mese. Maturazione e audit
 restano nei servizi Presenze; nessun contratto di trasporto cambiato.
 Evidenze: `domain-docs/presenze/docs/TURNISTI_COMPLEXITY_SLICES_2026-10-05.md`.
+
+## Communications — 2026-11-03
+
+Outbox trasversale in backend/app/modules/communications, worker SMTP/IMAP
+autonomo e snapshot privati. Ruolo fornisce identità/eleggibilità/PDF; i trasporti
+non conoscono le formule tributarie. API HTTP accodano soltanto job.
+[Architettura dettagliata](communications/ARCHITECTURE.md),
+[modello dati](communications/DATA_MODEL.md),
+[confini di sicurezza](communications/SECURITY.md). Coordinamento PostgreSQL
+con le prenotazioni Posta Online. Dal 30 novembre il backend riconosce le raccomandate già spedite e prenota separatamente PEC ed email per lo stesso avviso. Il gateway instrada le pagine di prova e le rispettive API verso servizi e database di collaudo dedicati.
+
+Chiusura Communications: [verifica finale e matrice test](communications/FINAL_REVIEW.md)
+e [avanzamento](communications/PROGRESS.md). Nessuna nuova feature o modifica
+architetturale durante la chiusura; rilascio non eseguito.
+
+Il rilascio mirato CED del 4 novembre preserva il monolite e attiva il worker
+autonomo con ruolo DB ristretto, pausa globale e trasporto disabilitato.
+Backend/frontend/worker healthy; configurazione, collaudo e stato nel
+[report operativo](communications/DEPLOYMENT_REPORT_2026-11-04.md).
+
+Dal ciclo del 12 novembre il body può contenere blocchi versionati per logo,
+testi, elenchi e link HTTPS fissi. API e worker condividono validazione e
+rendering; il trasporto produce alternative testo/HTML e logo CID, mantenendo
+il PDF separato. Nessuna migrazione: il formato resta nel campo body esistente.
+[Contratto, test e rilascio](communications/RICH_TEMPLATES_2026-11-12.md).
+
+## Accessi ICATASTO nel messaggio — 17 novembre 2026
+
+Implementazione rilasciata sul CED il 17 novembre: resolver Ruolo condiviso fra anteprima e bozza email/PEC; precedenza snapshot PDF, recupero da archivio univoco per CF valido solo se manca. Provenienza visibile, PDF/payload invariati, corpo persistito nella bozza senza aggiornamenti automatici successivi. [Contratto, matrice test e limiti dei gate](communications/ARCHIVE_PORTAL_ACCESS_2026-11-17.md). Deploy mirato completato; nessun invio reale.

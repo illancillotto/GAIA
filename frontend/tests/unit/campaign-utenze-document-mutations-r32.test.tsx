@@ -247,6 +247,7 @@ describe("R32 original public content classification", () => {
     api.getUtenzeSubject.mockReturnValueOnce(reload.promise);
     const beforeReload = api.getUtenzeSubject.mock.calls.length;
     classify();
+    expect(screen.queryByText("Anteprima documento")).not.toBeInTheDocument();
     expect(documentRow().getByRole("button", { name: "Analisi..." })).toBeDisabled();
     expect(api.getUtenzeSubject).toHaveBeenCalledTimes(beforeReload);
     await resolveRequest(request, documentFixture());
@@ -312,6 +313,7 @@ describe("R32 original public password-confirmed deletion", () => {
   test("opening clears feedback and cancel resets password without API mutation", async () => {
     await ready(); classify(); await screen.findByText(classificationSuccess);
     openDelete();
+    expect(screen.queryByText("Anteprima documento")).not.toBeInTheDocument();
     expect(screen.queryByText(classificationSuccess)).not.toBeInTheDocument();
     setPassword("first secret"); cancelDelete();
     expect(screen.queryByText("Cancellazione documento")).not.toBeInTheDocument();

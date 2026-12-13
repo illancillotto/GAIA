@@ -203,3 +203,28 @@ il comando mensile è nella console GATE.
 
 Specifica: `domain-docs/presenze/docs/TURNISTI_GAIA_GATE.md`.
 Verifiche, matrice test e residui: `domain-docs/presenze/docs/TURNISTI_COORDINATED_VERIFICATION_2026-10-05.md`.
+
+## Communications — ambito iniziale 2021
+
+Dal 30 novembre il flusso comprende copie digitali per canale dopo raccomandata, visibilità della competenza STEP e facsimili ripetibili per l’ufficio. [Requisiti del dominio](../domain-docs/ruolo/docs/COMMUNICATIONS_SOLLECITI_2021.md).
+
+PEC/email dei solleciti da /ruolo/tributi/solleciti, con PDF multipagina reale,
+snapshot immutabile, checklist individuale, account/template amministrabili e
+worker dedicato. Email soltanto cortesia; esito SMTP distinto da ricevuta PEC
+e notifica legale. [PRD](communications/PRD.md) e
+[decisioni esterne](communications/OPEN_DECISIONS.md). Nessun invio reale o
+deployment autorizzato da questa implementazione.
+
+Chiusura Communications: [verifica finale e matrice test](communications/FINAL_REVIEW.md)
+e [avanzamento](communications/PROGRESS.md). Nessuna nuova feature o modifica
+architetturale durante la chiusura; rilascio non eseguito.
+
+Il rilascio mirato CED del 4 novembre pubblica PEC/email per gli avvisi e la
+relativa amministrazione. Trasporti disabilitati; configurazione delle caselle,
+approvazione template e collaudo reale restano necessari prima dell'uso.
+Stato effettivo e residui nel
+[report operativo](communications/DEPLOYMENT_REPORT_2026-11-04.md).
+
+### Catalogo amministrativo dei modelli Communications
+
+I solleciti definitivi 2021 dispongono di proposte PEC/email modificabili dall'esempio dell'ufficio, con dati del singolo avviso, importo/scadenza del PDF, bonifico e rateizzazione. La selezione popola il form, il salvataggio crea una bozza e l'approvazione resta un'azione distinta. I modelli con credenziali usano lo snapshot univoco del PDF; l’integrazione rilasciata sul CED il 17 novembre recupera anche gli accessi univoci dell’archivio per CF valido quando lo snapshot manca, soltanto nel corpo email/PEC e lasciando invariato il PDF. [Contratto e verifiche](communications/ARCHIVE_PORTAL_ACCESS_2026-11-17.md). [Contratto e audit](communications/OFFICE_TEMPLATES_2026-11-07.md).

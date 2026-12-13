@@ -90,10 +90,27 @@ Fonti ufficiali consultate il 2026-10-06:
 
 ## Attivazione e rollback
 
-Restano definizione client/callback, trust del client effettivo, frontend
-consenso aggiornato, HTTPS e integrazione Nginx host con sudo/backup/test.
-Non impostare OAuth true prima di questi prerequisiti. Non usare il token
-di login GAIA come bearer permanente del client MCP.
+Per ChatGPT Desktop con host Codex locale, configurare un client pubblico
+PKCE preregistrato e usare Streamable HTTP su
+`https://gaia.lan/api/wiki/mcp/connector/data`. Il client deve riconoscere
+la CA interna del CED. Impostare nel profilo MCP il client ID, il callback
+e la porta locale corrispondenti all'allowlist del connettore.
+
+Il callback applicativo di Codex puo usare un URL HTTP su `127.0.0.1` con
+porta esplicita e percorso registrato esattamente. Per esempio, con
+`gaia-chatgpt-desktop` e Codex 0.174, preregistrare
+`http://127.0.0.1:18771/callback/vDAhb8OKgULa` per la risorsa sopra.
+L'URL del connettore, l'issuer OAuth e la pagina GAIA di consenso usano
+HTTPS. La registrazione dinamica resta disabilitata e l'utente concede
+esplicitamente le autorizzazioni dalla propria sessione GAIA.
+
+Per il rilascio, abilitare `NEXT_PUBLIC_GAIA_MCP_CONNECTOR_ENABLED=true`
+durante la build frontend, validare l'allowlist, la lettura del dataset e
+la scrittura degli archivi audit/OAuth con l'UID del container. Configurare
+sul virtual host HTTPS soltanto la risorsa Data, le route OAuth pubbliche
+e la relativa discovery. Verificare che un `initialize` senza credenziali
+riceva `401` con `resource_metadata`, quindi completare login e consenso
+in Desktop e provare `search_subjects` con `omonimo`.
 
 Rollback della sola preparazione avviata, senza toccare lo stack GAIA:
 

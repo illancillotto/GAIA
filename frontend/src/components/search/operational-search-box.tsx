@@ -65,9 +65,9 @@ const menuSearchRoutes: SearchRoute[] = [
   { label: "Presenze · Export", href: "/presenze/export", moduleKey: "presenze", keywords: ["export", "xlsm"] },
   { label: "Presenze · Banca ore", href: "/presenze/banca-ore", moduleKey: "presenze", keywords: ["banca ore", "liquidazioni", "saldo ore"] },
   { label: "GIS Platform · Catalogo", href: "/gis/catalogo", moduleKey: "gis", keywords: ["gis", "catalogo", "layer", "postgis", "martin"] },
-  { label: "Catasto · Dashboard", href: "/catasto", moduleKey: "catasto" },
+  { label: "Catasto · Statistiche", href: "/catasto/statistiche", moduleKey: "catasto", keywords: ["dashboard", "panoramica", "colture", "indici"] },
   { label: "Catasto · GIS", href: "/catasto/gis", moduleKey: "catasto", keywords: ["gis", "mappa", "coordinate", "latitudine", "longitudine"] },
-  { label: "Catasto · Distretti", href: "/catasto/distretti", moduleKey: "catasto", keywords: ["distretti"] },
+  { label: "Catasto · Distretti", href: "/catasto/statistiche?tab=distretti", moduleKey: "catasto", keywords: ["distretti"] },
   { label: "Catasto · Particelle", href: "/catasto/particelle", moduleKey: "catasto", keywords: ["mappali", "terreni"] },
   { label: "Catasto · Contatori irrigui", href: "/catasto/letture-contatori", moduleKey: "catasto", keywords: ["letture contatori", "contatori", "gate mobile", "mobile", "gps", "foto"] },
   { label: "Catasto · Anomalie", href: "/catasto/anomalie", moduleKey: "catasto", keywords: ["errori"] },
@@ -185,6 +185,14 @@ function directSearchHrefForEnter(
   return operationalResults[0]?.href ?? menuResults[0].href;
 }
 
+function canExpandResults(query: string, resultCount: number, isHero: boolean): boolean {
+  return query.length >= 2 && (isHero || resultCount !== 1);
+}
+
+function searchOptions(isHero: boolean, isResultsModalOpen: boolean) {
+  return isResultsModalOpen ? { limit: 30, suggestions: false } : { limit: 8, suggestions: isHero };
+}
+
 export function OperationalSearchBox({
   currentUser,
   grantedSectionKeys,
@@ -218,36 +226,33 @@ export function OperationalSearchBox({
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setIsOperationalSearchLoading(true);
     setOperationalSearchError(null);
 
     const timeoutId = window.setTimeout(() => {
-      searchOperational(token, query, { limit: isResultsModalOpen ? 30 : 8 })
+      searchOperational(token, query, { ...searchOptions(isHero, isResultsModalOpen), signal: controller.signal })
         .then((response) => {
-          /* v8 ignore next -- defensive guard for stale in-flight searches after cleanup. */
-          if (cancelled) return;
+          if (controller.signal.aborted) return;
           setOperationalSearchResults(response.items);
         })
         .catch((error) => {
-          /* v8 ignore next -- defensive guard for stale in-flight searches after cleanup. */
-          if (cancelled) return;
+          if (controller.signal.aborted) return;
           setOperationalSearchResults([]);
           setOperationalSearchError(error instanceof Error ? error.message : "Ricerca non disponibile");
         })
         .finally(() => {
-          /* v8 ignore next -- defensive guard for stale in-flight searches after cleanup. */
-          if (!cancelled) {
+          if (!controller.signal.aborted) {
             setIsOperationalSearchLoading(false);
           }
         });
     }, 180);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearTimeout(timeoutId);
     };
-  }, [isResultsModalOpen, searchQuery]);
+  }, [isHero, isResultsModalOpen, searchQuery]);
 
   useEffect(() => {
     function handleDocumentClick(event: MouseEvent) {
@@ -288,7 +293,7 @@ export function OperationalSearchBox({
   const placeholder = isHero ? "Cerca utenza, ruolo, catasto o coordinate…" : "Cerca in GAIA…";
   const normalizedQuery = searchQuery.trim();
   const resultCount = operationalSearchResults.length + menuSearchResults.length;
-  const shouldShowResultsModal = normalizedQuery.length >= 2 && resultCount !== 1;
+  const shouldShowResultsModal = canExpandResults(normalizedQuery, resultCount, isHero);
 
   function navigateTo(href: string): void {
     setIsSearchOpen(false);

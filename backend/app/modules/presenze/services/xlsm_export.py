@@ -13,12 +13,13 @@ from app.modules.presenze.models import (
     PresenzeDailyPunch,
     PresenzeDailyRecord,
 )
+from app.modules.presenze.services.avventizio_absence import avventizio_absence_values
 from app.modules.presenze.services.contract_profile import (
     PRESENZE_CONTRACT_KIND_OPERAIO,
     resolve_contract_profile,
 )
 from app.modules.presenze.services.meal_vouchers import meal_voucher_values
-from app.modules.presenze.services.parser import detail_indicates_special_day
+from app.modules.presenze.services.parser import detail_indicates_special_day, effective_cause
 from app.modules.presenze.services.schedule_engine import (
     DayClassification,
     ScheduleContext,
@@ -193,16 +194,11 @@ def normalize_request_prefix(value: str | None) -> str | None:
 
 
 def resolve_export_absence_code(row: PresenzeDailyRecord) -> str | None:
-    request_prefix = normalize_request_prefix(row.request_description)
-    if request_prefix:
-        legacy_code = LEGACY_ABSENCE_CODE_BY_REQUEST_PREFIX.get(request_prefix)
-        if legacy_code:
-            return legacy_code
-    if row.resolved_absence_cause:
-        legacy_code = LEGACY_ABSENCE_CODE_BY_CAUSE.get(row.resolved_absence_cause)
-        if legacy_code:
-            return legacy_code
-    return None
+    return (
+        avventizio_absence_values(row).get("export_absence_code")
+        or LEGACY_ABSENCE_CODE_BY_REQUEST_PREFIX.get(normalize_request_prefix(row.request_description))
+        or LEGACY_ABSENCE_CODE_BY_CAUSE.get(effective_cause(row))
+    )
 
 
 def day_has_work_presence(classification: DayClassification) -> bool:
@@ -387,7 +383,7 @@ def write_archivio_summary_values(
         extra_festive_minutes += classification.overtime_festive_minutes
         extra_night_minutes += classification.overtime_night_minutes
         extra_festive_night_minutes += classification.overtime_festive_night_minutes
-        meal_vouchers_total += meal_voucher_values(daily, classification.extra_minutes)["meal_voucher_count"]
+        meal_vouchers_total += meal_voucher_values(daily, classification)["meal_voucher_count"]
         km_total += daily.km_value or 0
         trasferta_total_minutes += daily.trasferta_minutes or 0
         if day_has_work_presence(classification):
@@ -476,7 +472,7 @@ def write_archive2_daily_values(
             "ordinary_festive" if classification.special_day else "ordinary_ferial": minutes_to_excel_hours_minutes(classification.ordinary_minutes),
             "straordinario_festive" if classification.special_day else "straordinario_ferial": minutes_to_excel_hours_minutes(classification.extra_minutes),
             "km_auto": daily.km_value,
-            "meal_vouchers": meal_voucher_values(daily, classification.extra_minutes)["meal_voucher_count"],
+            "meal_vouchers": meal_voucher_values(daily, classification)["meal_voucher_count"],
             "trasferta_hours": resolve_export_trasferta_value(daily),
             "absence_code": resolve_export_absence_code(daily) if schedule_context is not None or not day_has_work_presence(classification) else None,
             "reperibilita": resolve_export_reperibilita_value(daily),
