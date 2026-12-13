@@ -5,9 +5,10 @@ import inspect
 import logging
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
-from typing import Any, Callable
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 import anyio
@@ -17,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import engine
 from app.modules.elaborazioni.capacitas.client import InVoltureClient
-from app.modules.elaborazioni.capacitas.models import CapacitasAnagrafica
 from app.modules.elaborazioni.capacitas.session import CapacitasSessionManager
 from app.modules.ruolo.models import RuoloAvviso
 from app.modules.utenze.anpr.client import AnprClient
@@ -30,11 +30,14 @@ from app.modules.utenze.anpr.schemas import (
     AnprSyncResult,
 )
 from app.modules.utenze.models import AnagraficaPerson, AnagraficaSubject, AnagraficaSubjectType
-from app.services.elaborazioni_capacitas import mark_credential_error, mark_credential_used, pick_credential
+from app.services.elaborazioni_capacitas import (
+    mark_credential_error,
+    mark_credential_used,
+    pick_credential,
+)
 
 logger = logging.getLogger(__name__)
 
-UTC = timezone.utc
 ANPR_DAILY_JOB_LOCK_KEY = 2026051801
 ANPR_DEATH_INFERENCE_MAX_CALLS = 10
 ANPR_DEATH_INFERENCE_MANUAL_MAX_CALLS = 20
@@ -134,7 +137,7 @@ async def _infer_death_date_by_exclusion(
     call_budget = max_calls or ANPR_DEATH_INFERENCE_MAX_CALLS
 
     backoff_years = 1
-    while low is None and extra_calls < call_budget:
+    while extra_calls < call_budget:
         probe_date = today - timedelta(days=backoff_years * 366)
         if birth_date is not None and probe_date < birth_date:
             probe_date = birth_date
@@ -156,7 +159,7 @@ async def _infer_death_date_by_exclusion(
             break
         if probe.esito == "deceased":
             high = probe_date
-            if birth_date is not None and probe_date == birth_date:
+            if probe_date == birth_date:
                 logger.warning(
                     "ANPR death-date inference hit birth-date lower limit for subject=%s reference_date=%s",
                     subject_id_short,
@@ -404,6 +407,23 @@ async def build_capacitas_candidates(
     ]
 
 
+def _capacitas_refresh_item(
+    candidate: AnprCapacitasCandidate,
+    status: str,
+    message: str,
+    capacitas_deceduto: bool | None = None,
+) -> AnprCapacitasRefreshItemResult:
+    return AnprCapacitasRefreshItemResult(
+        subject_id=candidate.subject_id,
+        codice_fiscale=candidate.codice_fiscale,
+        age_years=candidate.age_years,
+        stato_anpr_before=candidate.stato_anpr,
+        capacitas_deceduto=capacitas_deceduto,
+        status=status,
+        message=message,
+    )
+
+
 async def refresh_capacitas_deceased_flags(
     db: AsyncSession,
     *,
@@ -441,14 +461,8 @@ async def refresh_capacitas_deceased_flags(
             if person is None:
                 failed += 1
                 items.append(
-                    AnprCapacitasRefreshItemResult(
-                        subject_id=candidate.subject_id,
-                        codice_fiscale=candidate.codice_fiscale,
-                        age_years=candidate.age_years,
-                        stato_anpr_before=candidate.stato_anpr,
-                        capacitas_deceduto=None,
-                        status="missing_subject",
-                        message="Soggetto non trovato in anagrafica locale.",
+                    _capacitas_refresh_item(
+                        candidate, "missing_subject", "Soggetto non trovato in anagrafica locale."
                     )
                 )
                 continue
@@ -467,29 +481,16 @@ async def refresh_capacitas_deceased_flags(
                 else:
                     unchanged += 1
                 items.append(
-                    AnprCapacitasRefreshItemResult(
-                        subject_id=candidate.subject_id,
-                        codice_fiscale=candidate.codice_fiscale,
-                        age_years=candidate.age_years,
-                        stato_anpr_before=candidate.stato_anpr,
-                        capacitas_deceduto=capacitas_deceduto,
-                        status="checked",
-                        message=f"Capacitas rows matched: {len(matching_rows)}",
+                    _capacitas_refresh_item(
+                        candidate,
+                        "checked",
+                        f"Capacitas rows matched: {len(matching_rows)}",
+                        capacitas_deceduto,
                     )
                 )
             except Exception as exc:
                 failed += 1
-                items.append(
-                    AnprCapacitasRefreshItemResult(
-                        subject_id=candidate.subject_id,
-                        codice_fiscale=candidate.codice_fiscale,
-                        age_years=candidate.age_years,
-                        stato_anpr_before=candidate.stato_anpr,
-                        capacitas_deceduto=None,
-                        status="failed",
-                        message=str(exc),
-                    )
-                )
+                items.append(_capacitas_refresh_item(candidate, "failed", str(exc)))
         await _maybe_await(db.commit())
         mark_credential_used(db, credential.id)
     except Exception as exc:
@@ -508,15 +509,20 @@ async def refresh_capacitas_deceased_flags(
     )
 
 
-async def sync_single_subject(
+class _AnprPersonContext(NamedTuple):
+    subject: AnagraficaSubject
+    person: AnagraficaPerson
+    now: datetime
+    subject_id_short: str
+    calls_made: int
+
+
+async def _load_person_with_anpr_id(
     subject_id: str,
     db: AsyncSession,
     triggered_by: str,
-    auth: Any,
     client: AnprClient,
-    *,
-    resolve_death_date: bool = True,
-) -> AnprSyncResult:
+) -> _AnprPersonContext | AnprSyncResult:
     stmt = (
         select(AnagraficaSubject, AnagraficaPerson)
         .join(AnagraficaPerson, AnagraficaPerson.subject_id == AnagraficaSubject.id)
@@ -578,6 +584,23 @@ async def sync_single_subject(
             )
 
         person.anpr_id = c030_result.anpr_id
+
+    return _AnprPersonContext(subject, person, now, subject_id_short, calls_made)
+
+
+async def sync_single_subject(
+    subject_id: str,
+    db: AsyncSession,
+    triggered_by: str,
+    auth: Any,
+    client: AnprClient,
+    *,
+    resolve_death_date: bool = True,
+) -> AnprSyncResult:
+    loaded = await _load_person_with_anpr_id(subject_id, db, triggered_by, client)
+    if isinstance(loaded, AnprSyncResult):
+        return loaded
+    subject, person, now, subject_id_short, calls_made = loaded
 
     c004_result = await _run_c004_check_and_log(
         db,
@@ -648,65 +671,10 @@ async def verify_single_subject_death_date(
     client: AnprClient,
 ) -> AnprSyncResult:
     del auth
-    stmt = (
-        select(AnagraficaSubject, AnagraficaPerson)
-        .join(AnagraficaPerson, AnagraficaPerson.subject_id == AnagraficaSubject.id)
-        .where(AnagraficaSubject.id == uuid.UUID(subject_id))
-        .where(AnagraficaSubject.subject_type == AnagraficaSubjectType.PERSON.value)
-    )
-    row = (await _maybe_await(db.execute(stmt))).one_or_none()
-    if row is None:
-        return AnprSyncResult(
-            subject_id=subject_id,
-            success=False,
-            esito="error",
-            calls_made=0,
-            message="Soggetto non trovato o non persona fisica",
-        )
-
-    subject, person = row
-    if not person.codice_fiscale:
-        return AnprSyncResult(
-            subject_id=subject_id,
-            success=False,
-            esito="error",
-            calls_made=0,
-            message="Codice fiscale mancante",
-        )
-
-    now = datetime.now(UTC)
-    subject_id_short = str(subject.id).split("-")[0]
-    calls_made = 0
-
-    if not person.anpr_id:
-        c030_result = await client.c030_get_anpr_id(person.codice_fiscale, subject_id_short)
-        calls_made += 1
-        person.last_c030_check_at = now
-        db.add(
-            AnprCheckLog(
-                subject_id=subject.id,
-                call_type="C030",
-                id_operazione_client=c030_result.id_operazione_client,
-                id_operazione_anpr=c030_result.id_operazione_anpr,
-                esito=c030_result.esito,
-                error_detail=c030_result.error_detail,
-                data_decesso_anpr=None,
-                triggered_by=triggered_by,
-                created_at=now,
-            )
-        )
-        if c030_result.esito != "anpr_id_found":
-            person.stato_anpr = _map_person_status(c030_result.esito)
-            await _maybe_await(db.commit())
-            return AnprSyncResult(
-                subject_id=subject_id,
-                success=False,
-                esito=c030_result.esito,
-                anpr_id=None,
-                calls_made=calls_made,
-                message=_build_result_message(c030_result.esito, c030_result.error_detail),
-            )
-        person.anpr_id = c030_result.anpr_id
+    loaded = await _load_person_with_anpr_id(subject_id, db, triggered_by, client)
+    if isinstance(loaded, AnprSyncResult):
+        return loaded
+    subject, person, now, subject_id_short, calls_made = loaded
 
     if person.stato_anpr != "deceased":
         await _maybe_await(db.commit())
@@ -843,25 +811,11 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
                 cursor.close()
         if not lock_acquired:
             logger.info("ANPR daily job skipped because another worker already holds the execution lock")
-            return AnprJobSummary(
-                started_at=started_at,
-                subjects_processed=0,
-                deceased_found=0,
-                errors=0,
-                calls_used=0,
-                message="job already running on another worker",
-            )
+            return _empty_job_summary(started_at, "job already running on another worker")
 
         config = await get_config(db)
         if not config.job_enabled:
-            return AnprJobSummary(
-                started_at=started_at,
-                subjects_processed=0,
-                deceased_found=0,
-                errors=0,
-                calls_used=0,
-                message="job disabled",
-            )
+            return _empty_job_summary(started_at, "job disabled")
 
         if not _is_within_processing_window(started_at):
             await _record_job_run(
@@ -878,14 +832,7 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
                 errors=0,
                 notes="outside processing window",
             )
-            return AnprJobSummary(
-                started_at=started_at,
-                subjects_processed=0,
-                deceased_found=0,
-                errors=0,
-                calls_used=0,
-                message="outside processing window",
-            )
+            return _empty_job_summary(started_at, "outside processing window")
 
         effective_daily_limit = min(config.max_calls_per_day, settings.anpr_daily_call_hard_limit)
         daily_calls_before = await _count_calls_for_local_day(db, started_at)
@@ -904,14 +851,7 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
                 errors=0,
                 notes="daily call limit reached",
             )
-            return AnprJobSummary(
-                started_at=started_at,
-                subjects_processed=0,
-                deceased_found=0,
-                errors=0,
-                calls_used=0,
-                message="daily call limit reached",
-            )
+            return _empty_job_summary(started_at, "daily call limit reached")
 
         queue = await build_check_queue(db, config, limit=settings.anpr_job_batch_size)
         calls_budget = effective_daily_limit - daily_calls_before
@@ -927,9 +867,11 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
         client = AnprClient(auth)
 
         for queue_item in queue:
-            if calls_budget <= 0 or subjects_selected >= settings.anpr_job_batch_size:
-                break
-            if queue_item.estimated_calls > calls_budget:
+            if (
+                calls_budget <= 0
+                or subjects_selected >= settings.anpr_job_batch_size
+                or queue_item.estimated_calls > calls_budget
+            ):
                 break
 
             subjects_selected += 1
@@ -1009,6 +951,17 @@ async def run_daily_job(db_factory: Callable[[], Any]) -> AnprJobSummary:
                 next(generator)
             except StopIteration:
                 pass
+
+
+def _empty_job_summary(started_at: datetime, message: str) -> AnprJobSummary:
+    return AnprJobSummary(
+        started_at=started_at,
+        subjects_processed=0,
+        deceased_found=0,
+        errors=0,
+        calls_used=0,
+        message=message,
+    )
 
 
 async def _maybe_await(value: Any) -> Any:

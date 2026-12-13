@@ -5,6 +5,10 @@ from __future__ import annotations
 from app.core.config import get_settings
 
 
+def _stripped(value: str | None) -> str:
+    return (value or "").strip()
+
+
 def canonical_subject_nas_folder_path(
     *,
     source_name_raw: str,
@@ -17,16 +21,16 @@ def canonical_subject_nas_folder_path(
     Coerente con la struttura lettera / cartella soggetto usata dallo scanner import.
     """
     settings = get_settings()
-    root = (settings.utenze_nas_archive_root or settings.anagrafica_nas_archive_root or "").strip()
+    root = _stripped(settings.utenze_nas_archive_root or settings.anagrafica_nas_archive_root)
     if not root:
         return None
 
-    letter = (nas_folder_letter or "").strip().upper()
+    letter = _stripped(nas_folder_letter).upper()
     if len(letter) != 1 or not letter.isalpha():
         return None
 
-    slug = (source_name_raw or "").strip()
-    if not slug or "/" in slug or "\\" in slug or slug in (".", ".."):
+    slug = _stripped(source_name_raw)
+    if slug in ("", ".", "..") or "/" in slug or "\\" in slug:
         return None
 
     return f"{root.rstrip('/')}/{letter}/{slug}"

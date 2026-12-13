@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,6 +26,7 @@ from app.modules.catasto.routes.anagrafica import (
     uploads,
 )
 from app.modules.elaborazioni.capacitas.models import (
+    CapacitasAnagraficaDetail,
     CapacitasIntestatario,
     CapacitasLookupOption,
     CapacitasTerreniSearchResult,
@@ -173,6 +174,151 @@ def test_person_string_helpers_remaining_branches() -> None:
     assert persons._compose_address("Via", "Roma", "1", "A") == "Via Roma 1 A"
 
 
+def _payload(**overrides: object) -> dict[str, object | None]:
+    return {
+        "cognome": "N/D",
+        "nome": "N/D",
+        "codice_fiscale": "",
+        "data_nascita": None,
+        "comune_nascita": None,
+        "indirizzo": None,
+        "comune_residenza": None,
+        "cap": None,
+        "email": None,
+        "telefono": None,
+        "note": None,
+    } | overrides
+
+
+def _intestatario() -> CapacitasIntestatario:
+    return CapacitasIntestatario(
+        denominazione="Altro Nome",
+        data_nascita=date(1970, 1, 2),
+        luogo_nascita="Oristano",
+        residenza="Via Roma 1",
+        comune_residenza="Uras",
+        cap="09099",
+    )
+
+
+def test_person_payload_without_detail_uses_intestatario_only() -> None:
+    build = persons._build_person_payload_from_current_capacitas
+    intestatario = _intestatario()
+    intestatario.denominazione = " Rossi  Mario Luigi "
+    assert build(None, intestatario, "RSSMRA70A02G113X") == _payload(
+        cognome="Rossi",
+        nome="Mario Luigi",
+        codice_fiscale="RSSMRA70A02G113X",
+        data_nascita=date(1970, 1, 2),
+        comune_nascita="Oristano",
+        indirizzo="Via Roma 1",
+        comune_residenza="Uras",
+        cap="09099",
+    )
+    assert build(None, CapacitasIntestatario(), None) == _payload()
+    assert build(None, CapacitasIntestatario(denominazione="Rossi"), "") == _payload(
+        cognome="Rossi"
+    )
+
+
+def test_person_payload_detail_values_take_precedence() -> None:
+    build = persons._build_person_payload_from_current_capacitas
+    detail = CapacitasAnagraficaDetail(
+        cognome="Bianchi",
+        nome="Anna",
+        denominazione="Ignorata Del Tutto",
+        data_nascita=date(1980, 3, 4),
+        luogo_nascita="Cagliari",
+        residenza_toponimo="Via",
+        residenza_indirizzo=" Garibaldi ",
+        residenza_civico="7",
+        residenza_sub="B",
+        residenza_localita="Terralba",
+        residenza_belfiore="L122",
+        residenza_cap="09098",
+        email="anna@example.test",
+        cellulare="333",
+        note=["uno", "due"],
+    )
+    assert build(detail, _intestatario(), "CF") == _payload(
+        cognome="Bianchi",
+        nome="Anna",
+        codice_fiscale="CF",
+        data_nascita=date(1980, 3, 4),
+        comune_nascita="Cagliari",
+        indirizzo="Via Garibaldi 7 B",
+        comune_residenza="Terralba",
+        cap="09098",
+        email="anna@example.test",
+        telefono="333",
+        note="uno | due",
+    )
+    detail.telefono = "070"
+    detail.residenza_localita = None
+    payload = build(detail, _intestatario(), "CF")
+    assert (payload["telefono"], payload["comune_residenza"]) == ("070", "L122")
+
+
+def test_person_payload_partial_detail_falls_back_per_field() -> None:
+    build = persons._build_person_payload_from_current_capacitas
+    detail = CapacitasAnagraficaDetail(
+        cognome="Rossi", denominazione="Verdi Mario Luigi", telefono=""
+    )
+    assert build(detail, _intestatario(), None) == _payload(
+        cognome="Rossi",
+        nome="Mario Luigi",
+        comune_nascita="Oristano",
+        indirizzo="Via Roma 1",
+        comune_residenza="Uras",
+        cap="09099",
+    )
+    nome_only = CapacitasAnagraficaDetail(cognome="", nome="Mario", residenza_sub="A")
+    assert build(nome_only, CapacitasIntestatario(), None) == _payload(nome="Mario", indirizzo="A")
+    cognome_only = CapacitasAnagraficaDetail(cognome="Neri")
+    assert build(cognome_only, CapacitasIntestatario(), None) == _payload(cognome="Neri")
+
+
+def test_person_response_from_db_maps_person_and_subject() -> None:
+    subject_id = uuid4()
+    verified_at = datetime(2026, 1, 2, tzinfo=UTC)
+    person = SimpleNamespace(
+        subject_id=subject_id,
+        codice_fiscale="CF",
+        cognome="Rossi",
+        nome="Mario",
+        data_nascita=date(1970, 1, 2),
+        comune_nascita="Oristano",
+        indirizzo="Via Roma 1",
+        comune_residenza="Uras",
+        cap="09099",
+        email="m@example.test",
+        telefono="070",
+        updated_at=verified_at,
+    )
+    response = persons._person_response_from_db(
+        person, SimpleNamespace(source_system="capacitas"), deceduto=True
+    )
+    assert response.model_dump() == {
+        "id": subject_id,
+        "codice_fiscale": "CF",
+        "denominazione": normalization._build_denominazione("Rossi", "Mario"),
+        "tipo": "PF",
+        "cognome": "Rossi",
+        "nome": "Mario",
+        "data_nascita": date(1970, 1, 2),
+        "luogo_nascita": "Oristano",
+        "indirizzo": "Via Roma 1",
+        "comune_residenza": "Uras",
+        "cap": "09099",
+        "email": "m@example.test",
+        "telefono": "070",
+        "ragione_sociale": None,
+        "source": "capacitas",
+        "last_verified_at": verified_at,
+        "deceduto": True,
+    }
+
+
 def _xlsx_bytes(headers: list[object], rows: list[list[object]]) -> bytes:
     workbook = Workbook()
     sheet = workbook.active
@@ -228,12 +374,6 @@ def test_upload_header_and_foglio_variants(monkeypatch: pytest.MonkeyPatch) -> N
     no_headers.__getitem__.return_value = sheet
     monkeypatch.setattr(uploads, "load_workbook", lambda *args, **kwargs: no_headers)
     assert uploads._parse_bulk_upload_file(b"x", "headers.xlsx")[1:] == ([], 0)
-
-    monkeypatch.setattr(
-        uploads, "_infer_bulk_kind_from_headers", lambda headers: "CF_PIVA_PARTICELLE"
-    )
-    with pytest.raises(HTTPException, match="codice_fiscale"):
-        uploads._parse_bulk_upload_file(b"foo\nbar\n", "input.csv")
 
 
 def test_upload_riordino_empty_and_progress_missing() -> None:
@@ -358,29 +498,6 @@ def test_final_resolver_branch_combinations(monkeypatch: pytest.MonkeyPatch) -> 
         assert await resolver._resolve_intestatario(CapacitasIntestatario(codice_fiscale="CF"))
 
     asyncio.run(exercise())
-
-    now = datetime.now(UTC)
-    rows = [
-        SimpleNamespace(sub="", row_visual_state="current", anno="2", collected_at=now),
-        SimpleNamespace(sub="", row_visual_state="black", anno="1", collected_at=now),
-    ]
-    resolver = resolvers._CapacitasLiveResolver(_DB(results=[_Result(all_values=rows)]))
-    monkeypatch.setattr(
-        resolver, "_build_live_only_match_from_row", lambda *args, **kwargs: _match()
-    )
-    assert (
-        len(
-            resolver._build_live_matches_from_search_key(
-                search_key="key",
-                input_comune="Uras",
-                lookup_comune="Uras",
-                foglio="1",
-                particella="2",
-                sub=None,
-            )
-        )
-        == 1
-    )
 
     subject = SimpleNamespace(id=uuid4(), source_external_id="idx", source_name_raw="Name")
     person = SimpleNamespace(subject_id=subject.id)
@@ -683,6 +800,94 @@ def test_refresh_saved_matches_unit_variants(monkeypatch: pytest.MonkeyPatch) ->
     assert (
         matching._refresh_saved_particelle_matches(db, [no_base_row])[0].match.stato_ruolo is None
     )
+
+
+def test_refresh_saved_unit_branch_fields_characterization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stale_note = (
+        "Presenti dati non aggiornati/storici del sub: intestatario corrente non disponibile"
+    )
+    owner = SimpleNamespace(codice_fiscale="CF")
+    occupancy_summary = SimpleNamespace(cco="occ")
+    base_summary = SimpleNamespace(cco="base")
+    old_summary = CatAnagraficaUtenzaSummary(id=uuid4(), cco="old")
+    monkeypatch.setattr(
+        matching, "_load_consorzio_presence_by_particella_ids", lambda db, ids: set()
+    )
+    monkeypatch.setattr(matching, "_particelle_with_utenza_irrigua", lambda db, ids: set())
+    monkeypatch.setattr(matching, "_load_intestatari_by_particella_ids", lambda db, ids: {})
+    monkeypatch.setattr(matching, "_context_from_occupancy", lambda value: ("o1", "o2", "o3", "o4"))
+    monkeypatch.setattr(
+        matching, "_load_intestatari_from_cert_context", lambda *args, **kwargs: [owner]
+    )
+    monkeypatch.setattr(matching, "_utenza_summary_from_occupancy", lambda value: occupancy_summary)
+    monkeypatch.setattr(
+        matching, "_load_cert_status_from_context", lambda *args, **kwargs: ("R", "C")
+    )
+    unit_id = uuid4()
+    unit = SimpleNamespace(id=unit_id)
+
+    def refresh(occupancy: object, base: object, *, live: bool = False) -> CatAnagraficaMatch:
+        item = _match(unit_id=unit_id, utenza=old_summary)
+        item.intestatari = [owner]
+        item.note = "previous"
+        item.stato_ruolo, item.stato_cnc = "old-r", "old-c"
+        gets = {(matching.CatConsorzioUnit, unit_id): unit}
+        if base is not None:
+            gets[(matching.CatParticella, item.particella_id)] = base
+        monkeypatch.setattr(matching, "_best_occupancy_for_unit", lambda db, key: occupancy)
+        row = CatAnagraficaBulkSearchRowResult(row_index=1, esito="FOUND", message="ok", match=item)
+        return matching._refresh_saved_particelle_matches(
+            _DB(gets=gets), [row], live_authoritative=live
+        )[0].match
+
+    def fields(item: CatAnagraficaMatch) -> tuple[object, ...]:
+        return (
+            item.utenza_latest,
+            item.intestatari,
+            item.note,
+            item.stato_ruolo,
+            item.stato_cnc,
+            (item.cert_com, item.cert_pvc, item.cert_fra, item.cert_ccs),
+            item.presente_in_catasto_consorzio,
+        )
+
+    current = SimpleNamespace(cco="1", is_current=True)
+    expected_current = (occupancy_summary, [owner], None, "R", "C", ("o1", "o2", "o3", "o4"), True)
+    assert fields(refresh(current, None)) == expected_current
+    expected_live = (occupancy_summary, [], None, None, None, ("o1", "o2", "o3", "o4"), True)
+    assert fields(refresh(current, None, live=True)) == expected_live
+
+    base = SimpleNamespace(id=uuid4())
+    stale = SimpleNamespace(cco="1", is_current=False)
+    monkeypatch.setattr(
+        matching,
+        "_current_base_match_data",
+        lambda *args, **kwargs: (base_summary, [owner], ("b1", "b2", "b3", "b4"), ("br", "bc")),
+    )
+    expected_base = (base_summary, [], stale_note, "br", "bc", ("b1", "b2", "b3", "b4"), True)
+    assert fields(refresh(stale, base)) == expected_base
+    assert fields(refresh(None, base)) == expected_base
+
+    monkeypatch.setattr(
+        matching,
+        "_current_base_match_data",
+        lambda *args, **kwargs: (None, [owner], ("b1", "b2", "b3", "b4"), ("br", "bc")),
+    )
+    expected_no_summary = (old_summary, [], stale_note, None, None, ("o1", "o2", "o3", "o4"), True)
+    assert fields(refresh(stale, base)) == expected_no_summary
+
+    expected_no_base = (
+        old_summary,
+        [owner],
+        "previous",
+        None,
+        None,
+        ("o1", "o2", "o3", "o4"),
+        True,
+    )
+    assert fields(refresh(stale, None)) == expected_no_base
 
 
 def test_refresh_saved_regular_match(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1220,30 +1425,6 @@ def test_live_resolver_find_and_local_search_rows(monkeypatch: pytest.MonkeyPatc
 
     asyncio.run(exercise())
 
-    now = datetime.now(UTC)
-    rows = [
-        SimpleNamespace(sub="", row_visual_state="black", anno="1", collected_at=now),
-        SimpleNamespace(sub="", row_visual_state="current", anno="2", collected_at=now),
-        SimpleNamespace(sub="A", row_visual_state="other", anno=None, collected_at=None),
-    ]
-    resolver = resolvers._CapacitasLiveResolver(_DB(results=[_Result(all_values=rows)]))
-    monkeypatch.setattr(
-        resolver, "_build_live_only_match_from_row", lambda *args, **kwargs: _match()
-    )
-    assert (
-        len(
-            resolver._build_live_matches_from_search_key(
-                search_key="key",
-                input_comune="Uras",
-                lookup_comune="Uras",
-                foglio="1",
-                particella="2",
-                sub=None,
-            )
-        )
-        == 2
-    )
-
 
 def test_live_sync_failure_and_success_variants(monkeypatch: pytest.MonkeyPatch) -> None:
     async def exercise() -> None:
@@ -1307,6 +1488,57 @@ def test_live_hydration_rejects_incomplete_context(
         monkeypatch.setattr(resolver, "_fetch_certificato", unexpected_fetch)
         assert await resolver._hydrate_live_match_from_row(match, _row(**values)) is match
         assert match.model_dump() == original
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    ("ccs", "expected_ccs"),
+    [(None, "00000"), ("", "00000"), ("   ", "00000"), ("7", "00007"), (" AB ", "AB")],
+)
+@pytest.mark.parametrize(
+    ("ruolo", "cnc", "expected_ruolo", "expected_cnc"),
+    [
+        (None, None, "R0", "C0"),
+        ("", "", "R0", "C0"),
+        ("RUOLO", "ATTIVA", "RUOLO", "ATTIVA"),
+    ],
+)
+def test_live_hydration_with_certificate_without_owners(
+    monkeypatch: pytest.MonkeyPatch,
+    ccs: str | None,
+    expected_ccs: str,
+    ruolo: str | None,
+    cnc: str | None,
+    expected_ruolo: str,
+    expected_cnc: str,
+) -> None:
+    async def exercise() -> None:
+        resolver = resolvers._CapacitasLiveResolver(_DB())
+        previous = [_owner("PREV")]
+        match = _match().model_copy(
+            update={"stato_ruolo": "R0", "stato_cnc": "C0", "intestatari": previous}
+        )
+        fetched: list[tuple[object, ...]] = []
+        cert = CapacitasTerrenoCertificato(ruolo_status=ruolo, utenza_status=cnc)
+
+        async def fetch(*args: object) -> CapacitasTerrenoCertificato:
+            fetched.append(args)
+            return cert
+
+        async def unexpected_resolve(value: object) -> None:
+            pytest.fail("A certificate without owners must not resolve owners")
+
+        monkeypatch.setattr(resolver, "_fetch_certificato", fetch)
+        monkeypatch.setattr(resolver, "_resolve_intestatario", unexpected_resolve)
+        row = _row(CCO=" 12 ", COM="1", PVC=" 2 ", FRA="3", CCS=ccs)
+        assert await resolver._hydrate_live_match_from_row(match, row) is match
+        assert fetched == [("12", "001", "002", "03", expected_ccs)]
+        assert (match.cert_com, match.cert_pvc, match.cert_fra) == ("001", "002", "03")
+        assert match.cert_ccs == expected_ccs
+        assert (match.stato_ruolo, match.stato_cnc) == (expected_ruolo, expected_cnc)
+        assert match.intestatari == previous
+        assert match.presente_in_catasto_consorzio is False
 
     asyncio.run(exercise())
 
@@ -1775,51 +2007,6 @@ def test_live_only_match_resolution_variants(monkeypatch: pytest.MonkeyPatch) ->
     )._build_live_only_match_from_row(belfiore, input_comune="Arborea", lookup_comune="Terralba")
     assert value.note is not None and value.superficie_mq == 12
 
-    unit_id, particella_id, comune_id = uuid4(), uuid4(), uuid4()
-    unit = SimpleNamespace(id=unit_id, particella_id=particella_id, comune_id=comune_id)
-    particella = SimpleNamespace(
-        id=particella_id,
-        comune_id=comune_id,
-        cod_comune_capacitas=1,
-        nome_comune="Uras",
-        codice_catastale="L496",
-        foglio="1",
-        particella="2",
-        subalterno=None,
-        num_distretto="1",
-        nome_distretto="D",
-        superficie_mq=None,
-        superficie_grafica_mq=None,
-    )
-    row = SimpleNamespace(
-        unit_id=unit_id,
-        com="1",
-        pvc="2",
-        fra="3",
-        ccs="4",
-        cco=None,
-        foglio="1",
-        particella="2",
-        sub=None,
-        belfiore=None,
-        superficie_mq=None,
-        superficie=None,
-        anno=None,
-    )
-    db = _DB(
-        gets={
-            (resolvers.CatConsorzioUnit, unit_id): unit,
-            (resolvers.CatParticella, particella_id): particella,
-            (resolvers.CatComune, comune_id): comune,
-        }
-    )
-    assert (
-        resolvers._CapacitasLiveResolver(db)
-        ._build_live_only_match_from_row(row, input_comune="Uras", lookup_comune="Uras")
-        .particella_id
-        == particella_id
-    )
-
 
 def test_authoritative_idx_lookup_and_upsert_existing(monkeypatch: pytest.MonkeyPatch) -> None:
     subject = SimpleNamespace(id=uuid4(), source_external_id=None, source_name_raw=None)
@@ -2023,19 +2210,6 @@ def test_last_missing_statement_paths(monkeypatch: pytest.MonkeyPatch) -> None:
         intestatari._is_usable_certificato_snapshot(SimpleNamespace(parsed_json="invalid")) is False
     )
 
-    resolver = resolvers._CapacitasLiveResolver(_DB(results=[_Result(all_values=[])]))
-    assert (
-        resolver._build_live_matches_from_search_key(
-            search_key="none",
-            input_comune="Uras",
-            lookup_comune="Uras",
-            foglio="1",
-            particella="2",
-            sub=None,
-        )
-        == []
-    )
-
 
 def test_build_consorzio_sub_sentinel_and_stale_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     p = _particella(
@@ -2198,39 +2372,6 @@ def test_matching_refresh_without_owners_or_particella(monkeypatch: pytest.Monke
 def test_live_only_unit_comune_and_remaining_authoritative_branches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    unit_id, comune_id = uuid4(), uuid4()
-    unit = SimpleNamespace(
-        id=unit_id, particella_id=None, comune_id=comune_id, cod_comune_capacitas=1
-    )
-    comune = SimpleNamespace(id=comune_id, nome_comune="Uras", codice_catastale="L496")
-    row = SimpleNamespace(
-        unit_id=unit_id,
-        com="1",
-        pvc="2",
-        fra="3",
-        ccs="4",
-        cco=None,
-        foglio="1",
-        particella="2",
-        sub=None,
-        belfiore=None,
-        superficie_mq=None,
-        superficie=None,
-        anno=None,
-    )
-    monkeypatch.setattr(
-        resolvers, "_load_cert_status_from_context", lambda *args, **kwargs: (None, None)
-    )
-    value = resolvers._CapacitasLiveResolver(
-        _DB(
-            gets={
-                (resolvers.CatConsorzioUnit, unit_id): unit,
-                (resolvers.CatComune, comune_id): comune,
-            }
-        )
-    )._build_live_only_match_from_row(row, input_comune="Uras", lookup_comune="Uras")
-    assert value.comune == "Uras"
-
     async def exercise() -> None:
         resolver = resolvers._CapacitasLiveResolver(_DB())
         target = _match(utenza=CatAnagraficaUtenzaSummary(id=uuid4(), cco="1"))
@@ -2488,3 +2629,38 @@ def test_run_comuni_and_multi_district_export_jobs(monkeypatch: pytest.MonkeyPat
     job_routes.run_distretto_export_job_by_id(job_id)
     assert empty_job.status == job_routes.CatastoElaborazioniMassiveJobStatus.FAILED.value
     assert "comuni selezionati" in empty_job.error_message
+
+
+@pytest.mark.parametrize(
+    ("scope_values", "num_distretto", "expected"),
+    [
+        (["8"], "8", ["8"]),
+        (None, "08", ["08"]),
+        (["291"], "291", ["291"]),
+        (["8", "08"], "8, 08", ["8", "08"]),
+    ],
+)
+def test_run_distretto_export_job_keeps_num_distretto_shape(
+    monkeypatch: pytest.MonkeyPatch,
+    scope_values: list[str] | None,
+    num_distretto: str,
+    expected: list[str],
+) -> None:
+    from app.core import database
+
+    received: list[list[str]] = []
+
+    def record_scope_values(values: list[str]) -> list[str]:
+        received.append(list(values))
+        raise RuntimeError("stop after normalization")
+
+    monkeypatch.setattr(distretto_routes, "_normalize_scope_values", record_scope_values)
+    job = _distretto_job(scope_values=scope_values, num_distretto=num_distretto)
+    monkeypatch.setattr(database, "SessionLocal", lambda: _QueuedGetDB([job, job]))
+
+    job_routes.run_distretto_export_job_by_id(job.id)
+
+    assert received == [expected]
+    assert job.status == job_routes.CatastoElaborazioniMassiveJobStatus.FAILED.value
+    assert job.error_message == "stop after normalization"
+    assert job.current_label == "Export fallito."

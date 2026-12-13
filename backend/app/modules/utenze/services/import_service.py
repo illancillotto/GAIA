@@ -5,7 +5,8 @@ import os
 import re
 import shlex
 import uuid
-from dataclasses import dataclass, field
+from collections.abc import Set as AbstractSet
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Protocol
@@ -543,10 +544,7 @@ def create_import_snapshot(
 
     try:
         preview = resolved_service.preview_archive(letter)
-        warning_count = len(preview.warnings) + sum(
-            len(subject.warnings) + sum(len(document.warnings) for document in subject.documents)
-            for subject in preview.subjects
-        )
+        warning_count = len(preview.warnings) + sum(_subject_warning_count(subject) for subject in preview.subjects)
         job = AnagraficaImportJob(
             requested_by_user_id=current_user.id,
             letter=preview.letter,
@@ -582,37 +580,10 @@ def create_import_snapshot(
                     nas_folder_path=subject.nas_folder_path,
                     status=AnagraficaImportJobItemStatus.COMPLETED.value,
                     attempt_count=1,
-                    warning_count=len(subject.warnings) + sum(len(document.warnings) for document in subject.documents),
+                    warning_count=_subject_warning_count(subject),
                     documents_created=len(subject.documents),
                     documents_updated=0,
-                    payload_json={
-                        "folder_name": subject.folder_name,
-                        "letter": subject.letter,
-                        "nas_folder_path": subject.nas_folder_path,
-                        "source_name_raw": subject.source_name_raw,
-                        "subject_type": subject.subject_type,
-                        "requires_review": subject.requires_review,
-                        "confidence": subject.confidence,
-                        "cognome": subject.cognome,
-                        "nome": subject.nome,
-                        "codice_fiscale": subject.codice_fiscale,
-                        "ragione_sociale": subject.ragione_sociale,
-                        "partita_iva": subject.partita_iva,
-                        "warnings": list(subject.warnings),
-                        "documents": [
-                            {
-                                "filename": document.filename,
-                                "relative_path": document.relative_path,
-                                "nas_path": document.nas_path,
-                                "extension": document.extension,
-                                "is_pdf": document.is_pdf,
-                                "doc_type": document.doc_type,
-                                "classification_source": document.classification_source,
-                                "warnings": list(document.warnings),
-                            }
-                            for document in subject.documents
-                        ],
-                    },
+                    payload_json=asdict(subject),
                     started_at=generated_at,
                     completed_at=generated_at,
                 )
@@ -692,8 +663,7 @@ def import_subject_from_existing_registry(
                     "matched_folder_name": matched_folder.folder_name,
                     "created_documents": document_stats["created"],
                     "updated_documents": document_stats["updated"],
-                    "warning_count": len(subject_preview.warnings)
-                    + sum(len(document.warnings) for document in subject_preview.documents),
+                    "warning_count": _subject_warning_count(subject_preview),
                 },
             )
         db.commit()
@@ -702,8 +672,7 @@ def import_subject_from_existing_registry(
             subject_id=subject.id,
             matched_folder_path=matched_folder.nas_folder_path,
             matched_folder_name=matched_folder.folder_name,
-            warning_count=len(subject_preview.warnings)
-            + sum(len(document.warnings) for document in subject_preview.documents),
+            warning_count=_subject_warning_count(subject_preview),
             created_documents=document_stats["created"],
             updated_documents=document_stats["updated"],
             imported_at=imported_at,
@@ -823,7 +792,7 @@ def process_registry_bulk_import_job(db: Session, job_id: uuid.UUID, service: An
 
     mode = job_log.get("mode")
     resume_mode = mode == "registry_import_resume"
-    skip_subject_ids = registry_job_completed_subject_ids(db, job_id) if resume_mode else None
+    skip_subject_ids = registry_job_completed_subject_ids(db, job_id) if resume_mode else frozenset()
 
     job.status = AnagraficaImportJobStatus.RUNNING.value
     job.started_at = datetime.now(UTC)
@@ -924,7 +893,7 @@ def _execute_registry_bulk_import(
     service: AnagraficaImportPreviewService | None = None,
     *,
     resume_mode: bool = False,
-    skip_subject_ids: set[uuid.UUID] | None = None,
+    skip_subject_ids: AbstractSet[uuid.UUID] = frozenset(),
 ) -> None:
     resolved_service = service or AnagraficaImportPreviewService(get_nas_client())
 
@@ -938,10 +907,8 @@ def _execute_registry_bulk_import(
             db.add(job)
             db.commit()
 
-        skip = skip_subject_ids or set()
-
         for subject in subjects:
-            if subject.id in skip:
+            if subject.id in skip_subject_ids:
                 continue
             if resume_mode:
                 _delete_non_completed_registry_items_for_subject(db, job.id, subject.id)
@@ -977,13 +944,11 @@ def _execute_registry_bulk_import(
                         )
                     )
 
-                item_warning_count = len(subject_preview.warnings) + sum(len(document.warnings) for document in subject_preview.documents)
-
                 job_item.letter = subject_preview.letter
                 job_item.folder_name = matched_folder.folder_name
                 job_item.nas_folder_path = matched_folder.nas_folder_path
                 job_item.status = AnagraficaImportJobItemStatus.COMPLETED.value
-                job_item.warning_count = item_warning_count
+                job_item.warning_count = _subject_warning_count(subject_preview)
                 job_item.documents_created = document_stats["created"]
                 job_item.documents_updated = document_stats["updated"]
                 job_item.payload_json = {
@@ -1042,6 +1007,16 @@ def import_existing_registry_subjects(
     )
 
 
+_RESET_AUDIT_ACTIONS = (
+    "import_created",
+    "import_updated",
+    "import_from_registry",
+    "bulk_import_from_registry",
+    "document_updated",
+    "document_deleted",
+)
+
+
 def reset_anagrafica_data(db: Session) -> ResetAnagraficaResult:
     linked_subjects = db.query(AnagraficaSubject).filter(
         (AnagraficaSubject.nas_folder_path.is_not(None))
@@ -1049,18 +1024,11 @@ def reset_anagrafica_data(db: Session) -> ResetAnagraficaResult:
         | (AnagraficaSubject.imported_at.is_not(None))
     ).count()
     deleted_documents = db.query(AnagraficaDocument).count()
-    deleted_audit_logs = db.query(AnagraficaAuditLog).filter(
-        AnagraficaAuditLog.action.in_(
-            [
-                "import_created",
-                "import_updated",
-                "import_from_registry",
-                "bulk_import_from_registry",
-                "document_updated",
-                "document_deleted",
-            ]
-        )
-    ).count()
+    deleted_audit_logs = (
+        db.query(AnagraficaAuditLog)
+        .filter(AnagraficaAuditLog.action.in_(_RESET_AUDIT_ACTIONS))
+        .count()
+    )
     deleted_import_jobs = db.query(AnagraficaImportJob).count()
     deleted_import_job_items = db.query(AnagraficaImportJobItem).count()
     deleted_storage_files = _clear_local_storage(
@@ -1070,18 +1038,7 @@ def reset_anagrafica_data(db: Session) -> ResetAnagraficaResult:
     db.execute(delete(AnagraficaImportJobItem))
     db.execute(delete(AnagraficaImportJob))
     db.execute(
-        delete(AnagraficaAuditLog).where(
-            AnagraficaAuditLog.action.in_(
-                [
-                    "import_created",
-                    "import_updated",
-                    "import_from_registry",
-                    "bulk_import_from_registry",
-                    "document_updated",
-                    "document_deleted",
-                ]
-            )
-        )
+        delete(AnagraficaAuditLog).where(AnagraficaAuditLog.action.in_(_RESET_AUDIT_ACTIONS))
     )
     db.execute(delete(AnagraficaDocument))
     subjects = db.scalars(select(AnagraficaSubject)).all()
@@ -1248,7 +1205,7 @@ def process_import_job(
 
                 job_item.subject_id = persisted_subject.id
                 job_item.status = AnagraficaImportJobItemStatus.COMPLETED.value
-                job_item.warning_count = len(subject_preview.warnings) + sum(len(document.warnings) for document in subject_preview.documents)
+                job_item.warning_count = _subject_warning_count(subject_preview)
                 job_item.documents_created = document_stats["created"]
                 job_item.documents_updated = document_stats["updated"]
                 job_item.completed_at = datetime.now(UTC)
@@ -1266,7 +1223,7 @@ def process_import_job(
 
         return ImportRunResult(
             job_id=job.id,
-            letter=job.letter or (resolved_service._normalize_letter(letter) if letter else "ALL"),
+            letter=job.letter or scope,
             status=job.status,
             total_folders=job.total_folders,
             imported_ok=job.imported_ok,
@@ -1443,12 +1400,7 @@ def _sync_subject_details(db: Session, subject: AnagraficaSubject, subject_previ
             source_ref=subject.source_external_id,
             collected_at=subject.imported_at or datetime.now(UTC),
         )
-        person = existing_person or AnagraficaPerson(
-            subject_id=subject.id,
-            cognome=subject_preview.cognome or "",
-            nome=subject_preview.nome or "",
-            codice_fiscale=codice_fiscale,
-        )
+        person = existing_person or AnagraficaPerson(subject_id=subject.id)
         person.cognome = person_data["cognome"]
         person.nome = person_data["nome"]
         person.codice_fiscale = person_data["codice_fiscale"]
@@ -1460,11 +1412,7 @@ def _sync_subject_details(db: Session, subject: AnagraficaSubject, subject_previ
         partita_iva = subject_preview.partita_iva or f"MISSING-PI-{str(subject.id)[:8]}".upper()
         if existing_person is not None:
             db.delete(existing_person)
-        company = existing_company or AnagraficaCompany(
-            subject_id=subject.id,
-            ragione_sociale=subject_preview.ragione_sociale or subject.source_name_raw,
-            partita_iva=partita_iva,
-        )
+        company = existing_company or AnagraficaCompany(subject_id=subject.id)
         company.ragione_sociale = subject_preview.ragione_sociale or subject.source_name_raw
         company.partita_iva = partita_iva
         db.add(company)
@@ -1623,34 +1571,21 @@ def _score_subject_folder_candidate(db: Session, subject: AnagraficaSubject, fol
 
     person = db.get(AnagraficaPerson, subject.id)
     company = db.get(AnagraficaCompany, subject.id)
-    score = 0
-
-    for identifier in _subject_identifiers(db, subject):
-        normalized_identifier = _normalize_match_value(identifier)
-        if normalized_identifier and normalized_identifier in normalized_folder:
-            score += 30
-
+    weighted_values = [(identifier, 30) for identifier in _subject_identifiers(db, subject)]
     if person is not None:
-        surname = _normalize_match_value(person.cognome)
-        name = _normalize_match_value(person.nome)
-        fiscal_code = _normalize_match_value(person.codice_fiscale)
-        if fiscal_code and fiscal_code in normalized_folder:
-            score += 500
-        if surname and surname in normalized_folder:
-            score += 150
-        if name and name in normalized_folder:
-            score += 80
+        weighted_values += [(person.codice_fiscale, 500), (person.cognome, 150), (person.nome, 80)]
     elif company is not None:
-        company_name = _normalize_match_value(company.ragione_sociale)
-        vat = _normalize_match_value(company.partita_iva)
-        tax_code = _normalize_match_value(company.codice_fiscale)
-        if vat and vat in normalized_folder:
-            score += 500
-        if tax_code and tax_code in normalized_folder:
-            score += 250
-        if company_name and company_name in normalized_folder:
-            score += 180
+        weighted_values += [
+            (company.partita_iva, 500),
+            (company.codice_fiscale, 250),
+            (company.ragione_sociale, 180),
+        ]
 
+    score = 0
+    for value, weight in weighted_values:
+        normalized_value = _normalize_match_value(value)
+        if normalized_value and normalized_value in normalized_folder:
+            score += weight
     return score
 
 
@@ -1745,9 +1680,7 @@ def create_manual_document(
         try:
             nas_target_path = _store_document_on_nas(connector, subject, filename, file_bytes)
         finally:
-            close = getattr(connector, "close", None)
-            if callable(close):
-                close()
+            _close_connector(connector)
 
     document = AnagraficaDocument(
         subject_id=subject_id,
@@ -1831,6 +1764,10 @@ def _clear_local_storage(storage_root: Path) -> int:
         directory.rmdir()
     storage_root.mkdir(parents=True, exist_ok=True)
     return deleted_files
+
+
+def _subject_warning_count(subject: AnagraficaPreviewSubject) -> int:
+    return len(subject.warnings) + sum(len(document.warnings) for document in subject.documents)
 
 
 def _warning_to_dict(warning: AnagraficaNASWarning) -> dict[str, str | None]:

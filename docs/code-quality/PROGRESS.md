@@ -13321,3 +13321,35 @@ Organigramma frontend è stato valutato e scartato. Riportando a main `organigra
 - **Test:** suite backend completa in 8 shard verde, salvo i tre fallimenti presenti anche su main.
 - **Stile:** il ratchet di stile è passato.
 - **Graphify:** `make graphify-operazioni-code` aggiornato.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Utenze backend
+
+È la diciassettesima tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `a6b72bf8` | tranche |
+| --- | --- | --- |
+| Errori nel backend Utenze | 65 | 38 |
+| Avvisi nel backend Utenze | 112 | 116 |
+| Errori totali di progetto | 1.388 | 1.361 |
+
+**Entra**
+- Il refactoring di 14 file runtime: client e servizio ANPR, router, route dei soggetti e servizi di import, classificazione, percorsi NAS, storico persone, sync dei consorziati e routing delle visure.
+- La tabella delle route è identica a main: percorsi, metodi, dipendenze di autenticazione e modulo, modelli di risposta.
+
+**Equivalenze verificate a mano**
+- **ANPR:** i due flussi C030 duplicati di main, ciascuno con il proprio commit, sono riuniti in un solo helper con lo stesso commit sul ramo di errore. La gestione degli errori 404 del client è riscritta senza cambiare esito né log.
+- **Validazione persona/azienda:** riscritta come tabella, con lo stesso ordine dei controlli e gli stessi messaggi 422.
+
+**Esclusi**
+- Il fix `8c74c024`, che rimuoveva il percorso di import documenti `LOCAL_UPLOAD`. Il ramo è ripristinato sopra il refactoring, applicando la patch al contrario.
+- Il ramo `LOCAL_UPLOAD` non era coperto nemmeno su main. Ora è coperto da tre test aggiunti a `test_utenze_import_service_coverage_r148`.
+
+**Restano a main**
+- `visure_scheduler.py`: già sotto la copertura richiesta su main (54%). La versione della campagna arriverebbe al 71%, ma un file modificato deve essere al 100%.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 14 file runtime modificati.
+- **Test:** suite backend completa in 8 shard verde, salvo i tre fallimenti presenti anche su main.
+- **Stile:** il ratchet di stile è passato.
+- **Graphify:** `make graphify-utenze-code` aggiornato.

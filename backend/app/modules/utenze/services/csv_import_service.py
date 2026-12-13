@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
 import io
 import re
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -18,9 +18,6 @@ from app.modules.utenze.models import (
     AnagraficaSubjectStatus,
 )
 from app.modules.utenze.services.person_history_service import snapshot_person_if_changed
-
-UTC = timezone.utc
-
 
 CSV_IMPORT_MARKER = "[CSV IMPORT]"
 CSV_REQUIRED_HEADERS = {
@@ -78,7 +75,7 @@ def import_subjects_from_csv(
             result.errors.append(
                 CsvImportError(
                     row_number=row_index,
-                    codice_fiscale=codice_fiscale or None,
+                    codice_fiscale=_nullable(codice_fiscale),
                     message="Riga priva di Codice Fiscale, Cognome o Nome",
                 )
             )
@@ -92,26 +89,15 @@ def import_subjects_from_csv(
                 was_created = subject is None
 
                 if subject is None:
-                    subject = AnagraficaSubject(
-                        subject_type="person",
-                        status=_resolve_subject_status(row),
-                        source_name_raw=f"{cognome} {nome} {codice_fiscale}".strip(),
-                        nas_folder_path=None,
-                        nas_folder_letter=_derive_letter(cognome, nome),
-                        requires_review=_requires_review(row),
-                        imported_at=imported_at,
-                    )
-                    db.add(subject)
-                    db.flush()
-                else:
-                    subject.subject_type = "person"
-                    subject.status = _resolve_subject_status(row)
-                    subject.source_name_raw = f"{cognome} {nome} {codice_fiscale}".strip()
-                    subject.nas_folder_letter = _derive_letter(cognome, nome)
-                    subject.requires_review = _requires_review(row)
-                    subject.imported_at = imported_at
-                    db.add(subject)
-                    db.flush()
+                    subject = AnagraficaSubject(nas_folder_path=None)
+                subject.subject_type = "person"
+                subject.status = _resolve_subject_status(row)
+                subject.source_name_raw = f"{cognome} {nome} {codice_fiscale}".strip()
+                subject.nas_folder_letter = _derive_letter(cognome, nome)
+                subject.requires_review = _requires_review(row)
+                subject.imported_at = imported_at
+                db.add(subject)
+                db.flush()
 
                 person_data = {
                     "cognome": cognome,

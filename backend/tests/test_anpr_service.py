@@ -1050,6 +1050,79 @@ async def test_infer_death_date_by_exclusion_honors_explicit_max_calls(
         service_module._run_c004_check_and_log = original
 
 
+_INFER_TODAY = date(2026, 7, 8)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("birth_offset_days", "death_offset_days", "max_calls", "expected_backoff_offsets", "expected_offset", "expected_calls", "expected_warning"),
+    [
+        # birth_date None: two deceased backoff probes, then alive, then bisection to the exact death date.
+        (None, 1000, 20, [366, 732, 1464], 1000, 12, None),
+        # birth_date older than the probes: deceased on a probe different from birth_date keeps backing off,
+        # then the probe is clamped to birth_date (alive) and bisection runs.
+        (1100, 900, 20, [366, 732, 1100], 900, 12, None),
+        # birth_date None and every probe deceased: the backoff exhausts the budget without an alive bound.
+        (None, 99999, 3, [366, 732, 1464], None, 3, "could not find alive lower bound"),
+    ],
+)
+async def test_infer_death_date_by_exclusion_backoff_and_bisection_sequence(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    birth_offset_days: int | None,
+    death_offset_days: int,
+    max_calls: int,
+    expected_backoff_offsets: list[int],
+    expected_offset: int | None,
+    expected_calls: int,
+    expected_warning: str | None,
+) -> None:
+    import app.modules.utenze.anpr.service as service_module
+
+    class FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return _INFER_TODAY
+
+    monkeypatch.setattr(service_module, "date", FrozenDate)
+    death_date = _INFER_TODAY - timedelta(days=death_offset_days)
+    birth_date = None if birth_offset_days is None else _INFER_TODAY - timedelta(days=birth_offset_days)
+    probes: list[tuple[date, date]] = []
+
+    async def fake_run_c004(*args, **kwargs):
+        probes.append((kwargs["reference_date"], kwargs["death_event_date"]))
+        esito = "deceased" if kwargs["reference_date"] >= death_date else "alive"
+        return SimpleNamespace(esito=esito, calls_used=1)
+
+    monkeypatch.setattr(service_module, "_run_c004_check_and_log", fake_run_c004)
+    caplog.set_level("WARNING", logger=service_module.logger.name)
+
+    inferred, calls = await _infer_death_date_by_exclusion(
+        db_session,
+        client=AsyncMock(),
+        subject_uuid=uuid.uuid4(),
+        anpr_id="ANPR-SYNTH",
+        subject_id_short="synth",
+        triggered_by="test",
+        created_at=datetime(2026, 7, 8, 12, 0, tzinfo=UTC),
+        birth_date=birth_date,
+        max_calls=max_calls,
+    )
+
+    expected = None if expected_offset is None else _INFER_TODAY - timedelta(days=expected_offset)
+    assert inferred == expected
+    assert calls == expected_calls == len(probes)
+    assert all(reference == event for reference, event in probes)
+    backoff = [_INFER_TODAY - timedelta(days=offset) for offset in expected_backoff_offsets]
+    assert [reference for reference, _ in probes[: len(backoff)]] == backoff
+    warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    if expected_warning is None:
+        assert warnings == []
+    else:
+        assert len(warnings) == 1 and expected_warning in warnings[0]
+
+
 @pytest.mark.anyio
 async def test_persist_unexpected_subject_error_updates_person_and_also_handles_missing_person(db_session: Session) -> None:
     subject = _create_person_subject(db_session, "ERRPERS80A01H501U")
@@ -2093,3 +2166,374 @@ async def test_lookup_anpr_by_codice_fiscale_returns_error_after_c004_failure() 
     assert result.anpr_id == "ANPR-X"
     assert result.calls_made == 2
     assert "EN148" in result.message
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("queue", "calls_made", "batch_size", "expected_synced", "expected_calls_used"),
+    [
+        # Budget consumed beyond the estimate: the zero-budget guard stops even a zero-estimate item.
+        ([AnprQueueItem("s1", 1), AnprQueueItem("s2", 0), AnprQueueItem("s3", 0)], {"s1": 3}, 5, ["s1"], 3),
+        # Batch cap stops the loop even when budget and queue would allow more subjects.
+        ([AnprQueueItem("s1", 1), AnprQueueItem("s2", 1), AnprQueueItem("s3", 1)], {"s1": 1, "s2": 1}, 2, ["s1", "s2"], 2),
+        # An item whose estimate exceeds the residual budget stops the loop (break, not skip).
+        ([AnprQueueItem("s1", 1), AnprQueueItem("s2", 2), AnprQueueItem("s3", 1)], {"s1": 2}, 5, ["s1"], 2),
+    ],
+)
+async def test_run_daily_job_loop_stop_conditions_preserve_selection_and_counters(
+    monkeypatch: pytest.MonkeyPatch,
+    queue: list[AnprQueueItem],
+    calls_made: dict[str, int],
+    batch_size: int,
+    expected_synced: list[str],
+    expected_calls_used: int,
+) -> None:
+    import app.modules.utenze.anpr.auth as auth_module
+    import app.modules.utenze.anpr.service as service_module
+
+    frozen_now = datetime(2026, 5, 15, 9, 30, tzinfo=UTC)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return frozen_now if tz is None else frozen_now.astimezone(tz)
+
+        @classmethod
+        def combine(cls, d, t, tzinfo=None):
+            return datetime.combine(d, t, tzinfo=tzinfo)
+
+    monkeypatch.setattr(service_module, "datetime", FrozenDateTime)
+    monkeypatch.setattr(service_module.settings, "anpr_job_timezone", "Europe/Rome")
+    monkeypatch.setattr(service_module.settings, "anpr_job_start_hour", 8)
+    monkeypatch.setattr(service_module.settings, "anpr_job_end_hour", 18)
+    monkeypatch.setattr(service_module.settings, "anpr_daily_call_hard_limit", 10)
+    monkeypatch.setattr(service_module.settings, "anpr_job_batch_size", batch_size)
+    monkeypatch.setattr(service_module.engine.dialect, "name", "sqlite")
+    sleep_mock = AsyncMock()
+    monkeypatch.setattr(service_module.anyio, "sleep", sleep_mock)
+    monkeypatch.setattr(service_module, "_resolve_ruolo_year", AsyncMock(return_value=2025))
+    monkeypatch.setattr(auth_module, "PdndAuthManager", lambda: "fake-auth")
+    monkeypatch.setattr(service_module, "AnprClient", lambda auth: ("fake-client", auth))
+
+    config = AnprSyncConfig(id=1, max_calls_per_day=3, job_enabled=True, job_cron="0 8-17 * * *", lookback_years=1, retry_not_found_days=90)
+
+    class FakeDb:
+        def __init__(self) -> None:
+            self.added: list[object] = []
+            self.commits = 0
+
+        def add(self, value):
+            self.added.append(value)
+
+        async def commit(self):
+            self.commits += 1
+
+    db = FakeDb()
+
+    async def db_factory():
+        return db
+
+    build_queue_mock = AsyncMock(return_value=queue)
+    monkeypatch.setattr(service_module, "get_config", AsyncMock(return_value=config))
+    monkeypatch.setattr(service_module, "_count_calls_for_local_day", AsyncMock(return_value=0))
+    monkeypatch.setattr(service_module, "build_check_queue", build_queue_mock)
+
+    synced: list[tuple[str, str, object, object]] = []
+
+    async def fake_sync(subject_id: str, db_arg, triggered_by: str, auth, client):
+        assert db_arg is db
+        synced.append((subject_id, triggered_by, auth, client))
+        return SimpleNamespace(success=True, esito="alive", calls_made=calls_made[subject_id])
+
+    monkeypatch.setattr(service_module, "sync_single_subject", fake_sync)
+
+    summary = await run_daily_job(db_factory)
+
+    build_queue_mock.assert_awaited_once_with(db, config, limit=batch_size)
+    assert synced == [(subject_id, "job", "fake-auth", ("fake-client", "fake-auth")) for subject_id in expected_synced]
+    assert sleep_mock.await_count == len(expected_synced)
+    assert (summary.subjects_processed, summary.deceased_found, summary.errors, summary.calls_used, summary.message) == (
+        len(expected_synced),
+        0,
+        0,
+        expected_calls_used,
+        "job completed",
+    )
+    assert db.commits == 1
+    (job_run,) = db.added
+    assert isinstance(job_run, AnprJobRun)
+    assert (job_run.status, job_run.subjects_selected, job_run.subjects_processed, job_run.calls_used) == (
+        "completed",
+        len(expected_synced),
+        len(expected_synced),
+        expected_calls_used,
+    )
+    assert (job_run.daily_calls_before, job_run.daily_calls_after, job_run.configured_daily_limit, job_run.hard_daily_limit) == (
+        0,
+        expected_calls_used,
+        3,
+        10,
+    )
+    assert job_run.notes == "job completed"
+
+
+_SHARED_PREFIX_ENTRYPOINTS = [
+    pytest.param(sync_single_subject, id="sync_single_subject"),
+    pytest.param(verify_single_subject_death_date, id="verify_single_subject_death_date"),
+]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("entrypoint", _SHARED_PREFIX_ENTRYPOINTS)
+async def test_shared_subject_prefix_logs_c030_and_stops_on_not_found(db_session: Session, entrypoint) -> None:
+    subject = _create_person_subject(db_session, "RSSMRA80A01H501X", stato_anpr="deceased")
+    client = AsyncMock()
+    client.c030_get_anpr_id = AsyncMock(
+        return_value=C030Result(
+            success=False,
+            anpr_id=None,
+            id_operazione_anpr="op-c030-prefix",
+            esito="not_found",
+            error_detail="EN122 | E | Soggetto non registrato in ANPR",
+            id_operazione_client="client-c030-prefix",
+        )
+    )
+    client.c004_check_death = AsyncMock()
+
+    result = await entrypoint(str(subject.id), db_session, "manual-test", object(), client)
+
+    db_session.expire_all()
+    person = db_session.get(AnagraficaPerson, subject.id)
+    logs = db_session.scalars(select(AnprCheckLog).where(AnprCheckLog.subject_id == subject.id)).all()
+
+    assert (result.subject_id, result.success, result.esito, result.anpr_id, result.calls_made) == (
+        str(subject.id),
+        False,
+        "not_found",
+        None,
+        1,
+    )
+    assert result.message == _build_result_message("not_found", "EN122 | E | Soggetto non registrato in ANPR")
+    assert person is not None
+    assert (person.stato_anpr, person.anpr_id, person.last_anpr_check_at) == ("not_found_anpr", None, None)
+    assert person.last_c030_check_at is not None
+    assert len(logs) == 1
+    log = logs[0]
+    assert (
+        log.call_type,
+        log.id_operazione_client,
+        log.id_operazione_anpr,
+        log.esito,
+        log.error_detail,
+        log.data_decesso_anpr,
+        log.triggered_by,
+    ) == (
+        "C030",
+        "client-c030-prefix",
+        "op-c030-prefix",
+        "not_found",
+        "EN122 | E | Soggetto non registrato in ANPR",
+        None,
+        "manual-test",
+    )
+    assert log.created_at.replace(tzinfo=None) == person.last_c030_check_at.replace(tzinfo=None)
+    client.c030_get_anpr_id.assert_awaited_once_with("RSSMRA80A01H501X", str(subject.id).split("-")[0])
+    client.c004_check_death.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("entrypoint", "expected_calls", "expected_infer_awaits"),
+    [
+        pytest.param(sync_single_subject, 2, 0, id="sync_single_subject-c030+c004"),
+        pytest.param(verify_single_subject_death_date, 3, 1, id="verify_single_subject_death_date-c030+inference"),
+    ],
+)
+async def test_shared_subject_prefix_stores_anpr_id_and_counts_c030_call(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch, entrypoint, expected_calls: int, expected_infer_awaits: int
+) -> None:
+    subject = _create_person_subject(db_session, "RSSMRA80A01H501Y", stato_anpr="deceased")
+    client = AsyncMock()
+    client.c030_get_anpr_id = AsyncMock(
+        return_value=C030Result(
+            success=True,
+            anpr_id="ANPR-PREFIX",
+            id_operazione_anpr="op-c030-ok",
+            esito="anpr_id_found",
+            error_detail=None,
+            id_operazione_client="client-c030-ok",
+        )
+    )
+    client.c004_check_death = AsyncMock(
+        return_value=C004Result(
+            success=True,
+            esito="deceased",
+            data_decesso=date(2024, 3, 1),
+            id_operazione_anpr="op-c004",
+            error_detail=None,
+            id_operazione_client="client-c004",
+            raw_response={},
+        )
+    )
+    infer_mock = AsyncMock(return_value=(date(2024, 3, 1), 2))
+    monkeypatch.setattr("app.modules.utenze.anpr.service._infer_death_date_by_exclusion", infer_mock)
+
+    result = await entrypoint(str(subject.id), db_session, "manual-test", object(), client)
+
+    db_session.expire_all()
+    person = db_session.get(AnagraficaPerson, subject.id)
+    c030_logs = db_session.scalars(
+        select(AnprCheckLog).where(AnprCheckLog.subject_id == subject.id, AnprCheckLog.call_type == "C030")
+    ).all()
+
+    assert (result.success, result.esito, result.anpr_id, result.data_decesso) == (True, "deceased", "ANPR-PREFIX", date(2024, 3, 1))
+    assert result.calls_made == expected_calls
+    assert infer_mock.await_count == expected_infer_awaits
+    assert person is not None
+    assert (person.anpr_id, person.stato_anpr, person.data_decesso) == ("ANPR-PREFIX", "deceased", date(2024, 3, 1))
+    assert len(c030_logs) == 1
+    assert (c030_logs[0].esito, c030_logs[0].triggered_by) == ("anpr_id_found", "manual-test")
+    client.c030_get_anpr_id.assert_awaited_once_with("RSSMRA80A01H501Y", str(subject.id).split("-")[0])
+
+
+_CAPACITAS_MISSING_ID = "00000000-0000-4000-8000-000000000766"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("cf_plan", "expected_items", "expected_counts", "expected_flag"),
+    [
+        (
+            [("SYNDEC80A01H501U", ["syn dec80a01h501u|Deceduta", "OTHER|S"]), ("MISSING", [])],
+            [
+                (115, True, "checked", "Capacitas rows matched: 1"),
+                (116, None, "missing_subject", "Soggetto non trovato in anagrafica locale."),
+            ],
+            (1, 0, 1),
+            True,
+        ),
+        (
+            [("SYNALV80A01H501U", ["SYNALV80A01H501U|N", "SYNALV80A01H501U|"]), ("SYNERR", None)],
+            [
+                (115, False, "checked", "Capacitas rows matched: 2"),
+                (116, None, "failed", "synthetic capacitas failure"),
+            ],
+            (0, 1, 1),
+            False,
+        ),
+        (
+            [("SYNNONE80A01H501U", ["OTHER|S"])],
+            [(115, False, "checked", "Capacitas rows matched: 0")],
+            (0, 1, 0),
+            False,
+        ),
+    ],
+)
+async def test_refresh_capacitas_deceased_flags_item_payloads_and_counters(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    cf_plan: list[tuple[str, list[str] | None]],
+    expected_items: list[tuple[int, bool | None, str, str]],
+    expected_counts: tuple[int, int, int],
+    expected_flag: bool,
+) -> None:
+    subject = _create_person_subject(
+        db_session, cf_plan[0][0], data_nascita=date(1910, 1, 1), stato_anpr="alive"
+    )
+    candidates = []
+    for index, (cf, rows) in enumerate(cf_plan):
+        subject_id = _CAPACITAS_MISSING_ID if rows == [] else str(subject.id)
+        candidates.append(AnprCapacitasCandidate(subject_id, cf, 115 + index, f"stato-{index}"))
+    monkeypatch.setattr(
+        "app.modules.utenze.anpr.service.build_capacitas_candidates",
+        AsyncMock(return_value=candidates),
+    )
+    credential = SimpleNamespace(id=21, username="synthetic-user")
+    monkeypatch.setattr(
+        "app.modules.utenze.anpr.service.pick_credential",
+        lambda db, credential_id: (credential, "pwd"),
+    )
+    events: list[str] = []
+    monkeypatch.setattr(
+        "app.modules.utenze.anpr.service.mark_credential_used",
+        lambda db, cid: events.append(f"used:{cid}"),
+    )
+    monkeypatch.setattr(
+        "app.modules.utenze.anpr.service.mark_credential_error",
+        lambda db, cid, msg: events.append("error"),
+    )
+
+    class FakeManager:
+        def __init__(self, username: str, password: str) -> None:
+            events.append(f"init:{username}:{password}")
+
+        async def login(self) -> None:
+            events.append("login")
+
+        async def activate_app(self, app_name: str) -> None:
+            events.append(f"activate:{app_name}")
+
+        async def close(self) -> None:
+            events.append("close")
+
+    plan = dict(cf_plan)
+
+    class FakeClient:
+        def __init__(self, manager) -> None:
+            events.append("client")
+
+        async def search_by_cf(self, codice_fiscale: str):
+            events.append(f"search:{codice_fiscale}")
+            rows = plan[codice_fiscale]
+            if rows is None:
+                raise RuntimeError("synthetic capacitas failure")
+            parsed = [row.split("|") for row in rows]
+            return SimpleNamespace(
+                rows=[
+                    SimpleNamespace(codice_fiscale=cf, deceduto=dec or None) for cf, dec in parsed
+                ]
+            )
+
+    monkeypatch.setattr("app.modules.utenze.anpr.service.CapacitasSessionManager", FakeManager)
+    monkeypatch.setattr("app.modules.utenze.anpr.service.InVoltureClient", FakeClient)
+    original_get = db_session.get
+    monkeypatch.setattr(
+        db_session, "get", lambda model, key: original_get(model, uuid.UUID(str(key)))
+    )
+    original_commit = db_session.commit
+    monkeypatch.setattr(
+        db_session, "commit", lambda: (events.append("commit"), original_commit())[1]
+    )
+
+    result = await refresh_capacitas_deceased_flags(db_session)
+
+    assert [item.model_dump() for item in result.items] == [
+        {
+            "subject_id": candidates[index].subject_id,
+            "codice_fiscale": candidates[index].codice_fiscale,
+            "age_years": age,
+            "stato_anpr_before": f"stato-{index}",
+            "capacitas_deceduto": deceduto,
+            "status": status,
+            "message": message,
+        }
+        for index, (age, deceduto, status, message) in enumerate(expected_items)
+    ]
+    assert (result.marked_deceased, result.unchanged, result.failed) == expected_counts
+    assert result.processed == len(candidates)
+    searched = [f"search:{cf}" for cf, rows in cf_plan if rows != []]
+    assert events == [
+        "init:synthetic-user:pwd",
+        "login",
+        "activate:involture",
+        "client",
+        *searched,
+        "commit",
+        "used:21",
+        "close",
+    ]
+    db_session.expire_all()
+    person = db_session.get(AnagraficaPerson, subject.id)
+    assert person is not None
+    assert person.capacitas_deceduto is expected_flag
+    assert person.capacitas_last_check_at is not None

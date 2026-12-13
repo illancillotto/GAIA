@@ -27,7 +27,10 @@ from app.modules.utenze.models import (
     AnagraficaXlsxImportBatch,
     AnagraficaXlsxImportBatchStatus,
 )
-from app.modules.utenze.routes.subject_detail import _build_subject_detail
+from app.modules.utenze.routes.subject_detail import (
+    _build_audit_log_response,
+    _build_subject_detail,
+)
 from app.modules.utenze.routes.support import (
     _apply_subject_payload,
     _build_document_response,
@@ -121,8 +124,7 @@ async def import_subjects_csv(
     _: Annotated[ApplicationUser, RequireUtenzeModule],
     db: Annotated[Session, Depends(get_db)],
 ) -> AnagraficaCsvImportResponse:
-    filename = (file.filename or "").lower()
-    if filename and not filename.endswith(".csv"):
+    if file.filename and not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Il file deve essere un CSV")
 
     file_bytes = await file.read()
@@ -230,17 +232,7 @@ def get_subject_audit_log(
         .order_by(AnagraficaAuditLog.changed_at.desc())
         .limit(limit)
     ).all()
-    return [
-        AnagraficaAuditLogResponse.model_validate({
-            "id": str(e.id),
-            "subject_id": str(e.subject_id),
-            "changed_by_user_id": e.changed_by_user_id,
-            "action": e.action,
-            "diff_json": e.diff_json,
-            "changed_at": e.changed_at,
-        })
-        for e in entries
-    ]
+    return [_build_audit_log_response(e) for e in entries]
 
 @router.get("/subjects/{subject_id}", response_model=AnagraficaSubjectDetailResponse)
 def get_subject(
@@ -425,16 +417,13 @@ def update_subject(
     subject = db.get(AnagraficaSubject, subject_id)
     if subject is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
-    if payload.source_name_raw is not None:
-        subject.source_name_raw = payload.source_name_raw
-    if payload.status is not None:
-        subject.status = payload.status
-    if payload.nas_folder_path is not None:
-        subject.nas_folder_path = payload.nas_folder_path
+    for field, value in payload.model_dump(
+        include={"source_name_raw", "status", "nas_folder_path", "requires_review"},
+        exclude_none=True,
+    ).items():
+        setattr(subject, field, value)
     if payload.nas_folder_letter is not None:
         subject.nas_folder_letter = payload.nas_folder_letter.strip().upper() or None
-    if payload.requires_review is not None:
-        subject.requires_review = payload.requires_review
 
     _validate_subject_payload(subject.subject_type, payload.person, payload.company, allow_empty=True)
     if payload.person is not None or payload.company is not None:

@@ -1,4 +1,8 @@
-from app.modules.utenze.services.classify_service import classify_filename, derive_document_smart_classification
+from app.modules.utenze.services.classify_service import (
+    classify_filename,
+    classify_filenames,
+    derive_document_smart_classification,
+)
 
 
 def test_classify_ingiunzione_filename() -> None:
@@ -103,3 +107,105 @@ def test_derive_smart_category_for_dui_cancellation_filename() -> None:
     )
 
     assert smart.category == "irrigation_application"
+
+
+def test_derive_smart_category_saved_doc_type_is_normalized_and_auto_confidence() -> None:
+    smart = derive_document_smart_classification(
+        filename="ingiunzione.pdf",
+        doc_type="  VISURA ",
+        classification_source="auto",
+    )
+
+    assert smart.category == "cadastral"
+    assert smart.label == "Visure e catasto"
+    assert smart.priority == 60
+    assert smart.confidence == 0.85
+    assert smart.reason == "tipo documento salvato: visura"
+
+
+def test_derive_smart_category_saved_doc_type_without_source_uses_auto_confidence() -> None:
+    smart = derive_document_smart_classification(filename="x.pdf", doc_type="corrispondenza")
+
+    assert smart.category == "delivery_proof"
+    assert smart.confidence == 0.85
+    assert smart.reason == "tipo documento salvato: corrispondenza"
+
+
+def test_derive_smart_category_altro_doc_type_falls_back_to_filename_rules() -> None:
+    smart = derive_document_smart_classification(
+        filename="relata.pdf",
+        doc_type="altro",
+        classification_source="manual",
+    )
+
+    assert smart.category == "notification"
+    assert smart.confidence == 0.72
+    assert smart.reason == "nome file contiene riferimenti a notifica/relata"
+
+
+def test_derive_smart_category_unknown_or_missing_doc_type_uses_filename_rules() -> None:
+    unknown = derive_document_smart_classification(filename="contratto.pdf", doc_type="sconosciuto")
+    missing = derive_document_smart_classification(filename="contratto.pdf", doc_type=None)  # type: ignore[arg-type]
+
+    assert unknown == missing
+    assert unknown.category == "contract"
+    assert unknown.reason == "nome file contiene riferimenti a contratto/convenzione"
+
+
+def test_derive_smart_category_first_matching_rule_wins() -> None:
+    smart = derive_document_smart_classification(
+        filename="visura_relata_ingiunzione.pdf",
+        doc_type="altro",
+    )
+
+    assert smart.category == "legal_action"
+    assert smart.priority == 100
+    assert smart.reason == "nome file contiene riferimenti a ingiunzione"
+
+
+def test_derive_smart_category_uses_basename_only() -> None:
+    smart = derive_document_smart_classification(filename="/nas/ingiunzione/foto.png", doc_type="altro")
+
+    assert smart.category == "other"
+
+
+def test_derive_smart_category_searches_extension_and_notes() -> None:
+    by_extension = derive_document_smart_classification(filename="foto", doc_type="altro", extension=".eml")
+    by_notes = derive_document_smart_classification(
+        filename="foto.png",
+        doc_type="altro",
+        extension="",
+        notes="visura storica",
+    )
+
+    assert by_extension.category == "delivery_proof"
+    assert by_notes.category == "cadastral"
+    assert by_notes.reason == "nome file contiene riferimenti a visura o catasto"
+
+
+def test_derive_smart_category_empty_metadata_does_not_join_extra_separators() -> None:
+    joined = derive_document_smart_classification(filename="dui", doc_type="altro", extension="", notes=None)
+    missing_filename = derive_document_smart_classification(
+        filename=None,  # type: ignore[arg-type]
+        doc_type="altro",
+        extension=None,
+        notes="",
+    )
+
+    assert joined.category == "irrigation_application"
+    assert missing_filename.category == "other"
+    assert missing_filename.label == "Altro da classificare"
+    assert missing_filename.priority == 10
+    assert missing_filename.confidence == 0.2
+    assert missing_filename.reason is None
+
+
+def test_classify_altro_for_empty_basename() -> None:
+    assert classify_filename("archivio/  ") == ("altro", "auto")
+
+
+def test_classify_filenames_keeps_input_order() -> None:
+    assert classify_filenames(["visura.pdf", "lettera.pdf"]) == [
+        ("visura.pdf", "visura", "auto"),
+        ("lettera.pdf", "corrispondenza", "auto"),
+    ]

@@ -5,7 +5,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 import openpyxl
@@ -25,10 +25,15 @@ from app.modules.utenze.models import (
 )
 from app.modules.utenze.services.person_history_service import snapshot_person_if_changed
 
-UTC = timezone.utc
 XLSX_SOURCE_SYSTEM = "xlsx_import"
 ANOMALIA_EXTERNAL_ID = "ANOMALIA-999"
 CHUNK_SIZE = 500
+_OUTCOME_COUNTERS = {
+    "inserted": "inserted",
+    "updated": "updated",
+    "unchanged": "unchanged",
+    "anomaly": "anomalies",
+}
 
 # Mapping intestazione Excel → chiave normalizzata
 COLUMN_MAP: dict[str, str] = {
@@ -167,24 +172,21 @@ def _parse_xlsx(file_bytes: bytes) -> list[dict[str, Any]]:
         raise ValueError("File Excel privo di intestazione")
 
     headers = [str(h).strip() if h is not None else "" for h in raw_headers]
-    col_index: dict[str, int] = {}
-    for original, normalized in COLUMN_MAP.items():
-        try:
-            col_index[normalized] = headers.index(original)
-        except ValueError:
-            pass
+    first_position = {header: idx for idx, header in reversed(list(enumerate(headers)))}
+    col_index: dict[str, int] = {
+        normalized: first_position[original]
+        for original, normalized in COLUMN_MAP.items()
+        if original in first_position
+    }
 
     result: list[dict[str, Any]] = []
     for raw_row in rows_iter:
         row: dict[str, Any] = {}
         for normalized, idx in col_index.items():
-            if idx < len(raw_row):
-                val = raw_row[idx]
-                if isinstance(val, str):
-                    val = val.strip() or None
-                row[normalized] = val
-            else:
-                row[normalized] = None
+            val = raw_row[idx] if idx < len(raw_row) else None
+            if isinstance(val, str):
+                val = val.strip() or None
+            row[normalized] = val
         result.append(row)
 
     wb.close()
@@ -202,14 +204,9 @@ def _process_chunk(
         row_number = chunk_start + offset + 2  # +2: header row + 1-based
         try:
             outcome = _upsert_row(db, row, row_number, current_user)
-            if outcome == "inserted":
-                result.inserted += 1
-            elif outcome == "updated":
-                result.updated += 1
-            elif outcome == "unchanged":
-                result.unchanged += 1
-            elif outcome == "anomaly":
-                result.anomalies += 1
+            counter = _OUTCOME_COUNTERS.get(outcome)
+            if counter is not None:
+                setattr(result, counter, getattr(result, counter) + 1)
         except Exception as exc:
             result.errors += 1
             denominazione = str(row.get("denominazione") or row.get("codice_fiscale") or f"riga {row_number}")
@@ -263,27 +260,25 @@ def _upsert_person(
     cf: str,
     current_user: ApplicationUser,
 ) -> str:
-    cognome = _clean(row.get("cognome")) or _clean(row.get("denominazione")) or "SCONOSCIUTO"
+    cognome = _first_clean(row, "cognome", "denominazione") or "SCONOSCIUTO"
     nome = _clean(row.get("nome")) or ""
 
     existing_person = _find_person_by_cf(db, cf)
     subject = db.get(AnagraficaSubject, existing_person.subject_id) if existing_person else None
-    was_created = subject is None
-
     now = datetime.now(UTC)
-    source_name_raw = f"{cognome} {nome}".strip() or cf
+    source_name_raw = f"{cognome} {nome}".strip()
 
     new_data = {
         "cognome": cognome,
         "nome": nome,
         "codice_fiscale": cf,
         "data_nascita": _parse_date(row.get("data_nascita")),
-        "comune_nascita": _clean(row.get("luogo_nascita")) or _clean(row.get("luogo_nascita_est")),
+        "comune_nascita": _first_clean(row, "luogo_nascita", "luogo_nascita_est"),
         "indirizzo": _build_address(row),
         "comune_residenza": _build_city(row.get("citta_res"), row.get("prov_res")),
         "cap": _clean(row.get("cap_res")),
         "email": _clean(row.get("email")),
-        "telefono": _clean(row.get("mobile")) or _clean(row.get("telefono")),
+        "telefono": _first_clean(row, "mobile", "telefono"),
         "note": _build_person_note(row),
     }
 
@@ -355,18 +350,10 @@ def _upsert_company(
     piva: str | None,
     current_user: ApplicationUser,
 ) -> str:
-    ragione_sociale = (
-        _clean(row.get("denominazione"))
-        or _clean(row.get("cognome"))
-        or piva
-        or cf
-        or "SCONOSCIUTO"
-    )
+    ragione_sociale = _first_clean(row, "denominazione", "cognome") or piva or cf or "SCONOSCIUTO"
 
     existing_company = _find_company(db, cf, piva)
     subject = db.get(AnagraficaSubject, existing_company.subject_id) if existing_company else None
-    was_created = subject is None
-
     now = datetime.now(UTC)
 
     new_data = {
@@ -377,8 +364,8 @@ def _upsert_company(
         "sede_legale": _build_address(row),
         "comune_sede": _build_city(row.get("citta_res"), row.get("prov_res")),
         "cap": _clean(row.get("cap_res")),
-        "email_pec": _clean(row.get("pec")) or _clean(row.get("email")),
-        "telefono": _clean(row.get("mobile")) or _clean(row.get("telefono")),
+        "email_pec": _first_clean(row, "pec", "email"),
+        "telefono": _first_clean(row, "mobile", "telefono"),
         "note": _build_company_note(row),
     }
 
@@ -439,11 +426,7 @@ def _upsert_anomaly(
     row_number: int,
     current_user: ApplicationUser,
 ) -> str:
-    denominazione = (
-        _clean(row.get("denominazione"))
-        or _clean(row.get("cognome"))
-        or f"ANOMALIA riga {row_number}"
-    )
+    denominazione = _first_clean(row, "denominazione", "cognome") or f"ANOMALIA riga {row_number}"
     now = datetime.now(UTC)
 
     subject = AnagraficaSubject(
@@ -475,6 +458,14 @@ def _clean(value: Any) -> str | None:
         return None
     s = str(value).strip()
     return s or None
+
+
+def _first_clean(row: dict[str, Any], *keys: str) -> str | None:
+    for key in keys:
+        value = _clean(row.get(key))
+        if value:
+            return value
+    return None
 
 
 def _normalize_id(value: Any) -> str:
