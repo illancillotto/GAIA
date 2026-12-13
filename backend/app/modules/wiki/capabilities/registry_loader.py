@@ -14,13 +14,13 @@ def select_capability(
     for capability in CAPABILITIES:
         if capability.task_type != task_type:
             continue
-        module_score = 1 if module_hint is not None and capability.module_key == module_hint else 0
-        generic_score = 0 if capability.module_key is None else -1
-        if capability.module_key is not None and module_hint is not None and capability.module_key != module_hint:
+        other_module = capability.module_key is not None and capability.module_key != module_hint
+        if other_module and module_hint is not None:
             continue
+        # Without a hint, module-specific capabilities rank one point below generic ones.
         filled_bonus = 1 if not capability.missing_slots(extracted_slots) else 0
-        candidates.append((module_score + generic_score + filled_bonus, capability))
+        candidates.append((filled_bonus - int(other_module), capability))
     if not candidates:
         return None
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    return candidates[0][1]
+    # max() keeps the first of equal scores, like the former stable reverse sort.
+    return max(candidates, key=lambda item: item[0])[1]

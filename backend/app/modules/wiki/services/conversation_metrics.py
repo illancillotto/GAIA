@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from typing import Any
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -25,6 +26,35 @@ from app.modules.wiki.services.review_rules import WikiConversationReviewConfig
 
 _DIMENSION_FIELDS = ("global", "status", "priority", "assigned_to", "review_reason")
 _WIKI_CONVERSATION_METRICS_ADVISORY_LOCK_KEY = 948173
+# Series point fields: summed over a period, snapshot of the period's latest day,
+# mean of the non-zero daily averages.
+_SERIES_SUMMED_FIELDS = (
+    "created_count",
+    "closed_count",
+    "review_entered_count",
+    "reassigned_count",
+    "reopened_count",
+)
+_SERIES_SNAPSHOT_FIELDS = (
+    "open_count",
+    "in_review_count",
+    "waiting_user_count",
+    "resolved_count",
+    "high_priority_count",
+    "needs_review_count",
+    "denied_threads_count",
+    "fallback_threads_count",
+    "no_match_threads_count",
+)
+_SERIES_AVERAGE_FIELDS = (
+    "avg_time_to_review_hours",
+    "avg_time_to_resolve_hours",
+    "avg_open_to_review_hours",
+    "avg_review_to_resolve_hours",
+    "avg_waiting_user_hours",
+)
+_SERIES_COUNT_FIELDS = (*_SERIES_SUMMED_FIELDS, *_SERIES_SNAPSHOT_FIELDS)
+_SERIES_VALUE_FIELDS = (*_SERIES_COUNT_FIELDS, *_SERIES_AVERAGE_FIELDS)
 
 
 @dataclass(slots=True, frozen=True)
@@ -153,6 +183,69 @@ def _hours_between(start: datetime | None, end: datetime | None) -> int:
     return max(round((end - start).total_seconds() / 3600), 0)
 
 
+def _timed_events_until(events: list[Any], day_end: datetime) -> list[tuple[Any, datetime]]:
+    """Return ``(event, utc_created_at)`` in source order, skipping untimed rows.
+
+    The scan stops at the first event after ``day_end``: rows are expected in
+    ascending ``created_at`` order and later rows are never inspected.
+    """
+    timed: list[tuple[Any, datetime]] = []
+    for event in events:
+        event_created_at = _to_utc(event.created_at)
+        if event_created_at is None:
+            continue
+        if event_created_at > day_end:
+            break
+        timed.append((event, event_created_at))
+    return timed
+
+
+def _count_day_events(bucket: dict[str, Any], timed_events: list[tuple[Any, datetime]], *, day_start: datetime) -> None:
+    for event, event_created_at in timed_events:
+        if event_created_at < day_start:
+            continue
+        if event.event_type == "assignment_changed":
+            bucket["reassigned_count"] += 1
+        if event.event_type != "status_changed":
+            continue
+        if event.to_status == "in_review":
+            bucket["review_entered_count"] += 1
+        if event.from_status == "resolved" and event.to_status == "open":
+            bucket["reopened_count"] += 1
+
+
+def _collect_open_to_review_sample(
+    bucket: dict[str, Any], timed_events: list[tuple[Any, datetime]], *, created_at: datetime
+) -> None:
+    for event, event_created_at in timed_events:
+        if event.event_type == "status_changed" and event.to_status == "in_review":
+            bucket["open_to_review_samples"].append(_hours_between(created_at, event_created_at))
+            return
+
+
+def _collect_review_to_resolve_samples(bucket: dict[str, Any], timed_events: list[tuple[Any, datetime]]) -> None:
+    latest_in_review_started_at: datetime | None = None
+    for event, event_created_at in timed_events:
+        if event.event_type != "status_changed":
+            continue
+        if event.to_status == "in_review":
+            latest_in_review_started_at = event_created_at
+        if event.to_status == "resolved" and latest_in_review_started_at is not None:
+            bucket["review_to_resolve_samples"].append(_hours_between(latest_in_review_started_at, event_created_at))
+
+
+def _collect_waiting_user_samples(bucket: dict[str, Any], timed_events: list[tuple[Any, datetime]]) -> None:
+    waiting_started_at: datetime | None = None
+    for event, event_created_at in timed_events:
+        if event.event_type != "status_changed":
+            continue
+        if event.to_status == "waiting_user":
+            waiting_started_at = event_created_at
+        elif event.from_status == "waiting_user" and waiting_started_at is not None:
+            bucket["waiting_user_samples"].append(_hours_between(waiting_started_at, event_created_at))
+            waiting_started_at = None
+
+
 def refresh_wiki_conversation_daily_metrics(
     db: Session,
     *,
@@ -207,10 +300,8 @@ def refresh_wiki_conversation_daily_metrics(
                     "review_entered_count": 0,
                     "reassigned_count": 0,
                     "reopened_count": 0,
-                    "review_hours_total": 0,
-                    "review_hours_samples": 0,
-                    "resolve_hours_total": 0,
-                    "resolve_hours_samples": 0,
+                    "review_hours_samples": [],
+                    "resolve_hours_samples": [],
                     "open_to_review_samples": [],
                     "review_to_resolve_samples": [],
                     "waiting_user_samples": [],
@@ -231,41 +322,14 @@ def refresh_wiki_conversation_daily_metrics(
                     bucket["created_count"] += 1
                 if resolved_at and day_start <= resolved_at <= day_end:
                     bucket["closed_count"] += 1
-                    bucket["resolve_hours_total"] += _hours_between(created_at, resolved_at)
-                    bucket["resolve_hours_samples"] += 1
+                    bucket["resolve_hours_samples"].append(_hours_between(created_at, resolved_at))
                 if last_reviewed_at and day_start <= last_reviewed_at <= day_end:
-                    bucket["review_hours_total"] += _hours_between(created_at, last_reviewed_at)
-                    bucket["review_hours_samples"] += 1
-                open_review_started_at = None
-                latest_in_review_started_at = None
-                waiting_started_at = None
-                for event in event_rows_by_conversation.get(conversation.id, []):
-                    event_created_at = _to_utc(event.created_at)
-                    if event_created_at is None:
-                        continue
-                    if event_created_at > day_end:
-                        break
-                    if event.event_type == "assignment_changed" and day_start <= event_created_at <= day_end:
-                        bucket["reassigned_count"] += 1
-                    if event.event_type != "status_changed":
-                        continue
-                    if event.to_status == "in_review":
-                        if open_review_started_at is None:
-                            open_review_started_at = event_created_at
-                        latest_in_review_started_at = event_created_at
-                        if day_start <= event_created_at <= day_end:
-                            bucket["review_entered_count"] += 1
-                    if event.from_status == "resolved" and event.to_status == "open" and day_start <= event_created_at <= day_end:
-                        bucket["reopened_count"] += 1
-                    if event.to_status == "waiting_user":
-                        waiting_started_at = event_created_at
-                    elif event.from_status == "waiting_user" and waiting_started_at is not None:
-                        bucket["waiting_user_samples"].append(_hours_between(waiting_started_at, event_created_at))
-                        waiting_started_at = None
-                    if event.to_status == "resolved" and latest_in_review_started_at is not None:
-                        bucket["review_to_resolve_samples"].append(_hours_between(latest_in_review_started_at, event_created_at))
-                if open_review_started_at is not None:
-                    bucket["open_to_review_samples"].append(_hours_between(created_at, open_review_started_at))
+                    bucket["review_hours_samples"].append(_hours_between(created_at, last_reviewed_at))
+                timed_events = _timed_events_until(event_rows_by_conversation.get(conversation.id, []), day_end)
+                _count_day_events(bucket, timed_events, day_start=day_start)
+                _collect_open_to_review_sample(bucket, timed_events, created_at=created_at)
+                _collect_review_to_resolve_samples(bucket, timed_events)
+                _collect_waiting_user_samples(bucket, timed_events)
 
                 is_visible_in_snapshot = resolved_at is None or resolved_at > day_end or conversation.status == "resolved"
                 if not is_visible_in_snapshot:
@@ -303,8 +367,8 @@ def refresh_wiki_conversation_daily_metrics(
                         review_entered_count=bucket["review_entered_count"],
                         reassigned_count=bucket["reassigned_count"],
                         reopened_count=bucket["reopened_count"],
-                        avg_time_to_review_hours=round(bucket["review_hours_total"] / bucket["review_hours_samples"]) if bucket["review_hours_samples"] else 0,
-                        avg_time_to_resolve_hours=round(bucket["resolve_hours_total"] / bucket["resolve_hours_samples"]) if bucket["resolve_hours_samples"] else 0,
+                        avg_time_to_review_hours=_average_hours(bucket["review_hours_samples"]),
+                        avg_time_to_resolve_hours=_average_hours(bucket["resolve_hours_samples"]),
                         avg_open_to_review_hours=_average_hours(bucket["open_to_review_samples"]),
                         avg_review_to_resolve_hours=_average_hours(bucket["review_to_resolve_samples"]),
                         avg_waiting_user_hours=_average_hours(bucket["waiting_user_samples"]),
@@ -431,113 +495,39 @@ def get_wiki_conversation_metrics_series(
             WikiConversationMetricsSeriesPointReadModel(
                 metric_date=row.metric_date.isoformat(),
                 period_label=row.metric_date.isoformat(),
-                created_count=row.created_count,
-                closed_count=row.closed_count,
-                open_count=row.open_count,
-                in_review_count=row.in_review_count,
-                waiting_user_count=row.waiting_user_count,
-                resolved_count=row.resolved_count,
-                high_priority_count=row.high_priority_count,
-                needs_review_count=row.needs_review_count,
-                denied_threads_count=row.denied_threads_count,
-                fallback_threads_count=row.fallback_threads_count,
-                no_match_threads_count=row.no_match_threads_count,
-                review_entered_count=row.review_entered_count,
-                reassigned_count=row.reassigned_count,
-                reopened_count=row.reopened_count,
-                avg_time_to_review_hours=row.avg_time_to_review_hours,
-                avg_time_to_resolve_hours=row.avg_time_to_resolve_hours,
-                avg_open_to_review_hours=row.avg_open_to_review_hours,
-                avg_review_to_resolve_hours=row.avg_review_to_resolve_hours,
-                avg_waiting_user_hours=row.avg_waiting_user_hours,
+                **{field: getattr(row, field) for field in _SERIES_VALUE_FIELDS},
             )
             for row in rows
         ]
 
-    period_type = "week" if granularity == "week" else "month"
+    if granularity == "week":
+        period_type, period_start_of = "week", _start_of_week
+    else:
+        period_type, period_start_of = "month", _start_of_month
     grouped: dict[date, dict[str, int]] = defaultdict(
-        lambda: {
-            "created_count": 0,
-            "closed_count": 0,
-            "open_count": 0,
-            "in_review_count": 0,
-            "waiting_user_count": 0,
-            "resolved_count": 0,
-            "high_priority_count": 0,
-            "needs_review_count": 0,
-            "denied_threads_count": 0,
-            "fallback_threads_count": 0,
-            "no_match_threads_count": 0,
-            "review_entered_count": 0,
-            "reassigned_count": 0,
-            "reopened_count": 0,
-            "review_total": 0,
-            "review_samples": 0,
-            "resolve_total": 0,
-            "resolve_samples": 0,
-            "open_review_total": 0,
-            "open_review_samples": 0,
-            "review_resolve_total": 0,
-            "review_resolve_samples": 0,
-            "waiting_total": 0,
-            "waiting_samples": 0,
-        }
+        lambda: dict.fromkeys(_SERIES_COUNT_FIELDS, 0)
     )
+    hour_samples: dict[tuple[date, str], list[int]] = defaultdict(list)
     for row in rows:
-        period_start = _start_of_week(row.metric_date) if period_type == "week" else _start_of_month(row.metric_date)
+        period_start = period_start_of(row.metric_date)
         bucket = grouped[period_start]
-        bucket["created_count"] += row.created_count
-        bucket["closed_count"] += row.closed_count
-        bucket["open_count"] = row.open_count
-        bucket["in_review_count"] = row.in_review_count
-        bucket["waiting_user_count"] = row.waiting_user_count
-        bucket["resolved_count"] = row.resolved_count
-        bucket["high_priority_count"] = row.high_priority_count
-        bucket["needs_review_count"] = row.needs_review_count
-        bucket["denied_threads_count"] = row.denied_threads_count
-        bucket["fallback_threads_count"] = row.fallback_threads_count
-        bucket["no_match_threads_count"] = row.no_match_threads_count
-        bucket["review_entered_count"] += row.review_entered_count
-        bucket["reassigned_count"] += row.reassigned_count
-        bucket["reopened_count"] += row.reopened_count
-        if row.avg_time_to_review_hours:
-            bucket["review_total"] += row.avg_time_to_review_hours
-            bucket["review_samples"] += 1
-        if row.avg_time_to_resolve_hours:
-            bucket["resolve_total"] += row.avg_time_to_resolve_hours
-            bucket["resolve_samples"] += 1
-        if row.avg_open_to_review_hours:
-            bucket["open_review_total"] += row.avg_open_to_review_hours
-            bucket["open_review_samples"] += 1
-        if row.avg_review_to_resolve_hours:
-            bucket["review_resolve_total"] += row.avg_review_to_resolve_hours
-            bucket["review_resolve_samples"] += 1
-        if row.avg_waiting_user_hours:
-            bucket["waiting_total"] += row.avg_waiting_user_hours
-            bucket["waiting_samples"] += 1
+        for field in _SERIES_SUMMED_FIELDS:
+            bucket[field] += getattr(row, field)
+        for field in _SERIES_SNAPSHOT_FIELDS:
+            bucket[field] = getattr(row, field)
+        for field in _SERIES_AVERAGE_FIELDS:
+            hour_samples[period_start, field].append(getattr(row, field))
+    # Days without samples store 0 and stay out of the period average.
+    hour_averages = {
+        key: _average_hours([hours for hours in daily_hours if hours])
+        for key, daily_hours in hour_samples.items()
+    }
     return [
         WikiConversationMetricsSeriesPointReadModel(
             metric_date=period_start.isoformat(),
             period_label=_period_label(period_type, period_start),
-            created_count=bucket["created_count"],
-            closed_count=bucket["closed_count"],
-            open_count=bucket["open_count"],
-            in_review_count=bucket["in_review_count"],
-            waiting_user_count=bucket["waiting_user_count"],
-            resolved_count=bucket["resolved_count"],
-            high_priority_count=bucket["high_priority_count"],
-            needs_review_count=bucket["needs_review_count"],
-            denied_threads_count=bucket["denied_threads_count"],
-            fallback_threads_count=bucket["fallback_threads_count"],
-            no_match_threads_count=bucket["no_match_threads_count"],
-            review_entered_count=bucket["review_entered_count"],
-            reassigned_count=bucket["reassigned_count"],
-            reopened_count=bucket["reopened_count"],
-            avg_time_to_review_hours=round(bucket["review_total"] / bucket["review_samples"]) if bucket["review_samples"] else 0,
-            avg_time_to_resolve_hours=round(bucket["resolve_total"] / bucket["resolve_samples"]) if bucket["resolve_samples"] else 0,
-            avg_open_to_review_hours=round(bucket["open_review_total"] / bucket["open_review_samples"]) if bucket["open_review_samples"] else 0,
-            avg_review_to_resolve_hours=round(bucket["review_resolve_total"] / bucket["review_resolve_samples"]) if bucket["review_resolve_samples"] else 0,
-            avg_waiting_user_hours=round(bucket["waiting_total"] / bucket["waiting_samples"]) if bucket["waiting_samples"] else 0,
+            **bucket,
+            **{field: hour_averages[period_start, field] for field in _SERIES_AVERAGE_FIELDS},
         )
         for period_start, bucket in sorted(grouped.items(), key=lambda item: item[0])
     ]

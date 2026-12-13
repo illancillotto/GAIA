@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import logging
-from time import monotonic
 import uuid
-from typing import Iterator
+from collections.abc import Iterator
+from dataclasses import dataclass
+from time import monotonic
 
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,10 @@ from app.modules.wiki.capabilities import CapabilityDefinition, select_capabilit
 from app.modules.wiki.models import WikiConversation
 from app.modules.wiki.schemas import WikiChatResponse, WikiChatStreamChunk
 from app.modules.wiki.services.audit import build_audit_context, persist_tool_audit_log
-from app.modules.wiki.services.conversations import get_or_create_wiki_conversation, persist_wiki_conversation_turn
+from app.modules.wiki.services.conversations import (
+    get_or_create_wiki_conversation,
+    persist_wiki_conversation_turn,
+)
 from app.modules.wiki.services.guardrails import (
     build_contextual_preflight_response,
     build_operational_preflight_response,
@@ -33,7 +36,10 @@ from app.modules.wiki.services.rag import (
     prepare_docs_answer,
     stream_answer_from_prepared,
 )
-from app.modules.wiki.services.response_composer import build_hybrid_response, build_tool_denied_response
+from app.modules.wiki.services.response_composer import (
+    build_hybrid_response,
+    build_tool_denied_response,
+)
 from app.modules.wiki.services.semantic_router import route_wiki_question
 from app.modules.wiki.services.tool_registry import find_matching_tool, find_tool_by_name
 
@@ -177,16 +183,16 @@ def _build_orchestration_plan(
     semantic_route = semantic_route or fast_route
     normalized_question = semantic_route.normalized_query if semantic_route is not None else question
     intent = semantic_route.intent if semantic_route is not None else classify_intent(question)
-    preferred_module_key = semantic_route.module_hint if semantic_route is not None else None
-    selected_capability = (
-        select_capability(
+    if semantic_route is not None:
+        preferred_module_key = semantic_route.module_hint
+        selected_capability = select_capability(
             task_type=semantic_route.task_type,
             module_hint=preferred_module_key,
             extracted_slots=semantic_route.extracted_slots,
         )
-        if semantic_route is not None
-        else None
-    )
+    else:
+        preferred_module_key = None
+        selected_capability = None
     matched_tool = (
         find_matching_tool(normalized_question, intent, preferred_module_key=preferred_module_key)
         if intent in {"live_data", "logic"}
@@ -204,15 +210,9 @@ def _build_orchestration_plan(
         and semantic_route.user_reply
         and semantic_route.capability in _SEMANTIC_ROUTER_REPLY_ONLY_CAPABILITIES
     ):
-        preflight_response = _build_guardrail_response(
-            semantic_route.user_reply,
-            found=semantic_route.capability not in {
-                "unsupported_external_live",
-                "unsupported_access_request",
-                "unsupported_action_request",
-                "out_of_scope",
-            },
-        )
+        # The guard above requires a capability in _SEMANTIC_ROUTER_REPLY_ONLY_CAPABILITIES,
+        # the same set the original ``found`` membership test excluded: ``found`` is always False.
+        preflight_response = _build_guardrail_response(semantic_route.user_reply, found=False)
         preflight_reason = semantic_route.capability
         preflight_tool_name = semantic_route.capability
     elif matched_tool is None:
@@ -221,65 +221,43 @@ def _build_orchestration_plan(
             preflight_response = _build_guardrail_response(preflight_decision.answer, found=False)
             preflight_reason = preflight_decision.fallback_reason
             preflight_tool_name = preflight_decision.fallback_reason
+        elif (
+            selected_capability is not None
+            # selected_capability is only resolved from a semantic route, so semantic_route is set here.
+            and selected_capability.missing_slots(semantic_route.extracted_slots)
+            and selected_capability.clarification_prompt
+        ):
+            preflight_response = _build_guardrail_response(selected_capability.clarification_prompt, found=True)
+            preflight_reason = "missing_parameters"
+            preflight_tool_name = selected_capability.name
         else:
-            if selected_capability is not None:
-                missing_slots = selected_capability.missing_slots(
-                    semantic_route.extracted_slots if semantic_route is not None else {}
-                )
-                if missing_slots and selected_capability.clarification_prompt:
-                    preflight_response = _build_guardrail_response(selected_capability.clarification_prompt, found=True)
-                    preflight_reason = "missing_parameters"
-                    preflight_tool_name = selected_capability.name
-            if preflight_response is not None:
-                return WikiOrchestrationPlan(
-                    conversation=conversation,
-                    intent=intent,
-                    normalized_question=normalized_question,
-                    matched_tool=matched_tool,
-                    selected_capability=selected_capability,
-                    preflight_response=preflight_response,
-                    preflight_reason=preflight_reason,
-                    preflight_tool_name=preflight_tool_name,
-                )
-            operational_preflight = build_operational_preflight_response(
-                question,
-                module_key=module_key,
-                page_path=page_path,
-            )
-            if operational_preflight is not None:
-                preflight_response = _build_guardrail_response(
-                    operational_preflight.answer,
-                    found=operational_preflight.found,
-                )
-                preflight_reason = operational_preflight.fallback_reason
-                preflight_tool_name = operational_preflight.tool_name
-            else:
-                contextual_preflight = build_contextual_preflight_response(
+            # Decisions are WikiPreflightResponseDecision dataclasses (always truthy): ``or`` keeps the
+            # original lazy order operational -> contextual -> widget and yields None when all are None.
+            context_preflight = (
+                build_operational_preflight_response(
                     question,
                     module_key=module_key,
                     page_path=page_path,
                 )
-                if contextual_preflight is not None:
-                    preflight_response = _build_guardrail_response(
-                        contextual_preflight.answer,
-                        found=contextual_preflight.found,
-                    )
-                    preflight_reason = contextual_preflight.fallback_reason
-                    preflight_tool_name = contextual_preflight.tool_name
-                else:
-                    widget_preflight = build_widget_preflight_response(
-                        question,
-                        module_key=module_key,
-                        page_path=page_path,
-                        has_active_conversation=conversation_id is not None,
-                    )
-                    if widget_preflight is not None:
-                        preflight_response = _build_guardrail_response(
-                            widget_preflight.answer,
-                            found=widget_preflight.found,
-                        )
-                        preflight_reason = widget_preflight.fallback_reason
-                        preflight_tool_name = widget_preflight.tool_name
+                or build_contextual_preflight_response(
+                    question,
+                    module_key=module_key,
+                    page_path=page_path,
+                )
+                or build_widget_preflight_response(
+                    question,
+                    module_key=module_key,
+                    page_path=page_path,
+                    has_active_conversation=conversation_id is not None,
+                )
+            )
+            if context_preflight is not None:
+                preflight_response = _build_guardrail_response(
+                    context_preflight.answer,
+                    found=context_preflight.found,
+                )
+                preflight_reason = context_preflight.fallback_reason
+                preflight_tool_name = context_preflight.tool_name
 
     return WikiOrchestrationPlan(
         conversation=conversation,
@@ -613,14 +591,18 @@ def _execute_docs_plan(
     return response
 
 
+def _serialize_done_chunk(response: WikiChatResponse) -> WikiChatStreamChunk:
+    return _serialize_stream_chunk(
+        "done",
+        {"answer": response.answer, "conversation_id": str(response.conversation_id) if response.conversation_id is not None else None},
+    )
+
+
 def _yield_synthetic_stream(response: WikiChatResponse) -> Iterator[WikiChatStreamChunk]:
     yield _serialize_stream_chunk("meta", _build_stream_meta(response))
     for piece in _chunk_answer(response.answer):
         yield _serialize_stream_chunk("delta", {"text": piece})
-    yield _serialize_stream_chunk(
-        "done",
-        {"answer": response.answer, "conversation_id": str(response.conversation_id) if response.conversation_id is not None else None},
-    )
+    yield _serialize_done_chunk(response)
 
 
 def answer_with_orchestration(
@@ -729,7 +711,7 @@ def stream_with_orchestration(
     if not prepared.found:
         response = answer_with_orchestration(db, current_user, question, context_article, plan.conversation.id, module_key, page_path)
         yield _serialize_stream_chunk("meta", _build_stream_meta(response))
-        yield _serialize_stream_chunk("done", {"answer": response.answer, "conversation_id": str(response.conversation_id) if response.conversation_id is not None else None})
+        yield _serialize_done_chunk(response)
         return
 
     sources = [item.model_dump(mode="json") for item in prepared.sources]
@@ -789,7 +771,4 @@ def stream_with_orchestration(
         context_article=effective_context_article,
         fallback_reason=fallback_reason,
     )
-    yield _serialize_stream_chunk(
-        "done",
-        {"answer": response.answer, "conversation_id": str(response.conversation_id) if response.conversation_id is not None else None},
-    )
+    yield _serialize_done_chunk(response)

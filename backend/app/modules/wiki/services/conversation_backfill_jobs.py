@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import delete, desc, func, select
 from sqlalchemy.orm import Session
@@ -10,7 +12,9 @@ from sqlalchemy.orm import Session
 from app.core.datetime_compat import UTC
 from app.models.application_user import ApplicationUser
 from app.modules.wiki.models import WikiConversationMetricsBackfillJob
-from app.modules.wiki.services.conversation_governance import update_wiki_conversation_governance_config
+from app.modules.wiki.services.conversation_governance import (
+    update_wiki_conversation_governance_config,
+)
 from app.modules.wiki.services.conversation_metrics import refresh_wiki_conversation_daily_metrics
 
 ACTIVE_BACKFILL_STATUSES = {"pending", "running"}
@@ -62,7 +66,7 @@ class WikiConversationMetricsBackfillJobChainSummaryReadModel:
 def _serialize_job(job: WikiConversationMetricsBackfillJob) -> WikiConversationMetricsBackfillJobReadModel:
     total_days = max(int(job.progress_total_days or 0), 0)
     completed_days = max(int(job.progress_completed_days or 0), 0)
-    progress_percent = 0 if total_days <= 0 else min(int(round((completed_days / total_days) * 100)), 100)
+    progress_percent = 0 if total_days <= 0 else min(round((completed_days / total_days) * 100), 100)
     return WikiConversationMetricsBackfillJobReadModel(
         id=job.id,
         parent_job_id=job.parent_job_id,
@@ -147,6 +151,33 @@ def _build_job_chains(
     return chains
 
 
+_CHAIN_SORT_RULES: dict[
+    str, tuple[Callable[[WikiConversationMetricsBackfillJobChainReadModel], Any], bool]
+] = {
+    "retry_count_desc": (
+        lambda chain: (chain.retry_count_total, chain.latest_job.created_at),
+        True,
+    ),
+    "oldest_active_first": (
+        lambda chain: (
+            not chain.has_active_retry,
+            chain.oldest_created_at,
+            -chain.latest_job.created_at.timestamp(),
+        ),
+        False,
+    ),
+    "failed_first": (
+        lambda chain: (
+            chain.chain_status != "failed",
+            not chain.has_active_retry,
+            -chain.latest_job.created_at.timestamp(),
+        ),
+        False,
+    ),
+    "latest_created_desc": (lambda chain: chain.latest_job.created_at, True),
+}
+
+
 def _filter_and_sort_job_chains(
     chains: list[WikiConversationMetricsBackfillJobChainReadModel],
     *,
@@ -163,46 +194,14 @@ def _filter_and_sort_job_chains(
     if has_active_retry is not None:
         filtered = [chain for chain in filtered if chain.has_active_retry == has_active_retry]
 
-    if sort_by == "retry_count_desc":
-        filtered.sort(key=lambda chain: (chain.retry_count_total, chain.latest_job.created_at), reverse=True)
-    elif sort_by == "oldest_active_first":
-        filtered.sort(
-            key=lambda chain: (
-                0 if chain.has_active_retry else 1,
-                chain.oldest_created_at,
-                -chain.latest_job.created_at.timestamp(),
-            )
-        )
-    elif sort_by == "failed_first":
-        filtered.sort(
-            key=lambda chain: (
-                0 if chain.chain_status == "failed" else 1,
-                0 if chain.has_active_retry else 1,
-                -chain.latest_job.created_at.timestamp(),
-            )
-        )
-    else:
-        filtered.sort(key=lambda chain: chain.latest_job.created_at, reverse=True)
+    rule = sort_by if sort_by in _CHAIN_SORT_RULES else "latest_created_desc"
+    sort_key, reverse = _CHAIN_SORT_RULES[rule]
+    filtered.sort(key=sort_key, reverse=reverse)
     return filtered
 
 
-def _list_filtered_job_chains(
-    db: Session,
-    *,
-    latest_status: str | None = None,
-    requested_by: str | None = None,
-    has_active_retry: bool | None = None,
-    sort_by: str = "failed_first",
-) -> list[WikiConversationMetricsBackfillJobChainReadModel]:
-    items = _serialize_jobs(_load_backfill_job_rows(db))
-    chains = _build_job_chains(items)
-    return _filter_and_sort_job_chains(
-        chains,
-        latest_status=latest_status,
-        requested_by=requested_by,
-        has_active_retry=has_active_retry,
-        sort_by=sort_by,
-    )
+def _load_job_chains(db: Session) -> list[WikiConversationMetricsBackfillJobChainReadModel]:
+    return _build_job_chains(_serialize_jobs(_load_backfill_job_rows(db)))
 
 
 def _mark_job_failed(db: Session, job: WikiConversationMetricsBackfillJob, detail: str) -> None:
@@ -317,8 +316,8 @@ def list_wiki_conversation_metrics_backfill_job_chains(
     has_active_retry: bool | None = None,
     sort_by: str = "latest_created_desc",
 ) -> list[WikiConversationMetricsBackfillJobChainReadModel]:
-    return _list_filtered_job_chains(
-        db,
+    return _filter_and_sort_job_chains(
+        _load_job_chains(db),
         latest_status=latest_status,
         requested_by=requested_by,
         has_active_retry=has_active_retry,
@@ -334,8 +333,8 @@ def summarize_wiki_conversation_metrics_backfill_job_chains(
     has_active_retry: bool | None = None,
     sort_by: str = "failed_first",
 ) -> WikiConversationMetricsBackfillJobChainSummaryReadModel:
-    chains = _list_filtered_job_chains(
-        db,
+    chains = _filter_and_sort_job_chains(
+        _load_job_chains(db),
         latest_status=latest_status,
         requested_by=requested_by,
         has_active_retry=has_active_retry,
@@ -359,7 +358,7 @@ def get_wiki_conversation_metrics_backfill_job_chain(
     *,
     root_job_id: uuid.UUID,
 ) -> WikiConversationMetricsBackfillJobChainReadModel | None:
-    chains = _build_job_chains(_serialize_jobs(_load_backfill_job_rows(db)))
+    chains = _load_job_chains(db)
     for chain in chains:
         if chain.root_job_id == root_job_id:
             return chain
@@ -443,8 +442,7 @@ def run_wiki_conversation_metrics_backfill_job(db: Session, *, job_id: uuid.UUID
         if job is None or job.status not in ACTIVE_BACKFILL_STATUSES:
             return
         _validate_job_chain_state(db, job=job)
-        if job.status == "pending":
-            job.status = "running"
+        job.status = "running"
         if job.started_at is None:
             job.started_at = datetime.now(UTC)
         job.progress_message = "Preparazione backfill metriche conversazioni."
@@ -455,9 +453,6 @@ def run_wiki_conversation_metrics_backfill_job(db: Session, *, job_id: uuid.UUID
         total_days = max((job.end_date - job.start_date).days + 1, 0)
         for offset in range(total_days):
             current_day = job.start_date + timedelta(days=offset)
-            job = db.get(WikiConversationMetricsBackfillJob, job_id)
-            if job is None:
-                return
             job.progress_message = f"Ricalcolo snapshot del {current_day.isoformat()}."
             db.add(job)
             db.commit()

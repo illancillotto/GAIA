@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 from time import perf_counter
+from typing import Any
 
 from .context import CallContext
 from .data.service import DataService
@@ -66,16 +67,18 @@ def evaluate_docs(service: DocsService, queries: list[dict]) -> dict:
     }
 
 
+def _resolve_value(value: Any, responses: list[dict]) -> Any:
+    if not isinstance(value, str) or not value.startswith("$"):
+        return value
+    reference = value[1:].split(".")
+    value = responses[int(reference[0])]
+    for component in reference[1:]:
+        value = value[int(component)] if isinstance(value, list) else value[component]
+    return value
+
+
 def resolve_arguments(arguments: dict, responses: list[dict]) -> dict:
-    resolved = {}
-    for key, value in arguments.items():
-        if isinstance(value, str) and value.startswith("$"):
-            reference = value[1:].split(".")
-            value = responses[int(reference[0])]
-            for component in reference[1:]:
-                value = value[int(component)] if isinstance(value, list) else value[component]
-        resolved[key] = value
-    return resolved
+    return {key: _resolve_value(value, responses) for key, value in arguments.items()}
 
 
 def evaluate_data(service: DataService, queries: list[dict]) -> dict:

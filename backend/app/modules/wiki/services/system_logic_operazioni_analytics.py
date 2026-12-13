@@ -10,24 +10,27 @@ from app.modules.wiki.services.logic_catalog import (
 )
 from app.modules.wiki.services.response_composer import build_logic_response
 
+_KM_TERMS = ("km", "chilometri", "kilometri")
+_WORK_HOURS_TERMS = ("ore", "work hours", "lavoro", "attivita", "attività")
+# First rule whose term groups all occur in the question wins; refinements precede their family
+# and the empty final rule is the default. Terms implied by a shorter one are omitted.
+_METRIC_RULES: tuple[tuple[str, tuple[tuple[str, ...], ...]], ...] = (
+    ("top_operators_km", (_KM_TERMS, ("operatori", "top operator"))),
+    ("total_km", (_KM_TERMS,)),
+    ("total_liters", (("litri", "carburante", "fuel", "riforn"),)),
+    ("work_hours_by_team", (_WORK_HOURS_TERMS, ("team", "squadra"))),
+    ("total_work_hours", (_WORK_HOURS_TERMS,)),
+    ("active_sessions", (("sessioni attive", "sessioni aperte", "active sessions"),)),
+    ("anomaly_count", (("anomalie", "anomaly", "alert"),)),
+    ("total_km", ()),
+)
+
 
 def explain_operazioni_analytics_metric(question: str) -> WikiChatResponse:
     normalized = question.lower()
-    metric_key = "total_km"
-    if any(term in normalized for term in ("km", "chilometri", "kilometri")):
-        metric_key = "total_km"
-        if any(term in normalized for term in ("operatori", "operatori km", "top operatori", "top operator")):
-            metric_key = "top_operators_km"
-    elif any(term in normalized for term in ("litri", "carburante", "fuel", "riforn")):
-        metric_key = "total_liters"
-    elif any(term in normalized for term in ("ore", "work hours", "lavoro", "attivita", "attività")):
-        metric_key = "total_work_hours"
-        if any(term in normalized for term in ("team", "squadra", "by team")):
-            metric_key = "work_hours_by_team"
-    elif any(term in normalized for term in ("sessioni attive", "sessioni aperte", "active sessions")):
-        metric_key = "active_sessions"
-    elif any(term in normalized for term in ("anomalie", "anomaly", "alert")):
-        metric_key = "anomaly_count"
+    metric_key = next(
+        key for key, groups in _METRIC_RULES if all(any(t in normalized for t in g) for g in groups)
+    )
 
     explanation = CATALOG_OPERAZIONI_ANALYTICS_METRICS[metric_key]
     return build_logic_response(

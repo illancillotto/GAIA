@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 
 from app.modules.wiki.schemas import WikiChatResponse
 from app.modules.wiki.services.context_hints import (
@@ -220,8 +220,8 @@ _MODULE_OVERVIEW_PATTERNS = [
 ]
 
 _PLATFORM_OVERVIEW_PATTERNS = [
-    r"\bcos['’][eè] gaia\b",
-    r"\bche cos['’][eè] gaia\b",
+    r"\bcos['\u2019][eè] gaia\b",
+    r"\bche cos['\u2019][eè] gaia\b",
     r"\bcosa fa gaia\b",
     r"\bche cosa fa gaia\b",
     r"\bcome funziona gaia\b",
@@ -358,10 +358,14 @@ def _resolve_navigation_page(
     if not focus_tokens:
         return None
 
-    best_match: tuple[tuple[int, int, int, int], str, dict[str, object]] | None = None
+    # Every candidate scores at least 1 (non-empty overlap), so (0,) ranks below all of them.
+    best_score: tuple[int, ...] = (0,)
+    best_page: tuple[str, dict[str, object]] | None = None
     for path, hint in PAGE_HINTS.items():
         page_module = _page_module_key(path)
-        if effective_module and page_module and page_module != effective_module:
+        # Past this filter, a module-scoped page always belongs to the effective module.
+        module_scoped = bool(effective_module and page_module)
+        if module_scoped and page_module != effective_module:
             continue
         path_tokens = _normalize_tokens(path.replace("/", " ").replace("-", " "), min_length=3)
         label_tokens = _normalize_tokens(str(hint.get("label") or ""), min_length=3)
@@ -370,7 +374,7 @@ def _resolve_navigation_page(
         if not overlap:
             continue
         score = len(overlap)
-        if page_module and effective_module and page_module == effective_module:
+        if module_scoped:
             score += 2
         score_tuple = (
             score,
@@ -378,13 +382,11 @@ def _resolve_navigation_page(
             -len(path_tokens),
             -len(path),
         )
-        if best_match is None or score_tuple > best_match[0]:
-            best_match = (score_tuple, path, hint)
+        if score_tuple > best_score:
+            best_score = score_tuple
+            best_page = (path, hint)
 
-    if best_match is None:
-        return None
-    _, path, hint = best_match
-    return path, hint
+    return best_page
 
 
 def is_short_generic_request(question: str) -> bool:

@@ -1,70 +1,61 @@
 from __future__ import annotations
 
-from app.modules.wiki.schemas import WikiChatResponse, WikiChunkSource, WikiEvidence, WikiToolCallSummary
+from app.modules.wiki.schemas import (
+    WikiChatResponse,
+    WikiChunkSource,
+    WikiEvidence,
+    WikiToolCallSummary,
+)
+
+# Exact source keys are checked before the prefixes. No exact key starts with a
+# prefix and every prefix is "<domain>.<entity>." (two dot-free segments), so a
+# key has at most one matching prefix: the one built from its first two segments.
+_EXACT_PAYLOAD_KINDS: dict[str, str] = {
+    "accessi.dashboard.summary": "accessi_dashboard_summary",
+    "catasto.dashboard.summary": "catasto_dashboard_summary",
+    "ruolo.stats": "ruolo_dashboard_summary",
+    "utenze.stats": "utenze_stats",
+    "operazioni.analytics.summary": "operazioni_analytics_summary",
+    "operazioni.dashboard.summary": "operazioni_dashboard_summary",
+    "operazioni.dashboard.pending-approvals": "operazioni_pending_approvals",
+    "operazioni.analytics.fuel.top-vehicles": "operazioni_analytics_top_fuel_vehicles",
+    "operazioni.analytics.km.top-operators": "operazioni_analytics_top_km_operators",
+    "operazioni.analytics.work-hours.by-team": "operazioni_analytics_work_hours_by_team",
+    "operazioni.storage.summary": "operazioni_storage_status",
+    "operazioni.mobile-sync.summary": "operazioni_mobile_sync_status",
+    "rete.dashboard.summary": "rete_dashboard_summary",
+    "rete.firewalls.summary": "rete_firewall_summary",
+}
+
+_PREFIX_PAYLOAD_KINDS: dict[str, str] = {
+    "accessi.nas-users.": "accessi_nas_user_detail",
+    "accessi.shares.": "accessi_share_detail",
+    "catasto.particelle.": "catasto_particella_detail",
+    "ruolo.subjects.": "ruolo_subject_detail",
+    "utenze.subjects.": "utenze_subject_detail",
+    "riordino.practices.": "riordino_practice_detail",
+    "operazioni.cases.": "operazioni_case_detail",
+    "operazioni.assignments.": "operazioni_assignment_detail",
+    "operazioni.maintenances.": "operazioni_maintenance_detail",
+    "operazioni.usage-sessions.": "operazioni_usage_session_detail",
+    "operazioni.activities.": "operazioni_activity_detail",
+    "operazioni.activity-approvals.": "operazioni_activity_approval_detail",
+    "operazioni.fuel-logs.": "operazioni_fuel_log_detail",
+    "operazioni.unresolved-transactions.": "operazioni_unresolved_transaction_detail",
+    "operazioni.autodoc-sync.": "operazioni_autodoc_sync_status",
+    "rete.devices.": "rete_device_detail",
+}
 
 
 def _infer_payload_kind(source_key: str) -> str | None:
-    if source_key == "accessi.dashboard.summary":
-        return "accessi_dashboard_summary"
-    if source_key.startswith("accessi.nas-users."):
-        return "accessi_nas_user_detail"
-    if source_key.startswith("accessi.shares."):
-        return "accessi_share_detail"
-    if source_key == "catasto.dashboard.summary":
-        return "catasto_dashboard_summary"
-    if source_key.startswith("catasto.particelle."):
-        return "catasto_particella_detail"
-    if source_key == "ruolo.stats":
-        return "ruolo_dashboard_summary"
-    if source_key.startswith("ruolo.subjects."):
-        return "ruolo_subject_detail"
-    if source_key == "utenze.stats":
-        return "utenze_stats"
-    if source_key.startswith("utenze.subjects."):
-        return "utenze_subject_detail"
-    if source_key.startswith("riordino.practices."):
-        return "riordino_practice_detail"
-    if source_key == "operazioni.analytics.summary":
-        return "operazioni_analytics_summary"
-    if source_key == "operazioni.dashboard.summary":
-        return "operazioni_dashboard_summary"
-    if source_key == "operazioni.dashboard.pending-approvals":
-        return "operazioni_pending_approvals"
-    if source_key == "operazioni.analytics.fuel.top-vehicles":
-        return "operazioni_analytics_top_fuel_vehicles"
-    if source_key == "operazioni.analytics.km.top-operators":
-        return "operazioni_analytics_top_km_operators"
-    if source_key == "operazioni.analytics.work-hours.by-team":
-        return "operazioni_analytics_work_hours_by_team"
-    if source_key == "operazioni.storage.summary":
-        return "operazioni_storage_status"
-    if source_key == "operazioni.mobile-sync.summary":
-        return "operazioni_mobile_sync_status"
-    if source_key.startswith("operazioni.cases."):
-        return "operazioni_case_detail"
-    if source_key.startswith("operazioni.assignments."):
-        return "operazioni_assignment_detail"
-    if source_key.startswith("operazioni.maintenances."):
-        return "operazioni_maintenance_detail"
-    if source_key.startswith("operazioni.usage-sessions."):
-        return "operazioni_usage_session_detail"
-    if source_key.startswith("operazioni.activities."):
-        return "operazioni_activity_detail"
-    if source_key.startswith("operazioni.activity-approvals."):
-        return "operazioni_activity_approval_detail"
-    if source_key.startswith("operazioni.fuel-logs."):
-        return "operazioni_fuel_log_detail"
-    if source_key.startswith("operazioni.unresolved-transactions."):
-        return "operazioni_unresolved_transaction_detail"
-    if source_key.startswith("operazioni.autodoc-sync."):
-        return "operazioni_autodoc_sync_status"
-    if source_key == "rete.dashboard.summary":
-        return "rete_dashboard_summary"
-    if source_key == "rete.firewalls.summary":
-        return "rete_firewall_summary"
-    if source_key.startswith("rete.devices."):
-        return "rete_device_detail"
-    return None
+    exact_kind = _EXACT_PAYLOAD_KINDS.get(source_key)
+    if exact_kind is not None:
+        return exact_kind
+    domain, _, rest = source_key.partition(".")
+    entity, entity_dot, _ = rest.partition(".")
+    if not entity_dot:
+        return None
+    return _PREFIX_PAYLOAD_KINDS.get(f"{domain}.{entity}.")
 
 
 def build_live_data_response(
@@ -74,7 +65,6 @@ def build_live_data_response(
     evidence_label: str,
     source_key: str,
     excerpt: str,
-    payload_kind: str | None = None,
     payload: dict[str, object] | None = None,
 ) -> WikiChatResponse:
     return WikiChatResponse(
@@ -88,7 +78,7 @@ def build_live_data_response(
                 label=evidence_label,
                 source_key=source_key,
                 excerpt=excerpt,
-                payload_kind=payload_kind or _infer_payload_kind(source_key),
+                payload_kind=_infer_payload_kind(source_key),
                 payload=payload,
             )
         ],
@@ -103,7 +93,6 @@ def build_logic_response(
     evidence_label: str,
     source_key: str,
     excerpt: str,
-    payload_kind: str | None = None,
     payload: dict[str, object] | None = None,
 ) -> WikiChatResponse:
     return WikiChatResponse(
@@ -117,7 +106,7 @@ def build_logic_response(
                 label=evidence_label,
                 source_key=source_key,
                 excerpt=excerpt,
-                payload_kind=payload_kind or _infer_payload_kind(source_key),
+                payload_kind=_infer_payload_kind(source_key),
                 payload=payload,
             )
         ],

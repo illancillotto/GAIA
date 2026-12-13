@@ -11,6 +11,18 @@ class SourceError(Exception):
     pass
 
 
+async def _read_bounded_json(response):
+    content = bytearray()
+    async for chunk in response.aiter_bytes():
+        content.extend(chunk)
+        if len(content) > 65536:
+            raise SourceError("SOURCE_RESPONSE_TOO_LARGE")
+    value = json.loads(content)
+    if not isinstance(value, dict | list | type(None)):
+        raise SourceError("INVALID_SOURCE_RESPONSE")
+    return value
+
+
 class GaiaAPI:
     def __init__(self, origin, token, *, ca_file=None, transport=None):
         parsed = urlsplit(origin)
@@ -50,14 +62,6 @@ class GaiaAPI:
                             429: "RATE_LIMITED",
                         }.get(response.status_code, "SOURCE_UNAVAILABLE")
                     )
-                content = bytearray()
-                async for chunk in response.aiter_bytes():
-                    content.extend(chunk)
-                    if len(content) > 65536:
-                        raise SourceError("SOURCE_RESPONSE_TOO_LARGE")
-                value = json.loads(content)
-                if not isinstance(value, dict | list | type(None)):
-                    raise SourceError("INVALID_SOURCE_RESPONSE")
-                return value
+                return await _read_bounded_json(response)
         except (httpx.HTTPError, ValueError, RecursionError) as exc:
             raise SourceError("SOURCE_UNAVAILABLE") from exc

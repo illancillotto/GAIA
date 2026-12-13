@@ -12910,3 +12910,23 @@ il percorso nel report e confronta gli stessi sorgenti in checkout differenti.
 Il controtest modifica il sorgente insieme ai metadati e richiede exit 1.
 La modifica è circoscritta alla verifica di riproducibilità. Le regole del
 ratchet, le soglie e le eccezioni sono quelle già verificate.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Wiki backend
+
+È la seconda tranche della campagna `refactor/complexity-campaign-20261008`, portata in main per area dal ramo verificato `integrate/complessita-campagna-main`. La prima tranche, la PR 119, conteneva solo test.
+
+| Misura (tool di main) | main `39c07e91` | tranche |
+| --- | --- | --- |
+| Errori sotto `backend/app/modules/wiki` | 106 | 60 |
+| Avvisi sotto `backend/app/modules/wiki` | 195 | 189 |
+| Errori totali di progetto | 1.840 | 1.794 |
+
+**Esclusioni rispetto alla campagna**
+- **`network_read_models.py`:** resta la versione di main. La campagna vi applicava la regola di visibilità degli alert VPN e ARP riservati ad admin (decisione B2, `network/alert_visibility.py`). È un cambio di autorizzazione: è rimandato a una decisione esplicita e non entra in un refactoring.
+- **`indexer.py` e `tool_registry.py`:** restano a main. Le modifiche erano minime e portarli al 100% di copertura avrebbe richiesto test su codice non correlato.
+- **`tool_registry_operazioni_workflow.py` e cinque funzioni** (`request_similarity`, `explain_accessi_permissions`, `explain_operazioni_autodoc_sync_status`, `explain_operazioni_assignment_status`, `explain_operazioni_activity_status`): restano a main. Riducevano la complessità ciclomatica ma aumentavano le LOC, e lo scambio è accettato solo dal tool modificato della campagna, non da quello di main.
+
+**Verifiche**
+- **Ratchet:** con `--base-ref origin/main` non dà nessun finding.
+- **Copertura:** 100% di statement e branch sui 31 file runtime modificati. Le righe scoperte erano già presenti in main: per chiuderle è stato aggiunto `test_wiki_services_branch_coverage.py`.
+- **Suite backend:** completa e verde, tranne `test_unnotified_policy_migration` e `test_hr_login_uses_only_saved_credential`, che falliscono anche su main.

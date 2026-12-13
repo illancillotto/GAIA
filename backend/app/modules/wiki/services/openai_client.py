@@ -75,38 +75,24 @@ def is_wiki_available() -> bool:
                     _models_url(),
                 )
                 return True
-            if attempt < _AVAILABILITY_PROBE_ATTEMPTS:
-                logger.info(
-                    "Wiki availability probe retry %s/%s after HTTP %s on %s",
-                    attempt + 1,
-                    _AVAILABILITY_PROBE_ATTEMPTS,
-                    exc.code,
-                    _models_url(),
-                )
-                continue
-            logger.warning(
-                "Wiki availability probe failed with HTTP %s on %s",
-                exc.code,
+            cause, transport_error = f"HTTP {exc.code}", None
+        except Exception as exc:
+            cause, transport_error = "transport error", exc
+        if attempt < _AVAILABILITY_PROBE_ATTEMPTS:
+            logger.info(
+                "Wiki availability probe retry %s/%s after %s on %s",
+                attempt + 1,
+                _AVAILABILITY_PROBE_ATTEMPTS,
+                cause,
                 _models_url(),
+                exc_info=transport_error,
             )
-            if is_agent_fallback_enabled():
-                logger.warning("Wiki availability probe falling back to local agent after HTTP %s", exc.code)
-                return True
-            return False
-        except Exception:
-            if attempt < _AVAILABILITY_PROBE_ATTEMPTS:
-                logger.info(
-                    "Wiki availability probe retry %s/%s after transport error on %s",
-                    attempt + 1,
-                    _AVAILABILITY_PROBE_ATTEMPTS,
-                    _models_url(),
-                    exc_info=True,
-                )
-                continue
-            if is_agent_fallback_enabled():
-                logger.warning("Wiki availability probe falling back to local agent after transport error", exc_info=True)
-                return True
-            return False
+    # Ultimo tentativo fallito: transport_error conserva l'eccezione per il traceback.
+    if transport_error is None:
+        logger.warning("Wiki availability probe failed with %s on %s", cause, _models_url())
+    if is_agent_fallback_enabled():
+        logger.warning("Wiki availability probe falling back to local agent after %s", cause, exc_info=transport_error)
+        return True
     return False
 
 
