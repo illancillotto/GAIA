@@ -1437,11 +1437,6 @@ def _upsert_documents(
     created = 0
     updated = 0
     for document_preview in documents:
-        local_path = None
-        if storage_mode == AnagraficaStorageType.LOCAL_UPLOAD.value:
-            if connector is None:
-                raise ValueError("NAS connector required for local document import")
-            local_path = _store_document_locally(connector, subject_id, document_preview)
         document = db.scalar(
             select(AnagraficaDocument).where(AnagraficaDocument.nas_path == document_preview.nas_path)
         )
@@ -1453,9 +1448,9 @@ def _upsert_documents(
                 nas_path=document_preview.nas_path,
                 classification_source=document_preview.classification_source,
                 storage_type=storage_mode,
-                local_path=local_path,
+                local_path=None,
                 mime_type=_guess_mime_type(document_preview.extension),
-                uploaded_at=imported_at if storage_mode == AnagraficaStorageType.LOCAL_UPLOAD.value else None,
+                uploaded_at=None,
                 notes=_document_notes(document_preview),
             )
             db.add(document)
@@ -1466,9 +1461,8 @@ def _upsert_documents(
             document.filename = document_preview.filename
             document.classification_source = document_preview.classification_source
             document.storage_type = storage_mode
-            document.local_path = local_path
+            document.local_path = None
             document.mime_type = _guess_mime_type(document_preview.extension)
-            document.uploaded_at = imported_at if storage_mode == AnagraficaStorageType.LOCAL_UPLOAD.value else document.uploaded_at
             document.notes = _document_notes(document_preview)
             db.add(document)
             updated += 1
@@ -1626,23 +1620,6 @@ def _is_supported_nas_document_path(path: str) -> bool:
     if filename.endswith("@SynoEAStream"):
         return False
     return True
-
-
-def _safe_relative_parts(relative_path: str) -> list[str]:
-    parts = [part for part in PurePosixPath(relative_path).parts if part not in {"", ".", ".."}]
-    return parts or ["document.bin"]
-
-
-def _store_document_locally(
-    connector: NasCommandRunner,
-    subject_id: uuid.UUID,
-    document_preview: AnagraficaPreviewDocument,
-) -> str:
-    storage_root = Path(settings.utenze_document_storage_path or settings.anagrafica_document_storage_path)
-    target_path = storage_root / str(subject_id) / Path(*_safe_relative_parts(document_preview.relative_path))
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    target_path.write_bytes(connector.download_file(document_preview.nas_path))
-    return str(target_path)
 
 
 def store_uploaded_document(
