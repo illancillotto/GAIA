@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
@@ -16,8 +17,8 @@ from app.modules.operazioni.models.vehicles import Vehicle, VehicleFuelLog, Vehi
 from app.modules.operazioni.models.wc_operator import WCOperator
 from app.modules.operazioni.schemas.operators import (
     AutoLinkResult,
-    GateMobileConsoleUpdateRequest,
     GaiaUserMin,
+    GateMobileConsoleUpdateRequest,
     LinkGaiaRequest,
     OperatorFuelCardSummary,
     OperatorFuelLogSummary,
@@ -30,7 +31,6 @@ from app.modules.operazioni.schemas.operators import (
     WCOperatorListResponse,
     WCOperatorResponse,
 )
-
 
 router = APIRouter(prefix="/operators", tags=["operazioni/operators"])
 
@@ -62,6 +62,27 @@ def _session_km(session: VehicleUsageSession) -> Decimal | None:
         if diff >= 0:
             return diff
     return None
+
+
+_SESSION_KM_EXPR = case(
+    (
+        (VehicleUsageSession.end_odometer_km.is_not(None))
+        & (VehicleUsageSession.start_odometer_km.is_not(None))
+        & (VehicleUsageSession.end_odometer_km >= VehicleUsageSession.start_odometer_km),
+        VehicleUsageSession.end_odometer_km - VehicleUsageSession.start_odometer_km,
+    ),
+    else_=0,
+)
+
+
+def _vehicles_by_id(
+    db: Session, rows: Sequence[VehicleFuelLog] | Sequence[VehicleUsageSession]
+) -> dict[UUID, Vehicle]:
+    vehicle_ids = {row.vehicle_id for row in rows}
+    if not vehicle_ids:
+        return {}
+    vehicles = db.scalars(select(Vehicle).where(Vehicle.id.in_(vehicle_ids))).all()
+    return {vehicle.id: vehicle for vehicle in vehicles}
 
 
 @router.get("", response_model=WCOperatorListResponse)
@@ -328,11 +349,7 @@ def get_operator_detail_endpoint(
         .order_by(VehicleFuelLog.fueled_at.desc())
         .limit(8)
     ).all()
-    fuel_log_vehicle_ids = {item.vehicle_id for item in fuel_logs}
-    fuel_log_vehicles = {
-        vehicle.id: vehicle
-        for vehicle in db.scalars(select(Vehicle).where(Vehicle.id.in_(fuel_log_vehicle_ids))).all()
-    } if fuel_log_vehicle_ids else {}
+    fuel_log_vehicles = _vehicles_by_id(db, fuel_logs)
 
     fuel_stats = db.execute(
         select(
@@ -363,34 +380,24 @@ def get_operator_detail_endpoint(
             .limit(8)
         ).all()
 
-        km_expr = case(
-            (
-                (VehicleUsageSession.end_odometer_km.is_not(None))
-                & (VehicleUsageSession.start_odometer_km.is_not(None))
-                & (VehicleUsageSession.end_odometer_km >= VehicleUsageSession.start_odometer_km),
-                VehicleUsageSession.end_odometer_km - VehicleUsageSession.start_odometer_km,
-            ),
-            else_=0,
-        )
-
         usage_stats = db.execute(
             select(
                 func.count(VehicleUsageSession.id),
-                func.coalesce(func.sum(km_expr), 0),
+                func.coalesce(func.sum(_SESSION_KM_EXPR), 0),
             ).where(usage_filter)
         ).one()
-        usage_sessions_count = int(usage_stats[0] or 0)
+        usage_sessions_count = int(usage_stats[0])
         total_km_travelled = usage_stats[1] or Decimal("0")
 
         top_vehicle_rows = db.execute(
             select(
                 VehicleUsageSession.vehicle_id,
                 func.count(VehicleUsageSession.id).label("usage_count"),
-                func.coalesce(func.sum(km_expr), 0).label("km_travelled"),
+                func.coalesce(func.sum(_SESSION_KM_EXPR), 0).label("km_travelled"),
             )
             .where(usage_filter)
             .group_by(VehicleUsageSession.vehicle_id)
-            .order_by(func.count(VehicleUsageSession.id).desc(), func.coalesce(func.sum(km_expr), 0).desc())
+            .order_by(func.count(VehicleUsageSession.id).desc(), func.coalesce(func.sum(_SESSION_KM_EXPR), 0).desc())
             .limit(1)
         ).all()
         if top_vehicle_rows:
@@ -399,7 +406,7 @@ def get_operator_detail_endpoint(
             most_used_vehicle = OperatorVehicleUsageSummary(
                 vehicle_id=vehicle_id,
                 vehicle_label=_vehicle_label(vehicle, vehicle_id),
-                usage_count=int(usage_count or 0),
+                usage_count=int(usage_count),
                 km_travelled=km_travelled,
             )
 
@@ -407,11 +414,7 @@ def get_operator_detail_endpoint(
             last_vehicle = db.get(Vehicle, recent_sessions[0].vehicle_id)
             last_used_vehicle_label = _vehicle_label(last_vehicle, recent_sessions[0].vehicle_id)
 
-    session_vehicle_ids = {item.vehicle_id for item in recent_sessions}
-    session_vehicles = {
-        vehicle.id: vehicle
-        for vehicle in db.scalars(select(Vehicle).where(Vehicle.id.in_(session_vehicle_ids))).all()
-    } if session_vehicle_ids else {}
+    session_vehicles = _vehicles_by_id(db, recent_sessions)
 
     operator_response = _serialize_operator(operator, current_cards)
 
@@ -419,7 +422,7 @@ def get_operator_detail_endpoint(
         operator=operator_response,
         stats=WCOperatorDetailStats(
             fuel_cards_count=len(current_cards),
-            fuel_logs_count=int(fuel_stats[0] or 0),
+            fuel_logs_count=int(fuel_stats[0]),
             usage_sessions_count=usage_sessions_count,
             total_liters=fuel_stats[1] or Decimal("0"),
             total_fuel_cost=fuel_stats[2] or Decimal("0"),
@@ -427,7 +430,7 @@ def get_operator_detail_endpoint(
             most_used_vehicle=most_used_vehicle,
             last_used_vehicle_label=last_used_vehicle_label,
         ),
-        current_fuel_cards=[_serialize_fuel_card(card) for card in current_cards],
+        current_fuel_cards=operator_response.current_fuel_cards,
         recent_fuel_logs=[
             OperatorFuelLogSummary(
                 id=item.id,

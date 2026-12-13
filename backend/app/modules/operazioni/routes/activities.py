@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_active_user
 from app.core.database import get_db
-from app.models.catasto_phase1 import CatMeterReading
 from app.models.application_user import ApplicationUser
+from app.models.catasto_phase1 import CatMeterReading
 from app.modules.operazioni.models.activities import (
     ActivityApproval,
     ActivityCatalog,
@@ -41,6 +41,16 @@ def _as_float(value: object) -> float | None:
         except ValueError:
             return None
     return None
+
+
+def _first_truthy(node: dict, keys: tuple[str, ...]) -> object:
+    """Mirror ``node.get(k1) or node.get(k2) or ...``: first truthy value, else the last one."""
+    value = None
+    for key in keys:
+        value = node.get(key)
+        if value:
+            break
+    return value
 
 
 def _build_gps_summary_payload(summary: GpsTrackSummary) -> dict:
@@ -76,31 +86,15 @@ def _extract_track_points(raw_payload: object) -> list[dict]:
 
     def visit(node: object) -> None:
         if isinstance(node, dict):
-            lat = _as_float(
-                node.get("latitude")
-                or node.get("lat")
-                or node.get("Latitude")
-                or node.get("LAT")
-            )
-            lng = _as_float(
-                node.get("longitude")
-                or node.get("lng")
-                or node.get("lon")
-                or node.get("Longitude")
-                or node.get("LON")
-            )
+            lat = _as_float(_first_truthy(node, ("latitude", "lat", "Latitude", "LAT")))
+            lng = _as_float(_first_truthy(node, ("longitude", "lng", "lon", "Longitude", "LON")))
             if lat is not None and lng is not None:
-                ts = node.get("timestamp") or node.get("recorded_at") or node.get("datetime")
-                key = (lat, lng, str(ts) if ts is not None else None)
+                ts = _first_truthy(node, ("timestamp", "recorded_at", "datetime"))
+                timestamp = str(ts) if ts is not None else None
+                key = (lat, lng, timestamp)
                 if key not in seen:
                     seen.add(key)
-                    points.append(
-                        {
-                            "latitude": lat,
-                            "longitude": lng,
-                            "timestamp": str(ts) if ts is not None else None,
-                        }
-                    )
+                    points.append({"latitude": lat, "longitude": lng, "timestamp": timestamp})
             for value in node.values():
                 visit(value)
             return
@@ -110,6 +104,24 @@ def _extract_track_points(raw_payload: object) -> list[dict]:
                 visit(item)
 
     visit(raw_payload)
+    return points
+
+
+def _summary_endpoint_points(summary: GpsTrackSummary) -> list[dict]:
+    points: list[dict] = []
+    endpoints = (
+        (summary.start_latitude, summary.start_longitude, summary.started_at),
+        (summary.end_latitude, summary.end_longitude, summary.ended_at),
+    )
+    for latitude, longitude, recorded_at in endpoints:
+        if latitude is not None and longitude is not None:
+            points.append(
+                {
+                    "latitude": float(latitude),
+                    "longitude": float(longitude),
+                    "timestamp": recorded_at.isoformat() if recorded_at else None,
+                }
+            )
     return points
 
 
@@ -150,7 +162,7 @@ def get_activity_catalog(
 ):
     items = db.scalars(
         select(ActivityCatalog)
-        .where(ActivityCatalog.is_active == True)
+        .where(ActivityCatalog.is_active.is_(True))
         .order_by(ActivityCatalog.sort_order)
     ).all()
     return [
@@ -236,7 +248,7 @@ def list_activities(
             query = query.where(False)
 
     count_q = select(func.count()).select_from(query.subquery())
-    total = db.scalar(count_q) or 0
+    total = db.scalar(count_q)
     items = db.scalars(
         query.order_by(OperatorActivity.started_at.desc())
         .offset((page - 1) * page_size)
@@ -264,7 +276,7 @@ def list_activities(
         "total": total,
         "page": page,
         "page_size": page_size,
-        "total_pages": math.ceil(total / page_size) if page_size else 0,
+        "total_pages": math.ceil(total / page_size),
     }
 
 
@@ -397,7 +409,7 @@ def list_activity_attachments(
         select(OperatorActivityAttachment, Attachment)
         .join(Attachment, OperatorActivityAttachment.attachment_id == Attachment.id)
         .where(OperatorActivityAttachment.operator_activity_id == activity_id)
-        .where(Attachment.is_deleted == False)
+        .where(Attachment.is_deleted.is_(False))
         .order_by(OperatorActivityAttachment.created_at.desc())
     ).all()
     return [
@@ -413,12 +425,7 @@ def list_activity_attachments(
     ]
 
 
-@router.get("/{activity_id}/gps-summary", response_model=dict | None)
-def get_activity_gps_summary(
-    activity_id: UUID,
-    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
-    db: Annotated[Session, Depends(get_db)],
-):
+def _get_linked_gps_summary(db: Session, activity_id: UUID) -> GpsTrackSummary | None:
     activity = db.get(OperatorActivity, activity_id)
     if not activity:
         raise HTTPException(
@@ -426,8 +433,16 @@ def get_activity_gps_summary(
         )
     if not activity.gps_track_summary_id:
         return None
+    return db.get(GpsTrackSummary, activity.gps_track_summary_id)
 
-    summary = db.get(GpsTrackSummary, activity.gps_track_summary_id)
+
+@router.get("/{activity_id}/gps-summary", response_model=dict | None)
+def get_activity_gps_summary(
+    activity_id: UUID,
+    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    summary = _get_linked_gps_summary(db, activity_id)
     if not summary:
         return None
 
@@ -440,58 +455,32 @@ def get_activity_gps_viewer(
     current_user: Annotated[ApplicationUser, Depends(require_active_user)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    activity = db.get(OperatorActivity, activity_id)
-    if not activity:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found"
-        )
-    if not activity.gps_track_summary_id:
-        return None
-
-    summary = db.get(GpsTrackSummary, activity.gps_track_summary_id)
+    summary = _get_linked_gps_summary(db, activity_id)
     if not summary:
         return None
 
     points = _extract_track_points(summary.raw_payload_json)
     if not points:
-        synthetic_points = []
-        if summary.start_latitude is not None and summary.start_longitude is not None:
-            synthetic_points.append(
-                {
-                    "latitude": float(summary.start_latitude),
-                    "longitude": float(summary.start_longitude),
-                    "timestamp": summary.started_at.isoformat()
-                    if summary.started_at
-                    else None,
-                }
-            )
-        if summary.end_latitude is not None and summary.end_longitude is not None:
-            synthetic_points.append(
-                {
-                    "latitude": float(summary.end_latitude),
-                    "longitude": float(summary.end_longitude),
-                    "timestamp": summary.ended_at.isoformat()
-                    if summary.ended_at
-                    else None,
-                }
-            )
-        points = synthetic_points
+        points = _summary_endpoint_points(summary)
 
-    latitudes = [point["latitude"] for point in points]
-    longitudes = [point["longitude"] for point in points]
+    bounds = dict.fromkeys(("min_latitude", "max_latitude", "min_longitude", "max_longitude"))
+    if points:
+        latitudes = [point["latitude"] for point in points]
+        longitudes = [point["longitude"] for point in points]
+        bounds.update(
+            min_latitude=min(latitudes),
+            max_latitude=max(latitudes),
+            min_longitude=min(longitudes),
+            max_longitude=max(longitudes),
+        )
 
     return {
         "summary": _build_gps_summary_payload(summary),
         "points": points,
-        "bounds": {
-            "min_latitude": min(latitudes) if latitudes else None,
-            "max_latitude": max(latitudes) if latitudes else None,
-            "min_longitude": min(longitudes) if longitudes else None,
-            "max_longitude": max(longitudes) if longitudes else None,
-        },
+        "bounds": bounds,
         "viewer_mode": "track" if len(points) > 2 else "segment",
         "point_count": len(points),
-        "uses_raw_payload": bool(summary.raw_payload_json and len(points) > 2),
+        "uses_raw_payload": len(points) > 2,
     }
 
 

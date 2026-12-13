@@ -12,6 +12,11 @@ from app.modules.operazioni.models.vehicles import Vehicle, VehicleAssignment, V
 from app.schemas.operazioni_analytics import AnomalyItem
 
 
+def _vehicle_plate_label(vehicle: Vehicle | None, fallback: str | None) -> str | None:
+    """Plate number of ``vehicle``, or ``fallback`` when the vehicle is missing or has no plate."""
+    return getattr(vehicle, "plate_number", None) or fallback
+
+
 @dataclass
 class DriverMismatchInputs:
     sessions: Sequence[VehicleUsageSession]
@@ -85,7 +90,7 @@ def driver_mismatch_item(
         severity="high",
         description="Guidatore effettivo non coincide con operatore assegnato al mezzo",
         entity_id=str(session.id),
-        entity_label=getattr(vehicle, "plate_number", None) or str(session.vehicle_id),
+        entity_label=_vehicle_plate_label(vehicle, str(session.vehicle_id)),
         detected_at=session.started_at.isoformat(),
         details={
             "actual_driver": display_name(driver),

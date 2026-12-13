@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -38,7 +38,7 @@ def _base_vehicle_query(
     vehicle_ids: list[UUID] | None = None,
     only_with_autodoc_url: bool = False,
 ) -> Select[tuple[Vehicle]]:
-    query = select(Vehicle).where(Vehicle.is_active == True)
+    query = select(Vehicle).where(Vehicle.is_active == True)  # noqa: E712 - SQL expression
     if vehicle_ids:
         query = query.where(Vehicle.id.in_(vehicle_ids))
     if only_with_autodoc_url:
@@ -48,12 +48,22 @@ def _base_vehicle_query(
 
 def _normalize_started_at(value: datetime) -> datetime:
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _mark_autodoc_job_timed_out(job: WCSyncJob) -> None:
+    job.status = "failed"
+    job.finished_at = datetime.now(UTC)
+    job.records_synced = job.records_synced or 0
+    job.records_skipped = job.records_skipped or 0
+    job.records_errors = max(job.records_errors or 0, 1)
+    message = f"Job AUTODOC marcato come failed: timeout oltre {AUTODOC_STALE_MINUTES} minuti."
+    job.error_detail = f"{job.error_detail}\n{message}" if job.error_detail else message
 
 
 def expire_stale_autodoc_jobs(db: Session) -> None:
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=AUTODOC_STALE_MINUTES)
+    cutoff = datetime.now(UTC) - timedelta(minutes=AUTODOC_STALE_MINUTES)
     jobs = db.scalars(
         select(WCSyncJob).where(
             WCSyncJob.entity == AUTODOC_SYNC_ENTITY,
@@ -65,16 +75,7 @@ def expire_stale_autodoc_jobs(db: Session) -> None:
     for job in jobs:
         if _normalize_started_at(job.started_at) >= cutoff:
             continue
-        job.status = "failed"
-        job.finished_at = datetime.now(timezone.utc)
-        job.records_synced = job.records_synced or 0
-        job.records_skipped = job.records_skipped or 0
-        job.records_errors = max(job.records_errors or 0, 1)
-        job.error_detail = (
-            f"{job.error_detail}\nJob AUTODOC marcato come failed: timeout oltre {AUTODOC_STALE_MINUTES} minuti."
-            if job.error_detail
-            else f"Job AUTODOC marcato come failed: timeout oltre {AUTODOC_STALE_MINUTES} minuti."
-        )
+        _mark_autodoc_job_timed_out(job)
         changed = True
     if changed:
         db.commit()

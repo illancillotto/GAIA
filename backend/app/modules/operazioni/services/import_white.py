@@ -197,29 +197,24 @@ def import_white_reports(
             skipped += 1
             continue
 
-        parent_row: dict[str, Any] | None = None
-        child_rows: list[dict[str, Any]] = []
+        parent: tuple[dict[str, Any], str] | None = None
+        child_events: list[tuple[dict[str, Any], str]] = []
         for row in code_rows:
             base_title, event_type = _extract_base_title_and_event_type(
                 _normalize_cell(row.get("Titolo"))
             )
             if base_title is None:
                 continue
-            if event_type is None and parent_row is None:
-                parent_row = row
-            elif event_type is not None:
-                child_rows.append(row)
+            if event_type is not None:
+                child_events.append((row, event_type))
+            elif parent is None:
+                parent = (row, base_title)
 
-        if parent_row is None:
+        if parent is None:
             errors.append(f"{codice}: riga padre non trovata")
             continue
 
-        parent_title, _ = _extract_base_title_and_event_type(
-            _normalize_cell(parent_row.get("Titolo"))
-        )
-        if parent_title is None:
-            errors.append(f"{codice}: titolo padre mancante")
-            continue
+        parent_row, parent_title = parent
 
         category = _get_or_create_category(
             db,
@@ -297,13 +292,7 @@ def import_white_reports(
         db.add(imported_event)
         total_events_created += 1
 
-        for child_row in child_rows:
-            _, event_type = _extract_base_title_and_event_type(
-                _normalize_cell(child_row.get("Titolo"))
-            )
-            if event_type is None:
-                continue
-
+        for child_row, event_type in child_events:
             event = InternalCaseEvent(
                 internal_case_id=case.id,
                 event_type=event_type,
