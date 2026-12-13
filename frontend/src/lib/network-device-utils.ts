@@ -50,6 +50,10 @@ export function getDeviceReferenceLabel(device: DeviceLike | ScanDeviceLike): st
   return device.resolved_label || device.display_name || device.hostname || null;
 }
 
+export function getDeviceDisplayLabel(device: Pick<NetworkDevice, "ip_address" | "resolved_label" | "display_name" | "hostname">): string {
+  return device.resolved_label || device.display_name || device.hostname || device.ip_address;
+}
+
 export function formatIpWithReference(device: DeviceLike | ScanDeviceLike): string {
   const reference = getDeviceReferenceLabel(device);
   if (reference && reference !== device.ip_address) {
