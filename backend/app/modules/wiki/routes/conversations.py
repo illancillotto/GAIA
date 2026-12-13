@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime
 from urllib.parse import quote
-from datetime import datetime, date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -16,14 +16,14 @@ from app.modules.wiki.schemas import (
     WikiConversationFlagUpdate,
     WikiConversationGovernanceConfigRead,
     WikiConversationGovernanceConfigUpdate,
-    WikiConversationMetricsBackfillRequest,
-    WikiConversationMetricsBackfillJobRead,
-    WikiConversationMetricsBackfillJobListResponse,
-    WikiConversationMetricsBackfillJobChainRead,
     WikiConversationMetricsBackfillJobChainDetailRead,
     WikiConversationMetricsBackfillJobChainListResponse,
+    WikiConversationMetricsBackfillJobChainRead,
     WikiConversationMetricsBackfillJobChainSummaryRead,
+    WikiConversationMetricsBackfillJobListResponse,
     WikiConversationMetricsBackfillJobPruneResponse,
+    WikiConversationMetricsBackfillJobRead,
+    WikiConversationMetricsBackfillRequest,
     WikiConversationMetricsSeriesPointRead,
     WikiConversationMetricsSeriesResponse,
     WikiConversationMetricsSummaryRead,
@@ -32,27 +32,30 @@ from app.modules.wiki.schemas import (
     WikiConversationSummaryRead,
     WikiConversationUpdate,
 )
-from app.modules.wiki.services.accessi_read_models import get_nas_user_read_model, get_share_read_model
-from app.modules.wiki.services.conversation_governance import (
-    get_or_create_wiki_conversation_governance_config,
-    update_wiki_conversation_governance_config,
+from app.modules.wiki.services.accessi_read_models import (
+    get_nas_user_read_model,
+    get_share_read_model,
 )
 from app.modules.wiki.services.conversation_backfill_jobs import (
     clear_wiki_conversation_metrics_backfill_job_history,
     create_wiki_conversation_metrics_backfill_job,
     get_latest_wiki_conversation_metrics_backfill_job,
-    get_wiki_conversation_metrics_backfill_job_chain,
     get_wiki_conversation_metrics_backfill_job,
+    get_wiki_conversation_metrics_backfill_job_chain,
     list_wiki_conversation_metrics_backfill_job_chains,
     list_wiki_conversation_metrics_backfill_jobs,
     retry_wiki_conversation_metrics_backfill_job,
     summarize_wiki_conversation_metrics_backfill_job_chains,
 )
+from app.modules.wiki.services.conversation_governance import (
+    get_or_create_wiki_conversation_governance_config,
+    update_wiki_conversation_governance_config,
+)
 from app.modules.wiki.services.conversation_metrics import (
     get_wiki_conversation_metrics_series,
     get_wiki_conversation_metrics_summary,
-    refresh_wiki_conversation_daily_metrics,
     refresh_recent_wiki_conversation_daily_metrics,
+    refresh_wiki_conversation_daily_metrics,
 )
 from app.modules.wiki.services.conversations import (
     flag_wiki_conversation,
@@ -61,7 +64,9 @@ from app.modules.wiki.services.conversations import (
     summarize_wiki_conversations,
     update_wiki_conversation,
 )
-from app.modules.wiki.services.ruolo_utenze_read_models import get_ruolo_subject_by_reference_read_model
+from app.modules.wiki.services.ruolo_utenze_read_models import (
+    get_ruolo_subject_by_reference_read_model,
+)
 
 router = APIRouter(tags=["Wiki"])
 
@@ -133,6 +138,22 @@ def _serialize_backfill_job_chain_read(job: object) -> WikiConversationMetricsBa
     )
 
 
+def _nas_control_context_link(
+    payload: dict[str, object] | None, section: str, term: str, kind: str
+) -> WikiConversationContextLinkRead:
+    if payload is not None:
+        return WikiConversationContextLinkRead(
+            href=f"/nas-control/{section}/{payload['id']}",
+            resolved=True,
+            resolution_kind=kind,
+        )
+    return WikiConversationContextLinkRead(
+        href=f"/nas-control/{section}?q={quote(term)}",
+        resolved=False,
+        resolution_kind=f"{kind}_search",
+    )
+
+
 @router.get("/conversations/context-link", response_model=WikiConversationContextLinkRead)
 def resolve_conversation_context_link(
     entity_key: str | None = Query(None),
@@ -145,32 +166,12 @@ def resolve_conversation_context_link(
             username = entity_key.replace("accessi.nas-users.", "")
             if username != "lookup":
                 payload = get_nas_user_read_model(db, current_user, username)
-                if payload is not None:
-                    return WikiConversationContextLinkRead(
-                        href=f"/nas-control/users/{payload['id']}",
-                        resolved=True,
-                        resolution_kind="nas_user",
-                    )
-                return WikiConversationContextLinkRead(
-                    href=f"/nas-control/users?q={quote(username)}",
-                    resolved=False,
-                    resolution_kind="nas_user_search",
-                )
-        if entity_key.startswith("accessi.shares.") or entity_key.startswith("accessi.share."):
+                return _nas_control_context_link(payload, "users", username, "nas_user")
+        if entity_key.startswith(("accessi.shares.", "accessi.share.")):
             share_name = entity_key.split(".", 2)[2]
             if share_name != "lookup":
                 payload = get_share_read_model(db, current_user, share_name)
-                if payload is not None:
-                    return WikiConversationContextLinkRead(
-                        href=f"/nas-control/shares/{payload['id']}",
-                        resolved=True,
-                        resolution_kind="share",
-                    )
-                return WikiConversationContextLinkRead(
-                    href=f"/nas-control/shares?q={quote(share_name)}",
-                    resolved=False,
-                    resolution_kind="share_search",
-                )
+                return _nas_control_context_link(payload, "shares", share_name, "share")
         if entity_key.startswith("ruolo.subjects."):
             subject_ref = entity_key.replace("ruolo.subjects.", "")
             if subject_ref != "lookup":

@@ -5,7 +5,11 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
-from app.modules.operazioni.models.activities import ActivityApproval, ActivityCatalog, OperatorActivity
+from app.modules.operazioni.models.activities import (
+    ActivityApproval,
+    ActivityCatalog,
+    OperatorActivity,
+)
 from app.modules.operazioni.models.organizational import Team
 from app.modules.operazioni.models.vehicles import (
     FleetUnresolvedTransaction,
@@ -29,6 +33,7 @@ from app.modules.wiki.services.logic_catalog import (
     CATALOG_OPERAZIONI_USAGE_SESSION_STATUS,
 )
 from app.modules.wiki.services.response_composer import build_logic_response
+
 
 # moved verbatim from system_logic_operazioni.py
 def explain_operazioni_case_status(db: Session, current_user: ApplicationUser, case_id: UUID) -> WikiChatResponse:

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
@@ -11,7 +13,13 @@ from app.modules.wiki.services.system_logic import (
     explain_operazioni_mobile_sync_flow,
     explain_operazioni_storage_alert_level,
 )
-from app.modules.wiki.services.tool_registry_common import WikiToolDefinition, contains_any, has_uuid, parse_uuid, score_terms
+from app.modules.wiki.services.tool_registry_common import (
+    WikiToolDefinition,
+    contains_any,
+    has_uuid,
+    parse_uuid,
+    score_terms,
+)
 
 
 def _match_operazioni_storage_summary(question: str) -> int:
@@ -135,10 +143,17 @@ def _operazioni_mobile_sync_status(db: Session, current_user: ApplicationUser, q
     )
 
 
-def _operazioni_autodoc_sync_status(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
-    from app.modules.operazioni.services.autodoc_sync import get_latest_autodoc_sync_job, serialize_autodoc_sync_job
+def _autodoc_records_summary(payload: dict[str, Any]) -> str:
+    return (
+        f"synced {payload['records_synced'] or 0}, skip {payload['records_skipped'] or 0}, "
+        f"errori {payload['records_errors'] or 0}."
+    )
 
-    job = get_latest_autodoc_sync_job(db)
+
+def _operazioni_autodoc_sync_status(db: Session, current_user: ApplicationUser, question: str) -> WikiChatResponse:
+    from app.modules.operazioni.services import autodoc_sync
+
+    job = autodoc_sync.get_latest_autodoc_sync_job(db)
     if job is None:
         return build_live_data_response(
             answer="Non risultano job AUTODOC Operazioni eseguiti o in coda.",
@@ -149,11 +164,11 @@ def _operazioni_autodoc_sync_status(db: Session, current_user: ApplicationUser, 
             payload={"job": None},
         )
 
-    payload = serialize_autodoc_sync_job(job).model_dump(mode="json")
+    payload = autodoc_sync.serialize_autodoc_sync_job(job).model_dump(mode="json")
     answer = (
         "Stato sync AUTODOC Operazioni: "
         f"job {payload['job_id']}, stato {payload['status']}, "
-        f"synced {payload['records_synced'] or 0}, skip {payload['records_skipped'] or 0}, errori {payload['records_errors'] or 0}."
+        f"{_autodoc_records_summary(payload)}"
     )
     excerpt = (
         f"AUTODOC job {payload['job_id']}, status {payload['status']}, "
@@ -217,8 +232,7 @@ def _find_operazioni_autodoc_sync_job_by_id(db: Session, current_user: Applicati
     payload = serialize_autodoc_sync_job(job).model_dump(mode="json")
     answer = (
         "Lookup job AUTODOC Operazioni: "
-        f"stato {payload['status']}, synced {payload['records_synced'] or 0}, "
-        f"skip {payload['records_skipped'] or 0}, errori {payload['records_errors'] or 0}."
+        f"stato {payload['status']}, {_autodoc_records_summary(payload)}"
     )
     excerpt = (
         f"AUTODOC job {payload['job_id']}, status {payload['status']}, "

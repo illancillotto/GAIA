@@ -48,28 +48,18 @@ def assess_conversation_review(
     if status == "resolved":
         return WikiConversationReviewAssessment(needs_review=False, review_reason=None, review_score=0)
 
-    review_reason: str | None = None
-    if signals.manual_flag:
-        review_reason = "manual_flag"
-    elif signals.denied_count > 0:
-        review_reason = "denied_present"
-    elif signals.fallback_count >= config.fallback_heavy_threshold:
-        review_reason = "fallback_heavy"
-    elif signals.consecutive_no_match_count >= config.no_match_repeated_threshold:
-        review_reason = "no_match_repeated"
-    elif signals.avg_latency_ms >= config.high_latency_ms_threshold:
-        review_reason = "high_latency"
-
-    if review_reason is None:
+    review_rules = (
+        ("manual_flag", signals.manual_flag, 90),
+        ("denied_present", signals.denied_count > 0, 80),
+        ("fallback_heavy", signals.fallback_count >= config.fallback_heavy_threshold, 60),
+        ("no_match_repeated", signals.consecutive_no_match_count >= config.no_match_repeated_threshold, 50),
+        ("high_latency", signals.avg_latency_ms >= config.high_latency_ms_threshold, 40),
+    )
+    matched_rule = next(((reason, score) for reason, triggered, score in review_rules if triggered), None)
+    if matched_rule is None:
         return WikiConversationReviewAssessment(needs_review=False, review_reason=None, review_score=0)
 
+    review_reason, reason_score = matched_rule
     priority_score = {"high": 300, "medium": 200, "low": 100}.get(priority, 200)
-    reason_score = {
-        "manual_flag": 90,
-        "denied_present": 80,
-        "fallback_heavy": 60,
-        "no_match_repeated": 50,
-        "high_latency": 40,
-    }.get(review_reason, 0)
     score = priority_score + reason_score + signals.denied_count * 10 + signals.fallback_count * 5 + signals.no_match_count * 3
     return WikiConversationReviewAssessment(needs_review=True, review_reason=review_reason, review_score=score)

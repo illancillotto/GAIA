@@ -56,10 +56,10 @@ def seed_database(path: Path, seed: str) -> dict:
             connection.executescript(Path(__file__).with_name("schema.sql").read_text())
             for table in TABLES:
                 columns = list(data[table][0])
-                statement = f"INSERT INTO {table} ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})"
-                connection.executemany(
-                    statement, [tuple(row[column] for column in columns) for row in data[table]]
+                statement = (
+                    f"INSERT INTO {table} ({','.join(columns)}) VALUES (:{',:'.join(columns)})"
                 )
+                connection.executemany(statement, data[table])
             connection.execute(
                 "INSERT INTO dataset_manifest VALUES (1, ?, ?, ?, ?, ?, ?)",
                 (

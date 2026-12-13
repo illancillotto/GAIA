@@ -5,9 +5,20 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
-from app.modules.riordino.enums import AppealStatus, IssueSeverity, StepStatus, PracticeStatus
+from app.modules.riordino.enums import AppealStatus, IssueSeverity, PracticeStatus, StepStatus
 from app.modules.wiki.schemas import WikiChatResponse
 from app.modules.wiki.services.response_composer import build_logic_response
+
+_PRACTICE_STATUS_RULES = {
+    PracticeStatus.draft.value: "La pratica e ancora in bozza: il workflow non e stato ancora avviato.",
+    PracticeStatus.open.value: "La pratica e aperta: almeno una fase o uno step operativo e in lavorazione.",
+    PracticeStatus.in_review.value: "La pratica e in review: la fase 1 risulta completata e il workflow e passato alla fase 2.",
+    PracticeStatus.blocked.value: "La pratica risulta bloccata da issue blocking o da vincoli workflow non ancora risolti.",
+    PracticeStatus.completed.value: "La pratica e completata: non ci sono issue o appeal aperti e la fase finale e chiusa.",
+    PracticeStatus.archived.value: "La pratica e archiviata: il workflow e terminato e la pratica e stata portata fuori dal ciclo operativo.",
+    None: "Lo stato pratica deriva dalla combinazione di fase corrente, step completati e vincoli aperti.",
+}
+_PRE_BLOCK = {PracticeStatus.draft.value, PracticeStatus.open.value, PracticeStatus.in_review.value}
 
 
 def explain_riordino_practice_state(db: Session, current_user: ApplicationUser, practice_id: UUID) -> WikiChatResponse:
@@ -21,22 +32,11 @@ def explain_riordino_practice_state(db: Session, current_user: ApplicationUser, 
     ]
     blocking_issues = [issue for issue in practice.issues if issue.severity == IssueSeverity.blocking.value and issue.status != "closed"]
     open_appeals = [appeal for appeal in practice.appeals if appeal.status in {AppealStatus.open.value, AppealStatus.under_review.value}]
-    current_phase = next((phase for phase in practice.phases if phase.phase_code == practice.current_phase), None)
+    current_phase_status = next((phase.status for phase in practice.phases if phase.phase_code == practice.current_phase), None)
 
-    if practice.status == PracticeStatus.draft.value:
-        rule = "La pratica e ancora in bozza: il workflow non e stato ancora avviato."
-    elif practice.status == PracticeStatus.open.value:
-        rule = "La pratica e aperta: almeno una fase o uno step operativo e in lavorazione."
-    elif practice.status == PracticeStatus.in_review.value:
-        rule = "La pratica e in review: la fase 1 risulta completata e il workflow e passato alla fase 2."
-    elif practice.status == PracticeStatus.blocked.value or blocking_issues:
-        rule = "La pratica risulta bloccata da issue blocking o da vincoli workflow non ancora risolti."
-    elif practice.status == PracticeStatus.completed.value:
-        rule = "La pratica e completata: non ci sono issue o appeal aperti e la fase finale e chiusa."
-    elif practice.status == PracticeStatus.archived.value:
-        rule = "La pratica e archiviata: il workflow e terminato e la pratica e stata portata fuori dal ciclo operativo."
-    else:
-        rule = "Lo stato pratica deriva dalla combinazione di fase corrente, step completati e vincoli aperti."
+    rule = _PRACTICE_STATUS_RULES.get(practice.status, _PRACTICE_STATUS_RULES[None])
+    if blocking_issues and practice.status not in _PRE_BLOCK:
+        rule = _PRACTICE_STATUS_RULES[PracticeStatus.blocked.value]
 
     answer = (
         f"La pratica {practice.code} e nello stato {practice.status} in {practice.current_phase}. "
@@ -53,7 +53,7 @@ def explain_riordino_practice_state(db: Session, current_user: ApplicationUser, 
         "practice_code": practice.code,
         "status": practice.status,
         "current_phase": practice.current_phase,
-        "current_phase_status": current_phase.status if current_phase is not None else None,
+        "current_phase_status": current_phase_status,
         "required_open_steps": [{"code": step.code, "title": step.title, "status": step.status} for step in required_open_steps[:5]],
         "blocking_issues": [{"id": str(issue.id), "title": issue.title, "status": issue.status} for issue in blocking_issues[:5]],
         "open_appeals": [{"id": str(appeal.id), "status": appeal.status} for appeal in open_appeals[:5]],

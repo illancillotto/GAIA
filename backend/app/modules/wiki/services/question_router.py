@@ -13,7 +13,11 @@ from app.modules.wiki.services.guardrails import (
     preflight_capability_guardrail,
 )
 from app.modules.wiki.services.intent_classifier import classify_intent
-from app.modules.wiki.services.semantic_router import WikiSemanticRoute, extract_task_slots, infer_task_type
+from app.modules.wiki.services.semantic_router import (
+    WikiSemanticRoute,
+    extract_task_slots,
+    infer_task_type,
+)
 
 _NON_LATIN_RE = re.compile(r"[^\u0000-\u024F\s]")
 _ENGLISH_HINTS = (
@@ -24,6 +28,16 @@ _ENGLISH_HINTS = (
     "find ",
     "details",
     "current status",
+)
+
+# Ordine significativo: il primo predicato che corrisponde decide la rotta.
+_FAST_DOCS_ROUTES = (
+    (is_greeting_message, "greeting", "greeting"),
+    (is_page_intro_request, "page_intro", "page_intro"),
+    (is_module_overview_request, "module_overview", "module_overview"),
+    (is_platform_overview_request, "platform_overview", "platform_overview"),
+    (is_navigation_help_request, "navigation_help", "navigation_help"),
+    (is_short_generic_request, "clarification", "clarification_needed"),
 )
 
 
@@ -68,78 +82,14 @@ def route_wiki_question_fast(question: str) -> WikiSemanticRoute | None:
     if any(hint in lower_question for hint in _ENGLISH_HINTS):
         return None
 
-    if is_greeting_message(normalized):
-        task_type = "greeting"
+    fast_route = next((route for route in _FAST_DOCS_ROUTES if route[0](normalized)), None)
+    if fast_route is not None:
+        _, task_type, capability = fast_route
         return WikiSemanticRoute(
             language="it",
             normalized_query=normalized,
             intent="docs_only",
-            capability="greeting",
-            module_hint=extract_requested_module(normalized),
-            user_reply=None,
-            task_type=task_type,
-            extracted_slots=extract_task_slots(normalized, task_type),
-        )
-
-    if is_page_intro_request(normalized):
-        task_type = "page_intro"
-        return WikiSemanticRoute(
-            language="it",
-            normalized_query=normalized,
-            intent="docs_only",
-            capability="page_intro",
-            module_hint=extract_requested_module(normalized),
-            user_reply=None,
-            task_type=task_type,
-            extracted_slots=extract_task_slots(normalized, task_type),
-        )
-
-    if is_module_overview_request(normalized):
-        task_type = "module_overview"
-        return WikiSemanticRoute(
-            language="it",
-            normalized_query=normalized,
-            intent="docs_only",
-            capability="module_overview",
-            module_hint=extract_requested_module(normalized),
-            user_reply=None,
-            task_type=task_type,
-            extracted_slots=extract_task_slots(normalized, task_type),
-        )
-
-    if is_platform_overview_request(normalized):
-        task_type = "platform_overview"
-        return WikiSemanticRoute(
-            language="it",
-            normalized_query=normalized,
-            intent="docs_only",
-            capability="platform_overview",
-            module_hint=extract_requested_module(normalized),
-            user_reply=None,
-            task_type=task_type,
-            extracted_slots=extract_task_slots(normalized, task_type),
-        )
-
-    if is_navigation_help_request(normalized):
-        task_type = "navigation_help"
-        return WikiSemanticRoute(
-            language="it",
-            normalized_query=normalized,
-            intent="docs_only",
-            capability="navigation_help",
-            module_hint=extract_requested_module(normalized),
-            user_reply=None,
-            task_type=task_type,
-            extracted_slots=extract_task_slots(normalized, task_type),
-        )
-
-    if is_short_generic_request(normalized):
-        task_type = "clarification"
-        return WikiSemanticRoute(
-            language="it",
-            normalized_query=normalized,
-            intent="docs_only",
-            capability="clarification_needed",
+            capability=capability,
             module_hint=extract_requested_module(normalized),
             user_reply=None,
             task_type=task_type,
@@ -157,18 +107,7 @@ def route_wiki_question_fast(question: str) -> WikiSemanticRoute | None:
         intent=intent,
         module_hint=module_hint,
     )
-    if intent == "docs_only":
-        return WikiSemanticRoute(
-            language="it",
-            normalized_query=normalized,
-            intent="docs_only",
-            capability="docs_supported",
-            module_hint=module_hint,
-            user_reply=None,
-            task_type=task_type,
-            extracted_slots=extract_task_slots(normalized, task_type),
-        )
-    if module_hint is None:
+    if intent != "docs_only" and module_hint is None:
         return None
     return WikiSemanticRoute(
         language="it",
