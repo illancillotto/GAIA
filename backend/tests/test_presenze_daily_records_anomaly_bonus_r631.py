@@ -20,6 +20,8 @@ from app.modules.presenze.models import (
     PresenzeImportJob,
 )
 from app.modules.presenze.router.helpers import daily_records as dr
+from app.modules.presenze.services import operai_daily_policy
+from app.modules.presenze.services.gate_mobile_payloads import presenze_extra_minutes
 
 RECORD_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 COLLABORATOR_ID = uuid.UUID("00000000-0000-0000-0000-0000000000c1")
@@ -178,17 +180,21 @@ def test_accounted_anomaly_items_apply_effective_extra_values(
         return {COLLABORATOR_ID: collaborator}
 
     monkeypatch.setattr(dr, "_build_collaborator_snapshot_map", fake_snapshot_map)
+    classifications = {
+        first.id: SimpleNamespace(key=first.id, extra_minutes=None, recognized_minutes=None),
+        second.id: SimpleNamespace(key=second.id, extra_minutes=None, recognized_minutes=None),
+    }
     monkeypatch.setattr(
         dr,
         "_build_classification_map",
-        lambda _db, records: {record.id: record.id for record in records},
+        lambda _db, records: {record.id: classifications[record.id] for record in records},
     )
     extra_values = {
         first.id: {"ordinary_minutes": 360, "effective_extra_minutes": 75},
         second.id: {"effective_extra_minutes": None},
     }
     monkeypatch.setattr(
-        dr, "effective_extra_values", lambda record, classification: extra_values[classification]
+        dr, "gate_values", lambda record, classification: extra_values[classification.key]
     )
 
     items = dr._serialize_accounted_anomaly_items(None, [first, second])
@@ -201,6 +207,39 @@ def test_accounted_anomaly_items_apply_effective_extra_values(
         (first.id, 360, 75, "Consorzio"),
         (second.id, 100, 0, "Consorzio"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("classification", "imported_extra", "expected"),
+    [
+        # Reconstructed extra minutes larger than the imported value win, as on GaTe.
+        (SimpleNamespace(extra_minutes=90, recognized_minutes=None), 30, 90),
+        (SimpleNamespace(extra_minutes=10, recognized_minutes=None), 30, 30),
+        # Recognized minutes: the classification decides, even when lower.
+        (SimpleNamespace(extra_minutes=15, recognized_minutes=480), 30, 15),
+        # Attested shift overtime keeps the imported value.
+        (SimpleNamespace(extra_minutes=90, recognized_minutes=None, shift_overtime_attested=True), 30, 30),
+    ],
+)
+def test_accounted_anomaly_items_match_gate_extra_minutes(
+    monkeypatch: pytest.MonkeyPatch, classification, imported_extra: int, expected: int
+) -> None:
+    monkeypatch.setattr(dr, "_daily_record_detail", lambda record: record.detail)
+    record = _anomaly_record()
+    monkeypatch.setattr(dr, "_build_collaborator_snapshot_map", lambda _db, ids: {})
+    monkeypatch.setattr(dr, "_build_classification_map", lambda _db, records: {record.id: classification})
+    monkeypatch.setattr(
+        operai_daily_policy,
+        "effective_extra_values",
+        lambda _record, _classification: {"effective_extra_minutes": imported_extra},
+    )
+
+    [item] = dr._serialize_accounted_anomaly_items(None, [record])
+
+    assert item.effective_extra_minutes == expected
+    assert item.effective_extra_minutes == presenze_extra_minutes(
+        SimpleNamespace(effective_extra_minutes=imported_extra), classification
+    )
 
 
 @pytest.fixture

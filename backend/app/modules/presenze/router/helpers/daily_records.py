@@ -37,7 +37,7 @@ from app.modules.presenze.services.daily_details import (
     normalized_daily_detail,
 )
 from app.modules.presenze.services.meal_vouchers import meal_voucher_values
-from app.modules.presenze.services.operai_daily_policy import effective_extra_values
+from app.modules.presenze.services.operai_daily_policy import effective_extra_values, gate_values
 from app.modules.presenze.services.operational_quality import (
     build_daily_operational_quality,
     complete_punch_minutes,
@@ -316,7 +316,7 @@ def _serialize_accounted_anomaly_items(db: Session, records: list[PresenzeDailyR
     for record in records:
         item = _serialize_anomaly_list_item(record, collaborator_map=collaborators)
         classification = classifications[record.id]
-        values = effective_extra_values(record, classification)
+        values = gate_values(record, classification)
         items.append(item.model_copy(update={
             "ordinary_minutes": values.get("ordinary_minutes", item.ordinary_minutes),
             "effective_extra_minutes": values["effective_extra_minutes"] or 0,
