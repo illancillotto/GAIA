@@ -219,6 +219,40 @@ describe("DistrettoGisPreview", () => {
     ).toBeInTheDocument();
   });
 
+  test("renders the focus error banner with the full fallback notice", async () => {
+    mocks.catastoGetDistrettoGeojson.mockRejectedValueOnce(new Error("GeoJSON non disponibile"));
+
+    render(<DistrettoGisPreview distretto={distretto} kpi={kpi} />);
+
+    const banner = await screen.findByText(
+      "GeoJSON non disponibile. La mappa resta disponibile, ma potrebbe aprirsi sul perimetro generale.",
+    );
+    expect(banner.tagName).toBe("DIV");
+    expect(banner).toHaveClass("border-t", "border-amber-100", "bg-amber-50", "px-5", "py-3", "text-sm", "text-amber-800");
+    expect(banner.parentElement?.tagName).toBe("SECTION");
+    expect(banner.parentElement?.lastElementChild).toBe(banner);
+  });
+
+  test("does not render the focus error banner when the geometry loads", async () => {
+    render(<DistrettoGisPreview distretto={distretto} kpi={kpi} />);
+
+    await waitFor(() => expect(mocks.mapProps.at(-1)?.focusGeojson).not.toBeNull());
+    expect(screen.queryByText(/La mappa resta disponibile/)).not.toBeInTheDocument();
+  });
+
+  test.each(["8", "08"])("passes num_distretto %s through without normalization", async (numDistretto) => {
+    render(<DistrettoGisPreview distretto={{ ...distretto, num_distretto: numDistretto }} kpi={kpi} />);
+
+    await waitFor(() => expect(mocks.mapProps.at(-1)?.focusGeojson).not.toBeNull());
+    const props = mocks.mapProps.at(-1);
+    expect(props?.filters).toEqual({ num_distretto: numDistretto });
+    expect((props?.mapLayers as { distretto: string }).distretto).toBe(numDistretto);
+    expect(
+      (props?.overlayLayers as Array<{ name: string }>).map((layer) => layer.name),
+    ).toEqual([`Particelle distretto ${numDistretto}`, `Distretto ${numDistretto}`]);
+    expect(screen.getByText(`Particelle del distretto ${numDistretto}`)).toBeInTheDocument();
+  });
+
   test("does not request focus geometry without an auth token", () => {
     mocks.getStoredAccessToken.mockReturnValueOnce(null);
 

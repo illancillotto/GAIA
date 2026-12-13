@@ -29,3 +29,11 @@ export function getPermissionLevel(permission: Pick<EffectivePermission, "can_re
 export function errorMessageOr(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
+
+export function optionalNumberText(value: number | null | undefined): string | null {
+  return value != null ? String(value) : null;
+}
+
+export function surfaceMqText(parcel: { superficie_mq?: number | null; superficie_grafica_mq?: number | null }): string {
+  return (parcel.superficie_mq ?? parcel.superficie_grafica_mq)?.toLocaleString("it-IT") ?? "-";
+}

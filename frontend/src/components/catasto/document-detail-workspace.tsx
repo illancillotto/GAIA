@@ -10,7 +10,7 @@ import { DocumentIcon, FolderIcon } from "@/components/ui/icons";
 import { downloadCatastoDocumentBlob, getCatastoDocument } from "@/lib/api";
 import { catastoListParticelle } from "@/lib/api/catasto";
 import { getStoredAccessToken } from "@/lib/auth";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { CatastoDocument } from "@/types/api";
 import type { CatAnagraficaMatch, CatParticella } from "@/types/catasto";
 
@@ -253,7 +253,7 @@ function useCatastoDocumentPreview(documentId: string) {
         setError(null);
       } catch (loadError) {
         if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : "Errore caricamento documento");
+          setError(errorMessageOr(loadError, "Errore caricamento documento"));
         }
       }
     }
@@ -285,7 +285,7 @@ function useCatastoDocumentPreview(documentId: string) {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setError(null);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore download documento");
+      setError(errorMessageOr(downloadError, "Errore download documento"));
     } finally {
       setDownloadBusy(false);
     }

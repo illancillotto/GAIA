@@ -6,19 +6,17 @@ export function formatHaFromMq(value: string | number): string {
   return new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(ha);
 }
 
+const RESOLUTION_LABELS: ReadonlyMap<string, string> = new Map([
+  ["swapped_arborea_terralba", "Comune corretto da GAIA (Arborea/Terralba)"],
+  ["source_match", "Comune sorgente confermato"],
+  ["resolved_from_particella", "Comune risolto dalla particella GAIA"],
+  ["source_only", "Solo sorgente Capacitas"],
+]);
+
 export function renderResolutionLabel(mode: string | null | undefined): string {
-  switch (mode) {
-    case "swapped_arborea_terralba":
-      return "Comune corretto da GAIA (Arborea/Terralba)";
-    case "source_match":
-      return "Comune sorgente confermato";
-    case "resolved_from_particella":
-      return "Comune risolto dalla particella GAIA";
-    case "source_only":
-      return "Solo sorgente Capacitas";
-    default:
-      return mode ?? "—";
-  }
+  if (mode == null) return "—";
+  const label = RESOLUTION_LABELS.get(mode);
+  return label === undefined ? mode : label;
 }
 
 export function formatDateTime(value: string | null | undefined): string {

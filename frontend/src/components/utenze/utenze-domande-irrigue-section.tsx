@@ -9,9 +9,24 @@ import {
   ModuleWorkspaceNoticeCard,
 } from "@/components/layout/module-workspace-hero";
 import { DocumentIcon, GridIcon } from "@/components/ui/icons";
+import {
+  DomandaIrriguaCard,
+  domandaActivityDate,
+  formatDomandaArea,
+  parseDomandaDecimal,
+} from "@/components/utenze/utenze-domanda-irrigua-card";
 import { listSubjectDomandeIrrigue } from "@/lib/catasto-domande-irrigue-subject-api";
 import { formatDateTime } from "@/lib/presentation";
-import type { CatDomandaIrrigua, CatDomandaIrriguaParticella, CatDomandeIrrigueListResponse } from "@/types/catasto";
+import type { CatDomandaIrrigua, CatDomandeIrrigueListResponse } from "@/types/catasto";
+
+export {
+  contextLabel,
+  detailKey,
+  domandaStatusClassName,
+  formatDomandaArea,
+  formatDomandaMoney,
+  parseDomandaDecimal,
+} from "@/components/utenze/utenze-domanda-irrigua-card";
 
 type Props = {
   subjectId: string;
@@ -32,42 +47,37 @@ type SubjectDomandeIrrigueSummary = {
 
 const SUBJECT_DOMANDE_LIMIT = 120;
 
-export function parseDomandaDecimal(value: string | null | undefined): number | null {
-  if (value == null || value === "") return null;
-  const parsed = Number(value.replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : null;
-}
+const UTENZA_COPY = {
+  loading: "Caricamento domande irrigue dell'utenza...",
+  empty: "Nessuna domanda irrigua importata risulta collegata a questa utenza.",
+  title: "Domande irrigue Capacitas dell'utenza",
+  description: "Domande collegate alla specifica utenza consortile tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato.",
+};
 
-export function formatDomandaArea(value: string | number | null | undefined): string {
-  const parsed = typeof value === "number" ? value : parseDomandaDecimal(value);
-  if (parsed == null) return "-";
-  return `${parsed.toLocaleString("it-IT", { maximumFractionDigits: 2 })} mq`;
-}
+const SUBJECT_COPY: typeof UTENZA_COPY = {
+  loading: "Caricamento domande irrigue del soggetto...",
+  empty: "Nessuna domanda irrigua importata risulta collegata a questo soggetto.",
+  title: "Domande irrigue Capacitas",
+  description: "Domande collegate al soggetto GAIA tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato.",
+};
 
-export function formatDomandaMoney(value: string | null | undefined): string {
-  const parsed = parseDomandaDecimal(value);
-  if (parsed == null) return "-";
-  return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(parsed);
-}
+type DomandaAreaTotalField = "tot_sup_irr_mq" | "tot_sup_richiesta_mq" | "tot_sup_bonus_mq" | "tot_sup_malus_mq";
 
-export function domandaStatusClassName(status: string | null): string {
-  const normalized = (status ?? "").toLowerCase();
-  if (normalized.includes("apert") || normalized.includes("aggiornat")) return "bg-emerald-50 text-emerald-700 ring-emerald-200";
-  if (normalized.includes("rettificat")) return "bg-amber-50 text-amber-700 ring-amber-200";
-  if (normalized.includes("annull") || normalized.includes("chius")) return "bg-slate-50 text-slate-600 ring-slate-200";
-  return "bg-sky-50 text-sky-700 ring-sky-200";
+function sumDomandaArea(items: CatDomandaIrrigua[], field: DomandaAreaTotalField): number | null {
+  let total = 0;
+  let hasValue = false;
+  for (const domanda of items) {
+    const value = parseDomandaDecimal(domanda[field]);
+    if (value != null) {
+      hasValue = true;
+      total += value;
+    }
+  }
+  return hasValue ? total : null;
 }
 
 export function summarizeSubjectDomandeIrrigue(items: CatDomandaIrrigua[]): SubjectDomandeIrrigueSummary {
   let particelleCount = 0;
-  let totalSupIrrMq = 0;
-  let totalSupRichiestaMq = 0;
-  let totalBonusMq = 0;
-  let totalMalusMq = 0;
-  let hasSupIrr = false;
-  let hasSupRichiesta = false;
-  let hasBonus = false;
-  let hasMalus = false;
   let latestTimestamp = 0;
   const years = new Set<number>();
 
@@ -75,31 +85,7 @@ export function summarizeSubjectDomandeIrrigue(items: CatDomandaIrrigua[]): Subj
     particelleCount += domanda.particelle.length;
     years.add(domanda.anno);
 
-    const supIrr = parseDomandaDecimal(domanda.tot_sup_irr_mq);
-    if (supIrr != null) {
-      hasSupIrr = true;
-      totalSupIrrMq += supIrr;
-    }
-
-    const supRichiesta = parseDomandaDecimal(domanda.tot_sup_richiesta_mq);
-    if (supRichiesta != null) {
-      hasSupRichiesta = true;
-      totalSupRichiestaMq += supRichiesta;
-    }
-
-    const bonus = parseDomandaDecimal(domanda.tot_sup_bonus_mq);
-    if (bonus != null) {
-      hasBonus = true;
-      totalBonusMq += bonus;
-    }
-
-    const malus = parseDomandaDecimal(domanda.tot_sup_malus_mq);
-    if (malus != null) {
-      hasMalus = true;
-      totalMalusMq += malus;
-    }
-
-    const activityDate = domanda.data_agg ?? domanda.data_rett ?? domanda.data_ins;
+    const activityDate = domandaActivityDate(domanda);
     if (activityDate) {
       const timestamp = new Date(activityDate).getTime();
       if (Number.isFinite(timestamp) && timestamp > latestTimestamp) {
@@ -111,10 +97,10 @@ export function summarizeSubjectDomandeIrrigue(items: CatDomandaIrrigua[]): Subj
   return {
     domandeCount: items.length,
     particelleCount,
-    totalSupIrrMq: hasSupIrr ? totalSupIrrMq : null,
-    totalSupRichiestaMq: hasSupRichiesta ? totalSupRichiestaMq : null,
-    totalBonusMq: hasBonus ? totalBonusMq : null,
-    totalMalusMq: hasMalus ? totalMalusMq : null,
+    totalSupIrrMq: sumDomandaArea(items, "tot_sup_irr_mq"),
+    totalSupRichiestaMq: sumDomandaArea(items, "tot_sup_richiesta_mq"),
+    totalBonusMq: sumDomandaArea(items, "tot_sup_bonus_mq"),
+    totalMalusMq: sumDomandaArea(items, "tot_sup_malus_mq"),
     availableYears: Array.from(years).sort((left, right) => right - left),
     latestActivityAt: latestTimestamp > 0 ? new Date(latestTimestamp).toISOString() : null,
   };
@@ -129,16 +115,45 @@ function normalizeLoadError(error: unknown): string {
   return error instanceof Error ? error.message : "Errore caricamento domande irrigue";
 }
 
-export function detailKey(detail: CatDomandaIrriguaParticella): string {
-  return [detail.foglio || "-", detail.particella || "-", detail.sub || "-"].join("/");
-}
-
-export function contextLabel(domanda: CatDomandaIrrigua): string {
-  return [domanda.cco, domanda.com, domanda.pvc, domanda.fra, domanda.ccs].filter(Boolean).join(" / ") || "-";
-}
-
 export function yearsLabel(years: number[]): string {
   return years.length === 0 ? "N/D" : years.join(", ");
+}
+
+function DomandeIrrigueMessageCard({ message }: { message: string }) {
+  return (
+    <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
+      <p className="text-sm text-gray-500">{message}</p>
+    </section>
+  );
+}
+
+function DomandeIrrigueSummaryHero({ summary, copy }: { summary: SubjectDomandeIrrigueSummary; copy: typeof UTENZA_COPY }) {
+  return (
+    <ModuleWorkspaceHero
+      compact
+      badge={
+        <>
+          <DocumentIcon className="h-3.5 w-3.5" />
+          Domande irrigue
+        </>
+      }
+      title={copy.title}
+      description={copy.description}
+      actions={
+        <>
+          <ModuleWorkspaceNoticeCard compact title="Superficie irrigata" description={formatDomandaArea(summary.totalSupIrrMq)} tone="success" />
+          <ModuleWorkspaceNoticeCard compact title="Ultima attivita" description={summary.latestActivityAt ? formatDateTime(summary.latestActivityAt) : "-"} tone="warning" />
+        </>
+      }
+    >
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <ModuleWorkspaceMiniStat compact eyebrow="Domande" value={summary.domandeCount} description={`Annualita: ${yearsLabel(summary.availableYears)}`} />
+        <ModuleWorkspaceMiniStat compact eyebrow="Particelle dichiarate" value={summary.particelleCount} description="Righe dettaglio importate da domandeIrrigaz.aspx" tone="success" />
+        <ModuleWorkspaceMiniStat compact eyebrow="Superficie richiesta" value={formatDomandaArea(summary.totalSupRichiestaMq)} description="Totale richiesto sulle testate domanda" tone="success" />
+        <ModuleWorkspaceMiniStat compact eyebrow="Bonus / Malus" value={`${formatDomandaArea(summary.totalBonusMq)} / ${formatDomandaArea(summary.totalMalusMq)}`} description="Superfici rettifica salvate da Capacitas" tone="warning" />
+      </div>
+    </ModuleWorkspaceHero>
+  );
 }
 
 export function UtenzeDomandeIrrigueSection({ subjectId, token, utenzaId = null }: Props) {
@@ -179,12 +194,10 @@ export function UtenzeDomandeIrrigueSection({ subjectId, token, utenzaId = null 
     };
   }, [subjectId, token, utenzaId]);
 
+  const copy = utenzaId ? UTENZA_COPY : SUBJECT_COPY;
+
   if (loading) {
-    return (
-      <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
-        <p className="text-sm text-gray-500">{utenzaId ? "Caricamento domande irrigue dell'utenza..." : "Caricamento domande irrigue del soggetto..."}</p>
-      </section>
-    );
+    return <DomandeIrrigueMessageCard message={copy.loading} />;
   }
 
   if (catastoAccessMissing) {
@@ -203,52 +216,17 @@ export function UtenzeDomandeIrrigueSection({ subjectId, token, utenzaId = null 
     );
   }
 
-  const items = payload?.items ?? [];
-  if (items.length === 0) {
-    return (
-      <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-panel">
-        <p className="text-sm text-gray-500">
-          {utenzaId
-            ? "Nessuna domanda irrigua importata risulta collegata a questa utenza."
-            : "Nessuna domanda irrigua importata risulta collegata a questo soggetto."}
-        </p>
-      </section>
-    );
+  if (payload == null || payload.items.length === 0) {
+    return <DomandeIrrigueMessageCard message={copy.empty} />;
   }
 
+  const items = payload.items;
   const summary = summarizeSubjectDomandeIrrigue(items);
-  const shownLimitWarning = payload != null && payload.total > items.length;
+  const shownLimitWarning = payload.total > items.length;
 
   return (
     <section className="space-y-4">
-      <ModuleWorkspaceHero
-        compact
-        badge={
-          <>
-            <DocumentIcon className="h-3.5 w-3.5" />
-            Domande irrigue
-          </>
-        }
-        title={utenzaId ? "Domande irrigue Capacitas dell'utenza" : "Domande irrigue Capacitas"}
-        description={
-          utenzaId
-            ? "Domande collegate alla specifica utenza consortile tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato."
-            : "Domande collegate al soggetto GAIA tramite matching Capacitas. Le righe particella riportano colture, superfici e contesto CCO/COM/PVC/FRA/CCS importato."
-        }
-        actions={
-          <>
-            <ModuleWorkspaceNoticeCard compact title="Superficie irrigata" description={formatDomandaArea(summary.totalSupIrrMq)} tone="success" />
-            <ModuleWorkspaceNoticeCard compact title="Ultima attivita" description={summary.latestActivityAt ? formatDateTime(summary.latestActivityAt) : "-"} tone="warning" />
-          </>
-        }
-      >
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <ModuleWorkspaceMiniStat compact eyebrow="Domande" value={summary.domandeCount} description={`Annualita: ${yearsLabel(summary.availableYears)}`} />
-          <ModuleWorkspaceMiniStat compact eyebrow="Particelle dichiarate" value={summary.particelleCount} description="Righe dettaglio importate da domandeIrrigaz.aspx" tone="success" />
-          <ModuleWorkspaceMiniStat compact eyebrow="Superficie richiesta" value={formatDomandaArea(summary.totalSupRichiestaMq)} description="Totale richiesto sulle testate domanda" tone="success" />
-          <ModuleWorkspaceMiniStat compact eyebrow="Bonus / Malus" value={`${formatDomandaArea(summary.totalBonusMq)} / ${formatDomandaArea(summary.totalMalusMq)}`} description="Superfici rettifica salvate da Capacitas" tone="warning" />
-        </div>
-      </ModuleWorkspaceHero>
+      <DomandeIrrigueSummaryHero summary={summary} copy={copy} />
 
       {shownLimitWarning ? (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -258,80 +236,7 @@ export function UtenzeDomandeIrrigueSection({ subjectId, token, utenzaId = null 
 
       <div className="space-y-3">
         {items.map((domanda) => (
-          <article key={domanda.id} className="overflow-hidden rounded-[24px] border border-[#e4ebe2] bg-white shadow-sm">
-            <div className="flex flex-col gap-3 border-b border-[#edf1eb] bg-[#fbfcfa] p-4 lg:flex-row lg:items-start lg:justify-between">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-[#eef3ec] px-3 py-1 text-xs font-semibold text-[#1D4E35]">{domanda.anno}</span>
-                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ${domandaStatusClassName(domanda.stato)}`}>
-                    {domanda.stato || "Stato non indicato"}
-                  </span>
-                  {domanda.autorinnovo ? <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">Autorinnovo</span> : null}
-                </div>
-                <h3 className="mt-3 text-lg font-semibold text-gray-950">Domanda {domanda.domanda_numero || domanda.external_id || domanda.id}</h3>
-                <p className="mt-1 text-sm text-gray-500">
-                  {domanda.tipo || "Tipo non indicato"} / {domanda.comune || "Comune non indicato"} / Contesto {contextLabel(domanda)}
-                </p>
-              </div>
-              <div className="grid gap-2 text-sm sm:grid-cols-3 lg:min-w-[420px]">
-                <div className="rounded-2xl border border-gray-100 bg-white px-3 py-2">
-                  <p className="text-xs uppercase tracking-widest text-gray-400">Sup. irrigata</p>
-                  <p className="mt-1 font-semibold text-gray-900">{formatDomandaArea(domanda.tot_sup_irr_mq)}</p>
-                </div>
-                <div className="rounded-2xl border border-gray-100 bg-white px-3 py-2">
-                  <p className="text-xs uppercase tracking-widest text-gray-400">Ruolo irr.</p>
-                  <p className="mt-1 font-semibold text-gray-900">{formatDomandaMoney(domanda.ruolo_irr)}</p>
-                </div>
-                <div className="rounded-2xl border border-gray-100 bg-white px-3 py-2">
-                  <p className="text-xs uppercase tracking-widest text-gray-400">Aggiornata</p>
-                  <p className="mt-1 font-semibold text-gray-900">{formatDateTime(domanda.data_agg ?? domanda.data_rett ?? domanda.data_ins)}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-100 text-sm">
-                <thead className="bg-white text-left text-xs uppercase tracking-wider text-gray-400">
-                  <tr>
-                    <th className="px-4 py-3">Particella</th>
-                    <th className="px-4 py-3">Coltura</th>
-                    <th className="px-4 py-3">Sup. catastale</th>
-                    <th className="px-4 py-3">Sup. irrigata</th>
-                    <th className="px-4 py-3">Ruolo irr.</th>
-                    <th className="px-4 py-3">Contesto riga</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {domanda.particelle.length === 0 ? (
-                    <tr>
-                      <td className="px-4 py-4 text-sm text-gray-500" colSpan={6}>
-                        Nessun dettaglio particella importato per questa domanda.
-                      </td>
-                    </tr>
-                  ) : (
-                    domanda.particelle.slice(0, 8).map((detail) => (
-                      <tr key={detail.id} className="align-top">
-                        <td className="px-4 py-3 font-medium text-gray-900">{detailKey(detail)}</td>
-                        <td className="px-4 py-3 text-gray-700">{detail.coltura || "-"}</td>
-                        <td className="px-4 py-3 text-gray-700">{formatDomandaArea(detail.sup_cat_mq)}</td>
-                        <td className="px-4 py-3 text-gray-700">{formatDomandaArea(detail.sup_irr_mq)}</td>
-                        <td className="px-4 py-3 text-gray-700">{formatDomandaMoney(detail.ruolo_irr)}</td>
-                        <td className="px-4 py-3 text-gray-500">
-                          {[detail.part_cco, detail.part_com, detail.part_pvc, detail.part_fra, detail.part_ccs].filter(Boolean).join(" / ") || "-"}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {domanda.particelle.length > 8 ? (
-              <div className="border-t border-gray-100 px-4 py-3 text-sm text-gray-500">
-                Mostrate 8 particelle su {domanda.particelle.length}. Usa il registro Catasto per il dettaglio completo.
-              </div>
-            ) : null}
-          </article>
+          <DomandaIrriguaCard key={domanda.id} domanda={domanda} />
         ))}
       </div>
 
