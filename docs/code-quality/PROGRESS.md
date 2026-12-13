@@ -13293,3 +13293,31 @@ Organigramma frontend è stato valutato e scartato. Riportando a main `organigra
 - **Test:** suite backend completa in 8 shard verde, salvo i tre fallimenti presenti anche su main.
 - **Stile:** il ratchet di stile è passato.
 - **Graphify:** `make graphify-backend` aggiornato.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Operazioni backend
+
+È la sedicesima tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `ba1c49af` | tranche |
+| --- | --- | --- |
+| Errori nel backend Operazioni | 102 | 75 |
+| Avvisi nel backend Operazioni | 105 | 106 |
+| Errori totali di progetto | 1.415 | 1.388 |
+
+**Entra**
+- Il refactoring di 17 file del backend Operazioni: route di attività, analytics, report, operatori e casi, e i servizi collegati.
+
+**Route**
+- Il confronto completo della tabella delle route con main differisce in un solo punto: sparisce la seconda registrazione di `GET /operazioni/reports/dashboard` in `routes/reports.py`.
+- Era un duplicato morto, perché FastAPI serve la prima, cioè quella di `routes/reports_dashboard.py`, che resta invariata.
+- Dipendenze di autenticazione e modulo, modelli di risposta e status code sono invariati su tutte le altre route.
+
+**Non entra**
+- `test_wiki_tool_registry_operazioni_workflow_r838`, legato al registro wiki rimasto a main con la PR 120.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui file runtime modificati.
+- **Test:** suite backend completa in 8 shard verde, salvo i tre fallimenti presenti anche su main.
+- **Stile:** il ratchet di stile è passato.
+- **Graphify:** `make graphify-operazioni-code` aggiornato.

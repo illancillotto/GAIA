@@ -56,12 +56,11 @@ def parse_date_filter(text: str | None, *, end_of_day: bool = False) -> datetime
         try:
             parsed_date = datetime.strptime(normalized, "%Y-%m-%d").date()
         except ValueError:
-            parsed_date = None
-        if parsed_date is not None:
+            pass
+        else:
             return datetime.combine(parsed_date, time.max if end_of_day else time.min)
 
     try:
         return datetime.fromisoformat(normalized)
     except ValueError:
-        pass
-    return None
+        return None

@@ -6,26 +6,24 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_active_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
-
 from app.modules.operazioni.models.activities import OperatorActivity
+from app.modules.operazioni.models.attachments import Attachment
 from app.modules.operazioni.models.reports import InternalCase
-from app.modules.operazioni.models.vehicles import Vehicle, VehicleUsageSession
+from app.modules.operazioni.models.vehicles import Vehicle
 from app.modules.operazioni.services.attachment_service import (
-    create_attachment_record,
     create_quota_metric,
     get_active_alerts,
     get_latest_metric,
     soft_delete_attachment,
 )
-from app.modules.operazioni.models.attachments import Attachment
 
 router = APIRouter(tags=["operazioni/dashboard-storage"])
 
@@ -42,66 +40,45 @@ def dashboard_summary(
 
     today_start = datetime.combine(date.today(), datetime.min.time())
 
-    vehicles_total = (
-        db.scalar(select(func.count(Vehicle.id)).where(Vehicle.is_active == True)) or 0
+    vehicles_total = db.scalar(
+        select(func.count(Vehicle.id)).where(Vehicle.is_active == true())
     )
-    vehicles_available = (
-        db.scalar(
-            select(func.count(Vehicle.id)).where(
-                Vehicle.current_status == "available", Vehicle.is_active == True
-            )
+    vehicles_available = db.scalar(
+        select(func.count(Vehicle.id)).where(
+            Vehicle.current_status == "available", Vehicle.is_active == true()
         )
-        or 0
     )
-    vehicles_in_use = (
-        db.scalar(
-            select(func.count(Vehicle.id)).where(
-                Vehicle.current_status == "in_use", Vehicle.is_active == True
-            )
+    vehicles_in_use = db.scalar(
+        select(func.count(Vehicle.id)).where(
+            Vehicle.current_status == "in_use", Vehicle.is_active == true()
         )
-        or 0
     )
-    vehicles_maintenance = (
-        db.scalar(
-            select(func.count(Vehicle.id)).where(
-                Vehicle.current_status == "maintenance", Vehicle.is_active == True
-            )
+    vehicles_maintenance = db.scalar(
+        select(func.count(Vehicle.id)).where(
+            Vehicle.current_status == "maintenance", Vehicle.is_active == true()
         )
-        or 0
     )
 
-    activities_today = (
-        db.scalar(
-            select(func.count(OperatorActivity.id)).where(
-                OperatorActivity.started_at >= today_start
-            )
+    activities_today = db.scalar(
+        select(func.count(OperatorActivity.id)).where(
+            OperatorActivity.started_at >= today_start
         )
-        or 0
     )
-    activities_in_progress = (
-        db.scalar(
-            select(func.count(OperatorActivity.id)).where(
-                OperatorActivity.status == "in_progress"
-            )
+    activities_in_progress = db.scalar(
+        select(func.count(OperatorActivity.id)).where(
+            OperatorActivity.status == "in_progress"
         )
-        or 0
     )
-    activities_submitted = (
-        db.scalar(
-            select(func.count(OperatorActivity.id)).where(
-                OperatorActivity.status == "submitted"
-            )
+    activities_submitted = db.scalar(
+        select(func.count(OperatorActivity.id)).where(
+            OperatorActivity.status == "submitted"
         )
-        or 0
     )
 
-    cases_open = (
-        db.scalar(
-            select(func.count(InternalCase.id)).where(
-                InternalCase.status.in_(["open", "assigned", "in_progress"])
-            )
+    cases_open = db.scalar(
+        select(func.count(InternalCase.id)).where(
+            InternalCase.status.in_(["open", "assigned", "in_progress"])
         )
-        or 0
     )
 
     quota = get_latest_metric(db)
@@ -292,4 +269,4 @@ def delete_attachment(
         db.commit()
         return {"id": str(attachment.id), "is_deleted": True}
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e

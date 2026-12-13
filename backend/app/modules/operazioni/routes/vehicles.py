@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Annotated
+from typing import Annotated, TypeVar
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -14,21 +14,17 @@ from app.api.deps import require_active_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.operazioni.models.fuel_cards import FuelCard
+from app.modules.operazioni.models.vehicles import Vehicle as VehicleModel
 from app.modules.operazioni.models.vehicles import WCRefuelEvent
 from app.modules.operazioni.models.wc_operator import WCOperator
-from app.modules.operazioni.models.vehicles import Vehicle as VehicleModel
-
 from app.modules.operazioni.schemas.vehicles import (
-    VehicleAutodocSyncRequest,
-    VehicleAutodocSyncTriggerResponse,
-    VehicleAutodocSyncJobResponse,
-    WCRefuelEventListResponse,
-    WCRefuelEventResponse,
     VehicleAssignmentClose,
     VehicleAssignmentCreate,
     VehicleAssignmentResponse,
+    VehicleAutodocSyncJobResponse,
+    VehicleAutodocSyncRequest,
+    VehicleAutodocSyncTriggerResponse,
     VehicleCreate,
-    VehicleDocumentResponse,
     VehicleFuelLogCreate,
     VehicleFuelLogResponse,
     VehicleListResponse,
@@ -44,6 +40,8 @@ from app.modules.operazioni.schemas.vehicles import (
     VehicleUsageSessionStart,
     VehicleUsageSessionStop,
     VehicleUsageSessionValidate,
+    WCRefuelEventListResponse,
+    WCRefuelEventResponse,
 )
 from app.modules.operazioni.services.autodoc_sync import (
     get_latest_autodoc_sync_job,
@@ -74,29 +72,26 @@ from app.modules.operazioni.services.vehicle_service import (
 )
 
 router = APIRouter(prefix="/vehicles", tags=["operazioni/vehicles"])
+_ModelT = TypeVar("_ModelT")
 
 
 def _get_current_user_id(current_user: ApplicationUser) -> int:
     return current_user.id
 
 
-def _serialize_wc_refuel_event(db: Session, item: WCRefuelEvent) -> WCRefuelEventResponse:
-    vehicle_display_name = None
-    operator_display_name = None
-    fuel_card_code = None
+def _get_if_set(db: Session, model: type[_ModelT], key: UUID | None) -> _ModelT | None:
+    return db.get(model, key) if key is not None else None
 
-    if item.vehicle_id is not None:
-        vehicle = db.get(VehicleModel, item.vehicle_id)
-        if vehicle is not None:
-            vehicle_display_name = vehicle.name
-    if item.wc_operator_id is not None:
-        operator = db.get(WCOperator, item.wc_operator_id)
-        if operator is not None:
-            operator_display_name = " ".join(part for part in [operator.last_name, operator.first_name] if part) or operator.username
-    if item.matched_fuel_card_id is not None:
-        fuel_card = db.get(FuelCard, item.matched_fuel_card_id)
-        if fuel_card is not None:
-            fuel_card_code = fuel_card.codice
+
+def _serialize_wc_refuel_event(db: Session, item: WCRefuelEvent) -> WCRefuelEventResponse:
+    vehicle = _get_if_set(db, VehicleModel, item.vehicle_id)
+    vehicle_display_name = vehicle.name if vehicle is not None else None
+    operator = _get_if_set(db, WCOperator, item.wc_operator_id)
+    operator_display_name = None
+    if operator is not None:
+        operator_display_name = " ".join(part for part in [operator.last_name, operator.first_name] if part) or operator.username
+    fuel_card = _get_if_set(db, FuelCard, item.matched_fuel_card_id)
+    fuel_card_code = fuel_card.codice if fuel_card is not None else None
 
     return WCRefuelEventResponse(
         id=item.id,
@@ -308,7 +303,7 @@ def deactivate_vehicle_endpoint(
         db.commit()
         return vehicle
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
 
 
 # --- Assignments ---
@@ -344,7 +339,7 @@ def create_assignment_endpoint(
         db.commit()
         return assignment
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
 
 
 @router.post(
@@ -424,7 +419,7 @@ def start_usage_session_endpoint(
         db.commit()
         return session
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
 
 
 @router.post(
@@ -437,7 +432,6 @@ def stop_usage_session_endpoint(
     db: Annotated[Session, Depends(get_db)],
 ):
     from app.modules.operazioni.models.vehicles import VehicleUsageSession as VUS
-    from sqlalchemy import select
 
     session_obj = db.get(VUS, session_id)
     if not session_obj:
@@ -449,7 +443,7 @@ def stop_usage_session_endpoint(
         db.commit()
         return session_obj
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
 
 
 @router.post(
@@ -569,7 +563,7 @@ def list_fuel_logs_endpoint(
 ):
     logs, total = list_fuel_logs(db, vehicle_id, page=page, page_size=page_size)
     return {
-        "items": [VehicleFuelLogResponse.model_validate(l) for l in logs],
+        "items": [VehicleFuelLogResponse.model_validate(log) for log in logs],
         "total": total,
         "page": page,
         "page_size": page_size,

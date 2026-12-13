@@ -13,6 +13,7 @@ from app.api.deps import require_active_user
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.operazioni.models.vehicles import FleetUnresolvedTransaction
+from app.modules.operazioni.routes._fuel_log_aggregates import _safe_float
 from app.modules.operazioni.services.import_fleet_transactions import (
     ResolvedTransaction,
     import_fleet_transactions,
@@ -213,27 +214,27 @@ def unresolved_anomalies(
         "high_volume": [
             {
                 "id": r[0], "card_code": r[1], "targa": r[2], "operator_name": r[3],
-                "fueled_at_iso": r[4], "liters": float(r[5] or 0),
-                "total_cost": float(r[6] or 0), "station_name": r[7],
+                "fueled_at_iso": r[4], "liters": _safe_float(r[5]),
+                "total_cost": _safe_float(r[6]), "station_name": r[7],
             }
             for r in high_vol
         ],
         "same_day_multiple": [
             {
                 "card_code": r[0], "day": str(r[1]), "count": r[2],
-                "tot_liters": float(r[3] or 0), "operator_name": r[4],
+                "tot_liters": _safe_float(r[3]), "operator_name": r[4],
             }
             for r in same_day
         ],
         "top_operators": [
             {
                 "operator_name": r[0] or "Non identificato",
-                "count": r[1], "tot_liters": float(r[2] or 0), "tot_cost": float(r[3] or 0),
+                "count": r[1], "tot_liters": _safe_float(r[2]), "tot_cost": _safe_float(r[3]),
             }
             for r in top_ops
         ],
         "no_operator_cards": [
-            {"card_code": r[0], "count": r[1], "tot_liters": float(r[2] or 0)}
+            {"card_code": r[0], "count": r[1], "tot_liters": _safe_float(r[2])}
             for r in no_op_cards
         ],
         "thresholds": {"liters_threshold": liters_threshold, "same_day_min": same_day_min},
