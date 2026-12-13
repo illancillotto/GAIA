@@ -79,7 +79,7 @@ def patch_request(monkeypatch):
         )
         monkeypatch.setattr(routes, "_serialize_device", serialize)
         return SimpleNamespace(
-            call=lambda: routes.patch_device(3, request, SimpleNamespace(), db),
+            call=lambda: routes.patch_device(3, request, SimpleNamespace(role="admin"), db),
             row=row,
             request=request,
             trace=trace,

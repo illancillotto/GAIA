@@ -8,7 +8,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.base import Base
 from app.models.application_user import ApplicationUser, ApplicationUserRole
-from app.models.network import NetworkDevice, NetworkFirewall, NetworkFirewallEvent
+from app.models.network import NetworkAlert, NetworkDevice, NetworkFirewall, NetworkFirewallEvent
 from app.modules.wiki.services import network_read_models as read_models
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -50,6 +50,27 @@ def _device(db: Session, ip_address: str, **overrides) -> NetworkDevice:
     db.add(device)
     db.flush()
     return device
+
+
+def test_dashboard_read_model_hides_restricted_alerts_from_non_admin(db: Session) -> None:
+    viewer = _user(db, "viewer", ApplicationUserRole.VIEWER.value)
+    admin = _user(db, "admin", ApplicationUserRole.ADMIN.value)
+    for alert_type in ("MISSING_DEVICE", "VPN_BYPASS_SUSPECTED", "ARP_MAC_CHANGE_SUSPECTED"):
+        db.add(
+            NetworkAlert(
+                alert_type=alert_type,
+                severity="warning",
+                status="open",
+                title=alert_type,
+                message="m",
+            )
+        )
+    db.commit()
+
+    assert read_models.get_network_dashboard_summary_read_model(db, admin)["open_alerts"] == 3
+    viewer_payload = read_models.get_network_dashboard_summary_read_model(db, viewer)
+    assert viewer_payload["open_alerts"] == 1
+    assert viewer_payload["total_devices"] == 0
 
 
 def test_firewall_summary_read_model_counts_recent_and_blocked_events(db: Session) -> None:

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { FilterPillGroup } from "@/components/network/filter-pill-group";
-import { NetworkModulePage } from "@/components/network/network-module-page";
+import { NetworkTrackingModulePage } from "@/components/network/network-tracking-module-page";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangleIcon, ShieldIcon } from "@/components/ui/icons";
@@ -978,12 +978,12 @@ function VpnBypassContent({ token }: { token: string }) {
 
 export default function NetworkVpnBypassPage() {
   return (
-    <NetworkModulePage
+    <NetworkTrackingModulePage
       title="VPN / Proxy Bypass"
       description="Console dedicata ai segnali di aggiramento dei blocchi osservati dal firewall."
       breadcrumb="VPN / Proxy Bypass"
     >
       {({ token }) => <VpnBypassContent token={token} />}
-    </NetworkModulePage>
+    </NetworkTrackingModulePage>
   );
 }

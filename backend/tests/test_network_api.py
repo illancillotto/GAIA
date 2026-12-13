@@ -1623,3 +1623,652 @@ def test_vpn_summary_counts_every_detection_category(monkeypatch: pytest.MonkeyP
     assert result.proxy_subjects == 1
     assert result.tor_subjects == 1
     assert result.encrypted_dns_subjects == 1
+
+
+# F06: tracking, detection watchlist e segnali VPN/proxy sono riservati ad admin e super_admin.
+TRACKING_ENDPOINTS = [
+    ("get", "/network/tracking", None),
+    ("post", "/network/tracking", {"entity_type": "domain", "value": "example.org"}),
+    ("patch", "/network/tracking/999", {"label": "x"}),
+    ("get", "/network/tracking/999/activities", None),
+    ("get", "/network/detection-watchlist", None),
+    (
+        "post",
+        "/network/detection-watchlist",
+        {"category": "vpn", "match_type": "domain", "pattern": "vpn.test"},
+    ),
+    ("patch", "/network/detection-watchlist/999", {"is_active": False}),
+    ("get", "/network/vpn-bypass/summary", None),
+    ("get", "/network/vpn-bypass/arp-timeline", None),
+]
+
+
+def _create_network_user(username: str, role: str, *, module_rete: bool) -> None:
+    db = TestingSessionLocal()
+    db.add(
+        ApplicationUser(
+            username=username,
+            email=f"{username}@example.local",
+            password_hash=hash_password("secret123"),
+            role=role,
+            is_active=True,
+            module_rete=module_rete,
+        )
+    )
+    db.commit()
+    db.close()
+
+
+def _headers_for(username: str) -> dict[str, str]:
+    response = client.post("/auth/login", json={"username": username, "password": "secret123"})
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def _call(method: str, path: str, body: dict | None, headers: dict[str, str]):
+    if body is None:
+        return getattr(client, method)(path, headers=headers)
+    return getattr(client, method)(path, headers=headers, json=body)
+
+
+@pytest.mark.parametrize(("method", "path", "body"), TRACKING_ENDPOINTS)
+def test_tracking_endpoints_reject_viewer_with_network_module(
+    method: str, path: str, body: dict | None
+) -> None:
+    response = _call(method, path, body, _headers_for("operatore.ced"))
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Insufficient role"
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        ApplicationUserRole.OPERATOR.value,
+        ApplicationUserRole.REVIEWER.value,
+        ApplicationUserRole.HR_MANAGER.value,
+    ],
+)
+@pytest.mark.parametrize(("method", "path", "body"), TRACKING_ENDPOINTS)
+def test_tracking_endpoints_reject_other_non_admin_roles(
+    role: str, method: str, path: str, body: dict | None
+) -> None:
+    _create_network_user(f"rete-{role}", role, module_rete=True)
+
+    response = _call(method, path, body, _headers_for(f"rete-{role}"))
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Insufficient role"
+
+
+@pytest.mark.parametrize(("method", "path", "body"), TRACKING_ENDPOINTS)
+def test_tracking_endpoints_keep_network_module_check_for_admin(
+    method: str, path: str, body: dict | None
+) -> None:
+    _create_network_user("admin-senza-rete", ApplicationUserRole.ADMIN.value, module_rete=False)
+
+    response = _call(method, path, body, _headers_for("admin-senza-rete"))
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Network module not enabled"
+
+
+@pytest.mark.parametrize("username", ["network-admin", "rete-super-admin"])
+def test_tracking_endpoints_allow_admin_and_super_admin(username: str) -> None:
+    _create_network_user(
+        "rete-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    headers = _headers_for(username)
+
+    created = client.post(
+        "/network/tracking",
+        headers=headers,
+        json={"entity_type": "domain", "value": "Example.org"},
+    )
+    assert created.status_code == 201
+    subject_id = created.json()["id"]
+    assert client.get("/network/tracking", headers=headers).status_code == 200
+    assert (
+        client.patch(
+            f"/network/tracking/{subject_id}", headers=headers, json={"label": "x"}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.get(f"/network/tracking/{subject_id}/activities", headers=headers).status_code == 200
+    )
+    rule = client.post(
+        "/network/detection-watchlist",
+        headers=headers,
+        json={"category": "vpn", "match_type": "domain", "pattern": "vpn.test"},
+    )
+    assert rule.status_code == 201
+    assert client.get("/network/detection-watchlist", headers=headers).status_code == 200
+    rule_patch = client.patch(
+        f"/network/detection-watchlist/{rule.json()['id']}",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert rule_patch.status_code == 200
+    assert client.get("/network/vpn-bypass/summary", headers=headers).status_code == 200
+    assert client.get("/network/vpn-bypass/arp-timeline", headers=headers).status_code == 200
+
+
+def test_create_tracked_subject_rejects_missing_value_bypassing_schema_validation() -> None:
+    from fastapi import HTTPException
+
+    from app.modules.network.router.routes import tracking as tracking_routes
+    from app.modules.network.schemas import NetworkTrackedSubjectCreateRequest
+
+    payload = NetworkTrackedSubjectCreateRequest.model_construct(
+        entity_type="domain", value=None, device_id=None, label=None, notes=None
+    )
+    user = SimpleNamespace(module_rete=True, is_super_admin=False, id=1)
+
+    with pytest.raises(HTTPException) as excinfo:
+        tracking_routes.create_tracked_subject(payload, user, MagicMock())
+
+    assert excinfo.value.status_code == 422
+    assert excinfo.value.detail == "Missing tracking value"
+
+
+# F06c: nelle viste condivise (statistiche, eventi firewall, dettaglio dispositivo) gli id
+# di tracking sono visibili solo ad admin e super_admin; per gli altri ruoli valgono None.
+def _seed_tracked_ip_and_device() -> tuple[int, int]:
+    db = TestingSessionLocal()
+    tracked_ip = NetworkTrackedSubject(
+        entity_type="ip", normalized_value="8.8.8.8", value="8.8.8.8", is_active=True
+    )
+    tracked_device = NetworkTrackedSubject(
+        entity_type="device",
+        normalized_value="1",
+        value="192.168.1.10",
+        device_id=1,
+        is_active=True,
+    )
+    db.add_all([tracked_ip, tracked_device])
+    db.commit()
+    ids = (tracked_ip.id, tracked_device.id)
+    db.close()
+    return ids
+
+
+def _tracking_ids(payload) -> list:
+    if isinstance(payload, list):
+        return [value for item in payload for value in _tracking_ids(item)]
+    if isinstance(payload, dict):
+        values = []
+        for key, value in payload.items():
+            if key.startswith("tracked_") and key.endswith("_id"):
+                values.append(value)
+            else:
+                values.extend(_tracking_ids(value))
+        return values
+    return []
+
+
+def _shared_view_payloads(headers: dict[str, str]) -> dict[str, object]:
+    statistics = client.get("/network/statistics?window_hours=24", headers=headers)
+    events = client.get("/network/firewalls/1/events", headers=headers)
+    device = client.get("/network/devices/1", headers=headers)
+    patched = client.patch("/network/devices/1", headers=headers, json={"notes": "F06c"})
+    for response in (statistics, events, device, patched):
+        assert response.status_code == 200
+    return {
+        "statistics": statistics.json(),
+        "events": events.json(),
+        "device": device.json()["traffic_summary"],
+        "patched": patched.json()["traffic_summary"],
+    }
+
+
+@pytest.mark.parametrize("username", ["network-admin", "rete-super-admin"])
+def test_shared_network_views_expose_tracking_ids_to_admins(username: str) -> None:
+    _create_network_user(
+        "rete-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    tracked_ip_id, tracked_device_id = _seed_tracked_ip_and_device()
+
+    payloads = _shared_view_payloads(_headers_for(username))
+
+    assert tracked_ip_id in _tracking_ids(payloads["statistics"])
+    assert tracked_device_id in _tracking_ids(payloads["statistics"])
+    assert payloads["events"][0]["tracked_dst_ip_subject_id"] == tracked_ip_id
+    assert tracked_ip_id in _tracking_ids(payloads["device"])
+    assert tracked_ip_id in _tracking_ids(payloads["patched"])
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        ApplicationUserRole.VIEWER.value,
+        ApplicationUserRole.OPERATOR.value,
+        ApplicationUserRole.REVIEWER.value,
+        ApplicationUserRole.HR_MANAGER.value,
+    ],
+)
+def test_shared_network_views_hide_tracking_ids_from_other_roles(role: str) -> None:
+    _create_network_user(f"rete-shared-{role}", role, module_rete=True)
+    _seed_tracked_ip_and_device()
+    admin_payloads = _shared_view_payloads(auth_headers())
+
+    payloads = _shared_view_payloads(_headers_for(f"rete-shared-{role}"))
+
+    for name, payload in payloads.items():
+        ids = _tracking_ids(payload)
+        assert ids, name
+        assert all(value is None for value in ids), name
+    assert payloads["events"][0]["dst_ip"] == admin_payloads["events"][0]["dst_ip"]
+    assert payloads["statistics"]["top_destinations"] == [
+        {**item, "tracked_subject_id": None}
+        for item in admin_payloads["statistics"]["top_destinations"]
+    ]
+    assert payloads["device"]["top_peers"] == [
+        {**item, "tracked_subject_id": None} for item in admin_payloads["device"]["top_peers"]
+    ]
+
+
+def test_statistics_rollup_hides_tracking_ids_from_non_admin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.network.router.routes import overview
+    from app.modules.network.schemas import NetworkStatisticsSummary, NetworkStatisticsTrafficItem
+
+    summary = NetworkStatisticsSummary(
+        generated_at=datetime.now(UTC),
+        total_devices=0,
+        active_devices=0,
+        retired_devices=0,
+        online_devices=0,
+        offline_devices=0,
+        known_devices=0,
+        unknown_devices=0,
+        monitored_devices=0,
+        assigned_devices=0,
+        unassigned_devices=0,
+        placeholder_profiles=0,
+        devices_with_traffic=0,
+        firewall_count=0,
+        open_alerts=0,
+        top_domains=[
+            NetworkStatisticsTrafficItem(label="vpn.test", events_count=1, tracked_subject_id=7)
+        ],
+    )
+    monkeypatch.setattr(
+        overview, "build_network_statistics_summary_from_rollups", lambda *_args, **_kwargs: summary
+    )
+
+    viewer = client.get("/network/statistics", headers=_headers_for("operatore.ced"))
+    admin = client.get("/network/statistics", headers=auth_headers())
+
+    assert viewer.json()["top_domains"][0]["tracked_subject_id"] is None
+    assert viewer.json()["top_domains"][0]["label"] == "vpn.test"
+    assert admin.json()["top_domains"][0]["tracked_subject_id"] == 7
+
+
+def test_strip_tracking_ids_keeps_non_model_values_and_nested_models() -> None:
+    from app.modules.network.router.helpers.tracking_visibility import _strip_tracking_ids
+    from app.modules.network.schemas import (
+        NetworkDeviceTrafficPeerSummary,
+        NetworkDeviceTrafficSummary,
+    )
+
+    peer = NetworkDeviceTrafficPeerSummary(
+        ip_address="8.8.8.8", events_count=1, bytes_in=0, bytes_out=0, tracked_subject_id=3
+    )
+    summary = NetworkDeviceTrafficSummary(top_peers=[peer])
+
+    stripped = _strip_tracking_ids([summary, None, "testo", {"tracked_subject_id": 5}])
+
+    assert stripped[0].top_peers[0].tracked_subject_id is None
+    assert stripped[0].top_peers[0].ip_address == "8.8.8.8"
+    assert stripped[1:] == [None, "testo", {"tracked_subject_id": 5}]
+    assert peer.tracked_subject_id == 3
+
+
+NON_ADMIN_TRACKING_ROLES = [
+    ApplicationUserRole.VIEWER.value,
+    ApplicationUserRole.OPERATOR.value,
+    ApplicationUserRole.REVIEWER.value,
+    ApplicationUserRole.HR_MANAGER.value,
+]
+SYSLOG_TRACKED_MESSAGE = (
+    'device_name="XGS87" log_type="Firewall" log_component="Firewall Rule" log_subtype="Allowed" '
+    'priority="Information" src_ip=192.168.1.10 dst_ip=8.8.8.8 message="Traffico verso IP tracciato"'
+)
+
+
+@pytest.mark.parametrize("username", ["network-admin", "rete-super-admin"])
+def test_sophos_syslog_response_exposes_tracking_ids_to_admins(username: str) -> None:
+    _create_network_user(
+        "rete-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    tracked_ip_id, _ = _seed_tracked_ip_and_device()
+
+    response = client.post(
+        "/network/firewalls/sophos/syslog",
+        headers=_headers_for(username),
+        json={"firewall_id": 1, "message": SYSLOG_TRACKED_MESSAGE},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["tracked_dst_ip_subject_id"] == tracked_ip_id
+
+
+@pytest.mark.parametrize("role", NON_ADMIN_TRACKING_ROLES)
+def test_sophos_syslog_response_hides_tracking_ids_from_other_roles(role: str) -> None:
+    _create_network_user(f"syslog-{role}", role, module_rete=True)
+    _seed_tracked_ip_and_device()
+
+    response = client.post(
+        "/network/firewalls/sophos/syslog",
+        headers=_headers_for(f"syslog-{role}"),
+        json={"firewall_id": 1, "message": SYSLOG_TRACKED_MESSAGE},
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["dst_ip"] == "8.8.8.8"
+    assert _tracking_ids(payload)
+    assert all(value is None for value in _tracking_ids(payload))
+
+
+# F06d (decisione B2): gli alert VPN_BYPASS_* e ARP_* e la loro gestione sono riservati ad admin e super_admin.
+RESTRICTED_ALERT_TYPES = [
+    "VPN_BYPASS_SUSPECTED",
+    "VPN_BYPASS_TRANSIENT_DEVICE",
+    "ARP_EPHEMERAL_DEVICE",
+    "ARP_MAC_CHANGE_SUSPECTED",
+    "ARP_IP_ROTATION_SUSPECTED",
+]
+NON_ADMIN_NETWORK_ROLES = [
+    ApplicationUserRole.VIEWER.value,
+    ApplicationUserRole.OPERATOR.value,
+    ApplicationUserRole.REVIEWER.value,
+    ApplicationUserRole.HR_MANAGER.value,
+]
+
+
+def _seed_restricted_alerts() -> list[int]:
+    db = TestingSessionLocal()
+    alerts = [
+        NetworkAlert(
+            device_id=1,
+            alert_type=alert_type,
+            severity="warning",
+            status="open",
+            title=f"Alert {alert_type}",
+            message="segnale riservato",
+        )
+        for alert_type in RESTRICTED_ALERT_TYPES
+    ]
+    db.add_all(alerts)
+    db.commit()
+    ids = [alert.id for alert in alerts]
+    db.close()
+    return ids
+
+
+def _alert_types(headers: dict[str, str]) -> set[str]:
+    response = client.get("/network/alerts", headers=headers)
+    assert response.status_code == 200
+    return {item["alert_type"] for item in response.json()}
+
+
+@pytest.mark.parametrize("role", NON_ADMIN_NETWORK_ROLES)
+def test_restricted_alerts_are_hidden_from_non_admin_roles(role: str) -> None:
+    _create_network_user(f"alert-{role}", role, module_rete=True)
+    restricted_ids = _seed_restricted_alerts()
+    headers = _headers_for(f"alert-{role}")
+
+    assert _alert_types(headers) == {"MISSING_DEVICE"}
+    assert client.get("/network/dashboard", headers=headers).json()["open_alerts"] == 1
+    assert (
+        client.get("/network/statistics?window_hours=24", headers=headers).json()["open_alerts"]
+        == 1
+    )
+    for alert_id in restricted_ids:
+        response = client.patch(
+            f"/network/alerts/{alert_id}", headers=headers, json={"status": "resolved"}
+        )
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Alert not found"
+    allowed = client.patch("/network/alerts/1", headers=headers, json={"status": "resolved"})
+    assert allowed.status_code == 200
+    assert allowed.json()["status"] == "resolved"
+    assert client.get("/network/dashboard", headers=headers).json()["open_alerts"] == 0
+    admin_alerts = client.get("/network/alerts?status=open", headers=auth_headers()).json()
+    assert {item["alert_type"] for item in admin_alerts} == set(RESTRICTED_ALERT_TYPES)
+
+
+@pytest.mark.parametrize("username", ["network-admin", "alert-super-admin"])
+def test_restricted_alerts_are_visible_and_manageable_by_admins(username: str) -> None:
+    _create_network_user(
+        "alert-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    restricted_ids = _seed_restricted_alerts()
+    headers = _headers_for(username)
+
+    assert _alert_types(headers) == {"MISSING_DEVICE", *RESTRICTED_ALERT_TYPES}
+    assert client.get("/network/dashboard", headers=headers).json()["open_alerts"] == 6
+    assert (
+        client.get("/network/statistics?window_hours=24", headers=headers).json()["open_alerts"]
+        == 6
+    )
+    response = client.patch(
+        f"/network/alerts/{restricted_ids[0]}",
+        headers=headers,
+        json={"assigned_to_user_id": 1, "verification_status": "investigating"},
+    )
+    assert response.status_code == 200
+    assert response.json()["verification_status"] == "investigating"
+    assert response.json()["assigned_to_user_id"] == 1
+
+
+def test_missing_alert_still_returns_not_found_for_non_admin() -> None:
+    response = client.patch(
+        "/network/alerts/999", headers=_headers_for("operatore.ced"), json={"status": "resolved"}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Alert not found"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("get", "/network/alerts", None),
+        ("patch", "/network/alerts/1", {"status": "resolved"}),
+        ("get", "/network/dashboard", None),
+        ("get", "/network/statistics", None),
+    ],
+)
+def test_alert_surfaces_keep_network_module_check_for_admin(
+    method: str, path: str, body: dict | None
+) -> None:
+    _create_network_user(
+        "alert-admin-senza-rete", ApplicationUserRole.ADMIN.value, module_rete=False
+    )
+
+    response = _call(method, path, body, _headers_for("alert-admin-senza-rete"))
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Network module not enabled"
+
+
+def test_statistics_rollup_counts_only_visible_alerts_for_non_admin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.network.router.routes import overview
+    from app.modules.network.schemas import NetworkStatisticsSummary
+
+    _seed_restricted_alerts()
+    summary = NetworkStatisticsSummary(
+        generated_at=datetime.now(UTC),
+        total_devices=0,
+        active_devices=0,
+        retired_devices=0,
+        online_devices=0,
+        offline_devices=0,
+        known_devices=0,
+        unknown_devices=0,
+        monitored_devices=0,
+        assigned_devices=0,
+        unassigned_devices=0,
+        placeholder_profiles=0,
+        devices_with_traffic=0,
+        firewall_count=0,
+        open_alerts=6,
+    )
+    monkeypatch.setattr(
+        overview, "build_network_statistics_summary_from_rollups", lambda *_args, **_kwargs: summary
+    )
+
+    assert (
+        client.get("/network/statistics", headers=_headers_for("operatore.ced")).json()[
+            "open_alerts"
+        ]
+        == 1
+    )
+    assert client.get("/network/statistics", headers=auth_headers()).json()["open_alerts"] == 6
+
+
+def _user_id(username: str) -> int:
+    db = TestingSessionLocal()
+    user_id = db.query(ApplicationUser).filter(ApplicationUser.username == username).one().id
+    db.close()
+    return user_id
+
+
+def _fake_scan_creating_alerts(alert_types: list[str], alerts_created: int):
+    def fake_run_network_scan(
+        db: Session, initiated_by=None, network_range=None, scan_type="incremental"
+    ):
+        new_scan = NetworkScan(
+            network_range=network_range or "192.168.1.0/24",
+            scan_type=scan_type,
+            status="completed",
+            hosts_scanned=1,
+            active_hosts=1,
+            discovered_devices=1,
+            initiated_by=initiated_by,
+            started_at=datetime.now(UTC),
+            completed_at=datetime.now(UTC),
+        )
+        db.add(new_scan)
+        db.flush()
+        for alert_type in alert_types:
+            db.add(
+                NetworkAlert(
+                    device_id=1,
+                    scan_id=new_scan.id,
+                    alert_type=alert_type,
+                    severity="warning",
+                    status="open",
+                    title=alert_type,
+                    message="creato dalla scansione",
+                )
+            )
+        db.commit()
+        db.refresh(new_scan)
+        return SimpleNamespace(scan=new_scan, devices_upserted=1, alerts_created=alerts_created)
+
+    return fake_run_network_scan
+
+
+SCAN_ALERT_TYPES = ["UNKNOWN_DEVICE", "ARP_EPHEMERAL_DEVICE", "ARP_MAC_CHANGE_SUSPECTED"]
+
+
+@pytest.mark.parametrize("role", NON_ADMIN_NETWORK_ROLES)
+def test_scan_alerts_created_excludes_restricted_types_for_non_admin(
+    role: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create_network_user(f"scan-{role}", role, module_rete=True)
+    monkeypatch.setattr(
+        "app.modules.network.router.run_network_scan",
+        _fake_scan_creating_alerts(SCAN_ALERT_TYPES, 3),
+    )
+
+    response = client.post("/network/scans", headers=_headers_for(f"scan-{role}"))
+
+    assert response.status_code == 201
+    assert response.json()["alerts_created"] == 1
+
+
+@pytest.mark.parametrize("username", ["network-admin", "scan-super-admin"])
+def test_scan_alerts_created_counts_every_type_for_admins(
+    username: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create_network_user(
+        "scan-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    monkeypatch.setattr(
+        "app.modules.network.router.run_network_scan",
+        _fake_scan_creating_alerts(SCAN_ALERT_TYPES, 3),
+    )
+
+    response = client.post("/network/scans", headers=_headers_for(username))
+
+    assert response.status_code == 201
+    assert response.json()["alerts_created"] == 3
+
+
+def test_scan_alerts_created_never_goes_below_zero_for_non_admin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.modules.network.router.run_network_scan",
+        _fake_scan_creating_alerts(["ARP_EPHEMERAL_DEVICE"], 0),
+    )
+
+    response = client.post("/network/scans", headers=_headers_for("operatore.ced"))
+
+    assert response.json()["alerts_created"] == 0
+
+
+@pytest.mark.parametrize("username", ["network-admin", "assign-super-admin"])
+def test_restricted_alert_cannot_be_assigned_to_non_admin(username: str) -> None:
+    _create_network_user(
+        "assign-super-admin", ApplicationUserRole.SUPER_ADMIN.value, module_rete=False
+    )
+    restricted_id = _seed_restricted_alerts()[0]
+    viewer_id = _user_id("operatore.ced")
+    headers = _headers_for(username)
+
+    rejected = client.patch(
+        f"/network/alerts/{restricted_id}", headers=headers, json={"assigned_to_user_id": viewer_id}
+    )
+    unassigned = client.patch(
+        f"/network/alerts/{restricted_id}", headers=headers, json={"assigned_to_user_id": None}
+    )
+
+    assert rejected.status_code == 422
+    assert (
+        rejected.json()["detail"]
+        == "Restricted network alerts can only be assigned to admin or super_admin users"
+    )
+    assert unassigned.status_code == 200
+    assert unassigned.json()["assigned_to_user_id"] is None
+
+
+def test_regular_alert_can_still_be_assigned_to_non_admin() -> None:
+    viewer_id = _user_id("operatore.ced")
+
+    response = client.patch(
+        "/network/alerts/1", headers=auth_headers(), json={"assigned_to_user_id": viewer_id}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["assigned_to_user_id"] == viewer_id
+
+
+def test_alert_update_with_unknown_assignee_returns_not_found_first() -> None:
+    restricted_id = _seed_restricted_alerts()[0]
+
+    response = client.patch(
+        f"/network/alerts/{restricted_id}",
+        headers=_headers_for("operatore.ced"),
+        json={"assigned_to_user_id": 9999},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Assigned user not found"
