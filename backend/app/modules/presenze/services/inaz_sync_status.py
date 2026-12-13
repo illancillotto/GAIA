@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -26,7 +26,7 @@ def build_presenze_snapshot_metadata(
         "source": "gaia",
         "rules_version": rules_version,
         "synced_from_gaia_at": _json_datetime(
-            _as_utc(now) or datetime.now(timezone.utc)
+            _as_utc(now) or datetime.now(UTC)
         ),
         "inaz_sync": build_inaz_sync_status(db, month=month),
     }
@@ -162,7 +162,7 @@ def _last_success_at(cohorts: Iterable[list[Any]]) -> datetime | None:
         if not cohort or not all(_job_succeeded(job) for job in cohort):
             continue
         finished_at = [_as_utc(getattr(job, "finished_at", None)) for job in cohort]
-        successful_at.append(max(value for value in finished_at if value is not None))
+        successful_at.append(max(filter(None, finished_at)))
     return max(successful_at, default=None)
 
 
@@ -232,8 +232,8 @@ def _as_utc(value: Any) -> datetime | None:
     if not isinstance(value, datetime):
         return None
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def _json_datetime(value: datetime | None) -> str | None:

@@ -1994,3 +1994,84 @@ def test_seed_holidays_for_year_creates_missing_rows_only() -> None:
         assert stored is not None
     finally:
         db.close()
+
+
+def _recurrence_rule(**overrides: object) -> PresenzeScheduleRule:
+    fields: dict[str, object] = {
+        "template_id": 1,
+        "weekday": None,
+        "recurrence_kind": "weekly",
+        "start_time": time(7, 0),
+        "end_time": time(8, 0),
+    }
+    fields.update(overrides)
+    return PresenzeScheduleRule(**fields)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "work_date", "holiday_day", "expected"),
+    [
+        ({"recurrence_kind": ""}, date(2026, 5, 18), False, True),
+        ({"recurrence_kind": None}, date(2026, 5, 18), False, True),
+        ({"recurrence_kind": "unsupported"}, date(2026, 5, 18), False, False),
+        ({"applies_on_holiday": True}, date(2026, 5, 18), True, True),
+        ({"recurrence_kind": "first_weekday_of_month"}, date(2026, 6, 8), False, False),
+        ({"recurrence_kind": "nth_weekday_of_month"}, date(2026, 6, 1), False, False),
+        (
+            {"recurrence_kind": "nth_weekday_of_month", "week_of_month": 5},
+            date(2024, 2, 29),
+            False,
+            True,
+        ),
+        (
+            {"recurrence_kind": "nth_weekday_of_month", "week_of_month": 6},
+            date(2024, 12, 31),
+            False,
+            False,
+        ),
+        (
+            {"recurrence_kind": "alternating_weeks", "anchor_date": date(2025, 12, 22)},
+            date(2026, 1, 5),
+            False,
+            True,
+        ),
+        (
+            {"recurrence_kind": "alternating_weeks", "anchor_date": date(2025, 12, 22)},
+            date(2025, 12, 29),
+            False,
+            False,
+        ),
+        (
+            {
+                "recurrence_kind": "alternating_weeks",
+                "anchor_date": date(2024, 2, 29),
+                "interval_weeks": 0,
+            },
+            date(2024, 3, 14),
+            False,
+            True,
+        ),
+        (
+            {
+                "recurrence_kind": "alternating_weeks",
+                "anchor_date": date(2024, 2, 1),
+                "interval_weeks": 3,
+            },
+            date(2024, 2, 22),
+            False,
+            True,
+        ),
+        (
+            {"recurrence_kind": "alternating_weeks", "anchor_date": date(2026, 1, 15)},
+            date(2026, 1, 1),
+            False,
+            False,
+        ),
+    ],
+)
+def test_rule_matches_date_recurrence_dispatch(
+    overrides: dict[str, object], work_date: date, holiday_day: bool, expected: bool
+) -> None:
+    rule = _recurrence_rule(**overrides)
+
+    assert rule_matches_date(rule, work_date, holiday_day=holiday_day) is expected

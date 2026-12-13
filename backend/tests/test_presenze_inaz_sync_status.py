@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
 from app.core.database import Base
 from app.modules.presenze.models import PresenzeSyncJob
 from app.modules.presenze.services.inaz_sync_status import (
+    _last_success_at,
     _parse_datetime,
     _payload,
     build_auto_retry_history_entry,
@@ -15,11 +20,6 @@ from app.modules.presenze.services.inaz_sync_status import (
     build_presenze_snapshot_metadata,
     resolve_inaz_sync_status,
 )
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-
-UTC = timezone.utc
 
 
 def _job(
@@ -54,8 +54,8 @@ def test_resolve_inaz_sync_status_reports_success_in_utc() -> None:
         [
             _job(
                 status="completed",
-                started_at=datetime(2026, 8, 31, 9, 25),  # noqa: DTZ001 - verifies legacy naive DB values
-                finished_at=datetime(2026, 8, 31, 9, 25, 12),  # noqa: DTZ001 - verifies legacy naive DB values
+                started_at=datetime(2026, 8, 31, 9, 25),
+                finished_at=datetime(2026, 8, 31, 9, 25, 12),
             )
         ],
         month="2026-08",
@@ -354,3 +354,33 @@ def test_latest_attempt_is_selected_by_timestamp_not_input_order() -> None:
 
     assert payload["status"] == "running"
     assert payload["last_attempt_at"] == "2026-08-31T08:00:00Z"
+
+
+def test_last_success_at_returns_none_without_successful_cohorts() -> None:
+    failed = _job(status="failed")
+    partial = _job(status="completed", records_errors=1)
+
+    assert _last_success_at([]) is None
+    assert _last_success_at([[]]) is None
+    assert _last_success_at([[failed], [partial, _job(status="completed")]]) is None
+
+
+def test_last_success_at_uses_latest_finish_in_utc_across_cohorts() -> None:
+    rome = timezone(timedelta(hours=2))
+    shard_a = _job(status="completed", finished_at=datetime(2026, 8, 31, 9, 0, tzinfo=rome))
+    shard_b = _job(
+        status="completed",
+        finished_at=datetime(2026, 8, 31, 7, 30),
+    )
+    older = _job(status="completed", finished_at=datetime(2026, 8, 30, 23, 0, tzinfo=UTC))
+    failed_newer = _job(
+        status="failed", finished_at=datetime(2026, 9, 1, 8, 0, tzinfo=UTC)
+    )
+
+    result = _last_success_at([[older], [], [shard_a, shard_b], [failed_newer]])
+
+    assert result == datetime(2026, 8, 31, 7, 30, tzinfo=UTC)
+    assert result is not None and result.tzinfo is UTC
+    single = _last_success_at([[shard_a]])
+    assert single == datetime(2026, 8, 31, 7, 0, tzinfo=UTC)
+    assert single is not None and single.utcoffset() == timedelta(0)

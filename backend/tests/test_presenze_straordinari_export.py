@@ -5,6 +5,11 @@ from datetime import date, time, timedelta
 from pathlib import Path
 
 import pytest
+from openpyxl import Workbook, load_workbook
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
 from app.core.security import hash_password
 from app.db.base import Base
 from app.models.application_user import ApplicationUser
@@ -16,10 +21,6 @@ from app.modules.presenze.models import (
 )
 from app.modules.presenze.services import straordinari_export_job as export_job
 from app.modules.presenze.services import straordinari_export_worker as worker
-from openpyxl import Workbook, load_workbook
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
 
 @pytest.fixture()
@@ -441,6 +442,87 @@ def test_post_lunch_tail_requires_a_valid_lunch_break() -> None:
     assert export_job.post_lunch_tail_minutes(punches) is None
 
 
+def _tail_punch(sequence: int, entry: time | None, exit_: time | None) -> PresenzeDailyPunch:
+    return PresenzeDailyPunch(sequence=sequence, entry_time=entry, exit_time=exit_)
+
+
+@pytest.mark.parametrize(
+    ("punches", "expected"),
+    [
+        pytest.param([], None, id="no-punches"),
+        pytest.param([_tail_punch(1, None, time(16, 0))], None, id="only-incomplete-punch"),
+        pytest.param([_tail_punch(1, time(7, 0), time(16, 0))], None, id="single-qualifying-punch"),
+        pytest.param(
+            [
+                _tail_punch(1, time(7, 0), time(12, 0)),
+                _tail_punch(2, None, time(13, 0)),
+                _tail_punch(3, time(12, 45), time(16, 0)),
+            ],
+            195,
+            id="incomplete-punch-ignored",
+        ),
+        pytest.param(
+            [_tail_punch(2, time(12, 30), time(16, 0)), _tail_punch(1, time(7, 0), time(12, 0))],
+            210,
+            id="sorted-by-sequence",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(11, 0), time(16, 0))],
+            None,
+            id="overlapping-punches",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(11, 59), time(16, 0))],
+            None,
+            id="gap-minus-one",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(12, 29), time(16, 0))],
+            None,
+            id="gap-below-minimum",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(12, 30), time(16, 0))],
+            210,
+            id="gap-at-minimum",
+        ),
+        pytest.param(
+            [
+                _tail_punch(1, time(7, 0), time(11, 0)),
+                _tail_punch(2, time(11, 30), time(13, 0)),
+                _tail_punch(3, time(13, 30), time(16, 0)),
+            ],
+            270,
+            id="first-largest-gap-wins-ties",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(16, 30), time(16, 0))],
+            None,
+            id="inverted-tail",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(16, 0), time(16, 0))],
+            0,
+            id="empty-tail",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(0, 0), time(12, 0)), _tail_punch(2, time(12, 30), time(16, 0))],
+            210,
+            id="midnight-entry",
+        ),
+        pytest.param(
+            [_tail_punch(1, time(7, 0), time(12, 0)), _tail_punch(2, time(12, 30), time(0, 0))],
+            None,
+            id="midnight-exit",
+        ),
+    ],
+)
+def test_post_lunch_tail_minutes_edge_cases(
+    punches: list[PresenzeDailyPunch], expected: int | None
+) -> None:
+    assert export_job.post_lunch_tail_minutes(punches) == expected
+
+
 def test_straordinari_preview_discards_row_when_missing_lunch_break_consumes_all_extra(db_session: Session) -> None:
     user = _create_user(db_session)
     collaborator = _create_collaborator(db_session, user)
@@ -727,3 +809,179 @@ def test_straordinari_worker_parse_args(monkeypatch: pytest.MonkeyPatch) -> None
     args = worker.parse_args()
 
     assert args.job_id == "00000000-0000-0000-0000-000000000001"
+
+
+class _FrozenDatetime(worker.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return worker.datetime(2026, 8, 1, 9, 30, tzinfo=worker.UTC)
+
+
+def _patch_worker_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, db_session: Session, job_id: str) -> None:
+    monkeypatch.setattr(worker, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(worker, "get_sync_artifact_dir", lambda raw_id: tmp_path / raw_id)
+    monkeypatch.setattr(worker, "parse_args", lambda: worker.argparse.Namespace(job_id=job_id))
+    monkeypatch.setattr(worker, "datetime", _FrozenDatetime)
+    monkeypatch.setattr(worker.os, "getpid", lambda: 4242)
+
+
+def test_straordinari_worker_completion_persists_exact_progress_and_summary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, db_session: Session
+) -> None:
+    user = _create_user(db_session)
+    job = _create_job(db_session, user)
+    job_id = job.id
+    _patch_worker_runtime(monkeypatch, tmp_path, db_session, str(job_id))
+    calls: list[dict] = []
+
+    def _fake_export(**kwargs):
+        calls.append(kwargs)
+        return "Straordinari_2026_07_Luglio.xlsx"
+
+    monkeypatch.setattr(worker, "generate_straordinari_export", _fake_export)
+
+    assert worker.main() == 0
+
+    artifact_dir = tmp_path / str(job_id)
+    assert calls == [
+        {
+            "collaborator_name": "AMADU SALVATORE",
+            "period_start": date(2026, 7, 1),
+            "items": [
+                export_job.StraordinariExportItem(
+                    work_date=date(2026, 7, 16),
+                    motivation="Intervento urgente",
+                    start_time="14:30",
+                    end_time="16:30",
+                    duration_minutes=120,
+                )
+            ],
+            "template_path": None,
+            "output_path": artifact_dir / "straordinari.xlsx",
+        }
+    ]
+    stamp = "2026-08-01T09:30:00+00:00"
+    expected_progress = {
+        "state": "completed",
+        "job_id": str(job_id),
+        "attempt_count": 1,
+        "started_at": stamp,
+        "last_event": "job_completed",
+        "last_event_at": stamp,
+        "finished_at": stamp,
+    }
+    progress = json.loads((artifact_dir / "progress.json").read_text(encoding="utf-8"))
+    assert list(progress.items()) == list(expected_progress.items())
+    summary = json.loads((artifact_dir / "summary.json").read_text(encoding="utf-8"))
+    assert list(summary.items()) == [
+        ("job_id", str(job_id)),
+        ("status", "completed"),
+        ("period_start", "2026-07-01"),
+        ("output_filename", "Straordinari_2026_07_Luglio.xlsx"),
+        ("collaborator_id", "collab-1"),
+        ("collaborator_name", "AMADU SALVATORE"),
+        ("items", 1),
+    ]
+    assert sorted(path.name for path in artifact_dir.iterdir()) == ["progress.json", "summary.json"]
+    completed_job = db_session.get(PresenzeSyncJob, job_id)
+    assert completed_job is not None
+    assert completed_job.status == "completed"
+    assert completed_job.error_detail is None
+    assert completed_job.worker_pid == 4242
+    assert completed_job.worker_log_path == str(artifact_dir / "worker.log")
+    assert completed_job.json_artifact_path == str(artifact_dir / "straordinari.xlsx")
+    assert list(completed_job.params_json)[-2:] == ["progress", "output_filename"]
+    assert list(completed_job.params_json["progress"].items()) == list(expected_progress.items())
+
+
+def test_straordinari_worker_failure_merges_previous_progress(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, db_session: Session
+) -> None:
+    user = _create_user(db_session)
+    job = _create_job(
+        db_session,
+        user,
+        params_json={"mode": "export_straordinari_xlsx", "collaborator_name": None, "items": None},
+    )
+    job_id = job.id
+    _patch_worker_runtime(monkeypatch, tmp_path, db_session, str(job_id))
+    monkeypatch.setattr(worker, "generate_straordinari_export", lambda **_: pytest.fail("export must not run"))
+
+    assert worker.main() == 1
+
+    stamp = "2026-08-01T09:30:00+00:00"
+    error = "Missing period_start in export straordinari job params"
+    expected_progress = {
+        "state": "failed",
+        "job_id": str(job_id),
+        "attempt_count": 1,
+        "started_at": stamp,
+        "last_event": "job_failed",
+        "last_event_at": stamp,
+        "finished_at": stamp,
+        "error": error,
+    }
+    artifact_dir = tmp_path / str(job_id)
+    progress = json.loads((artifact_dir / "progress.json").read_text(encoding="utf-8"))
+    assert list(progress.items()) == list(expected_progress.items())
+    summary = json.loads((artifact_dir / "summary.json").read_text(encoding="utf-8"))
+    assert list(summary.items()) == [("job_id", str(job_id)), ("status", "failed"), ("error", error)]
+    failed_job = db_session.get(PresenzeSyncJob, job_id)
+    assert failed_job is not None
+    assert failed_job.status == "failed"
+    assert failed_job.error_detail == error
+    assert list(failed_job.params_json["progress"].items()) == list(expected_progress.items())
+
+
+def test_straordinari_worker_failure_without_params_writes_failed_progress(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, db_session: Session
+) -> None:
+    user = _create_user(db_session)
+    job = _create_job(db_session, user)
+    job.params_json = None
+    db_session.commit()
+    job_id = job.id
+    _patch_worker_runtime(monkeypatch, tmp_path, db_session, str(job_id))
+
+    assert worker.main() == 1
+
+    stamp = "2026-08-01T09:30:00+00:00"
+    error = "Unsupported job mode for straordinari export worker"
+    progress = json.loads((tmp_path / str(job_id) / "progress.json").read_text(encoding="utf-8"))
+    assert list(progress.items()) == [
+        ("state", "failed"),
+        ("finished_at", stamp),
+        ("last_event", "job_failed"),
+        ("last_event_at", stamp),
+        ("error", error),
+    ]
+    failed_job = db_session.get(PresenzeSyncJob, job_id)
+    assert failed_job is not None
+    assert failed_job.params_json == {"progress": progress}
+
+
+def test_straordinari_worker_failure_keeps_cancelled_job_untouched(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, db_session: Session
+) -> None:
+    user = _create_user(db_session)
+    job = _create_job(db_session, user, params_json={"mode": "unsupported"}, status="cancelled")
+    job_id = job.id
+    _patch_worker_runtime(monkeypatch, tmp_path, db_session, str(job_id))
+
+    assert worker.main() == 1
+
+    cancelled_job = db_session.get(PresenzeSyncJob, job_id)
+    assert cancelled_job is not None
+    assert cancelled_job.status == "cancelled"
+    assert cancelled_job.params_json == {"mode": "unsupported"}
+    assert not (tmp_path / str(job_id)).exists()
+
+
+def test_straordinari_worker_termination_without_current_job_only_exits(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(worker, "CURRENT_JOB_ID", None)
+    monkeypatch.setattr(worker, "_mark_job_cancelled", lambda _job_id: pytest.fail("no job to cancel"))
+
+    with pytest.raises(SystemExit) as exc_info:
+        worker._handle_termination(worker.signal.SIGINT, None)
+
+    assert exc_info.value.code == 130

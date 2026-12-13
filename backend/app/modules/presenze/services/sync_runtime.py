@@ -21,6 +21,10 @@ from app.modules.presenze.models import PresenzeImportJob, PresenzeSyncJob
 # needs the repository root `/app` on PYTHONPATH.
 BACKEND_ROOT = Path(__file__).resolve().parents[4]
 PENDING_WITHOUT_WORKER_STALE_AFTER = timedelta(minutes=5)
+_MISSING_WORKER_ERROR_DETAILS = {
+    "running": "Worker process not found; sync job marked stale after restart or crash",
+    "pending": "Worker process not found; pending sync job marked stale after failed start or crash",
+}
 QUEUE_WORKER_MODE = "queue_worker"
 DEFAULT_WORKER_LEASE_SECONDS = 300
 DEFAULT_WORKER_RETRY_BACKOFF_SECONDS = 30
@@ -544,17 +548,13 @@ def reconcile_stale_sync_jobs(db: Session, *, commit: bool = True) -> bool:
             )
             changed = True
             continue
-        if (
-            job.status == "running"
-            and job.worker_pid
-            and _uses_external_process_check(job)
-            and not _pid_exists(job.worker_pid)
-        ):
+        missing_worker_error_detail = _MISSING_WORKER_ERROR_DETAILS.get(job.status)
+        if missing_worker_error_detail and job.worker_pid and not _pid_exists(job.worker_pid):
             _mark_sync_job_failed(
                 db,
                 job,
                 finished_at=now,
-                error_detail="Worker process not found; sync job marked stale after restart or crash",
+                error_detail=missing_worker_error_detail,
             )
             changed = True
             continue
@@ -571,21 +571,6 @@ def reconcile_stale_sync_jobs(db: Session, *, commit: bool = True) -> bool:
                 ),
             )
             changed = True
-            continue
-        if (
-            job.status == "pending"
-            and job.worker_pid
-            and _uses_external_process_check(job)
-            and not _pid_exists(job.worker_pid)
-        ):
-            _mark_sync_job_failed(
-                db,
-                job,
-                finished_at=now,
-                error_detail="Worker process not found; pending sync job marked stale after failed start or crash",
-            )
-            changed = True
-            continue
     if changed and commit:
         db.commit()
     return changed

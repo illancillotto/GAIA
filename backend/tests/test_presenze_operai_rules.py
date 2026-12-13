@@ -21,6 +21,7 @@ from app.modules.presenze.models import (
 from app.modules.presenze.router import _build_classification_map, _build_operational_quality_map
 from app.modules.presenze.services.operai_rules import (
     DEFAULT_MPE_REVIEW_THRESHOLD_MINUTES,
+    OperaiRuleConfig,
     covered_operai_absence_minutes,
     default_operai_rule_configs,
     ensure_operai_rule_configs,
@@ -529,3 +530,65 @@ def test_build_non_operai_operational_quality_uses_teo_minutes_when_detail_hides
     assert quality.status == "ok"
     assert quality.expected_minutes == 385
     assert quality.mpe_minutes == 335
+
+
+def _custom_rule(
+    code: str, group: str | None, weekday: tuple[str, ...], saturday: tuple[str, ...] = ()
+) -> OperaiRuleConfig:
+    return OperaiRuleConfig(
+        code=code,
+        label=code,
+        operai_group=group,
+        weekday_schedule_codes=weekday,
+        saturday_schedule_codes=saturday,
+        saturday_week_ordinals=(1, 2, 3, 4, 5),
+        weekday_expected_minutes=420,
+        saturday_expected_minutes=360,
+        missing_tolerance_minutes=5,
+        mpe_review_threshold_minutes=DEFAULT_MPE_REVIEW_THRESHOLD_MINUTES,
+        allowed_absence_causes=("ferie",),
+    )
+
+
+@pytest.mark.parametrize(
+    ("group", "schedule_code", "work_date", "expected_rule"),
+    [
+        ("agrario", "X1", date(2026, 6, 8), "AGRARIO"),
+        ("agrario", "X2", date(2026, 6, 8), "ANY"),
+        ("catasto_magazzino", "X2", date(2026, 6, 8), "CATASTO"),
+        ("catasto_magazzino", "X1", date(2026, 6, 8), "ANY"),
+        (None, "X1", date(2026, 6, 8), "ANY"),
+        (None, "X2", date(2026, 6, 8), "ANY"),
+        ("agrario", "XS", date(2026, 6, 8), None),
+        ("agrario", "XS", date(2026, 6, 6), "AGRARIO"),
+        (None, "XS", date(2026, 6, 6), None),
+        ("catasto_magazzino", "OPSABE", date(2026, 6, 6), "CATASTO"),
+        ("catasto_magazzino", "OPSABE", date(2026, 6, 8), None),
+        ("agrario", "ZZZ", date(2026, 6, 6), None),
+    ],
+)
+def test_resolve_operai_rule_matches_first_config_allowed_for_group(
+    group: str | None, schedule_code: str, work_date: date, expected_rule: str | None
+) -> None:
+    configs = (
+        _custom_rule("CATASTO", "catasto_magazzino", ("X2",), ("OPESAB",)),
+        _custom_rule("AGRARIO", "agrario", ("X1",), ("XS",)),
+        _custom_rule("ANY", None, ("X1", "X2")),
+    )
+    collaborator = PresenzeCollaborator(
+        id=uuid.uuid4(),
+        employee_code="9",
+        name="Custom",
+        contract_kind="operaio",
+        operai_group=group,
+    )
+    record = PresenzeDailyRecord(
+        id=uuid.uuid4(),
+        collaborator_id=collaborator.id,
+        work_date=work_date,
+        schedule_code=schedule_code,
+    )
+
+    resolved = resolve_operai_rule(collaborator, record, configs)
+
+    assert (resolved.rule.code if resolved is not None else None) == expected_rule

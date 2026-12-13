@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -20,6 +20,7 @@ from app.modules.presenze.models import (
 from app.modules.presenze.router.common import RequirePresenzeAdmin, RequirePresenzeModule
 from app.modules.presenze.router.helpers.daily_records import _get_collaborator_or_404
 from app.modules.presenze.router.helpers.schedules import (
+    _BootstrapTemplatePreset,
     _build_schedule_bootstrap_preview,
     _preset_by_template_code,
     _serialize_schedule_assignment,
@@ -341,9 +342,8 @@ def apply_schedule_bootstrap(
             if preset.already_exists:
                 skipped_existing_templates += 1
                 continue
-            preset_def = _preset_by_template_code(preset.template_code)
-            if preset_def is None:
-                continue
+            # Preview presets come from BOOTSTRAP_TEMPLATE_PRESETS, so the lookup always resolves.
+            preset_def = cast(_BootstrapTemplatePreset, _preset_by_template_code(preset.template_code))
             template = PresenzeScheduleTemplate(
                 code=preset_def.template_code,
                 label=preset_def.template_label,

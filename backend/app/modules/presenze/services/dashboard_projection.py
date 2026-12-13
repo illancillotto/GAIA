@@ -276,15 +276,14 @@ def _review_case_kind(status: str, anomalies: list, detail_error: object) -> str
 
 
 def _review_case_reason(record, notes: tuple[str, ...], anomalies: list, detail: dict) -> str:
-    if anomalies:
-        anomaly = anomalies[0]
-        if isinstance(anomaly, dict):
-            return str(
-                anomaly.get("anomaliagiornata")
-                or anomaly.get("Anomalia giornata")
-                or anomaly.get("col_1")
-                or "Anomalia da verificare"
-            )
+    anomaly = anomalies[0] if anomalies else None
+    if isinstance(anomaly, dict):
+        return str(
+            anomaly.get("anomaliagiornata")
+            or anomaly.get("Anomalia giornata")
+            or anomaly.get("col_1")
+            or "Anomalia da verificare"
+        )
     operational_note = next((note for note in notes if note.strip()), None)
     return operational_note or str(
         detail.get("error") or detail.get("status") or record.stato or "Caso da verificare"

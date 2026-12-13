@@ -184,7 +184,7 @@ def _with_operai_notes(record, quality, resolved_rule, covered_absence_minutes):
     notes = list(quality.notes)
     if _record_has_inaz_anomaly(record) and quality.status != "blocking":
         notes.append("INAZ segnala anomalia, ma la formula GAIA quadra le ore")
-    if (record.request_status or "").strip().upper() == "ACC":
+    if _request_is_accepted(record):
         notes.append("Richiesta INAZ accolta dal caposettore")
     if covered_absence_minutes > 0:
         notes.append(f"Assenza configurata copre {covered_absence_minutes} minuti del teorico")
@@ -242,14 +242,14 @@ def build_non_operai_operational_quality(
         )
     worked_minutes = complete_punch_minutes(punches)
     has_inaz_anomaly = _record_has_inaz_anomaly(record)
-    request_is_accepted = (record.request_status or "").strip().upper() == "ACC"
+    request_is_accepted = _request_is_accepted(record)
     classification_ordinary = getattr(classification, "ordinary_minutes", None)
     if classification_ordinary is None:
         classification_ordinary = record.teo_minutes
-    classification_extra = getattr(classification, "extra_minutes", None)
-    if classification_extra is None and worked_minutes is not None and classification_ordinary is not None:
-        classification_extra = max(0, worked_minutes - classification_ordinary)
-    classification_extra_value = classification_extra or 0
+    can_reconstruct = worked_minutes is not None and classification_ordinary is not None
+    classification_extra_value = getattr(classification, "extra_minutes", None)
+    if classification_extra_value is None:
+        classification_extra_value = max(0, worked_minutes - classification_ordinary) if can_reconstruct else 0
     classification_source = getattr(classification, "source", None)
     notes: list[str] = []
     if classification_source:
@@ -260,19 +260,12 @@ def build_non_operai_operational_quality(
         notes.append(f"Timbrature complete ricostruite: {worked_minutes} minuti")
     if classification_extra_value > 0:
         notes.append(f"Extra ricostruiti da GAIA: {classification_extra_value} minuti")
-    if has_inaz_anomaly and request_is_accepted and worked_minutes is not None and classification_ordinary is not None:
+    status = "unknown"
+    if has_inaz_anomaly and request_is_accepted and can_reconstruct:
         notes.append("INAZ segnala un'anomalia tecnica, ma GAIA ricostruisce la giornata da timbrature e richiesta accolta")
-        return OperaiOperationalQuality(
-            status="ok",
-            formula_code=None,
-            expected_minutes=classification_ordinary,
-            worked_minutes=worked_minutes,
-            missing_minutes=0,
-            mpe_minutes=classification_extra_value,
-            notes=tuple(notes),
-        )
+        status = "ok"
     return OperaiOperationalQuality(
-        status="unknown",
+        status=status,
         formula_code=None,
         expected_minutes=classification_ordinary,
         worked_minutes=worked_minutes,
@@ -290,6 +283,10 @@ def _operai_accounted_totals(record, recognized, worked, expected, absence):
         max(0, recognized.missing_minutes - absence),
         recognized_extra_minutes(record, recognized),
     )
+
+
+def _request_is_accepted(record: PresenzeDailyRecord) -> bool:
+    return (record.request_status or "").strip().upper() == "ACC"
 
 
 def _record_has_inaz_anomaly(record: PresenzeDailyRecord) -> bool:

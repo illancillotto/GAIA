@@ -175,17 +175,17 @@ def _build_recovery_dashboard(
 
     records: list[PresenzeDailyRecord] = []
     adjustments: list[PresenzeRecoveryAdjustment] = []
+    record_stmt = select(PresenzeDailyRecord).where(PresenzeDailyRecord.collaborator_id.in_(collaborator_ids))
+    adjustment_stmt = select(PresenzeRecoveryAdjustment).where(
+        PresenzeRecoveryAdjustment.collaborator_id.in_(collaborator_ids)
+    )
+    if date_from is not None:
+        record_stmt = record_stmt.where(PresenzeDailyRecord.work_date >= date_from)
+        adjustment_stmt = adjustment_stmt.where(PresenzeRecoveryAdjustment.adjustment_date >= date_from)
+    if date_to is not None:
+        record_stmt = record_stmt.where(PresenzeDailyRecord.work_date <= date_to)
+        adjustment_stmt = adjustment_stmt.where(PresenzeRecoveryAdjustment.adjustment_date <= date_to)
     if collaborator_ids:
-        record_stmt = select(PresenzeDailyRecord).where(PresenzeDailyRecord.collaborator_id.in_(collaborator_ids))
-        adjustment_stmt = select(PresenzeRecoveryAdjustment).where(
-            PresenzeRecoveryAdjustment.collaborator_id.in_(collaborator_ids)
-        )
-        if date_from is not None:
-            record_stmt = record_stmt.where(PresenzeDailyRecord.work_date >= date_from)
-            adjustment_stmt = adjustment_stmt.where(PresenzeRecoveryAdjustment.adjustment_date >= date_from)
-        if date_to is not None:
-            record_stmt = record_stmt.where(PresenzeDailyRecord.work_date <= date_to)
-            adjustment_stmt = adjustment_stmt.where(PresenzeRecoveryAdjustment.adjustment_date <= date_to)
         records = db.execute(record_stmt.order_by(PresenzeDailyRecord.work_date.asc())).scalars().all()
         adjustments = db.execute(
             adjustment_stmt.order_by(PresenzeRecoveryAdjustment.adjustment_date.desc())
@@ -221,11 +221,11 @@ def _build_recovery_dashboard(
     negative_total = 0
     balance_total = 0
     for collaborator in collaborators:
-        bucket = aggregates.get(collaborator.id) or {}
-        matured_days = int(bucket.get("matured_days") or 0)
-        used_days = int(bucket.get("used_days") or 0)
+        bucket = aggregates[collaborator.id]
+        matured_days = int(bucket["matured_days"])
+        used_days = int(bucket["used_days"])
         manual_delta_days = adjustment_totals_by_collaborator.get(collaborator.id, 0)
-        pending_validation_count = int(bucket.get("pending_validation_count") or 0)
+        pending_validation_count = int(bucket["pending_validation_count"])
         manual_adjustment_count = adjustment_count_by_collaborator.get(collaborator.id, 0)
         pending_adjustment_count = pending_adjustment_count_by_collaborator.get(collaborator.id, 0)
         balance_days = matured_days - used_days + manual_delta_days
@@ -267,8 +267,7 @@ def _build_recovery_dashboard(
             pending_total += pending_validation_count
             pending_adjustments_total += pending_adjustment_count
             balance_total += balance_days
-            if balance_days < 0:
-                negative_total += 1
+            negative_total += int(balance_days < 0)
 
     items.sort(
         key=lambda item: (

@@ -258,6 +258,21 @@ def clear_sheet_rows(ws: Worksheet, spec: SheetClearSpec) -> None:
             ws.cell(row, col).value = None
 
 
+def find_archive_upsert_row(
+    ws: Worksheet, first_row: int, key_columns: tuple[int, int], key: tuple[object, object]
+) -> int:
+    """Riga con la chiave cercata, altrimenti la prima con chiave vuota, altrimenti la prima dopo il foglio."""
+    code_column, period_column = key_columns
+    employee_code, period = key
+    for row in range(first_row, ws.max_row + 1):
+        if ws.cell(row, code_column).value == employee_code and ws.cell(row, period_column).value == period:
+            return row
+    for row in range(first_row, ws.max_row + 1):
+        if ws.cell(row, code_column).value in (None, "") and ws.cell(row, period_column).value in (None, ""):
+            return row
+    return max(first_row, ws.max_row + 1)
+
+
 def upsert_archive2_row(
     ws,
     collaborator: PresenzeCollaborator,
@@ -267,20 +282,7 @@ def upsert_archive2_row(
     operai_metadata_by_employee: dict[int, OperaiMetadata] | None = None,
 ) -> int:
     employee_code = int(collaborator.employee_code)
-    existing_row = None
-    for row in range(5, ws.max_row + 1):
-        if ws.cell(row, 2).value == employee_code and ws.cell(row, 3).value == period_label:
-            existing_row = row
-            break
-    if existing_row is None:
-        existing_row = next(
-            (
-                row
-                for row in range(5, ws.max_row + 1)
-                if ws.cell(row, 2).value in (None, "") and ws.cell(row, 3).value in (None, "")
-            ),
-            max(5, ws.max_row + 1),
-        )
+    existing_row = find_archive_upsert_row(ws, 5, (2, 3), (employee_code, period_label))
     source_row = find_metadata_source_row(ws, employee_code, exclude_row=existing_row)
     operai_metadata = (operai_metadata_by_employee or {}).get(employee_code)
     historical_key = ws.cell(source_row, 1).value if source_row is not None else None
@@ -310,23 +312,9 @@ def upsert_archivio_row(
     operai_metadata_by_employee: dict[int, OperaiMetadata] | None = None,
 ) -> int:
     employee_code = int(collaborator.employee_code)
-    existing_row = None
-    for row in range(2, ws.max_row + 1):
-        if ws.cell(row, ARCHIVIO_COLUMNS["employee_code"]).value == employee_code and ws.cell(
-            row, ARCHIVIO_COLUMNS["month"]
-        ).value == period_start:
-            existing_row = row
-            break
-    if existing_row is None:
-        existing_row = next(
-            (
-                row
-                for row in range(2, ws.max_row + 1)
-                if ws.cell(row, ARCHIVIO_COLUMNS["employee_code"]).value in (None, "")
-                and ws.cell(row, ARCHIVIO_COLUMNS["month"]).value in (None, "")
-            ),
-            max(2, ws.max_row + 1),
-        )
+    existing_row = find_archive_upsert_row(
+        ws, 2, (ARCHIVIO_COLUMNS["employee_code"], ARCHIVIO_COLUMNS["month"]), (employee_code, period_start)
+    )
     source_row = None
     for row in range(2, ws.max_row + 1):
         if row == existing_row:
@@ -404,7 +392,7 @@ def write_archivio_summary_values(
             justified_days_total += 1
         if resolve_export_absence_code(daily) and not day_has_work_presence(classification):
             absence_days_total += 1
-        if daily.reperibilita_unit != "none" and (daily.reperibilita_quantity or 0) > 0:
+        if resolve_export_reperibilita_value(daily):
             if classification.special_day:
                 reperibilita_festive_days += 1
             else:
@@ -418,7 +406,6 @@ def write_archivio_summary_values(
     paid_days_total = worked_days_total + justified_days_total + count_operai_paid_rest_days(export_row, schedule_context)
 
     values = {
-        "month": period_start,
         "ordinary_ferial": minutes_to_excel_hours(ordinary_ferial_minutes),
         "ordinary_festive": minutes_to_excel_hours(ordinary_festive_minutes),
         "ordinary_night": minutes_to_excel_hours(ordinary_night_minutes),
@@ -440,11 +427,9 @@ def write_archivio_summary_values(
         "assenze_days": absence_days_total,
         **dict.fromkeys(("bo_mm_pp", "bo_maturata", "bo_usata_mese", "bo_residue"), 0),
     }
+    ws.cell(row_index, ARCHIVIO_COLUMNS["month"]).value = period_start
     for key, value in values.items():
-        if key == "month":
-            ws.cell(row_index, ARCHIVIO_COLUMNS[key]).value = value
-        else:
-            ws.cell(row_index, ARCHIVIO_COLUMNS[key]).value = value or 0
+        ws.cell(row_index, ARCHIVIO_COLUMNS[key]).value = value or 0
 
 
 def _has_qualifying_workweek(ordinary_by_date: dict[date, int], saturday: date) -> bool:

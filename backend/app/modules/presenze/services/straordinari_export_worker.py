@@ -76,6 +76,14 @@ def _parse_items(raw_items: list[dict[str, Any]] | None) -> list[StraordinariExp
     return items
 
 
+def _job_params(job: PresenzeSyncJob) -> dict[str, Any]:
+    return dict(job.params_json or {})
+
+
+def _merged_progress(params: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    return {**dict(params.get("progress") or {}), **fields}
+
+
 def main() -> int:
     args = parse_args()
     job_id = uuid.UUID(args.job_id)
@@ -90,14 +98,13 @@ def main() -> int:
             print(f"Presenze straordinari export job {args.job_id} not found", file=sys.stderr)
             return 2
 
-        params = dict(job.params_json or {})
+        params = _job_params(job)
         if params.get("mode") != "export_straordinari_xlsx":
             raise RuntimeError("Unsupported job mode for straordinari export worker")
 
         artifact_dir = get_sync_artifact_dir(str(job.id))
         artifact_dir.mkdir(parents=True, exist_ok=True)
         progress_path = artifact_dir / "progress.json"
-        summary_path = artifact_dir / "summary.json"
         output_path = artifact_dir / "straordinari.xlsx"
 
         job.status = "running"
@@ -117,7 +124,6 @@ def main() -> int:
             "last_event_at": datetime.now(UTC).isoformat(),
         }
         job.params_json = params
-        db.add(job)
         db.commit()
         _write_json(progress_path, params["progress"])
 
@@ -130,25 +136,24 @@ def main() -> int:
         )
 
         finished_at = datetime.now(UTC)
-        final_params = dict(job.params_json or {})
+        final_params = _job_params(job)
         final_params["output_filename"] = filename
-        final_params["progress"] = {
-            **dict(final_params.get("progress") or {}),
-            "state": "completed",
-            "finished_at": finished_at.isoformat(),
-            "last_event": "job_completed",
-            "last_event_at": finished_at.isoformat(),
-        }
+        final_params["progress"] = _merged_progress(
+            final_params,
+            state="completed",
+            finished_at=finished_at.isoformat(),
+            last_event="job_completed",
+            last_event_at=finished_at.isoformat(),
+        )
         job.status = "completed"
         job.finished_at = finished_at
         job.error_detail = None
         job.params_json = final_params
-        db.add(job)
         db.commit()
 
         _write_json(progress_path, final_params["progress"])
         _write_json(
-            summary_path,
+            artifact_dir / "summary.json",
             {
                 "job_id": str(job.id),
                 "status": job.status,
@@ -160,7 +165,7 @@ def main() -> int:
             },
         )
         return 0
-    except Exception as exc:  # noqa: BLE001 - worker must persist any crash as a failed job.
+    except Exception as exc:  # Worker must persist any crash as a failed job.
         rollback_db = SessionLocal()
         try:
             failed_job = rollback_db.get(PresenzeSyncJob, job_id)
@@ -168,17 +173,16 @@ def main() -> int:
                 failed_job.status = "failed"
                 failed_job.error_detail = str(exc)
                 failed_job.finished_at = datetime.now(UTC)
-                failed_params = dict(failed_job.params_json or {})
-                failed_params["progress"] = {
-                    **dict(failed_params.get("progress") or {}),
-                    "state": "failed",
-                    "finished_at": failed_job.finished_at.isoformat(),
-                    "last_event": "job_failed",
-                    "last_event_at": datetime.now(UTC).isoformat(),
-                    "error": str(exc),
-                }
+                failed_params = _job_params(failed_job)
+                failed_params["progress"] = _merged_progress(
+                    failed_params,
+                    state="failed",
+                    finished_at=failed_job.finished_at.isoformat(),
+                    last_event="job_failed",
+                    last_event_at=datetime.now(UTC).isoformat(),
+                    error=str(exc),
+                )
                 failed_job.params_json = failed_params
-                rollback_db.add(failed_job)
                 rollback_db.commit()
 
                 artifact_dir = get_sync_artifact_dir(str(failed_job.id))
