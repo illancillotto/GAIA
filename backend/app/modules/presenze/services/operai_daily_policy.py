@@ -206,6 +206,13 @@ def effective_imported_extra_minutes(record: PresenzeDailyRecord) -> int | None:
     return effective_extra_values(record, None)["effective_extra_minutes"]
 
 
+def gate_values(record: PresenzeDailyRecord, classification: object) -> dict:
+    """effective_extra_values with the extra minutes pushed to GaTe Mobile."""
+    values = effective_extra_values(record, classification)
+    imported = values["effective_extra_minutes"] or 0
+    return {**values, "effective_extra_minutes": classified_extra_minutes(imported, classification)}
+
+
 def effective_extra_values(record: PresenzeDailyRecord, classification: object) -> dict:
     if _uses_recognized_extra(classification):
         return _recognized_extra_values(record, classification)
