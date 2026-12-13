@@ -13111,3 +13111,29 @@ Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a q
 - **Test e lint:** vitest completo verde con 9.521 test, `tsc` ed ESLint puliti.
 - **Testi:** i testi visibili sono solo spostati.
 - **Parsing numerico:** la riscrittura del parsing in `utenze-create-subject` è equivalente, verificata sui casi con e senza virgola.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Elaborazioni frontend
+
+È la nona tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `98fa928d` | tranche |
+| --- | --- | --- |
+| Errori nel frontend Elaborazioni | 67 | 42 |
+| Avvisi nel frontend Elaborazioni | 106 | 127 |
+| Errori totali di progetto | 1.520 | 1.495 |
+
+**Entra**
+- Il refactoring dei file sotto `app/elaborazioni` e `components/elaborazioni`.
+
+**Restano a main**
+- `bonifica-sync-workspace.tsx`: il commit `13058bf7` toglieva i fallback difensivi `?? {}` e `|| 1`, e senza `|| 1` il progresso divide per zero quando non ci sono entità. Aggiungeva anche commenti `v8 ignore`.
+- `capacitas-workspace.tsx`, `request-workspace.tsx` e `settings-workspace.tsx`, per regressioni del ratchet di main sulle callback anonime.
+- `settings-provider-commands.ts`, che `settings-workspace` di main usa ancora.
+- I file estratti solo per questi file non entrano.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 20 file runtime modificati.
+- **Test e typecheck:** vitest completo verde con 9.527 test, `tsc` pulito.
+- **ESLint:** avvisi identici a main.
+- **Testi:** i testi visibili sono solo spostati.

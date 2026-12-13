@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ProtectedPage } from "@/components/app/protected-page";
 import { ElaborazioneBatchProgress } from "@/components/elaborazioni/batch-progress";
+import { BatchRequestDetailsCell } from "@/components/elaborazioni/batch-request-details-cell";
 import { batchRequestCredentialName, latestBatchRequests } from "@/components/elaborazioni/batch-statistics";
 import { ElaborazioneCaptchaDialog } from "@/components/elaborazioni/captcha-dialog";
 import {
@@ -32,10 +33,19 @@ import {
   startElaborazioneBatch,
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
-import { formatDateTime } from "@/lib/presentation";
+import { errorMessageOr, formatDateTime } from "@/lib/presentation";
 import type { ElaborazioneBatchDetail } from "@/types/api";
 
 type RequestQuickFilter = "all" | "active" | "completed" | "failed" | "not_found" | "awaiting_captcha";
+type RequestStatus = ElaborazioneBatchDetail["requests"][number]["status"];
+
+const REQUEST_STATUS_QUICK_FILTERS: { id: Exclude<RequestQuickFilter, "all">; label: string; statuses: RequestStatus[] }[] = [
+  { id: "active", label: "In corso", statuses: ["pending", "processing"] },
+  { id: "awaiting_captcha", label: "CAPTCHA", statuses: ["awaiting_captcha"] },
+  { id: "completed", label: "Completate", statuses: ["completed"] },
+  { id: "failed", label: "Fallite", statuses: ["failed", "skipped"] },
+  { id: "not_found", label: "Non trovate", statuses: ["not_found"] },
+];
 
 export function isReleasedBatchDetail(batch: ElaborazioneBatchDetail | null): boolean {
   return Boolean(
@@ -92,7 +102,7 @@ export function ElaborazioneBatchDetailWorkspace({
       setBatch(result);
       setError(null);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Errore caricamento batch");
+      setError(errorMessageOr(loadError, "Errore caricamento batch"));
     }
   }, [batchId]);
 
@@ -164,7 +174,7 @@ export function ElaborazioneBatchDetailWorkspace({
         });
       } catch (loadError) {
         if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : "Errore caricamento immagine CAPTCHA");
+          setError(errorMessageOr(loadError, "Errore caricamento immagine CAPTCHA"));
           setCaptchaImageUrl((current) => {
             if (current) {
               URL.revokeObjectURL(current);
@@ -216,27 +226,9 @@ export function ElaborazioneBatchDetailWorkspace({
       });
       return changed ? next : current;
     });
-    setArtifactPreviewMimeTypes((current) => {
-      const next = Object.fromEntries(Object.entries(current).filter(([requestId]) => eligibleRequestIds.has(requestId)));
-      const sameKeys =
-        Object.keys(next).length === Object.keys(current).length &&
-        Object.keys(next).every((requestId) => current[requestId] === next[requestId]);
-      return sameKeys ? current : next;
-    });
-    setArtifactPreviewLoadingIds((current) => {
-      const next = Object.fromEntries(Object.entries(current).filter(([requestId]) => eligibleRequestIds.has(requestId)));
-      const sameKeys =
-        Object.keys(next).length === Object.keys(current).length &&
-        Object.keys(next).every((requestId) => current[requestId] === next[requestId]);
-      return sameKeys ? current : next;
-    });
-    setArtifactPreviewFailedIds((current) => {
-      const next = Object.fromEntries(Object.entries(current).filter(([requestId]) => eligibleRequestIds.has(requestId)));
-      const sameKeys =
-        Object.keys(next).length === Object.keys(current).length &&
-        Object.keys(next).every((requestId) => current[requestId] === next[requestId]);
-      return sameKeys ? current : next;
-    });
+    setArtifactPreviewMimeTypes((current) => retainEligibleEntries(current, eligibleRequestIds));
+    setArtifactPreviewLoadingIds((current) => retainEligibleEntries(current, eligibleRequestIds));
+    setArtifactPreviewFailedIds((current) => retainEligibleEntries(current, eligibleRequestIds));
 
     if (!token) {
       return;
@@ -253,31 +245,15 @@ export function ElaborazioneBatchDetailWorkspace({
         void fetchElaborazioneRequestArtifactPreviewBlob(token, request.id)
           .then((blob) => {
             const url = URL.createObjectURL(blob);
-            setArtifactPreviewUrls((current) => {
-              if (current[request.id]) {
-                URL.revokeObjectURL(url);
-                return current;
-              }
-              return { ...current, [request.id]: url };
-            });
+            setArtifactPreviewUrls((current) => withUrlUnlessCached(current, request.id, url));
             setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "image/png" }));
-            setArtifactPreviewFailedIds((current) => {
-              if (!current[request.id]) return current;
-              const next = { ...current };
-              delete next[request.id];
-              return next;
-            });
+            setArtifactPreviewFailedIds((current) => withoutKey(current, request.id));
           })
           .catch(() => {
             setArtifactPreviewFailedIds((current) => ({ ...current, [request.id]: true }));
           })
           .finally(() => {
-            setArtifactPreviewLoadingIds((current) => {
-              if (!current[request.id]) return current;
-              const next = { ...current };
-              delete next[request.id];
-              return next;
-            });
+            setArtifactPreviewLoadingIds((current) => withoutKey(current, request.id));
           });
       });
   }, [artifactPreviewFailedIds, artifactPreviewLoadingIds, artifactPreviewUrls, batch?.requests, isArtifactPreviewEligible]);
@@ -297,7 +273,7 @@ export function ElaborazioneBatchDetailWorkspace({
       await solveElaborazioneCaptcha(token, activeCaptchaRequest.id, value);
       await loadBatch();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Errore invio CAPTCHA");
+      setError(errorMessageOr(requestError, "Errore invio CAPTCHA"));
     } finally {
       setCaptchaBusy(false);
     }
@@ -312,7 +288,7 @@ export function ElaborazioneBatchDetailWorkspace({
       await skipElaborazioneCaptcha(token, activeCaptchaRequest.id);
       await loadBatch();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Errore skip CAPTCHA");
+      setError(errorMessageOr(requestError, "Errore skip CAPTCHA"));
     } finally {
       setCaptchaBusy(false);
     }
@@ -333,7 +309,7 @@ export function ElaborazioneBatchDetailWorkspace({
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setError(null);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore download ZIP batch");
+      setError(errorMessageOr(downloadError, "Errore download ZIP batch"));
     } finally {
       setDownloadBusy(false);
     }
@@ -349,7 +325,7 @@ export function ElaborazioneBatchDetailWorkspace({
       await loadBatch();
       setError(null);
     } catch (cancelError) {
-      setError(cancelError instanceof Error ? cancelError.message : "Errore annullamento batch");
+      setError(errorMessageOr(cancelError, "Errore annullamento batch"));
     } finally {
       setCancelBusy(false);
     }
@@ -365,7 +341,7 @@ export function ElaborazioneBatchDetailWorkspace({
       await loadBatch();
       setError(null);
     } catch (retryError) {
-      setError(retryError instanceof Error ? retryError.message : "Errore retry batch");
+      setError(errorMessageOr(retryError, "Errore retry batch"));
     } finally {
       setRetryBusy(false);
     }
@@ -381,7 +357,7 @@ export function ElaborazioneBatchDetailWorkspace({
       await loadBatch();
       setError(null);
     } catch (startError) {
-      setError(startError instanceof Error ? startError.message : "Errore avvio batch");
+      setError(errorMessageOr(startError, "Errore avvio batch"));
     } finally {
       setStartBusy(false);
     }
@@ -405,7 +381,7 @@ export function ElaborazioneBatchDetailWorkspace({
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setError(null);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore download report batch");
+      setError(errorMessageOr(downloadError, "Errore download report batch"));
     } finally {
       setReportBusy(null);
     }
@@ -426,7 +402,7 @@ export function ElaborazioneBatchDetailWorkspace({
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setError(null);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : "Errore download artifact richiesta");
+      setError(errorMessageOr(downloadError, "Errore download artifact richiesta"));
     } finally {
       setArtifactBusyRequestId(null);
     }
@@ -446,31 +422,15 @@ export function ElaborazioneBatchDetailWorkspace({
       // The uncached preview action is rendered only for completed requests with a document.
       const blob = await downloadCatastoDocumentBlob(token, request.document_id!);
       const url = URL.createObjectURL(blob);
-      setArtifactPreviewUrls((current) => {
-        if (current[request.id]) {
-          URL.revokeObjectURL(url);
-          return current;
-        }
-        return { ...current, [request.id]: url };
-      });
+      setArtifactPreviewUrls((current) => withUrlUnlessCached(current, request.id, url));
       setArtifactPreviewMimeTypes((current) => ({ ...current, [request.id]: blob.type || "application/pdf" }));
-      setArtifactPreviewFailedIds((current) => {
-        if (!current[request.id]) return current;
-        const next = { ...current };
-        delete next[request.id];
-        return next;
-      });
+      setArtifactPreviewFailedIds((current) => withoutKey(current, request.id));
       setPreviewModalRequestId(request.id);
     } catch (previewError) {
-      setError(previewError instanceof Error ? previewError.message : "Errore caricamento preview PDF");
+      setError(errorMessageOr(previewError, "Errore caricamento preview PDF"));
       setArtifactPreviewFailedIds((current) => ({ ...current, [request.id]: true }));
     } finally {
-      setArtifactPreviewLoadingIds((current) => {
-        if (!current[request.id]) return current;
-        const next = { ...current };
-        delete next[request.id];
-        return next;
-      });
+      setArtifactPreviewLoadingIds((current) => withoutKey(current, request.id));
     }
   }
 
@@ -497,15 +457,6 @@ export function ElaborazioneBatchDetailWorkspace({
     return request.current_operation;
   }
 
-  function getArtifactActionClassName(disabled = false): string {
-    return [
-      "inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold transition",
-      disabled
-        ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400"
-        : "border-[#cfe0d5] bg-[#f3f8f4] text-[#1D4E35] hover:border-[#1D4E35] hover:bg-[#e8f2eb]",
-    ].join(" ");
-  }
-
   const canCancelBatch = batch != null && !["completed", "cancelled"].includes(batch.status);
   const canRetryFailedBatch = batch != null && batch.failed_items > 0 && batch.status !== "processing";
   const canStartBatch = batch != null && ["pending", "failed", "cancelled"].includes(batch.status);
@@ -525,41 +476,18 @@ export function ElaborazioneBatchDetailWorkspace({
   const quickFilterItems = useMemo(
     () => [
       { id: "all" as const, label: "Tutte", count: batch?.requests.length ?? 0 },
-      {
-        id: "active" as const,
-        label: "In corso",
-        count:
-          batch?.requests.filter((request) =>
-            ["pending", "processing"].includes(request.status),
-          ).length ?? 0,
-      },
-      { id: "awaiting_captcha" as const, label: "CAPTCHA", count: batch?.requests.filter((request) => request.status === "awaiting_captcha").length ?? 0 },
-      { id: "completed" as const, label: "Completate", count: batch?.requests.filter((request) => request.status === "completed").length ?? 0 },
-      {
-        id: "failed" as const,
-        label: "Fallite",
-        count: batch?.requests.filter((request) => ["failed", "skipped"].includes(request.status)).length ?? 0,
-      },
-      { id: "not_found" as const, label: "Non trovate", count: batch?.requests.filter((request) => request.status === "not_found").length ?? 0 },
+      ...REQUEST_STATUS_QUICK_FILTERS.map(({ id, label, statuses }) => ({
+        id,
+        label,
+        count: batch?.requests.filter((request) => statuses.includes(request.status)).length ?? 0,
+      })),
     ],
     [batch?.requests],
   );
   const filteredRequests = useMemo(() => {
     const requests = latestBatchRequests(batch?.requests ?? []);
-    switch (requestQuickFilter) {
-      case "active":
-        return requests.filter((request) => ["pending", "processing"].includes(request.status));
-      case "completed":
-        return requests.filter((request) => request.status === "completed");
-      case "failed":
-        return requests.filter((request) => ["failed", "skipped"].includes(request.status));
-      case "not_found":
-        return requests.filter((request) => request.status === "not_found");
-      case "awaiting_captcha":
-        return requests.filter((request) => request.status === "awaiting_captcha");
-      default:
-        return requests;
-    }
+    const quickFilter = REQUEST_STATUS_QUICK_FILTERS.find((filterItem) => filterItem.id === requestQuickFilter);
+    return quickFilter ? requests.filter((request) => quickFilter.statuses.includes(request.status)) : requests;
   }, [batch?.requests, requestQuickFilter]);
 
   const content = (
@@ -713,47 +641,14 @@ export function ElaborazioneBatchDetailWorkspace({
                               : "—"}
                       </td>
                       <td className="text-xs text-gray-500">{batchRequestCredentialName(request.sister_credential_id, batch.statistics)}</td>
-                      <td className="text-xs text-gray-500">
-                        <ElaborazioneOperationMessage value={request.error_message} />
-                        {request.artifact_dir ? (
-                          <div className="mt-2">
-                            <div className="flex flex-wrap gap-3">
-                              <button
-                                className={getArtifactActionClassName(artifactBusyRequestId === request.id)}
-                                disabled={artifactBusyRequestId === request.id}
-                                onClick={() => void handleDownloadRequestArtifacts(request.id)}
-                                type="button"
-                              >
-                                {artifactBusyRequestId === request.id ? "Download artifact..." : "Scarica artifact"}
-                              </button>
-                              {artifactPreviewLoadingIds[request.id] ? (
-                                <span className="text-[11px] text-gray-400">Caricamento preview...</span>
-                              ) : null}
-                              {artifactPreviewUrls[request.id] ? (
-                                <button
-                                  className={getArtifactActionClassName()}
-                                  onClick={() => void handleOpenPreviewModal(request)}
-                                  type="button"
-                                >
-                                  {request.status === "completed" ? "Preview PDF" : "Preview screenshot"}
-                                </button>
-                              ) : null}
-                            </div>
-                          </div>
-                        ) : null}
-                        {request.status === "completed" && request.document_id && (!request.artifact_dir || !artifactPreviewUrls[request.id]) ? (
-                          <div className="mt-2">
-                            <button
-                              className={getArtifactActionClassName(artifactPreviewLoadingIds[request.id])}
-                              disabled={artifactPreviewLoadingIds[request.id]}
-                              onClick={() => void handleOpenPreviewModal(request)}
-                              type="button"
-                            >
-                              {artifactPreviewLoadingIds[request.id] ? "Caricamento PDF..." : "Preview PDF"}
-                            </button>
-                          </div>
-                        ) : null}
-                      </td>
+                      <BatchRequestDetailsCell
+                        request={request}
+                        artifactBusy={artifactBusyRequestId === request.id}
+                        previewLoading={artifactPreviewLoadingIds[request.id]}
+                        previewUrl={artifactPreviewUrls[request.id]}
+                        onDownloadArtifacts={handleDownloadRequestArtifacts}
+                        onOpenPreview={handleOpenPreviewModal}
+                      />
                     </tr>
                   ))}
                   {filteredRequests.length === 0 ? (
@@ -858,4 +753,27 @@ export function ElaborazioneBatchDetailWorkspace({
       {content}
     </ProtectedPage>
   );
+}
+
+function retainEligibleEntries<T>(current: Record<string, T>, eligibleIds: Set<string>): Record<string, T> {
+  const next = Object.fromEntries(Object.entries(current).filter(([requestId]) => eligibleIds.has(requestId)));
+  const sameKeys =
+    Object.keys(next).length === Object.keys(current).length &&
+    Object.keys(next).every((requestId) => current[requestId] === next[requestId]);
+  return sameKeys ? current : next;
+}
+
+function withoutKey<T>(current: Record<string, T>, id: string): Record<string, T> {
+  if (!current[id]) return current;
+  const next = { ...current };
+  delete next[id];
+  return next;
+}
+
+function withUrlUnlessCached(current: Record<string, string>, id: string, url: string): Record<string, string> {
+  if (current[id]) {
+    URL.revokeObjectURL(url);
+    return current;
+  }
+  return { ...current, [id]: url };
 }
