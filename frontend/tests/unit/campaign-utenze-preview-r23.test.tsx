@@ -468,7 +468,9 @@ describe("R23 URL lifecycle, native focus and listener identities", () => {
   test("focused public row replacement downloads before duplicate revoke without overlay pointer clicks", async () => {
     const view = await ready(); const control = row("report.PDF"); control.focus();
     expect(document.activeElement).toBe(control); fireEvent.keyDown(control, { key: "Enter" }); await pdf();
-    expect(document.activeElement).toBe(control);
+    // F02 (D-UT3): the preview dialog takes focus on its close button; refocus the row to keep the replacement race.
+    expect(document.activeElement).toBe(within(modal()).getByRole("button", { name: "Chiudi" }));
+    control.focus(); expect(document.activeElement).toBe(control);
     const pending = deferred<Blob>();
     api.downloadUtenzeDocumentBlob.mockImplementationOnce(() => { trace.push("download:doc-A"); return pending.promise; });
     const offset = trace.length;
