@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import base64
 import logging
-from urllib.parse import unquote
 import zlib
+from urllib.parse import unquote
 
 import json5
 
@@ -15,11 +15,10 @@ def decode_response(payload: str) -> list | dict | str:
         error_message = unquote(payload[2:].replace("+", " "))
         raise ValueError(f"Errore applicativo Capacitas: {error_message}")
 
-    if payload.startswith("SI") or payload.startswith("OK"):
+    if payload.startswith(("SI", "OK")):
         return payload[2:]
 
-    if payload.startswith("SZ"):
-        payload = payload[2:]
+    payload = payload.removeprefix("SZ")
 
     padded = payload + "=" * (-len(payload) % 4)
     try:

@@ -255,3 +255,224 @@ def test_update_elaborazione_auto_job_control_covers_all_branches(monkeypatch: p
             control_key=auto_jobs.VISURE_NAS_ROUTER_JOB_KEY,
             enabled=True,
         )
+
+
+def test_update_elaborazione_auto_job_control_characterizes_dispatch_and_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_at = datetime(2026, 10, 22, 23, 30, tzinfo=UTC)
+    list_calls: list[int] = []
+
+    def fake_list(db, user_id):
+        list_calls.append(user_id)
+        return [
+            auto_jobs.ElaborazioneAutoJobControlResponse(
+                key=key,
+                label=f"label-{key}",
+                description="desc",
+                enabled=False,
+                updated_at=fixed_at,
+            )
+            for key in (auto_jobs.ANPR_JOB_KEY, auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY)
+        ]
+
+    monkeypatch.setattr("app.services.elaborazioni_auto_jobs.list_elaborazione_auto_job_controls", fake_list)
+    set_calls: list[tuple[str, bool, int]] = []
+    monkeypatch.setattr(
+        "app.services.elaborazioni_auto_jobs.set_auto_job_toggle_state",
+        lambda db, control_key, enabled, updated_by_user_id: set_calls.append((control_key, enabled, updated_by_user_id)),
+    )
+    ruolo_payloads: list[tuple[int, object]] = []
+    monkeypatch.setattr(
+        "app.services.elaborazioni_auto_jobs.get_ruolo_autosync_config",
+        lambda db, user_id: SimpleNamespace(credential_id=None),
+    )
+    monkeypatch.setattr(
+        "app.services.elaborazioni_auto_jobs.update_ruolo_autosync_config",
+        lambda db, user_id, payload: ruolo_payloads.append((user_id, payload)),
+    )
+
+    anpr_config = SimpleNamespace(job_enabled=False, updated_by_user_id=None)
+    db = FakeDb(row=None, anpr_config=anpr_config)
+    response = auto_jobs.update_elaborazione_auto_job_control(
+        db, user_id=21, control_key=auto_jobs.ANPR_JOB_KEY, enabled=True
+    )
+    assert response.key == auto_jobs.ANPR_JOB_KEY
+    assert response.label == f"label-{auto_jobs.ANPR_JOB_KEY}"
+    assert response.updated_at == fixed_at
+    assert anpr_config.job_enabled is True
+    assert anpr_config.updated_by_user_id == 21
+    assert db.added == []
+    assert db.committed is True
+    assert db.refreshed is True
+    assert set_calls == []
+    assert ruolo_payloads == []
+    assert list_calls == [21]
+
+    response = auto_jobs.update_elaborazione_auto_job_control(
+        db, user_id=22, control_key=auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY, enabled=True
+    )
+    assert response.key == auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY
+    assert set_calls == [(auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY, True, 22)]
+
+    with pytest.raises(ValueError, match=r"^Unknown auto job control: ruolo_visure_autosync$"):
+        auto_jobs.update_elaborazione_auto_job_control(
+            db, user_id=23, control_key=auto_jobs.RUOLO_VISURE_AUTOSYNC_JOB_KEY, enabled=False
+        )
+    assert len(ruolo_payloads) == 1
+    assert ruolo_payloads[0][0] == 23
+    assert ruolo_payloads[0][1].enabled is False
+    assert ruolo_payloads[0][1].credential_id is None
+    assert list_calls == [21, 22, 23]
+
+    with pytest.raises(ValueError, match=r"^Unknown auto job control: WHITECOMPANY_DAILY_SYNC$"):
+        auto_jobs.update_elaborazione_auto_job_control(
+            db, user_id=24, control_key="WHITECOMPANY_DAILY_SYNC", enabled=True
+        )
+    assert set_calls == [(auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY, True, 22)]
+    assert list_calls == [21, 22, 23]
+
+
+def test_list_elaborazione_auto_job_controls_characterizes_payload_and_lookup_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings_values = {
+        "visure_nas_router_enabled": False,
+        "visure_nas_router_cron": "*/10 * * * *",
+        "visure_nas_inbox_path": "/nas/inbox",
+        "wc_sync_daily_enabled": True,
+        "wc_sync_daily_cron": "0 1 * * *",
+        "wc_sync_daily_lookback_days": 3,
+        "wc_sync_operazioni_live_enabled": False,
+        "wc_sync_operazioni_live_start_hour": 7,
+        "wc_sync_operazioni_live_end_hour": 19,
+        "wc_sync_operazioni_live_timezone": "Europe/Rome",
+        "wc_sync_operazioni_live_lookback_days": 2,
+        "anpr_daily_call_hard_limit": 90,
+        "elaborazioni_db_backup_enabled": True,
+        "elaborazioni_db_backup_cron": "30 2 * * *",
+        "elaborazioni_db_backup_timezone": "UTC",
+        "elaborazioni_db_backup_retention_count": 5,
+    }
+    for name, value in settings_values.items():
+        monkeypatch.setattr(f"app.services.elaborazioni_auto_jobs.settings.{name}", value)
+
+    fixed_at = datetime(2026, 10, 25, 9, 15, tzinfo=UTC)
+    events: list[tuple[str, object, object]] = []
+
+    class OrderedDb(FakeDb):
+        def get(self, model, primary_key):
+            events.append(("get", model, primary_key))
+            return self.anpr_config
+
+    def fake_ruolo_config(db, user_id):
+        events.append(("ruolo", user_id, None))
+        return SimpleNamespace(enabled=False, credential_id="cred", updated_at=fixed_at, updated_by_user_id=4)
+
+    def fake_get_state(db, job_key: str, *, default_enabled: bool):
+        events.append(("toggle", job_key, default_enabled))
+        return auto_jobs.AutoJobToggleState(
+            enabled=not default_enabled,
+            updated_at=fixed_at,
+            updated_by_user_id=len(events),
+        )
+
+    monkeypatch.setattr("app.services.elaborazioni_auto_jobs.get_ruolo_autosync_config", fake_ruolo_config)
+    monkeypatch.setattr("app.services.elaborazioni_auto_jobs.get_auto_job_toggle_state", fake_get_state)
+
+    controls = auto_jobs.list_elaborazione_auto_job_controls(OrderedDb(anpr_config=None), user_id=12)
+
+    assert events == [
+        ("get", auto_jobs.AnprSyncConfig, 1),
+        ("ruolo", 12, None),
+        ("toggle", auto_jobs.VISURE_NAS_ROUTER_JOB_KEY, False),
+        ("toggle", auto_jobs.WHITECOMPANY_DAILY_SYNC_JOB_KEY, True),
+        ("toggle", auto_jobs.WHITECOMPANY_OPERAZIONI_LIVE_SYNC_JOB_KEY, False),
+        ("toggle", auto_jobs.ELABORAZIONI_DB_BACKUP_JOB_KEY, True),
+    ]
+    payload = [item.model_dump() for item in controls]
+    assert [list(item) for item in payload] == [
+        [
+            "key",
+            "label",
+            "description",
+            "enabled",
+            "detail",
+            "management_href",
+            "updated_at",
+            "updated_by_user_id",
+        ]
+    ] * 6
+    assert payload == [
+        {
+            "key": "visure_nas_router",
+            "label": "Visure NAS",
+            "description": (
+                "Smista automaticamente le visure pubbliche dal NAS verso l\u2019archivio e le anomalie utenze."
+            ),
+            "enabled": True,
+            "detail": "Cron */10 * * * * \u00b7 inbox /nas/inbox",
+            "management_href": "/utenze/visure-routing-anomalies",
+            "updated_at": fixed_at,
+            "updated_by_user_id": 3,
+        },
+        {
+            "key": "anpr_daily_sync",
+            "label": "ANPR batch",
+            "description": "Esegue in automatico le verifiche ANPR sui soggetti a ruolo nella finestra consentita.",
+            "enabled": True,
+            "detail": "Cron 0 8-17 * * * \u00b7 cap 90/giorno",
+            "management_href": "/anagrafica/anpr-config",
+            "updated_at": None,
+            "updated_by_user_id": None,
+        },
+        {
+            "key": "ruolo_visure_autosync",
+            "label": "AutoSync Catasto",
+            "description": (
+                "Mantiene le code di soggetti e particelle e avvia micro-batch visure con priorita al ruolo."
+            ),
+            "enabled": False,
+            "detail": "Scheduler ogni minuto",
+            "management_href": "/elaborazioni/visure",
+            "updated_at": fixed_at,
+            "updated_by_user_id": 4,
+        },
+        {
+            "key": "whitecompany_daily_sync",
+            "label": "WhiteCompany daily",
+            "description": (
+                "Avvia la sync giornaliera WhiteCompany per le entity operative del modulo Elaborazioni/Operazioni."
+            ),
+            "enabled": False,
+            "detail": "Cron 0 1 * * * \u00b7 lookback 3 giorni",
+            "management_href": "/elaborazioni/bonifica",
+            "updated_at": fixed_at,
+            "updated_by_user_id": 4,
+        },
+        {
+            "key": "whitecompany_operazioni_live_sync",
+            "label": "WhiteCompany Operazioni live",
+            "description": (
+                "Mantiene aggiornate ogni ora segnalazioni, prese in carico automezzi, "
+                "registro rifornimenti e richieste magazzino."
+            ),
+            "enabled": True,
+            "detail": "Ogni 60 minuti dalle 07:00 alle 19:00 \u00b7 timezone Europe/Rome \u00b7 lookback 2 giorni",
+            "management_href": "/elaborazioni/bonifica",
+            "updated_at": fixed_at,
+            "updated_by_user_id": 5,
+        },
+        {
+            "key": "elaborazioni_db_backup",
+            "label": "DB backup notturno",
+            "description": (
+                "Esegue uno snapshot del database GAIA sul NAS nella finestra notturna, mantenendo gli ultimi 5 backup."
+            ),
+            "enabled": False,
+            "detail": "Cron 30 2 * * * \u00b7 timezone UTC \u00b7 retention 5 snapshot",
+            "management_href": "/elaborazioni/settings",
+            "updated_at": fixed_at,
+            "updated_by_user_id": 6,
+        },
+    ]

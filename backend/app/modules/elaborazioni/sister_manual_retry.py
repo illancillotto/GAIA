@@ -58,9 +58,7 @@ def _request_retry_conflict(request: CatastoVisuraRequest, now: datetime) -> str
     if reason:
         return reason
     if is_remote_recovery(request):
-        if not request.sister_remote_request_id or not request.sister_credential_id:
-            return "ID remoto o credenziale SISTER mancanti, recupero non sicuro"
-        return None
+        return _remote_recovery_conflict(request)
     if any(
         (
             request.sister_remote_state,
@@ -71,4 +69,10 @@ def _request_retry_conflict(request: CatastoVisuraRequest, now: datetime) -> str
         )
     ):
         return "precedente tentativo SISTER da verificare prima di autorizzare un nuovo invio"
+    return None
+
+
+def _remote_recovery_conflict(request: CatastoVisuraRequest) -> str | None:
+    if not request.sister_remote_request_id or not request.sister_credential_id:
+        return "ID remoto o credenziale SISTER mancanti, recupero non sicuro"
     return None

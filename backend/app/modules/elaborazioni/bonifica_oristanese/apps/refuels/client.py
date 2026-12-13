@@ -1,23 +1,20 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
-import logging
 from typing import Any
 
 from bs4 import BeautifulSoup
-import httpx
 
 from app.modules.elaborazioni.bonifica_oristanese.apps.client import BonificaDatatableClient
 from app.modules.elaborazioni.bonifica_oristanese.apps.registry import get_bonifica_app
 from app.modules.elaborazioni.bonifica_oristanese.parsers import (
     clean_html_text,
     extract_href_id,
-    parse_form_fields,
 )
 from app.modules.elaborazioni.bonifica_oristanese.session import BonificaOristaneseSessionManager
-
 
 REFUELS_APP = get_bonifica_app("refuels")
 logger = logging.getLogger(__name__)
@@ -86,30 +83,38 @@ def _first_text(fields: dict[str, str | list[str] | bool], candidates: tuple[str
 
 
 def _field_value_from_container(container) -> str | None:
-    for selector in ("input", "select", "textarea"):
-        field = container.find(selector)
-        if field is None:
-            continue
-        if field.name == "textarea":
-            value = field.get_text(strip=False).strip()
-            return value or None
-        if field.name == "select":
-            selected = field.find("option", selected=True)
-            if selected is not None:
-                return clean_html_text(selected.get_text()) or selected.get("value") or None
-            first_option = field.find("option")
-            if first_option is not None:
-                return clean_html_text(first_option.get_text()) or first_option.get("value") or None
-            continue
+    field = container.find("input")
+    if field is not None:
         value = field.get("value")
         if value:
             return value
         placeholder = field.get("placeholder")
         if placeholder:
             return placeholder
-
-    text = clean_html_text(container.get_text(" ", strip=True))
+    field = container.find("select")
+    if field is not None:
+        option = field.find("option", selected=True)
+        if option is None:
+            option = field.find("option")
+        if option is not None:
+            return clean_html_text(option.get_text()) or option.get("value") or None
+    field = container.find("textarea")
+    if field is not None:
+        text = field.get_text(strip=False).strip()
+    else:
+        text = clean_html_text(container.get_text(" ", strip=True))
     return text or None
+
+
+def _label_target_value(target_field) -> str:
+    if target_field.name == "textarea":
+        value = target_field.get_text(strip=False).strip()
+    elif target_field.name == "select":
+        selected = target_field.find("option", selected=True)
+        value = clean_html_text(selected.get_text()) if selected else ""
+    else:
+        value = target_field.get("value") or target_field.get("placeholder") or ""
+    return clean_html_text(value)
 
 
 def _extract_labeled_values(html: str) -> dict[str, str]:
@@ -121,34 +126,22 @@ def _extract_labeled_values(html: str) -> dict[str, str]:
         if not label_text:
             continue
 
-        target_field = None
         target_id = label.get("for")
-        if target_id:
-            target_field = soup.find(id=target_id)
+        target_field = soup.find(id=target_id) if target_id else None
         if target_field is None:
             target_field = label.find_next(["input", "select", "textarea"])
         if target_field is None:
             continue
 
-        value = None
-        if target_field.name == "textarea":
-            value = target_field.get_text(strip=False).strip()
-        elif target_field.name == "select":
-            selected = target_field.find("option", selected=True)
-            value = clean_html_text(selected.get_text()) if selected else ""
-        else:
-            value = target_field.get("value") or target_field.get("placeholder") or ""
-
-        value = clean_html_text(value)
+        value = _label_target_value(target_field)
         if value:
             result[label_text.lower()] = value
 
     for row in soup.select("tr"):
-        header = row.find(["th", "td"])
         cells = row.find_all(["td", "th"])
-        if len(cells) < 2 or header is None:
+        if len(cells) < 2:
             continue
-        label_text = clean_html_text(header.get_text())
+        label_text = clean_html_text(cells[0].get_text())
         if not label_text:
             continue
         value = _field_value_from_container(cells[-1])
@@ -194,7 +187,7 @@ class BonificaRefuelsClient(BonificaDatatableClient):
         results = payload.get("results") or []
         normalized_code = clean_html_text(vehicle_code) or vehicle_code
 
-        fallback_match: dict[str, Any] | None = None
+        fallback_match: dict[str, Any] = {}
         for item in results:
             if not isinstance(item, dict):
                 continue
@@ -205,15 +198,13 @@ class BonificaRefuelsClient(BonificaDatatableClient):
                 filter_id = item.get("id")
                 if isinstance(filter_id, int):
                     return BonificaVehicleSearchResult(vehicle_filter_id=filter_id, vehicle_code=text)
-            if fallback_match is None:
+            if not fallback_match:
                 fallback_match = item
 
-        if fallback_match is None:
-            return None
         filter_id = fallback_match.get("id")
-        text = clean_html_text(str(fallback_match.get("text") or normalized_code)) or normalized_code
         if not isinstance(filter_id, int):
             return None
+        text = clean_html_text(str(fallback_match.get("text") or normalized_code)) or normalized_code
         return BonificaVehicleSearchResult(vehicle_filter_id=filter_id, vehicle_code=text)
 
     def _parse_refuel_list_rows(self, rows: list[object], *, source_issue: str | None) -> list[BonificaRefuelRow]:

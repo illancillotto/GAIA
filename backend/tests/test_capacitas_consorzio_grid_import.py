@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from collections import Counter
-from collections.abc import Generator
-from datetime import date
-from decimal import Decimal
 import importlib.util
-from pathlib import Path
 import runpy
 import sys
 import uuid
+from collections import Counter
+from collections.abc import Generator
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -18,8 +18,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.database import Base
 import app.db.base  # noqa: F401 - ensure all FK targets are registered in Base.metadata
+from app.core.database import Base
 from app.models.catasto_phase1 import (
     CatCapacitasGridRow,
     CatCapacitasGridSnapshot,
@@ -29,9 +29,9 @@ from app.models.catasto_phase1 import (
     CatParticella,
 )
 from app.services.capacitas_consorzio_grid_import import (
-    CapacitasGridImportOptions,
     GRID_REQUIRED_COLUMNS,
     GRID_SOURCE_TYPE,
+    CapacitasGridImportOptions,
     GridRow,
     ImportRuntime,
     UnitResolution,
@@ -52,12 +52,11 @@ from app.services.capacitas_consorzio_grid_import import (
     _uuid_or_none,
     build_runtime,
     find_or_create_occupancy,
-    process_grid_row,
     parse_capacitas_grid_xlsx,
+    process_grid_row,
     resolve_unit_target,
     run_capacitas_consorzio_grid_import,
 )
-
 
 engine = create_engine(
     "sqlite://",
@@ -507,6 +506,10 @@ def test_resolution_and_helper_functions_cover_edge_cases() -> None:
         runtime,
     ) == arborea
     assert _find_source_comune(
+        GridRow(**{**row.__dict__, "source_codice_catastale": "Z999", "source_cod_comune_capacitas": 165}),
+        runtime,
+    ) == arborea
+    assert _find_source_comune(
         GridRow(**{**row.__dict__, "source_codice_catastale": "", "source_cod_comune_capacitas": 999}),
         runtime,
     ) is None
@@ -762,3 +765,98 @@ def test_cli_main_guard_executes_with_backend_root_inserted(
     assert "mode=dry-run rows=1" in output
     assert backend_root in sys.path
     fake_db.close.assert_called_once()
+
+
+def test_build_runtime_unit_indexes_keep_first_unit_and_group_aliases() -> None:
+    db = TestingSessionLocal()
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    source_first = CatConsorzioUnit(source_codice_catastale="A357", foglio="5", particella="6", created_at=base)
+    source_second = CatConsorzioUnit(
+        source_codice_catastale="A357", foglio="5", particella="6", created_at=base.replace(day=2)
+    )
+    source_other = CatConsorzioUnit(source_codice_catastale="L122", foglio="5", particella="6", created_at=base.replace(day=3))
+    legacy_first = CatConsorzioUnit(source_codice_catastale=None, foglio="5", particella="6", created_at=base.replace(day=4))
+    legacy_second = CatConsorzioUnit(source_codice_catastale=None, foglio="5", particella="6", created_at=base.replace(day=5))
+    empty_source = CatConsorzioUnit(source_codice_catastale="", foglio="5", particella="6", created_at=base.replace(day=6))
+    units = [source_first, source_second, source_other, legacy_first, legacy_second, empty_source]
+    db.add_all(units)
+    db.commit()
+
+    runtime = build_runtime(db)
+
+    assert runtime.units_by_source_key == {
+        ("A357", None, "5", "6", None): source_first,
+        ("L122", None, "5", "6", None): source_other,
+    }
+    assert runtime.units_by_legacy_key == {(None, "5", "6", None): legacy_first}
+    source_pair = tuple(sorted((source_first.id, source_second.id), key=str))
+    legacy_pair = tuple(sorted((legacy_first.id, legacy_second.id), key=str))
+    assert runtime.unit_alias_ids_by_unit_id == {
+        source_first.id: source_pair,
+        source_second.id: source_pair,
+        source_other.id: (source_other.id,),
+        legacy_first.id: legacy_pair,
+        legacy_second.id: legacy_pair,
+    }
+    db.close()
+
+
+def test_dry_run_after_apply_reuses_existing_unit_without_updating(tmp_path: Path) -> None:
+    xlsx_path = _write_grid(tmp_path / "grid.xlsx", [{"FOGLIO": "11", "PARTIC": "21", "SUB": "1"}])
+    db = TestingSessionLocal()
+    _run(db, xlsx_path, tmp_path / "out", apply=True)
+    unit = db.scalars(select(CatConsorzioUnit)).one()
+    unit.source_comune_label = "PRESERVED"
+    db.commit()
+
+    summary = _run(db, xlsx_path, tmp_path / "out2", apply=False)
+
+    assert summary["counters"]["unit_action_unit_existing_exact"] == 1
+    assert db.scalars(select(CatConsorzioUnit)).one().source_comune_label == "PRESERVED"
+    db.close()
+
+
+def test_dry_run_processes_rows_beyond_the_sample_limit(tmp_path: Path) -> None:
+    xlsx_path = _write_grid(tmp_path / "grid.xlsx", [{"FOGLIO": "11", "PARTIC": "21", "SUB": "1"}] * 51)
+    db = TestingSessionLocal()
+
+    summary = _run(db, xlsx_path, tmp_path / "out", apply=False)
+
+    assert summary["rows_total"] == 51
+    db.close()
+
+
+def test_run_snapshot_lifecycle_tracks_dry_run_new_and_partially_existing_snapshot(tmp_path: Path) -> None:
+    rows = [{"FOGLIO": "11", "PARTIC": "21", "SUB": "1"}, {"FOGLIO": "12", "PARTIC": "22", "SUB": None}]
+    xlsx_path = _write_grid(tmp_path / "grid.xlsx", rows)
+    db = TestingSessionLocal()
+
+    dry = _run(db, xlsx_path, tmp_path / "dry", apply=False)
+    first = _run(db, xlsx_path, tmp_path / "first", apply=True)
+    snapshot = db.scalars(select(CatCapacitasGridSnapshot)).one()
+    first_counters_json = dict(snapshot.counters_json)
+    first_rows_imported = snapshot.rows_imported
+    db.delete(db.scalars(select(CatCapacitasGridRow).where(CatCapacitasGridRow.row_number == 3)).one())
+    db.commit()
+    second = _run(db, xlsx_path, tmp_path / "second", apply=True)
+
+    assert dry["mode"] == "dry-run"
+    assert dry["counters"]["raw_rows_inserted"] == 0
+    assert "snapshot_existing" not in dry["counters"]
+    assert first["mode"] == "apply"
+    assert first["counters"]["raw_rows_inserted"] == 2
+    assert "snapshot_existing" not in first["counters"]
+    assert "raw_rows_inserted" not in first_counters_json
+    # autoflush=False (as in app.core.database): the count misses grid rows added after the last flush.
+    assert first_rows_imported == 1
+    assert second["counters"]["raw_rows_inserted"] == 1
+    assert second["counters"]["snapshot_existing"] == 1
+    assert second["rows_total"] == 2
+    db.refresh(snapshot)
+    assert snapshot.rows_total == 2
+    assert snapshot.rows_imported == 1
+    assert snapshot.counters_json["snapshot_existing"] == 1
+    assert "raw_rows_inserted" not in snapshot.counters_json
+    assert sorted(db.scalars(select(CatCapacitasGridRow.row_number)).all()) == [2, 3]
+    assert len(db.scalars(select(CatCapacitasGridSnapshot)).all()) == 1
+    db.close()

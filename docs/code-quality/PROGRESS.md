@@ -13258,3 +13258,38 @@ Organigramma frontend è stato valutato e scartato. Riportando a main `organigra
 - **Test:** suite backend completa in 8 shard verde, salvo tre fallimenti presenti anche su main: `test_unnotified_policy_migration`, `test_inaz_hr_query_worker::test_hr_login_uses_only_saved_credential` e `test_presenze_team_organization_postgres`.
 - **Stile:** il ratchet di stile Python è passato.
 - **Graphify:** `make graphify-riordino-code` aggiornato.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Elaborazioni backend
+
+È la quindicesima tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `6ae2a59d` | tranche |
+| --- | --- | --- |
+| Errori nel backend Elaborazioni | 50 | 30 |
+| Avvisi nel backend Elaborazioni | 147 | 149 |
+| Errori totali di progetto | 1.435 | 1.415 |
+
+**Entra**
+- Il refactoring di 15 file:
+  - `autosync_windows`;
+  - i client Bonifica Oristanese per aree, organigrammi, rifornimenti, segnalazioni, prese in carico, utenti, mezzi e richieste di magazzino;
+  - i parser inCASS;
+  - client, domande irrigue e parser inVOLTURE;
+  - il decoder Capacitas;
+  - `sister_manual_retry`.
+- Non tocca credenziali, attivazione o disattivazione, né le soglie di errore Capacitas.
+
+**Equivalenze verificate**
+- Nel client degli organigrammi, `_optional_text` corrisponde a `clean_html_text(...) or None`.
+
+**Restano a main**
+- `capacitas/apps/incass/client.py`: il ratchet segnala una regressione di righe su `InCassClient.fetch_mailing_receipt_parents`.
+- `runtime_routes.py`: il file legacy cresce di righe.
+- Non entrano i test che riguardano moduli fuori dalla tranche: `test_bonifica_entity_dispatch_r113`, `test_catasto_capacitas_coefficienti_upsert`, `test_bonifica_background_job_iteration_r683` e la versione della campagna di `test_catasto_domande_irrigue`.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui file runtime modificati.
+- **Test:** suite backend completa in 8 shard verde, salvo i tre fallimenti presenti anche su main.
+- **Stile:** il ratchet di stile è passato.
+- **Graphify:** `make graphify-backend` aggiornato.

@@ -128,24 +128,24 @@ def parse_certificato_html(html: str) -> CapacitasTerrenoCertificato:
 
     partita_match = re.search(r"PARTITA:\s*([^\s]+)\s*-\s*(.*?)\s*-\s*STATO:\s*(.*?)(?:UTENZA:|$)", text)
     utenza_match = _UTENZA_RE.search(text)
+    partita_status = clean_html_text(partita_match.group(3)) if partita_match else None
 
-    intestatari = _parse_capacitas_intestatari(container) if container else []
+    intestatari: list[CapacitasIntestatario] = []
+    terreno_rows: list = []
+    if container:
+        intestatari = _parse_capacitas_intestatari(container)
+        terreno_rows = list(container.select(".rpt-riga-terreno"))
 
     terreni: list[CapacitasCertificatoTerreno] = []
-    terreno_rows = list(container.select(".rpt-riga-terreno") if container else [])
-    for idx, row in enumerate(terreno_rows):
-        row_text = clean_html_text(row)
-        row_id = row.get("data-id")
+    row_texts = [clean_html_text(row) for row in terreno_rows]
+    # The last row has no follower: "" never carries a Riordino line (zip drops it when empty).
+    next_row_texts = [*row_texts[1:], ""]
+    for row, row_text, next_text in zip(terreno_rows, row_texts, next_row_texts, strict=False):
         if "Riordino:" in row_text:
             continue
 
-        riordino_text = ""
-        if idx + 1 < len(terreno_rows):
-            next_text = clean_html_text(terreno_rows[idx + 1])
-            if "Riordino:" in next_text:
-                riordino_text = next_text
-
-        terrain = _parse_certificato_terreno_row(row_text, row_id)
+        riordino_text = next_text if "Riordino:" in next_text else ""
+        terrain = _parse_certificato_terreno_row(row_text, row.get("data-id"))
         terrain.riordino_code = _extract_optional(riordino_text, r"Riordino:\s*([^ ]+\s*\d+/\d+)")
         terrain.riordino_maglia = _extract_optional(riordino_text, r"Maglia:\s*([^\s]+)")
         terrain.riordino_lotto = _extract_optional(riordino_text, r"Lotto:\s*([^\s]+)")
@@ -159,10 +159,10 @@ def parse_certificato_html(html: str) -> CapacitasTerrenoCertificato:
         com=_extract_optional_from_url_or_html(html, "COM"),
         partita_code=partita_match.group(1).strip() if partita_match else None,
         comune_label=clean_html_text(partita_match.group(2)) if partita_match else None,
-        partita_status=clean_html_text(partita_match.group(3)) if partita_match else None,
+        partita_status=partita_status,
         utenza_code=utenza_match.group(1).strip() if utenza_match else None,
         utenza_status=clean_html_text(utenza_match.group(2)) if utenza_match else None,
-        ruolo_status=clean_html_text(partita_match.group(3)) if partita_match else None,
+        ruolo_status=partita_status,
         intestatari=intestatari,
         terreni=terreni,
         raw_text=text,
@@ -263,12 +263,7 @@ def _parse_birth_line(lines: list[str]) -> tuple[date | None, str | None]:
         match = re.search(r"nat[oa]\s+il\s+(\d{2}/\d{2}/\d{4})\s+in\s+<?[^>]*>?\s*(.+)$", line, flags=re.IGNORECASE)
         if not match:
             continue
-        date_value = None
-        try:
-            date_value = datetime.strptime(match.group(1), "%d/%m/%Y").date()
-        except ValueError:
-            date_value = None
-        return date_value, clean_html_text(match.group(2))
+        return _parse_date_value(match.group(1)), clean_html_text(match.group(2))
     return None, None
 
 
@@ -278,8 +273,7 @@ def _parse_residenza_line(lines: list[str]) -> tuple[str | None, str | None, str
             continue
         cleaned = clean_html_text(line[4:])
         cap_match = re.match(r"(\d{5})\s+(.*)$", cleaned)
-        cap = cap_match.group(1) if cap_match else None
-        remainder = cap_match.group(2) if cap_match else cleaned
+        cap, remainder = cap_match.groups() if cap_match else (None, cleaned)
         comune_match = re.search(r"(.+?)\s*\(([A-Z]{2})\)\s*-\s*(.+)$", remainder)
         if comune_match:
             comune = clean_html_text(comune_match.group(1))
@@ -363,10 +357,9 @@ def _candidate_field_ids(field_id: str) -> list[str]:
     else:
         bases.append(f"{field_id}Dlg")
 
+    # The four ids always differ in length (L, L+22, L+-3, L+-3+22), so none repeats.
     for base in bases:
-        for candidate in (base, f"Capacitas_ContentMain_{base}"):
-            if candidate not in candidates:
-                candidates.append(candidate)
+        candidates.extend((base, f"Capacitas_ContentMain_{base}"))
     return candidates
 
 

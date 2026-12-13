@@ -218,19 +218,17 @@ class DomandeIrrigueScraper:
         items: list[CapacitasDomandeIrrigueResult] = []
         for row in rows:
             base = result_from_anagrafica_row(row)
-            if not (row.cco and row.com and row.pvc and row.fraz):
-                base.error = "Contesto Capacitas incompleto: richiesti CCO, COM, PVC e Fraz."
-                items.append(base)
-                if not continue_on_error:
-                    raise RuntimeError(base.error)
-                continue
             try:
+                if not (row.cco and row.com and row.pvc and row.fraz):
+                    raise RuntimeError(
+                        "Contesto Capacitas incompleto: richiesti CCO, COM, PVC e Fraz."
+                    )
                 fetched = await self.fetch_domande_irrigue(
                     cco=row.cco,
                     com=row.com,
                     pvc=row.pvc,
                     fra=row.fraz,
-                    ccs=row.sche or "00000",
+                    ccs=base.ccs,
                     include_details=include_details,
                 )
                 items.append(_merge_source_context(fetched, base))

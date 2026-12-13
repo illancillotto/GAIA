@@ -12,8 +12,9 @@ from app.modules.elaborazioni.bonifica_oristanese.parsers import (
 )
 from app.modules.elaborazioni.bonifica_oristanese.session import BonificaOristaneseSessionManager
 
-
 AREAS_APP = get_bonifica_app("areas")
+# attributo di BonificaAreaRow -> chiave del form di dettaglio
+_TEXT_KEYS = (("color", "area_color"), ("description", "description"), ("polygon", "area_polygon"))
 
 
 def _to_decimal(value: str | list[str] | bool | None) -> Decimal | None:
@@ -68,16 +69,15 @@ class BonificaAreasClient(BonificaDatatableClient):
 
             html = await self.fetch_detail_html(AREAS_APP.detail_path_template.format(id=wc_id))
             fields = parse_form_fields(html)
+            texts = {a: clean_html_text(str(fields.get(k, ""))) or None for a, k in _TEXT_KEYS}
             parsed.append(
                 BonificaAreaRow(
                     wc_id=wc_id,
                     name=clean_html_text(str(fields.get("name", "") or row[0])) or f"Area {wc_id}",
-                    color=clean_html_text(str(fields.get("area_color", ""))) or None,
                     is_district=_to_bool(fields.get("area_is_district")),
-                    description=clean_html_text(str(fields.get("description", ""))) or None,
                     lat=_to_decimal(fields.get("area_position_lat")),
                     lng=_to_decimal(fields.get("area_position_lng")),
-                    polygon=clean_html_text(str(fields.get("area_polygon", ""))) or None,
+                    **texts,
                 )
             )
 

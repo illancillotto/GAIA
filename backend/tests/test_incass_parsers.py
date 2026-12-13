@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from decimal import Decimal
-from pathlib import Path
 import asyncio
 import base64
 import json
 import zlib
+from dataclasses import asdict
+from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -24,14 +25,14 @@ from app.modules.elaborazioni.capacitas.apps.incass.parsers import (
     _parse_detail_row_tokens,
     _parse_dom_zero_summary_row_tokens,
     _parse_incass_domanda_surface_ha,
-    _parse_partitario_header_spec,
     _parse_particella_row_by_columns,
     _parse_particella_row_by_tokens,
+    _parse_partitario_header_spec,
     _parse_summary_row_tokens,
     _to_float,
     parse_incass_notice_detail,
-    parse_incass_partitario_html,
     parse_incass_partitario_dialog,
+    parse_incass_partitario_html,
     parse_incass_search_result,
 )
 from app.modules.elaborazioni.capacitas.models import (
@@ -671,7 +672,7 @@ def test_incass_client_validates_expired_session_and_error_redirects() -> None:
             _FakeResponse('name="txtUsername"', url="https://sso.servizicapacitas.com/pages/login.aspx"),
             expected_marker="ajaxricerca",
         )
-    with pytest.raises(RuntimeError, match="errore.aspx"):
+    with pytest.raises(RuntimeError, match=r"errore.aspx"):
         InCassClient._ensure_valid_app_response(
             _FakeResponse("", url="https://incass3.servizicapacitas.com/pages/errore.aspx"),
             expected_marker="ajaxricerca",
@@ -1232,6 +1233,114 @@ def test_column_parser_guard_clauses_reject_malformed_rows() -> None:
         assert _parse_particella_row_by_columns(raw, spec) is None, raw
 
 
+def test_notice_detail_skips_non_document_links() -> None:
+    html = """
+    <html>
+      <a href="/pages/altro.aspx">Altro</a>
+      <a href="/download/avviso.pdf">PDF</a>
+      <script>location.href = '/pages/popup.aspx'</script>
+    </html>
+    """
+    detail = parse_incass_notice_detail(
+        html,
+        detail_url="https://incass.example/pages/detail.aspx",
+        base_url="https://incass.example",
+        avviso="020250001",
+    )
+    assert [item.url for item in detail.pdf_links] == ["https://incass.example/download/avviso.pdf"]
+
+
+def _column_row_fields(values: dict[str, str]) -> dict[str, object] | None:
+    spec = _parse_partitario_header_spec(_CANONICAL_HEADER)
+    assert spec is not None
+    row = _parse_particella_row_by_columns(_build_aligned_row(values), spec)
+    return None if row is None else asdict(row)
+
+
+def _expected_row(kind: str, foglio: str, particella: str, **fields: object) -> dict[str, object]:
+    expected: dict[str, object] = {
+        "kind": kind, "foglio": foglio, "particella": particella,
+        "domanda_irrigua": None, "distretto": None, "subalterno": None,
+        "sup_catastale_are": None, "sup_irrigata_ha": None, "coltura": None,
+        "importo_manut": None, "importo_irrig": None, "importo_ist": None,
+    }
+    expected.update(fields)
+    return expected
+
+
+def test_column_parser_characterizes_every_output_field() -> None:
+    # Riepilogo senza Dom.: distretto conservato com'è ("08", non normalizzato).
+    assert _column_row_fields(
+        {"Dis.": "08", "Fog.": "6", "Part.": "650", "Sub": "b", "Sup.Cata.": "1.234",
+         "Manut.": "1.727,51", "Ist.": "1,69"}
+    ) == _expected_row(
+        "summary", "6", "650", distretto="08", subalterno="b",
+        sup_catastale_are=Decimal("1234"), importo_manut=Decimal("1727.51"), importo_ist=Decimal("1.69"),
+    )
+    # Riepilogo Dom. "0": basta uno dei due importi, l'altro resta None.
+    assert _column_row_fields(
+        {"Dom.": "0", "Dis.": "7", "Fog.": "6", "Part.": "acque", "Sup.Cata.": "2.491", "Manut.": "9,09"}
+    ) == _expected_row(
+        "summary", "6", "acque", distretto="7", sup_catastale_are=Decimal("2491"), importo_manut=Decimal("9.09"),
+    )
+    assert _column_row_fields(
+        {"Dom.": "0", "Dis.": "291", "Fog.": "6", "Part.": "1323", "Sup.Cata.": "491", "Ist.": "6,49"}
+    ) == _expected_row(
+        "summary", "6", "1323", distretto="291", sup_catastale_are=Decimal("491"), importo_ist=Decimal("6.49"),
+    )
+    assert _column_row_fields(
+        {"Dom.": "0", "Dis.": "7", "Fog.": "6", "Part.": "1323", "Sup.Cata.": "491",
+         "Manut.": "9,09", "Ist.": "6,49"}
+    ) == _expected_row(
+        "summary", "6", "1323", distretto="7", sup_catastale_are=Decimal("491"),
+        importo_manut=Decimal("9.09"), importo_ist=Decimal("6.49"),
+    )
+    # Domanda irrigua completa: Sup.Irr. in mq -> ettari, solo il primo token di Colt.
+    assert _column_row_fields(
+        {"Dom.": "40", "Dis.": "08", "Fog.": "9", "Part.": "392", "Sub": "39", "Sup.Cata.": "510",
+         "Sup.Irr.": "5.100", "Colt.": "MAIS 1 I", "Irrig.": "3,32"}
+    ) == _expected_row(
+        "detail", "9", "392", domanda_irrigua="40", distretto="08", subalterno="39",
+        sup_catastale_are=Decimal("510"), sup_irrigata_ha=Decimal("0.51"), coltura="MAIS",
+        importo_irrig=Decimal("3.32"),
+    )
+    # Domanda senza Sup.Irr. e senza Irrig.: i campi restano None.
+    assert _column_row_fields(
+        {"Dom.": "41", "Dis.": "11", "Fog.": "9", "Part.": "392", "Sup.Cata.": "510", "Colt.": "MAIS"}
+    ) == _expected_row(
+        "detail", "9", "392", domanda_irrigua="41", distretto="11", sup_catastale_are=Decimal("510"),
+        coltura="MAIS",
+    )
+    # Dom. "0" con coltura: è una domanda, non un riepilogo.
+    assert _column_row_fields(
+        {"Dom.": "0", "Dis.": "18", "Fog.": "9", "Part.": "392", "Sup.Cata.": "510", "Colt.": "ORTO"}
+    ) == _expected_row(
+        "detail", "9", "392", domanda_irrigua="0", distretto="18", sup_catastale_are=Decimal("510"),
+        coltura="ORTO",
+    )
+    # Dom. "00" senza coltura non è il riepilogo Dom. "0".
+    assert _column_row_fields(
+        {"Dom.": "00", "Dis.": "7", "Fog.": "6", "Part.": "1323", "Sup.Cata.": "491", "Manut.": "9,09"}
+    ) is None
+    # Senza Dom.: Sup.Irr. rende la riga incoerente anche con entrambi gli importi.
+    assert _column_row_fields(
+        {"Dis.": "7", "Fog.": "6", "Part.": "1323", "Sup.Cata.": "491", "Sup.Irr.": "491",
+         "Manut.": "9,09", "Ist.": "6,49"}
+    ) is None
+    # Coltura il cui primo token non ha lettere.
+    assert _column_row_fields(
+        {"Dom.": "40", "Dis.": "7", "Fog.": "6", "Part.": "1323", "Sup.Cata.": "491", "Colt.": "12345"}
+    ) is None
+    # Due token in una colonna numerica (Dom.) e riga/header vuoti.
+    spec = _parse_partitario_header_spec(_CANONICAL_HEADER)
+    assert spec is not None
+    assert _parse_particella_row_by_columns(" 1 40" + _build_aligned_row(
+        {"Dom.": "40", "Dis.": "7", "Fog.": "6", "Part.": "1323", "Sup.Cata.": "491", "Colt.": "MAIS"}
+    )[5:], spec) is None
+    assert _parse_particella_row_by_columns("   ", spec) is None
+    assert _parse_particella_row_by_columns("", []) is None
+
+
 def test_token_parser_guard_clauses() -> None:
     assert _parse_particella_row_by_tokens(["0", "7", "6", "1323", "2.491", "9,09"]) is not None
     assert _parse_particella_row_by_tokens(["0"]) is None
@@ -1364,3 +1473,76 @@ def test_collapsed_info_text_fallback_matches_column_parsing() -> None:
         ]
 
     assert rows_key(fallback_result) == rows_key(column_result)
+
+
+_DOM_ZERO_SUMMARY_CASES = [
+    # (tokens, expected (distretto, foglio, particella, sub, sup_cata, manut, ist) or None)
+    (["0", "7", "6", "1323", "2.491", "9,09"], ("7", "6", "1323", None, "2491", "9.09", None)),
+    (
+        ["0", "7", "6", "1323", "2.491", "9,09", "6,49"],
+        ("7", "6", "1323", None, "2491", "9.09", "6.49"),
+    ),
+    (
+        ["0", "7", "6", "1323", "A", "491", "1.234,56"],
+        ("7", "6", "1323", "A", "491", "1234.56", None),
+    ),
+    (
+        ["0", "7", "6", "13A", "B2", "1.000", "0,50", "12,00"],
+        ("7", "6", "13A", "B2", "1000", "0.50", "12.00"),
+    ),
+    ([], None),
+    (["0"], None),
+    (["0", "7", "6", "1323", "2.491"], None),
+    (["0", "7", "6", "1323", "A", "2.491"], None),
+    (["1", "7", "6", "1323", "2.491", "9,09"], None),
+    (["0", "7", "x", "1323", "2.491", "9,09"], None),
+    (["0", "7", "6", "13-2", "2.491", "9,09"], None),
+    (["0", "7", "6", "1323", "ABCD", "2.491", "9,09"], None),
+    (["0", "7", "6", "1323", "2491,0", "9,09"], None),
+    (["0", "7", "6", "1323", "2.491", "9,09", "6,49", "1,00"], None),
+    (["0", "7", "6", "1323", "2.491", "9,09", "x"], None),
+    (["0", "7", "6", "1323", "2.491", "9.09"], None),
+    (["0", "7", "6", "1323", "2.491", "9,09", "6,49", "1,00", "2,00"], None),
+]
+
+
+@pytest.mark.parametrize(("tokens", "expected"), _DOM_ZERO_SUMMARY_CASES)
+def test_dom_zero_summary_row_tokens_table(tokens: list[str], expected: tuple | None) -> None:
+    row = _parse_dom_zero_summary_row_tokens(tokens)
+    if expected is None:
+        assert row is None
+        return
+    dis, fog, part, sub, cata, manut, ist = expected
+    assert row is not None
+    assert row.kind == "summary"
+    assert (row.distretto, row.foglio, row.particella, row.subalterno) == (dis, fog, part, sub)
+    assert row.domanda_irrigua is None
+    assert row.sup_catastale_are == Decimal(cata)
+    assert row.importo_manut == Decimal(manut)
+    assert row.importo_ist == (Decimal(ist) if ist is not None else None)
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"Carico": "100", "Differenza": "100"}, "Non pagato"),
+        ({"Carico": "inf", "Differenza": "inf"}, "Non pagato"),
+        ({"Carico": "0", "Differenza": "5"}, "Parzialmente pagato"),
+        ({"Carico": "-5", "Differenza": "5"}, "Parzialmente pagato"),
+        ({"Carico": "nan", "Differenza": "5"}, "Parzialmente pagato"),
+        ({"Carico": "-5", "Differenza": "-5"}, "Con esubero"),
+        ({"Carico": "0", "Sgravio": "0", "Differenza": "0"}, None),
+        ({"Carico": "0", "Differenza": "-0"}, None),
+        ({"Carico": "100", "Differenza": "-0"}, "Pagato"),
+        ({"Carico": "100", "Sgravio": "50", "Differenza": "0"}, "Pagato"),
+        ({"Carico": "-100", "Sgravio": "100", "Differenza": "0"}, "Totalmente sgravato"),
+        ({"Carico": "100", "Sgravio": "-100"}, "Totalmente sgravato"),
+        ({"Carico": "nan", "Sgravio": "nan", "Differenza": "0"}, "Pagato"),
+        ({"Carico": "100", "Differenza": "nan"}, None),
+        ({"Carico": "100", "Sgravio": "100", "Differenza": "nan"}, None),
+        ({}, None),
+    ],
+)
+def test_incass_payment_status_settlement_branches(fields: dict[str, str], expected: str | None) -> None:
+    row = CapacitasInCassNoticeRow.model_validate(fields)
+    assert _derive_payment_status(row) == expected

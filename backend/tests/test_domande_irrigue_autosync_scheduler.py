@@ -140,6 +140,86 @@ def test_reconcile_failed_job_keeps_cursor_for_retry() -> None:
     assert missing_state.last_error == "Job autosync non trovato"
 
 
+@pytest.mark.parametrize(
+    ("job", "expected"),
+    [
+        (
+            SimpleNamespace(
+                status="succeeded", payload_json=["not", "a", "dict"], error_detail="x"
+            ),
+            {"cursor": "NEXT", "processed_identifiers": 5, "last_error": None},
+        ),
+        (
+            SimpleNamespace(status="succeeded", payload_json={"searches": None}, error_detail="x"),
+            {"cursor": "NEXT", "processed_identifiers": 5, "last_error": None},
+        ),
+        (
+            SimpleNamespace(
+                status="succeeded", payload_json={"searches": [1, 2, 3]}, error_detail="x"
+            ),
+            {"cursor": "NEXT", "processed_identifiers": 8, "last_error": None},
+        ),
+        (
+            SimpleNamespace(status="failed", payload_json={"searches": [1]}, error_detail=None),
+            {"cursor": "OLD", "processed_identifiers": 5, "last_error": None},
+        ),
+        (
+            SimpleNamespace(
+                status="cancelled", payload_json={"searches": [1]}, error_detail="boom"
+            ),
+            {"cursor": "OLD", "processed_identifiers": 5, "last_error": "boom"},
+        ),
+        (
+            None,
+            {"cursor": "OLD", "processed_identifiers": 5, "last_error": "Job autosync non trovato"},
+        ),
+    ],
+)
+def test_reconcile_terminal_job_commits_cleared_checkpoint_once(job, expected) -> None:
+    state = _state(
+        cursor="OLD",
+        pending_job_id=21,
+        pending_cursor="NEXT",
+        processed_identifiers=5,
+        last_error="prev",
+    )
+    snapshots: list[dict] = []
+    db = MagicMock()
+    db.get.return_value = job
+    db.commit.side_effect = lambda: snapshots.append(dict(vars(state)))
+
+    assert scheduler_module._reconcile_pending_job(db, state) is False
+
+    db.get.assert_called_once_with(scheduler_module.CapacitasDomandeIrrigueSyncJob, 21)
+    assert [name for name, *_ in db.method_calls] == ["get", "commit"]
+    assert len(snapshots) == 1
+    committed = snapshots[0]
+    assert committed["pending_job_id"] is None
+    assert committed["pending_cursor"] is None
+    for name, value in expected.items():
+        assert committed[name] == value
+
+
+@pytest.mark.parametrize("status", sorted(scheduler_module.ACTIVE_JOB_STATUSES))
+def test_reconcile_active_job_leaves_state_untouched(status: str) -> None:
+    state = _state(cursor="OLD", pending_job_id=22, pending_cursor="NEXT", last_error="prev")
+    before = dict(vars(state))
+    db = MagicMock()
+    db.get.return_value = SimpleNamespace(
+        status=status, payload_json={"searches": [1]}, error_detail="e"
+    )
+
+    assert scheduler_module._reconcile_pending_job(db, state) is True
+    assert vars(state) == before
+    assert [name for name, *_ in db.method_calls] == ["get"]
+
+
+def test_reconcile_without_pending_job_does_not_touch_db() -> None:
+    db = MagicMock()
+    assert scheduler_module._reconcile_pending_job(db, _state(cursor="OLD")) is False
+    assert db.method_calls == []
+
+
 def test_autosync_guard_conditions(monkeypatch: pytest.MonkeyPatch) -> None:
     _settings(monkeypatch)
     db = MagicMock()
