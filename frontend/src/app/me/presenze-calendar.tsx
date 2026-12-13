@@ -1,9 +1,10 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
 import type { PresenzeDailyRecord } from "@/types/api";
 
-type PresenzeCalendarDay = {
+import { PresenzeCalendarRecordCell } from "./presenze-calendar-record-cell";
+
+export type PresenzeCalendarDay = {
   date: string;
   dayNumber: string;
   isCurrentMonth: boolean;
@@ -39,11 +40,15 @@ function isoToday(): string {
   return formatIsoDate(new Date());
 }
 
-function formatHours(minutes: number): string {
+export function formatHours(minutes: number): string {
   return `${(minutes / 60).toFixed(1)} h`;
 }
 
-function formatDateLabel(value: string): string {
+export function punchTimeLabel(value: string | null): string {
+  return value || "--:--";
+}
+
+export function formatDateLabel(value: string): string {
   return new Intl.DateTimeFormat("it-IT", {
     weekday: "short",
     day: "2-digit",
@@ -52,10 +57,14 @@ function formatDateLabel(value: string): string {
   }).format(parseIsoDate(value));
 }
 
-function requestBadgeLabel(record: PresenzeDailyRecord): string | null {
+export function requestBadgeLabel(record: PresenzeDailyRecord): string | null {
   if (record.resolved_absence_cause) return record.resolved_absence_cause.replaceAll("_", " ");
   if (record.request_description) return record.request_description;
   return null;
+}
+
+export function recordAnomalyCount(record: PresenzeDailyRecord): number {
+  return record.detail_anomalies?.length ?? 0;
 }
 
 function hasWorkedTime(record: PresenzeDailyRecord): boolean {
@@ -72,7 +81,7 @@ function isWeekendRecord(record: PresenzeDailyRecord): boolean {
 
 export function detailTone(record: PresenzeDailyRecord): "warning" | "success" | "info" | "neutral" {
   if (isWeekendRecord(record) && !hasWorkedTime(record)) return "info";
-  if ((record.detail_anomalies?.length ?? 0) > 0 || record.special_day) return "warning";
+  if (recordAnomalyCount(record) > 0 || record.special_day) return "warning";
   if ((record.effective_extra_minutes ?? 0) > 0) return "success";
   return "neutral";
 }
@@ -143,49 +152,7 @@ export function PresenzeMonthlyCalendar({ monthStart, records, onOpenDailyRecord
               );
             }
 
-            const status = record.detail_status || record.stato || "Regolare";
-            const requestLabel = requestBadgeLabel(record);
-            const anomalyCount = record.detail_anomalies?.length ?? 0;
-
-            return (
-              <button
-                key={day.date}
-                aria-label={`Apri dettaglio presenze ${formatDateLabel(record.work_date)}`}
-                className={calendarCellClass(record, day.isCurrentMonth, day.isToday)}
-                type="button"
-                onClick={() => onOpenDailyRecord(record.id)}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className={`text-base font-semibold ${day.isCurrentMonth ? "text-gray-900" : "text-gray-400"}`}>{day.dayNumber}</p>
-                    <p className="mt-0.5 text-[11px] font-medium text-gray-500">{record.detail_programmed_schedule || record.schedule_code || "Orario n/d"}</p>
-                  </div>
-                  <Badge variant={detailTone(record)}>{status}</Badge>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-1.5 text-[11px] text-gray-600">
-                  <span className="rounded-lg bg-white/75 px-2 py-1">Ord {formatHours(record.ordinary_minutes ?? 0)}</span>
-                  <span className="rounded-lg bg-white/75 px-2 py-1">Extra {formatHours(record.effective_extra_minutes ?? 0)}</span>
-                  <span className="rounded-lg bg-white/75 px-2 py-1">Ass {formatHours(record.absence_minutes ?? 0)}</span>
-                  <span className="rounded-lg bg-white/75 px-2 py-1">KM {record.km_value ?? 0}</span>
-                </div>
-                {record.punches.length > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {record.punches.slice(0, 2).map((punch) => (
-                      <span key={punch.id} className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] text-gray-600">
-                        {punch.entry_time || "--:--"}-{punch.exit_time || "--:--"}
-                      </span>
-                    ))}
-                    {record.punches.length > 2 ? <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] text-gray-500">+{record.punches.length - 2}</span> : null}
-                  </div>
-                ) : null}
-                {requestLabel || anomalyCount > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {requestLabel ? <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] text-gray-600">{requestLabel}</span> : null}
-                    {anomalyCount > 0 ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{anomalyCount} anomalie</span> : null}
-                  </div>
-                ) : null}
-              </button>
-            );
+            return <PresenzeCalendarRecordCell key={day.date} day={day} record={record} onOpenDailyRecord={onOpenDailyRecord} />;
           })}
         </div>
       </div>
