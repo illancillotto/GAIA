@@ -13353,3 +13353,40 @@ Organigramma frontend è stato valutato e scartato. Riportando a main `organigra
 - **Test:** suite backend completa in 8 shard verde, salvo i tre fallimenti presenti anche su main.
 - **Stile:** il ratchet di stile è passato.
 - **Graphify:** `make graphify-utenze-code` aggiornato.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Presenze backend
+
+È la diciottesima tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `28b28624` | tranche |
+| --- | --- | --- |
+| Errori nel backend Presenze | 92 | 68 |
+| Avvisi nel backend Presenze | 281 | 276 |
+| Errori totali di progetto | 1.361 | 1.337 |
+
+**Entra**
+- Il refactoring di 18 file runtime: helper del router, route di configurazione e job di sync, parser, motore orari, export XLSM e straordinari, WhatsApp, sync runtime e servizi collegati.
+- La tabella delle route è identica a main.
+
+**GaTe Mobile**
+- La tranche non tocca `gate_mobile_sync.py` né le route `mobile_sync`. I file usati dai payload verso GaTe sono stati verificati a mano: non introducono nuovi punti che possano rispondere 500 su `mobile-sync`.
+- Passano i test `test_gate_mobile_sync` e `test_operazioni_mobile_sync_api`.
+
+**Revisione indipendente**
+- Una revisione indipendente di equivalenza su tutti gli hunk non ha trovato cambi di comportamento.
+- Ha segnalato solo un import mancante di `Callable`, innocuo a runtime ma errore di lint (F821), che è stato corretto.
+
+**Esclusi i cambi di comportamento**
+- **Lista anomalie Presenze:** la campagna calcolava `effective_extra_minutes` con `effective_inaz_mpe_minutes`, che applica gli straordinari provvisori e gli anticipi, invece degli MPE grezzi più gli override. Decisione in sospeso con l'utente.
+- **Codice morto:** non entra `_resolved_request_values`, inutilizzato.
+
+**Restano a main**
+- Regressioni di righe sul ratchet di main: `router/helpers/bank_hours.py`, `router/helpers/daily_records.py` e `services/xlsm_export_job.py`.
+- `services/inaz_absences.py`: il suo unico helper nuovo era usato solo da `daily_records`.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui file runtime modificati.
+- **Test:** suite backend completa in 8 shard verde, salvo i tre fallimenti presenti anche su main. Sui file finali passano i 928 test Presenze e GaTe.
+- **Stile:** il ratchet di stile è passato.
+- **Graphify:** `make graphify-presenze-code` aggiornato.

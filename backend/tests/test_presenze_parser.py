@@ -262,3 +262,99 @@ def test_load_json_payload_and_parse_import_payload_handle_errors_and_defaults()
 
     with pytest.raises(ValueError, match="Payload missing period_start/period_end"):
         parser.parse_import_payload({"period_start": None, "period_end": None, "employees": []})
+
+
+_COLLABORATOR = {"employee_code": "E1"}
+
+
+@pytest.mark.parametrize(
+    ("employee", "expected_error"),
+    [
+        ({"daily_rows": []}, "employee 1: 'collaborator'"),
+        (["not", "a", "mapping"], "employee 1: list indices must be integers or slices, not str"),
+        ({"collaborator": ["E1"]}, "employee 1: 'list' object has no attribute 'get'"),
+        ({"collaborator": {"employee_code": ""}}, "employee 1: missing employee_code"),
+        (
+            {"collaborator": _COLLABORATOR, "period_start": "2026-06-01"},
+            "employee 1: time data '2026-06-01' does not match format '%d/%m/%Y'",
+        ),
+        (
+            {"collaborator": _COLLABORATOR, "period_end": "31/02/2026"},
+            "employee 1: day is out of range for month",
+        ),
+        ({"collaborator": _COLLABORATOR, "daily_rows": None}, "employee 1: 'NoneType' object is not iterable"),
+        ({"collaborator": _COLLABORATOR, "summary_rows": 5}, "employee 1: 'int' object is not iterable"),
+    ],
+)
+def test_parse_import_payload_reports_each_employee_failure(employee, expected_error) -> None:
+    parsed = parser.parse_import_payload({"period_start": "01/06/2026", "period_end": "30/06/2026", "employees": [employee]})
+
+    assert parsed.collaborators == []
+    assert parsed.errors == [expected_error]
+
+
+def test_parse_import_payload_keeps_employee_order_defaults_and_numbering() -> None:
+    first = {"employee_code": "A"}
+    third = {"employee_code": "C", "extra": 1}
+    payload = {
+        "period_start": " 01/06/2026 ",
+        "period_end": "30/06/2026",
+        "employees": [
+            {"collaborator": first},
+            {"collaborator": {}},
+            {
+                "collaborator": third,
+                "company_label": "  Raw label ",
+                "period_start": " ",
+                "period_end": "15/06/2026",
+                "daily_rows": [1, {"d": 1}, None, {"d": 2}],
+                "summary_rows": ({"s": 1},),
+            },
+            {"collaborator": {"employee_code": 0}},
+        ],
+    }
+
+    parsed = parser.parse_import_payload(payload)
+
+    assert (parsed.period_start, parsed.period_end) == (date(2026, 6, 1), date(2026, 6, 30))
+    assert parsed.errors == ["employee 2: missing employee_code", "employee 4: missing employee_code"]
+    assert [
+        (item.collaborator, item.company_label, item.period_start, item.period_end, item.daily_rows, item.summary_rows)
+        for item in parsed.collaborators
+    ] == [
+        (first, None, date(2026, 6, 1), date(2026, 6, 30), [], []),
+        (third, "  Raw label ", date(2026, 6, 1), date(2026, 6, 15), [{"d": 1}, {"d": 2}], [{"s": 1}]),
+    ]
+    assert parsed.collaborators[0].collaborator is first
+
+
+@pytest.mark.parametrize(
+    "periods",
+    [{}, {"period_start": "01/06/2026"}, {"period_end": "30/06/2026"}, {"period_start": " ", "period_end": "30/06/2026"}],
+)
+def test_parse_import_payload_requires_both_global_periods(periods) -> None:
+    with pytest.raises(ValueError, match="Payload missing period_start/period_end"):
+        parser.parse_import_payload({**periods, "employees": [{"bad": True}]})
+
+
+def test_parse_import_payload_without_employees_returns_empty_result() -> None:
+    parsed = parser.parse_import_payload({"period_start": "01/06/2026", "period_end": "30/06/2026"})
+
+    assert parsed.collaborators == []
+    assert parsed.errors == []
+
+
+def test_parser_helpers_skip_blank_or_unmatched_detail_entries() -> None:
+    assert parser.duration_to_minutes("90") == 90
+    assert parser.duration_to_minutes("1.5") == 1
+
+    row = _detail_row(
+        evidenze=None,
+        detail_anomalies=[{"Altro": "x"}, {"Anomalia giornata": "Mancata timbratura"}],
+        detail_requests=[{"Vuoto": "  "}, {"Stato": "Approvata"}, {"Tipo": "Ferie"}],
+        detail_day_summary={"Ore teoriche": "06:00", "Festivita goduta": "1"},
+    )
+    assert parser.resolve_evidenze(row) == "Mancata timbratura | Ferie"
+    assert parser.resolve_request_status(row) == "Approvata"
+    assert parser.detail_indicates_special_day(row) is True
+    assert parser._request_value({"Tipo": "  ", "type": " Ferie "}, "Tipo", "type") == "Ferie"

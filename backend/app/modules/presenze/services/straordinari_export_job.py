@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from itertools import pairwise
 from pathlib import Path
+from typing import cast
 
 from openpyxl import load_workbook
 from sqlalchemy import select
@@ -351,11 +352,12 @@ def post_lunch_tail_minutes(punches: list[PresenzeDailyPunch]) -> int | None:
         (punch for punch in punches if punch.entry_time is not None and punch.exit_time is not None),
         key=lambda punch: punch.sequence,
     )
-    if len(complete_punches) < 2 or qualifying_lunch_break_minutes(complete_punches) is None:
+    if qualifying_lunch_break_minutes(complete_punches) is None:
         return None
     max_gap = -1
-    tail_start: time | None = None
-    tail_end = complete_punches[-1].exit_time
+    # complete_punches only holds punches with both times set.
+    tail_end = cast(time, complete_punches[-1].exit_time)
+    tail_start = tail_end
     for left, right in pairwise(complete_punches):
         assert left.exit_time is not None
         assert right.entry_time is not None
@@ -363,7 +365,7 @@ def post_lunch_tail_minutes(punches: list[PresenzeDailyPunch]) -> int | None:
         if gap > max_gap:
             max_gap = gap
             tail_start = right.entry_time
-    if max_gap < STRAORDINARI_MIN_LUNCH_BREAK_MINUTES or tail_start is None or tail_end is None:
+    if max_gap < STRAORDINARI_MIN_LUNCH_BREAK_MINUTES:
         return None
     tail_duration = time_to_minutes(tail_end) - time_to_minutes(tail_start)
     return tail_duration if tail_duration >= 0 else None

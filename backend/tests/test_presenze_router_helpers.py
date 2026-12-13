@@ -16,9 +16,11 @@ from app.core.database import Base
 from app.models.application_user import ApplicationUser
 from app.modules.presenze import router
 from app.modules.presenze.models import (
+    PresenzeBankHoursAdjustment,
     PresenzeCollaborator,
     PresenzeCollaboratorScheduleAssignment,
     PresenzeDailyRecord,
+    PresenzeEventSummary,
     PresenzeImportJob,
     PresenzeScheduleRule,
     PresenzeScheduleTemplate,
@@ -212,6 +214,13 @@ def test_bootstrap_preset_lookup_helpers_are_case_insensitive_on_template_code()
 
     assert router._preset_by_key("unknown") is None
     assert router._preset_by_template_code("unknown") is None
+
+
+def test_every_bootstrap_preset_resolves_to_itself_by_template_code() -> None:
+    # apply_schedule_bootstrap relies on this: preview presets come from BOOTSTRAP_TEMPLATE_PRESETS.
+    assert router.BOOTSTRAP_TEMPLATE_PRESETS
+    for preset in router.BOOTSTRAP_TEMPLATE_PRESETS:
+        assert router._preset_by_template_code(preset.template_code) is preset
 
 
 def test_operai_bootstrap_preset_includes_legacy_inaz_alias_codes() -> None:
@@ -544,6 +553,102 @@ def test_sync_job_error_contracts(monkeypatch: pytest.MonkeyPatch) -> None:
         router.retry_sync_job_selected(
             job_id, SimpleNamespace(employee_codes=["1854"]), db_for(source), admin, None
         )
+
+
+@pytest.mark.parametrize(
+    ("params", "expected_year", "expected_month", "expected_overrides"),
+    [
+        (None, 2025, 11, {"target_scope": None, "target_months": None}),
+        ({"year": 0, "month": None}, 2025, 11, {"target_scope": None, "target_months": None}),
+        (
+            {"year": "2026", "month": 4, "target_scope": "range", "target_months": ["2026-03", "2026-04"]},
+            2026,
+            4,
+            {"target_scope": "range", "target_months": ["2026-03", "2026-04"]},
+        ),
+    ],
+)
+def test_sync_job_retry_selected_builds_retry_job(
+    monkeypatch: pytest.MonkeyPatch, params, expected_year, expected_month, expected_overrides
+) -> None:
+    owner = SimpleNamespace(id=5, role="viewer", is_super_admin=False)
+    job_id = uuid.uuid4()
+    source = SimpleNamespace(
+        id=job_id, requested_by_user_id=owner.id, credential_id=9, params_json=params,
+        period_start=date(2025, 10, 1), period_end=date(2025, 11, 30),
+    )
+    db = _RecordingDb()
+    db.get = lambda *_args: source
+    summary = {
+        "error_items": [
+            {"employee_code": " 121 "}, {"employee_code": 1396}, {"employee_code": None},
+            {"employee_code": "   "}, {"name": "senza codice"}, "1854", None,
+        ]
+    }
+    loaded, created = [], []
+    monkeypatch.setattr(router, "ensure_sync_start_available", lambda _db: None)
+    monkeypatch.setattr(router, "_load_sync_job_summary", lambda value: loaded.append(value) or summary)
+    monkeypatch.setattr(
+        router, "_create_sync_job_record", lambda *args, **kwargs: created.append((args, kwargs)) or "retry-job"
+    )
+    monkeypatch.setattr(router, "PresenzeSyncJobResponse", SimpleNamespace(model_validate=lambda item: item))
+
+    payload = SimpleNamespace(employee_codes=[" 1396", "121", "121"])
+    assert router.retry_sync_job_selected(job_id, payload, db, owner, None) == "retry-job"
+    assert loaded == [str(job_id)]
+    assert created == [
+        (
+            (db,),
+            {
+                "requested_by_user_id": owner.id,
+                "credential_id": 9,
+                "year": expected_year,
+                "month": expected_month,
+                "collaborator_limit": None,
+                "employee_codes": ["1396", "121"],
+                "period_start_override": date(2025, 10, 1),
+                "period_end_override": date(2025, 11, 30),
+                "params_overrides": expected_overrides,
+                "trigger": "retry_selected",
+            },
+        )
+    ]
+    assert db.added == []
+    assert db.commits == 0
+
+    with pytest.raises(HTTPException) as invalid:
+        router.retry_sync_job_selected(job_id, SimpleNamespace(employee_codes=["1854", "121", "77"]), db, owner, None)
+    assert invalid.value.status_code == 409
+    assert invalid.value.detail == "Selected employee codes are not retryable for this job: 1854, 77"
+    assert len(created) == 1
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [{}, {"error_items": None}, {"error_items": {"employee_code": "121"}}, {"error_items": [None, {"employee_code": " "}]}],
+)
+def test_sync_job_retry_selected_requires_failed_codes(monkeypatch: pytest.MonkeyPatch, summary) -> None:
+    owner = SimpleNamespace(id=5, role="viewer", is_super_admin=False)
+    source = SimpleNamespace(id=uuid.uuid4(), requested_by_user_id=owner.id, credential_id=9, params_json={})
+    db = _RecordingDb()
+    db.get = lambda *_args: source
+    monkeypatch.setattr(router, "ensure_sync_start_available", lambda _db: None)
+    monkeypatch.setattr(router, "_load_sync_job_summary", lambda _value: summary)
+    with pytest.raises(HTTPException) as failure:
+        router.retry_sync_job_selected(source.id, SimpleNamespace(employee_codes=["121"]), db, owner, None)
+    assert failure.value.status_code == 409
+    assert failure.value.detail == "No failed collaborators available in the job summary"
+
+
+def test_sync_job_retry_selected_hides_jobs_of_other_users(monkeypatch: pytest.MonkeyPatch) -> None:
+    viewer = SimpleNamespace(id=5, role="viewer", is_super_admin=False)
+    source = SimpleNamespace(id=uuid.uuid4(), requested_by_user_id=6, credential_id=None)
+    db = _RecordingDb()
+    db.get = lambda *_args: source
+    monkeypatch.setattr(router, "ensure_sync_start_available", lambda _db: None)
+    with pytest.raises(HTTPException) as failure:
+        router.retry_sync_job_selected(source.id, SimpleNamespace(employee_codes=["121"]), db, viewer, None)
+    assert (failure.value.status_code, failure.value.detail) == (404, "Sync job not found")
 
 
 @pytest.mark.parametrize(
@@ -1014,6 +1119,114 @@ def test_build_bank_hours_liquidation_guidance_covers_missing_profile_threshold_
     assert any("quota del saldo resta in banca ore" in note for note in partial_keep.notes)
 
 
+_GUIDANCE_NOTE_NO_BALANCE = (
+    "Il collaboratore non ha saldo banca ore disponibile da liquidare nel periodo selezionato."
+)
+_GUIDANCE_NOTE_NO_OVERTIME = (
+    "Nel periodo selezionato non risultano minuti di straordinario candidabili a liquidazione automatica."
+)
+_GUIDANCE_NOTE_DERIVED = (
+    "Il profilo contrattuale e derivato dal template e la configurazione corrente richiede revisione HR "
+    "prima di liquidare."
+)
+_GUIDANCE_NOTE_MISSING = (
+    "Il profilo contrattuale non e completo: prima di liquidare conviene confermare operaio/impiegato "
+    "e orario standard."
+)
+_GUIDANCE_NOTE_OK = (
+    "La proposta usa il minore tra saldo banca ore disponibile e straordinario del periodo classificato "
+    "dal motore CCNL."
+)
+_GUIDANCE_NOTE_THRESHOLD_60 = (
+    "La proposta resta sotto la soglia minima configurata di 60 minuti e viene rimessa a revisione HR."
+)
+_GUIDANCE_NOTE_UNCOVERED = (
+    "Una quota del saldo resta in banca ore perche non trova copertura nello straordinario del periodo "
+    "selezionato."
+)
+_GUIDANCE_NOTE_PARTIAL_REVIEW = (
+    "Una parte del saldo resta in banca ore, mentre la quota candidata richiede validazione HR."
+)
+_GUIDANCE_NOTE_NIGHT_12 = "Nel periodo e presente notturno con soglia Art. 82 valorizzata al 12%."
+
+
+@pytest.mark.parametrize(
+    (
+        "available",
+        "overtime",
+        "source",
+        "allow_derived",
+        "night_rate",
+        "expected",
+    ),
+    [
+        (-5, 90, "missing", False, None, (0, 0, 0, True, "no_available_balance", [_GUIDANCE_NOTE_NO_BALANCE])),
+        (0, 90, "explicit", False, 12, (0, 0, 0, False, "no_available_balance", [_GUIDANCE_NOTE_NO_BALANCE, _GUIDANCE_NOTE_NIGHT_12])),
+        (120, 0, "missing", False, None, (0, 120, 0, True, "no_overtime_candidate", [_GUIDANCE_NOTE_NO_OVERTIME])),
+        (120, 90, "missing", False, None, (0, 30, 90, True, "partial_review", [_GUIDANCE_NOTE_MISSING, _GUIDANCE_NOTE_PARTIAL_REVIEW])),
+        (90, 90, "missing", True, None, (0, 0, 90, True, "missing_profile", [_GUIDANCE_NOTE_MISSING])),
+        (30, 90, "missing", False, 12, (0, 0, 30, True, "missing_profile", [_GUIDANCE_NOTE_MISSING, _GUIDANCE_NOTE_NIGHT_12])),
+        (120, 30, "derived", False, None, (0, 90, 30, True, "partial_review", [_GUIDANCE_NOTE_DERIVED, _GUIDANCE_NOTE_PARTIAL_REVIEW])),
+        (20, 30, "derived", False, None, (0, 0, 20, True, "missing_profile", [_GUIDANCE_NOTE_DERIVED])),
+        (120, 30, "derived", True, None, (0, 90, 30, False, "partial_review", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_THRESHOLD_60, _GUIDANCE_NOTE_UNCOVERED])),
+        (120, 90, "explicit", False, 12, (90, 30, 0, False, "ok", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_UNCOVERED, _GUIDANCE_NOTE_NIGHT_12])),
+        (90, 120, "explicit", False, None, (90, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (60, 60, "explicit", False, None, (60, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (59, 120, "explicit", False, None, (0, 0, 59, False, "partial_review", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_THRESHOLD_60])),
+        (200, 59, "explicit", False, 12, (0, 141, 59, False, "partial_review", [_GUIDANCE_NOTE_OK, _GUIDANCE_NOTE_THRESHOLD_60, _GUIDANCE_NOTE_UNCOVERED, _GUIDANCE_NOTE_NIGHT_12])),
+        (90, 90, "explicit", True, None, (90, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (90, 90, "derived", True, None, (90, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (90, 90, "unexpected", False, None, (90, 0, 0, False, "ok", [_GUIDANCE_NOTE_OK])),
+        (0, 90, "derived", False, None, (0, 0, 0, True, "no_available_balance", [_GUIDANCE_NOTE_NO_BALANCE])),
+        (120, 0, "derived", True, None, (0, 120, 0, False, "no_overtime_candidate", [_GUIDANCE_NOTE_NO_OVERTIME])),
+        (120, 0, "derived", False, 12, (0, 120, 0, True, "no_overtime_candidate", [_GUIDANCE_NOTE_NO_OVERTIME, _GUIDANCE_NOTE_NIGHT_12])),
+    ],
+)
+def test_bank_hours_liquidation_guidance_reason_minutes_and_note_order(
+    available: int,
+    overtime: int,
+    source: str,
+    allow_derived: bool,
+    night_rate: int | None,
+    expected: tuple[int, int, int, bool, str, list[str]],
+) -> None:
+    config = SimpleNamespace(
+        allow_derived_profile=allow_derived,
+        include_overtime_day=True,
+        include_overtime_night=False,
+        include_overtime_festive=False,
+        include_overtime_festive_night=False,
+        min_suggested_minutes=60,
+    )
+    summary = PresenzeBankHoursCompensationSummaryResponse(
+        overtime_day_minutes_total=overtime,
+        ordinary_night_bonus_rate=night_rate,
+    )
+
+    guidance = router._build_bank_hours_liquidation_guidance(
+        available_debit_minutes=available,
+        standard_daily_minutes=60,
+        contract_profile_source=source,
+        compensation_summary=summary,
+        guidance_config=config,
+    )
+
+    liquidable, keep, review, requires_review, reason_code, notes = expected
+    assert guidance.available_minutes == available
+    assert guidance.candidate_minutes_from_overtime == overtime
+    assert guidance.liquidable_minutes == liquidable
+    assert guidance.suggested_minutes == liquidable
+    assert guidance.suggested_days == round(liquidable / 60, 2)
+    assert guidance.keep_in_bank_minutes == keep
+    assert guidance.review_minutes == review
+    assert guidance.requires_profile_review is requires_review
+    assert guidance.reason_code == reason_code
+    assert guidance.notes == notes
+    assert guidance.min_suggested_minutes == 60
+    assert guidance.allow_derived_profile is allow_derived
+    assert guidance.included_overtime_buckets == ["overtime_day"]
+
+
 def test_serialize_daily_record_exposes_detail_punch_rows() -> None:
     record_id = uuid.uuid4()
     collaborator_id = uuid.uuid4()
@@ -1383,6 +1596,81 @@ def test_bank_hours_dashboard_totals_follow_filtered_items(
     assert dashboard.date_to == date(2026, 5, 31)
 
 
+def _bank_snapshot(start: date, end: date, *, prev: int | None, accrued: int | None, used: int | None, total: int | None):
+    return SimpleNamespace(
+        period_start=start, period_end=end, residuo_prec_minutes=prev,
+        spettante_minutes=accrued, fruito_minutes=used, saldo_totale_minutes=total,
+    )
+
+
+@pytest.mark.parametrize(
+    ("snapshots", "date_from", "expected"),
+    [
+        ([], None, (0, 0, 0, 0, None, None)),
+        ([], date(2026, 5, 1), (0, 0, 0, 0, None, None)),
+        (
+            [_bank_snapshot(date(2026, 5, 1), date(2026, 5, 31), prev=None, accrued=None, used=None, total=None)],
+            None,
+            (0, 0, 0, 0, date(2026, 5, 1), date(2026, 5, 31)),
+        ),
+        (
+            [
+                _bank_snapshot(date(2026, 4, 1), date(2026, 4, 30), prev=5, accrued=30, used=10, total=25),
+                _bank_snapshot(date(2026, 5, 1), date(2026, 5, 31), prev=25, accrued=40, used=15, total=50),
+            ],
+            None,
+            (25, 70, 25, 50, date(2026, 5, 1), date(2026, 5, 31)),
+        ),
+        (
+            [
+                _bank_snapshot(date(2026, 4, 1), date(2026, 4, 30), prev=5, accrued=30, used=10, total=25),
+                _bank_snapshot(date(2026, 5, 1), date(2026, 5, 31), prev=25, accrued=40, used=15, total=50),
+            ],
+            date(2026, 5, 1),
+            (25, 40, 15, 50, date(2026, 5, 1), date(2026, 5, 31)),
+        ),
+        (
+            [_bank_snapshot(date(2026, 4, 1), date(2026, 4, 30), prev=7, accrued=30, used=10, total=-12)],
+            date(2026, 5, 1),
+            (7, 0, 0, -12, date(2026, 4, 1), date(2026, 4, 30)),
+        ),
+    ],
+)
+def test_bank_hours_dashboard_latest_snapshot_fields(
+    monkeypatch: pytest.MonkeyPatch, snapshots, date_from: date | None, expected
+) -> None:
+    collaborator = SimpleNamespace(
+        id=uuid.uuid4(), employee_code="1854", name="Collaboratore", company_code="53", application_user_id=None
+    )
+    monkeypatch.setattr(router, "_load_latest_template_codes_by_collaborator", lambda *_args: {})
+    monkeypatch.setattr(
+        router, "_load_bank_hours_context", lambda *_args, **_kwargs: ({collaborator.id: snapshots}, {})
+    )
+    monkeypatch.setattr(
+        router, "_resolve_collaborator_contract_profile",
+        lambda *_args, **_kwargs: (SimpleNamespace(contract_kind="operaio", standard_daily_minutes=420), "explicit"),
+    )
+
+    dashboard = router._build_bank_hours_dashboard(
+        _QueuedDb([collaborator]), date_from=date_from, date_to=None, q=None
+    )
+
+    [item] = dashboard.items
+    assert (
+        item.imported_prev_balance_minutes, item.imported_accrued_minutes, item.imported_used_minutes,
+        item.imported_balance_minutes, item.latest_snapshot_period_start, item.latest_snapshot_period_end,
+    ) == expected
+    assert item.effective_balance_minutes == expected[3]
+    assert item.available_debit_minutes == max(expected[3], 0)
+    assert dashboard.imported_balance_total_minutes == expected[3]
+    assert dashboard.negative_balance_total == int(expected[3] < 0)
+    payload = item.model_dump()
+    assert type(payload["imported_prev_balance_minutes"]) is int
+    assert type(payload["imported_balance_minutes"]) is int
+    keys = list(payload)
+    assert keys.index("latest_snapshot_period_start") + 1 == keys.index("latest_snapshot_period_end")
+
+
 def test_recovery_and_bank_hours_dashboard_filter_and_aggregate_paths(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1494,7 +1782,7 @@ def test_bank_hours_compensation_monthly_bonus_aggregation(
 ) -> None:
     records = [
         SimpleNamespace(id=uuid.uuid4(), ordinary_minutes=60, straordinario_minutes=0, mpe_minutes=0)
-        for _ in range(len(bonus_rows) + 1)
+        for _ in bonus_rows
     ]
     classification = SimpleNamespace(
         night_minutes=0,
@@ -1517,17 +1805,12 @@ def test_bank_hours_compensation_monthly_bonus_aggregation(
                 strict=True,
             )
         )
-        for record, values in zip(records, bonus_rows, strict=False)
+        for record, values in zip(records, bonus_rows, strict=True)
         if values is not None
-    }
-    bonuses[records[-1].id] = {
-        "monthly_night_shift_count": 99,
-        "ordinary_night_bonus_threshold_met": True,
-        "ordinary_night_bonus_rate": 99,
     }
     monkeypatch.setattr(
         router, "_build_classification_map",
-        lambda *_args, **_kwargs: {record.id: classification for record in records[:-1]},
+        lambda *_args, **_kwargs: {record.id: classification for record in records},
     )
     monkeypatch.setattr(router, "_build_monthly_night_bonus_map", lambda *_args, **_kwargs: bonuses)
 
@@ -1555,6 +1838,11 @@ def test_bank_hours_compensation_monthly_bonus_aggregation(
         (0, -10, 0, 5, 120, 5, 0),
         (0, 10, -10, 5, 120, 5, 1),
         (0, 0, 20, 0, 0, 20, 1),
+        (None, 30, None, 0, 120, 120, 1),
+        (None, None, 15, 20, 0, 20, 1),
+        (-5, 0, 0, 0, 120, 0, 0),
+        (45, None, None, 0, 120, 0, 1),
+        (-5, -1, 7, 0, 120, 120, 1),
     ],
 )
 def test_bank_hours_compensation_record_totals(
@@ -1611,6 +1899,56 @@ def test_bank_hours_compensation_record_totals(
     ).model_dump()
 
 
+def test_bank_hours_compensation_classifies_every_loaded_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.presenze.router.helpers import daily_records as daily_record_helpers
+
+    collaborator_id = uuid.uuid4()
+    records = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            collaborator_id=collaborator_id,
+            work_date=date(2026, 5, day),
+            ordinary_minutes=ordinary,
+            straordinario_minutes=extra,
+            mpe_minutes=mpe,
+        )
+        for day, ordinary, extra, mpe in ((4, 420, None, None), (5, None, 30, 15), (6, None, None, None))
+    ]
+    classified_ids = []
+
+    def classify(_collaborator, record, _punches, _context):
+        classified_ids.append(record.id)
+        return SimpleNamespace(
+            night_minutes=1,
+            festive_minutes=0,
+            festive_night_minutes=0,
+            ordinary_night_minutes=0,
+            overtime_day_minutes=10,
+            overtime_night_minutes=0,
+            overtime_festive_minutes=0,
+            overtime_festive_night_minutes=0,
+            shift_festive_day_minutes=0,
+            shift_night_minutes=0,
+            shift_festive_night_minutes=0,
+        )
+
+    monkeypatch.setattr(daily_record_helpers, "build_schedule_context", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(daily_record_helpers, "classify_daily_record", classify)
+    monkeypatch.setattr(router, "_build_monthly_night_bonus_map", lambda *_args, **_kwargs: {})
+
+    summary = router._build_bank_hours_compensation_summary(
+        _QueuedDb(records, [], []), collaborator_id=collaborator_id, date_from=None, date_to=None
+    )
+
+    assert classified_ids == [record.id for record in records]
+    assert summary.model_dump() == PresenzeBankHoursCompensationSummaryResponse(
+        records_total=3,
+        worked_days_total=2,
+        night_minutes_total=3,
+        overtime_day_minutes_total=10 + 45 + 10,
+    ).model_dump()
+
+
 def test_bank_hours_compensation_and_balance_fallbacks(monkeypatch: pytest.MonkeyPatch) -> None:
     collaborator_id = uuid.uuid4()
     assert router._build_bank_hours_compensation_summary(
@@ -1638,7 +1976,7 @@ def test_bank_hours_compensation_and_balance_fallbacks(monkeypatch: pytest.Monke
     monkeypatch.setattr(
         router,
         "_build_classification_map",
-        lambda *_args, **_kwargs: {records[1].id: classification, records[2].id: classification},
+        lambda *_args, **_kwargs: {record.id: classification for record in records},
     )
     monkeypatch.setattr(
         router,
@@ -1670,11 +2008,11 @@ def test_bank_hours_compensation_and_balance_fallbacks(monkeypatch: pytest.Monke
     ) == 95
 
 
-def test_bootstrap_apply_skips_unresolvable_presets_and_suggestions(
+def test_bootstrap_apply_skips_unresolvable_suggestions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     preview = SimpleNamespace(
-        presets=[SimpleNamespace(already_exists=False, template_code="UNKNOWN")],
+        presets=[],
         collaborator_suggestions=[
             SimpleNamespace(suggested_template_code=None),
             SimpleNamespace(
@@ -1685,7 +2023,6 @@ def test_bootstrap_apply_skips_unresolvable_presets_and_suggestions(
         ],
     )
     monkeypatch.setattr(router, "_build_schedule_bootstrap_preview", lambda _db: preview)
-    monkeypatch.setattr(router, "_preset_by_template_code", lambda _code: None)
     result = router.apply_schedule_bootstrap(
         SimpleNamespace(create_missing_templates=True, assign_unassigned_collaborators=True),
         _QueuedDb([]),
@@ -1708,6 +2045,57 @@ def test_system_templates_backfill_missing_notes(monkeypatch: pytest.MonkeyPatch
     assert template.notes == "Managed by GAIA"
     assert db.added == [template]
     assert db.commits == 1
+
+
+@pytest.mark.parametrize(
+    ("definition_notes", "preset_notes", "expected_notes", "expected_template_adds"),
+    [
+        ("System notes", "Preset notes", "System notes", 1),
+        ("", "Preset notes", "Preset notes", 2),
+        ("", "", "", 1),
+    ],
+)
+def test_system_templates_created_once_and_backfilled_by_matching_preset(
+    monkeypatch: pytest.MonkeyPatch,
+    definition_notes: str,
+    preset_notes: str,
+    expected_notes: str,
+    expected_template_adds: int,
+) -> None:
+    # A freshly created system template already carries the definition notes, so the notes
+    # backfill never adds it again; a matching preset still fills notes left empty.
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    Base.metadata.create_all(bind=engine, tables=[PresenzeScheduleTemplate.__table__, PresenzeScheduleRule.__table__])
+    rule = router._BootstrapRuleDefinition("Feriale", 0, "weekly", time(7), time(14))
+    definition = router._SystemScheduleTemplateDefinition(
+        code="SYS_NEW", label="System", company_code="53", notes=definition_notes
+    )
+    preset = router._BootstrapTemplatePreset(
+        preset_key="sys_new",
+        template_code=" sys_new ",
+        template_label="System",
+        template_notes=preset_notes,
+        source_schedule_codes=(),
+        rules=(rule,),
+    )
+    monkeypatch.setattr(router, "SYSTEM_SCHEDULE_TEMPLATE_DEFINITIONS", (definition,))
+    monkeypatch.setattr(router, "BOOTSTRAP_TEMPLATE_PRESETS", (preset,))
+
+    with SessionLocal() as db:
+        added: list[object] = []
+        session_add = db.add
+
+        def recording_add(item: object) -> None:
+            added.append(item)
+            session_add(item)
+
+        monkeypatch.setattr(db, "add", recording_add)
+        templates = router.ensure_system_schedule_templates(db)
+
+        assert [(item.code, item.notes) for item in templates] == [("SYS_NEW", expected_notes)]
+        assert sum(isinstance(item, PresenzeScheduleTemplate) for item in added) == expected_template_adds
+        assert [item.label for item in added if isinstance(item, PresenzeScheduleRule)] == ["Feriale"]
 
 
 def test_dashboard_summary_covers_travel_special_day_and_payload_schedule(
@@ -1905,7 +2293,8 @@ def test_mapping_helpers_cover_missing_related_rows_and_expired_assignment(
     assert counts[(collaborator_id, 2026, 5)] == 0
 
     monthly_record = SimpleNamespace(id=uuid.uuid4(), collaborator_id=collaborator_id, work_date=date(2026, 5, 3))
-    monkeypatch.setattr(router, "_build_classification_map", lambda *_args, **_kwargs: {})
+    no_night = SimpleNamespace(ordinary_night_minutes=0, shift_night_minutes=0, shift_festive_night_minutes=0)
+    monkeypatch.setattr(router, "_build_classification_map", lambda *_args, **_kwargs: {monthly_record.id: no_night})
     bonus = router._build_monthly_night_bonus_map(_QueuedDb([monthly_record], []), [monthly_record])
     assert bonus[monthly_record.id]["monthly_night_shift_count"] == 0
 
@@ -1944,6 +2333,65 @@ def test_bootstrap_preview_ignores_blank_schedule_codes(monkeypatch: pytest.Monk
         _QueuedDb([collaborator], [(collaborator_id, "  ")], [])
     )
     assert preview.collaborator_suggestions[0].schedule_codes == []
+
+
+def test_bootstrap_preview_aggregates_detected_presets_and_orders_codes() -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    Base.metadata.create_all(
+        bind=engine,
+        tables=[
+            ApplicationUser.__table__,
+            PresenzeCollaborator.__table__,
+            PresenzeScheduleTemplate.__table__,
+            PresenzeScheduleRule.__table__,
+            PresenzeCollaboratorScheduleAssignment.__table__,
+            PresenzeImportJob.__table__,
+            PresenzeDailyRecord.__table__,
+        ],
+    )
+
+    with SessionLocal() as db:
+        first = PresenzeCollaborator(employee_code="201", company_code="53", name="IMPIEGATO TIE")
+        second = PresenzeCollaborator(employee_code="105", company_code="53", name="OPERAIO ALIAS")
+        third = PresenzeCollaborator(employee_code="300", company_code="53", name="SENZA CODICI")
+        db.add_all([first, second, third])
+        db.flush()
+        first_codes = ["OPESAB", " imp1 ", "IMP1", "opesab", None, ""]
+        for day, code in enumerate(first_codes, start=1):
+            db.add(PresenzeDailyRecord(collaborator_id=first.id, work_date=date(2026, 6, day), schedule_code=code))
+        db.add(PresenzeDailyRecord(collaborator_id=second.id, work_date=date(2026, 6, 1), schedule_code="OPE0613"))
+        db.add(PresenzeDailyRecord(collaborator_id=third.id, work_date=date(2026, 6, 1), schedule_code=None))
+        db.commit()
+
+        preview = router._build_schedule_bootstrap_preview(db)
+
+    assert [
+        (item.preset_key, item.detected_records_count, item.detected_collaborators_count, item.already_exists)
+        for item in preview.presets
+    ] == [
+        ("operai_0714_primo_terzo_sabato", 3, 2, False),
+        ("impiegati_flessibile", 2, 1, False),
+        ("impiegati_rientro", 2, 1, False),
+    ]
+    assert [
+        (
+            item.employee_code,
+            item.schedule_codes,
+            item.dominant_schedule_code,
+            item.suggested_template_code,
+            item.suggestion_confidence,
+            item.configuration_status,
+        )
+        for item in preview.collaborator_suggestions
+    ] == [
+        ("105", ["OPE0613"], "OPE0613", "OPE0714_1E3SAB", "high", "unassigned"),
+        ("201", ["IMP1", "OPESAB"], "IMP1", "IMP1_STD", "high", "unassigned"),
+        ("300", [], None, None, "none", "unassigned"),
+    ]
+    assert preview.detected_collaborators_total == 3
+    assert preview.collaborators_with_suggestion_total == 2
+    assert preview.collaborators_without_assignment_total == 3
 
 
 def test_modular_router_facade_forwards_and_restores_legacy_attributes() -> None:
@@ -2194,3 +2642,405 @@ def test_modular_bootstrap_and_dashboard_disabled_paths(monkeypatch: pytest.Monk
     )
     assert dashboard.worked_days_total == 0
     assert dashboard.schedule_stats == []
+
+
+def _bank_hours_balance_fixture(*, latest_balance: int | None = 300):
+    collaborator = SimpleNamespace(
+        id=uuid.uuid4(), employee_code="1854", name="Collaboratore", company_code="53", application_user_id=None
+    )
+
+    def snapshot(label: str, start: date, end: date, balance: int | None) -> SimpleNamespace:
+        return SimpleNamespace(
+            label=label, period_start=start, period_end=end, residuo_prec_minutes=1,
+            spettante_minutes=2, fruito_minutes=3, saldo_totale_minutes=balance,
+        )
+
+    def adjustment(label: str, when: date, status: str, delta: int, kind: str = "correction") -> SimpleNamespace:
+        return SimpleNamespace(label=label, adjustment_date=when, approval_status=status, delta_minutes=delta, kind=kind)
+
+    snapshots = [
+        snapshot("S1", date(2026, 4, 1), date(2026, 4, 30), 100),
+        snapshot("S2", date(2026, 5, 1), date(2026, 5, 31), 200),
+        snapshot("S3", date(2026, 6, 1), date(2026, 6, 30), latest_balance),
+    ]
+    adjustments = [
+        adjustment("A1", date(2026, 6, 15), "approved", 30),
+        adjustment("A2", date(2026, 5, 31), "approved", -20),
+        adjustment("A3", date(2026, 5, 15), "pending", 999),
+        adjustment("A4", date(2026, 5, 1), "approved", -50, "liquidation"),
+        adjustment("A5", date(2026, 4, 10), "approved", 5),
+    ]
+    return collaborator, snapshots, adjustments
+
+
+def _bank_hours_context_until(collaborator_id, snapshots, adjustments, date_to):
+    """Mirror the date_to filter applied by the SQL queries of `_load_bank_hours_context`."""
+    return (
+        {collaborator_id: [item for item in snapshots if date_to is None or item.period_end <= date_to]},
+        {collaborator_id: [item for item in adjustments if date_to is None or item.adjustment_date <= date_to]},
+    )
+
+
+def _patch_bank_hours_detail_dependencies(monkeypatch, snapshots_by_collaborator, adjustments_by_collaborator, *, standard_daily_minutes=420):
+    from app.modules.presenze.router.helpers import bank_hours as bank_hours_helpers
+
+    guidance_calls: list[dict] = []
+    profile = SimpleNamespace(contract_kind="operaio", standard_daily_minutes=standard_daily_minutes)
+    monkeypatch.setattr(bank_hours_helpers, "_load_latest_template_codes_by_collaborator", lambda *_args: {})
+    monkeypatch.setattr(bank_hours_helpers, "_resolve_collaborator_contract_profile", lambda *_args, **_kwargs: (profile, "explicit"))
+    monkeypatch.setattr(
+        bank_hours_helpers, "_load_bank_hours_context",
+        lambda *_args, **_kwargs: (snapshots_by_collaborator, adjustments_by_collaborator),
+    )
+    monkeypatch.setattr(bank_hours_helpers, "get_bank_hours_guidance_config", lambda _db: "guidance-config")
+    monkeypatch.setattr(bank_hours_helpers, "_build_bank_hours_compensation_summary", lambda *_args, **_kwargs: "compensation")
+    monkeypatch.setattr(bank_hours_helpers, "_serialize_collaborator", lambda _db, item: item)
+    monkeypatch.setattr(bank_hours_helpers, "_serialize_bank_hours_snapshot", lambda item: item.label)
+    monkeypatch.setattr(bank_hours_helpers, "_serialize_bank_hours_adjustments", lambda _db, items: [item.label for item in items])
+    monkeypatch.setattr(
+        bank_hours_helpers, "_build_bank_hours_liquidation_guidance",
+        lambda **kwargs: guidance_calls.append(kwargs) or "guidance",
+    )
+    monkeypatch.setattr(bank_hours_helpers, "PresenzeBankHoursCollaboratorDetailResponse", lambda **kwargs: kwargs)
+    return bank_hours_helpers, guidance_calls
+
+
+def _bank_hours_rows_until(rows, date_to, attribute: str) -> list:
+    """Mirror the SQL ``<= date_to`` filter applied by ``_load_bank_hours_context``."""
+    return [row for row in rows if date_to is None or getattr(row, attribute) <= date_to]
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to", "expected_snapshots", "expected_adjustments", "expected_imported", "expected_approved"),
+    [
+        (date(2026, 5, 1), date(2026, 5, 31), ["S2"], ["A2", "A3", "A4"], 200, -65),
+        (date(2026, 5, 1), None, ["S3", "S2"], ["A1", "A2", "A3", "A4"], 300, -35),
+        (None, date(2026, 5, 31), ["S2", "S1"], ["A2", "A3", "A4", "A5"], 200, -65),
+        (None, None, ["S3", "S2", "S1"], ["A1", "A2", "A3", "A4", "A5"], 300, -35),
+        (date(2026, 5, 2), date(2026, 5, 30), [], ["A3"], 100, -45),
+        (date(2026, 7, 1), None, [], [], 300, -35),
+    ],
+)
+def test_bank_hours_collaborator_detail_balance_follows_date_window(
+    monkeypatch: pytest.MonkeyPatch, date_from, date_to, expected_snapshots, expected_adjustments,
+    expected_imported, expected_approved,
+) -> None:
+    collaborator, snapshots, adjustments = _bank_hours_balance_fixture()
+    helpers, guidance_calls = _patch_bank_hours_detail_dependencies(
+        monkeypatch, *_bank_hours_context_until(collaborator.id, snapshots, adjustments, date_to)
+    )
+
+    detail = helpers._build_bank_hours_collaborator_detail(
+        _QueuedDb(), collaborator, date_from=date_from, date_to=date_to
+    )
+
+    expected_effective = expected_imported + expected_approved
+    assert detail["collaborator"] is collaborator
+    assert detail["contract_profile_source"] == "explicit"
+    assert (detail["date_from"], detail["date_to"]) == (date_from, date_to)
+    assert detail["imported_balance_minutes"] == expected_imported
+    assert detail["approved_adjustment_minutes"] == expected_approved
+    assert detail["effective_balance_minutes"] == expected_effective
+    assert detail["available_debit_minutes"] == expected_effective
+    assert detail["available_debit_days"] == round(expected_effective / 420, 2)
+    assert detail["snapshots"] == expected_snapshots
+    assert detail["adjustments"] == expected_adjustments
+    assert detail["compensation_summary"] == "compensation"
+    assert detail["liquidation_guidance"] == "guidance"
+    assert guidance_calls == [{
+        "available_debit_minutes": expected_effective,
+        "standard_daily_minutes": 420,
+        "contract_profile_source": "explicit",
+        "compensation_summary": "compensation",
+        "guidance_config": "guidance-config",
+    }]
+
+
+@pytest.mark.parametrize(
+    ("case", "standard_daily_minutes", "expected"),
+    [
+        ("no_movements", 420, (0, 0, 0, 0, 0.0, [], [])),
+        ("null_latest_balance", 420, (0, -50, -50, 0, 0.0, ["S1"], ["A1"])),
+        ("missing_daily_minutes", None, (250, 0, 250, 250, None, ["S1"], [])),
+    ],
+)
+def test_bank_hours_collaborator_detail_balance_edge_cases(
+    monkeypatch: pytest.MonkeyPatch, case, standard_daily_minutes, expected
+) -> None:
+    collaborator, _snapshots, _adjustments = _bank_hours_balance_fixture()
+    snapshots_by_collaborator: dict = {}
+    adjustments_by_collaborator: dict = {}
+    if case == "null_latest_balance":
+        snapshots_by_collaborator[collaborator.id] = [SimpleNamespace(
+            label="S1", period_start=date(2026, 5, 1), period_end=date(2026, 5, 31), saldo_totale_minutes=None,
+        )]
+        adjustments_by_collaborator[collaborator.id] = [SimpleNamespace(
+            label="A1", adjustment_date=date(2026, 5, 10), approval_status="approved", delta_minutes=-50, kind="liquidation",
+        )]
+    elif case == "missing_daily_minutes":
+        snapshots_by_collaborator[collaborator.id] = [SimpleNamespace(
+            label="S1", period_start=date(2026, 5, 1), period_end=date(2026, 5, 31), saldo_totale_minutes=250,
+        )]
+    helpers, guidance_calls = _patch_bank_hours_detail_dependencies(
+        monkeypatch, snapshots_by_collaborator, adjustments_by_collaborator,
+        standard_daily_minutes=standard_daily_minutes,
+    )
+
+    detail = helpers._build_bank_hours_collaborator_detail(
+        _QueuedDb(), collaborator, date_from=date(2026, 5, 1), date_to=date(2026, 5, 31)
+    )
+
+    assert (
+        detail["imported_balance_minutes"], detail["approved_adjustment_minutes"],
+        detail["effective_balance_minutes"], detail["available_debit_minutes"],
+        detail["available_debit_days"], detail["snapshots"], detail["adjustments"],
+    ) == expected
+    assert guidance_calls[0]["available_debit_minutes"] == expected[3]
+    assert guidance_calls[0]["standard_daily_minutes"] == standard_daily_minutes
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to", "expected_latest_start"),
+    [
+        (date(2026, 5, 1), date(2026, 5, 31), date(2026, 5, 1)),
+        (date(2026, 5, 1), None, date(2026, 6, 1)),
+        (None, date(2026, 5, 31), date(2026, 5, 1)),
+        (None, None, date(2026, 6, 1)),
+        (date(2026, 5, 2), date(2026, 5, 30), date(2026, 4, 1)),
+    ],
+)
+@pytest.mark.parametrize("latest_balance", [300, None, -400])
+def test_bank_hours_dashboard_and_detail_share_balance_projection(
+    monkeypatch: pytest.MonkeyPatch, date_from, date_to, expected_latest_start, latest_balance
+) -> None:
+    collaborator, snapshots, adjustments = _bank_hours_balance_fixture(latest_balance=latest_balance)
+    helpers, _guidance_calls = _patch_bank_hours_detail_dependencies(
+        monkeypatch, *_bank_hours_context_until(collaborator.id, snapshots, adjustments, date_to)
+    )
+
+    dashboard = helpers._build_bank_hours_dashboard(
+        _QueuedDb([collaborator]), date_from=date_from, date_to=date_to, q=None
+    )
+    detail = helpers._build_bank_hours_collaborator_detail(
+        _QueuedDb(), collaborator, date_from=date_from, date_to=date_to
+    )
+
+    [item] = dashboard.items
+    assert (
+        item.imported_balance_minutes, item.approved_adjustment_minutes, item.effective_balance_minutes,
+        item.available_debit_minutes, item.available_debit_days,
+    ) == (
+        detail["imported_balance_minutes"], detail["approved_adjustment_minutes"],
+        detail["effective_balance_minutes"], detail["available_debit_minutes"], detail["available_debit_days"],
+    )
+    assert item.manual_adjustment_count == len(detail["adjustments"])
+    assert item.latest_snapshot_period_start == expected_latest_start
+    assert item.imported_prev_balance_minutes == 1
+    assert item.imported_accrued_minutes == 2 * len(detail["snapshots"])
+    assert item.imported_used_minutes == 3 * len(detail["snapshots"])
+    assert item.liquidation_minutes_total == 50
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to", "expected"),
+    [
+        (date(2026, 5, 1), date(2026, 5, 31), (-40, 1, 4, 40, date(2026, 5, 31), "pending")),
+        (date(2026, 5, 1), None, (-50, 2, 6, 50, date(2026, 6, 15), "approved")),
+        (None, date(2026, 5, 31), (-40, 2, 5, 40, date(2026, 5, 31), "pending")),
+        (None, None, (-50, 3, 7, 50, date(2026, 6, 15), "approved")),
+        (date(2026, 5, 2), date(2026, 5, 30), (-30, 0, 2, 30, date(2026, 5, 20), "rejected")),
+        (date(2026, 7, 1), None, (-50, 0, 0, 50, None, None)),
+    ],
+)
+def test_bank_hours_dashboard_adjustment_fields_follow_date_window(
+    monkeypatch: pytest.MonkeyPatch, date_from, date_to, expected
+) -> None:
+    collaborator, snapshots, _adjustments = _bank_hours_balance_fixture()
+
+    def adjustment(when: date, status: str, delta: int, kind: str = "correction") -> SimpleNamespace:
+        return SimpleNamespace(adjustment_date=when, approval_status=status, delta_minutes=delta, kind=kind)
+
+    adjustments = [
+        adjustment(date(2026, 6, 15), "approved", -10, "liquidation"),
+        adjustment(date(2026, 6, 10), "pending", 7),
+        adjustment(date(2026, 5, 31), "pending", 5),
+        adjustment(date(2026, 5, 31), "approved", -10, "liquidation"),
+        adjustment(date(2026, 5, 20), "rejected", 100, "liquidation"),
+        adjustment(date(2026, 5, 15), "approved", -30, "liquidation"),
+        adjustment(date(2026, 4, 20), "pending", 3),
+    ]
+    snapshots = _bank_hours_rows_until(snapshots, date_to, "period_end")
+    adjustments = _bank_hours_rows_until(adjustments, date_to, "adjustment_date")
+    helpers, _guidance_calls = _patch_bank_hours_detail_dependencies(
+        monkeypatch, {collaborator.id: snapshots}, {collaborator.id: adjustments}
+    )
+
+    dashboard = helpers._build_bank_hours_dashboard(
+        _QueuedDb([collaborator]), date_from=date_from, date_to=date_to, q=None
+    )
+
+    [item] = dashboard.items
+    assert (
+        item.approved_adjustment_minutes, item.pending_adjustment_count, item.manual_adjustment_count,
+        item.liquidation_minutes_total, item.last_adjustment_date, item.last_adjustment_status,
+    ) == expected
+    assert item.effective_balance_minutes == snapshots[-1].saldo_totale_minutes + expected[0]
+    assert dashboard.approved_adjustment_total_minutes == expected[0]
+    assert dashboard.pending_adjustments_total == expected[1]
+    assert dashboard.liquidation_total_minutes == expected[3]
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to", "expected_snapshot", "expected_scoped", "expected_adjustments"),
+    [
+        (date(2026, 5, 1), date(2026, 5, 31), (12, 200, date(2026, 5, 1), date(2026, 5, 31)), (2, 3), (-40, 1, 4, 40, date(2026, 5, 31), "pending")),
+        (date(2026, 5, 1), None, (13, 300, date(2026, 6, 1), date(2026, 6, 30)), (4, 6), (-50, 2, 6, 50, date(2026, 6, 15), "approved")),
+        (None, date(2026, 5, 31), (12, 200, date(2026, 5, 1), date(2026, 5, 31)), (4, 6), (-40, 2, 5, 40, date(2026, 5, 31), "pending")),
+        (None, None, (13, 300, date(2026, 6, 1), date(2026, 6, 30)), (6, 9), (-50, 3, 7, 50, date(2026, 6, 15), "approved")),
+        (date(2026, 5, 2), date(2026, 5, 30), (11, 100, date(2026, 4, 1), date(2026, 4, 30)), (0, 0), (-30, 0, 2, 30, date(2026, 5, 20), "rejected")),
+        (date(2026, 7, 1), None, (13, 300, date(2026, 6, 1), date(2026, 6, 30)), (0, 0), (-50, 0, 0, 50, None, None)),
+    ],
+)
+def test_bank_hours_dashboard_real_loader_scopes_rows_until_date_to(
+    date_from, date_to, expected_snapshot, expected_scoped, expected_adjustments
+) -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    Base.metadata.create_all(
+        bind=engine,
+        tables=[
+            ApplicationUser.__table__,
+            PresenzeCollaborator.__table__,
+            PresenzeScheduleTemplate.__table__,
+            PresenzeCollaboratorScheduleAssignment.__table__,
+            PresenzeImportJob.__table__,
+            PresenzeEventSummary.__table__,
+            PresenzeBankHoursAdjustment.__table__,
+        ],
+    )
+
+    with SessionLocal() as db:
+        collaborator = PresenzeCollaborator(
+            employee_code="1854", company_code="53", name="Collaboratore", contract_kind="operaio", standard_daily_minutes=420,
+        )
+        db.add(collaborator)
+        db.flush()
+        for prev, start, end, balance in (
+            (11, date(2026, 4, 1), date(2026, 4, 30), 100),
+            (12, date(2026, 5, 1), date(2026, 5, 31), 200),
+            (13, date(2026, 6, 1), date(2026, 6, 30), 300),
+        ):
+            db.add(PresenzeEventSummary(
+                collaborator_id=collaborator.id, period_start=start, period_end=end, description="Banca ore CBO",
+                residuo_prec_minutes=prev, spettante_minutes=2, fruito_minutes=3, saldo_totale_minutes=balance,
+            ))
+        for offset, (when, status, delta, kind) in enumerate((
+            (date(2026, 6, 15), "approved", -10, "liquidation"),
+            (date(2026, 6, 10), "pending", 7, "correction"),
+            (date(2026, 5, 31), "pending", 5, "correction"),
+            (date(2026, 5, 31), "approved", -10, "liquidation"),
+            (date(2026, 5, 20), "rejected", 100, "liquidation"),
+            (date(2026, 5, 15), "approved", -30, "liquidation"),
+            (date(2026, 4, 20), "pending", 3, "correction"),
+        )):
+            db.add(PresenzeBankHoursAdjustment(
+                collaborator_id=collaborator.id, adjustment_date=when, approval_status=status, delta_minutes=delta,
+                kind=kind, reason="sintetico", created_at=datetime(2026, 7, 1, 12, 0, 59 - offset, tzinfo=UTC),
+            ))
+        db.commit()
+
+        dashboard = router._build_bank_hours_dashboard(db, date_from=date_from, date_to=date_to, q=None)
+
+    [item] = dashboard.items
+    imported_balance = expected_snapshot[1]
+    approved, pending, _manual, liquidation, _last_date, _last_status = expected_adjustments
+    effective = imported_balance + approved
+    assert (
+        item.imported_prev_balance_minutes, item.imported_balance_minutes,
+        item.latest_snapshot_period_start, item.latest_snapshot_period_end,
+    ) == expected_snapshot
+    assert (item.imported_accrued_minutes, item.imported_used_minutes) == expected_scoped
+    assert (
+        item.approved_adjustment_minutes, item.pending_adjustment_count, item.manual_adjustment_count,
+        item.liquidation_minutes_total, item.last_adjustment_date, item.last_adjustment_status,
+    ) == expected_adjustments
+    assert (item.effective_balance_minutes, item.available_debit_minutes, item.available_debit_days) == (
+        effective, effective, round(effective / 420, 2),
+    )
+    assert (item.contract_kind, item.standard_daily_minutes, item.contract_profile_source) == ("operaio", 420, "explicit")
+    assert (
+        dashboard.collaborators_total, dashboard.imported_balance_total_minutes, dashboard.approved_adjustment_total_minutes,
+        dashboard.effective_balance_total_minutes, dashboard.liquidation_total_minutes,
+        dashboard.pending_adjustments_total, dashboard.negative_balance_total,
+    ) == (1, imported_balance, approved, effective, liquidation, pending, 0)
+
+
+class _StatementRecordingDb(_QueuedDb):
+    def __init__(self, *row_sets):
+        super().__init__(*row_sets)
+        self.statements = []
+
+    def execute(self, statement):
+        compiled = statement.compile()
+        self.statements.append((str(compiled), dict(compiled.params)))
+        return super().execute(statement)
+
+
+def test_recovery_dashboard_query_shape_totals_and_ordering(monkeypatch: pytest.MonkeyPatch) -> None:
+    empty_db = _StatementRecordingDb([])
+    empty = router._build_recovery_dashboard(empty_db, date_from=date(2026, 5, 1), date_to=None, q=" x ")
+    assert len(empty_db.statements) == 1
+    assert empty_db.statements[0][1] == {"name_1": "%x%", "employee_code_1": "%x%", "company_code_1": "%x%"}
+    assert (empty.collaborators_total, empty.negative_balance_total, empty.items) == (0, 0, [])
+
+    ids = [uuid.uuid4() for _ in range(3)]
+    collaborators = [
+        SimpleNamespace(id=ids[0], employee_code="1", name="Beta", company_code="53", application_user_id=7),
+        SimpleNamespace(id=ids[1], employee_code="2", name="Alfa", company_code="53", application_user_id=None),
+        SimpleNamespace(id=ids[2], employee_code="3", name="Gamma", company_code="53", application_user_id=None),
+    ]
+    records = [
+        SimpleNamespace(id=uuid.uuid4(), collaborator_id=ids[0], work_date=date(2026, 5, 2), validation_status="validated"),
+        SimpleNamespace(id=uuid.uuid4(), collaborator_id=ids[0], work_date=date(2026, 5, 3), validation_status="pending"),
+    ]
+    adjustments = [
+        SimpleNamespace(collaborator_id=ids[1], approval_status="approved", delta_days=-3, adjustment_date=date(2026, 5, 9)),
+        SimpleNamespace(collaborator_id=ids[2], approval_status="approved", delta_days=-1, adjustment_date=date(2026, 5, 8)),
+    ]
+    monkeypatch.setattr(
+        router,
+        "_build_classification_map",
+        lambda *_args, **_kwargs: {records[0].id: SimpleNamespace(grants_recovery_day=True)},
+    )
+    monkeypatch.setattr(router, "_record_uses_recovery_day", lambda record: record is records[1])
+    db = _StatementRecordingDb(collaborators, records, adjustments)
+    result = router._build_recovery_dashboard(db, date_from=date(2026, 5, 1), date_to=date(2026, 5, 31), q=None)
+
+    assert len(db.statements) == 3
+    record_sql, record_params = db.statements[1]
+    adjustment_sql, adjustment_params = db.statements[2]
+    assert "presenze_daily_records.collaborator_id IN" in record_sql
+    assert "presenze_daily_records.work_date >= :work_date_1 AND presenze_daily_records.work_date <= :work_date_2" in record_sql
+    assert record_sql.endswith("ORDER BY presenze_daily_records.work_date ASC")
+    assert (record_params["work_date_1"], record_params["work_date_2"]) == (date(2026, 5, 1), date(2026, 5, 31))
+    assert record_params["collaborator_id_1"] == ids
+    assert "adjustment_date >= :adjustment_date_1 AND presenze_recovery_adjustments.adjustment_date <= :adjustment_date_2" in adjustment_sql
+    assert adjustment_sql.endswith("ORDER BY presenze_recovery_adjustments.adjustment_date DESC")
+    assert (adjustment_params["adjustment_date_1"], adjustment_params["adjustment_date_2"]) == (
+        date(2026, 5, 1),
+        date(2026, 5, 31),
+    )
+    assert [item.collaborator_name for item in result.items] == ["Beta", "Alfa", "Gamma"]
+    assert [item.balance_days for item in result.items] == [0, -3, -1]
+    assert (result.items[0].matured_days, result.items[0].used_days, result.items[0].pending_validation_count) == (1, 1, 1)
+    assert (result.items[0].last_matured_date, result.items[0].last_used_date) == (date(2026, 5, 2), date(2026, 5, 3))
+    assert (result.items[1].matured_days, result.items[1].last_matured_date) == (0, None)
+    assert (
+        result.collaborators_total,
+        result.matured_days_total,
+        result.used_days_total,
+        result.manual_delta_days_total,
+        result.balance_days_total,
+        result.pending_validation_total,
+        result.negative_balance_total,
+    ) == (3, 1, 1, -4, -4, 1, 2)

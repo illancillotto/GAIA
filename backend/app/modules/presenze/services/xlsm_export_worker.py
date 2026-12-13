@@ -25,6 +25,19 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _merged_progress(params: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    return {**dict(params.get("progress") or {}), **fields}
+
+
+def _write_job_artifacts(
+    artifact_dir: Path, job: PresenzeSyncJob, progress: dict[str, Any], **summary: Any
+) -> None:
+    _write_json(artifact_dir / "progress.json", progress)
+    _write_json(
+        artifact_dir / "summary.json", {"job_id": str(job.id), "status": job.status, **summary}
+    )
+
+
 def _mark_job_cancelled(job_id: str) -> None:
     db = SessionLocal()
     try:
@@ -50,6 +63,31 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run a GAIA Presenze XLSM export job in a separate process.")
     parser.add_argument("--job-id", required=True)
     return parser.parse_args()
+
+
+def _mark_job_failed(job_id: str, exc: Exception) -> None:
+    with SessionLocal() as db:
+        job = db.get(PresenzeSyncJob, job_id)
+        if job is not None and job.status != "cancelled":
+            job.status = "failed"
+            job.error_detail = str(exc)
+            job.finished_at = datetime.now(UTC)
+            params = dict(job.params_json or {})
+            params["progress"] = _merged_progress(
+                params,
+                state="failed",
+                finished_at=job.finished_at.isoformat(),
+                last_event="job_failed",
+                last_event_at=datetime.now(UTC).isoformat(),
+                error=str(exc),
+            )
+            job.params_json = params
+            db.add(job)
+            db.commit()
+
+            artifact_dir = get_sync_artifact_dir(str(job.id))
+            artifact_dir.mkdir(parents=True, exist_ok=True)
+            _write_job_artifacts(artifact_dir, job, params["progress"], error=str(exc))
 
 
 def _parse_period_start(raw_value: str | None) -> date:
@@ -78,7 +116,6 @@ def main() -> int:
         artifact_dir = get_sync_artifact_dir(str(job.id))
         artifact_dir.mkdir(parents=True, exist_ok=True)
         progress_path = artifact_dir / "progress.json"
-        summary_path = artifact_dir / "summary.json"
         output_path = artifact_dir / "giornaliere_export.xlsm"
 
         job.status = "running"
@@ -114,13 +151,13 @@ def main() -> int:
         finished_at = datetime.now(UTC)
         final_params = dict(job.params_json or {})
         final_params["resolved_employee_kind"] = resolved_employee_kind
-        final_params["progress"] = {
-            **dict(final_params.get("progress") or {}),
-            "state": "completed",
-            "finished_at": finished_at.isoformat(),
-            "last_event": "job_completed",
-            "last_event_at": finished_at.isoformat(),
-        }
+        final_params["progress"] = _merged_progress(
+            final_params,
+            state="completed",
+            finished_at=finished_at.isoformat(),
+            last_event="job_completed",
+            last_event_at=finished_at.isoformat(),
+        )
         job.status = "completed"
         job.finished_at = finished_at
         job.error_detail = None
@@ -128,52 +165,17 @@ def main() -> int:
         db.add(job)
         db.commit()
 
-        _write_json(progress_path, final_params["progress"])
-        _write_json(
-            summary_path,
-            {
-                "job_id": str(job.id),
-                "status": job.status,
-                "period_start": params.get("period_start"),
-                "resolved_employee_kind": resolved_employee_kind,
-                "output_path": str(output_path),
-            },
+        _write_job_artifacts(
+            artifact_dir,
+            job,
+            final_params["progress"],
+            period_start=params.get("period_start"),
+            resolved_employee_kind=resolved_employee_kind,
+            output_path=str(output_path),
         )
         return 0
     except Exception as exc:
-        rollback_db = SessionLocal()
-        try:
-            failed_job = rollback_db.get(PresenzeSyncJob, args.job_id)
-            if failed_job is not None and failed_job.status != "cancelled":
-                failed_job.status = "failed"
-                failed_job.error_detail = str(exc)
-                failed_job.finished_at = datetime.now(UTC)
-                failed_params = dict(failed_job.params_json or {})
-                failed_params["progress"] = {
-                    **dict(failed_params.get("progress") or {}),
-                    "state": "failed",
-                    "finished_at": failed_job.finished_at.isoformat(),
-                    "last_event": "job_failed",
-                    "last_event_at": datetime.now(UTC).isoformat(),
-                    "error": str(exc),
-                }
-                failed_job.params_json = failed_params
-                rollback_db.add(failed_job)
-                rollback_db.commit()
-
-                artifact_dir = get_sync_artifact_dir(str(failed_job.id))
-                artifact_dir.mkdir(parents=True, exist_ok=True)
-                _write_json(artifact_dir / "progress.json", failed_params["progress"])
-                _write_json(
-                    artifact_dir / "summary.json",
-                    {
-                        "job_id": str(failed_job.id),
-                        "status": failed_job.status,
-                        "error": str(exc),
-                    },
-                )
-        finally:
-            rollback_db.close()
+        _mark_job_failed(args.job_id, exc)
         print(traceback.format_exc(), file=sys.stderr)
         return 1
     finally:

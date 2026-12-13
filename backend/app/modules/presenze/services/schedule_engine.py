@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, time, timedelta
 
@@ -473,6 +474,25 @@ def template_matches_date(template: PresenzeScheduleTemplate, work_date: date) -
     return True
 
 
+def _alternating_weeks_match(rule: PresenzeScheduleRule, work_date: date) -> bool:
+    if rule.anchor_date is None:
+        return False
+    interval = rule.interval_weeks or 2
+    delta_days = (work_date - rule.anchor_date).days
+    if delta_days < 0:
+        return False
+    return (delta_days // 7) % interval == 0
+
+
+# A missing week_of_month never equals day_occurrence_in_month (always 1..5), so no None guard.
+_RECURRENCE_MATCHERS: dict[str, Callable[[PresenzeScheduleRule, date], bool]] = {
+    RECURRENCE_WEEKLY: lambda _rule, _day: True,
+    RECURRENCE_FIRST_WEEKDAY: lambda _rule, day: day_occurrence_in_month(day) == 1,
+    RECURRENCE_NTH_WEEKDAY: lambda rule, day: day_occurrence_in_month(day) == rule.week_of_month,
+    RECURRENCE_ALTERNATING: _alternating_weeks_match,
+}
+
+
 def rule_matches_date(rule: PresenzeScheduleRule, work_date: date, *, holiday_day: bool) -> bool:
     if rule.weekday is not None and work_date.weekday() != rule.weekday:
         return False
@@ -481,22 +501,8 @@ def rule_matches_date(rule: PresenzeScheduleRule, work_date: date, *, holiday_da
     if not season_matches(rule, work_date):
         return False
 
-    recurrence = rule.recurrence_kind or RECURRENCE_WEEKLY
-    if recurrence == RECURRENCE_WEEKLY:
-        return True
-    if recurrence == RECURRENCE_FIRST_WEEKDAY:
-        return day_occurrence_in_month(work_date) == 1
-    if recurrence == RECURRENCE_NTH_WEEKDAY:
-        return rule.week_of_month is not None and day_occurrence_in_month(work_date) == rule.week_of_month
-    if recurrence == RECURRENCE_ALTERNATING:
-        if rule.anchor_date is None:
-            return False
-        interval = rule.interval_weeks or 2
-        delta_days = (work_date - rule.anchor_date).days
-        if delta_days < 0:
-            return False
-        return (delta_days // 7) % interval == 0
-    return False
+    matcher = _RECURRENCE_MATCHERS.get(rule.recurrence_kind or RECURRENCE_WEEKLY)
+    return matcher is not None and matcher(rule, work_date)
 
 
 def scheduled_minutes_for_day(

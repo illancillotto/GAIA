@@ -61,9 +61,25 @@ def normalize_portal_key(value: object | None) -> str:
     return (normalized or "").casefold()
 
 
+def _normalized_text_map(value: object) -> dict[str, str]:
+    if not isinstance(value, dict):
+        return {}
+    return {
+        normalize_portal_text(key) or "": normalize_portal_text(item) or ""
+        for key, item in value.items()
+        if normalize_portal_text(key) and normalize_portal_text(item)
+    }
+
+
+def _normalized_text_row(item: dict[Any, Any]) -> dict[str, str]:
+    return {str(key): normalize_portal_text(value) or "" for key, value in item.items() if normalize_portal_text(value)}
+
+
+def _detail_dict_items(daily_row: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    return [item for item in (daily_row.get(key) or []) if isinstance(item, dict)]
+
+
 def extract_detail_payload(daily_row: dict[str, Any]) -> dict[str, Any]:
-    summary_map = daily_row.get("detail_day_summary") if isinstance(daily_row.get("detail_day_summary"), dict) else {}
-    totals_map = daily_row.get("detail_day_totals") if isinstance(daily_row.get("detail_day_totals"), dict) else {}
     return {
         "title": normalize_portal_text(daily_row.get("detail_title")),
         "status": normalize_portal_text(daily_row.get("detail_status")),
@@ -73,44 +89,34 @@ def extract_detail_payload(daily_row: dict[str, Any]) -> dict[str, Any]:
         "schedule_type": normalize_portal_text(daily_row.get("detail_schedule_type")),
         "theoretical_hours": normalize_portal_text(daily_row.get("detail_theoretical_hours")),
         "absence_hours": normalize_portal_text(daily_row.get("detail_absence_hours")),
-        "day_summary": {
-            normalize_portal_text(key) or "": normalize_portal_text(value) or ""
-            for key, value in summary_map.items()
-            if normalize_portal_text(key) and normalize_portal_text(value)
-        },
-        "day_totals": {
-            normalize_portal_text(key) or "": normalize_portal_text(value) or ""
-            for key, value in totals_map.items()
-            if normalize_portal_text(key) and normalize_portal_text(value)
-        },
-        "requests": [
-            {str(key): normalize_portal_text(value) or "" for key, value in item.items() if normalize_portal_text(value)}
-            for item in (daily_row.get("detail_requests") or [])
-            if isinstance(item, dict)
-        ],
-        "anomalies": [
-            {str(key): normalize_portal_text(value) or "" for key, value in item.items() if normalize_portal_text(value)}
-            for item in (daily_row.get("detail_anomalies") or [])
-            if isinstance(item, dict)
-        ],
-        "punch_rows": [_normalize_detail_punch_row(item) for item in (daily_row.get("detail_punch_rows") or []) if isinstance(item, dict)],
+        "day_summary": _normalized_text_map(daily_row.get("detail_day_summary")),
+        "day_totals": _normalized_text_map(daily_row.get("detail_day_totals")),
+        "requests": [_normalized_text_row(item) for item in _detail_dict_items(daily_row, "detail_requests")],
+        "anomalies": [_normalized_text_row(item) for item in _detail_dict_items(daily_row, "detail_anomalies")],
+        "punch_rows": [_normalize_detail_punch_row(item) for item in _detail_dict_items(daily_row, "detail_punch_rows")],
         "text": normalize_portal_text(daily_row.get("detail_text")),
         "error": normalize_portal_text(daily_row.get("detail_error")),
     }
 
 
+def _first_present_alias(normalized: dict[str, str], aliases: tuple[str, ...]) -> str | None:
+    for alias in aliases:
+        if alias in normalized:
+            return normalized[alias]
+    return None
+
+
 def _normalize_detail_punch_row(item: dict[str, Any]) -> dict[str, str]:
-    normalized = {str(key): normalize_portal_text(value) or "" for key, value in item.items() if normalize_portal_text(value)}
-    time_value = normalized.get("Ora") or normalized.get("ora") or normalized.get("Orario") or normalized.get("orario") or normalized.get("col_1")
-    direction = normalized.get("EU") or normalized.get("eu") or normalized.get("Verso") or normalized.get("verso") or normalized.get("col_2")
-    terminal_label = (
-        normalized.get("Term") or normalized.get("term") or normalized.get("kterminali") or normalized.get("Kterminali") or normalized.get("col_4")
-    )
-    if time_value and "Ora" not in normalized:
+    normalized = _normalized_text_row(item)
+    # Values are non-empty, so the first present alias wins; re-setting an existing canonical key is a no-op.
+    time_value = _first_present_alias(normalized, ("Ora", "ora", "Orario", "orario", "col_1"))
+    direction = _first_present_alias(normalized, ("EU", "eu", "Verso", "verso", "col_2"))
+    terminal_label = _first_present_alias(normalized, ("Term", "term", "kterminali", "Kterminali", "col_4"))
+    if time_value:
         normalized["Ora"] = time_value
-    if direction and "EU" not in normalized:
+    if direction:
         normalized["EU"] = direction
-    if terminal_label and "Term" not in normalized:
+    if terminal_label:
         normalized["Term"] = terminal_label
     return normalized
 
@@ -391,37 +397,34 @@ def detail_has_authoritative_classification(daily_row: dict[str, Any]) -> bool:
 
 def extract_punch_terminal_labels(daily_row: dict[str, Any]) -> list[dict[str, str]]:
     detail = extract_detail_payload(daily_row)
-    rows = detail.get("punch_rows") or []
-    extracted: list[dict[str, str]] = []
-    for row in rows:
-        time_value = normalize_portal_text(row.get("Ora") or row.get("ora") or row.get("col_1"))
-        direction = normalize_portal_text(row.get("EU") or row.get("eu") or row.get("col_2"))
-        terminal = normalize_portal_text(row.get("Term") or row.get("term") or row.get("col_4"))
-        if time_value and direction and terminal:
-            extracted.append({"time": time_value, "direction": direction, "terminal_label": terminal})
+    # _normalize_detail_punch_row already fills Ora/EU/Term from every alias with normalized, non-empty values.
+    extracted = [
+        {"time": row["Ora"], "direction": row["EU"], "terminal_label": row["Term"]}
+        for row in detail["punch_rows"]
+        if "Ora" in row and "EU" in row and "Term" in row
+    ]
     if extracted:
         return extracted
 
-    detail_text = detail.get("text") or ""
+    detail_text = detail["text"]
     if not detail_text:
         return []
     match = re.search(r"Timbrature\s+.+?(?=(?:Anomalie|Riepilogo Giornata|Totali Giornata|Richieste)\b)", detail_text, re.IGNORECASE)
     if not match:
         return []
-    chunk = match.group(0)
     pattern = re.compile(
         r"(?P<time>\d{2}:\d{2})\s+(?P<direction>[EU])\s+\S+\s+(?P<terminal>.+?)\s+\d{2}:\d{2}(?=\s+\d{2}:\d{2}\s+[EU]\s+\S+|\s*$)",
         re.IGNORECASE,
     )
-    for item in pattern.finditer(chunk):
-        extracted.append(
-            {
-                "time": item.group("time"),
-                "direction": item.group("direction").upper(),
-                "terminal_label": normalize_portal_text(item.group("terminal")) or "",
-            }
-        )
-    return [item for item in extracted if item["terminal_label"]]
+    # detail_text is normalized (single spaces, no edge whitespace), so every terminal group is non-empty and normalized.
+    return [
+        {
+            "time": item.group("time"),
+            "direction": item.group("direction").upper(),
+            "terminal_label": item.group("terminal"),
+        }
+        for item in pattern.finditer(match.group(0))
+    ]
 
 
 @dataclass
@@ -449,6 +452,26 @@ def load_json_payload(content: bytes) -> dict[str, Any]:
     return payload
 
 
+def _dict_rows(item: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    return [row for row in item.get(key, []) if isinstance(row, dict)]
+
+
+def _parse_collaborator_payload(item: dict[str, Any], period_start: date, period_end: date) -> ParsedCollaboratorPayload:
+    collaborator = item["collaborator"]
+    if not collaborator.get("employee_code"):
+        raise ValueError("missing employee_code")
+    collaborator_period_start = parse_portal_date(item.get("period_start")) or period_start
+    collaborator_period_end = parse_portal_date(item.get("period_end")) or period_end
+    return ParsedCollaboratorPayload(
+        collaborator=collaborator,
+        company_label=item.get("company_label"),
+        period_start=collaborator_period_start,
+        period_end=collaborator_period_end,
+        daily_rows=_dict_rows(item, "daily_rows"),
+        summary_rows=_dict_rows(item, "summary_rows"),
+    )
+
+
 def parse_import_payload(payload: dict[str, Any]) -> ParsedImportPayload:
     period_start = parse_portal_date(payload.get("period_start"))
     period_end = parse_portal_date(payload.get("period_end"))
@@ -459,21 +482,7 @@ def parse_import_payload(payload: dict[str, Any]) -> ParsedImportPayload:
     errors: list[str] = []
     for index, item in enumerate(payload.get("employees", []), start=1):
         try:
-            collaborator = item["collaborator"]
-            if not collaborator.get("employee_code"):
-                raise ValueError("missing employee_code")
-            collaborator_period_start = parse_portal_date(item.get("period_start")) or period_start
-            collaborator_period_end = parse_portal_date(item.get("period_end")) or period_end
-            collaborators.append(
-                ParsedCollaboratorPayload(
-                    collaborator=collaborator,
-                    company_label=item.get("company_label"),
-                    period_start=collaborator_period_start,
-                    period_end=collaborator_period_end,
-                    daily_rows=[row for row in item.get("daily_rows", []) if isinstance(row, dict)],
-                    summary_rows=[row for row in item.get("summary_rows", []) if isinstance(row, dict)],
-                )
-            )
+            collaborators.append(_parse_collaborator_payload(item, period_start, period_end))
         except Exception as exc:
             errors.append(f"employee {index}: {exc}")
 

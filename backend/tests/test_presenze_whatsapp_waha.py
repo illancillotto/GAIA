@@ -14,6 +14,7 @@ from app.modules.presenze.services.whatsapp_waha import (
     WhatsAppOptOut,
     WhatsAppSendError,
     build_whatsapp_sender_from_settings,
+    noweb_message_id,
     parse_waha_webhook,
     verify_waha_signature,
     waha_chat_id,
@@ -126,6 +127,28 @@ def test_malformed_noweb_key_remains_uncertain_without_retry(key):
         _sender(handler).send_text("+393331234567", "Test")
     assert exc.value.uncertain and exc.value.code == "invalid_response"
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "key,expected",
+    [
+        ({"id": " ABC ", "remoteJid": "1@c.us", "fromMe": True}, "true_1@c.us_ ABC "),
+        ({"id": "ABC", "remoteJid": 1, "fromMe": True}, None),
+        ({"id": "ABC", "remoteJid": "1@c.us", "fromMe": 1}, None),
+        ({"id": "ABC", "remoteJid": "1@c.us", "fromMe": "true"}, None),
+        ({"id": "ABC", "remoteJid": "1@c.us"}, None),
+        ({"id": "", "remoteJid": "1@c.us", "fromMe": True}, None),
+        ({"id": "ABC", "remoteJid": "", "fromMe": True}, None),
+        ({"id": "ABC", "remoteJid": "1@c.us", "fromMe": True, "participant": ""}, None),
+        (
+            {"id": "ABC", "remoteJid": "1@c.us", "fromMe": True, "participant": "2:7@lid"},
+            "true_1@c.us_ABC_2@lid",
+        ),
+        ({"remoteJid": "1@c.us", "fromMe": True}, None),
+    ],
+)
+def test_noweb_message_id_validates_each_key_field(key, expected):
+    assert noweb_message_id(key) == expected
 
 
 def test_normalized_id_takes_precedence_over_raw_key():

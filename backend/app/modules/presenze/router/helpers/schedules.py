@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -38,6 +37,9 @@ from app.modules.presenze.schemas import (
 from app.modules.presenze.services.contract_profile import (
     normalize_operai_group,
 )
+from app.modules.presenze.services.xlsm_export_job import (
+    _load_latest_template_codes_by_collaborator,
+)
 
 # Keep extracted callable formatting stable for complexity-baseline matching.
 # fmt: off
@@ -60,7 +62,7 @@ def _build_schedule_bootstrap_preview(db: Session) -> PresenzeScheduleBootstrapP
     total_schedule_counts: dict[str, int] = {}
     collaborators_by_schedule_code: dict[str, set[uuid.UUID]] = {}
     for collaborator_id, schedule_code in record_rows:
-        normalized_code = (schedule_code or "").strip().upper()
+        normalized_code = schedule_code.strip().upper()
         if not normalized_code:
             continue
         schedule_counts_by_collaborator.setdefault(collaborator_id, {})
@@ -79,7 +81,7 @@ def _build_schedule_bootstrap_preview(db: Session) -> PresenzeScheduleBootstrapP
         detected_collaborators: set[uuid.UUID] = set()
         for code in preset.source_schedule_codes:
             detected_collaborators.update(collaborators_by_schedule_code.get(code, set()))
-        if detected_records_count <= 0 and not detected_collaborators:
+        if not detected_collaborators:
             continue
         presets.append(
             PresenzeScheduleBootstrapPresetPreview(
@@ -117,7 +119,7 @@ def _build_schedule_bootstrap_preview(db: Session) -> PresenzeScheduleBootstrapP
     collaborator_suggestions: list[PresenzeScheduleBootstrapCollaboratorSuggestion] = []
     for collaborator in collaborators:
         code_counts = schedule_counts_by_collaborator.get(collaborator.id, {})
-        sorted_codes = [code for code, _ in sorted(code_counts.items(), key=lambda item: (-item[1], item[0]))]
+        sorted_codes = sorted(code_counts, key=lambda code: (-code_counts[code], code))
         preset, confidence, reason = _suggest_bootstrap_preset(sorted_codes, code_counts)
         assigned_template_code = assigned_template_codes.get(collaborator.id)
         suggested_template_code = preset.template_code if preset is not None else None
@@ -371,6 +373,13 @@ def _upsert_template_rules(
         )
     return True
 
+def _backfill_template_notes(db: Session, template: PresenzeScheduleTemplate, notes: str) -> bool:
+    if not template.notes and notes:
+        template.notes = notes
+        db.add(template)
+        return True
+    return False
+
 def ensure_system_schedule_templates(db: Session) -> list[PresenzeScheduleTemplate]:
     existing_templates = db.execute(select(PresenzeScheduleTemplate)).scalars().all()
     existing_by_code = {item.code.strip().upper(): item for item in existing_templates}
@@ -391,9 +400,8 @@ def ensure_system_schedule_templates(db: Session) -> list[PresenzeScheduleTempla
             db.flush()
             existing_by_code[normalized_code] = template
             created = True
-        elif not template.notes and definition.notes:
-            template.notes = definition.notes
-            db.add(template)
+        # A template created just above already carries definition.notes: the backfill is a no-op there.
+        if _backfill_template_notes(db, template, definition.notes):
             created = True
 
         if not definition.rules:
@@ -407,9 +415,7 @@ def ensure_system_schedule_templates(db: Session) -> list[PresenzeScheduleTempla
         template = existing_by_code.get(normalized_code)
         if template is None:
             continue
-        if not template.notes and preset.template_notes:
-            template.notes = preset.template_notes
-            db.add(template)
+        if _backfill_template_notes(db, template, preset.template_notes):
             created = True
         if _upsert_template_rules(db, template, preset.rules):
             created = True
@@ -446,53 +452,6 @@ def _serialize_schedule_assignment(
     return PresenzeCollaboratorScheduleAssignmentResponse.model_validate(
         {**assignment.__dict__, "template": serialized_template}
     )
-
-def _load_latest_template_codes_by_collaborator(
-    db: Session,
-    collaborator_ids: list[uuid.UUID],
-    *,
-    reference_date: date | None = None,
-) -> dict[uuid.UUID, str | None]:
-    if not collaborator_ids:
-        return {}
-    effective_reference_date = reference_date or date.today()
-    assignments = db.execute(
-        select(PresenzeCollaboratorScheduleAssignment)
-        .where(PresenzeCollaboratorScheduleAssignment.collaborator_id.in_(collaborator_ids))
-        .order_by(
-            PresenzeCollaboratorScheduleAssignment.collaborator_id.asc(),
-            PresenzeCollaboratorScheduleAssignment.valid_from.desc(),
-            PresenzeCollaboratorScheduleAssignment.id.desc(),
-        )
-    ).scalars().all()
-    template_ids = sorted({assignment.template_id for assignment in assignments})
-    templates_by_id = {
-        template.id: template
-        for template in db.execute(
-            select(PresenzeScheduleTemplate).where(PresenzeScheduleTemplate.id.in_(template_ids))
-        ).scalars().all()
-    }
-    assignments_by_collaborator: dict[uuid.UUID, list[PresenzeCollaboratorScheduleAssignment]] = {}
-    for assignment in assignments:
-        assignments_by_collaborator.setdefault(assignment.collaborator_id, []).append(assignment)
-
-    selected_codes: dict[uuid.UUID, str | None] = {}
-    for collaborator_id in collaborator_ids:
-        current_assignment = next(
-            (
-                assignment
-                for assignment in assignments_by_collaborator.get(collaborator_id, [])
-                if (assignment.valid_from is None or assignment.valid_from <= effective_reference_date)
-                and (assignment.valid_to is None or assignment.valid_to >= effective_reference_date)
-            ),
-            None,
-        )
-        selected_assignment = current_assignment
-        if selected_assignment is None and assignments_by_collaborator.get(collaborator_id):
-            selected_assignment = assignments_by_collaborator[collaborator_id][0]
-        template = templates_by_id.get(selected_assignment.template_id) if selected_assignment is not None else None
-        selected_codes[collaborator_id] = template.code if template is not None else None
-    return selected_codes
 
 # fmt: on
 
