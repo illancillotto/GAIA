@@ -13083,3 +13083,31 @@ Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a q
 - **Test e lint:** vitest completo verde con 9.493 test, `tsc` ed ESLint puliti.
 - **Testi:** i testi visibili sono solo spostati.
 - **Test instabile:** `riordino-issue-panel-r434` resta instabile sotto carico.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Utenze frontend
+
+È l'ottava tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `1a787c0e` | tranche |
+| --- | --- | --- |
+| Errori nel frontend Utenze | 49 | 15 |
+| Avvisi nel frontend Utenze | 45 | 62 |
+| Errori totali di progetto | 1.554 | 1.520 |
+
+**Entra**
+- Il refactoring dei file sotto `app/utenze` e `components/utenze`.
+
+**Esclusi i cambi di comportamento della campagna**
+- Restano a main `utenze/[id]/page.tsx` e `utenze-subjects-section.tsx`, che contengono:
+  - `0a70566c`: anteprima documento come dialog accessibile e `.eml` trattato come testo;
+  - `ef1f4dde`: overlay dei soggetti come dialog, con il focus che torna all'elemento di partenza;
+  - le rimozioni di controlli ritenuti irraggiungibili (`f5eca7e0`, `c2e3052a`, `e03baa0c`).
+- Restano fuori anche i file estratti solo per loro (`use-overlay-close-button-ref`, `utenze-document-preview-body`, `utenze-document-row-*`) e i relativi test.
+- Sono miglioramenti di accessibilità da proporre come change funzionale separata.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 31 file runtime modificati.
+- **Test e lint:** vitest completo verde con 9.521 test, `tsc` ed ESLint puliti.
+- **Testi:** i testi visibili sono solo spostati.
+- **Parsing numerico:** la riscrittura del parsing in `utenze-create-subject` è equivalente, verificata sui casi con e senza virgola.

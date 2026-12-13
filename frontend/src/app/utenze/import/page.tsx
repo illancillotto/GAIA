@@ -151,12 +151,12 @@ function ImportContent({ token }: { token: string }) {
   }, [xlsxActiveBatchStatus, loadXlsxBatches]);
 
   async function handleXlsxImport() {
-    if (!xlsxFile) return;
     setXlsxUploading(true);
     setXlsxError(null);
     setXlsxUploadProgress(0);
     try {
-      const result = await importUtenzeSubjectsXlsx(token, xlsxFile, setXlsxUploadProgress);
+      // Invariante: il bottone di avvio Excel e disabilitato con `!xlsxFile`, quindi qui il file e sempre presente.
+      const result = await importUtenzeSubjectsXlsx(token, xlsxFile!, setXlsxUploadProgress);
       const batch = await getUtenzeXlsxImportBatch(token, result.batch_id);
       setXlsxActiveBatch(batch);
       setXlsxFile(null);
@@ -194,7 +194,6 @@ function ImportContent({ token }: { token: string }) {
 
   useEffect(() => {
     function applyHash() {
-      if (typeof window === "undefined") return;
       if (window.location.hash === UTENZE_SOGGETTI_HASH) {
         setActiveSection("soggetti");
       }
@@ -207,7 +206,6 @@ function ImportContent({ token }: { token: string }) {
   const selectImportSection = useCallback(
     (section: UtenzeImportSection) => {
       setActiveSection(section);
-      if (typeof window === "undefined") return;
       const next =
         section === "soggetti" ? `${pathname}${UTENZE_SOGGETTI_HASH}` : pathname;
       window.history.replaceState(null, "", next);
@@ -310,7 +308,7 @@ function ImportContent({ token }: { token: string }) {
       : 0;
 
   async function handleReset() {
-    if (typeof window !== "undefined" && !window.confirm("Confermi la pulizia dei dati importati dal NAS? Le anagrafiche resteranno intatte.")) {
+    if (!window.confirm("Confermi la pulizia dei dati importati dal NAS? Le anagrafiche resteranno intatte.")) {
       return;
     }
 
@@ -371,17 +369,15 @@ function ImportContent({ token }: { token: string }) {
   }
 
   async function handleDeleteRegistryJob(jobId: string) {
-    if (typeof window !== "undefined" && !window.confirm("Eliminare questo job dallo storico? I soggetti e i documenti già importati non vengono rimossi.")) {
+    if (!window.confirm("Eliminare questo job dallo storico? I soggetti e i documenti già importati non vengono rimossi.")) {
       return;
     }
 
     setRegistryMutationJobId(jobId);
     setError(null);
     try {
+      // Il job tracciato non arriva qui: il suo bottone "Elimina" e disabilitato con `bulkTrackingJobId === job.job_id`.
       await deleteUtenzeRegistryImportJob(token, jobId);
-      if (bulkTrackingJobId === jobId) {
-        setBulkTrackingJobId(null);
-      }
       if (activeBulkJob?.job_id === jobId) {
         setActiveBulkJob(null);
       }
@@ -572,16 +568,16 @@ function ImportContent({ token }: { token: string }) {
                   </div>
                   <div className="mt-3 grid gap-3 sm:grid-cols-5">
                     {[
-                      { label: "Avanzamento", value: `${xlsxProgress}%` },
-                      { label: "Inseriti", value: xlsxActiveBatch!.inserted, tone: "emerald" },
-                      { label: "Aggiornati", value: xlsxActiveBatch!.updated, tone: "sky" },
-                      { label: "Invariati", value: xlsxActiveBatch!.unchanged },
-                      { label: "Anomalie", value: xlsxActiveBatch!.anomalies, tone: "amber" },
-                    ].map(({ label, value, tone }) => (
+                      { label: "Avanzamento", value: `${xlsxProgress}%`, toneClass: "text-gray-900" },
+                      { label: "Inseriti", value: xlsxActiveBatch!.inserted, toneClass: "text-emerald-700" },
+                      { label: "Aggiornati", value: xlsxActiveBatch!.updated, toneClass: "text-sky-700" },
+                      { label: "Invariati", value: xlsxActiveBatch!.unchanged, toneClass: "text-gray-900" },
+                      { label: "Anomalie", value: xlsxActiveBatch!.anomalies, toneClass: "text-amber-700" },
+                    ].map(({ label, value, toneClass }) => (
                       <div key={label} className="rounded-xl border border-sky-100 bg-white p-4">
                         <p className="text-xs uppercase tracking-widest text-gray-400">{label}</p>
                         <p
-                          className={`mt-2 text-2xl font-semibold ${tone === "emerald" ? "text-emerald-700" : tone === "sky" ? "text-sky-700" : tone === "amber" ? "text-amber-700" : "text-gray-900"}`}
+                          className={`mt-2 text-2xl font-semibold ${toneClass}`}
                         >
                           {value}
                         </p>
@@ -610,17 +606,17 @@ function ImportContent({ token }: { token: string }) {
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
                     {[
-                      { label: "Totale righe", value: xlsxActiveBatch.total_rows },
-                      { label: "Inseriti", value: xlsxActiveBatch.inserted, tone: "emerald" },
-                      { label: "Aggiornati", value: xlsxActiveBatch.updated, tone: "sky" },
-                      { label: "Invariati", value: xlsxActiveBatch.unchanged },
-                      { label: "Anomalie", value: xlsxActiveBatch.anomalies, tone: "amber" },
-                      { label: "Errori", value: xlsxActiveBatch.errors, tone: "red" },
-                    ].map(({ label, value, tone }) => (
+                      { label: "Totale righe", value: xlsxActiveBatch.total_rows, toneClass: "text-gray-900" },
+                      { label: "Inseriti", value: xlsxActiveBatch.inserted, toneClass: "text-emerald-700" },
+                      { label: "Aggiornati", value: xlsxActiveBatch.updated, toneClass: "text-sky-700" },
+                      { label: "Invariati", value: xlsxActiveBatch.unchanged, toneClass: "text-gray-900" },
+                      { label: "Anomalie", value: xlsxActiveBatch.anomalies, toneClass: "text-amber-700" },
+                      { label: "Errori", value: xlsxActiveBatch.errors, toneClass: "text-red-700" },
+                    ].map(({ label, value, toneClass }) => (
                       <div key={label} className="rounded-xl border border-gray-100 bg-white p-4">
                         <p className="text-xs uppercase tracking-widest text-gray-400">{label}</p>
                         <p
-                          className={`mt-2 text-2xl font-semibold ${tone === "emerald" ? "text-emerald-700" : tone === "sky" ? "text-sky-700" : tone === "amber" ? "text-amber-700" : tone === "red" ? "text-red-700" : "text-gray-900"}`}
+                          className={`mt-2 text-2xl font-semibold ${toneClass}`}
                         >
                           {value}
                         </p>
@@ -794,8 +790,7 @@ function ImportContent({ token }: { token: string }) {
                                   className="btn-primary text-xs px-3 py-1.5"
                                   disabled={
                                     rowBusy ||
-                                    (Boolean(bulkTrackingJobId) && bulkTrackingJobId !== job.job_id) ||
-                                    (bulkTrackingJobId === job.job_id && isRegistryJobActive(job))
+                                    (bulkTrackingJobId === job.job_id ? isRegistryJobActive(job) : Boolean(bulkTrackingJobId))
                                   }
                                   type="button"
                                   title="Sblocca eventuali righe bloccate e continua con i soggetti non ancora completati"

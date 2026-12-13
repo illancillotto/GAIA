@@ -365,6 +365,45 @@ describe("UtenzeTerreniColtureSection", () => {
     expect(await screen.findByText("Errore reload GIS")).toBeInTheDocument();
   });
 
+  test("manual map reload clears the previous error, shows pending state and refocuses the map", async () => {
+    const reload = createDeferred<RuoloSubjectLandCropsResponse>();
+    const reloadedMap = buildSummary({
+      geojson_requested: true,
+      geojson: {
+        type: "FeatureCollection",
+        features: [{ type: "Feature", geometry: { type: "Point", coordinates: [8, 39] }, properties: { coltura: "RISO" } }],
+      },
+    });
+    mocks.getSubjectLandCrops
+      .mockResolvedValueOnce(buildSummary())
+      .mockRejectedValueOnce(new Error("Errore GIS iniziale"))
+      .mockReturnValueOnce(reload.promise);
+
+    render(<UtenzeTerreniColtureSection subjectId="subject-map-retry" token="token" />);
+
+    expect(await screen.findByText("Errore GIS iniziale")).toBeInTheDocument();
+    expect(screen.getByText("Mappa non caricata. Usa il pulsante per recuperare le geometrie collegate al ruolo.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Apri mappa terreni" }));
+
+    expect(screen.getByRole("button", { name: "Caricamento mappa..." })).toBeDisabled();
+    expect(screen.getByText("Caricamento dettagli GIS presenti nel ruolo...")).toBeInTheDocument();
+    expect(screen.queryByText("Errore GIS iniziale")).not.toBeInTheDocument();
+    expect(mocks.getSubjectLandCrops).toHaveBeenNthCalledWith(3, "token", "subject-map-retry", {
+      anno: 2025,
+      include_geojson: true,
+      particelle_limit: 160,
+      geojson_limit: 500,
+    });
+
+    reload.resolve(reloadedMap);
+
+    expect(await screen.findByRole("button", { name: "Ricarica mappa" })).toBeEnabled();
+    expect(screen.getByText("1 geometrie caricate")).toBeInTheDocument();
+    expect(mocks.mapProps.at(-1)?.focusSignal).toBe(1);
+    expect(mocks.mapProps.at(-1)?.focusGeojson).toBe(reloadedMap.geojson);
+    expect(mocks.getSubjectLandCrops).toHaveBeenCalledTimes(3);
+  });
+
   test("renders fallback summary branches and ignores map click without reference year", async () => {
     mocks.getSubjectLandCrops.mockResolvedValueOnce(buildSummary({
       anno_riferimento: null,

@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 
+import { formatDateTime } from "@/lib/presentation";
+
 import {
   UtenzeSubjectVisuraCard,
   isVisuraYoungerThanSevenDays,
@@ -196,5 +198,54 @@ describe("UtenzeSubjectVisuraCard", () => {
     );
 
     expect(screen.getByRole("button", { name: "Richiesta in corso..." })).toBeDisabled();
+  });
+  test("shows the recent visura warning only while the latest visura is recent", () => {
+    const nowMs = new Date("2026-07-27T08:00:00Z").getTime();
+    const recent = buildDocument("2026-07-26T08:00:00Z");
+    const props = {
+      requestState,
+      isRequesting: false,
+      error: null,
+      result: null,
+      isEmbedded: false,
+      nowMs,
+      onRequest: vi.fn(),
+      onPreviewLatest: vi.fn(),
+    };
+    const { rerender } = render(<UtenzeSubjectVisuraCard {...props} latestVisura={recent} />);
+
+    const warning = screen.getByText(/^Esiste già una visura scaricata il /);
+    expect(warning).toHaveTextContent(
+      `Esiste già una visura scaricata il ${formatDateTime(recent.created_at)}. Una nuova richiesta richiede conferma perché la visura ha meno di 7 giorni.`,
+    );
+    expect(warning).toHaveClass("mt-4", "text-sm", "text-amber-700");
+
+    rerender(<UtenzeSubjectVisuraCard {...props} latestVisura={buildDocument("2026-07-10T08:00:00Z")} />);
+    expect(screen.queryByText(/^Esiste già una visura scaricata il /)).not.toBeInTheDocument();
+
+    rerender(<UtenzeSubjectVisuraCard {...props} latestVisura={null} />);
+    expect(screen.queryByText(/^Esiste già una visura scaricata il /)).not.toBeInTheDocument();
+  });
+
+  test("hides an open confirmation dialog when the latest visura disappears", () => {
+    const onRequest = vi.fn();
+    const props = {
+      requestState,
+      isRequesting: false,
+      error: null,
+      result: null,
+      isEmbedded: false,
+      nowMs: new Date("2026-07-27T08:00:00Z").getTime(),
+      onRequest,
+      onPreviewLatest: vi.fn(),
+    };
+    const { rerender } = render(<UtenzeSubjectVisuraCard {...props} latestVisura={buildDocument("2026-07-26T08:00:00Z")} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Richiedi visura" }));
+    expect(screen.getByRole("dialog", { name: "Conferma nuova visura" })).toBeInTheDocument();
+
+    rerender(<UtenzeSubjectVisuraCard {...props} latestVisura={null} />);
+    expect(screen.queryByRole("dialog", { name: "Conferma nuova visura" })).not.toBeInTheDocument();
+    expect(onRequest).not.toHaveBeenCalled();
   });
 });
