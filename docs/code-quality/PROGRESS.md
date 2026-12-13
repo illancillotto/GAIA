@@ -13050,3 +13050,36 @@ Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a q
 - **Test e typecheck:** vitest completo verde con 9.420 test, `tsc` pulito.
 - **ESLint:** gli stessi 6 avvisi di main, due spostati di file.
 - **Testi:** i testi visibili sono solo spostati.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Network frontend
+
+È la settima tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `dbe99261` | tranche |
+| --- | --- | --- |
+| Errori nel frontend Network | 61 | 34 |
+| Avvisi nel frontend Network | 39 | 69 |
+| Errori totali di progetto | 1.581 | 1.554 |
+
+**Entrano**
+- Il refactoring dei file sotto `app/network` e `components/network`.
+- `getDeviceDisplayLabel` in `lib/network-device-utils`.
+- Il modulo Rete passa a `useModuleSession` (PR 122): il bootstrap di sessione è identico, riga per riga, a quello di `NetworkModulePage` in main.
+
+**Esclusi i cambi di permessi della campagna**
+- Restano fuori i commit `23cd9c14`, decisione B2 (alert VPN/ARP solo admin), e `2e5ed5dd` (UI di tracking solo per admin e super_admin, senza codice di sblocco lato client).
+- Restano quindi a main `alerts/page.tsx`, `tracking/page.tsx`, `vpn-bypass/page.tsx` e `network-track-toggle.tsx`.
+- `lib/network-tracking-access` non entra.
+- In `use-network-tracked-subjects` il controllo di ruolo è stato tolto: l'hook coincide con la versione precedente a `2e5ed5dd`.
+- Dai test sono state tolte le asserzioni sui ruoli viewer e hr_manager, e non entrano i test delle tre pagine rimaste a main.
+- È una decisione aperta per l'utente.
+
+**Restano a main**
+- `network/page.tsx` e `devices/page.tsx`, per regressioni `params` di `Program<anonymous>`, con i file estratti solo per loro.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 25 file runtime modificati.
+- **Test e lint:** vitest completo verde con 9.493 test, `tsc` ed ESLint puliti.
+- **Testi:** i testi visibili sono solo spostati.
+- **Test instabile:** `riordino-issue-panel-r434` resta instabile sotto carico.
