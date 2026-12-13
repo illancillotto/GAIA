@@ -2414,4 +2414,1032 @@ describe("Presenze collaborator detail", () => {
       expect(screen.getByLabelText("Profilo GAIA")).toHaveValue("GAIA_OPERAI");
     });
   });
+
+  test("R187 characterizes the day summary and totals disclosures of each cartellino record", async () => {
+    mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+      collaborator: createCollaborator(),
+      items: [
+        createDailyRecord({
+          id: "rec-totals-only",
+          work_date: "2026-06-09",
+          detail_day_summary: {},
+          detail_day_totals: { Ordinario: "7:00", Extra: "0:30" },
+          detail_requests: [],
+          detail_anomalies: [],
+          detail_error: null,
+        }),
+        createDailyRecord({
+          id: "rec-no-day-details",
+          work_date: "2026-06-10",
+          detail_day_summary: {},
+          detail_day_totals: {},
+          detail_requests: [],
+          detail_anomalies: [],
+          detail_error: null,
+        }),
+      ],
+    });
+
+    render(<PresenzeCollaboratoreDetailPage />);
+
+    const totalsOnlyCard = (await screen.findByText("2026-06-09")).closest(
+      "div.rounded-2xl",
+    ) as HTMLElement;
+    const noDetailsCard = screen
+      .getByText("2026-06-10")
+      .closest("div.rounded-2xl") as HTMLElement;
+
+    const disclosures = totalsOnlyCard.querySelectorAll("details");
+    expect(disclosures).toHaveLength(2);
+    const [summaryDisclosure, totalsDisclosure] = Array.from(disclosures);
+    const grid = summaryDisclosure.parentElement as HTMLElement;
+    expect(grid.className).toBe("mt-3 grid gap-3 xl:grid-cols-2");
+    expect(totalsDisclosure.parentElement).toBe(grid);
+    for (const disclosure of [summaryDisclosure, totalsDisclosure]) {
+      expect(disclosure.className).toBe(
+        "rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700",
+      );
+      expect(disclosure.open).toBe(false);
+      expect(disclosure.querySelector("summary")?.className).toBe(
+        "cursor-pointer font-medium text-gray-900",
+      );
+      expect(disclosure.querySelector("summary + div")?.className).toBe(
+        "mt-2 space-y-1",
+      );
+    }
+    expect(summaryDisclosure.querySelector("summary")).toHaveTextContent(
+      /^Riepilogo giornata$/,
+    );
+    expect(
+      within(summaryDisclosure).getByText("Nessun riepilogo disponibile."),
+    ).toHaveClass("text-gray-500");
+    expect(totalsDisclosure.querySelector("summary")).toHaveTextContent(
+      /^Totali giornata \(2 voci\)$/,
+    );
+    const totalRows = Array.from(
+      totalsDisclosure.querySelectorAll("summary + div > div"),
+    );
+    expect(totalRows.map((row) => row.className)).toEqual([
+      "flex items-center justify-between gap-3",
+      "flex items-center justify-between gap-3",
+    ]);
+    expect(totalRows.map((row) => row.innerHTML)).toEqual([
+      '<span>Ordinario</span><span class="font-medium text-gray-900">7:00</span>',
+      '<span>Extra</span><span class="font-medium text-gray-900">0:30</span>',
+    ]);
+    expect(
+      within(totalsDisclosure).queryByText("Nessun totale disponibile."),
+    ).not.toBeInTheDocument();
+
+    expect(noDetailsCard.querySelectorAll("details")).toHaveLength(0);
+    expect(within(noDetailsCard).queryByText(/Riepilogo giornata/)).toBeNull();
+    expect(within(noDetailsCard).queryByText(/Totali giornata/)).toBeNull();
+  });
+
+  test.each([
+    {
+      scenario: "suggested template wins over the profile default (normalized code)",
+      suggestedCode: " ope0736_std ",
+      defaultCode: "OPE0714_1E3SAB",
+      assignableCodes: ["OPE0714_1E3SAB", "OPE0736_STD"],
+      expectedValue: "13",
+      expectedGuide: "OPE0714_1E3SAB · Operai 07:00-14:00 con 1° e 3° sabato",
+    },
+    {
+      scenario: "profile default wins when the suggestion is outside the profile list",
+      suggestedCode: "IMP1_STD",
+      defaultCode: " ope0736_std ",
+      assignableCodes: ["OPE0714_1E3SAB", "OPE0736_STD"],
+      expectedValue: "13",
+      expectedGuide: " ope0736_std  · Operai 07:36 standard",
+    },
+    {
+      scenario: "first assignable template when the default is outside the profile list",
+      suggestedCode: null,
+      defaultCode: "imp1_std",
+      assignableCodes: ["OPE0714_1E3SAB", "OPE0736_STD"],
+      expectedValue: "10",
+      expectedGuide: "imp1_std · Impiegati flessibile 07:35-14:00",
+    },
+    {
+      scenario: "first assignable template when suggestion is blank and default is unknown",
+      suggestedCode: "   ",
+      defaultCode: "MISSING",
+      assignableCodes: ["OPE0736_STD", "OPE0714_1E3SAB"],
+      expectedValue: "10",
+      expectedGuide: "MISSING",
+    },
+    {
+      scenario: "no selection when the profile has no assignable template",
+      suggestedCode: "OPE0714_1E3SAB",
+      defaultCode: "OPE0714_1E3SAB",
+      assignableCodes: ["UNKNOWN_CODE"],
+      expectedValue: "",
+      expectedGuide: "OPE0714_1E3SAB · Operai 07:00-14:00 con 1° e 3° sabato",
+    },
+  ])(
+    "R227 characterizes template lookup by code: $scenario",
+    async ({
+      suggestedCode,
+      defaultCode,
+      assignableCodes,
+      expectedValue,
+      expectedGuide,
+    }) => {
+      const makeTemplate = (id: number, code: string, label: string) => ({
+        id,
+        code,
+        label,
+        company_code: "53",
+        is_active: true,
+        valid_from: null,
+        valid_to: null,
+        notes: null,
+        created_at: "2026-06-04T09:00:00Z",
+        updated_at: "2026-06-04T09:00:00Z",
+        rules: [],
+      });
+      mocks.listPresenzeScheduleTemplates.mockResolvedValue([
+        makeTemplate(10, "OPE0714_1E3SAB", "Operai 07:00-14:00 con 1° e 3° sabato"),
+        makeTemplate(13, "OPE0736_STD", "Operai 07:36 standard"),
+        makeTemplate(12, "IMP1_STD", "Impiegati flessibile 07:35-14:00"),
+      ]);
+      mocks.getPresenzeScheduleBootstrapPreview.mockResolvedValue({
+        detected_collaborators_total: 1,
+        collaborators_with_suggestion_total: 1,
+        collaborators_without_assignment_total: 1,
+        profiles: [
+          {
+            profile_code: "GAIA_OPERAI",
+            profile_label: "Profilo Operai",
+            description: "Profilo operai",
+            default_template_code: defaultCode,
+            template_codes: assignableCodes,
+            assignable_template_codes: assignableCodes,
+            inherited_template_codes: [],
+            rule_summaries: [],
+            active: true,
+          },
+        ],
+        presets: [],
+        collaborator_suggestions: [
+          {
+            collaborator_id: "collab-1",
+            employee_code: "1854",
+            collaborator_name: "AMADU SALVATORE",
+            company_code: "53",
+            dominant_schedule_code: "OPE0714",
+            schedule_codes: ["OPE0714"],
+            assigned_template_code: null,
+            suggested_template_code: suggestedCode,
+            suggested_template_label: null,
+            suggestion_confidence: "high",
+            suggestion_reason: "Caratterizzazione R227.",
+            already_assigned: false,
+            configuration_status: "unassigned",
+            configuration_notes: [],
+          },
+        ],
+      });
+
+      render(<PresenzeCollaboratoreDetailPage />);
+
+      expect(
+        await screen.findByText("Profilo GAIA e template orari"),
+      ).toBeInTheDocument();
+      await waitFor(() => {
+        expect(getTemplateSelect()).toHaveValue(expectedValue);
+      });
+      expect(
+        screen.getByText("Predefinito").nextElementSibling?.textContent,
+      ).toBe(expectedGuide);
+    },
+  );
+
+  test("R259 characterizes the request and anomaly disclosures of each cartellino record", async () => {
+    mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+      collaborator: createCollaborator(),
+      items: [
+        createDailyRecord({
+          id: "rec-lists",
+          work_date: "2026-06-11",
+          detail_requests: [
+            { Tipo: "Ferie", Stato: "Approvata" },
+            { Tipo: "Permesso", Ore: "2:00" },
+          ],
+          detail_anomalies: [
+            { Codice: "A01", Descrizione: "Timbratura mancante" },
+            { Codice: "A02" },
+          ],
+          detail_error: null,
+        }),
+        createDailyRecord({
+          id: "rec-error-only",
+          work_date: "2026-06-12",
+          detail_requests: [],
+          detail_anomalies: [],
+          detail_error: "Dettaglio INAZ non disponibile.",
+        }),
+        createDailyRecord({
+          id: "rec-single-error",
+          work_date: "2026-06-13",
+          detail_requests: [{ Tipo: "  Malattia  " }],
+          detail_anomalies: [{ Codice: "", Descrizione: "Uscita anticipata" }],
+          detail_error: "Errore parziale.",
+        }),
+        createDailyRecord({
+          id: "rec-request-only",
+          work_date: "2026-06-14",
+          detail_requests: [{ Tipo: "Recupero" }],
+          detail_anomalies: [],
+          detail_error: null,
+        }),
+        createDailyRecord({
+          id: "rec-no-lists",
+          work_date: "2026-06-15",
+          detail_requests: [],
+          detail_anomalies: [],
+          detail_error: null,
+        }),
+      ],
+    });
+
+    render(<PresenzeCollaboratoreDetailPage />);
+
+    const cardFor = async (workDate: string) =>
+      (await screen.findByText(workDate)).closest(
+        "div.rounded-2xl",
+      ) as HTMLElement;
+    const disclosuresOf = (card: HTMLElement) => {
+      const disclosures = Array.from(card.querySelectorAll("details"));
+      expect(disclosures).toHaveLength(2);
+      const grid = disclosures[0].parentElement as HTMLElement;
+      expect(grid.className).toBe("mt-3 grid gap-3 xl:grid-cols-2");
+      expect(disclosures[1].parentElement).toBe(grid);
+      for (const disclosure of disclosures) {
+        expect(disclosure.className).toBe(
+          "rounded-xl border border-white bg-white px-3 py-3 text-sm text-gray-700",
+        );
+        expect(disclosure.querySelector("summary")?.className).toBe(
+          "cursor-pointer font-medium text-gray-900",
+        );
+        expect(disclosure.querySelector("summary + div")?.className).toBe(
+          "mt-2 space-y-2",
+        );
+        expect(disclosure.children).toHaveLength(2);
+      }
+      return disclosures;
+    };
+    const bodyOf = (disclosure: HTMLElement) =>
+      (disclosure.querySelector("summary + div") as HTMLElement).innerHTML;
+
+    const [listRequests, listAnomalies] = disclosuresOf(
+      await cardFor("2026-06-11"),
+    );
+    expect(listRequests.hasAttribute("open")).toBe(false);
+    expect(listAnomalies.hasAttribute("open")).toBe(false);
+    expect(listRequests.querySelector("summary")?.textContent).toBe(
+      "Richieste (2 voci)",
+    );
+    expect(listAnomalies.querySelector("summary")?.textContent).toBe(
+      "Anomalie (2 voci)",
+    );
+    expect(bodyOf(listRequests)).toBe(
+      '<div><p><span class="font-medium text-gray-900">Tipo:</span> Ferie</p>' +
+        '<p><span class="font-medium text-gray-900">Stato:</span> Approvata</p></div>' +
+        '<div><p><span class="font-medium text-gray-900">Tipo:</span> Permesso</p>' +
+        '<p><span class="font-medium text-gray-900">Ore:</span> 2:00</p></div>',
+    );
+    expect(bodyOf(listAnomalies)).toBe(
+      '<div><p><span class="font-medium text-gray-900">Codice:</span> A01</p>' +
+        '<p><span class="font-medium text-gray-900">Descrizione:</span> Timbratura mancante</p></div>' +
+        '<div><p><span class="font-medium text-gray-900">Codice:</span> A02</p></div>',
+    );
+
+    const [errorRequests, errorAnomalies] = disclosuresOf(
+      await cardFor("2026-06-12"),
+    );
+    expect(errorRequests.hasAttribute("open")).toBe(false);
+    expect(errorAnomalies.hasAttribute("open")).toBe(true);
+    expect(errorRequests.querySelector("summary")?.textContent).toBe(
+      "Richieste",
+    );
+    expect(errorAnomalies.querySelector("summary")?.textContent).toBe(
+      "Anomalie (errore)",
+    );
+    expect(bodyOf(errorRequests)).toBe(
+      '<p class="text-gray-500">Nessuna richiesta.</p>',
+    );
+    expect(bodyOf(errorAnomalies)).toBe(
+      '<p class="text-red-600">Dettaglio INAZ non disponibile.</p>',
+    );
+
+    const [singleRequests, singleAnomalies] = disclosuresOf(
+      await cardFor("2026-06-13"),
+    );
+    expect(singleRequests.hasAttribute("open")).toBe(false);
+    expect(singleAnomalies.hasAttribute("open")).toBe(true);
+    expect(singleRequests.querySelector("summary")?.textContent).toBe(
+      "Richieste (Malattia · 1 voce)",
+    );
+    expect(singleAnomalies.querySelector("summary")?.textContent).toBe(
+      "Anomalie (errore · Uscita anticipata · 1 voce)",
+    );
+    expect(bodyOf(singleRequests)).toBe(
+      '<div><p><span class="font-medium text-gray-900">Tipo:</span>   Malattia  </p></div>',
+    );
+    expect(bodyOf(singleAnomalies)).toBe(
+      '<div><p><span class="font-medium text-gray-900">Codice:</span> </p>' +
+        '<p><span class="font-medium text-gray-900">Descrizione:</span> Uscita anticipata</p></div>',
+    );
+
+    const [onlyRequests, onlyAnomalies] = disclosuresOf(
+      await cardFor("2026-06-14"),
+    );
+    expect(onlyAnomalies.hasAttribute("open")).toBe(false);
+    expect(onlyRequests.querySelector("summary")?.textContent).toBe(
+      "Richieste (Recupero · 1 voce)",
+    );
+    expect(onlyAnomalies.querySelector("summary")?.textContent).toBe(
+      "Anomalie",
+    );
+    expect(bodyOf(onlyAnomalies)).toBe(
+      '<p class="text-gray-500">Nessuna anomalia.</p>',
+    );
+
+    const noListsCard = await cardFor("2026-06-15");
+    expect(noListsCard.querySelectorAll("details")).toHaveLength(0);
+    expect(within(noListsCard).queryByText(/Richieste/)).toBeNull();
+    expect(within(noListsCard).queryByText(/Anomalie/)).toBeNull();
+  });
+
+  test("H06 characterizes the read-only sections of each cartellino record", async () => {
+    mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+      collaborator: createCollaborator(),
+      items: [
+        createDailyRecord({
+          id: "rec-full",
+          work_date: "2026-06-16",
+          detail_programmed_schedule: "OPE0714",
+          schedule_code: "IGNORED",
+          detail_status: "Validata",
+          stato: "IGNORED",
+          ordinary_minutes: 420,
+          absence_minutes: 30,
+          straordinario_minutes: 90,
+          mpe_minutes: 15,
+          resolved_absence_cause: "banca_ore",
+          request_description: "Richiesta - Permesso",
+          request_status: "Approvata",
+          special_day: true,
+          grants_recovery_day: true,
+          recovery_day_credit: 1,
+          uses_recovery_day: true,
+          recovery_day_debit: 1,
+          detail_time_slots: "05:30-12:30",
+          detail_schedule_type: "Operaio",
+          detail_theoretical_hours: "7:00",
+          detail_absence_hours: "0:30",
+          punches: [
+            { id: "p-a", sequence: 1, entry_time: "05:30", exit_time: "12:30" },
+            { id: "p-b", sequence: 2, entry_time: null, exit_time: "14:00" },
+          ],
+          evidenze: "Timbratura corretta",
+          effective_extra_minutes: 105,
+        }),
+        createDailyRecord({
+          id: "rec-fallback",
+          work_date: "2026-06-17",
+          detail_programmed_schedule: null,
+          schedule_code: null,
+          detail_status: null,
+          stato: null,
+          ordinary_minutes: null,
+          absence_minutes: null,
+          straordinario_minutes: null,
+          mpe_minutes: null,
+          teo_minutes: null,
+          detail_time_slots: null,
+          detail_schedule_type: null,
+          detail_theoretical_hours: null,
+          detail_absence_hours: null,
+          effective_extra_minutes: null,
+        }),
+        createDailyRecord({
+          id: "rec-partial",
+          work_date: "2026-06-18",
+          detail_programmed_schedule: null,
+          schedule_code: "OPE0613",
+          detail_status: null,
+          stato: "Da validare",
+          teo_minutes: 390,
+          absence_minutes: 60,
+          detail_theoretical_hours: null,
+          detail_absence_hours: null,
+          request_status: "In attesa",
+          holiday_kind: "ordinary",
+          punches: [
+            { id: "p-c", sequence: 1, entry_time: "07:00", exit_time: null },
+          ],
+          effective_extra_minutes: 0,
+        }),
+      ],
+    });
+
+    render(<PresenzeCollaboratoreDetailPage />);
+
+    const cardFor = async (workDate: string) =>
+      (await screen.findByText(workDate)).closest(
+        "div.rounded-2xl",
+      ) as HTMLElement;
+    const readOnlySectionsOf = (card: HTMLElement) =>
+      Array.from(card.children)
+        .filter((child) => child.querySelector("input") === null)
+        .map((child) => child.outerHTML);
+    const recoveryFooterOf = (card: HTMLElement) => {
+      const footer = within(card)
+        .getByRole("button", { name: "Salva rettifiche" })
+        .parentElement as HTMLElement;
+      expect(footer.className).toBe("mt-3 flex flex-wrap items-center gap-3");
+      return footer.innerHTML;
+    };
+
+    expect(readOnlySectionsOf(await cardFor("2026-06-16"))).toEqual([
+      '<div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between"><div><p class="font-medium text-gray-900">2026-06-16</p><p class="text-xs text-gray-500">Orario OPE0714 · Stato Validata</p></div><div class="flex flex-wrap gap-2 text-xs"><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ord. 7.00 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ass. 0.50 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Straord. 1.50 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">MPE 0.25 h</span><span class="rounded-full bg-sky-100 px-2.5 py-1 text-sky-800">Banca ore</span><span class="rounded-full bg-amber-100 px-2.5 py-1 text-amber-800">Giorno speciale</span><span class="rounded-full bg-violet-100 px-2.5 py-1 text-violet-800">Recupero +1</span></div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Fasce:</span> 05:30-12:30</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Tipo:</span> Operaio</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore teoriche:</span> 7:00</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore assenza:</span> 0:30</div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900"><span class="font-medium text-sky-950">Causale:</span> Banca ore</div><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900 md:col-span-2"><span class="font-medium text-sky-950">Richiesta:</span> Permesso</div><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900"><span class="font-medium text-sky-950">Stato:</span> Approvata</div></div>',
+      '<div class="mt-3 grid gap-2 md:grid-cols-3"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">Timbratura 1: 05:30 / 12:30</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">Timbratura 2: — / 14:00</div></div>',
+      '<p class="mt-3 text-sm text-gray-600">Evidenze: Timbratura corretta</p>',
+    ]);
+    expect(recoveryFooterOf(await cardFor("2026-06-16"))).toBe(
+      '<span class="text-xs text-gray-500">Effettivo extra: 1.75 h</span><span class="text-xs font-medium text-violet-700">Recupero maturato: 1 giorno</span><span class="text-xs font-medium text-fuchsia-700">Recupero fruito: 1 giorno</span><button class="btn-primary" type="button">Salva rettifiche</button>',
+    );
+    expect(readOnlySectionsOf(await cardFor("2026-06-17"))).toEqual([
+      '<div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between"><div><p class="font-medium text-gray-900">2026-06-17</p><p class="text-xs text-gray-500">Orario — · Stato —</p></div><div class="flex flex-wrap gap-2 text-xs"><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ord. —</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ass. —</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Straord. —</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">MPE —</span></div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Fasce:</span> —</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Tipo:</span> —</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore teoriche:</span> —</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore assenza:</span> —</div></div>',
+      '<div class="mt-3 grid gap-2 md:grid-cols-3"></div>',
+    ]);
+    expect(recoveryFooterOf(await cardFor("2026-06-17"))).toBe(
+      '<span class="text-xs text-gray-500">Effettivo extra: —</span><button class="btn-primary" type="button">Salva rettifiche</button>',
+    );
+    expect(readOnlySectionsOf(await cardFor("2026-06-18"))).toEqual([
+      '<div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between"><div><p class="font-medium text-gray-900">2026-06-18</p><p class="text-xs text-gray-500">Orario OPE0613 · Stato Da validare</p></div><div class="flex flex-wrap gap-2 text-xs"><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ord. 7.00 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Ass. 1.00 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">Straord. 0.00 h</span><span class="rounded-full bg-white px-2.5 py-1 text-gray-700">MPE 0.00 h</span><span class="rounded-full bg-violet-100 px-2.5 py-1 text-violet-800">Festivita ordinaria</span></div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Fasce:</span> 05:30-12:30</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Tipo:</span> Operaio</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore teoriche:</span> 6.50 h</div><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700"><span class="font-medium text-gray-900">Ore assenza:</span> 1.00 h</div></div>',
+      '<div class="mt-3 grid gap-3 md:grid-cols-4"><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900"><span class="font-medium text-sky-950">Causale:</span> —</div><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900 md:col-span-2"><span class="font-medium text-sky-950">Richiesta:</span> —</div><div class="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900"><span class="font-medium text-sky-950">Stato:</span> In attesa</div></div>',
+      '<div class="mt-3 grid gap-2 md:grid-cols-3"><div class="rounded-xl border border-white bg-white px-3 py-2 text-sm text-gray-700">Timbratura 1: 07:00 / —</div></div>',
+    ]);
+    expect(recoveryFooterOf(await cardFor("2026-06-18"))).toBe(
+      '<span class="text-xs text-gray-500">Effettivo extra: 0.00 h</span><button class="btn-primary" type="button">Salva rettifiche</button>',
+    );
+  });
+
+  describe("R708 characterizes handleSaveContractProfile", () => {
+    type ProfileSaveCase = {
+      name: string;
+      embedded?: boolean;
+      profile?: string;
+      group?: string;
+      minutes?: string;
+      from?: string;
+      to?: string;
+      notes?: string;
+      assignments?: Array<{
+        template_id: number;
+        valid_from: string | null;
+        valid_to: string | null;
+        notes: string | null;
+      }>;
+      expectedTemplate?: string;
+      expectedUpdate: Record<string, unknown> | null;
+      expectedCreate: Record<string, unknown> | null;
+      expectedError?: string;
+    };
+
+    const profileSaveCases: ProfileSaveCase[] = [
+      {
+        name: "operai with group creates the auto-loaded template",
+        group: "agrario",
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "agrario",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: {
+          template_id: 10,
+          valid_from: null,
+          valid_to: null,
+          notes: "Auto-caricato dal profilo GAIA_OPERAI",
+        },
+      },
+      {
+        name: "operai without group stops before any API call",
+        group: "",
+        expectedUpdate: null,
+        expectedCreate: null,
+        expectedError:
+          "Per il profilo GAIA_OPERAI devi indicare il gruppo operaio.",
+      },
+      {
+        name: "impiegati with blank minutes sends null minutes and trimmed notes",
+        embedded: true,
+        profile: "GAIA_IMPIEGATI",
+        minutes: "   ",
+        from: "2026-07-01",
+        notes: "  nota manuale  ",
+        expectedTemplate: "12",
+        expectedUpdate: {
+          contract_kind: "impiegato",
+          operai_group: null,
+          standard_daily_minutes: null,
+        },
+        expectedCreate: {
+          template_id: 12,
+          valid_from: "2026-07-01",
+          valid_to: null,
+          notes: "nota manuale",
+        },
+      },
+      {
+        name: "empty profile never creates an assignment",
+        embedded: true,
+        profile: "",
+        minutes: "300",
+        expectedUpdate: {
+          contract_kind: null,
+          operai_group: null,
+          standard_daily_minutes: 300,
+        },
+        expectedCreate: null,
+      },
+      {
+        name: "equivalent dated assignment with the custom note is skipped",
+        group: "catasto_magazzino",
+        from: "2026-07-01",
+        to: "2026-12-31",
+        notes: " nota ",
+        assignments: [
+          {
+            template_id: 10,
+            valid_from: "2026-07-01",
+            valid_to: "2026-12-31",
+            notes: "nota",
+          },
+        ],
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "catasto_magazzino",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: null,
+      },
+      {
+        name: "assignment differing only by end date is still created",
+        group: "agrario",
+        from: "2026-07-01",
+        to: "2026-12-31",
+        assignments: [
+          {
+            template_id: 10,
+            valid_from: "2026-07-01",
+            valid_to: null,
+            notes: "Auto-caricato dal profilo GAIA_OPERAI",
+          },
+        ],
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "agrario",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: {
+          template_id: 10,
+          valid_from: "2026-07-01",
+          valid_to: "2026-12-31",
+          notes: "Auto-caricato dal profilo GAIA_OPERAI",
+        },
+      },
+      {
+        name: "assignment differing only by start date is still created",
+        group: "agrario",
+        from: "2026-08-01",
+        assignments: [
+          {
+            template_id: 10,
+            valid_from: null,
+            valid_to: null,
+            notes: "Auto-caricato dal profilo GAIA_OPERAI",
+          },
+        ],
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "agrario",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: {
+          template_id: 10,
+          valid_from: "2026-08-01",
+          valid_to: null,
+          notes: "Auto-caricato dal profilo GAIA_OPERAI",
+        },
+      },
+      {
+        name: "assignment of another template does not count as equivalent",
+        group: "agrario",
+        assignments: [
+          {
+            template_id: 11,
+            valid_from: null,
+            valid_to: null,
+            notes: "Auto-caricato dal profilo GAIA_OPERAI",
+          },
+        ],
+        expectedTemplate: "10",
+        expectedUpdate: {
+          contract_kind: "operaio",
+          operai_group: "agrario",
+          standard_daily_minutes: 420,
+        },
+        expectedCreate: {
+          template_id: 10,
+          valid_from: null,
+          valid_to: null,
+          notes: "Auto-caricato dal profilo GAIA_OPERAI",
+        },
+      },
+    ];
+
+    test.each(profileSaveCases)("$name", async (testCase) => {
+      navigationState.searchParams = testCase.embedded ? "embedded=1" : "";
+      mocks.listPresenzeCollaboratorScheduleAssignments.mockResolvedValue(
+        (testCase.assignments ?? []).map((assignment, index) => ({
+          id: index + 1,
+          collaborator_id: "collab-1",
+          ...assignment,
+          created_at: "2026-06-04T09:00:00Z",
+          updated_at: "2026-06-04T09:00:00Z",
+          template: null,
+        })),
+      );
+      mocks.createPresenzeCollaboratorScheduleAssignment.mockResolvedValue({
+        id: 50,
+        collaborator_id: "collab-1",
+        template_id: 10,
+        valid_from: null,
+        valid_to: null,
+        notes: null,
+        created_at: "2026-06-04T09:00:00Z",
+        updated_at: "2026-06-04T09:00:00Z",
+        template: null,
+      });
+
+      render(<PresenzeCollaboratoreDetailPage />);
+      expect(
+        await screen.findByText("Profilo GAIA e template orari"),
+      ).toBeInTheDocument();
+      if (testCase.profile !== undefined) {
+        fireEvent.change(screen.getByLabelText("Profilo GAIA"), {
+          target: { value: testCase.profile },
+        });
+      }
+      if (testCase.group !== undefined) {
+        fireEvent.change(screen.getByLabelText("Gruppo operai"), {
+          target: { value: testCase.group },
+        });
+      }
+      if (testCase.minutes !== undefined) {
+        fireEvent.change(screen.getByLabelText(/Standard giornaliero/), {
+          target: { value: testCase.minutes },
+        });
+      }
+      if (testCase.from !== undefined) {
+        fireEvent.change(screen.getByLabelText("Dal"), {
+          target: { value: testCase.from },
+        });
+      }
+      if (testCase.to !== undefined) {
+        fireEvent.change(screen.getByLabelText("Al"), {
+          target: { value: testCase.to },
+        });
+      }
+      if (testCase.notes !== undefined) {
+        fireEvent.change(screen.getAllByLabelText("Note")[0], {
+          target: { value: testCase.notes },
+        });
+      }
+      if (testCase.expectedTemplate !== undefined) {
+        await waitFor(() => {
+          expect(getTemplateSelect()).toHaveValue(testCase.expectedTemplate);
+        });
+      }
+      const loadsBeforeSave =
+        mocks.listPresenzeCollaboratorScheduleAssignments.mock.calls.length;
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Salva profilo GAIA" }),
+      );
+
+      if (testCase.expectedError !== undefined) {
+        expect(
+          await screen.findByText(testCase.expectedError),
+        ).toBeInTheDocument();
+      } else {
+        await waitFor(() => {
+          expect(
+            mocks.listPresenzeCollaboratorScheduleAssignments,
+          ).toHaveBeenCalledTimes(loadsBeforeSave + 1);
+        });
+      }
+      expect(
+        screen.getByRole("button", { name: "Salva profilo GAIA" }),
+      ).not.toBeDisabled();
+
+      if (testCase.expectedUpdate === null) {
+        expect(
+          mocks.updatePresenzeCollaboratorContractProfile,
+        ).not.toHaveBeenCalled();
+      } else {
+        expect(
+          mocks.updatePresenzeCollaboratorContractProfile.mock.calls,
+        ).toEqual([["token", "collab-1", testCase.expectedUpdate]]);
+      }
+      if (testCase.expectedCreate === null) {
+        expect(
+          mocks.createPresenzeCollaboratorScheduleAssignment,
+        ).not.toHaveBeenCalled();
+      } else {
+        expect(
+          mocks.createPresenzeCollaboratorScheduleAssignment.mock.calls,
+        ).toEqual([["token", "collab-1", testCase.expectedCreate]]);
+        const updateOrder =
+          mocks.updatePresenzeCollaboratorContractProfile.mock
+            .invocationCallOrder[0];
+        const createOrder =
+          mocks.createPresenzeCollaboratorScheduleAssignment.mock
+            .invocationCallOrder[0];
+        const reloadOrder =
+          mocks.listPresenzeCollaboratorScheduleAssignments.mock
+            .invocationCallOrder[loadsBeforeSave];
+        expect(updateOrder).toBeLessThan(createOrder);
+        expect(createOrder).toBeLessThan(reloadOrder);
+      }
+      const expectedNotifications =
+        testCase.embedded && testCase.expectedError === undefined ? 1 : 0;
+      expect(
+        mocks.notifyPresenzeCollaboratorDetailUpdated,
+      ).toHaveBeenCalledTimes(expectedNotifications);
+    });
+  });
+
+  test("R869 keeps daily override edits scoped to their own cartellino record", async () => {
+    mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+      collaborator: createCollaborator(),
+      items: [
+        createDailyRecord({ id: "rec-1", km_value: 5, manual_note: "Prima" }),
+        createDailyRecord({ id: "rec-2", trasferta_montano: true }),
+      ],
+    });
+    mocks.updatePresenzeDailyRecord.mockImplementation(
+      async (_token: string, recordId: string) =>
+        createDailyRecord({ id: recordId }),
+    );
+
+    render(<PresenzeCollaboratoreDetailPage />);
+
+    const saveButtons = await screen.findAllByRole("button", {
+      name: "Salva rettifiche",
+    });
+    expect(saveButtons).toHaveLength(2);
+    const kmInputs = screen.getAllByLabelText("KM");
+    expect(kmInputs.map((input) => (input as HTMLInputElement).value)).toEqual(
+      ["5", ""],
+    );
+
+    fireEvent.change(kmInputs[1], { target: { value: "9" } });
+    fireEvent.change(screen.getAllByPlaceholderText("Minuti")[1], {
+      target: { value: "20" },
+    });
+    fireEvent.click(screen.getAllByLabelText("Comune montano")[1]);
+    fireEvent.click(
+      screen.getAllByLabelText("Segna reperibilita per l'intera giornata")[1],
+    );
+    fireEvent.change(screen.getAllByLabelText("MPE override")[1], {
+      target: { value: "12" },
+    });
+    expect(kmInputs.map((input) => (input as HTMLInputElement).value)).toEqual(
+      ["5", "9"],
+    );
+
+    fireEvent.click(saveButtons[0]);
+    await waitFor(() => {
+      expect(mocks.updatePresenzeDailyRecord).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(saveButtons[1]);
+    await waitFor(() => {
+      expect(mocks.updatePresenzeDailyRecord).toHaveBeenCalledTimes(2);
+    });
+
+    expect(mocks.updatePresenzeDailyRecord.mock.calls).toEqual([
+      [
+        "token",
+        "rec-1",
+        {
+          km_value: 5,
+          trasferta_minutes: null,
+          trasferta_montano: false,
+          reperibilita_unit: "none",
+          reperibilita_quantity: null,
+          override_straordinario_minutes: null,
+          override_mpe_minutes: null,
+          manual_note: "Prima",
+        },
+      ],
+      [
+        "token",
+        "rec-2",
+        {
+          km_value: 9,
+          trasferta_minutes: 20,
+          trasferta_montano: false,
+          reperibilita_unit: "days",
+          reperibilita_quantity: 1,
+          override_straordinario_minutes: null,
+          override_mpe_minutes: 12,
+          manual_note: null,
+        },
+      ],
+    ]);
+  });
+
+  describe("R1092 characterizes loadDetailData", () => {
+    const callOrder = (mock: { mock: { invocationCallOrder: number[] } }) =>
+      mock.mock.invocationCallOrder[0];
+
+    test.each([
+      { role: "admin", manages: true },
+      { role: "super_admin", manages: true },
+      { role: "viewer", manages: false },
+      { role: "reviewer", manages: false },
+    ])(
+      "gates the parallel loads for role $role",
+      async ({ role, manages }) => {
+        const sessionUser = {
+          ...(await mocks.getCurrentUser.getMockImplementation()?.()),
+          role,
+        };
+        mocks.getCurrentUser.mockResolvedValue(sessionUser);
+        const { start, end } = currentMonthBounds();
+
+        render(<PresenzeCollaboratoreDetailPage />);
+
+        expect(await screen.findByText("AMADU SALVATORE")).toBeInTheDocument();
+        expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1);
+        expect(mocks.getCurrentUser).toHaveBeenCalledWith("token");
+        expect(mocks.listAllPresenzeCollaborators.mock.calls).toEqual([
+          ["token"],
+        ]);
+        expect(mocks.getPresenzeCollaboratorCalendar.mock.calls).toEqual([
+          ["token", "collab-1", start, end],
+        ]);
+        expect(mocks.getPresenzeCollaboratorSummary.mock.calls).toEqual([
+          ["token", "collab-1", start, end],
+        ]);
+        expect(mocks.listAllApplicationUsers.mock.calls).toEqual(
+          manages ? [["token"]] : [],
+        );
+        expect(mocks.listPresenzeScheduleTemplates.mock.calls).toEqual(
+          manages ? [["token"]] : [],
+        );
+        expect(
+          mocks.listPresenzeCollaboratorScheduleAssignments.mock.calls,
+        ).toEqual(manages ? [["token", "collab-1"]] : []);
+        expect(mocks.getPresenzeScheduleBootstrapPreview.mock.calls).toEqual(
+          manages ? [["token"]] : [],
+        );
+        const sequence = [
+          mocks.getCurrentUser,
+          ...(manages ? [mocks.listAllApplicationUsers] : []),
+          mocks.listAllPresenzeCollaborators,
+          mocks.getPresenzeCollaboratorCalendar,
+          mocks.getPresenzeCollaboratorSummary,
+          ...(manages
+            ? [
+                mocks.listPresenzeScheduleTemplates,
+                mocks.listPresenzeCollaboratorScheduleAssignments,
+                mocks.getPresenzeScheduleBootstrapPreview,
+              ]
+            : []),
+        ].map(callOrder);
+        expect(sequence).toEqual([...sequence].sort((a, b) => a - b));
+        expect(screen.queryAllByLabelText("KM")).toHaveLength(0);
+        expect(
+          screen.queryByText("Mapping GAIA -> Presenze") !== null,
+        ).toBe(manages);
+        expect(
+          screen.queryAllByRole("option", { name: "Nessun mapping" }),
+        ).toHaveLength(manages ? 1 : 0);
+      },
+    );
+
+    test.each([
+      {
+        source: "the collaborator list",
+        listed: true,
+        expectedName: "DA LISTA",
+        expectedMapping: "7",
+        expectedMinutes: "0",
+      },
+      {
+        source: "the calendar fallback",
+        listed: false,
+        expectedName: "DA CALENDARIO",
+        expectedMapping: "",
+        expectedMinutes: "",
+      },
+    ])(
+      "resolves the collaborator from $source and seeds the forms",
+      async ({ listed, expectedName, expectedMapping, expectedMinutes }) => {
+        mocks.listAllPresenzeCollaborators.mockResolvedValue([
+          createCollaborator({ id: "collab-9", name: "ALTRO" }),
+          ...(listed
+            ? [
+                createCollaborator({
+                  name: "DA LISTA",
+                  contract_kind: null,
+                  application_user_id: 7,
+                  standard_daily_minutes: 0,
+                }),
+              ]
+            : []),
+        ]);
+        mocks.getPresenzeCollaboratorCalendar.mockResolvedValue({
+          collaborator: createCollaborator({
+            name: "DA CALENDARIO",
+            contract_kind: null,
+            application_user_id: null,
+            standard_daily_minutes: null,
+          }),
+          items: [
+            createDailyRecord({
+              id: "rec-zero",
+              km_value: 0,
+              trasferta_minutes: 0,
+              override_straordinario_minutes: 0,
+              override_mpe_minutes: 0,
+              manual_note: "",
+            }),
+            createDailyRecord({
+              id: "rec-null",
+              work_date: "2026-06-09",
+              km_value: null,
+              trasferta_minutes: null,
+              override_straordinario_minutes: null,
+              override_mpe_minutes: null,
+              manual_note: null,
+            }),
+            createDailyRecord({
+              id: "rec-value",
+              work_date: "2026-06-10",
+              km_value: 3.5,
+              trasferta_minutes: 45,
+              override_straordinario_minutes: 15,
+              override_mpe_minutes: 20,
+              manual_note: "nota",
+            }),
+          ],
+        });
+
+        render(<PresenzeCollaboratoreDetailPage />);
+
+        expect(await screen.findByText(expectedName)).toBeInTheDocument();
+        const values = (label: string) =>
+          screen
+            .getAllByLabelText(label)
+            .map((input) => (input as HTMLInputElement).value);
+        expect(values("KM")).toEqual(["0", "", "3.5"]);
+        expect(
+          screen
+            .getAllByPlaceholderText("Minuti")
+            .map((input) => (input as HTMLInputElement).value),
+        ).toEqual(["0", "", "45"]);
+        expect(values("Straordinario override")).toEqual(["0", "", "15"]);
+        expect(values("MPE override")).toEqual(["0", "", "20"]);
+        expect(
+          (
+            screen.getByText("Standard giornaliero (minuti)").querySelector(
+              "input",
+            ) as HTMLInputElement
+          ).value,
+        ).toBe(expectedMinutes);
+        expect(
+          (
+            screen.getByRole("option", { name: "Nessun mapping" })
+              .parentElement as HTMLSelectElement
+          ).value,
+        ).toBe(expectedMapping);
+      },
+    );
+  });
 });

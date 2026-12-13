@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { listAllPresenzeCollaborators, listPresenzeDailyRecords } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { buildMonthlySheet, monthlyCalendar } from "@/lib/presenze-monthly-sheet";
+import { errorMessageOr } from "@/lib/presentation";
 import type { PresenzeCollaborator } from "@/types/api";
 
 export function useMonthlyPeople(setPersonId: (id: string) => void) {
@@ -45,7 +46,7 @@ export function useMonthlyReport(month: string, person: PresenzeCollaborator | u
         if (data.total > data.items.length) throw new Error("Dati mensili incompleti.");
         setReport(buildMonthlySheet(month, data.items.map(item => ({ ...item, contract_kind: selected.contract_kind }))));
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : "Caricamento non riuscito.");
+        if (active) setError(errorMessageOr(cause, "Caricamento non riuscito."));
       } finally {
         if (active) setLoading(false);
       }

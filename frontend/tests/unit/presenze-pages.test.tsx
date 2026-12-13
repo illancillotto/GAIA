@@ -1792,6 +1792,36 @@ describe("Presenze pages", () => {
     expect(await screen.findByText("Errore caricamento collaboratori")).toBeInTheDocument();
   });
 
+  test("loads collaborators page data for the current month and the session role", async () => {
+    const now = new Date();
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const lastDay = String(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()).padStart(2, "0");
+    const expectedRecordsQuery = { dateFrom: `${monthPrefix}-01`, dateTo: `${monthPrefix}-${lastDay}`, page: 1, pageSize: 200 };
+
+    const { unmount } = render(<PresenzeCollaboratoriPage />);
+
+    await screen.findAllByText("AMADU SALVATORE");
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1);
+    expect(mocks.getCurrentUser).toHaveBeenCalledWith("token");
+    expect(mocks.listAllPresenzeCollaborators).toHaveBeenCalledTimes(1);
+    expect(mocks.listAllPresenzeCollaborators).toHaveBeenCalledWith("token");
+    expect(mocks.listPresenzeDailyRecords).toHaveBeenCalledTimes(1);
+    expect(mocks.listPresenzeDailyRecords).toHaveBeenCalledWith("token", expectedRecordsQuery);
+    expect(mocks.listAllApplicationUsers).toHaveBeenCalledTimes(1);
+    expect(mocks.listAllApplicationUsers).toHaveBeenCalledWith("token");
+    unmount();
+
+    vi.clearAllMocks();
+    mocks.getCurrentUser.mockResolvedValueOnce({ id: 2, username: "viewer", email: "viewer@example.local", role: "viewer", is_active: true });
+    mocks.listAllPresenzeCollaborators.mockRejectedValueOnce("boom");
+    render(<PresenzeCollaboratoriPage />);
+
+    expect(await screen.findByText("Errore caricamento collaboratori")).toBeInTheDocument();
+    expect(mocks.listPresenzeDailyRecords).toHaveBeenCalledWith("token", expectedRecordsQuery);
+    expect(mocks.listAllApplicationUsers).not.toHaveBeenCalled();
+    expect(screen.queryByText("Errore aggiornamento elenco collaboratori")).not.toBeInTheDocument();
+  });
+
   test("handles collaborator mapping validation, unchanged values and api errors", async () => {
     mocks.mapPresenzeCollaboratorApplicationUser.mockRejectedValueOnce(new Error("Errore mapping"));
     render(<PresenzeCollaboratoriPage />);
@@ -2278,6 +2308,81 @@ describe("Presenze pages", () => {
     expect(screen.getAllByText("Altro").length).toBeGreaterThan(0);
     fireEvent.change(select, { target: { value: "unset" } });
     expect(screen.getAllByText("Non impostato").length).toBeGreaterThan(0);
+  });
+
+  test("shows contract wizard outcome badge and standard minutes for each selection", async () => {
+    mocks.listAllPresenzeCollaborators.mockResolvedValueOnce([
+      {
+        id: "no-standard",
+        application_user_id: null,
+        kint: null,
+        kkint: null,
+        employee_code: "3002",
+        company_code: null,
+        company_label: null,
+        name: "PROFILO SENZA STANDARD",
+        birth_date: null,
+        contract_kind: null,
+        operai_group: null,
+        standard_daily_minutes: null,
+        is_active: true,
+        last_seen_at: null,
+        created_at: "2026-05-29T09:00:00Z",
+        updated_at: "2026-05-29T09:00:00Z",
+      },
+      {
+        id: "with-standard",
+        application_user_id: null,
+        kint: null,
+        kkint: null,
+        employee_code: "3003",
+        company_code: null,
+        company_label: null,
+        name: "PROFILO CON STANDARD",
+        birth_date: null,
+        contract_kind: "operaio",
+        operai_group: null,
+        standard_daily_minutes: 400,
+        is_active: true,
+        last_seen_at: null,
+        created_at: "2026-05-29T09:00:00Z",
+        updated_at: "2026-05-29T09:00:00Z",
+      },
+    ]);
+    render(<PresenzeCollaboratoriPage />);
+
+    expect((await screen.findAllByText("PROFILO SENZA STANDARD")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("Wizard contratti (2)"));
+
+    const readPreview = (name: string) => {
+      const row = screen.getByLabelText(`Contratto ${name}`).closest(".grid") as HTMLElement;
+      const labels = Array.from(row.querySelectorAll("p")).filter((node) => node.textContent === "Esito" || node.textContent === "Standard");
+      const badge = labels[0]!.nextElementSibling!.firstElementChild as HTMLElement;
+      const standard = labels[1]!.nextElementSibling as HTMLElement;
+      return { badgeText: badge.textContent, badgeClass: badge.className, standard: standard.textContent };
+    };
+
+    const expectations: Array<[string, string, string, string]> = [
+      ["unset", "Non impostato", "bg-amber-50", "Non impostato"],
+      ["operaio_agrario", "Operaio agrario", "bg-green-50", "420 min"],
+      ["operaio_catasto_magazzino", "Operaio catasto / magazzino", "bg-blue-50", "420 min"],
+      ["impiegato", "Impiegato", "bg-gray-100", "385 min"],
+      ["quadro", "Quadro", "bg-gray-100", "Non impostato"],
+      ["altro", "Altro", "bg-amber-50", "Non impostato"],
+    ];
+    for (const [value, badgeText, badgeClass, standard] of expectations) {
+      fireEvent.change(screen.getByLabelText("Contratto PROFILO SENZA STANDARD"), { target: { value } });
+      const preview = readPreview("PROFILO SENZA STANDARD");
+      expect(preview.badgeText).toBe(badgeText);
+      expect(preview.badgeClass).toContain(badgeClass);
+      expect(preview.standard).toBe(standard);
+    }
+
+    expect(readPreview("PROFILO CON STANDARD")).toEqual({ badgeText: "Non impostato", badgeClass: expect.stringContaining("bg-amber-50"), standard: "400 min" });
+    fireEvent.change(screen.getByLabelText("Contratto PROFILO CON STANDARD"), { target: { value: "impiegato" } });
+    expect(readPreview("PROFILO CON STANDARD").standard).toBe("400 min");
+    fireEvent.change(screen.getByLabelText("Contratto PROFILO CON STANDARD"), { target: { value: "quadro" } });
+    expect(readPreview("PROFILO CON STANDARD")).toEqual({ badgeText: "Quadro", badgeClass: expect.stringContaining("bg-gray-100"), standard: "400 min" });
   });
 
   test("redirects capisettore page to organigramma", async () => {

@@ -5,6 +5,7 @@ import {
   formatDateTime,
   formatDuration,
   getPermissionLevel,
+  optionalNumber,
   optionalNumberText,
   surfaceMqText,
 } from "@/lib/presentation";
@@ -63,6 +64,17 @@ describe("errorMessageOr", () => {
     expect(errorMessageOr({ message: "not an Error" }, "fallback")).toBe("fallback");
     expect(errorMessageOr(null, "fallback")).toBe("fallback");
     expect(errorMessageOr(undefined, "fallback")).toBe("fallback");
+  });
+});
+
+describe("optionalNumber", () => {
+  test.each([
+    ["", null],
+    ["0", 0],
+    ["5", 5],
+    ["12.5", 12.5],
+  ] as const)("maps %j to %j", (value, expected) => {
+    expect(optionalNumber(value)).toBe(expected);
   });
 });
 

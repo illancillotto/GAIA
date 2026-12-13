@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   currentMonthBounds,
+  findTemplateByCode,
   firstDetailPreview,
   formatAbsenceCause,
   formatContractKind,
@@ -145,5 +146,21 @@ describe("presenze collaborator detail helpers", () => {
       "Sezione (OK · Anteprima · 2 voci)",
     );
     expect(sectionSummaryLabel("Sezione", { count: 1 })).toBe("Sezione (1 voce)");
+  });
+
+  test("R227 finds templates by normalized code", () => {
+    const templates = [
+      { id: 1, code: "OPE0714_1E3SAB" },
+      { id: 2, code: " ope0736_std " },
+      { id: 3, code: "OPE0736_STD" },
+    ];
+    expect(findTemplateByCode(templates, null)).toBeNull();
+    expect(findTemplateByCode(templates, undefined)).toBeNull();
+    expect(findTemplateByCode(templates, "")).toBeNull();
+    expect(findTemplateByCode(templates, "   ")).toBeNull();
+    expect(findTemplateByCode(templates, "ope0714_1e3sab")).toBe(templates[0]);
+    expect(findTemplateByCode(templates, "  OPE0736_STD ")).toBe(templates[1]);
+    expect(findTemplateByCode(templates, "MISSING")).toBeNull();
+    expect(findTemplateByCode([], "OPE0714_1E3SAB")).toBeNull();
   });
 });

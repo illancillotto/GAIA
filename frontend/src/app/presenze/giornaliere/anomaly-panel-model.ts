@@ -18,7 +18,34 @@ export type AnomalyPanelCollaboratorGroup = {
   anomalyCount: number;
   analysisCount: number;
 };
+export type AnomalyPanelFilter = "all" | "anomaly" | "analysis";
+export type AnomalyPanelGrouping = "day" | "collaborator";
 type AnomalyComparison = (first: MonthAnomalyRecord, second: MonthAnomalyRecord) => number;
+
+// Static copy and classes of the anomaly panel toolbar, keyed by the closed
+// filter/grouping unions the page state is typed with.
+export const ANOMALY_PANEL_FILTER_LABELS: Record<AnomalyPanelFilter, string> = {
+  all: "Tutte",
+  anomaly: "Correggere subito",
+  analysis: "Da verificare",
+};
+
+export const ANOMALY_PANEL_FILTER_DESCRIPTIONS: Record<AnomalyPanelFilter, string> = {
+  all: "Vista completa",
+  anomaly: "Mostra solo le giornate bloccanti",
+  analysis: "Mostra solo i casi da verificare",
+};
+
+export const ANOMALY_PANEL_FILTER_ACTIVE_CLASSES: Record<AnomalyPanelFilter, string> = {
+  all: "bg-slate-900 text-white",
+  anomaly: "bg-red-700 text-white",
+  analysis: "bg-amber-600 text-white",
+};
+
+export const ANOMALY_PANEL_GROUPING_LABELS: Record<AnomalyPanelGrouping, string> = {
+  day: "Giorno",
+  collaborator: "Collaboratore",
+};
 
 function anomalyPriorityScore(item: MonthAnomalyRecord): number {
   const base = item.kind === "anomaly" ? 0 : 1;
@@ -61,6 +88,27 @@ export function anomalyPanelCounts(items: readonly MonthAnomalyRecord[]) {
     anomaly: items.filter((item) => item.kind === "anomaly").length,
     analysis: items.filter((item) => item.kind === "analysis").length,
   };
+}
+
+export function anomalyPanelFilterCount(
+  filter: AnomalyPanelFilter,
+  total: number,
+  counts: { anomaly: number; analysis: number },
+): number {
+  const filterCounts: Record<AnomalyPanelFilter, number> = {
+    all: total,
+    anomaly: counts.anomaly,
+    analysis: counts.analysis,
+  };
+  return filterCounts[filter];
+}
+
+export function filterAnomalyPanelRecords(items: readonly MonthAnomalyRecord[], filter: AnomalyPanelFilter) {
+  return items.filter((item) => filter === "all" || item.kind === filter);
+}
+
+export function pickFirstAnomalyPanelRecord(items: readonly MonthAnomalyRecord[]): MonthAnomalyRecord | null {
+  return items.find((item) => item.kind === "anomaly") ?? items[0] ?? null;
 }
 
 function collectAnomalyGroups(items: readonly MonthAnomalyRecord[], key: "work_date" | "collaborator_id") {
