@@ -189,6 +189,56 @@ describe("ElaborazioneRequestWorkspace", () => {
     expect(await screen.findByText("Caricamento file e validazione preliminare")).toBeInTheDocument();
   });
 
+  test("renders every flow card with its copy, icon and active styling for the selected mode", () => {
+    const cards = [
+      {
+        mode: "autosync",
+        title: "AutoSync a ruolo",
+        description: "Scarico continuo visure delle particelle a ruolo, con retry automatici.",
+      },
+      {
+        mode: "recent",
+        title: "Batch recenti",
+        description: "Ultimi lotti creati dall'utente corrente delle visure.",
+      },
+      {
+        mode: "batch",
+        title: "Import batch",
+        description: "Più righe da file, validazione e preview prima del run.",
+      },
+      {
+        mode: "single",
+        title: "Visura singola",
+        description: "Un immobile o una particella, avvio immediato.",
+      },
+    ] as const;
+    const activeCard = "rounded-[24px] border p-5 text-left transition border-[#1D4E35] bg-[#eef6f0] shadow-sm";
+    const inactiveCard = "rounded-[24px] border p-5 text-left transition border-gray-200 bg-white hover:border-gray-300";
+    const { rerender } = render(<ElaborazioneRequestWorkspace embedded initialMode="single" />);
+
+    for (const selected of cards) {
+      rerender(<ElaborazioneRequestWorkspace embedded initialMode={selected.mode} />);
+      const buttons = within(screen.getByTestId("visure-flow-choice")).getAllByRole("button");
+      expect(buttons).toHaveLength(cards.length);
+      buttons.forEach((button, index) => {
+        const card = cards[index];
+        const isActive = card.mode === selected.mode;
+        expect(button).toHaveAttribute("type", "button");
+        expect(button.getAttribute("class")).toBe(isActive ? activeCard : inactiveCard);
+        const iconWrapper = button.querySelector("div.flex > div");
+        expect(iconWrapper?.getAttribute("class")).toBe(
+          isActive ? "rounded-2xl p-3 bg-[#1D4E35] text-white" : "rounded-2xl p-3 bg-gray-100 text-gray-700",
+        );
+        expect(iconWrapper?.querySelectorAll("svg")).toHaveLength(1);
+        expect(iconWrapper?.querySelector("svg")).toHaveClass("h-5", "w-5");
+        const texts = Array.from(button.querySelectorAll("p"));
+        expect(texts.map((text) => text.textContent)).toEqual([card.title, card.description]);
+        expect(texts[0]).toHaveClass("text-base", "font-semibold", "text-gray-900");
+        expect(texts[1]).toHaveClass("mt-1", "text-sm", "leading-6", "text-gray-600");
+      });
+    }
+  });
+
   test("wraps the standalone workspace in the protected page shell", () => {
     render(<ElaborazioneRequestWorkspace />);
     expect(screen.getByTestId("protected-page")).toHaveAttribute("data-title", "Elaborazioni massive Catasto");
@@ -237,7 +287,9 @@ describe("ElaborazioneRequestWorkspace", () => {
       subalterno: "7",
       sezione: undefined,
     });
+    expect(onOpenBatch).toHaveBeenCalledTimes(1);
     expect(onOpenBatch).toHaveBeenCalledWith("single-1");
+    expect(api.push).not.toHaveBeenCalled();
   });
 
   test("navigates after a single visura when no overlay handler is provided", async () => {
@@ -248,6 +300,7 @@ describe("ElaborazioneRequestWorkspace", () => {
     fireEvent.change(screen.getByPlaceholderText("Es. 120"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Avvia visura singola" }));
     await waitFor(() => expect(api.push).toHaveBeenCalledWith("/elaborazioni/batches/single-1"));
+    expect(api.push).toHaveBeenCalledTimes(1);
   });
 
   test("submits a subject search and reports both single-visura failure shapes", async () => {
@@ -427,7 +480,9 @@ describe("ElaborazioneRequestWorkspace", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Avvia batch" }));
     await waitFor(() => expect(api.startBatch).toHaveBeenCalledWith("token", "draft-1"));
+    expect(onOpenBatch).toHaveBeenCalledTimes(1);
     expect(onOpenBatch).toHaveBeenCalledWith("draft-1");
+    expect(api.push).not.toHaveBeenCalled();
   });
 
   test("navigates after starting a batch without an overlay handler", async () => {
@@ -437,6 +492,7 @@ describe("ElaborazioneRequestWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Carica e valida" }));
     fireEvent.click(await screen.findByRole("button", { name: "Avvia batch" }));
     await waitFor(() => expect(api.push).toHaveBeenCalledWith("/elaborazioni/batches/draft-1"));
+    expect(api.push).toHaveBeenCalledTimes(1);
   });
 
   test("reports upload and start failures including ApiError validation rows", async () => {

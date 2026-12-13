@@ -410,4 +410,18 @@ describe("Capacitas Terreni monitor and actions characterization", () => {
       expect(row(1).queryByRole("button", { name: "Errori" })).not.toBeInTheDocument();
     },
   );
+
+  test.each([
+    { label: "no result", result_json: null, expected: ["Rilancia", "Elimina"] },
+    { label: "result without failed_items", result_json: { processed_items: 1, imported_rows: 0, linked_units: 0 }, expected: ["Rilancia", "Elimina"] },
+    { label: "result with zero failures", result_json: result({ processed_items: 2 }), expected: ["Dettagli", "Rilancia", "Elimina"] },
+    { label: "result with negative failures", result_json: result({ failed_items: -1 }), expected: ["Dettagli", "Rilancia", "Elimina"] },
+    { label: "result with failures", result_json: result({ processed_items: 2, failed_items: 2 }), expected: ["Dettagli", "Errori", "Rilancia", "Elimina"] },
+  ])("action cell for $label renders buttons $expected in order", async ({ result_json, expected }) => {
+    await mount([job({ status: "completed_with_errors", result_json })]);
+    const cell = row(1).getByRole("button", { name: "Elimina" }).parentElement;
+    if (!cell) throw new Error("Missing action cell");
+    expect(Array.from(cell.querySelectorAll("button"), (button) => button.textContent?.trim())).toEqual(expected);
+    expect(Array.from(cell.children, (child) => child.tagName)).toEqual(expected.map(() => "BUTTON"));
+  });
 });
