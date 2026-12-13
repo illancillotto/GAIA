@@ -18,6 +18,30 @@ class BlockParcelRef(BaseModel):
     particella: str
 
 
+_BLOCK_SELECTION_ERRORS = {
+    "municipality": "municipality selection requires codice_catastale or administrative_unit",
+    "lot": "lot selection requires codice_catastale/administrative_unit and foglio",
+    "parcel_list": "parcel_list selection requires ade_particella_ids or parcel_refs",
+    "gis_selection": "gis_selection selection requires ade_particella_ids",
+}
+
+
+def _block_selection_error(
+    selection: BlockCreate | BlockSelectionPreviewRequest,
+) -> str | None:
+    """Return the error message when the selection lacks its required fields."""
+    has_code = bool(selection.codice_catastale or selection.administrative_unit)
+    satisfied = {
+        "municipality": has_code,
+        "lot": has_code and bool(selection.foglio),
+        "parcel_list": bool(selection.ade_particella_ids or selection.parcel_refs),
+        "gis_selection": bool(selection.ade_particella_ids),
+    }
+    if satisfied.get(selection.selection_type, True):
+        return None
+    return _BLOCK_SELECTION_ERRORS[selection.selection_type]
+
+
 class BlockCreate(BaseModel):
     title: str
     coordinator_user_id: int
@@ -34,17 +58,10 @@ class BlockCreate(BaseModel):
     operator_user_ids: list[int] = []
 
     @model_validator(mode="after")
-    def validate_selection(self) -> "BlockCreate":
-        if self.selection_type == "municipality" and not (self.codice_catastale or self.administrative_unit):
-            raise ValueError("municipality selection requires codice_catastale or administrative_unit")
-        if self.selection_type == "lot" and not (
-            (self.codice_catastale or self.administrative_unit) and self.foglio
-        ):
-            raise ValueError("lot selection requires codice_catastale/administrative_unit and foglio")
-        if self.selection_type == "parcel_list" and not (self.ade_particella_ids or self.parcel_refs):
-            raise ValueError("parcel_list selection requires ade_particella_ids or parcel_refs")
-        if self.selection_type == "gis_selection" and not self.ade_particella_ids:
-            raise ValueError("gis_selection selection requires ade_particella_ids")
+    def validate_selection(self) -> BlockCreate:
+        error = _block_selection_error(self)
+        if error is not None:
+            raise ValueError(error)
         return self
 
 
@@ -111,7 +128,7 @@ class BlockSisterVisuraCompleteRequest(BaseModel):
     error_message: str | None = None
 
     @model_validator(mode="after")
-    def validate_completion(self) -> "BlockSisterVisuraCompleteRequest":
+    def validate_completion(self) -> BlockSisterVisuraCompleteRequest:
         if self.status == "downloaded" and not self.document_ref:
             raise ValueError("document_ref is required when status is downloaded")
         if self.status == "failed" and not self.error_message:
@@ -141,17 +158,10 @@ class BlockSelectionPreviewRequest(BaseModel):
     parcel_refs: list[BlockParcelRef] = []
 
     @model_validator(mode="after")
-    def validate_selection(self) -> "BlockSelectionPreviewRequest":
-        if self.selection_type == "municipality" and not (self.codice_catastale or self.administrative_unit):
-            raise ValueError("municipality selection requires codice_catastale or administrative_unit")
-        if self.selection_type == "lot" and not (
-            (self.codice_catastale or self.administrative_unit) and self.foglio
-        ):
-            raise ValueError("lot selection requires codice_catastale/administrative_unit and foglio")
-        if self.selection_type == "parcel_list" and not (self.ade_particella_ids or self.parcel_refs):
-            raise ValueError("parcel_list selection requires ade_particella_ids or parcel_refs")
-        if self.selection_type == "gis_selection" and not self.ade_particella_ids:
-            raise ValueError("gis_selection selection requires ade_particella_ids")
+    def validate_selection(self) -> BlockSelectionPreviewRequest:
+        error = _block_selection_error(self)
+        if error is not None:
+            raise ValueError(error)
         return self
 
 

@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
 from app.modules.riordino.enums import PHASE_1, PHASE_2, PhaseStatus, PracticeStatus, StepStatus
-from app.modules.riordino.models import RiordinoPractice
+from app.modules.riordino.models import RiordinoPhase, RiordinoPractice
 from app.modules.riordino.services.common import create_event, utcnow
 from app.modules.riordino.services.practice_service import create_practice
-
 
 DEMO_PRACTICES = [
     {
@@ -72,13 +73,22 @@ def _resolve_owner_user_id(db: Session, owner_user_id: int | None) -> int:
     return fallback.id
 
 
+def _complete_phase(phase: RiordinoPhase, now: datetime, actor_id: int) -> None:
+    phase.status = PhaseStatus.completed.value
+    phase.started_at = now
+    phase.completed_at = now
+    phase.approved_by = actor_id
+    for step in phase.steps:
+        if step.is_required:
+            step.status = StepStatus.done.value
+            step.started_at = now
+            step.completed_at = now
+
+
 def _apply_demo_state(db: Session, practice: RiordinoPractice, state: str, actor_id: int) -> None:
     now = utcnow()
     phase_1 = next((phase for phase in practice.phases if phase.phase_code == PHASE_1), None)
     phase_2 = next((phase for phase in practice.phases if phase.phase_code == PHASE_2), None)
-
-    if state == "draft":
-        return
 
     if state == "phase_1_in_progress" and phase_1:
         practice.status = PracticeStatus.open.value
@@ -93,23 +103,18 @@ def _apply_demo_state(db: Session, practice: RiordinoPractice, state: str, actor
         create_event(db, practice_id=practice.id, phase_id=phase_1.id, step_id=first_step.id, created_by=actor_id, event_type="step_completed")
         return
 
-    if state == "phase_2_ready" and phase_1 and phase_2:
+    if not (phase_1 and phase_2):
+        return
+
+    if state == "phase_2_ready":
         practice.status = PracticeStatus.in_review.value
         practice.opened_at = now
         practice.current_phase = PHASE_2
-        phase_1.status = PhaseStatus.completed.value
-        phase_1.started_at = now
-        phase_1.completed_at = now
-        phase_1.approved_by = actor_id
-        for step in phase_1.steps:
-            if step.is_required:
-                step.status = StepStatus.done.value
-                step.started_at = now
-                step.completed_at = now
+        _complete_phase(phase_1, now, actor_id)
         create_event(db, practice_id=practice.id, phase_id=phase_1.id, created_by=actor_id, event_type="phase_completed")
         return
 
-    if state in {"completed", "archived"} and phase_1 and phase_2:
+    if state in {"completed", "archived"}:
         practice.status = PracticeStatus.completed.value if state == "completed" else PracticeStatus.archived.value
         practice.opened_at = now
         practice.current_phase = PHASE_2
@@ -117,16 +122,8 @@ def _apply_demo_state(db: Session, practice: RiordinoPractice, state: str, actor
         if state == "archived":
             practice.archived_at = now
 
-        for phase in (phase_1, phase_2):
-            phase.status = PhaseStatus.completed.value
-            phase.started_at = now
-            phase.completed_at = now
-            phase.approved_by = actor_id
-            for step in phase.steps:
-                if step.is_required:
-                    step.status = StepStatus.done.value
-                    step.started_at = now
-                    step.completed_at = now
+        _complete_phase(phase_1, now, actor_id)
+        _complete_phase(phase_2, now, actor_id)
 
         create_event(db, practice_id=practice.id, phase_id=phase_1.id, created_by=actor_id, event_type="phase_completed")
         create_event(db, practice_id=practice.id, phase_id=phase_2.id, created_by=actor_id, event_type="phase_completed")
@@ -137,7 +134,6 @@ def _apply_demo_state(db: Session, practice: RiordinoPractice, state: str, actor
             event_type="status_changed",
             payload_json={"status": practice.status},
         )
-        return
 
 
 def ensure_demo_practices(db: Session, owner_user_id: int | None = None, created_by_user_id: int | None = None) -> dict[str, int]:

@@ -8,10 +8,24 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.riordino.enums import EventType, PHASE_1, PHASE_2, PhaseStatus, PracticeStatus, StepStatus
+from app.modules.riordino.enums import (
+    PHASE_1,
+    PHASE_2,
+    EventType,
+    PhaseStatus,
+    PracticeStatus,
+    StepStatus,
+)
 from app.modules.riordino.models import RiordinoAppeal
-from app.modules.riordino.repositories import AppealRepository, PracticeRepository, WorkflowRepository
+from app.modules.riordino.repositories import PracticeRepository, WorkflowRepository
 from app.modules.riordino.services.common import create_event, require_admin_like, utcnow
+
+
+def _get_step_or_404(repo: WorkflowRepository, practice_id: UUID, step_id: UUID):
+    step = repo.get_step(practice_id, step_id)
+    if not step:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Step not found")
+    return step
 
 
 def advance_step(
@@ -24,9 +38,7 @@ def advance_step(
     outcome_notes: str | None = None,
 ):
     repo = WorkflowRepository(db)
-    step = repo.get_step(practice_id, step_id)
-    if not step:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Step not found")
+    step = _get_step_or_404(repo, practice_id, step_id)
     if step.status not in {StepStatus.todo.value, StepStatus.in_progress.value}:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Step cannot be advanced")
     if step.is_decision and not outcome_code:
@@ -83,9 +95,7 @@ def advance_step(
 
 def skip_step(db: Session, practice_id: UUID, step_id: UUID, current_user, skip_reason: str):
     require_admin_like(current_user)
-    step = WorkflowRepository(db).get_step(practice_id, step_id)
-    if not step:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Step not found")
+    step = _get_step_or_404(WorkflowRepository(db), practice_id, step_id)
     if not skip_reason.strip():
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Skip reason is required")
     step.status = StepStatus.skipped.value
@@ -106,9 +116,7 @@ def skip_step(db: Session, practice_id: UUID, step_id: UUID, current_user, skip_
 
 def reopen_step(db: Session, practice_id: UUID, step_id: UUID, current_user):
     require_admin_like(current_user)
-    step = WorkflowRepository(db).get_step(practice_id, step_id)
-    if not step:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Step not found")
+    step = _get_step_or_404(WorkflowRepository(db), practice_id, step_id)
     if step.status != StepStatus.done.value:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only completed steps can be reopened")
     step.status = StepStatus.in_progress.value

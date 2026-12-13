@@ -34,14 +34,12 @@ def check_deadlines(db: Session) -> list[RiordinoNotification]:
     }
 
     for step in steps:
-        deadline = step.due_at
-        thresholds = DEADLINE_THRESHOLDS["default"]
-        if step.code == "F1_OSSERVAZIONI" and step.started_at:
-            deadline = step.started_at + timedelta(days=90)
-            thresholds = DEADLINE_THRESHOLDS["F1_OSSERVAZIONI"]
-        elif step.code == "F1_TRASCRIZIONE" and decree_by_practice.get(step.practice_id):
-            deadline = decree_by_practice[step.practice_id] + timedelta(days=30)
-            thresholds = DEADLINE_THRESHOLDS["F1_TRASCRIZIONE"]
+        anchor, offset_days = {
+            "F1_OSSERVAZIONI": (step.started_at, 90),
+            "F1_TRASCRIZIONE": (decree_by_practice.get(step.practice_id), 30),
+        }.get(step.code, (None, 0))
+        deadline = anchor + timedelta(days=offset_days) if anchor else step.due_at
+        thresholds = DEADLINE_THRESHOLDS[step.code if anchor else "default"]
         if not deadline or not step.owner_user_id:
             continue
         days_left = (deadline.date() - now.date()).days

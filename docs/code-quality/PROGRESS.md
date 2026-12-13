@@ -13231,3 +13231,30 @@ Organigramma frontend è stato valutato e scartato. Riportando a main `organigra
 - **Copertura:** 100% sui 6 file runtime modificati.
 - **Test e lint:** vitest completo verde con 9.539 test, `tsc` ed ESLint puliti.
 - **Testi:** nessun testo visibile nuovo.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Riordino backend
+
+È la quattordicesima tranche della campagna e la prima del backend, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `4cda6ea4` | tranche |
+| --- | --- | --- |
+| Errori nel backend Riordino | 34 | 21 |
+| Avvisi nel backend Riordino | 53 | 56 |
+| Errori totali di progetto | 1.448 | 1.435 |
+
+**Entra**
+- Il refactoring di sette file: lo schema `block` e i servizi demo seed, document, export, link, notification e workflow.
+
+**Esclusi i cambi di comportamento della campagna**
+- In `link_service.py` entra la versione del refactoring `6a630974`, precedente al fix `05ae8845`. Quel fix rispondeva 422 invece di 500 per UUID non validi o file non UTF-8 nell'import CSV delle particelle, cioè cambiava il contratto API.
+- Il test `r126` è nella stessa versione `6a630974`, e il test di route `r137` non entra.
+
+**Restano a main**
+- `block_service.py`: la versione della campagna fa crescere il file legacy da 829 a 832 righe (`legacy_file_metric_regression`).
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 7 file runtime modificati.
+- **Test:** suite backend completa in 8 shard verde, salvo tre fallimenti presenti anche su main: `test_unnotified_policy_migration`, `test_inaz_hr_query_worker::test_hr_login_uses_only_saved_credential` e `test_presenze_team_organization_postgres`.
+- **Stile:** il ratchet di stile Python è passato.
+- **Graphify:** `make graphify-riordino-code` aggiornato.
