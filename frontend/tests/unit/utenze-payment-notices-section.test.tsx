@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { UtenzePaymentNoticesSection } from "@/components/utenze/utenze-payment-notices-section";
@@ -480,5 +480,110 @@ describe("UtenzePaymentNoticesSection", () => {
     await act(async () => {
       await Promise.resolve();
     });
+  });
+
+  async function waitForNoticesLoaded() {
+    await waitFor(() => {
+      expect(screen.queryByText("Caricamento avvisi in corso.")).not.toBeInTheDocument();
+    });
+  }
+
+  function noticeArticle(sourceNoticeId: string): HTMLElement {
+    const article = screen.getByText(`Avviso ${sourceNoticeId}`).closest("article");
+    expect(article).not.toBeNull();
+    return article as HTMLElement;
+  }
+
+  function expectNoticeSpacing(article: HTMLElement, spacing: "mt-3" | "mt-4") {
+    expect(within(article).getByText(/^Carico:/).parentElement).toHaveClass(spacing, "grid", "gap-2", "text-xs", "text-gray-600", "md:grid-cols-3");
+    expect(within(article).getByText("Rateizzazione inCASS").closest("div.border-amber-200")?.className).toBe(
+      `${spacing} rounded-2xl border border-amber-200 bg-amber-50/70 p-3`,
+    );
+    expect(within(article).getByText(/^Sync /).parentElement?.className).toBe(`${spacing} flex flex-wrap items-center justify-between gap-3`);
+    expect(article.querySelector("details")?.className).toBe(`${spacing} rounded-2xl border border-gray-100 bg-gray-50/80 p-3`);
+  }
+
+  function expectStatsGrid() {
+    expect(screen.getByText("Con stato pagato").closest("div.grid.gap-3")?.className).toBe("grid gap-3 md:grid-cols-3");
+  }
+
+  test("characterizes payment badges, sync header and spacing in the full layout", async () => {
+    const syncedAt = "2026-05-27T11:42:04Z";
+    getUtenzeSubjectPaymentNotices.mockResolvedValue([
+      buildNotice({
+        source_notice_id: "BADGE-PAID",
+        payment_status: "paid",
+        importo_rateizzato: "120.00",
+        importo_carico: "100.00",
+        detail_info_text: "Nota libera pagata",
+        synced_at: syncedAt,
+      }),
+      buildNotice({ source_notice_id: "BADGE-PARTIAL", payment_status: "partial", synced_at: null }),
+      buildNotice({ source_notice_id: "BADGE-UNPAID", payment_status: "unpaid", synced_at: null }),
+    ]);
+
+    render(<UtenzePaymentNoticesSection subjectId="subject-1" token="token" />);
+
+    expect(await screen.findByText("Avviso BADGE-PAID")).toBeInTheDocument();
+    await waitForNoticesLoaded();
+
+    expect(within(noticeArticle("BADGE-PAID")).getByText("Pagato").className).toBe(
+      "rounded-full px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700",
+    );
+    expect(within(noticeArticle("BADGE-PARTIAL")).getByText("Parziale").className).toBe(
+      "rounded-full px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800",
+    );
+    expect(within(noticeArticle("BADGE-UNPAID")).getByText("Non pagato").className).toBe(
+      "rounded-full px-2.5 py-1 text-xs font-semibold bg-rose-50 text-rose-700",
+    );
+    expect(screen.getByText(`Ultima sync: ${new Date(syncedAt).toLocaleString("it-IT")}`)).toBeInTheDocument();
+    expect(screen.getByText("3 avvisoi presenti per il soggetto.")).toBeInTheDocument();
+    expect(noticeArticle("BADGE-PAID")).toHaveClass("px-4", "py-4");
+    expectNoticeSpacing(noticeArticle("BADGE-PAID"), "mt-4");
+    expectStatsGrid();
+  });
+
+  test("characterizes sync header, singular count and spacing in the compact layout", async () => {
+    const syncedAt = "2026-02-03T08:05:09Z";
+    getUtenzeSubjectPaymentNotices.mockResolvedValue([
+      buildNotice({
+        source_notice_id: "COMPACT-ONE",
+        payment_status: "unpaid",
+        importo_rateizzato: "50.00",
+        detail_info_text: "Nota libera compatta",
+        synced_at: syncedAt,
+      }),
+    ]);
+
+    render(<UtenzePaymentNoticesSection subjectId="subject-1" token="token" compact />);
+
+    expect(await screen.findByText("Avviso COMPACT-ONE")).toBeInTheDocument();
+    await waitForNoticesLoaded();
+
+    expect(screen.getByText(`Ultima sync: ${new Date(syncedAt).toLocaleString("it-IT")}`).tagName).toBe("P");
+    expect(screen.getByText("1 avviso").tagName).toBe("P");
+    expect(within(noticeArticle("COMPACT-ONE")).getByText("Non pagato").className).toBe(
+      "rounded-full px-2.5 py-1 text-xs font-semibold bg-rose-50 text-rose-700",
+    );
+    expect(noticeArticle("COMPACT-ONE")).toHaveClass("px-4", "py-3");
+    expectNoticeSpacing(noticeArticle("COMPACT-ONE"), "mt-3");
+    expectStatsGrid();
+  });
+
+  test.each([
+    { compact: true, countText: "0 avvisoi" },
+    { compact: false, countText: "0 avvisoi presenti per il soggetto." },
+  ])("characterizes the sync placeholder without notices (compact=$compact)", async ({ compact, countText }) => {
+    getUtenzeSubjectPaymentNotices.mockResolvedValue([]);
+
+    render(<UtenzePaymentNoticesSection subjectId="subject-1" token="token" compact={compact} />);
+
+    expect(await screen.findByText(/Nessun avviso inCASS sincronizzato/)).toBeInTheDocument();
+    await waitForNoticesLoaded();
+
+    expect(screen.getByText("Sync disponibile")).toBeInTheDocument();
+    expect(screen.getByText(countText)).toBeInTheDocument();
+    expect(screen.queryByText(/^Ultima sync:/)).not.toBeInTheDocument();
+    expectStatsGrid();
   });
 });

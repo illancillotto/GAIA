@@ -237,7 +237,7 @@ describe("R22 mounted NAS import orchestration", () => {
     await screen.findByText(importMessage);
     expect(api.getUtenzeSubject.mock.calls).toEqual([["campaign-token", "subject-1"], ["campaign-token", "subject-1"]]);
     expect(api.getUtenzeSubjectNasImportStatus.mock.calls).toEqual(Array.from({ length: 3 }, () => ["campaign-token", "subject-1"]));
-    expect(screen.getByText("Sola lettura")).toBeInTheDocument();
+    expect(await screen.findByText("Sola lettura")).toBeInTheDocument();
     expect(pathInput()).toHaveValue("");
     expect(headerImport()).toBeEnabled();
   });
@@ -441,7 +441,7 @@ describe("R22 mounted path payload and completion", () => {
     expect(api.updateUtenzeSubject.mock.calls).toEqual([["campaign-token", "subject-1", {
       nas_folder_path: "/archive/R/first", nas_folder_letter: expectedLetter,
     }]]);
-    expect(screen.getByText("Sola lettura")).toBeInTheDocument();
+    expect(await screen.findByText("Sola lettura")).toBeInTheDocument();
     expect(api.getUtenzeSubject).toHaveBeenCalledTimes(1);
     expect(api.getUtenzeSubjectNasImportStatus).toHaveBeenCalledTimes(3);
   });
