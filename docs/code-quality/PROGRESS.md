@@ -13184,3 +13184,26 @@ Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a q
 - **Testi:** nessun testo visibile nuovo.
 
 Organigramma frontend è stato valutato e scartato. Riportando a main `organigramma-workspace.tsx`, che ha un'identità ambigua di `useEffect[0]<callback>`, tutti i file estratti restano orfani.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Gaia (Attività utenti) frontend
+
+È la dodicesima tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `d47a44a3` | tranche |
+| --- | --- | --- |
+| Errori nel frontend `app/gaia` | 14 | 11 |
+| Errori totali di progetto | 1.458 | 1.455 |
+
+**Entra**
+- La pagina Attività utenti, divisa in sezioni.
+
+**Non entrano**
+- `organigramma/mockup`: la campagna elimina la route, ed è un cambio funzionale.
+- Sei estrazioni per Cruscotto operatori, Componenti modulo e celle della tabella utenti, con il loro test. Erano già prive di utilizzatori nell'integrazione: lì il merge di main ha portato la nuova interfaccia di dicembre (PR 88/93/95), che non le importa.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 3 file runtime modificati.
+- **Test e lint:** vitest completo verde con 9.537 test, `tsc` ed ESLint puliti.
+- **Testi:** nessun testo visibile nuovo.
+- **Main dopo l'integrazione:** su main, dopo il punto di integrazione `6153f2bf`, ci sono solo i commit della campagna. Nessuna modifica concorrente è stata sovrascritta dalle tranche.
