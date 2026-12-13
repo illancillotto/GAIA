@@ -6,8 +6,6 @@ from datetime import date
 from app.modules.elaborazioni.bonifica_oristanese.apps.client import BonificaDatatableClient
 from app.modules.elaborazioni.bonifica_oristanese.apps.registry import get_bonifica_app
 from app.modules.elaborazioni.bonifica_oristanese.parsers import clean_html_text
-from app.modules.elaborazioni.bonifica_oristanese.session import BonificaOristaneseSessionManager
-
 
 REPORTS_APP = get_bonifica_app("reports")
 
@@ -28,17 +26,18 @@ class BonificaReportRow:
     assigned_responsibles: str | None
 
 
-class BonificaReportsClient(BonificaDatatableClient):
-    def __init__(self, session_manager: BonificaOristaneseSessionManager) -> None:
-        super().__init__(session_manager)
+def _optional_text(value: object) -> str | None:
+    return clean_html_text(value) or None
 
+
+class BonificaReportsClient(BonificaDatatableClient):
     async def fetch_reports(
         self,
         *,
         date_from: date,
         date_to: date,
     ) -> tuple[list[BonificaReportRow], int]:
-        rows, total = await self.fetch_all_datatable_rows(
+        rows, _total = await self.fetch_all_datatable_rows(
             REPORTS_APP.list_path,
             columns_count=REPORTS_APP.columns_count,
             page_size=250,
@@ -67,15 +66,15 @@ class BonificaReportsClient(BonificaDatatableClient):
                     external_code=external_code,
                     report_type_name=clean_html_text(row[1]),
                     urgent=clean_html_text(row[2]).lower() == "si",
-                    description=clean_html_text(row[3]) or None,
-                    reporter_name=clean_html_text(row[4]) or None,
-                    area_code=clean_html_text(row[5]) or None,
-                    created_at_text=clean_html_text(row[6]) or None,
-                    latitude_text=clean_html_text(row[7]) or None,
-                    longitude_text=clean_html_text(row[8]) or None,
+                    description=_optional_text(row[3]),
+                    reporter_name=_optional_text(row[4]),
+                    area_code=_optional_text(row[5]),
+                    created_at_text=_optional_text(row[6]),
+                    latitude_text=_optional_text(row[7]),
+                    longitude_text=_optional_text(row[8]),
                     archived=clean_html_text(row[15]).lower() == "si",
-                    status_text=clean_html_text(row[17]) or None,
-                    assigned_responsibles=clean_html_text(row[18]) or None,
+                    status_text=_optional_text(row[17]),
+                    assigned_responsibles=_optional_text(row[18]),
                 )
             )
         return parsed, len(parsed)

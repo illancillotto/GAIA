@@ -1,15 +1,14 @@
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass
 from datetime import date, datetime
-import zlib
 
 from app.modules.elaborazioni.bonifica_oristanese.apps.client import BonificaDatatableClient
 from app.modules.elaborazioni.bonifica_oristanese.apps.registry import get_bonifica_app
 from app.modules.elaborazioni.bonifica_oristanese.parsers import clean_html_text
 from app.modules.elaborazioni.bonifica_oristanese.session import BonificaOristaneseSessionManager
 from app.modules.operazioni.services.parsing import parse_italian_datetime
-
 
 WAREHOUSE_APP = get_bonifica_app("warehouse_requests")
 
@@ -66,27 +65,19 @@ class BonificaWarehouseRequestsClient(BonificaDatatableClient):
         for row in rows:
             if not isinstance(row, list) or len(row) < 6:
                 continue
-            report_ref = clean_html_text(row[0]) or None
-            row_key = "|".join(
-                [
-                    clean_html_text(row[0]),
-                    clean_html_text(row[1]),
-                    clean_html_text(row[2]),
-                    clean_html_text(row[3]),
-                    clean_html_text(row[4]),
-                    clean_html_text(row[5]),
-                ]
+            cells = [clean_html_text(cell) for cell in row[:6]]
+            report_ref, report_type, reported_by, requested_by, report_date, request_date = (
+                cell or None for cell in cells
             )
-            request_date = parse_italian_datetime(clean_html_text(row[5]) or None)
             parsed.append(
                 BonificaWarehouseRequestRow(
-                    wc_id=zlib.crc32(row_key.encode("utf-8")) & 0x7FFFFFFF,
+                    wc_id=zlib.crc32("|".join(cells).encode("utf-8")) & 0x7FFFFFFF,
                     wc_report_id=_to_int(report_ref),
-                    report_type=clean_html_text(row[1]) or None,
-                    reported_by=clean_html_text(row[2]) or None,
-                    requested_by=clean_html_text(row[3]) or None,
-                    report_date=parse_italian_datetime(clean_html_text(row[4]) or None),
-                    request_date=request_date,
+                    report_type=report_type,
+                    reported_by=reported_by,
+                    requested_by=requested_by,
+                    report_date=parse_italian_datetime(report_date),
+                    request_date=parse_italian_datetime(request_date),
                     archived=False,
                     status_active=True,
                 )

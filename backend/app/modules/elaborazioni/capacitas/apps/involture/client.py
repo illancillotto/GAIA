@@ -264,12 +264,9 @@ class InVoltureClient:
         response.raise_for_status()
         try:
             decoded = decode_response(response.text.strip())
-            if isinstance(decoded, list):
-                return parse_lookup_option_rows(decoded)
-            if isinstance(decoded, dict):
-                rows = decoded.get("rows", decoded.get("Rows", []))
-                if isinstance(rows, list):
-                    return parse_lookup_option_rows(rows)
+            rows = decoded.get("rows", decoded.get("Rows", [])) if isinstance(decoded, dict) else decoded
+            if isinstance(rows, list):
+                return parse_lookup_option_rows(rows)
             if isinstance(decoded, str):
                 return parse_lookup_options(decoded)
             raise ValueError(f"lookup payload type inatteso: {type(decoded).__name__}")

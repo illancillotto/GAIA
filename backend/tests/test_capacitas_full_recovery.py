@@ -522,6 +522,58 @@ async def test_certificate_seeds_all_parcels_and_rejects_invalid_keys(db, runner
 
 
 @pytest.mark.anyio
+async def test_certificate_task_payloads_order_and_fail_closed_parcels(db, runner, monkeypatch):
+    person(db)
+    subject = identity.audit_recovery_subjects(db)[0][0]
+    certificate = CapacitasTerrenoCertificato(
+        comune_label=None,
+        terreni=[
+            CapacitasCertificatoTerreno(foglio="3", particella="10"),
+            CapacitasCertificatoTerreno(foglio="4", particella="11", sub="2"),
+        ],
+    )
+    snapshot_id = uuid.uuid4()
+    sync = AsyncMock(return_value=(certificate, SimpleNamespace(id=snapshot_id)))
+    monkeypatch.setattr(service, "sync_certificato_snapshot", sync)
+    runner.manifest = MagicMock()
+    context = {"cco": "55", "fra": "31"}
+    task = make_task(subject, "04_certificates", context=context, row={"comune": "ARBOREA"})
+    assert await runner.certificates(task, subject) == {
+        "snapshot_id": str(snapshot_id),
+        "terreni": 2,
+    }
+    client = sync.await_args.args[1]
+    assert sync.await_args.args[0] is db
+    assert sync.await_args.kwargs == context
+    assert client.identifiers == subject.identifiers
+    client.archive({"cco": "55"})
+    assert list((runner.output / str(subject.subject_id)).glob("04_certificates-*.json"))
+    added = [call.args for call in runner.manifest.add.call_args_list]
+    assert [(args[1], args[2]) for args in added] == [
+        ("05_terreni", "31-3-10-0"),
+        ("05_terreni", "31-4-11-2"),
+    ]
+    first_item = added[0][3]["item"]
+    assert added[0][3]["identifiers"] == list(subject.identifiers)
+    assert (first_item["comune"], first_item["frazione_id"], first_item["sub"]) == (
+        "ARBOREA",
+        "31",
+        "",
+    )
+    certificate.comune_label = "TERRALBA"
+    runner.manifest.reset_mock()
+    await runner.certificates(task, subject)
+    assert runner.manifest.add.call_args_list[0].args[3]["item"]["comune"] == "TERRALBA"
+    certificate.terreni[1].particella = ""
+    runner.manifest.reset_mock()
+    with pytest.raises(ValueError, match=r"^Terreno nel certificato privo di foglio o particella$"):
+        await runner.certificates(task, subject)
+    assert runner.manifest.add.call_count == 1
+    certificate.terreni = []
+    assert (await runner.certificates(task, subject))["terreni"] == 0
+
+
+@pytest.mark.anyio
 async def test_terreni_and_domande_propagate_incomplete_results(db, runner, monkeypatch):
     person(db)
     subject = identity.audit_recovery_subjects(db)[0][0]
