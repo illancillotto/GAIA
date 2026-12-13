@@ -13163,3 +13163,24 @@ Gli avvisi crescono perché diverse funzioni scendono dalla soglia di errore a q
 - **Test e lint:** vitest completo verde con 9.527 test, `tsc` ed ESLint puliti.
 - **Testi:** nessun testo visibile nuovo.
 - **Test instabili:** sotto l'instrumentazione della copertura `riordino-issue-panel-r434` e `catasto-indici-anomalie-ruolo-page` falliscono a volte anche su main. La misura è stata ripetuta con `--retry=2`.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche NAS Control frontend
+
+È l'undicesima tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `64056d5a` | tranche |
+| --- | --- | --- |
+| Errori nel frontend NAS Control | 20 | 0 |
+| Avvisi nel frontend NAS Control | 12 | 41 |
+| Errori totali di progetto | 1.478 | 1.458 |
+
+**Entra**
+- Il refactoring dei 15 file del modulo NAS Control, senza esclusioni.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 15 file runtime modificati.
+- **Test e lint:** vitest completo verde con 9.529 test, `tsc` ed ESLint puliti.
+- **Testi:** nessun testo visibile nuovo.
+
+Organigramma frontend è stato valutato e scartato. Riportando a main `organigramma-workspace.tsx`, che ha un'identità ambigua di `useEffect[0]<callback>`, tutti i file estratti restano orfani.
