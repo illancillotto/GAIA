@@ -13207,3 +13207,27 @@ Organigramma frontend è stato valutato e scartato. Riportando a main `organigra
 - **Test e lint:** vitest completo verde con 9.537 test, `tsc` ed ESLint puliti.
 - **Testi:** nessun testo visibile nuovo.
 - **Main dopo l'integrazione:** su main, dopo il punto di integrazione `6153f2bf`, ci sono solo i commit della campagna. Nessuna modifica concorrente è stata sovrascritta dalle tranche.
+
+### 2026-12-13 — campagna ottobre-novembre in main: tranche Area personale (`/me`) frontend
+
+È la tredicesima tranche della campagna, presa dal ramo `integrate/complessita-campagna-main`.
+
+| Misura (tool di main) | main `f411ee1a` | tranche |
+| --- | --- | --- |
+| Errori nel frontend `app/me` | 15 | 8 |
+| Errori totali di progetto | 1.455 | 1.448 |
+
+**Entrano**
+- Richiesta straordinari, divisa in hook di periodo, pannello delle bozze e scheda del modulo.
+- Calendario presenze personale, con la cella del giorno estratta.
+- Restano invariate le chiamate di anteprima e di scarico del modulo straordinari (`record_id`, `motivation`, mese). Sono solo letture: non scrivono su Presenze né su GaTe.
+
+**Restano a main**
+- `me-page-content.tsx`, per un'identità ambigua di `useEffect[0]<callback>`. Il fix di comportamento della campagna che contiene (`5187c212`, scarta i caricamenti di periodo superati) non entra.
+- I file estratti solo per `me-page-content.tsx` non entrano, e nemmeno i relativi test.
+
+**Verifiche**
+- **Ratchet:** nessun finding e nessuna ambiguità.
+- **Copertura:** 100% sui 6 file runtime modificati.
+- **Test e lint:** vitest completo verde con 9.539 test, `tsc` ed ESLint puliti.
+- **Testi:** nessun testo visibile nuovo.
