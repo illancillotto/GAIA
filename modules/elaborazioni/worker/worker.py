@@ -68,7 +68,7 @@ from app.services.elaborazioni_batches import (
     RELEASE_REQUESTED_MESSAGE,
     RELEASE_REQUESTED_OPERATION,
 )
-from app.services.elaborazioni_capacitas import has_available_credential
+from app.services.elaborazioni_capacitas import capacitas_job_wait_reason, has_available_credential
 from app.services.elaborazioni_capacitas_anagrafica_history import (
     expire_stale_anagrafica_history_jobs,
     prepare_anagrafica_history_jobs_for_recovery,
@@ -458,8 +458,8 @@ class CatastoWorker:
                     changed = True
                 continue
             credential_id = self._capacitas_job_credential_id(job)
-            if not has_available_credential(db, credential_id):
-                message = "In attesa di una credenziale Capacitas disponibile"
+            message = capacitas_job_wait_reason(job_kind, has_available_credential(db, credential_id))
+            if message:
                 if job.error_detail != message:
                     job.error_detail = message
                     changed = True

@@ -8,6 +8,7 @@ import signal
 from contextlib import suppress
 
 from app.core.config import settings
+from app.modules.elaborazioni.capacitas.apps.pause import is_capacitas_app_paused
 from app.services.capacitas_ruoli_export import (
     GROUP_FOLDERS,
     export_is_due,
@@ -38,8 +39,13 @@ def install_signal_handlers(stop_requested: asyncio.Event) -> None:
         loop.add_signal_handler(signame, stop_requested.set)
 
 
+def export_allowed(group: str) -> bool:
+    # A paused portal (CAPACITAS_PAUSED_APPS) is never contacted, even with exports enabled.
+    return settings.capacitas_ruoli_export_enabled and not is_capacitas_app_paused(group)
+
+
 async def run_if_due(group: str) -> None:
-    if not settings.capacitas_ruoli_export_enabled:
+    if not export_allowed(group):
         return
     if not export_is_due(group, utc_now()):
         return

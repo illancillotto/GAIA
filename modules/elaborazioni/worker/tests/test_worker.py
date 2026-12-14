@@ -146,7 +146,7 @@ _stub_module(
     expire_stale_domande_irrigue_sync_jobs=lambda _db: None,
     prepare_domande_irrigue_sync_jobs_for_recovery=lambda _db: [],
 )
-_stub_module("app.services.elaborazioni_capacitas", has_available_credential=lambda _db, _credential_id=None: True)
+_stub_module("app.services.elaborazioni_capacitas", has_available_credential=lambda _db, _credential_id=None: True, capacitas_job_wait_reason=lambda _kind, available: None if available else "In attesa di una credenziale Capacitas disponibile")
 _stub_module(
     "app.services.elaborazioni_capacitas_incass",
     expire_stale_incass_sync_jobs=lambda _db: None,
