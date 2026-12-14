@@ -439,6 +439,28 @@ gli atti importati in due tempi: 2675 spedizioni, 2661 registrate e 14 da
 abbinare; 4807 file, 4725 abbinati (2957 PDF di atti e 1768 cartoline) e 82 da
 abbinare; 3079 cartoline di altri invii escluse. 252 spedizioni senza numero.
 
+#### Le Raccomandate Degli Atti 2023 Nella Pagina Raccomandate
+
+La pagina **Raccomandate Poste Online** (`/ruolo/raccomandate`) mostra anche le
+raccomandate degli Atti 2023, in sola lettura, sotto l'archivio Posta Online. Il
+filtro **Origine** (Tutte, Posta Online, Atti 2023; predefinito Tutte) sceglie
+quali elenchi vedere e ogni riga ha l'etichetta dell'origine.
+
+- Fonte: i tentativi `atti_2023_invii` del registro, con il nominativo della
+  distinta (o il primo destinatario dell'atto), numero e codice fiscale dell'atto,
+  data della distinta, codice raccomandata, PDF dell'atto e cartolina (`atti_2023_file`)
+  e stato della notifica del registro (`da_verificare` se non ancora valutata).
+- API: `GET /ruolo/tributi/raccomandate/atti-2023` (ricerca `q` da 3 caratteri su
+  nominativo, raccomandata, numero e codice fiscale dell'atto; `page`, `page_size`
+  fino a 100) e `GET /ruolo/tributi/raccomandate/atti-2023/summary` (totale, con
+  cartolina, notifiche perfezionate). Sezione `ruolo.tributi.view`.
+- I PDF si aprono con `GET /{documento}/evidenze/{evidenza}/file` del registro.
+  **Apri nel registro** porta a `/ruolo/tributi/registro-avvisi?documento={id}`.
+- I contatori degli atti sono separati: le associazioni, le anomalie e il filtro
+  **Solo anomalie Posta Online** riguardano solo l'archivio Posta Online.
+- Nessuna tabella o migration e nessun abbinamento nuovo: collegamenti, cartoline
+  da abbinare e notifica si gestiscono nel registro come sopra.
+
 ### Poste E Riconciliazione
 
 Lo snapshot JSON conserva tutte le colonne e il raw payload della riga Poste.

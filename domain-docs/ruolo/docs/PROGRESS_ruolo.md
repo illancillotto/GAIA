@@ -1,5 +1,16 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Raccomandate degli Atti 2023 nella pagina Raccomandate — 14 dicembre 2026
+
+- In `/ruolo/raccomandate` compaiono anche le 2.661 raccomandate degli Atti 2023 (distinte
+  cartacee di ottobre-novembre 2023), in sola lettura, con l'etichetta **Origine** e il
+  filtro per origine (predefinito: tutte).
+- Per ogni raccomandata: destinatario, codice fiscale, data e distinta, codice, atto con
+  link al registro, PDF dell'atto e cartolina apribili dal NAS, stato della notifica.
+- Contatori degli atti separati da quelli Posta Online; **Solo anomalie** vale solo per
+  Posta Online. Nessuna migration, nessun abbinamento automatico nuovo.
+  Dettagli in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
+
 ## Avvisi morosi — 11 dicembre 2026
 
 - Nuova pagina `/ruolo/morosi`: contribuenti con avvisi ordinari scaduti e non pagati,

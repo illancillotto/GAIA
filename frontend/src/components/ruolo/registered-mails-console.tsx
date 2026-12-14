@@ -12,6 +12,7 @@ import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 import type { RegisteredMailSummary } from "@/types/registered-mail-category";
 import type { RuoloTributiRegisteredMailListResponse, RuoloTributiRegisteredMailResponse } from "@/types/ruolo";
 import { RegisteredMailAssociationModal } from "./registered-mail-association-modal";
+import { OriginBadge, RegisteredMailAtti } from "./registered-mail-atti";
 import { RegisteredMailCards } from "./registered-mail-cards";
 import { isAnomaly, RegisteredMailCategoryControls } from "./registered-mail-category-action";
 import {
@@ -151,17 +152,24 @@ function RegisteredMailSummary({ response, summary }: { response: RuoloTributiRe
   );
 }
 
+function RecipientCell({ mail }: { mail: RuoloTributiRegisteredMailResponse }) {
+  return (
+    <td className="max-w-[320px] px-4 py-3">
+      <p className="font-medium text-gray-900">{mail.recipient_name ?? mail.shipment_name ?? "Destinatario non letto"}</p>
+      <p className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500">
+        {mail.recipient_address ?? "-"} {mail.recipient_city ? `· ${mail.recipient_city}` : ""}
+      </p>
+    </td>
+  );
+}
+
 type RegisteredMailRowProps = AssociationActionProps & { token: string | null; onChanged: () => void };
 
 function RegisteredMailRow({ canEdit, mail, onChanged, onOpen, token }: RegisteredMailRowProps) {
   return (
     <tr className={isAnomaly(mail) ? "bg-amber-50/35" : undefined}>
-      <td className="max-w-[320px] px-4 py-3">
-        <p className="font-medium text-gray-900">{mail.recipient_name ?? mail.shipment_name ?? "Destinatario non letto"}</p>
-        <p className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500">
-          {mail.recipient_address ?? "-"} {mail.recipient_city ? `· ${mail.recipient_city}` : ""}
-        </p>
-      </td>
+      <td className="px-4 py-3"><OriginBadge origin="posta_online" /></td>
+      <RecipientCell mail={mail} />
       <td className="px-4 py-3 text-gray-600">
         <p>{formatDate(mail.sent_at)}</p>
         <p className="mt-1 text-xs text-gray-500">Tracking {mail.tracking_number ?? "-"}</p>
@@ -191,6 +199,69 @@ function RegisteredMailRow({ canEdit, mail, onChanged, onOpen, token }: Register
         )}
       </td>
     </tr>
+  );
+}
+
+type PostaOnlineResultsProps = {
+  canEdit: boolean;
+  error: string | null;
+  loading: boolean;
+  onChanged: () => void;
+  onOpen: (mail: RuoloTributiRegisteredMailResponse) => void;
+  onPage: (page: number) => void;
+  page: number;
+  response: RuoloTributiRegisteredMailListResponse;
+  token: string | null;
+};
+
+/** Posta Online archive: the only list with matching, anomalies and manual associations. */
+function PostaOnlineResults({ canEdit, error, loading, onChanged, onOpen, onPage, page, response, token }: PostaOnlineResultsProps) {
+  const canGoBack = page > 1;
+  const canGoForward = page * response.page_size < response.total;
+  return (
+    <>
+      {error ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+      ) : loading ? (
+        <p className="text-sm text-gray-400">Caricamento raccomandate...</p>
+      ) : response.items.length === 0 ? (
+        <EmptyState icon={DocumentIcon} title="Nessuna raccomandata trovata" description="Modifica filtri o disattiva Solo anomalie." />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-gray-200 text-sm">
+            <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+              <tr>
+                <th className="px-4 py-3">Origine</th>
+                <th className="px-4 py-3">Destinatario</th>
+                <th className="px-4 py-3">Spedizione</th>
+                <th className="px-4 py-3">Matching</th>
+                <th className="px-4 py-3">Recupero</th>
+                <th className="px-4 py-3">Avviso</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {response.items.map((item) => (
+                <RegisteredMailRow canEdit={canEdit} key={item.id} mail={item} onChanged={onChanged} onOpen={onOpen} token={token} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1eb] pt-4">
+        <p className="text-xs text-gray-500">
+          Pagina {response.page} · {response.items.length} elementi mostrati su {response.total}
+        </p>
+        <div className="flex gap-2">
+          <button className="btn-secondary" disabled={!canGoBack || loading} onClick={() => onPage(page - 1)} type="button">
+            Raccomandate precedente
+          </button>
+          <button className="btn-secondary" disabled={!canGoForward || loading} onClick={() => onPage(page + 1)} type="button">
+            Raccomandate successiva
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -230,9 +301,6 @@ export function RegisteredMailsConsole({ className = "", token, canEdit = false 
     return () => window.clearTimeout(handle);
   }, [loadData]);
 
-  const canGoBack = page > 1;
-  const canGoForward = page * response.page_size < response.total;
-
   function updateFilters(changes: Partial<RegisteredMailFilterState>): void {
     setFilters({ ...filters, ...changes });
   }
@@ -268,46 +336,13 @@ export function RegisteredMailsConsole({ className = "", token, canEdit = false 
 
         <RegisteredMailSummary response={response} summary={summary} />
 
-        {error ? (
-          <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
-        ) : loading ? (
-          <p className="text-sm text-gray-400">Caricamento raccomandate...</p>
-        ) : response.items.length === 0 ? (
-          <EmptyState icon={DocumentIcon} title="Nessuna raccomandata trovata" description="Modifica filtri o disattiva Solo anomalie." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 text-sm">
-              <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
-                <tr>
-                  <th className="px-4 py-3">Destinatario</th>
-                  <th className="px-4 py-3">Spedizione</th>
-                  <th className="px-4 py-3">Matching</th>
-                  <th className="px-4 py-3">Recupero</th>
-                  <th className="px-4 py-3">Avviso</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {response.items.map((item) => (
-                  <RegisteredMailRow canEdit={canEdit} key={item.id} mail={item} onChanged={() => void loadData(page)} onOpen={association.open} token={accessToken} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {filters.origin !== "atti_2023" && (
+          <PostaOnlineResults
+            canEdit={canEdit} error={error} loading={loading} onChanged={() => void loadData(page)}
+            onOpen={association.open} onPage={goToPage} page={page} response={response} token={accessToken}
+          />
         )}
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1eb] pt-4">
-          <p className="text-xs text-gray-500">
-            Pagina {response.page} · {response.items.length} elementi mostrati su {response.total}
-          </p>
-          <div className="flex gap-2">
-            <button className="btn-secondary" disabled={!canGoBack || loading} onClick={() => goToPage(page - 1)} type="button">
-              Raccomandate precedente
-            </button>
-            <button className="btn-secondary" disabled={!canGoForward || loading} onClick={() => goToPage(page + 1)} type="button">
-              Raccomandate successiva
-            </button>
-          </div>
-        </div>
+        {filters.origin !== "posta_online" && <RegisteredMailAtti query={filters.query} token={accessToken} />}
       </div>
       <AssociationDialog association={association} token={accessToken} onSaved={() => void loadData(page)} />
     </section>

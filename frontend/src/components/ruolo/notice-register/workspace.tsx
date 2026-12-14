@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 import type { RegisterView } from "@/types/notice-register";
@@ -14,7 +15,7 @@ const VIEWS = { tutti: "Tutti gli avvisi", anomalie: "Anomalie", affidamenti: "A
 
 function RegisterWorkspace({ token, canEdit }: { token: string; canEdit: boolean }) {
   const [view, setView] = useState<RegisterView | "importazioni">("tutti");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(useSearchParams().get("documento"));
   const [creating, setCreating] = useState(false);
   function back() { setSelected(null); setCreating(false); }
   return <div className="space-y-5">

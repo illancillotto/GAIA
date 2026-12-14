@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   checkRegisteredMailReferences: vi.fn(),
   updateTributiRegisteredMailAssociation: vi.fn(),
   updateRegisteredMailCategory: vi.fn(),
+  listAttiRegisteredMails: vi.fn(),
+  getAttiRegisteredMailSummary: vi.fn(),
   useSessionBootstrap: vi.fn(),
 }));
 
@@ -32,6 +34,8 @@ vi.mock("@/lib/registered-mail-api", () => ({
   checkRegisteredMailReferences: mocks.checkRegisteredMailReferences,
   updateTributiRegisteredMailAssociation: mocks.updateTributiRegisteredMailAssociation,
   updateRegisteredMailCategory: mocks.updateRegisteredMailCategory,
+  listAttiRegisteredMails: mocks.listAttiRegisteredMails,
+  getAttiRegisteredMailSummary: mocks.getAttiRegisteredMailSummary,
 }));
 
 vi.mock("@/lib/use-session-bootstrap", () => ({
@@ -116,6 +120,8 @@ describe("RegisteredMailsConsole", () => {
     mocks.getRegisteredMailCampaignPreview.mockResolvedValue({ campaign: "historical_poste_2022_2023", created_before: "", expected_years: [2022, 2023], read_only: true, total: 0, counts: {}, items: [] });
     mocks.getTributiRegisteredMailSummary.mockResolvedValue({ total: 2307, associated: 113, anomalies: 2194 });
     mocks.updateTributiRegisteredMailAssociation.mockReset();
+    mocks.listAttiRegisteredMails.mockReset().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 });
+    mocks.getAttiRegisteredMailSummary.mockReset().mockResolvedValue({ total: 0, with_card: 0, notified: 0 });
     mocks.useSessionBootstrap.mockReset();
     mocks.getStoredAccessToken.mockReturnValue("token");
     mocks.useSessionBootstrap.mockReturnValue({
@@ -214,7 +220,7 @@ describe("RegisteredMailsConsole", () => {
     });
     fireEvent.change(screen.getByDisplayValue("Tutti i match"), { target: { value: "ambiguous" } });
     fireEvent.change(screen.getByDisplayValue("Tutti recuperi"), { target: { value: "not_applicable" } });
-    fireEvent.click(screen.getByLabelText("Solo anomalie"));
+    fireEvent.click(screen.getByLabelText("Solo anomalie Posta Online"));
     await flushDebounce();
     expect(mocks.listTributiRegisteredMails).toHaveBeenLastCalledWith(
       "token",

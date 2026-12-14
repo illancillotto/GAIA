@@ -26,6 +26,9 @@ from app.modules.ruolo.routes.poste_dispatch_routes import router as poste_dispa
 from app.modules.ruolo.routes.pratiche_routes import router as pratiche_router
 from app.modules.ruolo.routes.query_routes import catasto_router as catasto_router
 from app.modules.ruolo.routes.query_routes import router as query_router
+from app.modules.ruolo.routes.registered_mail_atti_routes import (
+    router as registered_mail_atti_router,
+)
 from app.modules.ruolo.routes.registered_mail_document_routes import (
     router as registered_mail_document_router,
 )
@@ -61,6 +64,7 @@ router.include_router(notice_files_router)
 router.include_router(notice_register_router)
 router.include_router(morosi_router)
 router.include_router(registered_mail_router)
+router.include_router(registered_mail_atti_router)
 router.include_router(registered_mail_document_router)
 router.include_router(solleciti_workspace_router)
 router.include_router(scarichi_router)

@@ -9,6 +9,7 @@ import type {
   RuoloTributiRegisteredMailResponse,
 } from "@/types/ruolo";
 import type { RegisteredMailCampaignPreview, RegisteredMailReviewEvidence } from "@/types/registered-mail-campaign";
+import type { AttiMailList, AttiMailSummary } from "@/types/registered-mail-atti";
 
 export async function getRegisteredMailCampaignPreview(token: string, createdBefore: string): Promise<RegisteredMailCampaignPreview> {
   return request<RegisteredMailCampaignPreview>(`/ruolo/tributi/raccomandate/campaign-preview?created_before=${encodeURIComponent(createdBefore)}`, {
@@ -53,4 +54,19 @@ export async function updateRegisteredMailCategory(
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
   });
+}
+
+const ATTI_2023 = "/ruolo/tributi/raccomandate/atti-2023";
+
+/** Read-only letters of the 2023 acts: the search starts from the third character. */
+export async function listAttiRegisteredMails(
+  token: string, params: { q?: string; page: number; page_size: number },
+): Promise<AttiMailList> {
+  const qs = new URLSearchParams({ page: String(params.page), page_size: String(params.page_size) });
+  if (params.q) qs.set("q", params.q);
+  return request<AttiMailList>(`${ATTI_2023}?${qs}`, { headers: { Authorization: `Bearer ${token}` } });
+}
+
+export async function getAttiRegisteredMailSummary(token: string): Promise<AttiMailSummary> {
+  return request<AttiMailSummary>(`${ATTI_2023}/summary`, { headers: { Authorization: `Bearer ${token}` } });
 }

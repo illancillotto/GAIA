@@ -97,6 +97,16 @@ describe("registro avvisi workspace", () => {
     } finally { route.params = new URLSearchParams(); }
   });
 
+  it("opens the document requested from the registered mails page", async () => {
+    route.params = new URLSearchParams(`documento=${document.id}`);
+    try {
+      render(<NoticeRegisterPage />);
+      await screen.findByRole("heading", { name: "CUM-2022-2023" });
+      fireEvent.click(screen.getByRole("button", { name: "Torna al registro" }));
+      await screen.findByRole("button", { name: "Apri CUM-2022-2023" });
+    } finally { route.params = new URLSearchParams(); }
+  });
+
   it("exposes navigation and read-only views without import/send controls", async () => {
     auth.useSession.mockReturnValue(session({ grantedSectionKeys: ["ruolo.tributi.view"] }));
     render(<NoticeRegisterPage />);
