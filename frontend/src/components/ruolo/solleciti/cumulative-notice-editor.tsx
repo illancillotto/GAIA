@@ -8,7 +8,7 @@ import { HolderLink, needsHolder } from "./holder-link";
 import { NOTICE_FIELD, NOTICE_PANEL, NoticeError, NoticePanel, noticeMoney } from "./notice-edit-ui";
 import { NoticeRoleOptions, type NoticeRole } from "./notice-role-options";
 import { NoticeRecipientPicker, type NoticeRecipient } from "./notice-recipient-picker";
-import { CUMULATIVE_API, NoticeSourcePicker, cumulativeHeaders, type NoticeSource } from "./notice-source-picker";
+import { CUMULATIVE_API, NoticeSourcePicker, cumulativeHeaders, type NoticeSource, type NoticeSourcePosition } from "./notice-source-picker";
 
 type Qualification = NoticeRole | "";
 
@@ -44,20 +44,33 @@ function CumulativeSelection({ token, selected, hidden, onChange, onDraft }: {
   onChange: (value: NoticeSource[]) => void;
   onDraft: (value: Draft) => void;
 }) {
+  const [includeSurcharges, setIncludeSurcharges] = useState(true);
   return <section hidden={hidden} aria-label="Avviso cumulativo">
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
       <div className="grid min-w-0 gap-5">
         <NoticeSourcePicker token={token} selected={selected} onChange={onChange} />
-        <CumulativeRecipients token={token} sources={selected} onDraft={onDraft} />
+        <CumulativeRecipients token={token} sources={selected} includeSurcharges={includeSurcharges} onDraft={onDraft} />
       </div>
-      <CumulativeSubtotal sources={selected} />
+      <CumulativeSubtotal sources={selected} includeSurcharges={includeSurcharges} onIncludeSurcharges={setIncludeSurcharges} />
     </div>
   </section>;
 }
 
-function CumulativeSubtotal({ sources }: { sources: NoticeSource[] }) {
+/** Residual of a position in cents; without surcharges the backend leaves out surcharge and interest. */
+export function positionCents(position: NoticeSourcePosition, includeSurcharges: boolean): number {
+  const saldo = Math.round(Number(position.saldo_amount) * 100);
+  if (includeSurcharges) return saldo;
+  const waived = Math.round((Number(position.surcharge_amount ?? 0) + Number(position.interest_amount ?? 0)) * 100);
+  return Math.max(saldo - waived, 0);
+}
+
+function CumulativeSubtotal({ sources, includeSurcharges, onIncludeSurcharges }: {
+  sources: NoticeSource[];
+  includeSurcharges: boolean;
+  onIncludeSurcharges: (value: boolean) => void;
+}) {
   const positions = sources.flatMap(source => source.positions);
-  const cents = positions.reduce((total, position) => total + Math.round(Number(position.saldo_amount) * 100), 0);
+  const cents = positions.reduce((total, position) => total + positionCents(position, includeSurcharges), 0);
   return <aside aria-label="Riepilogo cumulativo" className="order-first rounded-2xl border border-[#dce4dc] bg-[#edf4ec] p-5 xl:sticky xl:top-28 xl:order-none">
     <h3 className="text-base font-semibold text-[#213d33]">Riepilogo cumulativo</h3>
     <dl className="mt-4 grid gap-2 text-sm text-slate-700">
@@ -68,6 +81,11 @@ function CumulativeSubtotal({ sources }: { sources: NoticeSource[] }) {
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-[#213d33]" aria-live="polite">{noticeMoney(cents / 100)}</dd>
       </div>
     </dl>
+    <label className="mt-4 flex items-start gap-2 border-t border-[#d1ded1] pt-3 text-sm text-slate-800">
+      <input type="checkbox" className="mt-0.5" checked={includeSurcharges} onChange={event => onIncludeSurcharges(event.target.checked)} />
+      <span>Includi maggiorazioni e interessi</span>
+    </label>
+    {!includeSurcharges && <p className="mt-1 text-xs leading-relaxed text-amber-800">Il cumulativo chiede i soli tributi: il pagamento salda comunque le posizioni originali.</p>}
     <p className="mt-3 text-xs leading-relaxed text-slate-700">Il totale con le spese di notifica sarà visibile nelle anteprime.</p>
   </aside>;
 }
@@ -79,7 +97,12 @@ function nextStep(sourceCount: number, recipientCount: number, complete: boolean
   return "Lascia il numero vuoto per l’assegnazione automatica.";
 }
 
-function CumulativeRecipients({ token, sources, onDraft }: { token: string; sources: NoticeSource[]; onDraft: (value: Draft) => void }) {
+function CumulativeRecipients({ token, sources, includeSurcharges, onDraft }: {
+  token: string;
+  sources: NoticeSource[];
+  includeSurcharges: boolean;
+  onDraft: (value: Draft) => void;
+}) {
   const [recipients, setRecipients] = useState<NoticeRecipient[]>([]);
   const [roles, setRoles] = useState<Record<string, Qualification>>({});
   const [noticeNumber, setNoticeNumber] = useState<string | null>(null);
@@ -105,7 +128,7 @@ function CumulativeRecipients({ token, sources, onDraft }: { token: string; sour
     setError("");
     setBusy(true);
     try {
-      onDraft(await request<Draft>(CUMULATIVE_API, { method: "POST", headers: cumulativeHeaders(token), body: JSON.stringify({ sources: sources.map(source => source.id), recipients: command, notice_number: noticeNumber }) }));
+      onDraft(await request<Draft>(CUMULATIVE_API, { method: "POST", headers: cumulativeHeaders(token), body: JSON.stringify({ sources: sources.map(source => source.id), recipients: command, notice_number: noticeNumber, include_surcharges: includeSurcharges }) }));
     } catch (failure) { setError((failure as Error).message); }
     finally { setBusy(false); }
   }

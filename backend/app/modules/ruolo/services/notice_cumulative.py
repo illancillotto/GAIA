@@ -48,7 +48,9 @@ def prepare(db, selection: DraftInput, actor_id):
     selected = sources.load(db, selection.sources)
     people = _recipients(db, selected, selection.recipients)
     identity, now = uuid4(), datetime.now(UTC)
-    payload = _financial_payload(db, _require_gaia_original(selected), identity, now)
+    payload = _financial_payload(
+        db, _require_gaia_original(selected), identity, now, selection.include_surcharges
+    )
     payload["notice_number"] = selection.notice_number
     row = _new_notice(db, identity, actor_id, now, payload)
     row.draft = {"sources": selected, "recipients": people, "payload": payload}
@@ -71,8 +73,28 @@ def _require_gaia_original(selected):
     return selected
 
 
-def _financial_payload(db, selected, identity, now):
+CENT = Decimal("0.01")
+WAIVED = ("surcharge_amount", "interest_amount")
+
+
+def _without_surcharges(position):
+    """The position without surcharge and interest: the residual of the tributes only."""
+    saldo = Decimal(position["saldo_amount"])
+    reduced = max(saldo - sum(Decimal(position[key]) for key in WAIVED), Decimal(0))
+    waived = saldo - reduced
+    return {
+        **position,
+        **dict.fromkeys(WAIVED, "0.00"),
+        "saldo_amount": str(reduced.quantize(CENT)),
+        "due_amount": str((Decimal(position["due_amount"]) - waived).quantize(CENT)),
+        "waived_amount": str(waived.quantize(CENT)),
+    }
+
+
+def _financial_payload(db, selected, identity, now, include_surcharges=True):
     positions = [position for source in selected for position in source["positions"]]
+    if not include_surcharges:
+        positions = [_without_surcharges(position) for position in positions]
     years = sorted({position["anno_tributario"] for position in positions})
     policy = notice_print_policy_payload(db, years)
     if not policy["print_bollettino"]:
@@ -93,6 +115,7 @@ def _financial_payload(db, selected, identity, now):
         "generated_at": now.isoformat(),
         "cumulative_id": str(identity),
         "taxpayer_portal_access": [],
+        "surcharges_waived": not include_surcharges,
     }
 
 
@@ -272,6 +295,8 @@ def _publish_copies(db, row, original, recipients, pdfs, hashes):
     )
     db.add(batch)
     db.flush()
+    payload = row.draft["payload"]
+    amounts = {position["id"]: position["saldo_amount"] for position in payload["avvisi"]}
     for source in original:
         for position in source["positions"]:
             db.add(
@@ -279,7 +304,7 @@ def _publish_copies(db, row, original, recipients, pdfs, hashes):
                     avviso_id=UUID(position["id"]),
                     notice_id=row.id,
                     source_id=_batch_source_id(source),
-                    amount=Decimal(position["saldo_amount"]),
+                    amount=Decimal(amounts[position["id"]]),
                 )
             )
     db.flush()

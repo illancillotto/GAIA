@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { CumulativeNoticeEditor } from "@/components/ruolo/solleciti/cumulative-notice-editor";
+import { CumulativeNoticeEditor, positionCents } from "@/components/ruolo/solleciti/cumulative-notice-editor";
 
 const mocks = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("@/lib/api", () => ({ request: mocks.request, getApiBaseUrl: () => "/api" }));
@@ -62,11 +62,16 @@ it("selects notices across accounts and demands one qualification per original f
   for (const name of ["Anna", "Luca"]) {
     fireEvent.change(within(screen.getByRole("group", { name })).getByRole("combobox", { name: /Paolo/ }), { target: { value: "coobligor" } });
   }
+  const flag = screen.getByRole("checkbox", { name: "Includi maggiorazioni e interessi" });
+  fireEvent.click(flag);
+  expect(screen.getByText(/il pagamento salda comunque le posizioni originali/)).toBeVisible();
+  fireEvent.click(flag);
+  expect(screen.queryByText(/il pagamento salda comunque/)).toBeNull();
   fireEvent.click(prepare);
   const save = await screen.findByRole("button", { name: "Salva cumulativo e ritira originali" });
   expect(save).toBeDisabled();
   expect(screen.getByText("Anteprime aperte · 0 di 2")).toBeVisible();
-  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toEqual({ sources: ["m", "p"], recipients: ["anna", "luca"].map(subject_id => ({ subject_id, roles: { mario: "heir", paolo: "coobligor" } })), notice_number: null });
+  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toEqual({ sources: ["m", "p"], recipients: ["anna", "luca"].map(subject_id => ({ subject_id, roles: { mario: "heir", paolo: "coobligor" } })), notice_number: null, include_surcharges: true });
   fireEvent.click(screen.getByRole("button", { name: "Anteprima per Anna" }));
   expect(await screen.findByTitle("Anteprima PDF del cumulativo")).toHaveAttribute("src", "blob:test");
   expect(screen.getByText("Anteprime aperte · 1 di 2")).toBeVisible();
@@ -179,4 +184,12 @@ it("links a notice without holder to the chosen anagrafica and reloads it", asyn
   const detail = screen.getByLabelText("Dettaglio 2021");
   expect(detail).toHaveTextContent(/0648 manutenzione\s*6,00\s*€.*0985 istituzionale\s*3,00\s*€.*Maggiorazione\s*1,50\s*€.*Pagato\s*-0,50\s*€/);
   expect(detail).not.toHaveTextContent(/0668|Interessi/);
+});
+
+it("positionCents leaves out surcharge and interest without going below zero", () => {
+  const position = { anno_tributario: 2021, codice_utenza: null, saldo_amount: "150.56", surcharge_amount: "8.52", interest_amount: null };
+  expect(positionCents(position, true)).toBe(15056);
+  expect(positionCents(position, false)).toBe(14204);
+  expect(positionCents({ ...position, saldo_amount: "2.00", interest_amount: "1.00" }, false)).toBe(0);
+  expect(positionCents({ anno_tributario: 2021, codice_utenza: null, saldo_amount: "5.00" }, false)).toBe(500);
 });

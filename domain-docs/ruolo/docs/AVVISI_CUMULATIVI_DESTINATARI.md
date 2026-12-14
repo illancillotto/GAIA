@@ -70,6 +70,16 @@ diverse da zero: tributi 0648 manutenzione, 0668 irrigazione, 0985 istituzionale
 maggiorazione, interessi e, in negativo, il pagato. Sono i valori della
 fotografia salvata dall'avviso (`importo_totale_*`) e del conto attuale.
 
+## Maggiorazioni e interessi
+
+Nel riepilogo del cumulativo la casella **Includi maggiorazioni e interessi** è
+attiva per default. Spenta, la bozza (`include_surcharges: false`) chiede per
+ogni posizione il residuo meno maggiorazione e interessi (mai sotto zero): il
+PDF li riporta a zero, la fotografia salva la quota esclusa in `waived_amount` e
+`surcharges_waived: true`. Il pagamento del cumulativo salda comunque le
+posizioni originali; al momento dell'incasso il saldo attuale di ogni posizione
+deve valere ancora importo del cumulativo + quota esclusa.
+
 ## Avvisi senza intestatario collegato
 
 Il Ruolo collega gli avvisi a Utenze per codice fiscale. Con un codice non valido

@@ -12,6 +12,14 @@ from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict, Di
 PAYMENT_SOURCE = "gaia_cumulativo"
 
 
+def waived_amounts(payload):
+    """Surcharge and interest left out of each position, by avviso id: the payment settles them."""
+    return {
+        position["id"]: Decimal(position.get("waived_amount") or 0)
+        for position in payload.get("avvisi", [])
+    }
+
+
 def register(db, *, number, amount, reference, paid_at, actor_id):
     from app.modules.ruolo.services.notice_cumulative_retirement import retire_copies
 
@@ -56,9 +64,11 @@ def _allocate(db, row, reference, paid_at, actor_id):
         .order_by(RuoloAvviso.id)
         .with_for_update()
     ).all()
+    waived = waived_amounts(row.draft["payload"])
     for position, avviso in positions:
         current = get_tributi_avviso(db, avviso.id)
-        if Decimal(str(current["saldo_amount"] or 0)) != position.amount:
+        expected = position.amount + waived.get(str(avviso.id), Decimal(0))
+        if Decimal(str(current["saldo_amount"] or 0)) != expected:
             raise DispatchConflict("Il saldo di una posizione è cambiato: riconcilia il pagamento")
     for position, avviso in positions:
         payment = create_payment(
