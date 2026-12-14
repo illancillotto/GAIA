@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import RuoloMorosoPage from "@/app/ruolo/morosi/[subjectId]/page";
 import RuoloMorosiPage from "@/app/ruolo/morosi/page";
 import { getModuleSections } from "@/components/layout/navigation";
 import { resolvePresenceRouteMeta } from "@/lib/presence";
@@ -10,6 +11,7 @@ import { jsonResponse, noticeFixture } from "./notice-register-fixtures";
 import { debtorActFixture, debtorDetailFixture, debtorFixture, debtorPageFixture } from "./ruolo-morosi-fixtures";
 
 const auth = vi.hoisted(() => ({ useSession: vi.fn() }));
+vi.mock("next/navigation", () => ({ useParams: () => ({ subjectId: "subject-1" }) }));
 vi.mock("@/lib/use-session-bootstrap", () => ({ useSessionBootstrap: auth.useSession }));
 vi.mock("@/components/ruolo/module-page", () => ({ RuoloModulePage: ({ children, requiredSection }: { children: ReactNode; requiredSection: string }) => <main data-section={requiredSection}>{children}</main> }));
 
@@ -54,21 +56,47 @@ it("shows totals by situation and what the list leaves out", async () => {
   expect(lastQuery()).toEqual({ year_from: "2018", order: "residuo", page: "1", page_size: "25" });
 });
 
-it("applies filters from the first page and keeps them after opening a debtor", async () => {
+it("searches while typing, from the first page, and keeps the search behind the debtor card", async () => {
   render(<RuoloMorosiPage />);
   await screen.findByRole("table", { name: "Contribuenti morosi" });
+  expect(screen.getByText(/La ricerca parte da sola/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Successiva" }));
   await screen.findByText("Pagina 2 | 26 risultati");
+  fireEvent.change(screen.getByLabelText("Cerca contribuente"), { target: { value: " ro" } });
+  fireEvent.change(screen.getByLabelText("All'anno"), { target: { value: "20" } });
+  expect(screen.getByText("Inserisci almeno 3 caratteri per avviare la ricerca.")).toBeVisible();
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  expect(lastQuery()).toMatchObject({ page: "2" });
   fireEvent.change(screen.getByLabelText("Cerca contribuente"), { target: { value: " rossi " } });
+  fireEvent.change(screen.getByLabelText("All'anno"), { target: { value: "" } });
   fireEvent.change(screen.getByLabelText("Dall'anno"), { target: { value: "" } });
   fireEvent.change(screen.getByLabelText("Situazione"), { target: { value: "senza_atto" } });
   fireEvent.change(screen.getByLabelText("Residuo minimo (€)"), { target: { value: "50" } });
-  fireEvent.click(screen.getByRole("button", { name: "Applica filtri" }));
+  fireEvent.change(screen.getByLabelText("Ordina per"), { target: { value: "nome" } });
+  await waitFor(() => expect(lastQuery()).toEqual({ q: "rossi", situation: "senza_atto", min_amount: "50", order: "nome", page: "1", page_size: "25" }));
   fireEvent.click(await screen.findByRole("button", { name: "ROSSI MARIO" }));
-  expect(lastQuery()).toEqual({ q: "rossi", situation: "senza_atto", min_amount: "50", order: "residuo", page: "1", page_size: "25" });
-  fireEvent.click(screen.getByRole("button", { name: "Torna all'elenco" }));
-  expect(await screen.findByLabelText("Cerca contribuente")).toHaveValue("rossi");
-  expect(lastQuery()).toMatchObject({ q: "rossi", situation: "senza_atto" });
+  const card = screen.getByRole("dialog", { name: "Scheda contribuente" });
+  expect(within(card).getByRole("link", { name: "Apri pagina" })).toHaveAttribute("href", "/ruolo/morosi/subject-1");
+  expect(await within(card).findByRole("heading", { name: "ROSSI MARIO" })).toBeVisible();
+  fireEvent.click(within(card).getByRole("button", { name: "Chiudi" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByLabelText("Cerca contribuente")).toHaveValue(" rossi ");
+  fireEvent.click(screen.getByRole("button", { name: "ROSSI MARIO" }));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  expect(screen.getByLabelText("Cerca contribuente")).toHaveValue("");
+  await waitFor(() => expect(lastQuery()).toEqual({ year_from: "2018", order: "residuo", page: "1", page_size: "25" }));
+});
+
+it("opens the debtor on its own page", async () => {
+  render(<RuoloMorosoPage />);
+  expect(screen.getByRole("main")).toHaveAttribute("data-section", "ruolo.tributi.view");
+  expect(screen.getByRole("link", { name: "Torna all'elenco" })).toHaveAttribute("href", "/ruolo/morosi");
+  expect(await screen.findByRole("heading", { name: "ROSSI MARIO" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Apri atto 2023_0001" }));
+  expect(await screen.findByRole("heading", { name: "2023_0001" })).toBeVisible();
+  expect(reads.some((url) => url.pathname.endsWith("/morosi"))).toBe(false);
 });
 
 it("opens the debtor, its acts and the register document", async () => {
